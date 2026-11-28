@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
+- **Last updated:** 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
 - **Document revision:** 2.6
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/types.md`
@@ -2451,3 +2451,7 @@ first-class compiler-known types require no import
 
 backend representation does not define source semantics
 ```
+
+## Amendment MD-150 (2026-11-28)
+
+Integrated from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md`. Compiler-known members inherited by a named numeric type keep its exact nominal identity, carrier, unit and contracts as their success type and introduce no implicit conversion or nominal equivalence; a computed value is validated against every effective contract before it is a successful value (`rules/library/core-library.md` § 9.4(1)–(4)). Every numeric type has the associated compile-time property `T.Unit: Option[string]` (§ 9.4(7)).

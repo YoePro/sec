@@ -140,7 +140,7 @@ func isPlaceReferenceOperation(kind OpKind) bool {
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §42.
 func placeConsumer(kind OpKind) bool {
 	switch kind {
-	case OpArenaNew, OpArenaAlloc, OpArenaReset, OpAllocationContextFromArena:
+	case OpArenaNew, OpArenaAlloc, OpArenaReset, OpAllocationContextFromArena, OpArenaHasResetHeadroom:
 		// rules/mlir/packages/sec-mlir-dialect_package19.md — §§59,87,118:
 		// mutation borrows writable owner control through a Place.
 		return true

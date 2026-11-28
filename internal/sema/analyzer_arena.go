@@ -458,6 +458,7 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 		if a.checkArenaInvalidationDependencies(member.Property.Value, domain, owner, member.Property.Token) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
+		a.noteArenaResetHeadroomProof(expr, domain)
 		a.arenaGenerations[domain]++
 		if throughReference && owner == receiver.Value {
 			a.recordArenaParameterReset(receiver.Value)

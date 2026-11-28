@@ -13,18 +13,18 @@ func TestFloatCoreMembersResolve(t *testing.T) {
 module main
 
 fn Core(x: float64, y: float32, z: float) float64 {
-    let a := x.Abs()
+    let a := x.Abs
     let b := x.Min(2.0)
     let c := x.Max(a)
-    let n: bool := x.IsNaN()
-    let f: bool := y.IsSubnormal()
-    let r: float32 := y.Round()
-    let w: float := z.Truncate()
+    let n: bool := x.IsNaN
+    let f: bool := y.IsSubnormal
+    let r: float32 := y.Round
+    let w: float := z.Truncate
     let m: float64 := float64.Max
     let e: float32 := float32.Epsilon
     let i: int8 := int8.Min
     let k: uint := uint16.Bits
-    let g := float64.NegativeInfinity.Abs()
+    let g := float64.NegativeInfinity.Abs
     discard n
     discard f
     discard r
@@ -80,7 +80,7 @@ fn Bad(x: float64, y: float32) bool {
 	}
 	for _, expected := range []string{
 		"float64.Min argument must be float64, got float32",
-		"float64.Abs expects 0 arguments, got 1",
+		"float64.Abs is a property and cannot be called",
 		"float64.Clamp expects 2 arguments, got 1",
 		"float64 has no associated property max; did you mean Max?",
 		"x.SquareRoot",

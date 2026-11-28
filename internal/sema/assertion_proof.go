@@ -175,6 +175,8 @@ func (a *Analyzer) activeComparisonFacts() []*ast.InfixExpression {
 
 // refineIntervalByDominatingFacts narrows [minimum, maximum] of a pure value
 // by dominating comparisons of that same value against integer constants.
+// Rules: rules/errors/runtime_checks.md — Static proof and check elimination;
+// rules/analysis/stack_analysis.md — §22(3).
 func (a *Analyzer) refineIntervalByDominatingFacts(expr ast.Expression, minimum, maximum *big.Int) {
 	subject, pure := relationOperandSpelling(expr)
 	if !pure {
@@ -230,6 +232,7 @@ func (a *Analyzer) refineIntervalByDominatingFacts(expr ast.Expression, minimum,
 			lowerMax(maximum, high)
 		}
 	}
+	a.refineIntegerEndpointExclusions(subject, minimum, maximum)
 }
 
 // conditionBounds derives an interval for subject that holds when condition

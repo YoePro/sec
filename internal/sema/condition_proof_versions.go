@@ -70,6 +70,7 @@ func (a *Analyzer) invalidateAssignmentProofFacts(stmt *ast.AssignmentStatement)
 	})
 	if uncertain {
 		a.conditionProofBarrier++
+		a.arenaHeadroomBarrier++
 		return
 	}
 	if a.conditionBindingVersions == nil {
@@ -85,6 +86,9 @@ func (a *Analyzer) invalidateAssignmentProofFacts(stmt *ast.AssignmentStatement)
 func (a *Analyzer) invalidateCallProofFacts(call *ast.CallExpression) {
 	if call != nil && !a.isExplicitConversionExpression(call) {
 		a.conditionProofBarrier++
+		if !a.isArenaEpochPreservingCall(call) {
+			a.arenaHeadroomBarrier++
+		}
 	}
 }
 

@@ -6,7 +6,8 @@ package sema
 // Rules: rules/library/core-library.md — compiler/core ownership;
 // rules/types/types.md — Type identity; compiler_known_members.md — privileged core declarations.
 func (a *Analyzer) refinedCompilerKnownType(typ Type) Type {
-	if builtin := builtinType(typ.Name); builtin.Kind != "" && builtin.Kind == typ.Kind && len(typ.TypeArgs) == 0 && len(typ.ConstArgs) == 0 && typ.Element == nil {
+	// A unit-bearing quantity keeps its unit (MD-150 § 5; core-library.md § 9.4(3)).
+	if builtin := builtinType(typ.Name); builtin.Kind != "" && builtin.Kind == typ.Kind && len(typ.TypeArgs) == 0 && len(typ.ConstArgs) == 0 && typ.Element == nil && !hasUnitSemantics(typ) {
 		if resolved, found := a.types[typ.Name]; found && resolved.Kind == typ.Kind {
 			return resolved
 		}

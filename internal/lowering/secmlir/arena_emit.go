@@ -18,6 +18,7 @@ var arenaMnemonics = map[semantic.OpKind]string{
 	semantic.OpArenaReset:                     "sec.arena.reset",
 	semantic.OpArenaRelease:                   "sec.arena.release",
 	semantic.OpArenaDestroy:                   "sec.arena.destroy",
+	semantic.OpArenaHasResetHeadroom:          "sec.arena.has_reset_headroom",
 	semantic.OpAllocationContextFromArena:     "sec.alloc_context.from_arena",
 	semantic.OpAllocationContextTarget:        "sec.alloc_context.target",
 	semantic.OpAllocationContextCompilerLocal: "sec.alloc_context.compiler_local",
@@ -96,6 +97,16 @@ func (e *emitter) emitArena(function *semantic.Function, op semantic.Operation, 
 			properties = append(properties, fmt.Sprintf("epoch_width = %d : i32", e.LogicalEpochBits))
 			text("exhaustion_reason", e.PanicReason)
 			text("epoch_proof", e.Proof)
+		}
+		if op.Kind == semantic.OpArenaHasResetHeadroom {
+			// MD-153 (P19 MD-153 note): the read-only observation facts.
+			h := f.Headroom
+			if h == nil {
+				return fmt.Errorf("arena.has-reset-headroom in %s has no observation facts", function.ID)
+			}
+			text("headroom_query", h.Query)
+			properties = append(properties, fmt.Sprintf("epoch_width = %d : i32", h.LogicalEpochBits))
+			text("headroom_proof", h.Proof)
 		}
 		if op.Kind == semantic.OpArenaDestroy {
 			if op.Ownership == nil {

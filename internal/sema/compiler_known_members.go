@@ -434,6 +434,13 @@ func compilerKnownValueMembers(typ Type) []CompilerKnownMember {
 			CompilerKnownMember{ID: "CKM-ARENA-ALLOC", Name: "Alloc", Kind: CompilerKnownMethod},
 			CompilerKnownMember{ID: "CKM-ARENA-RESET", Name: "Reset", Kind: CompilerKnownMethod, Result: builtinType("void")},
 			CompilerKnownMember{ID: "CKM-ARENA-RELEASE", Name: "Release", Kind: CompilerKnownMethod, Result: builtinType("void")},
+			// MD-153: get-only, allocation-free, nonblocking and panic-free;
+			// a true observation proves one nonexhausting Reset of the same
+			// domain and epoch state (arena_reset_headroom.go).
+			// Rules: rules/memory/arena.md — § 132(1)-(5).
+			CompilerKnownMember{ID: arenaHasResetHeadroomID, Name: "HasResetHeadroom", Kind: CompilerKnownProperty, Result: builtinType("bool"),
+				Signature: "property HasResetHeadroom: bool", AllocationBehavior: AllocationFree,
+				Documentation: "True when the current validity epoch can advance once more without exhaustion (always true when epoch metadata is eliminated). A true observation proves the next Reset of this Arena at the same epoch cannot panic with panic.arena-epoch-exhaustion. Exposes no epoch value or width and does not authorize Reset."},
 		)
 	}
 	members = append(members, compilerKnownCollectionOutcomeMembers(sequence)...)
@@ -585,6 +592,12 @@ func compilerKnownStaticMembers(typ Type) []CompilerKnownMember {
 		for _, name := range []string{"Min", "Max", "Epsilon", "Infinity", "NegativeInfinity", "NaN"} {
 			members = append(members, CompilerKnownMember{ID: "CKM-FLOAT-" + strings.ToUpper(name), Name: name, Kind: CompilerKnownProperty, Result: typ})
 		}
+	}
+	// MD-150 § 8: every numeric type names its declared unit, or None.
+	// Rules: rules/library/core-library.md — § 9.4(7).
+	if isIntegerType(typ) || typ.Kind == FloatType || typ.Kind == DecimalType {
+		members = append(members, CompilerKnownMember{ID: "CKM-NUMERIC-UNIT", Name: "Unit", Kind: CompilerKnownProperty, Result: compilerKnownOption(builtinType("string")),
+			Signature: "type property Unit: Option[string]", Documentation: "The declared unit's identity text as Some, or None for a unitless numeric type; a compile-time constant of the resolved type, distinct from unit metadata Symbol."})
 	}
 	if typ.Kind == StringType {
 		// MD-109 restores strict byte decoding as a public static core API.

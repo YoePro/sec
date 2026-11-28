@@ -1,0 +1,30 @@
+module arena_terminal
+
+type Ordinary struct { Value: int }
+impl Ordinary {
+    fn Release() int { return self.Value }
+}
+
+fn OrdinaryCalls(value: Ordinary) int {
+    let first := value.Release()
+    let second := value.Release()
+    return first + second + value.Value
+}
+
+fn ReleaseMovedOwner() byte {
+    let mut backing: byte[8]
+    let source := Arena.FromBuffer(ref mut backing[..])
+    let mut owner :<- source
+    owner.Reset()
+    owner.Release()
+    backing[0] = 7u
+    return backing[0]
+}
+
+fn ResetIsNotTerminal() void {
+    let mut backing: byte[8]
+    let mut arena := Arena.FromBuffer(ref mut backing[..])
+    arena.Reset()
+    arena.Reset()
+    arena.Release()
+}

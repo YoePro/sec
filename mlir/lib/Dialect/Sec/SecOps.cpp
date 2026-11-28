@@ -542,6 +542,13 @@ LogicalResult DecimalCmpOp::verify() {
   return success();
 }
 
+// DecimalWidenOp::verify: decimal to decimal128 only (operators.md 17(7)).
+LogicalResult DecimalWidenOp::verify() {
+  if (!isa<DecimalType>(getValue().getType()) || !isa<Decimal128Type>(getResult().getType()))
+    return emitOpError("widens !sec.decimal to !sec.decimal128");
+  return success();
+}
+
 LogicalResult NumericConvertExactOp::verify() {
   // P20 extends the early integer form to the binary float family: any pair
   // of builtin integer and Sec float types the frontend proved exact

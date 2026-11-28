@@ -1,0 +1,19 @@
+module raw_access
+
+@noCopy
+type Token struct { Value: int }
+type Resource struct { Value: int }
+impl Resource { free {} }
+
+fn Read[T](pointer: RawPtr[T]) T {
+    unsafe { return pointer.Read() }
+}
+fn Forward[T](pointer: RawPtr[T]) T { return Read[T](pointer) }
+fn Write[T](pointer: RawPtr[T], value: T) void {
+    unsafe { pointer.Write(value) }
+}
+fn Use(token: RawPtr[Token], resource: RawPtr[Resource], value: Resource) void {
+    let one := Read[Token](token)
+    let two := Forward[Token](token)
+    Write[Resource](resource, <-value)
+}

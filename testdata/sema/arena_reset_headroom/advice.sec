@@ -1,0 +1,15 @@
+module main
+
+fn Cycle() void {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if arena.HasResetHeadroom {
+        arena.Reset()
+    }
+    arena.Reset()
+}
+
+fn main() int {
+    Cycle()
+    return 0
+}

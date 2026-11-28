@@ -299,7 +299,7 @@ func (g *CallGraph) ForCompilationPlan(scope CallGraphScope) (*CallGraph, error)
 		return CallSiteID(scopedGraphIdentity(scope, "site", string(id)))
 	}
 	for _, id := range g.nodeOrder {
-		node := g.nodes[id]
+		node := cloneStackCallableNode(g.nodes[id])
 		node.ID = callable(id)
 		result.nodes[node.ID] = node
 		result.nodeOrder = append(result.nodeOrder, node.ID)

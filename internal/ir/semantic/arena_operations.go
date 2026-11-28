@@ -23,6 +23,9 @@ const (
 	OpArenaReset         OpKind = "arena.reset"
 	OpArenaRelease       OpKind = "arena.release"
 	OpArenaDestroy       OpKind = "arena.destroy"
+	// OpArenaHasResetHeadroom is the MD-153 read-only headroom observation:
+	// one bool result, no state or epoch transition (arena.md § 132(11)).
+	OpArenaHasResetHeadroom OpKind = "arena.has-reset-headroom"
 )
 
 // ArenaOperationFacts retains already resolved plan facts. State versions order
@@ -45,6 +48,19 @@ type ArenaOperationFacts struct {
 	// EpochAdvance is the Reset epoch exhaustion fact (MD-140); zero for
 	// every other operation.
 	EpochAdvance ArenaEpochAdvanceFacts
+	// Headroom is the MD-153 observation fact; nil on every other operation.
+	Headroom *ArenaHeadroomFacts
+}
+
+// ArenaHeadroomFacts records a HasResetHeadroom observation as fixed by
+// Sema: the proof identity a guarded Reset cites, the plan's logical epoch
+// width and the query mode (the runtime predicate E < MaxEpoch until a
+// verified constant exists).
+// Rules: rules/memory/arena.md — § 132(4)-(5), § 132(10)-(11).
+type ArenaHeadroomFacts struct {
+	Proof            string
+	LogicalEpochBits uint16
+	Query            string
 }
 
 // ArenaEpochAdvanceFacts records how a Reset advances its retained validity
@@ -111,7 +127,7 @@ func verifyArenaEpochAdvance(op Operation) error {
 func isArenaOperation(kind OpKind) bool {
 	switch kind {
 	case OpArenaCreateBorrowed, OpArenaCreateOwnedFixed, OpArenaCreateGrowable, OpArenaCreateDefault,
-		OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy:
+		OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy, OpArenaHasResetHeadroom:
 		return true
 	}
 	return false
@@ -132,6 +148,11 @@ func verifyArenaOperation(module *Module, op Operation, values map[ValueID]Value
 	f, b := op.Arena, op.Backing
 	if f == nil || b == nil || b.Domain == 0 || len(op.Successors) != 0 {
 		return fmt.Errorf("%s requires Arena facts, a canonical domain and no successors", op.Kind)
+	}
+	if op.Kind == OpArenaHasResetHeadroom {
+		return verifyArenaHeadroomObservation(module, op, values)
+	} else if f.Headroom != nil {
+		return fmt.Errorf("%s carries a headroom observation fact", op.Kind)
 	}
 	types := module.Types
 	create := op.Kind == OpArenaCreateBorrowed || op.Kind == OpArenaCreateOwnedFixed || op.Kind == OpArenaCreateGrowable || op.Kind == OpArenaCreateDefault
@@ -349,6 +370,9 @@ func formatArenaOperation(out *strings.Builder, op Operation) {
 	formatArenaParent(out, f.Parent)
 	fmt.Fprintf(out, " {state=#%d->#%d epoch=#%d->#%d backing=%s growth=%s atomic=%t", f.StateBefore, f.StateAfter, f.EpochBefore, f.EpochAfter, f.BackingKind, f.GrowthKind, f.FailureAtomic)
 	fmt.Fprintf(out, " provider=%q capacity=%q layout=%q default=%q dependency=%q retained-borrow=#%d}", f.ProviderPlan, f.CapacityPlan, f.LayoutPlan, f.DefaultPlan, f.DependencyProof, f.RetainedBorrow)
+	if h := f.Headroom; h != nil {
+		fmt.Fprintf(out, " {headroom-query=%s width=%d proof=%q}", h.Query, h.LogicalEpochBits, h.Proof)
+	}
 	if e := f.EpochAdvance; e != (ArenaEpochAdvanceFacts{}) {
 		fmt.Fprintf(out, " {epoch-advance=%s width=%d exhaustion=%s reason=%s#%d proof=%q}", e.Form, e.LogicalEpochBits, e.Exhaustion, e.PanicReason, e.PanicReasonID, e.Proof)
 	}
@@ -409,6 +433,9 @@ func verifyArenaChains(fn *Function) error {
 			}
 			last[domain] = step{state: facts.StateAfter, epoch: facts.EpochAfter, terminal: terminal}
 		}
+	}
+	if err := verifyArenaHeadroomProofs(fn); err != nil {
+		return err
 	}
 	return verifyArenaPublication(fn)
 }

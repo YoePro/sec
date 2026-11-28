@@ -34,6 +34,9 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 	if len(resolved.ResultType.Contracts) > 0 && resolved.ResultType.Kind != sema.BoolType {
 		return builtValue{}, fb.unsupported("operator result of constrained type "+resolved.ResultType.Name+" without a contract check", expressionToken(expr))
 	}
+	if predicate, ok := durationComparePredicate(resolved.Kind); ok {
+		return fb.buildDurationComparison(expr, resolved, predicate)
+	}
 	leftType, err := fb.owner.internType(resolved.LeftType)
 	if err != nil {
 		return builtValue{}, err
@@ -52,8 +55,21 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		}
 		return fb.result(Operation{Kind: OpConstInt, Integer: value, Location: locationFromExpression(expr)}, resultType), nil
 	}
+	// operators.md § 17(7)–(8): a mixed-width operator works on its common
+	// wider operand type; each operand is built in its source type and the
+	// narrower one widens exactly before the operation.
+	operandType := leftType
+	if resolved.OperandType != nil {
+		if operandType, err = fb.owner.internType(*resolved.OperandType); err != nil {
+			return builtValue{}, err
+		}
+	}
 	if resolved.Decimal != nil {
-		if value, handled, err := fb.decimalOperatorBoundary(expr, resolved, leftType, resultType); handled {
+		boundary := resolved
+		if resolved.OperandType != nil {
+			boundary.LeftType, boundary.RightType = *resolved.OperandType, resolved.OperandType
+		}
+		if value, handled, err := fb.decimalOperatorBoundary(expr, boundary, operandType, resultType); handled {
 			return value, err
 		}
 	}
@@ -79,19 +95,24 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 	if err != nil {
 		return builtValue{}, err
 	}
-	operands := []ValueID{left.id}
+	loc := locationFromExpression(expr)
+	var right builtValue
 	if rightExpr != nil {
 		rightType, err := fb.owner.internType(*resolved.RightType)
 		if err != nil {
 			return builtValue{}, err
 		}
-		right, err := fb.buildExpr(rightExpr, rightType)
-		if err != nil {
+		if right, err = fb.buildExpr(rightExpr, rightType); err != nil {
 			return builtValue{}, err
 		}
+	}
+	if resolved.OperandType != nil && rightExpr != nil {
+		left, right = fb.widenOperand(left, operandType, loc), fb.widenOperand(right, operandType, loc)
+	}
+	operands := []ValueID{left.id}
+	if rightExpr != nil {
 		operands = append(operands, right.id)
 	}
-	loc := locationFromExpression(expr)
 	if resolved.Kind == sema.ResolvedFloatUnaryPlus {
 		// Floating unary plus preserves value, signed zero and NaN, so it is
 		// the SSA identity (package20.md § 20).
@@ -102,7 +123,7 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		return builtValue{}, fb.unsupported("operator "+string(resolved.Kind), expressionToken(expr))
 	}
 	if op.Kind == OpFloatCompare {
-		op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, leftType, op)
+		op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, operandType, op)
 	}
 	if resolved.RuntimeCheck || resolved.ShiftCountProven {
 		// A proven shift keeps the checked operation (Semantic IR has no

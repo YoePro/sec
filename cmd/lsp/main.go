@@ -2611,7 +2611,7 @@ func addReturnValueCompletionItems(text string, analyzer *sema.Analyzer, context
 			if !completionTypeMatches(analyzer, expected, function.ReturnType) {
 				continue
 			}
-			add(completionItem{Label: name, Kind: 3, Detail: lspTypeName(function.ReturnType)})
+			add(completionItem{Label: name, Kind: 3, Detail: unsafeCompletionDetail(function, lspTypeName(function.ReturnType))})
 			break
 		}
 	}
@@ -2888,14 +2888,40 @@ func typeCompletionKind(typ sema.Type) int {
 	}
 }
 
+// functionCompletionDetail marks callables that may be called only inside an
+// unsafe context; completion stays ordinary otherwise.
+// Rules: rules/memory/unsafe.md — § 52(2).
 func functionCompletionDetail(functions []sema.Function) string {
 	if len(functions) == 0 {
 		return ""
 	}
 	if len(functions) > 1 {
-		return fmt.Sprintf("%d overloads", len(functions))
+		unsafeCount := 0
+		for _, function := range functions {
+			if function.Unsafe {
+				unsafeCount++
+			}
+		}
+		switch unsafeCount {
+		case 0:
+			return fmt.Sprintf("%d overloads", len(functions))
+		case len(functions):
+			return fmt.Sprintf("%d unsafe overloads", len(functions))
+		default:
+			return fmt.Sprintf("%d overloads (%d unsafe)", len(functions), unsafeCount)
+		}
 	}
-	return lspTypeName(functions[0].ReturnType)
+	return unsafeCompletionDetail(functions[0], lspTypeName(functions[0].ReturnType))
+}
+
+// unsafeCompletionDetail prefixes the detail of an unsafe callable with
+// `unsafe`, the same marking compiler-known unsafe members carry.
+// Rules: rules/memory/unsafe.md — § 52(2).
+func unsafeCompletionDetail(function sema.Function, detail string) string {
+	if function.Unsafe {
+		return "unsafe " + detail
+	}
+	return detail
 }
 
 // registerFieldHover presents the compiler-owned access contract retained from

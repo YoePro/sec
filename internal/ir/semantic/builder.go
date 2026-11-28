@@ -21,6 +21,10 @@ type BuildOptions struct {
 	// itself never calls them, because importing modules declare them
 	// (semantic_ir.md § 5(1); linking.md § 15).
 	Exported bool
+	// SpecializationLimit is a compiler work budget, never a language-validity
+	// limit or part of specialization identity. Zero selects the documented
+	// implementation default. Rules: rules/compiler/monomorphization.md §18.7.
+	SpecializationLimit int
 }
 
 // Build consumes resolved semantics for the requested module, requiring its
@@ -34,6 +38,13 @@ type BuildOptions struct {
 func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) (*Module, error) {
 	if program == nil || analyzer == nil {
 		return nil, fmt.Errorf("program and completed analyzer are required")
+	}
+	if options.SpecializationLimit < 0 {
+		return nil, fmt.Errorf("specialization work budget cannot be negative")
+	}
+	limit := options.SpecializationLimit
+	if limit == 0 {
+		limit = maxSpecializations
 	}
 	// The default is the newest completed SEC-MLIR package: P14 fixed arrays
 	// (rules/mlir/packages/sec-mlir-dialect_package14-implementation-report.md).
@@ -78,7 +89,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		return nil, &UnsupportedFeatureError{Feature: "exact floating unit conversion", Package: options.MaxPackage, Location: location(sites[0])}
 	}
 	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits()}
-	b := &builder{module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}}
+	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}}
 	if err := b.prepareSliceLowering(program); err != nil {
 		return nil, err
 	}
@@ -339,6 +350,9 @@ type functionBuilder struct {
 	// arenaDefaults marks the MD-136 default Arenas created in this
 	// function (no backing borrow to retain).
 	arenaDefaults map[sema.InvalidationDomainID]bool
+	// arenaDefaultProviders keeps the frozen provider plan of an MD-136
+	// default created here for later read-only observations (MD-153).
+	arenaDefaultProviders map[sema.InvalidationDomainID]string
 	// okReferences holds the facts of the Ok reference inside an Arena
 	// New/Alloc Result, keyed by that Result value (P19 § 35).
 	okReferences map[ValueID]*ReferenceMetadata
@@ -644,7 +658,7 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	}
 	// MD-143: core.BuildInfo is an ordinary nominal struct whose value
 	// BuildInfo.Current() materializes (compiler_known_members.md § 113B(2)).
-	if t.Kind == sema.StructType && (!t.Intrinsic || sema.IsCoreBuildInfoType(t)) {
+	if t.Kind == sema.StructType && (!t.Intrinsic || sema.IsCoreBuildInfoType(t) || sema.IsCoreDurationType(t)) {
 		if b.maxPackage < 13 {
 			return 0, &UnsupportedFeatureError{Feature: "struct type " + t.Name, Package: b.maxPackage}
 		}
@@ -2036,6 +2050,9 @@ type builtValue struct {
 //   - rules/compiler/semantic_ir.md — "Unsupported lowerings"
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 44, 89, 103
 func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (builtValue, error) {
+	if plan, ok := fb.owner.analyzer.DurationConversionPlanOf(expr); ok {
+		return fb.buildDurationConversion(expr, plan)
+	}
 	if value, handled, err := fb.buildPropertyRead(expr); handled {
 		return value, err
 	}
@@ -2373,6 +2390,22 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			}
 			if plan, resolved := fb.owner.analyzer.ResolvedUnionConstructionOf(e); resolved {
 				return fb.buildUnionConstruction(e, plan, typeID)
+			}
+		}
+		if e.Property != nil {
+			if known, isKnown := fb.owner.analyzer.CompilerKnownMemberAt(e.Property.Token.File, e.Property.Token.Line, e.Property.Token.Column); isKnown && strings.HasPrefix(known.ID, "CKM-FLOAT-") {
+				if value, handled, err := fb.buildFloatCoreProperty(e, known); handled {
+					return value, err
+				}
+			}
+			// MD-153: the headroom query needs its own read-only Arena
+			// observation op; never a fabricated boolean or a dropped read.
+			// Rules: rules/memory/arena.md — § 132(11).
+			if member, known := fb.owner.analyzer.CompilerKnownMemberAt(e.Property.Token.File, e.Property.Token.Line, e.Property.Token.Column); known && member.Name == "HasResetHeadroom" && member.ID == "CKM-ARENA-HASRESETHEADROOM" {
+				if plan, planned := fb.owner.analyzer.ResolvedArenaHeadroomObservationOf(e); planned {
+					return fb.buildArenaHeadroom(e, plan)
+				}
+				return builtValue{}, fb.unsupported("Arena.HasResetHeadroom read without a resolved observation plan (MD-153)", e.Token)
 			}
 		}
 		return builtValue{}, fb.unsupported("member expression", e.Token)
@@ -4180,6 +4213,7 @@ func (fb *functionBuilder) moveBlockToEnd(block *Block) {
 func (fb *functionBuilder) unsupported(feature string, token lexer.Token) error {
 	return &UnsupportedFeatureError{Feature: feature, Package: fb.owner.maxPackage, Location: location(token)}
 }
+
 // storageAllowed admits represented value holders without choosing physical
 // storage; immutable string payloads are held for transactional append.
 // Rules: rules/compiler/semantic_ir.md — §§17,31;
@@ -4346,6 +4380,8 @@ func locationFromExpression(e ast.Expression) Location { return location(express
 func expressionToken(e ast.Expression) lexer.Token {
 	switch x := e.(type) {
 	case *ast.Identifier:
+		return x.Token
+	case *ast.QuantityLiteral:
 		return x.Token
 	case *ast.IntegerLiteral:
 		return x.Token

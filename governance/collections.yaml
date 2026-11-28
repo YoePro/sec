@@ -514,10 +514,13 @@ integrations:
       - internal/sema/compiler_known_members_test.go
       - testdata/ir/test_fixed_array_fill.sec
       - internal/sema/fill_copyability_test.go
+      - internal/sema/fill_count_signedness_test.go
+      - internal/ir/semantic/dynamic_array_fill_test.go
       - cmd/compiler/fill_copyability_test.go
       - cmd/lsp/fill_copyability_test.go
       - testdata/sema/fill_copyability_invalid.sec
     implemented:
+      - "Fill count signedness (MD-155, owner decision 2026-11-28, compiler_known_members.md § 50(2A); TestFillCountMustBeUnsignedOrNonNegativeConstant, TestDynamicArrayFillSemanticIR): the count of owning-array and string fill is an unsigned value or a non-negative compile-time constant; a signed runtime count or a negative constant is mandatory S1267 collections.fill-count-signed with conversion help, so no negative count reaches fill. Sema publishes the proven constant in ResolvedDynamicArrayFillPlan.ConstantCount and Semantic IR lowers it (for example `let k := 3` then try fill(7, k)); the former MD-155 lowering boundary is gone."
       - "Dynamic-array try fill(value, count) lowers through explicit allocation and CollectionError paths (2026-11-27, TestDynamicArrayFillSemanticIR, TestDynamicArrayFillVerifiesWithRealDialect): Sema publishes ResolvedDynamicArrayFillOf with a temporary owner and an allocation plan (AllocationDynamicArrayFill, identities from resolveAllocationIdentities); Semantic IR evaluates the value once, appends count copies to the temporary owner through the P18 growth protocol in a loop and moves it into Ok; a failed growth destroys the initialized prefix and yields Err(CollectionError.AllocationFailed) with no panic endpoint. Verified by the Semantic IR verifier and the schema-14 dynamic-array, storage-transition, place, ownership, destruction-plan and cleanup passes. Unsigned counts and non-negative integer literals are lowered."
       - "Mutable-slice Fill(value) is a stable Semantic IR operation (2026-11-27, TestSliceFillSemanticIR, TestSliceFillVerifiesWithRealDialect, lit schema12-slice-fill.mlir and invalid-schema12-slice-fill.mlir): the builder reads the slice holder, evaluates the value once, validates the holder and emits one slice.fill, which shares the slice observation validity gate; it emits sec.slice.fill (v12 § 25A), verified for mutable-slice authority and element type and by --sec-verify-slice-guards like slice.len."
       - "Fixed-array fill(value) is a stable Semantic IR operation (2026-11-27, TestFixedArrayFillSemanticIR, TestFixedArrayFillVerifiesWithRealDialect, lit schema10-array-fill.mlir and invalid-schema10-array-fill.mlir): Sema publishes IsFixedArrayFillCall; the builder evaluates the value once and emits one array.fill (zero length included), verified for element type, length and trivial copy; it emits sec.array.fill (v10 § 10A), which verifies value/element type and copy legality and joins Package 6 type conversion."
@@ -530,7 +533,6 @@ integrations:
       - Contextual fixed-array and owning-array fill require an ordinarily infallibly copyable element type before construction, including fixed extent zero and dynamic count zero (2026-10-14). Move-only, explicitly non-copyable and unresolved conditional elements receive mandatory S1156 collections.fill-element-not-copyable with source position and repeated-copy guidance. Mutable-slice Fill uses the same check and diagnostic; copyable struct elements and existing string fill remain valid. Fill inference is extracted into a focused sibling file. CLI rejects before lowering and preserves output, and LSP publishes the same diagnostic. This is frontend validation; dynamic/string fill lowering and stable Semantic IR operations remain tracked below.
     remaining:
       - lower string fill(fragment, count) through explicit allocation and CollectionError paths (needs P23 string lowering)
-      - lower dynamic-array fill with a signed runtime count (blocked by decision MD-155; unsigned counts and non-negative literals are done)
     verification:
       - command: go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
         result: passed on 2026-10-14

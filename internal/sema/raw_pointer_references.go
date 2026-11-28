@@ -22,6 +22,9 @@ import (
 // `pointer.AsRefMut`.
 // Rules: rules/memory/raw_pointers.md — §§18(2–5),18A,34.
 func (a *Analyzer) inferRawPointerReferenceConversion(member *ast.MemberExpression, pointer Type) (Type, expressionValue, bool) {
+	if !a.summaryPass {
+		delete(a.rawReferenceConversions, member)
+	}
 	invalid := expressionValue{Display: member.String()}
 	operation := "RawPtr." + member.Property.Value
 	mutable := member.Property.Value == "AsRefMut"
@@ -45,7 +48,9 @@ func (a *Analyzer) inferRawPointerReferenceConversion(member *ast.MemberExpressi
 	if a.rejectKnownRawOriginConflict(member, mutable) {
 		return Type{Kind: InvalidType}, invalid, true
 	}
-	return Type{Name: referenceTypeName(element, mutable), Kind: ReferenceType, Element: &element, ReferenceMutable: mutable}, invalid, true
+	result := Type{Name: referenceTypeName(element, mutable), Kind: ReferenceType, Element: &element, ReferenceMutable: mutable}
+	a.recordRawReferenceConversion(member, pointer, result)
+	return result, invalid, true
 }
 
 // recordRawPointerOriginBinding remembers the Place an immutable RawPtr[T]

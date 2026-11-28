@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-11-25 (§§ 35(6), 38(8), 39, 40(7), 42(5), 105(4) Arena epoch exhaustion, MD-140); 2026-11-23 (§ 131 default construction, MD-136)
+- Last updated: 2026-11-28 (§§ 35(6A), 132 Reset headroom query, MD-153); 2026-11-25 (§§ 35(6), 38(8), 39, 40(7), 42(5), 105(4) Arena epoch exhaustion, MD-140); 2026-11-23 (§ 131 default construction, MD-136)
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/memory/arena.md`
@@ -973,6 +973,8 @@ allows later allocation.
 § 35(4) Reset is an ordinary mutable Arena operation, not a consuming whole-self operation.
 
 § 35(6) **Amendment MD-140 (2026-11-25, owner-approved 2026-11-24, `rules/corrections/applied/MD-140-arena-epoch-exhaustion-correction-2026-11-24-20261125.md`).** The declaration stays `fn Reset() void`. When the retained epoch cannot advance without exhaustion, Reset panics with `panic.arena-epoch-exhaustion` (§ 39) before any Reset transition commits. It never returns normally, produces a `Result`, returns an exhaustion error or silently leaves the Arena unchanged on the success path. No `ArenaError` case, Reset overload, epoch access property or source-level trap operation is added.
+
+§ 35(6A) **Amendment MD-153 (2026-11-28, owner-approved 2026-11-27, `rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md`).** Raw epoch access stays forbidden: no epoch value, width, counter, maximum or remaining count is source-visible. The one exception is the get-only boolean `HasResetHeadroom` of § 132, which MD-153 explicitly authorizes; it does not authorize `ResetsRemaining`, `CanReset`, `TryReset`, a fallible Reset overload or a new `ArenaError` case.
 
 § 35(5) **Amendment MD-151 (2026-11-24, owner accepted revision 1 as written, `rules/corrections/applied/MD-151-system-heap-provider-proposal-20261124-20261124.md` § 7(3)).** Reset of an Arena with provider-owned chunks makes the retained chunk storage reusable under § 38; the provider requires no eager trimming. Release and destruction (§ 12(9)) release every owned chunk and its metadata exactly once through its originating binding. Reset/Release legality and live-reference rejection are unchanged, and no client gets per-object free.
 
@@ -2895,3 +2897,31 @@ Integrated 2026-11-23 from `rules/corrections/applied/MD-136-arena-default-const
 § 131(14) Parser and Sema recognize `Arena {}` and omitted Arena initialization without treating Arena as a user struct, synthesizing unverified fields or choosing backing heuristically. Sema publishes a resolved default-creation plan: fresh domain, initial epoch/state, no backing allocation, zero capacity, the frozen profile/growth classification, provider evidence or an explicitly absent provider, and cleanup obligations; it never fabricates a positive provider fact.
 
 § 131(15) Semantic IR and Sec MLIR represent default creation distinctly, preserving the allocation-free initial state and profile-controlled future growth. Missing layout/provider/ABI/schema facts remain explicit unresolved lowering boundaries, never a partial native module or silent fallback. Diagnostics distinguish an allowed empty default from an invalid positive-storage operation on it, naming the Target/Variant, policy, requested operation and the missing or inactive provider capability.
+
+---
+
+## § 132 Reset headroom query (MD-153)
+
+Integrated 2026-11-28 from `rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md` (owner approved 2026-11-27). The correction holds the full normative text and test scenarios T01–T66; this section is its owning summary.
+
+§ 132(1) `Arena` has one compiler-known get-only instance property `property HasResetHeadroom: bool` on its canonical semantic-builtin identity (§ 5). There is no setter, `try set`, callable form, mutable reference to the result or stored public field; `arena.HasResetHeadroom()` and assignment to it are rejected.
+
+§ 132(2) The property is readable through an available Arena owner or a legal shared or exclusive reference; it needs read authority only. Ordinary lifetime, availability, borrow and access rules apply; reading neither consumes, copies nor moves the Arena.
+
+§ 132(3) The getter is allocation-free, nonblocking and panic-free. It invokes no provider, mutates no cursor, invalidates nothing, advances neither the epoch nor the state version, transfers no backing ownership and reserves no headroom. The receiver expression keeps its own effects. The getter does not authorize Reset: it establishes neither exclusive access, absence of live dependencies, legal execution affinity nor profile compliance.
+
+§ 132(4) For a retained numeric epoch with current value `E` and the MD-140 maximum `MaxEpoch` (§ 38(8)), `HasResetHeadroom = E < MaxEpoch`; reserved representations follow the canonical next-epoch validity rule, and a nonnumeric representation supplies the equivalent predicate without allocation, blocking or panic. Reaching `MaxEpoch` is a successful Reset after which the property is `false` until the domain changes. Ordinary allocation does not change the result.
+
+§ 132(5) The result is `true` when the epoch mechanism is legitimately eliminated (§§ 39(6), 105). It may be folded to `true` under a proof of at least one remaining advance and to `false` under proven retained exhaustion; unknown headroom is neither constant and is computed at runtime. Metadata, width or representation must never be changed to make the result `true`. No count, width or epoch value becomes source-visible, and `true` promises exactly one more nonexhausting advance.
+
+§ 132(6) On a control-flow edge where `HasResetHeadroom` is established `true` for an ArenaDomain at an epoch state, Sema records a proof of one nonexhausting advance for that domain and state. A subsequent Reset of the same canonical domain (never by spelling or address) at the same state consumes it: no exhaustion panic is possible and no independent exhaustion check is required, while the Reset keeps its transition, invalidation and dependency rules. Equivalent boolean flow (an immutable local binding of the observation, a negated early-return guard, logical composition) gives the same proof while the observation's origin and truth stay established; a stored `true` is not a durable capability.
+
+§ 132(7) A proof is invalidated by a Reset of the domain, by any operation that may advance the epoch, end or replace the domain, and by an unknown call with sufficient access to mutate the Arena unless preservation is proven. Ordinary allocation and other operations proven not to affect the epoch do not invalidate it. At a join the proof survives only if it holds on every incoming path; a loop cannot reuse one observation for many advancing iterations, while a fresh dominating observation per iteration suffices. A proof for one domain never proves another. A `false` observation authorizes nothing and introduces no new mandatory diagnostic.
+
+§ 132(8) A valid proof removes only the `panic.arena-epoch-exhaustion` cause of the protected Reset (`effect_analysis.md` § 23(6A)); `@noPanic` then holds when every other operation satisfies it. An unguarded or inadequately guarded retained Reset keeps `MayPanic`. Borrow and dependency checks stay independent: a live reference across Reset is still rejected on a proven-headroom path.
+
+§ 132(9) A reachable, otherwise valid `Arena.Reset()` whose retained epoch exhaustion is not proven impossible reports the configurable advisory `A2013` / `arena.reset-headroom-unproven` (default `Information`; `rules/tooling/diagnostics.md` § 31B), identically for every epoch width including 64 bits. It is not reported for a proven, eliminated or unreachable Reset, nor as secondary advice on a Reset that is invalid for another reason. Its message is `Cannot prove that this Arena.Reset() has sufficient validity epoch headroom.` and its help `Check HasResetHeadroom before Reset(), or establish a bound on the number of resets.` No automatic fix wraps a Reset in a condition.
+
+§ 132(10) The query uses the same CompilationPlan reference policy, logical width, epoch representation and MD-140 panic policy as Reset. Sema retains the member identity, receiver Place and read authority, ArenaDomain and epoch-state dependency, width and representation, elimination status, query mode (runtime predicate or proven constant), proof provenance, source provenance and result type. The guarded Reset plan keeps its MD-140 facts plus the consumed proof and its observation provenance; absent metadata never becomes a positive fact.
+
+§ 132(11) Semantic IR represents the query as a canonical Arena observation (or a verified constant with provenance) with one boolean result and no state transition, ordered against operations that may advance the observed epoch or end its domain. P19 Reset consumes validated proofs: a proven advance may omit the exhaustion branch; an unproven retained Reset keeps the checked advance. The verifier rejects a proof tied to another domain or crossing an unjustified advance, a missing predicate at executable lowering and an omitted required check. Until executable lowering exists, emission reports the named implementation boundary instead of a fabricated boolean.

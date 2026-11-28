@@ -275,12 +275,20 @@ const (
 	// Character comparisons compare char by unsigned 8-bit value and rune by
 	// Unicode scalar value (operators.md "Character ordering", "Rune
 	// ordering"); both operands have the same character type (MD-105).
-	ResolvedCharacterCompareEQ       ResolvedOperatorKind = "character-compare-eq"
-	ResolvedCharacterCompareNE       ResolvedOperatorKind = "character-compare-ne"
-	ResolvedCharacterCompareLT       ResolvedOperatorKind = "character-compare-lt"
-	ResolvedCharacterCompareLE       ResolvedOperatorKind = "character-compare-le"
-	ResolvedCharacterCompareGT       ResolvedOperatorKind = "character-compare-gt"
-	ResolvedCharacterCompareGE       ResolvedOperatorKind = "character-compare-ge"
+	ResolvedCharacterCompareEQ ResolvedOperatorKind = "character-compare-eq"
+	ResolvedCharacterCompareNE ResolvedOperatorKind = "character-compare-ne"
+	ResolvedCharacterCompareLT ResolvedOperatorKind = "character-compare-lt"
+	ResolvedCharacterCompareLE ResolvedOperatorKind = "character-compare-le"
+	ResolvedCharacterCompareGT ResolvedOperatorKind = "character-compare-gt"
+	ResolvedCharacterCompareGE ResolvedOperatorKind = "character-compare-ge"
+	// Duration comparisons order two core durations by their signed int64
+	// nanosecond count (temporal.md § 5.5; owner decision 2026-11-08).
+	ResolvedDurationCompareEQ        ResolvedOperatorKind = "duration-compare-eq"
+	ResolvedDurationCompareNE        ResolvedOperatorKind = "duration-compare-ne"
+	ResolvedDurationCompareLT        ResolvedOperatorKind = "duration-compare-lt"
+	ResolvedDurationCompareLE        ResolvedOperatorKind = "duration-compare-le"
+	ResolvedDurationCompareGT        ResolvedOperatorKind = "duration-compare-gt"
+	ResolvedDurationCompareGE        ResolvedOperatorKind = "duration-compare-ge"
 	ResolvedEnumCompareEQ            ResolvedOperatorKind = "enum-compare-eq"
 	ResolvedEnumCompareNE            ResolvedOperatorKind = "enum-compare-ne"
 	ResolvedMembershipCompare        ResolvedOperatorKind = "membership-compare"
@@ -330,11 +338,16 @@ const (
 
 type ResolvedOperator struct {
 	// Float publishes immutable P20 operator facts; zero for non-float operators.
-	Float        ResolvedFloatOperation
-	Kind         ResolvedOperatorKind
-	LeftType     Type
-	RightType    *Type
-	ResultType   Type
+	Float      ResolvedFloatOperation
+	Kind       ResolvedOperatorKind
+	LeftType   Type
+	RightType  *Type
+	ResultType Type
+	// OperandType is the common operand type of a mixed-width operator
+	// (operators.md § 17(7)–(8)): LeftType and RightType keep the source
+	// operand types and the narrower one converts exactly to OperandType
+	// before the operation. Nil when both operands already share a type.
+	OperandType  *Type
 	RuntimeCheck bool
 	// ArithmeticProvenSafe records an overflow impossibility proof for this
 	// integer operation. Checked representation/source try eligibility are
@@ -1573,6 +1586,10 @@ func (a *Analyzer) ResolvedOperatorOf(expr ast.Expression) (ResolvedOperator, bo
 		right := *resolved.RightType
 		resolved.RightType = &right
 	}
+	if resolved.OperandType != nil {
+		operand := *resolved.OperandType
+		resolved.OperandType = &operand
+	}
 	return resolved, true
 }
 
@@ -1695,6 +1712,7 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		return
 	}
 	var resolved ResolvedOperator
+	var widenedFrom *[2]Type
 	switch expression := expr.(type) {
 	case *ast.PrefixExpression:
 		operand, ok := a.expressionTypes[expression.Right]
@@ -1741,6 +1759,12 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		if !leftOK || !rightOK {
 			return
 		}
+		// operators.md § 17(7)–(8): resolve a mixed-width operator over its
+		// common wider operand type, keeping the source operand types.
+		if wide, ok := widenedNumericOperandType(expression.Operator, left, right); ok {
+			widenedFrom = &[2]Type{left, right}
+			left, right = wide, wide
+		}
 		resolved = ResolvedOperator{LeftType: left, RightType: &right, ResultType: result, FailureBehavior: OperatorDoesNotFail}
 		switch expression.Operator {
 		case "in":
@@ -1761,6 +1785,14 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		}
 		if boolean, ok := resolvedBooleanEquality(expression.Operator, left, right, result); ok {
 			resolved = boolean
+			break
+		}
+		if isCoreDurationType(left) && isCoreDurationType(right) && result.Kind == BoolType {
+			kind, ok := map[string]ResolvedOperatorKind{"==": ResolvedDurationCompareEQ, "!=": ResolvedDurationCompareNE, "<": ResolvedDurationCompareLT, "<=": ResolvedDurationCompareLE, ">": ResolvedDurationCompareGT, ">=": ResolvedDurationCompareGE}[expression.Operator]
+			if !ok {
+				return
+			}
+			resolved.Kind = kind
 			break
 		}
 		if left.Kind == EnumType && right.Kind == EnumType && sameConcreteType(left, right) {
@@ -1797,6 +1829,13 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		resolved = integer
 	default:
 		return
+	}
+	if resolved.Kind != "" && widenedFrom != nil {
+		wide := resolved.LeftType
+		resolved.OperandType = &wide
+		resolved.LeftType = widenedFrom[0]
+		sourceRight := widenedFrom[1]
+		resolved.RightType = &sourceRight
 	}
 	if resolved.Kind != "" {
 		if prefix, ok := expr.(*ast.PrefixExpression); ok {

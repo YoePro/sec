@@ -1288,6 +1288,40 @@ let time: Seconds := Seconds(2)
 distance + time
 ```
 
+**§ 17(7)** Owner decision 2026-11-28: mixed widths within one numeric family widen
+to the wider type. For the arithmetic operators `+`, `-`, `*`, `/` and `%`, two
+plain operands of the same family and different widths yield the wider
+operand's type, and the narrower operand is converted exactly to it before the
+operation. The families are signed fixed-width integers (`int8` … `int256`),
+unsigned fixed-width integers (`uint8` … `uint256`), binary floats (`float32`,
+`float64`) and exact decimals (`decimal`, `decimal128`):
+
+```sec
+let a: int32 := 1
+let b: int64 := 2
+let c := a + b          // int64
+let d: decimal := 1.5m
+let e: decimal128 := 2m
+let f := d * e          // decimal128
+```
+
+**§ 17(8)** An ordered or equality comparison of such operands compares in the wider
+type.
+
+**§ 17(9)** Widening never crosses families: mixing signed and unsigned integers
+(`int32 + uint64`), integers and floats, or floats and decimals remains an
+operand type error and needs an explicit conversion. Bitwise operators and
+shifts keep their own operand rules (§§ 34–38).
+
+**§ 17(10)** Compound assignment does not widen its target: `a += b` with `a: int32`
+and `b: int64` computes an `int64` that cannot be stored in `a` without an
+explicit conversion, so it is an assignment type error.
+
+**§ 17(11)** Named, unit-bearing and constrained operands keep § 17(5)–(6) and their
+own rules; widening applies to plain fixed-width operands only. Whether the
+target-sized `int`, `uint` and `float` take part is not decided yet (MD-156);
+until then they mix only with their own type.
+
 ---
 
 ## § 18 Checked integer arithmetic

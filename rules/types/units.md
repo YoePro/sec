@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-18
-- **Last updated:** 2026-11-19 (MD-048 affine and logarithmic conversion semantics: §§ 21.1, 22.1–22.5); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-27 (MD-062 unit metadata value types)
+- **Last updated:** 2026-11-28 (Amendment MD-150 unit-preserving float members, exact arguments, T.Unit); 2026-11-19 (MD-048 affine and logarithmic conversion semantics: §§ 21.1, 22.1–22.5); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-27 (MD-062 unit metadata value types)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/units.md`
@@ -2437,3 +2437,7 @@ defined here.
 13. Compiler and LSP use one shared semantic unit model.
 14. Unit metadata may be erased only after all semantic consequences have been
     made explicit in lowering.
+
+## Amendment MD-150 (2026-11-28)
+
+Integrated from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md`. Float core members on a unit-bearing quantity operate on its coordinate in the current declared unit and keep carrier and unit: no normalization, prefix or magnitude change and no hidden conversion (`rules/library/core-library.md` § 9.4(3)). `Min`, `Max` and `Clamp` require arguments of exactly the receiver's unit identity; the member's exact-type rule takes precedence over otherwise permitted implicit unit conversions (§ 9.4(5)). `T.Unit` is `Some` of the declared unit's identity text or `None`, distinct from `<U>.Symbol` (§ 9.4(7)). Unit-kind, point/difference, domain and transform rules are not bypassed by member inheritance.

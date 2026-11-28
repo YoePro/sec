@@ -261,7 +261,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 		for _, operand := range op.Operands {
 			fmt.Fprintf(out, " %%%d", operand)
 		}
-	case OpArenaCreateBorrowed, OpArenaCreateOwnedFixed, OpArenaCreateGrowable, OpArenaCreateDefault, OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy:
+	case OpArenaCreateBorrowed, OpArenaCreateOwnedFixed, OpArenaCreateGrowable, OpArenaCreateDefault, OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy, OpArenaHasResetHeadroom:
 		formatArenaOperation(out, op)
 	case OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared, OpDynamicArrayAllocate, OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayPayloadSize,
 		OpStorageEstablishDomain, OpStorageAdvanceEpoch, OpStorageEndDomain, OpStorageReclaim:
@@ -414,6 +414,8 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerBinary, op.Operands[0], op.Operands[1])
 	case OpDecimalCompare:
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
+	case OpDecimalWiden:
+		fmt.Fprintf(out, " %%%d", op.Operands[0])
 	case OpDecimalNegChecked, OpDecimalBinaryChecked:
 		formatDecimalOperation(out, op)
 	case OpIntBitwise:

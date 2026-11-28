@@ -1,0 +1,51 @@
+module raw_nonnull
+
+fn Present(pointer: RawPtr[int]) void {
+    unsafe {
+        if pointer is not null {
+            let present := pointer
+            let direct := pointer.AsRef
+            let copied := present.AsRefMut
+            discard direct
+            discard copied
+        }
+        let outside := pointer.AsRef
+        discard outside
+    }
+}
+fn Guard(pointer: RawPtr[int]) void {
+    unsafe {
+        if pointer is null { return }
+        let guarded := pointer.AsRef
+        discard guarded
+    }
+}
+fn Else(pointer: RawPtr[int]) void {
+    unsafe {
+        if pointer is null {} else {
+            let other := pointer.AsRef
+            discard other
+        }
+    }
+}
+fn Logical(pointer: RawPtr[int], flag: bool) void {
+    unsafe {
+        if !(pointer is null) && flag {
+            let conjunction := pointer.AsRef
+            discard conjunction
+        }
+        if pointer is not null || flag {
+            let unknown := pointer.AsRef
+            discard unknown
+        }
+    }
+}
+fn Changed(pointer: RawPtr[int], replacement: RawPtr[int]) void {
+    unsafe {
+        if pointer is not null {
+            pointer = replacement
+            let changed := pointer.AsRef
+            discard changed
+        }
+    }
+}

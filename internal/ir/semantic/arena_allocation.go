@@ -155,5 +155,9 @@ func (fb *functionBuilder) buildArenaDefault(literal *ast.StructLiteral, plan se
 		fb.arenaDefaults = map[sema.InvalidationDomainID]bool{}
 	}
 	fb.arenaDefaults[plan.InvalidationDomain] = true
+	if fb.arenaDefaultProviders == nil {
+		fb.arenaDefaultProviders = map[sema.InvalidationDomainID]string{}
+	}
+	fb.arenaDefaultProviders[plan.InvalidationDomain] = plan.ProviderPlan
 	return builtValue{id: result.ID, typ: arena}, nil
 }

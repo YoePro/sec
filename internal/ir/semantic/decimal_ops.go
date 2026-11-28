@@ -25,6 +25,9 @@ const (
 	OpDecimalNegChecked    OpKind = "decimal.neg-checked"
 	OpDecimalBinaryChecked OpKind = "decimal.binary-checked"
 	OpDecimalCompare       OpKind = "decimal.compare"
+	// OpDecimalWiden converts a decimal exactly to decimal128: the 64-bit
+	// coefficient sign-extends and the scale is kept (operators.md § 17(7)).
+	OpDecimalWiden OpKind = "decimal.widen"
 )
 
 // DecimalBinaryKind is the arithmetic of decimal.binary-checked.
@@ -264,4 +267,28 @@ func verifyDecimalOperation(types *TypeTable, op Operation, values map[ValueID]V
 		return fmt.Errorf("%s must list division-by-zero", op.Kind)
 	}
 	return nil
+}
+
+// verifyDecimalWiden checks an exact decimal-to-decimal128 widening.
+// Rules: rules/foundations/operators.md — § 17(7).
+func verifyDecimalWiden(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(types, values[op.Operands[0]].Type, TypeDecimal) || !typeHasKind(types, op.Results[0].Type, TypeDecimal128) {
+		return fmt.Errorf("decimal.widen converts one decimal to decimal128")
+	}
+	return nil
+}
+
+// widenOperand converts value exactly to the wider operand type of a
+// mixed-width operator: a decimal widens with decimal.widen, a fixed-width
+// integer or binary float with numeric.convert-exact under the compiler's
+// own widening proof. A value already of the target type is unchanged.
+// Rules: rules/foundations/operators.md — § 17(7)–(8).
+func (fb *functionBuilder) widenOperand(value builtValue, target TypeID, loc Location) builtValue {
+	if value.typ == target {
+		return value
+	}
+	if typeHasKind(fb.owner.module.Types, target, TypeDecimal128) {
+		return fb.result(Operation{Kind: OpDecimalWiden, Operands: []ValueID{value.id}, Location: loc}, target)
+	}
+	return fb.result(Operation{Kind: OpNumericConvertExact, Operands: []ValueID{value.id}, ConversionProof: &compilerWideningProof, Location: loc}, target)
 }

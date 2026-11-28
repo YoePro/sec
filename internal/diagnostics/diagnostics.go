@@ -5,6 +5,10 @@ import (
 	"sort"
 )
 
+// SpecializationResourceLimit reports compiler work exhaustion, never source
+// non-convergence. Rules: rules/compiler/monomorphization.md — §18.7.
+const SpecializationResourceLimit = "S1268"
+
 // Native linking boundaries have stable identities independent of source errors.
 const (
 	LinkToolchainInvocation  = "S1262"
@@ -309,6 +313,10 @@ const (
 	// Rules: rules/compiler/compiler_known_members.md — Contextual fill;
 	// rules/collections/collections.md — §7.9 Slice Fill.
 	FillElementNotCopyable = "S1156"
+	// FillCountSigned rejects a fill count that is a signed runtime value or a
+	// negative constant (MD-155, owner decision 2026-11-28).
+	// Rules: rules/compiler/compiler_known_members.md — § 50(2).
+	FillCountSigned = "S1267"
 	// UnknownCallTarget identifies a failed function/type call lookup.
 	// Rules: rules/projects/modules.md — §21; rules/declarations/static.md — static methods.
 	UnknownCallTarget = "S1157"
@@ -591,6 +599,11 @@ const (
 	// carrier_width, preferred_scale, selected_scale, capacity_reduced, limiting_bound.
 	// Rules: rules/tooling/diagnostics.md — § 31A; rules/types/contracts.md — § 16.
 	InferredDecimalScale = "A2012"
+	// ArenaResetHeadroomUnproven advises at a reachable, otherwise valid
+	// Arena.Reset whose retained epoch exhaustion is not proven impossible
+	// (MD-153), identically for every logical epoch width.
+	// Rules: rules/tooling/diagnostics.md — § 31B; rules/memory/arena.md — § 132(9).
+	ArenaResetHeadroomUnproven = "A2013"
 	// ImplicitDiscardedResult explains a legal ordinary call-result discard.
 	// Rules: rules/control-flow/discard.md — §§12,37–38.
 	ImplicitDiscardedResult = "A3001"
@@ -624,6 +637,7 @@ var registry = map[string]Definition{
 	InactiveMatchArm:           {ID: InactiveMatchArm, Name: "control-flow.inactive-match-arm", Family: "control-flow", DefaultSeverity: SeverityInformation, Mandatory: false},
 	ImplicitEmptyCatchAll:      {ID: ImplicitEmptyCatchAll, Name: "union.implicit-empty-catch-all", Family: "union", DefaultSeverity: SeverityWarning, Mandatory: false},
 	UncheckedContractMayPanic:  {ID: UncheckedContractMayPanic, Name: "contracts.unchecked-contract-may-panic", Family: "types", DefaultSeverity: SeverityInformation, Mandatory: false},
+	ArenaResetHeadroomUnproven: {ID: ArenaResetHeadroomUnproven, Name: "arena.reset-headroom-unproven", Family: "arena", DefaultSeverity: SeverityInformation, Mandatory: false},
 	InferredDecimalScale: {ID: InferredDecimalScale, Name: "types.inferred-decimal-scale", Family: "types", DefaultSeverity: SeverityInformation, Mandatory: false, Arguments: []ArgumentDefinition{
 		{Name: "type", Kind: ArgumentType, Required: true, Description: "Named decimal type that inferred a scale."},
 		{Name: "carrier_width", Kind: ArgumentInteger, Required: true, Description: "Coefficient carrier width in bits."},
@@ -632,68 +646,77 @@ var registry = map[string]Definition{
 		{Name: "capacity_reduced", Kind: ArgumentBoolean, Required: true, Description: "Whether coefficient capacity reduced the preferred scale."},
 		{Name: "limiting_bound", Kind: ArgumentValue, Required: false, Description: "Exact limiting bound when capacity reduced the scale."},
 	}},
-	DurationConversionInvalid:             {ID: DurationConversionInvalid, Name: "temporal.invalid-duration-conversion", Family: "temporal", DefaultSeverity: SeverityError, Mandatory: true},
-	UnionVariantPayloadRequired:           {ID: UnionVariantPayloadRequired, Name: "union.variant-payload-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true},
-	UnionPatternPayloadBindingRequired:    {ID: UnionPatternPayloadBindingRequired, Name: "union.pattern-payload-binding-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true, Retired: true},
-	ProjectInvalidVersion:                 {ID: ProjectInvalidVersion, Name: "projects.invalid-version", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
-	ProjectInvalidBoundary:                {ID: ProjectInvalidBoundary, Name: "projects.invalid-project-boundary", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
-	DynamicArrayLiteralInvalid:            {ID: DynamicArrayLiteralInvalid, Name: "collections.dynamic-array-literal-invalid", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
-	FillElementNotCopyable:                {ID: FillElementNotCopyable, Name: "collections.fill-element-not-copyable", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
-	UnknownCallTarget:                     {ID: UnknownCallTarget, Name: "names.unknown-call-target", Family: "names", DefaultSeverity: SeverityError, Mandatory: true},
-	ImportedModuleMismatch:                {ID: ImportedModuleMismatch, Name: "modules.inconsistent-source-module", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
-	DuplicateImport:                       {ID: DuplicateImport, Name: "modules.duplicate-import", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
-	SelfImport:                            {ID: SelfImport, Name: "modules.self-import", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
-	ImportQualifierCollision:              {ID: ImportQualifierCollision, Name: "modules.import-qualifier-collision", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
-	DuplicateDeclaration:                  {ID: DuplicateDeclaration, Name: "declarations.duplicate-declaration", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
-	ArenaUseAfterInvalidation:             {ID: ArenaUseAfterInvalidation, Name: "arena.use-after-invalidation", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
-	CompileTimeEvaluationFailed:           {ID: CompileTimeEvaluationFailed, Name: "compile-time.evaluation-failed", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
-	CompileTimeForbiddenEffect:            {ID: CompileTimeForbiddenEffect, Name: "compile-time.forbidden-effect", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
-	CompileTimeResultNotMaterializable:    {ID: CompileTimeResultNotMaterializable, Name: "compile-time.result-not-materializable", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
-	CompileTimeResourceLimit:              {ID: CompileTimeResourceLimit, Name: "compile-time.resource-limit", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
-	CompileTimeDependencyCycle:            {ID: CompileTimeDependencyCycle, Name: "compile-time.dependency-cycle", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
-	CompileTimeCompilerInvariantFailure:   {ID: CompileTimeCompilerInvariantFailure, Name: "compile-time.compiler-invariant-failure", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
-	ProgramRuntimeUnsupported:             {ID: ProgramRuntimeUnsupported, Name: "initialization.unsupported-runtime-requirement", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
-	ProgramStartupCycle:                   {ID: ProgramStartupCycle, Name: "initialization.startup-dependency-cycle", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
-	ProgramShutdownCycle:                  {ID: ProgramShutdownCycle, Name: "initialization.shutdown-dependency-cycle", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
-	ProgramStaticDestructionUnsupported:   {ID: ProgramStaticDestructionUnsupported, Name: "initialization.unsupported-static-destruction", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
-	ProgramTerminationUnsupported:         {ID: ProgramTerminationUnsupported, Name: "initialization.unsupported-termination-policy", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
-	OverlappingTargetVariants:             {ID: OverlappingTargetVariants, Name: "attribute.overlapping-target-variants", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
-	IncompatibleVariantShape:              {ID: IncompatibleVariantShape, Name: "attribute.incompatible-variant-shape", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
-	UnknownConfigParameter:                {ID: UnknownConfigParameter, Name: "attribute.unknown-config-parameter", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
-	NoActiveVariant:                       {ID: NoActiveVariant, Name: "attribute.no-active-variant", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
-	CompilerCapabilityUnavailable:         {ID: CompilerCapabilityUnavailable, Name: "compiler.capability-unavailable", Family: "compiler-capability", DefaultSeverity: SeverityError, Mandatory: true},
-	MutexTargetCapability:                 {ID: MutexTargetCapability, Name: "mutex.target-capability", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	FloatTargetCapability:                 {ID: FloatTargetCapability, Name: "float.target-capability", Family: "types", DefaultSeverity: SeverityError, Mandatory: true},
-	AtomicTargetCapability:                {ID: AtomicTargetCapability, Name: "atomics.target-capability", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	AtomicCapabilityUnverified:            {ID: AtomicCapabilityUnverified, Name: "atomics.capability-unverified", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	AtomicLayoutIncomplete:                {ID: AtomicLayoutIncomplete, Name: "atomics.layout-incomplete", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	PhysicalThreadCapability:              {ID: PhysicalThreadCapability, Name: "thread.physical-capability", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	ObserverWaitUnavailable:               {ID: ObserverWaitUnavailable, Name: "observer.wait-unavailable", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	SelectOperationNotSelectable:          {ID: SelectOperationNotSelectable, Name: "select.operation-not-selectable", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	ProcessObserverInvalidOperation:       {ID: ProcessObserverInvalidOperation, Name: "process.observer-invalid-operation", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	BuildInfoUnavailable:                  {ID: BuildInfoUnavailable, Name: "build-info.unresolved-plan", Family: "types", DefaultSeverity: SeverityError, Mandatory: true},
-	UnsafeCallRequiresContext:             {ID: UnsafeCallRequiresContext, Name: "unsafe.call-requires-context", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
-	UnsafeOperationRequiresContext:        {ID: UnsafeOperationRequiresContext, Name: "unsafe.operation-requires-context", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
-	UnsafeUnnecessary:                     {ID: UnsafeUnnecessary, Name: "unsafe.unnecessary", Family: "unsafe", DefaultSeverity: SeverityInformation},
-	UnsafeRedundant:                       {ID: UnsafeRedundant, Name: "unsafe.redundant", Family: "unsafe", DefaultSeverity: SeverityInformation},
-	BorrowExplicitRefRequired:             {ID: BorrowExplicitRefRequired, Name: "borrowing.explicit-ref-required", Family: "borrowing", DefaultSeverity: SeverityError, Mandatory: true},
-	AtomicOrderNotCompileTime:             {ID: AtomicOrderNotCompileTime, Name: "atomic.order-not-compile-time", Family: "atomic", DefaultSeverity: SeverityError, Mandatory: true},
-	AtomicInvalidMemoryOrder:              {ID: AtomicInvalidMemoryOrder, Name: "atomic.invalid-memory-order", Family: "atomic", DefaultSeverity: SeverityError, Mandatory: true},
-	InterfaceReceiverCapability:           {ID: InterfaceReceiverCapability, Name: "interfaces.receiver-capability", Family: "interfaces", DefaultSeverity: SeverityError, Mandatory: true},
-	InterfaceConsumingReceiver:            {ID: InterfaceConsumingReceiver, Name: "interfaces.consuming-receiver", Family: "interfaces", DefaultSeverity: SeverityError, Mandatory: true},
-	OrdinaryConsumingReceiver:             {ID: OrdinaryConsumingReceiver, Name: "functions.consuming-receiver", Family: "functions", DefaultSeverity: SeverityError, Mandatory: true},
-	LogicalTaskContextRequired:            {ID: LogicalTaskContextRequired, Name: "concurrency.logical-task-context-required", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
-	CpuSetLiteral:                         {ID: CpuSetLiteral, Name: "thread.invalid-cpu-set-literal", Family: "thread", DefaultSeverity: SeverityError, Mandatory: true},
-	ThreadStorageCapacity:                 {ID: ThreadStorageCapacity, Name: "thread.invalid-storage-capacity", Family: "thread", DefaultSeverity: SeverityError, Mandatory: true},
-	ThreadTerminationNotPortable:          {ID: ThreadTerminationNotPortable, Name: "thread.termination-not-portable", Family: "thread", DefaultSeverity: SeverityError, Mandatory: true},
-	TaskFailureDomainMismatch:             {ID: TaskFailureDomainMismatch, Name: "task.failure-domain-mismatch", Family: "task", DefaultSeverity: SeverityError, Mandatory: true},
-	PropertyNotVisible:                    {ID: PropertyNotVisible, Name: "properties.not-visible", Family: "properties", DefaultSeverity: SeverityError, Mandatory: true},
-	PropertyReceiverMutable:               {ID: PropertyReceiverMutable, Name: "properties.mutable-receiver-required", Family: "properties", DefaultSeverity: SeverityError, Mandatory: true},
-	InterfaceConformancePlacement:         {ID: InterfaceConformancePlacement, Name: "interfaces.conformance-placement", Family: "interfaces", DefaultSeverity: SeverityError, Mandatory: true},
-	GuardConsumesBinding:                  {ID: GuardConsumesBinding, Name: "ownership.guard-consumes-binding", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
-	StaticInstanceReceiverRequired:        {ID: StaticInstanceReceiverRequired, Name: "static.instance-receiver-required", Family: "static", DefaultSeverity: SeverityError, Mandatory: true},
-	StaticFunctionContext:                 {ID: StaticFunctionContext, Name: "static.invalid-function-context", Family: "static", DefaultSeverity: SeverityError, Mandatory: true},
-	AssociatedStorageConflict:             {ID: AssociatedStorageConflict, Name: "static.associated-member-conflict", Family: "static", DefaultSeverity: SeverityError, Mandatory: true},
+	DurationConversionInvalid:           {ID: DurationConversionInvalid, Name: "temporal.invalid-duration-conversion", Family: "temporal", DefaultSeverity: SeverityError, Mandatory: true},
+	UnionVariantPayloadRequired:         {ID: UnionVariantPayloadRequired, Name: "union.variant-payload-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true},
+	UnionPatternPayloadBindingRequired:  {ID: UnionPatternPayloadBindingRequired, Name: "union.pattern-payload-binding-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true, Retired: true},
+	ProjectInvalidVersion:               {ID: ProjectInvalidVersion, Name: "projects.invalid-version", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
+	ProjectInvalidBoundary:              {ID: ProjectInvalidBoundary, Name: "projects.invalid-project-boundary", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
+	DynamicArrayLiteralInvalid:          {ID: DynamicArrayLiteralInvalid, Name: "collections.dynamic-array-literal-invalid", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
+	FillElementNotCopyable:              {ID: FillElementNotCopyable, Name: "collections.fill-element-not-copyable", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
+	FillCountSigned:                     {ID: FillCountSigned, Name: "collections.fill-count-signed", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
+	UnknownCallTarget:                   {ID: UnknownCallTarget, Name: "names.unknown-call-target", Family: "names", DefaultSeverity: SeverityError, Mandatory: true},
+	ImportedModuleMismatch:              {ID: ImportedModuleMismatch, Name: "modules.inconsistent-source-module", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	DuplicateImport:                     {ID: DuplicateImport, Name: "modules.duplicate-import", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	SelfImport:                          {ID: SelfImport, Name: "modules.self-import", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	ImportQualifierCollision:            {ID: ImportQualifierCollision, Name: "modules.import-qualifier-collision", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	DuplicateDeclaration:                {ID: DuplicateDeclaration, Name: "declarations.duplicate-declaration", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
+	ArenaUseAfterInvalidation:           {ID: ArenaUseAfterInvalidation, Name: "arena.use-after-invalidation", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
+	CompileTimeEvaluationFailed:         {ID: CompileTimeEvaluationFailed, Name: "compile-time.evaluation-failed", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
+	CompileTimeForbiddenEffect:          {ID: CompileTimeForbiddenEffect, Name: "compile-time.forbidden-effect", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
+	CompileTimeResultNotMaterializable:  {ID: CompileTimeResultNotMaterializable, Name: "compile-time.result-not-materializable", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
+	CompileTimeResourceLimit:            {ID: CompileTimeResourceLimit, Name: "compile-time.resource-limit", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
+	CompileTimeDependencyCycle:          {ID: CompileTimeDependencyCycle, Name: "compile-time.dependency-cycle", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
+	CompileTimeCompilerInvariantFailure: {ID: CompileTimeCompilerInvariantFailure, Name: "compile-time.compiler-invariant-failure", Family: "compile-time", DefaultSeverity: SeverityError, Mandatory: true},
+	ProgramRuntimeUnsupported:           {ID: ProgramRuntimeUnsupported, Name: "initialization.unsupported-runtime-requirement", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
+	ProgramStartupCycle:                 {ID: ProgramStartupCycle, Name: "initialization.startup-dependency-cycle", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
+	ProgramShutdownCycle:                {ID: ProgramShutdownCycle, Name: "initialization.shutdown-dependency-cycle", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
+	ProgramStaticDestructionUnsupported: {ID: ProgramStaticDestructionUnsupported, Name: "initialization.unsupported-static-destruction", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
+	ProgramTerminationUnsupported:       {ID: ProgramTerminationUnsupported, Name: "initialization.unsupported-termination-policy", Family: "initialization", DefaultSeverity: SeverityError, Mandatory: true},
+	OverlappingTargetVariants:           {ID: OverlappingTargetVariants, Name: "attribute.overlapping-target-variants", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
+	IncompatibleVariantShape:            {ID: IncompatibleVariantShape, Name: "attribute.incompatible-variant-shape", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
+	UnknownConfigParameter:              {ID: UnknownConfigParameter, Name: "attribute.unknown-config-parameter", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
+	NoActiveVariant:                     {ID: NoActiveVariant, Name: "attribute.no-active-variant", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
+	CompilerCapabilityUnavailable:       {ID: CompilerCapabilityUnavailable, Name: "compiler.capability-unavailable", Family: "compiler-capability", DefaultSeverity: SeverityError, Mandatory: true},
+	MutexTargetCapability:               {ID: MutexTargetCapability, Name: "mutex.target-capability", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	FloatTargetCapability:               {ID: FloatTargetCapability, Name: "float.target-capability", Family: "types", DefaultSeverity: SeverityError, Mandatory: true},
+	AtomicTargetCapability:              {ID: AtomicTargetCapability, Name: "atomics.target-capability", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	AtomicCapabilityUnverified:          {ID: AtomicCapabilityUnverified, Name: "atomics.capability-unverified", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	AtomicLayoutIncomplete:              {ID: AtomicLayoutIncomplete, Name: "atomics.layout-incomplete", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	PhysicalThreadCapability:            {ID: PhysicalThreadCapability, Name: "thread.physical-capability", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	ObserverWaitUnavailable:             {ID: ObserverWaitUnavailable, Name: "observer.wait-unavailable", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	SelectOperationNotSelectable:        {ID: SelectOperationNotSelectable, Name: "select.operation-not-selectable", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	ProcessObserverInvalidOperation:     {ID: ProcessObserverInvalidOperation, Name: "process.observer-invalid-operation", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	BuildInfoUnavailable:                {ID: BuildInfoUnavailable, Name: "build-info.unresolved-plan", Family: "types", DefaultSeverity: SeverityError, Mandatory: true},
+	UnsafeCallRequiresContext:           {ID: UnsafeCallRequiresContext, Name: "unsafe.call-requires-context", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
+	UnsafeOperationRequiresContext:      {ID: UnsafeOperationRequiresContext, Name: "unsafe.operation-requires-context", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
+	UnsafeUnnecessary:                   {ID: UnsafeUnnecessary, Name: "unsafe.unnecessary", Family: "unsafe", DefaultSeverity: SeverityInformation},
+	UnsafeRedundant:                     {ID: UnsafeRedundant, Name: "unsafe.redundant", Family: "unsafe", DefaultSeverity: SeverityInformation},
+	BorrowExplicitRefRequired:           {ID: BorrowExplicitRefRequired, Name: "borrowing.explicit-ref-required", Family: "borrowing", DefaultSeverity: SeverityError, Mandatory: true},
+	AtomicOrderNotCompileTime:           {ID: AtomicOrderNotCompileTime, Name: "atomic.order-not-compile-time", Family: "atomic", DefaultSeverity: SeverityError, Mandatory: true},
+	AtomicInvalidMemoryOrder:            {ID: AtomicInvalidMemoryOrder, Name: "atomic.invalid-memory-order", Family: "atomic", DefaultSeverity: SeverityError, Mandatory: true},
+	InterfaceReceiverCapability:         {ID: InterfaceReceiverCapability, Name: "interfaces.receiver-capability", Family: "interfaces", DefaultSeverity: SeverityError, Mandatory: true},
+	InterfaceConsumingReceiver:          {ID: InterfaceConsumingReceiver, Name: "interfaces.consuming-receiver", Family: "interfaces", DefaultSeverity: SeverityError, Mandatory: true},
+	OrdinaryConsumingReceiver:           {ID: OrdinaryConsumingReceiver, Name: "functions.consuming-receiver", Family: "functions", DefaultSeverity: SeverityError, Mandatory: true},
+	LogicalTaskContextRequired:          {ID: LogicalTaskContextRequired, Name: "concurrency.logical-task-context-required", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	CpuSetLiteral:                       {ID: CpuSetLiteral, Name: "thread.invalid-cpu-set-literal", Family: "thread", DefaultSeverity: SeverityError, Mandatory: true},
+	ThreadStorageCapacity:               {ID: ThreadStorageCapacity, Name: "thread.invalid-storage-capacity", Family: "thread", DefaultSeverity: SeverityError, Mandatory: true},
+	ThreadTerminationNotPortable:        {ID: ThreadTerminationNotPortable, Name: "thread.termination-not-portable", Family: "thread", DefaultSeverity: SeverityError, Mandatory: true},
+	TaskFailureDomainMismatch:           {ID: TaskFailureDomainMismatch, Name: "task.failure-domain-mismatch", Family: "task", DefaultSeverity: SeverityError, Mandatory: true},
+	PropertyNotVisible:                  {ID: PropertyNotVisible, Name: "properties.not-visible", Family: "properties", DefaultSeverity: SeverityError, Mandatory: true},
+	PropertyReceiverMutable:             {ID: PropertyReceiverMutable, Name: "properties.mutable-receiver-required", Family: "properties", DefaultSeverity: SeverityError, Mandatory: true},
+	InterfaceConformancePlacement:       {ID: InterfaceConformancePlacement, Name: "interfaces.conformance-placement", Family: "interfaces", DefaultSeverity: SeverityError, Mandatory: true},
+	GuardConsumesBinding:                {ID: GuardConsumesBinding, Name: "ownership.guard-consumes-binding", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	StaticInstanceReceiverRequired:      {ID: StaticInstanceReceiverRequired, Name: "static.instance-receiver-required", Family: "static", DefaultSeverity: SeverityError, Mandatory: true},
+	StaticFunctionContext:               {ID: StaticFunctionContext, Name: "static.invalid-function-context", Family: "static", DefaultSeverity: SeverityError, Mandatory: true},
+	AssociatedStorageConflict:           {ID: AssociatedStorageConflict, Name: "static.associated-member-conflict", Family: "static", DefaultSeverity: SeverityError, Mandatory: true},
+	SpecializationResourceLimit: {ID: SpecializationResourceLimit, Name: "generics.specialization-resource-limit", Family: "compiler-resource", DefaultSeverity: SeverityError, Mandatory: true,
+		Arguments: []ArgumentDefinition{
+			{Name: "diagnostic_class", Kind: ArgumentText, Required: true, Description: "Resource-limit classification, independent of source validity."},
+			{Name: "resource", Kind: ArgumentIdentifier, Required: true, Description: "The compiler work resource whose budget was exhausted."},
+			{Name: "limit", Kind: ArgumentInteger, Required: true, Description: "Maximum unique specializations permitted by this compiler work budget."},
+			{Name: "requested", Kind: ArgumentInteger, Required: true, Description: "Distinct specialization demand that would exceed the budget."},
+			{Name: "template", Kind: ArgumentIdentifier, Required: true, Description: "Template whose specialization request reached the work limit."},
+		}},
 	NonConvergingSpecialization:           {ID: NonConvergingSpecialization, Name: "generics.non-converging-specialization", Family: "generics", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidRangeSource:                    {ID: InvalidRangeSource, Name: "bounds.invalid-range-source", Family: "bounds", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidSliceRange:                     {ID: InvalidSliceRange, Name: "bounds.invalid-slice-range", Family: "bounds", DefaultSeverity: SeverityError, Mandatory: true},

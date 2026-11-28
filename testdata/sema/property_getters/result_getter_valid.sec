@@ -1,0 +1,22 @@
+module main
+
+type Box struct {
+    _value: int,
+}
+
+impl Box {
+    property Value: Result[int, ContractError] {
+        get {
+            return Ok(self._value)
+        }
+    }
+}
+
+fn Read(box: Box) Result[int, ContractError] {
+    let value := try box.Value
+    return Ok(value)
+}
+
+fn main() int {
+    return 0
+}

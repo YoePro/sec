@@ -1059,6 +1059,9 @@ type Symbol struct {
 	// the null sentinel, so every dereference through it is a proven null
 	// dereference (rules/memory/raw_pointers.md — § 7(8)).
 	RawPointerNull bool
+	// RawPointerNonNull snapshots a stable non-null proof copied into an immutable
+	// address binding; it proves no pointee validity (rules/platform/ffi.md §11).
+	RawPointerNonNull bool
 	// RawPointerOrigin is the Place an immutable RawPtr[T] binding was
 	// initialized from with `.Ptr` (nil when unknown); MD-070 conversions
 	// check it against live borrows and availability.
@@ -1877,4 +1880,11 @@ func equalityComparable(typ Type, visiting map[string]bool) bool {
 // module.
 func isCoreDurationType(typ Type) bool {
 	return typ.Kind == StructType && typ.Name == "duration" && (typ.Module == "" || typ.Module == "core")
+}
+
+// IsCoreDurationType is the exported form of isCoreDurationType for Semantic
+// IR, which lowers duration as the core struct holding its int64 nanoseconds.
+// Rules: rules/library/temporal.md — § 5.
+func IsCoreDurationType(typ Type) bool {
+	return isCoreDurationType(typ)
 }

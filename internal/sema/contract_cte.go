@@ -158,6 +158,9 @@ func (a *Analyzer) semanticCompileTimeConstantResolving(expr ast.Expression, vis
 		if _, outcome := a.semanticCompileTimeConstantResolving(expr.Object, visiting, Type{}, identifier, expression); outcome == compileTimeForbiddenClock {
 			return DefaultConstant{}, outcome
 		}
+		if value, outcome, handled := a.floatCorePropertyConstant(expr, visiting, identifier, expression); handled {
+			return value, outcome
+		}
 	case *ast.CallExpression:
 		// Arguments are evaluated before invoking a getter/function; an absent
 		// executor must not classify a forbidden clock operand as legal CTE.

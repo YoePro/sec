@@ -245,6 +245,25 @@ func (fb *functionBuilder) buildFloatCoreCall(call *ast.CallExpression, member *
 		value, err := fb.buildFloatClamp(call, member)
 		return value, true, err
 	}
+	return fb.buildFloatCoreMember(call, member, known, call.Arguments)
+}
+
+// buildFloatCoreProperty lowers the MD-150 property form (value.Abs,
+// value.IsNaN, value.Floor, ...) to the same float operation as the former
+// method, keeping the receiver's exact type as the value result.
+// Rules: rules/library/core-library.md — §§ 9.3–9.4; rules/mlir/packages/sec-mlir-dialect_package20.md — Amendment MD-150.
+func (fb *functionBuilder) buildFloatCoreProperty(member *ast.MemberExpression, known sema.CompilerKnownMember) (builtValue, bool, error) {
+	if known.Kind != sema.CompilerKnownProperty || known.Result.Kind == sema.ResultType {
+		return builtValue{}, false, nil
+	}
+	return fb.buildFloatCoreMember(member, member, known, nil)
+}
+
+// buildFloatCoreMember lowers one total float core member on its receiver and
+// exact-type arguments, evaluated left to right; result is the expression
+// whose resolved type is the classification bool.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 29–36.
+func (fb *functionBuilder) buildFloatCoreMember(result ast.Expression, member *ast.MemberExpression, known sema.CompilerKnownMember, arguments []ast.Expression) (builtValue, bool, error) {
 	operation, ok := floatCoreMethodOperations[known.ID]
 	if !ok {
 		return builtValue{}, false, nil
@@ -262,7 +281,7 @@ func (fb *functionBuilder) buildFloatCoreCall(call *ast.CallExpression, member *
 		return builtValue{}, true, err
 	}
 	operands := []ValueID{receiver.id}
-	for _, argument := range call.Arguments {
+	for _, argument := range arguments {
 		value, err := fb.buildExpr(argument, floatType)
 		if err != nil {
 			return builtValue{}, true, err
@@ -271,7 +290,7 @@ func (fb *functionBuilder) buildFloatCoreCall(call *ast.CallExpression, member *
 	}
 	resultType := floatType
 	if operation.kind == OpFloatClassify {
-		boolean, typed := fb.owner.analyzer.ResolvedTypeOf(call)
+		boolean, typed := fb.owner.analyzer.ResolvedTypeOf(result)
 		if !typed {
 			return builtValue{}, true, fb.unsupported("untyped float classification", member.Property.Token)
 		}

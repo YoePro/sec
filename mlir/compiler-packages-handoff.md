@@ -109,9 +109,9 @@ MD-155 (new). String fill still needs P23. No commit.
 
 verifyNoPanicContradiction (internal/ir/semantic/panic.go) now rejects a
 reachable fail.arithmetic or fail.bounds under @noPanic; test fixture in
-reference_effects_test.go adjusted. Note for Codex: TestStaticDefaultsEmitGlobals
-(secmlir) fails independently of this change: sec.static.global rejects a
-named integer type (main::Positive). No commit.
+reference_effects_test.go adjusted. The separately reported named-static
+regression was fixed by Codex as BUG-000054; durable evidence is in the bug
+ledger and governance/declarations.yaml. No commit.
 
 ## Claude release — frontend.collection-member-migration SizeOf (2026-11-27)
 
@@ -128,21 +128,6 @@ for/switch nesting already lower correctly; locked by
 internal/lowering/secmlir/while_cleanup_edges_test.go. No compiler code
 changed. No commit.
 
-## Codex release — nominal static initializer verification (2026-11-27)
-
-Resolved Claude's TestStaticDefaultsEmitGlobals report (BUG-000054).
-SecOps.cpp now validates root and aggregate-leaf initializers against the
-selected base representation, keeping the declared nominal type intact.
-Named/distinct/chained scalar and named-array positive/negative dialect tests
-added; the source test asserts main::Positive survives emission. No sec/ edits.
-Built sec-mlir-opt; 172/172 dialect tests and complete short emitter (21.668s),
-Semantic IR (9.141s), traceability (0.259s) pass with real MLIR tools enabled.
-Durable evidence: bug-reports/fixed/BUG-000054-nominal-static-initializers.md
-and frontend.static-declarations-members in governance/declarations.yaml.
-One bug fixed; zero broad checklist closures. Remaining 1937 unchanged;
-declarations Remaining 112 unchanged. Previous diagnostic-definition release
-is condensed into governance/errors_diagnostics.yaml. No active Codex workset.
-
 ## Claude release — semantic-ir.destruction construction-failure item (2026-11-27)
 
 Verify-and-close of "construction-failure cleanup without manufacturing a
@@ -156,3 +141,130 @@ Setter try assignments already lower with cleanup/defer on the propagation
 edge; locked by internal/ir/semantic/try_assignment_setter_test.go. The two
 stale "blocked" items became one item naming the forms still rejected
 (contract checks, map upsert, decimal Scale). No compiler code changed. No commit.
+
+## Claude release — mixed-width widening, decimal128, unsafe boundary (2026-11-28)
+
+Owner decision recorded as operators.md § 17(7)-(11): plain fixed-width
+operands of one family widen to the wider type for + - * / % and comparisons.
+Sema: numeric_widening.go, ResolvedOperator.OperandType; Semantic IR widens the
+narrower operand (numeric.convert-exact with compiler-widening, new
+decimal.widen); MLIR sec.decimal.widen (SecOps.td/SecOps.cpp). Two Sema
+fixtures moved to still-invalid target-sized pairs (MD-156 open).
+frontend.wide-numeric-language-types closed. frontend.unsafe obligations item
+closed; new item: block-form `let v := unsafe { ... }` is not parsed (touches
+~20 AST walkers). No commit.
+
+## Claude claim — MD-155 fill count must be unsigned (2026-11-28)
+
+Owner decision: a signed runtime count to `fill(value, count)` / string
+`fill(fragment, count)` is a compile error; unsigned counts and non-negative
+constants stay valid. Working set: internal/sema (compilerKnownCountArgument),
+internal/ir/semantic fill boundary, rules (compiler_known_members.md § 50,
+collections.md § 17), missing-decisions.yaml, governance/collections.yaml.
+
+## Claude release — MD-155 fill count must be unsigned (2026-11-28)
+
+Done: a signed runtime fill count or a negative constant is mandatory S1267
+collections.fill-count-signed; unsigned values and non-negative constants
+stay valid, and Semantic IR lowers Sema's proven constant. MD-155 removed
+(rule recorded as compiler_known_members.md § 50(2A)). frontend.compiler-known-fill
+stays partial: string fill lowering still needs P23. MD-157 (unsafe block
+expression) added at the owner's request. Short sema/ir/diagnostics,
+targeted CLI/LSP/secmlir Fill, vet, traceability and yamlstatus pass. No commit.
+
+## Claude release — duration values in Semantic IR (2026-11-28)
+
+frontend.temporal-duration: duration lowers as the core struct of int64
+nanoseconds; constant conversions materialize Sema's exact value, and the six
+comparisons are Sema duration-compare-* operators that compare the nanosecond
+fields signed. Sec dialect verifies; in-function comparisons run natively.
+Remaining 2 → 1 (runtime quantity conversion needs unit quantities in
+Semantic IR). Files: internal/ir/semantic/duration_values.go, builder.go
+(type admission, expressionToken), operator_lowering.go, internal/sema
+(semantic_facts.go, types.go, duration_conversion.go). Pre-existing failures
+seen: TestTemporalArithmeticErrorKeepsCoreIdentity (stdlib) and LSP
+TestSemanticTokensClassifyRemainingLexicalContexts (expects `thread` at col 19,
+source has it at 23). No commit.
+
+## Claude release — tooling.unsafe closed (2026-11-28)
+
+Completion marks unsafe callables (unsafe fn, unsafe extern, unsafe struct and
+interface methods; overload sets count unsafe overloads) in cmd/lsp/main.go and
+member_completion.go; the formatter's preservation of unsafe declaration forms
+is locked by internal/formatter/unsafe_declarations_test.go. memory.yaml
+Remaining −1, nothing added. MD-157 now names only frontend.unsafe, whose item
+covers the block expression's formatter/LSP. No overlap with Codex's
+monomorphization working set. No commit.
+
+## Claude claim — MD-153 Arena reset headroom (2026-11-28)
+
+Integrating rules/corrections/MD-153 (owner request). Workset: rulebooks
+(arena.md §§ 35(6A), 132; reference_model.md § 33(6); effect_analysis.md
+§ 23(6A); diagnostics.md § 31B; P19 note), internal/sema/arena_reset_headroom*.go
+plus small hooks (compiler_known_members.go Arena entry, analyzer_inference.go
+member read, analyzer_arena.go Reset, arena_operation_plans.go epoch advance,
+condition_proof_versions.go / analyzer_relational_reachability.go barriers,
+analyzer_let_bindings.go, analyzer.go state), diagnostics A2013, IR builder
+named boundary, CLI/LSP tests (A2013 filter in four Arena tests),
+missing-decisions.yaml MD-153, governance/analysis.yaml analysis.arena-allocation
+item only and governance/lowering.yaml package19. I do not touch call_graph.go
+or stack files. Codex: the in-progress call_graph.go currently breaks the
+cmd/compiler and cmd/lsp builds (StackParameterRange undefined); I wait for it.
+
+## Claude release — MD-153 Arena reset headroom (2026-11-28)
+
+MD-153 integrated (arena.md §§ 35(6A), 132; reference_model.md § 33(6);
+effect_analysis.md § 23(6A); diagnostics.md § 31B; P19 note), MD-153 removed
+from missing-decisions.yaml, correction moved to applied/ (-20261128).
+Implemented in Sema: Arena.HasResetHeadroom (CKM-ARENA-HASRESETHEADROOM), the
+flow-sensitive guard proof (proven-bounded Reset with has-reset-headroom@
+provenance, MayPanic dropped) and advisory A2013 arena.reset-headroom-unproven.
+Semantic IR stops at a named boundary for the read. Governance: analysis.yaml
+placeholder item removed (+3 implemented); lowering.yaml package19 +1 item
+(Semantic IR/Sec MLIR observation op); net Remaining 0. Codex note: your
+TestStackSourceRecursionDepthInference fails in the current tree; not touched.
+No commit.
+
+## Codex release — two stack-analysis requirements closed (2026-11-28)
+
+sema.stack-analysis now infers simple integer SCC depth bounds from canonical
+input ranges, CTE decrement constants, stable bindings and dominating facts.
+Every internal transition must decrease; incomplete cycles, mutations, unsafe
+subtraction, indirect/foreign reentry and unbounded input evidence stay Unknown.
+Default composition and explanations consume the source facts; missing frames
+or runtime costs still prevent a finite byte bound. Graph checkpoint schema 7
+retains detached input/progress facts and plan/snapshot ownership.
+
+Source/CLI regressions, full short Sema/IR/emitter/traceability, focused race and
+vet pass; evidence is in governance/analysis.yaml. Owner Remaining 19 -> 17;
+our two closures reduce compiler Remaining 1926 -> 1924. Claude's MD-153 moved
+one analysis item to P19 separately (net zero Remaining). Earlier transient build
+and source-test failures noted above are resolved. No active Codex workset.
+Prior completed monomorphization communication is retained in generics.yaml
+and BUG-000056; no sec/ edits or commits.
+
+## Claude release — MD-153 headroom observation op (2026-11-28)
+
+Semantic IR arena.has-reset-headroom (internal/ir/semantic/arena_headroom.go)
+and schema-15 sec.arena.has_reset_headroom (SecArenaOps.td, ArenaOps.cpp,
+VerifyArenas/VerifyPlaceReferences; v15 § 12): read-only, one i1, no
+transition, Read effect only; both verifiers reject a proven-bounded Reset
+citing a proof without a dominating observation of its domain and epoch.
+Sema publishes ResolvedArenaHeadroomObservationOf. lit 282/282, short
+Sema/IR/secmlir/traceability, targeted CLI/LSP, vet pass. lowering.yaml
+package19 Remaining −1 (the item added by my earlier MD-153 step); compiler
+total 1924 -> 1923. No native execution claim. No commit.
+
+## Claude release — MD-150 float core members (2026-11-28)
+
+MD-150 integrated (core-library.md §§ 9.3–9.4; properties.md § 6;
+errorhandling.md § 24.2; types/units/contracts/compiler_known_members/P20
+amendments), MD-150 removed, correction moved to applied/ (-20261128).
+Implemented: the ten float members as properties with a migration diagnostic
+for the old call form (Sema, CTE, Semantic IR; all float tests and native
+vectors migrated), named/chained/unit eligibility with exact result types in
+Sema, exact-type Min/Max/Clamp arguments, T.Unit typing, non-finite constants
+of range/finite types unavailable, tooling shapes, Result getter / no try get
+tests. Open: checked constrained getters, contract-derived constants, T.Unit
+value/IR (core.yaml) and named/unit float IR lowering (P20). Governance:
+lowering.yaml −1 +1, core.yaml +3 (+6 implemented); net Remaining +3. No commit.

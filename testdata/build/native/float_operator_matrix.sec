@@ -46,28 +46,28 @@ fn CheckF32(one: float32, two: float32, a: float32) int {
     if !(one / (a - a) > zero) || !(one / (negative - negative) > zero) {
         return 9
     }
-    if !infinity.IsInfinite() || !(-infinity).IsInfinite() || !(infinity > a) || !(-infinity < negative) {
+    if !infinity.IsInfinite || !(-infinity).IsInfinite || !(infinity > a) || !(-infinity < negative) {
         return 10
     }
-    if !overflow.IsInfinite() || !(overflow > zero) || !(negativeOverflow < zero) || !(largest + largest).IsInfinite() {
+    if !overflow.IsInfinite || !(overflow > zero) || !(negativeOverflow < zero) || !(largest + largest).IsInfinite {
         return 11
     }
-    if !(infinity - infinity).IsNaN() || !(infinity / infinity).IsNaN() || !(infinity * zero).IsNaN() || !(one % zero).IsNaN() {
+    if !(infinity - infinity).IsNaN || !(infinity / infinity).IsNaN || !(infinity * zero).IsNaN || !(one % zero).IsNaN {
         return 12
     }
-    if !(nan + one).IsNaN() || !(nan - one).IsNaN() || !(nan * one).IsNaN() || !(nan / one).IsNaN() || !(nan % one).IsNaN() {
+    if !(nan + one).IsNaN || !(nan - one).IsNaN || !(nan * one).IsNaN || !(nan / one).IsNaN || !(nan % one).IsNaN {
         return 13
     }
     if !(one / infinity == zero) || !(one / (one / -infinity) < zero) {
         return 14
     }
-    if !smallest.IsSubnormal() || !smallest.IsFinite() || smallest <= zero || smallest / two != zero {
+    if !smallest.IsSubnormal || !smallest.IsFinite || smallest <= zero || smallest / two != zero {
         return 15
     }
     if smallest + smallest <= smallest || smallest * two != smallest + smallest || !(one / (-smallest / two) < zero) {
         return 16
     }
-    if !one.IsNormal() || !one.IsFinite() || zero.IsNormal() || zero.IsSubnormal() || negativeZero.IsSubnormal() {
+    if !one.IsNormal || !one.IsFinite || zero.IsNormal || zero.IsSubnormal || negativeZero.IsSubnormal {
         return 17
     }
     return 0
@@ -116,28 +116,28 @@ fn CheckF64(one: float64, two: float64, a: float64) int {
     if !(one / (a - a) > zero) || !(one / (negative - negative) > zero) {
         return 9
     }
-    if !infinity.IsInfinite() || !(-infinity).IsInfinite() || !(infinity > a) || !(-infinity < negative) {
+    if !infinity.IsInfinite || !(-infinity).IsInfinite || !(infinity > a) || !(-infinity < negative) {
         return 10
     }
-    if !overflow.IsInfinite() || !(overflow > zero) || !(negativeOverflow < zero) || !(largest + largest).IsInfinite() {
+    if !overflow.IsInfinite || !(overflow > zero) || !(negativeOverflow < zero) || !(largest + largest).IsInfinite {
         return 11
     }
-    if !(infinity - infinity).IsNaN() || !(infinity / infinity).IsNaN() || !(infinity * zero).IsNaN() || !(one % zero).IsNaN() {
+    if !(infinity - infinity).IsNaN || !(infinity / infinity).IsNaN || !(infinity * zero).IsNaN || !(one % zero).IsNaN {
         return 12
     }
-    if !(nan + one).IsNaN() || !(nan - one).IsNaN() || !(nan * one).IsNaN() || !(nan / one).IsNaN() || !(nan % one).IsNaN() {
+    if !(nan + one).IsNaN || !(nan - one).IsNaN || !(nan * one).IsNaN || !(nan / one).IsNaN || !(nan % one).IsNaN {
         return 13
     }
     if !(one / infinity == zero) || !(one / (one / -infinity) < zero) {
         return 14
     }
-    if !smallest.IsSubnormal() || !smallest.IsFinite() || smallest <= zero || smallest / two != zero {
+    if !smallest.IsSubnormal || !smallest.IsFinite || smallest <= zero || smallest / two != zero {
         return 15
     }
     if smallest + smallest <= smallest || smallest * two != smallest + smallest || !(one / (-smallest / two) < zero) {
         return 16
     }
-    if !one.IsNormal() || !one.IsFinite() || zero.IsNormal() || zero.IsSubnormal() || negativeZero.IsSubnormal() {
+    if !one.IsNormal || !one.IsFinite || zero.IsNormal || zero.IsSubnormal || negativeZero.IsSubnormal {
         return 17
     }
     return 0
@@ -186,28 +186,28 @@ fn CheckPlatform(one: float, two: float, a: float) int {
     if !(one / (a - a) > zero) || !(one / (negative - negative) > zero) {
         return 9
     }
-    if !infinity.IsInfinite() || !(-infinity).IsInfinite() || !(infinity > a) || !(-infinity < negative) {
+    if !infinity.IsInfinite || !(-infinity).IsInfinite || !(infinity > a) || !(-infinity < negative) {
         return 10
     }
-    if !overflow.IsInfinite() || !(overflow > zero) || !(negativeOverflow < zero) || !(largest + largest).IsInfinite() {
+    if !overflow.IsInfinite || !(overflow > zero) || !(negativeOverflow < zero) || !(largest + largest).IsInfinite {
         return 11
     }
-    if !(infinity - infinity).IsNaN() || !(infinity / infinity).IsNaN() || !(infinity * zero).IsNaN() || !(one % zero).IsNaN() {
+    if !(infinity - infinity).IsNaN || !(infinity / infinity).IsNaN || !(infinity * zero).IsNaN || !(one % zero).IsNaN {
         return 12
     }
-    if !(nan + one).IsNaN() || !(nan - one).IsNaN() || !(nan * one).IsNaN() || !(nan / one).IsNaN() || !(nan % one).IsNaN() {
+    if !(nan + one).IsNaN || !(nan - one).IsNaN || !(nan * one).IsNaN || !(nan / one).IsNaN || !(nan % one).IsNaN {
         return 13
     }
     if !(one / infinity == zero) || !(one / (one / -infinity) < zero) {
         return 14
     }
-    if !smallest.IsSubnormal() || !smallest.IsFinite() || smallest <= zero || smallest / two != zero {
+    if !smallest.IsSubnormal || !smallest.IsFinite || smallest <= zero || smallest / two != zero {
         return 15
     }
     if smallest + smallest <= smallest || smallest * two != smallest + smallest || !(one / (-smallest / two) < zero) {
         return 16
     }
-    if !one.IsNormal() || !one.IsFinite() || zero.IsNormal() || zero.IsSubnormal() || negativeZero.IsSubnormal() {
+    if !one.IsNormal || !one.IsFinite || zero.IsNormal || zero.IsSubnormal || negativeZero.IsSubnormal {
         return 17
     }
     return 0

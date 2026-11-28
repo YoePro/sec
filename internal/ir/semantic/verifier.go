@@ -79,6 +79,10 @@ func Verify(module *Module) error {
 	return nil
 }
 
+// verifyTypes checks semantic type invariants and concrete generic type edges;
+// physical size, alignment and ABI classification remain later plan decisions.
+// Rules: rules/compiler/semantic_ir.md — §§7–8,20;
+// rules/compiler/monomorphization.md — §§13.2–13.4.
 func verifyTypes(table *TypeTable) error {
 	for i, t := range table.types {
 		id := TypeID(i + 1)
@@ -151,7 +155,7 @@ func verifyTypes(table *TypeTable) error {
 			}
 		}
 	}
-	return verifyConcreteTypes(table)
+	return VerifyTypeConcreteness(table)
 }
 
 // canonicalArrayLength enforces the exact decimal fixed length spelling used by
@@ -977,6 +981,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyDecimalOperation(module.Types, op, values); err != nil {
 			return err
 		}
+	case OpDecimalWiden:
+		if err := verifyDecimalWiden(module.Types, op, values); err != nil {
+			return err
+		}
 	case OpIntBinaryChecked:
 		if !validIntegerBinaryKind(op.IntegerBinary) || !validCheckedResults(module.Types, op, values, 2) || values[op.Operands[0]].Type != values[op.Operands[1]].Type {
 			return fmt.Errorf("invalid int.binary-checked")
@@ -1282,7 +1290,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyAllocationContextProducer(module, op, values); err != nil {
 			return err
 		}
-	case OpArenaCreateBorrowed, OpArenaCreateOwnedFixed, OpArenaCreateGrowable, OpArenaCreateDefault, OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy:
+	case OpArenaCreateBorrowed, OpArenaCreateOwnedFixed, OpArenaCreateGrowable, OpArenaCreateDefault, OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy, OpArenaHasResetHeadroom:
 		if err := verifyArenaOperation(module, op, values); err != nil {
 			return err
 		}

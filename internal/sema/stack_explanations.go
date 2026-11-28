@@ -145,7 +145,11 @@ func explainStackSummary(context stackExplanationContext, report StackExplanatio
 			}
 		}
 		explanation := StackRecursionExplanation{Members: append([]CallableID(nil), component.Members...), Entry: entry, Contribution: maximum(entry, report.CompilationPlanID), Depth: UnknownRecursionDepth()}
-		if proof := matchingStackRecursionProof(context.graph, context.stamp, component.Members, report.Level, report.CompilationPlanID, proofs); proof != nil {
+		key := stackRecursionProofScope{report.Level, report.CompilationPlanID}
+		if _, exists := context.proofs[key]; !exists {
+			context.proofs[key] = inferredStackProofs(context.graph, report.Level, report.CompilationPlanID, proofs)
+		}
+		if proof := matchingStackRecursionProof(context.graph, context.stamp, component.Members, report.Level, report.CompilationPlanID, context.proofs[key]); proof != nil {
 			explanation.HasVerifiedDepth = true
 			explanation.Depth = proof.depth
 			explanation.DepthSource = proof.source
@@ -162,16 +166,20 @@ type stackExplanationContext struct {
 	stamp      string
 	components []SameStackComponent
 	byMember   map[CallableID]int
+	proofs     map[stackRecursionProofScope][]*StackRecursionDepthProof
+}
+
+type stackRecursionProofScope struct {
+	level StackMeasurementLevel
+	plan  string
 }
 
 // newStackExplanationContext shares immutable graph facts across one reporting
 // batch while preserving exact snapshot qualification of attached depth proofs.
 // Rules: rules/analysis/stack_analysis.md — "Call graph ownership", "Stack cause paths", "CompilationPlan dependence".
 func newStackExplanationContext(graph *CallGraph, proofs []*StackRecursionDepthProof) stackExplanationContext {
-	context := stackExplanationContext{graph: graph, components: graph.SameStackComponents(), byMember: map[CallableID]int{}}
-	if len(proofs) != 0 {
-		context.stamp = stackRecursionGraphStamp(graph)
-	}
+	context := stackExplanationContext{graph: graph, components: graph.SameStackComponents(), byMember: map[CallableID]int{}, proofs: map[stackRecursionProofScope][]*StackRecursionDepthProof{}}
+	context.stamp = stackRecursionGraphStamp(graph)
 	for index, component := range context.components {
 		if !component.Recursive {
 			continue

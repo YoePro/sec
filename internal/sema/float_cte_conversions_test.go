@@ -76,20 +76,20 @@ func TestCompileTimeFloatCoreMethods(t *testing.T) {
 let Minus: float64 := -2.5g
 let NegativeZero: float64 := -0.0g
 let Tiny: float32 := float32.Epsilon * float32.Epsilon * float32.Epsilon * float32.Epsilon * float32.Epsilon * float32.Epsilon
-let Abs: float64 := Minus.Abs()
-let Round: float64 := Minus.Round()
-let Floor: float64 := Minus.Floor()
-let Ceiling: float64 := Minus.Ceiling()
-let Truncate: float64 := Minus.Truncate()
+let Abs: float64 := Minus.Abs
+let Round: float64 := Minus.Round
+let Floor: float64 := Minus.Floor
+let Ceiling: float64 := Minus.Ceiling
+let Truncate: float64 := Minus.Truncate
 let NegativeHalf: float64 := -0.5g
-let ZeroCeiling: float64 := NegativeHalf.Ceiling()
+let ZeroCeiling: float64 := NegativeHalf.Ceiling
 let MinZero: float64 := NegativeZero.Min(0.0g)
 let MaxNaN: float64 := Minus.Max(float64.NaN)
-let IsNaN: bool := float64.NaN.IsNaN()
-let Subnormal: bool := Tiny.IsSubnormal()
-let Normal: bool := Tiny.IsNormal()
-let Infinite: bool := float64.Infinity.IsInfinite()
-let Finite: bool := float64.Infinity.IsFinite()
+let IsNaN: bool := float64.NaN.IsNaN
+let Subnormal: bool := Tiny.IsSubnormal
+let Normal: bool := Tiny.IsNormal
+let Infinite: bool := float64.Infinity.IsInfinite
+let Finite: bool := float64.Infinity.IsFinite
 
 fn main() int {
     return 0

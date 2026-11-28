@@ -34,6 +34,7 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 				a.reportStringMaterializations()
 				a.reportCheckedConversions()
 				a.validateArenaGenericRequirements()
+				a.validateRawAccessGenericRequirements()
 				a.linkGenericSpecializations()
 			})},
 		{id: "no-panic", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 50,

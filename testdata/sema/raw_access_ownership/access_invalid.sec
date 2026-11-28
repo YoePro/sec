@@ -1,0 +1,20 @@
+module raw_access
+
+@noCopy
+type Token struct { Value: int }
+
+type Resource struct { Value: int }
+impl Resource { free {} }
+
+fn ReadToken(pointer: RawPtr[Token]) void {
+    unsafe { let duplicate := pointer.Read() }
+}
+fn ReadResource(pointer: RawPtr[Resource]) void {
+    unsafe { let duplicate := pointer.Read() }
+}
+fn WriteResource(pointer: RawPtr[Resource], value: Resource) void {
+    unsafe { pointer.Write(value) }
+}
+fn WriteToken(pointer: RawPtr[Token], value: Token) void {
+    unsafe { pointer.Write(value) }
+}

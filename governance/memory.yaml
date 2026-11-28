@@ -202,12 +202,13 @@ integrations:
       - cmd/lsp/unsafe_callable_conformance_test.go
       - testdata/sema/unsafe_callable_conformance
     implemented:
+      - "Caller obligations and safe-wrapper boundaries are preserved (2026-11-28, TestSafeWrapperBoundaryPreservesObligationsTrustAndEffects, with TestTrustProvenanceGraph and TestUnsafeCanonicalEffects): a safe wrapper that authorizes an unsafe call is safe to call from safe code without unsafe, the introducing RawPtr.Read keeps its registry obligations, the wrapper keeps its authorized unsafe call with obligations, a safe caller's provenance path reaches the wrapper, and an unsafe block inside a safe wrapper does not suppress a panic effect against a caller's @noPanic (unsafe.md §§ 8, 12-14)."
       - "direct single-call form (MD-079 decided 2026-10-18; unsafe.md § 4(9)–(13), grammar.md UnsafeCallExpression, formatter.md § 19(14)): `unsafe Call()` parses at prefix precedence as an expression or statement and records ast.CallExpression.Unsafe; Sema authorizes exactly that call (Analyzer.callUnsafeAuthorized) — its receiver, arguments and neighbors keep their own requirements and ordinary type checking applies; a block-less unsafe without a call is a parse error; the formatter keeps one space and never converts between forms; Semantic IR prints unsafe-direct@loc(...) on the call; the native track builds and runs a prefixed call"
       - "Unsafe callable bodies start outside an unsafe context: unmarked raw-pointer operations and unsafe calls are rejected even inside unsafe fn, explicit unsafe blocks remain valid and do not leak permission, and callable caller requirements remain enforced."
       - "2026-11-12: unsafe operation classification is centralized in one canonical registry (sema.UnsafeOperations, internal/sema/unsafe_operations.go): every requirement (unsafe callable calls including type-pack forwarding, raw-pointer Read/Write/Volatile*, Offset/AddBytes/Difference, AsRef/AsRefMut, Ptr/ptr address formation, raw address conversions, null sentinel and null tests, inline assembly) goes through Analyzer.authorizeUnsafe, which records the site's kind, authorization and obligations; the registry fixes each kind's explanation, caller obligations (raw-pointer obligations from the compiler-known member registry), safe alternative, whether call-form unsafe may authorize it and its diagnostic (S1240 unsafe.call-requires-context, S1204, S1080, S1241 unsafe.operation-requires-context). Compiler and LSP consume the same registry (UnsafeOperationSites, UnsafeOperationAt) (TestUnsafeOperationRegistry)."
       - "Unsafe callable safety completed 2026-11-23 (unsafe.md §§4,6–7,10–11,39–41; BUG-000050): ordinary and attributed unsafe impl methods share the unsafe declaration parser and retain the same caller-facing marker/body. The canonical interface comparator rejects an unsafe implementation of a safe requirement, including inherited interfaces and generic owners; the existing incompatible-member diagnostic preserves both locations and explains why call-site authorization cannot change a safe contract. Safe-to-unsafe requirement compatibility remains allowed where represented. An all-depth source matrix covers ordinary/generic/overloaded functions, plain/attributed methods, unsafe extern, safe wrappers, explicit unsafe bodies, nested receiver/argument boundaries and rejected unsafe function values. CLI check/IR/MLIR gates produce no output for invalid source, and LSP uses the same registered diagnostics. Full caller-obligation proof remains the distinct existing remaining item; no future interface syntax or dynamic-dispatch lowering is claimed."
     remaining:
-      - preserve caller obligations and safe-wrapper boundaries
+      - decide and, if kept, implement the block-form unsafe expression `let value := unsafe { ... }`, including its formatter and LSP support (unsafe.md § 4(4)-(5), § 51(1), § 55(2); grammar.md has only the statement block § 64 and the direct call form § 91, and the parser rejects the expression) (blocked by decision MD-157)
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./internal/parser -run "UnsafeInterfaceImplementationPreservesSafety|UnsafeCallableSafetyMatrix|InterfaceMethodSafetyCompatibilityDirection|UnsafeImplMethodRetention" -count=1 -timeout=90s
         result: "Passed 2026-11-23: Sema 2.050s and parser 1.174s. All-depth direct/inherited/generic interface witnesses and attributed variants, ordinary callable matrix and safe-to-unsafe compatibility direction pass. Overlay restoring the old comparator accepts the three invalid implementations, proving regression sensitivity (BUG-000050)."
@@ -332,7 +333,31 @@ integrations:
   - id: frontend.arena
     area: arena-builtin-members-ownership-lifecycle
     status: partial
+    revised: "2026-11-28"
     repository_baseline: 814a584
+    rules:
+      - rules/memory/arena.md
+      - rules/memory/destruction.md
+      - rules/corrections/applied/correction-arena-release-lifecycle-20260902.md
+      - rules/tooling/diagnostics.md
+    code:
+      - internal/sema/analyzer_arena.go
+      - internal/sema/arena_nested.go
+      - internal/sema/arena_operation_plans.go
+      - internal/sema/arena_invalidation_diagnostics.go
+      - internal/sema/cleanup_cancellations.go
+    tests:
+      - internal/sema/arena_terminal_conformance_test.go
+      - internal/sema/arena_nested_source_conformance_test.go
+      - internal/sema/arena_nested_test.go
+      - internal/sema/arena_parent_plans_test.go
+      - cmd/compiler/arena_nested_test.go
+      - cmd/lsp/arena_nested_test.go
+      - testdata/sema/arena_terminal/valid.sec
+      - testdata/sema/arena_terminal/terminal_invalid.sec
+      - testdata/sema/arena_nested_sources/dependencies_invalid.sec
+      - testdata/sema/arena_nested_valid.sec
+      - testdata/sema/arena_nested_invalid.sec
     implemented:
       - "(verified 2026-11-27) Sema ArenaFailurePlan maps every failure to the core AllocationError with an unchanged owner, epoch and prior allocations on failure and no domain on failed creation (P19-06); Semantic IR and schema 15 enforce the same atomicity (P19-33). Tests: TestArenaFailurePlans, TestPackage19AllocationAtomicityMatrix."
       - Arena semantic builtin exists
@@ -341,14 +366,21 @@ integrations:
       - lowercase arena is treated as ordinary identifier
       - LSP completion is sourced from compiler-known member registry for represented Arena members
       - initial released-owner use rejection exists
+      - represent Release as compiler-known terminal lifecycle consumption without generalizing ordinary consuming methods
+      - complete nested Arena/source diagnostics
     remaining:
       - complete move-only Arena ownership and composition across every source form
-      - represent Release as compiler-known terminal lifecycle consumption without generalizing ordinary consuming methods
       - complete borrowed backing exclusive-lifetime validation
       - complete constructor/provider policy validation
       - complete New/Alloc layout/default/trivial-destruction validation
       - complete Reset/Release dependency validation through canonical memory identities
-      - complete nested Arena/source diagnostics
+    verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run TestArenaTerminalRelease -count=1 -timeout=90s
+        result: "Passed 2026-11-28: Sema 1.368s, CLI 14.725s, LSP 13.812s. Final strengthened terminal checks include stable use-after-release/borrow-authority diagnostic IDs, no successful lifecycle plan at any rejected operation, and one cancellation with matching canonical receiver Place and released reason. CLI fixtures compile as isolated source modules so intentionally invalid siblings cannot contaminate the valid control."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/sema ./internal/traceability -count=1 -timeout=120s; go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "Test(NestedArenaSourceConformance|NestedArenaJoinedSources|NestedArenaCompiler|NestedArenaLSP|ArenaParentOperationPlans|ArenaParentPlanJoinedOrigins|NestedArenaDependencies)$" -count=1 -timeout=120s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-11-28: complete short Sema 30.725s and traceability 0.244s; nested-source race Sema 2.416s, CLI 30.559s, LSP 12.866s; vet clean. Existing named/temporary backing, parent/child moves, grandchildren, child Reset versus Release, scoped destruction, loops, escapes and joined-parent plan tests are supplemented by multiple live children and moved children retaining two possible parent domains. Diagnostics choose a deterministic source witness, retain parent/child source names, focused method spans, Invalid proof, help and two navigable locations across depths/widths/reanalysis. Rejected invalidation creates no successful lifecycle plan and legal subsequent cleanup/reset has no cascade. CLI check/analyse/emit-ir preserve the same errors without IR output; LSP unsaved correction clears stale dependencies. Second whole frontend requirement verified and closed: frontend.arena Remaining 6 to 5, memory.yaml 274 to 272 overall. Broader dependency discovery/NLL/provider execution remains explicitly tracked separately; no checklist subdivision or new compiler semantics."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "Test(ArenaTerminalRelease|NestedArenaJoinedSources|NestedArenaSourceConformance)" -count=1 -timeout=90s
+        result: "Passed 2026-11-28: Sema 0.185s, CLI 7.876s, LSP 6.066s. Terminal Release conformance is checked at Interactive/Standard/Deep and absent/32/64-bit scalar plans: owner consumption/domain end, void non-fallible result, exactly one cleanup cancellation with the same Place and released provenance, backing access after Release, source owner moves, Reset remaining nonterminal, and ordinary same-named user methods retaining ordinary receiver semantics. Double Release, Reset and move after Release retain S1088 ownership provenance; borrowed Release remains S1163 and publishes no successful plan. CLI and editor consume the same decisions. Existing lifecycle implementation required no production-code change. First whole requirement verified and closed: frontend.arena Remaining 7 to 6; physical provider release/lowering and broader ownership remain under their existing owners."
 
   - id: semantic-ir.copy-move
     area: semantic-ir-ownership
@@ -859,8 +891,8 @@ integrations:
       - complete inline-assembly effect trust integration
 
   - id: tooling.unsafe
-    status: partial
-    revised: "2026-11-17"
+    status: implemented
+    revised: "2026-11-28"
     rules:
       - rules/memory/unsafe.md
       - rules/tooling/cli.md
@@ -870,7 +902,11 @@ integrations:
       - cmd/compiler/analyse_cli.go
       - internal/sema/trust_provenance.go
       - cmd/lsp/unsafe_actions.go
+      - cmd/lsp/main.go
+      - cmd/lsp/member_completion.go
     tests:
+      - cmd/lsp/unsafe_completion_test.go
+      - internal/formatter/unsafe_declarations_test.go
       - cmd/compiler/analyse_trust_test.go
       - testdata/analysis/trust_report.sec
       - cmd/lsp/raw_unsafe_actions_test.go
@@ -894,9 +930,11 @@ integrations:
       - "2026-11-17: caller obligations and trust provenance in the LSP. An unsafe operation hover shows the obligations its context accepts (shared registry); a callable hover shows **Trust provenance** from Analyzer.TrustProvenance: caller-facing safety (safe, or unsafe for an unsafe fn/method), the unsafe operations in its own body by registry kind, the trusted foreign (extern) declarations it calls, and the shortest call path through which a safe wrapper still depends on unsafe code, over every represented execution edge. Sites carry their owning callable and call-graph nodes their unsafe marker; provenance stays analysis metadata, not part of the callable type (unsafe.md §§ 3.4, 14(1)–(4), 52(1); internal/sema/trust_provenance.go, cmd/lsp/unsafe_actions.go; TestTrustProvenanceHover)."
       - Optional whole-program trust reports are available in sec analyse --verbose through the shared Analyzer.TrustProvenance and canonical call graph. The report distinguishes caller-facing safety from internal operation obligations, lists authorized unsafe operations and trusted foreign declarations with source locations, preserves safe-wrapper transitive trust witnesses, and explicitly retains open-target uncertainty without claiming trust freedom. Canonical selected-source and reachable-function scope filtering apply; default, --info and JSON presentations gain no trust-detail dump or new diagnostics. CLI help describes the report.
       - "Raw-call authorization actions (2026-11-17, unsafe.md §§47,50,52): LSP offers the exact unsafe call prefix for registry-admitted RawPtr Read/Write, VolatileRead/VolatileWrite, Offset/AddBytes/Difference, including indexed receivers. It resolves the current canonical unsafe site and CallForm fact, then reparses/reanalyzes the proposed edit before offering it. Invalid null, arity, byte-pointer type and property-call cases gain no fix; AsRef remains a block-authorized property. Stale missing-context diagnostics cannot add a second prefix, and unnecessary/redundant prefix removal requires the exact advisory to still hold in the current document, preventing stale Information diagnostics from removing required authorization. Protocol coverage uses an unsaved document snapshot. This completes the concrete raw-call quick-fix slice, not the broad remaining unsafe-aware formatter/LSP audit."
-    remaining:
-      - complete unsafe-aware formatter/LSP
+      - "2026-11-28: unsafe-aware completion and formatter (unsafe.md §§ 51-52, 54(7)): completion stays ordinary and marks callables that need an unsafe context, as compiler-known unsafe members already were: unsafe functions, unsafe extern declarations, unsafe methods (struct and interface) carry an `unsafe` detail prefix and an overload set reports how many overloads are unsafe (functionCompletionDetail/unsafeCompletionDetail in cmd/lsp/main.go; TestCompletionMarksUnsafeCallables, TestFunctionCompletionDetailCountsUnsafeOverloads). The formatter preserves `unsafe fn`, `unsafe extern \"<abi>\" fn`, unsafe methods, unsafe block statements and the direct call form with their modifier order, normalizes only spacing and adds/removes no unsafe (TestFormatPreservesUnsafeDeclarationForms, with TestFormatDirectUnsafeCall). With the existing hover, obligations, trust provenance, effects, code actions and S1242/S1243 parity this completes the unsafe-aware formatter/LSP item. Not part of this point: the block-expression form `let v := unsafe { ... }` with its parser, formatter and LSP support (frontend.unsafe, MD-157) and target-knowledge/raw-address presentation (platform.unsafe, Sec 0.5 hardware)."
+    remaining: []
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -run '^(TestCompletionMarksUnsafeCallables|TestFunctionCompletionDetailCountsUnsafeOverloads|TestUnsafeHoverAndCodeActions|TestUnsafeRedundantActionPreservesBlock)$' -count=1; go test ./internal/formatter -count=1; go vet ./cmd/lsp ./internal/formatter
+        result: "passed on 2026-11-28 (cmd/lsp 10.597s, formatter 1.680s, vet clean); the whole cmd/lsp -run Completion selection also passed (56.530s). No full LSP suite claimed."
       - command: go test ./cmd/lsp -run "^TestUnsafeRedundantActionPreservesBlock$" -count=1 -timeout=120s
         result: "passed on 2026-11-17 (3.914s): redundant call prefix removal preserves the enclosing unsafe block and its authorization"
       - command: go vet ./cmd/lsp
@@ -1156,7 +1194,7 @@ integrations:
     area: raw-pointer-types-and-operations
     status: partial
     reviewed: "2026-09-22"
-    revised: "2026-11-06"
+    revised: "2026-11-28"
     document_revision: "2.2"
     repository_baseline: 814a584
     summary: >-
@@ -1184,6 +1222,11 @@ integrations:
       - internal/sema/raw_pointer_operations.go
       - internal/sema/raw_pointer_diagnostics.go
       - internal/sema/reference_dereference.go
+      - internal/sema/raw_access_requirements.go
+      - internal/sema/generic_requirement_walk.go
+      - internal/sema/arena_generic_requirements.go
+      - internal/sema/call_ownership.go
+      - internal/sema/analyzer_analysis_pipeline.go
     tests:
       - testdata/tooling/raw_pointer_reference_valid.sec
       - testdata/tooling/raw_pointer_reference_invalid.sec
@@ -1191,6 +1234,10 @@ integrations:
       - testdata/tooling/raw_pointer_property_calls_invalid.sec
       - internal/ir/semantic/raw_pointer_reference_property_test.go
       - testdata/semantic_ir/raw_pointer_reference_property.sec
+      - internal/sema/raw_access_ownership_test.go
+      - cmd/compiler/raw_access_ownership_test.go
+      - cmd/lsp/raw_access_ownership_test.go
+      - testdata/sema/raw_access_ownership
     implemented:
       - RawPtr[T] is registered as a compiler-known generic type
       - RawPtr[T] is usable in locals, parameters, returns and extern declarations
@@ -1202,9 +1249,9 @@ integrations:
       - basic explicit conversions between uint, RawPtr and compatible RawPtr forms are recognized under unsafe gating in the represented frontend
       - RawPtr[void] is rejected for typed Read, Write, VolatileRead, VolatileWrite, element Offset, AddBytes, and element Difference even inside unsafe
       - "MD-070 naming reconciliation (owner clarification 2026-11-06): As* members are properties; a functional getter uses Get*(). RawPtr[T].AsRef: ref T and AsRefMut: ref mut T are read-only unsafe compiler-known properties, retaining their stable identities and existing non-nullness, lifetime and authority contracts. Property reads require an unsafe block; the former call forms, including unsafe pointer.AsRef(), produce S1205 with property guidance. Ptr continues to address the referent through a safe reference. Registry signatures, Sema, completion, hover, synthetic definitions, reference-conversion help, canonical rulebooks and formatter fixtures are synchronized. The Semantic IR property read retains the explicit MD-070/MD-084 unsupported boundary; no physical raw-to-safe realization is claimed."
+      - implement ordinary Read and Write frontend semantics completely where compiler-known member classification is incomplete
     remaining:
       - implement canonical null source syntax and rules end to end
-      - implement ordinary Read and Write frontend semantics completely where compiler-known member classification is incomplete
       - implement complete target-pointer-width and address-space validation for integer/raw conversions
       - implement complete RawPtr arithmetic target layout and range validation
       - "MD-070 known hole (verified 2026-10-22): AsRef/AsRefMut check conflicting authority and availability only for immutable bindings initialized directly from `.Ptr`; origins through arithmetic, mutable pointer bindings or calls, misalignment and dead Arena epochs are not yet proven (raw_pointers.md § 18(5), § 18A(6))"
@@ -1222,6 +1269,12 @@ integrations:
       - known alias-conflicting raw-to-ref mut conversion rejected
       - target-width overflow rejected
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler ./cmd/lsp -run "^Test(RawAccessOwnership(CLI|LSP)|RawNonNullFact(Analysis|Hover))$" -count=1 -timeout=90s
+        result: "Passed 2026-11-28: all new CLI race cases 38.992s and LSP race cases 32.951s. Covers mandatory direct/generic raw-access ownership rejection before IR, canonical non-null inspection/hover, and unsaved-source proof withdrawal. This focused pass does not claim the broader LSP registry/navigation race suite; its separately recorded 120s timeout remains visible. Vet passed; traceability exemption list shrank by conditionProvesNull only."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "Test(RawAccess|RawNonNull|RawPointerNonNull|RawPointerNullConversion|RawPointerReferenceConversions|RawPointerToolingFacts|RawPointerRegistry|RawMemoryEffects|RejectedRawMemoryEffects|ProvenNullRawPointer|ArenaAllocationRequirementsAreChecked)" -count=1 -timeout=120s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: "2026-11-28 broader race attempt: Sema passed 2.027s and CLI passed 39.595s; LSP reached the 120s limit while existing TestRawPointerRegistryHoverAndDefinitionParity was running (56s in that test). No complete LSP race acceptance is claimed. Vet passed all three packages. The new CLI/LSP cases are verified separately under a narrower race selection. Original-implementation overlay proves the four-case ownership regression. TestRawAccessWriteTransferCommit additionally passes under race (1.152s): rejected writes keep the prepared source available, accepted explicit writes consume it."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/sema ./internal/traceability -count=1 -timeout=120s; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Test(RawAccessOwnership|RawNonNullFact)" -count=1 -timeout=120s
+        result: "Passed 2026-11-28: full short Sema 32.725s, traceability 0.255s; focused CLI 7.598s and LSP 6.377s. BUG-000055 reproduced by restoring the original raw-operation implementation through a temporary Go overlay: all four ownership-invalid accesses were accepted. Ordinary Read now validates sized copy-readable T; Write rejects destruction-bypassing ordinary replacement and uses canonical argument ownership validation and explicit move commit. Concrete and forwarded generic requirements use the same extracted specialization walker as Arena, leaving uninstantiated templates deferred. Source regressions cover noncopyable/custom-free values, nominal scalar reads/writes, valid explicit transfer, unsafe/void/arity/effect registry regressions, and no successful effects or emitted IR for rejected access. One whole ordinary frontend requirement closed, frontend.raw-pointers Remaining 8 to 7 and memory.yaml 272 to 271. Raw origin/provenance gaps, volatile physical eligibility and native lowering retain their separate open requirements."
       - command: go test -p 4 ./internal/sema/... ./internal/diagnostics ./internal/ir/semantic ./internal/formatter ./internal/cst -count=1
         result: passed on 2026-11-06; complete suites after AsRef/AsRefMut property migration, including known null/unavailable origins, legacy property-call rejection, canonical property registry, conversion formatting and the explicit raw-to-safe Semantic IR capability boundary
       - command: go test ./internal/sema -run 'TestRawPtr(Void|PointerArithmetic|Conversion)|TestCompilerKnownRawPointer' -count=1

@@ -5,9 +5,9 @@ import (
 	"sec/internal/diagnostics"
 )
 
-// recordRawPointerNullBinding marks an immutable RawPtr[T] binding whose
-// initializer is null or copies a binding proven null on the current path.
-// The destination cannot be reassigned, so the copied fact survives that path.
+// recordRawPointerNullBinding snapshots established null or non-null evidence
+// copied into an immutable RawPtr[T] binding. Reassigning the original pointer
+// cannot change the copied address or its independently recorded nullability.
 // Rules: rules/memory/raw_pointers.md §§5.1,7(6–8),32,34(2–4).
 func (a *Analyzer) recordRawPointerNullBinding(name string, value ast.Expression) {
 	symbol, ok := a.symbols.lookup(name)
@@ -18,10 +18,15 @@ func (a *Analyzer) recordRawPointerNullBinding(name string, value ast.Expression
 	if source, identifier := value.(*ast.Identifier); !proven && identifier {
 		_, proven = a.provenNullRawPointerBinding(source.Value)
 	}
-	if !proven {
+	nonNull := false
+	if source, identifier := value.(*ast.Identifier); identifier {
+		_, nonNull = a.provenNonNullRawPointerBinding(source.Value)
+	}
+	if !proven && !nonNull {
 		return
 	}
-	symbol.RawPointerNull = true
+	symbol.RawPointerNull = proven
+	symbol.RawPointerNonNull = nonNull && !proven
 	a.symbols.set(name, symbol)
 }
 
@@ -86,17 +91,25 @@ func (a *Analyzer) activeFactsProveNull(subject string) bool {
 // conditionProvesNull reports whether condition evaluating to truth proves
 // subject null: `subject is null` true, `subject is not null` false, through
 // `!`, a true conjunction, and a false disjunction.
+// Rules: rules/platform/ffi.md — §11; rules/memory/raw_pointers.md — §7.
 func conditionProvesNull(condition ast.Expression, subject string, truth bool) bool {
+	return conditionProvesRawNullability(condition, subject, truth, true)
+}
+
+// conditionProvesRawNullability requires affirmative path evidence for the
+// requested nullability. A true conjunction/false disjunction may contribute
+// a proof; the other boolean directions cannot select one alternative.
+// Rules: rules/platform/ffi.md — §11; rules/foundations/operators.md — §§13,15.3.
+func conditionProvesRawNullability(condition ast.Expression, subject string, truth, wantNull bool) bool {
 	switch expr := condition.(type) {
 	case *ast.NullTestExpression:
 		ident, ok := expr.Subject.(*ast.Identifier)
-		return ok && ident.Value == subject && expr.Negated != truth
+		return ok && ident.Value == subject && (expr.Negated != truth) == wantNull
 	case *ast.PrefixExpression:
-		return expr.Operator == "!" && conditionProvesNull(expr.Right, subject, !truth)
+		return expr.Operator == "!" && conditionProvesRawNullability(expr.Right, subject, !truth, wantNull)
 	case *ast.InfixExpression:
-		switch {
-		case expr.Operator == "&&" && truth, expr.Operator == "||" && !truth:
-			return conditionProvesNull(expr.Left, subject, truth) || conditionProvesNull(expr.Right, subject, truth)
+		if expr.Operator == "&&" && truth || expr.Operator == "||" && !truth {
+			return conditionProvesRawNullability(expr.Left, subject, truth, wantNull) || conditionProvesRawNullability(expr.Right, subject, truth, wantNull)
 		}
 	}
 	return false

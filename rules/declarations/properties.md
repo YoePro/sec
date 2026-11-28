@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-11-06
+- **Last updated:** 2026-11-28 (§ 6 Result-valued getters, MD-150); 2026-11-06
 - **Document revision:** 2.0
 - **Language version:** Sec 0.1
 - **Replaces:** `rules/declarations/properties.txt`
@@ -174,8 +174,10 @@ The setter error type is an explicit public contract. It is required, must be
 
 Normal completion and bare `return` are success. `return Err(errorValue)` is
 failure. `return Ok()` is invalid because a `try set` body is not a source-level
-function returning `Result[void, E]`. Property getters are infallible in Sec
-0.1; there is no `try get` form.
+function returning `Result[void, E]`. There is no `try get` form. A getter
+whose read can fail declares an ordinary `Result[T, E]` property type and is
+read with ordinary Result handling (MD-077 § 2(4); MD-150 § 4(6),
+`rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md`); the absence of `try get` does not forbid Result-valued getters.
 
 Assignment through a fallible setter requires explicit `try`.
 

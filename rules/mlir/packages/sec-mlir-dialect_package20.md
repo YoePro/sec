@@ -1,7 +1,7 @@
 # Sec MLIR Program - Implementation Package 20
 
 Created: 2026-08-11  
-Last updated: 2026-08-11  
+Last updated: 2026-11-28 (Amendment MD-150 float member source surface); 2026-08-11  
 Revision: 1  
 Sec language version: 0.1  
 ## Package status
@@ -2084,3 +2084,7 @@ no LLVM yet
 ```
 
 P21 must continue to treat `decimal128` as an active builtin language type.
+
+## Amendment MD-150 (2026-11-28)
+
+Integrated from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md`. The source surface of §§ 28–38 is now `value.Abs`, `value.IsNaN` (and the other classification properties), `value.Floor`, `value.Ceiling`, `value.Truncate` and `value.Round` as properties, with `Min`, `Max` and `Clamp` as methods (`rules/library/core-library.md` §§ 9.3–9.4). The members apply to named and unit-bearing floats with their exact type as success type; a contract-constrained receiver's fallible getter carries explicit checked-result semantics through Semantic IR and lowering, validating the candidate before constructing the constrained value. Numeric algorithms, dialect operation names, signed-zero/NaN/rounding semantics and the advanced-mathematics boundary (§ 37) are unchanged; any schema extension follows normal dialect governance.

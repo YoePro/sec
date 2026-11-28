@@ -1379,3 +1379,62 @@ reports:
     regression_tests:
       - internal/lowering/secmlir/static_defaults_test.go
       - mlir/test/Dialect/Sec/static-nominal-initializers.mlir
+
+  - id: BUG-000055
+    title: Ordinary raw access bypassed ownership checks
+    status: fixed
+    severity: high
+    kind: implementation-bug
+    reported: "2026-11-28"
+    fixed: "2026-11-28"
+    report: fixed/BUG-000055-ordinary-raw-access-ownership.md
+    area: ordinary-raw-pointer-access-ownership
+    rulebooks:
+      - rules/memory/raw_pointers.md
+      - rules/memory/copy_move.md
+    governance:
+      - frontend.raw-pointers
+    evidence: >-
+      The original raw-operation implementation, restored through a temporary
+      Go overlay, accepts all four invalid ownership cases in access_invalid.sec.
+      The regression expects four errors and fails with zero under that overlay.
+    resolution: >-
+      Ordinary Read validates copy-readability; Write validates destruction
+      restrictions and uses canonical call argument ownership and explicit
+      transfer commit. Generic requirements follow concrete substitutions
+      through the shared instantiation graph. Rejected operations publish
+      no successful memory-access effects.
+    regression_tests:
+      - internal/sema/raw_access_ownership_test.go
+      - cmd/compiler/raw_access_ownership_test.go
+      - cmd/lsp/raw_access_ownership_test.go
+      - testdata/sema/raw_access_ownership
+
+  - id: BUG-000056
+    title: Specialization work exhaustion classified as unsupported lowering
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-28"
+    fixed: "2026-11-28"
+    report: fixed/BUG-000056-specialization-limit-classification.md
+    area: generic-specialization-resource-diagnostics
+    rulebooks:
+      - rules/compiler/monomorphization.md
+      - rules/tooling/diagnostics.md
+    governance:
+      - compiler.monomorphization
+    evidence: >-
+      Static audit found the existing specialization budget returned
+      UnsupportedFeatureError, which the diagnostic adapter classifies as
+      unsupported lowering. No old-limit execution reproduction is claimed.
+    resolution: >-
+      Typed resource exhaustion reports registered S1268 with detached
+      structured arguments, source and help, preserving wrapping without
+      invalid-source or semantic non-convergence claims. A finite program
+      exceeds budget 1 but succeeds at budgets 2, 3 and the default with
+      identical semantic identity; repeated requests are deduplicated.
+    regression_tests:
+      - internal/ir/semantic/specialization_limits_test.go
+      - cmd/compiler/specialization_resource_test.go
+      - testdata/generics/closure_boundary/budget.sec

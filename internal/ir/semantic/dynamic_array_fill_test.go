@@ -13,7 +13,8 @@ const dynamicArrayFillSource = "module main\n\nfn Make(n: uint) Result[uint, Col
 // once, appends count copies to a temporary owner through the P18 growth
 // protocol and moves it into Ok; a failed growth destroys the prefix and
 // yields Err(CollectionError.AllocationFailed) without a panic endpoint. A
-// signed runtime count stays a named boundary (MD-155).
+// signed runtime count is a compile error and a signed constant count lowers
+// its proven non-negative value (MD-155).
 // Rules: rules/compiler/compiler_known_members.md — § 50(2).
 func TestDynamicArrayFillSemanticIR(t *testing.T) {
 	module, err := hostedModule(t, dynamicArrayFillSource, 18)
@@ -36,8 +37,16 @@ func TestDynamicArrayFillSemanticIR(t *testing.T) {
 	if strings.Count(text, "dynamic-array.append-prepared") != 2 || strings.Contains(text, "fail.bounds") {
 		t.Fatalf("want one append per fill and no bounds panic:\n%s", text)
 	}
-	_, err = hostedModule(t, "module main\n\nfn F(n: int) Result[uint, CollectionError] {\n    let values: int[] := try fill(7, n)\n    return Ok(values.Len)\n}\n\nfn main() int {\n    return 0\n}\n", 18)
-	if err == nil || !strings.Contains(err.Error(), "MD-155") {
-		t.Fatalf("signed runtime count: %v", err)
+	// A signed runtime count never reaches lowering: Sema rejects it with
+	// S1267 (TestFillCountMustBeUnsignedOrNonNegativeConstant).
+	module, err = hostedModule(t, "module main\n\nfn F() Result[uint, CollectionError] {\n    let k := 3\n    let values: int[] := try fill(7, k)\n    return Ok(values.Len)\n}\n\nfn main() int {\n    return 0\n}\n", 18)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	if text := Format(module); !strings.Contains(text, "dynamic-array.append-prepared") || !strings.Contains(text, "int.const 3") && !strings.Contains(text, "const.int 3") {
+		t.Fatalf("signed constant count does not lower its proven value:\n%s", text)
 	}
 }

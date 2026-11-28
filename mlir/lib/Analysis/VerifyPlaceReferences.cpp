@@ -66,7 +66,7 @@ bool isPlaceConsumer(Operation *operation) {
          // P19 sections 113-115, 118: the Arena owner is allocated from,
          // reset and selected as context through its writable Place.
          isa<sec::ArenaNewOp, sec::ArenaAllocOp, sec::ArenaResetOp,
-             sec::AllocContextFromArenaOp>(operation);
+             sec::AllocContextFromArenaOp, sec::ArenaHasResetHeadroomOp>(operation);
 }
 
 // A canonical Place chain: the root (an SSA value, a storage value or a

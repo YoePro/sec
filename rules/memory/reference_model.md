@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-11-25 (§ 40 Arena epoch exhaustion, MD-140); 2026-10-19 (P16-04 slice facts, § 14(8)–(12))
+- Last updated: 2026-11-28 (§ 33(6) Arena reset headroom query, MD-153); 2026-11-25 (§ 40 Arena epoch exhaustion, MD-140); 2026-10-19 (P16-04 slice facts, § 14(8)–(12))
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/memory/reference_model.md`
@@ -776,6 +776,8 @@ compacted with direct-reference invalidation.
 § 33(4) A 64-bit logical epoch may use multiple machine words on a narrower target.
 
 § 33(5) Runtime representation may be optimized or omitted when proof permits.
+
+§ 33(6) (MD-153, `rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md`.) The Arena-owned boolean `HasResetHeadroom` (`rules/memory/arena.md` § 132) is the only source-visible observation of epoch headroom; the logical width, epoch value and exhaustion rules of §§ 33–40 are unchanged and stay plan-local.
 
 ---
 

@@ -1,0 +1,15 @@
+module raw_transfers
+
+@noCopy
+type Token struct { Value: int }
+type Resource struct { Value: int }
+impl Resource { free {} }
+
+fn RejectedWriteKeepsSource(pointer: RawPtr[Resource], value: Resource) void {
+    unsafe { pointer.Write(<-value) }
+    discard value
+}
+fn AcceptedWriteConsumesSource(pointer: RawPtr[Token], value: Token) int {
+    unsafe { pointer.Write(<-value) }
+    return value.Value
+}

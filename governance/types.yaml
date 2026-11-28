@@ -930,6 +930,7 @@ integrations:
       - rules/tooling/lsp.md
       - rules/corrections/applied/md015-md061-duration-reborrow-correction-20261015.md
     code:
+      - internal/ir/semantic/duration_values.go
       - internal/sema/analyzer_mutex_calls.go
       - internal/sema/analyzer_inference.go
       - internal/sema/duration_conversion.go
@@ -941,6 +942,8 @@ integrations:
       - cmd/lsp/hover.go
       - internal/sema/unit_conversion_plan.go
     tests:
+      - cmd/compiler/duration_values_native_test.go
+      - internal/sema/duration_comparison_operator_test.go
       - internal/sema/temporal/duration_conversion_test.go
       - internal/parser/quantity_literal_test.go
       - internal/formatter/quantity_literal_test.go
@@ -951,6 +954,7 @@ integrations:
       - testdata/tooling/duration_hover.sec
       - testdata/tooling/duration_hover_invalid.sec
     implemented:
+      - "Duration values in Semantic IR and lowering (2026-11-28, TestDurationValuesLowerAndCompareNatively, TestDurationComparisonsAreResolvedOperators): duration lowers as the core struct holding its int64 nanoseconds; a constant conversion (contextual quantity literal or explicit duration(q)) materializes struct.construct of Sema's exact nanosecond value from DurationConversionPlan; durations pass and return by trivial copy and core properties call their getters; Sema publishes the six comparisons as duration-compare-* resolved operators and Semantic IR compares the two nanosecond fields signed. The Sec dialect verifies, and comparisons inside one function run natively (exit 7). Cross-function native struct passing and property reads through references stay with the general struct/reference track."
       - "complete no-hard-coded-unit-spellings audit (2026-10-08, mutex.md §12(2)-(6)): represented mutex dispatch contains no unit-name list or unit-specific timeout overloads; mutex-like, context-like, ordinary and user member names use the same nominal duration argument checks, without accepting quantities by familiar spelling, dimension alone or numeric carrier"
       - the existing mutex call inference function was extracted unchanged from analyzer_inference.go into its focused responsibility file with explicit timeout/MD-015 traceability; conformance tests live in the existing temporal subpackage rather than increasing parent test-file count
       - "time-quantity-to-duration conversion (MD-015, 2026-10-13, temporal.md § 5): Sema plans every conversion exactly with big rationals (value * scale * 1e9, rounding once by an explicit RoundingMode, then the int64 range check) and publishes DurationConversionPlanOf. An explicit duration(q) proves constant quantities, immutable quantity bindings and bounded integer domains (constant / bounded-domain proofs) and is otherwise a checked conversion requiring try with ConversionError (PrecisionLoss or OutOfRange); contextual materialization in a duration position is limited to quantity literals (MD-015 clarification 2026-10-15, rules/corrections/applied/md015-md061-duration-reborrow-correction-20261015.md § 2: a typed or inferred quantity binding is never converted implicitly, even when provable — TestTypedQuantitiesNeedAWrittenDurationConversion); a contextual typed quantity, an inexact constant without a mode, an out-of-range result and a non-time, point, non-linear or scale-less unit are S1153 temporal.invalid-duration-conversion errors with the reason. Unit names resolve through ordinary metadata (dimension time^1, Kind time or unknown); there is no per-API spelling table. Core declares s/ms/us/ns once with Kind: time (stdlib/unit no longer redeclares ms/us/ns) and the RoundingMode enum (TestDurationConversionsAreExact, TestInvalidDurationConversionsAreRejected, TestDurationRoundingModes)"
@@ -958,8 +962,7 @@ integrations:
       - "No-unit-spelling shortcut coverage synchronized to the canonical Mutex API (2026-10-29): 72 ordinary call-boundary cases and 72 intrinsic-dispatch cases vary s/ms/us/ns/custom names, time versus length dimension, exact scales 1 and 1/1000, and duration/typed-quantity/plain-integer arguments. Lock() / TryLock() / Lock(duration) retain their exact guard/Option signatures; the timeout argument of Lock accepts nominal duration or a contextually materialized time literal, already typed quantities require written conversion, and TryLock rejects all arguments. Literal conversion plans use the resolved scale (5 seconds versus 5 milliseconds), never a familiar spelling. Replaced the stale lowercase fixture and its obsolete zero-argument-only Lock oracle; compiler semantics were unchanged."
       - "duration operators (owner decision 2026-11-08, temporal.md revision 1.3 § 5.8(4)-(5)): ==, !=, <, <=, >, >= between two durations (core or built-in duration); no arithmetic, with a focused `operator X is not defined for duration` diagnostic; a time quantity in a comparison needs duration(...), with focused help. TestDurationComparisonsOnly; CLI probe `a > 250<ms>` reports the conversion help"
     remaining:
-      - Semantic IR representation of duration and unit quantities, so the recorded conversion plan (source unit, scale, proof or checked conversion, rounding mode, final nanosecond value) reaches Semantic IR and the backends; today Semantic IR and the legacy LLVM/MLIR paths reject `type duration` and unit quantities with explicit unsupported-lowering errors
-      - "duration values in Semantic IR and lowering: the type itself stops at a structured package-17 unsupported lowering, so duration comparisons are frontend-only"
+      - "runtime quantity-to-duration conversion in Semantic IR: unit quantities (decimal<s>, int64<ms>) still stop at the unit-quantity representation boundary (semantic_ir.md § 20(2)), so a bounded-domain or checked duration(q) plan of a runtime quantity cannot carry its source unit, scale, proof or check, rounding mode and ConversionError routing into Semantic IR and the backends; constant plans already lower their final nanosecond value"
     verification:
       - command: go test ./internal/sema/temporal -count=1 -timeout=120s; go vet ./internal/sema/temporal
         result: "passed on 2026-10-29: complete temporal suite 0.271s and vet clean. Earlier TestRepresentedMutexCallsDoNotInventUnitOverloads was a stale test, not a compiler bug: mutex.md §3 mandates Lock/TryLock, §§20–24 define Lock(duration), and temporal.md §5.5 requires explicit conversion of already typed quantities. Replaced it with TestCanonicalMutexCallsDoNotInventUnitOverloads and 72 intrinsic cases with exact nanosecond-plan checks; ordinary 72-case coverage also passes. Remaining count unchanged (2)."
@@ -1051,7 +1054,7 @@ integrations:
 
   - id: frontend.wide-numeric-language-types
     area: frontend-and-lowering
-    status: partial
+    status: implemented
     integrated: "2026-08-09"
     revised: "2026-10-08"
     summary: >-
@@ -1082,6 +1085,7 @@ integrations:
       - mlir/test/Conversion/SecIntegerToArith
       - testdata/codegen/wide_legacy/
     implemented:
+      - "decimal128 arithmetic, comparison, precision and failure semantics complete (2026-11-28, TestDecimal128ArithmeticComparisonAndFailures, TestMixedWidthOperandsWidenToTheWiderType): +, -, *, /, %, unary minus and all six comparisons lower to the exact decimal operations with coefficient_bits = 128 (never narrowed to 64), keep their preferred-scale policies, nearest-even quotient and truncating remainder, carry the canonical failure sets (scale overflow, precision exhaustion, division by zero, overflow) to ArithmeticError under try, and pass the real dialect; decimal mixed with decimal128 widens exactly to decimal128 through decimal.widen / sec.decimal.widen (operators.md § 17(7), owner decision 2026-11-28)."
       - exact arbitrary-width integer bounds and constant validation
       - target-independent 128-bit and 256-bit integer identities
       - Semantic IR and Sec MLIR representation for all listed wide types
@@ -1089,8 +1093,7 @@ integrations:
       - "complete selected legacy wide-type audit (2026-10-08): LLVM and LLVM-dialect MLIR reject unchecked 128/256-bit arithmetic, dynamic negation and shifts, including compound local/element/field writes and canonical imported operand facts, before publishing output; existing lossless integer storage, calls, comparisons and bitwise support remains available, while direct LLVM rejects its missing decimal128 carrier and MLIR rejects unsupported decimal128 operations"
       - wide carrier preservation verified on 32/64-bit targets with exact signed minima and unsigned maxima; contextual left literals keep the wide right operand's width and signedness rather than truncating it or choosing signed comparison; imported scalar aliases without output declarations are explicitly rejected, and raw MLIR folded module/enum constants are checked against their exact destination domain instead of normalizing overflow into LLVM constants
       - CLI emit-llvm, emit-mlir and both build pipelines report structured unsupported-lowering with source/help after successful Sema and preserve existing output files; the legacy test expecting unchecked wide arithmetic now verifies supported bitwise behavior instead
-    remaining:
-      - complete decimal128 arithmetic, comparison, precision, and failure semantics
+    remaining: []
     verification:
       - command: GOCACHE=/tmp/sec-go-cache go test -race ./internal/codegen/... ./cmd/compiler -run 'Wide|LegacyWide' -count=1; go test -race ./internal/codegen/readiness -run Wide -count=1; go vet ./...
         result: passed on 2026-10-08; raw/analyzed API gates, exact carriers, both target widths, imported aliases, structured CLI diagnostics, and output preservation; the readiness race matrix was rerun after the final aggregate fixtures

@@ -15,7 +15,7 @@ func TestDeferredArenaContinuationCLI(t *testing.T) {
 		t.Fatal(code, output)
 	}
 	_, output, code = runCLIForDiagnostics(t, "check", "../../testdata/control_flow/defer_arena_continuation/immediate_invalid.sec", "--diagnostic-format=json")
-	doc := decodeOccurrenceDocument(t, output)
+	doc := withoutArenaHeadroomAdvice(decodeOccurrenceDocument(t, output))
 	if code != 3 || len(doc.Occurrences) != 3 {
 		t.Fatal(code, output)
 	}
@@ -26,7 +26,7 @@ func TestDeferredArenaContinuationCLI(t *testing.T) {
 		}
 	}
 	_, output, code = runCLIForDiagnostics(t, "check", "../../testdata/control_flow/defer_arena_continuation/release_body_invalid.sec", "--diagnostic-format=json")
-	doc = decodeOccurrenceDocument(t, output)
+	doc = withoutArenaHeadroomAdvice(decodeOccurrenceDocument(t, output))
 	if code != 3 || doc.Summary.Errors != 1 || len(doc.Occurrences) != 1 {
 		t.Fatal(code, output)
 	}

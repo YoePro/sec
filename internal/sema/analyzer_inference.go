@@ -866,6 +866,12 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 
 	if member, ok := compilerKnownMember(objectType, expr.Property.Value, false); ok && member.Kind == CompilerKnownProperty {
 		a.compilerKnownMemberFacts[sourceTokenLocation(expr.Property.Token)] = member
+		if a.floatConstrainedValuePropertyBoundary(expr, objectType, member) {
+			return Type{Kind: InvalidType}, false
+		}
+		if member.ID == arenaHasResetHeadroomID {
+			a.recordArenaHeadroomObservation(expr)
+		}
 		if member.Name == "Len" && objectType.Kind == SliceType {
 			a.recordSliceLengthUse(expr, expr.Object)
 		}
@@ -1027,6 +1033,9 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 		}
 		if member, ok := compilerKnownMember(typ, expr.Property.Value, true); ok && member.Kind == CompilerKnownProperty {
 			a.compilerKnownMemberFacts[sourceTokenLocation(expr.Property.Token)] = member
+			if a.rejectUnavailableFloatConstant(expr, typ, member) {
+				return Type{Kind: InvalidType}, true
+			}
 			if member.ID == "CKM-SIZEOF-TYPE" {
 				if a.sizeOfTypeSubjects == nil {
 					a.sizeOfTypeSubjects = map[sourceTokenKey]Type{}
@@ -3325,6 +3334,12 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 
 	if expr.Operator == "+" && (isConcatTextual(leftType) || isConcatTextual(rightType)) {
 		return a.inferPlainArithmeticExpression(expr, leftType, rightType)
+	}
+
+	// operators.md § 17(7): mixed widths of one plain numeric family widen
+	// to the wider type; the operator is typed as if both operands had it.
+	if wide, ok := widenedNumericOperandType(expr.Operator, leftType, rightType); ok && isArithmeticOperator(expr.Operator) {
+		return a.inferScalarOperatorType(expr, wide, wide)
 	}
 
 	if isNumericType(leftType) && isNumericType(rightType) && (hasUnitSemantics(leftType) || hasUnitSemantics(rightType)) {

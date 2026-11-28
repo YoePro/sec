@@ -1,0 +1,9 @@
+module raw_nonnull
+fn Invalid(pointer: RawPtr[int]) void {
+    unsafe {
+        if pointer is null {
+            let invalid := pointer.AsRef
+            discard invalid
+        }
+    }
+}

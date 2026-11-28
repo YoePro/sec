@@ -18,7 +18,7 @@ func TestDeferredArenaContinuationLSP(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		errors := analyze(uri, string(data))
+		errors := withoutArenaHeadroomAdvice(analyze(uri, string(data)))
 		if name == "valid" {
 			for _, d := range errors {
 				if d.Severity == 1 {

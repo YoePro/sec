@@ -22,7 +22,7 @@ func TestArenaMultiOriginCLI(t *testing.T) {
 		if code != 3 {
 			t.Fatal(command, code, stderr)
 		}
-		doc := decodeOccurrenceDocument(t, stderr)
+		doc := withoutArenaHeadroomAdvice(decodeOccurrenceDocument(t, stderr))
 		if doc.Summary.Errors != 9 || len(doc.Occurrences) != 9 {
 			t.Fatal(command, doc)
 		}

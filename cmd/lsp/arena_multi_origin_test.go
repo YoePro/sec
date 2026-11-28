@@ -19,7 +19,7 @@ func TestArenaMultiOriginLSP(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		values := analyze(uri, string(data))
+		values := withoutArenaHeadroomAdvice(analyze(uri, string(data)))
 		want := 0
 		if suffix == "invalid" {
 			want = 9

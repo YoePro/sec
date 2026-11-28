@@ -88,6 +88,19 @@ def Sec_ArenaResetOp : Sec_Op<"arena.reset", [DeclareOpInterfaceMethods<MemoryEf
   let hasVerifier = 1;
 }
 
+// MD-153 (rules/memory/arena.md section 132(11)): the read-only Reset headroom
+// observation. One i1 result computed by the runtime predicate at the plan's
+// logical width, the unchanged state version and epoch, transition none, and
+// the proof identity a proven-bounded sec.arena.reset cites. It reads the
+// Arena resource, so it never moves across a Reset.
+def Sec_ArenaHasResetHeadroomOp : Sec_Op<"arena.has_reset_headroom", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let summary = "Observe whether the Arena epoch can advance once more";
+  let arguments = !con((ins AnyType:$arena, StrAttr:$headroom_query, I32Attr:$epoch_width, StrAttr:$headroom_proof),
+                       Sec_ArenaFacts, Sec_BackingFacts);
+  let results = (outs I1:$has_headroom);
+  let hasVerifier = 1;
+}
+
 // Sections 116-117: terminal consumption of the owner; destroy is the
 // implicit-destruction form with its P17 destruction plan and cause.
 def Sec_ArenaReleaseOp : Sec_Op<"arena.release", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {

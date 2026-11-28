@@ -48,6 +48,9 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			a.reportInvalidRawPointerOperation(member.Property.Token, rawPointerTypedHelp, "RawPtr[void].Read cannot materialize a value; select a concrete pointee type")
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
+		if !a.validateRawAccessElement(expr, element, "Read", true) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
 		if known {
 			a.recordCompilerKnownEffects(knownMember, member.Property.Token)
 		}
@@ -68,11 +71,22 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			a.reportInvalidRawPointerOperation(member.Property.Token, rawPointerTypedHelp, "RawPtr[void].Write cannot consume a value; select a concrete pointee type")
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], element)
+		valueType, _ := a.inferExpressionWithExpected(explicitMoveSource(expr.Arguments[0]), element)
+		a.expressionTypes[expr.Arguments[0]] = valueType
 		if !a.canInitialize(element, valueType, expr.Arguments[0]) {
 			a.reportInvalidRawPointerOperation(expressionToken(expr.Arguments[0]), rawPointerArgumentHelp, "RawPtr.Write value must be %s, got %s", typeDisplayName(element), typeDisplayName(valueType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
+		if valueType.Kind == InvalidType || !a.validateRawAccessElement(expr, element, "Write", false) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		function := Function{Name: "RawPtr.Write", Parameters: knownMember.Parameters, ReturnType: a.types["void"]}
+		if !typeMentionsGenericParameter(element) {
+			if !a.validateCallArgumentOwnership(function, expr.Arguments, nil, expr) {
+				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+			}
+		}
+		a.markMovedCallArguments(function, expr.Arguments, nil, false)
 		if known {
 			a.recordCompilerKnownEffects(knownMember, member.Property.Token)
 		}

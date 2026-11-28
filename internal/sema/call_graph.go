@@ -204,12 +204,15 @@ type CallableEffectSummary struct {
 }
 
 type CallableNode struct {
-	Kind        CallableBodyKind
-	ID          CallableID
-	Name        string
-	Module      string
-	ImplTarget  string
-	Declaration lexer.Token
+	// StackParameters retains canonical integer input bounds for finite recursion.
+	// Rules: rules/analysis/stack_analysis.md — §§21–22.
+	StackParameters []StackParameterRange
+	Kind            CallableBodyKind
+	ID              CallableID
+	Name            string
+	Module          string
+	ImplTarget      string
+	Declaration     lexer.Token
 	// DeclarationEnd is the parser-owned endpoint; zero means no source range is known.
 	// Rules: rules/tooling/cli.md — §5.3; rules/analysis/call_graph.md — Callable node.
 	DeclarationEnd lexer.Token
@@ -220,13 +223,16 @@ type CallableNode struct {
 }
 
 type CallSite struct {
-	ID        CallSiteID
-	Caller    CallableID
-	Targets   []CallableID
-	TargetSet CallableTargetSet
-	Source    lexer.Token
-	Dispatch  CallDispatchKind
-	Execution CallExecutionRelation
+	// StackProgress contains proven decreasing argument relations, not guesses
+	// from callee spelling. Rules: rules/analysis/stack_analysis.md — §§22,26.
+	StackProgress []StackArgumentProgress
+	ID            CallSiteID
+	Caller        CallableID
+	Targets       []CallableID
+	TargetSet     CallableTargetSet
+	Source        lexer.Token
+	Dispatch      CallDispatchKind
+	Execution     CallExecutionRelation
 }
 
 type CallRoot struct {
@@ -335,15 +341,16 @@ func (g *CallGraph) addCallable(function Function) CallableID {
 	id := callableID(function)
 	if _, exists := g.nodes[id]; !exists {
 		g.nodes[id] = CallableNode{
-			ID:             id,
-			Kind:           CallableBodyNamedFunction,
-			Name:           function.Name,
-			Module:         function.Module,
-			ImplTarget:     function.ImplTarget,
-			Declaration:    function.Token,
-			DeclarationEnd: function.DeclarationEnd,
-			Extern:         function.Extern,
-			Unsafe:         function.Unsafe,
+			StackParameters: stackParameterRanges(function),
+			ID:              id,
+			Kind:            CallableBodyNamedFunction,
+			Name:            function.Name,
+			Module:          function.Module,
+			ImplTarget:      function.ImplTarget,
+			Declaration:     function.Token,
+			DeclarationEnd:  function.DeclarationEnd,
+			Extern:          function.Extern,
+			Unsafe:          function.Unsafe,
 		}
 		g.nodeOrder = append(g.nodeOrder, id)
 	}
@@ -429,6 +436,9 @@ func (g *CallGraph) addCall(caller CallableID, target Function, source lexer.Tok
 	})
 }
 
+// clone returns an independent graph snapshot including recursion proof inputs.
+// Rules: rules/analysis/call_graph.md — Graph data model;
+// rules/analysis/stack_analysis.md — Summary invalidation, §§22,26.
 func (g *CallGraph) clone() *CallGraph {
 	copyGraph := newCallGraph()
 	if g == nil {
@@ -448,7 +458,7 @@ func (g *CallGraph) clone() *CallGraph {
 		}
 	}
 	for _, id := range g.nodeOrder {
-		copyGraph.nodes[id] = g.nodes[id]
+		copyGraph.nodes[id] = cloneStackCallableNode(g.nodes[id])
 		copyGraph.nodeOrder = append(copyGraph.nodeOrder, id)
 	}
 	for body, id := range g.bodyNodes {
@@ -475,25 +485,34 @@ func (g *CallGraph) clone() *CallGraph {
 	return copyGraph
 }
 
+// Nodes returns detached callable facts in canonical registration order.
+// Rules: rules/analysis/call_graph.md — Graph data model;
+// rules/analysis/stack_analysis.md — Summary invalidation, §§22,26.
 func (g *CallGraph) Nodes() []CallableNode {
 	if g == nil {
 		return nil
 	}
 	nodes := make([]CallableNode, 0, len(g.nodeOrder))
 	for _, id := range g.nodeOrder {
-		nodes = append(nodes, g.nodes[id])
+		nodes = append(nodes, cloneStackCallableNode(g.nodes[id]))
 	}
 	return nodes
 }
 
+// Node returns detached facts for one canonical callable identity.
+// Rules: rules/analysis/call_graph.md — Graph data model;
+// rules/analysis/stack_analysis.md — Summary invalidation, §§22,26.
 func (g *CallGraph) Node(id CallableID) (CallableNode, bool) {
 	if g == nil {
 		return CallableNode{}, false
 	}
 	node, ok := g.nodes[id]
-	return node, ok
+	return cloneStackCallableNode(node), ok
 }
 
+// NodesForDeclaration returns detached callable facts owned by this source declaration.
+// Rules: rules/analysis/call_graph.md — Graph data model;
+// rules/analysis/stack_analysis.md — Summary invalidation, §§22,26.
 func (g *CallGraph) NodesForDeclaration(token lexer.Token) []CallableNode {
 	if g == nil {
 		return nil
@@ -502,7 +521,7 @@ func (g *CallGraph) NodesForDeclaration(token lexer.Token) []CallableNode {
 	for _, id := range g.nodeOrder {
 		node := g.nodes[id]
 		if sourceTokenLocation(node.Declaration) == sourceTokenLocation(token) {
-			nodes = append(nodes, node)
+			nodes = append(nodes, cloneStackCallableNode(node))
 		}
 	}
 	return nodes
@@ -966,17 +985,24 @@ func (g *CallGraph) filteredTargets(id CallableID, include func(CallSite) bool) 
 	return targets
 }
 
+// nodesInOrder returns detached facts for a canonical reachability/SCC view.
+// Rules: rules/analysis/call_graph.md — Graph data model, SCC views;
+// rules/compiler/compiler_analysis.md — immutable analysis results.
 func (g *CallGraph) nodesInOrder(included map[CallableID]bool) []CallableNode {
 	nodes := make([]CallableNode, 0, len(included))
 	for _, id := range g.nodeOrder {
 		if included[id] {
-			nodes = append(nodes, g.nodes[id])
+			nodes = append(nodes, cloneStackCallableNode(g.nodes[id]))
 		}
 	}
 	return nodes
 }
 
+// cloneCallSite detaches target sets and source-proven recursive argument relations.
+// Rules: rules/analysis/call_graph.md — Graph data model;
+// rules/analysis/stack_analysis.md — Summary invalidation, §§22,26.
 func cloneCallSite(site CallSite) CallSite {
+	site.StackProgress = append([]StackArgumentProgress(nil), site.StackProgress...)
 	site.Targets = append([]CallableID(nil), site.Targets...)
 	site.TargetSet = cloneCallableTargetSet(site.TargetSet)
 	return site

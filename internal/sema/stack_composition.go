@@ -50,7 +50,7 @@ func ComposeSemanticStackSummariesWithBoundaryContracts(graph *CallGraph, frames
 			own[summary.Callable] = summary.OwnFrame
 		}
 	}
-	composed := composeKnownStack(graph, own, contracts.Callable, contracts.External, StackMeasurementSemantic, plan, contracts.Recursion)
+	composed := composeKnownStack(graph, own, contracts.Callable, contracts.External, StackMeasurementSemantic, plan, inferredStackProofs(graph, StackMeasurementSemantic, plan, contracts.Recursion))
 	var result StackSummaryStore
 	for id, maximum := range composed {
 		_ = result.RecordSemantic(SemanticStackSummary{Callable: id, CompilationPlanID: plan,
@@ -94,7 +94,7 @@ func ComposeMachineStackSummariesWithBoundaryContracts(graph *CallGraph, frames 
 			own[summary.Callable] = summary.OwnFrame
 		}
 	}
-	composed := composeKnownStack(graph, own, contracts.Callable, contracts.External, StackMeasurementMachine, plan, contracts.Recursion)
+	composed := composeKnownStack(graph, own, contracts.Callable, contracts.External, StackMeasurementMachine, plan, inferredStackProofs(graph, StackMeasurementMachine, plan, contracts.Recursion))
 	var result StackSummaryStore
 	for id, maximum := range composed {
 		_ = result.RecordMachine(MachineStackSummary{Callable: id, CompilationPlanID: plan,

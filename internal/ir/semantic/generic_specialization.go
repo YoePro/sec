@@ -34,6 +34,7 @@ type specialization struct {
 // specializationState collects the module's templates and demanded
 // specializations.
 type specializationState struct {
+	limit     int
 	templates map[string]*ast.FunctionDeclaration
 	// functions holds each template's resolved declaration, the identity of
 	// its template analysis facts such as the cleanup plan.
@@ -45,9 +46,9 @@ type specializationState struct {
 	accessors map[string]sema.Function
 }
 
-// maxSpecializations bounds demand so that polymorphic recursion such as
-// F[T] calling F[Box[T]] terminates with a resource-limit failure
-// (monomorphization.md §§ 18.1, 18.7).
+// maxSpecializations is the default compiler work budget, not a source-language
+// maximum or evidence of an infinite instantiation graph.
+// Rules: rules/compiler/monomorphization.md — §§18.1,18.7.
 const maxSpecializations = 4096
 
 func genericTemplateKey(function sema.Function) string {
@@ -119,7 +120,7 @@ func concreteSemaType(typ sema.Type) bool {
 // first made concrete through the enclosing substitution.
 //
 // Rules:
-//   - rules/compiler/monomorphization.md — §§ 4, 6.1–6.2, 8.1–8.3, 9.1, 13.3
+//   - rules/compiler/monomorphization.md — §§ 4, 6.1–6.2, 8.1–8.3, 9.1, 13.3, 18.7
 //   - rules/compiler/semantic_ir.md — § 27A
 //   - rules/declarations/functions.md — § 38A(2)–(4), (9)
 func (b *builder) demandSpecialization(call *ast.CallExpression, target sema.Function) (*specialization, error) {
@@ -238,10 +239,10 @@ func (b *builder) demandSpecialization(call *ast.CallExpression, target sema.Fun
 	if existing, seen := b.specializations.demanded[id]; seen {
 		return existing, nil
 	}
-	if len(b.specializations.demanded) >= maxSpecializations {
+	if len(b.specializations.demanded) >= b.specializations.limit {
 		// A resource limit, not proof of non-convergence (monomorphization.md
 		// §§ 18.1, 18.7).
-		return nil, unsupported(fmt.Sprintf("generic specialization resource limit of %d specializations", maxSpecializations))
+		return nil, &SpecializationLimitError{Limit: b.specializations.limit, Requested: len(b.specializations.demanded) + 1, Template: target.Name, Location: location(call.Token)}
 	}
 	function := target
 	function.Parameters = parameters

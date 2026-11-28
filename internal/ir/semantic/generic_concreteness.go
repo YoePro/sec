@@ -2,7 +2,7 @@ package semantic
 
 import "fmt"
 
-// verifyConcreteTypes closes the executable type table over the represented
+// VerifyTypeConcreteness closes the executable type table over the represented
 // concrete type vocabulary and every nested type edge. Templates and unresolved
 // parameters have no executable TypeKind: accepting an arbitrary kind would let
 // malformed or independently loaded IR bypass the builder's substitution checks.
@@ -13,7 +13,10 @@ import "fmt"
 // Rules: rules/compiler/generics_lowering.md — §§4–5,7–8;
 // rules/compiler/monomorphization.md — §13.3;
 // rules/compiler/semantic_ir.md — §20.
-func verifyConcreteTypes(table *TypeTable) error {
+func VerifyTypeConcreteness(table *TypeTable) error {
+	if table == nil {
+		return fmt.Errorf("generic concreteness: type table is nil")
+	}
 	for index, typ := range table.types {
 		id := TypeID(index + 1)
 		switch typ.Kind {
@@ -26,6 +29,28 @@ func verifyConcreteTypes(table *TypeTable) error {
 			TypeUnitDimension, TypeStringView, TypeHardwareInstance:
 		default:
 			return fmt.Errorf("generic concreteness: type !%d (%q) has unresolved or unrepresented kind %q", id, typ.Name, typ.Kind)
+		}
+		missing := ""
+		switch typ.Kind {
+		case TypeNamed:
+			if typ.Base == 0 {
+				missing = "base"
+			}
+		case TypeResult:
+			if typ.Success == 0 || typ.Error == 0 {
+				missing = "result component"
+			}
+		case TypeArray, TypePlace, TypeReference, TypeRawPointer,
+			TypeSharedSlice, TypeMutableSlice, TypeDynamicArray, TypeAtomic:
+			if typ.Element == 0 {
+				missing = "element"
+			}
+		}
+		if missing != "" {
+			return fmt.Errorf("generic concreteness: type !%d (%q) has unresolved %s", id, typ.Name, missing)
+		}
+		if typ.Kind == TypeArray && !canonicalArrayLength(typ.Length) {
+			return fmt.Errorf("generic concreteness: type !%d (%q) has unresolved array extent %q", id, typ.Name, typ.Length)
 		}
 		// All entries are visited, so an edge resolving to an entry establishes
 		// closure without requiring physical size, alignment, ABI or symbols.

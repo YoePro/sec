@@ -1,0 +1,9 @@
+module main
+
+type Packet struct { Value: int }
+type Pair[A, B] struct { First: A, Second: B }
+
+fn Identity[T](value: T) T { return value }
+fn Use(value: Pair[int, RawPtr[Packet]]) Pair[int, RawPtr[Packet]] {
+    return Identity(value)
+}

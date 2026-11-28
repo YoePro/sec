@@ -55,6 +55,8 @@ std::optional<ArenaStep> arenaStep(Operation *op) {
     step.reset = true;
     return step;
   }
+  if (auto observe = dyn_cast<sec::ArenaHasResetHeadroomOp>(op))
+    return stepOf(observe);
   if (auto release = dyn_cast<sec::ArenaReleaseOp>(op)) {
     ArenaStep step = stepOf(release);
     step.terminal = true;
@@ -178,6 +180,21 @@ LogicalResult verifyFunction(func::FuncOp function) {
       if (!dominance.dominates(success, user->getBlock()))
         fail(user, "uses an Arena allocation candidate where the allocation may have failed");
     }
+  });
+  // MD-153 (rules/memory/arena.md section 132(11)): a Reset citing a
+  // has-reset-headroom proof needs a dominating observation of its domain at
+  // its epoch with that proof; a forged, foreign or stale proof fails.
+  SmallVector<sec::ArenaHasResetHeadroomOp> observations;
+  function.walk([&](sec::ArenaHasResetHeadroomOp observe) { observations.push_back(observe); });
+  function.walk([&](sec::ArenaResetOp reset) {
+    auto proof = reset.getEpochProof();
+    if (!proof || !proof->starts_with("has-reset-headroom@"))
+      return;
+    for (sec::ArenaHasResetHeadroomOp observe : observations)
+      if (observe.getHeadroomProof() == *proof && observe.getDomain() == reset.getDomain() &&
+          observe.getEpochAfter() == reset.getEpochBefore() && dominance.properlyDominates(observe.getOperation(), reset.getOperation()))
+        return;
+    fail(reset, "cites a headroom proof that no dominating sec.arena.has_reset_headroom of its domain and epoch establishes");
   });
   // Section 127: Arena references depend on their domain epoch.
   SmallVector<Operation *> invalidations;

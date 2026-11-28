@@ -1,0 +1,26 @@
+module raw_access
+
+@noCopy
+type Token struct { Value: int }
+type Reading int
+
+fn ReadValue(pointer: RawPtr[Reading]) Reading {
+    unsafe { return pointer.Read() }
+}
+fn WriteValue(pointer: RawPtr[Reading], value: Reading) void {
+    unsafe { pointer.Write(value) }
+}
+fn WriteMoved(pointer: RawPtr[Token], value: Token) void {
+    unsafe { pointer.Write(<-value) }
+}
+fn Read[T](pointer: RawPtr[T]) T {
+    unsafe { return pointer.Read() }
+}
+fn Forward[T](pointer: RawPtr[T]) T { return Read[T](pointer) }
+fn Write[T](pointer: RawPtr[T], value: T) void {
+    unsafe { pointer.Write(value) }
+}
+fn Use(pointer: RawPtr[int]) int {
+    Write[int](pointer, 5)
+    return Forward[int](pointer)
+}

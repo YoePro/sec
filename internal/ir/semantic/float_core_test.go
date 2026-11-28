@@ -13,9 +13,9 @@ func TestFloatCoreOperations(t *testing.T) {
 module main
 
 fn Core(x: float64, y: float32) float64 {
-    let n := x.IsNaN()
-    let s := y.IsSubnormal()
-    let r := y.Ceiling()
+    let n := x.IsNaN
+    let s := y.IsSubnormal
+    let r := y.Ceiling
     let i := int16.Min
     let k := int64.Bits
     discard n
@@ -23,7 +23,7 @@ fn Core(x: float64, y: float32) float64 {
     discard r
     discard i
     discard k
-    return x.Abs().Min(float64.Epsilon).Max(x.Round())
+    return x.Abs.Min(float64.Epsilon).Max(x.Round)
 }
 
 fn main() int {

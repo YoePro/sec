@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-11-28 (§ 23(6A) Arena reset headroom proof, MD-153); 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/effect_analysis.md`
@@ -709,6 +709,8 @@ epoch metadata contributes `MayPanic` with the reason
 `panic.arena-epoch-exhaustion` and the Reset provenance
 (`rules/memory/arena.md` § 39(8)). Proven absence removes only this cause; the
 64-bit default width never establishes it.
+
+**§ 23(6A)** (MD-153; `rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md`.) `Arena.HasResetHeadroom` contributes no allocation, blocking or panic effect of its own. A valid headroom proof (`rules/memory/arena.md` § 132(6)–(7)) establishes the proven absence of § 23(6) for the protected Reset only; an invalidated or missing proof keeps `MayPanic`.
 
 ---
 

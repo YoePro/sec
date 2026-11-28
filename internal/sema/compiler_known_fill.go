@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"math/big"
+
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
@@ -54,11 +56,12 @@ func (a *Analyzer) inferCompilerKnownFill(expr *ast.CallExpression, expected Typ
 		if a.rejectNonCopyableFillElement(*expected.Element, expr.Token, "fill") {
 			return Type{Kind: InvalidType}, result, true
 		}
-		if !a.compilerKnownCountArgument(expr.Arguments[1], "fill") {
+		constantCount, countOK := a.fillCountArgument(expr.Arguments[1])
+		if !countOK {
 			return Type{Kind: InvalidType}, result, true
 		}
 		resultType := compilerKnownResult(expected, a.types["CollectionError"])
-		a.recordDynamicArrayFill(expr, expected, resultType)
+		a.recordDynamicArrayFill(expr, expected, resultType, constantCount)
 		return resultType, result, true
 	}
 	if expected.Kind == StringType {
@@ -70,13 +73,42 @@ func (a *Analyzer) inferCompilerKnownFill(expr *ast.CallExpression, expected Typ
 			a.addErrorAtToken(expressionToken(expr.Arguments[0]), "string fill fragment must be string, char, or rune, got %s", typeDisplayName(fragmentType))
 			return Type{Kind: InvalidType}, result, true
 		}
-		if !a.compilerKnownCountArgument(expr.Arguments[1], "fill") {
+		if _, countOK := a.fillCountArgument(expr.Arguments[1]); !countOK {
 			return Type{Kind: InvalidType}, result, true
 		}
 		return compilerKnownResult(expected, a.types["CollectionError"]), result, true
 	}
 	a.addErrorAtToken(expr.Token, "fill target must be a fixed array, owning dynamic array, or string, got %s", typeDisplayName(expected))
 	return Type{Kind: InvalidType}, result, true
+}
+
+// fillCountArgument admits an unsigned count or a non-negative compile-time
+// integer constant; a signed runtime count is a compile error, so a negative
+// count can never reach fill (MD-155, owner decision 2026-11-28). The
+// constant is returned for a signed constant count, nil otherwise.
+// Rules: rules/compiler/compiler_known_members.md — § 50(2);
+// rules/collections/collections.md — § 17.
+func (a *Analyzer) fillCountArgument(expr ast.Expression) (*big.Int, bool) {
+	if !a.compilerKnownCountArgument(expr, "fill") {
+		return nil, false
+	}
+	typ, _ := a.inferExpression(expr)
+	if typ.Kind == UintType {
+		return nil, true
+	}
+	if value, ok := a.constantConditionIntegerValue(expr); ok {
+		if value.Sign() >= 0 {
+			return new(big.Int).Set(value), true
+		}
+		a.addErrorAtTokenWithMetadata(expressionToken(expr), diagnostics.FillCountSigned,
+			"fill creates exactly count elements, and a negative count has no meaning. Pass a non-negative count.",
+			"fill count must not be negative, got %s", value.String())
+		return nil, false
+	}
+	a.addErrorAtTokenWithMetadata(expressionToken(expr), diagnostics.FillCountSigned,
+		"A signed count could be negative at run time. Use an unsigned count, or convert explicitly first, for example `try uint(count)`.",
+		"fill count must be unsigned or a non-negative constant, got %s", typeDisplayName(typ))
+	return nil, false
 }
 
 // rejectNonCopyableFillElement enforces repeated-copy availability for both
@@ -119,13 +151,16 @@ type ResolvedDynamicArrayFillPlan struct {
 	Owner      DynamicArrayOwner
 	Allocation ResolvedAllocationOperationPlan
 	ResultType Type
+	// ConstantCount is the proven non-negative count of a signed constant
+	// count argument; nil when the count is an unsigned value (MD-155).
+	ConstantCount *big.Int
 }
 
 // recordDynamicArrayFill publishes the plan of a resolved dynamic-array fill.
 // Rules: rules/compiler/compiler_known_members.md — § 50(2);
 // rules/collections/collections.md — § 17;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 20-37.
-func (a *Analyzer) recordDynamicArrayFill(call *ast.CallExpression, target, resultType Type) {
+func (a *Analyzer) recordDynamicArrayFill(call *ast.CallExpression, target, resultType Type, constantCount *big.Int) {
 	if a.summaryPass || resultType.Kind != ResultType {
 		return
 	}
@@ -160,7 +195,7 @@ func (a *Analyzer) recordDynamicArrayFill(call *ast.CallExpression, target, resu
 	if a.dynamicArrayFills == nil {
 		a.dynamicArrayFills = map[*ast.CallExpression]ResolvedDynamicArrayFillPlan{}
 	}
-	a.dynamicArrayFills[call] = ResolvedDynamicArrayFillPlan{Owner: owner, Allocation: plan, ResultType: semanticSnapshotType(resultType)}
+	a.dynamicArrayFills[call] = ResolvedDynamicArrayFillPlan{Owner: owner, Allocation: plan, ResultType: semanticSnapshotType(resultType), ConstantCount: constantCount}
 }
 
 // ResolvedDynamicArrayFillOf reads the plan of a dynamic-array fill call; it
@@ -176,5 +211,8 @@ func (a *Analyzer) ResolvedDynamicArrayFillOf(call *ast.CallExpression) (Resolve
 	}
 	plan.Owner.Place = clonePlace(plan.Owner.Place)
 	plan.Allocation.Receiver = &plan.Owner
+	if plan.ConstantCount != nil {
+		plan.ConstantCount = new(big.Int).Set(plan.ConstantCount)
+	}
 	return plan, true
 }

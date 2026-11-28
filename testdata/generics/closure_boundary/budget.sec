@@ -1,0 +1,4 @@
+module main
+fn Identity[T](value: T) T { return value }
+fn Repeated() int { return Identity(2) + Identity(3) }
+fn Another() bool { return Identity(true) }

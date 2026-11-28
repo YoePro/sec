@@ -23,6 +23,7 @@ func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Fu
 			}
 		} else {
 			a.callGraph.addCall(a.currentCallable, function, callCalleeDefinitionToken(expr), dispatch, execution)
+			a.recordStackArgumentProgress(expr, function, dispatch, execution)
 		}
 		if sameStackExecution(execution) {
 			a.recordForeignAbortEffect(function, callCalleeDefinitionToken(expr))

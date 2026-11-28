@@ -186,6 +186,15 @@ def Sec_DecimalUnaryOp : Sec_Op<"decimal.unary", [Pure]> {
   let hasVerifier = 1;
 }
 
+// operators.md section 17(7): the exact widening of a decimal to decimal128
+// for a mixed-width operator; the coefficient sign-extends, the scale stays.
+def Sec_DecimalWidenOp : Sec_Op<"decimal.widen", [Pure]> {
+  let summary = "Exact widening of a Sec decimal to decimal128";
+  let arguments = (ins AnyType:$value);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
 def Sec_DecimalCmpOp : Sec_Op<"decimal.cmp", [Pure]> {
   let summary = "Exact Sec decimal comparison of mathematical values";
   let arguments = (ins StrAttr:$predicate, AnyType:$left, AnyType:$right);

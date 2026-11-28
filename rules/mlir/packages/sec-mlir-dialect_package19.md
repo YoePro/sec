@@ -2318,6 +2318,8 @@ Emits/contains `AdvanceEpoch` semantic effect.
 
 MD-140: "epoch transition strategy" is the epoch-advance form of § 74. A checked advance lowers to an exhaustion test ordered before the transition, whose failing edge reaches the registered panic endpoint; this fixes semantics, not a new op spelling or schema number.
 
+MD-153 (`rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md`; `rules/memory/arena.md` § 132(11)): a Reset whose Sema plan carries a consumed `HasResetHeadroom` proof has the proven-bounded epoch-advance form with that proof provenance and may omit the exhaustion test; every unproven retained Reset keeps the checked advance. The headroom query itself is a read-only Arena observation with one boolean result and no transition: Semantic IR `arena.has-reset-headroom` and schema-15 `sec.arena.has_reset_headroom` (`rules/mlir/dialect-versions/sec_mlir_dialect_v15.md` § 12, 2026-11-28), whose verifiers also reject a Reset citing a proof that no dominating observation of its domain and epoch establishes.
+
 ---
 
 # 116. `sec.arena.release`

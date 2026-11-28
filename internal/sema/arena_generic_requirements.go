@@ -91,24 +91,8 @@ func (a *Analyzer) recordGenericInstantiation(function Function, call lexer.Toke
 //   - rules/compiler/monomorphization.md — specialization validity
 //   - rules/declarations/generics.md — template checking and specialization
 func (a *Analyzer) validateArenaGenericRequirements() {
-	forwarded := map[sourceTokenKey][]genericInstantiation{}
-	concrete := []genericInstantiation{}
-	for _, instantiation := range a.genericInstantiations {
-		if instantiation.forwarded {
-			forwarded[instantiation.caller] = append(forwarded[instantiation.caller], instantiation)
-		} else {
-			concrete = append(concrete, instantiation)
-		}
-	}
-	sort.Slice(concrete, func(i, j int) bool { return tokenBefore(concrete[i].call, concrete[j].call) })
 	reported := map[string]bool{}
-	var visit func(template sourceTokenKey, substitution map[string]Type, call lexer.Token, active map[sourceTokenKey]bool)
-	visit = func(template sourceTokenKey, substitution map[string]Type, call lexer.Token, active map[sourceTokenKey]bool) {
-		if active[template] {
-			return
-		}
-		active[template] = true
-		defer delete(active, template)
+	a.walkConcreteGenericRequirements(func(template sourceTokenKey, substitution map[string]Type, call lexer.Token) {
 		for _, requirement := range a.arenaGenericRequirements[template] {
 			element := substituteGenericType(requirement.element, substitution)
 			if typeMentionsGenericParameter(element) {
@@ -130,17 +114,7 @@ func (a *Analyzer) validateArenaGenericRequirements() {
 				a.errors[len(a.errors)-1].RelatedLabel = "generic Arena allocation"
 			}
 		}
-		for _, inner := range forwarded[template] {
-			composed := make(map[string]Type, len(inner.substitution))
-			for name, typ := range inner.substitution {
-				composed[name] = substituteGenericType(typ, substitution)
-			}
-			visit(inner.template, composed, call, active)
-		}
-	}
-	for _, instantiation := range concrete {
-		visit(instantiation.template, instantiation.substitution, instantiation.call, map[sourceTokenKey]bool{})
-	}
+	})
 }
 
 // arenaAllocationElementFailure is the shared decision of

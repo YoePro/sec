@@ -9,16 +9,16 @@ fn CoreF32(x: float32, low: float32, high: float32) Result[float32, RangeError] 
     discard float32.Infinity
     discard float32.NegativeInfinity
     discard float32.NaN
-    discard x.Abs()
-    discard x.IsFinite()
-    discard x.IsInfinite()
-    discard x.IsNaN()
-    discard x.IsNormal()
-    discard x.IsSubnormal()
-    discard x.Floor()
-    discard x.Ceiling()
-    discard x.Truncate()
-    discard x.Round()
+    discard x.Abs
+    discard x.IsFinite
+    discard x.IsInfinite
+    discard x.IsNaN
+    discard x.IsNormal
+    discard x.IsSubnormal
+    discard x.Floor
+    discard x.Ceiling
+    discard x.Truncate
+    discard x.Round
     discard x.Min(low)
     discard x.Max(high)
     let bounded := try x.Clamp(low, high)
@@ -32,16 +32,16 @@ fn CoreF64(x: float64, low: float64, high: float64) Result[float64, RangeError] 
     discard float64.Infinity
     discard float64.NegativeInfinity
     discard float64.NaN
-    discard x.Abs()
-    discard x.IsFinite()
-    discard x.IsInfinite()
-    discard x.IsNaN()
-    discard x.IsNormal()
-    discard x.IsSubnormal()
-    discard x.Floor()
-    discard x.Ceiling()
-    discard x.Truncate()
-    discard x.Round()
+    discard x.Abs
+    discard x.IsFinite
+    discard x.IsInfinite
+    discard x.IsNaN
+    discard x.IsNormal
+    discard x.IsSubnormal
+    discard x.Floor
+    discard x.Ceiling
+    discard x.Truncate
+    discard x.Round
     discard x.Min(low)
     discard x.Max(high)
     let bounded := try x.Clamp(low, high)
@@ -55,16 +55,16 @@ fn CorePlatform(x: float, low: float, high: float) Result[float, RangeError] {
     discard float.Infinity
     discard float.NegativeInfinity
     discard float.NaN
-    discard x.Abs()
-    discard x.IsFinite()
-    discard x.IsInfinite()
-    discard x.IsNaN()
-    discard x.IsNormal()
-    discard x.IsSubnormal()
-    discard x.Floor()
-    discard x.Ceiling()
-    discard x.Truncate()
-    discard x.Round()
+    discard x.Abs
+    discard x.IsFinite
+    discard x.IsInfinite
+    discard x.IsNaN
+    discard x.IsNormal
+    discard x.IsSubnormal
+    discard x.Floor
+    discard x.Ceiling
+    discard x.Truncate
+    discard x.Round
     discard x.Min(low)
     discard x.Max(high)
     let bounded := try x.Clamp(low, high)

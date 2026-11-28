@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-05
-- **Last updated:** 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-11-28 (Amendment MD-150 float member shapes and eligibility, numeric Unit); 2026-11-28 (§ 50(2A) MD-155 fill count signedness); 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/compiler/compiler_known_members.md`
@@ -1668,6 +1668,14 @@ the supplied fragment according to the string encoding rules. The value
 expression is evaluated once and each stored element is copied from that value,
 so element type `T` must be copyable unless a later rule defines a distinct
 factory form.
+
+**§ 50(2A)** Owner decision MD-155 (2026-11-28): the `count` of the owning-array
+and string forms is either a value of an unsigned integer type (including a
+named integer whose carrier is unsigned) or a non-negative compile-time integer
+constant. A signed runtime count, or a negative constant, is the mandatory
+compile error S1267 `collections.fill-count-signed`; a negative count therefore
+never reaches `fill`. A signed value is converted explicitly first, for example
+`let count := try uint(n)`.
 
 **§ 50(3)** A mutable slice also has the compiler-known operation:
 
@@ -4036,3 +4044,7 @@ formatter, documentation generation, separate compilation, and diagnostics.
 effect, or target-profile rules.
 
 **§ 114(25)** As-property naming (owner clarification, 2026-11-06): As* conversions are properties, never methods; functional getters use Get*(). RawPtr.AsRef and RawPtr.AsRefMut are unsafe read-only properties. Their stable identities and safety contracts do not change. See `rules/corrections/applied/md070-as-property-naming-correction-20261106.md`.
+
+## Amendment MD-150 (2026-11-28)
+
+Integrated from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md` § 9. The float member family is registered once in the canonical registry and resolved against the full semantic receiver type (named, chained, unit-bearing), replacing the primitive-only receiver restriction without accepting arbitrary types of an equal backend representation; lookup priority, nominal identity, contracts, unit identity and target width are preserved. `Abs`, `IsFinite`, `IsInfinite`, `IsNaN`, `IsNormal`, `IsSubnormal`, `Floor`, `Ceiling`, `Truncate` and `Round` are properties (CKM-FLOAT-* identities unchanged); `Min`, `Max` and `Clamp` stay methods with exact-type arguments; calling a compiler-known property is diagnosed with the property spelling. The specialized signature (exact result type and any contract failure channel) is the one Sema, CTE, Semantic IR, lowering and tooling use. `Unit` is a compiler-known associated property of every numeric type (`rules/library/core-library.md` § 9.4).

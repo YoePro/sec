@@ -1,0 +1,27 @@
+module nested_sources
+
+fn MultipleChildren() Result[void, AllocationError] {
+    let mut parent := try Arena.WithCapacity(64u)
+    let mut first := Arena.FromBuffer(try parent.Alloc[byte](8u))
+    let mut second := Arena.FromBuffer(try parent.Alloc[byte](8u))
+    parent.Reset()
+    first.Release()
+    second.Release()
+    parent.Reset()
+    return Ok()
+}
+
+fn JoinedParents(flag: bool) Result[void, AllocationError] {
+    let mut left := try Arena.WithCapacity(32u)
+    let mut right := try Arena.WithCapacity(32u)
+    let mut buffer := try left.Alloc[byte](8u)
+    if flag { buffer = try right.Alloc[byte](8u) }
+    let child := Arena.FromBuffer(buffer)
+    let mut moved :<- child
+    left.Reset()
+    right.Release()
+    moved.Release()
+    left.Reset()
+    right.Reset()
+    return Ok()
+}

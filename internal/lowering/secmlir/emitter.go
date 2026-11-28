@@ -619,6 +619,8 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitDecimalOperation(operation, values)
 	case semantic.OpDecimalCompare:
 		return e.emitSemanticIntegerOperation(operation, "sec.decimal.cmp", "predicate", string(operation.IntegerCompare), values)
+	case semantic.OpDecimalWiden:
+		return e.emitSemanticIntegerOperation(operation, "sec.decimal.widen", "", "", values)
 	case semantic.OpIntBitwise:
 		return e.emitSemanticIntegerOperation(operation, "sec.int.bitwise", "kind", string(operation.IntegerBitwise), values)
 	case semantic.OpIntShiftChecked:
@@ -764,7 +766,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		semantic.OpStorageEstablishDomain, semantic.OpStorageAdvanceEpoch, semantic.OpStorageEndDomain, semantic.OpStorageReclaim:
 		return e.emitDynamicArray(function, operation, values)
 	case semantic.OpArenaCreateBorrowed, semantic.OpArenaCreateDefault, semantic.OpArenaCreateOwnedFixed, semantic.OpArenaCreateGrowable,
-		semantic.OpArenaNew, semantic.OpArenaAlloc, semantic.OpArenaReset, semantic.OpArenaRelease, semantic.OpArenaDestroy,
+		semantic.OpArenaNew, semantic.OpArenaAlloc, semantic.OpArenaReset, semantic.OpArenaRelease, semantic.OpArenaDestroy, semantic.OpArenaHasResetHeadroom,
 		semantic.OpAllocationContextFromArena, semantic.OpAllocationContextTarget, semantic.OpAllocationContextCompilerLocal:
 		return e.emitArena(function, operation, values)
 	default:

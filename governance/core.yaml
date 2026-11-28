@@ -119,6 +119,8 @@ integrations:
     revised: "2026-11-27"
     repository_baseline: 998d8d1
     rules:
+      - rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md
+      - rules/library/core-library.md
       - rules/mlir/packages/sec-mlir-dialect_package23.md
       - rules/tooling/lsp.md
       - rules/memory/ownership.md
@@ -139,6 +141,9 @@ integrations:
       - rules/corrections/applied/temporal-now-correction-20260928.md
       - rules/corrections/applied/md109-core-string-materialization-correction-20261121.md
     code:
+      - internal/sema/float_core.go
+      - internal/sema/contract_cte_float_core.go
+      - internal/sema/compiler_known_type_facts.go
       - internal/sema/string_view_members.go
       - internal/sema/string_slice_migration.go
       - internal/sema/string_ranges.go
@@ -171,6 +176,11 @@ integrations:
       - sec/core/string.sec
       - sec/core/byte.sec
     tests:
+      - internal/sema/float_core_md150_test.go
+      - internal/sema/property_result_getter_test.go
+      - cmd/lsp/float_core_md150_test.go
+      - testdata/sema/property_getters/result_getter_valid.sec
+      - testdata/sema/property_getters/try_get_invalid.sec
       - internal/sema/string_view_registry_test.go
       - cmd/compiler/string_slice_migration_test.go
       - cmd/lsp/string_view_registry_test.go
@@ -204,6 +214,12 @@ integrations:
       - testdata/tooling/byte_formatting/members.sec
       - sec/core/types_test.sec
     implemented:
+      - "MD-150 property shapes (2026-11-28; core-library.md § 9.3; rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md § 3): Abs, IsFinite, IsInfinite, IsNaN, IsNormal, IsSubnormal, Floor, Ceiling, Truncate and Round are compiler-known read-only instance properties (CKM-FLOAT-* identities unchanged), Min, Max and Clamp stay methods; the superseded call form `value.Abs()` is diagnosed `T.Abs is a property and cannot be called` with the property spelling and no second API; CTE folds the property form with the P20 semantics (floatCorePropertyConstant) and Semantic IR lowers it to the same float.abs/classify/round operations (buildFloatCoreProperty); every in-repo float test and native vector moved to the property spelling (TestFloatCoreMembersResolve, TestFloatCoreMemberRejections, TestFloatMembersOnConstrainedFloatsAndMigration, TestNativeTrackBuildsAndRuns float rows)."
+      - "MD-150 named, chained and unit-bearing float eligibility in Sema (2026-11-28; core-library.md § 9.4(1)-(3); compiler_known_members.md Amendment MD-150): floatCoreReceiver is the semantic float kind, so the family resolves on named, chained and unit-bearing floats; value-producing members keep the exact receiver type (Measurement.Abs is Measurement, Reading.Floor is Reading, Distance.Floor is Distance, raw float64<km>.Round keeps km; refinedCompilerKnownType no longer strips a unit), classification returns bool (TestFloatMembersOnNamedAndUnitFloats). Semantic IR and lowering of the named/unit forms are a separate item."
+      - "MD-150 exact-type Min/Max/Clamp arguments (2026-11-28; core-library.md § 9.4(5)): every argument must be exactly the receiver type; another unit, another named type over the same carrier and another carrier are rejected with an explicit-conversion help, contextual literals still shape to T and an explicit conversion is accepted; the former canInitialize fallback is gone (TestFloatMethodArgumentsMustHaveExactType)."
+      - "MD-150 numeric T.Unit surface (2026-11-28; core-library.md § 9.4(7)): CKM-NUMERIC-UNIT `type property Unit: Option[string]` on every integer, decimal and float type, unitless, unit-bearing and named, typed in Sema and shown by hover (TestFloatMembersOnNamedAndUnitFloats, TestFloatCoreMemberToolingShapes). Its constant value and materialization are a separate item."
+      - "MD-150 non-finite constants of constrained floats (2026-11-28; core-library.md § 9.4(6)): Infinity, NegativeInfinity and NaN of a float type with a range or finite contract are a compile-time diagnostic naming the property and the contract restriction, never an Option, runtime failure or stripped contract (TestFloatMembersOnConstrainedFloatsAndMigration)."
+      - "MD-150 tooling shapes (2026-11-28; MD-150 § 9(4)): completion offers the float properties as properties (kind 10) with the exact named result type and Min as a method; hover shows the specialized signature and T.Unit as Option[string]; the formatter preserves property access (TestFloatCoreMemberToolingShapes). Result-valued ordinary getters are accepted and `try get` stays a parse error (TestResultValuedGetterAndNoTryGet)."
       - "MD-049 fixed-scale members (2026-11-23; correction §§ 12(2), 12(6), T43-T47): on a named fixed-scale decimal T the Scale getter returns S; any Scale assignment, with or without try and even of S, is the compile-time read-only-member error; Normalize returns the carrier, Rescale/RoundTo keep Result[carrier, PrecisionError] and ToInt*/ToFloat* are inherited, all through the carrier's member identities, so resolution, hover and completion agree. Test: TestFixedScaleDecimalMembers"
       - "deterministic and traceable generated helper/resource identities (2026-10-09): GeneratedIdentityIndex freezes declaration-relative lexical origins and keys compiler-only records by artifact kind, source module/owner, lexical occurrence and resolved representation plan where relevant. Detached records are sorted by identity and retain current source locations separately. Arena frontend creation/owner sites replace the process-wide analysis counter with this stable identity while moves retain the original domain; repeated analysis, reversed source-file order and shifted coordinates preserve IDs, and distinct creation sites remain distinct. LLVM lambda helpers and existing legacy LLVM-dialect overload specializations use the same origin service, include target representation in their keys and publish origin comments. Generated helper symbols occupy a separate emitted namespace; fixed rune-length helpers have canonical names/rule provenance, and explicit linkage collisions are rejected. Existing registry IDs and maintained nominal/synthetic-payload symbols remain canonical; local SSA/block numbering is not an exported semantic identity."
       - "prevent arbitrary compiler-known extension (2026-10-09): impl registration preserves registry-owned type authority through trusted core forward declarations and concrete named representations. User and forged core-module/path sources cannot add primary or extended impls, methods, properties or nested types to these identities; invalid members never enter the semantic tables. Legitimate loader-proven core extensions and user-owned nominal derivations retain ordinary behavior and acquire no compiler-known method identity. Raw and analyzed legacy backend entry points validate impls targeting registered builtin identities against the current AST/provenance and selected scalar plan, including revoked authority; failures publish source-located errors and no partial output. Impl-target validation and core support predicates were extracted from analyzer.go into the existing type declaration responsibility file."
@@ -229,6 +245,9 @@ integrations:
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-109 core string materialization (correction §§ 4, 5, 7, 10 phases 3-4): phase-2 static string.FromByteArray(data: ref byte[]) / string.FromRuneArray(data: ref rune[]) APIs, metadata and the trusted-core _stringFromUtf8 forwarding are implemented and pass check. Remaining: executable materialization through P23 string operations and their P18/P19 allocation/storage prerequisites (emit-mlir rejects both fixtures without artifacts); no hidden malloc or physical descriptor may bypass them. P15-75 (2026-10-30) restored the target-aware IO import/check tests; that is not MD-109 runtime support."
     remaining:
+      - "MD-150 checked getters of constrained floats (core-library.md § 9.4(4); contracts.md Amendment MD-150; correction § 4): decide per resolved type-level contract whether Abs, Floor, Ceiling, Truncate and Round can violate it, give those the public Result[T, ContractError] shape (ContractError.Violation with canonical kind and declaration index) and the others plain T, validate the candidate in Sema/CTE (static failure through the existing checked-operation diagnostics) and through Semantic IR before constructing T. Today such a read is a named Sema boundary (Offset.Abs needs contract validation) and never yields an unchecked T."
+      - "MD-150 contract-derived associated constants (core-library.md § 9.4(6); correction § 7(2)-(4)): Min/Max of a constrained float as the least/greatest representable finite values its effective contracts admit, Epsilon only when the carrier epsilon satisfies them, and availability of Infinity/NegativeInfinity/NaN under contracts other than range/finite; today Min/Max/Epsilon of a constrained type and non-finite constants under other contracts are a named Sema boundary."
+      - "MD-150 T.Unit value (core-library.md § 9.4(7); correction § 8(3), (5)): fold T.Unit in CTE to Some(declared identity text)/None from the resolved type using the canonical unit-identity rendering for qualified and structural units, and materialize it in Semantic IR through the static string and Option representation without allocation; today Semantic IR has no lowering for the read."
       - "MD-049 fixed-scale decimal members remainder (correction § 12(7)): Floor, Ceiling, Truncate, Round, Abs, Min, Max and Clamp on a fixed-scale T must construct T with the exact-grid and full-contract check; until that checked path exists they are not offered on T (no unchecked T, no silent carrier). Tests T43-T47 pass"
       - "MD-109 stdlib migration (correction § 9.5): remove the panic/TODO fallback in sec/stdlib/str/collect.sec FromByteArray and the competing strict decoder, route ordinary stdlib code through string.FromByteArray, keep FromByteArrayLossy as a distinct operation that may call the strict core route, and update stdlib_str.md"
       - "MD-109 consumers (correction § 9.6): Builder.Finish, stdlib/io directory-entry names and stdlib/net/url percent decoding route UTF-8 materialization through core while keeping each site's own error type and contract (explicit error mapping where StringError is not the site's error)"
@@ -243,6 +262,8 @@ integrations:
       - audit every compiler-known Sec declaration for complete canonical syntax/owning module and mark compiler-only structures explicitly
       - route compiler-known platform/resource identities from the frozen CompilationPlan
     verification:
+      - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 -short ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/diagnostics ./internal/traceability ./internal/formatter -count=1; go test -p 4 ./cmd/compiler -run 'Float|TestNativeTrackBuildsAndRuns' -count=1; go test -p 4 ./cmd/lsp -run 'Float|Completion|Hover' -count=1
+        result: "passed on 2026-11-28 (MD-150): short Sema 30.5s, IR, secmlir, diagnostics, traceability and formatter; CLI float and native-track selection 117.6s; LSP float/completion/hover selection 570.8s. No full CLI/LSP suite claimed."
       - command: go run ./cmd/yamlstatus books --check
         result: "Passed after each canonical-book edit on 2026-11-27: 115 rulebooks and 131 static files validated, no output written; numbered-heading/paragraph-ID and exact-static-signature audits pass. Functions §23 and ownership §28.1 agree without changes."
       - command: go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run 'StringMaterializationStatic|RegistryStringMaterializers|StringMaterializationLoweringBoundary|ByteStringDecoding|RuneArrayToString' -count=1 -timeout=150s

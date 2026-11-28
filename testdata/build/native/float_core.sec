@@ -29,31 +29,31 @@ fn main() int {
     let f: float64 := -0.4
     let huge: float64 := 1.0e300
     let tiny: float64 := 4.9e-324
-    if a.Abs() != 2.5 || IsNegativeZero(negZero.Abs()) || float64.NegativeInfinity.Abs() != inf {
+    if a.Abs != 2.5 || IsNegativeZero(negZero.Abs) || float64.NegativeInfinity.Abs != inf {
         return 1
     }
-    if one.Min(two) != 1.0 || one.Max(two) != 2.0 || !nan.Min(one).IsNaN() || !one.Max(nan).IsNaN() {
+    if one.Min(two) != 1.0 || one.Max(two) != 2.0 || !nan.Min(one).IsNaN || !one.Max(nan).IsNaN {
         return 2
     }
     if !IsNegativeZero(negZero.Min(zero)) || IsNegativeZero(negZero.Max(zero)) {
         return 3
     }
-    if !nan.IsNaN() || nan.IsFinite() || !inf.IsInfinite() || inf.IsNaN() || inf.IsFinite() {
+    if !nan.IsNaN || nan.IsFinite || !inf.IsInfinite || inf.IsNaN || inf.IsFinite {
         return 4
     }
-    if !one.IsNormal() || zero.IsNormal() || !tiny.IsSubnormal() || tiny.IsNormal() || zero.IsSubnormal() {
+    if !one.IsNormal || zero.IsNormal || !tiny.IsSubnormal || tiny.IsNormal || zero.IsSubnormal {
         return 5
     }
-    if b.Floor() != 2.0 || a.Floor() != -3.0 || b.Ceiling() != 3.0 || a.Ceiling() != -2.0 {
+    if b.Floor != 2.0 || a.Floor != -3.0 || b.Ceiling != 3.0 || a.Ceiling != -2.0 {
         return 6
     }
-    if d.Truncate() != -2.0 || !IsNegativeZero(e.Ceiling()) || !IsNegativeZero(e.Truncate()) {
+    if d.Truncate != -2.0 || !IsNegativeZero(e.Ceiling) || !IsNegativeZero(e.Truncate) {
         return 7
     }
-    if b.Round() != 2.0 || c.Round() != 4.0 || a.Round() != -2.0 || !IsNegativeZero(f.Round()) {
+    if b.Round != 2.0 || c.Round != 4.0 || a.Round != -2.0 || !IsNegativeZero(f.Round) {
         return 8
     }
-    if huge.Floor() != huge || inf.Round() != inf || !nan.Floor().IsNaN() {
+    if huge.Floor != huge || inf.Round != inf || !nan.Floor.IsNaN {
         return 9
     }
     if !(float64.Max > 1.0e308) || !(float64.Min < -1.0e308) || !(one + float64.Epsilon > one) || one + float64.Epsilon / two != one {
@@ -62,14 +62,17 @@ fn main() int {
     let half32: float32 := 0.5
     let x32: float32 := -1.5
     let negZero32: float32 := -0.0
-    if x32.Round() != -2.0 || half32.Round() != 0.0 || !IsNegativeZero32(negZero32.Floor()) || x32.Abs() != 1.5 {
+    if x32.Round != -2.0 || half32.Round != 0.0 || !IsNegativeZero32(negZero32.Floor) || x32.Abs != 1.5 {
         return 11
     }
-    if !float32.Epsilon.IsNormal() || float32.NaN.IsFinite() || !(float32.Max > 3.0e38) {
+    // Mutable copies keep the checks at run time (constant forms fold, MD-150).
+    let mut epsilon32: float32 := float32.Epsilon
+    let mut nan32: float32 := float32.NaN
+    if !epsilon32.IsNormal || nan32.IsFinite || !(float32.Max > 3.0e38) {
         return 12
     }
     let plain: float := -7.25
-    if plain.Floor() != -8.0 || plain.Ceiling() != -7.0 || !plain.IsNormal() {
+    if plain.Floor != -8.0 || plain.Ceiling != -7.0 || !plain.IsNormal {
         return 13
     }
     if int32.Max != 2147483647 || int8.Min != -128 || uint8.Bits != 8 || int64.Bits != 64 {

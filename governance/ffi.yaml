@@ -6,6 +6,7 @@ integrations:
     area: frontend-and-lowering
     status: partial
     integrated: "2026-08-16"
+    revised: "2026-11-28"
     updated: "2026-10-02"
     summary: >-
       Tracks the revision-2.0 foreign interface model. Existing frontend and
@@ -48,6 +49,10 @@ integrations:
       - internal/lexer/lexer.go
       - internal/parser/expression.go
       - cmd/lsp/analysis_configuration.go
+      - internal/sema/raw_pointer_nonnull_proof.go
+      - internal/sema/raw_pointer_null_proof.go
+      - internal/sema/raw_pointer_references.go
+      - internal/sema/raw_pointer_tooling.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -64,6 +69,10 @@ integrations:
       - internal/sema/null_sentinel_test.go
       - internal/lexer/lexer_test.go
       - cmd/lsp/foreign_c_types_test.go
+      - internal/sema/raw_pointer_nonnull_proof_test.go
+      - cmd/compiler/raw_access_ownership_test.go
+      - cmd/lsp/raw_access_ownership_test.go
+      - testdata/sema/raw_nonnull
     implemented:
       - "Implemented 2026-11-22 (MD-021 module identities, correction § 8.6(1); cbindingplan.ModuleIdentityProblems): a selected binding environment is rejected when two selected module directories declare the same module or a binding module has the identity of a program module from another directory (c-bindings.module-collision); the CLI reports it before analysis with exit 3 and the LSP leaves the surface empty, so nothing is merged by name. Files of one module directory may share their module. TestModuleIdentityProblems."
       - "Implemented 2026-11-20 (MD-021 model; internal/platform/cbindings/package.go, version.go): schema v1 of .sec/platform/c-bindings.toml with unknown-key and unknown-schema rejection, required identity fields, MAJOR.MINOR.PATCH package versions, MAJOR.MINOR[.PATCH] runtime versions, comparator-conjunction constraints without OR/caret/tilde/wildcards, safe normalized relative paths, canonical os/arch spelling, duplicate-module and zero-environment draft detection (TestParseAndValidate, TestVersionConstraints)."
@@ -96,6 +105,7 @@ integrations:
       - "MD-022 character literals (2026-10-10): a single-quoted literal in a c::char, c::schar or c::uchar target context shapes by its code-point number when the active ABI model's range holds it (no encoding, no first-byte fallback, plain c::char signedness from the ABI model); an unrepresentable literal reports S1138 once, and typed rune values or other c:: targets still need an explicit conversion"
       - "MD-023 partial (2026-10-10): closed Sec enums (integer-backed or not) and int128/uint128/int256/uint256 are rejected in every extern \"C\"/\"system\" position, including as reference referents, because no C ABI model declares foreign enum or wide-integer support (fail closed per §4.5)"
       - "2026-10-10 follow-up: the checked c:: conversion diagnostic is the general S1139 types.checked-conversion-requires-try, and its proofs use path conditions, immutable binding intervals and bitwise masks, so for example c::uchar(value & 0xFF) and a conversion after an early range-check return need no try"
+      - record is null branch refinement as a non-null proof fact for raw-to-safe conversion once that conversion exists; record is not null as the symmetric canonical test
     partial:
       - "Started (moved to partial 2026-11-20): MD-021 resolution. cbindings.Resolve implements correction § 8.5 steps 3-8 (validation of requested packages, identity conflicts and deduplication, id/version filtering, exact os/arch/abi/c_runtime and runtime-version filtering with unknown versions never satisfying a range, explicit environment key, exactly-one selection with sorted ambiguity lists) and an order-independent semantic fingerprint; Variant selectors are read by project.ReadVariantCBindings (TestResolveSelectsOneEnvironment, TestResolveSelectionAndConflicts, TestResolutionFingerprintIsOrderIndependent). Since 2026-11-21 the result is bound into each Variant's analysis before Sema (internal/platform/cbindingplan, CLI and LSP). Remaining: the compiler-distributed package registry (remaining item below), and recording the plan identity plus the resolved alias surface (sema CAliasFacts) in the binding fingerprint and plan/cache keys (correction § 8.8)."
       - "Started (moved to partial 2026-11-20): MD-021 c:: binding types through the platform C binding environment selected by the CompilationPlan. Since 2026-11-21 resolved c::namespace::name aliases work end to end through @cAlias (see the implemented entry); a name no selected environment defines still reports S1078. Open: the registry and fingerprint parts of MD-021 resolution above, and alias targets that are extern C structs, unions or callbacks, which wait for those FFI forms (remaining items below)"
@@ -103,10 +113,9 @@ integrations:
     remaining:
       - "MD-021 compiler-distributed binding packages (correction § 8.2(1)-(3)): choose the installation location and layout (for example a sec/platform tree beside sec/core, one root per id@version, found relative to the compiler, never a host search path), a trust/provenance record distinguishing shipped from project packages (§ 8.8(1) origin), the initial package set (for example sec.hosted-c with linux glibc/musl, windows ucrt, macos and freebsd environments and their @cAlias modules), and the § 8.2(3) conflict report for a project package reusing a shipped id with different content. Implementation/distribution detail decided by the implementer; was briefly MD-148 (withdrawn 2026-11-21)"
       - "MD-021 conformance matrix (correction §§ 8.7(3), 9(2)): cases not yet covered by the cbindings, CLI, Sema and LSP tests: C aggregate and function-pointer alias targets (with the extern C struct/union/C::fn items), multiple matching package versions and project-versus-compiler duplicate identities (with the distributed packages item), cross-compilation without a host C runtime, a multi-Variant build whose Variants resolve independently, and stale cache rejection once the binding fingerprint is part of plan/cache keys"
-      - "MD-019 foreign layout validation (decided 2026-11-05; ffi.md \u00a7 23): check `pack`/`minAlign`/`byteOffset` on complete `extern \"C\"` structs against the selected target's C ABI and reject unrealizable or contradictory layouts (including a nested type minimum the ABI cannot honor), reject modifiers on bodyless foreign structs, and keep C bitfield placement ABI-owned"
+      - "MD-019 foreign layout validation (decided 2026-11-05; ffi.md § 23): check `pack`/`minAlign`/`byteOffset` on complete `extern \"C\"` structs against the selected target's C ABI and reject unrealizable or contradictory layouts (including a nested type minimum the ABI cannot honor), reject modifiers on bodyless foreign structs, and keep C bitfield placement ABI-owned"
       - "SEC-MLIR-P25 (callable ABI classification and foreign representation boundary, schema/lowering v21) installed 2026-10-16, not implemented: one immutable ABIModel per CompilationPlan, CallABIPlan, Semantic IR callable/foreign ABI intent and v21 sec.abi.* dialect/lowering (rules/mlir/packages/sec-mlir-dialect_package25.md, sec_callable_abi_sync_package25.md, sec_semantic_ir_callable_abi_package25.md, sec_mlir_dialect_v21.md, sec_mlir_lowering_v21.md); depends on P24 resolved layouts; no new P25 decision; gated by MD-019, MD-021, MD-045 and MD-052; applied MD-020, MD-023 and MD-024 are to be implemented, not reopened"
       - "MD-023 (rules/corrections/applied/md020-md021-md023-md024-ffi-c-bindings-null-correction-20261008.md § 4): accept target-sized int/uint in a foreign signature only where the selected ABI model proves size, signedness, alignment and argument/return classification for that exact position (currently accepted whenever the target plan resolves their width), accept 128/256-bit integers only once a C ABI model declares explicit support, and accept extern \"C\" enums once they exist; cover Windows and non-Windows ABI profiles"
-      - record is null branch refinement as a non-null proof fact for raw-to-safe conversion once that conversion exists; record is not null as the symmetric canonical test
       - parse and validate complete and incomplete extern C structs with ABI layout and no implicit Defaultable construction
       - implement untagged extern C unions with ABI layout and foreign-unsafe member-access facts
       - implement open extern C enums with ABI-selected representation and unknown-value handling
@@ -125,14 +134,11 @@ integrations:
       - resolve libraries, objects, frameworks, import libraries, and search paths through package/build CompilationPlan metadata
       - preserve foreign data kind, ABI identity, bitfield/flex metadata, function pointers, callback adaptation, varargs, effects, and dependencies in Semantic IR and Sec MLIR
       - add the complete parser, Sema, borrow, lifetime, ownership, effects, layout, formatter, LSP, target, Semantic IR, MLIR, LLVM, and diagnostic regression matrix required by ffi.md
-    excluded:
-      - C or C++ header parsing, preprocessing, typedef syntax, macros, and static-inline import
-      - general named Sec-to-C symbol export
-      - capturing closure adaptation to C callbacks
-      - automatic slice decomposition and implicit Sec string to C string conversion
-      - per-function @library annotations
-      - foreign unwind across Sec frames
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler ./cmd/lsp -run "^Test(RawAccessOwnership(CLI|LSP)|RawNonNullFact(Analysis|Hover))$" -count=1 -timeout=90s
+        result: "Passed 2026-11-28: all new CLI race cases 38.992s and LSP race cases 32.951s. Covers mandatory direct/generic raw-access ownership rejection before IR, canonical non-null inspection/hover, and unsaved-source proof withdrawal. This focused pass does not claim the broader LSP registry/navigation race suite; its separately recorded 120s timeout remains visible. Vet passed; traceability exemption list shrank by conditionProvesNull only."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "Test(RawPointerNonNullConversionProof|RawPointerNullConversionHasNoSuccessProof|RawNonNullFact)" -count=1 -timeout=120s
+        result: "Passed 2026-11-28 in focused Sema/CLI/LSP verification (including the complete short Sema suite 32.725s): stable true/false edges of is null and is not null, negation/conjunction, early-return and else paths establish independent non-null proofs. Immutable copied addresses preserve the proof; mutation and unproven disjunction withhold it. Accepted AsRef/AsRefMut properties publish detached occurrence-specific ResolvedRawReferenceConversionOf facts; rejected null formation publishes none and reanalysis removes old facts. RawPointerFact and shared CLI/hover display distinguish proven non-null from unknown without asserting lifetime, alignment, range or authority. Unsaved edits clear stale proofs. One whole source-refinement requirement closed: frontend.ffi-v2 Remaining 24 to 23; no native reference representation or full raw-to-safe validity is claimed."
       - command: go test ./... -count=1
         result: "passed on 2026-10-10 after c:: qualification, DOUBLE_COLON, null keyword and is not null, C character literal shaping, checked c:: conversions (S1139), MD-023 enum and wide-integer rejection, and host-target LSP analysis outside projects; remaining reduced from 26 to 22"
       - command: go test ./internal/sema -run 'Extern|FFI' -count=1
@@ -157,4 +163,10 @@ integrations:
         result: passed on 2026-10-02 with six legal multi-type signatures and nineteen rejected forms across parameter, referent, and return positions for C and system
       - command: go test ./internal/parser ./internal/sema -run 'TestParseNullTestCondition|TestNullSentinel' -count=1
         result: passed on 2026-10-02 with if/while is null, annotation/assignment/return/argument contexts, shadowing, missing unsafe, missing context, equality in both operand orders, non-pointer subjects, and the rejected negated form
-    revised: "2026-11-20"
+    excluded:
+      - C or C++ header parsing, preprocessing, typedef syntax, macros, and static-inline import
+      - general named Sec-to-C symbol export
+      - capturing closure adaptation to C callbacks
+      - automatic slice decomposition and implicit Sec string to C string conversion
+      - per-function @library annotations
+      - foreign unwind across Sec frames

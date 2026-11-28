@@ -117,6 +117,8 @@ type Analyzer struct {
 	predeclaredStatic            map[sourceTokenKey]bool
 	expressionTypes              map[ast.Expression]Type
 	rawPointerToolingFacts       map[sourceTokenKey]RawPointerFact
+	rawReferenceConversions      map[*ast.MemberExpression]ResolvedRawReferenceConversion
+	rawAccessRequirements        map[sourceTokenKey][]rawAccessRequirement
 	expectedExpressionTypes      map[ast.Expression]Type
 	bindingIDs                   map[sourceTokenKey]BindingID
 	bindingFacts                 map[sourceTokenKey]ResolvedBinding
@@ -319,6 +321,9 @@ type Analyzer struct {
 	resolvedListIndexPlans    map[*ast.IndexExpression]ResolvedListIndexPlan
 	resolvedSliceIndexPlans   map[*ast.IndexExpression]ResolvedSliceIndexPlan
 	activeConditionFacts      []activeConditionFact
+	arenaHeadroom             arenaHeadroomState
+	arenaHeadroomPlans        map[*ast.MemberExpression]ResolvedArenaHeadroomObservation
+	arenaHeadroomBarrier      uint64
 	conditionBindingVersions  map[string]uint64
 	conditionProofBarrier     uint64
 	placeRootIDs              map[sourceTokenKey]PlaceRootID // deterministic Place root identities
@@ -901,6 +906,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.analyzedContractNodes = map[ast.Contract]bool{}
 	a.errors = nil
 	a.rawPointerToolingFacts = nil
+	a.rawReferenceConversions = map[*ast.MemberExpression]ResolvedRawReferenceConversion{}
+	a.rawAccessRequirements = map[sourceTokenKey][]rawAccessRequirement{}
 	a.analysisSchedule = nil
 	a.trustedCoreSources = map[string]bool{}
 	if program != nil {
@@ -1050,6 +1057,9 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.activeConditionFacts = nil
 	a.conditionBindingVersions = map[string]uint64{}
 	a.conditionProofBarrier = 0
+	a.arenaHeadroom = arenaHeadroomState{}
+	a.arenaHeadroomPlans = nil
+	a.arenaHeadroomBarrier = 0
 	a.arrayIndexMutationEpoch = 0
 	a.resolvedUnionConstructions = map[ast.Expression]ResolvedUnionConstruction{}
 	a.resolvedStructLiteralPlans = map[*ast.StructLiteral]ResolvedStructLiteralPlan{}
@@ -1194,6 +1204,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	// Rules: rules/control-flow/discard.md — §§5,38.
 	a.emitExplicitDiscardAdvisories()
 	a.emitImplicitDiscardAdvisories()
+	a.emitArenaResetHeadroomAdvisories()
 	a.emitUncheckedContractAdvisories()
 	a.executeDeferredStaticInitializers(program)
 	a.checkFloatTargetCapabilities()

@@ -156,6 +156,8 @@ func (a *Analyzer) recordPathConditionFact(condition ast.Expression, holds bool)
 			condition = negated
 		} else if negated, ok := negatedNullTest(condition); ok {
 			condition = negated
+		} else if negated, ok := a.negatedArenaHeadroomCondition(condition); ok {
+			condition = negated
 		} else if a.pureIntegerCondition(condition) {
 			condition = negatedIntegerCondition(condition)
 		} else {
@@ -189,6 +191,7 @@ func (a *Analyzer) diagnoseRelationallyUnreachableBlock(block *ast.BlockStatemen
 func (a *Analyzer) enterLoopBodyFacts() {
 	a.arrayIndexMutationEpoch++
 	a.conditionProofBarrier++
+	a.arenaHeadroomBarrier++
 }
 
 // stableBindingsOf names the parameters and locals of a function whose value

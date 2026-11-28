@@ -17,8 +17,8 @@ import (
 // prefix and ends/reclaims the backing through the owner's destruction plan
 // (partial construction) and yields Err(CollectionError.AllocationFailed). No
 // panic endpoint exists and nothing escapes the call. The count must be
-// unsigned or a non-negative integer literal: the meaning of a negative
-// signed runtime count is undecided (MD-155).
+// unsigned or a non-negative compile-time constant; Sema rejects a signed
+// runtime count (MD-155, owner decision 2026-11-28).
 // Rules: rules/compiler/compiler_known_members.md — § 50(2);
 // rules/collections/collections.md — § 17;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 25-37.
@@ -92,16 +92,14 @@ func (fb *functionBuilder) buildDynamicArrayFill(call *ast.CallExpression, plan 
 			return builtValue{}, err
 		}
 	default:
-		literal, isLiteral := call.Arguments[1].(*ast.IntegerLiteral)
-		if !isLiteral || literal.Value < 0 || literal.BigValue != nil && literal.BigValue.Sign() < 0 {
-			return builtValue{}, fb.unsupported("fill with a signed runtime count (negative-count semantics undecided, MD-155)", token)
+		// Sema admits a signed count only as a proven non-negative
+		// compile-time constant (MD-155); a signed runtime count is a
+		// compile error and never reaches lowering.
+		if plan.ConstantCount == nil || plan.ConstantCount.Sign() < 0 {
+			return builtValue{}, fmt.Errorf("fill count of kind %s is neither unsigned nor a proven non-negative constant", countSema.Kind)
 		}
 		countType = fb.owner.module.Types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
-		constant := big.NewInt(literal.Value)
-		if literal.BigValue != nil {
-			constant = new(big.Int).Set(literal.BigValue)
-		}
-		count = fb.result(Operation{Kind: OpConstInt, Integer: constant, Location: location(literal.Token)}, countType)
+		count = fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(plan.ConstantCount), Location: location(expressionToken(call.Arguments[1]))}, countType)
 	}
 
 	// The temporary owner: the empty array in compiler storage.

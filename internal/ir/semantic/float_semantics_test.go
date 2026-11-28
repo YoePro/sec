@@ -171,7 +171,7 @@ func TestFloatConstantScalarProvenance(t *testing.T) {
 // Rules: rules/mlir/normative-sync/sec_p20_october_compatibility_package21.md §2;
 // rules/mlir/packages/sec-mlir-dialect_package20.md §§6–9,63–69.
 func TestFloatSemanticUnresolvedFormat(t *testing.T) {
-	p := parser.New(lexer.New("module main\nfn Plain(x: float) float { return x.Abs() }"))
+	p := parser.New(lexer.New("module main\nfn Plain(x: float) float { return x.Abs }"))
 	parsed := p.Parse()
 	if parsed.HasErrors {
 		t.Fatal(p.Errors())

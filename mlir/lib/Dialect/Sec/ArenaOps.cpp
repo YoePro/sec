@@ -44,7 +44,7 @@ bool isByte(Type type) {
   return integer && integer.getWidth() == 8 && integer.isUnsigned();
 }
 
-enum class Shape { Create, Allocate, Reset, Terminal };
+enum class Shape { Create, Allocate, Reset, Terminal, Observe };
 
 // verifyArenaFacts checks the plan facts and the state/epoch transition of
 // one operation (sections 110-117, 121-122).
@@ -92,6 +92,11 @@ LogicalResult verifyArenaFacts(Op op, Shape shape) {
     if (!nonZero(stateBefore) || stateAfter == 0 || *stateBefore == stateAfter || !nonZero(epochBefore) ||
         epochAfter || transition != "end-domain")
       return op.emitOpError("Release ends the domain without publishing another epoch");
+    break;
+  case Shape::Observe:
+    if (!nonZero(stateBefore) || *stateBefore != stateAfter || !nonZero(epochBefore) || epochBefore != epochAfter ||
+        transition != "none" || present(op.getDependencyProof()))
+      return op.emitOpError("a headroom observation changes no state version, epoch or storage and claims no dependency legality");
     break;
   }
   if ((shape == Shape::Reset || shape == Shape::Terminal) && !present(op.getDependencyProof()))
@@ -215,6 +220,25 @@ LogicalResult ArenaResetOp::verify() {
   return success();
 }
 
+// MD-153: the read-only headroom observation reads a readable Arena Place
+// and produces one i1 from the runtime predicate at a resolved logical width.
+LogicalResult ArenaHasResetHeadroomOp::verify() {
+  if (failed(verifyArenaFacts(*this, Shape::Observe)))
+    return failure();
+  auto place = dyn_cast<PlaceType>(getArena().getType());
+  if (!place || !isa<ArenaType>(place.getElementType()) ||
+      (place.getAuthority().getValue() != "ro" && place.getAuthority().getValue() != "rw"))
+    return emitOpError("observes through a readable Arena Place");
+  if (getHeadroomQuery() != "runtime-predicate")
+    return emitOpError("headroom_query must be runtime-predicate");
+  uint32_t width = getEpochWidth();
+  if (width != 8 && width != 16 && width != 32 && width != 64)
+    return emitOpError("epoch_width must be a resolved logical width of 8, 16, 32 or 64 bits");
+  if (!getHeadroomProof().starts_with("has-reset-headroom@"))
+    return emitOpError("headroom_proof must name its has-reset-headroom@ provenance");
+  return success();
+}
+
 LogicalResult ArenaReleaseOp::verify() {
   if (failed(verifyArenaFacts(*this, Shape::Terminal)))
     return failure();
@@ -290,6 +314,9 @@ void ArenaAllocOp::getEffects(EffectList &effects) {
 }
 void ArenaResetOp::getEffects(EffectList &effects) {
   arenaEffects(effects, {MemoryEffects::Read::get(), MemoryEffects::Write::get()});
+}
+void ArenaHasResetHeadroomOp::getEffects(EffectList &effects) {
+  arenaEffects(effects, {MemoryEffects::Read::get()});
 }
 void ArenaReleaseOp::getEffects(EffectList &effects) {
   arenaEffects(effects, {MemoryEffects::Read::get(), MemoryEffects::Free::get()});

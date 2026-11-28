@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
+- **Last updated:** 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/tooling/diagnostics.md`
@@ -1274,6 +1274,10 @@ weakens discardability or changes availability/destruction semantics.
 ## § 31A. `A2012` inferred decimal scale (MD-049)
 
 **§ 31A(1)** Integrated 2026-11-22 from `rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md` (MD-049, owner-locked 2026-11-21). The correction holds the full normative text and test vectors T01–T65; this section is its owning summary. `A2012` / `types.inferred-decimal-scale` is a configurable, non-mandatory information diagnostic in family `types`, never a warning or error by default. It is emitted once at a named decimal declaration that actually infers its scale from `range` bounds, with the type, carrier width, preferred and selected scale, whether coefficient capacity reduced it and the limiting bound. Its help suggests inserting `scale <selected>`; the quick fix inserts the clause before the first `range` and is withheld when the insertion would change any semantic property. Errors reuse `S1059`, `S1060`, `S1061`, `S1064`, `S1065` and `S1066` (`rules/types/contracts.md` § 16).
+
+## § 31B. `A2013` unproven Arena reset headroom (MD-153)
+
+**§ 31B(1)** Integrated 2026-11-28 from `rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md` § 6 (MD-153, owner approved 2026-11-27). `A2013` / `arena.reset-headroom-unproven` is a configurable, non-mandatory information diagnostic in family `arena` (`off`, `info`, `warning` or `error` under § 18). It is reported once per source occurrence at a reachable, otherwise valid `Arena.Reset()` whose retained epoch exhaustion is not proven impossible, identically for every logical epoch width, and never for a proven, eliminated or unreachable Reset or a Reset already invalid for another reason. The primary location is the Reset operation; message and help are fixed by `rules/memory/arena.md` § 132(9). Promotion never changes runtime behavior and disabling it never suppresses a mandatory `@noPanic` or profile diagnostic. CLI, JSON and LSP share its identity, message, range and help.
 
 ---
 

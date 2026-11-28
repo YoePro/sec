@@ -98,7 +98,7 @@ func memberCompletionItems(exprType sema.Type, analyzer *sema.Analyzer, prefix s
 		if owner, ok := analyzer.InterfaceRequirementOwnerAt(method.Token.File, method.Token.Line, method.Token.Column); ok && owner != exprTypeInterfaceName(exprType) {
 			label += "\n\ninherited from " + owner
 		}
-		addTyped(completionItem{Label: method.Name, Kind: 2, Detail: lspTypeName(method.ReturnType), Documentation: label}, method.ReturnType)
+		addTyped(completionItem{Label: method.Name, Kind: 2, Detail: unsafeCompletionDetail(method, lspTypeName(method.ReturnType)), Documentation: label}, method.ReturnType)
 	}
 
 	// rules/declarations/enums.md section 16 and unions.md section 4 place

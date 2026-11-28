@@ -94,6 +94,14 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	member, exists := compilerKnownMember(receiverType, memberExpr.Property.Value, false)
+	// MD-150 § 3(2) / MD-153: the superseded or mistaken call form of a
+	// float core or Arena headroom property names the property spelling;
+	// other properties keep their own, more specific diagnostics.
+	if exists && member.Kind == CompilerKnownProperty && (strings.HasPrefix(member.ID, "CKM-FLOAT-") || member.ID == arenaHasResetHeadroomID) && len(a.functions[lookupType.Name+"."+member.Name]) == 0 {
+		a.compilerKnownMemberFacts[sourceTokenLocation(memberExpr.Property.Token)] = member
+		a.rejectCompilerKnownPropertyCall(expr, memberExpr, lookupType, member)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+	}
 	if !exists || member.Kind != CompilerKnownMethod {
 		return Type{}, expressionValue{}, false
 	}

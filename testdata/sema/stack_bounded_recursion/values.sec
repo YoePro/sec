@@ -1,0 +1,94 @@
+module bounded_stack
+
+fn Countdown(n: uint8) void {
+    if n == 0 { return }
+    Countdown(n - 1)
+}
+let Step: uint8 := 3
+fn Stride(n: uint8) void {
+    if n < 3 { return }
+    Stride(n - Step)
+}
+fn Even(n: uint8) void {
+    if n == 0 { return }
+    Odd(n - 1)
+}
+fn Odd(value: uint8) void {
+    if value == 0 { return }
+    Even(value - 1)
+}
+fn TwoCycles(n: uint8, choose: bool) void {
+    if n == 0 { return }
+    if choose { TwoCycles(n - 1, false) } else { if n > 0 { OtherCycle(n - 1, true) } }
+}
+fn OtherCycle(n: uint8, choose: bool) void {
+    if n == 0 { return }
+    TwoCycles(n - 1, choose)
+}
+fn Nondecreasing(n: uint8, choose: bool) void {
+    if n == 0 { return }
+    if choose { Nondecreasing(n - 1, false) } else { Nondecreasing(n, true) }
+}
+fn UnsafeSubtract(n: uint8) void { UnsafeSubtract(n - 1) }
+fn Mutated(n: uint8) void {
+    n = 10
+    if n == 0 { return }
+    Mutated(n - 1)
+}
+fn Indirect(n: uint8) void {
+    if n == 0 { return }
+    let again := Indirect
+    again(n - 1)
+}
+fn Plain(n: uint) void {
+    if n == 0 { return }
+    Plain(n - 1)
+}
+fn Wide(n: uint256) void {
+    if n == 0 { return }
+    Wide(n - 1)
+}
+
+type Small uint8 range 0..10
+fn Constrained(n: Small) void {
+    if n <= Small(0) { return }
+    Constrained(n - Small(1))
+}
+
+fn Signed(n: int8) void {
+    if n <= -128 { return }
+    Signed(n - 1)
+}
+fn PartialA(n: uint8) void {
+    if n == 0 { return }
+    PartialB(n - 1)
+}
+fn PartialB(n: uint8) void { PartialA(n) }
+fn ExclusionOr(n: uint8, flag: bool) void {
+    if n != 0 || flag { ExclusionOr(n - 1, flag) }
+}
+fn ExclusionAnd(n: uint8, flag: bool) void {
+    if n == 0 && flag { return }
+    ExclusionAnd(n - 1, flag)
+}
+
+extern "C" fn Opaque() void
+fn MayReenter(n: uint8) void {
+    if n == 0 { return }
+    MayReenter(n - 1)
+    Opaque()
+}
+
+
+type Limit uint range 0..7
+fn ContractBound(n: Limit) void {
+    if n <= Limit(0) { return }
+    ContractBound(n - Limit(1))
+}
+
+type PlainName uint
+type NestedName PlainName
+fn NamedPlain(n: NestedName) void {
+    if n <= NestedName(0) { return }
+    NamedPlain(n - NestedName(1))
+}

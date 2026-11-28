@@ -477,14 +477,23 @@ func (a *Analyzer) recordArenaEpochAdvance(call *ast.CallExpression, plan *Resol
 	plan.PhysicalUnresolved = append(plan.PhysicalUnresolved, "physical epoch counter and exhaustion panic endpoint (MD-140 stage 4)")
 	source := plan.Source
 	a.callGraph.removeEffect(a.currentCallable, EffectMayPanicArenaEpochExhaustion, source)
-	a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicArenaEpochExhaustion, Source: source, PanicReasonIDs: []diagnostics.PanicReasonID{diagnostics.PanicReasonArenaEpochExhaustion}})
+	proof, proven := a.arenaResetHeadroomProven(call)
+	if !proven {
+		a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicArenaEpochExhaustion, Source: source, PanicReasonIDs: []diagnostics.PanicReasonID{diagnostics.PanicReasonArenaEpochExhaustion}})
+	}
 	policy, err := a.referencePolicy.ResolveArenaEpochPolicy()
 	if err != nil {
 		plan.Unresolved = append(plan.Unresolved, "Arena epoch policy: "+err.Error())
+		a.recordArenaResetHeadroomAdvisory(call, plan, proven, 0)
 		return
 	}
 	plan.EpochAdvance = ArenaEpochAdvancePlan{
 		Form: ArenaEpochAdvanceChecked, LogicalEpochBits: policy.LogicalEpochBits,
 		Exhaustion: policy.Exhaustion, PanicReason: diagnostics.PanicReasonArenaEpochExhaustion,
 	}
+	if proven {
+		// MD-153: a consumed HasResetHeadroom guard proves this one advance.
+		plan.EpochAdvance.Form, plan.EpochAdvance.Proof = ArenaEpochAdvanceProvenBounded, proof
+	}
+	a.recordArenaResetHeadroomAdvisory(call, plan, proven, policy.LogicalEpochBits)
 }

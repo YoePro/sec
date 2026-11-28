@@ -1,0 +1,26 @@
+module arena_terminal
+
+fn DoubleRelease() void {
+    let mut backing: byte[8]
+    let mut arena := Arena.FromBuffer(ref mut backing[..])
+    arena.Release()
+    arena.Release()
+}
+
+fn ResetReleased() void {
+    let mut backing: byte[8]
+    let mut arena := Arena.FromBuffer(ref mut backing[..])
+    arena.Release()
+    arena.Reset()
+}
+
+fn MoveReleased() void {
+    let mut backing: byte[8]
+    let mut arena := Arena.FromBuffer(ref mut backing[..])
+    arena.Release()
+    let moved :<- arena
+}
+
+fn BorrowedRelease(arena: ref mut Arena) void {
+    arena.Release()
+}

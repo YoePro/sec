@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-11-27"
-last_id: MD-155
+updated: "2026-11-28"
+last_id: MD-157
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -1750,35 +1750,6 @@ decisions:
       frontend.collections.
     classification: localized
     status: open
-  - id: MD-150
-    area: float-core-members-on-named-and-unit-floats
-    rulebooks:
-      - rules/library/core-library.md
-      - rules/types/types.md
-      - rules/types/units.md
-    description: >-
-      Found 2026-11-23 while closing P20-12. core-library.md § 9.3 gives the
-      primitive binary floats `float`, `float32` and `float64` the core
-      members Abs, Min, Max, Clamp, IsFinite/IsInfinite/IsNaN/IsNormal/
-      IsSubnormal, Floor/Ceiling/Truncate/Round and the properties Min/Max/
-      Epsilon/Infinity/NegativeInfinity/NaN. No rule says whether a declared
-      named float (`type Price float64`, with or without contracts) or a
-      unit-carrying float quantity has them. Decide: (1) whether named floats
-      inherit the members and properties, and whether results keep the named
-      type (with contract revalidation, e.g. Abs of a contracted type) or
-      return the underlying primitive; (2) for unit quantities, which members
-      are unit-preserving (Abs, Min, Max, Clamp, classification are plausible)
-      and whether rounding (Floor/Round …) is allowed only on the value in a
-      stated unit, given units.md explicit rounding/RoundingMode;
-      (3) whether Min/Max/Clamp arguments must have the identical named or
-      unit type, or admit compatible units with conversion; (4) the
-      properties Max/Epsilon/NaN on a named or unit type (contract
-      compatibility of NaN/Infinity). Interim: Sema resolves the members only
-      on primitive floats (`floatCoreReceiver` excludes named, declared and
-      unit-carrying floats); P20 lowering and CTE folding cover primitives
-      only. Governance owner: lowering.sec-mlir-package20 (remaining item).
-    classification: localized
-    status: open
   - id: MD-151
     area: allocation-provider-catalogs
     rulebooks:
@@ -1897,42 +1868,6 @@ decisions:
     classification: constraining
     status: open
 
-  - id: MD-153
-    area: arena-reset-headroom-query
-    rulebooks:
-      - rules/memory/arena.md
-      - rules/memory/reference_model.md
-      - rules/platform/target_profiles.md
-    description: >-
-      Open decision (2026-11-26, raised by the owner after MD-140). MD-140
-      makes Arena.Reset() exhaustion a panic and forbids an epoch access
-      property and a fallible Reset overload (correction § 10(2)). The default
-      logical epoch is 64 bits on every target, including 32-bit ones
-      (reference_model.md § 33), so exhaustion is practically unreachable
-      there; it becomes reachable when a project selects a shorter
-      compile-time width (§ 34, for example 16 or 32 bits) and resets often.
-      The owner wants programs to be able to act before the panic. Exposing
-      the raw epoch value is not recommended: it would make the plan-local
-      width a source property, has no value when epoch metadata is
-      eliminated (arena.md § 105) and invites non-portable arithmetic.
-      Options: (A, recommended by Claude) a read-only headroom query such as
-      `arena.CanReset: bool` or a saturating `arena.ResetsRemaining`, true or
-      saturated when metadata is eliminated or a bound is proven, letting the
-      program release and recreate the Arena in time; (B) a separately
-      specified fallible operation such as
-      `TryReset() Result[void, ArenaError]`, which MD-140 § 2(4) permits for
-      an independent API, at the cost of a second Reset path and a new
-      ArenaError case; (C) no language change: programs count their own
-      Resets and recreate the Arena (Release plus a new FromBuffer over the
-      same buffer gives a fresh domain), without knowing the selected width.
-      Optionally, any option may be paired with an advisory when a project
-      selects a short epoch width and has Reset in a loop without a proven
-      bound. Decide whether to add a query or operation, its name, type and
-      semantics under elimination and proven bounds, whether it affects
-      MayPanic/@noPanic analysis, and the advisory. Governance owners:
-      analysis.arena, lowering.sec-mlir-package19.
-    classification: localized
-    status: open
   - id: MD-154
     area: dynamic-ownership-bookkeeping-policy
     rulebooks:
@@ -1957,25 +1892,47 @@ decisions:
       tooling.destruction.
     classification: localized
     status: open
-  - id: MD-155
-    area: fill-negative-count
+  - id: MD-156
+    area: target-sized-numeric-widening
     rulebooks:
-      - rules/compiler/compiler_known_members.md
-      - rules/collections/collections.md
+      - rules/foundations/operators.md
+      - rules/types/types.md
     description: >-
-      Open decision (2026-11-27, raised by Claude while lowering
-      `try fill(value, count)` into an owning dynamic array). Sema accepts a
-      signed integer count (compilerKnownCountArgument admits signed,
-      unsigned and compatible named integers), but compiler_known_members.md
-      § 50(2) and collections.md § 17 only say the result owns exactly
-      `count` elements; they do not define a negative runtime count. Options:
-      (A) Err(CollectionError.SizeOverflow) for a negative count, keeping the
-      call fallible-only; (B) Sema requires an unsigned count (or a
-      non-negative constant), making signed runtime counts a compile error;
-      (C) a negative count is a precondition panic. Semantic IR lowers
-      unsigned counts and non-negative integer literals today; a signed
-      runtime count stops at a named boundary naming MD-155. The same choice
-      applies to string fill(fragment, count). Governance owner:
-      frontend.compiler-known-fill.
+      Open decision (2026-11-28, raised by Claude while implementing the
+      owner's mixed-width rule, operators.md § 17(7)-(11)). Fixed-width
+      operands of one family widen to the wider type (int32 + int64 is
+      int64, float32 * float64 is float64, decimal + decimal128 is
+      decimal128). The target-sized `int`, `uint` and `float` have no fixed
+      width: `int` is 32 bits on a 32-bit plan and 64 bits on a 64-bit plan,
+      and `float` follows the plan's platform float. Decide whether
+      `int + int64` (and `int32 + int`, `uint + uint16`, `float + float32`)
+      (A) stays an operand type error requiring an explicit conversion, the
+      current behaviour; (B) widens to the fixed-width type when it is at
+      least as wide on every supported plan and is an error otherwise; or
+      (C) resolves per CompilationPlan, so the result type may differ between
+      targets. Governance owner: frontend.wide-numeric-language-types.
+    classification: localized
+    status: open
+  - id: MD-157
+    area: unsafe-block-expression
+    rulebooks:
+      - rules/memory/unsafe.md
+      - rules/foundations/grammar.md
+    description: >-
+      Open decision (2026-11-28, raised by Claude). unsafe.md § 4(4)-(5),
+      § 51(1) and § 55(2) show a value-producing block form
+      `let value := unsafe { Validate(pointer); pointer.Read() }` that
+      "follows ordinary block-expression result semantics", but grammar.md
+      defines only the statement UnsafeStatement ::= "unsafe" Block (§ 64)
+      and the direct UnsafeCallExpression (§ 91), and the parser rejects the
+      expression form. The owner is not sure the form is wanted, since unsafe
+      should not spread further than necessary. Decide whether Sec has an
+      unsafe block expression: (A) yes, with a stated result rule (for
+      example the match-arm rule of grammar.md § 56(2): the final expression
+      on every continuing path, terminating paths need no value), added to
+      grammar.md and implemented; or (B) no: remove the expression form from
+      unsafe.md § 4(4)-(5), § 51(1) and § 55(2), so a value leaves an unsafe
+      region only through `unsafe Call()` or a `let` declared before an unsafe
+      block statement. Governance owner: frontend.unsafe (its item covers parser, Sema, formatter and LSP).
     classification: localized
     status: open

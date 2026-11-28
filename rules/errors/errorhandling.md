@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-21
-- **Last updated:** 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
+- **Last updated:** 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/errors/errorhandling.md`
@@ -1363,14 +1363,16 @@ property Position: Point {
 A conforming implementation must satisfy that declared error contract according
 to ordinary interface and error assignability rules.
 
-### 24.2 Getters are infallible in Sec 0.1
-
-Property getters are infallible in Sec 0.1.
+### 24.2 Getters have no `try get` form
 
 There is no canonical `try get ErrorType` form in this revision.
 
-A property whose read operation inherently requires a typed failure should use
-an ordinary fallible function/method API instead.
+A getter whose read can fail declares an ordinary `Result[T, E]` property type,
+and reading it yields that `Result`, handled through ordinary `try`, matching
+or other Result handling; there is no hidden propagation (MD-150 § 4(6),
+`rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md`; MD-077 § 2(4)). Compiler-known constrained float getters such as
+`Abs` of a range-constrained type use `Result[T, ContractError]`
+(`rules/library/core-library.md` § 9.4(4)).
 
 ---
 
@@ -2098,7 +2100,7 @@ handlers are top-to-bottom and first-match-wins
 guards use where
 handler recovery code is outside the protected try
 fallible setters declare their error type explicitly
-property getters are infallible in Sec 0.1
+getters have no `try get` form; a fallible getter has an ordinary Result type
 return try forwards Result success/failure in return position
 try never catches panic
 ownership is checked on every error-handling path

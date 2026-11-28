@@ -734,3 +734,29 @@ before every part of the Reset transition, with no normal successor from the
 failing edge. Until that lowering exists, no conversion pattern accepts
 `sec.arena.reset`, so lowering toward LLVM rejects it instead of emitting an
 unchecked Reset.
+
+## 12. Arena reset headroom observation (MD-153, 2026-11-28)
+
+`sec.arena.has_reset_headroom` is the read-only observation of
+`Arena.HasResetHeadroom` (`rules/memory/arena.md` § 132(11);
+`rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md` § 8).
+Semantic IR spells it `arena.has-reset-headroom` with an `ArenaHeadroomFacts`
+record. It takes one readable Arena Place (`"ro"` or `"rw"`) and produces one `i1`.
+It carries the common Arena facts with `state_before = state_after`,
+`epoch_before = epoch_after` and `transition = "none"`, plus:
+- `headroom_query`: `"runtime-predicate"`, the predicate `E < MaxEpoch` at the
+  full logical width (a verified constant form needs elimination or bound
+  proofs and is not defined yet);
+- `epoch_width`: the logical epoch width, an i32 of 8, 16, 32 or 64;
+- `headroom_proof`: the `has-reset-headroom@file:line:col` identity that a
+  guarded `sec.arena.reset` cites as its `epoch_proof`.
+
+It declares only a Read effect on the Arena resource, so it is never moved
+across a Reset, and it has no dependency proof. The op verifier rejects any
+transition, another query or width and a missing proof identity.
+`--sec-verify-arenas` keeps it in the domain's state/epoch chain. It rejects a
+`proven-bounded` Reset whose `has-reset-headroom@` proof is not established
+by a dominating observation of the same domain at the Reset's `epoch_before`:
+a forged proof, a proof for another domain or a proof that crosses an advance.
+Like `sec.arena.reset`, no conversion pattern accepts the observation yet;
+its physical predicate belongs to physical Arena lowering.

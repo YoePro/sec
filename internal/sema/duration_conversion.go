@@ -66,6 +66,19 @@ var (
 	nanosecondsPerSecond = big.NewRat(1_000_000_000, 1)
 )
 
+// CoreDurationType returns the resolved core duration struct type, detached.
+// Rules: rules/types/temporal.md — § 5.
+func (a *Analyzer) CoreDurationType() (Type, bool) {
+	if a == nil {
+		return Type{}, false
+	}
+	core, ok := a.types["duration"]
+	if !ok || !isCoreDurationType(core) {
+		return Type{}, false
+	}
+	return semanticSnapshotType(core), true
+}
+
 func (a *Analyzer) isDurationType(typ Type) bool {
 	core, ok := a.types["duration"]
 	return ok && typ.Kind == StructType && typ.Name == "duration" && sameConcreteType(typ, core)

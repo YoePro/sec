@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-27
-- **Last updated:** 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
+- **Last updated:** 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/library/core-library.md`
@@ -1089,25 +1089,51 @@ impl T {
     fn ToString() Result[string, StringError]
     fn ToString(format: string) Result[string, StringError]
 
-    fn Abs() T
+    // MD-150 (§ 9.4): read-only instance properties, not methods.
+    property Abs: T { get }
+    property IsFinite: bool { get }
+    property IsInfinite: bool { get }
+    property IsNaN: bool { get }
+    property IsNormal: bool { get }
+    property IsSubnormal: bool { get }
+    property Floor: T { get }
+    property Ceiling: T { get }
+    property Truncate: T { get }
+    property Round: T { get }
+
     fn Min(other: T) T
     fn Max(other: T) T
     fn Clamp(minimum: T, maximum: T) Result[T, RangeError]
 
-    fn IsFinite() bool
-    fn IsInfinite() bool
-    fn IsNaN() bool
-    fn IsNormal() bool
-    fn IsSubnormal() bool
-
-    fn Floor() T
-    fn Ceiling() T
-    fn Truncate() T
-    fn Round() T
-
     fn SquareRoot() Result[T, MathError]
 }
 ```
+
+The canonical source forms are `value.Abs`, `value.IsFinite`,
+`value.IsInfinite`, `value.IsNaN`, `value.IsNormal`, `value.IsSubnormal`,
+`value.Floor`, `value.Ceiling`, `value.Truncate` and `value.Round`; the former
+zero-argument call spellings are superseded and diagnosed, with no second
+public API (MD-150 § 3(2)).
+
+## 9.4 Named, unit-bearing and constrained floats (MD-150)
+
+Integrated 2026-11-28 from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md` (owner approved 2026-11-25). The correction holds the full text and conformance table; this section is its owning summary.
+
+**§ 9.4(1)** The member family of §§ 9.1–9.3 applies to `float`, `float32`, `float64`, eligible named types over them (chained and concrete generic instantiations included), unit-bearing quantities over them and eligible named types over such quantities, under `compiler_known_members.md` § 14. Inheritance is not nominal equivalence and introduces no implicit conversion.
+
+**§ 9.4(2)** Let `T` be the exact resolved receiver type, with its nominal identity, carrier, unit and all effective contracts. `Abs`, `Min`, `Max`, `Clamp`, `Floor`, `Ceiling`, `Truncate` and `Round` keep `T` as their success type; they never return the underlying primitive or drop a unit or contract. Classification properties return `bool` and examine the original carrier value. Members with their own result types (formatting, pointer access) keep them.
+
+**§ 9.4(3)** The value-producing operations work on the receiver's numeric coordinate in its declared unit: no normalization to a base unit, prefix change or hidden conversion. `Floor` of `1.75<km>` is `1<km>`. Rounding before and after an explicit conversion are distinct operations.
+
+**§ 9.4(4)** A computed value must satisfy every effective contract of `T` before it is a successful `T`. When the operation can violate a declared contract, the getter's public type is `Result[T, ContractError]` (`contracts.md` § 13.1, `ContractError.Violation { Kind, DeclarationIndex }`), read through ordinary Result handling; when the resolved type-level contract makes failure impossible there is no extra channel, and a receiver-specific proof never changes the signature. Classification adds no channel. `Min` and `Max` select a valid operand (P20 NaN and signed-zero rules) and stay total; `Clamp` keeps `Result[T, RangeError]` for invalid bounds. Example: for `type Offset float64 range -100..50`, `try value.Abs` of `-80` fails and never yields an `Offset` of `80`; `float64(value).Abs` is the explicit unconstrained value `80`.
+
+**§ 9.4(5)** Each numeric argument of `Min`, `Max` and `Clamp` must have exactly `T` (carrier, nominal identity and unit). Contextual literal shaping may supply a literal of `T`; a typed argument of another type is rejected even when an implicit unit conversion or compatible dimension would otherwise apply, and two distinct named types over the same carrier are not interchangeable. An explicit conversion is the remedy.
+
+**§ 9.4(6)** The associated properties `Min`, `Max`, `Epsilon`, `Infinity`, `NegativeInfinity` and `NaN` describe `T` and have type `T`. For a constrained type `Min`/`Max` are the least and greatest representable finite values its effective contracts admit; `Epsilon` keeps the P20 carrier value and exists only when that value satisfies the contracts; `Infinity`, `NegativeInfinity` and `NaN` exist only where carrier, unit domain and contracts admit them (a `range` or `finite` contract excludes them). An unavailable constant is a compile-time diagnostic naming the property and the restriction; it is never an `Option`, a runtime failure or a stripped contract. For `Offset`: `Min` is `-100`, `Max` is `50`, `Epsilon` is binary64 epsilon, the other three are unavailable.
+
+**§ 9.4(7)** Every numeric type (integers, decimals and floats, unitless, unit-bearing and named) has the compiler-known associated property `type property Unit: Option[string] { get }`, written `TypeName.Unit`. It is `Some` of the declared unit's identity text (`Some("g")` for grams, never a base unit such as `Some("kg")`) and `None` without a unit (never an empty string). It is a compile-time constant of the resolved type, materialized through the static string and Option representation, with no per-instance field, reflection or allocation. It is distinct from unit metadata `<U>.Symbol`; qualified and structural units reuse the canonical unit-identity rendering, and MD-150 defines no new serialization grammar. There is no instance spelling.
+
+**§ 9.4(8)** A helper for explicit magnitude changes between related units is not part of MD-150 (§ 11 of the correction).
 
 Advanced mathematics such as trigonometric, logarithmic and exponential
 functions belongs in a higher-level math module unless later promoted into

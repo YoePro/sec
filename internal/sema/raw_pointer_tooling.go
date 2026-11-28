@@ -17,6 +17,7 @@ type RawPointerFact struct {
 	Source        lexer.Token
 	Type          string
 	ProvenNull    bool
+	ProvenNonNull bool
 	Origin        string
 	InvalidatedAt lexer.Token
 }
@@ -57,6 +58,7 @@ func (a *Analyzer) recordRawPointerFact(name string, source lexer.Token) {
 	}
 	fact := RawPointerFact{Source: source, Type: typeDisplayName(symbol.Type)}
 	_, fact.ProvenNull = a.provenNullRawPointerBinding(name)
+	_, fact.ProvenNonNull = a.provenNonNullRawPointerBinding(name)
 	if !symbol.Mutable && !symbol.Volatile && symbol.RawPointerOrigin != nil {
 		origin := *symbol.RawPointerOrigin
 		fact.Origin = origin.String()
@@ -113,6 +115,8 @@ func (fact RawPointerFact) Display() string {
 	nullability := "not established"
 	if fact.ProvenNull {
 		nullability = "proven null"
+	} else if fact.ProvenNonNull {
+		nullability = "proven non-null"
 	}
 	lines = append(lines, "Nullability: "+nullability)
 	if fact.Origin != "" {

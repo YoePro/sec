@@ -21,9 +21,31 @@ func (a *Analyzer) floatCoreCallConstant(call *ast.CallExpression, visiting map[
 	}
 	site := member.Property.Token
 	known, ok := a.CompilerKnownMemberAt(site.File, site.Line, site.Column)
-	if !ok {
+	if !ok || known.Kind != CompilerKnownMethod {
 		return DefaultConstant{}, compileTimeNotConstant, false
 	}
+	return a.floatCoreMemberConstant(member, known, call.Arguments, visiting, identifier, expression)
+}
+
+// floatCorePropertyConstant folds the MD-150 property form (value.Abs,
+// value.IsNaN, value.Floor, ...) with the same semantics as the methods.
+// Rules: rules/library/core-library.md — §§ 9.3–9.4; rules/mlir/packages/sec-mlir-dialect_package20.md — Amendment MD-150.
+func (a *Analyzer) floatCorePropertyConstant(member *ast.MemberExpression, visiting map[string]bool, identifier compileTimeIdentifierResolver, expression compileTimeExpressionResolver) (DefaultConstant, compileTimeOutcome, bool) {
+	if member == nil || member.Property == nil {
+		return DefaultConstant{}, compileTimeNotConstant, false
+	}
+	site := member.Property.Token
+	known, ok := a.CompilerKnownMemberAt(site.File, site.Line, site.Column)
+	if !ok || known.Kind != CompilerKnownProperty || known.Result.Kind == ResultType {
+		return DefaultConstant{}, compileTimeNotConstant, false
+	}
+	return a.floatCoreMemberConstant(member, known, nil, visiting, identifier, expression)
+}
+
+// floatCoreMemberConstant evaluates one total float core member on a
+// compile-time receiver and arguments.
+// Rules: rules/library/core-library.md — § 9.3; rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 29–36, 82.
+func (a *Analyzer) floatCoreMemberConstant(member *ast.MemberExpression, known CompilerKnownMember, arguments []ast.Expression, visiting map[string]bool, identifier compileTimeIdentifierResolver, expression compileTimeExpressionResolver) (DefaultConstant, compileTimeOutcome, bool) {
 	if _, total := floatCoreMethodKinds[known.ID]; !total {
 		return DefaultConstant{}, compileTimeNotConstant, false
 	}
@@ -40,7 +62,7 @@ func (a *Analyzer) floatCoreCallConstant(call *ast.CallExpression, visiting map[
 		return DefaultConstant{}, compileTimeNotConstant, true
 	}
 	operands := []float64{x}
-	for _, argument := range call.Arguments {
+	for _, argument := range arguments {
 		value, outcome := a.semanticCompileTimeConstantResolving(argument, visiting, Type{Kind: FloatType, FloatBits: bits}, identifier, expression)
 		if outcome != compileTimeEvaluated {
 			return DefaultConstant{}, outcome, true

@@ -487,7 +487,6 @@ internal/ir/semantic:verifyStorageDominance
 internal/ir/semantic:verifySubplaceReborrowSource
 internal/ir/semantic:verifyTarget
 internal/ir/semantic:verifyTryHandlers
-internal/ir/semantic:verifyTypes
 internal/ir/semantic:verifyUnionGuards
 internal/ir/semantic:verifyUnitDimensionOperation
 internal/layout:(*LayoutCache).Lookup
@@ -1259,7 +1258,6 @@ internal/sema:(*Analyzer).recordTemporaryBorrowPlan
 internal/sema:(*Analyzer).recordUnitConversionPlan
 internal/sema:(*Analyzer).referenceFactsWithoutIdentity
 internal/sema:(*Analyzer).referencePlaceOriginIsAmbiguous
-internal/sema:(*Analyzer).refineIntervalByDominatingFacts
 internal/sema:(*Analyzer).registerBitConstant
 internal/sema:(*Analyzer).registerBorrow
 internal/sema:(*Analyzer).registerBorrowFromReturnedOrigin
@@ -1412,9 +1410,6 @@ internal/sema:(*Analyzer).withCustomFree
 internal/sema:(*Analyzer).withImplTarget
 internal/sema:(*Analyzer).writeDefinitions
 internal/sema:(*CallGraph).Incoming
-internal/sema:(*CallGraph).Node
-internal/sema:(*CallGraph).Nodes
-internal/sema:(*CallGraph).NodesForDeclaration
 internal/sema:(*CallGraph).Outgoing
 internal/sema:(*CallGraph).ReachableFrom
 internal/sema:(*CallGraph).Roots
@@ -1424,9 +1419,7 @@ internal/sema:(*CallGraph).addCall
 internal/sema:(*CallGraph).addEffect
 internal/sema:(*CallGraph).addRoot
 internal/sema:(*CallGraph).addSpecializedSite
-internal/sema:(*CallGraph).clone
 internal/sema:(*CallGraph).firstEffectSite
-internal/sema:(*CallGraph).nodesInOrder
 internal/sema:(*CallGraph).reachabilityTargets
 internal/sema:(*CallGraph).reachableIDsFrom
 internal/sema:(*CallGraph).removeEffect
@@ -1756,7 +1749,6 @@ internal/sema:caseInsensitiveCompilerKnownMember
 internal/sema:characterLiteralScalar
 internal/sema:clearLoopBindingReferenceState
 internal/sema:clearRootPlaceStateMaps
-internal/sema:cloneCallSite
 internal/sema:cloneDynamicArrayIndexPlan
 internal/sema:cloneEffectSites
 internal/sema:cloneEscapeCallArgument
@@ -1809,7 +1801,6 @@ internal/sema:compilerKnownSequenceType
 internal/sema:compilerKnownSizedType
 internal/sema:compilerKnownValueSizeReceiver
 internal/sema:concreteErrorVariantCount
-internal/sema:conditionProvesNull
 internal/sema:conjunctStateTests
 internal/sema:constantDurationNanoseconds
 internal/sema:consumingPackSpread

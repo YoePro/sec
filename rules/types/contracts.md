@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
+- **Last updated:** 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
 - **Document revision:** 2.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/contracts.md`
@@ -506,3 +506,7 @@ contract declaration when practical.
 - `struct.md` requires named constrained field types.
 - `collections.md` defines collection types and `shaped-types.md` defines shaped types.
 - `diagnostics.md` defines diagnostic structure and stability.
+
+## Amendment MD-150 (2026-11-28)
+
+Integrated from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md` § 4. A compiler-known value-producing float getter on a constrained type validates its candidate against every effective contract, inherited ones included, before a successful value exists; where the member can violate a declared contract its public type is `Result[T, ContractError]` with the canonical `ContractError.Violation { Kind, DeclarationIndex }`, and a statically proven failure uses the existing checked-operation and constant-evaluation diagnostics. Associated float constants are validated against the effective contracts and are unavailable, as a compile-time diagnostic, when they fail (`rules/library/core-library.md` § 9.4(4), (6)).

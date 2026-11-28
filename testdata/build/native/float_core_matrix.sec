@@ -20,33 +20,33 @@ fn CoreF32(one: float32, two: float32) int {
     let mut smallestNormal: float32 := one
     for i in 0..<1100 {
         let next := smallest / two
-        if next.IsNormal() { smallestNormal = next }
+        if next.IsNormal { smallestNormal = next }
         if next == zero { break }
         smallest = next
     }
     let largestSubnormal := smallestNormal - smallest
-    if !one.IsNormal() || !largest.IsNormal() || !smallestNormal.IsNormal() || !largestSubnormal.IsSubnormal() || !smallest.IsSubnormal() {
+    if !one.IsNormal || !largest.IsNormal || !smallestNormal.IsNormal || !largestSubnormal.IsSubnormal || !smallest.IsSubnormal {
         return 1
     }
-    if zero.IsNormal() || zero.IsSubnormal() || negativeZero.IsNormal() || negativeZero.IsSubnormal() || !zero.IsFinite() || !negativeZero.IsFinite() {
+    if zero.IsNormal || zero.IsSubnormal || negativeZero.IsNormal || negativeZero.IsSubnormal || !zero.IsFinite || !negativeZero.IsFinite {
         return 2
     }
-    if !infinity.IsInfinite() || !(-infinity).IsInfinite() || infinity.IsFinite() || infinity.IsNormal() || infinity.IsSubnormal() || infinity.IsNaN() {
+    if !infinity.IsInfinite || !(-infinity).IsInfinite || infinity.IsFinite || infinity.IsNormal || infinity.IsSubnormal || infinity.IsNaN {
         return 3
     }
-    if !nan.IsNaN() || nan.IsFinite() || nan.IsInfinite() || nan.IsNormal() || nan.IsSubnormal() {
+    if !nan.IsNaN || nan.IsFinite || nan.IsInfinite || nan.IsNormal || nan.IsSubnormal {
         return 4
     }
-    if !largestSubnormal.IsFinite() || !smallestNormal.IsFinite() || smallestNormal.IsSubnormal() || smallest.IsNormal() {
+    if !largestSubnormal.IsFinite || !smallestNormal.IsFinite || smallestNormal.IsSubnormal || smallest.IsNormal {
         return 5
     }
-    if minimum != -largest || minimum.Abs() != largest || epsilon <= zero || !epsilon.IsNormal() || one + epsilon <= one || one + epsilon / two != one {
+    if minimum != -largest || minimum.Abs != largest || epsilon <= zero || !epsilon.IsNormal || one + epsilon <= one || one + epsilon / two != one {
         return 6
     }
-    if negativeZero.Abs() != zero || !(one / negativeZero.Abs() > zero) || (-infinity).Abs() != infinity || !nan.Abs().IsNaN() {
+    if negativeZero.Abs != zero || !(one / negativeZero.Abs > zero) || (-infinity).Abs != infinity || !nan.Abs.IsNaN {
         return 7
     }
-    if one.Min(two) != one || one.Max(two) != two || !nan.Min(one).IsNaN() || !one.Min(nan).IsNaN() || !nan.Max(one).IsNaN() || !one.Max(nan).IsNaN() {
+    if one.Min(two) != one || one.Max(two) != two || !nan.Min(one).IsNaN || !one.Min(nan).IsNaN || !nan.Max(one).IsNaN || !one.Max(nan).IsNaN {
         return 8
     }
     if !(one / negativeZero.Min(zero) < zero) || !(one / zero.Min(negativeZero) < zero) || !(one / negativeZero.Max(zero) > zero) || !(one / zero.Max(negativeZero) > zero) {
@@ -55,40 +55,40 @@ fn CoreF32(one: float32, two: float32) int {
     if infinity.Min(one) != one || (-infinity).Max(one) != one || infinity.Max(one) != infinity || (-infinity).Min(one) != -infinity {
         return 10
     }
-    if positive.Floor() != two || positive.Ceiling() != 3.0 || positive.Truncate() != two || positive.Round() != 3.0 {
+    if positive.Floor != two || positive.Ceiling != 3.0 || positive.Truncate != two || positive.Round != 3.0 {
         return 11
     }
-    if negative.Floor() != -3.0 || negative.Ceiling() != -two || negative.Truncate() != -two || negative.Round() != -3.0 {
+    if negative.Floor != -3.0 || negative.Ceiling != -two || negative.Truncate != -two || negative.Round != -3.0 {
         return 12
     }
-    if half.Round() != zero || !(one / half.Round() > zero) || !((one + half).Round() == two) || evenHalf.Round() != two || oddHalf.Round() != 4.0 {
+    if half.Round != zero || !(one / half.Round > zero) || !((one + half).Round == two) || evenHalf.Round != two || oddHalf.Round != 4.0 {
         return 13
     }
-    if (-half).Round() != zero || !(one / (-half).Round() < zero) || (-evenHalf).Round() != -two || (-oddHalf).Round() != -4.0 {
+    if (-half).Round != zero || !(one / (-half).Round < zero) || (-evenHalf).Round != -two || (-oddHalf).Round != -4.0 {
         return 14
     }
-    if !(one / negativeZero.Floor() < zero) || !(one / negativeZero.Ceiling() < zero) || !(one / negativeZero.Truncate() < zero) || !(one / negativeZero.Round() < zero) {
+    if !(one / negativeZero.Floor < zero) || !(one / negativeZero.Ceiling < zero) || !(one / negativeZero.Truncate < zero) || !(one / negativeZero.Round < zero) {
         return 15
     }
-    if !(one / zero.Floor() > zero) || !(one / zero.Ceiling() > zero) || !(one / zero.Truncate() > zero) || !(one / zero.Round() > zero) {
+    if !(one / zero.Floor > zero) || !(one / zero.Ceiling > zero) || !(one / zero.Truncate > zero) || !(one / zero.Round > zero) {
         return 16
     }
-    if infinity.Floor() != infinity || infinity.Ceiling() != infinity || infinity.Truncate() != infinity || infinity.Round() != infinity {
+    if infinity.Floor != infinity || infinity.Ceiling != infinity || infinity.Truncate != infinity || infinity.Round != infinity {
         return 17
     }
-    if (-infinity).Floor() != -infinity || (-infinity).Ceiling() != -infinity || (-infinity).Truncate() != -infinity || (-infinity).Round() != -infinity {
+    if (-infinity).Floor != -infinity || (-infinity).Ceiling != -infinity || (-infinity).Truncate != -infinity || (-infinity).Round != -infinity {
         return 18
     }
-    if !nan.Floor().IsNaN() || !nan.Ceiling().IsNaN() || !nan.Truncate().IsNaN() || !nan.Round().IsNaN() {
+    if !nan.Floor.IsNaN || !nan.Ceiling.IsNaN || !nan.Truncate.IsNaN || !nan.Round.IsNaN {
         return 19
     }
-    if smallest.Floor() != zero || smallest.Ceiling() != one || smallest.Truncate() != zero || smallest.Round() != zero || !(one / smallest.Round() > zero) {
+    if smallest.Floor != zero || smallest.Ceiling != one || smallest.Truncate != zero || smallest.Round != zero || !(one / smallest.Round > zero) {
         return 20
     }
-    if (-smallest).Floor() != -one || !(one / (-smallest).Ceiling() < zero) || !(one / (-smallest).Truncate() < zero) || !(one / (-smallest).Round() < zero) {
+    if (-smallest).Floor != -one || !(one / (-smallest).Ceiling < zero) || !(one / (-smallest).Truncate < zero) || !(one / (-smallest).Round < zero) {
         return 21
     }
-    if largest.Floor() != largest || largest.Ceiling() != largest || largest.Truncate() != largest || largest.Round() != largest {
+    if largest.Floor != largest || largest.Ceiling != largest || largest.Truncate != largest || largest.Round != largest {
         return 22
     }
     return 0
@@ -111,33 +111,33 @@ fn CoreF64(one: float64, two: float64) int {
     let mut smallestNormal: float64 := one
     for i in 0..<1100 {
         let next := smallest / two
-        if next.IsNormal() { smallestNormal = next }
+        if next.IsNormal { smallestNormal = next }
         if next == zero { break }
         smallest = next
     }
     let largestSubnormal := smallestNormal - smallest
-    if !one.IsNormal() || !largest.IsNormal() || !smallestNormal.IsNormal() || !largestSubnormal.IsSubnormal() || !smallest.IsSubnormal() {
+    if !one.IsNormal || !largest.IsNormal || !smallestNormal.IsNormal || !largestSubnormal.IsSubnormal || !smallest.IsSubnormal {
         return 1
     }
-    if zero.IsNormal() || zero.IsSubnormal() || negativeZero.IsNormal() || negativeZero.IsSubnormal() || !zero.IsFinite() || !negativeZero.IsFinite() {
+    if zero.IsNormal || zero.IsSubnormal || negativeZero.IsNormal || negativeZero.IsSubnormal || !zero.IsFinite || !negativeZero.IsFinite {
         return 2
     }
-    if !infinity.IsInfinite() || !(-infinity).IsInfinite() || infinity.IsFinite() || infinity.IsNormal() || infinity.IsSubnormal() || infinity.IsNaN() {
+    if !infinity.IsInfinite || !(-infinity).IsInfinite || infinity.IsFinite || infinity.IsNormal || infinity.IsSubnormal || infinity.IsNaN {
         return 3
     }
-    if !nan.IsNaN() || nan.IsFinite() || nan.IsInfinite() || nan.IsNormal() || nan.IsSubnormal() {
+    if !nan.IsNaN || nan.IsFinite || nan.IsInfinite || nan.IsNormal || nan.IsSubnormal {
         return 4
     }
-    if !largestSubnormal.IsFinite() || !smallestNormal.IsFinite() || smallestNormal.IsSubnormal() || smallest.IsNormal() {
+    if !largestSubnormal.IsFinite || !smallestNormal.IsFinite || smallestNormal.IsSubnormal || smallest.IsNormal {
         return 5
     }
-    if minimum != -largest || minimum.Abs() != largest || epsilon <= zero || !epsilon.IsNormal() || one + epsilon <= one || one + epsilon / two != one {
+    if minimum != -largest || minimum.Abs != largest || epsilon <= zero || !epsilon.IsNormal || one + epsilon <= one || one + epsilon / two != one {
         return 6
     }
-    if negativeZero.Abs() != zero || !(one / negativeZero.Abs() > zero) || (-infinity).Abs() != infinity || !nan.Abs().IsNaN() {
+    if negativeZero.Abs != zero || !(one / negativeZero.Abs > zero) || (-infinity).Abs != infinity || !nan.Abs.IsNaN {
         return 7
     }
-    if one.Min(two) != one || one.Max(two) != two || !nan.Min(one).IsNaN() || !one.Min(nan).IsNaN() || !nan.Max(one).IsNaN() || !one.Max(nan).IsNaN() {
+    if one.Min(two) != one || one.Max(two) != two || !nan.Min(one).IsNaN || !one.Min(nan).IsNaN || !nan.Max(one).IsNaN || !one.Max(nan).IsNaN {
         return 8
     }
     if !(one / negativeZero.Min(zero) < zero) || !(one / zero.Min(negativeZero) < zero) || !(one / negativeZero.Max(zero) > zero) || !(one / zero.Max(negativeZero) > zero) {
@@ -146,40 +146,40 @@ fn CoreF64(one: float64, two: float64) int {
     if infinity.Min(one) != one || (-infinity).Max(one) != one || infinity.Max(one) != infinity || (-infinity).Min(one) != -infinity {
         return 10
     }
-    if positive.Floor() != two || positive.Ceiling() != 3.0 || positive.Truncate() != two || positive.Round() != 3.0 {
+    if positive.Floor != two || positive.Ceiling != 3.0 || positive.Truncate != two || positive.Round != 3.0 {
         return 11
     }
-    if negative.Floor() != -3.0 || negative.Ceiling() != -two || negative.Truncate() != -two || negative.Round() != -3.0 {
+    if negative.Floor != -3.0 || negative.Ceiling != -two || negative.Truncate != -two || negative.Round != -3.0 {
         return 12
     }
-    if half.Round() != zero || !(one / half.Round() > zero) || !((one + half).Round() == two) || evenHalf.Round() != two || oddHalf.Round() != 4.0 {
+    if half.Round != zero || !(one / half.Round > zero) || !((one + half).Round == two) || evenHalf.Round != two || oddHalf.Round != 4.0 {
         return 13
     }
-    if (-half).Round() != zero || !(one / (-half).Round() < zero) || (-evenHalf).Round() != -two || (-oddHalf).Round() != -4.0 {
+    if (-half).Round != zero || !(one / (-half).Round < zero) || (-evenHalf).Round != -two || (-oddHalf).Round != -4.0 {
         return 14
     }
-    if !(one / negativeZero.Floor() < zero) || !(one / negativeZero.Ceiling() < zero) || !(one / negativeZero.Truncate() < zero) || !(one / negativeZero.Round() < zero) {
+    if !(one / negativeZero.Floor < zero) || !(one / negativeZero.Ceiling < zero) || !(one / negativeZero.Truncate < zero) || !(one / negativeZero.Round < zero) {
         return 15
     }
-    if !(one / zero.Floor() > zero) || !(one / zero.Ceiling() > zero) || !(one / zero.Truncate() > zero) || !(one / zero.Round() > zero) {
+    if !(one / zero.Floor > zero) || !(one / zero.Ceiling > zero) || !(one / zero.Truncate > zero) || !(one / zero.Round > zero) {
         return 16
     }
-    if infinity.Floor() != infinity || infinity.Ceiling() != infinity || infinity.Truncate() != infinity || infinity.Round() != infinity {
+    if infinity.Floor != infinity || infinity.Ceiling != infinity || infinity.Truncate != infinity || infinity.Round != infinity {
         return 17
     }
-    if (-infinity).Floor() != -infinity || (-infinity).Ceiling() != -infinity || (-infinity).Truncate() != -infinity || (-infinity).Round() != -infinity {
+    if (-infinity).Floor != -infinity || (-infinity).Ceiling != -infinity || (-infinity).Truncate != -infinity || (-infinity).Round != -infinity {
         return 18
     }
-    if !nan.Floor().IsNaN() || !nan.Ceiling().IsNaN() || !nan.Truncate().IsNaN() || !nan.Round().IsNaN() {
+    if !nan.Floor.IsNaN || !nan.Ceiling.IsNaN || !nan.Truncate.IsNaN || !nan.Round.IsNaN {
         return 19
     }
-    if smallest.Floor() != zero || smallest.Ceiling() != one || smallest.Truncate() != zero || smallest.Round() != zero || !(one / smallest.Round() > zero) {
+    if smallest.Floor != zero || smallest.Ceiling != one || smallest.Truncate != zero || smallest.Round != zero || !(one / smallest.Round > zero) {
         return 20
     }
-    if (-smallest).Floor() != -one || !(one / (-smallest).Ceiling() < zero) || !(one / (-smallest).Truncate() < zero) || !(one / (-smallest).Round() < zero) {
+    if (-smallest).Floor != -one || !(one / (-smallest).Ceiling < zero) || !(one / (-smallest).Truncate < zero) || !(one / (-smallest).Round < zero) {
         return 21
     }
-    if largest.Floor() != largest || largest.Ceiling() != largest || largest.Truncate() != largest || largest.Round() != largest {
+    if largest.Floor != largest || largest.Ceiling != largest || largest.Truncate != largest || largest.Round != largest {
         return 22
     }
     return 0
@@ -202,33 +202,33 @@ fn CorePlatform(one: float, two: float) int {
     let mut smallestNormal: float := one
     for i in 0..<1100 {
         let next := smallest / two
-        if next.IsNormal() { smallestNormal = next }
+        if next.IsNormal { smallestNormal = next }
         if next == zero { break }
         smallest = next
     }
     let largestSubnormal := smallestNormal - smallest
-    if !one.IsNormal() || !largest.IsNormal() || !smallestNormal.IsNormal() || !largestSubnormal.IsSubnormal() || !smallest.IsSubnormal() {
+    if !one.IsNormal || !largest.IsNormal || !smallestNormal.IsNormal || !largestSubnormal.IsSubnormal || !smallest.IsSubnormal {
         return 1
     }
-    if zero.IsNormal() || zero.IsSubnormal() || negativeZero.IsNormal() || negativeZero.IsSubnormal() || !zero.IsFinite() || !negativeZero.IsFinite() {
+    if zero.IsNormal || zero.IsSubnormal || negativeZero.IsNormal || negativeZero.IsSubnormal || !zero.IsFinite || !negativeZero.IsFinite {
         return 2
     }
-    if !infinity.IsInfinite() || !(-infinity).IsInfinite() || infinity.IsFinite() || infinity.IsNormal() || infinity.IsSubnormal() || infinity.IsNaN() {
+    if !infinity.IsInfinite || !(-infinity).IsInfinite || infinity.IsFinite || infinity.IsNormal || infinity.IsSubnormal || infinity.IsNaN {
         return 3
     }
-    if !nan.IsNaN() || nan.IsFinite() || nan.IsInfinite() || nan.IsNormal() || nan.IsSubnormal() {
+    if !nan.IsNaN || nan.IsFinite || nan.IsInfinite || nan.IsNormal || nan.IsSubnormal {
         return 4
     }
-    if !largestSubnormal.IsFinite() || !smallestNormal.IsFinite() || smallestNormal.IsSubnormal() || smallest.IsNormal() {
+    if !largestSubnormal.IsFinite || !smallestNormal.IsFinite || smallestNormal.IsSubnormal || smallest.IsNormal {
         return 5
     }
-    if minimum != -largest || minimum.Abs() != largest || epsilon <= zero || !epsilon.IsNormal() || one + epsilon <= one || one + epsilon / two != one {
+    if minimum != -largest || minimum.Abs != largest || epsilon <= zero || !epsilon.IsNormal || one + epsilon <= one || one + epsilon / two != one {
         return 6
     }
-    if negativeZero.Abs() != zero || !(one / negativeZero.Abs() > zero) || (-infinity).Abs() != infinity || !nan.Abs().IsNaN() {
+    if negativeZero.Abs != zero || !(one / negativeZero.Abs > zero) || (-infinity).Abs != infinity || !nan.Abs.IsNaN {
         return 7
     }
-    if one.Min(two) != one || one.Max(two) != two || !nan.Min(one).IsNaN() || !one.Min(nan).IsNaN() || !nan.Max(one).IsNaN() || !one.Max(nan).IsNaN() {
+    if one.Min(two) != one || one.Max(two) != two || !nan.Min(one).IsNaN || !one.Min(nan).IsNaN || !nan.Max(one).IsNaN || !one.Max(nan).IsNaN {
         return 8
     }
     if !(one / negativeZero.Min(zero) < zero) || !(one / zero.Min(negativeZero) < zero) || !(one / negativeZero.Max(zero) > zero) || !(one / zero.Max(negativeZero) > zero) {
@@ -237,40 +237,40 @@ fn CorePlatform(one: float, two: float) int {
     if infinity.Min(one) != one || (-infinity).Max(one) != one || infinity.Max(one) != infinity || (-infinity).Min(one) != -infinity {
         return 10
     }
-    if positive.Floor() != two || positive.Ceiling() != 3.0 || positive.Truncate() != two || positive.Round() != 3.0 {
+    if positive.Floor != two || positive.Ceiling != 3.0 || positive.Truncate != two || positive.Round != 3.0 {
         return 11
     }
-    if negative.Floor() != -3.0 || negative.Ceiling() != -two || negative.Truncate() != -two || negative.Round() != -3.0 {
+    if negative.Floor != -3.0 || negative.Ceiling != -two || negative.Truncate != -two || negative.Round != -3.0 {
         return 12
     }
-    if half.Round() != zero || !(one / half.Round() > zero) || !((one + half).Round() == two) || evenHalf.Round() != two || oddHalf.Round() != 4.0 {
+    if half.Round != zero || !(one / half.Round > zero) || !((one + half).Round == two) || evenHalf.Round != two || oddHalf.Round != 4.0 {
         return 13
     }
-    if (-half).Round() != zero || !(one / (-half).Round() < zero) || (-evenHalf).Round() != -two || (-oddHalf).Round() != -4.0 {
+    if (-half).Round != zero || !(one / (-half).Round < zero) || (-evenHalf).Round != -two || (-oddHalf).Round != -4.0 {
         return 14
     }
-    if !(one / negativeZero.Floor() < zero) || !(one / negativeZero.Ceiling() < zero) || !(one / negativeZero.Truncate() < zero) || !(one / negativeZero.Round() < zero) {
+    if !(one / negativeZero.Floor < zero) || !(one / negativeZero.Ceiling < zero) || !(one / negativeZero.Truncate < zero) || !(one / negativeZero.Round < zero) {
         return 15
     }
-    if !(one / zero.Floor() > zero) || !(one / zero.Ceiling() > zero) || !(one / zero.Truncate() > zero) || !(one / zero.Round() > zero) {
+    if !(one / zero.Floor > zero) || !(one / zero.Ceiling > zero) || !(one / zero.Truncate > zero) || !(one / zero.Round > zero) {
         return 16
     }
-    if infinity.Floor() != infinity || infinity.Ceiling() != infinity || infinity.Truncate() != infinity || infinity.Round() != infinity {
+    if infinity.Floor != infinity || infinity.Ceiling != infinity || infinity.Truncate != infinity || infinity.Round != infinity {
         return 17
     }
-    if (-infinity).Floor() != -infinity || (-infinity).Ceiling() != -infinity || (-infinity).Truncate() != -infinity || (-infinity).Round() != -infinity {
+    if (-infinity).Floor != -infinity || (-infinity).Ceiling != -infinity || (-infinity).Truncate != -infinity || (-infinity).Round != -infinity {
         return 18
     }
-    if !nan.Floor().IsNaN() || !nan.Ceiling().IsNaN() || !nan.Truncate().IsNaN() || !nan.Round().IsNaN() {
+    if !nan.Floor.IsNaN || !nan.Ceiling.IsNaN || !nan.Truncate.IsNaN || !nan.Round.IsNaN {
         return 19
     }
-    if smallest.Floor() != zero || smallest.Ceiling() != one || smallest.Truncate() != zero || smallest.Round() != zero || !(one / smallest.Round() > zero) {
+    if smallest.Floor != zero || smallest.Ceiling != one || smallest.Truncate != zero || smallest.Round != zero || !(one / smallest.Round > zero) {
         return 20
     }
-    if (-smallest).Floor() != -one || !(one / (-smallest).Ceiling() < zero) || !(one / (-smallest).Truncate() < zero) || !(one / (-smallest).Round() < zero) {
+    if (-smallest).Floor != -one || !(one / (-smallest).Ceiling < zero) || !(one / (-smallest).Truncate < zero) || !(one / (-smallest).Round < zero) {
         return 21
     }
-    if largest.Floor() != largest || largest.Ceiling() != largest || largest.Truncate() != largest || largest.Round() != largest {
+    if largest.Floor != largest || largest.Ceiling != largest || largest.Truncate != largest || largest.Round != largest {
         return 22
     }
     return 0

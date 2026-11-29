@@ -615,7 +615,6 @@ internal/parser:(*Parser).isTargetDirectiveStart
 internal/parser:(*Parser).isTryHandlerBlockRecoveryStart
 internal/parser:(*Parser).letDeclaratorMayOmitInitializer
 internal/parser:(*Parser).looksLikeTypedVariableDeclaration
-internal/parser:(*Parser).looksLikeTypedVariableGroupAfterParsedType
 internal/parser:(*Parser).markInvalidTypeReference
 internal/parser:(*Parser).nextToken
 internal/parser:(*Parser).parseAssignmentStatement
@@ -635,14 +634,12 @@ internal/parser:(*Parser).parseDetachStatement
 internal/parser:(*Parser).parseDiscardStatement
 internal/parser:(*Parser).parseDottedPath
 internal/parser:(*Parser).parseEventDeclaration
-internal/parser:(*Parser).parseExpression
 internal/parser:(*Parser).parseExpressionOrAssignmentStatement
 internal/parser:(*Parser).parseExpressionStatement
 internal/parser:(*Parser).parseExternFunctionDeclaration
 internal/parser:(*Parser).parseFloatLiteral
 internal/parser:(*Parser).parseForStatement
 internal/parser:(*Parser).parseFunctionBlockStatement
-internal/parser:(*Parser).parseFunctionDeclaration
 internal/parser:(*Parser).parseFunctionSignature
 internal/parser:(*Parser).parseHardwareMember
 internal/parser:(*Parser).parseHardwareValue
@@ -1096,7 +1093,6 @@ internal/sema:(*Analyzer).inferEventCall
 internal/sema:(*Analyzer).inferExpression
 internal/sema:(*Analyzer).inferExpressionInCancellableContext
 internal/sema:(*Analyzer).inferExpressionUnrecorded
-internal/sema:(*Analyzer).inferFloatCoreCall
 internal/sema:(*Analyzer).inferFunctionValueCall
 internal/sema:(*Analyzer).inferGenericUnionVariantInstance
 internal/sema:(*Analyzer).inferInfixExpression
@@ -1784,7 +1780,6 @@ internal/sema:compilerKnownCollectionElement
 internal/sema:compilerKnownCollectionName
 internal/sema:compilerKnownDecimalMembers
 internal/sema:compilerKnownDynamicArray
-internal/sema:compilerKnownFloatMembers
 internal/sema:compilerKnownFunction
 internal/sema:compilerKnownIsEmptyID
 internal/sema:compilerKnownLenID
@@ -1882,7 +1877,6 @@ internal/sema:finiteDecimalRat
 internal/sema:firstMultipleAtOrAbove
 internal/sema:firstPitfallArgument
 internal/sema:flattenASTContracts
-internal/sema:floatCoreReceiver
 internal/sema:floatFormat
 internal/sema:forBindingBorrowRecord
 internal/sema:forStatementBinds

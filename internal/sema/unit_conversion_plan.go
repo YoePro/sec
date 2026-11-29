@@ -244,6 +244,7 @@ func (a *Analyzer) canInitialize(target, value Type, expr ast.Expression) bool {
 		return false
 	}
 	a.recordUnitConversionPlan(target, value, expr)
+	a.recordCallableRequirementConversion(target, value, expr)
 	return true
 }
 
@@ -288,6 +289,8 @@ func (a *Analyzer) recordCallArgumentUnitConversions(function Function, args []a
 			a.contextualNumericLiteralType(arg, argTypes[i], parameter.Type)
 		}
 		a.recordUnitConversionPlan(parameter.Type, argTypes[i], arg)
+		// MD-138 § 6(6): a callable argument keeps its contract.
+		a.recordCallableRequirementConversion(parameter.Type, argTypes[i], arg)
 	}
 }
 

@@ -1438,3 +1438,94 @@ reports:
       - internal/ir/semantic/specialization_limits_test.go
       - cmd/compiler/specialization_resource_test.go
       - testdata/generics/closure_boundary/budget.sec
+
+  - id: BUG-000057
+    title: Proven dead panic endpoints survive native lowering
+    status: fixed
+    severity: low
+    kind: implementation-bug
+    reported: "2026-11-29"
+    fixed: "2026-11-29"
+    report: fixed/BUG-000057-unreachable-native-panic-endpoints.md
+    area: native-failure-path-elimination
+    rulebooks:
+      - rules/errors/panic.md
+      - rules/errors/runtime_checks.md
+    governance:
+      - lowering.panic
+    evidence: >-
+      Actual pre-fix native regression: a checked uint8 sum of 3 and 4
+      emitted br i1 false into llvm.trap and retained its declaration.
+      The program returned the right value; unreachable panic support remained.
+    resolution: >-
+      Standard arithmetic fold hooks on detached operations prove CF condition
+      bits. Only proven branches are rewritten and unreachable blocks erased;
+      dynamic/effectful conditions and reachable failure endpoints remain.
+      Source-to-LLVM and ELF execution tests verify endpoint absence/presence.
+    regression_tests:
+      - cmd/compiler/runtime_footprint_test.go
+      - testdata/build/runtime_footprint/panic_free.sec
+      - testdata/build/runtime_footprint/panic_live.sec
+      - mlir/test/Conversion/SecToLLVM/proven-panic-paths.mlir
+
+  - id: BUG-000058
+    title: "Parser comment groups cross blank-line boundaries"
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-29"
+    fixed: "2026-11-29"
+    report: fixed/BUG-000058-parser-comment-attachment-boundaries.md
+    area: parser-comment-trivia
+    rulebooks:
+      - rules/tooling/formatter.md
+      - rules/foundations/lexical_structure.md
+    governance:
+      - tooling.formatter-declaration-comment-alignment
+    evidence: "Executable pre-fix TestParserOwnedTriviaPlacement failure: a detached heading was classified as leading and a terminal one-line block comment as inline."
+    resolution: "Comment groups now stop at blank lines. Same-line classification uses token end positions; terminal one-line block comments are trailing, while comments followed by code remain inline."
+    regression_tests:
+      - internal/cst/trivia_ownership_test.go
+      - testdata/formatter/trivia_ownership.sec
+
+  - id: BUG-000059
+    title: "Multiline calls misclassified as declaration groups"
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-29"
+    fixed: "2026-11-29"
+    report: fixed/BUG-000059-multiline-call-declaration-lookahead.md
+    area: parser-call-declaration-disambiguation
+    rulebooks:
+      - rules/foundations/grammar.md
+      - rules/tooling/formatter.md
+    governance:
+      - tooling.formatter-v2
+    evidence: "Executable pre-fix formatter tests reported S1047 and P2003 for an ordinary multiline call: newline-only lookahead selected a type-first declaration group."
+    resolution: "Declaration-group lookahead now requires the first identifier followed by :=. Newlines alone cannot replace an ordinary call with a declaration. The missing-initializer negative test now establishes declaration intent with its first initialized member."
+    regression_tests:
+      - internal/formatter/lossless_snapshot_test.go
+      - testdata/formatter/lossless/grouped_calls.sec
+      - internal/parser/parser_test.go
+
+  - id: BUG-000060
+    title: "Formatter normalizes bytes inside multiline literals"
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-29"
+    fixed: "2026-11-29"
+    report: fixed/BUG-000060-formatter-sensitive-literal-bytes.md
+    area: formatter-lossless-source
+    rulebooks:
+      - rules/tooling/formatter.md
+      - rules/foundations/lexical_structure.md
+    governance:
+      - tooling.formatter-v2
+    evidence: "Static pre-fix audit only: global CRLF and tab replacements applied to complete source lines, including raw string token contents. No executable pre-fix reproduction is claimed for this finding."
+    resolution: "Line-ending normalization now operates outside literal tokens. CST-owned physical-line layout treats multiline literal continuations as opaque. Ordinary output is validated against the exact original literal-token multiset. Regression covers raw CRLF, tabs, trailing spaces, blank lines, widths 2/4/6 and idempotence."
+    regression_tests:
+      - internal/formatter/lossless_snapshot_test.go
+      - testdata/formatter/lossless/sensitive.sec
+      - internal/formatter/vertical_spacing_test.go

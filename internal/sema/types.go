@@ -178,6 +178,14 @@ type Type struct {
 	// FunctionVariadic preserves native variadic shape for function values.
 	// The final FunctionParameterTypes item is the element type when true.
 	FunctionVariadic bool
+	// FunctionRequirements is the normalized declared execution-requirement
+	// contract of the function type (task subsumes cancellable), part of its
+	// canonical identity. FunctionRequirementBody names the callable body whose
+	// inferred summary is the contract when no clause declares one; such an
+	// unresolved contract is never a proven empty set.
+	// Rules: rules/concurrency/cancellation.md — § 24A(7); rules/types/types.md — § 33(7).
+	FunctionRequirements    []string
+	FunctionRequirementBody CallableBodyID
 	// FunctionCapability is the callable environment authority from
 	// rules/declarations/lambda-functions.md. The zero value is normalized to
 	// CallableShared for compatibility with pre-capability semantic facts.
@@ -691,6 +699,10 @@ type Function struct {
 	// ref/ref mut Arena parameters whose Arena the function may Reset,
 	// directly or by forwarding the parameter (arena_parameter_effects.go).
 	ArenaParameterResets []int
+	// ExecutionRequirements is the normalized declared require clause of a
+	// body-bearing native function; nil when its contract is inferred.
+	// Rules: rules/concurrency/cancellation.md — § 24A(5).
+	ExecutionRequirements []string
 	// CustomFree marks the non-callable `free` lifecycle body of a type.
 	CustomFree bool
 	// TrustedNoPanic records an extern declaration annotated @noPanic: a

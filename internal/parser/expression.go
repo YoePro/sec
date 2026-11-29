@@ -59,7 +59,8 @@ const (
 // whether identifiers exist, whether operators are valid for a type, or whether
 // the resulting expression is type-correct. Those checks belong in semantic
 // analysis.
-func (p *Parser) parseExpression(currentPrecedence precedence) ast.Expression {
+// Rules: rules/foundations/grammar.md — Expressions; rules/tooling/formatter.md — §5.
+func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expression {
 	var left ast.Expression
 
 	switch p.curToken.Type {

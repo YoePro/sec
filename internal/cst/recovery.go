@@ -39,6 +39,9 @@ const (
 //   - rules/compiler/parser_recovery.md — "Virtual missing tokens", "Token and trivia retention", "Recovery event"
 //   - rules/tooling/formatter.md — § 5 "Required syntax representation", § 25 "Malformed and incomplete source"
 type RecoveryNode struct {
+	// Syntax is the owning grammar node, or -1 when no envelope is proven.
+	Syntax int
+
 	Kind         RecoveryKind
 	Span         Span
 	First        int
@@ -80,7 +83,7 @@ func (d *Document) ApplyRecovery(events []parser.RecoveryEvent) {
 	d.Recovery = d.Recovery[:0]
 	for _, event := range events {
 		node := RecoveryNode{
-			First: -1, Last: -1,
+			First: -1, Last: -1, Syntax: -1,
 			Expected:     append([]lexer.TokenType(nil), event.Expected...),
 			Skipped:      event.Skipped,
 			DiagnosticID: event.DiagnosticID,

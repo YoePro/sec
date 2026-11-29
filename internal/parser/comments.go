@@ -62,10 +62,23 @@ func buildCommentAttachments(source []lexer.Token, program *ast.Program) []ast.C
 		}
 		comment := tokens[index]
 		previous := previousNonCommentToken(tokens, index)
-		if previous.Type != "" && previous.Line == comment.Line {
+		if previous.Type != "" && tokenEndLine(previous) == comment.Line {
 			placement := ast.CommentInline
 			if strings.HasPrefix(comment.Lexeme, "//") {
 				placement = ast.CommentTrailing
+			} else if tokenEndLine(comment) == comment.Line {
+				// A one-line block comment at line end is trailing, too.
+				// Rules: rules/tooling/formatter.md — §12(9a).
+				next := lexer.Token{}
+				for following := index + 1; following < len(tokens); following++ {
+					if tokens[following].Type != lexer.COMMENT {
+						next = tokens[following]
+						break
+					}
+				}
+				if next.Type == "" || next.Type == lexer.EOF || next.Line > tokenEndLine(comment) {
+					placement = ast.CommentTrailing
+				}
 			}
 			attachments = append(attachments, ast.CommentAttachment{
 				Comments:  []lexer.Token{comment},
@@ -77,7 +90,7 @@ func buildCommentAttachments(source []lexer.Token, program *ast.Program) []ast.C
 		}
 
 		end := index + 1
-		for end < len(tokens) && tokens[end].Type == lexer.COMMENT && tokens[end].Line > comment.Line {
+		for end < len(tokens) && tokens[end].Type == lexer.COMMENT && tokens[end].Line == tokenEndLine(tokens[end-1])+1 {
 			end++
 		}
 		group := append([]lexer.Token(nil), tokens[index:end]...)

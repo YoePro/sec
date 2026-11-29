@@ -2,7 +2,6 @@ package formatter
 
 import (
 	"os"
-	"strings"
 	"testing"
 
 	"sec/internal/ast"
@@ -63,8 +62,8 @@ func TestFormatEnumDefaultInitializerRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	formatted := Format(Source{Text: string(input)}, Options{}).Text
-	if !strings.Contains(formatted, "Chosen default:") {
-		t.Fatal("default marker spacing lost", formatted)
+	if formatted != string(input) || !Format(Source{Text: string(input)}, Options{}).Malformed {
+		t.Fatal("uncertain enum initializer was rewritten", formatted)
 	}
 	if again := Format(Source{Text: formatted}, Options{}).Text; again != formatted {
 		t.Fatal("recovery formatting not idempotent", again)

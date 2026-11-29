@@ -171,7 +171,14 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	// move-only environment follow from how the body used its environment.
 	capability := environment.inferredCapability()
 	lambdaType.FunctionCapability = capability
-	lambdaType.Name = functionTypeName(params, returnType, capability)
+	// MD-138 § 6: a declared clause is the lambda's requirement identity;
+	// otherwise its body's inferred summary, resolved after inference.
+	if declared := normalizedRequirementClause(expr.ExecutionRequirements); declared != nil {
+		lambdaType.FunctionRequirements = declared
+	} else if identity, exists := a.resolvedCallableIdentities[expr]; exists {
+		lambdaType.FunctionRequirementBody = identity.Body
+	}
+	lambdaType.Name = typeDisplayName(lambdaType)
 	lambdaType.FunctionEnvironmentMoveOnly = environment.environmentMoveOnly()
 	return lambdaType, expressionValue{Display: expr.String()}
 }

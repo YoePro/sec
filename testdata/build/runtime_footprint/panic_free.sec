@@ -1,0 +1,11 @@
+module main
+
+fn Sum() uint8 {
+    let left: uint8 := 3
+    let right: uint8 := 4
+    return left + right
+}
+fn main() int {
+    assert true
+    return int(Sum())
+}

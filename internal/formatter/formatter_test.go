@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"sec/internal/ast"
+	"sec/internal/cst"
 )
 
 func TestFormatContextualMatrixXWithoutRewritingIdentifiers(t *testing.T) {
@@ -39,10 +40,10 @@ func TestFormatContextualMatrixXWithoutRewritingIdentifiers(t *testing.T) {
 //   - rules/tooling/formatter.md — §5 "Required syntax representation"
 //   - rules/tooling/formatter.md — §6 "Horizontal whitespace"
 func TestFormatGenericConstraintConjunctionsFromCST(t *testing.T) {
-	input := "fn Save[T:First&Comparable, U: Printable](value: T, mask: T) void {\nlet masked := value&mask\ndiscard masked\n}\n\ntype Box[T: Item  &  Printable] struct {\nvalue T\n}\n"
+	input := "fn Save[T:First&Comparable, U: Printable](value: T, mask: T) void {\nlet masked := value&mask\ndiscard masked\n}\n\ntype Box[T: Item  &  Printable] struct {\nvalue: T\n}\n"
 	// The bitwise & is a binary operator and receives §6(5) spacing through its
 	// own role; only the constraint & uses the conjunction role.
-	want := "fn Save[T:First & Comparable, U: Printable](value: T, mask: T) void {\n    let masked := value & mask\n    discard masked\n}\n\ntype Box[T: Item & Printable] struct {\n    value T\n}\n"
+	want := "fn Save[T: First & Comparable, U: Printable](value: T, mask: T) void {\n    let masked := value & mask\n    discard masked\n}\n\ntype Box[T: Item & Printable] struct {\n    value: T,\n}\n"
 	got := Format(Source{Text: input}, Options{}).Text
 	if got != want {
 		t.Fatalf("wrong generic constraint formatting:\n%s\nwant:\n%s", got, want)
@@ -728,7 +729,7 @@ Name: string, // display
 // Network settings.
 Endpoint: string, // endpoint
 VeryLongTimeoutName: int, // timeout
-URL: string = "https://example.test/a//b", // URL
+URL: string ` + "`json:\"https://example.test/a//b\"`" + `, // URL
 }
 `
 	want := `type Config struct {
@@ -738,7 +739,7 @@ URL: string = "https://example.test/a//b", // URL
     // Network settings.
     Endpoint: string, // endpoint
     VeryLongTimeoutName: int, // timeout
-    URL: string = "https://example.test/a//b", // URL
+    URL: string ` + "`json:\"https://example.test/a//b\"`" + `, // URL
 }
 `
 	// The second group's comment column would need 26 spaces, beyond the
@@ -854,9 +855,13 @@ func TestRedundantNestedParenthesesCorrectionIsOptIn(t *testing.T) {
 	}
 }
 
+// Empty parentheses have no proven expression grammar; a delimiter pairing
+// alone does not authorize a Language Correction (formatter.md §§25–26).
 func TestRedundantEmptyNestedParenthesesCorrection(t *testing.T) {
-	if got := Format(Source{Text: "(())\n"}, Options{Fix: true}).Text; got != "()\n" {
-		t.Fatalf("double empty parentheses corrected to %q, want %q", got, "()\n")
+	input := "(())\n"
+	got := Format(Source{Text: input}, Options{Fix: true})
+	if got.Text != input || !got.Malformed {
+		t.Fatalf("unproven empty expression was rewritten: %+v", got)
 	}
 }
 
@@ -1181,7 +1186,14 @@ func TestTrailingCommentBoundaryUsesLexicalCST(t *testing.T) {
 		{`value := "// literal"`, `value := "// literal"`, ""},
 	}
 	for _, test := range tests {
-		code, comment, found := splitTrailingLineComment(test.line)
+		code, comment, found := test.line, "", false
+		for _, element := range cst.Build(test.line, "").Elements {
+			if element.Kind == cst.Comment && strings.HasPrefix(element.Text, "//") {
+				code = strings.TrimRight(test.line[:element.Span.Start], " \t")
+				comment, found = element.Text, true
+				break
+			}
+		}
 		if code != test.code || comment != test.comment || found != (test.comment != "") {
 			t.Errorf("split %q = (%q, %q, %v), want (%q, %q)", test.line, code, comment, found, test.code, test.comment)
 		}

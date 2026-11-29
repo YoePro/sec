@@ -95,7 +95,8 @@ func TestRawPointerSafetyOutsideUnsafeContext(t *testing.T) {
 }
 
 // Nested calls select the inner API; grouping, strings and comments cannot
-// turn into new call boundaries or leak an outer raw-pointer signature.
+// turn into new call boundaries or leak an outer raw-pointer signature. An
+// inner ordinary call shows its own resolved signature (MD-138 signature help).
 // Rules: rules/tooling/lsp.md — "Signature help";
 // rules/compiler/parser_recovery.md — "Enclosing-boundary safety".
 func TestRawPointerSignatureCallSelection(t *testing.T) {
@@ -107,11 +108,11 @@ func TestRawPointerSignatureCallSelection(t *testing.T) {
 	const uri = "file:///tmp/sec-raw-nested/main.sec"
 	for _, test := range []struct{ marker, want string }{
 		{"pointer.Write(other.Read(", "unsafe fn Read() byte"},
-		{"pointer.Write(Echo(", ""},
-		{"pointer.Offset(Count(", ""},
+		{"pointer.Write(Echo(", "fn Echo(value: byte) byte"},
+		{"pointer.Offset(Count(", "fn Count(data: uint[2], text: string) int"},
 		{"pointer.Write((1u", "unsafe fn Write(value: byte) void"},
 		{"/* 😀 */ pointer.Write(1u", "unsafe fn Write(value: byte) void"},
-		{"reader.Read(", ""},
+		{"reader.Read(", "fn Read() byte"},
 		{"pointer.Write(/* , ) */ ", "unsafe fn Write(value: byte) void"},
 		{"new Box(", "init(value: byte)"},
 		{"pointer.Write(other.Read())", ""},

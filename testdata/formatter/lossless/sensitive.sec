@@ -1,0 +1,9 @@
+module sensitive
+fn Keep() string {
+let text := `first	  
+  second
+
+ last  `
+let quoted := "https://example.test/a//b"
+return text
+}

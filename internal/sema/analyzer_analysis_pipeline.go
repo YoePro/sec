@@ -48,7 +48,10 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 		{id: "no-block", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 70,
 			run: once(func() { a.validateNoBlockGuarantees(program) })},
 		{id: "execution-context", dependencies: []string{"callable-bodies"}, priority: 71,
-			run: once(func() { a.validateExecutionContextRequirements() })},
+			run: once(func() {
+				a.verifyExecutionRequirementContracts(program)
+				a.validateExecutionContextRequirements()
+			})},
 		{id: "atomic-capability", dependencies: []string{"callable-bodies"}, priority: 72,
 			run: once(func() { a.resolveAtomicCapabilities(program) })},
 		{id: "arena-demand-report", dependencies: []string{"callable-bodies"}, priority: 73,

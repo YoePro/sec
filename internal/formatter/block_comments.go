@@ -49,27 +49,6 @@ func formatCSTBlockComments(text string) string {
 	return text
 }
 
-// standaloneBlockCommentLines returns the one-based physical lines wholly
-// owned by standalone block-comment tokens. The legacy indentation pass must
-// treat delimiters on these lines as comment text rather than source syntax.
-func standaloneBlockCommentLines(text string) map[int]bool {
-	document := cst.Build(text, "")
-	lines := map[int]bool{}
-	for _, element := range document.Elements {
-		if element.Kind != cst.Comment || !strings.HasPrefix(element.Text, "/*") {
-			continue
-		}
-		if _, standalone := standaloneCommentIndent(text, element.Span); !standalone {
-			continue
-		}
-		first := element.Token.Line
-		for line := first; line <= first+strings.Count(element.Text, "\n"); line++ {
-			lines[line] = true
-		}
-	}
-	return lines
-}
-
 func standaloneCommentIndent(text string, span cst.Span) (string, bool) {
 	lineStart := strings.LastIndex(text[:span.Start], "\n") + 1
 	prefix := text[lineStart:span.Start]

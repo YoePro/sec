@@ -105,6 +105,9 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 
+	// MD-138 § 6(5): invoking through a declared callable type requires its
+	// declared contract in the current context.
+	a.recordDeclaredCallableInvocation(calleeType, expr)
 	if !functionTypeAcceptsArgumentCount(calleeType, len(expr.Arguments)) {
 		expected := fmt.Sprintf("%d", len(calleeType.FunctionParameterTypes))
 		if calleeType.FunctionVariadic {

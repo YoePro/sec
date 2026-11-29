@@ -42,7 +42,8 @@ func TestTypePackSignatureHelp(t *testing.T) {
 	}
 }
 
-// A selected fixed overload must not acquire help from a competing pack template.
+// A selected fixed overload must not acquire help from a competing pack
+// template: it shows only its own resolved fixed signature.
 // Rules: rules/declarations/functions.md §38A(4)(5); rules/tooling/lsp.md — "Unknown facts".
 func TestTypePackSignatureHelpDoesNotReplaceFixedOverload(t *testing.T) {
 	data, err := os.ReadFile("../../testdata/generics/type_pack_declarations/shared_overloads.sec")
@@ -51,7 +52,8 @@ func TestTypePackSignatureHelpDoesNotReplaceFixedOverload(t *testing.T) {
 	}
 	source := string(data)
 	at := strings.LastIndex(source, "Choose(value)") + len("Choose(")
-	if help, ok := signatureHelpForSource("", source, offsetPosition(source, at)); ok {
+	help, ok := signatureHelpForSource("", source, offsetPosition(source, at))
+	if ok && (len(help.Signatures) != 1 || help.Signatures[0].Label != "fn Choose(value: ref int) int" || strings.Contains(help.Signatures[0].Documentation.Value, "pack")) {
 		t.Fatalf("fixed call acquired pack signature: %+v", help)
 	}
 }

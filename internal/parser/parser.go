@@ -82,6 +82,10 @@ type ParseResult struct {
 }
 
 type Parser struct {
+	// syntaxRanges is opt-in source provenance, independent of semantic analysis.
+	// Rules: rules/tooling/formatter.md — §5.
+	syntaxRanges map[ast.Node]SyntaxRange
+
 	l *lexer.Lexer
 
 	// fileTarget is the file's #target compatibility directive, against
@@ -262,7 +266,11 @@ func (p *Parser) ParseProgram() *ast.Program {
 		}
 
 		if p.curToken.Type == lexer.IMPORT && p.peekToken.Type == lexer.LPAREN {
+			groupStart, groupDiagnostics := p.curToken, len(p.diagnostics)
 			imports := p.parseImportGroup()
+			for _, item := range imports {
+				p.recordSyntaxRange(item, groupStart, p.curToken, groupDiagnostics)
+			}
 			program.Statements = append(program.Statements, imports...)
 			if len(imports) > 0 {
 				p.attachDocumentation(documentation, imports[0])
@@ -322,7 +330,9 @@ func (p *Parser) isTargetDirectiveStart() bool {
 //   - rules/foundations/grammar.md — statement grammar
 //   - rules/compiler/parser_recovery.md — "Lexer errors"
 //   - rules/compiler/parser_recovery.md — "Interaction with Sema"
-func (p *Parser) parseStatement() ast.Statement {
+//
+// Rules: rules/foundations/grammar.md — parseStatement; rules/tooling/formatter.md — §5.
+func (p *Parser) parseStatementCore() ast.Statement {
 	if statement, handled := p.parseUnsupportedVolatileAsm(); handled {
 		return statement
 	}
@@ -1031,12 +1041,13 @@ func (p *Parser) looksLikeTypedVariableDeclaration() bool {
 	return ok
 }
 
+// looksLikeTypedVariableGroupAfterParsedType requires the named initializer
+// that distinguishes a declaration group from an ordinary multiline call.
+// Newlines alone are not evidence of declaration intent.
+// Rules: rules/foundations/grammar.md — §§41,46; rules/tooling/formatter.md — §5(5).
 func (p *Parser) looksLikeTypedVariableGroupAfterParsedType() bool {
 	if p.peekToken.Type != lexer.LPAREN {
 		return false
-	}
-	if p.peekToken.Line > p.curToken.Line {
-		return true
 	}
 
 	curToken := p.curToken
@@ -1051,14 +1062,7 @@ func (p *Parser) looksLikeTypedVariableGroupAfterParsedType() bool {
 	}
 	ok := p.peekToken.Type == lexer.IDENT
 	if ok {
-		if p.peekToken.Line > p.curToken.Line {
-			p.curToken = curToken
-			p.peekToken = peekToken
-			p.l.Restore(lexerState)
-			p.rollbackErrors(errorCount)
-			p.warnings = p.warnings[:warningCount]
-			return true
-		}
+
 		p.nextToken()
 		ok = p.peekToken.Type == lexer.DECLARE
 	}
@@ -3593,7 +3597,8 @@ func (p *Parser) invalidEnumValue(start lexer.Token, diagnosticStart int, recove
 	}
 }
 
-func (p *Parser) parseFunctionDeclaration() *ast.FunctionDeclaration {
+// Rules: rules/foundations/grammar.md — parseFunctionDeclaration; rules/tooling/formatter.md — §5.
+func (p *Parser) parseFunctionDeclarationCore() *ast.FunctionDeclaration {
 	defer p.withRecoveryContext(RecoveryContextFunction)()
 	fn := &ast.FunctionDeclaration{Token: p.curToken}
 	// Retain the actual endpoint, including nested bodies and same-line declarations.
@@ -4060,7 +4065,9 @@ func (p *Parser) parseFunctionBlockStatement() *ast.BlockStatement {
 //
 // Rules:
 //   - rules/compiler/parser_recovery.md — "Recovery goals", "Error blocks code generation"
-func (p *Parser) parseStatementBlock(name string) *ast.BlockStatement {
+//
+// Rules: rules/foundations/grammar.md — parseStatementBlock; rules/tooling/formatter.md — §5.
+func (p *Parser) parseStatementBlockCore(name string) *ast.BlockStatement {
 	defer p.withRecoveryContext(RecoveryContextBlock)()
 	block := &ast.BlockStatement{Token: p.curToken}
 	// Source provenance for synthesized callable wrappers uses the same parser endpoint.
@@ -5472,7 +5479,9 @@ func (p *Parser) skipPropertyRemainder() RecoveryEvent {
 // Rules:
 //   - rules/compiler/parser_recovery.md — "Invalid AST nodes"
 //   - rules/foundations/grammar.md — "Type-reference grammar", "Unit annotation"
-func (p *Parser) parseTypeReference() *ast.TypeReference {
+//
+// Rules: rules/foundations/grammar.md — parseTypeReference; rules/tooling/formatter.md — §5.
+func (p *Parser) parseTypeReferenceCore() *ast.TypeReference {
 	defer p.withRecoveryContext(RecoveryContextType)()
 	if p.curToken.Type == lexer.REF {
 		return p.parseReferenceTypeReference()

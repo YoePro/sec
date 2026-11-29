@@ -50,7 +50,11 @@ func canInitialize(target Type, value Type, expr ast.Expression) bool {
 	if target.Kind == FunctionType || value.Kind == FunctionType {
 		// lambda-functions.md §10: a callable may strengthen, never weaken,
 		// the authority its invocation requires.
-		return sameConcreteType(target, value) || callableCapabilityStrengthens(target, value)
+		structuralTarget, structuralValue := withoutCallableRequirements(target), withoutCallableRequirements(value)
+		if !sameConcreteType(structuralTarget, structuralValue) && !callableCapabilityStrengthens(structuralTarget, structuralValue) {
+			return false
+		}
+		return callableRequirementsCompatible(target, value)
 	}
 
 	if target.Kind == ReferenceType {
@@ -510,7 +514,10 @@ func sameFunctionType(left Type, right Type) bool {
 			return false
 		}
 	}
-	return sameConcreteType(*left.FunctionReturnType, *right.FunctionReturnType)
+	if !sameConcreteType(*left.FunctionReturnType, *right.FunctionReturnType) {
+		return false
+	}
+	return sameCallableRequirements(left, right)
 }
 
 // referenceReferent gives explicit borrowing of an anonymous owning T[] the
@@ -602,7 +609,14 @@ func canonicalTypeIdentity(typ Type) string {
 		if typ.FunctionVariadic {
 			shape = "variadic"
 		}
-		return string(normalizedCallableCapability(typ.FunctionCapability)) + ":fn:" + shape + ":(" + strings.Join(params, ",") + ")->" + returnType
+		requirements := ""
+		switch {
+		case typ.FunctionRequirementBody != "" && typ.FunctionRequirements == nil:
+			requirements = ":require(inferred:" + string(typ.FunctionRequirementBody) + ")"
+		case len(typ.FunctionRequirements) > 0:
+			requirements = ":require(" + strings.Join(typ.FunctionRequirements, ",") + ")"
+		}
+		return string(normalizedCallableCapability(typ.FunctionCapability)) + ":fn:" + shape + ":(" + strings.Join(params, ",") + ")->" + returnType + requirements
 	default:
 		identity := typeDeclarationIdentity(typ)
 		if identity == "::" || typ.Name == "" {

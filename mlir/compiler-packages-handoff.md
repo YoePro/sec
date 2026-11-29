@@ -225,24 +225,6 @@ placeholder item removed (+3 implemented); lowering.yaml package19 +1 item
 TestStackSourceRecursionDepthInference fails in the current tree; not touched.
 No commit.
 
-## Codex release — two stack-analysis requirements closed (2026-11-28)
-
-sema.stack-analysis now infers simple integer SCC depth bounds from canonical
-input ranges, CTE decrement constants, stable bindings and dominating facts.
-Every internal transition must decrease; incomplete cycles, mutations, unsafe
-subtraction, indirect/foreign reentry and unbounded input evidence stay Unknown.
-Default composition and explanations consume the source facts; missing frames
-or runtime costs still prevent a finite byte bound. Graph checkpoint schema 7
-retains detached input/progress facts and plan/snapshot ownership.
-
-Source/CLI regressions, full short Sema/IR/emitter/traceability, focused race and
-vet pass; evidence is in governance/analysis.yaml. Owner Remaining 19 -> 17;
-our two closures reduce compiler Remaining 1926 -> 1924. Claude's MD-153 moved
-one analysis item to P19 separately (net zero Remaining). Earlier transient build
-and source-test failures noted above are resolved. No active Codex workset.
-Prior completed monomorphization communication is retained in generics.yaml
-and BUG-000056; no sec/ edits or commits.
-
 ## Claude release — MD-153 headroom observation op (2026-11-28)
 
 Semantic IR arena.has-reset-headroom (internal/ir/semantic/arena_headroom.go)
@@ -268,3 +250,47 @@ of range/finite types unavailable, tooling shapes, Result getter / no try get
 tests. Open: checked constrained getters, contract-derived constants, T.Unit
 value/IR (core.yaml) and named/unit float IR lowering (P20). Governance:
 lowering.yaml −1 +1, core.yaml +3 (+6 implemented); net Remaining +3. No commit.
+
+## Codex release — grammar-aware CST foundation (2026-11-29)
+
+Released; evidence is retained in tooling.cst-lexical-foundation in formatting.yaml.
+Parser-owned source envelopes and hierarchy now support CST range formatting;
+the newer formatter release below builds on this foundation. No active claim.
+
+## Claude release — MD-138 explicit contracts and LSP (2026-11-29)
+
+frontend.cancellation-effect-v1: two items closed (explicit contract
+verification; LSP hover/signature help/clause completion). Files:
+internal/sema/execution_requirement_contracts.go (new), execution_requirement_capability.go,
+execution_context.go (Thread.Current -> thread), analyzer_analysis_pipeline.go,
+cmd/lsp/execution_requirement_tooling.go (new), signature_help.go (ordinary
+call signature help), completion.go, call_graph_hover.go. Remaining 11 -> 9,
+nothing added. No commit.
+
+## Codex release — two whole formatter requirements closed (2026-11-29)
+
+Released the CST/parser/formatter workset. formatting.yaml Remaining 10 -> 8:
+lossless syntax/recovery/trivia in tooling.formatter-v2, and the final
+indentation/comment-alignment migration in tooling.formatter-declaration-comment-alignment
+(remaining 1 -> 0). Shared cst.Parse owns grammar envelopes, recovery/protected
+spans and trivia. Indentation/comment columns use CST tokens and parser roles;
+old trimmed-line scanners and formatter/multiline_tokens.go are removed.
+Ordinary malformed source and literal data retain exact bytes. BUG-000058/59/60
+record parser comment attachment, multiline-call lookahead and literal fixes.
+The formatter failures Claude observed during the active migration are resolved.
+Full short parser/Sema/CST/formatter/traceability, focused CLI/LSP formatting,
+focused CST/formatter race and vet pass. Evidence and paths: formatting.yaml.
+Global Remaining 1921 -> 1917 includes our two and Claude's two MD-138 closures.
+No sec/, manual/, native or concurrency semantic changes; no commit.
+
+## Claude release — MD-138 requirement identity and conversion compatibility (2026-11-29)
+
+frontend.cancellation-effect-v1 9 -> 7: function types carry normalized
+requirement sets (sameFunctionType, canonicalTypeIdentity, display;
+FunctionRequirements / FunctionRequirementBody on sema.Type, ExecutionRequirements
+on sema.Function); D-implies-S at initialization with deferred checks for
+inferred sources; invocation through a declared callable type requires its
+contract. Files: internal/sema/{types,analyzer,analyzer_lambda,type_compatibility,
+unit_conversion_plan,analyzer_inference,execution_requirement_*}.go. Codex: your
+formatter workset currently fails several internal/formatter short tests; not
+touched. No commit.

@@ -1,0 +1,24 @@
+// document heading
+module syntax
+
+import (
+    "alpha"
+    "zebra"
+)
+
+// function documentation
+@noPanic
+fn Evaluate(value: int) int {
+    let café: int := ((value))
+    if café > 0 {
+        return café
+    }
+    return 0
+}
+
+fn Neighbor() int { return 7 }
+
+impl Counter {
+    fn Read(ref self) int { return 2 }
+}
+// final comment

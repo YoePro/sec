@@ -322,6 +322,8 @@ type Analyzer struct {
 	resolvedSliceIndexPlans   map[*ast.IndexExpression]ResolvedSliceIndexPlan
 	activeConditionFacts      []activeConditionFact
 	arenaHeadroom             arenaHeadroomState
+	executionContracts        map[CallableID]ResolvedExecutionContract
+	callableRequirementChecks []callableRequirementCheck
 	arenaHeadroomPlans        map[*ast.MemberExpression]ResolvedArenaHeadroomObservation
 	arenaHeadroomBarrier      uint64
 	conditionBindingVersions  map[string]uint64
@@ -1059,6 +1061,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.conditionProofBarrier = 0
 	a.arenaHeadroom = arenaHeadroomState{}
 	a.arenaHeadroomPlans = nil
+	a.callableRequirementChecks = nil
 	a.arenaHeadroomBarrier = 0
 	a.arrayIndexMutationEpoch = 0
 	a.resolvedUnionConstructions = map[ast.Expression]ResolvedUnionConstruction{}
@@ -3591,6 +3594,9 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 		ABI:                fn.ABI,
 		LinkName:           fn.LinkName,
 		AllocationEffect:   AllocationEffectNone,
+	}
+	if fn.Body != nil && !fn.Extern {
+		function.ExecutionRequirements = normalizedRequirementClause(fn.ExecutionRequirements)
 	}
 	if a.currentImplTarget != "" {
 		function.ImplTarget = a.currentImplTarget
@@ -8526,13 +8532,21 @@ func (a *Analyzer) resolveFunctionType(ref *ast.TypeReference) (Type, bool) {
 	}
 
 	capability := callableCapabilityFromAST(ref.FunctionCapability)
-	return Type{
+	resolved := Type{
 		Name:                   functionTypeName(params, returnType, capability),
 		Kind:                   FunctionType,
 		FunctionParameterTypes: params,
 		FunctionReturnType:     &returnType,
 		FunctionCapability:     capability,
-	}, true
+	}
+	// MD-138 § 6: a declared clause is part of the function type; a type
+	// without one declares the empty contract.
+	resolved.FunctionRequirements = normalizedRequirementClause(ref.ExecutionRequirements)
+	if resolved.FunctionRequirements == nil {
+		resolved.FunctionRequirements = []string{}
+	}
+	resolved.Name = typeDisplayName(resolved)
+	return resolved, true
 }
 
 // callableCapabilityFromAST translates the syntax retained under
@@ -9890,7 +9904,7 @@ func functionTypeFromFunction(function Function) Type {
 		params = append(params, param.Type)
 	}
 	capability := functionCallableCapability(function)
-	return Type{
+	typ := Type{
 		Name:                   functionTypeName(params, function.ReturnType, capability, functionHasVariadicParameter(function)),
 		Kind:                   FunctionType,
 		FunctionParameterTypes: params,
@@ -9898,6 +9912,19 @@ func functionTypeFromFunction(function Function) Type {
 		FunctionCapability:     capability,
 		FunctionVariadic:       functionHasVariadicParameter(function),
 	}
+	// MD-138 § 6: a declared contract is the value's requirement identity;
+	// an inferred one stays bound to the function body until resolved, and a
+	// foreign or bodiless declaration requires nothing.
+	switch {
+	case function.ExecutionRequirements != nil:
+		typ.FunctionRequirements = append([]string(nil), function.ExecutionRequirements...)
+		typ.Name = typeDisplayName(typ)
+	case function.Extern || function.CompilerKnownID != "" || function.CompilerInternal:
+		typ.FunctionRequirements = []string{}
+	default:
+		typ.FunctionRequirementBody = callableBodyID(function)
+	}
+	return typ
 }
 
 // functionHasVariadicParameter preserves the callable-shape distinction from
@@ -12459,7 +12486,11 @@ func typeDisplayName(typ Type) string {
 		return "..." + typeDisplayName(*typ.Element)
 	}
 	if !typ.Named && typ.Kind == FunctionType {
-		return functionTypeName(typ.FunctionParameterTypes, functionReturnType(typ), typ.FunctionCapability, typ.FunctionVariadic)
+		name := functionTypeName(typ.FunctionParameterTypes, functionReturnType(typ), typ.FunctionCapability, typ.FunctionVariadic)
+		if len(typ.FunctionRequirements) > 0 {
+			name += " require(" + strings.Join(typ.FunctionRequirements, ", ") + ")"
+		}
+		return name
 	}
 	if typ.Name != "" && (len(typ.TypeArgs) > 0 || len(typ.ConstArgs) > 0) {
 		out := typ.Name + "["

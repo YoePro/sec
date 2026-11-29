@@ -53,6 +53,9 @@ func TestVerticalSpacing(t *testing.T) {
 						want := reindentOwnershipGolden(string(golden), width)
 						// Literal continuation indentation is data, not layout.
 						want = strings.ReplaceAll(want, "\nlast`", "\n  last`")
+						if crlf {
+							want = strings.Replace(want, "`first\n\n  last`", "`first\r\n\r\n  last`", 1)
+						}
 						got := Format(Source{Text: text}, options)
 						if got.Malformed || got.Text != want {
 							t.Fatalf("vertical spacing:\n%s\nwant:\n%s", got.Text, want)
@@ -60,7 +63,7 @@ func TestVerticalSpacing(t *testing.T) {
 						if after := verticalDocumentation(t, got.Text); !reflect.DeepEqual(before, after) {
 							t.Fatalf("documentation attachment changed: %v -> %v", before, after)
 						}
-						if !reflect.DeepEqual(tokens(string(source)), tokens(got.Text)) {
+						if !reflect.DeepEqual(tokens(text), tokens(got.Text)) {
 							t.Fatal("vertical style changed syntax, comment or literal tokens")
 						}
 						if again := Format(Source{Text: got.Text}, options); again.Text != got.Text || again.Malformed {

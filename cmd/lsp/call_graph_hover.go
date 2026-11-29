@@ -28,6 +28,7 @@ func callGraphHoverSuffix(analyzer *sema.Analyzer, uri string, text string, pos 
 		return ""
 	}
 	node := nodes[0]
+	contractLines := executionContractLines(analyzer, node.ID)
 	incoming := graph.Incoming(node.ID)
 	outgoing := graph.Outgoing(node.ID)
 	callerCount := distinctCallers(incoming)
@@ -100,6 +101,7 @@ func callGraphHoverSuffix(analyzer *sema.Analyzer, uri string, text string, pos 
 	lines = append(lines, effectCauseHoverLines(graph, node.ID)...)
 	lines = append(lines, tryAssignmentFlowHoverLines(analyzer, node.ID)...)
 	lines = append(lines, blockingHoverLine(graph, node.ID))
+	lines = append(lines, contractLines...)
 	return "\n\n" + strings.Join(lines, "\n\n")
 }
 

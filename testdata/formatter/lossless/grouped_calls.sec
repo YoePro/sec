@@ -1,0 +1,11 @@
+module calls
+fn Work() void {
+Consume(
+first,
+second,
+)
+Code (
+FIRST := 1,
+SECOND := 2,
+)
+}

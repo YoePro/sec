@@ -876,11 +876,29 @@ integrations:
 
   - id: lowering.unsafe
     status: partial
+    revised: "2026-11-29"
+    rules:
+      - rules/memory/unsafe.md
+    code:
+      - internal/lowering/secmlir/emitter.go
+      - internal/ir/semantic/builder.go
+      - mlir/lib/Conversion/SecToLLVM/SecToLLVM.cpp
+    tests:
+      - cmd/compiler/runtime_footprint_test.go
+      - testdata/build/runtime_footprint
+    implemented:
+      - avoid runtime unsafe flags or general runtime
     remaining:
       - lower raw/FFI/assembly/hardware operations using canonical target semantics
-      - avoid runtime unsafe flags or general runtime
       - avoid backend assumptions stronger than source proof/trust
       - preserve volatile/address-space/ABI/clobber contracts
+    verification:
+      - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run "^TestPanicFreeNativeFootprint$|^TestUnsafeHasNoRuntimeFootprint$" -count=1 -timeout=120s; python3 "$LLVM_LIT" -sv build/sec-mlir/test
+        result: "Passed final 2026-11-29: focused CLI race tests 87.902s, with actual LLVM emission, ELF inspection and execution; final full MLIR suite 283/283 (0.77s), including successor-operand preservation on a pruned edge. Unsafe block and direct-call authorization both retain Sema checking while producing identical release LLVM/machine functions to their safe twin. Mandatory S1240 remains for a missing unsafe context. Native support-gate and reachable panic checks pass."
+      - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler -run "^TestNativeTrackBuildsAndRuns$/(add|overflow_trap|division_trap|panic_trap|assert_trap|tagged_values|try_handler_forms|switch|float_core|named_integer_storage)$" -count=1 -timeout=150s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=120s
+        result: "Passed 2026-11-29: focused native execution matrix 27.570s; complete short Semantic IR 9.375s, emitter 2.151s and traceability 0.301s. Vet for cmd/compiler also passed. No sec/ or manual/ changes; no full CLI/LSP acceptance-suite claim."
+      - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler -run "^TestUnsafeHasNoRuntimeFootprint$" -count=1 -timeout=120s
+        result: "Verified 2026-11-29 by TestUnsafeHasNoRuntimeFootprint (also in the combined native/race runs): unsafe callable status is retained in Sec MLIR metadata; authorized block/direct-call forms have identical LLVM and linked Sec machine code to equivalent safe functions. ELF imports allow ordinary C startup/libc but no general Sec runtime or unsafe flags. Omitting caller authorization remains mandatory S1240 with no LLVM output. This closes the no-runtime-mechanism requirement; raw/FFI/assembly/hardware lowering, backend assumptions and volatile/ABI contracts remain separate existing requirements."
 
   - id: platform.unsafe
     status: partial
@@ -934,7 +952,7 @@ integrations:
     remaining: []
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -run '^(TestCompletionMarksUnsafeCallables|TestFunctionCompletionDetailCountsUnsafeOverloads|TestUnsafeHoverAndCodeActions|TestUnsafeRedundantActionPreservesBlock)$' -count=1; go test ./internal/formatter -count=1; go vet ./cmd/lsp ./internal/formatter
-        result: "passed on 2026-11-28 (cmd/lsp 10.597s, formatter 1.680s, vet clean); the whole cmd/lsp -run Completion selection also passed (56.530s). No full LSP suite claimed."
+        result: passed on 2026-11-28 (cmd/lsp 10.597s, formatter 1.680s, vet clean); the whole cmd/lsp -run Completion selection also passed (56.530s). No full LSP suite claimed.
       - command: go test ./cmd/lsp -run "^TestUnsafeRedundantActionPreservesBlock$" -count=1 -timeout=120s
         result: "passed on 2026-11-17 (3.914s): redundant call prefix removal preserves the enclosing unsafe block and its authorization"
       - command: go vet ./cmd/lsp

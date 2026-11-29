@@ -1,0 +1,15 @@
+module main
+
+@noPanic
+unsafe fn Value(value: uint8) uint8 { return value }
+
+@noPanic
+fn Wrapped(value: uint8) uint8 {
+    return Value(value)
+}
+
+@noPanic
+fn main() int {
+    let value := Wrapped(7)
+    return int(value)
+}

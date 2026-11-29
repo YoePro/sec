@@ -1,10 +1,12 @@
 // Package cst provides a lossless lexical syntax layer for source-to-source
 // tooling. Parser roles (ApplyProgramRoles) and parser recovery nodes
 // (ApplyRecovery) are attached on top of this source-ordered foundation;
-// structural grammar nodes can be added the same way.
+// parser-owned grammar envelopes are projected by ApplySyntax.
 package cst
 
 import (
+	"sec/internal/ast"
+	"sec/internal/parser"
 	"strings"
 
 	"sec/internal/lexer"
@@ -39,7 +41,7 @@ type Element struct {
 	Roles []Role
 }
 
-// Document is the lexical layer of a concrete syntax tree. Elements are
+// Document is a lossless concrete source model. Elements are
 // source-ordered, non-overlapping, and cover every source byte exactly once.
 // Groups add delimiter nesting without assigning grammatical roles; unmatched
 // closers remain source element indexes. EOF is kept separately because it is
@@ -48,6 +50,16 @@ type Element struct {
 // elements but never add source bytes. ExpressionContinuations connect
 // parser-owned expression continuation lines with their grammatical keyword.
 type Document struct {
+	Trivia            []TriviaAttachment
+	TriviaOwners      []int
+	ParserDiagnostics []parser.Diagnostic
+	Protected         []Span
+
+	// Syntax is the parser-owned grammatical hierarchy above the token tape.
+	// Rules: rules/tooling/formatter.md — §5.
+	Syntax      []SyntaxNode
+	syntaxByAST map[ast.Node]int
+
 	Elements                []Element
 	Groups                  []DelimiterGroup
 	UnmatchedClosers        []int

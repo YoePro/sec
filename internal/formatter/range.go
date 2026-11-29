@@ -117,8 +117,12 @@ func formattingRegions(text string) (*ast.Program, []cst.Span) {
 		return nil, nil
 	}
 	p := parser.New(lexer.New(text))
+	p.EnableSyntaxRanges()
 	program := p.ParseProgram()
 	if len(p.Errors()) != 0 {
+		return nil, nil
+	}
+	if !document.ApplySyntax(p.SyntaxSnapshot(program)) {
 		return nil, nil
 	}
 	regions := document.FormattingRegions(program)

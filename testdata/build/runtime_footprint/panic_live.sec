@@ -1,0 +1,4 @@
+module main
+
+fn Checked(value: uint8) uint8 { return value + 1 }
+fn main() int { return int(Checked(255)) }

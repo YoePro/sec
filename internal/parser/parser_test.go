@@ -1729,8 +1729,9 @@ func TestRejectImmutableTypedDeclarationWithoutInitializer(t *testing.T) {
 	}{
 		{input: `int: a, b, c`, want: `immutable binding "a" requires an initializer at 1:6`, id: diagnostics.ImmutableRequiresInitializer},
 		{input: `TokenType (
+VALID := 0,
 ILLEGAL
-)`, want: `immutable binding "ILLEGAL" requires an initializer at 2:1`, id: diagnostics.ImmutableRequiresInitializer},
+)`, want: `immutable binding "ILLEGAL" requires an initializer at 3:1`, id: diagnostics.ImmutableRequiresInitializer},
 		{input: `int mut a, b, c`, want: `typed mutable declaration requires ':' after mut; write int mut: a at 1:9`, id: diagnostics.ParserSyntaxError},
 		{input: `let mut a`, want: `let declaration requires initializer for "a" at 1:9`, id: diagnostics.ParserSyntaxError},
 	}

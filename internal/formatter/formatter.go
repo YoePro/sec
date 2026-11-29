@@ -9,7 +9,6 @@ import (
 	"sec/internal/ast"
 	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 type Options struct {
@@ -120,26 +119,73 @@ type Result struct {
 //   - rules/tooling/formatter.md — "Comment attachment"
 //   - rules/tooling/formatter.md — Appendix A.5 "Build lossless syntax and trivia support"
 func Format(source Source, options Options) Result {
-	// rules/tooling/formatter.md — §25: lexically uncertain source is
-	// preserved byte-for-byte; Language Corrections never repair it either.
-	if hasUncertainConcreteSyntax(cst.Build(source.Text, "")) {
-		program := parser.New(lexer.New(source.Text)).ParseProgram()
-		return Result{
-			Text:      source.Text,
-			Comments:  append([]ast.CommentAttachment(nil), program.Comments...),
-			Malformed: true,
-		}
+	original := cst.Parse(source.Text, "")
+	preserve := func() Result {
+		return Result{Text: source.Text, Comments: append([]ast.CommentAttachment(nil), original.Program.Comments...), Malformed: true}
+	}
+	if original.Malformed && (!options.Fix || hasUncertainConcreteSyntax(original.Document)) {
+		return preserve()
 	}
 	text := format(source.Text, options)
-	program := parser.New(lexer.New(text)).ParseProgram()
-	return Result{Text: text, Comments: append([]ast.CommentAttachment(nil), program.Comments...)}
+	parsed := cst.Parse(text, "")
+	if parsed.Malformed {
+		if original.Malformed && options.Fix {
+			return correctSafeSiblings(source, options, original)
+		}
+		return preserve()
+	}
+	// Source-sensitive token contents are program data, even when trivia and
+	// import order change. Compare a multiset because syntactic import sorting
+	// legitimately moves whole string tokens.
+	if !options.Fix && !sameLiteralData(original.Document, parsed.Document) {
+		return preserve()
+	}
+	if original.Malformed {
+		ordinary := options
+		ordinary.Fix = false
+		text = format(text, ordinary)
+		parsed = cst.Parse(text, "")
+		if parsed.Malformed || (!options.Fix && !sameLiteralData(original.Document, parsed.Document)) {
+			return preserve()
+		}
+	}
+	return Result{Text: text, Comments: append([]ast.CommentAttachment(nil), parsed.Program.Comments...)}
+}
+
+// sameLiteralData protects exact source-sensitive token spelling; arbitrary
+// whitespace normalization never owns bytes inside a literal.
+// Rules: rules/tooling/formatter.md — §§5,6(8),24(5),29(5–6).
+func sameLiteralData(before, after cst.Document) bool {
+	counts := func(document cst.Document) map[string]int {
+		result := map[string]int{}
+		for _, element := range document.Elements {
+			if element.Kind != cst.Token {
+				continue
+			}
+			switch element.Token.Type {
+			case lexer.STRING, lexer.RAW_STRING, lexer.CHAR, lexer.INTERPSTRING:
+				result[string(element.Token.Type)+"\x00"+element.Text]++
+			}
+		}
+		return result
+	}
+	first, second := counts(before), counts(after)
+	if len(first) != len(second) {
+		return false
+	}
+	for key, n := range first {
+		if second[key] != n {
+			return false
+		}
+	}
+	return true
 }
 
 // hasUncertainConcreteSyntax implements the first conservative malformed-
 // source boundary from the lossless CST: lexical errors and unmatched or
 // incomplete real delimiters protect the complete document byte-for-byte.
-// Parser recovery ranges will later permit safe formatting around narrower
-// uncertain regions without treating every parser diagnostic as malformed.
+// Balanced parser errors remain protected by ParsedDocument.Protected; only
+// grammar-proven siblings or explicitly defined corrections may be rewritten.
 //
 // Rules:
 //   - rules/tooling/formatter.md — §25 "Malformed and incomplete source"
@@ -155,17 +201,12 @@ func hasUncertainConcreteSyntax(document cst.Document) bool {
 	return false
 }
 
-type branch struct {
-	depth         int
-	active, extra bool
-}
-
 func format(text string, options Options) string {
 	text = strings.TrimPrefix(text, "\uFEFF")
 	// rules/foundations/lexical_structure.md §2 "Line endings": the formatter
 	// writes LF line endings; no formatter configuration currently selects
 	// another convention, so CRLF and bare CR input are normalized to LF.
-	normal := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
+	normal := cst.Build(text, "").NormalizeLineEndings()
 	if options.Fix {
 		normal = fixMissingListSeparators(normal)
 		normal = fixRedundantNestedParentheses(normal)
@@ -182,102 +223,39 @@ func format(text string, options Options) string {
 	normal = formatVerticalSpacing(normal, options.compact())
 	normal = formatCSTTokenSpacing(normal)
 	normal = formatCSTBlockComments(normal)
-	blockCommentLines := standaloneBlockCommentLines(normal)
-	tokenLines := multilineTokenLines(normal)
-	lines := strings.Split(normal, "\n")
-	hadFinal := strings.HasSuffix(normal, "\n")
-	if hadFinal {
-		lines = lines[:len(lines)-1]
-	}
-	out := make([]string, 0, len(lines))
-	indent := 0
-	blank := false
-	// lastOpensBlock records that the previous emitted code line ends with an
-	// opening brace, so a following blank line would only decorate the block.
-	lastOpensBlock := false
-	branches := []branch{}
-	for lineIndex, line := range lines {
-		commentLine := blockCommentLines[lineIndex+1]
-		multiline, inMultiline := tokenLines[lineIndex]
-		if inMultiline && multiline.continuation {
-			// rules/tooling/formatter.md — §6(8): the continuation of a
-			// multiline string literal is program data and is kept verbatim.
-			out = append(out, line)
-			indent += delimiters(multiline.tail)
-			if indent < 0 {
-				indent = 0
-			}
-			lastOpensBlock = strings.HasSuffix(strings.TrimSpace(codeBeforeTrailingComment(multiline.tail)), "{")
+	parsedLayout := cst.Parse(normal, "")
+	layout := parsedLayout.Document.LineLayout()
+	out := make([]string, 0, len(layout))
+	blank, lastOpensBlock := false, false
+	for _, row := range layout {
+		if row.Opaque {
+			out = append(out, normal[row.Span.Start:row.Span.End])
+			lastOpensBlock = row.OpensBlock
 			continue
 		}
-		line = strings.ReplaceAll(line, "\t", "    ")
-		line = strings.TrimRight(line, " \t")
-		line = strings.TrimSpace(line)
-		if line == "" {
+		if row.Blank {
 			if len(out) > 0 {
 				blank = true
 			}
 			continue
 		}
+		body := normal[row.Body.Start:row.Body.End]
 		if options.Fix {
-			line = normalizeReversedTypeDeclaration(line)
-			line = normalizeFunc(line)
+			body = normalizeReversedTypeDeclaration(body)
+			body = normalizeFunc(body)
 		}
-		level := indent
-		if !commentLine {
-			level -= closing(line)
-		}
-		if level < 0 {
-			level = 0
-		}
-		for len(branches) > 0 && level < branches[len(branches)-1].depth {
-			branches = branches[:len(branches)-1]
-		}
-		at := -1
-		if branchClause(line) {
-			for i := len(branches) - 1; i >= 0; i-- {
-				if branches[i].depth == level {
-					at = i
-					break
-				}
-			}
-		}
-		extra := 0
-		for i, b := range branches {
-			if b.extra && b.active && level >= b.depth && i != at {
-				extra++
-			}
-		}
-		// rules/tooling/formatter.md — §7(2): no empty line immediately inside
-		// an opening or closing brace merely for decoration.
-		if blank && (lastOpensBlock || strings.HasPrefix(line, "}")) {
+		if blank && (lastOpensBlock || row.ClosingBlock) {
 			blank = false
 		}
 		if blank && len(out) > 0 {
 			out = append(out, "")
 			blank = false
 		}
-		out = append(out, strings.Repeat(" ", (level+extra)*options.indentationWidth())+line)
-		delimiterLine := line
-		if inMultiline && multiline.start {
-			delimiterLine = strings.TrimSpace(multiline.masked)
-		}
-		lastOpensBlock = !commentLine && strings.HasSuffix(strings.TrimSpace(codeBeforeTrailingComment(delimiterLine)), "{")
-		delta := 0
-		if !commentLine {
-			delta = delimiters(delimiterLine)
-		}
-		indent += delta
-		if indent < 0 {
-			indent = 0
-		}
-		if !commentLine && branchStart(line) && delta > 0 {
-			branches = append(branches, branch{depth: indent, extra: switchStart(line)})
-		}
-		if at >= 0 {
-			branches[at].active = true
-		}
+		out = append(out, strings.Repeat(" ", row.Level*options.indentationWidth())+body)
+		lastOpensBlock = row.OpensBlock
 	}
+	hadFinal := strings.HasSuffix(normal, "\n")
+
 	// rules/tooling/formatter.md, Alignment groups and General trailing-comment
 	// alignment. Run after indentation so CLI and LSP observe identical visual
 	// columns and comment text never participates in structural indentation.
@@ -298,113 +276,6 @@ func format(text string, options Options) string {
 		result += "\n"
 	}
 	return result
-}
-
-// splitTrailingComment splits a declaration-table row at its trailing
-// comment: a line comment, or a single-line block comment that ends the line
-// after code. Both occupy the same trailing-comment column; a block comment
-// followed by more code on the line is inline, not trailing (MD-097).
-//
-// Rules:
-//   - rules/tooling/formatter.md — § 9(8), § 9(8b), § 12(5), § 12(9)
-func splitTrailingComment(line string) (string, string, bool) {
-	if index := trailingBlockCommentIndex(line); index >= 0 {
-		return strings.TrimRight(line[:index], " \t"), strings.TrimRight(line[index:], " \t"), true
-	}
-	return splitTrailingLineComment(line)
-}
-
-// trailingBlockCommentIndex returns the start of a single-line block comment
-// that is the last lexical element of a line containing code before it, or -1.
-func trailingBlockCommentIndex(line string) int {
-	if !strings.Contains(line, "/*") {
-		return -1
-	}
-	syntax := cst.Build(line, "")
-	if len(syntax.Diagnostics) != 0 {
-		return -1
-	}
-	last := -1
-	for index, element := range syntax.Elements {
-		if element.Kind != cst.Whitespace {
-			last = index
-		}
-	}
-	if last <= 0 {
-		return -1
-	}
-	element := syntax.Elements[last]
-	if element.Kind != cst.Comment || !strings.HasPrefix(element.Text, "/*") || strings.Contains(element.Text, "\n") {
-		return -1
-	}
-	for index := 0; index < last; index++ {
-		if syntax.Elements[index].Kind == cst.Token {
-			return element.Span.Start
-		}
-	}
-	return -1
-}
-
-func splitTrailingLineComment(line string) (string, string, bool) {
-	index := trailingLineCommentIndex(line)
-	if index < 0 {
-		return strings.TrimRight(line, " \t"), "", false
-	}
-	return strings.TrimRight(line[:index], " \t"), line[index:], true
-}
-
-func codeBeforeTrailingComment(line string) string {
-	code, _, _ := splitTrailingLineComment(line)
-	return strings.TrimSpace(code)
-}
-
-// trailingLineCommentIndex uses lexer-backed CST elements to distinguish a
-// real line comment from comment-like text inside literals or same-line block
-// comments.
-//
-// Rules:
-//   - rules/foundations/lexical_structure.md — § 5 "Comments"
-//   - rules/tooling/formatter.md — "Source model", "Line comments"
-func trailingLineCommentIndex(line string) int {
-	if !strings.Contains(line, "//") {
-		return -1
-	}
-	syntax := cst.Build(line, "")
-	if len(syntax.Diagnostics) == 0 {
-		for _, element := range syntax.Elements {
-			if element.Kind == cst.Comment && strings.HasPrefix(element.Text, "//") {
-				return element.Span.Start
-			}
-		}
-		return -1
-	}
-	// On malformed source, retain the existing conservative line scanner until
-	// parser recovery nodes can carry structural formatting decisions.
-	return trailingLineCommentIndexFallback(line)
-}
-
-// trailingLineCommentIndexFallback keeps malformed single-line source on the
-// prior conservative path until parser recovery is represented in the CST.
-//
-// Rules:
-//   - rules/tooling/formatter.md — "Malformed and incomplete source"
-func trailingLineCommentIndexFallback(line string) int {
-	literals := literalEnds(line)
-	for index := 0; index+1 < len(line); index++ {
-		if end, ok := literals[index]; ok {
-			index = end - 1
-			continue
-		}
-		character := line[index]
-		if character == '/' && line[index+1] == '/' {
-			return index
-		}
-	}
-	return -1
-}
-
-func isStandaloneComment(trimmed string) bool {
-	return strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "/*") || strings.HasPrefix(trimmed, "*") || strings.HasPrefix(trimmed, "*/")
 }
 
 func leadingSpaces(line string) int {
@@ -552,65 +423,29 @@ func split(s string) []string {
 	}
 	return parts
 }
-func switchStart(s string) bool {
-	return strings.HasPrefix(s, "switch ") || strings.HasPrefix(s, "switch{")
-}
-func branchStart(s string) bool {
-	return switchStart(s) || s == "select {" || strings.HasPrefix(s, "select ")
-}
-func branchClause(s string) bool {
-	return s == "case" || strings.HasPrefix(s, "case ") || strings.HasPrefix(s, "case\t") || s == "default:" || strings.HasPrefix(s, "default ") || s == "default => {" || strings.HasPrefix(s, "after ") || strings.HasSuffix(s, "=> {")
-}
-func closing(s string) int {
-	for _, r := range s {
-		if r == ' ' || r == '\t' {
+
+// correctSafeSiblings applies enabled corrections only to complete top-level
+// productions proven disjoint from all uncertain bytes. The result stays
+// Malformed while any original error remains; CLI replacement still requires a
+// complete valid result. No uncertain source is repaired speculatively.
+// Rules: rules/tooling/formatter.md — §§25(2–5),26(4–10),28.
+func correctSafeSiblings(source Source, options Options, original cst.ParsedDocument) Result {
+	// This explicitly defined legacy production has its own local AST proof;
+	// an unrelated malformed sibling cannot turn it into a speculative edit.
+	// Rules: rules/tooling/formatter.md — §27(33–35).
+	text := fixLegacyAssignedNamedType(source.Text)
+	original = cst.Parse(text, "")
+	spans := original.Document.SafeStatementSpans(original.Program)
+	for i := len(spans) - 1; i >= 0; i-- {
+		span := spans[i]
+		candidate := format(text[span.Start:span.End], options)
+		parsed := cst.Parse(candidate, "")
+		if parsed.Malformed {
 			continue
 		}
-		if r == '}' || r == ')' || r == ']' {
-			return 1
-		}
-		return 0
+		candidate = strings.TrimSuffix(candidate, "\n")
+		text = text[:span.Start] + candidate + text[span.End:]
 	}
-	return 0
-}
-func delimiters(s string) int {
-	delta := 0
-	lastCode := byte(0)
-	literals := literalEnds(s)
-	for i := 0; i < len(s); i++ {
-		if end, ok := literals[i]; ok {
-			lastCode = s[i]
-			i = end - 1
-			continue
-		}
-		r := s[i]
-		if i+1 < len(s) && r == '/' && s[i+1] == '/' {
-			break
-		}
-		if r != ' ' && r != '\t' && r != '\n' && r != '\r' {
-			lastCode = r
-		}
-		if r == '{' || r == '(' || r == '[' {
-			delta++
-		}
-		if r == '}' || r == ')' || r == ']' {
-			delta--
-		}
-	}
-	// A line such as `}) {` closes a multiline call/struct literal and opens
-	// the attached try-handler block. The line-oriented formatter intentionally
-	// collapses multiple opens on the preceding line to one visual indentation
-	// level, so consuming the raw net -1 here would lose the newly opened block.
-	// Keep the current level when a closing-heavy continuation hands off to a
-	// trailing opening brace.
-	if delta < 0 && lastCode == '{' {
-		return 0
-	}
-	if delta < 0 {
-		return -1
-	}
-	if delta > 0 {
-		return 1
-	}
-	return 0
+	parsed := cst.Parse(text, "")
+	return Result{Text: text, Comments: append([]ast.CommentAttachment(nil), parsed.Program.Comments...), Malformed: true}
 }

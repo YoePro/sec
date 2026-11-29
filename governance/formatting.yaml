@@ -6,7 +6,7 @@ integrations:
     area: tooling
     status: partial
     integrated: "2026-09-16"
-    revised: "2026-10-12"
+    revised: "2026-11-29"
     summary: >-
       Introduces a lexer-backed, byte-lossless concrete-syntax foundation and
       lexical delimiter hierarchy. The formatter remains primarily a bespoke
@@ -35,6 +35,10 @@ integrations:
       - internal/cst/header_roles.go
       - internal/parser/register_header.go
       - internal/cst/delimiter_spacing.go
+      - internal/parser/syntax_ranges.go
+      - internal/cst/syntax.go
+      - internal/cst/formatting_regions.go
+      - internal/formatter/range.go
     tests:
       - internal/parser/parser_test.go
       - internal/cst/document_test.go
@@ -44,6 +48,10 @@ integrations:
       - testdata/cst/groups_valid.sec
       - testdata/cst/groups_invalid.sec
       - internal/cst/recovery_test.go
+      - internal/parser/syntax_ranges_test.go
+      - internal/cst/syntax_test.go
+      - internal/formatter/syntax_ranges_test.go
+      - testdata/formatter/syntax_nodes
     implemented:
       - "Control-condition parenthesis correction keeps a condition that merely begins with ( and ends with ) (2026-10-31): `if (first & byte(0xC0)) == byte(0x80) {` no longer loses its pairing on fix (internal/formatter/control_condition_parentheses_test.go)"
       - retain source-ordered lexer tokens, comments, whitespace, invalid tokens, lexical diagnostics, original byte ranges, and an initial BOM without changing original source bytes
@@ -81,12 +89,18 @@ integrations:
       - the opt-in missing-list-separator Language Correction consumes exact CST missing-token nodes instead of reading parser recovery events directly
       - Complete module and callable/static declaration header spacing projects parser-owned categories into CST roles; accepted register modifier start/end tokens retained by the parser identify compound header hyphens separately from subtraction, while rejected modifiers and dotted module headers receive no valid spacing role.
       - Shared-parser confirmation enables CST roles for complete same-line delimiter groups, colon/comma punctuation and permitted trailing-comma removal without a second grammar or literal scanner; the formatter no longer normalizes calls, delimiters, assert-message separators or panic keywords through trimmed-line spacing passes.
-    remaining:
       - add grammar-aware CST nodes and stable parser-owned source ranges above the new lexical delimiter hierarchy without duplicating AST semantics
+    remaining:
       - replace the bespoke trimmed-line formatter pipeline with a CST-driven formatter whose structure, trivia ownership, safe regions, indentation, alignment, and comment placement decisions originate in internal/cst
       - migrate existing parser/AST/lexer-assisted formatter special cases onto grammar-aware CST roles instead of growing parallel source-analysis paths
       - support incremental and minimal-edit syntax-tree formatting
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/parser ./internal/cst ./internal/formatter -run "SyntaxRanges|GrammarSyntax|FormattingUsesGrammarSyntaxRanges|Range|OnType" -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/lsp -run "^TestSelectionFormatting" -count=1 -timeout=120s
+        result: "Passed 2026-11-29: focused parser/CST/formatter race tests 1.054s/1.020s/1.493s; LSP range/on-type protocol race 1.419s. Final focused source tests also verify identical grammar structure on a fresh reparse and no guessed formatting-region fallback for an uncertain production. The original whole grammar-node/range requirement moved intact, with no replacement checklist points."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler ./cmd/lsp -run "^TestSelectionFormatting|^TestRangeFormatting|^TestFormatDocumentMinimalEdit|^TestRunFmtCommand" -count=1 -timeout=120s; go vet ./internal/parser ./internal/cst ./internal/formatter ./cmd/lsp
+        result: "Passed 2026-11-29: focused CLI 0.018s, LSP 0.094s, vet clean. Range/on-type formatting consumes exact grammar envelopes in full document context; an uncertain/missing recorded declaration cannot fall back to a guessed region. Unselected source bytes, comments and attributes remain intact with 2/4/6-space indentation and LF/CRLF, with second-pass idempotence. Grammar ranges are a foundation addition; incremental parsing, full engine replacement and complete language/layout conformance are not claimed."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/parser ./internal/sema ./internal/cst ./internal/formatter ./internal/traceability -count=1 -timeout=150s
+        result: "Passed 2026-11-29: short parser 36.855s, Sema 38.333s, CST 0.012s, formatter 2.350s and traceability 0.314s. Opt-in parser production recording captures concrete statement, expression, type, block and callable envelopes, including erased grouping, attributes and direct impl members. Source-AST filtering drops abandoned speculative nodes; snapshots retain exact real-token/comment/EOF identity. CST projects grammar categories, parent/child and lexical delimiter ownership without copying semantic fields or introducing another grammar. Unicode, BOM, CRLF, grouped imports, stable reapplication, detached snapshots, foreign-tape rejection and independent valid neighbors after recovery are covered. Ordinary parsing produces an identical AST and records no extra metadata. The broader complete lossless-recovery/formatter-engine requirements remain separate."
       - command: go test ./internal/cst ./internal/formatter -run 'HeaderSpacing|CompleteHeader|InvalidHeader|InvalidModule' -count=1
         result: passed on 2026-10-12; exact accepted modifier provenance, lossless projection, subtraction separation and conservative rejected-header roles verified
       - command: go test ./internal/cst ./internal/formatter -count=1
@@ -198,7 +212,7 @@ integrations:
       - rules/tooling/formatter.md
     code:
       - internal/formatter/formatter.go
-      - internal/formatter/multiline_tokens.go
+      - internal/cst/line_layout.go
       - internal/cst/vertical_spacing.go
       - internal/formatter/vertical_spacing.go
     tests:
@@ -231,6 +245,8 @@ integrations:
       - "Structured/compact vertical separation (2026-11-04; formatter.md §7(3–13)): CST VerticalBoundaries projects parser-owned sibling lists and attached documentation/leading comments. Structured style separates aggregate declarations and documented major declarations (including impl/interface members); compact style does not add optional major-declaration separation and preserves existing single declaration blank lines (§7(4), owner clarification 2026-11-04). Simple named types, deliberate ordinary alignment-group gaps, detached documentation, comments and raw literal bytes stay intact. Consecutive defer blocks stay together unless comments intervene. Project-owned vertical_style is consumed identically by shared formatter, CLI and LSP. Optional control-flow/outlier blank lines are not inserted automatically. Dedicated style goldens cover all indentation widths, CRLF, correction modes, token preservation, documentation targets and second-pass identity; existing declaration and static goldens now include canonical structural separation."
     remaining: []
     verification:
+      - command: go test -short -p 4 ./internal/parser ./internal/sema ./internal/cst ./internal/formatter ./internal/traceability -count=1 -timeout=180s; go test -p 4 ./cmd/compiler ./cmd/lsp -run 'Test(Fmt|Format|RunFmt|LSPFormat|SelectionFormatting|HeaderSpacing|CSTDelimiterSpacing|BindingAlignment|DestructionSyntax|GeneralAttributeFormatting|EnumDefaultFormatting|ModuleStaticFormatting|ByteRadixFormatting)' -count=1 -timeout=180s; go test -race -p 4 ./internal/cst ./internal/formatter -run 'Test(Parsed|Trivia|FormatPreserves|FormatMultiline|FormatAligns|FormatIndents)' -count=1 -timeout=120s; go vet -p 4 ./internal/parser ./internal/cst ./internal/formatter ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-11-29 with GOTMPDIR=$HOME/.cache/sec-gotmp: full short parser/Sema/CST/formatter/traceability 31.623s/37.396s/0.009s/3.220s/0.272s; focused CLI/LSP 2.492s/4.469s; focused CST/formatter race 1.012s/1.860s; vet passed. Shared parser grammar envelopes, recovery ownership, explicit protected intervals and exactly-once trivia attachments preserve source bytes. Ordinary malformed files remain byte-exact; enabled corrections format only grammar-proven safe siblings when other errors persist. Token-owned multiline data retains CRLF/tabs/spaces. Indentation and nominal trailing-comment groups now use CST tokens, parser switch/table roles and attached trivia; removed old trimmed-line scanners. BUG-000058/59/60 fixed. Two original whole requirements closed: formatting remaining 10 to 8; broader engine/layout/corrections/invariant work stays open."
       - command: go test -p 4 ./internal/cst ./internal/formatter -count=1 -timeout=120s; go test -p 4 -race ./internal/formatter ./cmd/compiler ./cmd/lsp -run '^(TestDeclarationBlankLines|TestFmtDeclarationBlankLines|TestLSPDeclarationBlankLines|TestFunctionCommentSpacing|TestVerticalSpacing|TestFmtVerticalSpacing|TestLSPVerticalSpacing)$' -count=1 -timeout=120s; go vet -p 4 ./internal/formatter ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-04: full CST/formatter suites 0.005s/1.259s; focused race formatter/CLI/LSP 3.061s/1.233s/1.191s; vet clean. Source fixture reproduces Abs/Min/Max/static Parse methods and function boundaries with struct/enum/union/register/impl. Both styles retain existing single gaps, multiple gaps collapse, and output is idempotent across configured indentation widths; CLI check and LSP match the exact authored canonical fixture. Three compact goldens corrected. Previous comment-only fix was insufficient; §7(4) now explicitly preserves declaration gaps. No unrelated remaining point closed."
       - command: go test -p 4 -race ./internal/cst ./internal/formatter ./cmd/compiler ./cmd/lsp -run '^(TestFunctionCommentSpacing|TestVerticalSpacing|TestFmtFunctionCommentSpacing|TestLSPFunctionCommentSpacing|TestFmtVerticalSpacing|TestLSPVerticalSpacing)$' -count=1 -timeout=120s; go test -p 4 ./internal/cst ./internal/formatter -count=1 -timeout=120s; go vet -p 4 ./internal/cst ./internal/formatter ./cmd/compiler ./cmd/lsp
@@ -338,7 +354,7 @@ integrations:
     area: tooling
     status: implemented
     integrated: "2026-08-27"
-    revised: "2026-11-11"
+    revised: "2026-11-29"
     summary: >-
       Aligns structural type, initializer, tag and trailing-comment columns
       within compatible declaration groups through the shared CLI/LSP formatter,
@@ -363,6 +379,10 @@ integrations:
       - cmd/lsp/format_selection.go
       - cmd/lsp/format_configuration.go
       - cmd/lsp/request_queue.go
+      - internal/cst/parse.go
+      - internal/cst/line_layout.go
+      - internal/cst/comment_alignment.go
+      - internal/parser/comments.go
     tests:
       - internal/cst/binding_roles_test.go
       - internal/formatter/binding_alignment_test.go
@@ -381,6 +401,8 @@ integrations:
       - testdata/formatter/range_selection.expected.sec
       - testdata/formatter/range_imports.sec
       - testdata/formatter/range_opaque.sec
+      - internal/cst/trivia_ownership_test.go
+      - testdata/formatter/trivia_ownership.sec
     implemented:
       - "2026-10-26: completed the whole declaration-alignment extension (§ 9(1)–(10)): parser-owned CST binding name/type/initializer roles drive compatible let, type-first and parenthesized named-value groups, including static/mutable declarations, := and :<- and attached line/block comments. Existing struct/register field type/tag, callable parameter and named-type tables cover the other declaration families. Columns use structural anchors, the colon binds left, primary/secondary padding candidates fall back per group, and blank lines, standalone/inline comments, multiple bindings on one line, incompatible rows and multiline expressions delimit safe groups. Golden tests preserve syntax/literal/comment tokens, cover widths 2/4/6, both styles, cap fallback and idempotence, and compare exact CLI/LSP output. Nominal trailing-comment alignment now consumes the configured indentation width and lives in trailing_comment_alignment.go. MD-099/MD-100 are completed on 2026-10-27 under tooling.formatter-v2: comment caps apply to ordinary groups and only explicit enum-value runs are exempt."
       - align trailing comments in consecutive struct, enum, register, union, and equivalent nominal declaration items to one visual column
@@ -392,9 +414,11 @@ integrations:
       - expose identical output through LSP document formatting without editor-side alignment logic
       - "inline block comment fix (2026-10-18, formerly identified bug tooling.formatter.inline-block-comment-breaks-field-alignment): the root cause was the parser — a one-line `/* ... */` with code before and after it on the same line (`c: int /* inline */,`, `a /* note */ + b`) was not skipped and produced a parse error, so the formatter saw uncertain syntax and lost the following fields' roles. Parser.nextToken now treats such a comment as inline trivia (still recorded as an inline comment attachment); every field keeps the § 9(5) type column (TestFormatInlineBlockCommentKeepsFieldAlignment, TestParseInlineBlockCommentsAsTrivia; formatter.md § 9(5), § 9(8), § 12(9a)). TestFormatTokenSpacingLeavesUnroledAndMultilineGaps had only passed because of that parse error and now expects the canonical output"
       - "2026-11-11: completed range and on-type formatting. LSP advertises and routes both methods through shared formatter RangeEdit/OnTypeEdit and shared project/viewport configuration. CST physical-line envelopes of parser-owned top-level declarations preserve enclosing impl/type indentation and alignment, attached comments, complete import groups and exact unselected bytes including blank lines and CRLF. Canonical formatting runs with full document context; only the selected units become one minimal UTF-16 edit. Full-document ranges equal document formatting. Real closing braces and whitespace newlines trigger on-type; literal/comment contents, unsupported triggers, invalid positions, incomplete/malformed syntax and invalid configuration cannot produce speculative edits. Live snapshots precede disk fallback; neither mode writes source or changes semantic contracts. Formatting priority respects preceding synchronization. Source/golden/protocol/race tests cover configured 2/4/6-space indentation, LF/CRLF, Unicode, imports, nested methods/field alignment, unchanged neighbors, adaptive width, invalid input and idempotence."
-    remaining:
       - migrate the remaining trimmed-line indentation and alignment decisions to the parser-owned lossless comment/trivia attachments now returned by the shared formatter
+    remaining: []
     verification:
+      - command: go test -short -p 4 ./internal/parser ./internal/sema ./internal/cst ./internal/formatter ./internal/traceability -count=1 -timeout=180s; go test -p 4 ./cmd/compiler ./cmd/lsp -run 'Test(Fmt|Format|RunFmt|LSPFormat|SelectionFormatting|HeaderSpacing|CSTDelimiterSpacing|BindingAlignment|DestructionSyntax|GeneralAttributeFormatting|EnumDefaultFormatting|ModuleStaticFormatting|ByteRadixFormatting)' -count=1 -timeout=180s; go test -race -p 4 ./internal/cst ./internal/formatter -run 'Test(Parsed|Trivia|FormatPreserves|FormatMultiline|FormatAligns|FormatIndents)' -count=1 -timeout=120s; go vet -p 4 ./internal/parser ./internal/cst ./internal/formatter ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-11-29 with GOTMPDIR=$HOME/.cache/sec-gotmp: full short parser/Sema/CST/formatter/traceability 31.623s/37.396s/0.009s/3.220s/0.272s; focused CLI/LSP 2.492s/4.469s; focused CST/formatter race 1.012s/1.860s; vet passed. Shared parser grammar envelopes, recovery ownership, explicit protected intervals and exactly-once trivia attachments preserve source bytes. Ordinary malformed files remain byte-exact; enabled corrections format only grammar-proven safe siblings when other errors persist. Token-owned multiline data retains CRLF/tabs/spaces. Indentation and nominal trailing-comment groups now use CST tokens, parser switch/table roles and attached trivia; removed old trimmed-line scanners. BUG-000058/59/60 fixed. Two original whole requirements closed: formatting remaining 10 to 8; broader engine/layout/corrections/invariant work stays open."
       - command: go test -p 4 ./internal/cst ./internal/formatter -count=1 -timeout=120s; go test -p 4 ./cmd/compiler ./cmd/lsp -run '^Test(Format|Formatting|RangeFormatting|SelectionFormatting|LSPFormatting|LSPPreferredWidth|RunFmt|Fmt)' -count=1 -timeout=120s; go test -p 4 -race ./cmd/lsp -run 'SelectionFormatting|FormatDocumentMinimalEdit|LSPFormattingUsesProject|LSPPreferredWidth|FormattingOvertakes|RequestQueue|ServerAnswersConcurrent' -count=1 -timeout=180s; go vet -p 4 ./internal/cst ./internal/formatter ./cmd/lsp
         result: "passed on 2026-11-11: full CST/formatter 0.007s/1.834s; compiler/LSP formatting 0.253s/0.085s; final protocol/configuration/queue race suite 17.755s; vet passed. An earlier broader Fmt selector also selected TestAnalyzeLoadsFmtPackageAndTransitiveImports, which fails on an unhandled fmt.Println Result; overlay restoring all pre-task LSP production files reproduces the same failure (2.191s). This unrelated source/API test is not claimed passing."
       - command: go test ./internal/cst ./internal/formatter -count=1; go test ./cmd/compiler ./cmd/lsp -run "BindingAlignment|Fmt|Format|Formatting" -count=1
@@ -483,7 +507,7 @@ integrations:
     area: tooling
     status: partial
     integrated: "2026-09-23"
-    revised: "2026-11-20"
+    revised: "2026-11-29"
     document_revision: "2.1"
     repository_baseline: main-reviewed-2026-09-23
     summary: Tracks conformance of the shared Sec formatter to formatter revision 2.1. The repository has a usable but primarily bespoke, line-oriented CLI/LSP formatter plus a lexical CST foundation that is not yet its primary engine. The formatter must migrate to a CST-driven architecture while preserving existing behavior, then complete the configured, grammar-aware formatting and correction contract.
@@ -523,6 +547,8 @@ integrations:
       - cmd/compiler/fmt_command.go
       - cmd/lsp/format_configuration.go
       - internal/formatter/executable_blocks.go
+      - internal/cst/parse.go
+      - internal/cst/line_layout.go
     tests:
       - internal/formatter/comment_column_cap_test.go
       - testdata/formatter/enum_comment_boundaries.sec
@@ -567,6 +593,11 @@ integrations:
       - cmd/lsp/format_try_handler_test.go
       - testdata/formatter/try_handler_blocks.sec
       - testdata/formatter/try_handler_blocks.expected.sec
+      - internal/cst/parsed_document_test.go
+      - internal/formatter/lossless_snapshot_test.go
+      - testdata/formatter/lossless/sensitive.sec
+      - testdata/formatter/lossless/balanced_invalid.sec
+      - testdata/formatter/lossless/grouped_calls.sec
     implemented:
       - MD-037 directory/check/fix command completion is owned and verified by tooling.formatter-check-explicit-files (2026-10-28); the whole corresponding remaining item was removed there. The existing shared formatter/configuration and CLI/LSP canonical layout owners retain broader style, range/on-type and effective-width obligations.
       - "MD-099/MD-100 completed (2026-10-27): ordinary trailing line/block-comment columns honor effective max_alignment_padding group-wide, including uncommented rows when finding the widest preceding cell. At-cap alignment is retained; over-cap comments use one structural space without discarding a legal primary column or restoring one previously dropped. Long comment text does not widen the starting column. Only compatible explicit-value enum runs ignore the cap; implicit enum members, blank lines and standalone comments delimit those runs. The final nominal comment pass now splits explicit/implicit enum runs so an implicit member cannot disable the mandatory exception for adjacent explicit groups, while implicit runs keep ordinary capped alignment. Shared formatter/configuration/CLI/LSP tests pass; format_version remains 1 and no new setting is introduced. MD-037 directory/check/fix closure was completed on 2026-10-28 under tooling.formatter-check-explicit-files."
@@ -772,6 +803,10 @@ integrations:
       - "Formatter project configuration complete (2026-11-04; formatter.md §4): format_version 1, structured/compact style, 2/4/6 indentation and alignment limits retain shared validation and precedence; fixed/adaptive preferred width now affects layout through immutable Settings.EffectiveOptions. Fixed mode ignores presentation context; adaptive mode clamps observed columns or fallback to the project range. CLI and LSP use the same options, and clients without reliable viewport data use the fallback. Parameter lists consume the preference after canonical indentation, preserve intentional multiline/comments, and count Unicode columns. Optional LSP options.secPresentationWidth is documented in cmd/lsp/formatting.md; malformed context returns InvalidParams. Complete configuration support is distinct from the separately open full language-layout and range/on-type work."
       - "2026-11-19 BUG-000030: Parser-owned HandlersOpen metadata distinguishes real expression/statement/assignment try handler lists from operand literals, contextual thread configuration and field-pattern braces. Their matched CST pairs receive ordinary executable-block roles; the existing shared block formatter expands containing lists before nested arms. This fixes second-pass indentation drift after multiline inline thread configuration without adding a thread-specific line scanner or changing tokens, parentheses, ownership markers or language semantics. Full CST/formatter race suites and focused parser/Sema/Semantic IR/CLI/LSP checks pass. Explicit golden coverage spans indentation widths 2/4/6, structured/compact styles, widths 80/120/200, continuation and following declarations, round-trip parseability and idempotence. The broad remaining formatter/CST migration points remain open."
       - "MD-049 decimal literal and scale-clause formatting (2026-11-22; formatter.md § 31A): numeric literal spellings are preserved exactly (significant trailing zeros, digit separators, the m suffix), `scale` and `range` clauses keep their source order with normalized spacing, the formatted source parses to the same program and a second pass is unchanged. Test: internal/formatter/decimal_scale_test.go"
+      - >-
+        formatter-lossless-syntax: Complete parser-owned lossless and
+        error-tolerant syntax, recovery-node attachment, trivia ownership, and
+        exact malformed-region preservation required by § 5 and § 25.
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): formatter-cli-lsp-unification: Complete project configuration, effective width, format-on-save, and exact-output equivalence behavior required by § 28. Range/on-type support is implemented under tooling.formatter-declaration-comment-alignment (2026-11-11); broader language-layout and configuration conformance remain here."
     remaining:
@@ -781,10 +816,6 @@ integrations:
         formatter source model and decision engine. Existing behavior must move
         incrementally behind CST-owned grammatical roles and trivia rather than
         accumulating new line scanners or parallel parser/lexer rescans.
-      - >-
-        formatter-lossless-syntax: Complete parser-owned lossless and
-        error-tolerant syntax, recovery-node attachment, trivia ownership, and
-        exact malformed-region preservation required by § 5 and § 25.
       - >-
         formatter-canonical-layout: Replace remaining trimmed-line heuristics
         with structural formatting and implement the complete § 3 and § 6–§ 12
@@ -821,6 +852,8 @@ integrations:
       - Language Corrections negative/ambiguous cases
       - CLI/LSP exact-output equivalence
     verification:
+      - command: go test -short -p 4 ./internal/parser ./internal/sema ./internal/cst ./internal/formatter ./internal/traceability -count=1 -timeout=180s; go test -p 4 ./cmd/compiler ./cmd/lsp -run 'Test(Fmt|Format|RunFmt|LSPFormat|SelectionFormatting|HeaderSpacing|CSTDelimiterSpacing|BindingAlignment|DestructionSyntax|GeneralAttributeFormatting|EnumDefaultFormatting|ModuleStaticFormatting|ByteRadixFormatting)' -count=1 -timeout=180s; go test -race -p 4 ./internal/cst ./internal/formatter -run 'Test(Parsed|Trivia|FormatPreserves|FormatMultiline|FormatAligns|FormatIndents)' -count=1 -timeout=120s; go vet -p 4 ./internal/parser ./internal/cst ./internal/formatter ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-11-29 with GOTMPDIR=$HOME/.cache/sec-gotmp: full short parser/Sema/CST/formatter/traceability 31.623s/37.396s/0.009s/3.220s/0.272s; focused CLI/LSP 2.492s/4.469s; focused CST/formatter race 1.012s/1.860s; vet passed. Shared parser grammar envelopes, recovery ownership, explicit protected intervals and exactly-once trivia attachments preserve source bytes. Ordinary malformed files remain byte-exact; enabled corrections format only grammar-proven safe siblings when other errors persist. Token-owned multiline data retains CRLF/tabs/spaces. Indentation and nominal trailing-comment groups now use CST tokens, parser switch/table roles and attached trivia; removed old trimmed-line scanners. BUG-000058/59/60 fixed. Two original whole requirements closed: formatting remaining 10 to 8; broader engine/layout/corrections/invariant work stays open."
       - command: go test -race ./internal/cst ./internal/formatter -count=1 -timeout=90s; go test ./internal/parser ./internal/sema ./internal/ir/semantic -run 'Try|NewArgumentDelimiterRecovery' -count=1 -timeout=120s; go test ./cmd/compiler ./cmd/lsp -run 'TestFmtTryHandlerBlocks|TestLSPTryHandlerBlocks|TestFmtVerticalSpacing|TestLSPVerticalSpacing|Test.*FunctionCommentSpacing|Test.*DeclarationBlankLines' -count=1 -timeout=90s; go vet ./internal/ast ./internal/parser ./internal/cst ./internal/formatter ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-19: complete CST/formatter race suites 1.042s/15.135s; focused parser/Sema/Semantic IR 0.007s/0.263s/0.273s; CLI/LSP 0.244s/0.117s; vet passed. Strengthened exact-role exclusion check passed separately with race (1.010s). Original TestFormatInlineThreadConfiguration now passes; one control-condition test expectation was updated to retain its full parenthesized condition with the canonical multiline handler list. BUG-000030 fixed, no new normative decision or format-version change. This closes the concrete defect; formatting.yaml remaining stays 12 and the broad migration/conformance points remain open."
       - command: GOCACHE=/tmp/sec-go-cache go test -race ./internal/formatter ./internal/formatconfig ./cmd/compiler ./cmd/lsp -run '^Test(PreferredWidth|EffectiveFormatterWidth|Fmt|Format|LSPPreferredWidth|LSPFormatting|LSPVerticalSpacing|DestructionSyntax|VerticalSpacing)' -count=1 -timeout=180s
@@ -885,7 +918,7 @@ integrations:
       - tooling.formatter-stdin
     obligations:
       - id: formatter-lossless-syntax
-        status: partial
+        status: implemented
         rules:
           - § 5(1)
           - § 5(2)

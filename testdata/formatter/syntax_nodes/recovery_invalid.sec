@@ -1,0 +1,6 @@
+module syntax
+fn Broken(value: int) int {
+    let value := (2 + )
+    return 0
+}
+fn Neighbor() int { return 7 }

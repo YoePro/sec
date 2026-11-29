@@ -64,5 +64,10 @@ func (a *Analyzer) inferExecutionContextCall(expr *ast.CallExpression) (Type, ex
 	if owner.Value == "Task" {
 		a.recordExecutionRequirement(requiresLogicalTask, name+"()", member.Property.Token)
 	}
+	// MD-138: Thread.Current() contributes `thread` to the inferred contract
+	// (cancellation.md § 24A(4)); roots keep the target-profile check above.
+	if owner.Value == "Thread" && member.Property.Value == "Current" {
+		a.recordExecutionRequirement(requiresPhysicalThread, name+"()", member.Property.Token)
+	}
 	return result, expressionValue{Display: expr.String()}, true
 }

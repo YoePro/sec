@@ -11,8 +11,11 @@ import (
 )
 
 // A recognized explicit requirement must never reach old callable semantics as
-// an empty/inferred contract. The limit has a capability identity, not a source
-// error. Reanalysis must retain that boundary without stale successful facts.
+// an empty/inferred contract. A clause on an interface member keeps a
+// capability identity, not a source error; function-type clauses are part of
+// the type and body-bearing function and lambda clauses are verified
+// contracts (MD-138 § 24A(5), (7)).
+// Reanalysis must retain that boundary without stale successful facts.
 // Rules: rules/concurrency/cancellation.md — §24A(5)–(9);
 // rules/compiler/compiler_pipeline.md — §32(2)–(4).
 func TestExecutionRequirementCapabilityBoundary(t *testing.T) {
@@ -28,11 +31,11 @@ func TestExecutionRequirementCapabilityBoundary(t *testing.T) {
 	a := NewAnalyzer()
 	for attempt := 0; attempt < 2; attempt++ {
 		errors := a.Analyze(program)
-		if len(errors) != 9 {
-			t.Fatalf("%d errors, want 9 contracts: %v", len(errors), errors)
+		if len(errors) != 1 {
+			t.Fatalf("%d errors, want the one interface-member contract boundary: %v", len(errors), errors)
 		}
 		for _, err := range errors {
-			if err.ID != diagnostics.CompilerCapabilityUnavailable || !strings.Contains(err.Error(), "explicit callable execution requirements") {
+			if err.ID != diagnostics.CompilerCapabilityUnavailable || !strings.Contains(err.Error(), "explicit execution requirements on this declaration form") {
 				t.Fatal(err)
 			}
 		}

@@ -1,0 +1,7 @@
+module trivia
+// detached
+
+// attached
+type Row struct {
+    First: int /* inline */, /* trailing */
+}

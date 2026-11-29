@@ -8,7 +8,7 @@ import (
 // Rules:
 //   - rules/tooling/formatter.md — § 4(5)–(8), § 4(14)
 func TestFormatHonorsIndentationWidth(t *testing.T) {
-	input := "fn F(value: int) int {\nif value > 0 {\nreturn 1\n}\nlet items := [1, 2] { }\nreturn 0\n}\nfn G() void { Use() }\n"
+	input := "fn F(value: int) int {\nif value > 0 {\nreturn 1\n}\nlet items := [1, 2]\nreturn 0\n}\nfn G() void { Use() }\n"
 	for _, width := range []int{2, 4, 6} {
 		got := Format(Source{Text: input}, Options{IndentationWidth: width}).Text
 		one, two := strings.Repeat(" ", width), strings.Repeat(" ", 2*width)

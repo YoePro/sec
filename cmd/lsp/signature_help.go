@@ -51,6 +51,11 @@ func signatureHelpForSource(uri string, text string, pos position, overlays ...s
 				}
 			}
 		}
+		if expression, ok := call.expression.(*ast.CallExpression); ok {
+			if help, ok := ordinarySignatureHelp(analyzer, expression, activeConstructionParameter(text, call.open, offset)); ok {
+				return help, true
+			}
+		}
 		if construction, ok := call.expression.(*ast.NewExpression); ok {
 			return initializerSignatureHelp(analyzer, construction, text, call.open, offset)
 		}

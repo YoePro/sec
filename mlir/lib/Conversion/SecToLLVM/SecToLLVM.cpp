@@ -555,6 +555,7 @@ void sec::registerSecToLLVMPipelines() {
           manager.addPass(sec::createSecLowerCommandEntry(
               sec::SecLowerCommandEntryOptions{options.entry.getValue()}));
         manager.addPass(sec::createSecLowerTaggedValues());
+        manager.addPass(sec::createSecPruneProvenBranches());
         manager.addPass(sec::createSecFinalizeForLLVM());
         manager.addPass(createArithToLLVMConversionPass());
         manager.addPass(createConvertControlFlowToLLVMPass());

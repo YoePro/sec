@@ -2,22 +2,44 @@ package sema
 
 import "sec/internal/ast"
 
-// rejectUnimplementedExecutionContracts prevents parsed explicit contracts from
-// being erased by the old inferred-only callable model before MD-138 semantics
-// and compatibility are implemented. Source selection has already run.
+// rejectUnimplementedExecutionContracts keeps the explicit contracts whose
+// semantics are not implemented yet from being erased by the inferred-only
+// model: clauses on interface members and bodiless or foreign declarations
+// (MD-138 interface items). Clauses on body-bearing native functions,
+// methods and lambdas are verified by verifyExecutionRequirementContracts;
+// clauses on function types are part of their identity (§ 24A(7)). Source
+// selection has already run.
 // Rules: rules/concurrency/cancellation.md — §24A(5)–(9);
 // rules/compiler/compiler_pipeline.md — §32(2)–(4).
 func (a *Analyzer) rejectUnimplementedExecutionContracts(program *ast.Program) bool {
+	accepted := map[*ast.ExecutionRequirementClause]bool{}
+	ast.Visit(program, func(node any) bool {
+		switch declaration := node.(type) {
+		case *ast.TypeReference:
+			if declaration.ExecutionRequirements != nil {
+				accepted[declaration.ExecutionRequirements] = true
+			}
+		case *ast.FunctionDeclaration:
+			if declaration.ExecutionRequirements != nil && declaration.Body != nil && !declaration.Extern {
+				accepted[declaration.ExecutionRequirements] = true
+			}
+		case *ast.LambdaExpression:
+			if declaration.ExecutionRequirements != nil && declaration.Body != nil {
+				accepted[declaration.ExecutionRequirements] = true
+			}
+		}
+		return true
+	})
 	found := false
 	ast.Visit(program, func(node any) bool {
 		clause, ok := node.(*ast.ExecutionRequirementClause)
-		if !ok || clause.Invalid {
+		if !ok || clause.Invalid || accepted[clause] {
 			return true
 		}
 		found = true
 		a.reportCapabilityUnavailable(clause.Token,
-			"The require clause is parsed and retained. Explicit execution-contract verification and callable compatibility (MD-138) are not implemented yet.",
-			"compiler capability unavailable: explicit callable execution requirements")
+			"The require clause is parsed and retained. Contracts on interface members and bodiless or foreign declarations (MD-138) are not implemented yet; a body-bearing function, method or lambda and a function type may already declare one.",
+			"compiler capability unavailable: explicit execution requirements on this declaration form")
 		return false
 	})
 	return found

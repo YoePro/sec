@@ -739,21 +739,31 @@ integrations:
     area: panic-lowering-runtime-free-endpoints
     status: partial
     reviewed: "2026-09-01"
+    revised: "2026-11-29"
     document_revision: "2.0"
     repository_baseline: 814a584
     rules:
       - rules/errors/panic.md
       - rules/mlir/sec_mlir_lowering.md
+    code:
+      - mlir/lib/Conversion/SecToLLVM/SecToLLVM.cpp
+      - mlir/lib/Conversion/SecToLLVM/ProvenBranches.cpp
+      - mlir/include/sec/Conversion/SecToLLVM/Passes.h
+      - mlir/lib/Conversion/SecToLLVM/CMakeLists.txt
+    tests:
+      - cmd/compiler/runtime_footprint_test.go
+      - testdata/build/runtime_footprint
+      - mlir/test/Conversion/SecToLLVM/proven-panic-paths.mlir
     implemented:
       - "Assertion failure lowers to the selected non-returning endpoint without allocation (2026-11-27; panic.md §§ 13(1), 14-15; runtime_checks.md § 39): an unproven assert becomes its check plus the registered AssertionFailed panic with the static message in Semantic IR and Sec MLIR, and reaches the minimal panic endpoint llvm.trap before unreachable in LLVM IR with no allocation call; a proven assertion emits no check. Per-profile endpoint selection stays its own item. Tests: TestAssertionFailureReachesPanicEndpoint, TestPanicAssertionAndUnreachableLowerToExplicitPanic."
       - "Checked unreachable lowers through the defined panic endpoint (2026-11-27; panic.md §§ 13(1), 15-16; runtime_checks.md § 39): a reachable `unreachable` becomes the registered UnreachableReached panic in Semantic IR, sec.fail.panic in Sec MLIR and llvm.trap before the backend unreachable in LLVM IR; Sema rejects a statically unreachable statement (S3001) instead of lowering it. Tests: TestCheckedUnreachableReachesPanicEndpoint (source to LLVM IR), TestPanicAssertionAndUnreachableLowerToExplicitPanic, lit SecToLLVM/static-storage-and-panic.mlir."
       - maintained checked-integer Sec MLIR path has typed failure-reason flow and MayPanic cause information
+      - remove panic support completely from binaries proven panic-free where linkage and reachability permit
     remaining:
       - preserve stable panic reason IDs and static source or message metadata
       - implement target-profile root panic endpoint selection
       - implement managed task or thread containment outcomes when their concurrency vertical exists
       - preserve selected cleanup policy without introducing implicit general unwinding runtime
-      - remove panic support completely from binaries proven panic-free where linkage and reachability permit
     required_tests:
       - assert false reaches AssertionFailed endpoint
       - assertion message path performs no heap allocation
@@ -761,6 +771,15 @@ integrations:
       - backend unreachable never replaces an unmaterialized defined panic path
       - bare-metal root panic needs no general runtime
       - panic-free binary can omit panic endpoint
+    verification:
+      - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run "^TestPanicFreeNativeFootprint$|^TestUnsafeHasNoRuntimeFootprint$" -count=1 -timeout=120s; python3 "$LLVM_LIT" -sv build/sec-mlir/test
+        result: "Passed final 2026-11-29: focused CLI race tests 87.902s, with actual LLVM emission, ELF inspection and execution; final full MLIR suite 283/283 (0.77s), including successor-operand preservation on a pruned edge. Unsafe block and direct-call authorization both retain Sema checking while producing identical release LLVM/machine functions to their safe twin. Mandatory S1240 remains for a missing unsafe context. Native support-gate and reachable panic checks pass."
+      - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler -run "^TestNativeTrackBuildsAndRuns$/(add|overflow_trap|division_trap|panic_trap|assert_trap|tagged_values|try_handler_forms|switch|float_core|named_integer_storage)$" -count=1 -timeout=150s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=120s
+        result: "Passed 2026-11-29: focused native execution matrix 27.570s; complete short Semantic IR 9.375s, emitter 2.151s and traceability 0.301s. Vet for cmd/compiler also passed. No sec/ or manual/ changes; no full CLI/LSP acceptance-suite claim."
+      - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler -run "^TestPanicFreeNativeFootprint$|^TestUnsafeHasNoRuntimeFootprint$|^TestNativeTrackNamesUnloweredConstructs$" -count=1 -timeout=120s
+        result: "Passed 2026-11-29 in 19.220s: source-to-LLVM and linked Linux amd64 ELF execution. A checked constant uint8 sum returns 7 with neither llvm.trap nor UD2 in Sec machine functions and no Sec runtime dependency. A reachable overflow retains llvm.trap and its machine trap and terminates by signal. Unsupported native features remain named rejection boundaries; no fallback backend."
+      - command: cmake --build build/sec-mlir --target sec-mlir-opt -j4; python3 "$LLVM_LIT" -sv build/sec-mlir/test
+        result: "Passed 2026-11-29: rebuilt native tool; all 283 MLIR tests pass, including the new proven-panic-paths regression. BUG-000057 reproduced a constant-false overflow branch retaining llvm.trap before the fix. The focused post-lowering pass uses standard arithmetic fold hooks on detached clones, rewrites only proven CF branches with their exact successor operands and erases unreachable blocks. Dynamic/effectful or work-budget-exhausted conditions retain the original control flow. The native unsupported-feature gate still runs before simplification; no general canonicalization, endpoint-policy or managed-containment change is introduced."
 
   - id: platform.panic
     area: panic-target-isr-policy

@@ -15,15 +15,24 @@ func (d Document) FormattingRegions(program *ast.Program) []Span {
 	text := d.Text()
 	regions := make([]Span, 0, len(program.Statements))
 	for _, stmt := range program.Statements {
-		start, end, ok := walk.Span(stmt)
+		span, recorded := d.SyntaxSpan(stmt)
+		if len(d.Syntax) > 0 && !recorded {
+			return nil // An uncertain grammar envelope must not fall back to a guess.
+		}
+		start, end, ok := span.Start, span.End, recorded
+		if !recorded {
+			start, end, ok = walk.Span(stmt)
+		}
 		if !ok || start < 0 || end > len(text) {
 			return nil
 		}
 		// Some AST declarations retain their member tokens without the final
 		// delimiter. The lossless CST supplies the matching real endpoint.
-		for _, group := range d.Groups {
-			if group.Span.Start >= start && group.Span.Start < end && group.Span.End > end {
-				end = group.Span.End
+		if !recorded {
+			for _, group := range d.Groups {
+				if group.Span.Start >= start && group.Span.Start < end && group.Span.End > end {
+					end = group.Span.End
+				}
 			}
 		}
 		for _, comment := range program.Comments {

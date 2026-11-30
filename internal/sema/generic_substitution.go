@@ -1,10 +1,14 @@
 package sema
 
+import "slices"
+
 // substituteGenericType replaces parameters in representation, element and
 // callable facts while retaining each named declaration identity. Specialized
 // struct fields must carry the same substitution as their enclosing arguments.
+// Requirement metadata belongs to each instance; unresolved summaries stay pending.
 // Rules: rules/declarations/generics.md — §17 Substitution; rules/types/types.md — Named types;
-// rules/compiler/monomorphization.md — §8.2 Scope of substitution.
+// rules/compiler/monomorphization.md — §§8.2–8.3;
+// rules/concurrency/cancellation.md — §24A(7),(9).
 func substituteGenericType(typ Type, substitution map[string]Type) Type {
 	if typ.EnumCarrier != nil {
 		carrier := substituteGenericType(*typ.EnumCarrier, substitution)
@@ -16,9 +20,25 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 	}
 	if typ.Kind == GenericType {
 		if concrete, ok := substitution[typ.Name]; ok {
+			// MD-138: transporting a callable as T preserves its own contract;
+			// it does not infer an effect variable or substitute inside the argument.
+			concrete.FunctionRequirements = slices.Clone(concrete.FunctionRequirements)
 			return concrete
 		}
 		return typ
+	}
+	if typ.Kind == FunctionType {
+		out := typ
+		out.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
+		out.FunctionParameterTypes = make([]Type, 0, len(typ.FunctionParameterTypes))
+		for _, param := range typ.FunctionParameterTypes {
+			out.FunctionParameterTypes = append(out.FunctionParameterTypes, substituteGenericType(param, substitution))
+		}
+		if typ.FunctionReturnType != nil {
+			returnType := substituteGenericType(*typ.FunctionReturnType, substitution)
+			out.FunctionReturnType = &returnType
+		}
+		typ = out
 	}
 	if len(typ.TypeArgs) > 0 {
 		out := typ
@@ -33,6 +53,7 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 		out.InterfaceMethods = append([]Function(nil), typ.InterfaceMethods...)
 		for index := range out.InterfaceMethods {
 			method := &out.InterfaceMethods[index]
+			method.ExecutionRequirements = slices.Clone(method.ExecutionRequirements)
 			method.Parameters = append([]FunctionParameter(nil), method.Parameters...)
 			for parameter := range method.Parameters {
 				method.Parameters[parameter].Type = substituteGenericType(method.Parameters[parameter].Type, substitution)
@@ -72,18 +93,7 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 		out.Element = &element
 		return out
 	}
-	if typ.Kind == FunctionType {
-		out := typ
-		out.FunctionParameterTypes = make([]Type, 0, len(typ.FunctionParameterTypes))
-		for _, param := range typ.FunctionParameterTypes {
-			out.FunctionParameterTypes = append(out.FunctionParameterTypes, substituteGenericType(param, substitution))
-		}
-		if typ.FunctionReturnType != nil {
-			returnType := substituteGenericType(*typ.FunctionReturnType, substitution)
-			out.FunctionReturnType = &returnType
-		}
-		return out
-	}
+
 	return typ
 }
 

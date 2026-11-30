@@ -1,7 +1,7 @@
 # Collections
 
 **Created:** 2026-08-11  
-**Last updated:** 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
+**Last updated:** 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
 **Document revision:** 1  
 **Language version:** Sec 0.1  
 **Status:** Draft for Sec 0.1
@@ -828,10 +828,29 @@ operation is all or nothing: on failure no value of the segment is appended.
 
 `Append` must be atomic with respect to collection validity.
 
-The element is not lost on allocation failure.
+The element is not lost on allocation failure: § 6.7A defines what that
+means for ownership.
 
 A structural growth that relocates backing follows the ordinary reference/slice
 invalidation rules.
+
+## 6.7A Transactional element ownership (MD-135)
+
+Integrated 2026-11-30 from `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md` (owner approved 2026-11-30). The correction holds the full text and conformance cases T01–T66; this section is its owning summary.
+
+**§ 6.7A(1)** A compiler-known transactional collection insertion commits a pending destructive transfer from a reusable source Place only when the operation actually accepts the value into the collection; `Ok` alone does not establish acceptance. A structural or resource failure, and a normal non-insertion such as `Ok(false)`, cancel the pending transfer: the source stays owned and available, is not destroyed, and is never rebuilt from an error payload. `CollectionError` and every public result type are unchanged; no restoration payload, wrapper error, source marker, overload or grammar is added. Ordinary functions still commit consuming arguments at call entry (`ownership.md` § 14), and the transaction is identified by the canonical operation identity, never by a method name or result type.
+
+**§ 6.7A(2)** Preparation resolves receiver, argument modes, conversions, ownership, mutation authority and allocation in the existing evaluation order and reserves a destructively transferred reusable source (`ownership.md` §§ 14.1–14.3) without consuming it; the reservation forbids conflicting access. No fallible preparation (position, membership, size arithmetic, capacity, allocation, growth) may irreversibly consume a reserved source. Acceptance commits the transfer exactly once inside the operation: the source becomes `Unavailable` and the collection owns the element and its cleanup. Without acceptance, reservations are cancelled, temporary loans end, provisional resources are cleaned under their real policies, and the collection keeps its prior state. The transaction is semantic and needs no rollback runtime; it is not concurrent atomicity.
+
+**§ 6.7A(3)** For `Append(value) -> Result[void, CollectionError]` on `T[]`, including move-only and non-trivially destructible `T`: `Ok()` means exactly one new element is live at the previous `Len` and a directly moved source is unavailable; `Err` means nothing was appended, `Len`, elements, backing identity and logical capacity are unchanged, an uncommitted growth publishes no new backing or epoch, and the moved source stays available (it is neither destroyed nor duplicated). A fresh temporary is accepted on success and otherwise receives ordinary full-expression cleanup exactly once. The same holds with or without growth; proven infallibility may remove the failure path but never changes the result type. Range Append stays all or nothing (§§ 5.6a, 6.7).
+
+**§ 6.7A(4)** An independently completed transfer (a nested call, closure or aggregate construction consuming a source while evaluating the operands) is not rolled back by a later collection failure; its produced temporary is cleaned if not accepted. A later operand or preparation failure cancels only this operation's pending transfers and keeps its own failure channel. No panic is caught.
+
+**§ 6.7A(5)** On the operation's own result edges a directly reserved, initially available reusable source is Unavailable after acceptance and Available after normal non-acceptance or failure. Successful `try` of `Append` leaves it unavailable on the continuation, the Append's own `Err` handler sees it available, and on propagated error it is cleaned by ordinary scope cleanup. `try` unwraps `Ok(false)` like `Ok(true)`, so for a boolean insertion only an established relation to the returned boolean refines the source. Joins use `ConditionallyAvailable` (`ownership.md` §§ 20–21); a stored, copied or discarded result neither commits nor cancels the transfer, and unproven correlations stay conservative. Cleanup follows actual ownership exactly once per path.
+
+**§ 6.7A(6)** The same acceptance rule applies to `list.Append`, `list.Insert` (`Ok(true)` accepts, `Ok(false)` for an invalid position and `Err` do not), `set.Add` (`Ok(true)` accepts; a duplicate is `Ok(false)`, not an error, and never replaces or destroys the stored element) and the value transfer of map indexed upsert (`try users[id] <- user`: acceptance is the committed insertion or replacement; on pre-commit failure the value source stays owned and the entry is unchanged). Map key ownership modes, removal, sorting, set algebra, user methods, ordinary assignments and collection literals are outside this decision.
+
+**§ 6.7A(7)** Sema publishes the operation identity, destination, source Place and transfer mode, acceptance condition and per-edge ownership facts through the existing pending-reservation model (no second availability analysis); Semantic IR keeps the prepared source or temporary, conditional transfer, success/failure edges, live count, cleanup obligations and backing plan (`semantic_ir.md` § 127). A destructive source becomes an owned operand only at the verified commit boundary: `dynamic-array.append-prepared` is an acceptance-side primitive and never receives a source consumed before a fallible growth. Verification rejects a path that consumes a reusable source before failure, leaves an accepted source available, publishes a failed backing or `Len`, loses a temporary cleanup or duplicates an owner. Diagnostics reuse the existing missing-move, borrow, unavailable and conditionally-available identities. Arena-backed arrays keep their provider reclamation contract (`destruction.md` § 17.3).
 
 ## 6.8 `Clear`
 
@@ -1745,6 +1764,9 @@ become an `IndexError` merely because failure is possible.
 
 Resource/growth failure uses `CollectionError`.
 
+
+**Amendment MD-135 (2026-11-30, `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md`).** The acceptance-based ownership of § 6.7A(6) applies to list `Insert` and `Append`; result types are unchanged.
+
 ## 13.11 Sorting
 
 `Reverse()` mutates in place and does not allocate.
@@ -1993,6 +2015,9 @@ replaces the existing entry, so a missing key fails like a lookup (§ 14.4).
 
 An existing entry may be borrowed with `ref users[id]` or `ref mut users[id]`
 under the ordinary borrowing rules; a missing key fails like a lookup.
+
+
+**Amendment MD-135 (2026-11-30, `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md`).** The acceptance-based ownership of § 6.7A(6) applies to map indexed upsert value transfer; result types are unchanged.
 
 ## 14.6 Map iteration
 
@@ -2246,6 +2271,9 @@ with the concrete bounded/dynamic set type preserved as defined by the receiver
 and operation rules.
 
 No hidden element copying or hidden allocation is permitted.
+
+
+**Amendment MD-135 (2026-11-30, `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md`).** The acceptance-based ownership of § 6.7A(6) applies to set `Add`; result types are unchanged.
 
 ## 15.4 Set iteration
 

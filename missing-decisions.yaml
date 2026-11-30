@@ -1,5 +1,5 @@
 schema_version: 1
-updated: "2026-11-28"
+updated: "2026-11-30"
 last_id: MD-157
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
@@ -1100,30 +1100,6 @@ decisions:
     classification: constraining
     status: decided-implementation-pending
 
-  - id: MD-123
-    area: returning-a-pack-element-directly
-    rulebooks:
-      - rules/declarations/functions.md
-      - rules/declarations/generics.md
-      - rules/memory/references.md
-    description: >-
-      Raised 2026-11-01 by MD-117 § 38A(8). functions.md § 38A(8) and MD-119 § 5
-      permit returning a reference carried by a pack, but no signature can name
-      a position's element type: return-type packs are excluded (generics.md
-      § 16A(2)) and `fn G[...T](values: ...ref T) ref int { return values[0] }`
-      is rejected because the template sees the opaque element `Types[0]`, not
-      int. Today a pack-carried reference returns only through a call, as in
-      `return Pick(values...)` with `fn Pick(a: ref int, b: ref bool) ref int`, or
-      through a leading generic parameter `fn G[U, ...R](first: ref U, rest: ...ref R) ref U`.
-      Decide: (A) keep this: both forms already express every returned type, and
-      no new rule is needed; (B) check `values[k]` against a concrete return type
-      per specialization, so `ref int` is accepted when position k is int, which
-      moves template errors to call sites; (C) add syntax naming a position's
-      type in a signature, which reverses the exclusion of return-type packs.
-      Recommended: A. Governance owner: lifetime MD-117 pack provenance.
-    classification: localized
-    status: open
-
   - id: MD-124
     area: try-on-sequence-element-assignment
     rulebooks:
@@ -1238,27 +1214,6 @@ decisions:
     classification: localized
     status: decided-implementation-pending
 
-  - id: MD-130
-    area: static-storage-move-out
-    rulebooks:
-      - rules/declarations/static.md
-      - rules/memory/ownership.md
-    description: >-
-      Raised 2026-11-10 while probing ownership mentor diagnostics.
-      `Take(<-Global)` where `static let Global: Res` has a non-copyable type
-      is accepted today without any diagnostic, leaving program-wide static
-      storage unavailable for every other function in a way Sema cannot track.
-      static.md only says a referenced static object may not be moved while a
-      reference holder can reach it (§ 5, § 20); ownership.md has no rule for
-      consuming static storage. Decide whether moving out of static storage is
-      always rejected (borrow with ref, or replace through an explicit
-      operation), allowed only for `static let mut` with same-scope
-      re-initialization, or something else, and which diagnostic ID/help the
-      compiler reports. Governance owner: frontend.copy-move (move from
-      non-owned/fixed storage).
-    classification: constraining
-    status: open
-
   - id: MD-133
     area: task-spawn-block-return-type
     rulebooks:
@@ -1311,31 +1266,6 @@ decisions:
       concurrency.tasks-v2.
     classification: localized
     status: decided-implementation-pending
-
-  - id: MD-135
-    area: dynamic-array-append-failure-element-ownership
-    rulebooks:
-      - rules/collections/collections.md
-      - rules/mlir/packages/sec-mlir-dialect_package18.md
-      - rules/memory/ownership.md
-      - rules/memory/destruction.md
-    description: >-
-      collections.md section 6.7 says `Append(value) -> Result[void,
-      CollectionError]` must not lose the element on allocation failure, and
-      package18 section 37 says no element ownership is lost on failure. For a
-      move-only or non-trivially destructible T, the argument is moved into
-      Append, but the Err(CollectionError) result carries no payload, so no
-      rule says who owns the value after a failed append: whether it is
-      destroyed exactly once at the end of the call's full expression (like
-      an unconsumed argument temporary), whether the argument is only
-      conditionally moved so the caller's binding stays initialized on
-      failure, or whether the failure type must return the value. Trivially
-      copyable and destructible elements are unaffected and lower today
-      (P18-17); Semantic IR rejects Append of a non-trivial element as a
-      named boundary until this is decided. Governance owner:
-      lowering.sec-mlir-package18.
-    classification: blocking
-    status: open
 
   - id: MD-136
     area: arena-empty-construction
@@ -1428,7 +1358,37 @@ decisions:
       25(3), 26(4); effect_analysis.md § 2(4); semantic_ir.md § 52(7);
       formatter.md § 16(13a); lsp.md § 13(3); diagnostics.md § 29(7));
       implementation and tests T01-T45 are tracked in
-      frontend.cancellation-effect-v1.
+      frontend.cancellation-effect-v1. Interface contracts T28-T30 completed
+      2026-11-30: normalized inherited contracts, declared/inferred conformance,
+      interface and generic-constraint invocation, concrete target preservation,
+      and shared CLI/LSP diagnostics/signatures. Generic contracts T15/T30
+      completed 2026-11-30: independent substitution metadata and concrete
+      summaries, context-free plain fn contracts, and pending inferred callable
+      invocation dependencies retained after generic transport. Incremental
+      T42/T44 completed 2026-11-30: requirement-bearing exported invocation
+      identities, version-8 graph checkpoint admission, enabled LSP cache edits
+      across sibling/imported callees and independent attribute verification.
+      Indirect invocation/root validation T22-T25/T38-T39/T45 completed
+      2026-11-30: declared callback contracts drive invocation checking,
+      transport/closure construction stays context-free, and selected target
+      physical-thread denial is enforced even without a Thread.Current body
+      (BUG-000063). Checks remain mandatory at every analysis depth. Unknown
+      target evidence is retained as unknown rather than host-derived proof.
+      Spawn boundary validation T31-T36 completed 2026-11-30: each direct,
+      declared, transported inferred or compiler-known child contract is
+      checked against its own kind and selected target evidence, separately
+      from creator-side argument and receiver evaluation; eager and deferred
+      threads are checked alike. Unknown physical-thread facts do not prove
+      a task child's thread requirement, and process creation keeps its
+      independent capability gate without invented child bootstrap facts.
+      BUG-000066 covers typed callback requirements leaking into the creator.
+      Diagnostics completed 2026-11-30 (diagnostics.md §29(7),
+      cancellation.md §60(5)): parser failures use P2040-P2044; insufficient
+      contracts, erasing conversions, cancellable invocation contexts and
+      spawn mismatches use S1270-S1273. Existing task/physical root IDs stay
+      registered. Source-backed parser/Sema/CLI/LSP tests preserve IDs,
+      originating witnesses and repairs that retain existing requirements.
+      Only the Semantic IR item keeps this MD pending.
     classification: constraining
     status: decided-implementation-pending
 
@@ -1890,49 +1850,5 @@ decisions:
       Once decided, the Sema side can reuse the existing conditional
       unavailability facts (S1089 path witnesses). Governance owner:
       tooling.destruction.
-    classification: localized
-    status: open
-  - id: MD-156
-    area: target-sized-numeric-widening
-    rulebooks:
-      - rules/foundations/operators.md
-      - rules/types/types.md
-    description: >-
-      Open decision (2026-11-28, raised by Claude while implementing the
-      owner's mixed-width rule, operators.md § 17(7)-(11)). Fixed-width
-      operands of one family widen to the wider type (int32 + int64 is
-      int64, float32 * float64 is float64, decimal + decimal128 is
-      decimal128). The target-sized `int`, `uint` and `float` have no fixed
-      width: `int` is 32 bits on a 32-bit plan and 64 bits on a 64-bit plan,
-      and `float` follows the plan's platform float. Decide whether
-      `int + int64` (and `int32 + int`, `uint + uint16`, `float + float32`)
-      (A) stays an operand type error requiring an explicit conversion, the
-      current behaviour; (B) widens to the fixed-width type when it is at
-      least as wide on every supported plan and is an error otherwise; or
-      (C) resolves per CompilationPlan, so the result type may differ between
-      targets. Governance owner: frontend.wide-numeric-language-types.
-    classification: localized
-    status: open
-  - id: MD-157
-    area: unsafe-block-expression
-    rulebooks:
-      - rules/memory/unsafe.md
-      - rules/foundations/grammar.md
-    description: >-
-      Open decision (2026-11-28, raised by Claude). unsafe.md § 4(4)-(5),
-      § 51(1) and § 55(2) show a value-producing block form
-      `let value := unsafe { Validate(pointer); pointer.Read() }` that
-      "follows ordinary block-expression result semantics", but grammar.md
-      defines only the statement UnsafeStatement ::= "unsafe" Block (§ 64)
-      and the direct UnsafeCallExpression (§ 91), and the parser rejects the
-      expression form. The owner is not sure the form is wanted, since unsafe
-      should not spread further than necessary. Decide whether Sec has an
-      unsafe block expression: (A) yes, with a stated result rule (for
-      example the match-arm rule of grammar.md § 56(2): the final expression
-      on every continuing path, terminating paths need no value), added to
-      grammar.md and implemented; or (B) no: remove the expression form from
-      unsafe.md § 4(4)-(5), § 51(1) and § 55(2), so a value leaves an unsafe
-      region only through `unsafe Call()` or a `let` declared before an unsafe
-      block statement. Governance owner: frontend.unsafe (its item covers parser, Sema, formatter and LSP).
     classification: localized
     status: open

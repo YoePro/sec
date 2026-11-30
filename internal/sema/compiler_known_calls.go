@@ -227,6 +227,9 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 			a.resolvedRangeAppends[expr] = entry
 			return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true
 		}
+		if member.ID == "CKM-DYNAMIC-ARRAY-APPEND" {
+			return a.inferTransactionalAppend(expr, elementType, member)
+		}
 		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], elementType)
 		if !a.canInitialize(elementType, valueType, expr.Arguments[0]) {
 			a.addErrorAtToken(expressionToken(expr.Arguments[0]), "%s value must be %s, got %s", member.Name, typeDisplayName(elementType), typeDisplayName(valueType))

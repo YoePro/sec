@@ -465,14 +465,14 @@ func (fb *functionBuilder) dynamicArrayMemberBoundary(call *ast.CallExpression) 
 }
 
 // coreArrayMaterializationBoundary names the core byte[]/rune[] producers
-// Semantic IR cannot lower: ToByteArray needs a byte read of the string
+// Semantic IR cannot lower: ToByteArray/ToCharArray need a byte read of the string
 // payload (P23), and ToRuneArray without a materialization plan has a
 // temporary string receiver; a planned ToRuneArray lowers instead
 // (rune_array_materialization.go; P18 §§ 72–73, 133).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 72–73, 133.
 func (fb *functionBuilder) coreArrayMaterializationBoundary(call *ast.CallExpression) (error, bool) {
 	member, ok := call.Callee.(*ast.MemberExpression)
-	if !ok || member.Property == nil || (member.Property.Value != "ToByteArray" && member.Property.Value != "ToRuneArray") {
+	if !ok || member.Property == nil || (member.Property.Value != "ToByteArray" && member.Property.Value != "ToCharArray" && member.Property.Value != "ToRuneArray") {
 		return nil, false
 	}
 	receiver, ok := fb.owner.analyzer.ResolvedTypeOf(member.Object)
@@ -482,7 +482,7 @@ func (fb *functionBuilder) coreArrayMaterializationBoundary(call *ast.CallExpres
 	if member.Property.Value == "ToRuneArray" {
 		return fb.unsupported("string.ToRuneArray of a string that is not a Place (a temporary string value needs P23 string lowering)", member.Property.Token), true
 	}
-	return fb.unsupported("string.ToByteArray materialization (no Semantic IR operation reads UTF-8 bytes before P23 string lowering)", member.Property.Token), true
+	return fb.unsupported("string."+member.Property.Value+" materialization (no Semantic IR operation reads UTF-8 bytes before P23 string lowering)", member.Property.Token), true
 }
 
 func dereferenceSemaType(typ sema.Type) sema.Type {

@@ -1,0 +1,22 @@
+module main
+
+@noCopy type Resource struct { Value: int }
+
+fn Exchange(local: ThreadLocal[Resource], first: Resource, second: Resource) Resource {
+    let previous := local.Replace(<-first)
+    discard previous
+    let shared := local.Borrow()
+    discard shared
+    let exclusive := local.BorrowMut()
+    discard exclusive
+    return local.Replace(<-second)
+}
+
+fn Observe(local: ThreadLocal[int]) int {
+    let first := local.Borrow()
+    discard first
+    let previous := local.Replace(1)
+    let second := local.Borrow()
+    discard second
+    return previous
+}

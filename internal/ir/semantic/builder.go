@@ -1236,7 +1236,10 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 	// MD-136: an omitted Arena initialization is the synthesized `Arena {}`
 	// with its own default-creation plan, built like the explicit form.
 	_, arenaDefault := fb.owner.analyzer.ResolvedArenaOperationPlanOf(stmt.Value)
-	if stmt.SynthesizedDefault && fb.resolvedDefaultSupported(fact.Type) && !arenaDefault {
+	// MD-136 T07: a default containing Arena fields is built from the
+	// analyzed synthesized literal, whose every Arena {} has its own plan.
+	arenaFields := sema.DefaultResolutionHasArena(sema.DefaultValueOf(fact.Type))
+	if stmt.SynthesizedDefault && fb.resolvedDefaultSupported(fact.Type) && !arenaDefault && !arenaFields {
 		// Preserve the declared scalar identity and width, and compact aggregate
 		// defaults, instead of re-inferring the compatibility AST initializer.
 		// Rules: default_values.md — Named types, A.5; P13 §26; P14 §§24–26.
@@ -2742,7 +2745,15 @@ func (fb *functionBuilder) buildStructLiteral(expr *ast.StructLiteral, plan sema
 			value = spread[field.SourceEntryIndex][field.SpreadFieldID]
 			op.StructOrigins = append(op.StructOrigins, StructOriginSpread)
 		case sema.StructFieldSourceDefault:
-			value, err = fb.buildResolvedDefault(field.FieldType, field.Default, location(expr.Token))
+			if field.DefaultExpression != nil {
+				// MD-136 T07: an omitted Arena-bearing field from its analyzed default.
+				var fieldType TypeID
+				if fieldType, err = fb.owner.internType(field.FieldType); err == nil {
+					value, err = fb.buildExpr(field.DefaultExpression, fieldType)
+				}
+			} else {
+				value, err = fb.buildResolvedDefault(field.FieldType, field.Default, location(expr.Token))
+			}
 			if err != nil {
 				return builtValue{}, err
 			}

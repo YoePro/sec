@@ -2649,3 +2649,7 @@ LLVM
 After P19, the compiler has a concrete allocation path that can materialize P18
 owning arrays and the allocation-aware string/core operations under the canonical
 no-hidden-allocation rules.
+
+## Amendment MD-135 (2026-11-30)
+
+Integrated from `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md` § 8 (§§ 35–38, 65–66, 90–91). Non-trivial Append prepares without consuming: the receiver and element input are evaluated, the reusable source is reserved, the required extent and capacity are checked and any backing preparation is attempted; on failure the prior collection and the source keep their ownership, provisional resources and unaccepted temporaries are cleaned and `Err(CollectionError...)` is produced; otherwise the source is moved out at the commit boundary and `sec.dynamic_array.append_prepared` publishes the element and length. `append_prepared` stays the acceptance-side primitive with ensured capacity and no allocation effect; `grow_backing` keeps its transactional failure behavior; no new opcode, schema number or attribute encoding is introduced. Verification rejects consumption before failure, an available accepted source, a failed backing or length publication, a lost temporary cleanup and a duplicated owner.

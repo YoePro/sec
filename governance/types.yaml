@@ -700,6 +700,8 @@ integrations:
       - "known hole (verified 2026-10-17): no lowering route lowers the global len(...) call or materializes numeric text for string(numericValue); the uint length and the ToString equality are therefore unverified at run time (MD-051 closed 2026-10-17 on the owner's decision that byte counts as uint8; MD-093 decided 2026-10-26: Sema rejects Name(number), while the accepted explicit materialization/nominal-conversion sequence still stops at unsupported intermediate-Result routing and P23 text materialization)"
       - "known hole (verified 2026-10-17): the corrected core string algorithms (rune-position search and slicing, split, FromRuneArray, ToByteArray) and the migrated stdlib str/http code are verified only by compilation; `sec test` cannot execute test bodies yet, so the correction § 9 runtime conformance gates (UTF-8 negative cases, rune-index oracle, multibyte separators, allocation failure, HTTP malformed input, plus MD-092 CharAt/ByteAt byte equality over ASCII/NUL/high/continuation bytes and identical at/past-SizeOf panics) remain open"
       - "SEC-MLIR-P23 (installed 2026-10-16, not implemented): string values, UTF-8 facts and core materialization through Semantic IR, schema-19 dialect and lowering-v19 (gates B-D depend on P15/P17-P19 and the planned schema 17/18 predecessors). MD-050, MD-071 (P23-D1) and MD-072 (P23-D2) decided 2026-10-17; MD-073 (P23-D3) decided 2026-10-31: byte-preserving ToCharArray, Result[char[], CollectionError], one char per UTF-8 byte; MD-074 decided 2026-10-17 (len(...) is uint)"
+      - "Moved from P18 (owner decision 2026-11-30; packages build only on earlier packages): core materialization (dynamic-array sync § 21, P18 § 73) string.ToByteArray and ToCharArray need the P23 Semantic IR read of the UTF-8 bytes, and ToRuneArray of a temporary string value needs P23; today both stop at named boundaries. P18 supplies the T[] growth, append and destroy-prefix substrate they reuse."
+      - "Moved from P18 (owner decision 2026-11-30; P18-22): partial construction of T[] with non-trivial elements: its first source producer is a P23 string element (string fill and string-element materialization); the P18 destroy-prefix path (exercised today only by trivially destructible rune elements) must destroy the initialized non-trivial prefix exactly once on failure (P18 §§ 32-34)."
       - define and implement the runtime representation, ownership-preserving erasure, type-safe narrowing operations, and lowering model for any in its owning specialized rulebook
       - complete list, map, set, vector, matrix, tensor, tensor_view, Shape, Strides, TensorLayout, and MemorySpace semantics and lowering under their owning collection and layout integrations
       - complete fixed-array, owning dynamic-array, borrowed-slice, reference, and defaultability integration under frontend.collections, sema.place-analysis, and frontend.default-values
@@ -1065,6 +1067,7 @@ integrations:
       Selected legacy paths preserve supported carriers and reject operations
       whose checked wide semantics or decimal128 representation are unavailable.
     rules:
+      - rules/corrections/applied/MD-156-target-sized-numeric-widening-correction-2026-11-30-20261130.md
       - rules/types/types.md
       - rules/foundations/operators.md
       - rules/compiler/compiler_pipeline.md
@@ -1095,6 +1098,8 @@ integrations:
       - CLI emit-llvm, emit-mlir and both build pipelines report structured unsupported-lowering with source/help after successful Sema and preserve existing output files; the legacy test expecting unchecked wide arithmetic now verifies supported bitwise behavior instead
     remaining: []
     verification:
+      - command: "MD-156 (2026-11-30): go test ./internal/sema -run 'TestTargetSized|TestOperatorOperandDiagnostics'; SEC_MLIR_BIN=build/sec-mlir/bin go test ./internal/lowering/secmlir -run 'TestTargetSizedOperandsWidenInLowering|TestMixedWidth'; short Sema/IR/traceability"
+        result: passed; target-sized int/uint/float mixed-width widening is implemented and tracked as the frontend.operators-v2 implemented entry in governance/sema.yaml; the compound-assignment remainder is tracked there too
       - command: GOCACHE=/tmp/sec-go-cache go test -race ./internal/codegen/... ./cmd/compiler -run 'Wide|LegacyWide' -count=1; go test -race ./internal/codegen/readiness -run Wide -count=1; go vet ./...
         result: passed on 2026-10-08; raw/analyzed API gates, exact carriers, both target widths, imported aliases, structured CLI diagnostics, and output preservation; the readiness race matrix was rerun after the final aggregate fixtures
       - command: Python YAML validation and git diff --check

@@ -1,0 +1,44 @@
+module main
+
+type Counter struct {
+    value: int64,
+}
+
+impl Counter {
+    property Value: int64 {
+        get {
+            return value
+        }
+        set next {
+            value = next
+        }
+    }
+}
+
+fn Referent(destination: ref mut int64, value: int32) void {
+    *destination += value
+}
+
+fn Property(destination: ref mut Counter, value: int32) void {
+    destination.Value += value
+}
+
+fn Slice(destination: ref mut int64[], value: int32) void {
+    destination[0] += value
+}
+
+let mut Calls: int := 0
+fn Operand() int32 {
+    Calls += 1
+    return 2
+}
+
+fn Once(start: int64) int64 {
+    let mut result := start
+    result += Operand()
+    return result
+}
+
+fn main() int {
+    return 0
+}

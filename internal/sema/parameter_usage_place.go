@@ -18,6 +18,22 @@ import (
 func (b *parameterUsageBuilder) parameterPlace(expression ast.Expression) (*ParameterUsageParameterSummary, Place, bool) {
 	switch expression := expression.(type) {
 	case *ast.Identifier:
+		// The resolver, not a matching source spelling, establishes an
+		// unqualified field as a projection of this method's receiver.
+		// Rules: rules/analysis/parameter_usage_analysis.md — §83.
+		if use, implicit := b.analyzer.ResolvedImplicitReceiverOf(expression); implicit {
+			if parameter := b.byName["self"]; parameter != nil && parameter.Receiver {
+				place := b.parameterRootPlace(parameter, expression.Token, parameter.DeclaredType)
+				if !use.Self {
+					name := use.Field.FieldName
+					if use.RegisterField != nil {
+						name = use.RegisterField.Field.Name
+					}
+					place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceField, Name: name, Token: expression.Token})
+				}
+				return parameter, place, true
+			}
+		}
 		if resolved, ok := b.analyzer.ResolvedBindingOf(expression); ok {
 			if parameter := b.byBinding[resolved.ID]; parameter != nil {
 				return parameter, b.parameterRootPlace(parameter, resolvedToken(b.analyzer, resolved.ID), semanticSnapshotType(resolved.Type)), true
@@ -65,6 +81,15 @@ func (b *parameterUsageBuilder) parameterPlace(expression ast.Expression) (*Para
 		return parameter, place, true
 	case *ast.RefExpression:
 		return b.parameterPlace(expression.Value)
+	case *ast.PrefixExpression:
+		if expression.Operator == "*" {
+			parameter, place, ok := b.parameterPlace(expression.Right)
+			if ok {
+				place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceDereference, Token: expression.Token})
+				return parameter, place, true
+			}
+		}
+		return nil, Place{}, false
 	default:
 		return nil, Place{}, false
 	}

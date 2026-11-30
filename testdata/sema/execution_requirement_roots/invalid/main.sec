@@ -1,0 +1,12 @@
+module main
+
+fn NeedsTask() void require(task) {}
+fn Invoke(work: fn() void require(task)) void { work() }
+fn Transport(work: fn() void require(task)) fn() void require(task) { return work }
+
+fn main() int {
+    Invoke(NeedsTask)
+    let saved := Transport(NeedsTask)
+    saved()
+    return 0
+}

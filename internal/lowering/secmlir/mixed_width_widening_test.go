@@ -97,3 +97,44 @@ fn main() int {
 		}
 	}
 }
+
+// MD-156: target-sized int, uint and float widen with their plan-resolved
+// width. On each plan every mixed operator converts its operands exactly to
+// the explicit-width common type, including an equal-width identity change
+// (int + int64 on 64 bits), and the module verifies in Semantic IR and in the
+// real dialect (W19, W32).
+// Rules: rules/foundations/operators.md — § 17(7)–(8); rules/types/types.md — §§ 10.3, 11.
+func TestTargetSizedOperandsWidenInLowering(t *testing.T) {
+	tool := testsupport.RequireSecMLIROptPath(t)
+	for _, plan := range []struct {
+		arch          string
+		width         uint16
+		common, float string
+	}{{"386", 32, "int32", "float32"}, {"amd64", 64, "int64", "float64"}} {
+		source := "module main\n\nfn Mixed(a: int, b: int32) " + plan.common + " {\n    return a + b\n}\n\n" +
+			"fn Wide(a: int, b: int64) int64 {\n    return b - a\n}\n\n" +
+			"fn Floats(a: float, b: float32) " + plan.float + " {\n    return a * b\n}\n\n" +
+			"fn Compare(a: uint, b: uint16) bool {\n    return b < a\n}\n\n" +
+			"fn Same(a: int, b: int) int {\n    return a + b\n}\n\nfn main() int {\n    return 0\n}\n"
+		module, err := buildPackage19Source(t, source, plan.arch, plan.width)
+		if err != nil {
+			t.Fatalf("%d-bit: %v", plan.width, err)
+		}
+		if err := semantic.Verify(module); err != nil {
+			t.Fatalf("%d-bit: %v", plan.width, err)
+		}
+		text := semantic.Format(module)
+		if got := strings.Count(text, "numeric.convert-exact"); got < 5 {
+			t.Fatalf("%d-bit: want exact widenings for every mixed operand, got %d:\n%s", plan.width, got, text)
+		}
+		output, err := EmitWithOptions(module, testPlan(plan.width), EmitOptions{})
+		if err != nil {
+			t.Fatalf("%d-bit: %v", plan.width, err)
+		}
+		verify := exec.Command(tool, "-", "--sec-verify-checked-integer-guards", "-o", os.DevNull)
+		verify.Stdin = bytes.NewReader(output)
+		if result, err := verify.CombinedOutput(); err != nil {
+			t.Fatalf("%d-bit: %v\n%s\n%s", plan.width, err, result, output)
+		}
+	}
+}

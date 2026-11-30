@@ -276,10 +276,12 @@ func sortGraphScopes(scopes []CallGraphScope) {
 	})
 }
 
+// Version 8 preserves MD-138 invocation requirements in exported callable
+// contracts. Older snapshots cannot prove requirement-compatible reuse.
 // Version 7 retains canonical bounded-recursion input and transition facts.
 // Version 6 preserves atomic fence ordering events; older producers omitted
 // them. Version 5 introduced validated allocation summaries and uncertainty.
-const callGraphCheckpointVersion = 7
+const callGraphCheckpointVersion = 8
 
 type graphCheckpoint struct {
 	Format  string

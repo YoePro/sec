@@ -1,0 +1,17 @@
+module main
+fn NeedsTask() void require(task) {}
+fn NeedsThread() void require(thread, cancellable) {}
+fn main() int {
+    let callback: fn() void require(task) := NeedsTask
+    let job := try spawn callback() { Err(_) => { return 1 } }
+    discard await job
+    let worker := try spawn thread NeedsThread() { Err(_) => { return 2 } }
+    join worker
+    let later := try spawn thread { Start: ThreadStartMode.Deferred } NeedsThread() { Err(_) => { return 3 } }
+    join later
+    let block := try spawn { Task.Yield() } { Err(_) => { return 4 } }
+    discard await block
+    let yielded := try spawn Task.Yield() { Err(_) => { return 5 } }
+    discard await yielded
+    return 0
+}

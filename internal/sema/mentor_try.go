@@ -50,6 +50,9 @@ func carrierTryHelp(actual Type, success Type, family string, expr ast.Expressio
 // Rules: rules/tooling/lsp.md — Unit actions; rules/types/units.md — LSP requirements;
 // rules/errors/error-handling.md — Simple try propagation.
 func (a *Analyzer) addTypeMismatchError(token lexer.Token, expected Type, actual Type, expr ast.Expression, format string, args ...any) {
+	if a.reportCallableRequirementErasure(token, expected, actual, expr, format, args...) {
+		return
+	}
 	if help := taskFailureMismatchHelp(expected, actual); help != "" {
 		a.addErrorAtTokenWithMetadata(token, diagnostics.TaskFailureDomainMismatch, help, format, args...)
 		return
@@ -84,6 +87,16 @@ func (a *Analyzer) addTypeMismatchError(token lexer.Token, expected Type, actual
 		a.addErrorAtTokenWithMetadata(token, "",
 			fmt.Sprintf("a %s literal needs an exact value with a signed %d-bit coefficient and an int32 scale; only exact trailing zeros may move to a coarser scale, so write fewer significant digits or use decimal128", typeDisplayName(expected), bits),
 			"decimal literal %s has no exact %s representation", expr.String(), typeDisplayName(expected))
+		return
+	}
+	// MD-123 (functions.md §§ 12, 38A(8); monomorphization.md § 5): a pack
+	// position's element type is opaque in the template, so the declared
+	// generic contract does not establish the expected type; a concrete call
+	// never repairs it. Suggest an explicitly typed leading parameter.
+	if element := dereferenceType(actual); isTypePackElement(element) && !isTypePackElement(dereferenceType(expected)) {
+		a.addErrorAtTokenWithMetadata(token, "",
+			"The declared generic contract does not establish "+typeDisplayName(expected)+" for this pack element, and a pack may be empty; no specialization repairs that. Declare the element as an explicitly typed leading parameter, for example fn First[T, ...R](first: ref T, rest: ...ref R) ref T.",
+			format, args...)
 		return
 	}
 	// lambda-functions.md §10: name the capability when it is the only

@@ -1,0 +1,37 @@
+module main
+
+fn Narrow(start: int32, value: int64) int32 {
+    let mut result := start
+    result += value
+    return result
+}
+
+fn TargetIdentity(start: int, value: int64) int {
+    let mut result := start
+    result += value
+    return result
+}
+
+fn CrossFamily(start: int64, value: uint32) int64 {
+    let mut result := start
+    result += value
+    return result
+}
+
+fn Bits(start: int64, value: int32) int64 {
+    let mut result := start
+    result &= value
+    return result
+}
+
+fn FloatNarrow(start: float32, value: float64) float32 {
+    let mut result := start
+    result *= value
+    return result
+}
+
+fn DecimalNarrow(start: decimal, value: decimal128) decimal {
+    let mut result := start
+    result += value
+    return result
+}

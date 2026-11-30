@@ -37,7 +37,7 @@ func TestGenericClosurePlanIndependence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := VerifyTypeConcreteness(module.Types); err != nil {
+			if err := VerifyGenericClosure(module); err != nil {
 				t.Fatal(err)
 			}
 			if err := Verify(module); err != nil {
@@ -65,7 +65,7 @@ func TestGenericClosurePlanIndependence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := VerifyTypeConcreteness(restored.Types); err != nil {
+			if err := VerifyGenericClosure(restored); err != nil {
 				t.Fatal(err)
 			}
 		})

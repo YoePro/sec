@@ -34,6 +34,13 @@ func (a *Analyzer) recordExecutionRequirement(kind executionRequirementKind, ope
 	if a.summaryPass || a.currentCallable == "" {
 		return
 	}
+	// A compiler-known operation can itself be the child callable. Its
+	// requirement belongs to that child, just like a native function's.
+	// Rules: rules/concurrency/spawn.md §§8(6),16(6); MD-138 §8.
+	if a.spawnCallExpression != nil && sameSourceToken(source, callCalleeDefinitionToken(a.spawnCallExpression)) {
+		a.recordSpawnExecutionRequirements(Type{Kind: FunctionType, FunctionRequirements: []string{executionRequirementEntry(kind)}}, source, a.spawnCallExecution)
+		return
+	}
 	if a.executionRequirements == nil {
 		a.executionRequirements = map[CallableID][]executionRequirementSite{}
 	}
@@ -45,14 +52,12 @@ func (a *Analyzer) recordExecutionRequirement(kind executionRequirementKind, ope
 	a.executionRequirements[a.currentCallable] = append(a.executionRequirements[a.currentCallable], executionRequirementSite{Kind: kind, Operation: operation, Source: source})
 }
 
-// validateExecutionContextRequirements checks every execution root against
-// the requirements reachable through its synchronous and deferred calls:
-// ordinary program entry is neither a logical task nor a cancellable thread
-// (scheduling.md § 22), a spawned thread is cancellable but not a logical task
-// (§§ 14(3), 23(2)), a test body runs like program entry (testing.md
-// § 9.7), and a spawned task satisfies both. Spawn edges start new
-// roots and are not followed. A requirement reached from main is reported at
-// main's first call on the path, or at the operation itself.
+// validateExecutionContextRequirements checks ordinary program and test roots
+// through synchronous/deferred calls. They acquire neither a logical task nor
+// an eligible cancellable execution merely by invoking dependent code. Spawn
+// contracts are validated per child invocation after the mandatory fixed point,
+// including declared open callbacks and inferred transported values (MD-138 §8).
+// A creator requirement is reported at its first call or direct operation.
 //
 // Rules:
 //   - rules/concurrency/cancellation.md — §§ 14, 19–23
@@ -67,10 +72,15 @@ func (a *Analyzer) validateExecutionContextRequirements() {
 		case CallRootProgramEntry:
 			forbidden[requiresLogicalTask] = "ordinary program entry is not a logical task"
 			forbidden[requiresCancellableExecution] = "ordinary program entry is not a cancellable task or thread"
-		case CallRootThreadEntry:
-			forbidden[requiresLogicalTask] = "a spawned thread is a physical thread, not a logical task"
+		case CallRootThreadEntry, CallRootTaskEntry:
+			// Each spawn site validates its child contract after inference,
+			// independently of merged root/target discovery (MD-138 §8).
+			continue
 		default:
 			continue
+		}
+		if reason := a.physicalThreadRootDenial(); reason != "" {
+			forbidden[requiresPhysicalThread] = reason
 		}
 		a.reportExecutionRequirementsFrom(root, forbidden)
 	}
@@ -80,10 +90,14 @@ func (a *Analyzer) validateExecutionContextRequirements() {
 		if node.Kind != CallableBodyTest {
 			continue
 		}
-		a.reportExecutionRequirementsFrom(CallRoot{Kind: CallRootTestEntry, Node: node.ID, Source: node.Declaration}, map[executionRequirementKind]string{
+		forbidden := map[executionRequirementKind]string{
 			requiresLogicalTask:          "a test body is not a logical task",
 			requiresCancellableExecution: "a test body is not a cancellable task or thread",
-		})
+		}
+		if reason := a.physicalThreadRootDenial(); reason != "" {
+			forbidden[requiresPhysicalThread] = reason
+		}
+		a.reportExecutionRequirementsFrom(CallRoot{Kind: CallRootTestEntry, Node: node.ID, Source: node.Declaration}, forbidden)
 	}
 }
 
@@ -147,9 +161,11 @@ func (a *Analyzer) reportExecutionRequirementsFrom(root CallRoot, forbidden map[
 			if !invalid {
 				continue
 			}
-			id := ""
+			id := diagnostics.CancellableExecutionContextRequired
 			if requirement.Kind == requiresLogicalTask {
 				id = diagnostics.LogicalTaskContextRequired
+			} else if requirement.Kind == requiresPhysicalThread {
+				id = diagnostics.PhysicalThreadCapability
 			}
 			edge := firstEdge[reached]
 			if edge == nil {
@@ -167,11 +183,6 @@ func (a *Analyzer) reportExecutionRequirementsFrom(root CallRoot, forbidden map[
 			}
 			reported[key] = true
 			callee := a.callableDisplayName(callable)
-			if requirement.Kind != requiresLogicalTask {
-				a.addErrorAtTokenWithMetadata(edge.Source, id, a.executionRequirementHelp(requirement.Kind),
-					"call requires a current %s because %s uses %s at %d:%d; %s", executionRequirementNoun(requirement.Kind), callee, requirement.Operation, requirement.Source.Line, requirement.Source.Column, reason)
-				continue
-			}
 			before := len(a.errors)
 			a.addErrorAtTokenWithMetadataAndPrevious(edge.Source, requirement.Source, id, a.executionRequirementHelp(requirement.Kind),
 				"call requires a current %s because %s uses %s at %d:%d; %s", executionRequirementNoun(requirement.Kind), callee, requirement.Operation, requirement.Source.Line, requirement.Source.Column, reason)
@@ -186,6 +197,9 @@ func (a *Analyzer) reportExecutionRequirementsFrom(root CallRoot, forbidden map[
 // execution requirements without treating a physical thread as a task.
 // Rules: rules/concurrency/cancellation.md — §§19–24.
 func executionRequirementNoun(kind executionRequirementKind) string {
+	if kind == requiresPhysicalThread {
+		return "physical-thread context"
+	}
 	if kind == requiresLogicalTask {
 		return "logical task context"
 	}
@@ -198,6 +212,9 @@ func executionRequirementNoun(kind executionRequirementKind) string {
 // Rules: rules/concurrency/tasks.md — §4(1–7);
 // rules/concurrency/scheduling.md — §22; rules/concurrency/cancellation.md — §§19–23.
 func (a *Analyzer) executionRequirementHelp(kind executionRequirementKind) string {
+	if kind == requiresPhysicalThread {
+		return "Choose a target/profile with a physical-thread identity contract; a require(thread) callable cannot use TaskContext or a fabricated compiler-host thread instead."
+	}
 	if kind == requiresLogicalTask {
 		return "Run the work as a task, for example `let work := try spawn Work() { Err(_) => { return } }` followed by `await work`; main, test bodies and spawned threads have no TaskContext."
 	}

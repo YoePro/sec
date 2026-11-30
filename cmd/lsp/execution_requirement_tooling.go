@@ -55,6 +55,13 @@ func executionContractLines(analyzer *sema.Analyzer, id sema.CallableID) []strin
 	if !ok {
 		return nil
 	}
+	return executionContractDisplayLines(contract)
+}
+
+// executionContractDisplayLines formats a canonical resolved summary shared by
+// declaration hover and exact concrete-call signature help.
+// Rules: rules/tooling/lsp.md — §13(3); rules/concurrency/cancellation.md — §59(8).
+func executionContractDisplayLines(contract sema.ResolvedExecutionContract) []string {
 	inferred := contract.InferredClause()
 	switch {
 	case contract.Declared && inferred != "" && inferred != contract.Clause:
@@ -93,12 +100,26 @@ func ordinarySignatureHelp(analyzer *sema.Analyzer, call *ast.CallExpression, ac
 		label += " " + lspTypeName(function.ReturnType)
 	}
 	var documentation []string
-	if nodes := analyzer.CallGraph().NodesForDeclaration(function.Token); len(nodes) == 1 {
-		documentation = executionContractLines(analyzer, nodes[0].ID)
-		if contract, found := analyzer.ExecutionContractOf(nodes[0].ID); found && contract.Declared {
-			label += " " + contract.Clause
+	clause := ""
+	// Interface/constraint members have a fixed clause without a native body.
+	if len(function.ExecutionRequirements) != 0 {
+		clause = "require(" + strings.Join(function.ExecutionRequirements, ", ") + ")"
+		documentation = []string{"Execution requirements: `" + clause + "` (declared)"}
+	}
+	// Generic instances share source tokens with their template and siblings;
+	// select by canonical semantic identity, never an arbitrary declaration hit.
+	if contract, found := analyzer.ExecutionContractForFunction(function); found {
+		if lines := executionContractDisplayLines(contract); len(lines) != 0 {
+			documentation = lines
+		}
+		if contract.Declared {
+			clause = contract.Clause
 		}
 	}
+	if clause != "" {
+		label += " " + clause
+	}
+
 	if len(parameters) == 0 {
 		active = 0
 	} else if active >= len(parameters) {

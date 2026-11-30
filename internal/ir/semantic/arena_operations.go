@@ -160,7 +160,15 @@ func verifyArenaOperation(module *Module, op Operation, values map[ValueID]Value
 	if f.StateAfter == 0 || create && f.StateBefore != 0 || !create && (f.StateBefore == 0 || f.StateAfter == f.StateBefore) {
 		return fmt.Errorf("%s requires its resolved state-version transition", op.Kind)
 	}
-	if f.BackingKind != "borrowed" && f.BackingKind != "owned" && f.BackingKind != "none" || f.GrowthKind != "fixed" && f.GrowthKind != "growable-nonrelocating" {
+	if f.BackingKind == sema.ArenaBackingCallerSupplied {
+		// P19-20: an Arena reached through a ref mut Arena parameter keeps its
+		// caller's policy; the callee borrows the domain, never creates or
+		// ends it, retains no backing loan and names no provider.
+		if create || terminal || f.GrowthKind != sema.ArenaBackingCallerSupplied || b.Relation != string(sema.BackingRelationBorrowed) ||
+			f.RetainedBorrow != 0 || f.ProviderPlan != "" || (arenaCheckedOperation(op.Kind) && f.CapacityPlan != sema.ArenaBackingCallerSupplied) {
+			return fmt.Errorf("%s with caller-supplied backing only allocates or resets a borrowed domain, without a retained loan or provider", op.Kind)
+		}
+	} else if f.BackingKind != "borrowed" && f.BackingKind != "owned" && f.BackingKind != "none" || f.GrowthKind != "fixed" && f.GrowthKind != "growable-nonrelocating" {
 		return fmt.Errorf("%s requires resolved backing and growth policies", op.Kind)
 	}
 	if f.BackingKind == "borrowed" && (f.GrowthKind != "fixed" || b.Relation != string(sema.BackingRelationBorrowed) || f.RetainedBorrow == 0) ||

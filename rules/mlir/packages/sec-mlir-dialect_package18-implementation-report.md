@@ -10,6 +10,34 @@
 - Work list and acceptance evidence: `package18-todo.md` (P18-45 matrix)
 - Governance owner: `lowering.sec-mlir-package18` in `governance/lowering.yaml`
 
+## Follow-up — P18-22 closed (2026-11-30)
+
+P18-18 was also closed on 2026-11-30 at its substrate/boundary scope after
+the owner's transfer of byte/char and temporary-string materialization to
+`frontend.types-core`. Rune-array queries now detach view/result/allocation
+facts (BUG-000062), and ToCharArray has the same named P23 boundary as
+ToByteArray, without a partial module on either target width. The P23
+producer implementation remains open; this adds no physical string reads.
+
+The historical snapshot below predates MD-135's non-trivial Append and Clear
+lowering. P18-22 is now verified complete at the Semantic IR/schema-14 boundary.
+`TestPackage18PartialConstruction` uses owned nested arrays to cover failure
+before and after the first committed element, a later fallible element producer
+with its own original error, prefix cleanup in reverse order,
+successful forwarding and Clear's empty state with retained backing. Both
+32- and 64-bit outputs pass the dynamic-array, storage, Place, slice/reference,
+borrow, cleanup, destruction and ownership verifiers.
+
+`TestPackage18PartialConstructionRejectsInvalidDestruction` rejects replacing
+the live prefix by capacity, forward destruction and backing cleanup before
+element destruction; malformed plans produce no Sec MLIR artifact. No compiler
+production change was needed: MD-135 and the existing P17/P18 plans already
+provide these semantics. Native array allocation/execution is not claimed.
+The remaining open TODO checkbox is P18-17; the frozen 2026-11-18
+acceptance matrix below remains historical evidence.
+
+## Historical report (2026-11-18)
+
 Package 18 is **not complete**. The acceptance matrix in `package18-todo.md`
 has 40 criteria met, 4 partial, 1 open and 1 not run. Sections A and C are
 partly open, D is mostly open, E–G are done and H is closed by this report.

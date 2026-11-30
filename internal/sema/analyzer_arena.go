@@ -108,7 +108,14 @@ func (a *Analyzer) bindArenaDomainFromExpression(holder string, expr ast.Express
 // stay distinct. Runtime allocation instances and epoch exhaustion remain separate.
 // Rules: rules/memory/arena.md — §§4.2(1–5), 44(3–4); rules/compiler/compiler.md — §71.
 func (a *Analyzer) newArenaDomainID(source lexer.Token, role string) string {
-	record, ok := a.generatedIdentities.Resolve("arena-domain", string(a.currentCallable)+"/"+role, source, "")
+	return a.newArenaDomainIDWith(source, role, "")
+}
+
+// newArenaDomainIDWith is newArenaDomainID for one of several creations that
+// share a source token, separated by a deterministic discriminator.
+// Rules: rules/memory/arena.md — §§ 4.2, 131(3).
+func (a *Analyzer) newArenaDomainIDWith(source lexer.Token, role, discriminator string) string {
+	record, ok := a.generatedIdentities.Resolve("arena-domain", string(a.currentCallable)+"/"+role, source, discriminator)
 	if !ok {
 		a.addErrorAtToken(source, "Arena domain requires a prepared lexical source origin")
 		return ""
@@ -482,6 +489,10 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 		}
 		if !a.canWriteThroughSymbol(symbol) {
 			a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority, "Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.", "Arena.Release requires mutable arena %s", receiver.Value)
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		// MD-130: Release consumes the owner and would empty static storage.
+		if place, ok := a.rootPlace(receiver.Value); ok && a.rejectStaticStorageConsumption(place, receiver.Token, "consume") {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		if a.checkArenaInvalidationDependencies(member.Property.Value, domain, owner, member.Property.Token) {

@@ -406,3 +406,7 @@ storage transition integration
 Semantic IR docs
 tests and derived manuals
 ```
+
+## Amendment MD-135 (2026-11-30)
+
+Synchronized with `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md`: Append element ownership on failure is acceptance-based (`rules/collections/collections.md` § 6.7A; P18 Amendment MD-135). The normative blocker for non-trivial Append and for Arena-backed non-trivial arrays (P19) is removed; implementation and conformance remain tracked in governance.

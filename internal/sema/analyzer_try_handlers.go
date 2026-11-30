@@ -321,6 +321,13 @@ func (a *Analyzer) analyzeTryHandlerBodyInPosition(expr *ast.TryExpression, hand
 	capture, previousOrigins := a.tryAssignmentHandlers, a.tryHandlerOrigins
 	a.tryAssignmentHandlers, a.tryHandlerOrigins = nil, nil
 	defer func() { a.tryAssignmentHandlers, a.tryHandlerOrigins = capture, previousOrigins }()
+	// MD-135: a handler of a transactional insertion runs on its failure
+	// edge, where the reserved source is still owned (collections.md § 6.7A(5)).
+	if place, transactional := a.collectionTransactionSource(expr.Expression); transactional && capture == nil {
+		return a.analyzeTransactionalTryHandler(place, func() ResolvedTryHandlerFlow {
+			return a.analyzeTryHandlerBody(handler, successType, errorType, bindingName)
+		})
+	}
 	if capture == nil {
 		return a.analyzeTryHandlerBody(handler, successType, errorType, bindingName)
 	}

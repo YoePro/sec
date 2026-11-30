@@ -377,6 +377,7 @@ integrations:
       later Sec 0.1 rulebooks. Feature-specific semantic and lowering status
       remains owned by the corresponding governance entries.
     rules:
+      - rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md
       - rules/foundations/grammar.md
       - rules/foundations/lexical_structure.md
       - rules/projects/modules.md
@@ -411,7 +412,11 @@ integrations:
       - "recovery tests stay distinct from canonical tests: the grammar fixture suite keeps valid and invalid fixtures in separate files and rejects any diagnostic in a valid fixture"
       - "the fixtures confirm that lexical_structure.md § 7 governs reserved spellings: require (§ 7.1), task/thread/process (§ 7.2), and the contract words (§ 7.3) are rejected as declaration names although grammar.md \"Contextual spellings\" still lists several of them as contextual"
       - "BUG-000032 fixed (2026-11-22): the speculative unit scan in parseUnit stops at block/statement/list delimiters, comparison and logical operators and a line change, so `a < b { ... c > (x) }` is a comparison followed by a block and real unit conversions such as `float<km>(x)` still parse. Test: internal/parser/unit_scan_boundary_test.go"
-    remaining: []
+    remaining:
+      - "Block expressions, parser/AST/CST (grammar.md § 67A(1)-(3), §§ 48(0), 64(4); rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md §§ 2-3, 8(1)): parse BlockExpression and UnsafeBlockExpression in expression positions with ordinary postfix/infix continuation, keep statement blocks, unsafe statements, direct unsafe calls and contextual bodies unchanged, and disambiguate bare braces syntactically from MD-137 set literals ({} and comma sequences stay sets, a top-level return or declaration makes a block, nested lambdas/blocks/arms do not classify the outer braces); the AST/CST retains the brace form, delimiters and local return targets; focused recovery for malformed/unclosed forms (B01, B23-B34, B54). Set-literal cases need the MD-137 integration."
+      - "Block expressions, Sema (grammar.md § 67A(4)-(6); errorhandling.md and ownership/borrowing/references/destruction amendments; correction §§ 4-6, 8(2)): local return boundary resolved to the nearest block expression (never past a nested callable), result type inferred from explicit returns with ordinary contextual typing, mandatory missing-result, bare-return, fallthrough and incompatible-result errors (a final expression is not an implicit return), bodyless try and fallible assignment propagating through the block result channel only, legal loop transfers without a result, effects and context requirements of the enclosing execution, scope/ownership/borrow/lifetime/cleanup of locals and the transferred result, and the functions.md § 3 qualification that callables still need explicit return types (B02, B05, B10-B22, B35-B49, B52-B53, B60)."
+      - "Block expressions, Semantic IR and lowering (semantic_ir.md amendment; correction § 8(3)-(4)): a local result continuation distinct from callable return and spawn completion, result supplied on every continuing edge after block cleanup, verifier rejection of a local return lowered as a callable return, a continuing edge without a result, result use before required cleanup and lost unsafe/effect provenance (B56-B59); no new opcode or schema."
+      - "Block expressions, tooling (formatter.md, parser_recovery.md, lsp.md amendments; correction § 8(1), (5)): formatter round trip preserving the brace form and explicit returns without inserting return or converting set literals (B55); LSP hover/highlighting of the local return target; missing-result diagnostic explaining that a final expression is not an implicit return."
     document_baseline:
       review_date: "2026-08-01"
       note: >-

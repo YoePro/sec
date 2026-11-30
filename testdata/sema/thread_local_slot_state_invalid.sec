@@ -1,0 +1,22 @@
+module main
+
+fn Read(local: ThreadLocal[int]) int {
+    return local.Value
+}
+
+fn LegacyRead(local: ThreadLocal[int]) int {
+    return local.value
+}
+
+fn Take(local: ThreadLocal[int]) int {
+    return local.Take()
+}
+
+fn MoveOut(local: ThreadLocal[int]) void {
+    let previous :<- local.Value
+    discard previous
+}
+
+fn Reinitialize(local: ThreadLocal[int]) void {
+    local.Value = 1
+}

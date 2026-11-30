@@ -521,6 +521,12 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 	case *ast.Identifier:
 		return a.rootPlace(expr.Value)
 	case *ast.MemberExpression:
+		// A type-qualified static member (`Registry.Default`) is its own
+		// static storage root; a lexical value of the same spelling wins.
+		// Rules: rules/declarations/static.md — §§ 5A, 6–8.
+		if place, ok := a.typeAssociatedStaticPlace(expr); ok {
+			return place, true
+		}
 		base, ok := a.resolvePlace(expr.Object)
 		if !ok || expr.Property == nil {
 			return Place{}, false
@@ -723,6 +729,32 @@ func (a *Analyzer) canonicalSlicePlace(expr ast.Expression, fallback Place) Plac
 		fallback.AmbiguousProvenance = true
 	}
 	return fallback
+}
+
+// typeAssociatedStaticPlace resolves `Type.Member` naming type-associated
+// static storage to its static root Place, unless the object spelling is a
+// lexical value.
+// Rules: rules/declarations/static.md — §§ 5A(2), 6–8.
+func (a *Analyzer) typeAssociatedStaticPlace(expr *ast.MemberExpression) (Place, bool) {
+	if expr.Property == nil || len(expr.OwnerGenericArguments) > 0 {
+		return Place{}, false
+	}
+	if root, ok := expressionRootIdentifier(expr.Object); ok {
+		if symbol, value := a.symbols.lookup(root); value && symbol.Storage != StorageOriginStatic || root == "self" {
+			return Place{}, false
+		}
+	}
+	symbol, ok := a.lookupStaticSymbolOnMember(expr)
+	if !ok {
+		return Place{}, false
+	}
+	path, _ := typePathFromExpression(expr.Object)
+	name := a.resolveTypeName(path) + "." + expr.Property.Value
+	place, ok := a.rootPlace(name)
+	if !ok || place.RootToken != symbol.Token {
+		return Place{}, false
+	}
+	return place, true
 }
 
 // rootPlace builds the canonical root Place of a visible binding, carrying

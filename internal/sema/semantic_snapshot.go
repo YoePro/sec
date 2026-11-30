@@ -30,6 +30,11 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 	if typ.EnumConsts != nil {
 		result.EnumConsts = make(map[string]EnumValue, len(typ.EnumConsts))
 		for name, constant := range typ.EnumConsts {
+			constant.Value = cloneConversionInteger(constant.Value)
+			if constant.StringValue != nil {
+				value := *constant.StringValue
+				constant.StringValue = &value
+			}
 			result.EnumConsts[name] = constant
 		}
 	}

@@ -40,8 +40,14 @@ func TestTaskYieldContextDiagnostics(t *testing.T) {
 		}
 		lines := strings.Split(string(source), "\n")
 		for _, d := range errors {
-			if d.ID != diagnostics.LogicalTaskContextRequired || d.Severity != diagnostics.SeverityError || !strings.Contains(d.Help, "spawn") || d.File != file || d.EndColumn <= d.Column {
+			if (d.ID != diagnostics.LogicalTaskContextRequired && d.ID != diagnostics.SpawnExecutionRequirementMismatch) || d.Severity != diagnostics.SeverityError || !strings.Contains(d.Help, "spawn") || d.File != file || d.EndColumn <= d.Column {
 				t.Fatalf("invalid context diagnostic: %+v", d)
+			}
+			if strings.Contains(d.Message, "spawn child") {
+				if d.Line != 42 || d.PreviousFile != file || d.PreviousLine != 4 || d.RelatedLocationLabel() != "child execution requirement introduced here" {
+					t.Fatalf("lost child boundary/callee witness: %+v", d)
+				}
+				continue
 			}
 			if strings.Contains(d.Message, "because") {
 				if d.PreviousFile != file || d.PreviousLine != 4 || d.RelatedLocationLabel() != "current-execution requirement introduced here" {

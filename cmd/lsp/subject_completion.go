@@ -176,7 +176,7 @@ func subjectCompletionItems(uri string, text string, offset int, context complet
 	switch expected.Kind {
 	case sema.EnumType:
 		for _, member := range expected.EnumValues {
-			add(completionItem{Label: owner + "." + member, Kind: 20, Detail: owner})
+			add(completionItem{Label: owner + "." + member, Kind: 20, Detail: owner, Documentation: sema.ThreadSpawnErrorExplanation(expected, member)})
 		}
 	case sema.UnionType:
 		if kind == subjectCompletionMatchArm {

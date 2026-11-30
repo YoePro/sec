@@ -20,12 +20,13 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	member, _ := call.Callee.(*ast.MemberExpression)
 	token := member.Property.Token
 	retained, known := fb.arenaBorrows[plan.InvalidationDomain]
-	if !known || plan.BackingKind != "borrowed" || plan.ElementLayout == nil || plan.Reference == nil || plan.DefaultPlan == "" || plan.CapacityPlan == "" || !plan.Fallible {
-		return builtValue{}, fb.unsupported("Arena "+string(plan.Operation)+" outside a FromBuffer Arena created in this function", token)
+	callerSupplied := plan.BackingKind == sema.ArenaBackingCallerSupplied
+	if !callerSupplied && (!known || plan.BackingKind != "borrowed") || plan.ElementLayout == nil || plan.Reference == nil || plan.DefaultPlan == "" || plan.CapacityPlan == "" || !plan.Fallible {
+		return builtValue{}, fb.unsupported("Arena "+string(plan.Operation)+" outside a FromBuffer Arena created in this function or a ref mut Arena parameter", token)
 	}
-	owned, stored := fb.ownedStorageOf(member.Object)
-	if !stored {
-		return builtValue{}, fb.unsupported("Arena "+string(plan.Operation)+" on an owner without local storage", token)
+	place, ok, err := fb.arenaReceiverPlace(member.Object, plan, token)
+	if err != nil || !ok {
+		return builtValue{}, err
 	}
 	resultSema, ok := fb.owner.analyzer.ResolvedTypeOf(call)
 	if !ok {
@@ -47,7 +48,6 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	if err != nil {
 		return builtValue{}, err
 	}
-	place := fb.ownedStoragePlace(owned, token)
 	operands := []ValueID{place.id}
 	if plan.Operation == sema.ArenaOperationAlloc {
 		countSema, typed := fb.owner.analyzer.ResolvedTypeOf(call.Arguments[0])

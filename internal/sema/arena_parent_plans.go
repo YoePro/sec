@@ -49,9 +49,14 @@ func (a *Analyzer) arenaParentDependencies(call *ast.CallExpression, operation A
 	seen := map[ReferenceOriginAlternative]bool{}
 	var parents []ArenaParentDependency
 	for _, origin := range referenceOriginAlternatives(backing) {
-		if origin.Storage != StorageOriginArena || origin.Name == "" || seen[origin] {
+		// A reborrowed slice of an Arena allocation (`ref mut bytes[..]`)
+		// keeps the parent's domain as its origin name although the reborrow
+		// reports automatic storage; the domain identity decides (§ 51(2)).
+		_, arenaDomain := a.arenaCreations[origin.Name]
+		if origin.Storage != StorageOriginArena && !arenaDomain || origin.Name == "" || seen[origin] {
 			continue
 		}
+		origin.Storage = StorageOriginArena
 		seen[origin] = true
 		parents = append(parents, ArenaParentDependency{
 			Origin:             origin,

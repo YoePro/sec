@@ -110,6 +110,9 @@ func (a *Analyzer) inferSpawnValue(expr ast.Expression, execution CallExecutionR
 	call, isCall := expr.(*ast.CallExpression)
 	if !isCall {
 		typ, value := a.inferExpressionInCancellableContext(expr)
+		if typ.Kind != InvalidType {
+			a.recordSpawnExecutionRequirements(typ, expressionToken(expr), execution)
+		}
 		if graphSpawn && typ.Kind != InvalidType && !a.summaryPass && a.callGraphPathReachable {
 			if identity, known := a.callableIdentityForExpression(expr); known {
 				dispatch := CallDispatchFunctionValue
@@ -124,11 +127,7 @@ func (a *Analyzer) inferSpawnValue(expr ast.Expression, execution CallExecutionR
 	previousCall := a.spawnCallExpression
 	previousExecution := a.spawnCallExecution
 	a.spawnCallExpression = call
-	if graphSpawn {
-		a.spawnCallExecution = execution
-	} else {
-		a.spawnCallExecution = ""
-	}
+	a.spawnCallExecution = execution
 	defer func() {
 		a.spawnCallExpression = previousCall
 		a.spawnCallExecution = previousExecution

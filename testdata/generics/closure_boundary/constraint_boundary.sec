@@ -1,0 +1,9 @@
+module main
+
+interface Sized { fn Size() int }
+type Item struct { Value: int }
+impl Item implements Sized {
+    fn Size() int { return self.Value }
+}
+fn Measure[T: Sized](value: T) int { return value.Size() }
+fn Read(value: Item) int { return Measure[Item](value) }

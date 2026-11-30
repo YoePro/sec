@@ -1,0 +1,7 @@
+module main
+fn NeedsThread() void require(thread) {}
+fn main() int {
+    let job := try spawn NeedsThread() { Err(_) => { return 1 } }
+    discard await job
+    return 0
+}

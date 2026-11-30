@@ -57,7 +57,7 @@ fn main() void {
 		"because Observe uses Task.Current() at 4:17; ordinary program entry is not a logical task at 36:23",
 		"because Stop uses cancel at 8:5; ordinary program entry is not a cancellable task or thread at 37:5",
 		"Task.Current() requires a current logical task context; ordinary program entry is not a logical task at 35:24",
-		"because Observe uses Task.Current() at 4:17; a spawned thread is a physical thread, not a logical task at 24:8",
+		"spawn child requires a current logical task context; a spawned thread is a physical thread, not a logical task; requirement from Task.Current() (via Observe) at 4:17 at 33:36",
 	}
 	if len(errors) != len(want) {
 		t.Fatalf("diagnostics = %v", errors)

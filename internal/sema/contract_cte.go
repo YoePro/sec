@@ -131,6 +131,11 @@ func (a *Analyzer) semanticCompileTimeConstantResolving(expr ast.Expression, vis
 	if value, ok := a.nominalMemberConstant(expr, context); ok {
 		return value, compileTimeEvaluated
 	}
+	if member, ok := expr.(*ast.MemberExpression); ok {
+		if value, known := a.NumericUnitConstantOf(member); known {
+			return value, compileTimeEvaluated
+		}
+	}
 	// MD-143: BuildInfo.Current().Field is a constant of the plan snapshot.
 	if value, outcome, handled := a.buildInfoFieldConstant(expr); handled {
 		return value, outcome

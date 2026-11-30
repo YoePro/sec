@@ -87,6 +87,12 @@ memory space
 
 No physical descriptor fields.
 
+P19-20 (2026-11-30): an Arena reached through a `ref mut Arena` parameter has
+backing and growth kind `caller-supplied` (`rules/mlir/dialect-versions/sec_mlir_dialect_v15.md`
+§ 13). It borrows the domain from the caller, has no retained loan, provider or
+own capacity plan, and is valid only on New, Alloc, Reset and the headroom
+observation, never on a creation or a terminal operation.
+
 ---
 
 # 6. Borrowed Arena creation
@@ -181,6 +187,12 @@ Release semantics.
 Borrowed child Arena retains parent storage/domain/epoch dependency.
 
 Parent invalidation is prohibited while child remains live.
+
+P19-20 (2026-11-30): a whole reborrow of a parent allocation (`ref mut
+bytes[..]`) is a parent dependency with no range of its own
+(`parent-range=whole`). The verifier requires that it carries no static or
+dynamic range and that its backing borrow has a runtime extent. A ranged
+backing keeps exactly one static or dynamic range.
 
 ---
 

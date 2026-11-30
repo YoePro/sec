@@ -37,6 +37,9 @@ func enumVariantHoverContents(analyzer *sema.Analyzer, program *ast.Program, def
 				}
 			}
 			contents += enumDomainHoverDetails(typ)
+			if explanation := sema.ThreadSpawnErrorExplanation(typ, name); explanation != "" {
+				contents += "\n\n" + explanation
+			}
 			for _, attachment := range program.Documentation {
 				member, ok := attachment.Declaration.(*ast.EnumValue)
 				if ok && member != nil && member.Name != nil && sameSourceToken(member.Name.Token, definition) {
@@ -80,6 +83,9 @@ func enumTypeHoverContents(typ sema.Type, program *ast.Program) string {
 		}
 	}
 	if explanation := sema.TaskTypeExplanation(typ); explanation != "" {
+		contents += "\n\n" + explanation
+	}
+	if explanation := sema.ThreadSpawnErrorExplanation(typ, ""); explanation != "" {
 		contents += "\n\n" + explanation
 	}
 	return contents

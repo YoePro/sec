@@ -4,6 +4,29 @@ import (
 	"sec/internal/ast"
 )
 
+// walkCompilerKnownWholeValueCall consumes the selected compiler fallback,
+// never a user method merely named ToString/Copy/Clone. Materializing the
+// complete value observes it but does not require ownership of its source.
+// Rules: rules/analysis/parameter_usage_analysis.md — §§36–38;
+// rules/compiler/compiler_known_members.md — ToString(), User-defined ToString().
+func (b *parameterUsageBuilder) walkCompilerKnownWholeValueCall(call *ast.CallExpression) bool {
+	member, ok := call.Callee.(*ast.MemberExpression)
+	if !ok || member.Property == nil {
+		return false
+	}
+	fact, known := b.analyzer.compilerKnownMemberFacts[sourceTokenLocation(member.Property.Token)]
+	if !known || fact.Category != CompilerProvidedFallbackMember {
+		return false
+	}
+	b.markExpression(member.Object, ParameterUseCall, false, ParameterBorrowSufficient, ParameterValueOnly)
+	b.addShape(member.Object, ParameterShapeWholeValue, 0)
+	b.walkExpressionChildren(member.Object)
+	for _, argument := range call.Arguments {
+		b.walkExpression(argument)
+	}
+	return true
+}
+
 // recordCaptureCreationDemand consumes validated capture transfer facts at
 // closure creation, which executes in the enclosing callable. Lambda bodies
 // execute in a separate callable and cannot contribute local demand by name.

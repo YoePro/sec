@@ -1,0 +1,72 @@
+module main
+fn Plain() void {}
+fn NeedsTask() void require(task) {}
+fn NeedsCancel() void require(cancellable) {}
+fn UsesTask() void {
+    Task.Yield()
+}
+fn Wrapper() void {
+    UsesTask()
+}
+fn InvalidContract() void require(thread) {
+    Wrapper()
+}
+fn Accept(value: fn() void) void {}
+type Holder struct {
+    Callback: fn() void,
+}
+fn DeclaredLet() void {
+    let value: fn() void := NeedsTask
+}
+fn InferredLet() void {
+    let value: fn() void := UsesTask
+}
+fn Argument() void {
+    Accept(NeedsTask)
+}
+fn ValueArgument(sink: fn(fn() void) void) void {
+    sink(NeedsTask)
+}
+fn Returned() fn() void {
+    return UsesTask
+}
+fn DeclaredReturned() fn() void {
+    return NeedsTask
+}
+fn Field() void {
+    let holder := Holder { Callback: NeedsTask }
+}
+fn Assignment() void {
+    let mut value: fn() void := Plain
+    value = NeedsTask
+}
+fn main() int {
+    NeedsTask()
+    NeedsCancel()
+    let worker := try spawn thread NeedsTask() { Err(_) => { return 1 } }
+    join worker
+    return 0
+}
+fn ArrayLiteral() void {
+    let values: (fn() void)[1] := [NeedsTask]
+}
+fn ArrayAssignment() void {
+    let mut values: (fn() void)[1] := [Plain]
+    values[0] = NeedsTask
+}
+fn FieldAssignment() void {
+    let mut holder := Holder { Callback: Plain }
+    holder.Callback = NeedsTask
+}
+fn Referent(destination: ref mut fn() void) void {
+    *destination = NeedsTask
+}
+fn OptionPayload() void {
+    let value: Option[fn() void] := Some(NeedsTask)
+}
+type CallChoice union {
+    Callback(fn() void)
+}
+fn UnionPayload() void {
+    let value := CallChoice.Callback(NeedsTask)
+}

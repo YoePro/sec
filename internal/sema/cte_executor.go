@@ -436,6 +436,13 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 	case *ast.MemberExpression:
 		// Enum and nominal members are values the shared evaluator owns; a
 		// property read executes its getter, any other member reads a field.
+		if value, ok := x.a.NumericUnitConstantOf(expr); ok {
+			x.dependOnType(x.a.numericUnitOwners[expr])
+			if !x.chargeAggregate(value, expr.Token) {
+				return DefaultConstant{}, compileTimeNotConstant, true
+			}
+			return value, compileTimeEvaluated, true
+		}
 		if value, ok := x.a.nominalMemberConstant(expr, Type{}); ok {
 			return value, compileTimeEvaluated, true
 		}

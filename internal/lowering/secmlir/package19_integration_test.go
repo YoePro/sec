@@ -28,8 +28,7 @@ import (
 // The P17 rows (move, implicit destruction, explicit Release cleanup
 // cancellation) are TestPackage19ReleaseMatrix. Defer ordering with Arena
 // operations or Arena-backed references (P19-21) and a T[] backed by an
-// explicit Arena (P19-10 §§ 55, 59; non-trivial elements MD-135) remain
-// governance items.
+// explicit Arena (P19-10 §§ 55, 59) remain governance items.
 func TestPackage19IntegrationMatrix(t *testing.T) {
 	tool := testsupport.RequireSecMLIROptPath(t)
 	source := `module main

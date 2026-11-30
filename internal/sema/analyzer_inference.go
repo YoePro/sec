@@ -107,7 +107,7 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 
 	// MD-138 § 6(5): invoking through a declared callable type requires its
 	// declared contract in the current context.
-	a.recordDeclaredCallableInvocation(calleeType, expr)
+	a.recordCallableInvocationRequirements(calleeType, expr)
 	if !functionTypeAcceptsArgumentCount(calleeType, len(expr.Arguments)) {
 		expected := fmt.Sprintf("%d", len(calleeType.FunctionParameterTypes))
 		if calleeType.FunctionVariadic {
@@ -127,7 +127,7 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		if !a.canInitialize(expected, argType, arg) {
-			a.addErrorAtToken(expressionToken(arg), "argument %d must be %s, got %s", i+1, typeDisplayName(expected), typeDisplayName(argType))
+			a.addTypeMismatchError(expressionToken(arg), expected, argType, arg, "argument %d must be %s, got %s", i+1, typeDisplayName(expected), typeDisplayName(argType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 	}
@@ -718,7 +718,7 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 			continue
 		}
 		if valueType.Kind != InvalidType && !a.canInitialize(fieldType, valueType, field.Value) {
-			a.addTaskTypeMismatchError(expressionToken(field.Value), fieldType, valueType, "cannot initialize field %s with %s", field.Name.Value, typeDisplayName(valueType))
+			a.addTypeMismatchError(expressionToken(field.Value), fieldType, valueType, field.Value, "cannot initialize field %s with %s", field.Name.Value, typeDisplayName(valueType))
 			planValid = false
 			continue
 		}
@@ -770,6 +770,14 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 		finalFields[index].SourceKind = StructFieldSourceDefault
 		finalFields[index].Action = StructFieldConstructDirect
 		finalFields[index].Default = resolution
+		if DefaultResolutionHasArena(resolution) {
+			// MD-136 T07: every omitted Arena gets its own default creation.
+			if value := defaultExpression(resolution, field.Type, expr.Token); value != nil {
+				a.recordSynthesizedDefaultTypes(value, field.Type)
+				a.inferExpressionWithExpected(value, field.Type)
+				finalFields[index].DefaultExpression = value
+			}
+		}
 	}
 	if planValid {
 		a.resolvedStructLiteralPlans[expr] = ResolvedStructLiteralPlan{
@@ -995,13 +1003,21 @@ func (a *Analyzer) inferPointerMember(expr *ast.MemberExpression, objectType Typ
 	return compilerKnownRawPointerResult(objectType), true
 }
 
+// inferStaticMemberExpression resolves associated members against their exact
+// concrete type owner before selecting the property or stored declaration.
+// Rules: rules/declarations/static.md — §§8,11;
+// rules/library/core-library.md — §9.4(7); rules/declarations/generics.md — §9.
 func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type, bool) {
 	// A lexical value (including self) wins over a same-shaped type path.
 	// rules/declarations/static.md, section 8 requires a type-qualified access.
 	if root, ok := expressionRootIdentifier(expr.Object); ok && root == "self" {
 		return Type{}, false
 	}
-	path, ok := typePathFromExpression(expr.Object)
+	object := expr.Object
+	if indexed, ok := object.(*ast.IndexExpression); ok && len(expr.OwnerGenericArguments) > 0 {
+		object = indexed.Left
+	}
+	path, ok := typePathFromExpression(object)
 	if !ok {
 		return Type{}, false
 	}
@@ -1009,6 +1025,13 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 	typ, exists := a.types[typeName]
 	if !exists {
 		return Type{}, false
+	}
+	if len(expr.OwnerGenericArguments) > 0 {
+		concrete, resolved := a.resolveType(&ast.TypeReference{Token: expr.Token, Name: typeName, TypeArgs: expr.OwnerGenericArguments})
+		if !resolved {
+			return Type{Kind: InvalidType}, true
+		}
+		typ = concrete
 	}
 	memberName := typeName + "." + expr.Property.Value
 	symbol, exists := a.symbols.lookup(memberName)
@@ -1036,6 +1059,9 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 		}
 		if member, ok := compilerKnownMember(typ, expr.Property.Value, true); ok && member.Kind == CompilerKnownProperty {
 			a.compilerKnownMemberFacts[sourceTokenLocation(expr.Property.Token)] = member
+			if member.ID == "CKM-NUMERIC-UNIT" {
+				a.numericUnitOwners[expr] = typ
+			}
 			if a.rejectUnavailableFloatConstant(expr, typ, member) {
 				return Type{Kind: InvalidType}, true
 			}
@@ -1145,7 +1171,7 @@ func (a *Analyzer) inferArrayLiteralWithExpected(expr *ast.ArrayLiteral, expecte
 			continue
 		}
 		if !a.canInitialize(*expected.Element, elementType, source) {
-			a.addErrorAtToken(expressionToken(source), "array element %s must be %s, got %s", new(big.Int).Add(elementIndex, big.NewInt(1)).String(), typeDisplayName(*expected.Element), typeDisplayName(elementType))
+			a.addTypeMismatchError(expressionToken(source), *expected.Element, elementType, source, "array element %s must be %s, got %s", new(big.Int).Add(elementIndex, big.NewInt(1)).String(), typeDisplayName(*expected.Element), typeDisplayName(elementType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		// rules/types/types.md "Context shaping" and rules/types/contracts.md
@@ -3341,7 +3367,7 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 
 	// operators.md § 17(7): mixed widths of one plain numeric family widen
 	// to the wider type; the operator is typed as if both operands had it.
-	if wide, ok := widenedNumericOperandType(expr.Operator, leftType, rightType); ok && isArithmeticOperator(expr.Operator) {
+	if wide, ok := a.widenedNumericOperandType(expr.Operator, leftType, rightType); ok && isArithmeticOperator(expr.Operator) {
 		return a.inferScalarOperatorType(expr, wide, wide)
 	}
 
@@ -3371,6 +3397,10 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 	return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 }
 
+// inferCompoundAssignmentType resolves operation-local primitive widening before
+// independently checking the destination identity; ordinary contextual literals,
+// unit and named types, shifts and bitwise operators keep their own rules.
+// Rules: rules/foundations/operators.md §§ 17(7)-(11), 84-87; MD-156 § 3(5).
 func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, value Type, expr ast.Expression) (Type, bool) {
 	// MD-066 § 6(1): `x /= 0m` is the same provably zero decimal divisor.
 	if dereferenceType(target).Kind == DecimalType && !a.validateDecimalDivisor(operator, expr, expressionToken(expr)) {
@@ -3397,6 +3427,18 @@ func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, val
 		return Type{Kind: InvalidType}, false
 	}
 
+	// MD-156 § 3(5): resolve the arithmetic first; its common result must
+	// independently retain the destination's type identity. Untyped operands
+	// still take their ordinary contextual type, as count += 1 does.
+	if arithmetic, ok := compoundAssignmentOperators[operator]; ok && !isUntypedNumericExpression(expr) {
+		if common, widened := a.widenedNumericOperandType(arithmetic, target, value); widened {
+			if sameConcreteType(common, target) {
+				return common, true
+			}
+			a.addErrorAtToken(expressionToken(expr), "cannot %s %s to %s: compound result %s cannot be stored without an explicit conversion", assignmentVerb(operator), typeDisplayName(value), typeDisplayName(target), typeDisplayName(common))
+			return Type{Kind: InvalidType}, false
+		}
+	}
 	if !a.canInitialize(target, value, expr) {
 		a.addErrorAtToken(
 			expressionToken(expr),

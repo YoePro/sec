@@ -307,7 +307,7 @@ integrations:
     area: compiler-semantic-ir-and-mlir
     status: partial
     integrated: "2026-09-04"
-    revised: "2026-11-27"
+    revised: "2026-11-30"
     document_revision: "1.1"
     repository_baseline: 69d8b57
     summary: Tracks the verified Sec 0.1 closure and lowering boundary from canonical concrete specializations supplied by compiler.monomorphization into representation-dependent Semantic IR and executable Sec MLIR. The executable type-concreteness gate rejects unrepresented type kinds and dangling nested type references before serialization, deserialization or MLIR emission; existing builder checks reject unresolved substituted storage. Complete canonical specialization closure, generic enum, method, named-type, ownership/destruction and ABI lowering remain separately tracked.
@@ -335,11 +335,15 @@ integrations:
       - internal/ir/semantic/verifier.go
       - internal/ir/semantic/generic_storage_closure.go
       - internal/lowering/secmlir/emitter_options.go
+      - internal/ir/semantic/generic_closure.go
     tests:
       - internal/ir/semantic/generic_concreteness_test.go
       - internal/ir/semantic/generic_storage_closure_test.go
       - internal/lowering/secmlir/generic_concreteness_test.go
       - internal/lowering/secmlir/emitter_test.go
+      - internal/lowering/secmlir/generic_executable_boundary_test.go
+      - testdata/generics/closure_boundary/emission.sec
+      - testdata/generics/closure_boundary/constraint_boundary.sec
     implemented:
       - generic declaration arity, parameter scopes, and concrete type-argument parsing exist for major frontend generic categories
       - generic struct template instantiation recursively substitutes concrete field types and preserves nominal identity
@@ -366,6 +370,7 @@ integrations:
         storage/transport tests and generic-call emission tests cover 32/64-bit
         scalar plans and schemas 11–13; malformed executable types are verifier
         failures rather than valid-but-unsupported lowering capabilities.
+      - prevent unresolved generic parameters, partially specialized nominal types, and unresolved generic constraint operations from entering canonical compiler-generated executable Sec MLIR
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): implement canonical Sec 0.1 generic enum Semantic IR, Sec MLIR, lowering, diagnostics, and backend tests beyond the implemented parser and Sema subset"
     remaining:
@@ -376,7 +381,6 @@ integrations:
       - lower concrete generic impl properties, methods, nested declarations, associated immutable values, and static storage while preserving canonical owner identity
       - complete generic union ownership, destruction, match, layout-readiness, Semantic IR, and backend paths
       - make concrete generic callable signatures the exclusive input to ABI classification and executable call lowering
-      - prevent unresolved generic parameters, partially specialized nominal types, and unresolved generic constraint operations from entering canonical compiler-generated executable Sec MLIR
       - preserve generic declaration, substitution, request-site, and origin-module provenance through Semantic IR and diagnostic-capable Sec MLIR metadata
       - preserve ordinary volatile, hardware, atomic, barrier, error, panic, ownership, and destruction effects while lowering concrete specializations
       - distinguish TemplateError, InstantiationError, ImplementationGap, artifact compatibility failure, and CompilerInvariantFailure in diagnostics
@@ -410,6 +414,8 @@ integrations:
       - valid Sec generic construct lacking current lowering coverage reports an implementation gap
       - same canonical template, substitution, and compatible CompilationPlan produce deterministic semantic output independent of request order
     verification:
+      - command: go test -short -p 4 ./internal/lowering/secmlir ./internal/ir/semantic ./internal/traceability -count=1 -timeout=180s; go test -race -p 4 ./internal/lowering/secmlir -run "^TestGeneric(Executable|ConstraintImplementation|Concreteness)" -count=1 -timeout=90s; go vet -p 4 ./internal/lowering/secmlir
+        result: "Passed 2026-11-30 with GOTMPDIR=$HOME/.cache/sec-gotmp: full short emitter 2.366s, Semantic IR 9.596s, traceability 0.274s; focused race 1.885s; vet passed. EmitWithOptions directly invokes VerifyGenericClosure before representation checks/output. Source-backed 32/64-bit matrix tests all supported schemas 11-16: 84 corrupt-IR cases return no output and remain verifier errors, covering generic placeholders, partial nominal arguments, signatures, conditional ownership, specialization metadata, unresolved constraint opcodes and unresolved call targets. Concrete input emits at schemas 13-16; 11-12 preserve the established own.move schema-13 boundary. The valid generic constraint-call fixture stops with the existing source-located instance-method implementation gap at Build, never an invented runtime dictionary/dispatch fallback. Final focused tests pass with exact capability identity. The whole original emission-boundary requirement closed, not subdivided: generics.yaml Remaining 53 to 52; owner 13 to 12. Broader inference/specialization/constraint and ABI implementation remains under the existing owners."
       - command: go test -race ./internal/ir/semantic ./internal/lowering/secmlir -run TestGenericConcreteness\|TestGenericStorageClosure\|TestEmitRejectsUnrepresentedTypeBeforeLowering -count=1 -timeout=90s
         result: "PASS: semantic 1.157s, lowering 1.043s. go vet on both packages also passes."
       - command: go test ./cmd/compiler -run Test.*Generic\|TestNativeTrackNamesUnloweredConstructs -count=1 -timeout=150s
@@ -428,7 +434,7 @@ integrations:
     status: partial
     integrated: "2026-09-04"
     reviewed: "2026-09-04"
-    revised: "2026-11-28"
+    revised: "2026-11-30"
     document_revision: "1.0"
     repository_baseline: 777beb8
     summary: >-
@@ -464,6 +470,8 @@ integrations:
       - internal/ir/semantic/verifier.go
       - internal/diagnostics/diagnostics.go
       - cmd/compiler/pipeline_diagnostics.go
+      - internal/ir/semantic/generic_closure.go
+      - internal/ir/semantic/generic_specialization.go
     tests:
       - internal/sema/ffi_generic_extern_test.go
       - cmd/compiler/generic_extern_test.go
@@ -476,6 +484,9 @@ integrations:
       - cmd/compiler/specialization_resource_test.go
       - testdata/generics/closure_boundary/layout_independent.sec
       - testdata/generics/closure_boundary/budget.sec
+      - internal/ir/semantic/generic_closure_test.go
+      - internal/lowering/secmlir/generic_concreteness_test.go
+      - testdata/semantic_ir/generic_storage_closure.sec
     implemented:
       - "MD-120 error channels (2026-11-01; monomorphization.md §§ 5.3, 9.1): each error argument selects a distinct specialization with the exact channel (Forward[E=main::IOError], Forward[E=main::NetError]); enums first reached through a generic argument keep their case values and bit width through semanticSnapshotType (rules/corrections/applied/MD-120-generic-error-parameters-approved-20261031-20261101.md; TestGenericErrorParameters, TestGenericErrorChannelSpecializations, TestGenericErrorUnionInstance, TestErrorCategoryConstraintSyntax, TestGenericErrorParameterHover)"
       - generic declarations are registered as compile-time templates in the frontend
@@ -489,6 +500,7 @@ integrations:
       - "polymorphic self-recursion terminates (2026-11-04; monomorphization.md § 18.5; BUG-000023): a generic template calling itself with a parameter replaced by a type properly containing it (`Grow[T]` -> `Grow[Box[T]]`) is reported as S1198 generics.non-converging-specialization at the call and is not recorded, so Sema and the call graph never follow the infinite chain; unchanged, permuted and finite mutually recursive arguments stay valid. Test: TestGenericSelfRecursionWithGrowingArgumentIsRejected."
       - separate generic closure from CompilationPlan-dependent size, alignment, layout, and ABI realization
       - ensure compiler resource thresholds never serve as proof of semantic non-convergence
+      - add an explicit generic-closure verifier before representation-dependent lowering
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-117 specialization (function identity and empty arity done for shared packs in Semantic IR, lowering.yaml 2026-10-30): make the ordered concrete pack sequence, nominal/reference/mode identities and empty arity part of canonical specialization/cache identity; demand-check concrete element operations and preserve template plus instantiation/position diagnostics, cross-module and target compatibility (correction §§4(6),9,10; monomorphization.md §9.1)."
     remaining:
@@ -502,7 +514,6 @@ integrations:
       - complete explicit-conformance-driven generic constraint resolution
       - preserve distinct per-specialization static storage through all shared and separate-compilation paths
       - carry concrete specialization identity and provenance through Semantic IR and every Sec MLIR lowering path
-      - add an explicit generic-closure verifier before representation-dependent lowering
       - prevent unresolved generic semantics from reaching ABI, FFI, Sec MLIR, LLVM, or direct backend paths
       - implement canonical specialization demand across module and package boundaries
       - serialize compiler-consumable typed generic template artifacts for later separate-compilation specialization
@@ -540,6 +551,8 @@ integrations:
       - size and performance policies may select different physical sharing without changing semantic instantiation identity
       - cold and warm cache plus parallel and sequential compilation produce equivalent canonical generic results
     verification:
+      - command: go test -short -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=180s; go test -race -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -run "TestGeneric(Closure|Concreteness|StorageClosure)" -count=1 -timeout=120s; go vet -p 4 ./internal/ir/semantic ./internal/lowering/secmlir
+        result: "Passed 2026-11-30 with GOTMPDIR=$HOME/.cache/sec-gotmp: full short Semantic IR 9.028s, emitter 2.053s and traceability 0.268s; final focused race 1.264s/1.051s; vet passed. VerifyGenericClosure is the explicit executable-module gate used by Verify, serialization, import and emission. It reuses canonical type/operation/ownership/cleanup validators and validates specialization facts, rejecting unresolved concrete aggregate copy classification (BUG-000061). Pre-fix verifier overlay reproduced acceptance. Regressions cover type/signature/field/payload/runtime-value/specialization corruption, serialized import, no-output emission and closure independent of physical layout at absent/32/64-bit widths. The whole original verifier requirement closed: generics.yaml Remaining 54 to 53, compiler.monomorphization 29 to 28. MD-133 LSP was investigated but left unchanged because value-returning spawn-block inference is unavailable."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/ir/semantic ./cmd/compiler -run TestSpecializationResource -count=1 -timeout=90s
         result: "Passed 2026-11-28 within the final focused race run: finite two-instance source demand under budget 1 produces typed SpecializationLimitError and registered S1268 generics.specialization-resource-limit, with resource, limit, request, template, source and help; no Invalid proof or unsupported-lowering category is fabricated. Budgets 2, 3 and default compile identical semantic output, repeated calls reuse one specialization, and a negative work budget is rejected as configuration. Wrapped human/JSON pipeline reporting preserves the resource failure. Default 4096 remains compiler policy, never a source-language limit. BUG-000056 records the prior unsupported-lowering classification (static audit evidence). Second whole resource-threshold requirement closed; compiler.monomorphization Remaining 30 to 29, generics.yaml 56 to 54 across both closures. Full generic non-convergence proof and structural accounting requirements remain open."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./internal/diagnostics ./internal/traceability -count=1 -timeout=120s; go test -race -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler -run "Test(SpecializationResource|GenericClosure|GenericConcreteness)" -count=1 -timeout=90s; go vet -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./internal/diagnostics ./cmd/compiler

@@ -1,0 +1,5 @@
+module main
+
+fn BadInstance(value: float64) void { discard value.Unit }
+fn BadOwner() void { discard string.Unit }
+fn BadCall() void { discard float64.Unit() }

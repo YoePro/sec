@@ -44,7 +44,7 @@ func (a *Analyzer) inferArenaDefaultLiteral(expr *ast.StructLiteral) (Type, expr
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	arena := a.types["Arena"]
-	arena.ArenaDomainID = a.newArenaDomainID(expr.Token, "creation")
+	arena.ArenaDomainID = a.newArenaDomainIDWith(expr.Token, "creation", a.synthesizedArenaDiscriminators[expr])
 	if !a.summaryPass {
 		if a.arenaCreations == nil {
 			a.arenaCreations = map[string]ArenaCreationFact{}
@@ -118,10 +118,7 @@ func (a *Analyzer) checkDefaultArenaPositiveStorage(domain, operation, owner str
 			return true
 		}
 	}
-	target := a.planTargetOS + "/" + a.planTargetArch
-	if a.planTargetOS == "" {
-		target = "the selected target"
-	}
+	target := a.planSelectionDisplay()
 	policy := a.AllocationCapabilities().Profile
 	if policy == "" {
 		policy = "unresolved"
@@ -131,4 +128,21 @@ func (a *Analyzer) checkDefaultArenaPositiveStorage(domain, operation, owner str
 		"Arena.%s on %s needs positive backing, but %s is the empty default Arena and %s (allocation policy %s) declares no verified allocation provider for it to grow from",
 		operation, owner, owner, target, policy)
 	return false
+}
+
+// DefaultResolutionHasArena reports whether a canonical default contains a
+// builtin Arena default, directly, in a field or as an array element: such a
+// default needs one fresh domain per Arena and is materialized from its
+// analyzed default expression, never copied from one compact value.
+// Rules: rules/memory/arena.md — § 131(15); rules/types/default_values.md — § 65B(3).
+func DefaultResolutionHasArena(resolution DefaultResolution) bool {
+	if resolution.Kind == ArenaDefault {
+		return true
+	}
+	for _, field := range resolution.Fields {
+		if DefaultResolutionHasArena(field.Value) {
+			return true
+		}
+	}
+	return resolution.ArrayElementDefault != nil && DefaultResolutionHasArena(*resolution.ArrayElementDefault)
 }

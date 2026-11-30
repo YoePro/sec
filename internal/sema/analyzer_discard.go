@@ -56,6 +56,11 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 	// Legality and outstanding borrow/defer obligations are still checked
 	// before accepting the no-op or conditionally required destruction.
 	if place, ok := a.resolvePlace(stmt.Value); ok {
+		// MD-130: discarding static storage or an owned projection is never
+		// valid; report the discard before any read of the operand.
+		if a.rejectStaticStorageConsumption(place, expressionToken(stmt.Value), "discard") {
+			return
+		}
 		if a.rejectOrdinaryMethodWholeSelfConsumption(place, expressionToken(stmt.Value)) {
 			return
 		}

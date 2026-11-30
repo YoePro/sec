@@ -1,0 +1,2 @@
+module main
+fn Effect[E](value: E) void require(E) { discard value }

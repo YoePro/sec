@@ -257,7 +257,6 @@ internal/ir/semantic:(OwnedPath).String
 internal/ir/semantic:(OwnedPath).overlaps
 internal/ir/semantic:Format
 internal/ir/semantic:NewTypeTable
-internal/ir/semantic:Verify
 internal/ir/semantic:accessorDeclaration
 internal/ir/semantic:accessorSignature
 internal/ir/semantic:activePayloadTrivial
@@ -1083,7 +1082,6 @@ internal/sema:(*Analyzer).inferCallAsConversion
 internal/sema:(*Analyzer).inferCallExpressionWithExpected
 internal/sema:(*Analyzer).inferChannelCall
 internal/sema:(*Analyzer).inferCollectionWithCapacity
-internal/sema:(*Analyzer).inferCompoundAssignmentType
 internal/sema:(*Analyzer).inferConversionExpression
 internal/sema:(*Analyzer).inferDecimalCoreCall
 internal/sema:(*Analyzer).inferDecimalInfixExpression
@@ -1110,7 +1108,6 @@ internal/sema:(*Analyzer).inferRuntimeCallExpression
 internal/sema:(*Analyzer).inferScalarOperatorType
 internal/sema:(*Analyzer).inferSenderCall
 internal/sema:(*Analyzer).inferStandaloneSome
-internal/sema:(*Analyzer).inferStaticMemberExpression
 internal/sema:(*Analyzer).inferStringPointerIndex
 internal/sema:(*Analyzer).inferSubscriptionCall
 internal/sema:(*Analyzer).inferTypePackForward
@@ -1125,7 +1122,6 @@ internal/sema:(*Analyzer).integerRepresentation
 internal/sema:(*Analyzer).integerToRegisterConversion
 internal/sema:(*Analyzer).interfaceClauseAnchor
 internal/sema:(*Analyzer).interfaceMember
-internal/sema:(*Analyzer).interfaceMethodRequirement
 internal/sema:(*Analyzer).intrinsicGenericType
 internal/sema:(*Analyzer).invalidTypeDeclaration
 internal/sema:(*Analyzer).isAtomicFenceCall
@@ -2177,7 +2173,6 @@ internal/sema:rootPlaceReasonState
 internal/sema:roundRat
 internal/sema:runtimeFacilityDisplay
 internal/sema:sameArrayShape
-internal/sema:sameInterfaceRequirementSignature
 internal/sema:sameReferenceOrigin
 internal/sema:sameSourceToken
 internal/sema:sameUnderlyingNumericKind

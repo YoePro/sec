@@ -1,0 +1,41 @@
+module main
+
+unit g physical
+impl <g> {
+    Symbol: "grams symbol"
+    Dimension: [mass^1]
+}
+unit s physical
+impl <s> {
+    Dimension: [time^1]
+}
+
+type Weight float64<g>
+type Chained Weight
+type Rate decimal128<g/s>
+type Counter int64<g>
+type Plain float64
+
+let WeightUnit := Weight.Unit
+let PlainUnit := Plain.Unit
+
+@noAlloc
+@noPanic
+fn WeightIdentity() Option[string] { return Weight.Unit }
+fn ChainedIdentity() Option[string] { return Chained.Unit }
+fn RateIdentity() Option[string] { return Rate.Unit }
+fn CounterIdentity() Option[string] { return Counter.Unit }
+fn PlainIdentity() Option[string] { return Plain.Unit }
+fn IntegerIdentity() Option[string] { return int32.Unit }
+fn DecimalIdentity() Option[string] { return decimal.Unit }
+
+type Quantity[T] T
+fn GenericIdentity() Option[string] { return Quantity[Weight].Unit }
+
+fn ObserveUnit() string {
+    return match Weight.Unit {
+        Some(text) => text
+        None => "no unit"
+    }
+}
+let Observed := ObserveUnit()

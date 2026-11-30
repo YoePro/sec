@@ -267,6 +267,9 @@ func verifySubobjectState(module *Module, fn *Function) error {
 			}
 		}
 	}
+	if err := verifyStaticOwnership(fn, definitions); err != nil {
+		return err
+	}
 	for _, block := range fn.Blocks {
 		moved := map[string][]OwnedPath{}
 		for _, op := range block.Operations {

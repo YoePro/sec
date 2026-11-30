@@ -1,0 +1,58 @@
+module main
+
+interface TaskWork {
+    fn Work() void require(task)
+}
+interface TaskAlias {
+    fn Work() void require(cancellable, task)
+}
+interface Combined implements TaskWork, TaskAlias {}
+interface GenericWork[T] {
+    fn Accept(value: T) void require(task)
+}
+
+type Plain struct {}
+impl Plain implements Combined {
+    fn Work() void {}
+}
+type Canceller struct {}
+impl Canceller implements TaskWork {
+    fn Work() void { cancel }
+}
+type TaskWorker struct {}
+impl TaskWorker implements TaskWork {
+    fn Work() void { Task.Yield() }
+}
+type ExplicitWorker struct {}
+impl ExplicitWorker implements TaskWork {
+    fn Work() void require(task) {}
+}
+type IntWorker struct {}
+impl IntWorker implements GenericWork[int] {
+    fn Accept(value: int) void { discard value }
+}
+
+fn ThroughInterface(value: ref TaskWork) void {
+    value.Work()
+}
+fn ThroughConstraint[T: TaskWork](value: ref T) void {
+    value.Work()
+}
+fn ThroughGenericInterface(value: ref GenericWork[int]) void {
+    value.Accept(1)
+}
+fn ThroughGenericConstraint[T: GenericWork[int]](value: ref T) void {
+    value.Accept(1)
+}
+fn Transport(value: ref TaskWork) ref TaskWork { return value }
+
+fn UseInTask(value: ref Plain) void require(task) {
+    ThroughInterface(value)
+    ThroughConstraint(value)
+}
+fn main() int { return 0 }
+
+interface StaticTask { static fn Run() void require(task) }
+type StaticWorker struct {}
+impl StaticWorker implements StaticTask { static fn Run() void {} }
+fn ThroughStaticInterface() void { StaticTask.Run() }

@@ -166,6 +166,12 @@ integrations:
       - internal/formatter
       - internal/lsp
       - cmd/compiler/build_command.go
+      - internal/sema/compound_assignment_facts.go
+      - internal/sema/analyzer_inference.go
+      - internal/ir/semantic/compound_assignment.go
+      - internal/ir/semantic/static_storage.go
+      - internal/ir/semantic/property_lowering.go
+      - internal/ir/semantic/reference_use.go
     tests:
       - cmd/compiler/range_membership_native_test.go
       - testdata/build/native/range_membership_scalars.sec
@@ -195,6 +201,13 @@ integrations:
       - testdata/codegen/float_operators/imported_layouts.sec
       - testdata/codegen/float_operators/use_imported_layout.sec
       - testdata/codegen/float_operators/use_unsupported_layout.sec
+      - internal/sema/compound_widening_test.go
+      - internal/lowering/secmlir/compound_widening_test.go
+      - cmd/compiler/compound_widening_test.go
+      - cmd/lsp/compound_widening_test.go
+      - testdata/sema/compound_widening/valid.sec
+      - testdata/sema/compound_widening/invalid.sec
+      - testdata/sema/compound_widening/places.sec
     implemented:
       - "Mixed-width operands widen to the wider type (2026-11-28, owner decision recorded as operators.md § 17(7)-(11); TestMixedWidthOperandsWidenToTheWiderType): for + - * / % two plain fixed-width operands of one family (signed int8-int256, unsigned uint8-uint256, float32/float64, decimal/decimal128) yield the wider type and comparisons compare in it; Sema types the operator over the common operand type and publishes ResolvedOperator.OperandType; Semantic IR widens the narrower operand exactly (numeric.convert-exact with the compiler-widening proof, or decimal.widen) and the real dialect verifies it. Signed/unsigned and cross-family mixes, compound-assignment narrowing, bitwise operators and shifts stay errors; two Sema fixtures moved to still-invalid target-sized pairs."
       - "First-iteration domain across branches and inner loops (2026-11-11): constantBranches snapshots and joins the first-iteration domain for if/else, switch and match, so a write inside such a branch keeps a value every continuing branch agrees on (the implicit path of an if without else or a non-exhaustive switch included); writes in any other nested scope still end it, and an inner loop now also removes the values it may change from the enclosing loop domain, fixing a stale certain-overflow warning after an inner loop. constant_scopes.go finishFirstIteration/firstIterationWriteExact; TestFirstIterationDomainJoinsAcrossBranches"
@@ -233,6 +246,7 @@ integrations:
       - reserved question marks in statement and expression positions produce focused P2012 diagnostics with the canonical Sec 0.1 message, structured unexpected-token metadata, and retained invalid syntax for recovery and tooling
       - "legacy floating operator chain (2026-10-14): float32 and float64 use oeq/une/olt/ole/ogt/oge, preserve signed zero with fneg, and lower % and %= to truncation-based llvm.frem without fast-math; native build materializes libm for Linux/FreeBSD, validates imported struct layouts on consumption, and executable source matrices verify NaN on either side, infinities, divisor signs, signed zero and exact-once left-to-right operands"
       - "P20 floating operators complete for 0.1 lowering (verified 2026-11-20): Semantic IR carries FloatSemantics with the unordered != predicate and truncation remainder (P20-17), --sec-verify-float-semantics checks them on every emit/native route (P20-22), and Arith lowering runs natively (native float fixtures and range_membership_scalars.sec). The only open part, schema-16 gating, is owned by lowering.sec-mlir-package20 (P20-20) and is not tracked twice."
+      - "MD-156 common-type compound assignment (2026-11-30; operators.md §§ 17(7)-(11), 84-87; correction § 3(5)): signed/unsigned integer, binary-float and decimal arithmetic resolves in the plan-selected common type and stores only when it preserves destination identity. Sema retains source/common/result types and decimal failure/scale facts; Semantic IR emits exact numeric or decimal widening before the operation. Locals, statics, referents, existing property and slice/dynamic-array paths share conversion and checked commit construction. All five arithmetic operators, 32/64-bit plans, exact-once effectful RHS, storage-after-check ordering, detached queries and narrowing/family/identity/bitwise rejection are tested through real schema-16 verification and CLI/LSP. Other non-local, contract and try-selected compound-assignment remainders are unchanged."
     partial:
       - contextual matrix x has parser and fixed-shape Sema support but incomplete Semantic IR, lowering, and tooling integration
       - "fixed-array and slice membership (2026-11-01): Semantic IR and schema-12 Sec MLIR represent builtin integer, byte, bool, char, rune, enum and floating element searches with exact-once needle-then-source evaluation, first-match exit and no allocation. Large arrays use bounded-size CFG; slices preserve temporal/spatial guards and named holders, and release direct temporary borrows. Resolver-confirmed membership bool results no longer falsely retain local or match-arm reference origins. String, decimal, named-wrapper and aggregate equality plus physical array/slice lowering remain blocked; the broad membership point is not complete."
@@ -252,8 +266,8 @@ integrations:
       - "Range membership over char, rune, binary floats and named integers (2026-11-20, operators.md §§ 63, 65; MD-105; P20 §§ 24-26): Semantic IR compares char, rune and named/constrained integers through int.compare on their carrier (char and rune unsigned) and binary floats through ordered float.compare with full P20 float semantics, so a NaN value or bound is never contained; not in negates. The native fixture range_membership_scalars.sec covers inclusive and exclusive ends, open ranges, astral runes, NaN, -0.0, infinity and Meters bounds (exit 42)."
       - "Range membership partial (2026-11-20): built-in and named integers, char, rune and binary floats are lowered (ordered float predicates, so NaN is never contained; range_membership_scalars.sec runs natively). Remaining: decimal values (with P21 decimal comparison) and named or constrained floating values."
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): finish fixed-array and slice membership for string, decimal, named-wrapper and aggregate equality, and physical array/slice lowering; represented scalar search is partial above, verified through schema 12 with explicit P16 slice gating, while native sec.array.extract and slice representation remain unsupported"
+      - "MD-156 target-sized widening (2026-11-30; operators.md § 17(7)-(11), types.md §§ 10.3(6), 11(4), 41(5)): int, uint and float join same-family widening with the plan-resolved width; different identities use the explicit-width type at the greater width, symmetrically and at equal width (int + int64 is int64 on 64-bit), identical types keep their identity; without a plan only a plan-independent choice is made, otherwise the operand type error stays. Comparisons, static initializers and Semantic IR/Sec MLIR exact conversions use the same choice. Tests: TestTargetSizedOperandsWidenPerPlan (W01-W12, W15 on 32/64-bit), TestTargetSizedWideningBoundaries (W16, W22, W26-W28, W30, bitwise), TestTargetSizedOperandsWidenInLowering (W19, W32, sec-mlir-opt verified on both plans), TestOperatorOperandDiagnostics (fixture updated: int16 * int is now valid)"
     remaining:
-      - "decide whether target-sized int, uint and float take part in mixed-width widening (blocked by decision MD-156; they currently mix only with their own type)"
       - complete decimal arithmetic/remainder/comparison lowering under the owning decimal rules (planned as SEC-MLIR-P21, `lowering.sec-mlir-package21`; operator scale, core ArithmeticError mapping and decimal128 members are normatively decided by MD-066/067/068 on 2026-10-28; actual implementation and predecessor gates remain, following correction §13(3) numbered steps)
       - implement exact string-content equality and Unicode-scalar lexicographic ordering through Semantic IR and every maintained backend
       - "MD-004 lowering: represent StringConcatPlan with its resolved allocation context, StringError channel, ownership, and lifetime facts in Semantic IR and maintained backends; refine the context lifetime for results that escape a local allocation lifetime, and prove allocation elimination under profiles without dynamic allocation"
@@ -289,6 +303,10 @@ integrations:
       - reserved ? receives focused Sec 0.1 diagnostic
       - backend parity or explicit unsupported-lowering diagnostics
     verification:
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./internal/lowering/secmlir ./cmd/lsp -run ^TestCompoundWidening -count=1 -timeout=120s
+        result: "Passed 2026-11-30: Sema 1.109s, emitter 1.237s, LSP 16.355s. All five arithmetic operators over signed/unsigned integer, binary float and decimal families; fixed/target-sized operands; 32/64-bit identity rules; exactly-once RHS and checked storage ordering; detached common/decimal facts. Focused CLI/LSP tests also pass (3.619s/3.321s); vet passes Sema, Semantic IR, emitter, CLI and LSP. One traceability exemption removed for inferCompoundAssignmentType; existing unrelated edits preserved."
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/lowering/secmlir -count=1 -timeout=180s
+        result: Passed 2026-11-30 (34.183s), complete emitter suite with schema-16 compound widening fixtures and real sec-mlir-opt on 32/64-bit plans. Companion full short batch passed Sema 39.448s, Semantic IR 12.827s and traceability 0.292s; its only failure was the new places fixture initially selecting schema 11, corrected to schema 16 before this complete rerun. No full repository/CLI/LSP suite claimed.
       - command: go test ./internal/ir/semantic -count=1; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'RangeMembership|Membership|Range|Compare|Operator|TestNativeTrack' -count=1
         result: "Passed 2026-11-20: TestRangeMembershipScalarsIR/Run with char, rune, float and named-integer ranges on the native track; existing membership, comparison and operator suites unchanged."
       - command: GOTMPDIR=$HOME/.cache/sec-gotmp go test -p 4 ./internal/sema ./internal/ir/... ./internal/lowering/... -count=1; cmd/compiler -run 'Overflow|Diagnostic|Enum|Constant|Compound|Integer|Unreachable|Pitfall|Loop|While'; cmd/lsp -run 'Overflow|Constant|Compound|Integer|Unreachable|Pitfall|Enum'

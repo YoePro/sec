@@ -1,0 +1,74 @@
+module main
+
+fn Identity(value: int) int { return value }
+fn BoolIdentity(value: bool) bool { return value }
+fn NeedsTask(value: int) int {
+    Task.Yield()
+    return value
+}
+
+fn Echo[T](->value: T) T {
+    Task.Yield()
+    return value
+}
+fn Recursive[T](->value: T, count: int) T {
+    if count == 0 { return Echo(<-value) }
+    return Recursive(<-value, count - 1)
+}
+fn Declared[T](value: T) T require(task) { return value }
+fn PlainCallback[T](value: T, callback: fn(T) T) T {
+    return callback(value)
+}
+fn TaskCallback[T](value: T, callback: fn(T) T require(task)) T {
+    return callback(value)
+}
+fn Forward[T](callback: fn(T) T require(task)) fn(T) T require(task) {
+    return callback
+}
+fn Transport[T](value: T) T { return value }
+
+type Holder[T] struct { Work: fn(T) T require(task) }
+type Owner[T] struct {}
+impl Owner[T] {
+    fn Run(value: T) T require(task) { return value }
+}
+interface Work[T] { fn Run(value: T) T require(task) }
+type Concrete struct {}
+impl Concrete implements Work[int] {
+    fn Run(value: int) int { return value }
+}
+fn Constrained[T: Work[int]](value: ref T) int {
+    return value.Run(1)
+}
+
+fn TaskUser() void {
+    discard Echo(1)
+    discard Echo(true)
+    discard Recursive(2, 1)
+    discard Recursive(false, 1)
+    discard Declared(3)
+    discard Declared(true)
+    let callback: fn(int) int require(task) := Identity
+    let forwarded := Forward(callback)
+    let transported := Transport(callback)
+    let inferred := Transport(NeedsTask)
+    discard inferred(9)
+    discard TaskCallback(4, forwarded)
+    discard TaskCallback(5, transported)
+    discard PlainCallback(6, Identity)
+    discard PlainCallback(true, BoolIdentity)
+    let holder := Holder[int] { Work: callback }
+    let saved := holder.Work
+    discard saved(7)
+    let owner := Owner[int]{}
+    discard owner.Run(8)
+    let concrete := Concrete{}
+    discard Constrained(concrete)
+}
+fn main() int {
+    let pure := Transport(Identity)
+    discard pure(0)
+    let job := try spawn TaskUser() { Err(_) => { return 1 } }
+    await job
+    return 0
+}

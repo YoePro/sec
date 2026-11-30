@@ -2,9 +2,9 @@
 
 - Status: Normative
 - Created: 2026-08-29
-- Last updated: 2026-10-30 (MD-119 pack-carried reference access, § 3.4(10), § 9(11)); 2026-10-27 (MD-117 pack-carried references, § 9(11); MD-115/MD-116 returned range and static origins, § 9(12))
+- Last updated: 2026-11-30 (Amendment block-expression returned references); 2026-10-30 (MD-119 pack-carried reference access, § 3.4(10), § 9(11)); 2026-10-27 (MD-117 pack-carried references, § 9(11); MD-115/MD-116 returned range and static origins, § 9(12))
 - Document revision: 2.2
-- Sec language version: 0.1
+- Sec language version: 0.1.1
 - Canonical path: `rules/memory/references.md`
 - Replaces: `rules/memory/references.txt`
 - Repository baseline reviewed: `fafd8cb`
@@ -804,3 +804,7 @@ let next :<- current
 § 30(8) Ordinary programmers should not need explicit lifetime or provenance syntax; the compiler carries that proof burden and explains failures in mentor-oriented language.
 
 § 30(9) A reference holder is never implicitly dereferenced; `*r` is the only spelling that reads or replaces a whole referent (§ 3.4).
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. A reference returned by a block expression (`rules/foundations/grammar.md` § 67A) must satisfy ordinary origin, lifetime and authority rules: it cannot outlive a local referent destroyed at block exit, and a reference to valid surrounding storage keeps its origin and authority.

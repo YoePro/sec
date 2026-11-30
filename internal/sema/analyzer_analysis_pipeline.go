@@ -47,7 +47,7 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 			})},
 		{id: "no-block", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 70,
 			run: once(func() { a.validateNoBlockGuarantees(program) })},
-		{id: "execution-context", dependencies: []string{"callable-bodies"}, priority: 71,
+		{id: "execution-context", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 71,
 			run: once(func() {
 				a.verifyExecutionRequirementContracts(program)
 				a.validateExecutionContextRequirements()

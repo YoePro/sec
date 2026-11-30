@@ -1,0 +1,8 @@
+module main
+fn Argument() int require(task) { return 1 }
+fn Child(value: int) int { return value }
+fn main() int {
+    let job := try spawn Child(Argument()) { Err(_) => { return 1 } }
+    discard await job
+    return 0
+}

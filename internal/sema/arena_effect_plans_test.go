@@ -68,7 +68,7 @@ func TestArenaOperationEffectPlans(t *testing.T) {
 							if plan.Count == nil || plan.Count.Sign() != 0 {
 								if plan.GrowthKind == "growable-nonrelocating" {
 									wantProvider = ArenaProviderGrow
-								} else if plan.GrowthKind == "" {
+								} else if plan.GrowthKind == "" || plan.GrowthKind == ArenaBackingCallerSupplied {
 									wantProvider = ArenaProviderFromBacking
 								}
 							}

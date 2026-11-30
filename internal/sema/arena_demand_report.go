@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"math/big"
+
 	"sec/internal/ast"
 	"sec/internal/lexer"
 )
@@ -19,13 +21,27 @@ type ArenaDemandReport struct {
 	Summaries []ArenaDemandSummary
 }
 
-// ArenaDemandReports lists the per-callable demand reports in source order.
+// ArenaDemandReports lists detached per-callable demand reports in source
+// order, including nested summaries and arbitrary-precision byte bounds.
 // Rules: rules/memory/arena.md — § 114; rules/compiler/compiler_analysis.md — § 61.
 func (a *Analyzer) ArenaDemandReports() []ArenaDemandReport {
 	if a == nil {
 		return nil
 	}
-	return append([]ArenaDemandReport(nil), a.arenaDemandReports...)
+	reports := append([]ArenaDemandReport(nil), a.arenaDemandReports...)
+	for i := range reports {
+		reports[i].Summaries = append([]ArenaDemandSummary(nil), reports[i].Summaries...)
+		for j := range reports[i].Summaries {
+			summary := &reports[i].Summaries[j]
+			if summary.Bytes != nil {
+				summary.Bytes = new(big.Int).Set(summary.Bytes)
+			}
+			if summary.CapacityBytes != nil {
+				summary.CapacityBytes = new(big.Int).Set(summary.CapacityBytes)
+			}
+		}
+	}
+	return reports
 }
 
 // collectArenaDemandReports publishes, after every callable body is analyzed,

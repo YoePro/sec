@@ -1,0 +1,31 @@
+module main
+
+fn Construct(-> first: int[], -> second: int[]) Result[int[][], CollectionError] {
+    let mut result: int[][]
+    try result.Append(<-first)
+    try result.Append(<-second)
+    return Ok(<-result)
+}
+
+fn EmptyWithBacking() Result[uint, CollectionError] {
+    let mut result: int[][]
+    try result.Append([])
+    result.Clear()
+    return Ok(result.Len)
+}
+
+fn PrepareElement() Result[int[], CollectionError] {
+    return Err(CollectionError.CapacityExceeded)
+}
+
+fn ConstructFallible(-> first: int[]) Result[int[][], CollectionError] {
+    let mut result: int[][]
+    try result.Append(<-first)
+    let second := try PrepareElement()
+    try result.Append(<-second)
+    return Ok(<-result)
+}
+
+fn main() int {
+    return 0
+}

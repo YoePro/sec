@@ -1,0 +1,12 @@
+module main
+fn NeedsTask(value: int) int {
+    Task.Yield()
+    return value
+}
+fn Transport[T](value: T) T { return value }
+fn main() int {
+    let callable := Transport(NeedsTask)
+    let job := try spawn callable(1) { Err(_) => { return 1 } }
+    discard await job
+    return 0
+}

@@ -1,0 +1,16 @@
+module main
+
+fn NeedsTask() void require(task) {}
+fn Invoke(work: fn() void require(task)) void { work() }
+fn Transport(work: fn() void require(task)) fn() void require(task) { return work }
+fn TaskUser() void { Invoke(NeedsTask) }
+
+fn main() int {
+    let saved := Transport(NeedsTask)
+    discard saved
+    let closure := fn() void { NeedsTask() }
+    discard closure
+    let job := try spawn TaskUser() { Err(_) => { return 1 } }
+    await job
+    return 0
+}

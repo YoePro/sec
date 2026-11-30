@@ -2128,6 +2128,12 @@ generic storage
 
 preserve source type identity without creating artificial subtype distinctions.
 
+P19-20 (2026-11-30): a function that reaches an Arena through a `ref mut
+Arena` parameter therefore records backing and growth kind `caller-supplied`,
+the policy its caller chose. It lowers New, Alloc and Reset through the
+parameter's referent Place without creating or ending the domain
+(`rules/mlir/dialect-versions/sec_mlir_dialect_v15.md` § 13).
+
 ---
 
 # 107. `!sec.alloc_context`

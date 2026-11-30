@@ -67,6 +67,15 @@ func (a *Analyzer) linkGenericSpecializations() {
 			return
 		}
 		linked[specID] = true
+		// cancellation.md §24A(9): a constraint invocation keeps its
+		// declared contract after selecting a weaker concrete method.
+		// Direct task/thread/cancel operations stay in this execution too.
+		if sites := a.executionRequirements[templateID]; len(sites) != 0 {
+			a.executionRequirements[specID] = append([]executionRequirementSite(nil), sites...)
+		}
+		if sites := a.executionRequirementInvocations[templateID]; len(sites) != 0 {
+			a.executionRequirementInvocations[specID] = append([]executionRequirementInvocation(nil), sites...)
+		}
 		constraintTokens := map[sourceTokenKey]bool{}
 		for _, call := range a.genericConstraintCalls[template] {
 			constraintTokens[sourceTokenLocation(call.token)] = true

@@ -1,0 +1,30 @@
+module main
+
+type Pair struct {
+    Left: int,
+    Right: int,
+}
+
+let mut Counter: int := 7
+let mut PairValue: Pair := Pair{Left: 1, Right: 2}
+let mut Values: int[2] := [3, 4]
+
+fn Scalar() ref int {
+    return ref Counter
+}
+
+fn Field() int {
+    let value := ref PairValue.Left
+    return *value
+}
+
+fn Element() int {
+    let value := ref Values[0]
+    return *value
+}
+
+fn Replace(value: int) int {
+    Counter = value
+    PairValue.Left = 9
+    return Counter
+}

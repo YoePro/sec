@@ -41,15 +41,16 @@ fn Pong(arena: ref mut Arena, depth: int) void {
 
 // A Reset through a ref mut Arena parameter is part of the callee's summary:
 // calls that may Reset the caller's Arena advance its epoch, directly,
-// through forwarding helpers, through mutual recursion and through a local
-// alias, and fail the Reset dependency check while a deferred use is live
+// through forwarding helpers, through mutual recursion, through a local
+// alias and through an explicit `ref mut` argument, and fail the Reset dependency check while a deferred use is live
 // (arena.md §§36, 44, 68).
 func TestCalleeArenaResetInvalidatesCallerAllocations(t *testing.T) {
 	for name, body := range map[string]string{
-		"direct":    "    Fill(mem)",
-		"forwarded": "    Forward(mem)",
-		"recursive": "    Ping(mem, 3)",
-		"alias":     "    let alias := ref mut mem\n    Fill(alias)",
+		"direct":          "    Fill(mem)",
+		"forwarded":       "    Forward(mem)",
+		"recursive":       "    Ping(mem, 3)",
+		"alias":           "    let alias := ref mut mem\n    Fill(alias)",
+		"explicit borrow": "    Fill(ref mut mem)",
 	} {
 		source := arenaParameterEffectHelpers + "fn Use() Result[void, AllocationError] {\n    let mut mem: Arena := Arena {}\n    let values := try mem.Alloc[byte](16u)\n" + body + "\n    discard values\n    return Ok()\n}\n"
 		errors := analyzeSourceRaw(t, source)

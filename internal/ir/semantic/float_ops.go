@@ -193,6 +193,9 @@ func (fb *functionBuilder) buildNumericTypeProperty(expr *ast.MemberExpression, 
 		return builtValue{}, false, nil
 	}
 	switch member.ID {
+	case "CKM-NUMERIC-UNIT":
+		value, err := fb.buildNumericUnitProperty(expr, typeID)
+		return value, true, err
 	case "CKM-NUMERIC-MIN", "CKM-NUMERIC-MAX", "CKM-NUMERIC-BITS":
 		resultType, err := fb.owner.internType(resolved)
 		if err != nil {

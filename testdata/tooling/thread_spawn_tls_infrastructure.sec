@@ -1,0 +1,21 @@
+module main
+
+fn InfrastructureFailure() ThreadSpawnError {
+    return ThreadSpawnError.ThreadLocalInitializationFailed
+}
+
+fn OtherFailure() ThreadSpawnError {
+    return ThreadSpawnError.OutOfMemory
+}
+
+type Unrelated struct { ThreadLocalInitializationFailed: ThreadSpawnError }
+
+fn OtherMember(value: Unrelated) ThreadSpawnError {
+    return value.ThreadLocalInitializationFailed
+}
+
+fn MatchFailure(value: ThreadSpawnError) int {
+    return match value {
+        _ => 0
+    }
+}

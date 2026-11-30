@@ -1,0 +1,11 @@
+module main
+
+fn Runes() Result[uint, CollectionError] {
+    let text := "héj🌍"
+    let runes := try text.ToRuneArray()
+    return Ok(runes.Len)
+}
+
+fn main() int {
+    return 0
+}

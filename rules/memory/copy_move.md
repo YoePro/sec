@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-10-30 (§ 18(3) example: an impl method is written `fn`); 2026-10-27 (MD-117 variadic pack arguments, § 8.3(5)); 2026-10-21 (explicit move at ordinary value arguments, §§ 8.1(4–5))
+- **Last updated:** 2026-11-30 (§ 9.5 MD-130 static storage in every transfer context); 2026-10-30 (§ 18(3) example: an impl method is written `fn`); 2026-10-27 (MD-117 variadic pack arguments, § 8.3(5)); 2026-10-21 (explicit move at ordinary value arguments, §§ 8.1(4–5))
 - **Document revision:** 2.2
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/memory/copy_move.md`
 - **Replaces:** pre-v2 `rules/memory/copy_move.md` and legacy `rules/memory/copy_move.txt`
 - **Repository baseline reviewed:** `069c111`
@@ -442,6 +442,18 @@ let buffer := CreateBuffer()
 **§ 9.4(2)** Returning a field by value from borrowed storage is valid only if that field can be copied under ordinary copy rules.
 
 **§ 9.4(3)** A move-only value cannot be removed from shared, borrowed, static, or foreign storage without a separate ownership-taking contract.
+
+### § 9.5 Static storage in every transfer context (MD-130)
+
+**Amendment MD-130 (2026-11-30, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md` § 3).**
+
+**§ 9.5(1)** The static restriction of §§ 9.2(5), 9.4(3) applies to every transfer context, not only returns: an argument (§ 8), move initialization or assignment (§ 6), construction (§ 10), closure capture (§ 11), a consuming receiver (§ 18), spawn input and a transactional collection insertion. A static Place or an owned projection of it is never a move source, whether the value is copyable or move-only.
+
+**§ 9.5(2)** An explicit `<-` on a copyable static value is an error, not a copy (§ 6.3). An ordinary copy of a copyable static value stays valid.
+
+**§ 9.5(3)** `discard` of a static Place or an owned projection is an error (§ 16). Discarding a temporary or an independent copy computed from static storage is unaffected.
+
+**§ 9.5(4)** Moving into a mutable static destination (§ 12.1) remains valid. The diagnostic is the mandatory `S1269` / `ownership.static-storage-consumption`.
 
 ---
 

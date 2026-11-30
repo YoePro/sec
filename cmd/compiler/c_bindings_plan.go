@@ -100,6 +100,24 @@ func applyCLICBindingPlan(plan *cliCBindingPlan, program *ast.Program, analyzer 
 // commands that analyze a source for a bare target.
 var cliPlanTarget string
 
+// cliPlanVariant reads the project manifest of the sources and the Variant
+// the build selected: the explicit one, or the unique Variant for target.
+// Rules: rules/projects/projects.md — §§ 17, 19, 21.
+func cliPlanVariant(sourceFiles []string, target CompilerTarget) (string, string, bool) {
+	if len(sourceFiles) == 0 {
+		return "", "", false
+	}
+	manifest, err := os.ReadFile(filepath.Join(findProjectRoot(sourceFiles[0]), ".sec", "sec.toml"))
+	if err != nil {
+		return "", "", false
+	}
+	variant := cliCBindingVariant
+	if variant == "" {
+		variant = cbindingplan.UniqueVariant(string(manifest), target)
+	}
+	return string(manifest), variant, true
+}
+
 // validateCLIPlanSelection reads the MD-139 profile and allocation
 // selections of the plan's Target–Variant pair and resolves them against
 // the target's frozen profile, so configuration errors are reported before
@@ -109,21 +127,11 @@ var cliPlanTarget string
 // Rules: rules/platform/target_profiles.md — § 41; rules/projects/projects.md — § 19(11)-(16);
 // MD-139 correction §§ 2-5.
 func validateCLIPlanSelection(sourceFiles []string, target CompilerTarget, definition platformtarget.Definition) []string {
-	if len(sourceFiles) == 0 {
+	manifest, variant, ok := cliPlanVariant(sourceFiles, target)
+	if !ok || variant == "" && cliPlanTarget == "" {
 		return nil
 	}
-	manifest, err := os.ReadFile(filepath.Join(findProjectRoot(sourceFiles[0]), ".sec", "sec.toml"))
-	if err != nil {
-		return nil
-	}
-	variant := cliCBindingVariant
-	if variant == "" {
-		variant = cbindingplan.UniqueVariant(string(manifest), target)
-	}
-	if variant == "" && cliPlanTarget == "" {
-		return nil
-	}
-	selection, errs := project.ResolvePlanSelection(string(manifest), cliPlanTarget, variant)
+	selection, errs := project.ResolvePlanSelection(manifest, cliPlanTarget, variant)
 	var problems []string
 	for _, err := range errs {
 		problems = append(problems, err.Error())

@@ -90,6 +90,9 @@ func analyzeProgramWithSourcesForReport(program *ast.Program, target CompilerTar
 	// frozen before declaration collection.
 	// MD-139: profile and allocation selections are validated before analysis.
 	selectionProblems := validateCLIPlanSelection(sourceFiles, target, targetDefinition.Definition)
+	if _, variant, ok := cliPlanVariant(sourceFiles, target); ok {
+		analyzer.SetPlanVariant(cliPlanTarget, variant)
+	}
 	for _, problem := range selectionProblems {
 		reportToolError("manifest", "%s", problem)
 		summary.Errors++

@@ -42,13 +42,16 @@ func emissionSchema(version uint32) (uint32, error) {
 // still return no output; schema selection never chooses another backend.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §87;
 // rules/mlir/dialect-versions/sec_mlir_dialect_v12.md — §1;
-// rules/compiler/compiler_pipeline.md — §§32–34.
+// rules/compiler/compiler_pipeline.md — §§32–34;
+// rules/compiler/generics_lowering.md — §§4,7–8.
 func EmitWithOptions(module *semantic.Module, plan layout.ResolvedScalarPlan, options EmitOptions) ([]byte, error) {
 	schema, err := emissionSchema(options.DialectVersion)
 	if err != nil {
 		return nil, err
 	}
-	if err := semantic.Verify(module); err != nil {
+	// Close generic semantics before target-dependent representation checks or
+	// output construction; retained templates belong outside executable IR.
+	if err := semantic.VerifyGenericClosure(module); err != nil {
 		return nil, fmt.Errorf("verify Semantic IR: %w", err)
 	}
 	if err := rejectUnverifiedVolatilePlans(module); err != nil {

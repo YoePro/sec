@@ -110,6 +110,20 @@ public:
   LogicalResult run() {
     if (region.empty())
       return success();
+    // Check every block, including unreachable malformed facts, before the
+    // ownership fixed point. Source legality is not a reachability optimization.
+    for (Block &block : region)
+      for (Operation &op : block) {
+        // MD-130 § 6(4), semantic_ir.md § 28(7): ordinary extraction and
+        // discard cannot end static storage or its owned projections. Neither a
+        // conditional cleanup flag nor a generic destruction cause is lifecycle
+        // authority. Replacement has its own operation and remains valid.
+        if (isa<sec::OwnMoveFromPlaceOp, sec::OwnDestroyPlaceOp>(op)) {
+          Subobject target = resolve(ownedPlaceOperand(op));
+          if (target.root.getDefiningOp<sec::PlaceStaticOp>())
+            return op.emitOpError("cannot extract or discard an owned value from static storage");
+        }
+      }
     collect();
     entry[&region.front()] = State{};
     bool changed = true;
@@ -253,6 +267,10 @@ private:
     }
     if (isa<sec::OwnInitializePlaceOp, sec::OwnReplacePlaceOp>(op))
       return index == 1 ? StringRef("move") : StringRef();
+    // MD-135 (P18 Amendment MD-135): the accepted element of a prepared
+    // append moves into the owning array, which then owns its destruction.
+    if (isa<sec::DynamicArrayAppendPreparedOp>(op))
+      return index == 1 && facts.needsDestruction(op.getOperand(1).getType()) ? StringRef("move") : StringRef();
     // P19 § 116: Release (and destroy) consume the whole Arena owner.
     if (isa<sec::ArenaReleaseOp, sec::ArenaDestroyOp>(op))
       return index == 0 ? StringRef("move") : StringRef();
@@ -364,13 +382,73 @@ private:
     auto branch = dyn_cast<BranchOpInterface>(terminator);
     for (unsigned index = 0; index < terminator->getNumSuccessors(); ++index) {
       State edge = state;
+      if (auto refined = resultTestEdge(block, index))
+        edge = *refined;
       if (branch)
         for (Value operand : branch.getSuccessorOperands(index).getForwardedOperands())
           if (facts.needsDestruction(operand.getType()))
             set(edge, operand, "", Gone);
+      edges[{&block, terminator->getSuccessor(index)}] = edge;
       changed |= merge(terminator->getSuccessor(index), edge);
     }
     return changed;
+  }
+
+  // resultTestEdge keeps a Result's provenance across its join (MD-135): a
+  // block that only tests sec.result.is_err of one of its arguments sends to
+  // its Err successor the states of the predecessors that forward a
+  // sec.result.err (or an unknown Result) and to its Ok successor those that
+  // forward a sec.result.ok (or an unknown Result). An ownership transfer
+  // committed only on one outcome is thereby seen only on that outcome.
+  std::optional<State> resultTestEdge(Block &block, unsigned successor) {
+    Operation *terminator = block.getTerminator();
+    auto test = dyn_cast<cf::CondBranchOp>(terminator);
+    if (!test || &block.front() == terminator || block.front().getNextNode() != terminator)
+      return std::nullopt;
+    auto isErr = dyn_cast<sec::ResultIsErrOp>(&block.front());
+    if (!isErr || test.getCondition() != isErr.getResult())
+      return std::nullopt;
+    auto argument = dyn_cast<BlockArgument>(isErr->getOperand(0));
+    if (!argument || argument.getOwner() != &block)
+      return std::nullopt;
+    bool wantErr = successor == 0;
+    std::optional<State> joined;
+    for (Block *predecessor : block.getPredecessors()) {
+      auto found = edges.find({predecessor, &block});
+      if (found == edges.end())
+        continue;
+      auto incoming = dyn_cast<BranchOpInterface>(predecessor->getTerminator());
+      if (!incoming)
+        return std::nullopt;
+      Value forwarded;
+      for (unsigned index = 0; index < predecessor->getTerminator()->getNumSuccessors(); ++index)
+        if (predecessor->getTerminator()->getSuccessor(index) == &block) {
+          auto operands = incoming.getSuccessorOperands(index).getForwardedOperands();
+          if (argument.getArgNumber() < operands.size())
+            forwarded = operands[argument.getArgNumber()];
+        }
+      Operation *definer = forwarded ? forwarded.getDefiningOp() : nullptr;
+      if (wantErr ? isa_and_nonnull<sec::ResultOkOp>(definer) : isa_and_nonnull<sec::ResultErrOp>(definer))
+        continue;
+      if (!joined) {
+        joined = found->second;
+        continue;
+      }
+      State combined;
+      for (const State *side : {&*joined, &found->second})
+        for (auto &[key, unused] : *side) {
+          Value root = Value::getFromOpaquePointer(key.first);
+          combined[key] = flagsAt(*joined, root, key.second) | flagsAt(found->second, root, key.second);
+        }
+      joined = std::move(combined);
+    }
+    if (!joined)
+      return std::nullopt;
+    State state = *joined;
+    enter(block, state);
+    for (Operation &op : block)
+      apply(op, state);
+    return state;
   }
 
   bool merge(Block *block, const State &incoming) {
@@ -429,6 +507,9 @@ private:
   }
 
   LogicalResult checkCopy(Operation &op, Type type) {
+    // P19 sections 6, 84, 158: an Arena owner is move-only for every backing.
+    if (isa<sec::ArenaType>(type))
+      return op.emitOpError("copies an Arena owner, which is move-only");
     if (facts.needsDestruction(type))
       return op.emitOpError("copies a value that needs destruction");
     if (isa<sec::RefMutType, sec::SliceMutType>(type))
@@ -516,6 +597,8 @@ private:
         Subobject target = resolve(read.getPlace());
         return requireAvailable(op, state, target.root, target.path);
       }
+      if (isa<sec::ArenaType>(read.getResult().getType()))
+        return op.emitOpError("copies an Arena owner, which is move-only");
       if (facts.needsDestruction(read.getResult().getType()))
         return op.emitOpError("copies a value that needs destruction");
     }
@@ -603,6 +686,8 @@ private:
   llvm::DenseSet<Value> managedStorage;
   llvm::DenseMap<int32_t, Tracked> registrations;
   llvm::DenseMap<Block *, State> entry;
+  // edges holds the latest state sent along each control-flow edge.
+  std::map<std::pair<Block *, Block *>, State> edges;
 };
 
 class VerifyOwnershipPass final : public sec::impl::SecVerifyOwnershipBase<VerifyOwnershipPass> {

@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-11-09 (borrow keyword spacing, § 21(12)); 2026-11-04 (owner clarifications: preserve authored declaration blank lines in compact style, § 7(4), and mandatory function/comment separation, § 7(7a)); 2026-10-28 (MD-029/MD-042 error-pattern and inactive-arm preservation §§ 20(11)–20(12); MD-062 metadata spacing and preservation policy §§ 22(11)–22(13)); 2026-10-27 (MD-099 comment-column cap §§ 9(10a), 12(6a); MD-100 enum-only exemption § 15(4a); MD-037 `sec fmt` path selection §§ 28(9)–28(14)); 2026-10-18 (trailing single-line block comments, MD-097; direct unsafe call, MD-079)
+- **Last updated:** 2026-11-30 (Amendment block expressions); 2026-11-09 (borrow keyword spacing, § 21(12)); 2026-11-04 (owner clarifications: preserve authored declaration blank lines in compact style, § 7(4), and mandatory function/comment separation, § 7(7a)); 2026-10-28 (MD-029/MD-042 error-pattern and inactive-arm preservation §§ 20(11)–20(12); MD-062 metadata spacing and preservation policy §§ 22(11)–22(13)); 2026-10-27 (MD-099 comment-column cap §§ 9(10a), 12(6a); MD-100 enum-only exemption § 15(4a); MD-037 `sec fmt` path selection §§ 28(9)–28(14)); 2026-10-18 (trailing single-line block comments, MD-097; direct unsafe call, MD-079)
 - **Document revision:** 2.3
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/formatter.md`
 - **Replaces:** Earlier legacy revision at the same canonical path
 - **Repository baseline reviewed:** `main-reviewed-2026-09-23`
@@ -2066,3 +2066,7 @@ compare equivalent syntax/AST meaning modulo trivia and source positions
 § 32(11) The correction catalogue may expand through dogfooding without weakening the unambiguity requirement.
 
 § 32(12) Published normative paragraph identifiers are stable references and are never casually renumbered in later revisions.
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. The formatter preserves the syntactic choice between statement block, set literal, block expression and unsafe block expression (`rules/foundations/grammar.md` § 67A) and their explicit returns; it never inserts `return` and never converts a set literal into a block or back.

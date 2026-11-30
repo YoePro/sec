@@ -2,9 +2,9 @@
 
 - Status: Normative
 - Created: 2026-09-03
-- Last updated: 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
+- Last updated: 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
 - Document revision: 2.0
-- Sec language version: 0.1
+- Sec language version: 0.1.1
 - Canonical path: `rules/compiler/semantic_ir.md`
 - Replaces: `rules/compiler/semantic_ir.txt`
 - Repository baseline reviewed: `998d8d1` (latest publicly verifiable `main` while this revision was prepared; the current Iterator[T] design is incorporated as a later project decision)
@@ -828,6 +828,8 @@ StaticProperty
 - Lowering emits them on the static's single `sec.static.global` as `sec.static_id` and, for a referenced static, `sec.address_taken = true`. Static loads, stores and Place roots resolve through that same declaration.
 - A function-local `static let` remains one static and never becomes per-call storage.
 - A `static@N` return origin names `StaticID` N in its own module. Equal IDs in different modules never alias, and an imported static origin that cannot be linked fails closed.
+
+§ 28(7) **Amendment MD-130 (2026-11-30, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md` § 6(4)).** Static storage stays valid throughout its active lifetime (`rules/declarations/static.md` § 5A). Semantic IR keeps the resolved static storage identity (§ 28(6)), replacement semantics and destruction authority. The verifier rejects facts that authorize an ordinary destructive extraction (move-out or `discard`) from a `place.static-root` Place or its owned projections. Lowering never synthesizes default initialization, implicit copies or a runtime availability flag in place of source validation. Legal initialization, reads, borrows, replacement and shutdown are unchanged. No new opcode is required.
 
 ---
 
@@ -3587,6 +3589,9 @@ growth while such a borrow is live (S1162), the reference stays `proven`
 borrow of a `dynamic-array.element-place` to name exactly that Place's
 backing domain (2026-11-23).
 
+
+§ 127(MD-135) (2026-11-30, `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md` § 8.) A dynamic-array Append keeps its resolved transaction facts: the prepared reusable source or temporary, the conditional transfer, success and failure edges, live-element count, cleanup obligations, provider and backing-transition plan. A destructive source is consumed only on the edge where capacity is ensured, immediately before `dynamic-array.append-prepared`; on the failure edge it stays in its Place with its cleanup obligation, and an unaccepted temporary is cleaned there.
+
 ### § 127.1 Dynamic-array type
 
 Semantic IR adds:
@@ -3871,3 +3876,7 @@ Do not print assumed physical pointer layout.
 § 128(2) Semantic IR builds decimal constants, range bounds and defaults only from immutable Sema-resolved coefficient/scale facts and the frozen type-level fixed scale (origin `explicit`, `inherited` or `inferred`, with preferred scale and limiting bound for inferred scales). It never re-parses a default lexeme or re-infers a scale from the AST.
 
 § 128(3) Construction of a fixed-scale nominal value is checked (exact placement at the scale, coefficient width, contracts in source order). A schema or lowering path that cannot carry the required guard rejects the program explicitly; no optimization may change an observable `.Scale` or turn a nominal value into a plain carrier.
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Semantic IR represents a block expression (`rules/foundations/grammar.md` § 67A) with a local result continuation distinct from callable return and spawn completion: each continuing predecessor supplies one compatible initialized result after the block cleanup, a noncontinuing one supplies none, and existing CFG, Place, ownership and cleanup operations express it (a join value or destination storage). The verifier rejects a local return lowered to a callable return, a continuing edge without a result, use of the result before required cleanup and loss of unsafe or effect provenance. No new opcode or schema is mandated.

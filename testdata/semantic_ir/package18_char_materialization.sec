@@ -1,0 +1,7 @@
+module main
+
+fn Characters() Result[uint, CollectionError] {
+    let text := "héj🌍"
+    let values := try text.ToCharArray()
+    return Ok(values.Len)
+}

@@ -3,6 +3,7 @@ package sema
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -35,6 +36,10 @@ type OpenCallableContract struct {
 	ABI             string
 	Unsafe          bool
 	Provenance      string
+	// MD-138: invocation requirements are semantic signature dependencies,
+	// independent of optional effect guarantees. A pending body is not empty.
+	ExecutionRequirements []string
+	RequirementBody       CallableBodyID
 }
 
 // functionTypeGraphContract constructs the public invocation contract after
@@ -47,7 +52,8 @@ func functionTypeGraphContract(typ Type) *OpenCallableContract {
 		return nil
 	}
 	contract := &OpenCallableContract{ReturnType: graphTypeIdentity(*typ.FunctionReturnType),
-		Capability: normalizedCallableCapability(typ.FunctionCapability), ABI: "Sec", Provenance: "validated-function-type"}
+		Capability: normalizedCallableCapability(typ.FunctionCapability), ABI: "Sec", Provenance: "validated-function-type",
+		ExecutionRequirements: slices.Clone(typ.FunctionRequirements), RequirementBody: typ.FunctionRequirementBody}
 	for _, typ := range typ.FunctionParameterTypes {
 		contract.Parameters = append(contract.Parameters, CallableParameterContract{TypeIdentity: graphTypeIdentity(typ),
 			Ref: typ.Kind == ReferenceType, MutableRef: typ.ReferenceMutable})
@@ -63,6 +69,12 @@ func functionTypeGraphContract(typ Type) *OpenCallableContract {
 // bodies, optional inferred effects or current navigation coordinates.
 // Rules: rules/analysis/call_graph.md — "Open callable contract", "Callable node identity".
 func (contract *OpenCallableContract) setIdentity() {
+	// A function type without an inferred body has a fixed (possibly empty)
+	// contract. Only an actual pending body distinguishes unknown from empty.
+	// Rules: rules/concurrency/cancellation.md — §24A(4),(7), §56(11).
+	if contract.ExecutionRequirements == nil && contract.RequirementBody == "" {
+		contract.ExecutionRequirements = []string{}
+	}
 	contract.ID = ""
 	key, _ := json.Marshal(contract)
 	contract.ID = CallableContractID("callable-contract|" + graphIdentityDigest(key))
@@ -76,6 +88,7 @@ func cloneOpenCallableContract(contract *OpenCallableContract) *OpenCallableCont
 	}
 	result := *contract
 	result.Parameters = append([]CallableParameterContract(nil), contract.Parameters...)
+	result.ExecutionRequirements = slices.Clone(contract.ExecutionRequirements)
 	return &result
 }
 
@@ -182,6 +195,18 @@ func validGraphCallableContract(contract *OpenCallableContract, scope CallGraphS
 			return false
 		}
 	}
+	set := executionRequirementSet{}
+	for _, entry := range contract.ExecutionRequirements {
+		kind, known := executionRequirementEntries[entry]
+		if !known {
+			return false
+		}
+		set.add(kind, requirementWitness{})
+	}
+	if !slices.Equal(contract.ExecutionRequirements, requirementEntries(set)) ||
+		(contract.RequirementBody != "" && contract.ExecutionRequirements != nil) {
+		return false
+	}
 	copy := cloneOpenCallableContract(contract)
 	copy.setIdentity()
 	expected := copy.ID
@@ -201,7 +226,8 @@ func interfaceInvocationContract(receiver Type, required Function) *OpenCallable
 	iface := dereferenceType(receiver)
 	contract := &OpenCallableContract{Operation: required.Name, ReturnType: graphTypeIdentity(required.ReturnType), Receiver: graphTypeIdentity(iface),
 		ReceiverMutable: required.ReceiverMutable,
-		ABI:             "Sec", Unsafe: required.Unsafe, Provenance: "validated-interface-declaration"}
+		ABI:             "Sec", Unsafe: required.Unsafe, Provenance: "validated-interface-declaration",
+		ExecutionRequirements: slices.Clone(required.ExecutionRequirements)}
 	for _, parameter := range required.Parameters {
 		contract.Parameters = append(contract.Parameters, CallableParameterContract{TypeIdentity: graphTypeIdentity(parameter.Type),
 			Ref: parameter.Ref || parameter.Type.Kind == ReferenceType, MutableRef: parameter.MutableRef || (parameter.Type.Kind == ReferenceType && parameter.Type.ReferenceMutable), Consuming: parameter.Consuming, Variadic: parameter.Variadic})

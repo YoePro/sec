@@ -232,6 +232,12 @@ type Analyzer struct {
 	// struct-shaped literal that Sema materialized as a default, so a generic
 	// instance such as Box[int] is not re-resolved from its bare name.
 	synthesizedStructTypes map[*ast.StructLiteral]Type
+	// synthesizedArenaDiscriminators separates the builtin `Arena {}` defaults
+	// of one synthesized default tree, which share a source token, so each
+	// gets its own fresh domain (MD-136 T07). synthesizedArenaOrdinals counts
+	// them per token in traversal order.
+	synthesizedArenaDiscriminators map[*ast.StructLiteral]string
+	synthesizedArenaOrdinals       map[sourceTokenKey]int
 	// comparisonConstantOperands records, per comparison operand, the integer
 	// value of a named compile-time constant (an immutable, non-transient
 	// binding) resolved in the operand's own scope, so later analyses never
@@ -243,6 +249,7 @@ type Analyzer struct {
 	resolvedSwitchFlows map[*ast.SwitchStatement]ResolvedSwitchFlow
 	// resolvedEnumCaseOwners retains actual case selection, including compiler-provided enums.
 	resolvedEnumCaseOwners  map[*ast.MemberExpression]Type
+	numericUnitOwners       map[*ast.MemberExpression]Type
 	resolvedEnumConstants   map[ast.Expression]*big.Int
 	resolvedEnumConversions map[ast.Expression]ResolvedEnumConversion
 	// Accepted explicit conversion call identities; ordinary/intrinsic calls are excluded.
@@ -316,21 +323,27 @@ type Analyzer struct {
 	// SEC-MLIR Package 14 sections 14-17: compact Sema-owned array literal
 	// facts keyed by source syntax. Consumers will use the read-only query
 	// introduced in P14-19 instead of rebuilding the literal from the AST.
-	resolvedArrayLiteralPlans map[*ast.ArrayLiteral]ResolvedArrayLiteralPlan
-	resolvedArrayIndexPlans   map[*ast.IndexExpression]ResolvedArrayIndexPlan
-	resolvedListIndexPlans    map[*ast.IndexExpression]ResolvedListIndexPlan
-	resolvedSliceIndexPlans   map[*ast.IndexExpression]ResolvedSliceIndexPlan
-	activeConditionFacts      []activeConditionFact
-	arenaHeadroom             arenaHeadroomState
-	executionContracts        map[CallableID]ResolvedExecutionContract
-	callableRequirementChecks []callableRequirementCheck
-	arenaHeadroomPlans        map[*ast.MemberExpression]ResolvedArenaHeadroomObservation
-	arenaHeadroomBarrier      uint64
-	conditionBindingVersions  map[string]uint64
-	conditionProofBarrier     uint64
-	placeRootIDs              map[sourceTokenKey]PlaceRootID // deterministic Place root identities
-	synchronizationResources  map[ast.Expression]SynchronizationResourceFact
-	resourceIdentityDomain    *SynchronizationResourceSnapshot
+	resolvedArrayLiteralPlans       map[*ast.ArrayLiteral]ResolvedArrayLiteralPlan
+	resolvedArrayIndexPlans         map[*ast.IndexExpression]ResolvedArrayIndexPlan
+	resolvedListIndexPlans          map[*ast.IndexExpression]ResolvedListIndexPlan
+	resolvedSliceIndexPlans         map[*ast.IndexExpression]ResolvedSliceIndexPlan
+	activeConditionFacts            []activeConditionFact
+	arenaHeadroom                   arenaHeadroomState
+	executionContracts              map[CallableID]ResolvedExecutionContract
+	executionRequirementInvocations map[CallableID][]executionRequirementInvocation
+	callableRequirementChecks       []callableRequirementCheck
+	// MD-135 transactional collection insertions (collection_transactions.go).
+	collectionTransactions        map[*ast.CallExpression]ResolvedCollectionTransaction
+	staticConsumptionReported     map[sourceTokenKey]bool
+	pendingCollectionTransactions map[*ast.CallExpression]Place
+	matchTransactionSource        *Place
+	arenaHeadroomPlans            map[*ast.MemberExpression]ResolvedArenaHeadroomObservation
+	arenaHeadroomBarrier          uint64
+	conditionBindingVersions      map[string]uint64
+	conditionProofBarrier         uint64
+	placeRootIDs                  map[sourceTokenKey]PlaceRootID // deterministic Place root identities
+	synchronizationResources      map[ast.Expression]SynchronizationResourceFact
+	resourceIdentityDomain        *SynchronizationResourceSnapshot
 	// nestedCallableWrites logs, per function-value binding declaration, the
 	// identities assigned in scopes nested below the declaration, and
 	// loopWrittenNames the bindings the current function assigns inside a
@@ -629,6 +642,9 @@ type Analyzer struct {
 	// planTargetOS and planTargetArch are the selected plan's target
 	// identity, empty without a plan.
 	planTargetOS, planTargetArch string
+	// planTargetName and planVariant are the selected project Target and
+	// Variant, empty when the build selected none (MD-136 § 6(4)).
+	planTargetName, planVariant string
 	// planFingerprints are the selected plan's semantic fingerprints.
 	planFingerprints layout.PlanFingerprints
 	// Unsafe operation sites, active unsafe blocks and call-form prefixes
@@ -993,9 +1009,12 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.durationConversions = map[ast.Expression]DurationConversionPlan{}
 	a.roundedConversions = map[ast.Expression]RoundedConversionPlan{}
 	a.synthesizedStructTypes = map[*ast.StructLiteral]Type{}
+	a.synthesizedArenaDiscriminators = map[*ast.StructLiteral]string{}
+	a.synthesizedArenaOrdinals = map[sourceTokenKey]int{}
 	a.comparisonConstantOperands = map[ast.Expression]*big.Int{}
 	a.resolvedSwitchFlows = map[*ast.SwitchStatement]ResolvedSwitchFlow{}
 	a.resolvedEnumCaseOwners = map[*ast.MemberExpression]Type{}
+	a.numericUnitOwners = map[*ast.MemberExpression]Type{}
 	a.resolvedEnumConstants = map[ast.Expression]*big.Int{}
 	a.resolvedEnumConversions = map[ast.Expression]ResolvedEnumConversion{}
 	a.enumConversionCalls = nil
@@ -1062,6 +1081,10 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.arenaHeadroom = arenaHeadroomState{}
 	a.arenaHeadroomPlans = nil
 	a.callableRequirementChecks = nil
+	a.collectionTransactions = nil
+	a.staticConsumptionReported = nil
+	a.pendingCollectionTransactions = map[*ast.CallExpression]Place{}
+	a.matchTransactionSource = nil
 	a.arenaHeadroomBarrier = 0
 	a.arrayIndexMutationEpoch = 0
 	a.resolvedUnionConstructions = map[ast.Expression]ResolvedUnionConstruction{}
@@ -1157,6 +1180,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.loopBackedgePlaces = nil
 	a.cancellableDepth = 0
 	a.executionRequirements = nil
+	a.executionRequirementInvocations = nil
+	a.executionContracts = nil
 	a.loopDepth = 0
 	a.loopBreakFrames = nil
 	a.scopeDepth = 0
@@ -4255,6 +4280,12 @@ func (a *Analyzer) matchPatternInfoNoDiagnostics(pattern ast.Expression, subject
 		}
 		return matchPatternInfo{Kind: "variant", Variant: variant.Name}, true
 	case *ast.Identifier:
+		// flowcontrol_match.md § 8(1), (4): bare Ok/Err of a Result subject.
+		if subjectType.Kind == ResultType && len(subjectType.TypeArgs) == 2 && (pattern.Value == "Ok" || pattern.Value == "Err") {
+			if _, shadowed := a.symbols.lookup(pattern.Value); !shadowed {
+				return matchPatternInfo{Kind: pattern.Value, PayloadVariant: pattern.Value}, true
+			}
+		}
 		return matchPatternInfo{BindingName: pattern.Value, BindingType: subjectType, Kind: "catchall"}, true
 	default:
 		return matchPatternInfo{}, false
@@ -5079,6 +5110,11 @@ func (a *Analyzer) localReferenceOriginInExpression(expr ast.Expression) (string
 					return origin.Name, origin.Token, true
 				}
 			}
+		}
+		// A `ref`/`ref mut` capture makes the closure value a reference
+		// holder of local storage (lambda-functions.md §§ 20, 23-24).
+		if captures := a.lambdaBorrowCaptures[expr]; len(captures) != 0 {
+			return captures[0].Name, captures[0].Token, true
 		}
 	}
 	return "", lexer.Token{}, false
@@ -6053,102 +6089,6 @@ func (a *Analyzer) mergeInheritedInterfaceRequirements(iface *Type) {
 			iface.InterfaceEvents = append(iface.InterfaceEvents, event)
 		}
 	}
-}
-
-func (a *Analyzer) interfaceMethodRequirement(interfaceName string, fn *ast.FunctionDeclaration) Function {
-	function := Function{
-		Name:            fn.Name.Value,
-		Module:          a.currentModule,
-		Token:           fn.Name.Token,
-		Static:          fn.Static,
-		ReceiverMutable: fn.ReceiverCapability == ast.ReceiverMutable,
-	}
-	if !fn.Static {
-		function.ImplTarget = interfaceName
-	}
-	a.withImplTarget(interfaceName, func() {
-		for _, param := range fn.Parameters {
-			paramType, ok := a.resolveType(param.Type)
-			if !ok {
-				// Keep the position with an invalid type so conformance does
-				// not report a parameter-count cascade of the unresolved type.
-				function.Parameters = append(function.Parameters, FunctionParameter{Name: param.Name.Value, Type: Type{Kind: InvalidType}, Token: param.Name.Token, Ref: param.Ref, MutableRef: param.MutableRef, Consuming: param.Consuming, Variadic: param.Variadic})
-				continue
-			}
-			if paramType.Kind == VoidType {
-				a.addErrorAtToken(param.Type.Token, "interface method parameter %q cannot have type void", param.Name.Value)
-				continue
-			}
-			if param.Consuming && paramType.Kind == ReferenceType {
-				if paramType.ReferenceMutable {
-					a.addErrorAtToken(param.Name.Token, "consuming parameter cannot use ref mut type")
-				} else {
-					a.addErrorAtToken(param.Name.Token, "consuming parameter cannot use ref type")
-				}
-				continue
-			}
-			function.Parameters = append(function.Parameters, FunctionParameter{
-				Name:       param.Name.Value,
-				Type:       paramType,
-				Token:      param.Name.Token,
-				Ref:        param.Ref,
-				MutableRef: param.MutableRef,
-				Consuming:  param.Consuming,
-				Variadic:   param.Variadic,
-			})
-		}
-		returnType, ok := a.resolveType(fn.ReturnType)
-		if ok {
-			function.ReturnType = returnType
-		} else {
-			function.ReturnType = Type{Kind: InvalidType}
-		}
-		a.checkToStringSignature(fn, function.ReturnType)
-	})
-	return function
-}
-
-func sameInterfaceRequirementSignature(left Function, right Function) bool {
-	if left.Static != right.Static || left.ReceiverMutable != right.ReceiverMutable {
-		return false
-	}
-	if len(left.Parameters) != len(right.Parameters) {
-		return false
-	}
-	for i := range left.Parameters {
-		if left.Parameters[i].Ref != right.Parameters[i].Ref || left.Parameters[i].MutableRef != right.Parameters[i].MutableRef || left.Parameters[i].Consuming != right.Parameters[i].Consuming || left.Parameters[i].Variadic != right.Parameters[i].Variadic {
-			return false
-		}
-		if isSelfParameter(left.Parameters[i]) && isSelfParameter(right.Parameters[i]) {
-			if left.Parameters[i].Type.Kind != ReferenceType || right.Parameters[i].Type.Kind != ReferenceType {
-				return false
-			}
-			continue
-		}
-		if !sameConcreteType(left.Parameters[i].Type, right.Parameters[i].Type) {
-			return false
-		}
-	}
-	return true
-}
-
-// sameInterfaceOverloadIdentity follows rules/declarations/functions.md and
-// rules/declarations/interfaces.md. correction10.md requires parameter-type
-// identity to preserve overloads while return/receiver/ownership remain
-// callable-contract compatibility checks rather than overload discriminators.
-func sameInterfaceOverloadIdentity(left Function, right Function) bool {
-	if left.Name != right.Name || len(left.Parameters) != len(right.Parameters) {
-		return false
-	}
-	for i := range left.Parameters {
-		if left.Parameters[i].Variadic != right.Parameters[i].Variadic {
-			return false
-		}
-		if !sameConcreteType(left.Parameters[i].Type, right.Parameters[i].Type) {
-			return false
-		}
-	}
-	return true
 }
 
 func (a *Analyzer) analyzeUnitDeclaration(stmt *ast.UnitDeclStatement) {
@@ -8084,6 +8024,14 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 	if !a.validateMoveAssignmentTarget(stmt) {
 		return
 	}
+	// A borrowing closure stored into a field of a local owner makes that
+	// owner the holder of its capture borrows, as a struct literal does
+	// (lambda-functions.md §§ 20, 23).
+	if lambda, isLambda := stmt.Value.(*ast.LambdaExpression); isLambda && stmt.Operator == "=" {
+		if root, rooted := borrowRootName(stmt.Target); rooted {
+			a.registerLambdaBorrowCaptures(root, lambda)
+		}
+	}
 
 	if !staticProperty && !staticSymbolOK && stmt.Operator == "=" && a.isRegisterBitField(member) && a.isZeroOrOneIntegerConstant(stmt.Value) {
 		if value, constant := a.integerConstantValue(stmt.Value); constant {
@@ -8119,7 +8067,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 		return
 	}
 	if !registerWrite && !a.canInitialize(targetType, assignmentType, stmt.Value) {
-		a.addErrorAtToken(expressionToken(stmt.Value), "cannot assign %s to %s", typeDisplayName(valueType), typeDisplayName(targetType))
+		a.addTypeMismatchError(expressionToken(stmt.Value), targetType, assignmentType, stmt.Value, "cannot assign %s to %s", typeDisplayName(valueType), typeDisplayName(targetType))
 		return
 	}
 	if registerFieldOK && !registerWrite {
@@ -8698,6 +8646,13 @@ func (a *Analyzer) recordSynthesizedDefaultTypes(expr ast.Expression, typ Type) 
 	case *ast.StructLiteral:
 		if typ.Kind == StructType || typ.Kind == UnionType {
 			a.synthesizedStructTypes[expr] = typ
+		}
+		if isBuiltinArenaType(typ) {
+			if _, numbered := a.synthesizedArenaDiscriminators[expr]; !numbered {
+				key := sourceTokenLocation(expr.Token)
+				a.synthesizedArenaDiscriminators[expr] = fmt.Sprintf("synthesized-default#%d", a.synthesizedArenaOrdinals[key])
+				a.synthesizedArenaOrdinals[key]++
+			}
 		}
 		var variant UnionVariant
 		variantOK := false
@@ -10587,6 +10542,12 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 	if subjectType.Kind == InvalidType {
 		return Type{Kind: InvalidType}
 	}
+	previousTransaction := a.matchTransactionSource
+	a.matchTransactionSource = nil
+	if place, transactional := a.collectionTransactionSource(expr.Subject); transactional {
+		a.matchTransactionSource = &place
+	}
+	defer func() { a.matchTransactionSource = previousTransaction }()
 	// A constructed subject such as `Some(<-h)` owns what it was built from,
 	// exactly like the same construction in a `let` initializer: the operands
 	// it takes are moved when the subject is evaluated. A Place subject keeps
@@ -11153,6 +11114,18 @@ func (a *Analyzer) analyzeMatchPattern(pattern ast.Expression, subjectType Type)
 		a.addErrorAtToken(pattern.Token, "payload match pattern requires a union, Result, or Option subject")
 		return matchPatternInfo{}, false
 	case *ast.Identifier:
+		// flowcontrol_match.md § 8(1), (4): a bare Ok or Err is the Result
+		// variant pattern (`Ok =>` for Result[void, E]), not a binding, unless
+		// a value of that name is in scope.
+		if subjectType.Kind == ResultType && len(subjectType.TypeArgs) == 2 && (pattern.Value == "Ok" || pattern.Value == "Err") {
+			if _, shadowed := a.symbols.lookup(pattern.Value); !shadowed {
+				payload := subjectType.TypeArgs[0]
+				if pattern.Value == "Err" {
+					payload = subjectType.TypeArgs[1]
+				}
+				return a.analyzeResultPayloadPattern(pattern.Value, nil, pattern.Token, payload)
+			}
+		}
 		if subjectType.Kind == UnionType {
 			if variant, ok := lookupUnionVariant(subjectType, pattern.Value); ok {
 				a.bindDefinition(pattern.Token, variant.Token)

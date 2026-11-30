@@ -146,6 +146,9 @@ func (a *Analyzer) checkAssignmentEscapesLocalReference(target ast.Expression, v
 	if a.checkAssignmentEscapesMatchPayload(target, value) {
 		return true
 	}
+	if a.rejectFreeSelfReferenceEscape(target, value) {
+		return true
+	}
 	originName, originToken, ok := a.localReferenceOriginInExpression(value)
 	if !ok {
 		return false
@@ -265,4 +268,65 @@ func localOriginNoun(originName string) string {
 		return originName
 	}
 	return "local variable " + originName
+}
+
+// rejectFreeSelfReferenceEscape keeps every reference to self or its storage
+// inside the free body: it may be stored in self's own storage or in a local
+// of free, never through a reference (a field that borrows other storage) or
+// into storage outside free, which outlives self's destruction.
+// Rules: rules/memory/destruction.md — § 15.3(2), § 35.8(3); rules/analysis/escape_analysis.md — "Diagnostic categories".
+func (a *Analyzer) rejectFreeSelfReferenceEscape(target ast.Expression, value ast.Expression) bool {
+	if !a.currentFunctionMetadata.CustomFree {
+		return false
+	}
+	token, references := a.selfReferenceIn(value)
+	if !references {
+		return false
+	}
+	place, resolved := a.resolvePlace(target)
+	if !resolved {
+		return false
+	}
+	if (place.Root == "self" || place.RootKind == PlaceRootLocal) && !placeHasDereference(place) {
+		return false
+	}
+	a.reportEscapeAssignmentDiagnostic(target, value, token, diagnostics.EscapeOuterPlace,
+		"free cannot store a reference to self into %s, which outlives the destruction of self", place.String())
+	return true
+}
+
+// selfReferenceIn reports a value that refers to self's own storage: a
+// borrow of a self Place (not through a reference field), a holder whose
+// origin is self, or a closure capturing either.
+// Rules: rules/memory/destruction.md — § 15.3(2).
+func (a *Analyzer) selfReferenceIn(value ast.Expression) (lexer.Token, bool) {
+	switch value := value.(type) {
+	case *ast.RefExpression:
+		if place, ok := a.resolvePlace(value.Value); ok && place.Root == "self" && !placeHasDereference(place) {
+			return value.Token, true
+		}
+	case *ast.SliceExpression:
+		if place, ok := a.resolvePlace(value.Left); ok && place.Root == "self" && !placeHasDereference(place) && place.Type.Kind != ReferenceType && place.Type.Kind != SliceType {
+			return expressionToken(value), true
+		}
+	case *ast.Identifier:
+		if symbol, ok := a.symbols.lookup(value.Value); ok && typeCarriesReferenceOrigin(symbol.Type) && symbol.Type.ReferenceOriginName == "self" {
+			return value.Token, true
+		}
+	case *ast.LambdaExpression:
+		for _, capture := range a.lambdaBorrowCaptures[value] {
+			if capture.Place.Root == "self" && !placeHasDereference(capture.Place) {
+				return capture.Token, true
+			}
+		}
+		for _, capture := range value.Captures {
+			if capture.Name == nil {
+				continue
+			}
+			if symbol, ok := a.symbols.lookup(capture.Name.Value); ok && typeCarriesReferenceOrigin(symbol.Type) && symbol.Type.ReferenceOriginName == "self" {
+				return capture.Name.Token, true
+			}
+		}
+	}
+	return lexer.Token{}, false
 }

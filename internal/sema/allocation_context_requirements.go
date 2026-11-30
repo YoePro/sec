@@ -1,6 +1,9 @@
 package sema
 
-import "sec/internal/lexer"
+import (
+	"maps"
+	"sec/internal/lexer"
+)
 
 // AllocationContextRequirement is the P19 callable summary of § 77: whether
 // the callable needs an ambient allocation context. It is distinct from
@@ -35,7 +38,7 @@ func propagatesAllocationContext(site CallSite) bool {
 }
 
 // AllocationContextRequirements computes the § 77 summary for every callable
-// of the last analysis: a callable requires ambient context when it contains
+// of the last analysis as a detached map: a callable requires ambient context when it contains
 // an ambient allocation site or synchronously calls a callable that
 // requires it (a least fixed point over the call graph). Foreign callees
 // never require a Sec context (§ 64).
@@ -45,7 +48,7 @@ func (a *Analyzer) AllocationContextRequirements() map[CallableID]AllocationCont
 		return nil
 	}
 	if a.allocationContextRequirements != nil {
-		return a.allocationContextRequirements
+		return maps.Clone(a.allocationContextRequirements)
 	}
 	required := map[CallableID]bool{}
 	for _, node := range a.callGraph.Nodes() {
@@ -89,7 +92,7 @@ func (a *Analyzer) AllocationContextRequirements() map[CallableID]AllocationCont
 		}
 	}
 	a.allocationContextRequirements = result
-	return result
+	return maps.Clone(result)
 }
 
 // RequiresAllocationContextAt reports the summary of the callable declared

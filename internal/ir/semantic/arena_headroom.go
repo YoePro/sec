@@ -28,23 +28,44 @@ func (fb *functionBuilder) buildArenaHeadroom(e *ast.MemberExpression, plan sema
 	retained, borrowed := fb.arenaBorrows[plan.InvalidationDomain]
 	provider, defaulted := fb.arenaDefaultProviders[plan.InvalidationDomain]
 	defaulted = defaulted && fb.arenaDefaults[plan.InvalidationDomain]
-	if !borrowed && !defaulted {
+	// P19-20: an Arena reached through a reference parameter observes its
+	// caller-supplied domain through the parameter's referent Place.
+	parameter, callerSupplied := fb.arenaReferenceParameter(e.Object)
+	if !borrowed && !defaulted && !callerSupplied {
 		return builtValue{}, fb.unsupported("Arena.HasResetHeadroom of an Arena not created by FromBuffer or default in this function", token)
+	}
+	var place builtValue
+	if callerSupplied && !borrowed && !defaulted {
+		referent, _, _, err := fb.derefWholeHolder(parameter)
+		if err != nil {
+			return builtValue{}, err
+		}
+		place = referent
+		if fb.arenaStates == nil {
+			fb.arenaStates = map[sema.InvalidationDomainID]uint32{}
+		}
+		if fb.arenaStates[plan.InvalidationDomain] == 0 {
+			fb.arenaStates[plan.InvalidationDomain] = 1
+		}
+	} else {
+		callerSupplied = false
+		owned, stored := fb.ownedStorageOf(e.Object)
+		if !stored {
+			return builtValue{}, fb.unsupported("Arena.HasResetHeadroom of an owner without local storage", token)
+		}
+		place = fb.ownedStoragePlace(owned, token)
 	}
 	state, numbered := fb.arenaStates[plan.InvalidationDomain]
 	if !numbered || state == 0 || plan.Epoch == 0 {
 		return builtValue{}, fb.unsupported("Arena.HasResetHeadroom without a numbered owner state", token)
 	}
-	owned, stored := fb.ownedStorageOf(e.Object)
-	if !stored {
-		return builtValue{}, fb.unsupported("Arena.HasResetHeadroom of an owner without local storage", token)
-	}
-	place := fb.ownedStoragePlace(owned, token)
 	facts := &ArenaOperationFacts{StateBefore: state, StateAfter: state, EpochBefore: uint32(plan.Epoch), EpochAfter: uint32(plan.Epoch),
 		BackingKind: "borrowed", GrowthKind: "fixed", RetainedBorrow: retained,
 		Headroom: &ArenaHeadroomFacts{Proof: plan.Proof, LogicalEpochBits: plan.LogicalEpochBits, Query: plan.Query}}
 	backing := arenaBackingFacts(sema.ResolvedArenaOperationPlan{InvalidationDomain: plan.InvalidationDomain}, sema.BackingTransitionNone)
-	if !borrowed {
+	if callerSupplied {
+		facts.BackingKind, facts.GrowthKind, facts.RetainedBorrow = sema.ArenaBackingCallerSupplied, sema.ArenaBackingCallerSupplied, 0
+	} else if !borrowed {
 		facts.BackingKind, facts.RetainedBorrow, facts.ProviderPlan = "none", 0, provider
 		backing.Relation, backing.Authority = string(sema.BackingRelationOwned), string(sema.ReclamationNone)
 	}
@@ -75,7 +96,12 @@ func verifyArenaHeadroomObservation(module *Module, op Operation, values map[Val
 		b.Transition != string(sema.BackingTransitionNone) || f.EpochAdvance != (ArenaEpochAdvanceFacts{}) || f.DependencyProof != "" {
 		return fmt.Errorf("arena.has-reset-headroom observes without a state, epoch or storage transition")
 	}
-	if f.BackingKind != "borrowed" && f.BackingKind != "none" || f.GrowthKind != "fixed" && f.GrowthKind != "growable-nonrelocating" {
+	if f.BackingKind == sema.ArenaBackingCallerSupplied {
+		// P19-20: the caller-supplied domain is borrowed, without a loan or provider.
+		if f.GrowthKind != sema.ArenaBackingCallerSupplied || b.Relation != string(sema.BackingRelationBorrowed) || f.RetainedBorrow != 0 || f.ProviderPlan != "" {
+			return fmt.Errorf("arena.has-reset-headroom with caller-supplied backing observes a borrowed domain without a loan or provider")
+		}
+	} else if f.BackingKind != "borrowed" && f.BackingKind != "none" || f.GrowthKind != "fixed" && f.GrowthKind != "growable-nonrelocating" {
 		return fmt.Errorf("arena.has-reset-headroom requires resolved backing and growth policies")
 	}
 	if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(module.Types, op.Results[0].Type, TypeBool) {
@@ -142,4 +168,20 @@ func verifyArenaHeadroomProofs(fn *Function) error {
 		}
 	}
 	return nil
+}
+
+// arenaReferenceParameter reports whether receiver names a parameter holding
+// a reference to an Arena, the caller-supplied subset of P19-20.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — § 106.
+func (fb *functionBuilder) arenaReferenceParameter(receiver ast.Expression) (*ast.Identifier, bool) {
+	identifier, named := receiver.(*ast.Identifier)
+	if !named {
+		return nil, false
+	}
+	place, resolved := fb.owner.analyzer.ResolvedPlaceOf(identifier)
+	if !resolved || place.RootKind != sema.PlaceRootParameter || len(place.Projections) != 0 || place.Type.Kind != sema.ReferenceType ||
+		place.Type.Element == nil || place.Type.Element.Name != "Arena" {
+		return nil, false
+	}
+	return identifier, true
 }

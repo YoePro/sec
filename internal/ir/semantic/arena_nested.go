@@ -17,6 +17,9 @@ type ArenaParentDependency struct {
 	Reference    ReferenceMetadata
 	StaticRange  *StaticSliceRange
 	DynamicRange SliceRangeID
+	// Whole marks a whole reborrow of the parent slice (`bytes[..]`): no
+	// range of its own, the parent slice's complete runtime extent (P19-20).
+	Whole bool
 }
 
 // verifyArenaParent checks that a nested child retains the actual incoming
@@ -42,8 +45,12 @@ func verifyArenaParent(op Operation, source *ReferenceMetadata, bounds *SliceFac
 	if parent.Reference.Validity != ReferenceDynamicEpoch || parent.Reference.InvalidationDomain == 0 || parent.Reference.EpochDependency == 0 || parent.Reference.InvalidationDomain == op.Backing.Domain {
 		return fmt.Errorf("nested Arena requires distinct parent/child domains and the parent epoch")
 	}
-	if (parent.StaticRange == nil) == (parent.DynamicRange == 0) {
-		return fmt.Errorf("nested Arena requires exactly one resolved static or dynamic borrow range")
+	if parent.Whole {
+		if parent.StaticRange != nil || parent.DynamicRange != 0 || bounds == nil || bounds.StaticRange != nil || bounds.DynamicRange != 0 || bounds.RuntimeLength == 0 {
+			return fmt.Errorf("nested Arena whole-slice backing carries no range and keeps the runtime extent of its borrow")
+		}
+	} else if (parent.StaticRange == nil) == (parent.DynamicRange == 0) {
+		return fmt.Errorf("nested Arena requires exactly one resolved static or dynamic borrow range or a whole-slice backing")
 	}
 	if r := parent.StaticRange; r != nil && (r.Start == nil || r.EndExclusive == nil || r.Start.Sign() < 0 || r.Start.Cmp(r.EndExclusive) > 0) {
 		return fmt.Errorf("nested Arena has invalid half-open backing borrow bounds")
@@ -144,7 +151,9 @@ func formatArenaParent(out *strings.Builder, parent *ArenaParentDependency) {
 	}
 	fmt.Fprintf(out, " parent-storage=#%d", parent.Storage)
 	formatReferenceMetadata(out, &parent.Reference)
-	if parent.StaticRange != nil {
+	if parent.Whole {
+		fmt.Fprintf(out, " parent-range=whole")
+	} else if parent.StaticRange != nil {
 		fmt.Fprintf(out, " parent-range=[%s,%s)", parent.StaticRange.Start, parent.StaticRange.EndExclusive)
 	} else {
 		fmt.Fprintf(out, " parent-range=dynamic#%d", parent.DynamicRange)

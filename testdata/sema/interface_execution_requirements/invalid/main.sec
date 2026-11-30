@@ -1,0 +1,30 @@
+module main
+
+interface PlainWork { fn Work() void }
+interface TaskWork { fn Work() void require(task) }
+
+type Inferred struct {}
+impl Inferred implements PlainWork {
+    fn Work() void { Task.Yield() }
+}
+type Declared struct {}
+impl Declared implements PlainWork {
+    fn Work() void require(task) {}
+}
+type NeedsBoth struct {}
+impl NeedsBoth implements TaskWork {
+    fn Work() void require(task, thread) {}
+}
+
+type Valid struct {}
+impl Valid implements TaskWork { fn Work() void {} }
+
+fn Invoke(value: ref TaskWork) void { value.Work() }
+fn InvokeConstraint[T: TaskWork](value: ref T) void { value.Work() }
+fn Fixed(value: ref TaskWork) void require(cancellable) { value.Work() }
+fn main() int {
+    let value := Valid{}
+    Invoke(value)
+    InvokeConstraint(value)
+    return 0
+}

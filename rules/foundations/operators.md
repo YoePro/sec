@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-01
-- **Last updated:** 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-11-30 (§ 17(7)–(11) MD-156 plan-resolved widening of target-sized operands); 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/foundations/operators.md`
 - **Repository baseline reviewed:** `28780c01d63c3fc9eec2321ef67e3dd69962f043`
 - **Implementation governance:** `governance/sema.yaml` (`frontend.operators-v2`)
@@ -1288,13 +1288,30 @@ let time: Seconds := Seconds(2)
 distance + time
 ```
 
-**§ 17(7)** Owner decision 2026-11-28: mixed widths within one numeric family widen
-to the wider type. For the arithmetic operators `+`, `-`, `*`, `/` and `%`, two
-plain operands of the same family and different widths yield the wider
-operand's type, and the narrower operand is converted exactly to it before the
-operation. The families are signed fixed-width integers (`int8` … `int256`),
-unsigned fixed-width integers (`uint8` … `uint256`), binary floats (`float32`,
-`float64`) and exact decimals (`decimal`, `decimal128`):
+**§ 17(7)** Owner decision 2026-11-28, completed by MD-156 (2026-11-30,
+`rules/corrections/applied/MD-156-target-sized-numeric-widening-correction-2026-11-30-20261130.md` §§ 1–3): mixed widths within one numeric family widen to a common
+type. The families are signed integers (`int` and `int8` … `int256`), unsigned
+integers (`uint` and `uint8` … `uint256`), binary floats (`float`, `float32`,
+`float64`) and exact decimals (`decimal`, `decimal128`). The target-sized
+`int`, `uint` and `float` take part with the width resolved from the selected
+CompilationPlan (`rules/types/types.md` §§ 10.3, 11). For the arithmetic
+operators `+`, `-`, `*`, `/` and `%`:
+
+- two operands of identical type keep that type;
+- two plain operands of different types in one family yield the
+  explicit-width member of the family at the greater resolved width
+  (`decimal` is the 64-bit-coefficient member). This holds symmetrically, also
+  when the greater width belongs to the target-sized operand, and also at equal
+  width: `int + int64` is `int64` on a 64-bit plan.
+
+Both operands are converted exactly to the common type before the operation.
+The selection is by type, never by value; untyped literals are shaped by
+§ 17(2)–(4) first. The result type of a mixed expression may differ between
+plans: `int + int32` is `int32` on a 32-bit plan and `int64` on a 64-bit plan.
+When no plan width is resolved, the common type is selected only if it is the
+same on every supported plan; otherwise the operands remain an operand type
+error, never a guessed width. Overflow, division, remainder, float and decimal
+failure rules apply in the common type; the result never widens further.
 
 ```sec
 let a: int32 := 1
@@ -1305,8 +1322,9 @@ let e: decimal128 := 2m
 let f := d * e          // decimal128
 ```
 
-**§ 17(8)** An ordered or equality comparison of such operands compares in the wider
-type.
+**§ 17(8)** An ordered or equality comparison of such operands compares in the
+common type of § 17(7), whatever the operand order, and its result stays
+`bool`.
 
 **§ 17(9)** Widening never crosses families: mixing signed and unsigned integers
 (`int32 + uint64`), integers and floats, or floats and decimals remains an
@@ -1315,12 +1333,17 @@ shifts keep their own operand rules (§§ 34–38).
 
 **§ 17(10)** Compound assignment does not widen its target: `a += b` with `a: int32`
 and `b: int64` computes an `int64` that cannot be stored in `a` without an
-explicit conversion, so it is an assignment type error.
+explicit conversion, so it is an assignment type error. The same holds for a
+target-sized destination: `x += y` with `x: int` and `y: int64` is an error on
+every plan, because `int64` and `int` are distinct identities even at equal
+width (MD-156 § 3(5)).
 
 **§ 17(11)** Named, unit-bearing and constrained operands keep § 17(5)–(6) and their
-own rules; widening applies to plain fixed-width operands only. Whether the
-target-sized `int`, `uint` and `float` take part is not decided yet (MD-156);
-until then they mix only with their own type.
+own rules; widening applies to plain primitive operands of the families in
+§ 17(7) only. `byte`, `char`, `rune`, enums, foreign scalars and pointers gain
+no widening through their representation. The widening is an operation-local
+conversion of this operator rule, not a general implicit conversion
+(`rules/types/types.md` § 41(5)).
 
 ---
 

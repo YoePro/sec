@@ -358,32 +358,9 @@ func (fb *functionBuilder) lowerPropertyCompound(stmt *ast.AssignmentStatement, 
 	if err != nil {
 		return builtValue{}, err
 	}
-	rightType, err := fb.owner.internType(*resolved.RightType)
+	updated, err := fb.buildCompoundValue(stmt, resolved, current)
 	if err != nil {
 		return builtValue{}, err
-	}
-	resultType, err := fb.owner.internType(resolved.ResultType)
-	if err != nil {
-		return builtValue{}, err
-	}
-	if resultType != current.typ {
-		return builtValue{}, fmt.Errorf("compound property update type does not match its getter")
-	}
-	value, err := fb.buildExpr(stmt.Value, rightType)
-	if err != nil {
-		return builtValue{}, err
-	}
-	op := Operation{Operands: []ValueID{current.id, value.id}, Location: loc, Operator: strings.TrimSuffix(stmt.Operator, "=")}
-	if !semanticOperatorKind(resolved, &op) {
-		return builtValue{}, fb.unsupported("compound property update "+stmt.Operator, stmt.Token)
-	}
-	updated := builtValue{}
-	if resolved.RuntimeCheck || resolved.ShiftCountProven {
-		if updated, err = fb.emitCheckedOperator(op, resultType, nil, nil, nil); err != nil {
-			return builtValue{}, err
-		}
-	} else {
-		updated = fb.result(op, resultType)
 	}
 	if !fb.storageAllowed(updated.typ) || !trivialDestruction(fb.owner.module, updated.typ) {
 		return builtValue{}, fb.unsupported("compound property update of a non-trivial value", stmt.Token)

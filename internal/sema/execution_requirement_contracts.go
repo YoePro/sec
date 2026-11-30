@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -121,7 +122,8 @@ func (a *Analyzer) collectDeclaredExecutionContracts(program *ast.Program) map[C
 
 // verifyExecutionRequirementContracts infers every callable's requirement
 // summary as a fixed point over synchronous and deferred calls, where a
-// callee with a declared contract contributes that contract. A declared
+// callee with a declared contract contributes that contract. Carried inferred
+// invocation contracts join the same fixed point without invented runtime edges. A declared
 // contract must imply its body's summary: an insufficient declaration is
 // diagnosed at the clause with the first originating operation or callee,
 // and a stronger declaration is kept. The declared entries then become the
@@ -150,9 +152,21 @@ func (a *Analyzer) verifyExecutionRequirementContracts(program *ast.Program) {
 		}
 		return inferred[id]
 	}
+	invocations := a.resolveExecutionRequirementInvocations()
 	for changed := true; changed; {
 		changed = false
 		for _, node := range nodes {
+			for _, invocation := range invocations[node.ID] {
+				if !sameStackExecution(invocation.Execution) {
+					continue
+				}
+				for _, kind := range sortedRequirementKinds(effective(invocation.target)) {
+					witness := requirementWitness{operation: invocation.Operation, source: invocation.Source}
+					if inferred[node.ID].add(kind, witness) {
+						changed = true
+					}
+				}
+			}
 			for _, site := range a.callGraph.Outgoing(node.ID) {
 				if site.Execution != CallExecutionSynchronous && site.Execution != CallExecutionDeferred {
 					continue
@@ -168,6 +182,7 @@ func (a *Analyzer) verifyExecutionRequirementContracts(program *ast.Program) {
 			}
 		}
 	}
+	a.publishExecutionRequirementInvocations(invocations, effective)
 	a.verifyCallableRequirementConversions(effective)
 	for _, node := range nodes {
 		resolved := ResolvedExecutionContract{Inferred: requirementEntries(inferred[node.ID])}
@@ -188,9 +203,9 @@ func (a *Analyzer) verifyExecutionRequirementContracts(program *ast.Program) {
 				continue
 			}
 			reported[contract.clause] = true
-			witness := inferred[node.ID][kind]
-			a.addErrorAtTokenWithMetadataAndPrevious(contract.clause.Token, witness.source, "",
-				fmt.Sprintf("Declare require(%s) (or a contract that implies it, such as require(task) for cancellable), or remove the operation; the declaration is the public contract and is never strengthened implicitly.", executionRequirementEntry(kind)),
+			witness := a.executionRequirementDiagnosticWitness(node.ID, kind, inferred[node.ID][kind], effective)
+			a.addErrorAtTokenWithMetadataAndPrevious(contract.clause.Token, witness.source, diagnostics.ExecutionRequirementContractMismatch,
+				fmt.Sprintf("Declare require(%s) to cover the body while preserving the existing public contract, or remove the dependent operation; the compiler never strengthens the clause implicitly.", strings.Join(executionRequirementRepairEntries(requirementEntries(contract.set), requirementEntries(inferred[node.ID])), ", ")),
 				"%s declares %s, which does not establish %s needed by %s at %d:%d", contract.name, clauseSpelling(contract.clause), executionRequirementEntry(kind), witness.operation, witness.source.Line, witness.source.Column)
 		}
 		// The public contract replaces the body's own needs for callers.
@@ -198,6 +213,7 @@ func (a *Analyzer) verifyExecutionRequirementContracts(program *ast.Program) {
 			a.addDeclaredRequirementSite(node.ID, kind, contract)
 		}
 	}
+	a.validateInterfaceExecutionRequirements()
 }
 
 // addDeclaredRequirementSite makes a declared entry part of the callable's
@@ -266,6 +282,15 @@ func (a *Analyzer) ExecutionContractOf(id CallableID) (ResolvedExecutionContract
 	contract, ok := a.executionContracts[id]
 	contract.Inferred = append([]string(nil), contract.Inferred...)
 	return contract, ok
+}
+
+// ExecutionContractForFunction selects the exact resolved declaration or
+// concrete specialization. A declaration-token search can match a template
+// and several instances and cannot choose the invocation's contract.
+// Rules: rules/compiler/monomorphization.md — §8.3;
+// rules/concurrency/cancellation.md — §24A(4),(9),§59(8).
+func (a *Analyzer) ExecutionContractForFunction(function Function) (ResolvedExecutionContract, bool) {
+	return a.ExecutionContractOf(callableID(function))
 }
 
 // requirementEntries normalizes a summary to canonical clause entries in
@@ -386,11 +411,22 @@ func (a *Analyzer) recordCallableRequirementConversion(target, value Type, expr 
 		source: expr.String(), destination: typeDisplayName(target)})
 }
 
-// recordDeclaredCallableInvocation makes an invocation through a callable
-// type with a declared contract require that contract in the current context.
-// Rules: rules/concurrency/cancellation.md — § 24A(4); MD-138 § 6(5).
-func (a *Analyzer) recordDeclaredCallableInvocation(calleeType Type, expr *ast.CallExpression) {
-	if calleeType.Kind != FunctionType || len(calleeType.FunctionRequirements) == 0 {
+// recordCallableInvocationRequirements makes an invocation through a callable
+// type require its declared contract or retain an inferred contract dependency
+// for resolution after body/specialization analysis.
+// Rules: rules/concurrency/cancellation.md — §24A(4),(7),(9); MD-138 §6(5).
+func (a *Analyzer) recordCallableInvocationRequirements(calleeType Type, expr *ast.CallExpression) {
+	if calleeType.Kind != FunctionType {
+		return
+	}
+	if a.recordSpawnCallRequirements(calleeType, expr) {
+		return
+	}
+	if callableRequirementsPending(calleeType) {
+		a.recordExecutionRequirementInvocation(calleeType.FunctionRequirementBody, expr)
+		return
+	}
+	if len(calleeType.FunctionRequirements) == 0 {
 		return
 	}
 	for _, entry := range calleeType.FunctionRequirements {
@@ -413,7 +449,7 @@ func (a *Analyzer) verifyCallableRequirementConversions(effective func(CallableI
 		id, known := a.callGraph.bodyNodes[check.body]
 		if !known {
 			reported[key] = true
-			a.addErrorAtTokenWithMetadata(check.site, "", "Give the source callable a require clause, or use a destination type whose require clause states what it needs.",
+			a.addErrorAtTokenWithMetadata(check.site, diagnostics.CompilerCapabilityUnavailable, "Give the source callable a require clause, or use a destination type whose require clause states what it needs.",
 				"cannot prove the execution requirements of %s for %s: its contract is unresolved", check.source, check.destination)
 			continue
 		}
@@ -422,8 +458,19 @@ func (a *Analyzer) verifyCallableRequirementConversions(effective func(CallableI
 			continue
 		}
 		reported[key] = true
-		a.addErrorAtTokenWithMetadata(check.site, "",
-			"Declare the requirement on the destination type, for example "+check.destination+" require("+strings.Join(required, ", ")+"); converting to a weaker contract would let the callable run where it cannot execute.",
+		var witness requirementWitness
+		for _, kind := range sortedRequirementKinds(effective(id)) {
+			if !requirementsImply(check.declared, []string{executionRequirementEntry(kind)}) {
+				witness = a.executionRequirementDiagnosticWitness(id, kind, effective(id)[kind], effective)
+				break
+			}
+		}
+		before := len(a.errors)
+		a.addErrorAtTokenWithMetadataAndPrevious(check.site, witness.source, diagnostics.ExecutionRequirementErasure,
+			"Preserve require("+strings.Join(executionRequirementRepairEntries(check.declared, required), ", ")+") on the destination callable type; converting to a weaker contract would let the callable run where it cannot execute.",
 			"cannot use %s, which requires require(%s), as %s", check.source, strings.Join(required, ", "), check.destination)
+		if len(a.errors) > before {
+			a.errors[len(a.errors)-1].RelatedLabel = "execution requirement introduced here"
+		}
 	}
 }

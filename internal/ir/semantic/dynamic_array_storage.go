@@ -322,8 +322,16 @@ func verifyDynamicArrayTransitions(fn *Function) error {
 		}
 	}
 	blockByID := map[BlockID]*Block{}
+	// movedSources maps a value produced by consuming a reusable Place to the
+	// block that consumed it (MD-135 § 8(3), (6)).
+	movedSources := map[ValueID]BlockID{}
 	for _, block := range fn.Blocks {
 		blockByID[block.ID] = block
+		for _, op := range block.Operations {
+			if op.Kind == OpOwnMoveFromPlace && len(op.Results) == 1 {
+				movedSources[op.Results[0].ID] = block.ID
+			}
+		}
 	}
 	tested := func(block *Block, index int, op Operation) (BlockID, BlockID, error) {
 		if index+1 != len(block.Operations)-1 {
@@ -408,8 +416,18 @@ func verifyDynamicArrayTransitions(fn *Function) error {
 					return fmt.Errorf("%s in ^%d must open the success edge of the matching dynamic-array.grow-backing", op.Kind, block.ID)
 				}
 			case OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared:
-				if index != 0 || len(predecessors[block.ID]) == 0 {
+				// MD-135 § 8(3): only the acceptance commit (the deferred
+				// source move and its cleanup cancellation) may precede it.
+				if !onlyAppendCommitBefore(block.Operations[:index]) || len(predecessors[block.ID]) == 0 {
 					return fmt.Errorf("dynamic-array.append-prepared in ^%d must open a block entered after capacity is ensured", block.ID)
+				}
+				// MD-135 § 8(6): a reusable source is consumed only by the
+				// acceptance commit of its own ensured-capacity block, never
+				// before a fallible growth.
+				if op.Kind == OpDynamicArrayAppendPrepared && len(op.Operands) == 2 {
+					if consumedIn, moved := movedSources[op.Operands[1]]; moved && consumedIn != block.ID {
+						return fmt.Errorf("dynamic-array.append-prepared in ^%d accepts a reusable source consumed in ^%d before its capacity was ensured (MD-135)", block.ID, consumedIn)
+					}
 				}
 				for _, predecessor := range predecessors[block.ID] {
 					ensured := false
@@ -433,6 +451,19 @@ func verifyDynamicArrayTransitions(fn *Function) error {
 		}
 	}
 	return nil
+}
+
+// onlyAppendCommitBefore reports whether every operation ahead of a prepared
+// append is part of its acceptance commit: a whole-value move of the
+// reserved source and the cancellation of that source's cleanup.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — Amendment MD-135; rules/collections/collections.md — § 6.7A(7).
+func onlyAppendCommitBefore(ops []Operation) bool {
+	for _, op := range ops {
+		if op.Kind != OpOwnMove && op.Kind != OpOwnMoveFromPlace && op.Kind != OpCleanupCancel {
+			return false
+		}
+	}
+	return true
 }
 
 // blockEndsWithTestOf reports whether a block's state test is a
@@ -475,8 +506,11 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 			return fb.buildEmptyRangeAppend(call, member)
 		}
 	}
-	if !fb.owner.triviallyDestructible(plan.ElementType) || fb.owner.copyClassificationOf(plan.ElementType) != sema.CopyTrivial {
-		return builtValue{}, fb.unsupported("Append of a non-trivial element (element ownership on failure, MD-135)", token)
+	// MD-135 (collections.md § 6.7A): a non-trivial element is accepted only
+	// on the ensured-capacity edge; a single value is required.
+	nonTrivial := !fb.owner.triviallyDestructible(plan.ElementType) || fb.owner.copyClassificationOf(plan.ElementType) != sema.CopyTrivial
+	if nonTrivial && isRange {
+		return builtValue{}, fb.unsupported("range Append of a non-trivial element", token)
 	}
 	if plan.Receiver == nil || plan.Allocation == 0 || plan.Transition.Domain == 0 ||
 		plan.Transition.WhenAbsent != sema.BackingTransitionEstablishDomain || plan.Transition.WithinCapacity != sema.BackingTransitionNone ||
@@ -495,6 +529,8 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 		return builtValue{}, err
 	}
 	var value builtValue
+	pendingDepth := len(fb.pendingArgumentCancels)
+	var temporary *pendingTemporary
 	if isRange {
 		if typ, _ := fb.owner.module.Types.Lookup(element); !isRangeSegmentElement(typ) {
 			return builtValue{}, fb.unsupported("range Append of a non-integer element", token)
@@ -503,6 +539,20 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 		value = fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(rangeEntry.RangeLower), Location: location(expressionToken(call.Arguments[0]))}, element)
 	} else if value, err = fb.buildExpr(call.Arguments[0], element); err != nil {
 		return builtValue{}, err
+	} else if nonTrivial {
+		if _, transactional := fb.owner.analyzer.ResolvedCollectionTransactionOf(call); transactional {
+			// The `<-place` source is a deferred move: it stays in its Place,
+			// with its cleanup, until the commit below.
+			if len(fb.pendingArgumentCancels) == pendingDepth {
+				return builtValue{}, fb.unsupported("Append of a reusable source without a deferred whole-local move (MD-135)", token)
+			}
+		} else {
+			if _, reusable := call.Arguments[0].(*ast.Identifier); reusable {
+				return builtValue{}, fb.unsupported("Append of a non-trivial reusable source without an explicit move", token)
+			}
+			// A fresh temporary: accepted on success, destroyed on failure.
+			temporary = &pendingTemporary{value: value, typ: plan.ElementType, token: expressionToken(call.Arguments[0]), loops: len(fb.loops), block: fb.current.ID}
+		}
 	}
 	resultSema, ok := fb.owner.analyzer.TypeOf(call)
 	if !ok {
@@ -538,11 +588,22 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 	if isRange {
 		appendOp = Operation{Kind: OpDynamicArrayAppendRangePrepared, Operands: []ValueID{owner.id, value.id}, Integer: new(big.Int).Set(count), Location: loc}
 	}
-	fb.emitEnsuredAppend(owner, appendOp, count, plan, allocationType, failure, loc)
+	// MD-135 § 8(2): the deferred source move and its cleanup cancellation
+	// commit only on the ensured-capacity edge; the failure edge keeps them
+	// unmoved and registered.
+	committed := append([]Operation(nil), fb.pendingArgumentCancels[pendingDepth:]...)
+	fb.pendingArgumentCancels = fb.pendingArgumentCancels[:pendingDepth]
+	fb.emitEnsuredAppendCommit(owner, appendOp, count, plan, allocationType, failure, loc, func() { fb.emitAll(committed) })
 	success := fb.result(Operation{Kind: OpResultOk, Location: loc}, resultType)
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{success.id}}}, Location: loc})
 
 	fb.current = failure
+	if temporary != nil {
+		// MD-135 § 4(1): an unaccepted temporary is destroyed exactly once.
+		if err := fb.destroyTemporaries([]pendingTemporary{*temporary}); err != nil {
+			return builtValue{}, err
+		}
+	}
 	reason := fb.result(Operation{Kind: OpEnumConstant, EnumCase: allocationFailed, Location: loc}, collectionType)
 	errorResult := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{reason.id}, Location: loc}, resultType)
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{errorResult.id}}}, Location: loc})
@@ -621,6 +682,14 @@ func (fb *functionBuilder) buildEmptyRangeAppend(call *ast.CallExpression, membe
 // unchanged. fb.current is the block after appendOp.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 25–31, 35–37, 58–68.
 func (fb *functionBuilder) emitEnsuredAppend(owner builtValue, appendOp Operation, count *big.Int, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location) {
+	fb.emitEnsuredAppendCommit(owner, appendOp, count, plan, allocationType, failure, loc, nil)
+}
+
+// emitEnsuredAppendCommit is emitEnsuredAppend with an acceptance commit run
+// at the start of the ensured-capacity block, before the prepared append: a
+// destructive source becomes an owned operand only there (MD-135 § 8(2)-(3)).
+// Rules: rules/collections/collections.md — § 6.7A(2)-(3); rules/mlir/packages/sec-mlir-dialect_package18.md — Amendment MD-135.
+func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Operation, count *big.Int, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location, commit func()) {
 	boolean := fb.owner.module.Types.Intern(Type{Kind: TypeBool, Name: "bool"})
 	facts := BackingMetadata{
 		Domain: uint32(plan.Transition.Domain), Allocation: uint32(plan.Allocation), Context: uint32(plan.ContextIdentity),
@@ -657,6 +726,9 @@ func (fb *functionBuilder) emitEnsuredAppend(owner builtValue, appendOp Operatio
 	fb.current = growBlock
 	grow(sema.BackingTransitionAdvanceEpoch, OpStorageAdvanceEpoch)
 	fb.current = appendBlock
+	if commit != nil {
+		commit()
+	}
 	fb.emit(appendOp)
 }
 

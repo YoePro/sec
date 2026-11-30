@@ -185,7 +185,8 @@ func (a *Analyzer) hasCompatibleInterfaceMethod(typ Type, iface Type, methods []
 			continue
 		}
 		method = a.instantiateGenericImplMethod(method, methodReceiverInfo{Type: typ})
-		if compatibleInterfaceMethodSignature(method, required) &&
+		if a.interfaceExecutionRequirementsCompatible(method, required) &&
+			compatibleInterfaceMethodSignature(method, required) &&
 			method.Static == required.Static &&
 			(required.ReceiverMutable || !method.ReceiverMutable) &&
 			sameConcreteType(method.ReturnType, required.ReturnType) {

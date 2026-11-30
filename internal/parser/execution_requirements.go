@@ -2,6 +2,7 @@ package parser
 
 import (
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -18,7 +19,7 @@ func (p *Parser) parseExecutionRequirements() *ast.ExecutionRequirementClause {
 	for p.hasExecutionRequirementSuffix() {
 		p.skipPeekComments()
 		p.nextToken()
-		p.addError("repeated require clause on one callable at %d:%d", p.curToken.Line, p.curToken.Column)
+		p.executionRequirementDiagnostic(diagnostics.ParserExecutionRequirementRepeatedClause, p.curToken, "Keep one require clause on this callable; combine its entries in that clause.", "repeated require clause on one callable at %d:%d", p.curToken.Line, p.curToken.Column)
 		clause.Invalid = true
 		clause.Repeated = append(clause.Repeated, p.parseExecutionRequirementClause())
 	}
@@ -56,12 +57,12 @@ func (p *Parser) parseExecutionRequirementClause() *ast.ExecutionRequirementClau
 			p.nextToken()
 			clause.Close = p.curToken
 			if len(clause.Entries) == 0 {
-				p.addError("require clause must contain task, thread or cancellable at %d:%d", clause.Token.Line, clause.Token.Column)
+				p.executionRequirementDiagnostic(diagnostics.ParserExecutionRequirementEmpty, clause.Token, "Write at least one of task, thread or cancellable; omit the clause to infer a body contract.", "require clause must contain task, thread or cancellable at %d:%d", clause.Token.Line, clause.Token.Column)
 				clause.Invalid = true
 			}
 			return clause
 		case lexer.EOF, lexer.LBRACE, lexer.RBRACE, lexer.FN, lexer.LET:
-			p.addError("unclosed require clause before %q at %d:%d", p.peekToken.Lexeme, p.peekToken.Line, p.peekToken.Column)
+			p.executionRequirementDiagnostic(diagnostics.ParserExecutionRequirementMalformed, p.peekToken, "Close require(...) before the callable body or next declaration.", "unclosed require clause before %q at %d:%d", p.peekToken.Lexeme, p.peekToken.Line, p.peekToken.Column)
 			clause.Invalid = true
 			return clause
 		}
@@ -70,17 +71,17 @@ func (p *Parser) parseExecutionRequirementClause() *ast.ExecutionRequirementClau
 		clause.Entries = append(clause.Entries, entry)
 		valid := entry.Type == lexer.IDENT && (entry.Lexeme == "task" || entry.Lexeme == "thread" || entry.Lexeme == "cancellable")
 		if !valid {
-			p.addError("unsupported require entry %q in Sec 0.1.1 at %d:%d", entry.Lexeme, entry.Line, entry.Column)
+			p.executionRequirementDiagnostic(diagnostics.ParserExecutionRequirementEntry, entry, "Supported execution requirements in Sec 0.1.1 are task, thread and cancellable. Entries are names, not expressions or parameterized conditions.", "unsupported require entry %q in Sec 0.1.1 at %d:%d", entry.Lexeme, entry.Line, entry.Column)
 			clause.Invalid = true
 		}
 		if seen[entry.Lexeme] {
-			p.addError("repeated require entry %q at %d:%d", entry.Lexeme, entry.Line, entry.Column)
+			p.executionRequirementDiagnostic(diagnostics.ParserExecutionRequirementRepeatedEntry, entry, "Write each entry once; task already implies cancellable, but explicitly listing both is valid.", "repeated require entry %q at %d:%d", entry.Lexeme, entry.Line, entry.Column)
 			clause.Invalid = true
 		}
 		seen[entry.Lexeme] = true
 		p.skipPeekComments()
 		if p.peekToken.Type != lexer.COMMA && p.peekToken.Type != lexer.RPAREN {
-			p.addError("require entries are names separated by commas, not expressions, at %d:%d", p.peekToken.Line, p.peekToken.Column)
+			p.executionRequirementDiagnostic(diagnostics.ParserExecutionRequirementMalformed, p.peekToken, "Separate task, thread and cancellable with commas; arbitrary conditions and parameterized entries are not supported.", "require entries are names separated by commas, not expressions, at %d:%d", p.peekToken.Line, p.peekToken.Column)
 			clause.Invalid = true
 			for p.peekToken.Type != lexer.COMMA && p.peekToken.Type != lexer.RPAREN && p.peekToken.Type != lexer.EOF && p.peekToken.Type != lexer.LBRACE && p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.FN && p.peekToken.Type != lexer.LET {
 				p.nextToken()
@@ -96,5 +97,16 @@ func (p *Parser) parseExecutionRequirementClause() *ast.ExecutionRequirementClau
 			p.nextToken()
 			clause.Commas = append(clause.Commas, p.curToken)
 		}
+	}
+}
+
+// executionRequirementDiagnostic emits a focused registered error with correcting
+// help while respecting the parser's diagnostic limit and deduplication.
+// Rules: rules/tooling/diagnostics.md §29(7); rules/foundations/grammar.md §101A.
+func (p *Parser) executionRequirementDiagnostic(id string, at lexer.Token, help, format string, args ...any) {
+	before := len(p.diagnostics)
+	p.addDiagnostic(id, at, nil, nil, format, args...)
+	if len(p.diagnostics) > before && p.diagnostics[len(p.diagnostics)-1].ID == id {
+		p.diagnostics[len(p.diagnostics)-1].Help = help
 	}
 }

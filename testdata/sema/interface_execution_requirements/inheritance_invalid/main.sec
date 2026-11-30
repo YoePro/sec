@@ -1,0 +1,11 @@
+module main
+
+interface Plain { fn Work() void }
+interface TaskOnly { fn Work() void require(task) }
+interface ThreadOnly { fn Work() void require(thread) }
+interface Mixed implements Plain, TaskOnly {}
+interface Distinct implements TaskOnly, ThreadOnly {}
+interface OwnConflict {
+    fn Work() void require(task)
+    fn Work() void require(thread)
+}

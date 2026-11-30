@@ -142,6 +142,10 @@ dynamic-epoch reference facts (TestPackage19ArenaAllocationLowering).
 As § 16, with checked count and slice facts; locally handled `try` lowers
 since P19-33.
 
+New, Alloc and Reset on an Arena reached through a `ref mut Arena` parameter
+lower with caller-supplied backing since P19-20 (2026-11-30;
+TestPackage19ParameterArenaLowering on armv7 and amd64).
+
 ## 18. AllocationError mapping
 
 ArenaFailurePlan maps to the core AllocationError (P19-06).
@@ -177,7 +181,9 @@ P17 cleanup performs Release at scope exit; explicit Release cancels it
 
 ## 24. Nested Arena dependency
 
-Parent dependencies through Sema, IR and verifiers (P19-09, P19-16).
+Parent dependencies through Sema, IR and verifiers (P19-09, P19-16). Since
+P19-20 (2026-11-30), a nested FromBuffer over a whole reborrow of a parent
+allocation lowers end to end with its transferred parent dependency.
 
 ## 25. Allocation-context summary
 
@@ -230,6 +236,10 @@ the § 81 call boundary (P19-37).
 
 `--sec-verify-arenas`: domain freshness, state/epoch chains, owner
 consumption, stale use, demand summaries and failure-atomic publication.
+
+Since P19-40 (2026-11-30) the dialect verifiers also reject a copy of an Arena
+owner and New/Alloc of an element that needs destruction
+(`sec_mlir_dialect_v15.md` § 14).
 
 ## 36. Allocation-context verifier
 
@@ -316,3 +326,27 @@ Package 20 (floating-point semantics, § 165) is already in progress with its
 own report. For Package 19, the next steps are the `sec.system-heap.v1`
 provider (unblocking §§ 12, 14, 15, 22), the P19-10 context-selection
 remainder, P19-21 defer interaction and an owner decision on MD-152.
+
+
+## P19-28 effect and call-graph acceptance (2026-11-30)
+
+The local §§ 136–137 integration is complete. `TestArenaSummaryContract`
+correlates the existing Sema operation, effect, allocation-context, demand and
+canonical call-graph queries on linux armv7/amd64 at all analysis depths.
+It checks synchronous and recursive propagation, selected call-site targets,
+unknown open-callable allocation, spawn separation, resource identity and
+ordered storage transitions. Explicit Arena New/Alloc may allocate without
+requiring an ambient allocation context. Provider effects for caller-supplied
+backing remain unknown and according to backing, rather than claiming none.
+
+Demand reports include represented FromBuffer, WithCapacity and Growable
+constructor domains; constructor byte requests never become verified backing
+capacity. Public requirement maps, nested demand slices and arbitrary-precision
+bounds are detached, and Analyzer reuse clears prior identities and reports.
+BUG-000067/68/69 retain the reproduction and fix evidence. Validation results
+are recorded under `lowering.sec-mlir-package19` in `governance/lowering.yaml`.
+
+The owner's 2026-11-30 split retains § 138 separate-compilation metadata in
+`compiler.incremental-compilation-v1` and per-callable provider requirements in
+P27. This acceptance adds no runtime/provider implementation or physical
+lowering and does not close Package 19 as a whole.

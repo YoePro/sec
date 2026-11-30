@@ -1,0 +1,7 @@
+module main
+fn Empty() void require() {}
+fn Entry() void require(task, task) {}
+fn Clause() void require(task) require(thread) {}
+fn Unknown() void require(allocator) {}
+fn Condition() void require(task && thread) {}
+fn After() void {}

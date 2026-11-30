@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-26
-- **Last updated:** 2026-10-15
+- **Last updated:** 2026-11-30 (Amendment MD-130 static storage source restriction); 2026-11-30 (Amendment block-expression result transfer); 2026-11-30 (§ 14.2 MD-135 collection acceptance commit); 2026-10-15
 - **Document revision:** 2.1
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/ownership.md`
 - **Replaces:** pre-v2 content at `rules/memory/ownership.md` and the legacy ownership rulebook
 - **Repository baseline reviewed:** `b3315f6` (latest semantic source/rulebook parent: `45e5cd4`)
@@ -802,6 +802,8 @@ entry, and a creation `Err` cancels them so the reserved reusable sources stay
 owned by the caller (`rules/concurrency/spawn.md` § 10(8)). Ordinary synchronous
 calls keep the call-entry commit above.
 
+**Amendment MD-135 (2026-11-30, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md`).** Compiler-known transactional collection insertions (`T[].Append`, `list.Append`, `list.Insert`, `set.Add` and the value of map indexed upsert) specialize the commit point the same way: a prepared destructive transfer commits when the collection accepts the value, and failure or normal non-acceptance cancels it so the reserved source stays owned (`rules/collections/collections.md` § 6.7A). The result edges carry the availability facts of §§ 20–21, and cleanup follows actual ownership (§ 25). Ordinary calls keep the call-entry commit.
+
 ### 14.3 Nested call transactions
 
 Each call owns its own reservation transaction. A nested call that successfully
@@ -1338,6 +1340,10 @@ Convergence does not bypass non-discardable lifecycle obligations.
 
 `discard` remains legal only when the relevant current/possible owned value is
 discardable under the canonical discard rules.
+
+### 23.5 Static storage (MD-130)
+
+**Amendment MD-130 (2026-11-30, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md` §§ 1–6).** Static storage and its owned projections are never a valid source of a destructive transfer (§ 10) or the operand of `discard`: they must stay valid throughout their active lifetime (`rules/declarations/static.md` § 5A). Sema classifies the resolved source Place and the ownership action before it approves a consuming operation or reserves a transfer (§ 14), so a call, binding, return, construction (§ 15), closure capture (§ 16), consuming receiver, spawn input or transactional collection insertion (§ 14.2, MD-128/MD-135) is rejected before any reservation. An explicit `<-` on a copyable static value requests a move and is rejected; it is never silently a copy (§ 10.5). Availability analysis never admits a path on which a static Place is `Unavailable`, `PartiallyAvailable` or `ConditionallyAvailable` because of such an action (§ 5), and no runtime flag or `is available` test repairs it (§ 21). Replacement of a mutable static destination (§§ 24.2–24.3) and destruction at the canonical static shutdown (§ 25) remain valid.
 
 ---
 
@@ -1925,3 +1931,7 @@ availability state defined by the memory rulebooks so moved, destroyed,
 uninitialized, and partially available values are not displayed as live. Debug
 observation creates no borrow, lifetime extension, pin, owner, or resource
 capability and introduces no parallel ownership state.
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. A block expression (`rules/foundations/grammar.md` § 67A) is an ordinary lexical scope without capture: moves and mutations of outer Places persist after it, and its explicit return transfers the result to the expression continuation before local owners are cleaned; a moved result is never also destroyed by block cleanup.

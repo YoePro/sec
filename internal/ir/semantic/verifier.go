@@ -5,7 +5,19 @@ import (
 	"math/big"
 )
 
+// Verify admits executable Semantic IR only through the generic closure gate
+// and the shared structural, ownership and operation validators it invokes.
+// Rules: rules/compiler/semantic_ir.md — §§7–8,106;
+// rules/compiler/monomorphization.md — §13.6.
 func Verify(module *Module) error {
+	return VerifyGenericClosure(module)
+}
+
+// verifyModule validates the represented semantic choices for the generic
+// closure gate, without requiring physical layout or machine ABI realization.
+// Rules: rules/compiler/semantic_ir.md — §§7–8,106;
+// rules/compiler/monomorphization.md — §§13.3–13.4.
+func verifyModule(module *Module) error {
 	if module == nil {
 		return fmt.Errorf("module is nil")
 	}
@@ -603,12 +615,6 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 		return err
 	}
 	if err := verifySubobjectState(module, fn); err != nil {
-		return err
-	}
-	if err := verifyTypePackFacts(module, fn); err != nil {
-		return err
-	}
-	if err := verifySpecializationFacts(module, fn); err != nil {
 		return err
 	}
 	return verifyReturnOrigins(module, fn)

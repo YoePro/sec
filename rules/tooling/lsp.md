@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
+- **Last updated:** 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
 - **Document revision:** 1
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/lsp.md`
 - **Repository baseline reviewed:** `50655d3bc5d2e2596935dc5609cb1db1387e0cec`
 - **Related governance:** `governance/tooling_lsp.yaml`
@@ -4323,3 +4323,7 @@ identities. Protocol UTF-16 conversion remains an LSP transport concern;
 lowers them to the selected physical debug format. A future debugger plugin may
 reuse compiler/LSP naming and type-display services without requiring `Full` to
 embed an LSP database.
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Hover, semantic highlighting and diagnostics distinguish statement blocks, set literals, block expressions and unsafe block expressions and show a `return` inside a block expression as targeting that expression (`rules/foundations/grammar.md` § 67A); a missing-result diagnostic explains that a final expression is not an implicit return.

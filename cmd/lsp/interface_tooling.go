@@ -23,7 +23,13 @@ func interfaceMethodLabel(method sema.Function) (string, []parameterInformation)
 		labels[i] = initializerParameterLabel(p)
 		params[i] = parameterInformation{Label: labels[i]}
 	}
-	return mode + "fn " + method.Name + "(" + strings.Join(labels, ", ") + ") " + lspTypeName(method.ReturnType), params
+	label := mode + "fn " + method.Name + "(" + strings.Join(labels, ", ") + ") " + lspTypeName(method.ReturnType)
+	// cancellation.md §24A(9): display the declared contract of the member,
+	// independent of a concrete implementation's weaker requirements.
+	if len(method.ExecutionRequirements) != 0 {
+		label += " require(" + strings.Join(method.ExecutionRequirements, ", ") + ")"
+	}
+	return label, params
 }
 
 // interfaceHoverContents projects a declaration or concrete borrowed-view type,

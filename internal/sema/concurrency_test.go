@@ -328,7 +328,7 @@ fn main() void {
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
 		"unreachable statement at 6:5",
-		"call requires a current cancellable task or thread execution context because Invalid uses cancel at 5:5; ordinary program entry is not a cancellable task or thread at 10:5",
+		"call requires a current cancellable task or thread execution context because Invalid uses cancel at 5:5; ordinary program entry is not a cancellable task or thread at 10:5, current-execution requirement introduced here at 5:5",
 	})
 }
 
@@ -350,7 +350,7 @@ fn main() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"call requires a current cancellable task or thread execution context because lambda uses cancel at 6:9; ordinary program entry is not a cancellable task or thread at 12:5",
+		"call requires a current cancellable task or thread execution context because lambda uses cancel at 6:9; ordinary program entry is not a cancellable task or thread at 12:5, current-execution requirement introduced here at 6:9",
 	})
 }
 

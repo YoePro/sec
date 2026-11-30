@@ -195,7 +195,7 @@ type arenaDemandWalker struct {
 }
 
 // ArenaDemandSummariesOf summarizes every Arena domain created by
-// Arena.FromBuffer in body, ordered by domain identity.
+// a represented Arena constructor in body, ordered by domain identity.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 79–81, 130.
 func (a *Analyzer) ArenaDemandSummariesOf(body *ast.BlockStatement) []ArenaDemandSummary {
 	if a == nil || body == nil || len(a.arenaOperationPlans) == 0 {
@@ -215,7 +215,7 @@ func (a *Analyzer) ArenaDemandSummariesOf(body *ast.BlockStatement) []ArenaDeman
 		if !ok {
 			return
 		}
-		if plan, planned := a.arenaOperationPlans[call]; planned && plan.Operation == ArenaOperationCreate && plan.Constructor == "FromBuffer" && plan.InvalidationDomain != 0 {
+		if plan, planned := a.arenaOperationPlans[call]; planned && plan.Operation == ArenaOperationCreate && plan.InvalidationDomain != 0 {
 			walker.domains[plan.InvalidationDomain] = true
 			walker.names[plan.InvalidationDomain] = plan.Domain
 			if plan.Capacity.BackingBytes != nil {

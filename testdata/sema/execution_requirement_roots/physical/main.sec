@@ -1,0 +1,9 @@
+module main
+
+fn NeedsThread() void require(thread) {}
+fn Invoke(work: fn() void require(thread)) void { work() }
+
+fn main() int {
+    Invoke(NeedsThread)
+    return 0
+}

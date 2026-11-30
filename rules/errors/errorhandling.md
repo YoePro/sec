@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-21
-- **Last updated:** 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
+- **Last updated:** 2026-11-30 (Amendment block-expression propagation boundary); 2026-11-30 (Amendment MD-135 acceptance facts through result handling); 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
 - **Document revision:** 2.3
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1.1
 - **Canonical path:** `rules/errors/errorhandling.md`
 - **Implementation governance:** `governance/errors.yaml`
 - **Replaces:** `rules/errors/errorhandling.txt`
@@ -2119,3 +2119,11 @@ This boundary does not give a `test` declaration a source-visible `Result`
 return type and does not introduce a parallel testing error system. Expected
 errors continue to use ordinary `try` handlers and `match`. Canonical invocation
 outcome behavior is owned by `rules/tooling/testing.md`.
+
+## Amendment MD-135 (2026-11-30)
+
+Integrated from `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md` § 5. `try`, local handlers, `match` and propagation of a compiler-known transactional collection insertion use that operation's own acceptance facts: a successful `try values.Append(<-x)` leaves `x` unavailable, the Append's own `Err` handler sees `x` available, and on propagated error the still-owned source is cleaned by ordinary failure cleanup. `try` unwraps `Ok(false)` without implying acceptance. No new `try` mechanism exists (`rules/collections/collections.md` § 6.7A(5)).
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. A bodyless `try` (§ 12) or fallible assignment (§ 23) inside a block expression (`rules/foundations/grammar.md` § 67A) propagates through the nearest block result: the failure becomes the block's `Err`/`None` result when its explicit returns establish a compatible `Result`/`Option` channel, and never returns past it from the enclosing callable. A block whose result is not such a channel cannot propagate the failure, even when the enclosing callable could; use a local handler or return a compatible result and propagate outside. No wrapper, error union or cross-channel mapping is inferred; a `try` on the completed block result follows the ordinary rules.

@@ -1,0 +1,9 @@
+module main
+fn NeedsTask() void require(task) {}
+fn main() int {
+    if false {
+        let worker := try spawn thread NeedsTask() { Err(_) => { return 1 } }
+        join worker
+    }
+    return 0
+}

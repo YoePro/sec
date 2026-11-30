@@ -1005,6 +1005,10 @@ type ResolvedStructFinalField struct {
 	SpreadFieldID    uint32
 	Action           ResolvedStructFieldAction
 	Default          DefaultResolution
+	// DefaultExpression is the analyzed default of an omitted field whose
+	// default contains a builtin Arena: each Arena {} in it has its own fresh
+	// domain and creation plan (MD-136, arena.md § 131(15)); nil otherwise.
+	DefaultExpression ast.Expression
 }
 
 type ResolvedStructLiteralPlan struct {
@@ -1761,7 +1765,7 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		}
 		// operators.md § 17(7)–(8): resolve a mixed-width operator over its
 		// common wider operand type, keeping the source operand types.
-		if wide, ok := widenedNumericOperandType(expression.Operator, left, right); ok {
+		if wide, ok := a.widenedNumericOperandType(expression.Operator, left, right); ok {
 			widenedFrom = &[2]Type{left, right}
 			left, right = wide, wide
 		}
@@ -1971,64 +1975,6 @@ func resolvedIntegerInfixOperator(operator string, left Type, right Type, result
 var compoundAssignmentOperators = map[string]string{
 	"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%",
 	"&=": "&", "|=": "|", "^=": "^", "<<=": "<<", ">>=": ">>",
-}
-
-// recordResolvedCompoundAssignment publishes the underlying operator of an
-// integer compound assignment and its arithmetic panic effect. `value++` and
-// `value--` arrive here as `+= 1` and `-= 1`.
-//
-// Rules:
-//   - rules/foundations/operators.md — "Compound assignment", "Compound arithmetic failure", "Increment and decrement aliases"
-//   - rules/errors/panic.md — arithmetic panic effects
-func (a *Analyzer) recordResolvedCompoundAssignment(stmt *ast.AssignmentStatement, target Type, value Type) {
-	if a == nil || stmt == nil {
-		return
-	}
-	operator, ok := compoundAssignmentOperators[stmt.Operator]
-	if !ok {
-		return
-	}
-	// An untyped numeric operand takes the target's type, as in `count += 1`
-	// on a uint: the literal is shaped by context, never a mixed-type
-	// operation (types.md "Context shaping").
-	// A shift count is the exception: it keeps its own integer type, since
-	// only the left operand decides the result (operators.md § 37(2)–(3)).
-	shift := operator == "<<" || operator == ">>"
-	if !shift && !sameConcreteType(target, value) && isUntypedNumericExpression(stmt.Value) && a.canInitializeUnrecorded(target, value, stmt.Value) {
-		value = target
-	}
-	if floating, ok := resolvedFloatInfixOperator(operator, target, value, target); ok {
-		// `x op= y` on a float is exactly `x op y` (operators.md
-		// "Compound assignment"); floating operators never fail.
-		floating.Float = a.resolvedFloatOperationFacts(floating)
-		a.resolvedCompoundAssignments[stmt] = floating
-		return
-	}
-	resolved, ok := resolvedIntegerInfixOperator(operator, target, value, target)
-	if !ok {
-		return
-	}
-	resolved = a.proveShiftCount(resolved, stmt.Target, stmt.Value)
-	a.resolvedCompoundAssignments[stmt] = resolved
-	a.recordArithmeticPanicEffect(resolved, stmt.Token)
-}
-
-// ResolvedCompoundAssignmentOf returns the underlying integer operator of a
-// compound assignment statement.
-//
-// Rules:
-//   - rules/foundations/operators.md — "Compound assignment"
-func (a *Analyzer) ResolvedCompoundAssignmentOf(stmt *ast.AssignmentStatement) (ResolvedOperator, bool) {
-	if a == nil || stmt == nil {
-		return ResolvedOperator{}, false
-	}
-	resolved, ok := a.resolvedCompoundAssignments[stmt]
-	if !ok {
-		return ResolvedOperator{}, false
-	}
-	right := *resolved.RightType
-	resolved.RightType = &right
-	return resolved, true
 }
 
 // ResolvedRangeMembership is the compiler-owned plan for `value in range` and

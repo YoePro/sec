@@ -1,8 +1,12 @@
 package sema
 
+import "slices"
+
 // instantiateGenericFunction caches one ordered type substitution while keeping
 // late-bound reference/reset summaries synchronized with the owning declaration.
+// Declared execution requirements are preserved independently for each instance.
 // Rules: rules/compiler/monomorphization.md §§8–9;
+// rules/concurrency/cancellation.md — §24A(5),(9);
 // rules/memory/lifetime_analysis.md §28; rules/declarations/functions.md §38A(9).
 func (a *Analyzer) instantiateGenericFunction(function Function, substitution map[string]Type) Function {
 	key := genericFunctionInstanceKey(function, substitution)
@@ -29,6 +33,9 @@ func (a *Analyzer) instantiateGenericFunction(function Function, substitution ma
 	}
 
 	out := function
+	// cancellation.md §24A(9): sibling instances never own the template's
+	// mutable requirement metadata. Nil remains an inferred contract.
+	out.ExecutionRequirements = slices.Clone(function.ExecutionRequirements)
 	out.InstantiationIdentity = ""
 	out.GenericSubstitution = make(map[string]Type, len(substitution))
 	for name, typ := range substitution {

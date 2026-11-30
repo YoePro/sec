@@ -37,6 +37,14 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 	if info.InitializesSubject != "" {
 		a.assigned[info.InitializesSubject] = true
 	}
+	// MD-135: the Err arm of a match over a transactional insertion is its
+	// failure edge, where the reserved source is still owned (collections.md § 6.7A(5)).
+	if transaction := a.matchTransactionSource; transaction != nil && info.Kind == "Err" {
+		a.markPlaceAvailable(*transaction)
+	}
+	previousTransaction := a.matchTransactionSource
+	a.matchTransactionSource = nil
+	defer func() { a.matchTransactionSource = previousTransaction }()
 	if info.PayloadMoves && info.PayloadPlace.Root != "" {
 		switch {
 		case a.rejectCustomFreePartialMove(info.PayloadPlace, info.PayloadToken):

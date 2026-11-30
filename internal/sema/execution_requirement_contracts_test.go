@@ -82,8 +82,8 @@ func TestInsufficientExecutionContractsRejected(t *testing.T) {
 		"cancellable needs task":   {"fn Invalid() void require(cancellable) {\n    let current := Task.Current()\n    discard current\n}\n", "Invalid declares require(cancellable), which does not establish task needed by Task.Current() at"},
 		"thread does not cancel":   {"fn Invalid() void require(thread) {\n    cancel\n}\n", "Invalid declares require(thread), which does not establish cancellable needed by cancel at"},
 		"cancellable lacks thread": {"fn Invalid() bool require(cancellable) {\n    return Thread.Current().CancelRequested\n}\n", "Invalid declares require(cancellable), which does not establish thread needed by Thread.Current() at"},
-		"transitive callee":        {"fn Needs() void {\n    Task.Yield()\n}\n\nfn Invalid() void require(thread) {\n    Needs()\n}\n", "Invalid declares require(thread), which does not establish cancellable needed by the call to Needs at"},
-		"declared callee":          {"fn Needs() void require(task) {\n}\n\nfn Invalid() void require(cancellable) {\n    Needs()\n}\n", "Invalid declares require(cancellable), which does not establish task needed by the call to Needs at"},
+		"transitive callee":        {"fn Needs() void {\n    Task.Yield()\n}\n\nfn Invalid() void require(thread) {\n    Needs()\n}\n", "Invalid declares require(thread), which does not establish cancellable needed by Task.Yield() (via Needs) at"},
+		"declared callee":          {"fn Needs() void require(task) {\n}\n\nfn Invalid() void require(cancellable) {\n    Needs()\n}\n", "Invalid declares require(cancellable), which does not establish task needed by require(task) (via Needs) at"},
 		"lambda":                   {"fn Holder() void {\n    let work := fn() void require(cancellable) {\n        Task.Yield()\n    }\n    discard work\n}\n", "lambda declares require(cancellable), which does not establish task needed by Task.Yield() at"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestDeclaredExecutionContractCheckedAtCallers(t *testing.T) {
 		t.Fatalf("a spawned task satisfies require(task):\n%s", joined)
 	}
 	joined = executionContractErrors(t, "module main\n\ninterface Worker {\n    fn Work() void require(task)\n}\n\nfn main() int {\n    return 0\n}\n")
-	if !strings.Contains(joined, "compiler capability unavailable: explicit execution requirements on this declaration form") {
-		t.Fatalf("interface-member clauses stay a named capability boundary:\n%s", joined)
+	if joined != "" {
+		t.Fatalf("interface-member clauses are active fixed contracts:\n%s", joined)
 	}
 }

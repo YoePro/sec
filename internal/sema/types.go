@@ -700,7 +700,7 @@ type Function struct {
 	// directly or by forwarding the parameter (arena_parameter_effects.go).
 	ArenaParameterResets []int
 	// ExecutionRequirements is the normalized declared require clause of a
-	// body-bearing native function; nil when its contract is inferred.
+	// native function or interface requirement; nil when a body contract is inferred.
 	// Rules: rules/concurrency/cancellation.md — § 24A(5).
 	ExecutionRequirements []string
 	// CustomFree marks the non-callable `free` lifecycle body of a type.

@@ -263,6 +263,9 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 				return hoverResult{Contents: markupContent{Kind: "markdown", Value: contents}, Range: nameRange}, true
 			}
 		}
+		if contents, found := threadSpawnErrorVariantHover(program, analyzer, token); found {
+			return hoverResult{Contents: markupContent{Kind: "markdown", Value: contents}, Range: nameRange}, true
+		}
 	}
 
 	// A local or parameter is presented from the binding Sema resolved at this

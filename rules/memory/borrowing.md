@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-28
-- **Last updated:** 2026-10-27 (MD-117 pack arguments, § 15.5)
+- **Last updated:** 2026-11-30 (Amendment block-expression borrows); 2026-10-27 (MD-117 pack arguments, § 15.5)
 - **Document revision:** 2.4
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/borrowing.md`
 - **Replaces:** `rules/memory/borrowing.txt`
 - **Repository baseline reviewed:** `069c111`
@@ -1097,3 +1097,7 @@ of the same per-thread slot according to the ordinary shared/exclusive rules.
 **§ 37(10)** Semantic CTE preserves ordinary borrow and lifetime legality.
 Evaluator-local abstract reference/address identities cannot escape
 materialization and do not imply runtime generation/epoch state.
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Borrows created in a block expression (`rules/foundations/grammar.md` § 67A) follow ordinary exclusivity, reborrow and partial-availability rules; the block neither extends lifetimes nor hides a capture or allocation.

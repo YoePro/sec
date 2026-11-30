@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-09-27
+- **Last updated:** 2026-11-30 (§ 5A MD-130 static storage availability invariant)
 - **Document revision:** 2.2
-- **Language version:** Sec 0.1
+- **Language version:** Sec 0.1 and Sec 0.1.1
 - **Supersedes:** document revision 1.0
 - **Canonical path:** `rules/declarations/static.md`
 
@@ -167,6 +167,20 @@ let SecondEntry := ref Table[1]
 - **Sub-Places.** A field path or fixed-array element is allowed when the whole Place path resolves to static storage during compilation: every index is a compile-time value proven in bounds, and the root's identity and the complete projection are kept, never a spelling or numeric offset. A runtime index, an out-of-bounds index, an unknown or overlapping projection, a non-address-stable backing collection or an invalid union projection is rejected, and a projection never launders an invalid origin.
 - **Authority.** `ref` of an immutable static grants no mutation; `ref mut` needs mutable static storage and a proven exclusive borrow over every use reachable through the holder. A mutable borrow held by a static does not end when its initializer finishes; overlapping exclusive borrows (for example two `ref mut Counter` statics) and shared/exclusive conflicts are errors, while provably disjoint fields or elements may have separate mutable references. When exclusivity cannot be proven, compilation fails closed. A static reference is never a synchronization mechanism (§ 17).
 - **Object validity.** Static storage duration proves only that the Place exists. The referenced object must also stay initialized and valid, and may not be moved, replaced or destroyed while a usable reference holder can reach it (§ 20).
+
+## 5A. Static storage stays valid (MD-130)
+
+**Amendment MD-130 (2026-11-30, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md` §§ 1–5).**
+
+**§ 5A(1)** Static storage must remain initialized and contain a valid value throughout its active lifetime: from successful initialization (§ 15) until the canonical static shutdown (§ 20). Initialization, the internal steps of a valid replacement and destruction authorized by the end of the static lifetime are not exceptions to this. No new shutdown guarantee is imposed on a target (§ 21).
+
+**§ 5A(2)** The rule applies to module-level storage, with or without an explicit `static` (§ 3), function-local static storage (§ 4), type-associated static storage (§ 6) and each concrete specialization of generic static storage (§ 14). It also applies to every owned projection of such storage, such as a field or a fixed-array element. Lexical privacy and the absence of concurrency create no exception.
+
+**§ 5A(3)** A program shall not move an owned value out of static storage, explicitly or implicitly, nor `discard` it or an owned projection of it. This holds in every transfer context: calls, bindings, returns, construction, closure capture, consuming receivers, spawn input and transactional collection operations (`rules/memory/ownership.md` §§ 10, 14; `rules/memory/copy_move.md` §§ 9.2(5), 9.4(3)). Reinitializing immediately afterwards, holding a lock, or being in an unsafe context does not legalize the move.
+
+**§ 5A(4)** Reading a copyable value, borrowing with the ordinary authority and synchronization proofs, and replacing a mutable static destination (`Global <- replacement`) remain valid; immutable static storage stays immutable (§ 2). Replacement follows the ordinary replacement protocol (`rules/memory/ownership.md` §§ 24.2–24.3). A reference, property, method or separate owning abstraction is not automatically the static Place: it keeps its own contract.
+
+**§ 5A(5)** Represent absence with a valid value, for example `static let mut Active: Option[Device] := None`. `None` is an initialized value, not the ownership state `Unavailable`. No extraction, `Take`, `Swap` or `Replace` API is introduced. Future linear types must uphold the same invariant under their own contract.
 
 ## 6. Static declarations in implementations
 
@@ -619,6 +633,8 @@ Examples include:
 
 Static destruction follows the general destruction rules.
 
+Canonical static teardown is the only path that ends a static value without a replacement; a user-level move-out or `discard` is not an early teardown (§ 5A).
+
 **Amendment MD-081 (2026-10-30, `rules/corrections/applied/MD-081-static-reference-initializers-approved-20261030.md` § 7(3)).** A static reference holder and its referent are destroyed in an order validated against their dependency and use relationships, so a referent is never destroyed while a live reference can still use it. Existing shutdown and target termination rules are unchanged.
 
 ## 21. Target profiles
@@ -801,6 +817,16 @@ shared mutable access to static State requires synchronization
 ```text
 cannot return mutable reference to shared static State
 ```
+
+```text
+cannot move an owned value out of static storage Resource
+```
+
+```text
+cannot discard the value of static storage Resource
+```
+
+The two static storage messages are the mandatory `S1269` / `ownership.static-storage-consumption` (§ 5A; `rules/tooling/diagnostics.md` § 24(4m)).
 
 Diagnostics must identify the relevant declaration and violated rule.
 

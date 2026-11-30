@@ -28,8 +28,14 @@ func TestTaskYieldContextLSP(t *testing.T) {
 				continue
 			}
 			count++
-			if d.Code != "S1213" || !strings.Contains(d.Message, "logical task context") {
+			if (d.Code != "S1213" && d.Code != "S1273") || !strings.Contains(d.Message, "logical task context") {
 				t.Fatal(d)
+			}
+			if strings.Contains(d.Message, "spawn child") {
+				if d.Range.Start.Line != 41 || len(d.RelatedInformation) != 1 || d.RelatedInformation[0].Location.Range.Start.Line != 3 || d.RelatedInformation[0].Message != "child execution requirement introduced here" {
+					t.Fatal(d)
+				}
+				continue
 			}
 			if strings.Contains(d.Message, "because") {
 				if len(d.RelatedInformation) != 1 || d.RelatedInformation[0].Location.Range.Start.Line != 3 || d.RelatedInformation[0].Message != "current-execution requirement introduced here" {

@@ -74,6 +74,11 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 	if mode == ast.OwnershipMove && a.rejectPhysicalStorageMove(place, token) {
 		return false
 	}
+	// MD-130: no explicit move may empty static storage or its projection;
+	// the more specific volatile/MMIO diagnostic above takes precedence.
+	if mode == ast.OwnershipMove && a.rejectStaticStorageConsumption(place, token, "move") {
+		return false
+	}
 	// A heterogeneous owned element may be copied when each specialization
 	// supplies a copyable one, which checkTypePackByValueLoops proves per call.
 	if a.variadicPackElementExpression(value) && (mode == ast.OwnershipMove || requiresOwnershipTransfer(place.Type) && !isOwnedTypePackElement(place.Type)) {
@@ -499,6 +504,15 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 			a.recordTypePackIndexBorrow(arg)
 		}
 		if !borrowed {
+			// A borrowing closure argument holds its capture borrows for the
+			// whole invocation, like a reference argument (borrowing.md
+			// § 15.4; lambda-functions.md §§ 20, 23).
+			if lambda, isLambda := arg.(*ast.LambdaExpression); isLambda {
+				if !a.reserveLambdaArgumentCaptures(lambda, sourceIndex, &reservations) {
+					valid = false
+				}
+				continue
+			}
 			place, reusable := a.resolvePlace(arg)
 			if !reusable {
 				continue
@@ -558,6 +572,46 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 	}
 	if prepared != nil {
 		checkEmptyBefore(len(prepared.Sources))
+	}
+	return valid
+}
+
+// reserveLambdaArgumentCaptures checks the `ref`/`ref mut` captures of a
+// closure argument against earlier argument reservations and reserves them for
+// the rest of the call, so a later argument cannot read or borrow storage the
+// closure holds mutably (or mutate what it holds shared).
+// Rules: rules/memory/borrowing.md — § 15.4(1)–(5); rules/declarations/lambda-functions.md — §§ 20, 23.
+func (a *Analyzer) reserveLambdaArgumentCaptures(lambda *ast.LambdaExpression, sourceIndex int, reservations *[]borrowRecord) bool {
+	valid := true
+	for _, capture := range a.lambdaBorrowCaptures[lambda] {
+		conflict := false
+		for _, reservation := range *reservations {
+			if !borrowRecordMayOverlap(capture.Place, reservation) || !capture.Mutable && reservation.Kind == sharedBorrow {
+				continue
+			}
+			conflictID := diagnostics.BorrowSharedConflict
+			if capture.Mutable {
+				conflictID = diagnostics.BorrowMutableConflict
+			}
+			a.addBorrowAuthorityConflict(capture.Place, capture.Token, reservation, conflictID,
+				"argument %d captures %s while %s borrow prepared for argument %d remains active",
+				sourceIndex+1, capture.Place.String(), reservation.Kind, callReservationArgumentIndex(reservation))
+			valid, conflict = false, true
+			break
+		}
+		if conflict {
+			continue
+		}
+		kind := sharedBorrow
+		if capture.Mutable {
+			kind = mutableBorrow
+		}
+		for _, alternative := range placeOriginAlternatives(capture.Place) {
+			*reservations = append(*reservations, borrowRecord{
+				Root: alternative.Root, Place: alternative, Holder: fmt.Sprintf("$call-argument:%d", sourceIndex+1),
+				Kind: kind, Token: capture.Token,
+			})
+		}
 	}
 	return valid
 }

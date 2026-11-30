@@ -103,7 +103,7 @@ func (a *Analyzer) resolveResultValueInitializer(resultType Type, expr ast.Expre
 		return valueType, true
 	}
 	if !a.canInitialize(expected, valueType, payload) {
-		a.addTaskTypeMismatchError(expressionToken(payload), expected, valueType, "cannot initialize %s with %s(%s)", typeDisplayName(resultType), name, typeDisplayName(valueType))
+		a.addTypeMismatchError(expressionToken(payload), expected, valueType, payload, "cannot initialize %s with %s(%s)", typeDisplayName(resultType), name, typeDisplayName(valueType))
 		return Type{Kind: InvalidType}, true
 	}
 	if !a.validateOwningConstructionSource(payload, TransferSiteConstruction) {
@@ -125,9 +125,11 @@ func (a *Analyzer) checkUnionPayloadOperand(owner Type, variant UnionVariant, fi
 	}
 	if !a.canInitialize(expected, actual, value) {
 		if field == "" {
-			a.addTaskCategoryError(expressionToken(value), owner, "%s variant %s.%s payload must be %s, got %s", sumSourceKind(owner), typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual))
+			if !a.reportCallableRequirementErasure(expressionToken(value), expected, actual, value, "%s variant %s.%s payload must be %s, got %s", sumSourceKind(owner), typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual)) {
+				a.addTaskCategoryError(expressionToken(value), owner, "%s variant %s.%s payload must be %s, got %s", sumSourceKind(owner), typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual))
+			}
 		} else {
-			a.addTaskTypeMismatchError(expressionToken(value), expected, actual, "payload field %s for %s.%s must be %s, got %s", field, typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual))
+			a.addTypeMismatchError(expressionToken(value), expected, actual, value, "payload field %s for %s.%s must be %s, got %s", field, typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual))
 		}
 		return false
 	}

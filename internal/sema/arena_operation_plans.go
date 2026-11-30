@@ -109,6 +109,12 @@ type ResolvedArenaOperationPlan struct {
 	PhysicalUnresolved []string
 }
 
+// ArenaBackingCallerSupplied is the backing and growth kind of an Arena a
+// function reaches through a `ref mut Arena` parameter: the policy is the one
+// its caller created the Arena with, observed only at run time.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 9-10, 106.
+const ArenaBackingCallerSupplied = "caller-supplied"
+
 // ArenaEpochAdvanceForm is how a Reset advances its retained validity epoch
 // (MD-140). Checked is the default for every width, including 64 bits; the
 // two elimination forms need proof provenance from an owning analysis and
@@ -215,6 +221,14 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 				}
 				plan.BackingRelation = BackingRelationOwned
 			}
+		} else if plan.Receiver != nil && plan.Receiver.RootKind == PlaceRootParameter && len(plan.Receiver.Projections) == 0 &&
+			plan.Receiver.Type.Kind == ReferenceType && plan.Receiver.Type.ReferenceMutable {
+			// P19-20: an Arena reached through a `ref mut Arena` parameter keeps
+			// the backing and growth policy its caller created it with; the
+			// callee borrows the domain and never ends it (arena.md §§ 4.2,
+			// 44, 68; P19 § 106). Its capacity is checked at run time.
+			plan.BackingKind, plan.GrowthKind = ArenaBackingCallerSupplied, ArenaBackingCallerSupplied
+			plan.BackingRelation = BackingRelationBorrowed
 		} else {
 			plan.Unresolved = append(plan.Unresolved, "Arena backing state (parameter or unspecified creation)")
 		}
@@ -280,6 +294,10 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		// (arena.md § 10); owned backing needs a verified provider (MD-151).
 		if plan.BackingKind == "borrowed" && plan.GrowthKind == "fixed" {
 			plan.CapacityPlan = "borrowed-fixed-bytes"
+		} else if plan.BackingKind == ArenaBackingCallerSupplied {
+			// The caller's policy decides capacity and growth at run time; a
+			// failure is the ordinary atomic AllocationError (P19 § 35).
+			plan.CapacityPlan = ArenaBackingCallerSupplied
 		} else if plan.BackingKind == "none" && plan.Count != nil && plan.Count.Sign() == 0 {
 			// MD-136 § 131(10): a zero-element allocation needs no backing.
 			plan.CapacityPlan = "zero-storage"

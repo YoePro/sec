@@ -1,0 +1,66 @@
+module main
+
+let mut Total: int64 := 0
+let mut Fraction: float64 := 1.0
+
+fn Signed(start: int64, value: int32) int64 {
+    let mut result := start
+    result += value
+    result -= value
+    result *= value
+    result /= value
+    result %= value
+    return result
+}
+
+fn Unsigned(start: uint128, value: uint16) uint128 {
+    let mut result := start
+    result += value
+    result -= value
+    result *= value
+    result /= value
+    result %= value
+    return result
+}
+
+fn Floating(start: float64, value: float32) float64 {
+    let mut result := start
+    result += value
+    result -= value
+    result *= value
+    result /= value
+    result %= value
+    return result
+}
+
+fn Decimal(start: decimal128, value: decimal) decimal128 {
+    let mut result := start
+    result += value
+    result -= value
+    result *= value
+    result /= value
+    result %= value
+    return result
+}
+
+fn Target(start: int64, value: int) int64 {
+    let mut result := start
+    result += value
+    return result
+}
+
+fn TargetFloat(start: float64, value: float) float64 {
+    let mut result := start
+    result *= value
+    return result
+}
+
+fn Static(value: int32, fraction: float32) int64 {
+    Total += value
+    Fraction %= fraction
+    return Total
+}
+
+fn main() int {
+    return 0
+}

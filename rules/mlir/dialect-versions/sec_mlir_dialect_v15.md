@@ -760,3 +760,39 @@ by a dominating observation of the same domain at the Reset's `epoch_before`:
 a forged proof, a proof for another domain or a proof that crosses an advance.
 Like `sec.arena.reset`, no conversion pattern accepts the observation yet;
 its physical predicate belongs to physical Arena lowering.
+
+## 13. Caller-supplied Arena and whole-slice nested backing (P19-20, 2026-11-30)
+
+A function that reaches an Arena through a `ref mut Arena` parameter does not
+know how its caller created it (P19 § 106). `sec.arena.new`,
+`sec.arena.alloc`, `sec.arena.reset` and `sec.arena.has_reset_headroom` on such
+an Arena operate on the parameter's referent Place (`sec.place.deref` of the
+parameter reference) and carry:
+- `backing_kind = "caller-supplied"` and `growth_kind = "caller-supplied"`: the
+  caller's policy, observed only at run time;
+- `relation = "Borrowed"`, no `retained_borrow` and no `provider_plan`: the
+  callee borrows the domain and never holds the backing loan or a provider;
+- `capacity_plan = "caller-supplied"` on New and Alloc: capacity is checked at
+  run time, and a failure is the ordinary atomic `AllocationError`.
+
+The domain's state-version chain starts at the function entry (state 1). The op
+verifier rejects `caller-supplied` on a creation, a Release or a Destroy, with
+another growth kind or relation, with a retained loan or with a provider plan.
+Any other backing spelling outside `borrowed`, `owned`, `none` and
+`caller-supplied` is still rejected. Callers apply the callee's Reset summary
+to their own domain in Sema (`rules/memory/arena.md` § 68(3)-(4)).
+
+A nested `sec.arena.create_borrowed` whose backing is a whole reborrow of a
+parent allocation (`ref mut bytes[..]`) carries `parent_storage`,
+`parent_domain` and `parent_epoch` like a ranged backing. In Semantic IR its
+parent dependency is marked `parent-range=whole`: it has no range of its own and
+keeps the runtime extent of the borrowed slice.
+
+## 14. Arena owner copies and element destruction (P19-40, 2026-11-30)
+
+`--sec-verify-ownership` rejects `sec.own.copy` and a `copy-trivial`
+`sec.place.read` whose type is `!sec.arena`: an Arena owner is move-only for
+every backing (P19 §§ 6, 84). `--sec-verify-arenas` rejects `sec.arena.new` and
+`sec.arena.alloc` whose element type needs destruction according to the
+module's `sec.destruction_plans`, or is an Arena, because an Arena never runs
+element destructors (P19 §§ 21-22, 158).

@@ -67,7 +67,7 @@ func (a *Analyzer) arenaOperationEffectPlan(plan ResolvedArenaOperationPlan) *Ar
 				// existing source MayAllocate/Result contracts stay stable.
 			} else if plan.GrowthKind == "growable-nonrelocating" {
 				effect.Provider, effect.ProviderEffectsUnknown = ArenaProviderGrow, true
-			} else if plan.GrowthKind == "" {
+			} else if plan.GrowthKind == "" || plan.GrowthKind == ArenaBackingCallerSupplied {
 				effect.Provider, effect.ProviderEffectsUnknown = ArenaProviderFromBacking, true
 			}
 		case ArenaOperationReset:

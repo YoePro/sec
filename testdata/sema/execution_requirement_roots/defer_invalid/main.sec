@@ -1,0 +1,7 @@
+module main
+
+fn Prohibited() void require(cancellable) {
+    defer { cancel }
+}
+
+fn main() int { return 0 }

@@ -93,7 +93,18 @@ func (a *Analyzer) ResolvedRuneArrayMaterializationOf(call *ast.CallExpression) 
 		return ResolvedRuneArrayMaterializationPlan{}, false
 	}
 	plan.Source = clonePlace(plan.Source)
+	plan.Source.Type = semanticSnapshotType(plan.Source.Type)
+	plan.View = cloneReferenceFacts(plan.View)
+	for i := range plan.View.OriginPlaces {
+		plan.View.OriginPlaces[i].Type = semanticSnapshotType(plan.View.OriginPlaces[i].Type)
+	}
 	plan.Owner.Place = clonePlace(plan.Owner.Place)
+	plan.Owner.Place.Type = semanticSnapshotType(plan.Owner.Place.Type)
+	plan.ResultType = semanticSnapshotType(plan.ResultType)
+	plan.Allocation.ArrayType = semanticSnapshotType(plan.Allocation.ArrayType)
+	plan.Allocation.ElementType = semanticSnapshotType(plan.Allocation.ElementType)
+	plan.Allocation.FailureType = semanticSnapshotType(plan.Allocation.FailureType)
+	plan.Allocation.AllocationFailureType = semanticSnapshotType(plan.Allocation.AllocationFailureType)
 	plan.Allocation.Receiver = &plan.Owner
 	return plan, true
 }

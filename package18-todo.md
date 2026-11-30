@@ -234,17 +234,24 @@ hidden allocation, mandatory runtime, physical descriptor or allocator choice
   address stability (§§ 35–37, 65–70). Update 2026-11-15 (Claude): single
   `Append` of a trivial element lowers (has-backing / has-capacity /
   grow-backing / storage transition / append-prepared, Movable backing, no
-  element moves on growth). Open: non-trivial elements (MD-135), range
+  element moves on growth). Open: non-trivial elements (MD-135 decided 2026-11-30, collections.md § 6.7A; implementation pending), range
   Append, non-relocatable elements (§ 69). Update 2026-11-23 (Claude): range
   Append lowers (one growth by the segment count, compact
   `dynamic-array.append-range-prepared`, count-matched capacity verifier).
-  Open: non-trivial elements (MD-135), non-relocatable elements (§ 69).
-- [ ] P18-18 — Construction from existing compiler/core producers; keep
+  Open: non-trivial elements (MD-135 decided 2026-11-30; implementation pending), non-relocatable elements (§ 69).
+- [x] P18-18 — Construction from existing compiler/core producers; keep
   `ToByteArray`/`ToRuneArray` at the MD-072 boundary (§§ 72–73).
   Update 2026-11-23 (Claude): `ToRuneArray` of a string Place lowers from
   `ResolvedRuneArrayMaterializationPlan` (view + decode loop + per-rune growth,
   Ok/Err with prefix destruction). `ToByteArray`/`ToCharArray` and temporary
   string receivers stay named P23 boundaries.
+  Done 2026-11-30 (Codex): the P18 substrate and producer boundary are complete.
+  ToRuneArray's view, result and allocation query facts are detached, including
+  exact enum values (BUG-000062). ToCharArray now has the same named P23 byte-read
+  boundary as ToByteArray, with no partial module on 32/64-bit plans. The owner
+  moved the byte/char and temporary-string producer implementation to
+  frontend.types-core in types.yaml; that work remains open there and is not
+  declared implemented by this P18 closure.
 - [x] P18-19 — Dynamic-array Place, `DynamicArrayIndexInBoundsOp`,
   `DynamicArrayElementPlaceOp`, element reference epoch dependency (§§ 74–77).
   Done 2026-11-15: `dynamic-array.index-in-bounds` and the guarded
@@ -260,12 +267,21 @@ hidden allocation, mandatory runtime, physical descriptor or allocator choice
 - [x] P18-21 — Length operations: `.Len` and `len(...)` are both `uint` and the
   same count (MD-074, decided 2026-10-17) (§§ 13–14, 49–50). Done 2026-11-15:
   both lower to `dynamic-array.length` over the owner's Place (no move).
-- [ ] P18-22 — Partial construction, safe empty-with-capacity state and
+- [x] P18-22 — Partial construction, safe empty-with-capacity state and
   element destruction order (§§ 32–34).
   Update 2026-11-23 (Claude): ToRuneArray is the first partial-construction
   producer: a failed growth destroys the initialized prefix through the
   owner's destruction plan before propagating the failure (§ 33). Open:
-  non-trivial elements (no producer yet).
+  non-trivial elements (no producer yet at that date).
+  Done 2026-11-30 (Codex): MD-135 Append now constructs owned nested-array
+  elements. TestPackage18PartialConstruction covers failure before and after
+  the first committed element, a later fallible element producer, initialized-prefix cleanup through the owner's
+  reverse-order destruction plan, successful owner forwarding and Clear's
+  empty-with-backing state. Source-backed 32/64-bit schema-14 modules pass all
+  P18 verifiers. Negative IR mutations reject capacity-based element cleanup,
+  forward destruction and backing cleanup before element destruction, with no
+  emitted artifact. This closes the semantic P18 obligation; physical array
+  allocation/execution remains outside P18 and is not claimed here.
 
 - 2026-11-23 (Claude): T[] index bounds proofs (§ 41) — dominating
   `i < values.Len` branch/assertion proofs for directly held owners, with
@@ -445,7 +461,7 @@ complete.
 | P17 move/replacement/cleanup | Met | P18-30 |
 | runtime index/place lowering | Met | element-place rows |
 | move-only indexed extraction rejected | Met | S1007 row |
-| Append, Clear, RemoveAt, ToString public surface | Partial | Append lowered (trivial elements; MD-135 for others); Clear/RemoveAt (no schema-14 op) and ToString (P23) are named boundaries |
+| Append, Clear, RemoveAt, ToString public surface | Partial | Append lowered (trivial elements; non-trivial per MD-135 § 6.7A, implementation pending); Clear/RemoveAt (no schema-14 op) and ToString (P23) are named boundaries |
 | P15 element reference integration | Met | element Places with backing domain; borrows |
 | P16 slice borrowing from T[] | Met | slice rows |
 | storage establish/advance/end/reclaim ops | Met | schema-14 ops |

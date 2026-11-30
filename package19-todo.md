@@ -153,11 +153,11 @@ runtime (§§ 143–148, 162–163).
   and Reset retain the creation source and backing/growth policy. Queries detach
   arbitrary-precision counts. Provider extent, current remaining capacity,
   layout/alignment and checked allocation-fit plans remain open.
-- [ ] P19-05 — Safe typed allocation restrictions: trivially destructible
+- [x] P19-05 — Safe typed allocation restrictions: trivially destructible
   `T` only, `New[T]` and `Alloc[T](count)` semantics, temporary mutable
   Arena borrow, repeated allocation not invalidating prior allocations,
   zero-element and zero-sized `T`, full default initialization (§§ 21–31,
-  143–145).
+  143–145). Done 2026-11-30 (TestPackage19SafeTypedAllocation).
 - [x] P19-06 — `AllocationError` mapping, stable `Result` contract and
   allocation atomicity (§§ 32–35).
 
@@ -174,7 +174,7 @@ runtime (§§ 143–148, 162–163).
   initialization, source IR producers and native lowering remain separate open
   points; this contract does not open allocation readiness.
 
-- [ ] P19-07 — Reset: dependency rule with non-lexical liveness, transition,
+- [x] P19-07 — Reset: dependency rule with non-lexical liveness, transition,
   no zeroing, atomicity, epoch exhaustion (§§ 36–42); reuse the existing
   generation/invalidation facts. Epoch exhaustion decided by MD-140
   (2026-11-25): one panic policy (panic.arena-epoch-exhaustion before
@@ -188,8 +188,13 @@ runtime (§§ 143–148, 162–163).
   scalar-plan validation enforce them. This plan selection is no proof of
   nonexhaustion or metadata elimination. Reset effects, Semantic IR and
   executable checked advancement remain open in their owning stage items.
-- [ ] P19-08 — Release: dependency rule, transition, per-backing-kind
+  Done 2026-11-30 at P19 scope (TestPackage19ResetMatrix); executable
+  checked advance moved to P26, dependency precision stays in
+  analysis.arena-reset-release-dependency-legality.
+- [x] P19-08 — Release: dependency rule, transition, per-backing-kind
   behavior, implicit destruction, panic cleanup boundary (§§ 43–48).
+  Done 2026-11-30 at P19 scope (TestPackage19ReleaseMatrix); owned and
+  target-provided Release moved to P27 (needs the qualified provider).
 - [x] P19-09 — Nested Arena facts (§§ 49–50).
 
   Completed 2026-11-16: `arena_parent_plans.go` publishes the already checked
@@ -355,8 +360,10 @@ runtime (§§ 143–148, 162–163).
   Sema/IR/schema-15 tests: arena_reference_source_test.go in internal/sema,
   internal/ir/semantic and internal/lowering/secmlir; fixture directory
   testdata/semantic_ir/arena_references. No physical reference lowering claimed.
-- [ ] P19-19 — P16 slice, P17 ownership and P18 dynamic-array/owning
+- [x] P19-19 — P16 slice, P17 ownership and P18 dynamic-array/owning
   container integration (§§ 100–101, 103–104; blocked on P16–P18).
+  Done 2026-11-30 (TestPackage19IntegrationMatrix, TestPackage19ReleaseMatrix);
+  a T[] on an explicit Arena follows the P19-10 remainder.
 
 ## D. Connect source lowering through resolved plans only
 
@@ -430,8 +437,15 @@ runtime (§§ 143–148, 162–163).
   embedded fixed and bare-metal use caller-supplied backing (MD-151 declares no
   provider for them); their strict bounded requirements wait for MD-152;
   no-allocation and freestanding-disabled are not blocked.
-- [ ] P19-28 — Effect-analysis, call-graph and separate-compilation metadata
-  integration (§§ 136–138).
+- [x] P19-28 — Effect-analysis and call-graph integration (§§ 136–137).
+  Completed 2026-11-30: canonical operation/domain/provider/transition facts,
+  synchronous and recursive callable/call-site summaries, separate allocation
+  and ambient-context facts, open-target uncertainty, demand and detached
+  snapshots. TestArenaSummaryContract covers 32/64-bit plans, all analysis
+  depths and Analyzer reuse. BUG-000067/68/69 fixed. The owner transferred
+  § 138 separate-compilation metadata to compiler.incremental-compilation-v1
+  and per-callable provider requirements to P27 on 2026-11-30; those stay open
+  under their live governance owners.
 - [x] P19-29 — Go emitter from verified Semantic IR to schema 15.
   Done 2026-11-23 (Claude): Go emitter to schema 15 (TestSchema15*).
 

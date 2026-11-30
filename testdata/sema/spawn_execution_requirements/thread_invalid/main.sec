@@ -1,0 +1,11 @@
+module main
+fn Plain() void {}
+fn NeedsTask() void require(task) {}
+fn main() int {
+    let callback: fn() void require(task) := Plain
+    let worker := try spawn thread callback() { Err(_) => { return 1 } }
+    join worker
+    let later := try spawn thread { Start: ThreadStartMode.Deferred } NeedsTask() { Err(_) => { return 2 } }
+    join later
+    return 0
+}

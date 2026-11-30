@@ -263,6 +263,8 @@ integrations:
       - rules/platform/target_profiles.md
     implemented: []
     partial: []
+    remaining:
+      - "Split from P19-28 (2026-11-30, owner; rules/mlir/packages/sec-mlir-dialect_package19.md § 138): public/module metadata preserves RequiresAllocationContext, declared/inferred allocation effects, the Arena demand summary, explicit Arena parameter summaries (ArenaParameterResets), provider requirements, open callable bounds and trust provenance in the ModuleSurface, and a change to any of them invalidates dependents"
     unimplemented:
       - "MD-049 decimal scale as a semantic dependency (correction § 13(7)): trailing-zero or bound-expression edits invalidate dependent inferred scales even when the rational is unchanged; cold and incremental builds, serialized caches, module interfaces and LSP agree. Tests (§ 17(3), planned): cold/incremental/LSP equivalence and cache invalidation"
       - id: compiler.incremental-compilation-v1.snapshot-generations

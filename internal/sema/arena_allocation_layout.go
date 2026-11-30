@@ -66,7 +66,7 @@ func (a *Analyzer) IsLowerableArenaAllocation(fact AllocationContextFact) bool {
 			continue
 		}
 		if plan.Source.File == fact.Source.File && plan.Source.Line == fact.Source.Line && plan.Source.Column == fact.Source.Column {
-			return len(plan.Unresolved) == 0 && plan.BackingKind == "borrowed" && plan.ElementLayout != nil && plan.Reference != nil
+			return len(plan.Unresolved) == 0 && (plan.BackingKind == "borrowed" || plan.BackingKind == ArenaBackingCallerSupplied) && plan.ElementLayout != nil && plan.Reference != nil
 		}
 	}
 	return false

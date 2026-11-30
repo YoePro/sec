@@ -49,6 +49,12 @@ func TestGenericConcretenessEmissionBoundary(t *testing.T) {
 			if !concrete {
 				t.Fatal("fixture did not demand a specialization")
 			}
+			classification := module.Structs[0].CopyClassification
+			module.Structs[0].CopyClassification = "conditional"
+			if output, err := EmitWithOptions(module, testPlan(width), EmitOptions{DialectVersion: 13}); err == nil || output != nil || !strings.Contains(err.Error(), "unresolved copy classification") {
+				t.Fatalf("unresolved generic ownership reached emission: %s, %v", output, err)
+			}
+			module.Structs[0].CopyClassification = classification
 			module.Types.Intern(semantic.Type{Kind: "generic", Name: "Pending"})
 			for _, schema := range []uint32{11, 12, 13} {
 				output, err = EmitWithOptions(module, testPlan(width), EmitOptions{DialectVersion: schema})

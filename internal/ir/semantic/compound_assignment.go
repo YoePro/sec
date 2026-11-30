@@ -64,9 +64,9 @@ func (fb *functionBuilder) buildCompoundAssignment(stmt *ast.AssignmentStatement
 }
 
 // buildCompoundValue consumes an already evaluated/read destination and Sema's
-// integer operator plan. It evaluates the RHS once and returns only on the
+// numeric operator plan. It evaluates the RHS once and returns only on the
 // arithmetic-success path; the caller commits to the original Place/storage.
-// Rules: rules/foundations/operators.md — "Compound assignment", "Compound arithmetic failure";
+// Rules: rules/foundations/operators.md — § 17(7)-(11), "Compound assignment", "Compound arithmetic failure";
 // rules/compiler/semantic_ir.md — §58 "Arithmetic".
 func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, resolved sema.ResolvedOperator, current builtValue) (builtValue, error) {
 	leftType, err := fb.owner.internType(resolved.LeftType)
@@ -87,12 +87,22 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 	if current.typ != leftType || current.typ != resultType {
 		return builtValue{}, fmt.Errorf("compound assignment type does not match its destination")
 	}
-	if resolved.Decimal != nil && (rightType != leftType || !isPlainDecimalType(fb.owner.module.Types, leftType)) {
+	if resolved.Decimal != nil && ((rightType != leftType && resolved.OperandType == nil) || !isPlainDecimalType(fb.owner.module.Types, leftType)) {
 		return builtValue{}, fb.unsupported("decimal compound assignment with an integer, mixed-width or named-decimal operand", stmt.Token)
 	}
 	value, err := fb.buildExpr(stmt.Value, rightType)
 	if err != nil {
 		return builtValue{}, err
+	}
+	if resolved.OperandType != nil {
+		operandType, err := fb.owner.internType(*resolved.OperandType)
+		if err != nil {
+			return builtValue{}, err
+		}
+		if operandType != resultType {
+			return builtValue{}, fmt.Errorf("compound common type cannot be stored in its destination")
+		}
+		current, value = fb.widenOperand(current, operandType, location(stmt.Token)), fb.widenOperand(value, operandType, location(stmt.Token))
 	}
 	op := Operation{Operands: []ValueID{current.id, value.id}, Location: location(stmt.Token), Operator: strings.TrimSuffix(stmt.Operator, "=")}
 	if !semanticOperatorKind(resolved, &op) {

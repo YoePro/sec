@@ -28,11 +28,13 @@ integrations:
       - internal/sema/types.go
       - internal/sema/escape_analysis.go
     tests:
+      - internal/sema/pack_element_return_test.go
       - internal/sema/lifetime_test.go
       - internal/sema/copy_move_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/escape_analysis_test.go
     implemented:
+      - "MD-123 pack element return (2026-11-30; alternative A, rules/corrections/applied/MD-123-pack-element-return-closure-2026-11-30-20261130.md): the existing rules are confirmed and conform: returning values[0] of a heterogeneous reference pack as a concrete type is rejected at the generic declaration with or without a call (functions.md § 12, monomorphization.md § 5), now with help explaining that the generic contract does not establish the element type and suggesting an explicitly typed leading parameter; the leading generic and concrete leading-parameter forms stay valid with empty and heterogeneous trailing packs and ordinary call typing (TestPackElementReturnNeedsDeclaredType, TestPackLeadingParameterReturnForms; internal/sema/mentor_try.go)."
       - reference origin metadata for local bindings, parameters, direct local aliases, slices, fields, constant/dynamic indices, and selected aggregate-contained paths
       - rejection of returned references to ordinary local function storage, including selected Result payload, aggregate, and lambda escape paths
       - caller-owned parameter origins and direct function/method returned-reference summaries with declaration-order-independent fixed point
@@ -47,7 +49,7 @@ integrations:
       - match branch-scoped ref/ref mut payload provenance for named unions and Result variants
       - "MD-117 returned references through packs (2026-11-01; functions.md §38A(8); correction MD-119 §5): a variadic parameter's summary root is $pack:N, instantiated at a call as the join of every expanded argument's origin, so the result holds a finite origin set and returning it with a local argument reports S1128. A forward into a callee returning a direct reference gets its origin from the callee's summary: leading arguments and the receiver stay exact, any other root widens to the whole pack and later reference arguments. A mutable result keeps every position exclusively borrowed for its live range; an owned pack's origin is local, usable in the body and never returnable. Semantic IR lists every position in returns-from and traces through the callee summary; verified in Sec MLIR, execution after P24."
     remaining:
-      - "MD-117 pack provenance remainder (lifetime_analysis.md §14.1(4); references.md §9(11); correction §8): references held inside a value returned through a forward; narrowing a forward's origin set to the position a specialization actually returns from, which needs per-specialization summaries. Returning a pack element directly waits on MD-123."
+      - "MD-117 pack provenance remainder (lifetime_analysis.md §14.1(4); references.md §9(11); correction §8): references held inside a value returned through a forward; narrowing a forward's origin set to the position a specialization actually returns from, which needs per-specialization summaries."
       - replace remaining legacy lifetime-analysis bookkeeping with canonical ownership-v2 availability, borrowing-v2 live-range, destruction-v2 cleanup, storage, reference-model, and escape-analysis facts rather than parallel state
       - complete non-lexical final-use lifetime solving for every holder/reborrow/capture/defer dependency
       - complete recursive aggregate, dynamic container, symbolic slice/range, imported/opaque, and foreign provenance propagation
@@ -351,10 +353,12 @@ integrations:
     area: frontend-copy-move
     status: partial
     integrated: "2026-08-28"
-    revised: "2026-10-28"
+    revised: "2026-11-30"
     document_revision: "2.0"
     repository_baseline: 069c111
     rules:
+      - rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md
+      - rules/declarations/static.md
       - rules/corrections/applied/md117-heterogeneous-variadic-type-packs-correction-20261121.md
       - rules/memory/copy_move.md
       - rules/memory/ownership.md
@@ -372,17 +376,30 @@ integrations:
       - internal/sema/analyzer.go
       - internal/sema/analyzer_lifetime.go
       - internal/sema/analyzer_result_projection.go
+      - internal/sema/analyzer_borrow_access.go
+      - internal/sema/analyzer_discard.go
+      - internal/sema/analyzer_arena.go
+      - internal/diagnostics/diagnostics.go
       - internal/sema/compiler_known_members.go
       - internal/sema/place.go
       - internal/sema/types.go
+      - internal/ir/semantic/static_ownership.go
+      - internal/ir/semantic/ownership_state.go
+      - mlir/lib/Analysis/VerifyOwnership.cpp
     tests:
       - internal/sema/copy_move_test.go
       - internal/sema/lifetime_test.go
       - internal/sema/destruction_test.go
       - internal/sema/result_projection_test.go
       - internal/sema/volatile_move_test.go
+      - internal/sema/static_storage_consumption_test.go
       - internal/parser/parser_test.go
       - internal/lexer/lexer_test.go
+      - internal/ir/semantic/static_ownership_test.go
+      - internal/lowering/secmlir/static_ownership_test.go
+      - mlir/test/Analysis/invalid-static-ownership.mlir
+      - mlir/test/Analysis/static-ownership.mlir
+      - testdata/semantic_ir/static_ownership.sec
     implemented:
       - "Ownership mentor diagnostic IDs verified (2026-11-10; ownership.md § 33): missing move markers at call, construction and binding sites (S1007), use after move (S1088), move while borrowed (S1163), argument overlap (S1160) and Result projection consumption (S1006) carry registered IDs and actionable help; TestOwnershipFailuresCarryStableIDsAndHelp pins them"
       - Recursive CopyClassification/CopyClassificationOf support including trivial, semantic, conditional, move-only, and explicitly non-copyable classes.
@@ -401,11 +418,12 @@ integrations:
       - Explicit ownership moves reject addressed volatile/MMIO roots and their projections, while an ordinary read into local inline storage produces a snapshot that follows normal copy/move rules.
       - "Result.Ok()/Err() consuming projections in Semantic IR (P17, verified 2026-11-04): the selected payload moves out of the Result, the alternate is destroyed exactly once by the Result's plan, and the consumed receiver cancels its registration. Tests: ownership_variants.sec projection functions, TestSchema13EmitsOwnedVariants."
       - "non-consuming Result.OkRef/ErrRef (2026-11-04; errorhandling.md § 6.2): the projections return Option[ref T]/Option[ref E] borrowing from the still-owned addressable Result with receiver provenance, so mutation conflicts and escapes are rejected; payload bindings (`if result.OkRef is Some(v)`, match arms) receive the substituted shared reference (BUG-000024). Tests: TestResultBorrowedProjectionsReturnReferenceOptionsWithoutConsuming, TestResultBorrowedProjectionPayloadBindingsAreSubstituted, TestResultBorrowedProjectionCannotEscapeLocalReceiver, TestResultBorrowedProjectionPreventsConflictingReceiverMutation."
+      - "MD-130 static storage move-out/discard (2026-11-30; static.md § 5A, ownership.md § 23.5, copy_move.md § 9.5): every ordinary move, implicit return transfer, discard and consuming Release of a static Place or its owned field/fixed-array projection is the mandatory S1269 ownership.static-storage-consumption, checked before any reservation (call, let, return with/without marker, explicit move of a copyable static, Some construction, spawn input, transactional Append, unsafe block, move then reinit); module, mutable, function-local, generic-function and type-associated statics (Type.Member now resolves as its own static Place root). Copies, borrows, mutable replacement (whole and field), None-initialized Option statics and property values stay legal; volatile/MMIO statics keep their own diagnostic; consuming capture keeps the non-local capture error. Linear-type case MD130-45 waits for the linear-type specification. Tests: internal/sema/static_storage_consumption_test.go, static_reference_initializers_test.go, volatile_move_test.go, allocation_physical_storage_test.go"
+      - "MD-130 Semantic IR/Sec MLIR verification (MD130-43/44; semantic_ir.md § 28(7)): the verifier rejects facts authorizing an ordinary destructive extraction (move-out or discard) from a place.static-root Place or its owned projections, and legal static replacement lowers without a synthesized availability flag, default initialization or implicit copy; source-backed IR and lit tests"
     remaining:
       - "MD-117 owned-pack transfer/cleanup: commit whole-pack consumption only after successful preparation of all arguments, invalidate the source pack once, roll back failed preparation, and destroy each remaining owned element exactly once on every exit; never destroy borrowed referents or allow individual element move-out (copy_move.md §8.3(5); correction §§6,7)."
       - complete Place availability integration including nested/indexed/sliced/opaque alias cases and the ownership-v2 Availability/UnavailableReason model
       - align discard convergence, conditional availability, conditional replacement, and custom-free partial-move prohibition with ownership-v2
-      - "stable diagnostic and policy for moving out of non-owned/fixed storage: `Take(<-Global)` from non-copyable static storage is accepted today without a diagnostic; blocked on MD-130"
     required_tests:
       - ordinary by-value parameter copies a copyable reusable argument and leaves the source available
       - ordinary by-value parameter rejects a reusable @noCopy/move-only argument instead of consuming it implicitly
@@ -432,6 +450,8 @@ integrations:
       - selected move-only Result payload moves into Option while the active alternate is destroyed exactly once
       - large-copy analysis can recommend ref/slice/view without changing by-value source semantics
     verification:
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=180s
+        result: "Passed 2026-11-30: Semantic IR 11.158s, secmlir 25.094s, traceability 0.300s; source-backed MD130-43/44 mutation and 32/64-bit replacement emission, without availability flags, implicit copies or reinitialization. Focused race passed for both Go packages (1.108s/1.103s); vet passed. Rebuilt sec-mlir-opt and all five ownership lit suites passed, including nine static extraction negative cases (one unreachable), valid field replacement and independent-copy disposal. Physical static lifecycle lowering is unchanged."
       - command: go test ./internal/parser ./internal/sema -run 'Test(ParseExplicitMoveCallArgument|CallArgumentsRequireVisibleReusableSourceTransfer|ConsumingParameterConsumesCopyableArgument)' -count=1
         result: passed
       - command: go test ./internal/sema -run 'TestResultConsumingProjection|TestCompilerKnown' -count=1
@@ -520,12 +540,13 @@ integrations:
       - "Result, Option and union cleanup destroys only the active retained payload; moved-out payloads (match, if-binding, try, handlers, Ok()/Err() consuming projections) cancel or skip their part of the plan. Tests: ownership_variants.sec (Option/Result/union and projection functions)."
       - "discard convergence and replacement/reinitialization (verified 2026-11-04): a conditionally available binding or field is ended in place with if_owned, an unavailable one is a no-op, reinitialization registers a new incarnation, and replacement destroys the old value with its plan (the current producers then register the new value at the replacement point, which MD-125 replaces with an inherited registration; Sema effects are implemented below, producer adoption remains under lowering.sec-mlir-package17); --sec-verify-ownership and --sec-verify-cleanups reject double destruction. Tests: TestDiscardOfOwnedBindings, TestDiscardOfFreshOwnedValues, FieldReplaceAndReinitialize, DiscardFieldOnSomePaths."
       - "MD-125 Sema cleanup registration effects completed (2026-11-05; destruction.md 6.1(4-5),13.2(5-8),13.3(5); semantic_ir.md 40(7-10)): each successful assignment of an owned local, parameter or registered pattern binding retains its distinct incarnation source site but explicitly selects inheritance of the destination current obligation, a new registration after unavailability, or both exclusive per-path cases. Detached cleanup plans omit available/partial replacement registrations and mark conditional reinit sites IfUnavailable. ExecutionScope preserves inner-block/loop multiplicity independently of destination lifetime Scope; parameter reinitialization activates after preparation rather than at function entry. Repeated replacement, reinit then replacement, conditional convergence, fallible preparation/error exits and interleaved deferred reads retain canonical binding/Place identity without replacement cancellation. Invalid borrow, deferred move/discard and RHS still reject; moved masks are detached. This closes the frontend facts item only; consuming these effects and removing the concrete replacement/defer lowering boundary remain owned by lowering.sec-mlir-package17."
+      - "custom-free-escape (2026-11-30; destruction.md § 15.3(2), § 35.8(3)): inside free a reference to self's own storage (a borrow of a self Place not reached through a reference, a holder whose origin is self, or a closure capturing either) may be stored only in self's own storage or a local of free; storing it through a reference field or into outer storage is rejected as EscapeOuterPlace (rejectFreeSelfReferenceEscape). Static storage keeps its existing rejection; free returns void. Tests: TestCustomFreeSelfReferenceEscape"
     remaining:
       - "destruction-classification-completion: derive custom-free, imported/foreign owner, concrete interface, generic-instantiation, and every remaining compiler-known lifecycle classification from canonical resolved facts"
       - "general-cleanup-responsibility: replace narrow File/Directory must-closed tracking with general exact-once destruction responsibility for every non-trivial owned value"
       - "conditional-destruction: preserve branch/path-specific ownership and statically eliminate conditional cleanup whenever possible"
       - "custom-free-release-effects: § 15.4(4) proofs beyond discard of self fields inside free need trusted release/consume effect summaries with resource identity and provenance (MD-025 § 6(7)); opaque FFI or named functions are never treated as proven releases, and a new effect annotation would need its own MD"
-      - "custom-free-escape: reject storing or returning references to self or its fields beyond the free body once reference-escape summaries cover lifecycle members"
+      - "cross-parameter reference stores (found 2026-11-30): a reference derived from one parameter or the receiver stored into storage reached through another reference parameter or a reference field (`self.reg.r = ref self.v` in an ordinary method, `Store(r, ref self.v)` with a callee that stores its argument into its other parameter) is accepted; reject it unless the target is proven not to outlive the referent, without source lifetime names"
       - "construction-failure-cleanup: track staged init field/resource acquisition and clean only successfully initialized obligations without invoking completed-value free"
       - "try-return-cleanup: integrate bodyless try, partial handlers, handler-produced failures, and return try with exact transferred-payload exclusion from local cleanup"
       - "ffi-allocator-authority: preserve release/deallocator authority and accepted-ownership state for foreign transfers"

@@ -109,7 +109,12 @@ LogicalResult verifyFunction(func::FuncOp function) {
       if (auto range = dyn_cast<sec::DynamicArrayAppendRangePreparedOp>(op))
         wantCount = range.getCount();
       Block *block = op->getBlock();
-      if (&block->front() != op || block->hasNoPredecessors())
+      // MD-135 (P18 Amendment MD-135): only the acceptance commit, the
+      // deferred source move and its cleanup cancellation, may precede it.
+      bool opensBlock = true;
+      for (Operation *before = op->getPrevNode(); before; before = before->getPrevNode())
+        opensBlock &= isa<sec::OwnMoveOp, sec::OwnMoveFromPlaceOp, sec::CleanupCancelOp>(before);
+      if (!opensBlock || block->hasNoPredecessors())
         return op->emitOpError("must open a block entered after capacity is ensured"), WalkResult::interrupt();
       for (Block *predecessor : block->getPredecessors()) {
         bool ensured = false;

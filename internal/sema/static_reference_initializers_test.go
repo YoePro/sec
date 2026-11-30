@@ -223,7 +223,9 @@ fn Move() void {
 	wants := []string{
 		"cannot borrow temporary expression; a reusable place is required",
 		"cannot assign to Resource while it is shared borrowed",
-		"cannot move Resource while it is borrowed",
+		// MD-130: moving out of static storage is always invalid, before
+		// any borrow conflict of the referenced static.
+		"cannot move an owned value out of static storage Resource",
 	}
 	if len(errs) != len(wants) {
 		t.Fatalf("errors = %v", errs)

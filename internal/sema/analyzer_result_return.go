@@ -54,7 +54,7 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 			return
 		}
 		if !a.canInitialize(expected, valueType, expr.Value) {
-			a.addTaskTypeMismatchError(expressionToken(expr.Value), expected, valueType, "function %s must return Ok(%s), got Ok(%s)", functionName, typeDisplayName(expected), typeDisplayName(valueType))
+			a.addTypeMismatchError(expressionToken(expr.Value), expected, valueType, expr.Value, "function %s must return Ok(%s), got Ok(%s)", functionName, typeDisplayName(expected), typeDisplayName(valueType))
 			return
 		}
 		if a.checkDeclaredContractExpression(expected, expr.Value) {
@@ -83,7 +83,7 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 		}
 		expected := returnType.TypeArgs[1]
 		if !a.canInitialize(expected, valueType, expr.Value) {
-			a.addTaskTypeMismatchError(expressionToken(expr.Value), expected, valueType, "function %s must return Err(%s), got Err(%s)", functionName, typeDisplayName(expected), typeDisplayName(valueType))
+			a.addTypeMismatchError(expressionToken(expr.Value), expected, valueType, expr.Value, "function %s must return Err(%s), got Err(%s)", functionName, typeDisplayName(expected), typeDisplayName(valueType))
 			return
 		}
 		if a.checkDeclaredContractExpression(expected, expr.Value) {

@@ -1,5 +1,6 @@
 // Whole-function Arena domain, owner and epoch flow (schema 15).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — sections 35, 90-91, 124, 126-127, 129, 151.
+#include "DestructionFacts.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Dominance.h"
@@ -196,6 +197,24 @@ LogicalResult verifyFunction(func::FuncOp function) {
         return;
     fail(reset, "cites a headroom proof that no dominating sec.arena.has_reset_headroom of its domain and epoch establishes");
   });
+  // Sections 21-22, 158 ("New non-trivial T"): an Arena never runs element
+  // destructors, so New/Alloc allocate only elements that need no
+  // destruction according to the module's destruction plans, and never an
+  // Arena owner.
+  if (auto module = function->getParentOfType<ModuleOp>()) {
+    sec::DestructionFacts destruction(module);
+    function.walk([&](Operation *op) {
+      if (!isa<sec::ArenaNewOp, sec::ArenaAllocOp>(op) || op->getNumResults() == 0)
+        return;
+      Type element;
+      if (auto reference = dyn_cast<sec::RefMutType>(op->getResult(0).getType()))
+        element = reference.getElementType();
+      else if (auto slice = dyn_cast<sec::SliceMutType>(op->getResult(0).getType()))
+        element = slice.getElementType();
+      if (element && (isa<sec::ArenaType>(element) || destruction.needsDestruction(element)))
+        fail(op, "allocates an element that needs destruction; an Arena never runs element destructors");
+    });
+  }
   // Section 127: Arena references depend on their domain epoch.
   SmallVector<Operation *> invalidations;
   function.walk([&](Operation *op) {

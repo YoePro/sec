@@ -1,0 +1,30 @@
+module main
+
+fn NeedsTask(value: int) int {
+    Task.Yield()
+    return value
+}
+fn Plain[T](value: T, callback: fn(T) T) T { return callback(value) }
+fn TaskCall[T](value: T, callback: fn(T) T require(task)) T { return callback(value) }
+fn Echo[T](value: T) T {
+    Task.Yield()
+    return value
+}
+fn Erase[T](callback: fn(T) T require(task)) fn(T) T { return callback }
+fn WrongContract[T](value: T) T require(cancellable) {
+    Task.Yield()
+    return value
+}
+fn InsideTask() void require(task) {
+    discard Plain(1, NeedsTask)
+}
+fn Transport[T](value: T) T { return value }
+fn Pure(value: int) int { return value }
+fn main() int {
+    discard Echo(1)
+    discard Echo(true)
+    discard TaskCall(2, Pure)
+    let transported := Transport(NeedsTask)
+    discard transported(3)
+    return 0
+}

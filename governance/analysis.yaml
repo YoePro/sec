@@ -623,6 +623,7 @@ integrations:
       - internal/sema/parameter_usage_test.go
       - internal/sema/copy_move_test.go
       - cmd/compiler/analyse_test.go
+      - internal/sema/parameter_usage_complete_operations_test.go
     implemented:
       - "ResolvedLayout copy cost and separate recommendation invalidation (2026-11-27; parameter_usage_analysis.md §§ 64, 87(2)-(3), 92): recommendation and last-use-move cost come from the canonical layout resolver of the analyzer's plan (padding and target widths included, e.g. int[40] 320 bytes on amd64 and 160 on armv7), with the old structural estimate kept only as a labeled fallback (SizeSource layout|estimate, advice text distinguishes them); semantic demand never depends on it. Every ParameterRecommendation and ParameterUsageAnalysis.RecommendationLayoutIdentity() carry the plan's layout fingerprint, so recommendation caches invalidate on a target layout change while demand summaries stay valid. LayoutRequirementOf recovers fixed-width integer widths from detached snapshots. Tests: TestParameterCostUsesResolvedLayout, TestLargeCopyAdviceCLI, TestLargeCopyAdviceLSP, TestAnalyseCLI."
       - "revision 2.0 ownership transfer (2026-10-07): call-boundary consumption demand is derived from the resolved callee parameter contract (`->`), with `<-` only unwrapped to attribute the transfer to the caller Place; let/assignment transfers use the resolved ownership mode; a move-only by-value parameter that is only read stays BorrowSufficient; consuming forwarding and branch joins with one consuming path retain ConsumptionRequired; fresh temporaries create no caller demand (TestParameterUsageOwnershipTransferFollowsResolvedSemantics)"
@@ -678,9 +679,27 @@ integrations:
       - compiler-known dynamic-array, list, map, and set operations that add, remove, or clear elements consume canonical member-operation contracts and produce exact StructuralMutation demand on the resolved receiver Place, distinct from ordinary element or field writes
       - "`sec analyse` and `sec analyse --all` run parameter usage analysis by default at Deep depth and report the declared capability and the access, mutation, ownership, lifetime, identity, shape, and precision demand of every receiver and parameter in the selected sources"
       - "Individual CLI selection verified 2026-11-03: `sec analyse parameter-usage` is the MD-017 canonical spelling registered by tooling.cli; the real CLI process isolates its optional human/verbose/JSON output on a mixed-family source, preserves exact owner diagnostics and positions, follows transitive function focus, stays silent on clean source and rejects mandatory language errors. Canonical names and conflicting --all/selector rejection are covered. BUG-000020 repairs shared JSON emission of already-selected Sema advisories without new semantic inference or diagnostic serialization. This closes only the existing explicit-selector item, not the remaining analysis semantics or source-edit requirements."
+      - >-
+        Explicit copy, retention, whole-value operations and implicit ordinary
+        receiver demand completed 2026-11-30 (parameter_usage_analysis.md
+        §§34–38,83; copy_move.md §3.3,§22): explicit Copy/Clone methods use
+        their resolved ordinary callee summaries, never spelling-based ownership
+        assumptions. Read-only local copies remain BorrowSufficient and owned
+        returned values retain OwnershipRequired. Canonical escape dispositions
+        join lifetime demand monotonically, so retained/returned observations
+        cannot erase unknown, foreign or cross-thread requirements. Selected
+        compiler ToString fallback observes WholeValue without inventing source
+        ownership; a user replacement consumes its own body summary. Explicit
+        whole-referent reads/equality retain dereference Place projections,
+        while projected reads stay narrow. Resolver-owned implicit field facts
+        map unqualified fields to self projections; unqualified instance-method
+        calls propagate receiver read/write/ownership demand through the same
+        fixed point as explicit self calls. Source tests cover all three depths,
+        copy/read/return, mutation, transitive calls, retention, dereference and
+        fallback/replacement distinction. New source-edit candidates and future
+        FFI/hardware contract producers stay in their separate remaining items.
     remaining:
       - parameter-usage recommendations do not yet propose ownership-changing source edits; when added they must follow the revision-2 code-action rules (`->` for consuming contracts, `<-` only for existing reusable Places, no synthetic marker before fresh temporaries, preserved required markers, complete proven edit sets)
-      - complete explicit copy, retention, additional compiler-known whole-value operations, and implicit unqualified receiver-member demand
       - add explicit FFI contract-boundary propagation for retention, ownership, address, contiguity, alignment, pinning, memory space, and representation requirements
       - derive capability-preserving narrowing candidates for fixed arrays, owning sequences, mutable references, and unnecessary mutability or ownership beyond the guarded A2001 shared-reference slice
       - copy-cost size of descriptor types (string, references, slices, raw pointers, function values) is still the labeled structural estimate until P24 defines their canonical layout; plan-less analysis also estimates (parameter_usage_analysis.md § 64)
@@ -699,6 +718,10 @@ integrations:
       - ownership-aware code action preserves required `<-` for reusable Places
       - analysis category strings are not emitted as compiler diagnostic IDs
     verification:
+      - command: go test ./cmd/compiler -run TestAnalyseCLI\|TestAnalyseIndividualFamilies -count=1; go test ./cmd/lsp -run ParameterInsight\|ExecutionRequirement\(Incremental\|ImportedEdit\) -count=1
+        result: "PASS 2026-11-30: focused CLI 38.216s and final focused LSP 33.307s; parameter analysis selector/presentation and insight regressions plus enabled contract edit/import cache checks. Full compiler/LSP suites were not run. Focused Sema race passed 1.429s and vet passed Sema/CLI/LSP."
+      - command: go test ./internal/sema ./internal/traceability -count=1
+        result: "PASS 2026-11-30: final full Sema 37.084s and traceability 0.348s. All three depths cover explicit duplication/read copies/owned returns, canonical retention joins, compiler fallback versus user ToString, whole-referent equality, narrow projections and implicit receiver read/write/transitive demand. A new two-use receiver test failed before tying the Place root to the method declaration; passes after the fix."
       - command: go test -race ./cmd/compiler -run '^(TestAnalyseIndividualFamilies|TestAnalyseIndividualFamilyNames|TestAnalyseFamilySelection|TestAnalyseJSONReport|TestAnalysePresentationModes)$' -count=1 -timeout=120s
         result: passed on 2026-11-03 (56.837s); positive mixed-family CLI isolation, A2001 JSON occurrences with canonical IDs/severities and focused locations, transitive pitfall focus, clean silence, mandatory rejection and presentation/JSON regressions
       - command: go vet ./cmd/compiler

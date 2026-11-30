@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
+- **Last updated:** 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
 - **Document revision:** 2.6
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/types/types.md`
 - **Repository baseline reviewed:** `50655d3bc5d2e2596935dc5609cb1db1387e0cec`
 - **Implementation governance:** `governance/types.yaml`
@@ -647,6 +647,12 @@ int128
 
 **§ 10.3(5)** Target selection must not change signedness or ordinary integer semantics.
 
+**§ 10.3(6)** MD-156 (2026-11-30): a mixed arithmetic or comparison operator with an
+`int` or `uint` operand and another integer of the same signedness uses the
+plan-resolved width of `int`/`uint` to select the explicit-width common type
+(`rules/foundations/operators.md` § 17(7)). `int` and `uint` keep their own type
+identity everywhere else.
+
 ---
 
 ## § 11 Binary floating-point types
@@ -677,6 +683,9 @@ the representable values of `float`, including range-derived defaults, uses the
 platform-selected width. This rule fixes width only; it does not change the
 conversion or type-identity rules between `float` and the explicit-width
 spellings (MD-014; `rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md` § 6).
+The mixed-width operator widening of `rules/foundations/operators.md` § 17(7)
+(MD-156) is the independently authorized operator-specific conversion that uses
+this plan-resolved width.
 
 **§ 11(5)** Code that requires an exact external representation or a fixed width must use an
 explicit-width type, `float32` or `float64`.
@@ -2255,6 +2264,10 @@ let percent: Percent := age
 - explicit unit conversion;
 - a named lossy operation;
 - another operation defined by the owning rulebook.
+
+The mixed-width numeric widening of `rules/foundations/operators.md` § 17(7)
+(MD-156) is such an operation: it converts operands of one operator to their
+common type and is not a general assignment, argument or return conversion.
 
 ---
 

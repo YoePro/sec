@@ -174,7 +174,7 @@ func (a *Analyzer) analyzeDereferenceAssignmentStatement(stmt *ast.AssignmentSta
 		return
 	}
 	if !a.canInitialize(referent, assignmentType, stmt.Value) {
-		a.addErrorAtToken(expressionToken(stmt.Value), "cannot assign %s to %s", typeDisplayName(valueType), typeDisplayName(referent))
+		a.addTypeMismatchError(expressionToken(stmt.Value), referent, assignmentType, stmt.Value, "cannot assign %s to %s", typeDisplayName(valueType), typeDisplayName(referent))
 		return
 	}
 	if !a.validateAssignmentOwnership(stmt) {

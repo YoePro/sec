@@ -128,7 +128,7 @@ func memberCompletionItems(exprType sema.Type, analyzer *sema.Analyzer, prefix s
 	case sema.EnumType:
 		if static {
 			for _, variant := range exprType.EnumValues {
-				addTyped(completionItem{Label: variant, Kind: 20, Detail: lspTypeName(exprType)}, exprType)
+				addTyped(completionItem{Label: variant, Kind: 20, Detail: lspTypeName(exprType), Documentation: sema.ThreadSpawnErrorExplanation(exprType, variant)}, exprType)
 			}
 		}
 	case sema.UnionType:

@@ -89,7 +89,13 @@ func (a *Analyzer) applyCalleeArenaParameterResets(callee Function, args []ast.E
 		if index >= len(args) || index < len(preparedSpreadValues) && preparedSpreadValues[index] {
 			continue
 		}
-		receiver, ok := explicitMoveSource(args[index]).(*ast.Identifier)
+		argument := explicitMoveSource(args[index])
+		// An explicit `ref mut arena` borrow passes the same Arena as the
+		// implicit reference form (arena.md § 68(3)).
+		if reference, borrowed := argument.(*ast.RefExpression); borrowed && reference.Mutable {
+			argument = reference.Value
+		}
+		receiver, ok := argument.(*ast.Identifier)
 		if !ok {
 			continue
 		}

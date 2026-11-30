@@ -1,0 +1,8 @@
+module main
+fn NeedsTask() void require(task) {}
+fn NeedsThread() void require(thread) {}
+fn main() int {
+    let first := spawn process NeedsTask()
+    let second := spawn process NeedsThread()
+    return 0
+}

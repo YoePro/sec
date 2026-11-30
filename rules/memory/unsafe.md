@@ -2,9 +2,9 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-10-18
+- Last updated: 2026-11-30 (§§ 4(4)-(5), 51(1), 53(1), 54(1), 55(2) unsafe block expression, MD-157); 2026-10-18
 - Document revision: 2.1
-- Sec language version: 0.1
+- Sec language version: 0.1.1
 - Canonical path: `rules/memory/unsafe.md`
 - Replaces: previous revision of `rules/memory/unsafe.md`
 - Repository baseline reviewed: `814a584` (latest publicly verifiable `main`; current `main` contents reviewed 2026-09-02)
@@ -131,16 +131,16 @@ let value := unsafe pointer.Read()
 unsafe pointer.Write(value)
 ```
 
-§ 4(4) Canonical block form:
+§ 4(4) Canonical block form (Sec 0.1.1, MD-157, `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`): the value is returned explicitly.
 
 ```sec
 let value := unsafe {
     Validate(pointer)
-    pointer.Read()
+    return pointer.Read()
 }
 ```
 
-§ 4(5) An unsafe block follows ordinary block-expression result semantics.
+§ 4(5) An unsafe block expression is the general block expression of `rules/foundations/grammar.md` § 67A with the unsafe authorization of this section: it has no separate result rule, a final expression is not an implicit return, and every normally completing path returns explicitly. The unsafe context ends at its closing brace. The statement form `unsafe { ... }` stays valid with ordinary discarded-result rules, and § 4(9) keeps preferring the direct form for a single call. Unsafe authorization is not a result type qualifier, validity proof, lifetime extension, ownership bypass or effect guarantee.
 
 § 4(6) The `unsafe` marker applies only to the syntactic operation/block it introduces.
 
@@ -975,7 +975,7 @@ unsafe pointer.Write(value)
 
 ```sec
 let value := unsafe {
-    pointer.Read()
+    return pointer.Read()
 }
 ```
 
@@ -1012,7 +1012,7 @@ unsafe extern "system" fn rawSysCall(number: int, argument1: uint64) int64
 
 ## § 53 Required test families
 
-§ 53(1) Syntax tests include single-operation statement/expression, block expression, block result, unclosed block, empty/redundant unsafe, unsafe fn/method, and unsafe extern linkage forms.
+§ 53(1) Syntax tests include single-operation statement/expression, unsafe statement, unsafe block expression with explicit return, missing return in an unsafe block expression, authorization ending at the closing brace, unclosed block, empty/redundant unsafe, unsafe fn/method, and unsafe extern linkage forms (MD-157).
 
 § 53(2) Unsafe-function tests include call outside context rejected, calls inside both context forms accepted, body remains explicit, safe wrapper accepted, and effects/trust preserved.
 
@@ -1036,7 +1036,7 @@ unsafe extern "system" fn rawSysCall(number: int, argument1: uint64) int64
 
 ## § 54 Completion criteria
 
-§ 54(1) Frontend unsafe support is complete when both unsafe-context forms, unsafe fn/method, unsafe extern, unsafe-call checking, and all canonical operation classifications are implemented.
+§ 54(1) Frontend unsafe support is complete when the direct call, unsafe statement and unsafe block expression forms (the last with grammar § 67A result rules), unsafe fn/method, unsafe extern, unsafe-call checking, and all canonical operation classifications are implemented.
 
 § 54(2) Contract support is complete when caller obligations and trust provenance are compiler-owned facts across direct/indirect/interface/generic/FFI calls.
 
@@ -1056,7 +1056,7 @@ unsafe extern "system" fn rawSysCall(number: int, argument1: uint64) int64
 
 § 55(1) Unsafe permits an operation whose complete safety obligations are not automatically proven; it disables no compiler analysis.
 
-§ 55(2) Sec supports `unsafe operation` and `unsafe { ... }`.
+§ 55(2) Sec supports the direct call `unsafe operation`, the unsafe statement `unsafe { ... }` and, in expression position, the unsafe block expression, which follows the general block-expression rules (grammar § 67A) without a separate return rule.
 
 § 55(3) Sec supports `unsafe fn` and `unsafe extern "<abi>" fn`.
 

@@ -53,9 +53,16 @@ LogicalResult verifyArenaFacts(Op op, Shape shape) {
   if (failed(requireArenaSchema(op)))
     return failure();
   StringRef backing = op.getBackingKind(), growth = op.getGrowthKind();
-  if ((backing != "borrowed" && backing != "owned" && backing != "none") || (growth != "fixed" && growth != "growable-nonrelocating"))
-    return op.emitOpError("requires resolved backing (borrowed|owned|none) and growth (fixed|growable-nonrelocating) policies");
   auto relation = op.getRelation();
+  // P19-20: an Arena reached through a ref mut Arena parameter keeps its
+  // caller's policy; the callee borrows the domain, never creates or ends it,
+  // retains no backing loan and names no provider.
+  bool callerSupplied = backing == "caller-supplied";
+  if (callerSupplied && (shape == Shape::Create || shape == Shape::Terminal || growth != "caller-supplied" || !relation ||
+                         *relation != "Borrowed" || nonZero(op.getRetainedBorrow()) || present(op.getProviderPlan())))
+    return op.emitOpError("caller-supplied backing only allocates, observes or resets a borrowed domain, without a retained loan or provider");
+  if (!callerSupplied && ((backing != "borrowed" && backing != "owned" && backing != "none") || (growth != "fixed" && growth != "growable-nonrelocating")))
+    return op.emitOpError("requires resolved backing (borrowed|owned|none|caller-supplied) and growth (fixed|growable-nonrelocating) policies");
   if (backing == "borrowed" && (growth != "fixed" || !relation || *relation != "Borrowed" || !nonZero(op.getRetainedBorrow())))
     return op.emitOpError("borrowed backing is fixed, Borrowed and retains its incoming borrow");
   if (backing == "owned" && (!relation || *relation != "Owned" || !present(op.getProviderPlan())))

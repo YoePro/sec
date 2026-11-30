@@ -8,6 +8,7 @@ import "sec/internal/ast"
 // Rules: rules/analysis/call_graph.md — "Call-site record", "Spawn effect transfer",
 // "Open callable contract"; rules/errors/panic.md §§6–9,19,21.
 func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Function, dispatch CallDispatchKind, receiver Type, isMethodCall bool, contractReceiver Type) {
+	a.recordSpawnCallRequirements(functionTypeFromFunction(function), expr, function.Token)
 	execution, recordCall := a.callGraphExecutionForCall(expr)
 	if !a.summaryPass && a.callGraphPathReachable && recordCall {
 		if dispatch == CallDispatchInterface {
@@ -37,6 +38,9 @@ func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Fu
 			a.recordGenericConstraintCall(receiver, function, callCalleeDefinitionToken(expr), execution)
 		}
 		if sameStackExecution(execution) && (dispatch == CallDispatchInterface || (isMethodCall && dereferenceType(receiver).Kind == GenericType)) {
+			// MD-138: open dispatch invokes the declared member contract,
+			// regardless of whether a concrete implementation is discoverable.
+			a.recordCallableInvocationRequirements(functionTypeFromFunction(function), expr)
 			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: callCalleeDefinitionToken(expr)})
 			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: callCalleeDefinitionToken(expr), UnknownAllocation: true})
 			a.recordUnknownBlockingCallee(callCalleeDefinitionToken(expr))
@@ -49,7 +53,7 @@ func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Fu
 // Rules: rules/concurrency/spawn.md §§3,16; rules/errors/panic.md §§6–9,21.
 func (a *Analyzer) callGraphExecutionForCall(expr *ast.CallExpression) (CallExecutionRelation, bool) {
 	if expr == a.spawnCallExpression {
-		if a.spawnCallExecution == "" {
+		if a.spawnCallExecution == "" || a.spawnCallExecution == CallExecutionSpawnProcess {
 			return "", false
 		}
 		return a.spawnCallExecution, true

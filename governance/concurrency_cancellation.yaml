@@ -78,11 +78,11 @@ integrations:
     corrections_applied:
       - rules/corrections/applied/cancellation-v2-cross-rulebook-correction-20260907.md
       - rules/corrections/applied/MD-129-spawn-parent-cancellation-correction-2026-11-24-20261124.md
-      # MD-129: cancellation.md §§ 55(5)-(9) (inheritance at creation, detach and race ordering); implementation items are owned by concurrency.spawn-v1.
 
   - id: frontend.cancellation-effect-v1
     area: inferred-cancellable-execution-effect
     status: partial
+    revised: "2026-11-30"
     code:
       - internal/sema/type_compatibility.go
       - internal/sema/analyzer_lambda.go
@@ -102,8 +102,36 @@ integrations:
       - internal/cst/roles.go
       - internal/formatter/cst_spacing.go
       - internal/formatter/parameter_list_layout.go
+      - internal/sema/interface_requirements.go
+      - internal/sema/interface_execution_requirements.go
+      - internal/sema/interface_validation.go
+      - internal/sema/interface_conformance.go
+      - internal/sema/call_graph_invocations.go
+      - internal/sema/call_graph_specializations.go
+      - internal/sema/analyzer_analysis_pipeline.go
+      - cmd/lsp/interface_tooling.go
+      - internal/sema/analyzer.go
+      - internal/sema/analyzer_inference.go
+      - internal/sema/generic_function_instances.go
+      - internal/sema/generic_substitution.go
+      - internal/sema/execution_requirement_invocations.go
+      - internal/sema/call_graph_callables.go
+      - internal/sema/call_graph_workspace.go
+      - internal/sema/execution_requirement_roots.go
+      - internal/sema/execution_context_target.go
+      - internal/sema/spawn_execution_requirements.go
+      - internal/sema/spawn_inference.go
+      - internal/diagnostics/execution_requirements.go
+      - internal/diagnostics/diagnostics.go
+      - internal/sema/execution_requirement_diagnostics.go
+      - internal/sema/mentor_try.go
+      - internal/sema/analyzer_result_return.go
+      - internal/sema/reference_dereference.go
+      - internal/sema/owning_construction.go
     tests:
       - internal/sema/callable_requirement_identity_test.go
+      - internal/sema/execution_requirement_incremental_test.go
+      - cmd/lsp/execution_requirement_incremental_test.go
       - internal/sema/execution_requirement_contracts_test.go
       - internal/sema/execution_requirement_capability_test.go
       - cmd/lsp/execution_requirement_tooling_test.go
@@ -113,6 +141,36 @@ integrations:
       - internal/sema/execution_requirement_capability_test.go
       - internal/formatter/execution_requirements_test.go
       - internal/cst/execution_requirement_roles_test.go
+      - internal/sema/interface_execution_requirements_test.go
+      - cmd/compiler/interface_execution_requirements_test.go
+      - cmd/lsp/interface_execution_requirements_test.go
+      - testdata/sema/interface_execution_requirements/valid/main.sec
+      - testdata/sema/interface_execution_requirements/invalid/main.sec
+      - testdata/sema/interface_execution_requirements/inheritance_invalid/main.sec
+      - internal/sema/generic_execution_requirements_test.go
+      - cmd/compiler/generic_execution_requirements_test.go
+      - cmd/lsp/generic_execution_requirements_test.go
+      - testdata/sema/generic_execution_requirements/valid/main.sec
+      - testdata/sema/generic_execution_requirements/invalid/main.sec
+      - testdata/sema/generic_execution_requirements/effect_variable_invalid/main.sec
+      - testdata/sema/generic_execution_requirements/transport_spawn/main.sec
+      - internal/sema/execution_requirement_roots_test.go
+      - cmd/compiler/execution_requirement_roots_test.go
+      - cmd/lsp/execution_requirement_roots_test.go
+      - testdata/sema/execution_requirement_roots
+      - internal/sema/spawn_execution_requirements_test.go
+      - internal/sema/task_yield_context_diagnostics_test.go
+      - cmd/compiler/spawn_execution_requirements_test.go
+      - cmd/lsp/spawn_execution_requirements_test.go
+      - cmd/lsp/task_yield_context_test.go
+      - testdata/sema/spawn_execution_requirements
+      - internal/diagnostics/execution_requirements_test.go
+      - internal/parser/execution_requirement_diagnostics_test.go
+      - internal/sema/execution_requirement_diagnostics_test.go
+      - cmd/compiler/execution_requirement_diagnostics_test.go
+      - cmd/lsp/execution_requirement_diagnostics_test.go
+      - testdata/sema/execution_requirement_diagnostics/invalid.sec
+      - testdata/tooling/execution_requirement_syntax_invalid.sec
     implemented:
       - "MD-138 canonical requirement identity (2026-11-29; types.md § 33(7); cancellation.md § 24A(7); correction § 6(1)-(2)): function types carry the normalized requirement set (vocabulary order, task subsumes cancellable) in sameFunctionType, canonicalTypeIdentity and display; clauses on function types now resolve (only interface-member clauses keep the capability boundary); a declared function, method or lambda gives its value that set; an inferred contract stays bound to its callable body (FunctionRequirementBody) with its own `require(inferred:...)` identity and is never treated as the proven empty set; order and the implied cancellable do not change identity (TestCallableRequirementIdentity; T02, T40)."
       - "MD-138 conversion compatibility (2026-11-29; cancellation.md § 24A(7)-(8); correction § 6(3)-(8)): initialization compares signature and capability without the requirement dimension and then requires D implies S; a declared source is checked immediately, an inferred source is recorded at the conversion (let, assignment, return, struct field, call argument after overload selection) and verified once the fixed point resolves it, so NeedsTask to plain fn() void is rejected also for a known target, through a binding and inside a task, while none->task, cancellable->task and thread->task,thread are valid; overloads compare requirement identity of callable parameters only; capability and requirement are checked independently. Invoking through a function type with a declared contract now requires that contract in the caller (§ 6(5)); the open-target/transport rules of the indirect-invocation item stay open (TestCallableRequirementCompatibility, TestDeclaredCallableTypeInvocationRequiresContract; T18-T21, T26-T27, T37)."
@@ -121,16 +179,72 @@ integrations:
       - "per-callable inferred requirements (2026-11-09): `cancel` records a cancellable-execution requirement and Task.Current()/Task.Yield() a logical-task requirement on the containing callable, lambdas included; the former lexical rejection of cancel in every named function is removed (cancellation.md §§ 19-20)"
       - "requirements propagate through synchronous and deferred call-graph edges, recursion included, and are checked from every root: ordinary program entry rejects both (scheduling.md § 22), a spawned thread rejects only the logical-task requirement, a spawned task satisfies both; spawn edges start new roots; the diagnostic lands on main's first call on the path naming the requiring callable and operation, or on the operation itself (TestExecutionContextRequirements)"
       - "test bodies run like ordinary program entry (owner decision 2026-11-09, testing.md § 9.7): every test body node is checked as an entry, so Task.Current()/Task.Yield()/cancel reached from a test without spawning are rejected (TestExecutionContextRequirementsInTests)"
-      - "MD-138 parser/AST completed 2026-11-24 (grammar.md sections 27(6),32(5),73(3),101(4),101A): optional require clauses on native function declarations/signatures, function types, interface methods and lambdas. AST retains ordered contextual entries, keyword/delimiter/comma tokens, repeated invalid clauses and returned-type grouping. Right-recursive attachment and parentheses are tested; malformed empty/repeated/unknown/expression/parameterized/misplaced/unclosed clauses recover to following declarations. Foreign declarations and c::fn gain no new clause syntax, and no MLIR body syntax was enabled. Lookahead leaves following documentation comments untouched. Until the remaining semantic contract/compatibility points are implemented, source-selected explicit clauses stop at S1239 rather than silently becoming inferred/context-free callables."
+      - "MD-138 parser/AST completed 2026-11-24 (grammar.md sections 27(6),32(5),73(3),101(4),101A): optional require clauses on native function declarations/signatures, function types, interface methods and lambdas. AST retains ordered contextual entries, keyword/delimiter/comma tokens, repeated invalid clauses and returned-type grouping. Right-recursive attachment and parentheses are tested; malformed empty/repeated/unknown/expression/parameterized/misplaced/unclosed clauses recover to following declarations. Foreign declarations and c::fn gain no new clause syntax, and no MLIR body syntax was enabled. Lookahead leaves following documentation comments untouched. Native body, interface-member and function-type contracts are active under the implemented semantic items; unsupported declaration forms remain explicitly gated rather than silently erasing requirements."
       - "MD-138 formatter completed 2026-11-24 (formatter.md sections 11,16(13a),25,29): parser-owned CST requirement lists use canonical require(task, thread) spacing, preferred-width breaking and multiline trailing commas, including comment-bearing lists. Formatting retains explicit presence, ordered and implied entries, callable ownership and returned-type grouping; no inferred clause is introduced. Nested callable parameter and requirement lists are laid out using non-overlapping edits and reparsed positions. Round-trip AST attachment, idempotence, indentation widths 2/4/6 and malformed-source preservation cover T03, T08-T10 and the source-preservation part of T40; semantic identity remains its separate point."
-    remaining:
+      - >-
+        MD-138 interfaces completed 2026-11-30 (interfaces.md §§5–6,9;
+        cancellation.md §24A(7),(9), T28–T30): interface methods retain a fixed
+        normalized require contract, with an omitted clause context-free.
+        Compatible context-free, cancellable and task-requiring implementations
+        satisfy a task contract; stronger independent requirements are rejected.
+        Declared contracts are checked structurally and inferred contracts after
+        the mandatory execution fixed point, updating canonical conformance
+        validity and related declaration/help diagnostics. Inherited normalized
+        identities compare exactly and conflicts never become overloads or merge
+        requirements. Interface, generic-interface, constraint and static calls
+        retain their declared contract; selecting a weaker concrete constraint
+        method cannot erase it. Analyzer reuse clears old summaries. Shared LSP
+        signatures, hover/completion labels and compiler/LSP diagnostics consume
+        these facts. Source-backed positive, negative, inheritance, edit/reuse,
+        open dispatch and concrete specialization tests run at every analysis
+        depth; runtime/IR and the remaining root/spawn verticals retain their
+        own Remaining items.
+      - >-
+        MD-138 generics and monomorphization completed 2026-11-30 (generics.md
+        §28; monomorphization.md §8.3; cancellation.md §24A(9), T15/T30):
+        substitution retains normalized callable contracts, explicit
+        declarations and unknown-versus-empty state; requirement slices are
+        detached between templates and concrete callable/interface/storage
+        instances. Concrete generic graph nodes have independent fixed-point
+        summaries, including recursion and constraint calls. A pending inferred
+        callable transported through a generic result keeps an
+        invocation-contract dependency even when its runtime target set is
+        unavailable; the solver and mandatory root/explicit-contract checks
+        consume it without inventing an executable edge. Transport alone has no
+        invocation requirement. Plain fn types in generic declarations remain
+        context-free and reject erasure even inside a task; type parameters are
+        not effect variables. Canonical function-identity queries select the
+        actual specialization for LSP signature help rather than a
+        declaration-token match. Source-backed tests cover every analysis depth,
+        reuse, independent int/bool instances,
+        recursive/declared/indirect/constraint/method contracts, generic
+        storage, returns and inferred-callable transport, plus metadata
+        isolation and compiler/LSP parity. Unrepresented spawned child-context
+        proof remains an explicit capability boundary under the separate spawn
+        item; runtime and IR remain separate owners.
+      - >-
+        MD-138 incremental analysis completed 2026-11-30 (cancellation.md
+        §56(11), monomorphization.md §8.3; T42/T44): exported function-value and
+        interface invocation contracts include normalized execution requirements
+        in their identity, with unresolved inferred bodies distinct from fixed
+        empty contracts. Detached snapshots preserve the requirement set;
+        canonical validation rejects unsupported, duplicated and non-normalized
+        entries. Workspace call-graph checkpoint version 8 invalidates older
+        producers. Existing source/overlay/target/epoch cache identities
+        conservatively invalidate dependents, and repeated Analyzer runs rebuild
+        inferred summaries and specializations. Enabled-cache tests edit sibling
+        and imported callees, add/remove inferred and declared contracts,
+        refresh diagnostics and signature help, and verify compatible snapshot
+        reuse. All three analysis depths reject stale callable conversions and
+        inferred invocations after edits; require clauses do not disable
+        independent @noPanic checks. This uses current whole-snapshot
+        invalidation; it does not claim selective ModuleSurface reuse or future
+        separate compilation, which retain their existing module/generic owners.
       - "MD-138 indirect invocation and roots (cancellation.md § 24A(6), (9)): calls through a declared callable type use its contract (replaces the open-target erasure of MD-138); transporting a callable without invoking it adds no requirement; inference does not cross closure construction; every root and fixed-contract boundary is checked, ordinary entry gets no invented task; mandatory checks independent of analysis depth and folding (T22-T25, T38-T39, T45)"
-      - "MD-138 interfaces (interfaces.md § 6 amendment; cancellation.md § 24A(9)): declared member requirements, conformance compatibility, inheritance conflict comparison with normalized requirements, interface dispatch and generic-constraint calls using the declared contract (T28-T30)"
-      - "MD-138 generics and monomorphization (generics.md § 28, monomorphization.md § 8.3 amendments): preserve requirement components through substitution, infer per concrete specialization, no effect variables; plain fn in generic declarations stays context-free (T15, T30)"
-      - "MD-138 spawn boundaries (spawn.md §§ 8(6), 16(6), 25(3); cancellation.md § 24A(10)): validate the spawned callable's contract against the child identity per kind (task, thread incl. deferred creation, process) and creator-side argument/capture requirements against the creator; compile-time diagnostics only (T31-T36)"
-      - "MD-138 Semantic IR (semantic_ir.md § 52(7); cancellation.md § 57(6); spawn.md § 26(4)): carry requirement sets on callable values and function types, invocation contracts, call-site context proofs and spawn-boundary validation; verifier rejects erasure and unsatisfied invocation; no runtime mask or hidden ABI parameter (T43)"
+      - "MD-138 spawn boundaries completed (2026-11-30; spawn.md §§ 8(6), 16(6), 25(3); cancellation.md § 24A(10); T31-T36): direct, declared callback, transported inferred, generic and compiler-known child invocation contracts are checked per spawn site after the mandatory fixed point, without requiring a discovered runtime target or propagating child requirements to the creator. Argument/receiver/capture preparation keeps creator-side requirements. Eager/deferred threads satisfy thread/cancellable but not task; tasks satisfy task/cancellable and require positive selected-target physical identity evidence for thread; process contracts get no invented task, cancellable thread or bootstrap and retain the independent process capability gate. Missing static proof is a compile-time diagnostic, never a creation error variant. Source-backed Sema tests cover 32/64-bit plans, all depths, Analyzer reuse, unreachable sites, strong callback contracts, target supported/unknown/unsupported/absent, and CLI/LSP source witnesses. BUG-000066 fixes creator leakage; no runtime or ABI change."
       - "MD-138 diagnostics (diagnostics.md § 29(7); cancellation.md § 60(5)): registered IDs for unknown/unsupported entry, empty clause, repeated entry, repeated clause, insufficient explicit contract, erasing conversion, unsatisfied invocation context and spawn-child mismatch, with originating chains and correcting help"
-      - "MD-138 incremental analysis (cancellation.md § 56(11); monomorphization.md amendment): a changed requirement set is a semantic dependency change for dependents, exported signatures and caches; no stale callable type or context proof after an edit (T42); attributes stay independently checked (T44)"
+    remaining:
+      - "MD-138 Semantic IR (semantic_ir.md § 52(7); cancellation.md § 57(6); spawn.md § 26(4)): carry requirement sets on callable values and function types, invocation contracts, call-site context proofs and spawn-boundary validation; verifier rejects erasure and unsatisfied invocation; no runtime mask or hidden ABI parameter (T43)"
     required_tests:
       - id: direct-cancel-effect
         expectation: Function containing cancel is callable only from valid cancellable execution.
@@ -141,6 +255,40 @@ integrations:
       - id: task-current-specific-effect
         expectation: Task.Current cannot be satisfied merely by a physical Thread context.
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/parser ./internal/diagnostics ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=180s
+        result: "Passed 2026-11-30: complete short parser 42.146s, diagnostics 0.010s, IR 14.004s, emitter 3.023s, traceability 0.310s; final complete short Sema rerun 33.096s after updating legacy exact-message assertions for the new origin witness. Registry, all-depth semantic, syntax recovery and protocol diagnostics tests pass. Governance check and owner path validation pass; no full compiler/LSP/repository suite claimed."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/lsp -run "^TestExecutionRequirement.*Diagnostic|^TestSpawnExecutionRequirements|^TestTaskYieldContext|^TestExecutionContextRequirements" -count=1 -timeout=120s
+        result: "Passed 2026-11-30: Sema 2.076s and LSP 49.449s; parser diagnostic race test separately passed 1.073s. Vet passes diagnostics/parser/Sema/CLI/LSP. All-depth tests verify origin witnesses, transitive callee chains and require(task, thread) repairs preserving existing contracts. No runtime, ABI or Sec-library changes; Semantic IR remains a separate remaining item."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler ./cmd/lsp ./internal/sema -run "^TestExecutionRequirement.*Diagnostic|^TestSpawnExecutionRequirements|^TestTaskYieldContext|^TestDiagnosticCatalog" -count=1 -timeout=120s
+        result: "Passed 2026-11-30: CLI 12.716s, LSP 11.325s, Sema 0.183s. Eighteen semantic occurrences cover fourteen callable erasures, explicit contract mismatch, task/cancellable roots and child mismatch; five parser classes retain registry IDs/help through CLI JSON and LSP. Invalid contracts emit no IR artifact; diagnostic catalogue lookup exposes S1273."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run ^TestSpawnExecutionRequirements -count=1 -timeout=120s
+        result: "Passed 2026-11-30: Sema 0.052s, CLI 5.246s and LSP 4.985s, including a task parent that must not authorize a task-requiring callback in a thread child. Final Task.Yield/spawn LSP regression passes 6.520s after pinning the new boundary/callee related locations. Final focused race passes Sema 1.427s and LSP 38.561s; previous focused transported-callable race also passes (Sema 1.508s/LSP 23.153s). Vet passes Sema/CLI/LSP. BUG-000066 reproduction used a temporary Go overlay; no source mutation or sec/ edits."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=180s
+        result: "Passed 2026-11-30: full short Sema 38.813s, Semantic IR 12.780s, emitter Go suite 4.009s and traceability 0.488s. No runtime/concurrency lowering or external MLIR execution claimed. MD-138 child contracts are separate from creator inference; eager/deferred threads and process capability gates remain distinct. All-depth 32/64-bit, Analyzer reuse, absent/unknown/unsupported physical proof, typed stronger callback, creator argument and unreachable-source tests pass; the old root diagnostic assertions were updated to primary spawn-site plus related callee witness."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run ^TestExecutionRequirementRoot -count=1 -timeout=120s; go test -race -p 4 ./internal/sema ./cmd/lsp -run "^TestExecutionRequirementRoot|^TestThreadCurrent" -count=1 -timeout=120s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-11-30: Sema 0.036s, CLI 2.652s and LSP 2.506s; focused race Sema 1.568s and LSP 12.939s; vet passed. CLI invalid input produces no IR output; shared LSP diagnostics retain the mandatory task identity. Full repository/compiler/LSP suites not claimed."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=180s
+        result: "Passed 2026-11-30: complete short Sema 44.324s, Semantic IR 13.083s, secmlir 3.146s, traceability 0.333s. Whole indirect-invocation/root item T22-T25/T38-T39/T45 closed. Source-backed tests cover declared callback invocation, transport and closure boundaries, task versus ordinary entry, independently prohibited defer cancellation, all analysis depths, Analyzer reuse and Supported/Unknown/Unsupported physical-thread facts. BUG-000063 reproduces pre-fix acceptance of an indirect require(thread) under explicit target denial. Unknown remains unknown in language-only analysis; no physical lowering proof or runtime identity is invented."
+      - command: go test -race ./internal/sema ./cmd/lsp -run 'TestExecutionRequirement(ContractIdentity|EditReanalysis|IncrementalLSP|ImportedEditLSP)|TestParameterUsage(CompleteOperations|RetentionJoin)' -count=1 -timeout=180s
+        result: "Focused matching tests passed 2026-11-30: enabled LSP cache edit/import tests under race (46.717s; exact selection included ContractIdentity, EditReanalysis, IncrementalLSP, ImportedEditLSP and the two parameter operation tests), Sema 1.443s; final focused Sema race after receiver identity/checkpoint regression refinement 1.429s. Whole-snapshot cache reuse is conservative; no selective surface cache or runtime context proof claimed."
+      - command: go test ./internal/sema ./internal/traceability -count=1
+        result: "PASS 2026-11-30: final full Sema 37.084s and traceability 0.348s; three-depth edit/reanalysis, exported function/interface contract identity, detached requirements, malformed contract rejection and version-7 checkpoint rejection. MD-138 T42/T44."
+      - command: go test ./internal/sema ./internal/traceability -count=1 -timeout=150s
+        result: "PASS 2026-11-30: final complete Sema 33.357s and traceability 0.271s, including inferred-task versus context-free callable transport, one normalized root diagnostic, explicit unknown child-proof boundary, every analysis depth, reuse and metadata isolation. Vet on Sema/CLI/LSP also passes; no full compiler/LSP/repository run claimed."
+      - command: go test -race ./internal/sema ./cmd/lsp -run TestGenericExecutionRequirement\|TestExecutionContractTooling\|TestInterfaceExecutionRequirement -count=1 -timeout=150s
+        result: "PASS 2026-11-30: Sema 1.983s and LSP 151.003s including process setup. Final Sema generic-only race regression passes 1.481s after canonical projection removes duplicate implied-cancellation diagnostics. Four pre-fix metadata-isolation cases failed; final regressions pass. The transported inferred-task callable was also accepted pre-fix and now has one canonical missing-task diagnostic."
+      - command: go test ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=150s
+        result: "PASS 2026-11-30: Semantic IR 11.333s, Sec MLIR lowering 3.234s, traceability 0.418s. This source-contract work adds no runtime ABI or executable generic representation."
+      - command: go test ./cmd/compiler ./cmd/lsp -run TestGenericExecutionRequirements -count=1 -timeout=90s
+        result: "PASS 2026-11-30: compiler 3.171s, LSP 14.274s. Valid generic contracts pass; four concrete missing-task invocations and generic callable erasure are rejected before IR emission. LSP signature help selects the actual int/bool specialization and retains inferred or declared requirements."
+      - command: go test -race ./internal/sema ./cmd/lsp -run TestInterfaceExecutionRequirement\|TestExecutionRequirementCapabilityBoundary\|TestExplicitExecutionContracts\|TestDeclaredExecutionContract -count=1 -timeout=150s
+        result: "PASS: Sema 1.892s and LSP 39.661s. Vet passes internal/sema, cmd/compiler and cmd/lsp. No full compiler/LSP/repository suite claimed."
+      - command: go test ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=150s
+        result: "PASS: Semantic IR 10.332s, Sec MLIR lowering 2.441s, traceability 0.293s; no runtime/interface ABI implementation is asserted."
+      - command: go test ./cmd/compiler ./cmd/lsp -run TestInterfaceExecutionRequirements\|TestInterfaceOverloadMatrix\|TestExecutionRequirement -count=1 -timeout=150s
+        result: "PASS: compiler 6.647s, LSP 11.006s. Source directory check accepts valid contracts; invalid source emits no IR, retains three registered conformance failures with related locations/help and both interface and specialized-constraint root diagnostics. Final LSP run after signature documentation refinement passes 10.903s."
+      - command: go test ./internal/sema ./internal/traceability -count=1 -timeout=150s
+        result: "PASS 2026-11-30: full Sema 37.138s and traceability 0.296s; native/interface requirement conformance, normalized inheritance, static and generic-constraint invocation, and Analyzer reuse/edit coverage. Two moved semantic helpers now have rulebook references and were removed from the traceability baseline."
       - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 -short ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1; go test -p 4 ./cmd/compiler -run 'Lambda|Callable|FunctionValue|Closure|Execution|Requirement|Task|Cancel' -count=1; go test -p 4 ./cmd/lsp -run 'Lambda|Callable|FunctionValue|Closure|Execution|Requirement' -count=1; go vet ./internal/sema ./cmd/lsp ./cmd/compiler
         result: "passed on 2026-11-29 (MD-138 identity and compatibility): short Sema 31.4s, IR, secmlir and traceability; CLI selection 50.2s; LSP selection 44.3s; vet clean. Formatter short tests fail only in Codex's active lossless-formatter workset. No full CLI/LSP suite claimed."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 -short ./internal/sema ./internal/traceability -count=1; go test -p 4 ./cmd/lsp -run 'Signature|Execution|Requirement|CallGraph|Cancel|Task|TypePack|RawPointer|Hover|Completion' -count=1; go test -p 4 ./cmd/compiler -run 'Execution|Requirement|Cancel|Task' -count=1; go vet ./internal/sema ./cmd/lsp

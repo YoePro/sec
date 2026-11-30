@@ -1529,3 +1529,199 @@ reports:
       - internal/formatter/lossless_snapshot_test.go
       - testdata/formatter/lossless/sensitive.sec
       - internal/formatter/vertical_spacing_test.go
+
+  - id: BUG-000061
+    title: Unresolved copy classification passes executable IR verification
+    status: fixed
+    severity: low
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000061-unresolved-executable-copy-classification.md
+    area: generic-closure-ownership
+    rulebooks:
+      - rules/compiler/monomorphization.md
+      - rules/compiler/generics_lowering.md
+      - rules/memory/copy_move.md
+    governance:
+      - compiler.monomorphization
+    evidence: >-
+      Executable pre-fix overlay of verifier.go accepts a concrete generic
+      struct after its copy classification is replaced with conditional.
+      This is malformed compiler IR, not an accepted invalid source program.
+    resolution: >-
+      The explicit module generic-closure gate rejects unresolved aggregate
+      copy responsibility, using the canonical validators for concrete types,
+      signatures, operations, storage, cleanup and specialization facts.
+      Serialization, import and emission use the same gate, preserving normal
+      diagnostic precedence without requiring physical layout or ABI closure.
+    regression_tests:
+      - internal/ir/semantic/generic_closure_test.go
+      - internal/ir/semantic/generic_plan_independence_test.go
+      - internal/lowering/secmlir/generic_concreteness_test.go
+
+  - id: BUG-000062
+    title: Rune-array materialization queries share retained semantic facts
+    status: fixed
+    severity: low
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000062-rune-array-plan-shared-snapshots.md
+    area: semantic-query-snapshots
+    rulebooks:
+      - rules/compiler/compiler_analysis.md
+      - rules/mlir/packages/sec-mlir-dialect_package18.md
+    governance:
+      - lowering.sec-mlir-package18
+    evidence: Five source-backed pre-fix mutation cases changed a fresh materialization query through the returned snapshot.
+    resolution: Detach view facts and nested result/allocation types, including enum constant payload pointers in canonical type snapshots.
+    regression_tests:
+      - internal/sema/rune_array_snapshot_test.go
+      - testdata/semantic_ir/package18_core_materialization.sec
+
+  - id: BUG-000063
+    title: Indirect thread requirement bypasses selected target denial
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000063-indirect-thread-requirement-target-denial.md
+    area: execution-context-root-contracts
+    rulebooks:
+      - rules/concurrency/cancellation.md
+      - rules/platform/platform_model.md
+    governance:
+      - frontend.cancellation-effect-v1
+    evidence: The source-backed pre-fix root-proof test accepted a require(thread) indirect invocation under explicitly Unsupported target evidence.
+    resolution: Validate physical-thread contracts at every represented execution root using frozen target evidence; preserve source provenance and correcting help.
+    regression_tests:
+      - internal/sema/execution_requirement_roots_test.go
+      - cmd/compiler/execution_requirement_roots_test.go
+      - cmd/lsp/execution_requirement_roots_test.go
+      - testdata/sema/execution_requirement_roots
+
+  - id: BUG-000064
+    title: Static ownership extraction passed IR verification
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000064-static-ownership-extraction-verification.md
+    area: static-ownership-verification
+    rulebooks:
+      - rules/compiler/semantic_ir.md
+      - rules/declarations/static.md
+    governance:
+      - frontend.copy-move
+    evidence: Source-backed pre-fix mutations accepted a static field move and static field or array-element destruction.
+    resolution: Reject ordinary destructive extraction from canonical static Place roots and owned projections in Semantic IR and Sec MLIR, including conditional cleanup.
+    regression_tests:
+      - internal/ir/semantic/static_ownership_test.go
+      - internal/lowering/secmlir/static_ownership_test.go
+      - mlir/test/Analysis/invalid-static-ownership.mlir
+      - mlir/test/Analysis/static-ownership.mlir
+      - testdata/semantic_ir/static_ownership.sec
+
+  - id: BUG-000065
+    title: Callee Arena Reset missed through an explicit ref mut argument
+    status: fixed
+    severity: high
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000065-arena-reset-through-explicit-ref-mut-argument.md
+    area: arena-reset-dependency
+    rulebooks:
+      - rules/memory/arena.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: A caller passing `ref mut arena` to a function that resets its Arena parameter kept using an earlier allocation without a diagnostic; the implicit-reference spelling was rejected.
+    resolution: Unwrap an explicit mutable borrow argument before applying the callee's Arena parameter Reset summary.
+    regression_tests:
+      - internal/sema/arena_parameter_effects_test.go
+
+  - id: BUG-000066
+    title: Spawn callback requirement leaked into the creator
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000066-spawn-callback-requirement-leaks-to-creator.md
+    area: spawn-execution-requirements
+    rulebooks:
+      - rules/concurrency/cancellation.md
+      - rules/concurrency/spawn.md
+    governance:
+      - frontend.cancellation-effect-v1
+    evidence: A temporary Go overlay disabling spawn-specific contract dispatch reproduces the false logical-task diagnostic in ordinary main for the positive callback fixture.
+    resolution: Check each child invocation contract against its spawn identity and selected target evidence without propagating it to creator-side inference.
+    regression_tests:
+      - internal/sema/spawn_execution_requirements_test.go
+      - internal/sema/generic_execution_requirements_test.go
+      - cmd/compiler/spawn_execution_requirements_test.go
+      - cmd/lsp/spawn_execution_requirements_test.go
+      - testdata/sema/spawn_execution_requirements
+
+  - id: BUG-000067
+    title: Arena analysis queries expose mutable compiler-owned facts
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000067-mutable-arena-analysis-snapshots.md
+    area: arena-analysis-facts
+    rulebooks:
+      - rules/mlir/packages/sec-mlir-dialect_package19.md
+      - rules/memory/allocation.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: A temporary Go overlay restoring both old query bodies makes TestArenaSummaryContract fail on both alias checks on all depths and 32/64-bit targets.
+    resolution: Return a detached context map, summary slices and arbitrary-precision byte/capacity values.
+    regression_tests:
+      - internal/sema/arena_summary_contract_test.go
+      - testdata/sema/arena_summary_contract.sec
+
+  - id: BUG-000068
+    title: Arena parameter allocations omit provider uncertainty
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000068-arena-parameter-provider-effects.md
+    area: arena-analysis-facts
+    rulebooks:
+      - rules/mlir/packages/sec-mlir-dialect_package19.md
+      - rules/memory/allocation.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: The source-backed TestArenaSummaryContract failed before the fix because no according-to-backing provider effect was retained.
+    resolution: Preserve according-to-backing and unknown provider effects for caller-supplied backing; zero-element allocation keeps its no-growth proof.
+    regression_tests:
+      - internal/sema/arena_summary_contract_test.go
+      - testdata/sema/arena_summary_contract.sec
+
+  - id: BUG-000069
+    title: Demand reports omit owned Arena creation domains
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-11-30"
+    fixed: "2026-11-30"
+    report: fixed/BUG-000069-owned-arena-demand-summaries.md
+    area: arena-analysis-facts
+    rulebooks:
+      - rules/mlir/packages/sec-mlir-dialect_package19.md
+      - rules/memory/allocation.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: Before the fix TestArenaSummaryContract reported only Borrowed and failed the three-domain demand assertion; Owned and Growing now retain their domains and demand.
+    resolution: Collect every represented Arena constructor domain; keep constructor requests distinct from verified backing capacity.
+    regression_tests:
+      - internal/sema/arena_summary_contract_test.go
+      - testdata/sema/arena_summary_contract.sec

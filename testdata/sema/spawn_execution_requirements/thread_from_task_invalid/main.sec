@@ -1,0 +1,12 @@
+module main
+fn Plain() void {}
+fn Parent() void require(task) {
+    let callback: fn() void require(task) := Plain
+    let worker := try spawn thread callback() { Err(_) => { return } }
+    join worker
+}
+fn main() int {
+    let parent := try spawn Parent() { Err(_) => { return 1 } }
+    discard await parent
+    return 0
+}

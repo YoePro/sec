@@ -108,6 +108,9 @@ func interfaceMethodMismatch(method Function, required Function) string {
 	if len(method.GenericParameters) != 0 || method.GenericTypePack != "" {
 		return "the method declares method-level generic parameters, but the interface requires a finite signature without them"
 	}
+	if !requirementsImply(required.ExecutionRequirements, method.ExecutionRequirements) {
+		return "the method requires require(" + strings.Join(method.ExecutionRequirements, ", ") + "), but the interface contract does not establish those requirements"
+	}
 	if method.ReceiverMutable && !required.ReceiverMutable {
 		return "the method requires a mutable receiver, but the interface promises a shared receiver"
 	}
@@ -182,6 +185,9 @@ func interfaceRequirementDisplay(required Function) string {
 	}
 	text.WriteString(") ")
 	text.WriteString(typeDisplayName(required.ReturnType))
+	if len(required.ExecutionRequirements) != 0 {
+		text.WriteString(" require(" + strings.Join(required.ExecutionRequirements, ", ") + ")")
+	}
 	return text.String()
 }
 

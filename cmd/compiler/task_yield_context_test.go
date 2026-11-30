@@ -29,7 +29,7 @@ func TestTaskYieldContextCLI(t *testing.T) {
 		if doc := decodeOccurrenceDocument(t, output); doc.Summary.Errors != 7 {
 			t.Fatal(output)
 		}
-		if strings.Count(output, `"id": "S1213"`) != 7 || !strings.Contains(output, "current-execution requirement introduced here") || !strings.Contains(output, "ordinary program entry is not a logical task") || !strings.Contains(output, "a spawned thread is a physical thread") {
+		if strings.Count(output, `"id": "S1213"`) != 6 || strings.Count(output, `"id": "S1273"`) != 1 || !strings.Contains(output, "current-execution requirement introduced here") || !strings.Contains(output, "ordinary program entry is not a logical task") || !strings.Contains(output, "a spawned thread is a physical thread") {
 			t.Fatal(output)
 		}
 		if _, err := os.Stat(artifact); !os.IsNotExist(err) {

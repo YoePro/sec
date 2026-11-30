@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-02
-- **Last updated:** 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1.1
 - **Canonical path:** `rules/foundations/grammar.md`
 - **Repository baseline reviewed:** `28780c01d63c3fc9eec2321ef67e3dd69962f043`
 - **Implementation governance:** `governance/parser.yaml` (`frontend.grammar-conformance`)
@@ -1931,6 +1931,8 @@ be `Result[_, E]` with the exact setter error type `E`; this form does not
 propagate `Option` and performs no implicit error conversion. With a handler
 block, the ordinary local-handler rules apply.
 
+**§ 43(2A)** (Sec 0.1.1, `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`.) Inside a block expression an unhandled failure propagates through that block's result channel (§ 67A(5)).
+
 **§ 43(3)** `try` on a compound string assignment uses this production with error type
 `StringError`, and the whole statement is the protected operation, including a
 `Result[string, StringError]` right operand (MD-039). This does not make `try` a
@@ -2052,6 +2054,8 @@ discarded according to Sema.
 ReturnStatement
     ::= "return" [ [ "<-" ] Expression ]
 ```
+
+**§ 48(0)** (Sec 0.1.1, `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`.) A `return` targets the nearest enclosing return boundary: a callable, a spawn body or a block expression (§ 67A(4)); statement blocks introduce none.
 
 **§ 48(1)** Examples:
 
@@ -2568,6 +2572,8 @@ unsafe {
 `unsafe` at statement start begins an expression statement with an
 `UnsafeCallExpression`.
 
+**§ 64(4)** (Sec 0.1.1, `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`.) In an expression-required position `unsafe {` introduces `UnsafeBlockExpression` (§ 67A); a `return` inside an unsafe statement targets the nearest enclosing boundary, which is a block expression when the statement is inside one.
+
 ---
 
 ## § 65 Assembly statement
@@ -2681,9 +2687,39 @@ PrimaryExpression
       | RuntimeCallExpression
       | ForeignCallbackExpression
       | PrefixExpression
+      | BlockExpression
+      | UnsafeBlockExpression
 ```
 
+**§ 67(1)** (Sec 0.1.1, `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`.) `BlockExpression` and `UnsafeBlockExpression` are defined in § 67A.
+
 ---
+
+---
+
+## § 67A Block expressions (Sec 0.1.1)
+
+Integrated 2026-11-30 from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md` (owner approved); it also resolves MD-157. The correction holds the full text and conformance cases B01–B60; this section is its owning summary.
+
+```text
+BlockExpression
+    ::= Block
+
+UnsafeBlockExpression
+    ::= "unsafe" BlockExpression
+```
+
+**§ 67A(1)** A block expression is one synchronous, value-producing expression over an ordinary `Block` (§ 45). An unsafe block expression is the same construct with the lexical unsafe authorization of `rules/memory/unsafe.md` § 4; it has no separate result rule. Statement blocks, `UnsafeStatement` (§ 64), the direct `UnsafeCallExpression` (§ 91) and spawn blocks keep their own contracts. The general form is Sec 0.1.1; the unsafe expression form was described for Sec 0.1 and is reconciled here with explicit returns.
+
+**§ 67A(2)** A block expression may occur in ordinary expression positions (initializers, assignment sources, return operands, arguments, grouped expressions and operands); ordinary postfix and infix continuations follow its closing brace. It is not an assignable Place. At statement start `unsafe {` remains an `UnsafeStatement`; in an expression-required position it is an `UnsafeBlockExpression`. A brace required by an existing production (callable, control-flow, spawn, handler and match-arm bodies) keeps that meaning.
+
+**§ 67A(3) Brace disambiguation.** In a general expression position `{}` is an empty set literal and a complete comma-separated sequence of element expressions, including a single expression, is a set literal (MD-137); an expected type never turns a valid set literal into a block. A bare brace whose contents form a statement block (a top-level `return`, declaration or other statement-only syntax, recognized over balanced delimiters so that a `return` inside a nested lambda, block expression or match arm does not count) is a `BlockExpression`. The decision is syntactic, independent of lookup, types, overloads and target. `unsafe { ... }` in expression position is always a block expression. Malformed input gets a focused syntax diagnostic without silent meaning changes.
+
+**§ 67A(4) Explicit result.** A final expression statement is not an implicit return. The block's value comes only from an explicit value-bearing `return` (§ 48), which completes the nearest enclosing block expression; functions, methods, lambdas and spawn bodies keep their boundaries, statement blocks (including `if` branches and unsafe statements) introduce none, and a nested callable is never bypassed. Every normally completing path must return a compatible value; bare `return` and reachable fallthrough are errors; noncontinuing paths (definite panic, provable nontermination) need none. The result type is inferred from the reachable returns with ordinary contextual typing and assignability; no union, boxing, coercion or new bottom type is introduced. `return <- value` keeps its terminal transfer meaning.
+
+**§ 67A(5) Control flow and effects.** The body runs in statement order only when the containing expression path is reached; the local return edge joins the expression's continuation. Legal `break`, `continue` and `fallthrough` keep their targets and perform cleanup without a block result. An unhandled bodyless `try` inside a block expression propagates through the block result's compatible `Result` or `Option` channel, never past it to the enclosing callable (`rules/errors/errorhandling.md` § 12 amendment). All effects and context requirements belong to the enclosing execution.
+
+**§ 67A(6) Scope and ownership.** The block is an ordinary lexical scope with no capture or callable ABI; moves and mutations of outer Places persist. The result is transferred before local cleanup, locals and defers are cleaned on every exit, a moved result is not destroyed, and a returned reference must satisfy ordinary origin, lifetime and authority rules.
 
 ## § 68 Identifiers and self
 

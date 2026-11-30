@@ -7,7 +7,7 @@ integrations:
     feature: physical-thread-local-storage
     status: partial
     reviewed: "2026-09-26"
-    revised: "2026-11-23"
+    revised: "2026-11-30"
     document_revision: "2.0"
     repository_baseline: main-reviewed-2026-09-26
     summary: >-
@@ -55,6 +55,12 @@ integrations:
       - internal/sema/execution_context.go
       - internal/sema/copy_classification.go
       - internal/parser/parser.go
+      - internal/sema/thread_spawn_error_explanation.go
+      - cmd/lsp/thread_spawn_error_hover.go
+      - cmd/lsp/enum_hover.go
+      - cmd/lsp/member_completion.go
+      - cmd/lsp/subject_completion.go
+      - cmd/lsp/hover.go
     tests:
       - internal/sema/thread_attach_error_test.go
       - cmd/compiler/thread_attach_error_test.go
@@ -76,6 +82,14 @@ integrations:
       - cmd/compiler/thread_attachment_test.go
       - cmd/lsp/thread_attachment_test.go
       - testdata/sema/thread_attachment
+      - internal/sema/thread_local_slot_state_test.go
+      - cmd/compiler/thread_local_slot_state_test.go
+      - cmd/lsp/thread_local_slot_state_test.go
+      - testdata/sema/thread_local_slot_state_valid.sec
+      - testdata/sema/thread_local_slot_state_invalid.sec
+      - internal/sema/thread_spawn_error_explanation_test.go
+      - cmd/lsp/thread_spawn_error_hover_test.go
+      - testdata/tooling/thread_spawn_tls_infrastructure.sec
     implemented:
       - current frontend has a compiler-known ThreadLocal[T] identity
       - current frontend validates ThreadLocal generic arity
@@ -89,6 +103,8 @@ integrations:
       - Local automatic ThreadLocal key declarations, including keys embedded in owned aggregate storage, are rejected with mandatory S1208 thread-local.automatic-key and static let guidance. Module-level bindings and explicit function-local statics retain static storage; references to existing static keys remain valid. Source-backed Sema, CLI and LSP tests share the compiler decision; invalid keys prevent IR artifact emission (2026-11-10).
       - ThreadLocal[T](initial) resolves one concrete payload type and accepts only implicitly copyable T, including concrete generic aggregates and callable-valued payloads. Canonical copy classification rejects noCopy and containing aggregates with mandatory S1209 thread-local.initial-not-copyable and factory guidance; ordinary initializer compatibility, contracts and call-site ownership remain enforced. Exact type/value argument arity, CLI/LSP parity and invalid-IR artifact suppression are tested. Factory execution, static key materialization and per-thread initialization remain separately open (2026-11-10).
       - "Canonical attachment result surface (2026-11-23, thread_local.md §§29–33): Thread.AttachCurrent() resolves exactly as Result[ThreadAttachment, ThreadAttachError], with no ordinary or generic arguments. ThreadAttachment is the reserved opaque nominal core token, nondefaultable and move-only with compiler-owned destruction responsibility; only its exact @noCopy opaque trusted-core declaration refines it. Source constructors/struct literals, copying, Task.AttachCurrent and the legacy ThreadContext result are rejected. Context is the read-only non-owning ThreadContext property; free is not an ordinary callable method. Canonical member facts drive LSP signature hover and navigation. Runtime attachment effects remain unknown so noAlloc/noPanic/noBlock cannot silently infer a guarantee from the signature. Source-backed Sema/CLI/LSP tests cover these contracts and existing unsupported-lowering rejection without an IR artifact. Physical-thread confinement, validity of dependent views, runtime attachment/cleanup and selected-target capabilities remain separately open."
+      - remove source-level move-out/uninitialized TLS slot analysis
+      - synchronize ThreadSpawnError.ThreadLocalInitializationFailed to infrastructure-only semantics
     remaining:
       - implement ThreadLocal slot borrow provenance, Borrow/BorrowMut exclusivity, and Replace conflict analysis
       - implement factory initializer ownership and first-access execution
@@ -96,13 +112,11 @@ integrations:
       - implement per-thread initialization state including initializing/initialized/failed internal states
       - implement same-key recursive-initialization diagnostics/runtime checks
       - implement no-retry behavior after a failed factory attempt on one attachment
-      - remove source-level move-out/uninitialized TLS slot analysis
       - implement thread-bound reference provenance and suspension/migration diagnostics
       - implement Replace ownership transfer while retaining the original TLS destruction-order registration
       - implement ThreadAttachment same-physical-thread confinement and lifecycle free
       - implement reattachment generation identity
       - implement generated FFI callback auto-attachment nesting/ownership
-      - synchronize ThreadSpawnError.ThreadLocalInitializationFailed to infrastructure-only semantics
       - implement reverse successful first-initialization TLS destruction on all guaranteed cleanup paths
       - implement detached-thread TLS metadata retention until terminal cleanup
       - implement target TLS key/byte/alignment/destructor/attachment capacity validation
@@ -140,6 +154,18 @@ integrations:
       - LSP exposes Borrow/BorrowMut/Replace and no Value/value
       - Semantic IR rejects duplicate initialization/factory/destruction and cross-thread borrow provenance
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/lsp -run "TestThreadSpawn(ErrorExplanation|TLSInfrastructureTooling)" -count=1 -timeout=120s
+        result: "Passed 2026-11-30: Sema 1.020s, LSP 49.653s; nominal identity guards, source-backed hover and both completion forms."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -run "ThreadLifecycle|ThreadSpawnTLS|Enum.*Hover|Enum.*Completion|SubjectCompletion|Match.*Completion|ErrorVariantHover|Documentation" -count=1 -timeout=120s
+        result: "Passed 2026-11-30: 18.382s; final expanded selector and match-completion regression 8.968s. Source-backed builtin type/variant hover, canonical infrastructure-only documentation, unrelated same-spelled enum-typed fields, different variants and both completion forms are covered. Existing enum documentation and nominal identities are preserved; no sec/ or runtime implementation changes."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/sema ./internal/traceability -count=1 -timeout=180s; go vet -p 4 ./internal/sema ./cmd/lsp
+        result: "Passed 2026-11-30: full short Sema 34.249s, traceability 0.260s and vet. The existing infrastructure-only ThreadSpawnError synchronization obligation is complete: threads.md sections 19/51 and thread_local.md section 38 already agree, and canonical Sema documentation now presents that same boundary through enum/type/variant hover and selector/subject completion. Lazy user factories are not thread creation failures; runtime infrastructure and factory execution remain separate open implementation items."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema -run TestThreadLocalSlotState -count=1 -timeout=120s
+        result: "Passed 2026-11-30: 1.046s."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/sema ./internal/traceability -count=1 -timeout=180s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-11-30: complete short Sema 39.613s and traceability 0.293s; vet passed."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run TestThreadLocalSlotState -count=1 -timeout=120s
+        result: "Passed 2026-11-30: Sema 0.012s, CLI 4.481s, LSP 2.919s. Source fixtures reject Value/value reads, Take(), move-out and assignment; repeated Borrow/BorrowMut/Replace of move-only payloads remain valid. Invalid programs emit five primary diagnostics and no IR artifact. Audit found no remaining legacy TLS slot-state analysis; this closes the existing removal obligation, without implementing lazy initialization, runtime replacement or TLS borrow provenance."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1 -timeout=180s; go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp ./internal/traceability -run "TestThreadAttachment|TestRulebookTraceability" -count=1 -timeout=120s; go test -short ./internal/parser -run "Opaque|NoCopy|Attribute|Thread" -count=1; go vet ./internal/sema ./internal/parser ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-23: complete Sema 32.641s, Semantic IR 9.481s and traceability 0.369s. Focused expanded attachment tests: Sema 0.024s, CLI 3.911s, LSP 9.064s; parser subset 0.040s; vet passed. Canonical result, trusted opaque refinement, move/copy/construction negatives, conservative unknown effects, hover/navigation and named IR boundary without output are covered."
       - command: go vet -p 4 ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp

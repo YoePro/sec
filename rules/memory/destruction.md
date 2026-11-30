@@ -2,9 +2,9 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-28
-- **Last updated:** 2026-11-03 (§ 8(8)–(9) match subject and condition full expressions, owner decision); 2026-10-21
+- **Last updated:** 2026-11-30 (Amendment MD-130 static storage); 2026-11-30 (Amendment block-expression cleanup); 2026-11-30 (Amendment MD-135 unaccepted temporaries and uncommitted sources); 2026-11-03 (§ 8(8)–(9) match subject and condition full expressions, owner decision); 2026-10-21
 - **Document revision:** 2.2
-- **Sec language version:** 0.1
+- **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/destruction.md`
 - **Replaces:** `rules/memory/destruction.txt`
 - **Repository baseline reviewed:** `069c111`
@@ -1301,3 +1301,15 @@ destruction and `defer` when those paths are semantically reached; evaluator
 storage reclamation is compiler-internal. A separately materialized
 static/runtime object follows ordinary program destruction rules. Computing its
 value during CTE does not remove or redefine that runtime destruction category.
+
+## Amendment MD-135 (2026-11-30)
+
+Integrated from `rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md` §§ 4–5. A temporary argument not accepted by a compiler-known transactional collection insertion is destroyed exactly once at its canonical full-expression cleanup boundary (§ 8); a reserved reusable source whose transfer was not committed keeps its owner's cleanup obligation (§ 9.2) and is never destroyed by the failed operation; conditional cleanup after joins follows § 11. An accepted element is owned and destroyed by the collection (§ 17.3); spare capacity is never destroyed as a live element.
+
+## Amendment MD-130 (2026-11-30)
+
+Integrated from `rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md` §§ 1, 3–4. A static Place and its owned projections are not ended by an early user-level `discard` or move-out (§§ 9, 12): such an operation is rejected (`rules/declarations/static.md` § 5A), not treated as an early destruction. Replacing a mutable static value (§ 13.2) prepares the new value first, keeps the old value installed if preparation fails, and ends the old value exactly once after a successful replacement. The static value is otherwise ended only by canonical static teardown (`rules/declarations/static.md` § 20), and a target without deterministic static teardown gets no exemption from this (§ 23).
+
+## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+
+Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Every exit of a block expression (`rules/foundations/grammar.md` § 67A), including the local return edge and legal loop transfers, cleans its still-owned locals, defers and temporaries in the existing order before the containing expression continues; the transferred result is excluded.

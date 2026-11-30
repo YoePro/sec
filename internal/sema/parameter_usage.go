@@ -350,7 +350,7 @@ func (b *parameterUsageBuilder) analyzeFunction(declaration *ast.FunctionDeclara
 	if implTarget != "" && !function.Static {
 		receiverType := semanticSnapshotType(b.analyzer.types[implTarget])
 		summary.Receiver = &ParameterUsageParameterSummary{
-			Index: -1, Name: "self", DeclaredType: receiverType, Receiver: true, Demand: defaultParameterDemand(),
+			Index: -1, Name: "self", Declaration: function.Token, DeclaredType: receiverType, Receiver: true, Demand: defaultParameterDemand(),
 		}
 		b.byName["self"] = summary.Receiver
 	}
@@ -443,24 +443,24 @@ func (b *parameterUsageBuilder) applyEscapeDispositions(parameter *ParameterUsag
 		switch disposition {
 		case EscapeParameterReturned:
 			if typeCarriesReferenceOrigin(parameter.DeclaredType) || parameterHasUseKind(parameter, ParameterUseReference) {
-				parameter.Demand.Lifetime = ParameterLifetimeReturned
+				parameter.Demand.Lifetime = strongerLifetime(parameter.Demand.Lifetime, ParameterLifetimeReturned)
 				parameter.Demand.Identity = strongerIdentity(parameter.Demand.Identity, ParameterAddressRequired)
 			} else if parameterHasWholePlaceUse(parameter) {
 				parameter.Demand.Ownership = strongerOwnership(parameter.Demand.Ownership, ParameterOwnershipRequired)
 			}
 		case EscapeParameterRetained, EscapeParameterStoredInEscapingCarrier:
-			parameter.Demand.Lifetime = ParameterLifetimeRetained
+			parameter.Demand.Lifetime = strongerLifetime(parameter.Demand.Lifetime, ParameterLifetimeRetained)
 		case EscapeParameterOwnershipTransferred:
 			parameter.Demand.Ownership = ParameterConsumptionRequired
 		case EscapeParameterTransferredToTask:
-			parameter.Demand.Lifetime = ParameterLifetimeCrossTask
+			parameter.Demand.Lifetime = strongerLifetime(parameter.Demand.Lifetime, ParameterLifetimeCrossTask)
 		case EscapeParameterTransferredToThread:
-			parameter.Demand.Lifetime = ParameterLifetimeCrossThread
+			parameter.Demand.Lifetime = strongerLifetime(parameter.Demand.Lifetime, ParameterLifetimeCrossThread)
 		case EscapeParameterPassedToForeign:
-			parameter.Demand.Lifetime = ParameterLifetimeForeignRetention
+			parameter.Demand.Lifetime = strongerLifetime(parameter.Demand.Lifetime, ParameterLifetimeForeignRetention)
 			parameter.Demand.Identity = strongerIdentity(parameter.Demand.Identity, ParameterStableIdentityRequired)
 		case EscapeParameterUnknownRetention:
-			parameter.Demand.Lifetime = ParameterLifetimeUnknown
+			parameter.Demand.Lifetime = strongerLifetime(parameter.Demand.Lifetime, ParameterLifetimeUnknown)
 			parameter.Demand.Precision = ParameterDemandPartial
 		}
 	}
@@ -684,6 +684,9 @@ func (b *parameterUsageBuilder) walkExpressionChildren(expression ast.Expression
 //   - rules/analysis/parameter_usage_analysis.md — "Function-value calls"
 //   - rules/analysis/parameter_usage_analysis.md — "Structural collection operations", "Inputs from other analyses"
 func (b *parameterUsageBuilder) walkCall(call *ast.CallExpression) {
+	if b.walkCompilerKnownWholeValueCall(call) {
+		return
+	}
 	if b.walkCompilerKnownStructuralCollectionCall(call) {
 		return
 	}
@@ -716,14 +719,23 @@ func (b *parameterUsageBuilder) walkCall(call *ast.CallExpression) {
 	site := parameterUsageCallSite{
 		caller: b.summary.Callable, targets: []CallableID{callableID(resolved.Function)}, source: expressionToken(call),
 	}
+	var receiver ast.Expression
 	if member, memberCall := call.Callee.(*ast.MemberExpression); memberCall {
+		receiver = member.Object
+	} else if functionUsesReceiver(resolved.Function) && b.summary.Receiver != nil {
+		// Sema resolved an ordinary unqualified instance-method call. The
+		// caller's implicit receiver supplies the same authority as self.M().
+		// Rules: rules/analysis/parameter_usage_analysis.md — §83, §38.
+		receiver = &ast.Identifier{Value: "self", Token: expressionToken(call.Callee)}
+	}
+	if receiver != nil {
 		mutable := resolved.Function.ReceiverMutable
 		identity := ParameterValueOnly
 		if mutable {
 			identity = ParameterAddressRequired
 		}
-		b.markExpression(member.Object, ParameterUseCall, mutable, ParameterBorrowSufficient, identity)
-		if parameter, place, rooted := b.parameterPlace(member.Object); rooted {
+		b.markExpression(receiver, ParameterUseCall, mutable, ParameterBorrowSufficient, identity)
+		if parameter, place, rooted := b.parameterPlace(receiver); rooted {
 			site.arguments = append(site.arguments, parameterUsageCallArgument{
 				callerParameter: parameter, callerPlace: cloneEscapePlace(place), receiver: true,
 			})
@@ -922,9 +934,17 @@ func resolvedToken(analyzer *Analyzer, id BindingID) lexer.Token {
 
 func (b *parameterUsageBuilder) addShapeForAccess(expression ast.Expression) {
 	switch expression := expression.(type) {
+	case *ast.PrefixExpression:
+		// Explicit dereference reads the complete referent, unlike a field
+		// projection from that referent or transporting the reference holder.
+		// Rules: rules/analysis/parameter_usage_analysis.md — §§33,37;
+		// rules/memory/references.md — §3.4.
+		if expression.Operator == "*" {
+			b.addShape(expression, ParameterShapeWholeValue, 0)
+		}
 	case *ast.Identifier:
-		parameter, _, rooted := b.parameterPlace(expression)
-		if rooted && !parameter.DeclaredRef && parameter.DeclaredType.Kind != ReferenceType {
+		parameter, place, rooted := b.parameterPlace(expression)
+		if rooted && len(place.Projections) == 0 && !parameter.DeclaredRef && parameter.DeclaredType.Kind != ReferenceType {
 			b.addShape(expression, ParameterShapeWholeValue, 0)
 		}
 	case *ast.IndexExpression:

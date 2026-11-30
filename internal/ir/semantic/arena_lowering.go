@@ -1,8 +1,11 @@
 package semantic
 
 import (
+	"fmt"
+
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 )
 
@@ -68,6 +71,40 @@ func (fb *functionBuilder) nextArenaState(domain sema.InvalidationDomainID) (uin
 	return before, before + 1, true
 }
 
+// arenaReceiverPlace is the writable Arena Place of a mutating operation: the
+// owned local storage of an Arena created in this function, or the referent
+// of a `ref mut Arena` parameter (caller-supplied backing, P19-20). A
+// parameter domain's first operation starts its state-version chain at the
+// function entry.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 87, 106, 113-115.
+func (fb *functionBuilder) arenaReceiverPlace(receiver ast.Expression, plan sema.ResolvedArenaOperationPlan, token lexer.Token) (builtValue, bool, error) {
+	if plan.BackingKind != sema.ArenaBackingCallerSupplied {
+		owned, stored := fb.ownedStorageOf(receiver)
+		if !stored {
+			return builtValue{}, false, fb.unsupported("Arena "+string(plan.Operation)+" on an owner without local storage", token)
+		}
+		return fb.ownedStoragePlace(owned, token), true, nil
+	}
+	holder, named := receiver.(*ast.Identifier)
+	if !named {
+		return builtValue{}, false, fb.unsupported("Arena "+string(plan.Operation)+" through a ref mut Arena that is not a parameter name", token)
+	}
+	place, mutable, _, err := fb.derefWholeHolder(holder)
+	if err != nil {
+		return builtValue{}, false, err
+	}
+	if !mutable {
+		return builtValue{}, false, fmt.Errorf("Arena %s through a shared reference", plan.Operation)
+	}
+	if fb.arenaStates == nil {
+		fb.arenaStates = map[sema.InvalidationDomainID]uint32{}
+	}
+	if fb.arenaStates[plan.InvalidationDomain] == 0 {
+		fb.arenaStates[plan.InvalidationDomain] = 1
+	}
+	return place, true, nil
+}
+
 // arenaBackingFacts is the storage classification of a borrowed Arena
 // domain: Arena-origin storage borrowed from its external owner.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 9-12, 110.
@@ -85,8 +122,8 @@ func arenaBackingFacts(plan sema.ResolvedArenaOperationPlan, transition sema.Bac
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 10, 88, 110.
 func (fb *functionBuilder) buildArenaFromBuffer(call *ast.CallExpression, plan sema.ResolvedArenaOperationPlan) (builtValue, error) {
 	token := call.Token
-	if len(call.Arguments) != 1 || len(plan.Parents) != 0 || plan.BackingKind != "borrowed" || plan.InvalidationDomain == 0 || plan.EpochAfter == 0 {
-		return builtValue{}, fb.unsupported("Arena.FromBuffer of a nested or incompletely planned backing", token)
+	if len(call.Arguments) != 1 || len(plan.Parents) > 1 || plan.BackingKind != "borrowed" || plan.InvalidationDomain == 0 || plan.EpochAfter == 0 {
+		return builtValue{}, fb.unsupported("Arena.FromBuffer of an incompletely planned or multiply parented backing", token)
 	}
 	argumentType, typed := fb.owner.analyzer.ResolvedTypeOf(call.Arguments[0])
 	if !typed {
@@ -105,13 +142,17 @@ func (fb *functionBuilder) buildArenaFromBuffer(call *ast.CallExpression, plan s
 	if slice.Kind != TypeMutableSlice || !typeHasKind(fb.owner.module.Types, slice.Element, TypeByte) || facts == nil || facts.Borrow == 0 {
 		return builtValue{}, fb.unsupported("Arena.FromBuffer backing without a mutable byte-slice borrow", token)
 	}
+	parent, err := fb.arenaParentOf(backing.id, facts, plan, token)
+	if err != nil {
+		return builtValue{}, err
+	}
 	arena := fb.owner.module.Types.InternArena()
 	loc := location(token)
 	result := fb.newValue(arena, OwnershipOwned, loc)
 	fb.emit(Operation{
 		Kind: OpArenaCreateBorrowed, Operands: []ValueID{backing.id}, Results: []Value{result}, Location: loc,
 		Arena: &ArenaOperationFacts{StateAfter: uint32(plan.StateAfter), EpochAfter: uint32(plan.EpochAfter),
-			BackingKind: "borrowed", GrowthKind: "fixed", RetainedBorrow: facts.Borrow},
+			BackingKind: "borrowed", GrowthKind: "fixed", RetainedBorrow: facts.Borrow, Parent: parent},
 		Backing: arenaBackingFacts(plan, sema.BackingTransitionEstablishDomain),
 	})
 	if fb.arenaBorrows == nil {
@@ -123,6 +164,46 @@ func (fb *functionBuilder) buildArenaFromBuffer(call *ast.CallExpression, plan s
 	}
 	fb.arenaStates[plan.InvalidationDomain] = uint32(plan.StateAfter)
 	return builtValue{id: result.ID, typ: arena}, nil
+}
+
+// arenaParentOf transfers the parent dependency of a nested FromBuffer: the
+// backing borrow of an allocation from a parent Arena keeps that borrow's
+// storage, reference facts and resolved range, and its domain must be the
+// one Sema planned as the parent. A backing without Arena provenance has no
+// parent (P19-20).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 49-50, 97; rules/memory/arena.md — § 51(2)–(6).
+func (fb *functionBuilder) arenaParentOf(backing ValueID, facts *ReferenceMetadata, plan sema.ResolvedArenaOperationPlan, token lexer.Token) (*ArenaParentDependency, error) {
+	if facts.Provenance != "arena" {
+		if len(plan.Parents) != 0 {
+			return nil, fb.unsupported("nested Arena.FromBuffer whose backing borrow lost its Arena provenance", token)
+		}
+		return nil, nil
+	}
+	if len(plan.Parents) != 1 || plan.Parents[0].InvalidationDomain != sema.InvalidationDomainID(facts.InvalidationDomain) || len(facts.OriginStorages) != 1 {
+		return nil, fb.unsupported("nested Arena.FromBuffer without one planned parent matching its backing borrow", token)
+	}
+	var bounds *SliceFacts
+	for _, block := range fb.fn.Blocks {
+		for _, op := range block.Operations {
+			for _, result := range op.Results {
+				if result.ID == backing {
+					bounds = op.Slice
+				}
+			}
+		}
+	}
+	// A whole reborrow (`bytes[..]`) keeps the complete parent borrow: no
+	// range of its own, the runtime length of the parent slice.
+	whole := bounds != nil && bounds.StaticRange == nil && bounds.DynamicRange == 0 && bounds.RuntimeLength != 0
+	if bounds == nil || !whole && (bounds.StaticRange == nil) == (bounds.DynamicRange == 0) {
+		return nil, fb.unsupported("nested Arena.FromBuffer backing without one resolved borrow range", token)
+	}
+	parent := &ArenaParentDependency{Storage: facts.OriginStorages[0], Reference: *facts, DynamicRange: bounds.DynamicRange, Whole: whole}
+	if bounds.StaticRange != nil {
+		r := *bounds.StaticRange
+		parent.StaticRange = &r
+	}
+	return parent, nil
 }
 
 // buildArenaReset advances the epoch of an Arena held in a local owner
@@ -137,12 +218,15 @@ func (fb *functionBuilder) buildArenaReset(call *ast.CallExpression, plan sema.R
 		// MD-136 § 131(7): Reset of an empty default reclaims nothing.
 		known, backing = true, "none"
 	}
+	if plan.BackingKind == sema.ArenaBackingCallerSupplied {
+		known, backing, retained = true, sema.ArenaBackingCallerSupplied, 0
+	}
 	if !known || plan.BackingKind != backing || plan.StateBefore == 0 || plan.EpochBefore == 0 || plan.EpochAfter == plan.EpochBefore {
 		return builtValue{}, fb.unsupported("Arena Reset of an Arena not created by FromBuffer or default in this function", token)
 	}
-	owned, stored := fb.ownedStorageOf(member.Object)
-	if !stored {
-		return builtValue{}, fb.unsupported("Arena Reset of an owner without local storage", token)
+	place, ok, err := fb.arenaReceiverPlace(member.Object, plan, token)
+	if err != nil || !ok {
+		return builtValue{}, err
 	}
 	if plan.EpochAdvance.Form == "" {
 		// MD-140: never an unchecked Reset when the epoch policy is unresolved.
@@ -152,7 +236,6 @@ func (fb *functionBuilder) buildArenaReset(call *ast.CallExpression, plan sema.R
 	if !numbered {
 		return builtValue{}, fb.unsupported("Arena Reset without a numbered owner state", token)
 	}
-	place := fb.ownedStoragePlace(owned, token)
 	reason, _ := diagnostics.PanicReasonByID(plan.EpochAdvance.PanicReason)
 	fb.emit(Operation{
 		Kind: OpArenaReset, Operands: []ValueID{place.id}, Location: location(token),

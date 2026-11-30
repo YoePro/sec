@@ -2,7 +2,6 @@ package semantic
 
 import (
 	"fmt"
-	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
@@ -443,34 +442,11 @@ func (fb *functionBuilder) lowerReferenceCompoundWrite(stmt *ast.AssignmentState
 		return fb.unsupported("write through a shared reference", stmt.Token)
 	}
 	placeType, _ := fb.owner.module.Types.Lookup(place.typ)
-	rightType, err := fb.owner.internType(*resolved.RightType)
-	if err != nil {
-		return err
-	}
-	resultType, err := fb.owner.internType(resolved.ResultType)
-	if err != nil {
-		return err
-	}
-	if resultType != placeType.Element {
-		return fmt.Errorf("compound assignment type does not match its referent")
-	}
 	loc := location(stmt.Token)
 	current := fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, placeType.Element)
-	value, err := fb.buildExpr(stmt.Value, rightType)
+	updated, err := fb.buildCompoundValue(stmt, resolved, current)
 	if err != nil {
 		return err
-	}
-	op := Operation{Operands: []ValueID{current.id, value.id}, Location: loc, Operator: strings.TrimSuffix(stmt.Operator, "=")}
-	if !semanticOperatorKind(resolved, &op) {
-		return fb.unsupported("compound assignment "+stmt.Operator, stmt.Token)
-	}
-	updated := builtValue{}
-	if resolved.RuntimeCheck || resolved.ShiftCountProven {
-		if updated, err = fb.emitCheckedOperator(op, resultType, nil, nil, nil); err != nil {
-			return err
-		}
-	} else {
-		updated = fb.result(op, resultType)
 	}
 	fb.emit(Operation{Kind: OpPlaceWrite, Operands: []ValueID{place.id, updated.id}, Location: loc})
 	return nil

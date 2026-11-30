@@ -91,3 +91,31 @@ func (a *Analyzer) PlanFingerprints() layout.PlanFingerprints {
 	}
 	return a.planFingerprints
 }
+
+// SetPlanVariant records the project Target and Variant whose plan the
+// analyzer was built from, so plan-dependent diagnostics can name them.
+// Empty values mean no project selection (a standalone build or an editor).
+// Rules: rules/memory/arena.md — § 131(15); rules/platform/target_profiles.md — § 23.
+func (a *Analyzer) SetPlanVariant(target, variant string) {
+	if a == nil {
+		return
+	}
+	a.planTargetName, a.planVariant = target, variant
+}
+
+// planSelectionDisplay names the selected target platform and, when a project
+// selected one, its Target and Variant.
+// Rules: rules/memory/arena.md — § 131(15).
+func (a *Analyzer) planSelectionDisplay() string {
+	platform := a.planTargetOS + "/" + a.planTargetArch
+	if a.planTargetOS == "" {
+		platform = "the selected target"
+	}
+	switch {
+	case a.planVariant != "" && a.planTargetName != "":
+		return platform + " (Target " + a.planTargetName + ", Variant " + a.planVariant + ")"
+	case a.planVariant != "":
+		return platform + " (Variant " + a.planVariant + ")"
+	}
+	return platform + " (no project Variant selected)"
+}

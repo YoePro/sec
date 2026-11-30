@@ -118,6 +118,9 @@ func (a *Analyzer) checkBorrowedMovePlace(place Place, token lexer.Token) bool {
 // Rules:
 //   - rules/memory/borrowing.md — §21 "Defer and delayed use", §22 "Moves, discard, replacement, and destruction"
 func (a *Analyzer) checkBorrowedMovePlaceForAction(place Place, token lexer.Token, action string) bool {
+	if a.rejectStaticStorageConsumption(place, token, action) {
+		return true
+	}
 	if a.checkDeferredUsePlace(place, token, action) {
 		return true
 	}
@@ -141,4 +144,44 @@ func (a *Analyzer) checkBorrowedMovePlaceForAction(place Place, token lexer.Toke
 		}
 	}
 	return false
+}
+
+// rejectStaticStorageConsumption enforces MD-130: static storage holds a
+// valid value for its whole active lifetime, so no ordinary move, consuming
+// operation or discard may empty a static Place or an owned projection of it,
+// whatever its copyability, mutability, synchronization or later
+// reinitialization. Copies, borrows and replacement of a mutable static
+// destination stay legal. A property or a dereference is not the static
+// Place itself and keeps its own contract (§ 5A(4)). One diagnostic per
+// source occurrence.
+// Rules: rules/declarations/static.md — § 5A; rules/memory/ownership.md — § 23.5;
+// rules/memory/copy_move.md — §§ 9.2(5), 9.4(3), 9.5.
+func (a *Analyzer) rejectStaticStorageConsumption(place Place, token lexer.Token, action string) bool {
+	if place.RootKind != PlaceRootStatic {
+		return false
+	}
+	for _, projection := range place.Projections {
+		if projection.Kind == PlaceProperty || projection.Kind == PlaceDereference {
+			return false
+		}
+	}
+	key := sourceTokenLocation(token)
+	if a.staticConsumptionReported == nil {
+		a.staticConsumptionReported = map[sourceTokenKey]bool{}
+	}
+	if a.staticConsumptionReported[key] {
+		return true
+	}
+	a.staticConsumptionReported[key] = true
+	message := "cannot move an owned value out of static storage %s"
+	switch action {
+	case "discard":
+		message = "cannot discard the value of static storage %s"
+	case "consume":
+		message = "cannot consume the value of static storage %s"
+	}
+	a.addErrorAtTokenWithMetadata(token, diagnostics.StaticStorageConsumption,
+		"Static storage must contain a valid value throughout its active lifetime. Borrow the value, copy it if its type permits copying, or replace the value of mutable static storage (`Global <- replacement`).",
+		message, place.String())
+	return true
 }

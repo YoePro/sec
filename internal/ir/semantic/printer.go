@@ -129,6 +129,11 @@ func formatType(t Type) string {
 	}
 	return s
 }
+
+// formatFunction presents callable identity and canonical facts, preserving
+// authorization independently of guarantees, including external declarations.
+// Rules: rules/compiler/semantic_ir.md — §§52,55,109;
+// rules/memory/unsafe.md — §§15-18.
 func formatFunction(out *strings.Builder, fn *Function) {
 	fmt.Fprintf(out, "\n  func %q %s(", fn.ID, fn.Name)
 	for i, p := range fn.Parameters {
@@ -145,12 +150,17 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.RequiresAllocationContext {
 		out.WriteString(" requires-allocation-context")
 	}
-	if fn.Extern {
-		fmt.Fprintf(out, " extern abi=%q link=%q %s\n", fn.ABI, fn.LinkName, formatLocation(fn.Location))
-		return
+	// unsafe.md §15: authorization and verified guarantees are independent,
+	// including a trusted foreign declaration with no body to print.
+	if fn.Unsafe {
+		out.WriteString(" unsafe")
 	}
 	if fn.NoPanic {
 		fmt.Fprintf(out, " noPanic(%s)", fn.NoPanicSource)
+	}
+	if fn.Extern {
+		fmt.Fprintf(out, " extern abi=%q link=%q %s\n", fn.ABI, fn.LinkName, formatLocation(fn.Location))
+		return
 	}
 	if len(fn.ReturnOrigins) > 0 {
 		out.WriteString(formatReturnOrigins(fn.ReturnOrigins))

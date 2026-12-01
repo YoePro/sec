@@ -6,7 +6,7 @@ integrations:
     area: frontend-error-control-flow-ownership-and-lowering
     status: partial
     integrated: "2026-08-28"
-    revised: "2026-11-23"
+    revised: "2026-12-01"
     document_revision: "2.1"
     repository_baseline: b3315f6
     summary: >-
@@ -31,6 +31,7 @@ integrations:
       - rules/tooling/lsp.md
       - rules/tooling/diagnostics.md
       - rules/tooling/formatter.md
+      - rules/memory/owner.md
     code:
       - internal/ir/semantic/compound_assignment.go
       - internal/ir/semantic/reference_use.go
@@ -69,6 +70,8 @@ integrations:
       - internal/sema/semantic_facts.go
       - internal/ir/semantic/operator_lowering.go
       - internal/sema/integer_arithmetic_proof.go
+      - internal/sema/owner_creation_error.go
+      - internal/sema/generic_constraints.go
     tests:
       - cmd/compiler/compound_assignment_try_test.go
       - testdata/build/native/compound_assignment_try.sec
@@ -155,7 +158,11 @@ integrations:
       - internal/sema/try_arithmetic_proof_test.go
       - cmd/compiler/try_arithmetic_proof_test.go
       - cmd/lsp/try_arithmetic_proof_test.go
+      - internal/sema/owner_creation_error_test.go
+      - cmd/compiler/owner_creation_error_test.go
+      - cmd/lsp/owner_creation_error_test.go
     implemented:
+      - "MD-137 protected-literal try exception (2026-12-01; errorhandling.md §9 Amendment MD-137): try directly over an array literal, `list[T] {}` or an empty set literal (grouping is transparent) with no failure point resolves as the new ResolvedTryInfallibleLiteral: success path only, no synthetic failure, no Result/Option return channel or forced handler; a handler on it is rejected ('try handler can never run'); Semantic IR builds just the literal. try 42 and try on other infallible expressions keep the existing error; fallible elements keep the failure-set path and their own channel. Nonempty set literals are excluded (their CollectionError channel belongs to set construction). Sec 0.1 mode attribution stays with the parser.yaml T65 item (internal/sema analyzer_inference.go inferInfallibleLiteralTry; TestInfallibleLiteralTry, internal/ir/semantic TestInfallibleLiteralTryBuildsLiteralOnly; MD137 T38, T45, T46)"
       - "result-projection direct match arms (2026-11-10; errorhandling.md §6.1, §28): an Ok(...) or Err(...) arm of a match directly on an immutable Result binding records that state as an arm-local fact, so `match r { Ok(_) => r.Ok() }` may forget the unreachable alternate payload; the other arm, code after the match and mutable Results keep S1006 (result_state_proof.go directResultArmState, TestResultProjectionUsesDirectMatchArmState)"
       - "try over slicing (verified 2026-11-09, TestCheckedAccessErrorFamilies): runtime_checks.md § 25 names RangeError; `try ref values[a..<b]` propagates RangeError, joins a heterogeneous failure set and accepts local handlers"
       - "MD-120 generic error channels and types (2026-11-01; errorhandling.md §§ 3.5, 4, 12.1, 17): Result[T, E] with E: error, try within E and widening into error, cross-channel rejection, unproved Err(_) rejection; generic error unions and enums with known outer variants, non-error payload parameters and phantom enum parameters (rules/corrections/applied/MD-120-generic-error-parameters-approved-20261031-20261101.md; TestGenericErrorParameters, TestGenericErrorChannelSpecializations, TestGenericErrorUnionInstance, TestErrorCategoryConstraintSyntax, TestGenericErrorParameterHover)"
@@ -250,6 +257,7 @@ integrations:
       - "Compound assignment with a try source (2026-11-20, operators.md §§ 84(3), 87(1), 87(3)): `x op= try e` on mutable locals, defer captures, mutable statics and through `*reference` reads the destination first, then evaluates the try source once; its failure edge leaves through the try's propagation or local handler before the operator and the write, and the compound operator's own arithmetic failure follows the underlying operator. Native fixture compound_assignment_try.sec (locals, local handler, mutable static, unchanged destination on failure; exit 42) and the reference fixture's Semantic IR order (place.read, call, is-err, unwrap, checked add, place.write) are tested."
       - "BUG-000039 fixed (2026-11-22; runtime_checks.md sections 5.1,7 and errorhandling.md sections 9,11-13): representable builtin signed integer literal negations in protected call arguments no longer invent ArithmeticError. Shared operator facts prove the exact value against selected canonical builtin bounds, retain an immutable constant spelling and remove the impossible check/panic/try failure. Canonical IR consumes the proof as const.int; dynamic negation remains checked, and named contracts and decimals are unchanged. The cohesive operator-lowering function was extracted from builder.go into operator_lowering.go with traceability. Source-backed Sema/CLI/LSP/IR regressions cover 32/64-bit plans, all depths, literal minima, zero, dynamic failure and single diagnostic reporting. The actual temporal/business/calculate.sec probe no longer reports ArithmeticError from (-1); three unrelated calendar dependency errors remain."
       - "Try argument overflow proofs: canonical checked-integer facts use arbitrary-precision value intervals to exclude impossible builtin add/subtract/multiply failures from the protected failure set. Constants, exact widening, narrow properties and dominating guards can prove safety; genuine nested failures and unproven int64 fields remain protected. Result call error channels and checked lowering are retained. This does not infer numeric field ranges across helper returns (BUG-000051)."
+      - "OwnerCreationError (Sec 0.1.1; errorhandling.md Amendment OwnerCreationError, rules/memory/owner.md § 9(4)): compiler-known error union OwnerCreationError[E: error] with exactly Allocation(AllocationError) and Initialization(E), typed payload preserved, nested allocation errors from the initializer stay Initialization (OC-T14 error part)"
     partial:
       - "try-expression-positions-lowering partial (2026-11-20): `x op= try e` on mutable locals, defer captures, mutable statics and through *reference is lowered with the destination read first and no commit on failure (compound_assignment_try.sec runs natively). Remaining: compound property updates with a try source (`p.P += try e`, whose receiver borrow spanning getter and setter needs its own end on the failure edge) and native execution of try in struct field initializers and array elements (waits on native sec.struct.*/sec.array.* lowering). Handlers in control headers are not defined by the rulebooks."
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): open-error-match-narrowing-lowering: Preserve concrete error identity so open error narrowing in try and match can be lowered (concrete-channel Err(ConcreteError.Variant) arms lower since 2026-10-30). (Frontend narrowing with open-domain exhaustiveness is implemented.) Previously: Permit error-specific variant narrowing when matching Result[T, error] while keeping error an open domain. Concrete-only Err arms are not exhaustive; Err(errorValue) or Err(_) may cover the remaining open domain. Do not generalize this into arbitrary runtime type-pattern matching."
@@ -317,6 +325,14 @@ integrations:
       - an incompatible Result carrier is rejected with expected and actual Result types
       - an incompatible Option carrier is rejected with expected and actual Option types
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run Try -count=1; go vet ./internal/sema ./internal/ir/semantic
+        result: "Passed 2026-12-01: complete Sema 34.827s, Semantic IR 10.376s, traceability 0.276s, compiler Try subset 17.368s, LSP Try subset 145.328s; vet passed (MD-137 protected literals)."
+      - command: go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus -paths -id frontend.errorhandling-v2; go run ./cmd/yamlstatus fmt governance/errors.yaml; git diff --check
+        result: "2026-12-01: 0 problems in 47 fragments, 0 missing paths (143 checked), canonical YAML/no type hazards and clean global whitespace check. Snapshot /tmp/sec-owner-error-before-20261201.json: exactly one integration changed, frontend.errorhandling-v2 Remaining 10 -> 9, errors.yaml 27 -> 26, Implemented +1 and Partial unchanged."
+      - command: go test ./internal/sema -count=1 -timeout=120s; go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run '^TestOwnerCreationError' -count=1 -timeout=90s; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
+        result: "2026-12-01: final full Sema 34.285s after final registration ordering; focused race Sema 1.054s, public CLI 14.865s and unsaved LSP/hover 15.894s; vet passed. Non-error int/string/decimal and unconstrained generic arguments, cross-domain payload mismatches and source redeclaration rejected. CLI initially exposed an unregistered generic type-constraint failure: shared type-argument validation now uses mandatory S1274 generics.type-constraint-unsatisfied with source/help, preserving acceptance and existing message semantics. No callable-constraint behavior change or broad diagnostics completion claimed. No full compiler/LSP/native suite claimed."
+      - command: go test ./internal/sema/... ./internal/ir/semantic ./internal/diagnostics ./internal/traceability -count=1 -timeout=120s
+        result: "2026-12-01: passed full Sema 43.535s/all subpackages, Semantic IR 11.715s, diagnostics 0.008s and traceability 0.406s. OC-T14 error part: exactly Allocation(AllocationError) and Initialization(E), E:error constraint, canonical core identity, closed/generic/open/nested payload types, inferred constructor arguments, no widening or reclassification of initializer AllocationError, move-only payload transfer and nontrivial destruction traits. Builtin/analyzer templates detach mutable payload metadata. Owner acquisition/initialization runtime remains separately owned."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run TryArgumentArithmeticProof -count=1 -timeout=120s
         result: passed 2026-11-23; Sema/CLI/LSP parity and native int32 extrema (exit 42); returned int64 field proof remains BUG-000051
       - command: go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1 -timeout=150s

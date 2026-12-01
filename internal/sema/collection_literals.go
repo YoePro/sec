@@ -48,3 +48,28 @@ func (a *Analyzer) inferCollectionLiteral(expr *ast.CollectionLiteral) (Type, ex
 	}
 	return typ, expressionValue{Display: typeDisplayName(typ) + " {}"}
 }
+
+// inferSetLiteral resolves the allocation-free explicit and contextual empty
+// forms. Nonempty construction retains its named capability boundary until its
+// ordered insertion, ownership and failure semantics are implemented.
+// Rules: rules/foundations/grammar.md — §72A;
+// rules/types/default_values.md — §31A; rules/collections/collections.md — §15.1A.
+func (a *Analyzer) inferSetLiteral(expr *ast.SetLiteral) (Type, expressionValue) {
+	display := expressionValue{Display: expr.String()}
+	if expr.Invalid {
+		return Type{Kind: InvalidType}, display
+	}
+	if len(expr.Elements) == 0 {
+		typ, ok := a.expectedExpressionTypes[expr]
+		if expr.Type != nil {
+			typ, ok = a.resolveType(expr.Type)
+		}
+		if ok && isDefaultableEmptySetType(typ) {
+			return typ, expressionValue{Display: typeDisplayName(typ) + " {}"}
+		}
+	}
+	a.reportCapabilityUnavailable(expr.Token,
+		"Set literal element typing and nonempty construction are not implemented in this compiler yet; use an explicitly typed empty set or its default value.",
+		"compiler capability unavailable: set literal")
+	return Type{Kind: InvalidType}, display
+}

@@ -92,7 +92,7 @@ func TestNoPanicRejectsShortcutsAndIndirectForms(t *testing.T) {
 	text := strings.Join(p.Errors(), "\n")
 	for _, want := range []string{
 		"@noPanic cannot annotate a whole property; write it immediately before get, set or try set",
-		"@noPanic may only annotate a function, method, extern declaration, init, free, property get/set/try set accessor, or a let that directly initializes a lambda",
+		"@noPanic may only annotate a function, method, interface method requirement, extern declaration, init, free, property get/set/try set accessor, or a let that directly initializes a lambda",
 		"@noPanic may annotate a local let only when it directly initializes a lambda",
 		"@noPanic cannot prefix a lambda expression; write it on its own line before the let",
 	} {

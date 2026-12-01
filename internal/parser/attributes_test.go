@@ -103,7 +103,7 @@ func TestGeneralAttributeParserValidation(t *testing.T) {
 		{"address unknown marker", "@address(Port, shared)\nlet mut D: uint32\n", diagnostics.AttributeInvalidArgument, "the second argument of @address must be the alias marker at 1:16"},
 		{"address named argument", "@address(endpoint: Port)\nlet mut D: uint32\n", diagnostics.AttributeInvalidArgument, "@address takes no named arguments at 1:10"},
 		{"address on function", "@address(Port)\nfn F() void {}\n", diagnostics.AttributeNotAllowedOnTarget, "@address may only annotate a let declaration at 2:1"},
-		{"effect on type", "@noBlock\ntype T int\n", diagnostics.AttributeNotAllowedOnTarget, "@noBlock may only annotate a function or method at 2:1"},
+		{"effect on type", "@noBlock\ntype T int\n", diagnostics.AttributeNotAllowedOnTarget, "@noBlock may only annotate a function, method or interface method requirement at 2:1"},
 		{"local attachment", "fn F() void {\n    @noPanic\n    let x := 1\n}\n", diagnostics.AttributeNotAllowedOnTarget, "@noPanic may annotate a local let only when it directly initializes a lambda (fn or capture(...) fn) at 2:5"},
 		{"unknown inside a set", "@noPanic\n@audit\nfn F() void {}\n", diagnostics.UnknownAttribute, "unknown attribute @audit at 2:1"},
 	}

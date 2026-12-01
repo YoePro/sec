@@ -1,5 +1,7 @@
 package sema
 
+import "slices"
+
 // semanticSnapshotType retains structural type capabilities for post-Sema
 // consumers while recursively detaching mutable slices and pointers from
 // Analyzer-owned state. Named recursive edges widen to their scalar surface.
@@ -64,6 +66,24 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 	if typ.Element != nil {
 		element := semanticSnapshotTypeSeen(*typ.Element, seen)
 		result.Element = &element
+	}
+	if typ.Kind == FunctionType {
+		// Callable signatures are semantic type facts, not mutable declaration
+		// bodies. Keep argument modes independent of environment authority.
+		// Rules: rules/declarations/lambda-functions.md — §11; cancellation.md — §24A(7).
+		result.FunctionCapability = typ.FunctionCapability
+		result.FunctionEnvironmentMoveOnly = typ.FunctionEnvironmentMoveOnly
+		result.FunctionVariadic = typ.FunctionVariadic
+		result.FunctionParameterConsuming = slices.Clone(typ.FunctionParameterConsuming)
+		result.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
+		result.FunctionRequirementBody = typ.FunctionRequirementBody
+		for _, parameter := range typ.FunctionParameterTypes {
+			result.FunctionParameterTypes = append(result.FunctionParameterTypes, semanticSnapshotTypeSeen(parameter, seen))
+		}
+		if typ.FunctionReturnType != nil {
+			value := semanticSnapshotTypeSeen(*typ.FunctionReturnType, seen)
+			result.FunctionReturnType = &value
+		}
 	}
 	result.TypeArgs = make([]Type, len(typ.TypeArgs))
 	for index := range typ.TypeArgs {

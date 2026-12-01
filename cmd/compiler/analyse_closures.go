@@ -22,6 +22,11 @@ func (r *analyseReport) addClosures(analyzer *sema.Analyzer, inSelection func(le
 		section.add("creation at %s: body %s, environment=%t, captures=%d, dependencies-known=%t, capability=%s, environment-move-only=%t",
 			analysePosition(creation.Source), creation.Body, creation.HasEnvironment, len(creation.Captures), creation.DependenciesKnown,
 			callableCapabilitySpelling(creation.Capability), creation.EnvironmentMoveOnly)
+		// rules/analysis/closure_analysis.md §§22(3-5),41: a finite
+		// creation-site abstraction never identifies one runtime object.
+		if creation.HasEnvironment && creation.AbstractsRuntimeInstances {
+			section.add("  environment identity: abstract creation site; potentially many runtime instances with distinct captured values")
+		}
 		for _, capture := range creation.Captures {
 			section.add("  capture %s: mode=%s, transfer=%s, source at %s, source-unavailable=%t",
 				capture.Name, capture.Mode, capture.Transfer, analysePosition(capture.Source), capture.SourceBecomesUnavailable)

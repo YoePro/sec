@@ -81,10 +81,15 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 			a.recordRedundantDiscard(stmt, place, movedKey, endedAt)
 			state := DiscardSourceUnavailable
 			if isConditionallyUnavailable(a.availabilityStates[movedKey]) {
+				priorReasons := a.availabilityStates[movedKey].Reasons
 				a.recordOwnedCleanupCancellation(place, expressionToken(stmt.Value), "discarded")
 				state = DiscardSourceConditional
 				// Every outgoing path is now unavailable (destruction.md § 35.5(3)).
 				a.markPlaceUnavailable(place, expressionToken(stmt.Value), "discarded")
+				// ownership.md §§5-6: convergence changes certainty, not the
+				// cause on a path that already ended ownership. Cleanup itself
+				// is still a discard action only on the remaining owned paths.
+				a.availabilityStates[place.String()] = unavailableState(joinAvailabilityReasons([]string{priorReasons, "discarded"}))
 			}
 			a.discardStates[stmt] = state
 			return

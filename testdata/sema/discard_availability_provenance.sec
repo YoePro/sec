@@ -1,0 +1,12 @@
+module main
+
+fn Check(condition: bool) void {
+    let value := 42
+    if condition {
+        let next :<- value
+        discard next
+    }
+    discard value
+    discard value
+    let again := value
+}

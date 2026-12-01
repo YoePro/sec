@@ -52,7 +52,16 @@ func (a *Analyzer) parameterContainedReferenceOrigin(expr ast.Expression, root s
 	if !ok || !typeCarriesReferenceOrigin(place.Type) {
 		return localReferenceOrigin{}, false
 	}
-	return localOriginWithPlaces(localReferenceOrigin{Name: root, Token: symbol.Token, Mutable: place.Type.ReferenceMutable}, []Place{place}), true
+	mutable := place.Type.ReferenceMutable
+	// This is a reference carried by the parameter's field, not a borrow
+	// of that field's holder. Keep the extra authority boundary so another
+	// field of the parameter cannot be assumed to share its referent lifetime.
+	if place.Type.Kind == ReferenceType && place.Type.Element != nil {
+		place.Projections = append(place.Projections, PlaceProjection{Kind: PlaceDereference, Token: expressionToken(expr)})
+		place.Type = *place.Type.Element
+		place.RootKind = PlaceRootDeref
+	}
+	return localOriginWithPlaces(localReferenceOrigin{Name: root, Token: symbol.Token, Mutable: mutable}, []Place{place}), true
 }
 
 // referenceContentsForBinding reads existing aggregate contents through value

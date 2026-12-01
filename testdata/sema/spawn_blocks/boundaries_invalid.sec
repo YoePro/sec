@@ -35,5 +35,5 @@ fn Parent() Result[Task[void], TaskSpawnError] {
 // CASE non-void
 module main
 fn Parent() Result[Task[int], TaskSpawnError] {
-    return spawn { return 1 }
+    return spawn process { return 1 }
 }

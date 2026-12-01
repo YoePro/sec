@@ -18,6 +18,9 @@ import (
 //   - rules/memory/copy_move.md — §9 "Return boundaries"
 //   - rules/declarations/functions.md — §§14 "Return ownership", 32 "Variadic pack cannot escape"
 func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, stmt *ast.ReturnStatement) {
+	if a.recordSpawnReturnCandidate(stmt) {
+		return
+	}
 	defer a.checkCreationLifecyclesAtReturn()
 	// A return is terminal even when reached through a match/try arm. Keeping
 	// this as analyzer context lets aggregate and union inference apply the same
@@ -52,7 +55,7 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	if stmt.Value == nil {
 		if returnType.Kind != VoidType {
 			if functionName == "lambda" {
-				a.addErrorAtToken(stmt.Token, "lambda must return %s", typeDisplayName(returnType))
+				a.addErrorAtToken(stmt.Token, "%s must return %s", a.lambdaReturnSubject(), typeDisplayName(returnType))
 				return
 			}
 			a.addErrorAtToken(stmt.Token, "function %s must return %s", functionName, typeDisplayName(returnType))
@@ -99,7 +102,7 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 
 	if returnType.Kind == VoidType {
 		if functionName == "lambda" {
-			a.addErrorAtToken(expressionToken(stmt.Value), "lambda must return void, got %s", typeDisplayName(valueType))
+			a.addErrorAtToken(expressionToken(stmt.Value), "%s must return void, got %s", a.lambdaReturnSubject(), typeDisplayName(valueType))
 			return
 		}
 		a.addErrorAtToken(expressionToken(stmt.Value), "function %s must return void, got %s", functionName, typeDisplayName(valueType))
@@ -111,7 +114,7 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	}
 	if !a.canInitialize(returnType, valueType, stmt.Value) && !a.isExplicitUnitConversionReturn(returnType, valueType) {
 		if functionName == "lambda" {
-			a.addErrorAtToken(expressionToken(stmt.Value), "lambda must return %s, got %s", typeDisplayName(returnType), typeDisplayName(valueType))
+			a.addErrorAtToken(expressionToken(stmt.Value), "%s must return %s, got %s", a.lambdaReturnSubject(), typeDisplayName(returnType), typeDisplayName(valueType))
 			return
 		}
 		a.addTypeMismatchError(expressionToken(stmt.Value), returnType, valueType, stmt.Value, "function %s must return %s, got %s", functionName, typeDisplayName(returnType), typeDisplayName(valueType))

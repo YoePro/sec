@@ -111,7 +111,7 @@ func TestGenericStoragePathsOutsideModuleGraph(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	if !strings.Contains(errors[0].Message, "Owner.Nested[T].next") || !strings.Contains(errors[1].Message, "Local[T].next") {
+	if !strings.Contains(errors[0].Message, "Owned.Nested[T].next") || !strings.Contains(errors[1].Message, "Local[T].next") {
 		t.Fatal(errors)
 	}
 }

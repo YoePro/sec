@@ -145,6 +145,7 @@ func (a *Analyzer) refreshInterfaceSignatureType(typ Type) Type {
 		typ.TypeArgs[i] = a.refreshInterfaceSignatureType(typ.TypeArgs[i])
 	}
 	typ.FunctionParameterTypes = append([]Type(nil), typ.FunctionParameterTypes...)
+	typ.FunctionParameterConsuming = append([]bool(nil), typ.FunctionParameterConsuming...)
 	for i := range typ.FunctionParameterTypes {
 		typ.FunctionParameterTypes[i] = a.refreshInterfaceSignatureType(typ.FunctionParameterTypes[i])
 	}

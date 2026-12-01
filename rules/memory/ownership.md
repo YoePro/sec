@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-26
-- **Last updated:** 2026-11-30 (Amendment MD-130 static storage source restriction); 2026-11-30 (Amendment block-expression result transfer); 2026-11-30 (§ 14.2 MD-135 collection acceptance commit); 2026-10-15
+- **Last updated:** 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment MD-130 static storage source restriction); 2026-11-30 (Amendment block-expression result transfer); 2026-11-30 (§ 14.2 MD-135 collection acceptance commit); 2026-10-15
 - **Document revision:** 2.1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/ownership.md`
@@ -1935,3 +1935,7 @@ capability and introduces no parallel ownership state.
 ## Amendment block expressions (Sec 0.1.1, 2026-11-30)
 
 Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. A block expression (`rules/foundations/grammar.md` § 67A) is an ordinary lexical scope without capture: moves and mutations of outer Places persist after it, and its explicit return transfers the result to the expression continuation before local owners are cleaned; a moved result is never also destroyed by block cleanup.
+
+## Amendment Owner (2026-12-01, Sec 0.1.1)
+
+`Owner[T]` and `PreparedOwner[T]` (`rules/memory/owner.md`, `rules/versions/sec-0.1.x.md` § 3) are compiler-known MoveOnly, non-null ownership capabilities with no implicit default. They use the ordinary move, availability and call-entry consumption rules of §§ 13–14 (no acceptance-based or outcome-dependent exception). `Owner[T]` owns its initialized value, not its backing storage or Arena. `ref T`, `ref mut T` and `RawPtr[T]` never convert to an Owner. Immediate `ref U`/`ref mut U` type arguments are invalid for both types, also after generic substitution.

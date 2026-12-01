@@ -6919,7 +6919,7 @@ impl Reader {
 	for source, want := range map[string]string{
 		"@noAlloc\n@noAlloc\nfn F() void {}\n": "duplicate attribute @noAlloc",
 		"@noAlloc(fast)\nfn F() void {}\n":     "@noAlloc does not take arguments",
-		"@noAlloc\nlet value := 1\n":           "@noAlloc may only annotate a function or method",
+		"@noAlloc\nlet value := 1\n":           "@noAlloc may only annotate a function, method or interface method requirement",
 	} {
 		parser := New(lexer.New("module main\n" + source))
 		parser.ParseProgram()

@@ -43,7 +43,7 @@ type Plain struct {
     b: bool,
 }
 
-type Owner struct {
+type Owned struct {
     items: Handle[],
 }
 `
@@ -118,10 +118,10 @@ func TestDestructionPlansArraysVariantsAndBoundaries(t *testing.T) {
 	if plan.Kind != DestructionVariant || plan.VariantFamily != "result" || len(plan.Variants) != 1 || plan.Variants[0].Variant != "Ok" {
 		t.Fatalf("Result plan: %+v", plan)
 	}
-	owner := analyzer.ResolvedDestructionPlanOf(analyzer.types["Owner"])
+	owner := analyzer.ResolvedDestructionPlanOf(analyzer.types["Owned"])
 	plan, _ = owner.Plan(owner.Root)
 	if plan.Kind != DestructionStruct || len(plan.Fields) != 1 {
-		t.Fatalf("Owner plan: %+v", plan)
+		t.Fatalf("Owned plan: %+v", plan)
 	}
 	items, _ := owner.Plan(plan.Fields[0].Plan)
 	// P18 § 54: an owning dynamic array has its own non-trivial plan with

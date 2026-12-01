@@ -16,7 +16,7 @@ import (
 //   - rules/types/contracts.md — "Initialization and assignment"
 //   - rules/types/contracts.md — "String and collection contracts"
 func (a *Analyzer) checkCompileTimeContractExpression(typ Type, expr ast.Expression) bool {
-	if a.checkEmptyListLiteralContracts(typ, expr) {
+	if a.checkEmptyListLiteralContracts(typ, expr) || a.checkEmptySetLiteralContracts(typ, expr) {
 		return true
 	}
 	if a.checkIntegerExpressionRange(typ, expr) {

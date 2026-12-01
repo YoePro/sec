@@ -172,9 +172,10 @@ func (a *Analyzer) applyCallableInvocationAuthority(expr *ast.CallExpression, ca
 				"calling `-> fn` value %s requires owning it; a reference cannot be consumed", place.String())
 			return false
 		}
-		if !a.checkBorrowedMovePlace(place, token) {
-			a.markPlaceUnavailable(place, token, "moved")
+		if a.checkBorrowedMovePlace(place, token) {
+			return false
 		}
+		a.markPlaceUnavailable(place, token, "moved")
 	}
 	return true
 }

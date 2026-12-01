@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-02
-- **Last updated:** 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/foundations/grammar.md`
@@ -93,7 +93,7 @@ syntax" below.
   `rules/compiler/initialization.md`.
 
 **§ 3(2)** Map and set literal syntax is not finalized by this grammar. Array literals and
-empty list literals are defined below.
+empty list literals are defined below. **Amendment MD-137 (2026-12-01, Sec 0.1.1, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` § 2(6)).** Map and set literal syntax was unresolved in Sec 0.1; beginning with Sec 0.1.1 the set literal is defined (§ 72A). The map restriction and the existing array and empty-list grammar are unchanged. Version-aware tooling attributes the set literal and the protected-literal exception (`rules/errors/errorhandling.md` § 9) to Sec 0.1.1 only and must not report an implementation limitation as an invalid language feature.
 
 **§ 3(3)** The module model, including resolution, import cycles, re-exports, selective
 and wildcard imports, export lists, conditional imports, and target-conditioned
@@ -1196,6 +1196,14 @@ InterfaceMember
       | InterfaceEvent
 
 InterfaceMethod
+    ::= { InterfaceEffectGuarantee } InterfaceMethodDeclaration
+
+InterfaceEffectGuarantee
+    ::= "@" "noAlloc"
+      | "@" "noPanic"
+      | "@" "noBlock"
+
+InterfaceMethodDeclaration
     ::= "fn" MethodSignature
       | "mut" "fn" MethodSignature
       | "->" "fn" MethodSignature
@@ -1245,6 +1253,8 @@ interface PressSource {
 property forms. Sec does not provide an implicit setter-value binding.
 
 **§ 27(6)** **Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` §§ 3(3), 7(4)).** The tail of a native interface `MethodSignature`, after its return `TypeReference`, takes the optional `ExecutionRequirementClause` of § 101A. An omitted clause on a bodyless interface method means no requirement from that family. Receiver-capability and static-member restrictions are unchanged; this legalizes no consuming interface receiver and no other previously invalid declaration.
+
+**§ 27(7)** **Amendment MD-053 (2026-12-01, Sec 0.1, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` § 2(3)).** `InterfaceEffectGuarantee` describes existing attribute tokens; it changes no lexical tokenization. A parser may parse the general attribute syntax before an interface member and validate the permitted attachment in Sema, provided source acceptance and diagnostics are the same. `MethodSignature` and its execution-requirement clause (§ 27(6)) are unchanged. Semantics: `rules/declarations/interfaces.md` §§ 2, 5–7; permitted targets: `rules/foundations/attributes.md` § 68(7).
 
 ---
 
@@ -2675,6 +2685,7 @@ PrimaryExpression
       | Literal
       | GroupedExpression
       | ArrayLiteral
+      | SetLiteral
       | LambdaExpression
       | CaptureLambdaExpression
       | MatchExpression
@@ -2838,6 +2849,37 @@ list[Packet, 32] {}
 ```
 
 **§ 72(3)** It is not a struct literal.
+
+---
+
+## § 72A Set literal (Sec 0.1.1)
+
+Integrated 2026-12-01 from `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` (owner approved; resolves MD-137). The correction holds the full text and conformance cases T01–T68; this section is its owning grammar summary.
+
+```text
+SetLiteral
+    ::= [ SetTypeReference ] "{" [ SetElement
+          { "," SetElement } [ "," ] ] "}"
+
+SetTypeReference
+    ::= Contextual("set") "[" TypeReference
+        [ "," Expression ] "]"
+
+SetElement
+    ::= Expression
+```
+
+**§ 72A(1)** `SetTypeReference` refers to the existing dynamic and bounded set type syntax; it is not a second definition, and its capacity argument keeps the existing compile-time capacity constraints. `SetElement` is an ordinary expression: no `RangeSegment`, spread or other new set-specific contribution form exists. No lexer keyword is added; `set` stays contextual and is usable as an identifier outside its type/collection positions.
+
+**§ 72A(2)** Commas separate elements; newlines do not replace commas. A trailing comma is allowed after a nonempty element list. `{,}` and consecutive commas are invalid. `{}` is syntactically an empty set in a set-literal value position; its type needs an expected set type or an explicit `SetTypeReference` (`rules/types/types.md` § 17.5).
+
+**§ 72A(3)** A typed set literal is the built-in set type followed by its literal body; it is not parsed as struct construction or indexing. An ordinary named type followed by braces keeps its own struct/constructor grammar.
+
+**§ 72A(4)** A bare brace literal is admitted only where an opening brace denotes a value. Established block positions — function and control-flow bodies, `spawn { ... }`, handler bodies and other block constructs — stay blocks, and no conversion between a block and a set exists. In general expression positions the syntactic rule of § 67A(3) decides between a set literal and a block expression. Grouping, e.g. `({ 1, 2 })`, or an explicit set type makes a set unambiguous; the enclosing construct must still permit the expression.
+
+**§ 72A(5)** A protected literal uses the ordinary `TryExpression` (§ 88); there is no separate keyword or precedence rule. The literal's closing delimiter ends it; a local handler block lies outside the literal.
+
+**§ 72A(6)** Semantics: typing `rules/types/types.md` § 17.5; construction, uniqueness, ownership and failure `rules/collections/collections.md` § 15.1A; empty default `rules/types/default_values.md` § 31A; protected-literal exception `rules/errors/errorhandling.md` § 9; panic mode `rules/memory/allocation.md` § 10(6).
 
 ---
 

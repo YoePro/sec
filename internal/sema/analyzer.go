@@ -119,6 +119,7 @@ type Analyzer struct {
 	rawPointerToolingFacts       map[sourceTokenKey]RawPointerFact
 	rawReferenceConversions      map[*ast.MemberExpression]ResolvedRawReferenceConversion
 	rawAccessRequirements        map[sourceTokenKey][]rawAccessRequirement
+	ownerPayloadRequirements     map[sourceTokenKey][]ownerPayloadRequirement
 	expectedExpressionTypes      map[ast.Expression]Type
 	bindingIDs                   map[sourceTokenKey]BindingID
 	bindingFacts                 map[sourceTokenKey]ResolvedBinding
@@ -298,6 +299,18 @@ type Analyzer struct {
 	// lambdaBorrowCaptures holds the validated `ref`/`ref mut` captures of
 	// each lambda, which the closure's binding then holds (lambda_capabilities.go).
 	lambdaBorrowCaptures map[*ast.LambdaExpression][]lambdaBorrowCapture
+	// staticWriteFacts collects, during final body analysis, each callable's
+	// direct mutable-static writes, its known callees and the calls made
+	// while a mutable static was borrowed (static_write_effects.go).
+	staticWriteFacts staticWriteFacts
+	// spawnBlockCallables is the stable analysis-only child callable of each
+	// value-returning spawn block, spawnBlockReturnTypes its inferred T, and
+	// spawnReturnProbe the active return-candidate collection (MD-133).
+	spawnBlockCallables   map[*ast.SpawnExpression]*ast.LambdaExpression
+	spawnBlockReturnTypes map[*ast.LambdaExpression]Type
+	spawnReturnProbe      *spawnReturnProbe
+	spawnResults          map[sourceTokenKey]ResolvedSpawnResult
+	currentLambdaNode     *ast.LambdaExpression
 	// firstIterationConsts and firstIterationDepth hold the pre-loop values
 	// of loop-assigned bindings for first-iteration overflow warnings, and
 	// blockExitConstInts the constants requested branch blocks end with
@@ -319,6 +332,7 @@ type Analyzer struct {
 	// analyzed, nil outside lambdas.
 	lambdaEnvironment          *lambdaEnvironmentState
 	resolvedCallableIdentities map[ast.Expression]ResolvedCallableIdentity
+	resolvedCallableTargets    map[ast.Expression]resolvedCallableTargets
 	resolvedClosureCreations   map[*ast.LambdaExpression]ClosureCreationSummary
 	// SEC-MLIR Package 14 sections 14-17: compact Sema-owned array literal
 	// facts keyed by source syntax. Consumers will use the read-only query
@@ -926,6 +940,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.rawPointerToolingFacts = nil
 	a.rawReferenceConversions = map[*ast.MemberExpression]ResolvedRawReferenceConversion{}
 	a.rawAccessRequirements = map[sourceTokenKey][]rawAccessRequirement{}
+	a.ownerPayloadRequirements = map[sourceTokenKey][]ownerPayloadRequirement{}
 	a.analysisSchedule = nil
 	a.trustedCoreSources = map[string]bool{}
 	if program != nil {
@@ -1054,7 +1069,13 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedStateTests = map[*ast.StateTestExpression]ResolvedStateTest{}
 	a.resolvedLambdaCaptures = map[*ast.LambdaExpression][]CaptureRecord{}
 	a.lambdaBorrowCaptures = map[*ast.LambdaExpression][]lambdaBorrowCapture{}
+	a.staticWriteFacts = staticWriteFacts{}
+	a.spawnBlockCallables = map[*ast.SpawnExpression]*ast.LambdaExpression{}
+	a.spawnBlockReturnTypes = map[*ast.LambdaExpression]Type{}
+	a.spawnReturnProbe = nil
+	a.spawnResults = map[sourceTokenKey]ResolvedSpawnResult{}
 	a.resolvedCallableIdentities = map[ast.Expression]ResolvedCallableIdentity{}
+	a.resolvedCallableTargets = map[ast.Expression]resolvedCallableTargets{}
 	a.resolvedClosureCreations = map[*ast.LambdaExpression]ClosureCreationSummary{}
 	a.resolvedArrayLiteralPlans = map[*ast.ArrayLiteral]ResolvedArrayLiteralPlan{}
 	a.resolvedArrayIndexPlans = map[*ast.IndexExpression]ResolvedArrayIndexPlan{}
@@ -5169,6 +5190,7 @@ func (a *Analyzer) analyzeReturnTryResultForwarding(functionName string, returnT
 //   - rules/compiler/compiler_analysis.md — immutable analysis results
 //   - rules/analysis/closure_analysis.md — "Callable target sets"
 func cloneSymbol(symbol Symbol) Symbol {
+	symbol.callableTargets = cloneCallableTargetSet(symbol.callableTargets)
 	symbol.stringRuneLength = clonePlaceConstantIndex(symbol.stringRuneLength)
 	if symbol.HasCallableIdentity {
 		symbol.CallableIdentity = cloneResolvedCallableIdentity(symbol.CallableIdentity)
@@ -5933,7 +5955,9 @@ func (a *Analyzer) analyzeInterfaceDeclarationBody(stmt *ast.InterfaceDeclaratio
 					"Remove the repeated requirement or give it a distinct signature.",
 					"duplicate interface method requirement %q in %s", method.Name.Value, stmt.Name.Value)
 			} else {
-				a.addErrorAtTokenWithPrevious(method.Name.Token, previous.Token, "interface method requirement %s has incompatible callable contract in %s", method.Name.Value, stmt.Name.Value)
+				a.addErrorAtTokenWithMetadataAndPrevious(method.Name.Token, previous.Token, diagnostics.InterfaceMemberIncompatible,
+					"Use one requirement with an identical callable contract, or distinct parameter types for ordinary overloads; effect guarantees do not distinguish overloads.",
+					"interface method requirement %s has incompatible callable contract in %s", method.Name.Value, stmt.Name.Value)
 			}
 			conflict = true
 			break
@@ -6054,7 +6078,9 @@ func (a *Analyzer) mergeInheritedInterfaceRequirements(iface *Type) {
 				}
 				matched = true
 				if !sameInterfaceRequirementSignature(existing, method) || !sameConcreteType(existing.ReturnType, method.ReturnType) {
-					a.addErrorAtTokenWithPrevious(method.Token, existing.Token, "inherited interface method %s conflicts in %s", method.Name, iface.Name)
+					a.addErrorAtTokenWithMetadataAndPrevious(method.Token, existing.Token, diagnostics.InterfaceMemberIncompatible,
+						"Inherited requirements with the same overload signature must have identical callable contracts, including declared effect guarantees and execution requirements; change the declarations or remove the conflicting inheritance.",
+						"inherited interface method %s conflicts in %s", method.Name, iface.Name)
 				}
 				break
 			}
@@ -8206,6 +8232,9 @@ func (a *Analyzer) resolveType(ref *ast.TypeReference) (Type, bool) {
 }
 
 func (a *Analyzer) validateCompilerKnownGenericType(token lexer.Token, typ *Type) bool {
+	if typ != nil && !a.validateOwnerPayloadTypes(token, *typ) {
+		return false
+	}
 	if typ == nil {
 		return false
 	}
@@ -8452,7 +8481,11 @@ func genericNamedTypeWithRepresentation(template Type, representation Type) Type
 func (a *Analyzer) resolveFunctionType(ref *ast.TypeReference) (Type, bool) {
 	params := make([]Type, 0, len(ref.FunctionParameterTypes))
 	ok := true
-	for _, paramRef := range ref.FunctionParameterTypes {
+	if len(ref.FunctionParameterConsuming) > len(ref.FunctionParameterTypes) || (ref.FunctionVariadic && len(ref.FunctionParameterTypes) == 0) {
+		a.addErrorAtToken(ref.Token, "invalid function type parameter-mode shape")
+		return Type{Kind: InvalidType}, false
+	}
+	for i, paramRef := range ref.FunctionParameterTypes {
 		paramType, paramOK := a.resolveType(paramRef)
 		if !paramOK {
 			ok = false
@@ -8462,6 +8495,12 @@ func (a *Analyzer) resolveFunctionType(ref *ast.TypeReference) (Type, bool) {
 			a.addErrorAtToken(paramRef.Token, "function type parameter cannot have type void")
 			ok = false
 			continue
+		}
+		consuming := i < len(ref.FunctionParameterConsuming) && ref.FunctionParameterConsuming[i]
+		variadic := ref.FunctionVariadic && i == len(ref.FunctionParameterTypes)-1
+		if (consuming && variadic) || ((consuming || variadic) && paramType.Kind == ReferenceType) {
+			a.addErrorAtToken(paramRef.Token, "function type cannot combine consuming, reference and variadic parameter modes")
+			ok = false
 		}
 		params = append(params, paramType)
 	}
@@ -8481,11 +8520,14 @@ func (a *Analyzer) resolveFunctionType(ref *ast.TypeReference) (Type, bool) {
 
 	capability := callableCapabilityFromAST(ref.FunctionCapability)
 	resolved := Type{
-		Name:                   functionTypeName(params, returnType, capability),
-		Kind:                   FunctionType,
-		FunctionParameterTypes: params,
-		FunctionReturnType:     &returnType,
-		FunctionCapability:     capability,
+		Name:                       functionTypeName(params, returnType, capability),
+		Kind:                       FunctionType,
+		FunctionParameterTypes:     params,
+		FunctionReturnType:         &returnType,
+		FunctionCapability:         capability,
+		FunctionParameterConsuming: append([]bool(nil), ref.FunctionParameterConsuming...),
+		FunctionVariadic:           ref.FunctionVariadic,
+		DeclarationToken:           ref.Token,
 	}
 	// MD-138 § 6: a declared clause is part of the function type; a type
 	// without one declares the empty contract.
@@ -9855,17 +9897,21 @@ func (a *Analyzer) resolveFunctionValueInitializer(target Type, expr ast.Express
 
 func functionTypeFromFunction(function Function) Type {
 	params := make([]Type, 0, len(function.Parameters))
+	modes := make([]bool, 0, len(function.Parameters))
 	for _, param := range function.Parameters {
 		params = append(params, param.Type)
+		modes = append(modes, param.Consuming)
 	}
 	capability := functionCallableCapability(function)
 	typ := Type{
-		Name:                   functionTypeName(params, function.ReturnType, capability, functionHasVariadicParameter(function)),
-		Kind:                   FunctionType,
-		FunctionParameterTypes: params,
-		FunctionReturnType:     &function.ReturnType,
-		FunctionCapability:     capability,
-		FunctionVariadic:       functionHasVariadicParameter(function),
+		Name:                       functionTypeName(params, function.ReturnType, capability, functionHasVariadicParameter(function)),
+		Kind:                       FunctionType,
+		FunctionParameterTypes:     params,
+		FunctionReturnType:         &function.ReturnType,
+		FunctionCapability:         capability,
+		FunctionVariadic:           functionHasVariadicParameter(function),
+		FunctionParameterConsuming: modes,
+		DeclarationToken:           function.Token,
 	}
 	// MD-138 § 6: a declared contract is the value's requirement identity;
 	// an inferred one stays bound to the function body until resolved, and a
@@ -9879,6 +9925,7 @@ func functionTypeFromFunction(function Function) Type {
 	default:
 		typ.FunctionRequirementBody = callableBodyID(function)
 	}
+	typ.Name = typeDisplayName(typ)
 	return typ
 }
 
@@ -12459,7 +12506,7 @@ func typeDisplayName(typ Type) string {
 		return "..." + typeDisplayName(*typ.Element)
 	}
 	if !typ.Named && typ.Kind == FunctionType {
-		name := functionTypeName(typ.FunctionParameterTypes, functionReturnType(typ), typ.FunctionCapability, typ.FunctionVariadic)
+		name := callableTypeDisplayName(typ)
 		if len(typ.FunctionRequirements) > 0 {
 			name += " require(" + strings.Join(typ.FunctionRequirements, ", ") + ")"
 		}
@@ -12609,6 +12656,8 @@ func expressionToken(expr ast.Expression) lexer.Token {
 	case *ast.StructLiteral:
 		return expr.Token
 	case *ast.CollectionLiteral:
+		return expr.Token
+	case *ast.SetLiteral:
 		return expr.Token
 	case *ast.LambdaExpression:
 		return expr.Token

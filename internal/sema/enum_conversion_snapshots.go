@@ -3,6 +3,7 @@ package sema
 import (
 	"maps"
 	"math/big"
+	"slices"
 )
 
 // cloneEnumConversion detaches the source/target identity and proof domains
@@ -40,6 +41,9 @@ func enumConversionTypeSnapshot(t Type) Type {
 		ConstArgs: append([]int64(nil), t.ConstArgs...), GenericParameters: append([]string(nil), t.GenericParameters...),
 		StaticElementCount: cloneConversionInteger(t.StaticElementCount),
 		FunctionCapability: t.FunctionCapability, FunctionVariadic: t.FunctionVariadic,
+		FunctionParameterConsuming: slices.Clone(t.FunctionParameterConsuming),
+		FunctionRequirements:       slices.Clone(t.FunctionRequirements), FunctionRequirementBody: t.FunctionRequirementBody,
+		FunctionEnvironmentMoveOnly: t.FunctionEnvironmentMoveOnly,
 	}
 	if t.MinInt != nil {
 		v := *t.MinInt

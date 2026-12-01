@@ -13,7 +13,7 @@ fn Parent() Result[Task[void], TaskSpawnError] {
 module main
 fn Value() int { return 42 }
 fn Parent() Result[Task[int], TaskSpawnError] {
-    return spawn { if true { return 1 }
+    return spawn { if Value() > 1 { return 1 }
         Value() }
 }
 // CASE process-boundary

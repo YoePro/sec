@@ -18,6 +18,7 @@ func (a *Analyzer) interfaceMethodRequirement(interfaceName string, fn *ast.Func
 	if function.ExecutionRequirements == nil {
 		function.ExecutionRequirements = []string{}
 	}
+	function.EffectGuarantees = declaredEffectGuarantees(fn.Attributes)
 	if !fn.Static {
 		function.ImplTarget = interfaceName
 	}
@@ -64,11 +65,13 @@ func (a *Analyzer) interfaceMethodRequirement(interfaceName string, fn *ast.Func
 }
 
 // sameInterfaceRequirementSignature compares the full inherited contract;
-// normalized execution requirements are not merged or an overload discriminator.
-// Rules: rules/declarations/interfaces.md — §§5–6;
+// normalized execution requirements and declared effect guarantees are neither
+// merged nor overload discriminators. Effect identity ignores source tokens.
+// Rules: rules/declarations/interfaces.md — §§5–6 Amendment MD-053;
 // rules/concurrency/cancellation.md — §24A(7),(9).
 func sameInterfaceRequirementSignature(left Function, right Function) bool {
 	if left.Static != right.Static || left.ReceiverMutable != right.ReceiverMutable ||
+		!sameInterfaceEffectGuarantees(left.EffectGuarantees, right.EffectGuarantees) ||
 		!requirementsImply(left.ExecutionRequirements, right.ExecutionRequirements) ||
 		!requirementsImply(right.ExecutionRequirements, left.ExecutionRequirements) {
 		return false
@@ -87,6 +90,23 @@ func sameInterfaceRequirementSignature(left Function, right Function) bool {
 			continue
 		}
 		if !sameConcreteType(left.Parameters[i].Type, right.Parameters[i].Type) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameInterfaceEffectGuarantees compares declared sets in their canonical order
+// (declaredEffectGuarantees). Equal attribute sets at different source positions
+// are identical; no stronger/weaker set can replace the declared contract.
+// Rules: rules/declarations/interfaces.md — §5 Amendment MD-053;
+// rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md — §4(1–3).
+func sameInterfaceEffectGuarantees(left, right []DeclaredEffectGuarantee) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if left[i].Guarantee != right[i].Guarantee {
 			return false
 		}
 	}

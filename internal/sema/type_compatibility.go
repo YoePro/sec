@@ -503,7 +503,7 @@ func sameFunctionType(left Type, right Type) bool {
 	if normalizedCallableCapability(left.FunctionCapability) != normalizedCallableCapability(right.FunctionCapability) {
 		return false
 	}
-	if left.FunctionVariadic != right.FunctionVariadic {
+	if !sameCallableParameterModes(left, right) {
 		return false
 	}
 	if len(left.FunctionParameterTypes) != len(right.FunctionParameterTypes) {
@@ -598,8 +598,12 @@ func canonicalTypeIdentity(typ Type) string {
 		return "variadic-pack:" + canonicalTypeIdentity(*typ.Element)
 	case FunctionType:
 		params := make([]string, 0, len(typ.FunctionParameterTypes))
-		for _, param := range typ.FunctionParameterTypes {
-			params = append(params, canonicalTypeIdentity(param))
+		for i, param := range typ.FunctionParameterTypes {
+			identity := canonicalTypeIdentity(param)
+			if FunctionParameterIsConsuming(typ, i) {
+				identity = "->" + identity
+			}
+			params = append(params, identity)
 		}
 		returnType := "<nil>"
 		if typ.FunctionReturnType != nil {

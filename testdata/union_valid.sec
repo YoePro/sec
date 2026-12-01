@@ -298,7 +298,7 @@ fn ForwardUnionValue() int {
 type List[T] union {
     Node {
         value: T,
-        next: List[T][]
+        next: Owner[List[T]]
     }
 
     End

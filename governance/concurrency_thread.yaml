@@ -7,7 +7,7 @@ integrations:
     feature: physical-thread-lifecycle
     status: partial
     reviewed: "2026-09-24"
-    revised: "2026-11-18"
+    revised: "2026-12-01"
     document_revision: "2.0"
     repository_baseline: main-reviewed-2026-09-24
     summary: >-
@@ -70,6 +70,7 @@ integrations:
       - internal/sema/thread_termination_boundary.go
       - internal/sema/spawn_inference.go
       - internal/sema/lifecycle_scope.go
+      - sec/core/thread_configuration.sec
     tests:
       - internal/sema/thread_lifecycle_errors_test.go
       - cmd/compiler/thread_lifecycle_errors_test.go
@@ -149,6 +150,9 @@ integrations:
       - testdata/sema/thread_spawn_result_valid.sec
       - testdata/sema/thread_spawn_result_invalid.sec
       - testdata/spawn_valid.sec
+      - cmd/lsp/scheduling_tooling_test.go
+      - testdata/lsp/scheduling_tooling.sec
+      - cmd/compiler/scheduling_tooling_test.go
     implemented:
       - "join statement (2026-11-09, grammar.md § 61A, thread_join.go, TestParseJoinStatement, TestThreadJoinStatement): contextual `join worker` parses (join(x) stays a call), formats and completes as a keyword; Sema requires an owned Thread[T] binding, resolves the thread for scope exit on every joining path, preserves the handle (ID stays readable) and rejects a second join and joining a task or through a reference"
       - compiler-known Thread[T] identity exists and is classified move-only
@@ -220,6 +224,16 @@ integrations:
       - status polling does not substitute for join synchronization
       - Semantic IR rejects duplicated join/result ownership
     verification:
+      - command: go test -p 4 ./cmd/lsp -run 'Test(SchedulingTooling|YieldSurface|TaskYieldContext|ThreadConfigurationEnums|ThreadConfig|CpuSet|ThreadStorage|ThreadSetting|ThreadLegacyErrors)' -count=1 -timeout=180s
+        result: "passed 2026-12-01: 68.852s on final sources; canonical core type navigation for all six configuration types, exact yield hover/completion and synthetic operation navigation, context-independent completion with precise S1213, enabled-cache error reset, existing valid/invalid enum/setting/config/storage/affinity contracts and stale-error exclusion. No full LSP suite or race run claimed."
+      - command: go vet -p 4 ./cmd/lsp ./cmd/compiler; git diff --check
+        result: passed 2026-12-01; no new Go implementation paths or baseline changes.
+      - command: go test -p 4 ./internal/sema ./internal/traceability -count=1 -timeout=150s
+        result: "passed 2026-12-01: full Sema 38.908s and traceability 0.431s; no Sema production Go changes."
+      - command: go test ./cmd/compiler -run '^TestSchedulingToolingCLI$' -count=1 -timeout=90s
+        result: "passed 2026-12-01: 2.746s; strict parser and Sema accept the shared LSP source with real core declarations, and the edited main Task.Yield emits exactly one S1213 through JSON."
+      - command: go test -p 4 ./cmd/compiler -run 'Test(YieldSurface|TaskYieldContext|ThreadConfigurationEnums|ThreadConfig|SchedulingThreadConfiguration|CpuSet|ThreadStorage|ThreadSetting|ThreadLegacyErrors)' -count=1 -timeout=120s
+        result: "passed 2026-12-01: 31.420s after correcting commas in the new core struct fields; strict core loading preserves existing valid/invalid creation, configuration, affinity, storage, priority, yield and stale-error contracts."
       - command: go test -race ./cmd/compiler -run '^TestThreadSpawnResultLoweringBoundary$' -count=1 -timeout=90s; go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "Passed on 2026-11-18: final newly added output-preservation boundary race test 7.113s and vet clean. Native thread representation remains unsupported; source-valid creation Results cannot overwrite an existing IR artifact on capability failure."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run 'ThreadSpawnResult|NamedThreadConfiguration|ThreadJoinStatement|SelectJoinBranch|PortableThreadTerminationBoundary' -count=1 -timeout=180s

@@ -31,9 +31,9 @@ func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Fu
 		}
 		a.recordForeignAllocationEffect(function, callCalleeDefinitionToken(expr))
 		a.recordForeignBlockingEffect(function, callCalleeDefinitionToken(expr))
-		// rules/errors/panic.md § 21(3)–(4): a method called through an
-		// interface reference or a constrained generic parameter has no
-		// concrete body here, so its panic behavior is unknown.
+		// Both generic constraints and borrowed views use the selected
+		// requirement's declared guarantees (interfaces.md §7 Amendment MD-053;
+		// monomorphization.md §§5.4,12.5), not stronger concrete facts.
 		if isMethodCall && dereferenceType(receiver).Kind == GenericType {
 			a.recordGenericConstraintCall(receiver, function, callCalleeDefinitionToken(expr), execution)
 		}
@@ -41,9 +41,7 @@ func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Fu
 			// MD-138: open dispatch invokes the declared member contract,
 			// regardless of whether a concrete implementation is discoverable.
 			a.recordCallableInvocationRequirements(functionTypeFromFunction(function), expr)
-			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: callCalleeDefinitionToken(expr)})
-			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: callCalleeDefinitionToken(expr), UnknownAllocation: true})
-			a.recordUnknownBlockingCallee(callCalleeDefinitionToken(expr))
+			a.recordInterfaceInvocationEffects(a.currentCallable, function.EffectGuarantees, callCalleeDefinitionToken(expr))
 		}
 	}
 }

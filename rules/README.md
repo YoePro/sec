@@ -26,6 +26,7 @@ belongs in the applicable canonical fragment under `governance/`.
 | `projects/` | Project and build organization. |
 | `tooling/` | Diagnostics, formatter, source-level testing/toolchain integration, and LSP/editor integration. |
 | `library/` | Core-library and standard-library contracts. |
+| `versions/` | Normative version-delta books: the new language functionality a language version adds over its base; one cumulative book per minor line (`sec-0.1.x.md` collects every 0.1.x step and is renamed for 0.2 when all steps are in place). Detailed semantics stay in the feature rulebooks they name. |
 
 ## MLIR layout
 

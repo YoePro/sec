@@ -184,9 +184,8 @@ func (a *Analyzer) captureDependencies(name string, symbol Symbol) CaptureDepend
 	}
 	if symbol.Type.Kind == FunctionType {
 		dependencies.CallableCapability = normalizedCallableCapability(symbol.Type.FunctionCapability)
-		if symbol.HasCallableIdentity {
-			identity := cloneResolvedCallableIdentity(symbol.CallableIdentity)
-			dependencies.CallableTargets = identity.Targets
+		dependencies.CallableTargets = a.callableTargetsForExpression(&ast.Identifier{Value: name}, symbol.Type)
+		if identity, known := a.effectiveCallableIdentity(name, symbol); known {
 			dependencies.CallableEnvironment = identity.Environment
 			dependencies.HasCallableEnvironment = identity.HasEnvironment
 			dependencies.CallableDependenciesKnown = true
@@ -204,8 +203,9 @@ func (a *Analyzer) captureDependencies(name string, symbol Symbol) CaptureDepend
 }
 
 // recordBoundCallableIdentity transfers an already-resolved callable value
-// identity to its local binding. Failure to resolve leaves the binding
-// explicitly unknown and never manufactures a NoEnvironment proof.
+// identity and canonical may-target set to its local binding. An open target
+// contract survives even when no exact environment identity can be established;
+// that absence never manufactures a NoEnvironment proof.
 //
 // Rules:
 //   - rules/analysis/closure_analysis.md — "Captured function values"
@@ -215,6 +215,8 @@ func (a *Analyzer) recordBoundCallableIdentity(name string, expression ast.Expre
 	if !ok {
 		return
 	}
+	symbol.callableTargets = a.callableTargetsForExpression(expression, symbol.Type)
+	symbol.hasCallableTargets = symbol.Type.Kind == FunctionType && (symbol.callableTargets.Contract != nil || symbol.callableTargets.IsClosed)
 	symbol.CallableIdentity = ResolvedCallableIdentity{}
 	symbol.HasCallableIdentity = false
 	if symbol.Type.Kind == FunctionType {
@@ -227,6 +229,8 @@ func (a *Analyzer) recordBoundCallableIdentity(name string, expression ast.Expre
 	if completion, exists := a.completionSymbols.lookup(name); exists && completion.Token == symbol.Token {
 		completion.CallableIdentity = cloneResolvedCallableIdentity(symbol.CallableIdentity)
 		completion.HasCallableIdentity = symbol.HasCallableIdentity
+		completion.callableTargets = cloneCallableTargetSet(symbol.callableTargets)
+		completion.hasCallableTargets = symbol.hasCallableTargets
 		a.completionSymbols.set(name, completion)
 	}
 }

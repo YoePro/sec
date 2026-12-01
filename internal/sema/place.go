@@ -768,6 +768,12 @@ func (a *Analyzer) rootPlace(name string) (Place, bool) {
 	if !ok {
 		return Place{}, false
 	}
+	// The implicit receiver has no source parameter token. Its enclosing
+	// callable declaration gives this invocation's self root an identity;
+	// ordinary bindings and aliases retain their own declaration identities.
+	if name == "self" && symbol.Token.Line == 0 {
+		symbol.Token = a.currentFunctionMetadata.Token
+	}
 	return Place{
 		Root: name, RootToken: symbol.Token, Type: symbol.Type,
 		RootID:          a.placeRootID(symbol.Token),

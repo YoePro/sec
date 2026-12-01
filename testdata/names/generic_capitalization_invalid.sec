@@ -17,8 +17,8 @@ interface Reader[result] {
 fn Identity[valueType](value: valueType) valueType {
     return value
 }
-type Owner struct {}
-impl Owner {
+type Owned struct {}
+impl Owned {
     type Nested[nestedType] struct {}
 }
 type Hidden[_hidden, __private] struct {}

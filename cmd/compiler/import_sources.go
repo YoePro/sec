@@ -10,7 +10,6 @@ import (
 	"sec/internal/parser"
 	"sec/internal/project"
 	"sec/internal/sema"
-	"sec/internal/sourceimports"
 )
 
 // cliCompilationMode is the mode of the plan being compiled: production for
@@ -110,15 +109,11 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 	}
 }
 
-// compilerStandardLibrarySources shares canonical library discovery with LSP
-// and applies the selected compiler target before parsing the source closure.
-// Rules: rules/projects/modules.md — §§3,8,9;
+// compilerTargetImportSources applies the selected Target after canonical root
+// resolution to library and platform sources alike.
+// Rules: rules/projects/modules.md — §§8–9;
 // rules/platform/platform_model.md — source selection by target.
-func compilerStandardLibrarySources(path string, target CompilerTarget, sources []string) ([]string, bool) {
-	paths, ok := sourceimports.StandardLibrarySources(findCompilerSourceRoot(sources), path)
-	if !ok {
-		return nil, false
-	}
+func compilerTargetImportSources(paths []string, target CompilerTarget) []string {
 	selected := []string{}
 	for _, path := range paths {
 		if sourcePathMatchesTarget(path, target) {
@@ -131,7 +126,7 @@ func compilerStandardLibrarySources(path string, target CompilerTarget, sources 
 			selected = append(selected, path)
 		}
 	}
-	return selected, true
+	return selected
 }
 
 // cliHardwareModuleContext gives Sema the resolver-owned identity of every

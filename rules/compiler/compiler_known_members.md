@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-05
-- **Last updated:** 2026-11-28 (Amendment MD-150 float member shapes and eligibility, numeric Unit); 2026-11-28 (§ 50(2A) MD-155 fill count signedness); 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-28 (Amendment MD-150 float member shapes and eligibility, numeric Unit); 2026-11-28 (§ 50(2A) MD-155 fill count signedness); 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/compiler/compiler_known_members.md`
@@ -4048,3 +4048,19 @@ effect, or target-profile rules.
 ## Amendment MD-150 (2026-11-28)
 
 Integrated from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md` § 9. The float member family is registered once in the canonical registry and resolved against the full semantic receiver type (named, chained, unit-bearing), replacing the primitive-only receiver restriction without accepting arbitrary types of an equal backend representation; lookup priority, nominal identity, contracts, unit identity and target width are preserved. `Abs`, `IsFinite`, `IsInfinite`, `IsNaN`, `IsNormal`, `IsSubnormal`, `Floor`, `Ceiling`, `Truncate` and `Round` are properties (CKM-FLOAT-* identities unchanged); `Min`, `Max` and `Clamp` stay methods with exact-type arguments; calling a compiler-known property is diagnosed with the property spelling. The specialized signature (exact result type and any contract failure channel) is the one Sema, CTE, Semantic IR, lowering and tooling use. `Unit` is a compiler-known associated property of every numeric type (`rules/library/core-library.md` § 9.4).
+
+## Amendment Owner (2026-12-01, Sec 0.1.1)
+
+Compiler-known opaque generic types `Owner[T]`, `PreparedOwner[T]` and the error union `OwnerCreationError[E: error]` (`rules/memory/owner.md` § 9). Their members are compiler-known operations, not user-declarable bodyless declarations; user code cannot declare, initialize or read their internal fields.
+
+| Member | Signature | Receiver |
+|---|---|---|
+| `Owner[T].Commit` | `static fn Commit(-> prepared: PreparedOwner[T], -> value: T) Owner[T]` | none |
+| `Owner[T].Take` | `static fn Take(-> owner: Owner[T]) T` | none |
+| `Owner[T].Borrow` | `fn Borrow() ref T` | shared |
+| `Owner[T].BorrowMut` | `fn BorrowMut() ref mut T` | exclusive mutable |
+| `Arena.PrepareOwner[T]` | `fn PrepareOwner[T]() Result[PreparedOwner[T], AllocationError]` | exclusive mutable |
+| `Arena.AbandonPrepared[T]` | `fn AbandonPrepared[T](-> prepared: PreparedOwner[T]) void` | exclusive mutable |
+| `Arena.NewOwner[T]` | constructor-selection family: the selected initializer of `T` supplies the parameters; result per `owner.md` § 9(3) | exclusive mutable for the whole invocation |
+
+`PreparedOwner[T]` has no public member. No `.Value` property, `Free` method, conversion, runtime domain predicate or other producer exists (`owner.md` § 9(6)).

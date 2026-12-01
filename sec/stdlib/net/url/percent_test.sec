@@ -1,0 +1,58 @@
+module url
+
+test "PercentEncode materializes text rather than a byte array summary" {
+    let encoded := try PercentEncode("a b/å", Component.PathSegment)
+    testing.ExpectEqual("a%20b%2F%C3%A5", encoded)
+}
+
+test "PercentEncode borrowed bytes remain available" {
+    let mut bytes: byte[]
+    try bytes.Append(0xFF)
+    try bytes.Append(0x20)
+    let encoded := try PercentEncode(ref bytes, Component.Query)
+    testing.ExpectEqual("%FF%20", encoded)
+    testing.ExpectEqual(2u, bytes.Len)
+    testing.ExpectEqual(0xFF, bytes[0])
+}
+
+test "PercentDecode preserves decoded UTF8 byte offsets" {
+    let result := PercentDecode("ok%FF")
+    match result {
+        Ok(_) => testing.Fail("invalid UTF8 was accepted")
+        Err(failure) => {
+            match failure {
+                InvalidUtf8(index) => testing.ExpectEqual(2u, index)
+                _ => testing.Fail("wrong percent error")
+            }
+        }
+    }
+}
+
+test "PercentDecode returns independent Unicode text" {
+    let decoded := try PercentDecode("R%C3%A4ksm%C3%B6rg%C3%A5s%20%F0%9F%A6%8A")
+    testing.ExpectEqual("Räksmörgås 🦊", decoded)
+}
+
+test "PercentDecode rejects malformed escapes before UTF8 materialization" {
+    let result := PercentDecode("%Q0")
+    match result {
+        Ok(_) => testing.Fail("invalid escape was accepted")
+        Err(failure) => {
+            match failure {
+                InvalidEscape(index) => testing.ExpectEqual(0u, index)
+                _ => testing.Fail("wrong percent error")
+            }
+        }
+    }
+}
+
+test "NormalizePercentEncoding materializes canonical bytes" {
+    let normalized := try NormalizePercentEncoding("%7e%2f%C3%A5")
+    testing.ExpectEqual("~%2F%C3%A5", normalized)
+}
+
+test "Percent operations materialize empty text" {
+    testing.ExpectEqual("", try PercentEncode("", Component.Path))
+    testing.ExpectEqual("", try PercentDecode(""))
+    testing.ExpectEqual("", try NormalizePercentEncoding(""))
+}

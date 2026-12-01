@@ -23,6 +23,7 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 			// MD-138: transporting a callable as T preserves its own contract;
 			// it does not infer an effect variable or substitute inside the argument.
 			concrete.FunctionRequirements = slices.Clone(concrete.FunctionRequirements)
+			concrete.FunctionParameterConsuming = slices.Clone(concrete.FunctionParameterConsuming)
 			return concrete
 		}
 		return typ
@@ -30,6 +31,7 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 	if typ.Kind == FunctionType {
 		out := typ
 		out.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
+		out.FunctionParameterConsuming = slices.Clone(typ.FunctionParameterConsuming)
 		out.FunctionParameterTypes = make([]Type, 0, len(typ.FunctionParameterTypes))
 		for _, param := range typ.FunctionParameterTypes {
 			out.FunctionParameterTypes = append(out.FunctionParameterTypes, substituteGenericType(param, substitution))

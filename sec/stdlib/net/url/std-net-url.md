@@ -2,7 +2,7 @@
 
 - **Status:** Draft — normative stdlib implementation specification
 - **Created:** 2026-09-15
-- **Last updated:** 2026-09-15
+- **Last updated:** 2026-12-01 (MD-109 percent materialization)
 - **Document revision:** 0.1
 - **Sec language version:** 0.1
 - **Canonical path:** `stdlib/net/url/std-net-url.md`
@@ -643,13 +643,15 @@ additional payload, so an error enum is the exact representation.
 
 ```sec
 type PercentError union error {
-    InvalidEscape(usize),
-    InvalidUtf8(usize),
+    InvalidEscape(uint),
+    InvalidUtf8(uint),
+    Allocation(CollectionError),
 }
 ```
 
-**Representation rationale:** both failures need an exact byte offset, so this is
-an error union.
+The first two alternatives retain exact byte offsets; allocation failures use
+the existing collection error payload. MD-109 § 9.6 preserves this package's
+error channel when strict core materialization returns `StringError`.
 
 ## 7.4 `PortError`
 
@@ -792,7 +794,7 @@ set; arbitrary user-defined contexts belong in application code.
  * Standards:
  *   - RFC 3986 sections 2.1-2.3 and 3.
  */
-fn PercentEncode(value: string, component: Component) string
+fn PercentEncode(value: string, component: Component) Result[string, PercentError]
 
 /**
  * Percent-encodes arbitrary bytes for one RFC 3986 component context.
@@ -807,7 +809,7 @@ fn PercentEncode(value: string, component: Component) string
  * Ownership:
  *   `value` is borrowed and remains owned by the caller.
  */
-fn PercentEncode(value: ref byte[], component: Component) string
+fn PercentEncode(value: ref byte[], component: Component) Result[string, PercentError]
 
 /**
  * Percent-decodes encoded text and validates the decoded bytes as UTF-8.
@@ -874,6 +876,21 @@ fn ValidatePercentEncoding(value: string) Result[void, PercentError]
  */
 fn NormalizePercentEncoding(value: string) Result[string, PercentError]
 ```
+
+**Materialization (MD-109 § 9.6).** Percent encoding, decoding and
+normalization use the public static `string.FromByteArray` operation to create
+independent result text. `byte[].ToString()` is a type summary and cannot
+materialize percent output. The byte arrays are borrowed, not consumed, and
+ordinary URL code never calls the privileged string intrinsic.
+
+Strict decoding maps `StringError.InvalidUtf8(index)` to
+`PercentError.InvalidUtf8(index)` with the byte offset in the decoded sequence.
+Allocation failures retain the `PercentError.Allocation(CollectionError)`
+channel: OutOfMemory maps to AllocationFailed, InvalidSize to SizeOverflow,
+and Unsupported to CapacityExceeded, matching the existing Builder mapping.
+Invalid byte-storage alignment and error alternatives outside the strict byte
+decoder's contract are invariant failures, not fabricated UTF-8 offsets.
+Allocation failures while appending bytes retain their original CollectionError.
 
 `PercentEncode()` treats its input as decoded data. A literal `%` in the input is
 therefore encoded as `%25`; the function must not interpret pre-existing `%HH`
@@ -2017,8 +2034,8 @@ URL                  struct
 ## Module functions
 
 ```sec
-fn PercentEncode(value: string, component: Component) string
-fn PercentEncode(value: ref byte[], component: Component) string
+fn PercentEncode(value: string, component: Component) Result[string, PercentError]
+fn PercentEncode(value: ref byte[], component: Component) Result[string, PercentError]
 fn PercentDecode(value: string) Result[string, PercentError]
 fn PercentDecodeBytes(value: string) Result[byte[], PercentError]
 fn ValidatePercentEncoding(value: string) Result[void, PercentError]

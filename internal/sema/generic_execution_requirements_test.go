@@ -65,7 +65,7 @@ func TestGenericExecutionRequirements(t *testing.T) {
 						} // forwarded symbolic templates are not concrete instances
 						want := ""
 						switch fn.Name {
-						case "Echo", "Recursive", "Declared", "TaskCallback", "Owner.Run", "Constrained":
+						case "Echo", "Recursive", "Declared", "TaskCallback", "Owned.Run", "Constrained":
 							want = "require(task)"
 						case "PlainCallback", "Forward", "Transport":
 						default:
@@ -89,7 +89,7 @@ func TestGenericExecutionRequirements(t *testing.T) {
 							t.Fatalf("%s: %d instances, want two independent concrete contracts", name, counts[name])
 						}
 					}
-					for _, name := range []string{"TaskCallback", "Forward", "Transport", "Owner.Run", "Constrained"} {
+					for _, name := range []string{"TaskCallback", "Forward", "Transport", "Owned.Run", "Constrained"} {
 						if counts[name] == 0 {
 							t.Fatalf("missing %s specialization", name)
 						}

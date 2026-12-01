@@ -310,7 +310,7 @@ integrations:
     area: frontend-analysis-and-lowering
     status: partial
     integrated: "2026-08-13"
-    revised: "2026-10-29"
+    revised: "2026-12-01"
     summary: >-
       Tracks canonical closed nominal unions, payload construction, explicit
       defaults, empty initialization state, matching, ownership, equality,
@@ -323,6 +323,8 @@ integrations:
       - rules/memory/ownership.md
       - rules/foundations/grammar.md
       - rules/tooling/diagnostics.md
+      - rules/memory/owner.md
+      - rules/memory/layout.md
     code:
       - internal/ast/ast.go
       - internal/parser/parser.go
@@ -336,6 +338,9 @@ integrations:
       - internal/cst/roles.go
       - internal/sema/union_empty_advisory.go
       - internal/diagnostics/diagnostics.go
+      - internal/sema/owner_types.go
+      - internal/sema/generic_layout_paths.go
+      - internal/sema/layout_requirements.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -357,6 +362,9 @@ integrations:
       - cmd/lsp/union_empty_advisory_test.go
       - testdata/tooling/union_empty_catch_all.sec
       - testdata/tooling/union_empty_catch_all_invalid.sec
+      - internal/sema/owner_recursive_union_test.go
+      - cmd/compiler/owner_recursive_union_test.go
+      - cmd/lsp/owner_recursive_union_test.go
     implemented:
       - MD-120 generic error unions (2026-11-01; unions.md § 16) are accepted; each instance is a distinct concrete closed union error and builds verified Semantic IR (rules/corrections/applied/MD-120-generic-error-parameters-approved-20261031-20261101.md; TestGenericErrorParameters, TestGenericErrorChannelSpecializations, TestGenericErrorUnionInstance, TestErrorCategoryConstraintSyntax, TestGenericErrorParameterHover)
       - named closed payload-less, single-payload, struct-like, and mixed union declarations
@@ -391,14 +399,18 @@ integrations:
       - legacy word-form `move source` in a call argument or union payload reports one focused parser diagnostic and keeps parsing the source (2026-11-07, TestRejectLegacyWordFormMoveArgument); the let-initializer form was already rejected
       - "variant proofs cross joins (2026-11-08, TestVariantProofsCrossJoins): if branches, while loops (break edges and the condition-false exit, so while-condition variant tests refine the exit) and direct assignments of a variant constructor (`x = Some(1)`, `c = Choice.No`)"
       - "MD-042 reachable-state proofs extended 2026-11-07 (TestReachableStateProofsForMutableBindingsAndOption): mutable bindings and owned by-value parameters use version-tracked path facts invalidated by assignment, any call and loop entry; Option subjects and the parser's `is None` form participate; `is not` facts excluding every other variant prove the remaining one (early exit); Semantic IR proofs stay union-only, so Option/Result plans carry no proof"
+      - "recursive union through Owner (unions.md § 18 Amendment Owner; resolves MD-018 decision 2026-12-01): accept `next: Owner[List[T]]` once Owner types and the layout boundary exist, keep a user-declared by-value Box rejected, and restore testdata/union_valid.sec to the canonical § 18 form"
     remaining:
       - formalize mutable NonDefaultable union declarations as source-observable empty initialization state rather than only legacy unassigned state
       - record active-variant refinement for later member and payload analyses (beyond match exhaustiveness and impossible state tests), and keep a proof across calls that provably cannot reach the binding (today every call invalidates mutable-binding proofs)
-      - classify the finite indirection carrier used by unions.md §18 (`Box[List[T]]`), which no rulebook defines yet (missing-decisions.yaml MD-018)
       - provide complete backend layout metadata, equality lowering, construction, match, destruction, and runtime-dependent empty-state lowering
       - expose empty-state, active-variant, ownership, and exhaustiveness facts through diagnostics and LSP
       - add complete parser recovery, formatter, valid/invalid, dataflow, LSP, Semantic IR, MLIR, and end-to-end coverage
     verification:
+      - command: go test -race ./internal/sema -run 'OwnerRecursiveUnion|UnionValidFixture|GenericStorage' -count=1 -timeout=90s
+        result: Passed 2026-12-01 (1.263s), including concrete substitution and deterministic generic layout regressions. Traceability passed (0.213s); go vet ./internal/sema ./cmd/compiler ./cmd/lsp passed. No full repository/compiler/LSP suite claimed.
+      - command: go test ./internal/sema ./cmd/compiler ./cmd/lsp -run 'OwnerRecursiveUnion|UnionValidFixture|GenericStorage' -count=1 -timeout=120s
+        result: "Passed 2026-12-01: Sema 0.058s, compiler 13.235s, LSP 4.209s. Canonical Owner[List[T]], non-generic recursion, generic owner aliases and nested Option[Owner[Node[T]]] are accepted with concrete substitution and MoveOnly classification. Direct recursion and ordinary inline Box/OwnerLike wrappers retain registered infinite-layout errors and source-mapped help. Restored testdata/union_valid.sec to unions.md section 18. Existing canonical source-layout graph already terminates at the opaque Owner boundary; documented this without inventing target layout. Recursive-layout mentor help now recommends Owner[T] and distinguishes source Box. No physical ABI, construction, recursive destruction or native Owner execution is claimed."
       - command: go test ./cmd/compiler ./cmd/lsp -run 'TestImplicitEmptyCatchAll|TestDiagnosticCatalog' -count=1 -timeout=120s; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
         result: "passed on 2026-10-29: compiler 1.486s, LSP 1.427s, vet clean. Real manifests verify default/off/info/warning/error policy, human warning text, JSON registered identity/location/help, unsaved-source LSP identity/range/help and source rejection only on explicit promotion."
       - command: go test ./internal/sema ./internal/diagnostics -count=1 -timeout=180s
@@ -622,7 +634,7 @@ integrations:
     area: frontend-analysis-and-tooling
     status: partial
     integrated: "2026-09-03"
-    revised: "2026-11-23"
+    revised: "2026-12-01"
     document_revision: "2.1"
     summary: >-
       Implements canonical behavioral interface declarations, inherited
@@ -663,6 +675,12 @@ integrations:
       - internal/parser/interface_receivers.go
       - internal/sema/interface_receiver_contract.go
       - internal/sema/interface_conformance.go
+      - internal/sema/interface_requirements.go
+      - internal/sema/call_graph_invocations.go
+      - internal/sema/interface_view_effects.go
+      - internal/sema/cleanup_effect_calls.go
+      - internal/sema/analyzer_analysis_pipeline.go
+      - internal/sema/call_graph_workspace.go
     tests:
       - internal/sema/interface_provenance_test.go
       - cmd/lsp/interface_member_hover_test.go
@@ -690,7 +708,14 @@ integrations:
       - cmd/compiler/interface_overload_matrix_test.go
       - cmd/lsp/interface_overload_matrix_test.go
       - testdata/sema/interface_overload_matrix
+      - internal/sema/interface_effect_inheritance_test.go
+      - cmd/compiler/interface_effect_inheritance_test.go
+      - internal/sema/interface_view_effects_test.go
+      - cmd/compiler/interface_view_effects_test.go
     implemented:
+      - "MD-053 conformance proof (2026-12-01; interfaces.md § 6 Amendment MD-053): interface requirements carry their normalized guarantee set (Function.EffectGuarantees, canonical noAlloc/noPanic/noBlock order); the new analysis stage interface-effect-guarantees runs after no-panic/no-alloc/no-block and, for every structurally valid conformance, proves each declared guarantee from the implementing method's transitive ArenaSummary/EffectSummary/BlockSummary exactly as for an explicit body attribute (possible or unknown effects, untrusted foreign calls, fallible allocation under try and panics in generated cleanup fail; a missing summary is unproven). Failures are mandatory errors with the existing guarantee IDs S1108/S1092/S1116 on the implementing method, naming type, member, interface, guarantee, path and introducing site, related to the requirement's attribute, without advising to repeat it; the conformance fact becomes invalid. Uncalled conformances are checked; unannotated, repeated and stronger implementations conform; an error Result is not a panic (internal/sema/interface_effect_guarantees.go; TestInterfaceEffectGuaranteeConformance, TestInterfaceEffectGuaranteeFallibleAllocationAndCleanup, TestInterfaceEffectGuaranteeFailureUpdatesConformanceFact; MD053-T13-T26, T46; T42/T43 remain the existing receiver/require checks). Known shared limit: @noAlloc does not yet see allocating free of locals (frontend.allocation partial)."
+      - "MD-053 frontend attachment (2026-12-01; interfaces.md § 2, grammar.md § 27(7), attributes.md § 68(7)): the parser accepts an attribute set before shared, mut and static interface method requirements (parseAttributedInterfaceMethod), keeps it in source order on the requirement's FunctionDeclaration.Attributes, accepts only @noAlloc/@noPanic/@noBlock (new attributeOnInterfaceMethod target; target texts name interface method requirements), reports others and any set before a property/event or a whole interface with AttributeNotAllowedOnTarget while still parsing the member, keeps duplicate validation and /** */ documentation; LSP completion offers only the three guarantees inside an interface body and hover shows a written guarantee as the requirement's conformance contract (proof still separate). Tests: internal/parser TestInterfaceMethodEffectGuarantees(Rejected), cmd/lsp TestInterfaceMethodEffectGuaranteeTooling (MD053-T01-T12; T45 declared-set part)"
+      - "MD-053 formatter (2026-12-01; correction § 6(5)): attributed interface requirements format with one guarantee per line before the requirement at widths 2/4/6, no guarantee added, removed or moved, idempotent (internal/formatter TestInterfaceMethodEffectGuaranteeFormatting; MD053-T44)"
       - "MD-120 error-constrained generic interfaces (2026-11-01; interfaces.md §§ 7.1, 9): complete concrete conformance, instantiated borrowed views, rejection of a bare view and of FormatSink[IOError] -> FormatSink[error], E inferred from a unique compatible conformance (conformingViewArgument) (rules/corrections/applied/MD-120-generic-error-parameters-approved-20261031-20261101.md; TestGenericErrorParameters, TestGenericErrorChannelSpecializations, TestGenericErrorUnionInstance, TestErrorCategoryConstraintSyntax, TestGenericErrorParameterHover)"
       - "interface conformance diagnostics and Self (2026-10-04): `Self` in requirement parameter and result types resolves to a placeholder during interface resolution and is substituted with the conforming type before conformance comparison and in generic-constraint satisfaction; missing members report S1106 interfaces.missing-member on the implements reference and incompatible members S1107 interfaces.incompatible-member on the implementing member, both with the requirement as related location labelled interface requirement (sema.Error.RelatedLabel, shown by CLI, JSON, and LSP); incompatible methods name the first difference and show the Self-substituted requirement as help, so platform implementations such as stdlib/os file.windows.amd64.sec now show their conformance errors in their own file. Tests: internal/sema/interface_conformance_test.go"
       - interface declarations and interface inheritance through implements
@@ -717,7 +742,10 @@ integrations:
       - "2026-11-11: receiver capability and inherited-requirement provenance in tooling (interfaces.md §§ 3, 5-7). Sema records the declaring interface of every method, property and event requirement and, per conformance, each implemented member with its requirement/implementation tokens, declaring interface, requirement receiver capability (`mut fn`), whether the implementation mutates its receiver, and static category (InterfaceConformanceFact.Members, InterfaceMemberFactsAt, InterfaceRequirementOwnerAt). Hover at a requirement shows its declaring interface, capability and implementing types (via the inheriting interface); hover at an implementing member shows the conformed interface, inherited-from provenance and both capabilities. Completion on interface views keeps `mut fn` in the label, hides it from shared views and names the declaring interface of inherited requirements. Missing/incompatible inherited members (S1106/S1107) help now opens with `X inherits M from Y.` (cmd/lsp/interface_member_hover.go; TestInterfaceMemberHover, TestInterfaceCompletionShowsCapabilityAndProvenance, TestInterfaceInheritedRequirementProvenance)."
       - "Same-name method overload sets validated end to end (2026-11-23): declaration duplicate/return-only conflicts, substituted and diamond inheritance with parent-order independence, explicit missing/incompatible conformance, static overloads, borrowed-view and generic-constraint calls retain distinct signatures. Diagnostic witness selection now prefers the matching parameter-type/variadic signature before arity fallback, so an incorrect result type is explained against its actual overload (BUG-000046). Source-backed Sema, CLI JSON and LSP tests cover acceptance, rejection, requirement links and selected signature help. Runtime interface representation remains separately tracked."
       - exact method parameter/result/static compatibility for represented interface requirements and property accessor compatibility; same-name overload conformance is covered by the source-backed overload matrix
+      - "MD-053 inheritance identity (interfaces.md § 5; correction § 4): the normalized guarantee set is part of inherited requirement identity, conflicting sets are rejected, no set merging, multi-interface implementation verifies every obligation, guarantees never select overloads or resolve ambiguity (MD053-T36-T41)"
+      - "MD-053 interface-view calls (interfaces.md § 7; correction § 5): a call through a borrowed view uses exactly the requirement's declared guarantees, never one inferred from the known implementations; caller argument evaluation and cleanup checked separately (MD053-T33-T35)"
     remaining:
+      - "MD-053 tooling and semantic facts (correction § 6(2), (5)): LSP hover shows the declared requirement guarantees separately from stronger concrete inferred facts; imported semantic metadata and Semantic IR keep the declared contract distinct from verified facts and reject stale/incompatible proof data, with no runtime effect mechanism (MD053-T45, T47, T48)"
       - "MD-120 Semantic IR for generic interface views: borrowed interface dispatch has no Semantic IR yet (MD-057), so ref mut FormatSink[E] calls stay an explicit boundary until that exists"
       - "MD-057 borrowed interface views (rules synced 2026-10-18: interfaces.md § 7.1, § 9.1; generics.md § 11; flowcontrol_for.md § 13, § 37.1, § 40, § 42). Known hole (verified 2026-10-18): Semantic IR rejects interface method dispatch and view iteration (readiness reason names the missing runtime dispatch); no view representation exists in the compilation track (MD-108); correction § 8.8 escape/overlap and § 8.10 allocation/cleanup/debug tests are not written. Other interfaces written by value keep their unspecified treatment (MD-107)"
       - permit owned member consumption only through sufficient mutable/exclusive receiver authority and ordinary partial-ownership rules
@@ -728,6 +756,14 @@ integrations:
       - implement interface value representation and dynamic dispatch in MLIR and LLVM lowering
       - complete indirect interface target sets in call-graph and effect analysis
     verification:
+      - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=120s; go test -race ./internal/sema -run '^Test(InterfaceView|InterfaceEffect|CallGraphWorkspaceIndex)' -count=1 -timeout=90s; go test ./cmd/compiler ./cmd/lsp -run '^TestInterface' -count=1 -timeout=120s; go vet ./internal/sema ./cmd/compiler
+        result: "Passed 2026-12-01: full Sema 49.477s, Semantic IR 14.423s, Sec MLIR emitter 3.708s and traceability 0.398s; focused Sema race 2.233s; interface CLI 20.400s/LSP 48.485s; vet passes. Final expanded view-specific tests 0.131s and race 1.666s pass. All eight declared effect subsets are tested at all three analysis depths, twice per Analyzer, with and without a known stronger implementation. Inherited/generic/mutable/overloaded requirements use the selected declaration; argument allocation, panic and blocking remain independent. Standalone custom-free cleanup initially revealed a missing caller edge: canonical owned destruction plans now contribute conservative may-call edges before guarantee checking, excluding reference/phantom/zero-extent ownership, traversing fields/arrays/variant payloads and stopping at custom free before existing generated-field cleanup. Effect-free cleanup is accepted. Precise cancellation/active-payload/runtime-resource cleanup and generic-template effect proof retain their separate owners. Checkpoint version 10 rejects older effect producers; no serialized contract fields or runtime mechanism added. Before implementation, view tests reproduced ignored declared guarantees; old unguaranteed calls remain unknown. CLI emit-ir emits no IR on argument proof failure and reports registered NoPanicViolation. Owner Remaining 11 to 10, declarations.yaml 111 to 110, exactly one point moved; no new Partial. No full compiler/LSP/native suite claimed."
+      - command: go test ./internal/sema ./internal/traceability -count=1 -timeout=120s; go test -race ./internal/sema -run '^Test(InterfaceEffect|InterfaceExecutionRequirements|InterfaceOverload|GenericConstraintOperations)' -count=1 -timeout=90s; go test ./cmd/compiler ./cmd/lsp -run '^TestInterface' -count=1 -timeout=120s; go vet ./internal/sema ./cmd/compiler
+        result: "Passed 2026-12-01: full Sema 41.250s/traceability 0.354s; focused Sema race 1.732s; focused interface CLI 13.268s/LSP 43.242s; vet passes. MD053-T36-T41 cover all three analysis depths and repeated analysis, generic substitution, diamond/equal reordered sets, absent/different/subset sets and derived additions/removals, independent multi-interface conformance validity, constraint-call ambiguity and rejection of effect-only overload distinctions while ordinary overloads remain valid. Before implementation, the new tests reproduce silently accepted conflicting inheritance and ambiguous constraint calls. Conflicts now use registered S1107 with related declaration and repair help; public emit-ir stops before output. Owner Remaining 12 to 11; declarations.yaml 112 to 111, exactly one point moved, no new Partial. Abstract call effects, generic template proofs and semantic metadata remain separately open; no full compiler/LSP/native suite claimed. Governance: 0 problems, 61 owner paths exist, canonical YAML and global diff-check pass."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Interface|NoAlloc|NoPanic|NoBlock|TestAttribute" -count=1; go vet ./internal/sema
+        result: "Passed 2026-12-01: complete Sema 33.002s, traceability 0.255s, compiler subset 13.521s, LSP subset 90.468s; vet passed. MD-053 conformance proof."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/parser ./internal/formatter ./internal/traceability -count=1; go test -p 4 ./internal/sema -run "Interface|Attribute|NoAlloc|NoPanic|NoBlock|Effect" -count=1; go test -p 4 ./cmd/lsp -run "TestInterfaceMethodEffectGuaranteeTooling|TestAttribute|TestCallableBodyAttribute|TestLSPFormatGeneralAttributes|TestUnattachedAttribute" -count=1; go vet ./internal/parser ./internal/formatter ./cmd/lsp
+        result: "Passed 2026-12-01: complete parser 142.143s, formatter 2.993s, traceability 0.259s, Sema subset 0.552s, LSP subset 18.920s; vet passed. sec check accepts an interface with attributed fn/mut fn/static fn requirements and its conformance."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=180s; go vet ./internal/sema ./cmd/compiler ./cmd/lsp ./internal/lowering/secmlir
         result: "Passed 2026-11-23: complete Sema 33.309s, Sec MLIR emitter suite 24.739s and traceability 0.249s; vet passed. Real sec-mlir-opt exercised 32/64-bit while CFG acceptance and mutated loop-record rejection."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler ./cmd/lsp -run "^TestInterfaceOverloadMatrix|^TestGenericImplConformance" -count=1 -timeout=120s
@@ -890,7 +926,7 @@ integrations:
       - "Started (moved to partial 2026-11-21; the text records the done part and what remains): MD-117 call/Sema completion. Done: a runtime-length source (slice, dynamic array, homogeneous pack) spread into a heterogeneous pack is reported at the spread with that reason instead of a misleading arity mismatch (functions.md § 38A(4)(3), (10)(1); TestTypePackFixedArraySpreadRejections). Remaining: complete contextual literal rules, once-only argument preparation and concrete position/type diagnostics for the remaining forms; runtime-length heterogeneous inference stays rejected. Forwarding targets are tracked under frontend.spread (functions.md §38A; correction §§3,4,10)."
     remaining:
       - "MD-117 reference-holder positions in Semantic IR: an owned pack with a reference element, and for ref or ref values[k] over it which must reborrow instead of forming ref ref T (references.md §3.4(10); correction MD-119 §6(2)), stop at the named boundary shared with ordinary T = ref int; both need reference-typed generic arguments under compiler.monomorphization."
-      - preserve forced-consuming parameter modes in first-class callable types, Semantic IR parameter ownership, call ArgumentActions, Sec MLIR, and LLVM lowering
+      - preserve forced-consuming parameter modes in Semantic IR parameter ownership, call ArgumentActions, Sec MLIR, and LLVM lowering; first-class callable type identity and source invocation are complete under frontend.lambda-functions-v2
       - implement per-element copy or move transfer for direct variadic arguments and destruction of remaining owned pack elements
       - make receiver-capability inference distinguish shared and mutable/exclusive ordinary methods, member ownership effects, and complete interface conformance for every parameter ownership and variadic contract
       - represent parameter modes, strict argument order, delayed transfer commit, cleanup edges, and native packs explicitly in Semantic IR
@@ -988,6 +1024,24 @@ integrations:
       - internal/sema/types.go
       - internal/formatter/formatter.go
       - cmd/lsp/main.go
+      - internal/sema/callable_parameter_contracts.go
+      - internal/sema/callable_invocation.go
+      - internal/sema/analyzer_lambda.go
+      - internal/sema/analyzer_inference.go
+      - internal/sema/lambda_capabilities.go
+      - internal/sema/type_compatibility.go
+      - internal/sema/generic_substitution.go
+      - internal/sema/resolved_calls.go
+      - internal/sema/semantic_snapshot.go
+      - internal/sema/enum_conversion_snapshots.go
+      - internal/sema/escape_call_boundary.go
+      - internal/sema/parameter_usage_callable.go
+      - internal/sema/call_graph_callables.go
+      - internal/sema/call_graph_workspace.go
+      - internal/ir/semantic/type_identity.go
+      - cmd/lsp/callable_parameter_contracts.go
+      - cmd/lsp/signature_help.go
+      - cmd/lsp/execution_requirement_tooling.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -996,6 +1050,15 @@ integrations:
       - cmd/lsp/main_test.go
       - testdata/lambda_valid.sec
       - testdata/lambda_invalid.sec
+      - internal/sema/callable_parameter_contracts_test.go
+      - internal/parser/callable_parameter_contracts_test.go
+      - internal/formatter/callable_parameter_contracts_test.go
+      - cmd/compiler/callable_parameter_contracts_test.go
+      - cmd/lsp/callable_parameter_contracts_test.go
+      - internal/ir/semantic/overload_signature_test.go
+      - testdata/sema/callable_parameter_contracts/valid/main.sec
+      - testdata/sema/callable_parameter_contracts/invalid/main.sec
+      - testdata/sema/generic_execution_requirements/valid/main.sec
     implemented:
       - anonymous `fn` expressions with explicit typed parameters, explicit result type, and block body
       - basic `fn(ParameterTypes) ReturnType` types, named function values, target-directed overload selection, and function-value calls
@@ -1023,17 +1086,60 @@ integrations:
       - "`-> fn` callables and closures with a move-only owned or `ref mut` capture are move-only (Type.FunctionEnvironmentMoveOnly, § 27); capture records carry CaptureSharedBorrow/CaptureMutableBorrow with CaptureTransferBorrow, and parameter usage counts a `ref mut` capture as a write"
       - "dedicated rejection diagnostics (2026-11-09, TestParseRejectedLambdaFormsRecover, TestLambdaDirectRecursionDiagnostic): generic lambdas, attributes before a lambda (only @noPanic gets the own-line advice), arbitrary capture expressions and expression bodies each report one focused parser diagnostic and parsing continues; a lambda naming the binding its let initializes reports the direct-recursion diagnostic instead of an unknown name"
       - "Borrow captures of a lambda not bound to a local (2026-11-30; borrowing.md § 15.4; lambda-functions.md §§ 20, 23-24): a closure passed directly as a call argument reserves its ref/ref mut captures for the whole call like a reference argument, so a later argument reading mutably captured storage or borrowing it conflicts (reserveLambdaArgumentCaptures); a closure assigned into a field of a local owner registers its capture borrows on that owner; one stored through a reference parameter is the existing local-storage escape (localReferenceOriginInExpression now sees lambda borrow captures). Tests: TestLambdaCaptureBorrowsBeyondConstruction, TestLambdaCaptureBorrowsAccepted"
+      - >-
+        Callable parameter contracts completed 2026-12-01 (lambda-functions.md
+        §§4,7,8,11; grammar.md §101; functions.md §§9,13,28,37): AST and Sema
+        retain forced-consuming parameter modes independently of environment
+        capability and native variadic shape. Compatibility, overload/generic
+        inference, substitution, detached type snapshots, public open-callable
+        contracts and backend signature identities preserve these distinctions;
+        workspace graph checkpoint version 9 rejects older producers. Indirect
+        calls share named-call argument preparation, contextual typing,
+        ownership, borrow reservations, reference plans and delayed transfer
+        commit, including array/pack spreads and stored callable fields. Invalid
+        calls do not consume pending arguments, including rejection of a
+        borrowed consuming callable. Registered ownership and borrow diagnostics
+        retain contract/source provenance. LSP hover and signature help consume
+        resolved modes and clamp trailing-pack parameter selection. Parser
+        recovery, formatter idempotence, every Sema depth and repeated analysis,
+        compiler rejection before IR, enabled LSP cache edits and metadata
+        isolation are covered. Generic callback fixture forwarding now uses
+        explicit <- for unconstrained T, as required for ordinary calls. This
+        preserves static callable contracts; function-value/environment IR and
+        executable indirect calls remain in their existing dedicated remaining
+        items.
+      - >-
+        Native typed variadic lambdas completed 2026-12-01 (lambda-functions.md
+        §§4,30; functions.md §§28–38): lambda parsing uses the ordinary
+        parameter grammar, and Sema retains a unique final native pack in the
+        callable signature and binds its body parameter as an ephemeral
+        structurally read-only VariadicPack rather than its scalar element type.
+        Zero and multiple arguments, typed indexed/iterated elements, array/pack
+        respread and consuming whole-pack forwarding use the existing native
+        pack rules. Invalid consuming/reference/variadic combinations, pack
+        mutation, escape, element move-out and use after whole-pack transfer are
+        rejected. No generic lambda header or C varargs semantics are
+        introduced; lambda IR, executable cleanup and environment lowering
+        retain their existing owners.
     remaining:
-      - preserve parameter ownership modes and native variadic shape in first-class callable type identity and calls
       - "non-lexical liveness for closure borrow holders: a closure holding `ref`/`ref mut` captures keeps its borrows to the end of its lexical scope (borrow_liveness.go keeps aggregates lexical), which needs borrow tracking through closures copied, stored in aggregates, passed to calls and returned from them"
       - "closure copyability when the environment is not known from the value (function-typed parameters, declared-type bindings, fields): MD-127"
       - allow owned closure environments to escape and allow borrowed environments only within valid borrow lifetimes
       - select compiler-managed environment storage without implicit source-level allocation semantics
-      - implement native typed variadic lambdas after the functions-v2 variadic pack model exists
       - represent function values, captures, capability, ownership, lifetime, escape class, and closure calls in Semantic IR
       - lower capturing environments and indirect calls through Sec MLIR and LLVM without assuming foreign callback ABI compatibility
       - complete the revision-2.0 parser, Sema, ownership, borrow, escape, formatter, LSP, analysis, Semantic IR, and backend test matrix
     verification:
+      - command: go test ./internal/sema ./internal/traceability -run CallableParameter\|NativeVariadicLambda\|CallGraphWorkspace\|RulebookTraceability -count=1
+        result: "PASS 2026-12-01: final focused Sema 0.119s and traceability 0.271s after exported-contract validation refinement. Correctly rehashed consuming-reference and consuming-variadic contracts are rejected; workspace cache roundtrips and all callable/pack tests pass. One obsolete traceability baseline entry was removed after extracting and documenting inferFunctionValueCall."
+      - command: go test ./internal/sema ./internal/traceability -count=1
+        result: "PASS 2026-12-01: final full current-tree Sema 38.907s and traceability 0.278s. Both concurrent spawn regressions now pass too; earlier mid-edit spawn failures and the temporary test-only .One parser typo are resolved. No full compiler/LSP/repository suite claimed."
+      - command: go test ./internal/parser ./internal/traceability ./internal/ir/semantic ./internal/lowering/secmlir -count=1
+        result: "PASS 2026-12-01: full parser 173.113s, traceability 0.262s, Semantic IR 11.817s, secmlir 3.102s. Final focused formatter/parser lambda and native-variadic regressions pass 0.024s/0.007s; backend callback argument-mode identity regression passes 0.002s. Existing function-value/closure executable lowering remains separately tracked; no full compiler/LSP/repository suite claimed."
+      - command: go test -race ./internal/sema ./cmd/lsp -run CallableParameter\|NativeVariadicLambda -count=1 -timeout=180s
+        result: "PASS 2026-12-01: Sema 1.569s and enabled-cache LSP 34.037s; final focused Sema race after contextual-arity/borrowed-environment transaction regressions 1.540s. Initial uncached LSP race also completed successfully (102.638s). No race timeout. Vet passes Sema/parser/CLI/LSP."
+      - command: go test ./internal/sema ./cmd/compiler ./cmd/lsp ./internal/traceability -run CallableParameter\|NativeVariadicLambda\|GenericExecutionRequirement\|RulebookTraceability -count=1
+        result: "PASS 2026-12-01: final focused Sema 0.299s, CLI 8.067s, LSP 22.236s, traceability 0.328s. Covers all depths, same-Analyzer reuse, mode identity/snapshot isolation, unknown-target borrowing and transactional moves, stored and generic callbacks, overloads, native lambda packs and contextual arity rejection; earlier generic callback fixture now forwards unconstrained T explicitly. Compiler rejects six invalid ownership/type cases before IR and related contract spans point to the source declaration; LSP retains exact ->/... signatures and hover across valid/invalid/valid snapshots."
       - command: go test ./internal/parser ./internal/sema ./internal/formatter ./cmd/lsp -run 'Lambda|FunctionType|CallableCapability|OwnedLambdaParameter' -count=1
         result: passed
     excluded:

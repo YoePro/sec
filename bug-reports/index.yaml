@@ -1725,3 +1725,27 @@ reports:
     regression_tests:
       - internal/sema/arena_summary_contract_test.go
       - testdata/sema/arena_summary_contract.sec
+
+  - id: BUG-000070
+    title: Cross-parameter reference stores lack lifetime validation
+    status: fixed
+    severity: high
+    kind: implementation-bug
+    reported: "2026-12-01"
+    fixed: "2026-12-01"
+    report: fixed/BUG-000070-cross-parameter-reference-store-lifetimes.md
+    area: reference-store-lifetime
+    rulebooks:
+      - rules/memory/references.md
+      - rules/memory/lifetime_analysis.md
+      - rules/analysis/escape_analysis.md
+    governance:
+      - frontend.destruction
+    evidence: The original two invalid stores were accepted; an overlay restoring the previous escape hook accepts all eleven cases in the final source-backed fixture.
+    resolution: Require canonical origin-to-destination outlives proof, preserve reference-field authority boundaries and implicit receiver identity, and reject missing proof with registered S1129 plus Unproven provenance and help.
+    regression_tests:
+      - internal/sema/reference_store_lifetimes_test.go
+      - cmd/compiler/reference_store_lifetimes_test.go
+      - cmd/lsp/reference_store_lifetimes_test.go
+      - testdata/sema/reference_stores/invalid.sec
+      - testdata/sema/reference_stores/valid.sec

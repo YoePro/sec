@@ -6,7 +6,7 @@ integrations:
     area: tooling-projects
     status: partial
     integrated: "2026-10-04"
-    revised: "2026-11-20"
+    revised: "2026-12-01"
     summary: >-
       Project discovery through the nearest `.sec/sec.toml`, the single-manifest
       project boundary, and project validation of rules/projects/projects.md
@@ -30,6 +30,9 @@ integrations:
       - cmd/compiler/source_identity.go
       - cmd/compiler/pipeline_diagnostics.go
       - internal/diagnostics/diagnostics.go
+      - internal/project/compiler_imports.go
+      - internal/sourceimports/stdlib_sources.go
+      - cmd/lsp/main.go
     tests:
       - cmd/compiler/main_test.go
       - cmd/compiler/project_move_identity_test.go
@@ -45,6 +48,9 @@ integrations:
       - testdata/projects/source_layout/bin_import.sec
       - testdata/projects/source_layout/internal_import.sec
       - testdata/projects/source_layout/store.sec
+      - internal/project/compiler_imports_test.go
+      - cmd/compiler/compiler_import_roots_test.go
+      - cmd/lsp/compiler_import_roots_test.go
     implemented:
       - the nearest ancestor `.sec/sec.toml` is discovered by the compiler and the LSP (§ 36)
       - "`sec init` rejects a nested manifest below an existing project (§ 4, § 53(3))"
@@ -53,11 +59,15 @@ integrations:
       - CLI and LSP consume one shared Sema validator with registered mandatory S1149 on the exact module-name or import-path token. CLI checks selected and sibling sources and recursively loaded project imports; root cmd child entry modules assemble their module main helpers. LSP discovers ancestor disk or unsaved-overlay manifests and validates before recursive import loading, with UTF-16 protocol spans. Root naming, minimal entries and ordinary/internal children remain supported, trusted compiler library provenance is excluded, and validation never deletes output/user files. Complete whole-project discovery/schema validation remains a separate remaining point.
       - ordinary discovered-project nested-manifest validation in CLI/LSP is complete and owned by tooling.project-nested-manifest-discovery; init creation checks and the remaining schema constraints retain their separate ownership
       - "Project-move-stable identities (2026-11-19, § 34, § 50(1)): ModuleIdentity was already Project UUID plus Project-relative path; the new SourceModuleResolver.SourceIdentity gives every source a root-relative identity (Project and anonymous sources relative to their root, compiler sources root-qualified such as core:string.sec). semantic.CanonicalizeSourceFiles rewrites Module.SourceFiles and every Location of a built module to those identities and rejects two paths sharing one, and emit-ir and the Sec dialect route apply it, so Semantic IR text/JSON, Sec MLIR (sec.source_files and loc) and LLVM IR are byte-identical after a Project directory move or under absolute invocation paths. Later pipeline failures (MLIR capability errors and tool output) map identities back to the path the user wrote. No build cache exists yet; caches keyed on module identity or emitted output therefore survive a move."
+      - "Compiler-owned import root selection (2026-12-01, projects.md §16; modules.md §§8–9): SourceModuleResolver.CompilerImportSources resolves standard-library and platform sources through the shared project model before project fallback. Ownership is independent of successful lookup, so an unavailable reserved platform path, including the root itself, never falls through to project files or becomes a fabricated filename. CLI and LSP use this same root selection; CLI applies its Target selection afterwards. Both frontends share DiscoverCompilerSourceRoot for ordered source/cwd/executable installation hints and recognize library-only and platform-only source installations, without new manifest syntax. Production siblings are deterministic and exclude test-only files and directories. Existing source/module identity uses the same compiler root."
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete remaining project validation of § 48 with registered diagnostics for manifest/schema constraints; discovered nested-manifest validation is implemented and owned by tooling.project-nested-manifest-discovery"
-    remaining:
-      - standard library and platform roots (§ 16) resolved through the project model instead of repository-relative lookup
+    remaining: []
     verification:
+      - command: go test -race ./internal/project ./internal/sourceimports ./cmd/compiler ./cmd/lsp -run 'Test(CompilerImportRoot|LSPCompilerImportRoot|DiscoverCompilerSourceRoot|SourceIncludePaths|LSPSourceIncludePaths|AnalyzeLoadsNestedStandardLibraryImport|AnalyzeReportsStructuredUnresolvedImport|AnalyzeDoesNotMisclassifyMalformedImportAsUnresolved|CLIRejectsDuplicateAndSelfImports|CLIEnforcesInternalImportAccess|CrossModuleNestedImportWithoutProject|ProjectSource|ProjectInternal|RootModule|EntrySiblings|TestOnlyImport)' -count=1 -timeout=120s
+        result: "Passed 2026-12-01 after unifying installation discovery: focused race project 1.026s, CLI 28.749s and LSP 7.766s. Final full project 0.167s/traceability 0.300s and project/sourceimports/CLI/LSP vet also pass. An external Go overlay restoring only the previous compiler main/import resolver reproduces both new regressions (test-only platform sources included; unresolved platform import emits an unregistered open-file diagnostic). Shared source was not reverted. Governance reports 0 problems, all 37 owner paths exist, canonical YAML and global diff-check pass."
+      - command: go test ./internal/project ./internal/sourceimports ./internal/traceability -count=1 -timeout=90s; go test -race ./internal/project ./internal/sourceimports -count=1 -timeout=90s; go test ./cmd/compiler ./cmd/lsp -run 'Test(CompilerImportRoot|LSPCompilerImportRoot|SourceIncludePaths|LSPSourceIncludePaths|AnalyzeLoadsNestedStandardLibraryImport|AnalyzeReportsStructuredUnresolvedImport|AnalyzeDoesNotMisclassifyMalformedImportAsUnresolved|CLIRejectsDuplicateAndSelfImports|CLIEnforcesInternalImportAccess|CrossModuleNestedImportWithoutProject|ProjectSource|ProjectInternal|RootModule|EntrySiblings|TestOnlyImport)' -count=1 -timeout=120s; go vet ./internal/project ./internal/sourceimports ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-01: full project 0.209s, traceability 0.242s; full project race 1.781s; focused CLI 4.797s/LSP 1.467s. The same canonical library/platform roots win over local collisions, missing reserved paths remain unresolved with registered S1051, ordinary project imports still work, source identities remain compiler-root-qualified and discovery survives an installation move. Target selection remains separate from root ownership. No full compiler/LSP or native suite claimed. Owner Remaining 1 to 0; tooling_projects.yaml 7 to 6. The existing manifest-validation Partial item remains open."
       - command: go test ./internal/project -run SourceModuleResolver; go test ./internal/ir/semantic -run TestCanonicalizeSourceFiles; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'TestNativeTrack|TestProjectMoveKeepsEmittedOutput|TestEmitIR|AllocationLoweringSelectionCLI|Diagnostic|UnsafeDirectCall|BuildCLI|EmitSecMLIR|EmitLLVM|EmitMLIR|Package1[0-8]|Capability' -count=1; go vet ./cmd/compiler ./internal/ir/semantic ./internal/project
         result: "Passed 2026-11-19: a Project moved to a deeper directory and compiled through absolute paths emits identical Semantic IR (text and JSON), Sec MLIR and LLVM IR with no directory of either location; source identities stay root-relative and fail closed outside every root; colliding identities are rejected; MLIR capability errors still name the user's path. Remaining 3 to 2."
       - command: go vet ./...

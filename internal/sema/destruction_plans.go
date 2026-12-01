@@ -169,6 +169,10 @@ func (b *destructionPlanBuilder) plan(typ Type) DestructionPlanID {
 	case typ.Kind == ArrayType && arrayShapeOf(typ) == ArrayShapeDynamic && typ.Element != nil:
 		plan.Kind = DestructionDynamicArray
 		plan.Element = b.plan(*typ.Element)
+	case isOwnerCarrier(typ):
+		// owner.md §§2,4,6: the type carries a lifecycle obligation, but its
+		// explicit destruction/reclamation operations have a separate owner.
+		plan.Kind, plan.Unsupported = DestructionUnsupported, "Owner/PreparedOwner lifecycle operations are not represented yet"
 	case typ.Kind == StructType && compilerKnownRequiresDestruction(typ):
 		plan.Kind, plan.Resource = DestructionResource, typ.Name
 	case typ.Kind == StructType && (typ.CustomFree || !triviallyDestructible(typ, map[string]bool{})):

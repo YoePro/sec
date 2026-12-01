@@ -1,7 +1,7 @@
 # Collections
 
 **Created:** 2026-08-11  
-**Last updated:** 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
+**Last updated:** 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
 **Document revision:** 1  
 **Language version:** Sec 0.1  
 **Status:** Draft for Sec 0.1
@@ -567,6 +567,10 @@ Rules (user decision 2026-10-05):
 
 A range segment is one source entry: the compiler represents it compactly and
 does not expand it into one entry per value.
+
+## 5.6b Protected array literals (Sec 0.1.1, MD-137)
+
+**Amendment MD-137 (2026-12-01, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` § 6).** An array literal may be the direct operand of `try` (`rules/errors/errorhandling.md` § 9). `try` changes neither the inferred type nor the extent rules of §§ 5.1–5.6a: `try [1, 2, 3]` is `int[3]`, `let typed: byte[3] := try [1, 2, 3]` and `let empty: int[0] := try []` keep their contextual types, and `try []` without an expected type is still invalid. No dynamic array, heap storage, ownership conversion or array error type follows from `try`. Static invalidity (extent mismatch, invalid range segment, incompatible element, forbidden ownership operation) is a compile-time error with or without `try`. Fallible element expressions keep their own short-circuit and error channel. Owning dynamic-array population literals remain undefined.
 
 ## 5.7 Fixed-array public surface
 
@@ -2166,6 +2170,31 @@ set[T, Capacity]
 has a compile-time maximum value count.
 
 No iteration order is guaranteed unless a separate ordered set type defines it.
+
+## 15.1A Set literals (Sec 0.1.1, MD-137)
+
+Integrated 2026-12-01 from `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` §§ 3–6 (grammar: `rules/foundations/grammar.md` § 72A).
+
+```sec
+let numbers: set[int] := { 1, 2, 3 }
+let explicit := set[int] { 1, 2, 3 }
+let inferred := { 1, 2, 3 }
+let protected := try set[int] { 1, 2, 3 }
+```
+
+**§ 15.1A(1) Type.** An explicit `set[T]` or `set[T, Capacity]` selects the dynamic or bounded set identity. Otherwise an expected set type from an ordinary contextual position applies (`rules/types/types.md` § 17.5). Without context, a nonempty literal whose elements all resolve to the same complete type `T` infers dynamic `set[T]`; no bounded capacity is inferred from the element count, and no promotion, nominal conversion, union synthesis or boxing occurs (`{ 1, "a" }` is invalid). An empty untyped literal, also under `try`, has no inferable element type. Element admissibility, equality/hash, sizedness and ownership are those of the set type; the result type does not depend on duplicates, insertion order or `try`.
+
+**§ 15.1A(2) Construction.** Element expressions are evaluated once, left to right, under ordinary evaluation and ownership rules. Each contributes with the membership semantics of `Add`; equal elements form one member and a duplicate is neither an error nor skipped during evaluation. The set owns its live members; a non-retained duplicate is cleaned up exactly once. Move-only sources need the ordinary transfer marker; nothing is copied or deep-copied. No iteration order is introduced.
+
+**§ 15.1A(3) Empty sets.** A dynamic empty set has length and capacity zero and no backing allocation; a bounded empty set has length zero, its declared capacity and no growth allocation. No default `T` is constructed and `T` need not be defaultable.
+
+**§ 15.1A(4) Bounded sets.** Distinct members count against the capacity, not source expressions. A runtime insertion beyond the capacity is never truncated: it is `CollectionError.CapacityExceeded`. No compile-time prediction of duplicate identity or exhaustion is required.
+
+**§ 15.1A(5) Ordinary and protected construction.** Without `try`, construction failures (including allocation failure) panic (`rules/memory/allocation.md` § 10(6)). With `try`, the same construction reports `CollectionError.AllocationFailed`, `CapacityExceeded` or `SizeOverflow` through the ordinary error model with an unchanged success type; no new error type, payload or blanket conversion exists. `try` selects the fallible mode before allocation; it does not catch panics, does not convert nested element failures into `CollectionError`, and does not remove allocation for `@noAlloc`. Protected construction alone does not prove `@noPanic`. A truly allocation-free empty set has no allocation effect merely because its type is dynamic.
+
+**§ 15.1A(6) Failure cleanup.** A failed construction destroys inserted members and caller-owned temporaries according to the actual initialization state, releases temporary backing, stops evaluating later elements and returns no partial set. Completed element effects and committed ownership transfers are not rolled back; this is not a transactional operation (MD-128) and adds no rollback promise.
+
+**§ 15.1A(7) Allocation plans.** An implementation-specific allocation plan must preserve element evaluation, resource and failure semantics: no reordering, skipping, partial exposure, unapproved provider or failure caused by a conservative source-count maximum.
 
 ## 15.2 Set properties
 

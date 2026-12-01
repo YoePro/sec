@@ -932,6 +932,21 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			if node.ArgumentsOpen.Type == lexer.LPAREN {
 				markGroupPair(node.ArgumentsOpen, CommaListOpen, CommaListClose)
 			}
+		case *ast.SetLiteral:
+			// grammar.md § 72A: a set literal is a comma list in braces; an
+			// explicitly typed one keeps one space before its brace.
+			if node.Open.Type == lexer.LBRACE && node.Close.Type == lexer.RBRACE && !node.Invalid {
+				if node.Type != nil {
+					mark(node.Open, SpacedBefore)
+				}
+				if len(node.Elements) == 0 {
+					if node.Type != nil {
+						mark(node.Close, EmptyCollectionLiteralClose)
+					}
+				} else {
+					markGroupPair(node.Open, CommaListOpen, CommaListClose)
+				}
+			}
 		case *ast.ArrayLiteral:
 			// rules/tooling/formatter.md — §11(2) multiline collection elements.
 			if node.Token.Type == lexer.LBRACKET {

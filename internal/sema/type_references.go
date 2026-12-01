@@ -240,6 +240,9 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 			return Type{Kind: InvalidType}, false
 		}
 		typ = a.instantiateGenericType(typ)
+		if !a.validateOwnerPayloadTypes(ref.Token, typ) {
+			return Type{Kind: InvalidType}, false
+		}
 	}
 	// Concrete generic arguments must satisfy the same unique equality domain
 	// as a nongeneric declaration; template deferral cannot bypass applicability.

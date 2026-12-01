@@ -5,6 +5,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
+	"sec/internal/lexer"
 )
 
 // validateCallArgumentOwnership requires visible transfer from every reusable
@@ -15,6 +16,19 @@ import (
 //   - rules/memory/copy_move.md — §§7,8.1–8.3,28.1
 //   - rules/declarations/functions.md — §9 "Explicit consuming parameter"
 func (a *Analyzer) validateCallArgumentOwnership(function Function, sourceArgs []ast.Expression, preparedSpreadValues []bool, call *ast.CallExpression) bool {
+	// owner.md §3(4): substituted signatures must retain lawful payloads.
+	token := lexer.Token{}
+	if call != nil {
+		token = call.Token
+	}
+	if !a.validateOwnerPayloadTypes(token, function.ReturnType) {
+		return false
+	}
+	for _, param := range function.Parameters {
+		if !a.validateOwnerPayloadTypes(token, param.Type) {
+			return false
+		}
+	}
 	if !a.validateCallTransferSources(function, sourceArgs, preparedSpreadValues) {
 		return false
 	}

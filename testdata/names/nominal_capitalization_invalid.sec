@@ -15,8 +15,8 @@ type _state struct {}
 type __private struct {}
 type ångström int
 type box[Element] struct {}
-type Owner struct {}
-impl Owner {
+type Owned struct {}
+impl Owned {
     type nested struct {}
     enum nestedColor int {
         Red = 1,

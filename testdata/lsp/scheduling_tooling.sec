@@ -1,0 +1,22 @@
+module main
+
+fn Logical() void {
+    Task.Yield()
+}
+
+fn main() void {
+    Thread.Yield()
+    let child := try spawn Logical() { Err(_) => { return } }
+    discard await child
+    let config := ThreadConfig {
+        Priority: Preferred(ThreadPriority.High),
+        Affinity: Preferred(CpuSet { 0 })
+    }
+    discard config
+}
+
+fn Inspect(mode: ThreadStartMode, setting: ThreadSetting[uint], storage: ref ThreadStorage) void {
+    discard mode
+    discard setting
+    discard storage.Capacity
+}

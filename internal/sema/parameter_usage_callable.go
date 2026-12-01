@@ -62,6 +62,9 @@ func (b *parameterUsageBuilder) walkFunctionValueCall(call *ast.CallExpression) 
 		if contract != nil && index < len(contract.Parameters) && contract.Parameters[index].Ref {
 			b.markExpression(argumentSource, ParameterUseCall, contract.Parameters[index].MutableRef, ParameterBorrowSufficient, ParameterAddressRequired)
 		}
+		if FunctionParameterIsConsuming(b.analyzer.expressionTypes[call.Callee], index) {
+			b.markExpression(argumentSource, ParameterUseCall, false, ParameterConsumptionRequired, ParameterValueOnly)
+		}
 		if prefix, moved := argument.(*ast.PrefixExpression); moved && prefix.Operator == "<-" {
 			b.markExpression(argumentSource, ParameterUseMove, false, ParameterConsumptionRequired, ParameterValueOnly)
 		}

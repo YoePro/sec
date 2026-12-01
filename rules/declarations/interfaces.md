@@ -2,8 +2,8 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-11-01 (§§ 7.1, 9 error-constrained generic interfaces, MD-120); 2026-10-30 (`mut fn` is interface-only, P2037); 2026-10-18 (MD-057 borrowed interface views)
-- **Document revision:** 2.2
+- **Last updated:** 2026-12-01 (§§ 2, 5, 6, 7 verified effect guarantees on method requirements, MD-053); 2026-11-01 (§§ 7.1, 9 error-constrained generic interfaces, MD-120); 2026-10-30 (`mut fn` is interface-only, P2037); 2026-10-18 (MD-057 borrowed interface views)
+- **Document revision:** 2.3
 - **Replaces:** `rules/declarations/interfaces.txt`
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/declarations/interfaces.md`
@@ -32,6 +32,19 @@ An interface may declare:
 - associated or nested type declarations where permitted by the corresponding declaration rules.
 
 An interface must not require stored instance fields.
+
+**Amendment MD-053 (2026-12-01, Sec 0.1, retained in 0.1.1, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` §§ 1–2).** An individual interface method requirement — shared, `mut`, consuming or `static`, wherever that category is otherwise legal — may be preceded by any combination of the verified effect guarantees `@noAlloc`, `@noPanic` and `@noBlock`, one attribute per line in canonical formatting:
+
+```sec
+interface Counter {
+    @noAlloc
+    @noPanic
+    @noBlock
+    fn Value() int
+}
+```
+
+The guarantees keep their meanings from `rules/foundations/attributes.md` §§ 55–67. They are behavioral obligations of conformance (§ 6) and facts available to callers through the member contract (§ 7). The attribute list is normalized under the existing attribute rules: order does not change the declared set and duplicate validation applies. No other attribute is authorized on a method requirement, and these attributes may not be attached to a whole interface, properties, accessors, events, generic parameters or function types (`rules/foundations/attributes.md` § 68(7)). The permission legalizes no otherwise invalid method category or ownership form.
 
 If a contract requires readable or writable state, express that requirement through a property or method.
 
@@ -171,6 +184,8 @@ Duplicate or conflicting inherited requirements are compile-time errors unless t
 
 **Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` § 7(5)).** Normalized execution requirements take part in that semantic signature comparison; conflicting inherited contracts are not merged into an invented weaker or stronger signature.
 
+**Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` § 4).** Inherited method requirements keep their declared effect guarantees; a derived interface neither removes nor adds guarantees to them. The normalized guarantee set is part of semantic requirement identity: otherwise identical inherited requirements with different sets are conflicting and rejected; equal sets in a different attribute order are identical. The compiler never synthesizes a union or intersection of effect sets. A concrete method implementing requirements of several interfaces must satisfy every applicable obligation, but the public contracts are not merged: a call through one interface sees only that interface's resolved member contract. Effect guarantees never distinguish overloads or select an otherwise ambiguous member (`rules/declarations/generics.md` §§ 11–14).
+
 ## 6. Conformance requirements
 
 A concrete type conforms to an interface only when all required members are present and compatible.
@@ -188,7 +203,9 @@ Conformance checks include, where applicable:
 - receiver capability,
 - static versus instance membership,
 - ordinary parameter ownership behavior.
-- execution requirements (**Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` § 7(4)**): a native interface method signature may end with `require(...)` (`rules/foundations/grammar.md` § 27(6), § 101A); an omitted clause means no requirement. The conforming method's effective contract must be compatible with the member's declared contract (`D implies S`, `rules/concurrency/cancellation.md` § 24A(7)), and interface dispatch and generic-constraint calls use the declared member contract. For `fn Work() void require(task)`, a method requiring a task, only a cancellable context or nothing conforms; one requiring a physical thread in addition does not. Effect guarantees on interface members stay with MD-053.
+- execution requirements (**Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` § 7(4)**): a native interface method signature may end with `require(...)` (`rules/foundations/grammar.md` § 27(6), § 101A); an omitted clause means no requirement. The conforming method's effective contract must be compatible with the member's declared contract (`D implies S`, `rules/concurrency/cancellation.md` § 24A(7)), and interface dispatch and generic-constraint calls use the declared member contract. For `fn Work() void require(task)`, a method requiring a task, only a cancellable context or nothing conforms; one requiring a physical thread in addition does not. Effect guarantees on interface members are specified by MD-053 below; they are compatible independently of this `require(...)` check.
+
+- verified effect guarantees (**Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` § 3)**): let `G` be the guarantees declared on the resolved requirement and `P` the guarantees the compiler can establish for the concrete implementation under the applicable semantic context and CompilationPlan; conformance requires `G ⊆ P`. Each member of `G` is verified with the same transitive proof obligations as the corresponding explicit attribute on a concrete callable body, covering reachable operations, calls, compiler-generated behavior and cleanup. Declaring an attribute is not proof; unknown effect facts prove nothing; unsafe regions, FFI and generic specialization do not permit an excluded effect. A failed proof invalidates the conformance even when no caller uses it. The implementation may provide stronger guarantees and need not repeat the attribute; its own declared guarantees remain independently verified. Guarantees on a generic requirement or generic implementing method hold for every valid substitution, proven from the template's contracts only. Guarantees are postconditions, not caller requirements: they neither compensate for nor are compensated by `require(...)` compatibility or any other part of the member contract.
 
 Return type is not an overload discriminator.
 
@@ -218,6 +235,20 @@ fn Update(value: ref mut Counter) void {
 ```
 
 A mutable borrow may call shared and mutable methods.
+
+**Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` §§ 5, 6(6)).** A call through a resolved interface method requirement — generic-constraint dispatch or a borrowed interface view (§ 7.1) — may use exactly the effect guarantees that requirement declares. A guarantee is not available merely because a currently known implementation satisfies it; without a declared guarantee the abstract call's effect stays unknown unless the concrete callee is statically known and existing effect analysis proves the fact. The guarantee covers only the member invocation: argument evaluation, dispatch-related operations and cleanup of the enclosing callable are checked separately. Guarantees do not change Result/Option propagation, panic, allocation-failure or cancellation semantics, and add no runtime check, effect flag, dispatch kind or effect-dependent ABI.
+
+```sec
+interface Counter {
+    @noAlloc
+    fn Value() int
+}
+
+@noAlloc
+fn Read[T: Counter](counter: ref T) int {
+    return counter.Value()
+}
+```
 
 ### 7.1 Borrowed interface views
 

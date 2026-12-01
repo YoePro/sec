@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
+- Last updated: 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
 - Document revision: 2.1
 - Sec language version: 0.1
 - Canonical path: `rules/memory/layout.md`
@@ -452,6 +452,8 @@ decimal128:
 § 25(4) Recursive types through reference/raw-pointer/owning dynamic indirection may be valid because the recursive payload is not embedded by value.
 
 § 25(5) Generic instantiation may introduce a cycle even when the generic declaration alone does not.
+
+§ 25(6) **Amendment Owner (2026-12-01, Sec 0.1.1, `rules/memory/owner.md` §§ 2(2), 7(1)).** `Owner[T]` is an indirection/storage boundary in the by-value dependency graph: its carrier has a finite target-resolved layout independent of the inline layout of `T`, so `next: Owner[List[T]]` and `next: Option[Owner[Node[T]]]` break the cycle. No pointer size, field list, ABI or niche representation is promised. `PreparedOwner[T]` is likewise finite. A finite carrier does not prove that the payload can be constructed on a target.
 
 ---
 

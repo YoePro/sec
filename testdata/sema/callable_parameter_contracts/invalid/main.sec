@@ -1,0 +1,34 @@
+module main
+
+fn Take(-> value: int) void { discard value }
+fn Keep(value: int) void { discard value }
+fn Borrow(value: ref int) void { discard *value }
+fn Count(values: ...int) uint { return values.Len }
+fn MissingMove() void {
+    let take := Take
+    let value := 1
+    take(value)
+}
+fn UseAfterMove() int {
+    let take := Take
+    let value := 1
+    take(<-value)
+    return value
+}
+fn Erase() void {
+    let wrong: fn(int) void := Take
+    discard wrong
+}
+fn Invent() void {
+    let wrong: fn(-> int) void := Keep
+    discard wrong
+}
+fn Shape() void {
+    let wrong: fn(int) uint := Count
+    discard wrong
+}
+fn BorrowMove() void {
+    let read := Borrow
+    let value := 1
+    read(<-value)
+}

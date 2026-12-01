@@ -47,7 +47,7 @@ func TestVoidSpawnBlockTyping(t *testing.T) {
 }
 
 // A child gets no outer locals, loop destinations or parent error channel;
-// must-use values keep their normal checks. Non-void inference stays gated.
+// must-use values keep their normal checks. Process blocks stay gated.
 // Rules: rules/concurrency/spawn.md §§3A(4–6),16; errorhandling.md §12.
 func TestVoidSpawnBlockBoundaries(t *testing.T) {
 	data, err := os.ReadFile("../../testdata/sema/spawn_blocks/boundaries_invalid.sec")

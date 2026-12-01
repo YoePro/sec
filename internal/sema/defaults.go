@@ -44,6 +44,10 @@ func unionPayloadFieldType(variant UnionVariant, name string) (Type, bool) {
 }
 
 func defaultValueOf(typ Type, visiting map[string]bool) DefaultResolution {
+	// owner.md §9(1): no empty/null owner or prepared reservation.
+	if _, ok := ownerCarrierType(typ); ok {
+		return DefaultResolution{Kind: NoDefault}
+	}
 	if typ.InvalidExplicitDefault {
 		return DefaultResolution{Kind: NoDefault}
 	}
@@ -57,6 +61,13 @@ func defaultValueOf(typ Type, visiting map[string]bool) DefaultResolution {
 			return DefaultResolution{Kind: NoDefault}
 		}
 		return DefaultResolution{Kind: CollectionDefault}
+	}
+	// MD-137: an empty set has no element-default dependency.
+	if isDefaultableEmptySetType(typ) {
+		if !collectionDefaultSatisfiesContracts(typ, new(big.Int)) {
+			return DefaultResolution{Kind: NoDefault}
+		}
+		return DefaultResolution{Kind: EmptySetDefault}
 	}
 	for _, contract := range typ.Contracts {
 		if membership, ok := contract.(MembershipContract); ok {
@@ -686,6 +697,9 @@ func defaultExpression(resolution DefaultResolution, typ Type, token lexer.Token
 			_ = i
 		}
 		return literal
+	case EmptySetDefault:
+		// default_values.md §31A: expected storage supplies the exact set type.
+		return &ast.SetLiteral{Token: token, Open: token, Close: token}
 	case CollectionDefault:
 		// The storage site's expected list type types the synthesized literal.
 		return &ast.CollectionLiteral{Token: token, Open: token, Close: token}

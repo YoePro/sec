@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-15
-- **Last updated:** 2026-09-24
+- **Last updated:** 2026-12-01 (§§ 6(3), 6(7), 20(2) set-literal capabilities and required CTE fields, MD-137, Sec 0.1.1); 2026-09-24
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/concurrency/channels.md`
@@ -175,13 +175,15 @@ type ChannelOptions struct {
 
 § 6(2) `MaxSenders` must be at least `1`.
 
-§ 6(3) `MaxSenders` and `Capabilities` must be compile-time-known at channel construction so endpoint identity layout and optional runtime metadata are fixed before lowering.
+§ 6(3) `MaxSenders` and `Capabilities` must be compile-time-known at channel construction so endpoint identity layout and optional runtime metadata are fixed before lowering. **Amendment MD-137 (2026-12-01, Sec 0.1.1, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` § 8).** "Compile-time-known" means the following required-context contract (`rules/compiler/compile_time_evaluation.md` § 8(2)). At every `Channel[T](options)` construction the effective `ChannelOptions.MaxSenders` and `ChannelOptions.Capabilities` at the options constructor boundary are each a `SemanticCompileTimeRequiredContext`: source syntax an ordinary expression (a set expression for `Capabilities`) or an established field value; result `uint` and `set[ChannelCapability]`; legal domain at least 1 and supported by the selected profile, respectively exactly declared enum members in a supported combination; materialization a canonical integer fact, respectively a canonical finite member set with no owning runtime collection required; inputs those ordinary semantic CTE permits, including immutable CTE values and CTE-legal calls and getters. `Capacity` stays runtime-capable; the whole options struct is not required to be CTE. Defaults give their canonical typed values. For indirectly supplied options, the effective fields must have sound provenance to canonical CTE values or required field expressions on every path; an immutable variable, an enum element type or an optimization that happens to fold an initializer is not enough, and a runtime options parameter with unknown required fields is invalid. No local becomes CTE-required, no runtime side effect is replayed and no runtime collection allocation or destruction is erased for this metadata; when the values cannot be established otherwise, the source must supply them explicitly.
 
 § 6(4) `Capacity` may be compile-time-known or runtime-known subject to allocation/profile rules.
 
 § 6(5) Unsupported capability combinations are compile-time errors.
 
 § 6(6) Invalid compile-time-known configuration is a compile-time diagnostic, not a runtime channel error.
+
+§ 6(7) **Amendment MD-137 (2026-12-01).** The default of `Capabilities` is the empty set (`rules/types/default_values.md` § 31A): no optional feature. An omitted `Capacity` is zero (rendezvous). An omitted `MaxSenders` is zero and therefore invalid under § 6(2); a caller using `ChannelOptions` must establish `MaxSenders >= 1`, and no hidden field-specific default bypasses that. Omitted `Capabilities`, `Capabilities: {}` and `Capabilities: set[ChannelCapability] {}` denote the same empty set; duplicate members count once. A set with unsupported members or an unsupported combination for the selected `CompilationPlan` is a compile-time diagnostic (§§ 6(5), 56), never silently reduced, and neither `try` nor a default turns it into a runtime error. The simple constructor's profile-selected sender limit is a plan-derived fact, not the zero default. `ChannelOptions` and the four `ChannelCapability` variants are unchanged.
 
 ---
 
@@ -590,12 +592,12 @@ let channel := try Channel[Message](32)
 ```sec
 let channel := try Channel[Message](
     ChannelOptions {
-        Capacity: 32
-        MaxSenders: 8
+        Capacity: 32,
+        MaxSenders: 8,
         Capabilities: {
-            ChannelCapability.Revocation
-            ChannelCapability.Expiration
-        }
+            ChannelCapability.Revocation,
+            ChannelCapability.Expiration,
+        },
     }
 )
 ```

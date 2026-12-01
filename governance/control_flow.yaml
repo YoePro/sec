@@ -141,7 +141,7 @@ integrations:
     area: frontend-ownership-and-lowering
     status: partial
     integrated: "2026-09-04"
-    revised: "2026-11-04"
+    revised: "2026-12-01"
     document_revision: "2.0"
     repository_baseline: 56be75d
     summary: Tracks revision-2.0 explicit and implicit discard semantics. The lexer, parser, AST, semantic analysis, compiler dump, and current backend path support explicit discard expressions, simple-binding invalidation, mutable-binding reinitialization, reference-holder release, ordinary call-result discard, recursive must-use/discardability checks, and the current Task/Thread/spawn safety rules plus configurable implicit-result advisories. Arbitrary Place support, path-sensitive aggregate state, additional advisory diagnostics, explicit Semantic IR provenance, and complete destruction/cleanup lowering remain.
@@ -177,6 +177,8 @@ integrations:
       - internal/sema/expression_statements.go
       - internal/sema/implicit_discard_advisory.go
       - internal/sema/discard_advisory.go
+      - internal/sema/place_availability_state.go
+      - internal/sema/availability_diagnostics.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -196,6 +198,11 @@ integrations:
       - cmd/compiler/explicit_discard_advice_test.go
       - cmd/lsp/explicit_discard_advice_test.go
       - testdata/tooling/explicit_discard_advice.sec
+      - internal/sema/place_availability_state_test.go
+      - internal/sema/discard_availability_provenance_test.go
+      - cmd/compiler/discard_availability_provenance_test.go
+      - cmd/lsp/discard_availability_provenance_test.go
+      - testdata/sema/discard_availability_provenance.sec
     implemented:
       - discard is a lexer keyword with parser and AST support for discard expression
       - discard without an operand is rejected by the parser
@@ -233,11 +240,11 @@ integrations:
       - A3002 ownership.useless-explicit-discard and A3003 ownership.redundant-void-discard are independently configurable default-Information advisories with off/info/warning/error policy, stable keyword ranges and actionable help; shared semantic CTE proves constant temporaries without Places, trivial destruction excludes custom free, and void guidance preserves expression evaluation. Source-keyed explicit-discard facts avoid repeated loop/summary advice and are published after mandatory analysis; ordinary local/field discard, unknown calls, invalid operands and mandatory ownership rules remain unchanged. CLI/JSON/LSP preserve identities and independent policies.
       - "Semantic IR discard lowering (P17, 2026-11-03/04; discard.md §§ 3, 5, 9, 26; destruction.md § 12): explicit and implicit discard of a value that needs destruction lowers to own.discard with its resolved destruction plan; a whole owned binding cancels its cleanup registration, a conditionally available one ends in place with if_owned, and reinitialization after a discard registers a new incarnation. Stored fields end through their field Place. Tests: TestDiscardOfOwnedBindings, TestDiscardOfFreshOwnedValues, ownership_variants.sec."
       - "no inference of discard from unused SSA (2026-11-03): --sec-verify-ownership rejects an owned value that needs destruction and has no terminal ownership action ('leaves an owned value with no terminal ownership action'), so backends never treat an unused SSA result as a discard."
+      - separate canonical Availability from moved/discarded/detached reason provenance across joins
     remaining:
       - register stable IDs, symbolic names, structured notes and help, and related locations for broader unhandled must-use, borrow conflicts; complete structured transport for existing non-discardable errors
       - complete path-sensitive active-payload reasoning for wrapper and union discardability without weakening conservative defaults
       - extend explicit discard beyond independently tracked direct struct fields to other supported Places and complete field-sensitive partial state
-      - separate canonical Availability from moved/discarded/detached reason provenance across joins
       - complete conditional discard convergence with an explicit availability lattice and path-specific destruction responsibility
       - introduce canonical Semantic IR DiscardValue ownership operations with explicit, implicit-call-result, and compiler-temporary provenance
       - add non-discardable unresolved Process handling when Process becomes a complete compiler-known lifecycle type
@@ -281,6 +288,12 @@ integrations:
       - Semantic IR records implicit call-result discard provenance
       - backend never infers semantic discard from unused SSA
     verification:
+      - command: go test ./cmd/compiler ./cmd/lsp -run '^TestDiscardAvailabilityProvenance' -count=1 -timeout=90s
+        result: "Passed 2026-12-01: compiler 1.689s, LSP 1.762s. The source fixture reports mandatory registered S1088 with both discarded and moved reasons, definite unavailability, mentor help and related discard witness; no stale conditional diagnostic. No full compiler/LSP/repository suite claimed."
+      - command: go test -race ./internal/sema -run 'DiscardAvailability|PlaceAvailability|UnavailablePlaceDiagnostics|DiscardAlreadyUnavailable|RepeatedDiscard|DiscardOwnedField' -count=1 -timeout=90s
+        result: Passed 2026-12-01 (1.327s), including final projected read/borrow, legal reinitialization, moved/discarded/detached joins and repeated no-op discard. Typed certainty stays separate from reason strings and retained mixed reasons do not make a definite state conditional. go vet Sema/compiler/LSP and global git diff --check pass.
+      - command: go test ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1 -timeout=120s
+        result: "Passed 2026-12-01: complete Sema 40.893s, Semantic IR 11.480s, traceability 0.362s. Discard uses the existing canonical Availability state and independent reason set through joins; fixed conditional convergence overwriting earlier moved causes with discarded. The cleanup action remains discarded on still-owned paths while all outgoing paths become definitely unavailable with their prior causes retained. This closes the Availability/provenance point only; broader dynamic/aggregate availability, conditional cleanup and physical lowering remain separate points."
       - command: go test ./internal/sema ./internal/diagnostics ./internal/ir/... -count=1 -timeout=180s
         result: on 2026-10-29 diagnostics and both IR suites passed; full Sema failed TestStructuralMutationDuringIterationIsRejected/append_during_ref_mut_iteration and TestNonStructuralMutationDuringIterationRemainsValid in the concurrently changed iteration-borrow implementation. Both failures reproduced with a Go source overlay disabling the new recordExplicitDiscardAdvisory call; not caused by this advisory and not recorded as a full Sema pass.
       - command: go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run 'ExplicitDiscardAdvice|RedundantDiscard|ImplicitDiscard' -count=1 -timeout=150s; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp

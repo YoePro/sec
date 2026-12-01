@@ -227,7 +227,9 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 			a.resolvedRangeAppends[expr] = entry
 			return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true
 		}
-		if member.ID == "CKM-DYNAMIC-ARRAY-APPEND" {
+		// MD-135 § 6.7A(6): list.Append commits a `<-` source on acceptance
+		// exactly like T[].Append (both return Result[void, CollectionError]).
+		if member.ID == "CKM-DYNAMIC-ARRAY-APPEND" || member.ID == "CKM-LIST-APPEND" {
 			return a.inferTransactionalAppend(expr, elementType, member)
 		}
 		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], elementType)

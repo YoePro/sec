@@ -56,7 +56,7 @@ func inferGenericTypeSubstitutionWithFixed(pattern Type, concrete Type, substitu
 		if normalizedCallableCapability(pattern.FunctionCapability) != normalizedCallableCapability(concrete.FunctionCapability) {
 			return false
 		}
-		if len(pattern.FunctionParameterTypes) != len(concrete.FunctionParameterTypes) {
+		if !sameCallableParameterModes(pattern, concrete) {
 			return false
 		}
 		for i := range pattern.FunctionParameterTypes {
@@ -93,53 +93,6 @@ func inferGenericTypeSubstitutionWithFixed(pattern Type, concrete Type, substitu
 	return canInitialize(pattern, concrete, nil)
 }
 
-func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType Type) (Type, expressionValue) {
-	if calleeType.Kind == InvalidType {
-		calleeType, _ = a.inferExpression(expr.Callee)
-	}
-	if calleeType.Kind == InvalidType {
-		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-	}
-	if calleeType.Kind != FunctionType || calleeType.FunctionReturnType == nil {
-		a.addErrorAtToken(expr.Token, "cannot call %s", typeDisplayName(calleeType))
-		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-	}
-
-	// MD-138 § 6(5): invoking through a declared callable type requires its
-	// declared contract in the current context.
-	a.recordCallableInvocationRequirements(calleeType, expr)
-	if !functionTypeAcceptsArgumentCount(calleeType, len(expr.Arguments)) {
-		expected := fmt.Sprintf("%d", len(calleeType.FunctionParameterTypes))
-		if calleeType.FunctionVariadic {
-			expected = fmt.Sprintf("at least %d", len(calleeType.FunctionParameterTypes)-1)
-		}
-		a.addErrorAtToken(expr.Token, "function value expects %s arguments, got %d", expected, len(expr.Arguments))
-		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-	}
-
-	for i, arg := range expr.Arguments {
-		argType, _ := a.inferExpression(arg)
-		if argType.Kind == InvalidType {
-			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-		}
-		expected, parameterOK := functionTypeParameterForArgument(calleeType, i)
-		if !parameterOK {
-			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-		}
-		if !a.canInitialize(expected, argType, arg) {
-			a.addTypeMismatchError(expressionToken(arg), expected, argType, arg, "argument %d must be %s, got %s", i+1, typeDisplayName(expected), typeDisplayName(argType))
-			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-		}
-	}
-	if !a.applyCallableInvocationAuthority(expr, calleeType) {
-		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-	}
-	a.recordFunctionValueCall(expr, calleeType)
-	a.recordFunctionValueCallEscapeFacts(expr, calleeType)
-
-	return *calleeType.FunctionReturnType, expressionValue{Display: expr.String()}
-}
-
 // inferAvailabilityExpression resolves an ownership-state query without
 // reading the tested Place. This permits querying an unavailable or
 // uninitialized Place while keeping availability distinct from Option, null,
@@ -172,6 +125,7 @@ func (a *Analyzer) inferExpression(expr ast.Expression) (Type, expressionValue) 
 	typ, value := a.inferExpressionUnrecorded(expr)
 	if expr != nil {
 		a.expressionTypes[expr] = typ
+		a.recordCallableTargets(expr, typ)
 		a.recordRawPointerExpressionFact(expr, typ)
 		a.recordEnumConstant(expr, typ)
 		a.recordResolvedOperator(expr, typ)
@@ -414,6 +368,8 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 		return a.inferStructLiteral(expr)
 	case *ast.CollectionLiteral:
 		return a.inferCollectionLiteral(expr)
+	case *ast.SetLiteral:
+		return a.inferSetLiteral(expr)
 	case *ast.RangeExpression:
 		// Ranges are contextual: for, membership, slicing, switch cases,
 		// array literal segments, and Append on an owning dynamic array
@@ -634,6 +590,10 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 	// synchronization/acquisition state is never an ordinary source struct.
 	if isProcessObserverType(typ) {
 		a.reportProcessObserverConstruction(expr.Token, true)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
+	if _, owner := ownerCarrierType(typ); owner {
+		a.reportOwnerConstruction(expr.Token, typ)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if typ.Intrinsic && (isMutexType(typ) || isMutexGuardType(typ) || isCancellationContextType(typ) || isThreadAttachmentType(typ) || typ.Name == "ThreadStorage" || isAtomicType(typ)) {
@@ -1801,6 +1761,9 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 			a.recordFunctionValueCalleeBinding(expr.Callee, symbol)
 			return a.inferFunctionValueCall(expr, symbol.Type)
 		}
+		if typ, stored := a.callableFieldCallee(expr.Callee); stored {
+			return a.inferFunctionValueCall(expr, typ)
+		}
 		if typ, value, ok := a.inferCallAsUnionVariantConstructor(expr, nil); ok {
 			return typ, value
 		}
@@ -2069,6 +2032,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		if !a.applyCalleeArenaParameterResets(best[0].Function, sourceArgs, preparedSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
+		a.recordCalleeStaticWrites(best[0].Function, callCalleeDefinitionToken(expr))
 		a.recordCallArgumentUnitConversions(best[0].Function, sourceArgs, a.callArgumentTypesForFunction(best[0].Function, sourceArgTypes, methodReceiver, isMethodCall))
 		a.setDefinitions(callCalleeDefinitionToken(expr), best[0].Function.Token)
 		dispatch := CallDispatchDirect
@@ -2229,6 +2193,12 @@ func (a *Analyzer) inferCompilerKnownConstructor(expr *ast.CallExpression) (Type
 	}
 	// cancellation.md §§35–38: opaque owners are created by Background or
 	// derivation, never by fabricated empty runtime-state constructors.
+	if typ, exists := a.types[name]; exists && a.expressionNamesType(expr.Callee) {
+		if _, owner := ownerCarrierType(typ); owner {
+			a.reportOwnerConstruction(expr.Token, typ)
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+	}
 	if (name == "Context" || name == "ContextSource") && len(a.functions[name]) == 0 && a.expressionNamesType(expr.Callee) {
 		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.UnknownCallTarget,
 			"Create a root with Context.Background(), or derive a child source with context.WithCancel(), WithTimeout(duration) or WithDeadline(Instant).",
@@ -2682,6 +2652,7 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 		if !a.applyCalleeArenaParameterResets(function, args, runtimeSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
+		a.recordCalleeStaticWrites(function, callCalleeDefinitionToken(expr))
 		a.recordCallArgumentUnitConversions(function, args, argTypes)
 		a.setDefinitions(callCalleeDefinitionToken(expr), function.Token)
 		dispatch := CallDispatchDirect
@@ -2971,6 +2942,36 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (Type, expres
 	return targetType, expressionValue{Display: expr.String()}
 }
 
+// protectedCollectionLiteral reports the literals errorhandling.md §9
+// (Amendment MD-137) admits as try operands even without a failure state: an
+// array literal, the empty list literal and an empty set literal. A nonempty
+// set literal has its own CollectionError construction channel.
+// Rules: rules/errors/errorhandling.md — §9 Amendment MD-137;
+// rules/collections/collections.md — §§5.6b, 15.1A(5).
+func protectedCollectionLiteral(expr ast.Expression) bool {
+	switch literal := expr.(type) {
+	case *ast.ArrayLiteral, *ast.CollectionLiteral:
+		return true
+	case *ast.SetLiteral:
+		return len(literal.Elements) == 0
+	}
+	return false
+}
+
+// inferInfallibleLiteralTry resolves try over a protected literal with no
+// failure state: it has only its success path, needs no Result or Option
+// return channel and creates no synthetic failure. A handler cannot match a
+// failure that does not exist, so handlers are rejected.
+// Rules: rules/errors/errorhandling.md — §9 Amendment MD-137;
+// rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md — §6(3), (5).
+func (a *Analyzer) inferInfallibleLiteralTry(expr *ast.TryExpression, valueType Type) (Type, expressionValue) {
+	if len(expr.Handlers) > 0 {
+		a.addErrorAtToken(expr.Handlers[0].Token, "try handler can never run: %s has no failure path, so there is no failure for a handler to match", expr.Expression.String())
+	}
+	a.resolvedTries[expr] = ResolvedTry{Kind: ResolvedTryInfallibleLiteral, SuccessType: valueType}
+	return valueType, expressionValue{Display: expr.String()}
+}
+
 // inferTryExpression resolves protected failures and handlers, transfers owned
 // carriers and rejects child obligations abandoned by a propagation edge.
 // Rules: rules/errors/errorhandling.md §§11–12,16,29;
@@ -2993,6 +2994,10 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		if resolved, exists := a.resolvedConstructions[construction]; exists {
 			a.expressionTypes[construction] = resolved.Target
 		}
+	} else if expected, contextual := a.expectedExpressionTypes[expr.Expression]; contextual && protectedCollectionLiteral(expr.Expression) {
+		// errorhandling.md §9 Amendment MD-137: try changes neither the
+		// type nor the context of a protected literal (collections.md §5.6b).
+		valueType, _ = a.inferExpressionWithExpected(expr.Expression, expected)
 	} else {
 		marked := a.markTryChainReceivers(expr.Expression)
 		valueType, _ = a.inferExpression(expr.Expression)
@@ -3026,6 +3031,9 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		pending = a.pendingCreationLifecycles()
 	}
 	points := a.collectTryFailurePoints(expr.Expression)
+	if len(points) == 0 && !rootIsResult && !isOption && protectedCollectionLiteral(expr.Expression) {
+		return a.inferInfallibleLiteralTry(expr, valueType)
+	}
 	if isOption && len(points) > 0 {
 		a.addErrorAtTokenWithPrevious(expr.Token, points[0].Token,
 			"try over an Option cannot also protect the %s from %s, because absence and errors use different channels; protect that operation with its own try",

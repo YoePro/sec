@@ -18,6 +18,9 @@ module str
  *
  * Unicode:
  * Rune materialization follows Sec's valid UTF-8 string iteration semantics.
+ * Strict byte-to-string decoding is string.FromByteArray in core (MD-109).
+ * This module provides only the distinct lossy byte decoder; its Builder
+ * materializes valid UTF-8 through that public core route.
  *
  * Rulebook:
  * stdlib/str/stdlib_str.md

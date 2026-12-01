@@ -6,7 +6,7 @@ module url
  * File:        stdlib/net/url/percent.sec
  * Module:      url
  * Revision:    1
- * Updated:     2026-09-15
+ * Updated:     2026-12-01
  * Author:      Jonas Engström
  *
  * Purpose:
@@ -20,10 +20,6 @@ module url
  * Rulebook:
  * stdlib/net/url/std-net-url.md
  */
-
-import (
-    "str"
-)
 
 /*
  * Representation rationale: the package supports a closed set of RFC 3986 generic component encoding contexts.
@@ -85,13 +81,7 @@ fn PercentEncode(value: string, component: Component) Result[string, PercentErro
         index += 1
     }
 
-    let rv := try result.ToString() {
-        Err(_) => {
-            return Err(PercentError.Allocation(CollectionError.AllocationFailed))
-        }
-    }
-
-    return Ok(rv)
+    return _MaterializePercentBytes(ref result)
 }
 
 /**
@@ -130,21 +120,15 @@ fn PercentEncode(value: ref byte[], component: Component) Result[string, Percent
         }
 
         try result.Append(_UpperHexDigit((current >> 4) & 0x0F)) {
-            Err(_) => return Err(PercentError.Allocation(CollectionError.AllocationFailed))
+            Err(error) => return Err(PercentError.Allocation(error))
         }
 
         try result.Append(_UpperHexDigit(current & 0x0F)) {
-            Err(_) => return Err(PercentError.Allocation(CollectionError.AllocationFailed))
+            Err(error) => return Err(PercentError.Allocation(error))
         }
     }
 
-    let rv := try result.ToString() {
-        Err(_) => {
-            return Err(PercentError.Allocation(CollectionError.AllocationFailed))
-        }
-    }
-
-    return Ok(rv)
+    return _MaterializePercentBytes(ref result)
 }
 
 /**
@@ -168,25 +152,7 @@ fn PercentEncode(value: ref byte[], component: Component) Result[string, Percent
 fn PercentDecode(value: string) Result[string, PercentError] {
     let bytes := try PercentDecodeBytes(value)
 
-    let decoded := try string.FromByteArray(bytes) {
-        Err(StringError.InvalidUtf8(index)) => {
-            return Err(PercentError.InvalidUtf8(index))
-        }
-
-        Err(StringError.Allocation(_)) => {
-            return Err(PercentError.Allocation)
-        }
-
-        Err(StringError.InvalidCodePoint) => {
-            return Err(PercentError.InvalidUtf8(StringError.InvalidCodePoint))
-        }
-
-        Err(StringError.OutOfBounds) => {
-            return Err(PercentError.InvalidUtf8(StringError.OutOfBounds))
-        }
-    }
-
-    return Ok(decoded)
+    return _MaterializePercentBytes(ref bytes)
 }
 
 /**
@@ -323,23 +289,17 @@ fn NormalizePercentEncoding(value: string) Result[string, PercentError] {
         }
 
         try result.Append(_UpperHexDigit((decoded >> 4) & 0x0F)) {
-            Err(_) => return Err(PercentError.Allocation(CollectionError.AllocationFailed))
+            Err(error) => return Err(PercentError.Allocation(error))
         }
 
         try result.Append(_UpperHexDigit(decoded & 0x0F)) {
-            Err(_) => return Err(PercentError.Allocation(CollectionError.AllocationFailed))
+            Err(error) => return Err(PercentError.Allocation(error))
         }
 
         index += 3
     }
 
-    let rv := try string.FromByteArray(result) {
-        Err(_) => {
-            return Err(PercentError.Allocation(CollectionError.AllocationFailed))
-        }
-    }
-
-    return Ok(rv)
+    return _MaterializePercentBytes(ref result)
 }
 
 /**
@@ -361,6 +321,39 @@ fn _HexDigitValue(value: byte) Option[byte] {
             return Some(value - byte('a') + 10)
         default:
             return None
+    }
+}
+
+/**
+ * Materializes percent-operation bytes through the public strict core route.
+ * Borrows the array without consuming it. Invalid UTF-8 keeps its decoded-byte
+ * offset; allocation causes retain the package's CollectionError payload.
+ * Other StringError cases cannot arise from strict byte materialization.
+ *
+ * Rules: MD-109 correction section 9.6; std-net-url.md sections 7.3 and 9.2;
+ * core-library.md section 5.2.
+ */
+fn _MaterializePercentBytes(bytes: ref byte[]) Result[string, PercentError] {
+    match string.FromByteArray(bytes) {
+        Ok(text) => return Ok(text)
+        Err(failure) => {
+            match failure {
+                InvalidUtf8(index) => return Err(PercentError.InvalidUtf8(index))
+                Allocation(cause) => {
+                    match cause {
+                        AllocationError.OutOfMemory => return Err(PercentError.Allocation(CollectionError.AllocationFailed))
+                        AllocationError.InvalidSize => return Err(PercentError.Allocation(CollectionError.SizeOverflow))
+                        AllocationError.Unsupported => return Err(PercentError.Allocation(CollectionError.CapacityExceeded))
+                        AllocationError.InvalidAlignment => {
+                            panic "percent materialization: invalid byte storage alignment"
+                        }
+                    }
+                }
+                _ => {
+                    panic "percent materialization: unexpected strict decoder failure"
+                }
+            }
+        }
     }
 }
 

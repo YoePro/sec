@@ -63,6 +63,13 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 				}
 				result.Contents.Value += suffix
 			}
+			if suffix := spawnResultHover(analyzer, token); suffix != "" {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Spawn"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += suffix
+			}
 			if suffix := unsafeOperationHover(analyzer, token); suffix != "" {
 				if !found {
 					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Unsafe operation"}, Range: tokenRange(text, token)}

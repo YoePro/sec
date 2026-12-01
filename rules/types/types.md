@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
+- **Last updated:** 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
 - **Document revision:** 2.6
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/types/types.md`
@@ -1136,6 +1136,8 @@ Store(None)    // Error: ambiguous overload.
 ```
 
 **§ 17.5(4)** The same rules apply to ordinary calls, methods, `init(...)` and `new` construction; no new syntax or dynamic overload dispatch is introduced.
+
+**§ 17.5(MD-137)** **Amendment MD-137 (2026-12-01, Sec 0.1.1, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` § 3).** A set literal (`rules/foundations/grammar.md` § 72A) takes an expected set type from the same contextual positions — declarations, assignments, returns, struct-field initializers, collection elements, call and constructor arguments — and keeps it under `try`. The expected element type applies with ordinary representability, nominal identity and conversion rules (`let s: set[byte] := { 1, 2 }`). For an argument, overload viability considers all inputs together; when the remaining overloads offer incompatible set contexts and ordinary ranking finds no unique winner, the call is ambiguous — no capacity, element type or dynamic/bounded identity is chosen arbitrarily, and return type never selects. An explicit set type resolves the ambiguity. An expected non-set type does not turn braces into that type, and an array literal never becomes a set. Inference without context: `rules/collections/collections.md` § 15.1A(1).
 
 ### § 17.6 Contextual and self-inferred `Some(value)`
 

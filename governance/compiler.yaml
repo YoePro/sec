@@ -432,7 +432,7 @@ integrations:
     area: compiler-linking-and-artifacts
     status: partial
     integrated: "2026-08-24"
-    revised: "2026-11-26"
+    revised: "2026-12-01"
     document_revision: "1"
     repository_baseline: c515862
     summary: >-
@@ -467,6 +467,9 @@ integrations:
       - cmd/compiler/pipeline_diagnostics.go
       - internal/linking/driver.go
       - internal/diagnostics/diagnostics.go
+      - internal/linking/symbol_identity.go
+      - internal/linking/archive_selection.go
+      - internal/linking/native_definitions.go
     tests:
       - internal/linking/driver_test.go
       - cmd/compiler/link_failure_diagnostics_test.go
@@ -474,6 +477,9 @@ integrations:
       - cmd/compiler/native_track_test.go
       - testdata/tooling/linking/artifact.sh
       - testdata/tooling/linking/resolution.sh
+      - internal/linking/symbol_identity_test.go
+      - internal/linking/archive_selection_test.go
+      - internal/linking/native_definitions_test.go
     implemented:
       - sec build has a concrete external clang-driver invocation after LLVM or MLIR generation
       - target definitions provide an LLVM triple and coarse CanLink compiler-support gate
@@ -492,6 +498,9 @@ integrations:
         output until acceptance and publication. This minimum file check does
         not implement canonical LinkPlan artifact verification, which remains
         separately open.
+      - introduce deterministic collision-resistant BinarySymbolIdentity distinct from SemanticDeclarationIdentity, ABISignature/ABIFingerprint, and EncodedLinkSymbol
+      - model static archives as containers of link units and implement canonical fixed-point member extraction from reachable unresolved requirements
+      - reject duplicate non-coalescible native Sec definitions independent of link order and preserve diagnostics for all conflicting providers
     partial:
       - "Object-unit strategy partial (2026-11-19): one object per Sec module is implemented. sec build compiles every transitively called imported module into its own object with module-independent sec_sym_<sha256(FunctionID)> symbols, private specializations get internal linkage, and the objects link. ModuleIdentity stays separate from object identity, and ModuleID/source_filename name the Sec module. Remaining: whole-program and LTO unit strategies and their selection."
     remaining:
@@ -500,7 +509,6 @@ integrations:
       - replace unstructured canonical linker-argument construction with typed link inputs carrying dependency provenance
       - resolve logical native dependencies into target-specific ResolvedNativeDependency and LinkInput forms before concrete invocation where supported
       - preserve provenance for project, FFI binding, initialization, shutdown, runtime, platform, and explicit-build link inputs
-      - introduce deterministic collision-resistant BinarySymbolIdentity distinct from SemanticDeclarationIdentity, ABISignature/ABIFingerprint, and EncodedLinkSymbol
       - separate Sec-native mangling from target object-format symbol encoding and keep import aliases, traversal order, host state, and worker scheduling out of native binary identity
       - define explicit binary linkage categories for private, native, foreign, generated-entry, generated-runtime, generated-callback, and platform-required symbols
       - consume ProgramInitializationPlan and ProgramShutdownPlan requirements for startup objects, entry adapters, runtime/shutdown components, sections, and termination integration
@@ -508,9 +516,7 @@ integrations:
       - implement output-kind-specific symbol-resolution policy for executables, static libraries, shared libraries, and object outputs
       - permit static-library/object outputs to preserve unresolved external references where later consumers are expected to provide them
       - require final executable symbol requirements to resolve through included definitions or valid declared dynamic/platform imports
-      - reject duplicate non-coalescible native Sec definitions independent of link order and preserve diagnostics for all conflicting providers
       - support explicitly coalescible compiler-generated/specialization definitions with canonical identity and ABI compatibility verification
-      - model static archives as containers of link units and implement canonical fixed-point member extraction from reachable unresolved requirements
       - materialize archive rescans, groups, or equivalent target mechanisms as toolchain strategy rather than source/library-order semantics
       - permit cyclic native-library dependency graphs when the selected LinkEnvironment can realize the required fixed-point resolution and reject plans when it cannot
       - model shared libraries as dynamic provider dependencies and import libraries/frameworks as target-specific realizations of logical dependencies
@@ -550,6 +556,12 @@ integrations:
       - integrate requested debug level and placement, exact image/companion correlation, post-LTO mapping finalization, and safe strip policy under compiler.debug-information-v1
       - "Moved from P15-42a (owner decision 2026-10-31): statics and static return origins of another module, which today fail closed in Semantic IR, need separately compiled module surfaces"
     verification:
+      - command: go test -race ./internal/linking -count=1 -timeout=90s; go vet ./internal/linking; go test ./internal/traceability -count=1; go test ./cmd/compiler -run TestLinkFailureDiagnostics -count=1 -timeout=90s
+        result: "Passed 2026-12-01: complete linking race suite 7.353s, traceability 0.243s, vet and existing compiler link-diagnostic transport 0.002s. ValidateNativeDefinitions rejects included non-coalescible native definitions sharing a BinarySymbolIdentity, retaining all conflicting symbols and every unit/archive provider in a detached structured NativeDefinitionConflictError and deterministic text. Wired into SelectArchiveMembers after dependency closure, including all explicit inputs: order cannot choose a winner, and unused archive definitions stay excluded. Tests cover two simultaneous conflicts, three providers, input/selected-member collisions, 100 permutations, concurrent readers, detached errors, malformed records, distinct identities from one unit and foreign-policy separation. Coalescible identity/ABI proof, concrete LinkPlan/driver integration and CLI publication remain separately owned. No native build or full compiler suite claimed. compiler.linking Remaining 52 to 51, compiler.yaml 119 to 118, Implemented +1, no new Partial."
+      - command: go test -race ./internal/linking -count=1 -timeout=90s; go vet ./internal/linking; go test ./internal/traceability -count=1; go test ./cmd/compiler -run "^$" -count=1
+        result: "Passed 2026-12-01: complete linking race suite 7.333s, traceability 0.273s, vet and compiler/test compilation passed (no compiler tests executed). SelectArchiveMembers models static archives as lazy containers of canonical link units and computes the iterative dependency closure of explicit roots and already-selected inputs. Canonical BinarySymbolIdentity and dependency-qualified foreign symbols stay distinct. Selected member references extend the worklist; unused members never introduce requirements. Output retains all root/referrer causes, unresolved symbols and ambiguous candidate providers, with no first-archive winner or output-kind legality inference. Tests cover cross-archive cycles, existing/external providers, unused dependencies, multiple foreign providers with equal names, ambiguity resolved by another required member, malformed metadata, 50 input permutations, detached result views, concurrent readers and a 4000-member chain. This closes the whole archive-container/fixed-point selection point. Coalescing/provider arbitration, actual object parsing, native linker rescans/groups, LinkPlan wiring and output-kind policy retain separate owners. No CLI/native execution claimed. compiler.linking Remaining 53 to 52, compiler.yaml 120 to 119, Implemented +1, no new Partial."
+      - command: go test -race ./internal/linking -count=1 -timeout=90s; go test ./cmd/compiler -run "TestLinkFailureDiagnostics|TestBuildLinkFailureDiagnostics" -count=1 -v -timeout=90s; go vet ./internal/linking; go test ./internal/traceability -count=1
+        result: "Passed 2026-12-01: complete linking race suite 7.097s, traceability 0.287s, vet and registered compiler link diagnostic transport. Native build fixture skipped because SEC_MLIR_BIN is not set; no native execution or full compiler suite claimed. New immutable comparable BinarySymbolIdentity is distinct from semantic declaration identity, ABI fingerprints and encoded symbols. Versioned SHA-256 with byte-length-framed module/declaration and explicitly resolved-or-absent specialization/linkage/ABI inputs prevents structural concatenation collisions. Zero/unresolved/contradictory inputs fail closed; identity is independent of import aliases, source paths, host/process/worker order and target decoration. Tests cover a fixed key vector, each discriminator, invalid inputs, delimiter/NUL/Unicode framing, detached values and concurrent determinism. Closed the entire introduce-identity point; mangling, actual IR/native symbol consumers, binary surfaces and artifact integration remain separate points. compiler.linking Remaining 54 to 53; compiler.yaml 121 to 120; Implemented +1, no new Partial."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -race ./internal/linking ./internal/diagnostics ./cmd/compiler -run 'LinkFailure|CapabilityDiagnosticBoundaries|BuildCLI|BuildCounter|NativeTrackBuildsAndRuns' -count=1 -timeout=180s
         result: "2026-11-26: broader compiler run timed out at 180s during NativeTrackBuildsAndRuns/integer_conversions; no full native race pass claimed. The focused race selection and real native add/enums selection passed separately."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -race ./cmd/compiler -run 'LinkFailure|CapabilityDiagnosticBoundaries|BuildCLI|BuildCounter' -count=1 -timeout=120s
@@ -827,6 +839,7 @@ integrations:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): implement cross-module CTE body availability from separately compiled canonical semantic artifacts (functions of imported source modules in the same build execute since 2026-11-12, TestCLICompileTimeEvaluationAcrossModules)"
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): request generic concrete instances through the monomorphization/generic-lowering contracts once the executor runs on Semantic IR (the concrete instance Sema selects for a call, with its substitution, executes since 2026-11-12, TestSemanticCTEGenericInstances)"
     remaining:
+      - "MD-137 transient set literal evaluation (compile_time_evaluation.md § 8(8)): evaluate set literals in semantic CTE as typed transient evaluator sets with ordinary uniqueness, order, ownership and bounded capacity; no runtime allocator substitution; host exhaustion is a compiler diagnostic; no evaluator identity leaks into the program (MD137 T52, T57, T58, T68)"
       - "static reference materialization (MD-081 applied; compile_time_evaluation.md §§ 28(6), 36(5)): represent a `ref S` static initializer as a typed symbolic reference target (never an evaluator address or a read of a mutable static), and materialize it through a target symbol/relocation selected by the CompilationPlan with a fail-closed materialization diagnostic when the target cannot represent it; Sema validation is implemented; Semantic IR rejects such statics explicitly until P15-42 static-held borrows and P24 reference lowering exist"
       - implement a canonical typed Semantic IR CTE execution service rather than relying only on AST/literal-specific constant evaluation
       - materialize supported scalar, fixed aggregate, enum/union/Option/Result, and immutable string values through ordinary target storage/layout lowering

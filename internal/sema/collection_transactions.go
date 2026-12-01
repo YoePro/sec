@@ -16,11 +16,11 @@ type ResolvedCollectionTransaction struct {
 }
 
 // inferTransactionalAppend checks `values.Append(value)` on an owning dynamic
-// array under MD-135: the element is evaluated once; a `<-place` source is
+// array or a list under MD-135: the element is evaluated once; a `<-place` source is
 // reserved and committed on acceptance (the success-edge state), a named
 // move-only source without `<-` gets the existing missing-move diagnostic,
 // and a temporary or a copyable value keeps its ordinary semantics.
-// Rules: rules/collections/collections.md — §§ 6.7, 6.7A; rules/memory/copy_move.md — §§ 8.2, 10.
+// Rules: rules/collections/collections.md — §§ 6.7, 6.7A, 13.10 (MD-135 amendment); rules/memory/copy_move.md — §§ 8.2, 10.
 func (a *Analyzer) inferTransactionalAppend(expr *ast.CallExpression, elementType Type, member CompilerKnownMember) (Type, expressionValue, bool) {
 	argument := expr.Arguments[0]
 	move, explicit := explicitMoveArgument(argument)

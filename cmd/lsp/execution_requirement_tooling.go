@@ -87,7 +87,7 @@ func ordinarySignatureHelp(analyzer *sema.Analyzer, call *ast.CallExpression, ac
 	parameters := make([]parameterInformation, 0, len(function.Parameters))
 	labels := make([]string, 0, len(function.Parameters))
 	for _, parameter := range function.Parameters {
-		label := parameter.Name + ": " + lspTypeName(parameter.Type)
+		label := initializerParameterLabel(parameter)
 		labels = append(labels, label)
 		parameters = append(parameters, parameterInformation{Label: label})
 	}

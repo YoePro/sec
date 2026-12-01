@@ -1,0 +1,58 @@
+module main
+
+type Registry struct { Item: ref int }
+type Owned struct { Value: int, Registry: ref mut Registry }
+
+impl Owned {
+    fn Bad() void {
+        self.Registry.Item = ref self.Value
+    }
+}
+
+fn Store(destination: ref mut Registry, source: ref int) void {
+    destination.Item = source
+}
+
+fn Forward(owner: ref mut Owned) void {
+    Store(owner.Registry, ref owner.Value)
+}
+
+fn Alias(destination: ref mut Registry, source: ref int) void {
+    let alias := source
+    destination.Item = alias
+}
+
+type Carrier struct { Content: Registry }
+fn Nested(destination: ref mut Carrier, source: ref int) void {
+    destination.Content = Registry { Item: source }
+}
+
+fn Indexed(destination: ref mut (ref int)[1], source: ref int) void {
+    destination[0] = source
+}
+
+fn ThroughHolder(destination: ref mut Registry, source: ref int) void {
+    *destination = Registry { Item: source }
+}
+
+fn Reborrow(destination: ref mut Registry, source: ref mut int) void {
+    destination.Item = ref source
+}
+
+fn OwnedParameter(registry: ref mut Registry, source: int) void {
+    let owner := Owned { Value: 1, Registry: ref mut registry }
+    owner.Registry.Item = ref source
+}
+
+fn ReceiverParameter(owner: ref mut Owned) void {
+    owner.Registry.Item = ref owner.Value
+}
+
+fn AggregateParameter(destination: ref mut Registry, source: Registry) void {
+    *destination = source
+}
+
+fn AggregateAlias(destination: ref mut Registry, source: Registry) void {
+    let alias := source
+    *destination = alias
+}

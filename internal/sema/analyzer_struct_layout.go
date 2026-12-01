@@ -69,7 +69,7 @@ type layoutTarget struct {
 // built from declarations rather than partially resolved Type values so
 // forward and mutually recursive declarations receive the same deterministic
 // validation.
-// References, slices, dynamic arrays, owning collections, and raw pointers are
+// Owner/PreparedOwner, references, slices, dynamic arrays, owning collections, and raw pointers are
 // representation boundaries and therefore do not contribute by-value edges.
 //
 // Rules:
@@ -78,7 +78,7 @@ type layoutTarget struct {
 //   - rules/declarations/unions.md — §18 "Recursive unions"; §26 "Required diagnostics"
 //   - rules/types/types.md — "Type identity", "Named types"
 //   - rules/memory/layout.md — §13(6)-(7), §15(4), §15(7), §16(1)
-//   - rules/memory/layout.md — §25(1)-(5) "Recursive layout"
+//   - rules/memory/layout.md — §25(1)-(6) "Recursive layout"
 //   - rules/memory/layout.md — §42(4) "Recursive-layout diagnostics"
 func (a *Analyzer) validateStructLayoutCycles(program *ast.Program) {
 	if program == nil {
@@ -261,9 +261,12 @@ func layoutByValueParameters(nodes map[string]*structLayoutNode, order []string)
 // type arguments it stores by value. Every explicit indirection, slice,
 // owning collection, raw pointer, function value, and type whose layout is
 // not source-declared terminates the dependency.
+// Canonical Owner/PreparedOwner have no source node and do not embed T. A
+// source-declared Box does have a node; its stored parameter still contributes
+// an edge. Finite indirection does not imply a known target representation.
 //
 // Rules:
-//   - rules/memory/layout.md — §13(7), §16(1), §25(1), §25(2), §25(4), and §25(5)
+//   - rules/memory/layout.md — §13(7), §16(1), §25(1)-(6)
 func layoutTargets(reference *ast.TypeReference, parameters map[string]int, nodes map[string]*structLayoutNode, byValueParameters map[string]map[int]bool, via string, parameterPaths map[string]map[int][]layoutCarrierWitness) []layoutTarget {
 	if reference == nil || reference.Invalid || reference.Ref {
 		return nil

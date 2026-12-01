@@ -536,6 +536,11 @@ const (
 	// (rules/errors/errorhandling.md §11).
 	ResolvedTryFailureSetPropagation ResolvedTryKind = "failure-set-propagation"
 	ResolvedTryHandledFailureSet     ResolvedTryKind = "handled-failure-set"
+	// ResolvedTryInfallibleLiteral is a directly protected array, empty list
+	// or empty set literal with no failure state: try has only its success
+	// path and no alternate channel (Sec 0.1.1, MD-137;
+	// rules/errors/errorhandling.md §9 Amendment MD-137).
+	ResolvedTryInfallibleLiteral ResolvedTryKind = "infallible-literal"
 )
 
 // ResolvedTry records the exact success/alternate contract selected by Sema,

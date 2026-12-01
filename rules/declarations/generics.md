@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-11-01 (§ 15 universal `ToString()`, MD-122; §§ 11–15, 15A, 18, 22–23, 31 error parameters, MD-120); 2026-10-28 (§ 18.1 `Some(value)` payload inference, MD-102); 2026-10-27 (MD-117 heterogeneous type packs, § 16A)
+- **Last updated:** 2026-12-01 (§ 14 interface member effect guarantees, MD-053); 2026-11-01 (§ 15 universal `ToString()`, MD-122; §§ 11–15, 15A, 18, 22–23, 31 error parameters, MD-120); 2026-10-28 (§ 18.1 `Some(value)` payload inference, MD-102); 2026-10-27 (MD-117 heterogeneous type packs, § 16A)
 - **Document revision:** 2.4
 - **Language version:** Sec 0.1
 - **Replaces:** `rules/declarations/generics.txt`
@@ -522,6 +522,8 @@ Constraints do not:
 - imply dynamic dispatch;
 - automatically implement interfaces;
 - infer structural conformance from matching member names.
+
+**Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` §§ 3(5), 5).** Satisfying an interface constraint includes the conformance's verified effect guarantees (`rules/declarations/interfaces.md` § 6). Inside a generic template, a call to a constraint member may use exactly the `@noAlloc`, `@noPanic` and `@noBlock` guarantees declared on the resolved requirement; an undeclared guarantee is not assumed, and proof for one concrete specialization never repairs a missing template guarantee. With several constraints, the existing member resolution and ambiguity rules of §§ 11–13 apply; effect guarantees never disambiguate members.
 
 An argument satisfies `E: error` exactly when it is eligible as the error argument of `Result`: the compiler-known root `error` or a declared Sec error type (`rules/errors/errorhandling.md` §§ 2–4). `FormatSink[string]` is invalid, and the diagnostic names the argument, the parameter and the failed requirement. `FormatSink[IOError]` and `FormatSink[error]` are distinct instantiations: widening an individual error value adds no generic variance, conversion or view substitution (MD-120).
 

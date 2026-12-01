@@ -27,6 +27,12 @@ func TestOverloadCompleteSignatureIdentity(t *testing.T) {
 	callback := func(parameter, result sema.Type, capability sema.CallableCapability, variadic bool) sema.Type {
 		return sema.Type{Name: "same display", Kind: sema.FunctionType, FunctionParameterTypes: []sema.Type{parameter}, FunctionReturnType: &result, FunctionCapability: capability, FunctionVariadic: variadic}
 	}
+	ordinaryArgument := callback(integer, integer, sema.CallableShared, false)
+	consumingArgument := ordinaryArgument
+	consumingArgument.FunctionParameterConsuming = []bool{true}
+	if key(ordinaryArgument) == key(consumingArgument) {
+		t.Fatal("callback parameter ownership erased from backend identity")
+	}
 	for _, tc := range []struct {
 		name string
 		a, b sema.Type

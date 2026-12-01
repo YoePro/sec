@@ -2,7 +2,7 @@ module main
 
 type Handle struct { id: int }
 impl Handle { free {} }
-type Owner struct { first: Handle, second: Handle }
+type Owned struct { first: Handle, second: Handle }
 type Failure enum error { Broken }
 
 fn Inferred() void {
@@ -20,7 +20,7 @@ fn Array() void {
 }
 
 fn Aggregate() void {
-    let owned := Owner { first: Handle { id: 1 }, second: Handle { id: 2 } }
+    let owned := Owned { first: Handle { id: 1 }, second: Handle { id: 2 } }
 }
 
 fn Make(fail: bool) Result[Handle, Failure] {

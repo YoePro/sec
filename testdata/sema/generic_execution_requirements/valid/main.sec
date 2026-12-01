@@ -17,10 +17,10 @@ fn Recursive[T](->value: T, count: int) T {
 }
 fn Declared[T](value: T) T require(task) { return value }
 fn PlainCallback[T](value: T, callback: fn(T) T) T {
-    return callback(value)
+    return callback(<-value)
 }
 fn TaskCallback[T](value: T, callback: fn(T) T require(task)) T {
-    return callback(value)
+    return callback(<-value)
 }
 fn Forward[T](callback: fn(T) T require(task)) fn(T) T require(task) {
     return callback
@@ -28,8 +28,8 @@ fn Forward[T](callback: fn(T) T require(task)) fn(T) T require(task) {
 fn Transport[T](value: T) T { return value }
 
 type Holder[T] struct { Work: fn(T) T require(task) }
-type Owner[T] struct {}
-impl Owner[T] {
+type Owned[T] struct {}
+impl Owned[T] {
     fn Run(value: T) T require(task) { return value }
 }
 interface Work[T] { fn Run(value: T) T require(task) }
@@ -60,7 +60,7 @@ fn TaskUser() void {
     let holder := Holder[int] { Work: callback }
     let saved := holder.Work
     discard saved(7)
-    let owner := Owner[int]{}
+    let owner := Owned[int]{}
     discard owner.Run(8)
     let concrete := Concrete{}
     discard Constrained(concrete)

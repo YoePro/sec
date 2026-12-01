@@ -34,6 +34,10 @@ func requiresOwnershipTransfer(typ Type) bool {
 // guard; genuine recursive/unresolved ownership remains conditional.
 // Rules: rules/memory/copy_move.md — §§3–4; rules/declarations/generics.md — §16 "Ownership, copying and borrowing".
 func copyClassificationOf(typ Type, visiting map[string]bool) CopyClassification {
+	// owner.md §2(5), §4(5): ownership/reservation carriers move once.
+	if _, ok := ownerCarrierType(typ); ok {
+		return CopyMoveOnly
+	}
 	// Canonical @noCopy guards and standalone Contexts are movable owners,
 	// never implicitly copyable values.
 	// Rules: rules/concurrency/mutex.md — §§6(2–4),8(1–4),28;

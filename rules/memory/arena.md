@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-11-28 (§§ 35(6A), 132 Reset headroom query, MD-153); 2026-11-25 (§§ 35(6), 38(8), 39, 40(7), 42(5), 105(4) Arena epoch exhaustion, MD-140); 2026-11-23 (§ 131 default construction, MD-136)
+- Last updated: 2026-12-01 (§ 133 Owner integration members, Sec 0.1.1); 2026-11-28 (§§ 35(6A), 132 Reset headroom query, MD-153); 2026-11-25 (§§ 35(6), 38(8), 39, 40(7), 42(5), 105(4) Arena epoch exhaustion, MD-140); 2026-11-23 (§ 131 default construction, MD-136)
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/memory/arena.md`
@@ -2925,3 +2925,9 @@ Integrated 2026-11-28 from `rules/corrections/applied/MD-153-arena-reset-headroo
 § 132(10) The query uses the same CompilationPlan reference policy, logical width, epoch representation and MD-140 panic policy as Reset. Sema retains the member identity, receiver Place and read authority, ArenaDomain and epoch-state dependency, width and representation, elimination status, query mode (runtime predicate or proven constant), proof provenance, source provenance and result type. The guarded Reset plan keeps its MD-140 facts plus the consumed proof and its observation provenance; absent metadata never becomes a positive fact.
 
 § 132(11) Semantic IR represents the query as a canonical Arena observation (or a verified constant with provenance) with one boolean result and no state transition, ordered against operations that may advance the observed epoch or end its domain. P19 Reset consumes validated proofs: a proven advance may omit the exhaustion branch; an unproven retained Reset keeps the checked advance. The verifier rejects a proof tied to another domain or crossing an unjustified advance, a missing predicate at executable lowering and an omitted required check. Until executable lowering exists, emission reports the named implementation boundary instead of a fabricated boolean.
+
+## § 133 Owner integration members (Sec 0.1.1)
+
+§ 133(1) **Amendment Owner (2026-12-01, `rules/memory/owner.md` §§ 5, 6(9)–(13), 9.2; `rules/versions/sec-0.1.x.md` §§ 2(3), 3.2).** Arena has three additional members, defined only by `owner.md` as the producer surface of `Owner[T]`: `NewOwner[T](...)`, the constructor-selection family that initializes `T` in final storage; `PrepareOwner[T]() Result[PreparedOwner[T], AllocationError]`; and `AbandonPrepared[T](-> prepared: PreparedOwner[T]) void`. Each requires ordinary exclusive mutable receiver access for the duration of the operation.
+
+§ 133(2) This rulebook remains authoritative for Arena construction, provider selection, `New`/`Alloc`, growth, epochs, Reset, Release, concurrency and backing ownership; the three members change none of them. A live `Owner[T]` or `PreparedOwner[T]` is a storage dependency of its ArenaDomain under the existing Reset/Release dependency rules. No individual-allocation release operation, hidden controller authority or deferred reclamation is introduced. MD-136, MD-140, MD-151, MD-153 and MD-130 keep their own authority.

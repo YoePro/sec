@@ -321,8 +321,12 @@ type Function struct {
 	LinkName   string
 	Parameters []Parameter
 	ReturnType TypeID
-	Unsafe     bool
-	Extern     bool
+	// Unsafe requires caller authorization, independently of observed effects
+	// and verified guarantees (NoPanic, MayAllocate and allocation context).
+	// It never waives effects or supplies an implicit guarantee.
+	// Rules: rules/memory/unsafe.md — §§15-18; semantic_ir.md — §52(5)-(6).
+	Unsafe bool
+	Extern bool
 	// Imported marks a declaration of a Sec function defined in another
 	// module: it carries the signature and identity the call needs and no
 	// body; the defining module's own Semantic IR holds the definition

@@ -12,14 +12,14 @@ type Server struct {
     port: Port,
 }
 
-type Owner struct {
+type Owned struct {
     value: ref int,
 }
 
 fn Build(value: ref int) void {
     let holder := Holder {}
     let server := Server {}
-    let owner := Owner {}
+    let owner := Owned {}
     discard holder
     discard server
     discard owner

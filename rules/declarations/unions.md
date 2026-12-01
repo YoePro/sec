@@ -4,7 +4,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-11-01 (§ 16 generic error unions, MD-120); 2026-10-28 (§ 9.2a variant-only patterns for payload-bearing variants, MD-029); 2026-08-26
+- **Last updated:** 2026-12-01 (§ 18 recursion through `Owner[T]`, Sec 0.1.1, MD-018); 2026-11-01 (§ 16 generic error unions, MD-120); 2026-10-28 (§ 9.2a variant-only patterns for payload-bearing variants, MD-029); 2026-08-26
 - **Document revision:** 2.1
 - **Replaces:** unions.txt
 - **Sec language version:** 0.1
@@ -1038,7 +1038,7 @@ Recursion through a valid finite indirection is allowed:
 type List[T] union {
     Node {
         value: T
-        next: Box[List[T]]
+        next: Owner[List[T]]
     }
 
     End
@@ -1046,6 +1046,8 @@ type List[T] union {
 ```
 
 The exact legality of an indirection form is defined by the corresponding storage, ownership, and type rules.
+
+**Amendment Owner (2026-12-01, Sec 0.1.1; `rules/memory/owner.md` §§ 2(2), 7; `rules/versions/sec-0.1.x.md` § 3.6).** The finite owning indirection is the compiler-known `Owner[T]` (resolves MD-018); this example previously used an undefined `Box`. The `next` field owns a real initialized `List[T]`, even when that value is `End`; `End` neither makes the Owner optional nor provides backing storage. Where the next value may be absent, use `Option[Owner[...]]`. Layout: `rules/memory/layout.md` § 25(6); recursive destruction: `rules/memory/destruction.md` § 29. Sec defines no `Box[T]` (`rules/versions/sec-0.1.x.md` § 5(2)); a source-declared struct named `Box` stores its payload by value and gives no finite boundary. The shape describes approved source; executable support is tracked in governance.
 
 ---
 

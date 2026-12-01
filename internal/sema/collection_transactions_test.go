@@ -72,11 +72,11 @@ func TestTransactionalAppendAcceptsOnSuccess(t *testing.T) {
 // Rules: rules/collections/collections.md — § 6.7A(3)-(5); rules/memory/ownership.md — §§ 20–21.
 func TestTransactionalAppendRejectsUnavailableUses(t *testing.T) {
 	for name, tc := range map[string]struct{ body, want string }{
-		"ok arm":              {"fn F() void {\n    let mut outer: int[][]\n    let mut inner: int[]\n    match outer.Append(<-inner) {\n        Ok => {\n            discard inner.Len\n        }\n        Err(error) => {\n            discard error\n        }\n    }\n}\n", "inner"},
-		"bodyless try":        {"fn F() Result[uint, CollectionError] {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(<-inner)\n    return Ok(inner.Len)\n}\n", "inner"},
-		"continuing handler":  {"fn F() uint {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(<-inner) {\n        Err(error) => {\n            discard error\n        }\n    }\n    return inner.Len\n}\n", "inner"},
-		"missing move":        {"fn F() Result[uint, CollectionError] {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(inner)\n    return Ok(outer.Len)\n}\n", "use explicit move syntax <-"},
-		"nested move kept":    {"fn F() void {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(Transform(<-inner)) {\n        Err(error) => {\n            discard error\n            discard inner.Len\n        }\n    }\n}\n", "inner"},
+		"ok arm":             {"fn F() void {\n    let mut outer: int[][]\n    let mut inner: int[]\n    match outer.Append(<-inner) {\n        Ok => {\n            discard inner.Len\n        }\n        Err(error) => {\n            discard error\n        }\n    }\n}\n", "inner"},
+		"bodyless try":       {"fn F() Result[uint, CollectionError] {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(<-inner)\n    return Ok(inner.Len)\n}\n", "inner"},
+		"continuing handler": {"fn F() uint {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(<-inner) {\n        Err(error) => {\n            discard error\n        }\n    }\n    return inner.Len\n}\n", "inner"},
+		"missing move":       {"fn F() Result[uint, CollectionError] {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(inner)\n    return Ok(outer.Len)\n}\n", "use explicit move syntax <-"},
+		"nested move kept":   {"fn F() void {\n    let mut outer: int[][]\n    let mut inner: int[]\n    try outer.Append(Transform(<-inner)) {\n        Err(error) => {\n            discard error\n            discard inner.Len\n        }\n    }\n}\n", "inner"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			joined := transactionErrors(t, tc.body)
@@ -94,5 +94,27 @@ func TestBareResultVariantPatterns(t *testing.T) {
 	valid := "module main\n\nfn Make() Result[void, CollectionError] {\n    return Ok()\n}\n\nfn F() int {\n    match Make() {\n        Ok => {\n            return 1\n        }\n        Err => {\n            return 2\n        }\n    }\n}\n\nfn main() int {\n    return F()\n}\n"
 	if errs := analyzeSourceRaw(t, valid); len(errs) != 0 {
 		t.Fatalf("bare Ok/Err patterns rejected: %v", errs)
+	}
+}
+
+// MD-135 § 6.7A(6), collections.md § 13.10 amendment: list.Append uses the
+// same acceptance-based ownership as T[].Append. The Err handler sees the
+// `<-` source available, the continuation and the Ok arm see it moved, and a
+// named move-only source still needs `<-` (T32-T34 for list.Append).
+func TestListAppendAcceptanceOwnership(t *testing.T) {
+	valid := "fn Valid() Result[void, CollectionError] {\n    let mut values: list[int[]]\n    let mut inner: int[]\n    try values.Append(<-inner) {\n        Err(error) => {\n            discard error\n            let size := inner.Len\n            discard size\n            return Err(CollectionError.AllocationFailed)\n        }\n    }\n    let mut later: int[]\n    match values.Append(<-later) {\n        Ok => {\n        }\n        Err(error) => {\n            discard error\n            discard later.Len\n        }\n    }\n    return Ok()\n}\n"
+	if joined := transactionErrors(t, valid); joined != "" {
+		t.Fatalf("acceptance-based list.Append rejected:\n%s", joined)
+	}
+	for name, tc := range map[string]struct{ body, want string }{
+		"bodyless try": {"fn F() Result[uint, CollectionError] {\n    let mut values: list[int[]]\n    let mut inner: int[]\n    try values.Append(<-inner)\n    return Ok(inner.Len)\n}\n", "inner"},
+		"ok arm":       {"fn F() void {\n    let mut values: list[int[]]\n    let mut inner: int[]\n    match values.Append(<-inner) {\n        Ok => {\n            discard inner.Len\n        }\n        Err(error) => {\n            discard error\n        }\n    }\n}\n", "inner"},
+		"missing move": {"fn F() Result[void, CollectionError] {\n    let mut values: list[int[]]\n    let mut inner: int[]\n    try values.Append(inner)\n    return Ok()\n}\n", "use explicit move syntax <-"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if joined := transactionErrors(t, tc.body); !strings.Contains(joined, tc.want) {
+				t.Fatalf("missing %q in:\n%s", tc.want, joined)
+			}
+		})
 	}
 }

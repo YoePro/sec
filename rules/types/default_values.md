@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-11-23 (§ 65B Arena default, MD-136); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-09-28
+- **Last updated:** 2026-12-01 (§ 31A set defaults, MD-137); 2026-11-23 (§ 65B Arena default, MD-136); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-09-28
 - **Document revision:** 1.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/default_values.md`
@@ -1231,6 +1231,12 @@ and requires an approved allocation context. Map and set literal syntax remains
 governed by their own collection rules.
 
 ---
+
+## § 31A Set defaults (Sec 0.1.1)
+
+**§ 31A(1)** **Amendment MD-137 (2026-12-01, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` §§ 4(3), 7(1)).** Every valid `set[T]` and `set[T, Capacity]` is defaultable independently of whether `T` is defaultable. The default of `set[T]` is an initialized empty set with length and capacity zero, no initialized elements and no allocation; the default of `set[T, Capacity]` has length zero, maximum capacity `Capacity`, no live elements and no hidden growth allocation. An omitted set field (§ 20) and `let mut s: set[int]` use this default.
+
+**§ 31A(2)** The canonical explicit forms are `set[T] {}` and, with an expected set type, `{}` (`rules/foundations/grammar.md` § 72A). Map and list defaults stay independent.
 
 ## § 32 Enums
 

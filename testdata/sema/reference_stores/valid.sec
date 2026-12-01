@@ -1,0 +1,41 @@
+module main
+
+type Pair struct { Value: int, Item: Option[ref int] }
+type Registry struct { Item: ref int }
+static let Stable: int := 42
+
+fn Local(source: ref int) void {
+    let mut registry := Registry { Item: source }
+    registry.Item = source
+}
+
+fn StaticSource(destination: ref mut Registry) void {
+    destination.Item = ref Stable
+}
+
+fn SameOrigin(value: ref mut Pair) void {
+    value.Item = Some(ref value.Value)
+}
+
+impl Pair {
+    fn Keep() void {
+        self.Item = Some(ref self.Value)
+    }
+}
+
+type View struct { Registry: ref mut Registry }
+impl View {
+    fn StableReference() void {
+        self.Registry.Item = ref Stable
+    }
+}
+
+fn LocalAlias(source: ref int) void {
+    let mut registry := Registry { Item: source }
+    let target := ref mut registry
+    target.Item = source
+}
+
+fn Empty(value: ref mut Pair) void {
+    value.Item = None
+}

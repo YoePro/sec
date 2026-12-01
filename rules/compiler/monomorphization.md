@@ -2,7 +2,7 @@
 
 - Status: Canonical normative rulebook
 - Created: 2026-09-04
-- Last updated: 2026-11-01 (§§ 5.3, 11 error parameters, MD-120); 2026-10-27 (MD-117 type-pack specialization identity, § 9.1)
+- Last updated: 2026-12-01 (§§ 5.4, 12.5 interface member effect guarantees, MD-053); 2026-11-01 (§§ 5.3, 11 error parameters, MD-120); 2026-10-27 (MD-117 type-pack specialization identity, § 9.1)
 - Document revision: 1.0
 - Language version: Sec 0.1
 - Canonical path: `rules/compiler/monomorphization.md`
@@ -226,6 +226,8 @@ A parameter `E: error` (MD-120, `rules/declarations/generics.md` § 15A) gives t
 An explicit semantic guarantee declared by a generic template applies to every valid substitution.
 
 Concrete specialization may refine an inferred implementation fact but must not weaken an explicit declared guarantee.
+
+**Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` §§ 3(5), 5(4)).** Effect guarantees declared on interface method requirements are part of the generic contracts available to template verification (`rules/declarations/interfaces.md` § 7). A guarantee required of a generic interface requirement or generic implementing method holds for every valid substitution; proof of one concrete specialization cannot substitute for it.
 
 ## 6. Demand-driven specialization
 
@@ -581,6 +583,8 @@ A call-graph node may therefore combine one target-independent `InstantiationIde
 Generic templates are checked against declared effect guarantees using their generic contracts.
 
 A concrete specialization may refine an inferred effect summary when concrete facts are stronger than the template-level upper bound. It must not weaken an explicit declared guarantee.
+
+**Amendment MD-053 (2026-12-01).** A call to a constraint member contributes the member's declared interface effect guarantees to template checking; an undeclared guarantee stays unknown. No specialization or shared physical body may weaken a declared guarantee or bypass its verification (§ 5.4).
 
 ### 12.6 Stack and other resource analysis
 

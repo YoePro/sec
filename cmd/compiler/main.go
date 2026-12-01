@@ -14,6 +14,7 @@ import (
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
+	"sec/internal/project"
 	"sec/internal/sema"
 )
 
@@ -972,38 +973,15 @@ func sourceIncludePaths(path string, target CompilerTarget) ([]string, bool) {
 	return sourceIncludePathsWithSources(path, target, nil)
 }
 
+// sourceIncludePathsWithSources selects compiler-owned roots through the project
+// model before ordinary project lookup. An unresolved reserved root never falls
+// through to a project-local module.
+// Rules: rules/projects/projects.md — §16; rules/projects/modules.md — §§8–9.
 func sourceIncludePathsWithSources(path string, target CompilerTarget, sourceFiles []string) ([]string, bool) {
-	if paths, ok := compilerStandardLibrarySources(path, target, sourceFiles); ok {
+	resolver := project.NewSourceModuleResolver(findCompilerSourceRoot(sourceFiles), "")
+	if paths, owned := resolver.CompilerImportSources(path); owned {
+		paths = compilerTargetImportSources(paths, target)
 		return paths, len(paths) != 0
-	}
-	if canSourceIncludePlatform(path) {
-		trimmed := strings.Trim(strings.TrimSuffix(path, ".sec"), "/")
-		base := filepath.Join("sec", filepath.FromSlash(trimmed))
-		if _, err := os.Stat(base); err != nil {
-			base = filepath.Join(findCompilerSourceRoot(sourceFiles), base)
-		}
-		if info, err := os.Stat(base); err == nil && info.IsDir() {
-			matches, globErr := filepath.Glob(filepath.Join(base, "*.sec"))
-			if globErr != nil {
-				return nil, false
-			}
-			sort.Strings(matches)
-			return matches, len(matches) > 0
-		}
-		if filepath.Ext(base) != ".sec" {
-			base += ".sec"
-		}
-		return []string{base}, true
-	}
-	module := stdlibModuleName(path)
-	if canSourceIncludeModule(module) {
-		paths := stdlibModulePaths(module, target, sourceFiles)
-		return paths, len(paths) > 0
-	}
-	sourcePath, ok := sourceIncludePath(path, target)
-	if ok {
-		sourcePath = resolveCompilerRelativeSourcePath(sourcePath, sourceFiles)
-		return []string{sourcePath}, true
 	}
 	return projectIncludePaths(path, sourceFiles)
 }
@@ -1031,18 +1009,7 @@ func findCompilerSourceRoot(sourceFiles []string) string {
 	if executable, err := os.Executable(); err == nil {
 		starts = append(starts, filepath.Dir(executable))
 	}
-	for _, start := range starts {
-		for current := filepath.Clean(start); ; current = filepath.Dir(current) {
-			if info, err := os.Stat(filepath.Join(current, "sec", "platform")); err == nil && info.IsDir() {
-				return current
-			}
-			parent := filepath.Dir(current)
-			if parent == current {
-				break
-			}
-		}
-	}
-	return "."
+	return project.DiscoverCompilerSourceRoot(starts)
 }
 
 func projectIncludePaths(path string, sourceFiles []string) ([]string, bool) {
@@ -1743,6 +1710,15 @@ func qualifyLocalTypesInExpression(expr ast.Expression, module string, localType
 		if expr.Type != nil {
 			qualifyLocalTypeReference(expr.Type, module, localTypes)
 		}
+	case *ast.SetLiteral:
+		// grammar.md § 72A: an explicit set type and the elements resolve in
+		// the declaring module.
+		if expr.Type != nil {
+			qualifyLocalTypeReference(expr.Type, module, localTypes)
+		}
+		for _, element := range expr.Elements {
+			qualifyLocalTypesInExpression(element, module, localTypes)
+		}
 	case *ast.ArrayLiteral:
 		for _, element := range expr.Elements {
 			qualifyLocalTypesInExpression(element, module, localTypes)
@@ -1869,6 +1845,10 @@ func qualifyLocalCallsInExpression(expr ast.Expression, module string, localFunc
 			}
 		}
 	case *ast.ArrayLiteral:
+		for _, element := range expr.Elements {
+			qualifyLocalCallsInExpression(element, module, localFunctions)
+		}
+	case *ast.SetLiteral:
 		for _, element := range expr.Elements {
 			qualifyLocalCallsInExpression(element, module, localFunctions)
 		}

@@ -1,0 +1,7 @@
+module main
+
+fn Value() int { return 42 }
+
+fn F() Result[Task[int], TaskSpawnError] {
+    return spawn { Value() }
+}

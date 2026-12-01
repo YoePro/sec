@@ -174,7 +174,11 @@ type Type struct {
 	EventCapacity          int64
 	EventCapacitySet       bool
 	FunctionParameterTypes []Type
-	FunctionReturnType     *Type
+	// FunctionParameterConsuming preserves forced -> parameter modes.
+	// Missing entries are ordinary by-value parameters, for legacy facts.
+	// Rules: rules/declarations/lambda-functions.md — §§7,11.
+	FunctionParameterConsuming []bool
+	FunctionReturnType         *Type
 	// FunctionVariadic preserves native variadic shape for function values.
 	// The final FunctionParameterTypes item is the element type when true.
 	FunctionVariadic bool
@@ -703,6 +707,11 @@ type Function struct {
 	// native function or interface requirement; nil when a body contract is inferred.
 	// Rules: rules/concurrency/cancellation.md — § 24A(5).
 	ExecutionRequirements []string
+	// EffectGuarantees is the normalized set of verified effect guarantees
+	// declared on an interface method requirement, in canonical order
+	// (noAlloc, noPanic, noBlock); nil for every other callable.
+	// Rules: rules/declarations/interfaces.md — §§ 2, 6 Amendment MD-053.
+	EffectGuarantees []DeclaredEffectGuarantee
 	// CustomFree marks the non-callable `free` lifecycle body of a type.
 	CustomFree bool
 	// TrustedNoPanic records an extern declaration annotated @noPanic: a
@@ -1037,6 +1046,10 @@ func decimalCoefficientBits(target Type) uint {
 }
 
 type Symbol struct {
+	// Canonical may-target facts are independent from exact environment identity.
+	// Rules: rules/analysis/closure_analysis.md §§18-20.
+	callableTargets    CallableTargetSet
+	hasCallableTargets bool
 	// Immutable UTF-8 scalar count; collections.md 7.10 (MD-126). Never mutated in place.
 	stringRuneLength *big.Int
 	// DecimalExact is the exact folded value and scale of an immutable
@@ -1137,6 +1150,10 @@ func builtinTypes() map[string]Type {
 	// Keep the standalone fallback per analyzer so loaded source can refine it.
 	types["ConversionError"] = builtinConversionErrorType(types["ContractError"])
 
+	// owner.md §9(4): preserve the canonical allocation payload and a
+	// detached generic union template for each builtin table/analyzer.
+	types["OwnerCreationError"] = builtinOwnerCreationErrorType(types["AllocationError"])
+
 	for _, iface := range CompilerKnownInterfaces() {
 		types[iface.Name] = iface
 	}
@@ -1171,6 +1188,8 @@ func newBuiltinTypes() map[string]Type {
 		"HardwareInstance": {Name: "HardwareInstance", Kind: HardwareInstanceType, GenericParameters: []string{"T"}},
 		"never":            {Name: "never", Kind: NeverType},
 		"Arena":            {Name: "Arena", Kind: StructType},
+		"Owner":            builtinOwnerType("Owner"),
+		"PreparedOwner":    builtinOwnerType("PreparedOwner"),
 		"AllocationError": {
 			Name:       "AllocationError",
 			Kind:       EnumType,
@@ -1481,6 +1500,8 @@ func newBuiltinTypes() map[string]Type {
 	installCompilerKnownBuildInfo(types)
 	installCompilerKnownTaskErrorPayload(types)
 	installCompilerKnownStringErrorPayloads(types)
+	// owner.md §9(4): install after the allocation identity is complete.
+	types["OwnerCreationError"] = builtinOwnerCreationErrorType(types["AllocationError"])
 	types["ThreadConfig"] = builtinThreadConfigType(types)
 
 	return types
@@ -1773,6 +1794,10 @@ func triviallyDestructible(typ Type, visiting map[string]bool) bool {
 //   - rules/concurrency/channels.md — §§21, 31, 35, and 36 endpoint/ticket destruction
 //   - rules/concurrency/events.md — "Subscription"
 func compilerKnownRequiresDestruction(typ Type) bool {
+	// owner.md §§2,4,6: carrier lifecycle is opaque, not an empty struct.
+	if _, ok := ownerCarrierType(typ); ok {
+		return true
+	}
 	if !typ.Intrinsic {
 		return false
 	}

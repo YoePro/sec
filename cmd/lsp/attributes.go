@@ -151,6 +151,10 @@ func attributeTargetAfter(text string, offset int) (parser.AttributeTarget, bool
 		if cut := strings.IndexAny(word, "({"); cut > 0 {
 			word = word[:cut] // init(value: int), free{
 		}
+		// MD-053: a method requirement directly inside an interface body.
+		if (word == "fn" || ((word == "mut" || word == "static") && len(fields) > 1 && strings.HasPrefix(fields[1], "fn"))) && insideInterfaceBody(text[:offset]) {
+			return parser.AttributeTargetInterfaceMethod, true
+		}
 		switch word {
 		case "fn":
 			if braceDepth(text[:offset]) > 0 {
@@ -192,6 +196,27 @@ func initializesLambda(line string) bool {
 	}
 	initializer := strings.TrimSpace(line[assign+2:])
 	return strings.HasPrefix(initializer, "fn(") || strings.HasPrefix(initializer, "capture(")
+}
+
+// insideInterfaceBody reports whether the innermost open brace before the
+// end of text opens an interface body (rules/foundations/grammar.md § 27(7)).
+func insideInterfaceBody(text string) bool {
+	stack := []bool{}
+	interfacePending := false
+	for _, token := range sourceTokens("", text) {
+		switch token.Type {
+		case lexer.INTERFACE:
+			interfacePending = true
+		case lexer.LBRACE:
+			stack = append(stack, interfacePending)
+			interfacePending = false
+		case lexer.RBRACE:
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+		}
+	}
+	return len(stack) > 0 && stack[len(stack)-1]
 }
 
 func braceDepth(text string) int {
@@ -238,6 +263,10 @@ func attributeHover(text string, program *ast.Program, analyzer *sema.Analyzer, 
 	switch {
 	case !sema.AttributeImplemented(name):
 		lines = append(lines, "Status: not implemented yet; the compiler rejects it rather than accept it without its meaning")
+	case function != nil && !function.Extern && function.Body == nil && isGuaranteeAttribute(name):
+		// interfaces.md § 6 Amendment MD-053: a requirement's guarantee is a
+		// contract on every conformance, not a proof about a body.
+		lines = append(lines, "Status: interface requirement contract; every conforming implementation must satisfy it (conformance proof is not enforced yet)")
 	case function != nil && function.Extern && isGuaranteeAttribute(name):
 		lines = append(lines, "Status: trusted foreign contract; the compiler cannot verify the foreign body")
 	case isGuaranteeAttribute(name):
@@ -260,7 +289,7 @@ func attributeHover(text string, program *ast.Program, analyzer *sema.Analyzer, 
 		lines = append(lines, "Attached to: "+body.Kind+" `"+body.Name+"` (the callable body, not its binding, property or impl)")
 		lines = append(lines, guaranteeCauseLines(analyzer.CallGraph(), body.Callable, attributes)...)
 	}
-	if function != nil && !function.Extern && function.Name != nil && analyzer != nil {
+	if function != nil && !function.Extern && function.Body != nil && function.Name != nil && analyzer != nil {
 		graph := analyzer.CallGraph()
 		if nodes := graph.NodesForDeclaration(function.Name.Token); len(nodes) == 1 {
 			lines = append(lines, guaranteeCauseLines(graph, nodes[0].ID, attributes)...)
@@ -353,6 +382,18 @@ func writtenAttributeAt(program *ast.Program, token lexer.Token) (*ast.Attribute
 			if statement != nil {
 				if found := match(statement.Attributes); found != nil {
 					return found, statement.Attributes, nil
+				}
+			}
+		case *ast.InterfaceDeclaration:
+			// MD-053: effect guarantees on interface method requirements.
+			if statement == nil {
+				continue
+			}
+			for _, method := range statement.Methods {
+				if method != nil {
+					if found := match(method.Attributes); found != nil {
+						return found, method.Attributes, method
+					}
 				}
 			}
 		case *ast.ImplStatement:

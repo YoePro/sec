@@ -101,7 +101,7 @@ extern "C" fn native() int32
 		line, character int
 		want            []string
 	}{
-		{6, 2, []string{"**@noBlock**", "Allowed on: a function or method", "Status: verified by the compiler", "Effective guarantees: `noBlock` (written)", "May block: `yes` via `Wait` (Receiver.Receive at 9:13)"}},
+		{6, 2, []string{"**@noBlock**", "Allowed on: a function, method or interface method requirement", "Status: verified by the compiler", "Effective guarantees: `noBlock` (written)", "May block: `yes` via `Wait` (Receiver.Receive at 9:13)"}},
 		{11, 2, []string{"**@interrupt**", "Arguments: named: vector (required: vector)", "Status: not implemented yet", "`isr` (implied by @interrupt)", "`noBlock` (implied by @interrupt via @isr)", "May panic: `no`", "May block: `no`"}},
 		{15, 2, []string{"**@noPanic**", "Status: trusted foreign contract"}},
 	} {

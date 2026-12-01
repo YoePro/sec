@@ -46,6 +46,9 @@ func canonicalSemaType(t sema.Type) string {
 		parameters := make([]string, len(t.FunctionParameterTypes))
 		for index, parameter := range t.FunctionParameterTypes {
 			parameters[index] = canonicalSemaType(parameter)
+			if sema.FunctionParameterIsConsuming(t, index) {
+				parameters[index] = "->" + parameters[index]
+			}
 		}
 		if t.FunctionVariadic && len(parameters) > 0 {
 			parameters[len(parameters)-1] = "..." + parameters[len(parameters)-1]

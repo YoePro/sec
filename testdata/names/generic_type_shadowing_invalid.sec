@@ -21,7 +21,7 @@ interface Reader[Value] {
 type Forward[Later] struct {}
 type Later struct {}
 
-type Owner struct {}
-impl Owner {
-    type Nested[Owner] struct {}
+type Owned struct {}
+impl Owned {
+    type Nested[Owned] struct {}
 }

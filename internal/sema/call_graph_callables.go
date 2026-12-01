@@ -54,9 +54,9 @@ func functionTypeGraphContract(typ Type) *OpenCallableContract {
 	contract := &OpenCallableContract{ReturnType: graphTypeIdentity(*typ.FunctionReturnType),
 		Capability: normalizedCallableCapability(typ.FunctionCapability), ABI: "Sec", Provenance: "validated-function-type",
 		ExecutionRequirements: slices.Clone(typ.FunctionRequirements), RequirementBody: typ.FunctionRequirementBody}
-	for _, typ := range typ.FunctionParameterTypes {
-		contract.Parameters = append(contract.Parameters, CallableParameterContract{TypeIdentity: graphTypeIdentity(typ),
-			Ref: typ.Kind == ReferenceType, MutableRef: typ.ReferenceMutable})
+	for i, parameter := range typ.FunctionParameterTypes {
+		contract.Parameters = append(contract.Parameters, CallableParameterContract{TypeIdentity: graphTypeIdentity(parameter),
+			Ref: parameter.Kind == ReferenceType, MutableRef: parameter.ReferenceMutable, Consuming: FunctionParameterIsConsuming(typ, i)})
 	}
 	if typ.FunctionVariadic && len(contract.Parameters) > 0 {
 		contract.Parameters[len(contract.Parameters)-1].Variadic = true
@@ -101,8 +101,8 @@ func cloneOpenCallableContract(contract *OpenCallableContract) *OpenCallableCont
 func (a *Analyzer) openFunctionValueTargets(expression ast.Expression, contract *OpenCallableContract) CallableTargetSet {
 	targets := CallableTargetSet{HasOpenContract: true, OpenContract: contract.ID, Contract: contract}
 	seen := map[CallableBodyID]bool{}
-	add := func(identity ResolvedCallableIdentity) {
-		for _, body := range identity.Targets.KnownTargets {
+	add := func(known CallableTargetSet) {
+		for _, body := range known.KnownTargets {
 			if _, exists := a.callGraph.bodyNodes[body]; exists && !seen[body] {
 				seen[body] = true
 				targets.KnownTargets = append(targets.KnownTargets, body)
@@ -110,16 +110,20 @@ func (a *Analyzer) openFunctionValueTargets(expression ast.Expression, contract 
 		}
 	}
 	if identity, ok := a.resolvedCallableIdentities[expression]; ok {
-		add(identity)
+		add(identity.Targets)
 	}
 	if identifier, ok := expression.(*ast.Identifier); ok {
 		if symbol, exists := a.symbols.lookup(identifier.Value); exists {
+			if symbol.hasCallableTargets {
+				add(symbol.callableTargets)
+			}
 			if symbol.HasCallableIdentity {
-				add(symbol.CallableIdentity)
+				add(symbol.CallableIdentity.Targets)
 			}
 			for _, write := range a.nestedCallableWrites[sourceTokenLocation(symbol.Token)] {
+				add(write.Targets)
 				if write.Known {
-					add(write.Identity)
+					add(write.Identity.Targets)
 				}
 			}
 		}
@@ -191,7 +195,7 @@ func validGraphCallableContract(contract *OpenCallableContract, scope CallGraphS
 		return false
 	}
 	for i, parameter := range contract.Parameters {
-		if parameter.TypeIdentity == "" || (parameter.MutableRef && !parameter.Ref) || (parameter.Variadic && i != len(contract.Parameters)-1) {
+		if parameter.TypeIdentity == "" || (parameter.MutableRef && !parameter.Ref) || (parameter.Variadic && i != len(contract.Parameters)-1) || (parameter.Consuming && (parameter.Ref || parameter.Variadic)) {
 			return false
 		}
 	}

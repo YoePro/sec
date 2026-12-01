@@ -2389,6 +2389,8 @@ func expressionToken(expr ast.Expression) lexer.Token {
 		return expr.Token
 	case *ast.ArrayLiteral:
 		return expr.Token
+	case *ast.SetLiteral:
+		return expr.Token
 	case *ast.IndexExpression:
 		return expr.Token
 	case *ast.SliceExpression:
@@ -2939,6 +2941,14 @@ func (p *Parser) parseInterfaceDeclaration() ast.Statement {
 			fn.ReceiverCapability = ast.ReceiverMutable
 			stmt.Methods = append(stmt.Methods, fn)
 			p.attachDocumentation(documentation, fn)
+		case lexer.AT:
+			attributes, attached := p.parseAttributeSet()
+			if !attached {
+				return nil
+			}
+			if !p.parseAttributedInterfaceMethod(stmt, attributes, documentation) {
+				return nil
+			}
 		case lexer.CONSUME_ARROW:
 			invalid := p.parseConsumingInterfaceReceiver()
 			if invalid != nil {
@@ -3011,6 +3021,51 @@ func (p *Parser) parseInterfaceDeclaration() ast.Statement {
 	}
 
 	return stmt
+}
+
+// parseAttributedInterfaceMethod attaches an attribute set to the following
+// shared, mutable or static interface method requirement. Only the verified
+// effect guarantees are accepted there; a set before any other member is
+// reported and that member is then parsed by the ordinary member loop. It
+// returns false when the method signature itself cannot be parsed.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 27 InterfaceMethod, § 27(7) (MD-053)
+//   - rules/foundations/attributes.md — § 68(7)
+//   - rules/declarations/interfaces.md — § 2 Amendment MD-053
+func (p *Parser) parseAttributedInterfaceMethod(stmt *ast.InterfaceDeclaration, attributes []*ast.Attribute, documentation []lexer.Token) bool {
+	receiver := ast.ReceiverShared
+	static := false
+	switch {
+	case p.peekToken.Type == lexer.FN:
+	case p.peekToken.Type == lexer.MUT && p.tokenAfterPeek() == lexer.FN:
+		p.nextToken()
+		receiver = ast.ReceiverMutable
+	case p.peekToken.Type == lexer.STATIC && p.tokenAfterPeek() == lexer.FN:
+		p.nextToken()
+		static = true
+	default:
+		for _, attribute := range attributes {
+			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
+				"@%s may only precede an interface method requirement inside an interface, not a property, event or the interface itself at %d:%d",
+				attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
+		}
+		return true
+	}
+	p.nextToken()
+	start := p.curToken
+	fn := p.parseFunctionSignature(true)
+	if fn == nil {
+		return false
+	}
+	if receiver == ast.ReceiverMutable {
+		fn.ReceiverCapability = ast.ReceiverMutable
+	}
+	fn.Static = static
+	fn.Attributes = p.acceptAttributes(attributes, attributeOnInterfaceMethod, start)
+	stmt.Methods = append(stmt.Methods, fn)
+	p.attachDocumentation(documentation, fn)
+	return true
 }
 
 // parseInterfaceEvent parses an interface event requirement and retains an
@@ -5624,6 +5679,27 @@ func (p *Parser) parseFunctionTypeReference() *ast.TypeReference {
 	}
 
 	for p.peekToken.Type != lexer.RPAREN && p.peekToken.Type != lexer.EOF {
+		// Callable parameter modes are outside TypeReference: -> fn() void
+		// here consumes a shared callable parameter; parentheses can instead
+		// make the consuming capability part of its nested type.
+		// Rules: rules/foundations/grammar.md — §101; lambda-functions.md — §7.
+		consuming, variadic := false, false
+		if ref.FunctionVariadic {
+			p.addError("variadic function type parameter must be last at %d:%d", p.peekToken.Line, p.peekToken.Column)
+			invalidChild = true
+		}
+		if p.peekToken.Type == lexer.CONSUME_ARROW {
+			p.nextToken()
+			consuming = true
+		}
+		if p.peekToken.Type == lexer.SPREAD {
+			p.nextToken()
+			variadic = true
+		}
+		if consuming && variadic {
+			p.addError("consuming variadic function type parameters are not supported at %d:%d", p.curToken.Line, p.curToken.Column)
+			invalidChild = true
+		}
 		if !p.expectPeekTypeStart() {
 			// A missing parameter type at a list boundary is retained as an
 			// invalid type so the list, and the declaration around it, keep
@@ -5633,6 +5709,7 @@ func (p *Parser) parseFunctionTypeReference() *ast.TypeReference {
 				return p.markInvalidTypeReference(ref)
 			}
 			ref.FunctionParameterTypes = append(ref.FunctionParameterTypes, p.invalidTypeReference(p.peekToken, ""))
+			ref.FunctionParameterConsuming = append(ref.FunctionParameterConsuming, consuming)
 			invalidChild = true
 			if p.peekToken.Type == lexer.COMMA {
 				p.nextToken()
@@ -5641,6 +5718,12 @@ func (p *Parser) parseFunctionTypeReference() *ast.TypeReference {
 		}
 		parameterType := p.parseTypeReference()
 		ref.FunctionParameterTypes = append(ref.FunctionParameterTypes, parameterType)
+		ref.FunctionParameterConsuming = append(ref.FunctionParameterConsuming, consuming)
+		ref.FunctionVariadic = ref.FunctionVariadic || variadic
+		if parameterType != nil && parameterType.Ref && (consuming || variadic) {
+			p.addError("consuming or variadic function type parameter cannot use ref at %d:%d", parameterType.Token.Line, parameterType.Token.Column)
+			invalidChild = true
+		}
 		if parameterType == nil || parameterType.Invalid {
 			invalidChild = true
 		}

@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-06
-- Last updated: 2026-10-27 (§ 15(5), MD-062 unit metadata reads)
+- Last updated: 2026-12-01 (§ 8(8) channel option fields and transient set literals, MD-137); 2026-10-27 (§ 15(5), MD-062 unit metadata reads)
 - Document revision: 1.1
 - Sec language version: 0.1
 - Canonical path: `rules/compiler/compile_time_evaluation.md`
@@ -233,6 +233,8 @@ compiler-known inputs: those ordinary semantic CTE permits
 § 8(6) These positions may read immutable values already established by semantic CTE, execute ordinary, static, and instance functions and property getters whose concrete execution is CTE-legal, and use path-sensitive legality; ordinary mutable static state is not CTE-readable. Sec has no `const fn` or `comptime fn` category for them (MD-011; `rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md` § 3).
 
 § 8(7) An implementation must evaluate these positions with the canonical semantic CTE evaluator, never a contract-only constant evaluator.
+
+§ 8(8) **Amendment MD-137 (2026-12-01, Sec 0.1.1, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` § 8).** `ChannelOptions.MaxSenders` and `ChannelOptions.Capabilities` at channel construction are `SemanticCompileTimeRequiredContext`s owned by `rules/concurrency/channels.md` § 6(3). In semantic CTE, set literal construction has a canonical evaluator-local equivalent: a typed transient set with the ordinary uniqueness, evaluation-order, element-ownership and bounded-capacity semantics, as transient evaluator storage under §§ 24–25 and 34 — never a target runtime allocator, and an explicit runtime allocator resource is not replaced by an evaluator allocator. Host exhaustion or evaluator limits are compiler diagnostics, never a fabricated target allocation failure. Channel configuration consumes the resulting finite membership and sender count without leaking evaluator pointers or allocation identities into the program. This is a semantic-metadata context, not a general static materialization rule for sets or other owning collections.
 
 ---
 

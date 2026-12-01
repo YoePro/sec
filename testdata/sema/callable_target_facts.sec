@@ -1,0 +1,48 @@
+module main
+
+fn Safe(value: int) int { return value }
+fn Risky(value: int) int {
+    assert value > 0
+    return value
+}
+
+fn Closed(flag: bool, value: int) int {
+    let mut operation: fn(int) int := Safe
+    if flag { operation = Risky }
+    let copied := operation
+    return copied(value)
+}
+
+fn Open(operation: fn(int) int, value: int) int {
+    let copied := operation
+    return copied(value)
+}
+
+fn Mixed(flag: bool, unknown: fn(int) int, value: int) int {
+    let mut operation: fn(int) int := Safe
+    if flag { operation = Risky } else { operation = unknown }
+    let first := operation
+    let second := first
+    return second(value)
+}
+
+fn Capture(flag: bool, unknown: fn(int) int, value: int) int {
+    let mut operation: fn(int) int := Safe
+    if flag { operation = unknown }
+    let callback := capture(operation) fn(input: int) int {
+        return operation(input)
+    }
+    return callback(value)
+}
+
+fn Rebound(unknown: fn(int) int, value: int) int {
+    let mut operation: fn(int) int := unknown
+    operation = Safe
+    let copied := operation
+    return copied(value)
+}
+
+fn Contract(operation: fn(-> int) int require(task), value: int) int {
+    let copied := operation
+    return copied(<-value)
+}

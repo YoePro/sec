@@ -281,7 +281,12 @@ func sortGraphScopes(scopes []CallGraphScope) {
 // Version 7 retains canonical bounded-recursion input and transition facts.
 // Version 6 preserves atomic fence ordering events; older producers omitted
 // them. Version 5 introduced validated allocation summaries and uncertainty.
-const callGraphCheckpointVersion = 8
+// Version 9 invalidates producers which erased callable argument consumption.
+// Version 10 invalidates graphs from before declared interface-view effects
+// and conservative owned custom-free invocation edges were produced.
+// Version 11 invalidates producers which discarded generic constraint effect
+// guarantees or failed to account for unknown generic ownership cleanup.
+const callGraphCheckpointVersion = 11
 
 type graphCheckpoint struct {
 	Format  string

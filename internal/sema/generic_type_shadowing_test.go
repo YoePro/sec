@@ -14,7 +14,7 @@ func TestGenericParameterShadowsSameModuleType(t *testing.T) {
 		invalid []string
 	}{
 		{"generic_type_shadowing_valid.sec", nil},
-		{"generic_type_shadowing_invalid.sec", []string{"Item", "Output", "State", "Value", "Later", "Owner"}},
+		{"generic_type_shadowing_invalid.sec", []string{"Item", "Output", "State", "Value", "Later", "Owned"}},
 	} {
 		t.Run(test.file, func(t *testing.T) {
 			source, err := os.ReadFile("../../testdata/names/" + test.file)

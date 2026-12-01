@@ -8,10 +8,12 @@ import (
 
 // nestedCallableWrite is one assignment to a function-value binding in a
 // scope nested below its declaration; Known is false when the assigned
-// value's callable identity could not be resolved.
+// value's callable identity could not be resolved. Targets independently keeps
+// the canonical known subset and covering contract of such an open value.
 type nestedCallableWrite struct {
 	Identity ResolvedCallableIdentity
 	Known    bool
+	Targets  CallableTargetSet
 }
 
 // logNestedCallableWrite records an assignment to a function-value binding
@@ -33,6 +35,7 @@ func (a *Analyzer) logNestedCallableWrite(name string) {
 	a.nestedCallableWrites[key] = append(a.nestedCallableWrites[key], nestedCallableWrite{
 		Identity: cloneResolvedCallableIdentity(symbol.CallableIdentity),
 		Known:    symbol.HasCallableIdentity,
+		Targets:  cloneCallableTargetSet(symbol.callableTargets),
 	})
 }
 
@@ -141,6 +144,7 @@ func loopAssignedNames(function *ast.FunctionDeclaration) map[string]bool {
 // rules/analysis/closure_analysis.md — "Callable-flow analysis".
 func (a *Analyzer) recordFunctionValueCalleeBinding(callee ast.Expression, symbol Symbol) {
 	a.expressionTypes[callee] = symbol.Type
+	a.recordCallableTargets(callee, symbol.Type)
 	if identifier, ok := callee.(*ast.Identifier); ok {
 		a.bindDefinition(identifier.Token, symbol.Token)
 	}

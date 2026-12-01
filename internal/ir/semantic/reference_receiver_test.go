@@ -51,7 +51,7 @@ fn Use() int {
 	}
 	text := Format(module)
 	for _, want := range []string{
-		`Counter.Value(%0 self: !3 [shared-reference] {`, `proof=caller-owned-borrow space=ordinary stability=Stable provenance=receiver}`,
+		`Counter.Value(%0 self: !3 [shared-reference] {`, `proof=caller-owned-borrow space=ordinary stability=Stable provenance=receiver origins=[#`,
 		`Counter.Reset(%0 self: !9 [mutable-reference]`,
 		"place.field %1 field=#0", "place.field %4 field=#1", "place.write %2, %3",
 		`call.direct "main::Counter.Reset()"(%4[mutable-reference])`,

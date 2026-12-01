@@ -598,8 +598,10 @@ test "FromByteArrayLossy result is independent of input array" {
 }
 
 test "FromByteArrayLossy valid UTF8 matches strict decoding" {
-    let original    := "Räksmörgås € 🦊"
-    let bytes       := try ToByteArray(original)
-    let lossyResult := try FromByteArrayLossy(ref bytes)
+    let original     := "Räksmörgås € 🦊"
+    let bytes        := try ToByteArray(original)
+    let strictResult := try string.FromByteArray(bytes)
+    let lossyResult  := try FromByteArrayLossy(ref bytes)
+    testing.ExpectEqual(strictResult, lossyResult)
     testing.ExpectEqual(original, lossyResult)
 }

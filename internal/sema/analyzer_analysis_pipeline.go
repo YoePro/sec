@@ -25,8 +25,10 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 			run: once(func() {
 				a.analyzeFunctionBodies(program)
 				a.analyzeImplBodies(program)
+				a.reportCalleeStaticWriteConflicts()
 				a.linkGeneratedFieldCleanup()
 				a.analyzeTestBodies(program)
+				a.linkOwnedCleanupEffects()
 				a.validateLengthIndexBounds(program)
 			})},
 		{id: "string-materializations", dependencies: []string{"callable-bodies"}, priority: 40,
@@ -35,6 +37,7 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 				a.reportCheckedConversions()
 				a.validateArenaGenericRequirements()
 				a.validateRawAccessGenericRequirements()
+				a.validateOwnerGenericRequirements()
 				a.linkGenericSpecializations()
 			})},
 		{id: "no-panic", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 50,
@@ -47,6 +50,8 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 			})},
 		{id: "no-block", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 70,
 			run: once(func() { a.validateNoBlockGuarantees(program) })},
+		{id: "interface-effect-guarantees", dependencies: []string{"callable-bodies", "no-panic", "no-alloc", "no-block"}, priority: 70,
+			run: once(a.validateInterfaceEffectGuarantees)},
 		{id: "execution-context", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 71,
 			run: once(func() {
 				a.verifyExecutionRequirementContracts(program)

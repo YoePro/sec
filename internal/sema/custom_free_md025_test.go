@@ -145,11 +145,11 @@ fn Whole() void {
     discard pair
 }
 
-type Owner struct {
+type Owned struct {
     holder: Holder,
 }
 
-impl Owner {
+impl Owned {
     free {
         discard self.holder
     }

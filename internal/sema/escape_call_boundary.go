@@ -306,7 +306,7 @@ func (a *Analyzer) recordCallBoundaryEscapeFacts(callee Function, sourceArgs []a
 //   - rules/analysis/escape_analysis.md — "Call retention contracts" (UnknownRetention), "Unknown", "Calls", "Call-boundary semantic classification"
 //   - rules/analysis/closure_analysis.md — "Exact", closed and open target sets
 //   - rules/analysis/call_graph.md — "Unknown concrete target"
-func (a *Analyzer) recordFunctionValueCallEscapeFacts(call *ast.CallExpression, calleeType Type) {
+func (a *Analyzer) recordFunctionValueCallEscapeFacts(call *ast.CallExpression, calleeType Type, arguments []ast.Expression, prepared []bool) {
 	if a == nil || call == nil || a.summaryPass || a.inLambda || a.escapeAnalysis == nil || a.currentCallable == "" || !a.callGraphPathReachable {
 		return
 	}
@@ -315,7 +315,7 @@ func (a *Analyzer) recordFunctionValueCallEscapeFacts(call *ast.CallExpression, 
 	if calleeType.FunctionVariadic {
 		fixed--
 	}
-	for index, arg := range call.Arguments {
+	for index, arg := range arguments {
 		parameterType, ok := functionTypeParameterForArgument(calleeType, index)
 		if !ok {
 			return
@@ -334,13 +334,20 @@ func (a *Analyzer) recordFunctionValueCallEscapeFacts(call *ast.CallExpression, 
 		} else {
 			sources = []EscapeSource{{Kind: EscapeSourceTemporary, ParameterIndex: -1, Token: expressionToken(source)}}
 		}
+		preparedCopy := index < len(prepared) && prepared[index]
+		if preparedCopy {
+			// Spread preparation copies indexed elements, not the source
+			// collection owner; retained dependencies remain attributed to it.
+			// Rules: rules/declarations/spread.md — §§3,4.2–4.4.
+			typ, typed = parameterType, true
+		}
 		relation := EscapeCallCopy
 		switch {
 		case parameterType.Kind == ReferenceType && parameterType.ReferenceMutable:
 			relation = EscapeCallMutableBorrow
 		case parameterType.Kind == ReferenceType:
 			relation = EscapeCallBorrow
-		case explicit || !typed || requiresOwnershipTransfer(typ):
+		case !preparedCopy && (FunctionParameterIsConsuming(calleeType, parameterIndex) || explicit || !typed || requiresOwnershipTransfer(typ)):
 			relation = EscapeCallOwnershipTransfer
 		}
 		a.escapeAnalysis.addCallArgument(a.currentFunctionMetadata, EscapeCallArgument{

@@ -1,0 +1,68 @@
+module core
+
+/**
+ * Selects the target default, a preference or a required configuration value.
+ * Plain T never converts implicitly to Preferred(T).
+ * Rules: rules/concurrency/threads.md section 4.
+ */
+type ThreadSetting[T] union {
+    Default
+    Preferred(T)
+    Required(T)
+}
+
+/**
+ * Controls whether a committed thread may start immediately or waits for Start.
+ * Eager is the default. Deferred never starts the user callable before Start.
+ * Rules: rules/concurrency/threads.md section 5.
+ */
+enum ThreadStartMode {
+    Eager
+    Deferred
+}
+
+/**
+ * Portable relative scheduling intent, not a native numeric priority.
+ * Highest does not imply real-time scheduling.
+ * Rules: rules/concurrency/threads.md section 6.
+ */
+enum ThreadPriority {
+    Lowest
+    Low
+    Normal
+    High
+    Highest
+}
+
+/**
+ * Immutable set of canonical logical CPU indices, distinct from set[uint].
+ * Valid indices and supported affinity depend on the selected target.
+ * Rules: rules/concurrency/threads.md section 7.
+ */
+type CpuSet
+
+/**
+ * Owns compiler/target-managed, non-copyable thread backing storage.
+ * Construction and immutable Capacity are compiler-known operations; this
+ * private field records capacity, not the physical backing representation.
+ * Rules: rules/concurrency/threads.md section 8.
+ */
+@noCopy
+type ThreadStorage struct {
+    _capacity: uint,
+}
+
+/**
+ * Physical-thread configuration; may hold an exclusive storage borrow.
+ * Compiler-owned initialization supplies Default settings, Eager and None.
+ * Rules: rules/concurrency/threads.md sections 10-11.
+ */
+@noCopy
+type ThreadConfig struct {
+    Name: ThreadSetting[string],
+    Stack: ThreadSetting[uint],
+    Affinity: ThreadSetting[CpuSet],
+    Priority: ThreadSetting[ThreadPriority],
+    Start: ThreadStartMode,
+    Storage: Option[ref mut ThreadStorage],
+}

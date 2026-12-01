@@ -151,7 +151,7 @@ func (a *Analyzer) checkAssignmentEscapesLocalReference(target ast.Expression, v
 	}
 	originName, originToken, ok := a.localReferenceOriginInExpression(value)
 	if !ok {
-		return false
+		return a.checkReferenceStoreLifetime(target, value)
 	}
 	targetRoot, ok := borrowRootName(target)
 	if !ok {
@@ -165,7 +165,7 @@ func (a *Analyzer) checkAssignmentEscapesLocalReference(target ast.Expression, v
 	// through its projected Place therefore cross the function boundary even
 	// though the parameter symbol itself is local.
 	if targetSymbol.Local && targetSymbol.Type.Kind != ReferenceType {
-		return false
+		return a.checkReferenceStoreLifetime(target, value)
 	}
 	if originName == "" {
 		originName = "local value"

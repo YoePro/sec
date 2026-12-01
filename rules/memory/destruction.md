@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-28
-- **Last updated:** 2026-11-30 (Amendment MD-130 static storage); 2026-11-30 (Amendment block-expression cleanup); 2026-11-30 (Amendment MD-135 unaccepted temporaries and uncommitted sources); 2026-11-03 (§ 8(8)–(9) match subject and condition full expressions, owner decision); 2026-10-21
+- **Last updated:** 2026-12-01 (§ 29(6) `Owner[T]`/`PreparedOwner[T]` termination, Sec 0.1.1); 2026-11-30 (Amendment MD-130 static storage); 2026-11-30 (Amendment block-expression cleanup); 2026-11-30 (Amendment MD-135 unaccepted temporaries and uncommitted sources); 2026-11-03 (§ 8(8)–(9) match subject and condition full expressions, owner decision); 2026-10-21
 - **Document revision:** 2.2
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/destruction.md`
@@ -927,6 +927,8 @@ the concrete cleanup obligation.
 **§ 29(4)** A target/profile may restrict destruction recursion when stack or realtime constraints require it.
 
 **§ 29(5)** The compiler may transform recursive destruction into iteration when observable semantics are preserved.
+
+**§ 29(6)** **Amendment Owner (2026-12-01, Sec 0.1.1, `rules/memory/owner.md` §§ 2(7), 6(3)–(4), 6(7)–(8)).** Ending an available `Owner[T]` destroys its `T` exactly once under these rules (applicable `free`, then field/element cleanup) and ends the Owner's own storage dependency; it does not reclaim backing bytes or reset/release the Arena, and a moved-from Owner performs no cleanup. §§ 29(1)–(5) apply to recursive Owner graphs without amendment; no constant-stack guarantee is introduced. An unused `PreparedOwner[T]` is terminated by ordinary cleanup (`discard` included) without initializing or destroying a `T`; its capacity behavior is `owner.md` §§ 6(8)–(13).
 
 ---
 

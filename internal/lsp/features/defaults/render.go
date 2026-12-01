@@ -10,7 +10,7 @@ import (
 // sourceDefault emits complete allocation-free construction syntax from Sema's
 // resolution. Bounded arrays never leak preview ellipses into source edits.
 // Rules: rules/types/default_values.md — "Compile-time resolution", "LSP",
-// "List defaults", "Empty struct literal", "Owning dynamic arrays".
+// "List defaults", §31A set defaults, "Empty struct literal", "Owning dynamic arrays".
 func sourceDefault(typ sema.Type) (string, bool) {
 	resolution := sema.DefaultValueOf(typ)
 	switch resolution.Kind {
@@ -18,9 +18,12 @@ func sourceDefault(typ sema.Type) (string, bool) {
 		return "", false
 	case sema.StructDefault:
 		return sourceTypeName(typ) + " {}", true
-	case sema.CollectionDefault:
+	case sema.CollectionDefault, sema.EmptySetDefault:
 		base := typ
 		base.Name = "list"
+		if resolution.Kind == sema.EmptySetDefault {
+			base.Name = "set"
+		}
 		value := sourceTypeName(base) + " {}"
 		if typ.Named {
 			value = typ.Name + "(" + value + ")"

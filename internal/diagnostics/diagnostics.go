@@ -9,6 +9,15 @@ import (
 // non-convergence. Rules: rules/compiler/monomorphization.md — §18.7.
 const SpecializationResourceLimit = "S1268"
 
+// GenericTypeConstraintUnsatisfied rejects a type argument without the declared
+// error-category or explicit interface-conformance proof.
+// Rules: rules/declarations/generics.md — §§14,15A,33.
+const GenericTypeConstraintUnsatisfied = "S1274"
+
+// InvalidOwnerType rejects invalid payloads or forged ownership carriers.
+// Rules: rules/memory/owner.md — §§2-3,9(1),(6).
+const InvalidOwnerType = "S1275"
+
 // Native linking boundaries have stable identities independent of source errors.
 const (
 	LinkToolchainInvocation  = "S1262"
@@ -727,6 +736,8 @@ var registry = map[string]Definition{
 			{Name: "requested", Kind: ArgumentInteger, Required: true, Description: "Distinct specialization demand that would exceed the budget."},
 			{Name: "template", Kind: ArgumentIdentifier, Required: true, Description: "Template whose specialization request reached the work limit."},
 		}},
+	InvalidOwnerType:                      {ID: InvalidOwnerType, Name: "ownership.invalid-owner-type", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	GenericTypeConstraintUnsatisfied:      {ID: GenericTypeConstraintUnsatisfied, Name: "generics.type-constraint-unsatisfied", Family: "generics", DefaultSeverity: SeverityError, Mandatory: true},
 	NonConvergingSpecialization:           {ID: NonConvergingSpecialization, Name: "generics.non-converging-specialization", Family: "generics", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidRangeSource:                    {ID: InvalidRangeSource, Name: "bounds.invalid-range-source", Family: "bounds", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidSliceRange:                     {ID: InvalidSliceRange, Name: "bounds.invalid-slice-range", Family: "bounds", DefaultSeverity: SeverityError, Mandatory: true},

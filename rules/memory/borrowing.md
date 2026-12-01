@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-28
-- **Last updated:** 2026-11-30 (Amendment block-expression borrows); 2026-10-27 (MD-117 pack arguments, § 15.5)
+- **Last updated:** 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment block-expression borrows); 2026-10-27 (MD-117 pack arguments, § 15.5)
 - **Document revision:** 2.4
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/borrowing.md`
@@ -1101,3 +1101,7 @@ materialization and do not imply runtime generation/epoch state.
 ## Amendment block expressions (Sec 0.1.1, 2026-11-30)
 
 Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Borrows created in a block expression (`rules/foundations/grammar.md` § 67A) follow ordinary exclusivity, reborrow and partial-availability rules; the block neither extends lifetimes nor hides a capture or allocation.
+
+## Amendment Owner (2026-12-01, Sec 0.1.1)
+
+`Owner[T].Borrow()` returns an ordinary `ref T` under a shared receiver borrow and `Owner[T].BorrowMut()` an ordinary `ref mut T` under an exclusive receiver borrow (`rules/memory/owner.md` § 6(2)). The referent is the owned object and keeps its origin, lifetime and storage dependency under the ordinary returned-reference rules. Conflicting moves, `Take`, destruction and borrows are rejected by the ordinary rules. Neither method grants authority to end the Owner, reclaim its storage or borrow the Arena controller. `NewOwner`, `PrepareOwner` and `AbandonPrepared` borrow their Arena receiver exclusively only for the operation (`owner.md` §§ 4(6), 5(7)).

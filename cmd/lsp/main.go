@@ -30,6 +30,7 @@ import (
 	"sec/internal/lsp/protocol"
 	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
+	"sec/internal/project"
 	"sec/internal/sema"
 )
 
@@ -2947,7 +2948,7 @@ func registerFieldHover(field sema.RegisterField) string {
 func lspTypeName(typ sema.Type) string {
 	// Resolved referents override a reference's original template spelling.
 	// Rules: rules/declarations/generics.md — §§9,25; rules/tooling/lsp.md — §12.
-	if !typ.Named && typ.Kind == sema.ReferenceType {
+	if !typ.Named && (typ.Kind == sema.ReferenceType || typ.Kind == sema.FunctionType) {
 		return sema.TypeDisplayName(typ)
 	}
 	// rules/types/types.md — Named types: fixed carrier arguments do not
@@ -3811,47 +3812,13 @@ func lspStatementTokenForSource(stmt ast.Statement) (lexer.Token, bool) {
 	}
 }
 
+// sourceIncludePaths uses the shared project model for compiler-owned roots;
+// project modules are considered only when no compiler root owns the path.
+// Rules: rules/projects/projects.md — §16; rules/projects/modules.md — §§8–9.
 func sourceIncludePaths(path string, sourceFile string) []string {
-	if !canonicalLSPImportPath(path) {
-		return nil
-	}
-	root := findSecSourceRoot(sourceFile)
-	if strings.HasPrefix(path, "platform/") {
-		trimmed := strings.Trim(strings.TrimSuffix(path, ".sec"), "/")
-		base := filepath.Join(root, "sec", filepath.FromSlash(trimmed))
-		if info, err := os.Stat(base); err == nil && info.IsDir() {
-			matches, globErr := filepath.Glob(filepath.Join(base, "*.sec"))
-			if globErr != nil {
-				return nil
-			}
-			sort.Strings(matches)
-			return matches
-		}
-	}
-	if paths, ok := lspStandardLibraryIncludePaths(root, path); ok {
+	resolver := project.NewSourceModuleResolver(findSecSourceRoot(sourceFile), "")
+	if paths, owned := resolver.CompilerImportSources(path); owned {
 		return paths
-	}
-	relative, ok := sourceIncludePath(path)
-	if ok {
-		primary := filepath.Clean(filepath.Join(root, relative))
-		module := strings.TrimPrefix(path, "std/")
-		if module != "fmt" && module != "io" && module != "unicode" {
-			return []string{primary}
-		}
-
-		matches, err := filepath.Glob(filepath.Join(filepath.Dir(primary), "*.sec"))
-		if err != nil || len(matches) == 0 {
-			return []string{primary}
-		}
-		sort.Strings(matches)
-		out := []string{primary}
-		for _, match := range matches {
-			match = filepath.Clean(match)
-			if match != primary {
-				out = append(out, match)
-			}
-		}
-		return out
 	}
 	return lspProjectIncludePaths(path, sourceFile)
 }
@@ -3867,18 +3834,7 @@ func findSecSourceRoot(sourceFile string) string {
 	if executable, err := os.Executable(); err == nil {
 		starts = append(starts, filepath.Dir(executable))
 	}
-	for _, start := range starts {
-		for current := filepath.Clean(start); ; current = filepath.Dir(current) {
-			if info, err := os.Stat(filepath.Join(current, "sec", "stdlib")); err == nil && info.IsDir() {
-				return current
-			}
-			parent := filepath.Dir(current)
-			if parent == current {
-				break
-			}
-		}
-	}
-	return "."
+	return project.DiscoverCompilerSourceRoot(starts)
 }
 
 func sourceIncludePath(path string) (string, bool) {
@@ -4643,6 +4599,15 @@ func qualifyLocalTypesInExpression(expr ast.Expression, module string, localType
 		if expr.Type != nil {
 			qualifyLocalTypeReference(expr.Type, module, localTypes)
 		}
+	case *ast.SetLiteral:
+		// grammar.md § 72A: an explicit set type and the elements resolve in
+		// the declaring module.
+		if expr.Type != nil {
+			qualifyLocalTypeReference(expr.Type, module, localTypes)
+		}
+		for _, element := range expr.Elements {
+			qualifyLocalTypesInExpression(element, module, localTypes)
+		}
 	case *ast.ArrayLiteral:
 		for _, element := range expr.Elements {
 			qualifyLocalTypesInExpression(element, module, localTypes)
@@ -4805,6 +4770,10 @@ func qualifyLocalCallsInExpression(expr ast.Expression, module string, localFunc
 			}
 		}
 	case *ast.ArrayLiteral:
+		for _, element := range expr.Elements {
+			qualifyLocalCallsInExpression(element, module, localFunctions)
+		}
+	case *ast.SetLiteral:
 		for _, element := range expr.Elements {
 			qualifyLocalCallsInExpression(element, module, localFunctions)
 		}

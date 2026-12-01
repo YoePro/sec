@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-08-30
-- Last updated: 2026-11-27 (MD-109, § 17(10) core materializers); 2026-11-17 (§ 22(7)–(9), MD-034 freestanding allocation policy); 2026-11-01 (§§ 10(6), 17(6), 17(8) string `+` and `+=`, MD-039); 2026-10-12 (MD-058 collection capacity reservation)
+- Last updated: 2026-12-01 (§ 10(6) set-literal panic mode, MD-137, Sec 0.1.1); 2026-11-27 (MD-109, § 17(10) core materializers); 2026-11-17 (§ 22(7)–(9), MD-034 freestanding allocation policy); 2026-11-01 (§§ 10(6), 17(6), 17(8) string `+` and `+=`, MD-039); 2026-10-12 (MD-058 collection capacity reservation)
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/memory/allocation.md`
@@ -257,6 +257,8 @@ let storage := try arena.Alloc[byte](4096)
 § 10(5) An allocation may be treated as infallible only when the compiler or platform contract proves the required storage, capacity, alignment, and other preconditions.
 
 § 10(6) Narrow exception to § 10(3) (MD-039): an operation whose canonical rule declares both a recoverable `try` mode and an ordinary panic mode may panic in the latter. Sec 0.1 declares this only for runtime string `+` and `+=` (`rules/foundations/operators.md`). Allocator APIs and all other fallible allocations keep §§ 10(1)–(5).
+
+§ 10(6)(MD-137) Amendment MD-137 (2026-12-01, Sec 0.1.1, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` § 5(4)): beginning with Sec 0.1.1, set literal construction is an additional explicitly authorized exception — without `try` its construction failures panic, with `try` they are `CollectionError` (`rules/collections/collections.md` § 15.1A(5)). `Add`, `Reserve`, `WithCapacity`, dynamic-array growth and every other operation keep their existing failure contracts.
 
 § 10(7) **Amendment MD-151 (2026-11-24, owner accepted revision 1 as written, `rules/corrections/applied/MD-151-system-heap-provider-proposal-20261124-20261124.md` § 5(1)–(2)).** With the `sec.system-heap.v1` provider (`rules/platform/target_profiles.md` § 41A), an invalid extent or unrepresentable target/overhead size is `AllocationError.InvalidSize`, an invalid or unsupported runtime alignment `InvalidAlignment`, and null from a valid nonzero request `OutOfMemory`. Missing or incompatible provider evidence is a compile-time plan error, never a runtime `Unsupported`. A more specific API-defined failure earlier in the operation takes precedence. Failure has no language-visible side effects: provider storage acquired before it is released through the same binding, and the adapter never consults errno, invokes Sec handlers, retries indefinitely or switches allocators.
 

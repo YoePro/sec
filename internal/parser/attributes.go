@@ -24,10 +24,16 @@ const (
 	attributeOnFree
 	attributeOnAccessor
 	attributeOnLambdaLet
+	// MD-053: an individual interface method requirement.
+	attributeOnInterfaceMethod
 )
 
 // noPanicTargetText names every MD-030 placement of @noPanic.
-const noPanicTargetText = "a function, method, extern declaration, init, free, property get/set/try set accessor, or a let that directly initializes a lambda"
+const noPanicTargetText = "a function, method, interface method requirement, extern declaration, init, free, property get/set/try set accessor, or a let that directly initializes a lambda"
+
+// effectGuaranteeTargetText names the placements of @noAlloc and @noBlock
+// (attributes.md § 68(7), MD-053).
+const effectGuaranteeTargetText = "a function, method or interface method requirement"
 
 // attributeArgumentShape is the argument form an attribute defines.
 type attributeArgumentShape uint8
@@ -67,9 +73,9 @@ var compilerKnownAttributes = map[string]attributeSpec{
 	"isr":            {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares and verifies an interrupt service routine without binding a vector; implies @noPanic, @noAlloc, and @noBlock."},
 	"interruptSafe":  {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares that the function may be called from ISR code; implies @noPanic, @noAlloc, and @noBlock."},
 	"noCopy":         {targets: attributeOnNominalType, targetText: "a nominal type declaration", shape: attributeNoArguments, summary: "Makes the nominal type non-copyable: values move or are borrowed, never implicitly copied."},
-	"noAlloc":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern, targetText: "a function or method", shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path allocates; a trusted foreign contract on an extern declaration."},
-	"noPanic":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInit | attributeOnFree | attributeOnAccessor | attributeOnLambdaLet, targetText: noPanicTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path panics; a trusted foreign contract on an extern declaration."},
-	"noBlock":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern, targetText: "a function or method", shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path waits or parks the current execution; a trusted foreign contract on an extern declaration."},
+	"noAlloc":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path allocates; a trusted foreign contract on an extern declaration."},
+	"noPanic":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnInit | attributeOnFree | attributeOnAccessor | attributeOnLambdaLet, targetText: noPanicTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path panics; a trusted foreign contract on an extern declaration."},
+	"noBlock":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path waits or parks the current execution; a trusted foreign contract on an extern declaration."},
 	cAliasAttribute:  {targetText: "a standalone module-scope declaration in a C binding module", shape: attributeNamedArguments, named: []string{"name", "target"}, required: []string{"name", "target"}, summary: "Declares a transparent c:: alias of a TypeReference in a compiler-authorized C binding module (MD-021)."},
 	"link_name":      {targets: attributeOnExtern, targetText: "an extern declaration", shape: attributeOneStringLiteral, summary: "Sets the foreign link symbol of an extern declaration without changing its Sec name, ABI, or effects."},
 }
@@ -684,6 +690,9 @@ const (
 	AttributeTargetFree      AttributeTarget = "free"
 	AttributeTargetAccessor  AttributeTarget = "accessor"
 	AttributeTargetLambdaLet AttributeTarget = "lambda-let"
+	// AttributeTargetInterfaceMethod is a method requirement inside an
+	// interface (MD-053).
+	AttributeTargetInterfaceMethod AttributeTarget = "interface-method"
 )
 
 // AttributeInfo is the tooling view of one compiler-known attribute,
@@ -700,6 +709,11 @@ type AttributeInfo struct {
 // AllowedOn reports whether the attribute may modify the given declaration
 // kind.
 func (info AttributeInfo) AllowedOn(target AttributeTarget) bool {
+	if target == AttributeTargetInterfaceMethod {
+		// Only the MD-053 guarantees; source selection does not apply to an
+		// individual interface member (attributes.md § 68(7)).
+		return info.spec.targets&attributeOnInterfaceMethod != 0
+	}
 	if info.spec.targets&attributeOnAnyTopLevel != 0 {
 		return true
 	}

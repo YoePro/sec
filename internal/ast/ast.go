@@ -619,9 +619,13 @@ type TypeReference struct {
 	// the callable authority prefix from rules/declarations/lambda-functions.md.
 	FunctionCapability     CallableCapability
 	FunctionParameterTypes []*TypeReference
-	FunctionReturnType     *TypeReference
-	ExecutionRequirements  *ExecutionRequirementClause
-	Grouping               []TypeGrouping
+	// Parameter modes belong to the invocation contract, independently of
+	// the callable environment capability (grammar.md §101).
+	FunctionParameterConsuming []bool
+	FunctionVariadic           bool
+	FunctionReturnType         *TypeReference
+	ExecutionRequirements      *ExecutionRequirementClause
+	Grouping                   []TypeGrouping
 }
 
 // UnitExpressionKind classifies the source structure of a unit annotation.
@@ -2919,6 +2923,53 @@ func (cl *CollectionLiteral) String() string {
 		return "list {}"
 	}
 	return cl.Type.Name + "[...] {}"
+}
+
+// SetLiteral is the Sec 0.1.1 set literal `{ e1, e2 }`, `set[T] { ... }` or
+// `set[T, Capacity] { ... }`. Type is nil for the contextual form. The node
+// keeps source element order, its braces, every separating comma and whether
+// a trailing comma was written; it never evaluates element equality.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 72A, § 67A(3)
+//   - rules/collections/collections.md — § 15.1A
+type SetLiteral struct {
+	Token         lexer.Token
+	Type          *TypeReference
+	Open          lexer.Token
+	Close         lexer.Token
+	Elements      []Expression
+	Commas        []lexer.Token
+	TrailingComma bool
+	Invalid       bool
+}
+
+func (sl *SetLiteral) expressionNode() {}
+
+func (sl *SetLiteral) TokenLiteral() string {
+	return sl.Token.Lexeme
+}
+
+func (sl *SetLiteral) String() string {
+	var out strings.Builder
+	if sl.Type != nil {
+		out.WriteString("set[...] ")
+	}
+	out.WriteByte('{')
+	for i, element := range sl.Elements {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		out.WriteByte(' ')
+		if element != nil {
+			out.WriteString(element.String())
+		}
+	}
+	if len(sl.Elements) > 0 {
+		out.WriteByte(' ')
+	}
+	out.WriteByte('}')
+	return out.String()
 }
 
 type StructLiteralField struct {

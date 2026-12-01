@@ -6,10 +6,10 @@ fn LocalDeclaration() void {
     }
 }
 
-type Owner struct {}
+type Owned struct {}
 
-impl Owner {
+impl Owned {
     type Nested[T] struct {
-        next: Owner.Nested[T]
+        next: Owned.Nested[T]
     }
 }

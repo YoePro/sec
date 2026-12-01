@@ -1,7 +1,7 @@
 module main
 
-type Owner struct { values: int[] }
+type Owned struct { values: int[] }
 
-fn Ignore(values: Owner[1]) void {
+fn Ignore(values: Owned[1]) void {
     return
 }

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
+- **Last updated:** 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/foundations/attributes.md`
@@ -1918,6 +1918,8 @@ until function-effect type syntax is finalized.
 **§ 68(5)** Attributes on complete `impl` blocks are not part of the initial subset.
 
 **§ 68(6)** Each method must declare or derive its own guarantee.
+
+**§ 68(7)** **Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` §§ 1–2, 7(1)).** `@noAlloc`, `@noPanic` and `@noBlock` may also precede an individual interface method requirement (`rules/foundations/grammar.md` § 27(7)). There they are a behavioral obligation every conformance must prove (`G ⊆ P`, `rules/declarations/interfaces.md` § 6) and a fact callers may use through that member contract (`interfaces.md` § 7). §§ 55–67 define their meaning unchanged; no new effect category, runtime check or spelling is introduced. They are not permitted on a complete interface, interface properties or accessors, events, generic parameters or function types; other interface attribute placements need separate authorization. Body-bearing placements, including § 69 (MD-030), are unchanged.
 
 ---
 

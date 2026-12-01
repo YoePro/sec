@@ -1236,6 +1236,7 @@ integrations:
     partial:
       - dependency liveness is conservative and does not yet model every nested Arena, container, capture, task/thread, foreign-retained, weak-handle, or implicit-destruction path
     remaining:
+      - "Owner storage dependencies (Sec 0.1.1; rules/memory/owner.md §§ 4(1)-(4), arena.md § 133(2)): a live Owner, PreparedOwner or reference derived from Owner.Borrow is a dependency that rejects premature Reset/Release; moves and terminal dispositions end or transfer it correctly, including dependencies in payload fields and nested owners (OC-T13)"
       - broaden the ArenaDomain dependency query to full NLL/last-use semantics
       - distinguish weak/stale-capable handles from strong validity-preserving dependencies
       - integrate nested Arena, container, capture, task/thread, foreign-retained, and deferred-use dependencies
@@ -1845,14 +1846,16 @@ integrations:
     area: frontend-analysis
     status: partial
     integrated: "2026-08-08"
-    revised: "2026-10-05"
+    revised: "2026-12-01"
     summary: >-
       Existing parser and Sema support provides function types, named function
       values, function-value calls, explicit owned value-capture validation,
       lambda body analysis, selected closure/reference escape rejection, and
-      configurable terminating analysis budgets. The canonical closure/callable-
-      flow service, target-set dataflow, closure summaries, recursive SCC fixed
-      points, and open callable contracts remain to be implemented.
+      configurable terminating analysis budgets. Canonical closed/open callable
+      target facts now survive local copies, conservative joins and captures;
+      exact environment identity remains separate. General aggregate and
+      interprocedural flow, recursive SCC fixed points, persistent summaries and
+      executable environment representation remain open.
     rules:
       - rules/analysis/closure_analysis.md
       - rules/declarations/lambda-functions.md
@@ -1882,6 +1885,10 @@ integrations:
       - internal/lsp/server/documents.go
       - cmd/compiler/init.go
       - cmd/lsp/main.go
+      - internal/sema/callable_target_facts.go
+      - internal/sema/analyzer_inference.go
+      - internal/sema/call_graph_callables.go
+      - cmd/compiler/analyse_closures.go
     tests:
       - internal/sema/analyzer_closure_snapshot_test.go
       - testdata/sema/closure_snapshot_types_valid.sec
@@ -1892,6 +1899,11 @@ integrations:
       - internal/sema/analysis_budget_test.go
       - cmd/lsp/main_test.go
       - cmd/compiler/main_test.go
+      - internal/sema/callable_target_facts_test.go
+      - testdata/sema/callable_target_facts.sec
+      - internal/sema/closure_creation_sites_test.go
+      - cmd/compiler/closure_creation_sites_test.go
+      - testdata/sema/closure_creation_sites.sec
     implemented:
       - "Closure analysis synchronized with lambda v2 (2026-11-11; closure_analysis.md § 3(2), § 9.3(3)): capture records use the v2 copy/move/shared-borrow/mutable-borrow modes, and ClosureCreationSummary now carries the inferred callable capability (fn / mut fn / -> fn) and environment move-only fact from the lambda type; sec analyse closures prints capability and environment-move-only. TestClosureCreationSummariesCarryCallableCapability, TestAnalyseClosures"
       - "Ownership integration verified (2026-11-11; closure_analysis.md § 4(2), § 24): capture transfer and callable copy/move legality are decided by the ordinary ownership analysis, not re-modelled: `<-` captures move the outer Place at construction (S1088 use-after/second move, S1089 loop and conditional moves, S1163 move under a live borrow), consuming and move-only closures reject implicit copy (S1007), `:<-` moves the callable to its destination, and capability strength is checked at callable parameters. TestClosureCaptureOwnershipIntegration"
@@ -1941,16 +1953,16 @@ integrations:
       - lambda bodies have distinct call-graph callable nodes so nested calls retain the correct caller identity
       - unknown callable parameters do not create unsound empty-target graph edges before callable contracts exist
       - "control-flow joins of function-value targets (2026-10-04): an assignment to a mutable function-value binding in a scope nested below its declaration is logged per declaration, and every later read joins the binding's flow-sensitive identity with the logged identities into a closed TargetSet; a branch-local reassignment was previously lost when the branch's symbol copy was restored, so a call after the join saw only the pre-branch target and @noPanic/@noAlloc could be proven unsoundly. Unknown writes, open sets, and differing closure environments make the read unknown; a binding assigned inside a loop is unknown at every read; straight-line rebinding stays exact (internal/sema/analyzer_callable_join.go; TestFunctionValueTargetsJoinAcrossControlFlow)"
+      - "Canonical closed/open target facts completed 2026-12-01 (closure_analysis.md sections 18-20,24; call_graph.md open callable contracts): ResolvedCallableTargetsOf publishes detached occurrence facts using the existing CallableTargetSet, independently of exact body/environment identity. Validated function types provide covering open contracts without optional effect promises. Local binding transport and conservative nested-write joins retain known alternatives through repeated copies and captured carriers, fixing the reproduced loss of both known targets when a known-plus-open value was copied. The same canonical known subset and open contract reach invocation graph/effect consumers; unknown panic/allocation/blocking remains unknown. Ordinary rebinding can regain an exact target; loop flow remains conservatively open. Capture dependencies retain the target set without inventing an environment/lifetime proof. Query snapshots detach contracts/target slices, analyzer reuse clears occurrences and differing specialization contracts fail closed instead of selecting the last instance. Source tests cover Exact, ClosedSet, OpenContract, KnownSetPlusOpenContract, nested joins, two-hop copies, captured invocation, rebound values, consuming parameters and require(task), repeated analysis and reset. An isolated Go overlay disabling binding target transport reproduces the lost-known-target regression without editing the shared workspace. General aggregate/interprocedural flow, path-sensitive loop fixed points and environment lowering retain their separate remaining items."
+      - "Finite closure creation-site abstraction verified and tooling completed 2026-12-01 (closure_analysis.md sections 22,41,79): the existing Sema producer retains distinct callable-body, source creation-site and abstract-environment identities and marks captured environments as abstractions of runtime instances. Source-backed conformance covers while/for, direct and mutual recursion, two calls creating closures from different argument values, and a repeated capture-free lambda: seven source sites remain finite, six have abstract captured environments, and captured source/type facts are not runtime captured-value equality proofs. All identities and snapshots are stable across Interactive/Standard/Deep and repeated analyzer use; inserting blank lines refreshes locations without changing semantic body/site/environment identities. sec analyse closures --verbose now explicitly explains that an abstract creation site may represent many runtime instances with distinct captured values; ordinary clean output remains silent and reports are deterministic. This closes the whole finite abstraction requirement by verifying the existing producer and repairing its ambiguous presentation; callable-flow fixed points, generic/CompilationPlan-qualified identity, escaping environment support and physical representation retain their separate owners."
     remaining:
       - extend callable-body and creation-site identity with concrete CompilationPlan and generic-specialization identity when those services are available
       - preserve the implemented abstract-environment versus runtime-instance distinction through later Semantic IR and lowering representation
       - propagate the implemented exact TargetSet facts through aggregates, calls, and interprocedural summaries, and replace the conservative loop rule (a binding assigned inside a loop is unknown) and the flow-insensitive nested-write join with a path-sensitive fixed point
-      - add ClosedSet joins plus KnownSetPlusOpenContract and OpenContract facts once canonical callable contracts are available
       - callable-value flow through branches, loops, projected Places, aggregates, arrays, collections, options, and unions
       - monovariant 0-CFA-equivalent baseline with deterministic bounded precision and conservative widening
       - callable-parameter symbolic identities and interprocedural invocation, forwarding, and return summaries
       - recursive and mutually recursive callable-summary fixed points using call-graph SCCs or an equivalent declaration-order-independent algorithm
-      - closure creation-site abstraction for loops and recursion without conflating runtime closure-instance identity
       - complete slice/view backing-storage and generation dependency propagation beyond the implemented direct and aggregate-contained reference provenance
       - propagate handle-specific and aggregate-contained callable target, contract, and environment dependencies beyond implemented direct local function-value captures
       - integration with escape analysis for environment escape and retention destinations
@@ -1966,6 +1978,24 @@ integrations:
       - closure/environment lowering that obeys storage.md and never repairs escape with implicit heap promotion or hidden allocation
       - dedicated positive, negative, interprocedural, CFA-precision, recursion, analysis-budget, LSP-integration, and termination regression tests
     verification:
+      - command: go vet -p 4 ./internal/sema ./cmd/compiler; git diff --check
+        result: passed 2026-12-01. The source matrix uses local creation; returning an owning captured environment remains the existing S1239 implementation boundary under frontend.lambda-functions-v2, not a new normative decision or part of this finite-abstraction closure.
+      - command: go test ./cmd/compiler -run '^Test(ClosureCreationSitesCLI|AnalyseClosures)$' -count=1 -timeout=90s; go test ./internal/traceability -count=1
+        result: "passed 2026-12-01: compiler 14.521s and traceability 0.216s; actual CLI clean silence, verbose source-site count and explicit abstract/runtime explanation, deterministic repeated reports, existing focus/JSON/mandatory-error contracts. No native closure execution claimed."
+      - command: go test -race ./internal/sema -run '^Test(ClosureCreationSitesRemainFinite|ResolvedCallableIdentitiesAreExactAndStable|CallableTargetFacts)$' -count=1 -timeout=90s
+        result: "passed 2026-12-01: 1.297s; seven finite source sites (six capturing), while/for, direct/mutual recursion and repeated calls, all three depths and analyzer reuse, plus coordinate-edit identity stability and refreshed locations. Existing callable identity and target-fact regressions retained."
+      - command: go test -p 4 ./internal/sema ./internal/traceability -count=1 -timeout=150s
+        result: "passed 2026-12-01: full Sema 33.785s and traceability 0.249s; no Sema production code or baseline changes."
+      - command: go vet -p 4 ./internal/sema; git diff --check
+        result: passed 2026-12-01; no traceability baseline edits or sec/ library changes.
+      - command: Go test overlay disabling only the new local binding callable-target transport; TestCallableTargetFacts
+        result: "reproduced 2026-12-01: Mixed loses both Risky and Safe after two local copies and fails the invocation-target assertion, while retaining an open contract. The overlay lives outside the repository and does not change shared source files; the real source passes."
+      - command: go test -p 4 ./cmd/compiler ./cmd/lsp -run 'Test(CallableParameterContracts|CallGraph|Closure|FunctionValue|ExecutionContractTooling)' -count=1 -timeout=180s
+        result: "passed 2026-12-01: compiler 2.820s and LSP 12.204s; focused existing contract/closure consumers. No full compiler/LSP or LSP race suite claimed."
+      - command: go test -race ./internal/sema -run 'Test(CallableTargetFacts|CallGraphOpenAndJoinedTargets|CallGraphOpenContractValidation|FunctionValueTargetsJoinAcrossControlFlow|Closure)' -count=1 -timeout=90s
+        result: "passed 2026-12-01: 1.305s after the capture-invocation and consuming/task-contract cases were added. Covers source target-set forms, local copy/capture transport, conservative unknown effects, immutable snapshots, analyzer reset and existing open/closed graph and closure regressions."
+      - command: go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=150s
+        result: "passed 2026-12-01 on final sources: full Sema 35.186s, Semantic IR 10.538s, Sec MLIR emitter 2.664s and traceability 0.294s. No runtime closure lowering or native execution claimed."
       - command: go test ./... -count=1
         result: passed across all packages on 2026-10-05 after detaching closure Place type snapshots
       - command: go vet ./...

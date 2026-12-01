@@ -2,7 +2,7 @@
 
 - **Status:** Draft — proposed normative standard-library design
 - **Created:** 2026-10-05
-- **Last updated:** 2026-10-18 (MD-057 iterator parameter forms; MD-091 byte-to-string decoding)
+- **Last updated:** 2026-12-01 (MD-109 strict core materialization and stdlib migration)
 - **Document revision:** 0.1
 - **Sec language version:** 0.1
 - **Canonical path:** `stdlib/str/stdlib_str.md`
@@ -39,21 +39,19 @@ string library.
 
 ## 1.1 Core allocation rule
 
-The governing rule is:
+Core prefers allocation-free operations; this is not a categorical allocation
+ban. Canonical core contracts govern each exception. In particular, MD-109
+approves `string.FromByteArray` and `string.FromRuneArray` as allocating static
+associated functions (`rules/library/core-library.md` § 5.2).
 
-> **Core APIs do not dynamically allocate as part of their normal observable
-> operation. `ToString()` is the sole general exception.**
+`ToString()` remains a universal conversion contract at the deepest appropriate
+level. It is not a substitute for explicitly decoding byte storage:
+`byte[].ToString()` produces a type summary, not the contents as text.
 
-`ToString()` remains available at the deepest appropriate level because it is
-a universal conversion contract. Keeping it there avoids language-wide
-special cases for string conversion.
-
-This exception must not be used as a loophole to hide unrelated allocation
-behind core APIs.
-
-For example, a core function named `SplitToArray()` is allocating because its
-observable result requires dynamic array storage. Calling `ToString()` or an
-allocator internally does not make that function non-allocating.
+Calling an allocator or `ToString()` internally does not make an allocating
+operation allocation-free. Higher-level string algorithms still belong in
+`str` under the deepest-owner rule; MD-109 does not relocate every allocating
+string operation into core.
 
 ## 1.2 Deepest-owner rule
 
@@ -1358,15 +1356,13 @@ fn ToByteArray(value: string) Result[byte[], CollectionError]
 fn FromRunes[I: Iterator[rune]](values: I) Result[string, CollectionError]
 fn FromRunes(values: ref rune[]) Result[string, CollectionError]
 
-// Decode a borrowed byte sequence as strictly validated UTF-8.
-fn FromByteArray(value: ref byte[]) Result[string, StringError]
-
 // Decode a borrowed byte sequence while replacing malformed UTF-8.
 fn FromByteArrayLossy(value: ref byte[]) Result[string, CollectionError]
 ```
 
-`FromByteArray` and `FromByteArrayLossy` are the public byte-to-string
-decoders of Sec 0.1 (MD-091, 2026-10-18; § 10.6).
+Strict decoding is the static core operation `string.FromByteArray(data)`
+(MD-109). `str` exposes the distinct lossy operation `FromByteArrayLossy`;
+it does not declare a strict decoder or compatibility alias (§ 10.6).
 
 `Iterator[T]` is an interface, not a by-value type: an iterator parameter is
 either a named generic parameter constrained by `Iterator[T]` (static
@@ -1388,8 +1384,8 @@ The operation:
 - iterates according to canonical Sec UTF-8 string semantics;
 - does not expose UTF-8 encoding bytes.
 
-This is the natural destination for the currently allocating
-`string.ToRuneArray()` behavior when core becomes allocation-free.
+This is a stdlib materialization convenience; the existence of an allocating
+core operation is governed by its canonical core contract (§ 1.1).
 
 ## 10.4 `ToByteArray`
 
@@ -1413,55 +1409,40 @@ The function:
 
 ## 10.6 Byte-to-string conversion
 
-**Decided 2026-10-18 (MD-091):** public conversion from a `byte[]` sequence
-to a `string` is owned by `stdlib/str`, not by core and not by the
-compiler-known registry, because materializing the string allocates or needs
-explicit result storage. This supersedes the "not owned here by default"
-text below, which is kept for provenance.
+**MD-109 supersedes the former MD-091 placement of the strict decoder**
+(`rules/corrections/applied/md109-core-string-materialization-correction-20261121.md`
+§§ 8–9). Strict decoding is owned by core:
 
-- `FromByteArray(value: ref byte[]) Result[string, StringError]` validates
-  strict UTF-8 and returns `Err(StringError.InvalidUtf8(index))` — the byte
-  offset of the leading byte — for invalid lead bytes, malformed continuation
-  bytes, overlong sequences, surrogate code points, values beyond U+10FFFF and
-  incomplete sequences; it never returns a partial or invalid string.
-- `FromByteArrayLossy(value: ref byte[]) Result[string, CollectionError]`
-  replaces each maximal malformed subpart with U+FFFD and keeps its declared
-  `CollectionError` storage contract.
-- Both borrow the input and never mutate, adopt or consume it; the result is
-  an independent valid UTF-8 string.
-- How the validated bytes become a string is open as MD-109: the internal
-  capability `_stringFromUtf8` is known only to core, never to stdlib
-  (owner decision 2026-10-18), and core may allocate only in `ToString()`.
-  Until then `FromByteArray` and `Builder.Finish` panic with an MD-109
-  message after validation/copying.
-- `byte[].ToString()` is **not** decoding: it yields the type summary
-  `byte[]` (`core-library.md` § 5.2). There is no `string.FromByteArray`, no
-  `string(bytes)` cast and no implicit `byte[]` → `string` conversion; the
-  round trip is `str.FromByteArray(ref bytes)` over `ToByteArray()`.
-
-Known hole (verified 2026-10-18): no stdlib bytes -> string path exists
-(MD-109); the decoding tests in `collect_test.sec` cannot execute yet —
-strings are not lowered on the native track (P23) and the `str` module does
-not compile as a whole (pre-existing Builder/escape diagnostics); the Sema
-boundary is covered by `TestByteStringDecodingBelongsToStdlibStr`.
-
-Previous revision-0.1 text: a general:
-
-```text
-FromBytes(byte[])
+```sec
+string.FromByteArray(data) // data: ref byte[]; Result[string, StringError]
 ```
 
-is deliberately not specified in revision 0.1.
+- The static core operation validates shortest-form UTF-8. Invalid lead or
+  continuation bytes, overlong encodings, surrogates, out-of-range scalars and
+  incomplete sequences produce `StringError.InvalidUtf8(index)` at the leading
+  byte's zero-based offset. Allocation failures use `StringError.Allocation`.
+  It never publishes partial or invalid text.
+- `str` has no `FromByteArray` declaration or forwarding compatibility alias.
+  Ordinary stdlib callers use `string.FromByteArray`; they cannot access the
+  privileged `_stringFromUtf8` intrinsic.
+- `FromByteArrayLossy(value: ref byte[]) Result[string, CollectionError]`
+  remains a distinct stdlib operation. It replaces each maximal malformed
+  subpart with U+FFFD and keeps its `CollectionError` storage contract. Its
+  builder materializes the resulting valid UTF-8 through the strict core route.
+- Both routes borrow their input without mutating, adopting or consuming it.
+  The result is independent of the source storage; no normalization occurs.
+- `Builder.Finish` uses `string.FromByteArray` and preserves its own
+  `CollectionError` contract through explicit error mapping. The old MD-109
+  unavailable-materializer panic is not an allowed implementation fallback.
+- MD-091's separate array-stringification decision still holds:
+  `byte[].ToString()` produces the type summary `byte[]`. There is no
+  `string(bytes)` cast or implicit byte-array-to-string conversion. The strict
+  round trip is `string.FromByteArray(bytes)` over `ToByteArray()`.
 
-Reason:
-
-- validating UTF-8 is a fundamental string/runtime concern;
-- the universal `ToString()` exception can provide the canonical conversion
-  contract where appropriate;
-- `str` should not become the owner of UTF-8 validity.
-
-If a future encoding package exposes explicit UTF-8 decode operations, that
-package may also own byte-to-string decoding APIs.
+Runtime decoding, allocation-failure, result-lifetime and cleanup conformance
+remain distinct from source migration. They require the string representation
+and execution support in the compilation track; a successful compilation or
+test listing does not prove execution of those tests.
 
 ## 10.7 Required tests
 
@@ -2806,13 +2787,10 @@ Also include:
 
 # 20. Migration consequences for current `core/string`
 
-The current repository was rechecked on 2026-10-05.
-
-Several existing functions are evidence of useful behavior but conflict with
-the newly locked rule that core is allocation-free except `ToString()`.
-
-They should not remain public allocating core APIs merely because they already
-exist.
+The original migration audit dates from 2026-10-05. Its placement proposals
+must be read against the current canonical core contracts. In particular,
+MD-109 approves the static core materializers in § 20.7; the historical
+allocation-free-except-`ToString()` premise no longer justifies removing them.
 
 ## 20.1 `SplitToArray`
 
@@ -2890,32 +2868,23 @@ The lazy core split iterator remains appropriate in core.
 
 ## 20.7 `FromByteArray`
 
-This API requires a separate core audit.
+**Resolved by MD-109** (`rules/library/core-library.md` § 5.2):
 
-UTF-8 validation belongs deep, but constructing an owning string from arbitrary
-bytes can allocate.
+```sec
+string.FromByteArray(data) // Result[string, StringError], borrowed ref byte[]
+string.FromRuneArray(data) // Result[string, StringError], borrowed ref rune[]
+```
 
-Decided 2026-10-17 (MD-050, MD-072): core declares
-`string.FromByteArray(value: ref byte[]) Result[string, StringError]`, which
-validates strict UTF-8 and reports allocation failure as
-`StringError.Allocation` (`rules/library/core-library.md` § 5.2); its
-materialization step is the byte-sequence `ToString()` with the same strict
-decoding. The allocation-placement question below remains a stdlib audit item.
+These are static associated core operations, with no instance receiver or
+consuming input. They may allocate independent result storage through the
+permitted allocation context. Strict UTF-8 validation belongs to the byte
+operation; the rune operation encodes valid Unicode scalar values.
 
-The final core contract should prefer one of:
-
-1. a non-allocating validation/view operation plus an allowed `ToString()`
-   materialization step; or
-2. the canonical `byte[]`/byte-view `ToString()` conversion using the universal
-   `ToString()` allocation exception.
-
-The important rule is that an ordinary core helper named `FromByteArray` must
-not remain allocating merely by internally calling `ToString()` and thereby
-circumvent the allocation rule.
-
-Resolved 2026-10-18 (MD-091): core `string.FromByteArray` is removed; the API
-is `str.FromByteArray` / `str.FromByteArrayLossy` (§ 10.6), and the
-byte-sequence `ToString()` no longer decodes.
+Do not reintroduce the former `str.FromByteArray` decoder or a compatibility
+alias. `str.FromByteArrayLossy` retains its distinct replacement semantics and
+`CollectionError` contract (§ 10.6). `byte[].ToString()` remains a type summary;
+it is not a strict decoder. Stdlib code uses the public core route rather than
+the private `_stringFromUtf8` capability.
 
 ---
 
@@ -2940,7 +2909,8 @@ The following table is normative guidance for avoiding duplicate APIs.
 | mutable string construction | str/builder |
 | full-string case conversion | str/case |
 | rune/byte array materialization | str/collect |
-| byte-to-string decoding (`FromByteArray`, `FromByteArrayLossy`) | str/collect (MD-091) |
+| strict byte/rune-to-string materialization (`string.FromByteArray`, `string.FromRuneArray`) | core/string (MD-109) |
+| lossy byte-to-string decoding (`FromByteArrayLossy`) | str/collect |
 | known-range immutable editing | str/edit |
 | Sec literal escaping | str/escape |
 | join/concat | str/join |

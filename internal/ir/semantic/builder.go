@@ -3503,6 +3503,10 @@ func (fb *functionBuilder) buildTryExpression(expr *ast.TryExpression) (builtVal
 		return fb.buildOptionTry(expr, resolved)
 	case sema.ResolvedTryFailureSetPropagation, sema.ResolvedTryHandledFailureSet:
 		return fb.buildFailureSetTry(expr, resolved)
+	case sema.ResolvedTryInfallibleLiteral:
+		// rules/errors/errorhandling.md §9 Amendment MD-137: the literal
+		// has only its success path; no failure edge exists to lower.
+		return fb.buildExpr(expr.Expression, 0)
 	default:
 		return builtValue{}, fb.unsupported("handled try expression", expr.Token)
 	}

@@ -1,0 +1,47 @@
+module main
+
+fn Take(-> value: int) void { discard value }
+fn Count(head: int, values: ...int) uint { return values.Len }
+fn Carry[T](value: T) T { return value }
+fn CarryConsumer[T](value: fn(-> T) void) fn(-> T) void { return value }
+fn Choose(value: fn(int) void) int { return 1 }
+fn Choose(value: fn(-> int) void) int { return 2 }
+fn Keep(value: int) void { discard value }
+fn Forward(accept: fn(-> int) void, -> value: int) void {
+    accept(<-value)
+}
+fn Borrow(value: ref int) void { discard *value }
+fn Touch(value: ref mut int) void { *value = 7 }
+type Holder struct { Call: fn(-> int) void }
+
+fn main() void {
+    let value := 1
+    let take: fn(-> int) void := Take
+    take(<-value)
+    take(2)
+    let lambda: fn(-> int) void := fn(-> item: int) void { discard item }
+    lambda(3)
+    let stored := Holder { Call: Take }
+    stored.Call(4)
+    let generic := Carry(take)
+    let next := 5
+    generic(<-next)
+    let concrete := CarryConsumer(Take)
+    concrete(7)
+    discard Choose(Take)
+    discard Choose(Keep)
+    Forward(take, 6)
+    let count: fn(int, ...int) uint := Count
+    discard count(0)
+    let values: int[2] := [1, 2]
+    discard count(0, values...)
+    let variadic: fn(...int) uint := fn(items: ...int) uint { return items.Len }
+    discard variadic()
+    discard variadic(1, 2, 3)
+    discard variadic(values...)
+    let read: fn(ref int) void := Borrow
+    let write: fn(ref mut int) void := Touch
+    let mut slot := 9
+    write(slot)
+    read(slot)
+}

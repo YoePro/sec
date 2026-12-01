@@ -17,14 +17,30 @@ import (
 //   - rules/analysis/call_graph.md — "Callable node" and "Call-site record"
 //   - rules/control-flow/defer.md — §§3,16–18 independent invocation boundaries
 func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expressionValue) {
-	returnType, ok := a.resolveType(expr.ReturnType)
-	if !ok {
-		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	var returnType Type
+	if inferred, spawnBlock := a.spawnBlockReturnTypes[expr]; spawnBlock {
+		// MD-133: a value-returning spawn block's child callable has the T
+		// inferred from its own explicit returns (spawn_block.go).
+		returnType = inferred
+	} else if a.spawnReturnProbe != nil && a.spawnReturnProbe.lambda == expr {
+		// The return-candidate probe checks no return against a type.
+		returnType = a.types["void"]
+	} else {
+		resolved, ok := a.resolveType(expr.ReturnType)
+		if !ok {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
+		returnType = resolved
 	}
+	previousLambdaNode := a.currentLambdaNode
+	a.currentLambdaNode = expr
+	defer func() { a.currentLambdaNode = previousLambdaNode }()
 
 	params := make([]Type, 0, len(expr.Parameters))
+	modes := make([]bool, 0, len(expr.Parameters))
+	variadic := false
 	seenParams := map[string]lexer.Token{}
-	for _, param := range expr.Parameters {
+	for index, param := range expr.Parameters {
 		if previous, exists := seenParams[param.Name.Value]; exists {
 			a.addErrorAtTokenWithMetadataAndPrevious(param.Name.Token, previous, diagnostics.DuplicateLocalVariable,
 				"Give each parameter a distinct name; a parameter list declares every name once (names_scopes_visibility.md).",
@@ -38,15 +54,28 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 		if !paramOK {
 			continue
 		}
+		// Lambda parameters obey the ordinary function parameter contracts.
+		// Rules: rules/declarations/lambda-functions.md — §§4,30;
+		// rules/declarations/functions.md — §§9,28,36.
+		if paramType.Kind == VoidType || (param.Consuming && paramType.Kind == ReferenceType) ||
+			(param.Variadic && (variadic || index != len(expr.Parameters)-1 || param.Consuming || paramType.Kind == ReferenceType)) {
+			a.addErrorAtToken(param.Name.Token, "invalid lambda parameter mode: consuming, reference and variadic modes must follow ordinary function rules")
+			continue
+		}
+		variadic = variadic || param.Variadic
 		params = append(params, paramType)
+		modes = append(modes, param.Consuming)
 	}
 
 	lambdaType := Type{
-		Name:                   functionTypeName(params, returnType, CallableShared),
-		Kind:                   FunctionType,
-		FunctionParameterTypes: params,
-		FunctionReturnType:     &returnType,
-		FunctionCapability:     CallableShared,
+		Name:                       functionTypeName(params, returnType, CallableShared),
+		Kind:                       FunctionType,
+		FunctionParameterTypes:     params,
+		FunctionReturnType:         &returnType,
+		FunctionCapability:         CallableShared,
+		FunctionParameterConsuming: modes,
+		FunctionVariadic:           variadic,
+		DeclarationToken:           expr.Token,
 	}
 	if len(params) != len(expr.Parameters) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -155,7 +184,11 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 
 	for i, param := range expr.Parameters {
 		mutableBinding := !param.Ref && !param.MutableRef && params[i].Kind != ReferenceType
-		if !a.defineSymbol(param.Name.Value, params[i], mutableBinding, param.Name.Token) {
+		bindingType := params[i]
+		if param.Variadic {
+			bindingType, mutableBinding = NewVariadicPackType(bindingType), false
+		}
+		if !a.defineSymbol(param.Name.Value, bindingType, mutableBinding, param.Name.Token) {
 			continue
 		}
 		a.assigned[param.Name.Value] = true
@@ -164,7 +197,7 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	a.analyzeBlockStatements(expr.Body)
 
 	if !a.blockDefinitelyReturns(expr.Body) && returnType.Kind != VoidType {
-		a.addErrorAtToken(expr.Token, "lambda must return %s", typeDisplayName(returnType))
+		a.addErrorAtToken(expr.Token, "%s must return %s", a.lambdaReturnSubject(), typeDisplayName(returnType))
 	}
 
 	// §§9, 20, 27–28: the callable capability and the closure's

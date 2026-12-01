@@ -130,6 +130,11 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 	case lexer.FN:
 		left = p.parseLambdaExpression(nil, lexer.Token{})
 
+	case lexer.LBRACE:
+		// grammar.md §§ 67A(3), 72A: a bare brace in a value position is a
+		// set literal or, when it contains statements, a block expression.
+		left = p.parseBraceExpression()
+
 	case lexer.CAPTURE:
 		left = p.parseCaptureLambdaExpression()
 
@@ -505,7 +510,9 @@ func (p *Parser) parseLambdaExpression(captures []ast.LambdaCapture, captureOpen
 	}
 	expr.ParameterOpen = p.curToken
 
-	expr.Parameters = p.parseParameters(false)
+	// Lambdas share the ordinary native typed pack grammar.
+	// Rules: rules/declarations/lambda-functions.md — §§4,30.
+	expr.Parameters = p.parseParameters(true)
 	if expr.Parameters == nil {
 		return nil
 	}
@@ -1038,6 +1045,14 @@ func (p *Parser) parseExplicitGenericCallExpression(left ast.Expression) ast.Exp
 	bracketToken := p.curToken
 	if identifier, ok := left.(*ast.Identifier); ok && identifier.Value == "list" {
 		return p.parseListCollectionLiteral(identifier, bracketToken)
+	}
+	if identifier, ok := left.(*ast.Identifier); ok && identifier.Value == "set" {
+		// grammar.md § 72A(3): `set[T] { ... }` is a set literal, never
+		// struct construction; without a body it stays ordinary indexing.
+		if literal := p.parseSetCollectionLiteral(identifier, bracketToken); literal != nil {
+			return literal
+		}
+		return nil
 	}
 	if identifier, ok := left.(*ast.Identifier); ok && isShapedMetadataLiteralType(identifier.Value) {
 		// MD-016: `Shape[3] { 2, 0, 4 }` — the bracket carries the

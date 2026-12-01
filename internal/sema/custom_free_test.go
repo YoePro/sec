@@ -220,11 +220,11 @@ type Resource struct {
     raw: int,
 }
 
-type Owner struct {
+type Owned struct {
     inner: Resource,
 }
 
-impl Owner {
+impl Owned {
     free {
         defer {
             Release(1)
@@ -240,13 +240,13 @@ impl Owner {
 fn Release(raw: int) void {
 }
 
-fn Consume(-> owner: Owner) void {
+fn Consume(-> owner: Owned) void {
     discard owner
 }
 `)
 	want := map[string]string{
 		"S1086": "defer is not allowed inside free at 15:9",
-		"S1085": "cannot move self.inner out of self because type Owner defines custom free; partial moves are not permitted from custom-free types at 18:27",
+		"S1085": "cannot move self.inner out of self because type Owned defines custom free; partial moves are not permitted from custom-free types at 18:27",
 		"S1087": "free cannot consume, transfer, or resurrect complete self at 20:17",
 	}
 	seen := map[string]bool{}

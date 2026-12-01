@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-11-30"
-last_id: MD-157
+updated: "2026-12-01"
+last_id: MD-158
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -71,26 +71,6 @@ decisions:
       (Ptr/SizeOf/Len/IsEmpty/len, ToString and text conversions, numeric
       associated properties, collection members, RawPtr, Arena/allocation
       members, Iterator/Next).
-    classification: constraining
-    status: open
-  - id: MD-018
-    area: union-recursion-indirection
-    rulebooks:
-      - rules/declarations/unions.md
-      - rules/memory/layout.md
-      - rules/memory/destruction.md
-    description: >-
-      unions.md §18 shows `next: Box[List[T]]` as recursion "through a valid
-      finite indirection", but no rulebook defines `Box`. The only `Box`
-      elsewhere (destruction.md § 28) is an ordinary user struct
-      `Box[T] struct { value: T }`, which stores T by value; under layout.md
-      § 25(5) that makes `List[T]` infinite. The implementation therefore
-      treats a source-declared `Box` as by-value and rejects the example, and
-      the test fixture testdata/union_valid.sec was changed to the dynamic
-      storage boundary `List[T][]`. Decisions needed: whether Sec has a
-      compiler-known or library owning heap indirection (`Box[T]` or another
-      name), what it is called, which module owns it, and whether the
-      unions.md example should use it or an existing boundary.
     classification: constraining
     status: open
   - id: MD-021
@@ -389,31 +369,6 @@ decisions:
       existing syntax, source-file access checks and frontend tooling are
       implemented and are not blocked by this decision.
     classification: blocking
-    status: open
-
-  - id: MD-053
-    area: constraint-effect-contracts
-    rulebooks:
-      - rules/compiler/monomorphization.md
-      - rules/declarations/interfaces.md
-      - rules/declarations/generics.md
-      - rules/foundations/attributes.md
-    description: >-
-      monomorphization.md § 5.4 and § 12.5 check an explicit effect guarantee
-      such as @noAlloc, @noPanic or @noBlock on a generic template against its
-      generic contracts and require it for every valid substitution. A method
-      called through a constraint has no contract that promises such an effect,
-      so the template-level call is unknown and a guaranteed generic template
-      that calls any constraint method is always rejected. Neither
-      interfaces.md nor attributes.md defines whether an interface requirement
-      may carry @noAlloc, @noPanic or @noBlock (the parser rejects attributes
-      inside an interface block), whether every conformance must then satisfy
-      it, how a conforming method proves it, and how the guarantee combines with
-      inherited interfaces and generic arguments. The frontend keeps
-      constraint calls unknown for explicit template guarantees; separately,
-      concrete specialization effects are tracked as an implementation gap in
-      governance/allocation.yaml frontend.allocation.
-    classification: constraining
     status: open
 
   - id: MD-062
@@ -1296,29 +1251,6 @@ decisions:
     classification: localized
     status: decided-implementation-pending
 
-  - id: MD-137
-    area: channel-capability-set-literal
-    rulebooks:
-      - rules/concurrency/channels.md
-      - rules/foundations/grammar.md
-      - rules/collections/collections.md
-    description: >-
-      channels.md section 20(2) constructs ChannelOptions with
-      `Capabilities: { ChannelCapability.Revocation ChannelCapability.Expiration }`,
-      a brace set literal, but grammar.md section 3(2) states that map and set
-      literal syntax is not finalized, and the parser accepts no set literal
-      in a value position. So no source can supply a non-empty
-      `set[ChannelCapability]`: Capabilities can only be omitted, defaulting
-      to the empty set. Decide the set literal syntax (or a channel-specific
-      compile-time capability form) and the rule that makes a
-      Capabilities value compile-time-known (section 6(3)). This blocks
-      selecting any optional capability and validating unsupported capability
-      combinations (sections 6(5), 56(4)). It does not block fallible
-      construction or the MaxSenders checks, which are implemented
-      (2026-11-17). Governance owner: concurrency.channels-v2.
-    classification: constraining
-    status: open
-
   - id: MD-138
     area: cancellation-requirement-function-types
     rulebooks:
@@ -1850,5 +1782,33 @@ decisions:
       Once decided, the Sema side can reuse the existing conditional
       unavailability facts (S1089 path witnesses). Governance owner:
       tooling.destruction.
+    classification: localized
+    status: open
+
+  - id: MD-158
+    area: static-writes-through-unknown-callees
+    rulebooks:
+      - rules/memory/borrowing.md
+      - rules/declarations/static.md
+      - rules/analysis/escape_analysis.md
+    description: >-
+      Open decision (2026-12-01, raised by Claude while closing the
+      frontend.borrowing item on borrows of mutable statics across calls).
+      A call to a known function is now checked against the caller's live
+      borrows of every mutable static the callee writes or mutably borrows,
+      directly or transitively (static_write_effects.go). borrowing.md
+      § 28(4) requires a conservative contract for opaque calls but does not
+      say what it is for static writes. Decide what a call may write when its
+      target is not a known Sec body: a function value or closure call (open
+      callable contract or a known target set), an interface/dynamic
+      dispatch, an extern/foreign function, a callback the foreign side may
+      invoke, and a lambda body run when the closure is invoked. Options:
+      (A) treat every such call as possibly writing every mutable static
+      (reject the call while any mutable static is borrowed); (B) use known
+      target sets where the call graph has them and (A) only for open
+      targets; (C) require a declared effect (for example a no-static-write
+      contract on callable types and extern declarations) and otherwise (A);
+      (D) leave them unchecked with a documented hole. Governance owner:
+      frontend.borrowing.
     classification: localized
     status: open

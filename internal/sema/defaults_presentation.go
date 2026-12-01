@@ -61,7 +61,7 @@ func DefaultValuePreview(typ Type, maxArrayElements int) (string, DefaultKind, b
 // Rules: rules/types/default_values.md — "LSP and tooling", A.7, A.11.
 func defaultResolutionDisplay(typ Type, resolution DefaultResolution) string {
 	switch resolution.Kind {
-	case CollectionDefault:
+	case CollectionDefault, EmptySetDefault:
 		return typeDisplayName(typ) + " {}"
 	case PrimitiveDefault, NamedDefault, RangeDefault, MembershipDefault, ExplicitTypeDefault:
 		if resolution.Value.Kind == EnumType || resolution.Value.Kind == UnionType {

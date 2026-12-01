@@ -137,7 +137,7 @@ func (a *Analyzer) reportStructLayoutCycle(id string, cycle []structLayoutEdge) 
 	}
 	endLine, endColumn := primary.EndPosition()
 	a.appendError(Error{ID: id, Severity: diagnostics.SeverityError, ProofState: diagnostics.ProofInvalid,
-		Help:    "Break the cycle with a reference, raw pointer, slice, or owning dynamic-storage boundary. This is a by-value layout cycle, not a proof of non-converging specialization demand.",
+		Help:    "Break the cycle with Owner[T] for owning indirection, or a reference, raw pointer, slice, or owning dynamic-storage boundary. A user-declared Box stores its payload by value. This is a by-value layout cycle, not a proof of non-converging specialization demand.",
 		Message: fmt.Sprintf("recursive by-value %s layout has infinite size: %s", kind, strings.Join(parts, " -> ")),
 		File:    primary.File, Line: primary.Line, Column: primary.Column, EndLine: endLine, EndColumn: endColumn, Related: related,
 	})

@@ -34,10 +34,10 @@ fn DeadVolatileWrite() void {
     }
 }
 @noCopy
-type Owner struct { Value: int }
+type Owned struct { Value: int }
 
 fn MovedFieldRead() void {
-    let owner := Owner { Value: 1 }
+    let owner := Owned { Value: 1 }
     unsafe {
         let pointer := owner.Value.Ptr
         let moved :<- owner

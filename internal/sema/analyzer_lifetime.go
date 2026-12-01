@@ -243,6 +243,9 @@ func (a *Analyzer) checkBorrowCreation(expr ast.Expression, mutable bool, token 
 //   - rules/memory/ownership.md — §5 "Availability model"
 //   - rules/memory/ownership.md — §§20–21 lifecycle facts end with new mutation authority
 func (a *Analyzer) checkBorrowCreationPlace(place Place, mutable bool, token lexer.Token) bool {
+	if mutable {
+		a.recordStaticWrite(place)
+	}
 	if place.AmbiguousProvenance {
 		a.addErrorAtTokenWithMetadata(token, diagnostics.BorrowProvenanceUnknown, "The compiler cannot prove which storage this reference borrows on the current control-flow paths. Restructure the branches so the referent is known before creating another borrow.", "cannot borrow through reference with unknown control-flow provenance")
 		return true

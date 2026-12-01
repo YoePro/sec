@@ -6,10 +6,8 @@ integrations:
     area: frontend-collections-and-ownership
     status: implemented
     audited: "2026-08-20"
-    repository_baseline: c515862
     document_revision: "1"
-    document_created: "2026-08-11"
-    document_last_updated: "2026-08-11"
+    repository_baseline: c515862
     summary: >-
       Owning T[] and fixed T[N] share the Sema ArrayType representation, with
       ArrayLength=-1 as a robust dynamic-owner category. Core frontend traits
@@ -40,6 +38,21 @@ integrations:
       - explicit owner-to-slice borrowing remains separate from owner conversion
     remaining:
       - audit every ArrayType consumer across Sema, Semantic IR, formatter, LSP, lowering, ABI, FFI, layout, ownership, equality, and destruction
+    required_tests:
+      - int[] copy classification is MoveOnly
+      - copyable-struct[] copy classification is MoveOnly
+      - fixed copyable array retains element-derived copyability
+      - int[] is non-trivially destructible
+      - fixed trivial int[N] remains trivially destructible
+      - int[] ordinary equality is rejected
+      - fixed int[N] equality remains valid
+      - T[N] cannot implicitly initialize T[]
+      - T[] cannot implicitly initialize T[N]
+      - by-value T[] transfer consumes the owner
+      - explicit slices remain borrowed and distinct
+      - Semantic IR preserves fixed versus dynamic owner identity
+    document_created: "2026-08-11"
+    document_last_updated: "2026-08-11"
     bug_reference:
       - correction26.md
     governance_reconciliation:
@@ -64,29 +77,13 @@ integrations:
         - canCompareEquality
         - sameComparableArrayType
         - canInitialize
-    required_tests:
-      - int[] copy classification is MoveOnly
-      - copyable-struct[] copy classification is MoveOnly
-      - fixed copyable array retains element-derived copyability
-      - int[] is non-trivially destructible
-      - fixed trivial int[N] remains trivially destructible
-      - int[] ordinary equality is rejected
-      - fixed int[N] equality remains valid
-      - T[N] cannot implicitly initialize T[]
-      - T[] cannot implicitly initialize T[N]
-      - by-value T[] transfer consumes the owner
-      - explicit slices remain borrowed and distinct
-      - Semantic IR preserves fixed versus dynamic owner identity
 
   - id: frontend.shaped-static-extent-product
     area: frontend-shaped-types
     status: partial
     audited: "2026-08-20"
-    repository_baseline: c515862
-    rulebook_generation: v2
     document_revision: "2.0"
-    document_created: "2026-08-13"
-    document_last_updated: "2026-08-13"
+    repository_baseline: c515862
     summary: Sema validates static vector/matrix/tensor dimensions and computes their canonical element-count product with arbitrary-precision arithmetic. Zero extents short-circuit the product, and the retained count must fit the selected target uint representation. Downstream consumers do not yet all reuse this canonical fact.
     rules:
       - rules/collections/shaped-types.md
@@ -115,19 +112,22 @@ integrations:
       - layout, Semantic IR, and lowering do not yet uniformly consume the retained static element-count fact
     remaining:
       - reuse that fact for Len, SizeOf, dense strides, storage eligibility, Semantic IR, and lowering
-    bug_reference:
-      - correction27.md
     verification:
       - command: go test ./internal/sema -run 'TestShapedMultiply|TestStaticShapedExtent' -count=1
         result: Passed on 2026-10-16 after extracting canonical static extent validation into shaped_algebra.go and using it for derived x result shapes; broader Len/SizeOf/stride/layout/lowering reuse remains open.
+    rulebook_generation: v2
+    document_created: "2026-08-13"
+    document_last_updated: "2026-08-13"
+    bug_reference:
+      - correction27.md
 
   - id: frontend.shaped-contextual-x
     area: frontend-shaped-algebra
     status: partial
     audited: "2026-08-20"
-    repository_baseline: c515862
-    rulebook_generation: v2
+    revised: "2026-10-16"
     document_revision: "2.0"
+    repository_baseline: c515862
     summary: Parser and Sema implement static contextual matrix x algebra and publish detached canonical operator facts for Semantic IR/lowering consumers. Scalar product and compatible accumulation determine the result element; derived shape counts are checked against target uint. Runtime-shaped x with ShapeError and executable shaped IR/lowering remain separate work.
     rules:
       - rules/collections/shaped-types.md
@@ -165,13 +165,6 @@ integrations:
       - runtime shaped x and ShapeError behavior remain absent
     remaining:
       - implement runtime-shaped x with ShapeError and try where required
-    bug_reference:
-      - correction27.md
-    governance_reconciliation:
-      - "Move contextual x from a wholly-remaining description to an explicit partial implementation: parser, precedence, static matrix/matrix and matrix/vector Sema, shape checks, and tests already exist."
-      - Record the active same-element restriction/result-type shortcut as incorrect relative to shaped-types v2.
-      - Keep runtime ShapeError, complete scalar algebra, Semantic IR, and lowering work as remaining.
-    revised: "2026-10-16"
     verification:
       - command: go test ./internal/sema ./internal/ir/... ./cmd/compiler -count=1
         result: "Passed on 2026-10-16: full main Sema, Semantic IR and compiler suites after static shaped multiplication facts and canonical derived-result validation."
@@ -179,6 +172,13 @@ integrations:
         result: Passed on 2026-10-16.
       - command: go test ./internal/sema ./internal/ir/semantic ./cmd/compiler ./cmd/lsp -race -run 'TestShapedMultiply|TestContextualMatrixMultiply|TestStaticShapedExtent' -count=1
         result: "Passed on 2026-10-16: static matrix/matrix and matrix/vector plans, exact result counts, zero extents, 32/64 derived-result overflow, detached read-only queries, all depths, analyzer reuse, external Semantic IR consumption and actual CLI/unsaved LSP diagnostics."
+    rulebook_generation: v2
+    bug_reference:
+      - correction27.md
+    governance_reconciliation:
+      - "Move contextual x from a wholly-remaining description to an explicit partial implementation: parser, precedence, static matrix/matrix and matrix/vector Sema, shape checks, and tests already exist."
+      - Record the active same-element restriction/result-type shortcut as incorrect relative to shaped-types v2.
+      - Keep runtime ShapeError, complete scalar algebra, Semantic IR, and lowering work as remaining.
 
   - id: frontend.shaped-types
     area: frontend-and-lowering
@@ -257,7 +257,7 @@ integrations:
     status: partial
     integrated: "2026-08-07"
     audited: "2026-08-18"
-    revised: "2026-11-20"
+    revised: "2026-12-01"
     summary: >-
       Tracks fixed arrays, owning dynamic arrays, slices, list, map, and set
       against the unified collections rulebook. Parser/type recognition and
@@ -285,6 +285,12 @@ integrations:
       - internal/sema/compiler_known_calls.go
       - internal/ir/semantic/for_loops.go
       - internal/sema/explicit_slice_help.go
+      - internal/sema/set_defaults.go
+      - internal/sema/defaults.go
+      - internal/sema/collection_literals.go
+      - internal/sema/defaults_presentation.go
+      - internal/sema/contract_values.go
+      - internal/lsp/features/defaults/render.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -317,7 +323,13 @@ integrations:
       - testdata/sema/string_ranges/lifetime_invalid.sec
       - testdata/sema/string_ranges/member_invalid.sec
       - internal/sema/explicit_slice_help_test.go
+      - internal/sema/set_defaults_test.go
+      - internal/sema/set_literal_boundary_test.go
+      - internal/lsp/features/defaults/set_defaults_test.go
+      - cmd/compiler/set_defaults_test.go
+      - cmd/lsp/set_defaults_test.go
     implemented:
+      - "MD-137 protected array literals (2026-12-01; collections.md §5.6b): try forwards the expected type to its literal operand, so try [1, 2, 3] is int[3], let b: byte[3] := try [1, 2, 3] and let c: int[0] := try [] keep their contextual types, try [] without context and extent mismatches keep their errors, range segments keep their extent (try [1..3]), and a fallible element (try [10 / d]) keeps its ArithmeticError channel (TestInfallibleLiteralTry; MD137 T38-T44)"
       - parser and AST support for canonical fixed-array, dynamic-array, slice, list, map, and set type forms
       - Sema recognition and arity validation for compiler-known collection families
       - loader-proven core sources may define ordinary impl members for list, map, and set through the shared compiler/LSP privilege gate; stdlib and user sources remain rejected
@@ -334,10 +346,19 @@ integrations:
       - Owning-array frontend identity is verified across copyability, destruction, equality, initialization and transfer (2026-10-16, correction26). T[] remains MoveOnly and non-trivially destructible independently of element copyability, including named owners and containing fixed arrays/structs; fixed arrays retain element-derived traits. Fixed/owning families cannot initialize each other or gain owner content equality, explicit moves preserve the owner type and consume the source, and explicit shared/mutable slices remain valid. Fixed-array equality now requires the complete canonical type identity instead of checking only shape and recursively comparing elements, rejecting distinct nominal wrappers and nested nominal mismatches with S1019. Equality resolution is extracted into type_equality.go. All-depth/reanalysis, CLI output-preservation and unsaved LSP checks pass; executable dynamic owner layout and operations remain in the separate P18/lowering work.
       - "MD-126 live-storage source frontend implemented (2026-11-05; collections.md 7.10): string/ref string/StringView bracket ranges infer a shared non-owning StringView without ref and retain detached source/endpoint evaluation order, normalized rune intervals, RangeError precedence, source provenance, borrow/lifetime facts and runtime BoundsFailure effects. Nested and caller-returned views retain source backing. Immutable UTF-8 scalar counts prove A-pi-emoji-b has four rune positions rather than eight bytes; inclusive end at Len rejects and exclusive empty at Len accepts. try propagation/local handlers return success StringView with RangeError and remove only the spatial panic effect; noPanic/noAlloc source coverage passes. Compiler/LSP share mandatory S1200 invalid-range-source and S1201 invalid-slice-range with help; valid loop syntax, hover and formatter idempotence are covered. IR producers and executable byte-boundary translation remain P23 and fail closed without output."
       - "explicit slice borrow help (2026-11-22; collections.md §§ 7.1-7.3): passing T[N], T[] or a reference to one where ref T[] / ref mut T[] of the same element type is expected stays a type error, whose help now names `ref values[..]` / `ref mut values[..]` and a subrange; other mismatches get no slice suggestion. Test: internal/sema/explicit_slice_help_test.go"
+      - "MD-137 empty set defaults (default_values.md § 31A): set[T] and set[T, N] defaultable regardless of T, empty default with no allocation and no default element construction, omitted set fields and `let mut s: set[int]` (MD137 T09-T12)"
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-126 remaining range-source/validation work: support the enclosing for temporary-retention model for non-addressable fresh string sources (currently rejected with S1200 rather than extending their lifetime); finish target-width endpoint representability checks and the complete Unicode/overflow/failure-precedence conformance matrix. Live storage/ref string and nested/caller-returned StringView source plans, ordinary rune ranges, try RangeError and compiler/LSP diagnostics are implemented above; executable guard/byte translation remains owned by frontend.semantic-ir-v2/P23."
+      - "MD-135 list.Append acceptance-based ownership (2026-12-01; collections.md §§ 6.7A(6), 13.10 amendment): list.Append shares the transactional T[].Append path (inferTransactionalAppend): a `<-` source is reserved, committed on Ok and available on its own Err edge/handler, a named move-only source needs `<-`, temporaries and copies keep ordinary semantics. Test: TestListAppendAcceptanceOwnership (T32-T34 for list.Append)"
     remaining:
-      - "MD-135 acceptance-based ownership for list.Append, list.Insert, set.Add and the value transfer of map indexed upsert (collections.md §§ 6.7A(6), 13.10, 14.5, 15.3; rules/corrections/applied/MD-135-transactional-collection-ownership-correction-2026-11-30-20261130.md § 6): a <- source commits only on acceptance (Ok(true), committed insertion or replacement); Ok(false), a duplicate set element and pre-commit Err keep the source owned and the collection unchanged, unaccepted temporaries are cleaned once, and map key ownership stays out of scope (T32-T46)."
+      - "MD-137 set literal typing (types.md § 17.5(MD-137), collections.md § 15.1A(1); rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md § 3): explicit, contextual (declaration, assignment, return, field, element, argument) and self-inferred set[T] from homogeneous nonempty literals; empty untyped literal and heterogeneous literals rejected; contextual element typing (set[byte]); overload ambiguity for incompatible set contexts resolved only by explicit type (MD137 T01-T03, T07, T28-T33)"
+      - "MD-137 set literal construction semantics (collections.md § 15.1A(2)-(4), (6)): once-only left-to-right element evaluation, Add membership with duplicates counted once and non-retained duplicates cleaned exactly once, move-only elements need the transfer marker, bounded capacity counts distinct members, failure cleans inserted members and returns no partial set without rolling back completed transfers (MD137 T13-T17, T23-T27)"
+      - "MD-137 ordinary vs protected set construction (collections.md § 15.1A(5), allocation.md § 10(6)(MD-137)): panic mode without try, CollectionError AllocationFailed/CapacityExceeded/SizeOverflow under try with unchanged success type, nested element channels kept distinct and panics not caught (MD137 T04-T06, T18-T22)"
+      - "MD-137 set literal Semantic IR and lowering (rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md § 9(3)): retain collection kind/type, ordered element evaluation, insertion/uniqueness, live-element state, allocation context, size/capacity/allocation failure edges, panic vs recoverable mode and cleanup; no source semantics inferred from MLIR/LLVM allocation; until then set literals stop at a named capability boundary"
+      - "MD-137 set literal diagnostics and LSP (rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md § 9(4)): registry IDs for missing empty-set element type (suggest set[T] {}), element type mismatch and missing separator; hover/completion show the resolved set type; unsupported lowering reports a capability boundary, not a language error (MD137 T07, T30, T35)"
+      - "MD-135 list.Insert (collections.md §§ 6.7A(6), 13.10; split 2026-12-01): the compiler-known list Insert(index, value) -> Result[bool, CollectionError] operation does not exist yet; add it with structural-mutation, index and allocation facts, and acceptance-based ownership where only Ok(true) commits a `<-` source, so after the success edge the source is conditionally available (moved on Ok(true), owned on Ok(false)) and Err keeps it owned (T35-T38)"
+      - "MD-135 set.Add (collections.md §§ 6.7A(6), 15.3; split 2026-12-01): empty set defaults are implemented, but set has no Add member yet; add Add(value) -> Result[bool, CollectionError] where Ok(true) commits a `<-` source and a duplicate Ok(false) keeps it owned without replacing or destroying the stored element (T39-T42)"
+      - "MD-135 map indexed upsert value transfer (collections.md §§ 6.7A(6), 14.5; split 2026-12-01): `try users[id] <- user` is not accepted yet (try assignment needs a fallible target, and map has no default empty value); the value source commits on the committed insertion or replacement and stays owned on pre-commit failure, key ownership out of scope (T43-T46)"
       - "MD-149 (open, owner ergonomics decision): whether ref T[N] / ref mut T[N] (and possibly borrowed T[] / list[T]) coerce implicitly to a slice, in which positions, and with which inference/overload and borrow-fact rules; today only the explicit ref values[..] borrow is valid"
       - "MD-058 runtime behaviour: lower Reserve and WithCapacity with the guaranteed Capacity >= Len + n, the no-op path, transactional failure including map/set rehash, allocation-context use and CollectionError classification; verify borrow conflicts, relocation invalidation and fault-injected rollback (collections.md §§ 13.12, 14.8, 15.5); Semantic IR and both legacy backends have no list/map/set operations today"
       - complete parser, AST, and Sema coverage for the canonical fixed-array and slice syntax contract
@@ -347,6 +368,18 @@ integrations:
       - explicit array, slice, and list operations in Semantic IR and lowering through MLIR and LLVM
       - focused valid, invalid, recovery, analysis, and backend test coverage
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run Try -count=1; go vet ./internal/sema ./internal/ir/semantic
+        result: "Passed 2026-12-01: complete Sema 34.827s, Semantic IR 10.376s, traceability 0.276s, compiler Try subset 17.368s, LSP Try subset 145.328s; vet passed (MD-137 protected literals)."
+      - command: go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus -paths -id frontend.collections; go run ./cmd/yamlstatus fmt governance/collections.yaml; git diff --check
+        result: "2026-12-01: 0 problems in 47 fragments, 0 missing paths (62 checked), canonical YAML with no type hazards, clean global whitespace check. Snapshot /tmp/sec-empty-set-before-20261201.json: exactly one integration changed, frontend.collections Remaining 18 -> 17, collections.yaml 44 -> 43, Implemented +1 and Partial unchanged. Final strengthened CLI set-specific unsupported-lowering/no-stdout test passed in 2.777s."
+      - command: go vet ./internal/sema ./internal/lsp/features/defaults ./cmd/compiler ./cmd/lsp
+        result: "2026-12-01: passed; global git diff --check passed. No full compiler/LSP/native suite claimed."
+      - command: go test ./cmd/compiler ./cmd/lsp -run 'Test(EmptySet|AnalyzeEmptySet|SetLiteral)' -count=1 -timeout=120s
+        result: "2026-12-01: CLI 5.903s and LSP 2.443s passed. Public check and unsaved document agree on empty sets over nondefaultable elements; executable emission remains unsupported-lowering with no stdout rather than inventing collection layout."
+      - command: go test -race ./internal/sema ./internal/lsp/features/defaults -run 'Test(EmptySet|SetDefault|SetLiteralCapability)' -count=1 -timeout=90s
+        result: "2026-12-01: Sema 1.044s and defaults feature 1.017s passed. Canonical empty-set defaults, retained capacity/type identity, synthesized empty SetLiteral, constrained named defaults and invalid zero capacity, valid set source edits (including named conversion), and retained nonempty literal S1239 boundary."
+      - command: go test ./internal/sema/... ./internal/ir/semantic ./internal/traceability ./internal/lsp/features/defaults -count=1 -timeout=120s
+        result: "2026-12-01: full Sema 43.014s and all subpackages, Semantic IR 12.306s and traceability 0.406s passed. Initial LSP source-edit fixture incorrectly supplied arguments to a fixed named alias; corrected test fixture, then full defaults feature package passed separately (0.027s). MD137 T09-T12: dynamic/bounded empty defaults and explicit/contextual literals, nondefaultable and generic elements, omitted fields, no element construction, and noAlloc/noPanic/noBlock. New EmptySetDefault is distinct from a list/struct default. Named length contracts still reject empty values where required. No runtime representation or nonempty construction claimed; those retain their existing Remaining owners."
       - command: go vet -p 4 ./internal/sema ./internal/ir/semantic ./internal/diagnostics ./internal/formatter ./cmd/compiler ./cmd/lsp
         result: passed on 2026-11-05
       - command: go test -p 4 ./cmd/lsp -run 'StringRange|ForBinding|Iterator|CompilerKnown|Slice|Borrow|Escape' -count=1 -timeout=180s
@@ -380,6 +413,7 @@ integrations:
     area: frontend-and-tooling
     status: partial
     integrated: "2026-08-11"
+    revised: "2026-10-14"
     rules:
       - rules/collections/collections.md
       - rules/compiler/compiler_known_members.md
@@ -414,7 +448,6 @@ integrations:
     remaining:
       - represent string-value and list payload-byte SizeOf in Semantic IR (string values need P23 string lowering; lists have no Semantic IR lowering yet)
       - verify target-layout SizeOf constants against the backend data layout once P24 lowers physical layout
-    revised: "2026-10-14"
     verification:
       - command: go test -race ./cmd/lsp -run 'CompilerKnown|SyntheticDefinition|CompilerInterfaceRequirement|IntrinsicDefinition|CoreOnlyDefinition' -count=1
         result: passed on 2026-10-14; concrete hover/navigation, stable ID-only fallback, receiver isolation, bounded cache and private-intrinsic authority
@@ -435,14 +468,34 @@ integrations:
     area: frontend-and-lowering
     status: implemented
     integrated: "2026-08-11"
+    revised: "2026-11-20"
     rules:
       - rules/collections/collections.md
       - rules/mlir/packages/sec-mlir-dialect_package18.md
       - rules/types/default_values.md
       - rules/memory/borrowing.md
-    depends_on:
-      - SEC-MLIR-P18
-      - allocation-context semantics from P19 where required
+    code:
+      - internal/sema/defaults.go
+      - internal/sema/types.go
+      - internal/sema/defaults_presentation.go
+      - internal/lsp/features/defaults/render.go
+      - internal/sema/dynamic_array_borrows.go
+      - internal/sema/analyzer_borrow_access.go
+      - internal/sema/reference_holder_origins.go
+      - internal/sema/collection_allocation.go
+    tests:
+      - internal/sema/compiler_known_members_test.go
+      - internal/sema/range_segments_test.go
+      - internal/sema/dynamic_array_default_test.go
+      - internal/lsp/features/defaults/dynamic_array_test.go
+      - cmd/compiler/dynamic_array_default_test.go
+      - testdata/sema/dynamic_array_default_valid.sec
+      - testdata/sema/dynamic_array_default_invalid.sec
+      - internal/sema/dynamic_array_borrows_test.go
+      - cmd/compiler/dynamic_array_borrows_test.go
+      - cmd/lsp/dynamic_array_borrows_test.go
+      - testdata/sema/dynamic_array_borrows_valid.sec
+      - testdata/sema/dynamic_array_borrows_invalid.sec
     implemented:
       - "RemoveAt extracts owned elements (2026-11-27, TestDynamicArrayRemoveAtSemanticIR, TestDynamicArrayRemoveAtVerifiesWithRealDialect): an element that is not trivially copyable and destructible leaves through the guarded dynamic-array.remove-at / sec.dynamic_array.remove_at as an owned value that Some constructs directly; the shifted suffix relocates within the backing and stays owned, preserving the initialized prefix; an unused result is implicitly discarded with the Option destruction plan (discard.md § 10). Verified by the Semantic IR verifier and --sec-verify-ownership/--sec-verify-destruction-plans on 32- and 64-bit plans (v14 § 13C). Native execution follows the dynamic-array LLVM lowering like every other P18 operation."
       - "Clear reverse-destroys live elements that need destruction (2026-11-27, TestDynamicArrayClearSemanticIR, TestDynamicArrayClearVerifiesWithRealDialect, lit invalid-schema14-dynamic-array-clear.mlir): dynamic-array.clear / sec.dynamic_array.clear names the element type's destruction plan (the plan the array's own destroy-elements-reverse step uses), run over the initialized prefix in reverse logical index order before Len becomes 0; the backing and its epoch are retained. The Semantic IR verifier and --sec-verify-destruction-plans require the plan exactly when the element needs destruction and check it destroys the element type (v14 § 13B). Native execution follows the dynamic-array LLVM lowering like every other P18 operation."
@@ -462,19 +515,6 @@ integrations:
     partial:
       - "Started (moved to partial 2026-11-23; the text records the done part and what remains): transactional Append on the P18 growth substrate is implemented for trivially copyable and destructible elements, single-value and range segments (failed growth leaves the owner unchanged and yields CollectionError.AllocationFailed). Non-trivial elements follow MD-135 (decided 2026-11-30, collections.md § 6.7A); their implementation is the P18 non-trivial Append item."
     remaining: []
-    tests:
-      - internal/sema/compiler_known_members_test.go
-      - internal/sema/range_segments_test.go
-      - internal/sema/dynamic_array_default_test.go
-      - internal/lsp/features/defaults/dynamic_array_test.go
-      - cmd/compiler/dynamic_array_default_test.go
-      - testdata/sema/dynamic_array_default_valid.sec
-      - testdata/sema/dynamic_array_default_invalid.sec
-      - internal/sema/dynamic_array_borrows_test.go
-      - cmd/compiler/dynamic_array_borrows_test.go
-      - cmd/lsp/dynamic_array_borrows_test.go
-      - testdata/sema/dynamic_array_borrows_valid.sec
-      - testdata/sema/dynamic_array_borrows_invalid.sec
     verification:
       - command: go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: passed on 2026-10-16
@@ -488,21 +528,15 @@ integrations:
         result: "passed on 2026-10-16: distinct empty-owner default, recursive aggregate synthesis, all analysis depths, reanalysis, no allocation-context request and LSP source rendering"
       - command: go test ./internal/sema -run TestCompilerKnownAppendAcceptsTypedStructLiteralUnderTry -v
         result: passed
-    revised: "2026-11-20"
-    code:
-      - internal/sema/defaults.go
-      - internal/sema/types.go
-      - internal/sema/defaults_presentation.go
-      - internal/lsp/features/defaults/render.go
-      - internal/sema/dynamic_array_borrows.go
-      - internal/sema/analyzer_borrow_access.go
-      - internal/sema/reference_holder_origins.go
-      - internal/sema/collection_allocation.go
+    depends_on:
+      - SEC-MLIR-P18
+      - allocation-context semantics from P19 where required
 
   - id: frontend.compiler-known-fill
     area: frontend-and-lowering
     status: partial
     integrated: "2026-08-11"
+    revised: "2026-10-14"
     rules:
       - rules/collections/collections.md
       - rules/compiler/compiler_known_members.md
@@ -547,25 +581,19 @@ integrations:
         result: passed; value evaluated once, seven total inline insertions emitted, and no allocation or runtime fill dependency introduced
       - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./... && go vet ./...
         result: passed
-    revised: "2026-10-14"
 
   - id: frontend.map-indexed-upsert
     area: frontend
     status: implemented
     integrated: "2026-08-11"
+    revised: "2026-10-16"
+    summary: Canonical map key-value iteration facts, binding rules, mutation spelling, indexed Place lookup and fallible upsert are enforced by Sema and shared with tooling. Executable map operations remain in lowering.semantic-ir-v2.
     rules:
       - rules/collections/collections.md
       - rules/foundations/grammar.md
       - rules/compiler/parser_recovery.md
       - rules/control-flow/flowcontrol_for.md
       - rules/compiler/compiler_analysis.md
-    implemented:
-      - "indexed map lookup (2026-11-08, TestMapIndexLookupAndUpsert): `values[key]` checks the key against K and yields the existing entry's V Place (P15 Place with an index projection; read, ref and ref mut uses); a missing key panics without try (may-panic-bounds effect, @noPanic) and is IndexError.OutOfBounds under try (owner decision, collections.md § 14.4); ResolvedMapIndexPlan / ResolvedMapIndexPlanOf"
-      - "indexed upsert assignment (2026-11-08): `try values[key] = value` and `try values[key] <- value` insert a missing key, never fail on it, and fail with CollectionError (try-assignment error type, bodyless propagation or local handlers); without try they are rejected with focused help; a compound assignment reads the existing entry like a lookup"
-      - Map mutation has no Set method and never reinterprets declaration operators as indexed assignment (2026-10-16). Dynamic/bounded map values and reference receivers reject Set with S1157 and explicit indexed-upsert guidance; the shared compiler/LSP registry exposes no Set. Indexed := and :<- produce P2013 and one reported InvalidStatement, including bodyless and locally handled try, while preserving following bindings and declarations. Canonical = and <- remain assignment syntax, ordinary let initialization and user-defined Set methods remain valid. Parser recovery, all-depth Sema, CLI output preservation and unsaved LSP diagnostics are verified; this does not implement indexed lookup/upsert execution or its missing-key failure family.
-      - Frontend key-value map iteration is verified for dynamic/bounded owners and shared/mutable references (2026-10-16, collections.md sections 14.2 and 14.6). Existing canonical binding validation enforces exactly key/value positions, independent copy requirements, copy-free discard, shared keys and mutable values only with authority; invalid headers publish no entry facts and structural mutation invalidates body validation. ForIterationDependencies now retains detached MapIterationEntries with component types, modes, discard decisions, locations and explicitly unspecified order; compiler and LSP consume the same facts without protocol Next discovery. Hover presents both components and order. Shared type snapshots preserve constant capacity arguments, including bounded component types. All-depth/reanalysis, nominal and noncopyable components, invalid modes, CLI and LSP checks pass. Executable map representation and entry-loop lowering remain in lowering.semantic-ir-v2; the IR boundary still rejects maps without partial output.
-    revised: "2026-10-16"
-    summary: Canonical map key-value iteration facts, binding rules, mutation spelling, indexed Place lookup and fallible upsert are enforced by Sema and shared with tooling. Executable map operations remain in lowering.semantic-ir-v2.
     code:
       - internal/sema/map_index_plans.go
       - internal/sema/compiler_known_calls.go
@@ -591,6 +619,11 @@ integrations:
       - cmd/lsp/map_iteration_test.go
       - testdata/sema/map_iteration_valid.sec
       - testdata/sema/map_iteration_invalid.sec
+    implemented:
+      - "indexed map lookup (2026-11-08, TestMapIndexLookupAndUpsert): `values[key]` checks the key against K and yields the existing entry's V Place (P15 Place with an index projection; read, ref and ref mut uses); a missing key panics without try (may-panic-bounds effect, @noPanic) and is IndexError.OutOfBounds under try (owner decision, collections.md § 14.4); ResolvedMapIndexPlan / ResolvedMapIndexPlanOf"
+      - "indexed upsert assignment (2026-11-08): `try values[key] = value` and `try values[key] <- value` insert a missing key, never fail on it, and fail with CollectionError (try-assignment error type, bodyless propagation or local handlers); without try they are rejected with focused help; a compound assignment reads the existing entry like a lookup"
+      - Map mutation has no Set method and never reinterprets declaration operators as indexed assignment (2026-10-16). Dynamic/bounded map values and reference receivers reject Set with S1157 and explicit indexed-upsert guidance; the shared compiler/LSP registry exposes no Set. Indexed := and :<- produce P2013 and one reported InvalidStatement, including bodyless and locally handled try, while preserving following bindings and declarations. Canonical = and <- remain assignment syntax, ordinary let initialization and user-defined Set methods remain valid. Parser recovery, all-depth Sema, CLI output preservation and unsaved LSP diagnostics are verified; this does not implement indexed lookup/upsert execution or its missing-key failure family.
+      - Frontend key-value map iteration is verified for dynamic/bounded owners and shared/mutable references (2026-10-16, collections.md sections 14.2 and 14.6). Existing canonical binding validation enforces exactly key/value positions, independent copy requirements, copy-free discard, shared keys and mutable values only with authority; invalid headers publish no entry facts and structural mutation invalidates body validation. ForIterationDependencies now retains detached MapIterationEntries with component types, modes, discard decisions, locations and explicitly unspecified order; compiler and LSP consume the same facts without protocol Next discovery. Hover presents both components and order. Shared type snapshots preserve constant capacity arguments, including bounded component types. All-depth/reanalysis, nominal and noncopyable components, invalid modes, CLI and LSP checks pass. Executable map representation and entry-loop lowering remain in lowering.semantic-ir-v2; the IR boundary still rejects maps without partial output.
     verification:
       - command: go test ./internal/sema ./internal/ir/... ./cmd/compiler -count=1
         result: passed on 2026-10-16 after map entry facts and constant generic argument snapshot preservation
@@ -607,18 +640,12 @@ integrations:
     area: frontend-and-core
     status: implemented
     integrated: "2026-08-11"
+    revised: "2026-11-27"
+    summary: Canonical CollectionError identity and normal absence/rejection frontend result contracts are centralized. Sema and LSP share bool, Option and Result[bool, CollectionError] contracts; runtime collection algorithms, allocation-failure mapping and checked-access integration remain separate work.
     rules:
       - rules/collections/collections.md
       - rules/library/core-library.md
       - rules/corrections/applied/md058-collection-capacity-reservation-correction-20261012.md
-    remaining: []
-    implemented:
-      - "AllocationError is mapped at the collection API boundary (2026-11-27, TestCollectionOperationsMapAllocationErrorAtBoundary): every allocation-capable collection producer lowered in Sec 0.1 (Append, range Append, ToRuneArray) reports AllocationError only on the dynamic-array.grow-backing failure edge, and that edge maps it to Err(CollectionError.AllocationFailed) before the result leaves the operation; Sema rejects propagating the public CollectionError into Result[_, AllocationError] without an explicit mapping. Unlowered producers (ToByteArray, list/map/set growth) fail closed in Semantic IR and carry the same Sema plan contract (FailureType CollectionError, AllocationFailureType AllocationError)."
-      - "checked access keeps its access-specific error family (2026-11-09, TestCheckedAccessErrorFamilies): under try, fixed-array, list, owning T[], slice and map-key access fail with IndexError (a missing map key included, collections.md § 14.4) and slice ranges with RangeError; neither is accepted by a CollectionError channel"
-      - The canonical compiler-known CollectionError definition is centralized in builtinCollectionErrorType with exactly AllocationFailed, CapacityExceeded and SizeOverflow, its existing uint enum representation and Error eligibility (2026-10-14). Fresh builtin registrations own their case metadata. Unknown cases and implicit AllocationError-to-CollectionError returns are rejected. Semantic IR preserves core::CollectionError, its three case identities and typed constant producers; real Sec MLIR verification preserves the same family on 32-bit and 64-bit scalar plans through current scalar/trivial passes. Native enum representation conversion and allocation-failure mapping are not implied by this normalization.
-      - "Normal absence/rejection frontend contracts completed and centralized (2026-10-16): collection_outcomes.go owns dynamic-array/list RemoveAt -> Option[T], list Remove/Contains and map ContainsKey/set Remove/Contains -> bool, list IndexOf -> Option[uint], map Remove -> Option[V], and list Insert/set Add -> Result[bool, CollectionError]. Negative signed and compatible named RemoveAt indexes remain valid normal-outcome inputs; invalid Insert positions and duplicate Add are documented as Ok(false), with structural/resource errors kept separate. Sema, hover and synthetic definitions share receiver-specialized contracts for dynamic/bounded families. All-depth positive/negative typing, nominal payload identity and CLI/LSP presentation are verified. This closes the frontend result-contract point; executable removal/insertion/search implementations and ownership/growth mechanics remain in the corresponding collection/P18 work."
-    revised: "2026-11-27"
-    summary: Canonical CollectionError identity and normal absence/rejection frontend result contracts are centralized. Sema and LSP share bool, Option and Result[bool, CollectionError] contracts; runtime collection algorithms, allocation-failure mapping and checked-access integration remain separate work.
     code:
       - internal/sema/collection_errors.go
       - internal/sema/types.go
@@ -637,6 +664,12 @@ integrations:
       - cmd/lsp/collection_outcomes_test.go
       - testdata/sema/collection_outcomes_valid.sec
       - testdata/sema/collection_outcomes_invalid.sec
+    implemented:
+      - "AllocationError is mapped at the collection API boundary (2026-11-27, TestCollectionOperationsMapAllocationErrorAtBoundary): every allocation-capable collection producer lowered in Sec 0.1 (Append, range Append, ToRuneArray) reports AllocationError only on the dynamic-array.grow-backing failure edge, and that edge maps it to Err(CollectionError.AllocationFailed) before the result leaves the operation; Sema rejects propagating the public CollectionError into Result[_, AllocationError] without an explicit mapping. Unlowered producers (ToByteArray, list/map/set growth) fail closed in Semantic IR and carry the same Sema plan contract (FailureType CollectionError, AllocationFailureType AllocationError)."
+      - "checked access keeps its access-specific error family (2026-11-09, TestCheckedAccessErrorFamilies): under try, fixed-array, list, owning T[], slice and map-key access fail with IndexError (a missing map key included, collections.md § 14.4) and slice ranges with RangeError; neither is accepted by a CollectionError channel"
+      - The canonical compiler-known CollectionError definition is centralized in builtinCollectionErrorType with exactly AllocationFailed, CapacityExceeded and SizeOverflow, its existing uint enum representation and Error eligibility (2026-10-14). Fresh builtin registrations own their case metadata. Unknown cases and implicit AllocationError-to-CollectionError returns are rejected. Semantic IR preserves core::CollectionError, its three case identities and typed constant producers; real Sec MLIR verification preserves the same family on 32-bit and 64-bit scalar plans through current scalar/trivial passes. Native enum representation conversion and allocation-failure mapping are not implied by this normalization.
+      - "Normal absence/rejection frontend contracts completed and centralized (2026-10-16): collection_outcomes.go owns dynamic-array/list RemoveAt -> Option[T], list Remove/Contains and map ContainsKey/set Remove/Contains -> bool, list IndexOf -> Option[uint], map Remove -> Option[V], and list Insert/set Add -> Result[bool, CollectionError]. Negative signed and compatible named RemoveAt indexes remain valid normal-outcome inputs; invalid Insert positions and duplicate Add are documented as Ok(false), with structural/resource errors kept separate. Sema, hover and synthetic definitions share receiver-specialized contracts for dynamic/bounded families. All-depth positive/negative typing, nominal payload identity and CLI/LSP presentation are verified. This closes the frontend result-contract point; executable removal/insertion/search implementations and ownership/growth mechanics remain in the corresponding collection/P18 work."
+    remaining: []
     verification:
       - command: go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: Passed on 2026-10-16.

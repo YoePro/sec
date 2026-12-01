@@ -61,6 +61,7 @@ func (a *Analyzer) checkBorrowedMutationPlace(place Place, token lexer.Token) bo
 // Rules: rules/memory/borrowing.md — §§6,8.1,12,14.5;
 // rules/collections/collections.md — §§6.5,19.
 func (a *Analyzer) checkBorrowedMutationPlaceForAction(place Place, token lexer.Token, action string) bool {
+	a.recordStaticWrite(place)
 	for _, candidate := range placeOriginAlternatives(place) {
 		for _, record := range a.borrows[candidate.Root] {
 			if isDeferredUseKind(record.Kind) {

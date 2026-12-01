@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-21
-- **Last updated:** 2026-11-30 (Amendment block-expression propagation boundary); 2026-11-30 (Amendment MD-135 acceptance facts through result handling); 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
+- **Last updated:** 2026-12-01 (Amendment `OwnerCreationError`, Sec 0.1.1); 2026-12-01 (§ 9 protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (Amendment block-expression propagation boundary); 2026-11-30 (Amendment MD-135 acceptance facts through result handling); 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/errors/errorhandling.md`
@@ -551,6 +551,8 @@ Sec 0.1 includes at least:
 4. fallible conversions and constrained constructions;
 5. fallible property assignments;
 6. fallible lifecycle construction through `new`.
+
+**Amendment MD-137 (2026-12-01, Sec 0.1.1, `rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md` §§ 5–6).** A directly protected array literal, set literal or existing empty collection literal (`list[T] {}`, `set[T] {}`) is a legal `try` operand even when its construction and protected elements have no failure state; transparent grouping keeps that classification. An intrinsically infallible literal has only a success path under `try`: no synthetic failure, no `Result`/`Option` return channel in the enclosing function, no forced handler, and a handler cannot match a fabricated failure. A protected set literal has the `CollectionError` construction channel (`rules/collections/collections.md` § 15.1A(5)); element failures keep their own channels and the first actual failure ends the expression under §§ 13, 31–32. The exception covers only these literals: `try 42` and `try PlainInfallibleFunction()` stay invalid. The formatter preserves such a `try`; no redundant-try advisory is mandated.
 
 Examples:
 
@@ -2127,3 +2129,7 @@ Integrated from `rules/corrections/applied/MD-135-transactional-collection-owner
 ## Amendment block expressions (Sec 0.1.1, 2026-11-30)
 
 Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. A bodyless `try` (§ 12) or fallible assignment (§ 23) inside a block expression (`rules/foundations/grammar.md` § 67A) propagates through the nearest block result: the failure becomes the block's `Err`/`None` result when its explicit returns establish a compatible `Result`/`Option` channel, and never returns past it from the enclosing callable. A block whose result is not such a channel cannot propagate the failure, even when the enclosing callable could; use a local handler or return a compatible result and propagate outside. No wrapper, error union or cross-channel mapping is inferred; a `try` on the completed block result follows the ordinary rules.
+
+## Amendment `OwnerCreationError` (2026-12-01, Sec 0.1.1)
+
+`Arena.NewOwner[T](...)` returns `Result[Owner[T], AllocationError]` for an infallible selected initializer and `Result[Owner[T], OwnerCreationError[E]]` for one with error type `E` (`rules/memory/owner.md` §§ 5(10), 9(3)–(4)). `OwnerCreationError[E: error]` is the compiler-known error union with exactly `Allocation(AllocationError)` (storage acquisition failed before initialization) and `Initialization(E)` (the initializer returned its error, even when that error itself concerns allocation). The typed payload is preserved under the ordinary Result, error and ownership rules (including MD-120); no widening, hidden conversion or return-type overload selection exists.

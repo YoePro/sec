@@ -35,6 +35,14 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 	visiting[identity] = true
 	defer delete(visiting, identity)
 
+	// owner.md §2(2): representation-private indirection, not an empty
+	// struct. The canonical resolver keeps descriptor layout unsupported
+	// until its target representation is approved.
+	if _, owner := ownerCarrierType(typ); owner {
+		requirement.Kind = layout.LayoutDescriptor
+		return requirement
+	}
+
 	if isAtomicType(typ) {
 		// MD-095: Atomic[T] is atomic storage over T, never a fieldless
 		// struct; the resolver applies the target's atomic minimum

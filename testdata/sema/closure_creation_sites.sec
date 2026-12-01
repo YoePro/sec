@@ -1,0 +1,51 @@
+module main
+
+fn Loops(count: int) void {
+    let mut index := 0
+    while index < count {
+        let callback := capture(index) fn() int { return index }
+        let plain := fn() int { return 7 }
+        discard callback()
+        discard plain()
+        index += 1
+    }
+}
+
+fn ForLoop(count: int) void {
+    for index in 0..count {
+        let callback := capture(index) fn() int { return index }
+        discard callback()
+    }
+}
+
+fn Recursive(depth: int) void {
+    let callback := capture(depth) fn() int { return depth }
+    discard callback()
+    if depth > 0 { Recursive(depth - 1) }
+}
+
+fn MutualLeft(depth: int) void {
+    let callback := capture(depth) fn() int { return depth }
+    discard callback()
+    if depth > 0 { MutualRight(depth - 1) }
+}
+
+fn MutualRight(depth: int) void {
+    let callback := capture(depth) fn() int { return depth }
+    discard callback()
+    if depth > 0 { MutualLeft(depth - 1) }
+}
+
+fn Factory(seed: int) void {
+    let callback := capture(seed) fn() int { return seed }
+    discard callback()
+}
+
+fn main() void {
+    Loops(3)
+    ForLoop(3)
+    Recursive(2)
+    MutualLeft(2)
+    Factory(1)
+    Factory(2)
+}

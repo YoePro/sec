@@ -1,7 +1,10 @@
 package sema
 
 import (
+	"fmt"
+
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -209,7 +212,11 @@ func (a *Analyzer) validateGenericTypeConstraintArguments(token lexer.Token, tem
 		if genericArgumentGuaranteesConstraint(argument, required) || a.satisfiesGenericConstraint(argument, required) {
 			continue
 		}
-		a.addErrorAtToken(token,
+		help := fmt.Sprintf("Use a type with valid explicit conformance to %s, or declare that requirement on a generic argument; member shape alone does not prove conformance.", typeDisplayName(required))
+		if required.Kind == ErrorRootType {
+			help = "Use error or a declared error type; a generic argument must declare its own [E: error] requirement. The error constraint does not imply copyability or discardability."
+		}
+		a.addErrorAtTokenWithMetadata(token, diagnostics.GenericTypeConstraintUnsatisfied, help,
 			"type %s does not satisfy constraint %s for %s",
 			typeDisplayName(argument), typeDisplayName(required), constraint.Parameter)
 		valid = false

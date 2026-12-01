@@ -14,14 +14,24 @@ func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type,
 		// This applies uniformly when another creation kind is implemented.
 		if result.Kind == ResultType && len(result.TypeArgs) == 2 && len(result.TypeArgs[0].TypeArgs) == 1 {
 			a.explainVoidSpawnDiscard(expr, result.TypeArgs[0].TypeArgs[0], errorsBefore)
+			a.recordSpawnResult(expr, result)
 		}
 	}()
 	child := expr.Value
 	if expr.Body != nil {
-		if !spawnBlockHasValueReturn(expr.Body) && (expr.Kind == "" || expr.Kind == "task" || expr.Kind == "thread") {
+		taskOrThread := expr.Kind == "" || expr.Kind == "task" || expr.Kind == "thread"
+		if !spawnBlockHasValueReturn(expr.Body) && taskOrThread {
 			// Reuse the independent lambda scope/control-flow boundary without
 			// mutating the source AST or treating a final call as a return.
 			child = voidSpawnCallable(expr)
+		} else if taskOrThread {
+			// MD-133: infer T from the body's own explicit returns, then
+			// analyze the child as a callable returning T.
+			valueChild, inferred := a.valueSpawnCallable(expr)
+			if !inferred {
+				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+			}
+			child = valueChild
 		} else {
 			// rules/concurrency/spawn.md §2(2–3), grammar.md §89: block syntax
 			// is canonical even while its capture/child-body lowering is absent.

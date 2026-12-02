@@ -18,6 +18,11 @@ import (
 //   - rules/memory/copy_move.md — §9 "Return boundaries"
 //   - rules/declarations/functions.md — §§14 "Return ownership", 32 "Variadic pack cannot escape"
 func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, stmt *ast.ReturnStatement) {
+	if stmt.BlockTarget.Type != "" {
+		// grammar.md § 67A(4): this return completes its block expression.
+		a.analyzeBlockExpressionReturn(stmt)
+		return
+	}
 	if a.recordSpawnReturnCandidate(stmt) {
 		return
 	}
@@ -66,6 +71,9 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	if a.rejectExplicitReturnStorageMove(stmt) {
 		return
 	}
+	// owner.md §4(2): checked after the value's inference on every return
+	// path (including Result returns), against the declared result type.
+	defer a.rejectOwnerCarrierEscape(stmt.Value, returnType, "the returned value", nil, stmt.Token)
 
 	if returnType.Kind == ResultType {
 		a.analyzeResultReturnStatement(functionName, returnType, stmt)

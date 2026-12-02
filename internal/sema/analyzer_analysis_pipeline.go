@@ -34,6 +34,7 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 		{id: "string-materializations", dependencies: []string{"callable-bodies"}, priority: 40,
 			run: once(func() {
 				a.reportStringMaterializations()
+				a.reportSetLiteralConstructions()
 				a.reportCheckedConversions()
 				a.validateArenaGenericRequirements()
 				a.validateRawAccessGenericRequirements()

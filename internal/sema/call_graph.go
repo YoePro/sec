@@ -157,6 +157,9 @@ const (
 	// EffectMayPanicStringMaterialization is a runtime string `+` or `+=` without
 	// a protecting try (rules/foundations/operators.md, MD-039).
 	EffectMayPanicStringMaterialization EffectKind = "may-panic-string-materialization"
+	// EffectMayPanicCollectionConstruction is a nonempty set literal built
+	// without try: construction failure panics (collections.md §15.1A(5), MD-137).
+	EffectMayPanicCollectionConstruction EffectKind = "may-panic-collection-construction"
 	// EffectMayPanicForeign is a call to an extern function without a trusted
 	// @noPanic foreign contract (rules/errors/panic.md § 19(3), ForeignAbort).
 	EffectMayPanicForeign EffectKind = "may-panic-foreign"
@@ -1033,7 +1036,7 @@ func IsPanicEffectKind(kind EffectKind) bool { return isPanicEffectKind(kind) }
 
 func isPanicEffectKind(kind EffectKind) bool {
 	switch kind {
-	case EffectMayPanicStringMaterialization, EffectMayPanicArithmetic, EffectMayPanicBounds, EffectMayPanicExplicit, EffectMayPanicAssertion, EffectMayPanicUnreachable, EffectMayPanicContract, EffectMayPanicForeign, EffectMayPanicUnknownCallee, EffectMayPanicInvalidReference, EffectMayPanicArenaEpochExhaustion:
+	case EffectMayPanicStringMaterialization, EffectMayPanicCollectionConstruction, EffectMayPanicArithmetic, EffectMayPanicBounds, EffectMayPanicExplicit, EffectMayPanicAssertion, EffectMayPanicUnreachable, EffectMayPanicContract, EffectMayPanicForeign, EffectMayPanicUnknownCallee, EffectMayPanicInvalidReference, EffectMayPanicArenaEpochExhaustion:
 		return true
 	}
 	return false

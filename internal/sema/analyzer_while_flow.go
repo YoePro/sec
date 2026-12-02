@@ -290,7 +290,15 @@ func (a *Analyzer) blockHasReachableBreakToCurrentLoop(block *ast.BlockStatement
 // Rules:
 //   - rules/control-flow/flowcontrol_while.md — §§20 and 28
 //   - rules/control-flow/flowcontrol_for.md — nearest-loop break ownership
+//   - rules/foundations/grammar.md — § 67A(5)
 func (a *Analyzer) statementHasReachableBreakToCurrentLoop(statement ast.Statement) bool {
+	// A break inside a block expression evaluated by this statement keeps
+	// its loop target (grammar.md § 67A(5)).
+	for _, body := range statementBlockExpressionBodies(statement) {
+		if a.blockHasReachableBreakToCurrentLoop(body) {
+			return true
+		}
+	}
 	switch statement := statement.(type) {
 	case *ast.BreakStatement:
 		return true

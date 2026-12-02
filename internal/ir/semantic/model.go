@@ -341,6 +341,9 @@ type Function struct {
 	Storages       []Storage
 	Matches        []MatchRecord
 	Loops          []LoopRecord
+	// BlockExpressions are the local result continuations of the
+	// function's block expressions (grammar.md § 67A).
+	BlockExpressions []BlockExpressionRecord
 	// NoPanic records Sema's verified @noPanic guarantee (written or implied)
 	// so later stages need not re-derive it; NoPanicSource names its origin.
 	NoPanic       bool
@@ -463,6 +466,27 @@ type MatchID uint32
 
 // LoopID identifies one source loop inside its function.
 type LoopID uint32
+
+// BlockExpressionID identifies one block expression inside its function.
+type BlockExpressionID uint32
+
+// BlockExpressionRecord is the local result continuation of one block
+// expression, distinct from callable return and spawn completion: its merge
+// block takes the result as its only parameter, and every result edge is an
+// unconditional branch carrying BlockExpressionID with exactly one argument,
+// emitted after the cleanup of the scopes it leaves. Unsafe records the
+// unsafe form, whose authorization provenance stays on the body's operations.
+//
+// Rules:
+//   - rules/compiler/semantic_ir.md — "Amendment block expressions"
+//   - rules/foundations/grammar.md — § 67A(4)–(6)
+type BlockExpressionRecord struct {
+	ID         BlockExpressionID
+	MergeBlock BlockID
+	ResultType TypeID
+	Unsafe     bool
+	Location   Location
+}
 
 // LoopKind distinguishes loop forms only as far as their semantics differ.
 //
@@ -668,13 +692,13 @@ const (
 	OpArrayDefault                    OpKind = "array.default"
 	// OpArrayFill constructs a fixed array whose every element is a trivial
 	// copy of its one operand (contextual fill(value)).
-	OpArrayFill OpKind = "array.fill"
-	OpArrayLength                     OpKind = "array.len"
-	OpArrayIndexInBounds              OpKind = "array.index-in-bounds"
-	OpArrayExtract                    OpKind = "array.extract"
-	OpArrayReplace                    OpKind = "array.replace"
-	OpBoundsFailure                   OpKind = "fail.bounds"
-	OpBoolNot                         OpKind = "bool.not"
+	OpArrayFill          OpKind = "array.fill"
+	OpArrayLength        OpKind = "array.len"
+	OpArrayIndexInBounds OpKind = "array.index-in-bounds"
+	OpArrayExtract       OpKind = "array.extract"
+	OpArrayReplace       OpKind = "array.replace"
+	OpBoundsFailure      OpKind = "fail.bounds"
+	OpBoolNot            OpKind = "bool.not"
 	// OpPanic is the explicit, non-returning panic of an explicit panic
 	// statement, a failed assertion, or a reached checked unreachable. It
 	// carries the registered panic reason, the static message when the
@@ -1021,6 +1045,8 @@ type Operation struct {
 	MatchPatternKind      string
 	LoopID                LoopID
 	LoopEdge              LoopEdge
+	// BlockExpressionID marks a result edge of a block expression.
+	BlockExpressionID BlockExpressionID
 	// PanicReasonID and PanicReason identify the registered panic reason of
 	// an OpPanic; PanicMessage is its static literal message when
 	// PanicHasMessage is set.

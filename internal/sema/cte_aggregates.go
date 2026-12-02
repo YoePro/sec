@@ -5,6 +5,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
+	"sec/internal/sema/membership"
 )
 
 // CompileTimeAggregate is a struct value during semantic CTE
@@ -257,4 +258,80 @@ func (x *cteExecutor) arrayLiteral(literal *ast.ArrayLiteral) (DefaultConstant, 
 		return DefaultConstant{}, false
 	}
 	return DefaultConstant{Kind: ArrayType, Token: literal.Token, Aggregate: &CompileTimeAggregate{Type: typ, Elements: elements}}, true
+}
+
+// setLiteral executes a set literal as a typed transient evaluator set: each
+// element is evaluated once from left to right, an element equal to an
+// existing member is not inserted and is ended exactly once, and distinct
+// members count against a bounded capacity. Exceeding the capacity stops
+// evaluation of later elements, ends the members already inserted and
+// reports exceeded instead of a partial set. The set lives only in evaluator
+// storage (TransientMemory budget); no target allocator is used.
+//
+// Rules:
+//   - rules/compiler/compile_time_evaluation.md — §8(8), §§24–25, 34
+//   - rules/collections/collections.md — §15.1A(2)–(4), (6)
+func (x *cteExecutor) setLiteral(literal *ast.SetLiteral) (DefaultConstant, bool, bool) {
+	typ, typed := x.a.expressionTypes[literal]
+	if !typed || !isDefaultableEmptySetType(typ) {
+		x.fail(cteImplementationGap, literal.Token, "set literal %s has no resolved set type the compile-time evaluator can execute", literal.String())
+		return DefaultConstant{}, false, false
+	}
+	carrier := setLiteralCarrier(typ)
+	for carrier.NamedBase != nil {
+		carrier = *carrier.NamedBase
+	}
+	var capacity *big.Int
+	if len(carrier.ConstArgs) == 1 {
+		capacity = big.NewInt(int64(carrier.ConstArgs[0]))
+	}
+	members := []DefaultConstant{}
+	for _, element := range literal.Elements {
+		value, ok := x.eval(element)
+		if !ok {
+			return DefaultConstant{}, false, false
+		}
+		duplicate := false
+		for _, member := range members {
+			equal, ok := x.valuesEqual(member, value, expressionToken(element), "set literal element")
+			if !ok {
+				return DefaultConstant{}, false, false
+			}
+			if equal {
+				duplicate = true
+				break
+			}
+		}
+		if duplicate {
+			x.destroyValue(value, true, expressionToken(element))
+			if x.failure != nil {
+				return DefaultConstant{}, false, false
+			}
+			continue
+		}
+		if capacity != nil && big.NewInt(int64(len(members)+1)).Cmp(capacity) > 0 {
+			x.destroyValue(value, true, expressionToken(element))
+			for index := len(members) - 1; index >= 0 && x.failure == nil; index-- {
+				x.destroyValue(members[index], true, literal.Token)
+			}
+			if x.failure != nil {
+				return DefaultConstant{}, false, false
+			}
+			return DefaultConstant{Kind: carrier.Kind, Token: literal.Token, Aggregate: &CompileTimeAggregate{Type: typ}}, true, true
+		}
+		members = append(members, value)
+	}
+	value := DefaultConstant{Kind: carrier.Kind, Token: literal.Token, Aggregate: &CompileTimeAggregate{Type: typ, Elements: members}}
+	if !x.chargeAggregate(value, literal.Token) {
+		return DefaultConstant{}, false, false
+	}
+	return value, false, true
+}
+
+// collectionError builds a CollectionError member value for a protected
+// evaluator construction failure. Rules: rules/collections/collections.md — §15.1A(5).
+func (x *cteExecutor) collectionError(member string) DefaultConstant {
+	errorType := x.a.types["CollectionError"]
+	owner := nominalConstantOwner(errorType)
+	return DefaultConstant{Kind: errorType.Kind, Nominal: membership.Value{Owner: owner, Member: member, Key: "variant:" + member, Type: typeDisplayName(errorType), TypeName: errorType.Name}, Lexeme: owner + "." + member, String: member}
 }

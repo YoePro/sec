@@ -152,6 +152,11 @@ type Analyzer struct {
 	// runtime string materializations and the try that protects each (MD-004).
 	stringMaterializationSites      map[ast.Expression]stringMaterializationSite
 	protectedStringMaterializations map[ast.Expression]bool
+	// setLiteralSites and protectedSetLiterals track nonempty set literal
+	// constructions and those protected by try (collections.md §15.1A, MD-137).
+	setLiteralSites      map[*ast.SetLiteral]setLiteralSite
+	protectedSetLiterals map[*ast.SetLiteral]bool
+	resolvedSetLiterals  map[*ast.SetLiteral]ResolvedSetLiteralPlan
 	// stringAppends and their sites resolve compound `string +=` (MD-039);
 	// tryAppendValue is the right operand of the try assignment being analyzed.
 	stringAppends          map[ast.Expression]ResolvedStringAppend
@@ -560,14 +565,21 @@ type Analyzer struct {
 	inLambda                    bool
 	lambdaOuterSymbols          map[string]Symbol
 	inUnsafe                    bool
-	switchCaseBody              *ast.BlockStatement
-	inDeferBlock                bool
-	deferOuterSymbols           *symbolTable
-	deferCaptures               map[string]borrowRecord
-	suppressPlaceRootRead       int
-	placeBaseExpr               ast.Expression
-	loopBackedgePlaces          map[string]bool
-	cancellableDepth            int
+	// blockExpressionFrames is the stack of active block expression result
+	// boundaries (grammar.md § 67A).
+	blockExpressionFrames []*blockExpressionFrame
+	// blockFrameBase is the number of frames that belong to enclosing
+	// invocations: a deferred body only sees block expressions opened
+	// inside it.
+	blockFrameBase        int
+	switchCaseBody        *ast.BlockStatement
+	inDeferBlock          bool
+	deferOuterSymbols     *symbolTable
+	deferCaptures         map[string]borrowRecord
+	suppressPlaceRootRead int
+	placeBaseExpr         ast.Expression
+	loopBackedgePlaces    map[string]bool
+	cancellableDepth      int
 	// executionRequirements holds the operations each callable performs that
 	// need a current-execution context (task_context_requirement.go).
 	executionRequirements map[CallableID][]executionRequirementSite
@@ -635,6 +647,17 @@ type Analyzer struct {
 	ctePending             []ctePendingRequest
 	cteResults             map[ast.Expression]cteResult
 	deferredStatics        []deferredStaticInitializer
+	// deferredChannelConfigurations and resolvedChannelConfigurations hold
+	// the required CTE fields of Channel[T](options) (channels.md §6(3)).
+	deferredChannelConfigurations []deferredChannelConfiguration
+	resolvedChannelConfigurations map[*ast.CallExpression]ResolvedChannelConfiguration
+	// resolvedOwnerProductions records the Arena Owner producer calls and the
+	// ArenaDomain each issued carrier depends on (owner.md §§4–5, 9.2).
+	resolvedOwnerProductions map[*ast.CallExpression]ResolvedOwnerProduction
+	// preparedOwnerDomains maps an immutable PreparedOwner binding (by its
+	// declaration token) to the ArenaDomain its reservation was proven to
+	// come from (owner.md §6(9)).
+	preparedOwnerDomains map[sourceTokenKey]string
 	// cteMemo holds successful receiver-free call results of this analysis.
 	cteMemo map[string]DefaultConstant
 	// cteMemoDependencies are the dependencies of each memoized result.
@@ -884,6 +907,10 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	}
 	a.ctePending = nil
 	a.deferredStatics = nil
+	a.deferredChannelConfigurations = nil
+	a.resolvedChannelConfigurations = map[*ast.CallExpression]ResolvedChannelConfiguration{}
+	a.resolvedOwnerProductions = map[*ast.CallExpression]ResolvedOwnerProduction{}
+	a.preparedOwnerDomains = map[sourceTokenKey]string{}
 	a.cteMemo = nil
 	a.cteMemoDependencies = nil
 	a.moveSources = nil
@@ -988,6 +1015,9 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.confusableModuleIndex = map[string]map[string][]confusableDeclaration{}
 	a.stringMaterializationSites = map[ast.Expression]stringMaterializationSite{}
 	a.protectedStringMaterializations = map[ast.Expression]bool{}
+	a.setLiteralSites = map[*ast.SetLiteral]setLiteralSite{}
+	a.protectedSetLiterals = map[*ast.SetLiteral]bool{}
+	a.resolvedSetLiterals = map[*ast.SetLiteral]ResolvedSetLiteralPlan{}
 	a.stringAppends = map[ast.Expression]ResolvedStringAppend{}
 	a.stringAppendSites = map[ast.Expression]stringMaterializationSite{}
 	a.protectedStringAppends = map[ast.Expression]bool{}
@@ -1173,6 +1203,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.functions = map[string][]Function{}
 	a.externSymbols = map[string]Function{}
 	a.registerCompilerKnownFunctions()
+	a.registerOwnerBorrowMembers()
 	a.implBlocks = map[string]lexer.Token{}
 	a.implBlockModules = map[string]string{}
 	a.validImplStatements = map[*ast.ImplStatement]bool{}
@@ -1256,6 +1287,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.emitArenaResetHeadroomAdvisories()
 	a.emitUncheckedContractAdvisories()
 	a.executeDeferredStaticInitializers(program)
+	a.executeChannelConfigurations(program)
 	a.checkFloatTargetCapabilities()
 	a.freezeStaticScalarInitializers()
 	a.reportUnusedUnsafePrefixes()
@@ -2630,6 +2662,13 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	case *ast.ExpressionStatement:
 		a.analyzeExpressionStatement(stmt)
 	case *ast.ReturnStatement:
+		if stmt.BlockTarget.Type != "" && a.blockExpressionFrameFor(stmt.BlockTarget) != nil {
+			// grammar.md § 67A(4): a local block-expression result, not a
+			// callable, test or deferred-cleanup return. A block outside
+			// the current deferred body is not a target from inside it.
+			a.analyzeBlockExpressionReturn(stmt)
+			return
+		}
 		if a.inDeferBlock {
 			a.reportInvalidDeferredCleanup(stmt.Token, "return")
 			return
@@ -4409,6 +4448,13 @@ func blockHasReachableBreakToCurrentLoop(block *ast.BlockStatement) bool {
 // containers but does not enter nested loops, as required by
 // flowcontrol_for.md and correction21.md.
 func statementHasReachableBreakToCurrentLoop(stmt ast.Statement) bool {
+	// grammar.md § 67A(5): a break inside a block expression evaluated by
+	// this statement keeps its loop target.
+	for _, body := range statementBlockExpressionBodies(stmt) {
+		if blockHasReachableBreakToCurrentLoop(body) {
+			return true
+		}
+	}
 	switch stmt := stmt.(type) {
 	case *ast.BreakStatement:
 		return true
@@ -7641,6 +7687,7 @@ func (a *Analyzer) applyLetOwnership(stmt *ast.LetStatement) {
 	}
 	a.bindMutexAcquisition(stmt.Name.Value, stmt.Value)
 	a.bindArenaDomainFromExpression(stmt.Name.Value, stmt.Value)
+	a.bindPreparedOwnerDomain(stmt.Name.Value, stmt.Value, stmt.Mutable)
 	if stmt.Ownership == ast.OwnershipMove {
 		a.markExplicitMoveSource(stmt.Value)
 		return
@@ -7681,6 +7728,15 @@ func (a *Analyzer) applyAssignmentOwnership(stmt *ast.AssignmentStatement) {
 	if target, ok := stmt.Target.(*ast.Identifier); ok {
 		a.bindMutexAcquisition(target.Value, stmt.Value)
 		a.bindArenaDomainFromExpression(target.Value, stmt.Value)
+		// A reassigned binding loses any proven reservation domain.
+		a.bindPreparedOwnerDomain(target.Value, stmt.Value, true)
+	}
+	if place, ok := a.resolvePlace(stmt.Target); ok {
+		if root, bound := a.symbols.lookup(place.Root); bound {
+			if valueType, typed := a.expressionTypes[stmt.Value]; typed {
+				a.rejectOwnerCarrierEscape(stmt.Value, valueType, "the value stored into "+place.String(), &root.Token, stmt.Token)
+			}
+		}
 	}
 	if stmt.Ownership == ast.OwnershipMove {
 		a.markExplicitMoveSource(stmt.Value)
@@ -10386,7 +10442,7 @@ func (a *Analyzer) checkTryResidualPropagation(expr *ast.TryExpression, errorTyp
 		unhandled = strings.Join(missing, ", ")
 	}
 	switch {
-	case a.inDeferBlock:
+	case a.tryPropagationLeavesDefer():
 		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.TryResidualUnpropagatable, deferredPropagationHelp(), "try handlers leave %s unhandled, and they cannot propagate from inside defer; add Err(_) => ... to handle the remaining errors", unhandled)
 		return false
 	case !a.inFunctionBody:
@@ -12658,6 +12714,8 @@ func expressionToken(expr ast.Expression) lexer.Token {
 	case *ast.CollectionLiteral:
 		return expr.Token
 	case *ast.SetLiteral:
+		return expr.Token
+	case *ast.BlockExpression:
 		return expr.Token
 	case *ast.LambdaExpression:
 		return expr.Token

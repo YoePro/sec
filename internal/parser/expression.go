@@ -958,6 +958,12 @@ func (p *Parser) parseUnsafeCallExpression() ast.Expression {
 		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, marker, nil, nil, "%s", message)
 		return p.invalidExpression(marker, message, compilerdiagnostics.ParserInvalidExpression)
 	}
+	if p.peekToken.Type == lexer.LBRACE {
+		// grammar.md § 67A(2), (3): `unsafe {` in an expression position is
+		// always an unsafe block expression, never a set literal.
+		p.nextToken()
+		return p.parseBlockExpression(marker)
+	}
 	p.nextToken()
 	value := p.parseExpression(PREFIX)
 	if value == nil {

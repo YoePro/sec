@@ -463,6 +463,12 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 			}
 		}
 	}
+	// Block expression result edges are checked before the generic branch
+	// rules so a missing or callable-return result names its local
+	// continuation (semantic_ir.md amendment block expressions).
+	if err := verifyBlockExpressionRecords(fn, blocks, values); err != nil {
+		return err
+	}
 	storages := map[StorageID]Storage{}
 	for _, s := range fn.Storages {
 		if s.ID == 0 {

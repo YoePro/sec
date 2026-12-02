@@ -1305,6 +1305,11 @@ type ReturnStatement struct {
 	// alter terminal result ownership (rules/declarations/functions.md §14).
 	MoveToken lexer.Token
 	Value     Expression
+	// BlockTarget is the opening token of the block expression this return
+	// completes (grammar.md § 67A(4)); zero for a return that belongs to the
+	// enclosing callable. It is a token identity, not a pointer, so the AST
+	// stays acyclic.
+	BlockTarget lexer.Token
 }
 
 func (rs *ReturnStatement) statementNode() {}
@@ -2923,6 +2928,35 @@ func (cl *CollectionLiteral) String() string {
 		return "list {}"
 	}
 	return cl.Type.Name + "[...] {}"
+}
+
+// BlockExpression is a Sec 0.1.1 value-producing block (grammar.md § 67A):
+// `{ statements }` in an expression position, or `unsafe { statements }`
+// when Unsafe is set. Token is its first token (`{` or `unsafe`), Open and
+// Body.EndToken its braces. Its value comes only from returns whose
+// BlockTarget is Open.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(1)–(4)
+type BlockExpression struct {
+	Token  lexer.Token
+	Unsafe lexer.Token
+	Open   lexer.Token
+	Body   *BlockStatement
+}
+
+func (be *BlockExpression) expressionNode() {}
+
+func (be *BlockExpression) TokenLiteral() string {
+	return be.Token.Lexeme
+}
+
+func (be *BlockExpression) String() string {
+	prefix := ""
+	if be.Unsafe.Type != "" {
+		prefix = "unsafe "
+	}
+	return prefix + "{ ... }"
 }
 
 // SetLiteral is the Sec 0.1.1 set literal `{ e1, e2 }`, `set[T] { ... }` or

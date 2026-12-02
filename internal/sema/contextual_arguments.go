@@ -36,7 +36,7 @@ func (a *Analyzer) deferContextualArguments(arguments []ast.Expression) func() {
 		if _, bound := a.expectedExpressionTypes[argument]; bound || a.deferredContextualArguments[argument] {
 			continue
 		}
-		if a.isContextualOptionArgument(argument) || isEmptyArrayLiteral(argument) || a.isNullSentinel(argument) {
+		if a.isContextualOptionArgument(argument) || isEmptyArrayLiteral(argument) || a.isNullSentinel(argument) || isEmptyContextualSetLiteral(argument) {
 			a.deferredContextualArguments[argument] = true
 			deferred = append(deferred, argument)
 		}
@@ -67,6 +67,8 @@ func (a *Analyzer) contextualArgumentAccepts(argument ast.Expression, parameter 
 		return acceptsEmptyArrayLiteral(parameter)
 	case a.isNullSentinel(argument):
 		return parameter.Kind == RawPtrType
+	case isContextualSetLiteral(argument):
+		return isDefaultableEmptySetType(parameter)
 	}
 	return false
 }
@@ -83,6 +85,8 @@ func (a *Analyzer) contextualArgumentFamily(argument ast.Expression) string {
 		return "the empty array literal []"
 	case a.isNullSentinel(argument):
 		return "null (a raw-pointer sentinel)"
+	case isContextualSetLiteral(argument):
+		return "the set literal " + argument.String()
 	}
 	return argument.String()
 }

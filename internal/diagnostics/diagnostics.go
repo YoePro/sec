@@ -18,6 +18,26 @@ const GenericTypeConstraintUnsatisfied = "S1274"
 // Rules: rules/memory/owner.md — §§2-3,9(1),(6).
 const InvalidOwnerType = "S1275"
 
+// SetLiteralElementTypeUnknown rejects an empty set literal with neither an
+// explicit set type nor an expected set type.
+// Rules: rules/types/types.md — §17.5(MD-137); rules/collections/collections.md — §15.1A(1).
+const SetLiteralElementTypeUnknown = "S1276"
+
+// SetLiteralElementTypeMismatch rejects a set literal element whose type is
+// not the literal's element type.
+// Rules: rules/collections/collections.md — §15.1A(1); MD-137 § 9(4).
+const SetLiteralElementTypeMismatch = "S1277"
+
+// ParserSetLiteralSeparator rejects a missing, empty or doubled element
+// separator in a set literal.
+// Rules: rules/foundations/grammar.md — §72A(2); MD-137 § 9(4).
+const ParserSetLiteralSeparator = "P2045"
+
+// PreparedOwnerDomainUnproved rejects AbandonPrepared when Sema cannot prove
+// that the reservation belongs to the receiver's ArenaDomain on every path.
+// Rules: rules/memory/owner.md — §6(9).
+const PreparedOwnerDomainUnproved = "S1278"
+
 // Native linking boundaries have stable identities independent of source errors.
 const (
 	LinkToolchainInvocation  = "S1262"
@@ -737,6 +757,9 @@ var registry = map[string]Definition{
 			{Name: "template", Kind: ArgumentIdentifier, Required: true, Description: "Template whose specialization request reached the work limit."},
 		}},
 	InvalidOwnerType:                      {ID: InvalidOwnerType, Name: "ownership.invalid-owner-type", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	SetLiteralElementTypeUnknown:          {ID: SetLiteralElementTypeUnknown, Name: "collections.set-literal-element-type-unknown", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
+	SetLiteralElementTypeMismatch:         {ID: SetLiteralElementTypeMismatch, Name: "collections.set-literal-element-type-mismatch", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
+	PreparedOwnerDomainUnproved:           {ID: PreparedOwnerDomainUnproved, Name: "ownership.prepared-owner-domain-unproved", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	GenericTypeConstraintUnsatisfied:      {ID: GenericTypeConstraintUnsatisfied, Name: "generics.type-constraint-unsatisfied", Family: "generics", DefaultSeverity: SeverityError, Mandatory: true},
 	NonConvergingSpecialization:           {ID: NonConvergingSpecialization, Name: "generics.non-converging-specialization", Family: "generics", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidRangeSource:                    {ID: InvalidRangeSource, Name: "bounds.invalid-range-source", Family: "bounds", DefaultSeverity: SeverityError, Mandatory: true},
@@ -976,6 +999,7 @@ var registry = map[string]Definition{
 	ParserExecutionRequirementRepeatedEntry:  parserDefinition(ParserExecutionRequirementRepeatedEntry, "parser.repeated-execution-requirement"),
 	ParserExecutionRequirementRepeatedClause: parserDefinition(ParserExecutionRequirementRepeatedClause, "parser.repeated-execution-requirement-clause"),
 	ParserExecutionRequirementMalformed:      parserDefinition(ParserExecutionRequirementMalformed, "parser.malformed-execution-requirement-clause"),
+	ParserSetLiteralSeparator:                parserDefinition(ParserSetLiteralSeparator, "parser.set-literal-separator"),
 	ParserMutFnInImpl:                        parserDefinition(ParserMutFnInImpl, "parser.mut-fn-in-impl"),
 	ParserCompatibilitySyntax: {
 		ID:              ParserCompatibilitySyntax,

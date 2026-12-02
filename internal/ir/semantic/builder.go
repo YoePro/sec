@@ -325,6 +325,9 @@ type functionBuilder struct {
 	nextMatch       MatchID
 	nextLoop        LoopID
 	loops           []*activeLoop
+	// blockExpressions are the block expressions whose bodies are being
+	// lowered, innermost last.
+	blockExpressions []*activeBlockExpression
 	// fallthroughTargets is the innermost-last stack of next clause bodies
 	// of the switches being built; nil marks a final clause.
 	fallthroughTargets []*Block
@@ -1788,6 +1791,11 @@ func (fb *functionBuilder) buildStructFieldAssignment(stmt *ast.AssignmentStatem
 }
 
 func (fb *functionBuilder) buildReturn(stmt *ast.ReturnStatement) error {
+	if stmt.BlockTarget.Type != "" {
+		// grammar.md § 67A(4): completes the block expression, never the
+		// callable.
+		return fb.buildBlockResultReturn(stmt)
+	}
 	// Direct `return try result` has two terminal paths. Sema alone decides
 	// whether the narrow forwarding rule applies; lowering never infers it from
 	// the return syntax or from compatible-looking types.
@@ -2513,6 +2521,14 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			}
 		}
 		return fb.buildArrayIndexRead(e, typeID)
+	case *ast.BlockExpression:
+		// grammar.md § 67A: a local result continuation (semantic_ir.md
+		// amendment block expressions).
+		return fb.buildBlockExpression(e, typeID)
+	case *ast.SetLiteral:
+		// collections.md §15.1A: Sema resolves the construction plan; its
+		// insertion, uniqueness and failure edges have no Semantic IR yet.
+		return builtValue{}, fb.unsupported("set literal construction", e.Token)
 	case *ast.TryExpression:
 		if fb.owner.maxPackage < 9 {
 			return builtValue{}, fb.unsupported("try expression", e.Token)

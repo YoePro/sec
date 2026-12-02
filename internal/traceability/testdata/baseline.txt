@@ -1090,7 +1090,6 @@ internal/sema:(*Analyzer).inferEventCall
 internal/sema:(*Analyzer).inferExpression
 internal/sema:(*Analyzer).inferExpressionInCancellableContext
 internal/sema:(*Analyzer).inferExpressionUnrecorded
-internal/sema:(*Analyzer).inferFunctionValueCall
 internal/sema:(*Analyzer).inferGenericUnionVariantInstance
 internal/sema:(*Analyzer).inferInfixExpression
 internal/sema:(*Analyzer).inferMapIndexExpression

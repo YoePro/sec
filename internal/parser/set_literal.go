@@ -92,12 +92,7 @@ func statementOnlyToken(t lexer.TokenType) bool {
 //   - rules/compiler/parser_recovery.md — "Bounded damage"
 func (p *Parser) parseBraceExpression() ast.Expression {
 	if p.braceOpensStatementBlock() {
-		open := p.curToken
-		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, open, nil, &open,
-			"block expressions are not implemented yet: braces containing statements in an expression position form a Sec 0.1.1 block expression (grammar.md § 67A) at %d:%d",
-			open.Line, open.Column)
-		p.skipBalancedBraces()
-		return &ast.InvalidExpression{Token: open}
+		return p.parseBlockExpression(lexer.Token{})
 	}
 	literal := &ast.SetLiteral{Token: p.curToken, Open: p.curToken}
 	return p.parseSetLiteralBody(literal)
@@ -144,7 +139,7 @@ func (p *Parser) parseSetLiteralBody(literal *ast.SetLiteral) ast.Expression {
 		p.skipPeekComments()
 		if p.peekToken.Type == lexer.COMMA {
 			comma := p.peekToken
-			p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, comma, nil, &comma,
+			p.addDiagnostic(compilerdiagnostics.ParserSetLiteralSeparator, comma, nil, &comma,
 				"expected a set literal element before ',' at %d:%d", comma.Line, comma.Column)
 			return p.recoverSetLiteral(literal)
 		}
@@ -175,7 +170,7 @@ func (p *Parser) parseSetLiteralBody(literal *ast.SetLiteral) ast.Expression {
 			}
 		default:
 			unexpected := p.peekToken
-			p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, unexpected, nil, &unexpected,
+			p.addDiagnostic(compilerdiagnostics.ParserSetLiteralSeparator, unexpected, nil, &unexpected,
 				"expected ',' between set literal elements, got %q at %d:%d", unexpected.Lexeme, unexpected.Line, unexpected.Column)
 			return p.recoverSetLiteral(literal)
 		}
@@ -208,20 +203,42 @@ func (p *Parser) recoverSetLiteral(literal *ast.SetLiteral) ast.Expression {
 	return literal
 }
 
-// skipBalancedBraces consumes from the current `{` through its matching `}`.
-// Rules: rules/compiler/parser_recovery.md — "Bounded damage".
-func (p *Parser) skipBalancedBraces() {
-	depth := 0
-	for p.peekToken.Type != lexer.EOF {
-		p.nextToken()
-		switch p.curToken.Type {
-		case lexer.LBRACE:
-			depth++
-		case lexer.RBRACE:
-			if depth == 0 {
-				return
-			}
-			depth--
-		}
+// parseBlockExpression parses `{ statements }` with the current token on the
+// opening brace (after `unsafe` when unsafeToken is set) as one block
+// expression, then links every return that completes it: returns directly in
+// its body or in nested statement blocks, but not returns inside a nested
+// lambda, spawn body or block expression, which keep their own boundaries.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(1)–(4), § 48
+func (p *Parser) parseBlockExpression(unsafeToken lexer.Token) ast.Expression {
+	open := p.curToken
+	body := p.parseStatementBlock("block expression")
+	if body == nil {
+		return &ast.InvalidExpression{Token: open}
 	}
+	block := &ast.BlockExpression{Token: open, Unsafe: unsafeToken, Open: open, Body: body}
+	if unsafeToken.Type != "" {
+		block.Token = unsafeToken
+	}
+	linkBlockExpressionReturns(body, open)
+	return block
+}
+
+// linkBlockExpressionReturns marks the returns that complete the block
+// expression opened at target. Nested callables (lambdas, spawn bodies) and
+// nested block expressions are separate return boundaries.
+// Rules: rules/foundations/grammar.md — § 67A(4).
+func linkBlockExpressionReturns(body *ast.BlockStatement, target lexer.Token) {
+	ast.Visit(body, func(node any) bool {
+		switch node := node.(type) {
+		case *ast.LambdaExpression, *ast.SpawnExpression, *ast.BlockExpression, *ast.FunctionDeclaration:
+			return false
+		case *ast.ReturnStatement:
+			if node.BlockTarget.Type == "" {
+				node.BlockTarget = target
+			}
+		}
+		return true
+	})
 }

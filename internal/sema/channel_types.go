@@ -102,13 +102,14 @@ func (a *Analyzer) inferChannelConstructor(expr *ast.CallExpression) (Type, expr
 		return invalid()
 	}
 	argument := expr.Arguments[0]
+
 	argumentType, _ := a.inferExpression(argument)
 	switch {
 	case argumentType.Kind == InvalidType:
 		return invalid()
 	case isIntegerType(argumentType):
 	case argumentType.Name == "ChannelOptions" && argumentType.Kind == StructType:
-		if !a.checkChannelOptions(argument) {
+		if !a.checkChannelOptions(expr, argument) {
 			return invalid()
 		}
 	default:
@@ -123,7 +124,7 @@ func (a *Analyzer) inferChannelConstructor(expr *ast.CallExpression) (Type, expr
 // construction so MaxSenders and Capabilities are compile-time-known, and
 // MaxSenders must be at least 1. Capacity may be runtime-known.
 // Rules: rules/concurrency/channels.md — § 6(2)–(4), (6); § 19(4).
-func (a *Analyzer) checkChannelOptions(argument ast.Expression) bool {
+func (a *Analyzer) checkChannelOptions(call *ast.CallExpression, argument ast.Expression) bool {
 	literal, ok := argument.(*ast.StructLiteral)
 	if !ok {
 		a.addErrorAtTokenWithMetadata(expressionToken(argument), "",
@@ -131,11 +132,21 @@ func (a *Analyzer) checkChannelOptions(argument ast.Expression) bool {
 			"ChannelOptions.MaxSenders and Capabilities must be compile-time-known at channel construction")
 		return false
 	}
-	maxSenders := ast.Expression(nil)
+	maxSenders, capabilities := ast.Expression(nil), ast.Expression(nil)
 	for _, field := range literal.Fields {
 		if field != nil && field.Name != nil && field.Name.Value == "MaxSenders" {
 			maxSenders = field.Value
 		}
+		if field != nil && field.Name != nil && field.Name.Value == "Capabilities" && !field.SynthesizedDefault {
+			capabilities = field.Value
+		}
+	}
+	if set, direct := capabilities.(*ast.SetLiteral); direct {
+		// channels.md §6(3) Amendment MD-137, compile_time_evaluation.md
+		// §8(8): a directly written capability literal is configuration
+		// metadata, not a runtime owning set construction.
+		delete(a.setLiteralSites, set)
+		delete(a.resolvedSetLiterals, set)
 	}
 	if maxSenders == nil {
 		a.addErrorAtTokenWithMetadata(literal.Token, "",
@@ -144,12 +155,12 @@ func (a *Analyzer) checkChannelOptions(argument ast.Expression) bool {
 		return false
 	}
 	value, known := a.integerConstantValue(maxSenders)
-	if !known {
-		a.addErrorAtTokenWithMetadata(expressionToken(maxSenders), "",
-			"Use a compile-time constant for MaxSenders; endpoint identity layout is fixed before lowering.",
-			"ChannelOptions.MaxSenders must be compile-time-known at channel construction")
-		return false
+	if !known || capabilities != nil {
+		// Established by semantic CTE after body analysis (channels.md §6(3)).
+		a.deferChannelConfiguration(call, maxSenders, capabilities, known)
+		return true
 	}
+	a.recordConstantChannelConfiguration(call, value)
 	if value.Sign() <= 0 {
 		a.addErrorAtTokenWithMetadata(expressionToken(maxSenders), "",
 			"Set MaxSenders to at least 1; the initial Tx counts toward it.",

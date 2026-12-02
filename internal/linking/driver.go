@@ -59,6 +59,20 @@ type DriverRequest struct {
 	Tool, Target, Output string
 	Arguments            []string
 	Stdout, Stderr       io.Writer
+	// ResponseFile is an explicit selected-toolchain transport contract. Zero
+	// keeps direct argv; neither the executable name nor host chooses a style.
+	ResponseFile ResponseFileStyle
+	// WorkingDirectory is absolute when supplied; empty snapshots the caller's
+	// cwd during preparation. Environment nil snapshots the caller's complete
+	// environment; a nonnil empty slice explicitly clears it. An explicit cwd
+	// or environment requires an absolute Tool, avoiding ambient PATH lookup.
+	WorkingDirectory string
+	Environment      []string
+	// Reproducibility is an optional explicit selected-toolchain contract, never
+	// inferred from Tool/Target spelling. LinkEnvironment must match that
+	// contract's scope; preparation freezes the effective mode.
+	LinkEnvironment string
+	Reproducibility *LinkReproducibilityPolicy
 }
 
 // RunDriver classifies by the failing operation, never by stderr keywords.
@@ -66,16 +80,30 @@ type DriverRequest struct {
 // exited unsuccessful driver is a resolution failure. A successful driver must
 // produce a fresh nonempty regular candidate before atomic publication. This is
 // the minimum output check, not the future full LinkPlan artifact verifier.
-// Rules: rules/compiler/linking.md §§50-51,64; rules/compiler/compiler_pipeline.md §§32-34.
+// Preparation freezes execution state and any explicit reproducibility policy.
+// Rules: rules/compiler/linking.md §§50-51,60-61,64; rules/compiler/compiler_pipeline.md §§32-34.
 func RunDriver(ctx context.Context, request DriverRequest) error {
+	invocation, err := PrepareDriverInvocation(request)
+	if err != nil {
+		return err
+	}
+	return RunPreparedDriver(ctx, invocation)
+}
+
+// RunPreparedDriver executes only the frozen invocation, without re-reading
+// cwd, PATH or the parent environment. Staging and publication use absolute
+// output paths; direct/response transport shares the same execution facts.
+// Rules: rules/compiler/linking.md §§50-51,58,60,64.
+func RunPreparedDriver(ctx context.Context, invocation DriverInvocation) error {
+	request := invocation.request
 	fail := func(class FailureClass, detail string, cause error) error {
 		return &Failure{class, request.Tool, request.Target, request.Output, detail, cause}
 	}
-	path, err := exec.LookPath(request.Tool)
-	if err != nil {
-		return fail(ToolchainInvocationFailure, "linker driver not found", err)
+	if !invocation.issued {
+		return fail(ToolchainInvocationFailure, "linker invocation has not been prepared", nil)
 	}
-	staged, err := os.CreateTemp(filepath.Dir(request.Output), ".sec-link-*"+filepath.Ext(request.Output))
+	facts := invocation.facts
+	staged, err := os.CreateTemp(filepath.Dir(facts.Output), ".sec-link-*"+filepath.Ext(facts.Output))
 	if err != nil {
 		return fail(ToolchainInvocationFailure, "cannot stage linker output", err)
 	}
@@ -87,8 +115,15 @@ func RunDriver(ctx context.Context, request DriverRequest) error {
 	if err := os.Remove(candidate); err != nil {
 		return fail(ToolchainInvocationFailure, "cannot prepare fresh output", err)
 	}
-	args := append(append([]string{}, request.Arguments...), "-o", candidate)
-	command := exec.CommandContext(ctx, path, args...)
+	args := append(append([]string{}, facts.Arguments...), "-o", candidate)
+	args, cleanup, err := prepareDriverArguments(args, facts.ResponseFile, filepath.Dir(candidate))
+	if err != nil {
+		return fail(ToolchainInvocationFailure, "cannot prepare linker argument transport", err)
+	}
+	defer cleanup()
+	command := exec.CommandContext(ctx, facts.Tool, args...)
+	command.Dir = facts.WorkingDirectory
+	command.Env = append([]string{}, facts.Environment...)
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
 	err = command.Run()
@@ -109,7 +144,7 @@ func RunDriver(ctx context.Context, request DriverRequest) error {
 	if !info.Mode().IsRegular() || info.Size() == 0 {
 		return fail(ArtifactVerificationFailure, "linker output must be a nonempty regular file", nil)
 	}
-	if err := os.Rename(candidate, request.Output); err != nil {
+	if err := os.Rename(candidate, facts.Output); err != nil {
 		return fail(ArtifactVerificationFailure, "cannot publish verified candidate", err)
 	}
 	if request.Stdout != nil {

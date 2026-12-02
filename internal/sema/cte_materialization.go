@@ -87,6 +87,11 @@ func (g *cteMaterializationGraph) value(value DefaultConstant, typ Type, path st
 		}
 		return value, nil
 	}
+	if isDefaultableEmptySetType(typ) {
+		// compile_time_evaluation.md §8(8): an evaluator set is transient
+		// metadata input, never a static materialization of an owning set.
+		return g.reject(cteResultNotMaterializable, path, "set "+typeDisplayName(typ)+" has no defined static materialization; a compile-time set is transient evaluator data")
+	}
 	if dynamicCollection(typ) {
 		return g.reject(cteResultNotMaterializable, path, "dynamic owning collection "+typeDisplayName(typ)+" has no defined static materialization")
 	}

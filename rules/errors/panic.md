@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-01
-- Last updated: 2026-11-25 (§§ 13(1), 13(8) Arena epoch exhaustion, MD-140); 2026-11-01 (§§ 3.1(2), 13(1) string materialization failure, MD-039); 2026-09-27
+- Last updated: 2026-12-02 (§ 13(1) collection construction failure, MD-137); 2026-11-25 (§§ 13(1), 13(8) Arena epoch exhaustion, MD-140); 2026-11-01 (§§ 3.1(2), 13(1) string materialization failure, MD-039); 2026-09-27
 - Document revision: 2.3
 - Sec language version: 0.1
 - Canonical path: `rules/errors/panic.md`
@@ -303,7 +303,10 @@ Arena epoch exhaustion
 explicit panic
 foreign abort/trusted-boundary failure
 string materialization failure
+collection construction failure
 ```
+
+**§ 13(1)(MD-137)** **Amendment MD-137 (2026-12-02, Sec 0.1.1).** A nonempty set literal built without `try` panics on construction failure (`rules/collections/collections.md` § 15.1A(5), `rules/memory/allocation.md` § 10(6)(MD-137)); its registered reason is `CollectionConstructionFailure`.
 
 **§ 13(2)** Exact reason spelling and numeric assignments belong to the
 diagnostics/panic registry. The public ID representation is fixed as:

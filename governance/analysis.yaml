@@ -1213,6 +1213,8 @@ integrations:
       - testdata/sema/arena_multi_origin_invalid.sec
       - testdata/sema/arena_multi_origin_valid.sec
     implemented:
+      - "Owner escape past its local Arena (2026-12-02; owner.md §§ 2(3), 4(2), 6(3), arena.md §§ 43-46, 133(2)): a value owning an Owner or PreparedOwner whose storage belongs to an owned local Arena cannot outlive that Arena: every return path (checked after inference against the declared result type, so also inside Result/Option/structs) and every assignment into a binding declared before the Arena reject it with S1128 EscapeLocalStorage (or S1132 EscapeProvenanceUnknown when the carrier's domain is unproved but a local Arena could back it), related to the Arena declaration; Owners from caller-provided Arenas, Taken payloads and caller-owned Owner parameters may leave. Domain proofs now also flow through Ok(...), Some(...) and struct literals whose carrier fields share one proven domain, so such aggregates are proven (Invalid) Reset/Release dependencies instead of Unproven (internal/sema/owner_producers.go, return_ownership.go, analyzer.go; TestOwnerEscapePastLocalArena, TestOwnerStorageDependencyRejections; OC-T13 escape part)."
+      - "Owner storage dependencies (2026-12-02; owner.md §§ 4(1)-(4), arena.md § 133(2)): the shared Reset/Release dependency check now treats every available local binding whose value owns an Owner or PreparedOwner (directly or through fields, union payloads, Option/Result or arrays; not through references) as a storage dependency for the whole carrier lifetime: an Owner inherits the ArenaDomain of the reservation it was committed from and keeps it through :<- moves, so Reset/Release of that domain (directly or by passing the Arena to a callee that may Reset, via ArenaParameterResets) is the existing S1126/S1127 Invalid error while the carrier is live; a carrier whose domain cannot be proven (for example an aggregate holding an Owner) is rejected as Unproven; carriers proven to belong to another Arena, consumed (Take, AbandonPrepared, Commit, moves) or owned by the caller (own parameters, checked at the caller) do not block. A Borrow reference keeps its Owner live through the ordinary borrow rules (internal/sema/owner_producers.go, arena_invalidation_diagnostics.go; TestOwnerStorageDependencies, TestOwnerStorageDependencyRejections; OC-T13)."
       - represented live-dependency failures at explicit Reset and Release use separate mandatory registered S1126 (arena.reset-live-dependency) and S1127 (arena.release-live-dependency) identities, Invalid proof state, exact method spans, the live dependency declaration as a labelled related location, and operation-specific epoch versus terminal-domain/owner help
       - dependency selection is deterministic by declaration source and name, yielding one witness per rejected operation; rejection does not advance the represented epoch, consume the owner, end backing borrows or publish a successful Reset/Release effect
       - real-source regression fixtures cover deferred indexed uses, dependent reference holders, owner moves, multiple blockers, ended lexical borrows and independent domains; CLI sema and all four emission commands preserve the same identities, locations, help and rejection status in human/JSON output, and LSP preserves mandatory severity and navigable related locations
@@ -1236,11 +1238,14 @@ integrations:
     partial:
       - dependency liveness is conservative and does not yet model every nested Arena, container, capture, task/thread, foreign-retained, weak-handle, or implicit-destruction path
     remaining:
-      - "Owner storage dependencies (Sec 0.1.1; rules/memory/owner.md §§ 4(1)-(4), arena.md § 133(2)): a live Owner, PreparedOwner or reference derived from Owner.Borrow is a dependency that rejects premature Reset/Release; moves and terminal dispositions end or transfer it correctly, including dependencies in payload fields and nested owners (OC-T13)"
       - broaden the ArenaDomain dependency query to full NLL/last-use semantics
       - distinguish weak/stale-capable handles from strong validity-preserving dependencies
       - integrate nested Arena, container, capture, task/thread, foreign-retained, and deferred-use dependencies
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Arena|Owner|Escape|Return" -count=1; go vet ./internal/sema
+        result: "Passed 2026-12-02: complete Sema 38.921s, Semantic IR 11.010s, traceability 0.225s, compiler subset 134.578s, LSP subset 195.928s; vet passed (Owner escape past its local Arena)."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Arena|Owner" -count=1; go vet ./internal/sema
+        result: "Passed 2026-12-02: complete Sema 39.117s, Semantic IR 11.007s, traceability 0.283s, compiler subset 124.981s, LSP subset 162.654s; vet passed (Owner storage dependencies)."
       - command: go vet ./internal/sema ./internal/ir/semantic ./cmd/compiler ./cmd/lsp
         result: passed on 2026-10-13
       - command: go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run 'Arena|ReferenceOrigin|ReferenceFacts|ReferencePlan|StorageIdentity' -count=1
@@ -2682,15 +2687,20 @@ integrations:
     area: frontend-analysis-and-lowering
     status: partial
     audited: "2026-10-07"
-    revised: "2026-11-26"
+    revised: "2026-12-02"
     summary: >-
       Provides deterministic dependency-graph SCC/cycle/condensation queries,
       immutable canonical synchronization-resource observations and
-      snapshot-qualified Same/Disjoint/MayAlias/Unknown identity queries. The
-      remaining canonical Sec deadlock analysis covers synchronization resources
-      and execution contexts: flow-sensitive held-resource tracking, symbolic
-      acquisition/release and wait summaries, lock-order and generalized
-      wait-for graphs, self-deadlock, task/thread completion cycles,
+      snapshot-qualified Same/Disjoint/MayAlias/Unknown identity queries. Scoped
+      NoLockOrderCycle and NoDeadlockCycle facts now carry detached topological
+      certificates bound to exact dependency snapshots, resource sets, context
+      relations and assumptions; positive facts require explicit
+      producer-established complete coverage without unresolved obligations.
+      Source coverage production and whole-program safety remain unimplemented.
+      The remaining canonical Sec deadlock analysis covers synchronization
+      resources and execution contexts: flow-sensitive held-resource tracking,
+      symbolic acquisition/release and wait summaries, lock-order and
+      generalized wait-for graphs, self-deadlock, task/thread completion cycles,
       callback/reentry, FFI/ISR integration, cycle realizability classification,
       deterministic witnesses, and incremental LSP/Deep tooling that
       distinguishes proven, potential, unknown, and failure-to-prove states.
@@ -2724,11 +2734,13 @@ integrations:
       - internal/sema/deadlock/witness.go
       - internal/sema/deadlock/causes.go
       - internal/sema/deadlock/causes.go
+      - internal/sema/deadlock/no_cycle.go
     tests:
       - internal/sema/deadlock/graph_test.go
       - internal/sema/deadlock/witness_test.go
       - internal/sema/deadlock/causes_test.go
       - internal/sema/deadlock/causes_test.go
+      - internal/sema/deadlock/no_cycle_test.go
     implemented:
       - canonical Place resolution publishes immutable compiler-known Mutex resource observations through Analyzer.SynchronizationResourceOf, preserving referent provenance, resource contract identity, exact capacity one, and non-reentrancy without inferring synchronization from binding names
       - SynchronizationResourceFact snapshots retain independent Place/type/projection/alternative-origin data and arbitrary-precision index/capacity values; explicit producer contracts preserve other resource kinds and unknown capacity/reentrancy without substituting mutex semantics
@@ -2783,6 +2795,7 @@ integrations:
         location or semantic proof is invented. Source graph production,
         classification and LSP diagnostics retain their separate remaining
         items.
+      - add scoped positive NoLockOrderCycle or NoDeadlockCycle facts where a partial-order or generalized no-cycle proof is established
     remaining:
       - add flow-sensitive held-resource state distinguishing definitely-held from possibly-held resources
       - integrate canonical acquire, successful acquisition, release, nonblocking/fallible acquisition, guard lifetime, guard move, destruction, defer, cleanup, and error-path semantics
@@ -2827,7 +2840,6 @@ integrations:
       - use symbolic path summaries, bounded context sensitivity, SCC condensation, edge aggregation, and widening to avoid exponential path or runtime-instance explosion
       - ensure precision loss may weaken ProvenDeadlock to PotentialDeadlock or Unknown but never strengthen an unsupported result
       - allow increased Deep precision to upgrade PotentialDeadlock to ProvenDeadlock when the missing witness is established or remove it when path/resource/execution incompatibility is proven
-      - add scoped positive NoLockOrderCycle or NoDeadlockCycle facts where a partial-order or generalized no-cycle proof is established
       - provide LSP diagnostics with primary and related source locations for acquisitions, waits, completion dependencies, callbacks, and other representative cycle edges
       - present ProvenDeadlock and high-confidence PotentialDeadlock findings as NeedToKnow while keeping positive no-cycle explanations and detailed graph views configurable OptionalInsight
       - ensure Unknown is not presented as PotentialDeadlock and that required deadlock-freedom proof failures receive their own diagnostic category
@@ -2848,6 +2860,8 @@ integrations:
       - maintain a permanent false-positive regression corpus for partial lock orders, scoped guards, condition waits that release mutexes, nonblocking acquisition, guaranteed timeout, serialized execution, ISR masking, ordered dynamic locks, resource transfer, reentrancy, and join-after-release patterns
       - update implementation-status verification commands when the first conforming vertical slice is integrated
     verification:
+      - command: go test -race ./internal/sema/deadlock -count=1 -timeout=120s; go vet ./internal/sema/deadlock; go test ./internal/traceability -count=1
+        result: "Passed 2026-12-02: full owning graph race suite 2.052s, vet clean, traceability 0.253s; focused no-cycle tests 0.026s. All 512 three-node directed graphs for both graph kinds match an independent transitive-closure oracle; deep DAG/backedge, parallel edges, isolated nodes, unknown/incomplete coverage, scoped assumptions, dependency invalidation, canonical permutations and detached concurrent readers pass. Positive facts require trusted producer-established sound dependency coverage for the exact resource/context scope; source coverage producers, semantic cycle classification, mandatory gates and CLI/LSP integration remain separately open. No full compiler/Sema/LSP suite claimed."
       - command: go test -race ./internal/sema/deadlock -count=1; go vet ./internal/sema/deadlock; go test ./internal/traceability -count=1
         result: "Passed 2026-11-26 after compact cause-path support: full graph race suite 2.036s, vet clean, traceability 0.262s. Shared prefix pruning, ordered call-site/source/execution retention, unavailable paths, shuffled snapshots, detached concurrent detail readers, invalid/disconnected/cyclic/orphan chains and 30000-frame recursive paths pass alongside the SCC/witness regression matrix."
       - command: go test -race ./internal/sema/deadlock -count=1; go vet ./internal/sema/deadlock; go test ./internal/traceability -count=1

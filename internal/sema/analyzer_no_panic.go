@@ -141,6 +141,8 @@ func noPanicEffectHelp(kind EffectKind) string {
 		return "Indexing panics when the index is out of range. Prove the index (for example with a range-constrained index type or a dominating assert), or use try to handle IndexError."
 	case EffectMayPanicStringMaterialization:
 		return "A runtime string + or += without try panics if its result cannot be materialized. Write try and handle or propagate StringError, or build the text from constants."
+	case EffectMayPanicCollectionConstruction:
+		return "A nonempty set literal without try panics if its construction cannot allocate or exceeds a bounded capacity. Write try and handle or propagate CollectionError."
 	case EffectMayPanicContract:
 		return "Converting a run-time value into a constrained type, or a compound update of a constrained target, panics when the value breaks the type's contract. Use try to handle ContractError."
 	case EffectMayPanicExplicit:

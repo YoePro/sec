@@ -38,7 +38,7 @@ func TestChannelConstructionIsFallibleAndValidatesOptions(t *testing.T) {
 	for body, want := range map[string]string{
 		"    let channel := try Channel[int](ChannelOptions { Capacity: 4, MaxSenders: 0 })\n    discard channel": "ChannelOptions.MaxSenders must be at least 1, got 0",
 		"    let channel := try Channel[int](ChannelOptions { Capacity: 4 })\n    discard channel":                "ChannelOptions.MaxSenders must be at least 1",
-		"    let channel := try Channel[int](ChannelOptions { Capacity: 4, MaxSenders: n })\n    discard channel": "MaxSenders must be compile-time-known",
+		"    let channel := try Channel[int](ChannelOptions { Capacity: 4, MaxSenders: n })\n    discard channel": "channel MaxSenders n is not compile-time evaluable",
 		"    let channel := try Channel[int](options)\n    discard channel":                                       "must be compile-time-known at channel construction",
 		"    let channel := Channel[int](4)\n    let tx :<- channel.Tx\n    discard tx":                           "unknown member Tx on Result[Channel[int], AllocationError]",
 	} {

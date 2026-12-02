@@ -93,9 +93,8 @@ func TestSetLiteralParsing(t *testing.T) {
 }
 
 // Malformed separators get one focused diagnostic and recovery keeps the
-// following declaration; statement braces are a block expression reported as
-// an implementation boundary rather than a set; established block positions
-// are unchanged (MD137 T35-T37).
+// following declaration; statement braces are a block expression rather
+// than a set; established block positions are unchanged (MD137 T35-T37).
 //
 // Rules:
 //   - rules/foundations/grammar.md — §§ 67A(3), 72A(2), (4)
@@ -106,8 +105,6 @@ func TestSetLiteralMalformedAndBlocks(t *testing.T) {
 		{"    let s := {,}", "expected a set literal element before ','"},
 		{"    let s := { 1,, 2 }", "expected a set literal element before ','"},
 		{"    let s := {\n        1\n        2\n    }", "expected ',' between set literal elements"},
-		{"    let s := { return 1 }", "block expressions are not implemented yet"},
-		{"    let s := { let x := 1\n        x }", "block expressions are not implemented yet"},
 	} {
 		p, program := parseSetLiteralSource(t, check.source)
 		errors := strings.Join(p.Errors(), "\n")
@@ -128,8 +125,16 @@ func TestSetLiteralMalformedAndBlocks(t *testing.T) {
 		}
 	}
 
+	// Statement braces in an expression position are a block expression,
+	// never a set literal (grammar.md § 67A(3)).
+	p, program := parseSetLiteralSource(t, "    let s := { return 1 }\n    discard s")
+	checkParserErrors(t, p)
+	if firstSetLiteral(program) != nil {
+		t.Fatal("statement braces were parsed as a set literal")
+	}
+
 	// A nested lambda's return does not make the outer braces a block.
-	p, program := parseSetLiteralSource(t, "    let s := { fn() int { return 1 }, Other() }")
+	p, program = parseSetLiteralSource(t, "    let s := { fn() int { return 1 }, Other() }")
 	checkParserErrors(t, p)
 	if literal := firstSetLiteral(program); literal == nil || len(literal.Elements) != 2 {
 		t.Fatalf("lambda element misclassified: %v", p.Errors())

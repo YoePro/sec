@@ -76,6 +76,8 @@ func cleanupPanicHelp(kind EffectKind) string {
 		return prefix + "Prove the index or interval is in range, or handle IndexError/RangeError locally as appropriate."
 	case EffectMayPanicStringMaterialization:
 		return prefix + "Avoid runtime materialization or handle StringError with exhaustive local try handlers."
+	case EffectMayPanicCollectionConstruction:
+		return prefix + "Avoid building a nonempty set during cleanup or handle CollectionError with exhaustive local try handlers."
 	case EffectMayPanicContract:
 		return prefix + "Prove the conversion contract or handle the conversion's declared error locally."
 	case EffectMayPanicAssertion, EffectMayPanicUnreachable:

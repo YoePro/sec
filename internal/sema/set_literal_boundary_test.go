@@ -7,9 +7,9 @@ import (
 	"sec/internal/diagnostics"
 )
 
-// MD-137: until set literal typing lands, every nonempty syntactically valid set
-// literal reports one compiler capability boundary (not a language error),
-// and a literal the parser already rejected adds no Sema cascade.
+// MD-137: typed set literals, empty or nonempty, are accepted by Sema without
+// a capability boundary; construction is planned in Sema and its Semantic IR
+// boundary is reported only when lowering is requested.
 //
 // Rules:
 //   - rules/foundations/grammar.md — § 72A
@@ -29,7 +29,7 @@ fn main() int {
 			count++
 		}
 	}
-	if count != 1 {
-		t.Fatalf("want one nonempty set literal capability boundaries, got %v", errors)
+	if count != 0 || len(errors) != 0 {
+		t.Fatalf("typed set literals must not report a Sema boundary, got %v", errors)
 	}
 }

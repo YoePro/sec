@@ -154,6 +154,9 @@ type cteExecutor struct {
 	inProgress []string
 	// patternBindings are the bindings the current arm's pattern made.
 	patternBindings []sourceTokenKey
+	// metadata marks a semantic-metadata root (channels.md §6(3)): its value
+	// is consumed as canonical facts and never statically materialized.
+	metadata bool
 }
 
 func (x *cteExecutor) currentFunctionReturn() Type {
@@ -282,6 +285,11 @@ func (x *cteExecutor) evaluate(root ast.Expression) (result cteResult) {
 	// Validate before any recursive ownership accounting, so an unsupported
 	// cyclic result cannot reach a tree-only cleanup or serialization walk.
 	// Rules: rules/compiler/compile_time_evaluation.md — §§30,36,57.
+	if x.metadata {
+		// compile_time_evaluation.md §8(8): a semantic-metadata context
+		// consumes the evaluator value itself; nothing is materialized.
+		return cteResult{Value: value, Type: rootType}
+	}
 	prepared := finishCTEMaterialization(cteResult{Value: value, Type: rootType})
 	if prepared.Failure != nil {
 		prepared.Failure.At = expressionToken(root)
@@ -430,6 +438,18 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 	case *ast.ArrayLiteral:
 		value, ok := x.arrayLiteral(expr)
 		if !ok {
+			return DefaultConstant{}, compileTimeNotConstant, true
+		}
+		return value, compileTimeEvaluated, true
+	case *ast.SetLiteral:
+		value, exceeded, ok := x.setLiteral(expr)
+		if !ok {
+			return DefaultConstant{}, compileTimeNotConstant, true
+		}
+		if exceeded {
+			// Ordinary construction panics; in CTE that is a reached
+			// evaluation failure, never a fabricated runtime error.
+			x.fail(cteEvaluationFailed, expr.Token, "set literal %s exceeds its bounded capacity; ordinary construction panics with CollectionConstructionFailure", expr.String())
 			return DefaultConstant{}, compileTimeNotConstant, true
 		}
 		return value, compileTimeEvaluated, true

@@ -18,7 +18,7 @@ func (a *Analyzer) inferNakedOptionTryExpression(expr *ast.TryExpression, option
 	successType := optionType.TypeArgs[0]
 	result := expressionValue{Display: expr.String()}
 
-	if a.inDeferBlock {
+	if a.tryPropagationLeavesDefer() {
 		a.addBodylessTryError(expr.Token, "bodyless Option try cannot propagate None from inside defer; add a local None handler")
 		return successType, result
 	}
@@ -27,6 +27,9 @@ func (a *Analyzer) inferNakedOptionTryExpression(expr *ast.TryExpression, option
 		return successType, result
 	}
 
+	if a.deferTryToBlockChannel(func() { a.inferNakedOptionTryExpression(expr, optionType) }) {
+		return successType, result
+	}
 	returnType := a.currentFunctionReturn
 	if returnType.Kind != UnionType || returnType.Name != "Option" || len(returnType.TypeArgs) != 1 {
 		a.addBodylessTryError(
@@ -134,7 +137,7 @@ func isOptionNonePattern(pattern ast.Expression) bool {
 func (a *Analyzer) checkOptionResidualPropagation(expr *ast.TryExpression, optionType Type) bool {
 	returnType := a.currentFunctionReturn
 	switch {
-	case a.inDeferBlock:
+	case a.tryPropagationLeavesDefer():
 		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.TryResidualUnpropagatable, deferredPropagationHelp(), "try handlers leave None unhandled, and it cannot propagate from inside defer; add an unguarded None => ... handler")
 		return false
 	case !a.inFunctionBody:

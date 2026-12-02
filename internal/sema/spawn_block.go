@@ -13,10 +13,11 @@ func spawnBlockHasValueReturn(body *ast.BlockStatement) bool {
 	found := false
 	ast.Visit(body, func(node any) bool {
 		switch n := node.(type) {
-		case *ast.LambdaExpression, *ast.FunctionDeclaration, *ast.SpawnExpression, *ast.DeferStatement:
+		case *ast.LambdaExpression, *ast.FunctionDeclaration, *ast.SpawnExpression, *ast.DeferStatement, *ast.BlockExpression:
+			// A block expression's returns complete that block (grammar.md § 67A(4)).
 			return false
 		case *ast.ReturnStatement:
-			found = found || n.Value != nil
+			found = found || n.Value != nil && n.BlockTarget.Type == ""
 		}
 		return true
 	})

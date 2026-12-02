@@ -62,6 +62,8 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	a.localRefContainers = copyLocalRefContainers(previousLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
 	a.inDeferBlock = true
+	previousBlockFrameBase := a.blockFrameBase
+	a.blockFrameBase = len(a.blockExpressionFrames)
 	a.deferOuterSymbols = previousSymbols
 	a.deferCaptures = map[string]borrowRecord{}
 	defer func() {
@@ -85,6 +87,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 		a.localRefContainers = previousLocalRefContainers
 		a.arenaGenerations = previousArenaGenerations
 		a.inDeferBlock = previousInDeferBlock
+		a.blockFrameBase = previousBlockFrameBase
 		a.deferOuterSymbols = previousDeferOuterSymbols
 		a.deferCaptures = previousDeferCaptures
 	}()

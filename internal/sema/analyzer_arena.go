@@ -369,6 +369,12 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 	}
 	a.noteArenaUse(receiver.Token, owner, domain)
 	switch member.Property.Value {
+	case "PrepareOwner":
+		return a.inferArenaPrepareOwner(expr, receiver, symbol, domain, owner)
+	case "AbandonPrepared":
+		return a.inferArenaAbandonPrepared(expr, receiver, symbol, domain, owner)
+	case "NewOwner":
+		return a.inferArenaNewOwner(expr, receiver, symbol, domain, owner)
 	case "New":
 		if len(expr.GenericArguments) != 1 {
 			a.addErrorAtToken(expr.Token, "Arena.New requires exactly 1 type argument, got %d", len(expr.GenericArguments))

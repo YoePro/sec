@@ -20,6 +20,7 @@ func TestCanonicalPanicReasonRegistryIsStableAndComplete(t *testing.T) {
 		{ID: 10, Name: "ForeignAbort"},
 		{ID: 11, Name: "StringMaterializationFailure"},
 		{ID: 12, Name: "panic.arena-epoch-exhaustion", Message: "Arena validity epoch exhausted."},
+		{ID: 13, Name: "CollectionConstructionFailure"},
 	}
 	got := PanicReasonDefinitions()
 	if len(got) != len(want) {

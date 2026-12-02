@@ -21,6 +21,10 @@ const (
 	PanicReasonForeignAbort                 PanicReasonID = 10
 	PanicReasonStringMaterializationFailure PanicReasonID = 11
 	PanicReasonArenaEpochExhaustion         PanicReasonID = 12
+	// PanicReasonCollectionConstructionFailure is an ordinary (unprotected)
+	// set literal construction that cannot allocate or exceeds its bounded
+	// capacity (rules/collections/collections.md §15.1A(5), MD-137).
+	PanicReasonCollectionConstructionFailure PanicReasonID = 13
 )
 
 // PanicReasonDefinition is one stable panic registry entry. Name is a
@@ -47,6 +51,7 @@ var panicReasonRegistry = [...]PanicReasonDefinition{
 	{ID: PanicReasonForeignAbort, Name: "ForeignAbort"},
 	{ID: PanicReasonStringMaterializationFailure, Name: "StringMaterializationFailure"},
 	{ID: PanicReasonArenaEpochExhaustion, Name: "panic.arena-epoch-exhaustion", Message: "Arena validity epoch exhausted."},
+	{ID: PanicReasonCollectionConstructionFailure, Name: "CollectionConstructionFailure"},
 }
 
 // PanicReasonByID resolves a stable numeric PanicID without allocation.

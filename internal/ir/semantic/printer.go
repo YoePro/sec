@@ -190,6 +190,13 @@ func formatFunction(out *strings.Builder, fn *Function) {
 		}
 		out.WriteString("    }\n")
 	}
+	if len(fn.BlockExpressions) > 0 {
+		out.WriteString("    block_expressions {\n")
+		for _, record := range fn.BlockExpressions {
+			fmt.Fprintf(out, "      @%d merge=^%d result=!%d unsafe=%t %s\n", record.ID, record.MergeBlock, record.ResultType, record.Unsafe, formatLocation(record.Location))
+		}
+		out.WriteString("    }\n")
+	}
 	if len(fn.Loops) > 0 {
 		out.WriteString("    loops {\n")
 		for _, loop := range fn.Loops {
@@ -574,6 +581,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 			out.WriteString(" residual-propagates")
 		}
 		out.WriteByte(']')
+	}
+	if op.BlockExpressionID != 0 {
+		fmt.Fprintf(out, " [block-result=@%d]", op.BlockExpressionID)
 	}
 	if op.LoopID != 0 {
 		fmt.Fprintf(out, " [loop=@%d", op.LoopID)

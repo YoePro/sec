@@ -26,6 +26,19 @@ const (
 	DestructionDynamicArray DestructionPlanKind = "dynamic-array"
 	DestructionVariant      DestructionPlanKind = "active-variant"
 	DestructionResource     DestructionPlanKind = "compiler-known-resource"
+	// DestructionOwner ends an available Owner[T]: it destroys the owned T
+	// exactly once through T's own plan (custom free, then remaining fields)
+	// and ends the carrier's storage dependency. It never reclaims the
+	// backing bytes or resets/releases the Arena; it is non-trivial even for
+	// a trivially destructible T (owner.md §§2(7), 6(3)–(4); destruction.md
+	// §29(6)).
+	DestructionOwner DestructionPlanKind = "owner"
+	// DestructionPreparedOwner terminates an unused PreparedOwner[T]
+	// reservation: it ends its commit right and storage dependency without
+	// initializing or destroying a T; termination is infallible and
+	// panic-free and allocates nothing (owner.md §§6(7)–(8), (12)). Capacity
+	// restoration is a lowering obligation, not a source effect.
+	DestructionPreparedOwner DestructionPlanKind = "prepared-owner"
 	DestructionUnsupported  DestructionPlanKind = "unsupported"
 )
 
@@ -170,9 +183,17 @@ func (b *destructionPlanBuilder) plan(typ Type) DestructionPlanID {
 		plan.Kind = DestructionDynamicArray
 		plan.Element = b.plan(*typ.Element)
 	case isOwnerCarrier(typ):
-		// owner.md §§2,4,6: the type carries a lifecycle obligation, but its
-		// explicit destruction/reclamation operations have a separate owner.
-		plan.Kind, plan.Unsupported = DestructionUnsupported, "Owner/PreparedOwner lifecycle operations are not represented yet"
+		// owner.md §§2(7), 6(3)–(4), 6(7)–(8); destruction.md §29(6).
+		carrier, _ := ownerCarrierType(typ)
+		switch {
+		case carrier.Name == "Owner" && len(carrier.TypeArgs) == 1:
+			plan.Kind = DestructionOwner
+			plan.Element = b.plan(carrier.TypeArgs[0])
+		case carrier.Name == "PreparedOwner" && len(carrier.TypeArgs) == 1:
+			plan.Kind = DestructionPreparedOwner
+		default:
+			plan.Kind, plan.Unsupported = DestructionUnsupported, "Owner/PreparedOwner carrier without a payload type"
+		}
 	case typ.Kind == StructType && compilerKnownRequiresDestruction(typ):
 		plan.Kind, plan.Resource = DestructionResource, typ.Name
 	case typ.Kind == StructType && (typ.CustomFree || !triviallyDestructible(typ, map[string]bool{})):

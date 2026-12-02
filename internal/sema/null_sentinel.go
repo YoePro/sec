@@ -113,6 +113,8 @@ func (a *Analyzer) bindNullArgumentContexts(functions []Function, arguments []as
 			family = isOptionType
 		case isEmptyArrayLiteral(argument):
 			family = acceptsEmptyArrayLiteral
+		case isContextualSetLiteral(argument):
+			family = isDefaultableEmptySetType
 		default:
 			continue
 		}

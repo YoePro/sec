@@ -2391,6 +2391,8 @@ func expressionToken(expr ast.Expression) lexer.Token {
 		return expr.Token
 	case *ast.SetLiteral:
 		return expr.Token
+	case *ast.BlockExpression:
+		return expr.Token
 	case *ast.IndexExpression:
 		return expr.Token
 	case *ast.SliceExpression:
@@ -4139,6 +4141,10 @@ func (p *Parser) parseStatementBlockCore(name string) *ast.BlockStatement {
 	}()
 
 	opener := p.curToken
+	if p.peekStartsEnclosingDeclaration(opener) {
+		p.addError("unterminated %s", name)
+		return block
+	}
 	p.nextToken()
 	for p.curToken.Type != lexer.EOF {
 		if p.curToken.Type == lexer.RBRACE {
@@ -4170,6 +4176,12 @@ func (p *Parser) parseStatementBlockCore(name string) *ast.BlockStatement {
 			block.Statements = append(block.Statements, stmt)
 			p.attachDocumentation(documentation, stmt)
 			p.endRecoveryEpisode()
+			if p.peekStartsEnclosingDeclaration(opener) {
+				// parser_recovery.md § 37.3: a virtual `}` before a
+				// top-level declaration keeps that declaration.
+				p.addError("unterminated %s", name)
+				return block
+			}
 			p.nextToken()
 			continue
 		}
@@ -4183,6 +4195,28 @@ func (p *Parser) parseStatementBlockCore(name string) *ast.BlockStatement {
 	}
 
 	return block
+}
+
+// peekStartsEnclosingDeclaration reports a top-level declaration keyword at
+// the start of a later line in column 1 as the next token: a reliable
+// enclosing boundary at which an unterminated block receives a virtual `}`
+// instead of absorbing the declaration.
+//
+// Rules:
+//   - rules/compiler/parser_recovery.md — § 37.3 "Missing closing brace"
+//   - rules/foundations/grammar.md — § 67A(3) focused recovery
+func (p *Parser) peekStartsEnclosingDeclaration(opener lexer.Token) bool {
+	next := p.peekToken
+	if next.Column != 1 || next.Line <= opener.Line {
+		return false
+	}
+	switch next.Type {
+	case lexer.TYPE, lexer.IMPL, lexer.INTERFACE, lexer.ENUM, lexer.STRUCT, lexer.UNIT, lexer.IMPORT, lexer.EXTERN, lexer.MODULE:
+		return true
+	case lexer.FN:
+		return p.tokenAfterPeek() == lexer.IDENT
+	}
+	return false
 }
 
 // rejectChainedAssignment reports `a = b = c`: assignment is a statement and

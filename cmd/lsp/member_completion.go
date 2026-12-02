@@ -87,6 +87,11 @@ func memberCompletionItems(exprType sema.Type, analyzer *sema.Analyzer, prefix s
 			addTyped(item, member.Result)
 		}
 	}
+	if !static && exprType.Name == "Arena" {
+		for _, item := range arenaOwnerCompletionItems() {
+			addTyped(item)
+		}
+	}
 	interfaceReceiver := exprType
 	if receiverView.Kind == sema.ReferenceType && receiverView.Element != nil && receiverView.Element.Name == exprType.Name {
 		interfaceReceiver = receiverView

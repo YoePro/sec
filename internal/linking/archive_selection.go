@@ -22,12 +22,17 @@ type StaticArchiveIdentity string
 
 // ArchiveLinkUnit contains the definitions and reachable references already
 // resolved by the semantic/object metadata producers. This service does not
-// parse objects or restart source name resolution. Native definitions in this
-// model are non-coalescible; weak/link-once spelling supplies no exception.
-// Rules: rules/compiler/linking.md — §§18,23-25,26-27.
+// parse objects or restart source name resolution. Native definitions default
+// to non-coalescible; only explicit canonical identity/ABI contracts authorize
+// coalescing, never weak/link-once spelling. Linkage retains explicit category
+// facts for definitions/references; absent facts remain unresolved rather than
+// defaulting to Private or inferring export/import permission.
+// Rules: rules/compiler/linking.md — §§13-14,18,23-25,26-27.
 type ArchiveLinkUnit struct {
 	ID                      LinkUnitIdentity
 	Definitions, References []ArchiveSymbol
+	Coalescing              map[BinarySymbolIdentity]NativeCoalescing
+	Linkage                 map[ArchiveSymbol]BinaryLinkageCategory
 }
 
 type StaticArchive struct {
@@ -96,12 +101,15 @@ func SelectArchiveMembers(request ArchiveSelectionRequest) (ArchiveSelection, er
 			}
 			definitions[symbol] = true
 		}
+		if err := validateArchiveCoalescing(unit); err != nil {
+			return err
+		}
 		for _, symbol := range unit.References {
 			if !validArchiveSymbol(symbol) {
 				return fmt.Errorf("invalid symbol reference in link unit %q", unit.ID)
 			}
 		}
-		return nil
+		return validateArchiveLinkage(unit)
 	}
 	for _, unit := range request.Inputs {
 		if err := validateUnit(unit); err != nil {
@@ -188,6 +196,8 @@ func SelectArchiveMembers(request ArchiveSelectionRequest) (ArchiveSelection, er
 		member := members[id]
 		member.Unit.Definitions = canonicalArchiveSymbols(member.Unit.Definitions)
 		member.Unit.References = canonicalArchiveSymbols(member.Unit.References)
+		member.Unit.Coalescing = cloneArchiveCoalescing(member.Unit.Coalescing)
+		member.Unit.Linkage = cloneArchiveLinkage(member.Unit.Linkage)
 		result.Members = append(result.Members, member)
 	}
 	symbols := make([]ArchiveSymbol, 0, len(requirements))
@@ -222,14 +232,14 @@ func SelectArchiveMembers(request ArchiveSelectionRequest) (ArchiveSelection, er
 	for _, unit := range request.Inputs {
 		for _, symbol := range unit.Definitions {
 			if symbol.Native.Valid() {
-				definitions = append(definitions, NativeDefinition{Symbol: symbol.Native, Unit: unit.ID})
+				definitions = append(definitions, NativeDefinition{Symbol: symbol.Native, Unit: unit.ID, Coalescing: unit.Coalescing[symbol.Native]})
 			}
 		}
 	}
 	for _, member := range result.Members {
 		for _, symbol := range member.Unit.Definitions {
 			if symbol.Native.Valid() {
-				definitions = append(definitions, NativeDefinition{Symbol: symbol.Native, Unit: member.Unit.ID, Archive: member.Archive})
+				definitions = append(definitions, NativeDefinition{Symbol: symbol.Native, Unit: member.Unit.ID, Archive: member.Archive, Coalescing: member.Unit.Coalescing[symbol.Native]})
 			}
 		}
 	}

@@ -81,7 +81,7 @@ integrations:
     area: frontend-ownership-control-flow-and-lowering
     status: partial
     integrated: "2026-08-26"
-    revised: "2026-12-01"
+    revised: "2026-12-02"
     document_revision: "2.0"
     repository_baseline: b3315f6
     summary: Tracks ownership revision 2.0. Structured Place identity, explicit moves and provenance, selected field-sensitive partial availability, borrow checks, recursive copy/destruction classification and delayed outer-call transfer commit are integrated. Unavailable Place snapshots now carry typed definite/conditional Availability independently of diagnostic Reasons; existing assigned/projection facts retain other availability states. Complete recursive/dynamic refinement, pending call reservations, lifecycle policies and the remaining source/tooling cases stay tracked in the remaining list.
@@ -166,7 +166,12 @@ integrations:
       - internal/sema/owner_types_test.go
       - cmd/compiler/owner_types_test.go
       - cmd/lsp/owner_types_test.go
+      - internal/formatter/ownership_preservation_test.go
+      - internal/formatter/ownership_markers_test.go
+      - cmd/compiler/fmt_ownership_test.go
+      - cmd/lsp/format_ownership_test.go
     implemented:
+      - "Owner.Commit and Owner.Take (2026-12-02; owner.md §§ 5(3)-(4), 6(1), 6(6), 9(1)-(2)): compiler-known static Owner[T] members CKM-OWNER-COMMIT `static fn Commit(-> prepared: PreparedOwner[T], -> value: T) Owner[T]` and CKM-OWNER-TAKE `static fn Take(-> owner: Owner[T]) T` are installed as ordinary static methods with consuming parameters, so call-entry transfer, explicit <- for reusable named sources, availability, borrow conflicts (Take while a Borrow reference is live) and the existing move restrictions decide every call; Commit returns exactly Owner[T] infallibly (try over it is rejected), Take returns T with its destruction obligation, wrong payloads and a PreparedOwner passed to Take are type errors, and neither adds allocation, panic or blocking effects (the still-unknown cleanup of owned Owner/PreparedOwner values stays with the 'Owner termination' item). Semantic IR keeps its named Owner boundary (internal/sema/owner_borrow.go; TestOwnerCommitAndTake, TestOwnerCommitAndTakeRejections; OC-T08 commit part, OC-T09, OC-T10, Take)."
       - canonical Place identity for roots, fields, selected indexes and slices, references, and union payload projections
       - direct unavailable tracking with moved, discarded, and detached source provenance
       - lexer, parser, AST, formatter, Sema, and initial LSP support for declaration and assignment move forms
@@ -197,8 +202,8 @@ integrations:
       - "Availability/reason separation completed (2026-11-05; ownership.md 5-6,20-21): sparse unavailable-Place entries now carry a typed Availability dimension and independent Reasons provenance instead of conditional reason-string prefixes. Branch, loop, match, try, function/defer snapshots, refinement, cleanup classification, reads, borrows and diagnostics share the same value records. Continuing-path joins preserve nested uncertainty and deterministic mixed reasons; missing reason text cannot erase conditional state and prefix-like provenance cannot create it. Negative refinement changes certainty while retaining causes and child masks; positive refinement repairs only related conditional masks. Snapshot copies stay detached. Cohesive join/query/refinement/snapshot functions moved out of analyzer.go into place_availability_state.go; the existing assigned/projection model and broader dynamic/recursive availability work remain scoped separately."
       - "ownership-errorhandling-sync for named creation Results (BUG-000029, 2026-11-18): Result[Task[T], E] and Result[Thread[T], E] retain their potential child obligation at lexical scope exit, explicit return, parameter fallthrough and implicit try propagation. Result match payloads use canonical ownership moves; Err-only carriers and transferred success payloads resolve the obligation through the existing continuing-path lifecycle snapshots. Conditional moves cannot hide live success owners; reinitialization and mutable borrowing invalidate discharged carrier facts. Extracted match owners still require resolution. S1247/ownership.unresolved-creation-result carries source range and mentor help through compiler JSON and LSP. Forwarding, try extraction, exhaustive match, failure-only mutable/immutable carriers and loop break controls are covered; native spawn representation/runtime and general recursive availability remain separately tracked."
       - "Owner types (Sec 0.1.1; rules/memory/owner.md §§ 2-3, 4(5), 9(1), 9(6); ownership.md Amendment Owner): recognize compiler-known opaque Owner[T] and PreparedOwner[T] as MoveOnly, non-null, without implicit default, user construction, field access or conversion from ref/ref mut/RawPtr; reject immediate ref U/ref mut U type arguments also after generic substitution while admitting aggregates with borrowed fields; gate on Sec 0.1.1 (OC-T11 type part)"
+      - "ownership-formatter-v2 (2026-12-02; ownership.md §34, formatter.md §21): parser/CST roles retain canonical attached move/consume spelling, and a final ordered-token gate rejects formatting that inserts, removes or changes :<-, <- or -> in valid source, including --fix. Existing malformed-source and explicitly defined legacy-correction boundaries remain authoritative. AST ownership comparisons and golden tests cover declarations, assignments, consuming parameters, projected arguments, captures, returns, ordinary unmarked values and availability conditions, with comment/literal preservation, configurable indentation, both vertical styles, CRLF and idempotence; real CLI and LSP entry points share the same formatter."
     remaining:
-      - "Owner.Commit and Owner.Take (Sec 0.1.1; rules/memory/owner.md §§ 5(3)-(4), 6(1), 6(6)): static consuming members with ordinary call-entry transfer, Commit consumes the token and value and yields Owner[T] infallibly, Take yields T with its destruction obligation and contained dependencies; reject relocation forbidden by address-stability, pinning, borrow or lifetime rules (OC-T08-T10, Take fixtures)"
       - closure-capture-reference-modes-and-lifetimes
       - partial-availability-v2
       - conditional-availability
@@ -216,7 +221,6 @@ integrations:
       - destruction-classification-boundary
       - ownership-lsp-v2
       - "ownership-mentor-diagnostics: registered ID and mentor help for the static-ownership target policy (§ 33.4) once that policy is enforced (missing move markers, move while borrowed and invalid overlap are verified with IDs and help since 2026-11-10)"
-      - ownership-formatter-v2
     required_tests:
       - ordinary copy of copyable reusable source preserves source availability
       - ordinary value syntax never silently moves a reusable @noCopy/move-only source
@@ -272,6 +276,10 @@ integrations:
       - formatter preserves ownership markers and LSP reports canonical compiler facts
       - mentor diagnostics show source operation, ownership consequence, and practical correction
     verification:
+      - command: go test -race ./internal/formatter -count=1 -timeout=120s; go vet ./internal/formatter; go test ./internal/cst ./internal/traceability -count=1 -timeout=90s; go test ./cmd/compiler ./cmd/lsp -run 'Test.*Format.*Ownership|Test.*Fmt.*Ownership' -count=1 -timeout=90s
+        result: "Passed 2026-12-02: complete formatter race suite 20.115s, vet clean, CST 0.009s, traceability 0.273s, focused CLI 0.046s and LSP 0.022s. New marker preservation gate rejects added, removed and reordered ownership tokens while ignoring comments/literal contents; conformance matrix checks parser ownership decisions, canonical spellings, projected assignment/call/capture/return forms, widths 2/4/6, both vertical styles, --fix, CRLF and idempotence. Existing full formatter suite covers malformed-source preservation and defined legacy corrections. No full compiler/LSP/Sema suite claimed."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run Owner -count=1; go vet ./internal/sema
+        result: "Passed 2026-12-02: complete Sema 35.386s, traceability 0.259s, compiler Owner subset 75.064s, LSP Owner subset 116.152s; vet passed (Owner.Commit/Take)."
       - command: go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run 'OwnerTypes|GenericExecutionRequirement|CustomFree|PartialMove|LargeCopy|Nominal|GenericCapital' -count=1 -timeout=120s
         result: "2026-12-01: Sema passed 2.487s and compiler passed 60.482s. Broader LSP race run timed out at the package-wide 120s limit during TestLargeCopyAdviceLSP; not counted as a pass. Follow-up focused LSP Owner race test passed 23.277s; the entire selected LSP regression group without race passed 26.802s. Earlier focused Owner race tests passed for Sema/compiler/LSP; no complete compiler/LSP or repository suite is claimed."
       - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/diagnostics ./internal/traceability -count=1 -timeout=120s
@@ -345,7 +353,6 @@ integrations:
       - hover for availability state, unavailability provenance, and copied versus consumed arguments
       - expose pending versus committed transfer where useful
       - expose static versus runtime-dependent availability and target-policy rejection
-      - preserve every ownership marker without formatter insertion or removal
     corrections_applied:
       - functions-ownership-v2-correction
       - interfaces-ownership-v2-correction
@@ -548,6 +555,7 @@ integrations:
       - testdata/sema/reference_stores/valid.sec
       - testdata/sema/reference_stores/invalid.sec
     implemented:
+      - "Owner termination (2026-12-02; owner.md §§ 2(7), 6(3)-(4), 6(7)-(8), 6(12), destruction.md § 29(6)): destruction plans replace the Owner/PreparedOwner unsupported boundary: Owner[T] is an 'owner' plan whose element is T's own plan (custom free, then fields; non-trivial even for trivial T; no backing reclamation or Arena reset/release), PreparedOwner[T] is a 'prepared-owner' plan with no payload step (infallible, panic-free, no allocation, never initializes or frees a T). Cleanup effect linking therefore follows exactly the payload's effects: dropping Owner[Node] or a PreparedOwner satisfies @noPanic/@noAlloc/@noBlock, Owner[Guard] reaches Guard.free's panic path, a recursive Owner[Chain] graph has a finite plan, a generic Owner[T] stays unproven, and moved-from or Taken owners keep the ordinary no-duplicate-cleanup rule. LSP destruction hover names both plans; Semantic IR stops at its named destruction-plan boundary (internal/sema/destruction_plans.go, cmd/lsp/destruction_hover.go; TestOwnerTermination, TestOwnerDestructionPlans, updated TestOwnerTypesCleanupBoundary; OC-T11 destruction, OC-T12 destruction part). Physical eligible-tail capacity restoration stays with lowering.arena."
       - Established frontend ownership/move state for direct Places, nested fields, selected union payloads, static slice intervals, branches, loops, break/continue, and local aliases.
       - Initial must-closed resource cleanup state for local io.File/io.Directory across branch and loop control flow.
       - Initial defer delayed-use analysis preventing conflicting move/discard before deferred reads.
@@ -572,7 +580,6 @@ integrations:
       - "custom-free-escape (2026-11-30; destruction.md § 15.3(2), § 35.8(3)): inside free a reference to self's own storage (a borrow of a self Place not reached through a reference, a holder whose origin is self, or a closure capturing either) may be stored only in self's own storage or a local of free; storing it through a reference field or into outer storage is rejected as EscapeOuterPlace (rejectFreeSelfReferenceEscape). Static storage keeps its existing rejection; free returns void. Tests: TestCustomFreeSelfReferenceEscape"
       - "Cross-parameter reference stores completed 2026-12-01 (references.md §§7,10,12; lifetime_analysis.md §§12-15,29): stores through borrowed parameters, receiver reference fields, aliases, aggregate carriers, indexed storage and whole referent replacement require a canonical outlives proof for every retained origin. Independent call-bounded parameter validity never proves retention safety; helper bodies fail at an unproven store. Parameter reference-field origins preserve their dereference boundary and implicit receiver roots use the callable declaration identity. Static sources, common-authority stores, local holders and known-empty Option/union values remain valid. Missing proof uses S1129 with ProofUnproven, source navigation and help without a false local/dangling claim; unrelated type mismatches keep their own error. Eleven source-backed negative cases and positive controls pass at all analysis depths with CLI/LSP parity and no emitted artifact. BUG-000070 fixed; no source lifetime names or inferred cross-parameter retention contract is introduced."
     remaining:
-      - "Owner termination (Sec 0.1.1; rules/memory/owner.md §§ 2(7), 6(3)-(4), 6(7)-(8); destruction.md § 29(6)): exactly-once destruction of the owned T at Owner end (free, then fields) including trivial T, no cleanup of moved-from carriers, recursive Owner graphs under § 29, unused PreparedOwner terminated by ordinary cleanup/discard without initializing or freeing a T (OC-T11, OC-T12 destruction part)"
       - "destruction-classification-completion: derive custom-free, imported/foreign owner, concrete interface, generic-instantiation, and every remaining compiler-known lifecycle classification from canonical resolved facts"
       - "general-cleanup-responsibility: replace narrow File/Directory must-closed tracking with general exact-once destruction responsibility for every non-trivial owned value"
       - "conditional-destruction: preserve branch/path-specific ownership and statically eliminate conditional cleanup whenever possible"
@@ -625,6 +632,8 @@ integrations:
       - foreign ownership transfer cancels Sec cleanup only after contract-defined acceptance
       - volatile snapshot destruction emits no additional volatile read/write
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Owner|Destruction|Cleanup" -count=1; go vet ./internal/sema ./cmd/lsp
+        result: "Passed 2026-12-02: complete Sema 35.304s, Semantic IR 10.718s, traceability 0.278s, compiler subset 77.875s, LSP subset 125.513s; vet passed (Owner termination)."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/lsp -run "^TestReferenceStoreLifetimes|^TestCustomFreeSelfReferenceEscape" -count=1 -timeout=120s; go vet -p 4 ./internal/sema ./internal/ir/semantic ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-12-01: focused race Sema 1.488s and LSP 15.621s; vet passed. Missing proof is explicitly Unproven, not a concrete dangling-reference or callee-local-origin claim. Independent borrowed parameter lifetimes are not promoted to a retained outlives contract. No source lifetime names, runtime repair or implicit allocation is introduced."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler ./cmd/lsp -run "^TestReferenceStoreLifetimes" -count=1 -timeout=120s
@@ -812,6 +821,7 @@ integrations:
       - internal/sema/string_ranges_test.go
       - testdata/sema/string_ranges/lifetime_invalid.sec
     implemented:
+      - "Owner.Borrow/BorrowMut (2026-12-02; owner.md §§ 6(2), 6(5), 9(1)-(2), borrowing.md Amendment Owner): compiler-known Owner[T] members CKM-OWNER-BORROW/CKM-OWNER-BORROW-MUT are installed as receiver methods returning ref T / ref mut T whose return summary has the whole receiver ($receiver) as origin, so the shared call, borrow, availability and escape analyses apply exactly as for a source method returning a reference to its receiver: BorrowMut needs a mutable receiver, a live shared Borrow blocks mutation through BorrowMut, moving or consuming the owner while a returned reference is live is rejected, borrowing a consumed owner is rejected, a reference to a local owner cannot be returned while one derived from a borrowed parameter can, PreparedOwner has no such members, and the calls add no panic, allocation or blocking effect. No Arena controller borrow, projection or move-out is introduced; Semantic IR keeps its named Owner boundary (internal/sema/owner_borrow.go; TestOwnerBorrowMembers, TestOwnerBorrowRejections; OC-T11 borrow part)."
       - "MD-081 static holders (2026-10-30; lifetime_analysis.md § 19.2(3)): a shared or exclusive borrow held by a module or type-owned static reference holder is never released by holder liveness and is present at the start of every callable body, so ordinary S1159-S1162 conflicts reject overlapping direct access to the borrowed static; use through the holder stays valid (TestStaticReferenceHoldersStayLiveInCallables)."
       - ref and ref mut parameter parsing/type representation and call-site borrow handling.
       - Place-sensitive active borrow tracking with fields, properties, constant/dynamic indices, slices, dereference, and union payload projections.
@@ -836,7 +846,6 @@ integrations:
       - "MD-126 initial StringView borrow integration (2026-11-05; borrowing.md 5.5): views participate in reference-carrying type/origin summaries, nested range Places and caller-owned returned origins. Each copied view has its own shared borrow edge; discard of one holder does not release another. Live view/loop dependencies reject source replacement or a conflicting mutable borrow; direct local/owned-parameter escapes, non-addressable temporary sources, implicit materialization and mutable views reject. Reinitializing a mutable view holder releases its old edge transactionally. General origin/alias/contained-reference and temporary-retention matrix remains open."
       - "Borrows of mutable statics across known calls (2026-12-01; static.md § 17; borrowing.md §§ 6, 15, 28): the final body analysis records each callable's direct writes and mutable borrows of module-level/type-associated mutable statics, its known callees (functions and methods, by declaration identity) and every call made while the caller held a live borrow of a mutable static; after all bodies the write sets are closed over the call graph and each such call is rejected like a direct write (cannot call F, which may write S while it is shared/mutably borrowed). Covers the reported `let r := ref Counter; Reset(); r.value` and match-payload cases, transitive and recursive callees, methods and callees declared later; function-local statics stay invisible to callers. Tests: TestCalleeStaticWritesConflictWithLiveBorrows, TestCalleeStaticWritesAccepted"
     remaining:
-      - "Owner.Borrow/BorrowMut (Sec 0.1.1; rules/memory/owner.md §§ 6(2), 6(5); borrowing.md Amendment Owner): shared/exclusive receiver borrows returning ordinary ref T/ref mut T with the owned object's origin, lifetime and storage dependency; conflicting move, Take, destruction and borrows rejected; no Arena controller borrow, partial move-out or projection (OC-T11)"
       - "Borrows of mutable statics across indirect, foreign and unknown callees (split 2026-12-01; blocked by MD-158): function-value and closure calls, interface dispatch, extern functions, foreign callbacks and lambda bodies run at invocation are not yet checked against the caller's live borrows of mutable statics; the known-callee part is implemented"
       - "MD-117 pointwise pack borrowing: prove shared/exclusive argument and iteration reborrows, disjoint mutable grants and fresh-temporary call reservations, retaining caller referent authority instead of copying ref mut or inventing ref ref T (borrowing.md §15.5; correction §§3,5,8). Access to carried references uses ordinary holder/referent syntax (references.md § 3.4(10), MD-119 applied 2026-10-30)."
       - "non-lexical-final-use remainder: plain ref/ref mut holders end at their last required use (2026-10-15); views, slices, structs and other aggregates holding references, closure captures and holders sharing an origin with an untracked derived reference still keep lexical borrows (conservative, borrowing.md § 8.1(6)/(8))"
@@ -887,6 +896,8 @@ integrations:
       - extern ref/ref mut call-bounded borrow cannot be retained absent explicit retention contract
       - generation/epoch validity check does not permit otherwise conflicting borrow
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Owner|Borrow" -count=1; go vet ./internal/sema
+        result: "Passed 2026-12-02: complete Sema 37.443s, traceability 0.260s, compiler subset 114.295s, LSP subset 217.422s; vet passed (Owner.Borrow/BorrowMut)."
       - command: go vet -p 4 ./internal/sema ./internal/ir/semantic ./internal/diagnostics ./internal/formatter ./cmd/compiler ./cmd/lsp
         result: passed on 2026-11-05
       - command: go test -p 4 ./cmd/lsp -run 'StringRange|ForBinding|Iterator|CompilerKnown|Slice|Borrow|Escape' -count=1 -timeout=180s

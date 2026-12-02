@@ -107,5 +107,7 @@ func (a *Analyzer) analyzeTestBody(declaration *ast.TestDeclaration) {
 //   - rules/errors/errorhandling.md — §41 "Test propagation boundary"
 //   - rules/tooling/testing.md — §10.1 "Test boundary supports try", §10.2 "Unexpected propagated error"
 func (a *Analyzer) tryPropagatesToTestBoundary() bool {
-	return a.currentTest != nil && a.inFunctionBody && !a.inDeferBlock
+	// A block expression's result channel is nearer than the test
+	// boundary (grammar.md § 67A(5)).
+	return a.currentTest != nil && a.inFunctionBody && !a.inDeferBlock && !a.insideBlockExpressionBody()
 }

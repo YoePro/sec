@@ -120,27 +120,30 @@ func TestOwnerTypesOpaqueLayout(t *testing.T) {
 	}
 }
 
-// Recognizing the carrier cannot fabricate an executable cleanup plan or an
-// effect-free destruction proof while its lifecycle operations are unlowered.
-// Rules: rules/memory/owner.md — §§2(1),(5),4(5),6; rules/compiler/semantic_ir.md — §52.
+// The carriers have explicit termination plans: Owner destroys its payload
+// through the payload's plan and PreparedOwner terminates without a payload,
+// so a trivially destructible payload's cleanup is provably panic-free.
+// Rules: rules/memory/owner.md — §§2(1),(5),(7),4(5),6(3),6(7)–(8); rules/memory/destruction.md — §29(6).
 func TestOwnerTypesCleanupBoundary(t *testing.T) {
 	for _, name := range []string{"Owner", "PreparedOwner"} {
 		typ := builtinOwnerType(name)
 		typ.TypeArgs = []Type{{Name: "int", Kind: IntType}}
 		set := ResolveDestructionPlans(typ)
 		root, _ := set.Plan(set.Root)
-		if root.Kind != DestructionUnsupported {
+		// Owner termination (owner.md §§2(7), 6(3), 6(7)–(8)): an explicit
+		// owner/prepared-owner plan replaced the earlier unsupported boundary.
+		want := DestructionOwner
+		if name == "PreparedOwner" {
+			want = DestructionPreparedOwner
+		}
+		if root.Kind != want {
 			t.Fatal(root)
 		}
 		errors := analyzeSourceRaw(t, "module main\n@noPanic\nfn Drop(-> value: "+name+"[int]) void {}\n")
-		found := false
 		for _, e := range errors {
 			if e.ID == diagnostics.NoPanicViolation {
-				found = true
+				t.Fatal(name, "cleanup of a trivially destructible payload is panic-free", errors)
 			}
-		}
-		if !found {
-			t.Fatal(name, "cleanup incorrectly proved panic-free", errors)
 		}
 	}
 }

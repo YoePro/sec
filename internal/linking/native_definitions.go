@@ -6,22 +6,32 @@ import (
 	"strings"
 )
 
-// NativeDefinition is an included non-coalescible definition. Provider identity
+// NativeDefinition is an included native definition. Provider identity
 // is an artifact identity, not a source module or encoded object-symbol name.
-// Coalescible definitions require their separate explicit identity/ABI proof;
-// neither target weak linkage nor source visibility grants that exception here.
+// Coalescing is an explicit canonical definition/ABI contract; neither target
+// weak linkage nor source visibility grants that exception.
 // Rules: rules/compiler/linking.md — §§8,15,18-19,23-25.
 type NativeDefinition struct {
-	Symbol  BinarySymbolIdentity
-	Unit    LinkUnitIdentity
-	Archive StaticArchiveIdentity
+	Symbol     BinarySymbolIdentity
+	Unit       LinkUnitIdentity
+	Archive    StaticArchiveIdentity
+	Coalescing NativeCoalescing
 }
+
+type NativeDefinitionConflictReason string
+
+const (
+	NativeDefinitionNotCoalescible   NativeDefinitionConflictReason = "not-explicitly-coalescible"
+	NativeDefinitionIdentityMismatch NativeDefinitionConflictReason = "definition-identity-mismatch"
+	NativeDefinitionABIMismatch      NativeDefinitionConflictReason = "ABI-fingerprint-mismatch"
+)
 
 // NativeDefinitionConflict retains every included provider for one canonical
 // native identity. The symbol and its provider list are in deterministic order.
 // Rules: rules/compiler/linking.md — §§19,23,64.
 type NativeDefinitionConflict struct {
 	Symbol    BinarySymbolIdentity
+	Reason    NativeDefinitionConflictReason
 	Providers []NativeDefinition
 }
 
@@ -38,13 +48,16 @@ type NativeDefinitionConflictError struct {
 // Rules: rules/compiler/linking.md — §§19,23,64.
 func (err *NativeDefinitionConflictError) Error() string {
 	var message strings.Builder
-	message.WriteString("duplicate non-coalescible native definitions")
+	message.WriteString("conflicting native definitions")
 	for _, conflict := range err.Conflicts {
-		fmt.Fprintf(&message, "; %s:", conflict.Symbol.String())
+		fmt.Fprintf(&message, "; %s (%s):", conflict.Symbol.String(), conflict.Reason)
 		for _, provider := range conflict.Providers {
 			fmt.Fprintf(&message, " unit %q", provider.Unit)
 			if provider.Archive != "" {
 				fmt.Fprintf(&message, " (archive %q)", provider.Archive)
+			}
+			if provider.Coalescing.Kind != "" {
+				fmt.Fprintf(&message, " [definition %q, ABI %q]", provider.Coalescing.Definition, provider.Coalescing.ABI)
 			}
 		}
 	}
@@ -55,11 +68,17 @@ func (err *NativeDefinitionConflictError) Error() string {
 // identity among included inputs. Metadata errors are distinct from definition
 // conflicts. Output is detached and sorted, independent of input, archive or
 // worker order; ABI compatibility never legalizes an unmarked duplicate.
+// Explicit generated/specialization duplicates are accepted only when their
+// canonical definition identities and resolved ABI fingerprints all agree.
 // Rules: rules/compiler/linking.md — §§18-19,23-25,64.
 func ValidateNativeDefinitions(definitions []NativeDefinition) error {
 	providers := map[BinarySymbolIdentity][]NativeDefinition{}
 	unitArchives := map[LinkUnitIdentity]StaticArchiveIdentity{}
-	seen := map[NativeDefinition]bool{}
+	type definitionKey struct {
+		Symbol BinarySymbolIdentity
+		Unit   LinkUnitIdentity
+	}
+	seen := map[definitionKey]bool{}
 	for _, definition := range definitions {
 		if !definition.Symbol.Valid() || definition.Unit == "" {
 			return fmt.Errorf("invalid native definition metadata for unit %q", definition.Unit)
@@ -68,15 +87,19 @@ func ValidateNativeDefinitions(definitions []NativeDefinition) error {
 			return fmt.Errorf("link unit %q has conflicting archive identities", definition.Unit)
 		}
 		unitArchives[definition.Unit] = definition.Archive
-		if seen[definition] {
+		if err := validateNativeCoalescing(definition.Coalescing); err != nil {
+			return fmt.Errorf("unit %q: %w", definition.Unit, err)
+		}
+		key := definitionKey{definition.Symbol, definition.Unit}
+		if seen[key] {
 			return fmt.Errorf("repeated native definition record for unit %q", definition.Unit)
 		}
-		seen[definition] = true
+		seen[key] = true
 		providers[definition.Symbol] = append(providers[definition.Symbol], definition)
 	}
 	var symbols []BinarySymbolIdentity
 	for symbol, group := range providers {
-		if len(group) > 1 {
+		if nativeDefinitionConflict(group) != "" {
 			symbols = append(symbols, symbol)
 		}
 	}
@@ -93,7 +116,7 @@ func ValidateNativeDefinitions(definitions []NativeDefinition) error {
 			}
 			return group[i].Archive < group[j].Archive
 		})
-		conflicts = append(conflicts, NativeDefinitionConflict{Symbol: symbol, Providers: group})
+		conflicts = append(conflicts, NativeDefinitionConflict{Symbol: symbol, Reason: nativeDefinitionConflict(group), Providers: group})
 	}
 	return &NativeDefinitionConflictError{Conflicts: conflicts}
 }

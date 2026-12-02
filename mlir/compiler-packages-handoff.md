@@ -39,6 +39,1040 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+## Codex release — ownership formatter preservation (2026-12-02)
+
+Closed lifetime.yaml frontend.ownership-v2 ownership-formatter-v2 (old Remaining
+18; ownership.md section 34; formatter.md section 21). ID Remaining 18 -> 17;
+lifetime.yaml 66 -> 65, Implemented +1, no new Partial. Removed the matching
+nested tooling_remaining item too. Working set released.
+
+Changed internal/formatter/formatter.go: valid source passes an ordered-token
+preservation gate for :<-, <- and -> after formatting, including --fix; comments
+and literal contents are not operators. Failed preservation retains the original
+source through the existing conservative result path. Existing parser/CST roles
+still own whitespace; malformed legacy corrections retain their defined policy.
+New internal/formatter/ownership_preservation_test.go covers forbidden semantic
+changes, AST ownership invariance, assignment/projected calls/captures/returns,
+unmarked values, availability, widths 2/4/6, both styles, CRLF and idempotence.
+Other changed files: governance/lifetime.yaml (ownership owner only), this handoff.
+No Sema/IR/block-expression or runtime ownership changes.
+
+Complete formatter race suite passed 20.115s, vet clean, CST 0.009s,
+traceability 0.273s, existing focused CLI/LSP ownership formatting tests
+0.046s/0.022s. Governance check 0 problems in 47 fragments, all 82 owner paths
+exist, canonical YAML and global diff-check pass. No full compiler/LSP/Sema suite
+claimed. Latest Claude Semantic IR and Sema block-expression releases checked;
+no overlap. Durable evidence is in lifetime.yaml. Remove at next cleanup.
+
+## Claude release — Block expressions Semantic IR (2026-12-02)
+
+Closed parser.yaml "Block expressions, Semantic IR: local result continuation"
+(B56-B58) from the old Semantic IR item and split three remaining items
+(try propagation/handler returns, owned results, unsafe/effect provenance
+B59); net remaining +2. Compatible schema extension: Function.BlockExpressions
+(BlockExpressionRecord) and Operation.BlockExpressionID; no new opcode or
+cleanup exit spelling (Sema's new CleanupExitBlockResult is emitted as
+"fallthrough"). Files: internal/ir/semantic/block_expressions.go (+test),
+model.go, builder.go, printer.go, verifier.go, cleanup_producers.go;
+internal/lowering/secmlir/block_expression_emit_test.go;
+internal/sema/block_expressions.go, cleanup_exits.go. gofmt also realigned an
+existing OpKind block in model.go (whitespace only). Remove at next cleanup.
+
+## Claude release — Block expressions channel from later returns (2026-12-02)
+
+Closed parser.yaml "Block expressions, Sema: block result channel from later
+returns" and split off "partial try handlers before the block channel is
+known" (net 0). The try channel checks are extracted into tail functions
+(checkNakedResultTryChannel, checkBoundsTryChannel, checkArithmeticTryChannel,
+propagateFailureSetTry, propagateTryAssignment); in an untyped block they are
+deferred via deferTryToBlockChannel. tryPropagatesToTestBoundary is now false
+inside block expressions. Files: analyzer_inference.go, analyzer_try_option.go,
+try_failure_set.go, analyzer_try_assignment.go, analyzer_test_bodies.go,
+block_expressions.go, block_expression_test.go. I forgot to post a claim
+before this step. Remove at next cleanup.
+
+## Claude release — Block expressions loop transfers (2026-12-02)
+
+Closed parser.yaml "Block expressions, Sema: loop transfers leaving the block"
+(B49); net remaining -1. Also fixed my earlier shortcut: block expressions no
+longer clear inDeferBlock. Try paths now ask a.tryPropagationLeavesDefer(), and
+a per-defer blockFrameBase hides enclosing block frames (analyzer.go,
+analyzer_defer.go, analyzer_lambda.go, analyzer_try_option.go,
+analyzer_inference.go, analyzer_try_assignment.go, try_failure_set.go). Loop
+termination sees breaks in block expressions (analyzer.go,
+analyzer_while_flow.go). Remove at next cleanup.
+
+## Claude release — Block expressions local try propagation (2026-12-02)
+
+Closed parser.yaml "Block expressions, Sema: local try and fallible-assignment
+propagation" (B43-B48) and added "block result channel from later returns"
+(net 0). Changed internal/sema/block_expressions.go (block body runs with the
+block channel as currentFunctionReturn, inDeferBlock cleared), try_failure_set.go
+(addBodylessTryError block messages), analyzer_lambda.go (lambdas hide block
+frames), block_expression_test.go. Remove at next cleanup.
+
+## Codex release — scoped positive deadlock no-cycle proofs (2026-12-02)
+
+Closed the whole sema.deadlock-analysis positive-fact point (old Remaining 44;
+deadlock_analysis.md sections 31,67). ID Remaining 63 -> 62; analysis.yaml
+325 -> 324; Implemented +1, no new Partial. Working set released.
+
+New internal/sema/deadlock/no_cycle.go and no_cycle_test.go reuse canonical
+graph validation/SCC facts. NoLockOrderCycle and NoDeadlockCycle are detached
+positive facts with deterministic topological certificates, bound to exact
+graph kind/snapshot, resource set, context relation, assumptions and producer
+origin. Complete dependency coverage is an explicit trusted producer premise,
+never inferred from graph shape or edge precision. Unknown/incomplete coverage
+and unresolved obligations yield no positive fact; structural cycles never
+become ProvenDeadlock/PotentialDeadlock. No global acquisition order is imposed.
+Source coverage producers, semantic cycle classification, mandatory gates and
+CLI/LSP integration remain separately open; no whole-program safety is claimed.
+
+Full owning graph race suite passed (2.052s), vet clean, traceability passed
+(0.253s). All 512 three-node directed graphs for both kinds match an independent
+transitive-closure oracle; deep/parallel/self/isolated graphs, exact dependency
+invalidation, permutations and detached concurrent readers pass. Governance
+check: 0 problems in 47 fragments; all 34 owner paths exist; canonical YAML and
+global diff-check pass. No full compiler/Sema/LSP suite claimed. Other touched
+files: governance/analysis.yaml (owner summary/evidence/status only), this handoff.
+Latest Claude block-expression release checked; parser/Sema files untouched.
+Durable evidence is in analysis.yaml; remove this release at next cleanup.
+
+## Claude release — Block expressions Sema core (2026-12-02)
+
+Split parser.yaml "Block expressions, Sema": core moved to Implemented, three
+new items (local try propagation B43-B48, loop transfers B49, precise
+ownership/cleanup B35-B42); net remaining +2. I forgot to post a claim before
+this step; exact files touched: new internal/sema/block_expressions.go and
+block_expression_test.go (removed my block_expression_boundary_test.go),
+internal/sema/analyzer.go (frame stack field; block returns dispatched before
+the defer/test return checks), analyzer_inference.go, return_ownership.go,
+spawn_block.go (block returns are not spawn value returns),
+internal/ir/semantic/builder.go (named block-expression boundary),
+governance/parser.yaml. Remove at next cleanup.
+
+## Claude release — Block expressions parser/AST/CST (2026-12-02)
+
+Closed parser.yaml "Block expressions, parser/AST/CST" (remaining -1).
+Changed internal/ast/ast.go (BlockExpression, ReturnStatement.BlockTarget),
+internal/parser/set_literal.go (parseBlockExpression, return linking; removed
+the old boundary and skipBalancedBraces), expression.go (`unsafe {` in an
+expression position), parser.go (expressionToken; general missing-brace
+recovery: virtual } before a column-1 top-level declaration in
+parseStatementBlockCore), internal/sema/analyzer_inference.go and analyzer.go
+(S1239 boundary, expressionToken); new parser/sema tests. Note for Codex: the
+recovery change applies to every statement block. Remove at next cleanup.
+
+## Codex release — explicit dynamic lookup/interposition contracts (2026-12-02)
+
+Closed compiler.linking's whole section-32 representation point (old Remaining
+8): ID Remaining 32 -> 31; compiler.yaml 98 -> 97; Implemented +1, no new Partial.
+
+NewSymbolResolutionPolicy now accepts optional variadic DynamicResolutionContract
+facts (existing four-argument callers remain compatible). Contracts belong to
+the exact environment and dynamic/platform provider route; they retain stable
+ID, loader-lookup/interposition kind, target symbol model, owner origin and a
+canonical eligible provider set. Logical provider routes stay distinct from
+eligible runtime providers. No first-provider winner is selected. Ordinary
+policies infer no dynamic lookup model, contracts grant no import permission or
+roots, and foreign/platform lookup cannot relax native Sec provider identities.
+
+ResolvedArtifactSymbol and DeniedSymbolImport retain detached DynamicResolution
+evidence alongside version obligations. ArtifactSymbolResolutionError now has
+registered S1263/Help; new compiler human/JSON transport coverage verifies model,
+origin and all provider alternatives without inventing source spans. Unresolved,
+cross-environment, unknown-kind and conflicting route/ID contracts fail closed.
+Provider permutations, concurrent reuse and input/output mutation are covered.
+
+Real installed Clang ELF acceptance ran without skipping: an executable
+interposes a shared library hook under the explicitly modeled preemptible
+contract. Forcing local library binding changes the result, demonstrating why
+assuming a local provider or closed whole-program view is unsafe. This represents
+the contract; target qualification, loader realization, full LinkPlan/CLI producer
+wiring and optimizer consumption remain separately open. No Sec C-export syntax,
+registered-target/ABI support or whole-program completeness is claimed.
+
+Exact task files:
+- internal/linking/symbol_resolution.go
+- internal/linking/dynamic_binding.go (new)
+- internal/linking/dynamic_binding_test.go (new)
+- cmd/compiler/dynamic_binding_diagnostics_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 12.304s; vet clean; traceability passed 0.322s.
+Compiler diagnostic transport plus all three actual build link failure phases
+passed 6.239s using installed Sec MLIR tools, without skipping. Governance:
+0 problems in 47 fragments; all 72 owner paths exist; fragment canonical;
+global diff-check clean. Same three unrelated integrated:null date hazards remain.
+Latest handoff checked; Claude's active block-expression claim preserved.
+No Sema/parser/LSP edits; own reservation released; all concurrent work kept.
+
+## Codex release — selected-toolchain reproducible output (2026-12-02)
+
+Closed compiler.linking's whole section-61 point (old Remaining 24): ID
+Remaining 33 -> 32; compiler.yaml 99 -> 98; Implemented +1, no new Partial.
+Snapshot also includes Claude's separate Owner tooling/diagnostics closure in
+memory.yaml; not attributed to this task.
+
+New LinkReproducibilityPolicy freezes explicit environment/target/toolchain/
+absolute-driver capability, strategy and build mode. Normal canonical mode uses
+the supported GNU content-derived build-ID facility; unknown/unsupported states
+grant no strategy or byte-identity guarantee. ExplicitToolDefaults requires an
+owning OverrideOrigin and preserves the caller's selected tool-default behavior.
+Tool names and host triples never grant capability.
+
+DriverRequest now has optional LinkEnvironment and Reproducibility fields.
+When a policy is supplied, its environment, target and resolved driver must
+match. PrepareDriverInvocation materializes facility flags and freezes effective
+facts/args into DriverExecutionFacts; later policy-pointer/facts changes cannot
+change execution. Known raw build-ID overrides and opaque response operands
+cannot bypass active canonical mode. Existing no-policy callers retain their
+behavior. No automatic registered-target policy is fabricated or enabled.
+
+Real installed Clang ELF acceptance ran without skipping: direct/GNU response
+canonical builds have identical artifact bytes and GNU build-ID notes despite
+different staged/output paths. Explicit UUID mode produces distinct metadata;
+all four programs execute identically. Other tests cover support/mode matrices,
+override provenance, malformed/zero/cross-environment/target/tool policies,
+conflicting raw arguments, immutable preparation and S1262 transport.
+
+Exact task files:
+- internal/linking/reproducibility.go (new)
+- internal/linking/reproducibility_test.go (new)
+- internal/linking/driver.go
+- internal/linking/execution_state.go
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 11.839s; vet clean; traceability passed 0.282s.
+Installed Sec MLIR compiler diagnostics ran all three actual build link failure
+phases and human/JSON reporting, passed 5.611s without skipping. Governance:
+0 problems in 47 fragments; all 69 owner paths exist; fragment canonical;
+global diff-check clean. Same three unrelated integrated:null date hazards remain.
+Latest handoff checked, including Claude's Owner tooling release; no Sema/LSP
+edits. Own reservation released; all concurrent work preserved.
+
+This controls the declared facility only. Registered-target qualification and
+automatic policy producers, full LinkEnvironment/LinkPlan, other platforms and
+facilities, general raw-option legality, cache identity and final artifact
+verification retain separate owners. Build IDs and timestamps remain
+non-semantic artifact metadata, not Sec identities; no universal byte-identical
+output or Sec ABI claim.
+
+## Claude release — Owner tooling and diagnostics (2026-12-02)
+
+Closed memory.yaml tooling.memory-model "Owner tooling and diagnostics"
+(remaining -1; entry status planned -> partial). New cmd/lsp/owner_tooling.go
+(ownerToolingHover, arenaOwnerCompletionItems) wired in cmd/lsp/hover.go
+(before tryExpressionHover) and cmd/lsp/member_completion.go; new
+cmd/lsp/owner_tooling_test.go. No Sema changes. Remove at next cleanup.
+
+## Claude release — Owner escape past its local Arena (2026-12-02)
+
+Closed analysis.yaml "Owner escape past its local Arena" (remaining -1).
+Changed internal/sema/owner_producers.go (rejectOwnerCarrierEscape,
+localOwnedArenaDomains, ownParameterSource; domains through Ok/Some/struct
+literals), return_ownership.go (deferred check on every return path),
+analyzer.go (assignment check in applyAssignmentOwnership); new
+internal/sema/owner_escape_test.go; owner_storage_dependency_test.go unproved
+case now uses a helper-returned Owner. Remove at next cleanup.
+
+## Codex release — controlled link execution state (2026-12-02)
+
+Closed compiler.linking's whole section-60 point (old Remaining 24): ID
+Remaining 34 -> 33; compiler.yaml 100 -> 99; Implemented +1, no new Partial.
+
+PrepareDriverInvocation issues an immutable DriverInvocation with detached
+Facts: resolved absolute tool path, cwd/output, argv, response style and complete
+canonical environment. RunPreparedDriver applies these explicitly without
+re-reading cwd/PATH/environment. Existing RunDriver, including the sec build
+caller, now prepares and executes through this path automatically. Relative
+output paths resolve against the execution cwd; staging/publication stay absolute.
+
+DriverRequest supports WorkingDirectory and Environment. Empty cwd snapshots
+the caller's cwd; nil environment snapshots all caller variables; nonnil empty
+environment suppresses inheritance. Explicit cwd/environment requires an absolute
+Tool, avoiding ambient PATH selection. SDK/sysroot/search/locale values in argv
+and environment remain explicit inputs. Windows transport-required SYSTEMROOT
+is captured during preparation instead of implicitly re-read at execution.
+Malformed/duplicate environment entries fail with S1262, without exposing values.
+
+Tests mutate request slices, inspected facts and parent cwd/PATH/environment
+before replay; actual subprocess observations prove the frozen values and output
+placement. Real Clang compiles relative source/header paths under frozen CPATH
+and cwd, then links/runs through direct and GNU response transport after parent
+changes. A nonexistent execution cwd preserves old output and cleans staging.
+Existing process failure classes/publication/response tests remain green.
+
+Exact task files:
+- internal/linking/driver.go
+- internal/linking/execution_state.go (new)
+- internal/linking/execution_state_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 11.674s; focused execution-state race tests
+with the additional bad-cwd case passed 4.130s; vet clean. Installed Sec MLIR
+compiler diagnostics tests ran all three actual build link failure phases and
+human/JSON reporting, passed 6.168s without skipping. Initial traceability failed
+on Claude's in-progress ownParameterSource comment; Claude supplied its reference
+and the follow-up passed 0.282s. No reserved Sema files changed by Codex.
+
+Governance check: 0 problems in 47 fragments; all 67 owner paths exist; fragment
+canonical; global diff-check clean. Same three unrelated integrated:null date
+hazards remain. Latest handoff checked; Claude's active Owner escape claim kept.
+Own reservation released. Full LinkEnvironment/LinkPlan, target qualification,
+dependency/default expansion, cache identity and artifact verification remain
+separate owners. Paths freeze process inputs, not tool/SDK/filesystem contents;
+this is not a linker sandbox or a claim of hermetic/reproducible output.
+
+## Claude release — Arena.NewOwner (2026-12-02)
+
+Closed memory.yaml frontend.arena "Arena.NewOwner" (remaining -1). Changed
+internal/sema/owner_producers.go (inferArenaNewOwner via a synthetic
+new T(arguments) selection; production carries the construction; NewOwner
+results get a proven domain), analyzer_arena.go (dispatch); new
+internal/sema/owner_new_test.go. Remove at next cleanup.
+
+## Codex release — dynamic native provider dependencies (2026-12-02)
+
+Closed compiler.linking's whole sections-30/31 modeling point (old Remaining 8):
+ID Remaining 35 -> 34; compiler.yaml 101 -> 100; Implemented +1, no new Partial.
+
+ResolveDynamicDependency reuses canonical native candidate/owning-rule selection
+and exact artifact import/version policy. DynamicDependency keeps logical
+selection, target-owned realization and live dynamic symbol obligations separate.
+Shared-library, import-library and framework kinds never imply archive extraction
+or new source dependency semantics. Canonical provider identity, target loader
+name and physical host-tool path are separate supplied facts; filenames do not
+infer them. Required symbols retain exact provider/version duties. Empty symbol
+requirements activate no imports, and metadata grants no environment permission.
+
+Validation rejects missing/duplicate/unknown/cross-environment realizations,
+provider contradictions, wrong modes, relative/NUL paths, missing loader names
+and malformed/cross-environment versions. Ambiguous candidates still need an
+explicit scoped owning rule, never path/list precedence. Results are detached
+and deterministic under candidate/realization/requirement permutations and
+concurrent use; duplicate identical requirements are idempotent.
+
+Real installed Clang ELF acceptance ran without skipping. A separate consumer
+links and executes against the selected shared provider through direct and GNU
+response transport. Independent ELF DT_NEEDED inspection confirms the explicit
+loader identity rather than the physical input path. Tests also cover all four
+output kinds, all three realization kinds, qualified foreign/native imports,
+denied live routes and version preservation.
+
+Provider/target qualification, import-library/framework physical driver
+realization, full LinkPlan/CLI wiring and final ABI/version verification retain
+separate owners. C fixtures do not qualify Sec ABI or other platforms.
+
+Exact task files:
+- internal/linking/dynamic_dependency.go (new)
+- internal/linking/dynamic_dependency_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 8.653s; vet clean; traceability passed 0.310s.
+Governance check: 0 problems in 47 fragments; all 65 owner paths exist; fragment
+canonical; global diff-check clean. Same three unrelated integrated:null date
+hazards remain. Latest handoff checked; Claude's active Arena.NewOwner claim
+preserved. No Sema/Arena edits; own reservation released.
+
+## Codex release — native dependency cycles and capability gating (2026-12-02)
+
+Closed compiler.linking's whole section-29 point (old Remaining 8): ID
+Remaining 36 -> 35; compiler.yaml 102 -> 101; Implemented +1, no new Partial.
+Snapshot also includes Claude's separate Owner storage dependency closure and
+new escape follow-up (analysis.yaml net Remaining 0); not attributed here.
+
+NativeDependencyCyclePolicy validates selected logical dependency graphs for a
+specific environment/toolchain, independently of archive/shared/import-library/
+framework realization. Explicit NativeCyclesSupported admits cycles; Unknown
+and Unsupported reject them with S1263 and deterministic closed dependency-reason
+evidence. The graph contains selected requirements, not unused catalog candidates.
+Logical and archive graphs share iterative cycle traversal without conflating
+their identities. Empty/acyclic graphs need no cycle capability.
+
+API change: NewArchiveMaterializer now requires a fourth NativeCycleCapability
+argument (NativeCyclesSupported, NativeCyclesUnsupported or NativeCyclesUnknown).
+GNU group syntax does not itself grant support. Materialize derives live
+cross-archive member/reference/provider cycles after canonical selection and
+rejects unproved/unsupported cycles before invocation. ArchiveInvocation retains
+Cycle and CycleCapability. Unused archives and normal within-container extraction
+do not create cross-library rescan requirements.
+
+Real installed Clang/ar fixture ran without skipping: normal A,B scanning fails
+the A -> B -> A member chain; unknown/unsupported plans reject before invocation
+and preserve old output; explicit support materializes groups that link and
+execute through direct argv and GNU response transport. Other tests cover
+logical shared/import-library/framework relationships, self/multiple cycles,
+acyclic/empty graphs, a 3000-node prefix, metadata/scope errors, 40 permutations,
+concurrent reuse and detached evidence.
+
+Source/target qualification producers, shared-library physical realization, full
+LinkPlan/CLI wiring and final artifact verification retain separate owners.
+C fixtures verify component transport, not registered-target or Sec ABI support.
+
+Exact task files:
+- internal/linking/archive_materialization.go
+- internal/linking/archive_materialization_test.go
+- internal/linking/archive_cycles.go (new)
+- internal/linking/archive_cycles_test.go (new)
+- internal/linking/dependency_cycles.go (new)
+- internal/linking/dependency_cycles_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 8.284s; vet clean; traceability passed 0.212s.
+Governance check: 0 problems in 47 fragments; all 63 owner paths exist; fragment
+canonical; global diff-check clean. Same three unrelated integrated:null date
+hazards remain. Latest handoff checked, including Claude's Owner storage release;
+no Sema/Arena edits. Own reservation released; all concurrent work preserved.
+
+## Claude release — Owner storage dependencies (2026-12-02)
+
+Closed analysis.yaml "Owner storage dependencies" and added "Owner escape
+past its local Arena" (net 0). Changed internal/sema/owner_producers.go
+(Commit inherits the reservation domain, typeContainsOwnerCarrier,
+ownerCarrierDependency, isOwnParameterSymbol) and
+internal/sema/arena_invalidation_diagnostics.go (carrier check in
+checkArenaInvalidationDependencies, before reference dependencies); new
+internal/sema/owner_storage_dependency_test.go. Remove at next cleanup.
+
+## Claude release — Arena.AbandonPrepared E1 (2026-12-02)
+
+Closed memory.yaml frontend.arena "Arena.AbandonPrepared E1" (remaining -1).
+Changed internal/sema/owner_producers.go (inferArenaAbandonPrepared,
+bindPreparedOwnerDomain, preparedOwnerSourceDomain), analyzer_arena.go
+(dispatch), analyzer.go (preparedOwnerDomains map; let/assignment hooks next
+to bindArenaDomainFromExpression), internal/diagnostics/diagnostics.go (new
+S1278 ownership.prepared-owner-domain-unproved); new
+internal/sema/owner_abandon_test.go. Remove at next cleanup.
+
+## Codex release — reachable foreign import requirements (2026-12-02)
+
+Closed compiler.linking's whole section-41 point (old Remaining 14): ID
+Remaining 37 -> 36; compiler.yaml 103 -> 102; Implemented +1, no new Partial.
+
+CollectForeignReferenceRequirements projects only reachable qualified foreign
+nodes from canonical root/edge closure into existing archive/artifact resolution
+requirements. Unused declarations, dead callers and edges without roots activate
+nothing. Graph roots and exact use causes remain separate from projected
+resolution roots. Same symbol spelling in different providers stays distinct.
+Existing artifact resolution checks live route permissions/version duties;
+included definitions and archive members can satisfy the same requirements
+statically, without forcing a dynamic import.
+
+Real installed Clang ELF acceptance ran without skipping: an unresolved foreign
+call in a dead function links/runs without its provider through direct and GNU
+response transport; explicitly retaining that caller makes linkage fail until
+the provider is supplied. Failed relink preserves the last good executable.
+Other tests cover recursive edges, live callable addresses, direct runtime ABI
+roots, missing/denied routes, static/dynamic/platform resolution, 40 permutations,
+concurrent reuse, detached results and malformed unrooted metadata.
+
+Source graph producers, provider/target qualification, physical import realization
+and full LinkPlan/CLI wiring retain separate owners. These C fixtures verify the
+component boundary and do not assert Sec ABI or complete whole-program support.
+
+Exact task files:
+- internal/linking/foreign_imports.go (new)
+- internal/linking/foreign_imports_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 8.484s; vet clean; traceability passed 0.314s.
+Governance check: 0 problems in 47 fragments; all 59 owner paths exist; fragment
+canonical; global diff-check clean. Same three unrelated integrated:null date
+hazards remain. Latest handoff checked, Claude's active Arena.AbandonPrepared E1
+claim preserved; no Sema/Arena files touched. Own reservation released.
+
+## Claude release — Arena.PrepareOwner (2026-12-02)
+
+Closed memory.yaml frontend.arena "Arena.PrepareOwner" (remaining -1). New
+internal/sema/owner_producers.go (inferArenaPrepareOwner,
+ResolvedOwnerProduction/ResolvedOwnerProductionOf), dispatch case in
+internal/sema/analyzer_arena.go, map field in analyzer.go, new
+internal/sema/owner_prepare_test.go. No Arena operation plan is recorded for
+PrepareOwner yet (lowering.arena). Remove at next cleanup.
+
+## Codex release — reusable library surface retention (2026-12-02)
+
+Closed compiler.linking's whole section-46 library-surface point (old
+Remaining 17): ID Remaining 38 -> 37; compiler.yaml 104 -> 103;
+Implemented +1, no added Partial. Snapshot also contains Claude's separate
+Arena.PrepareOwner closure in memory.yaml; that work is not attributed here.
+
+ResolveLibrarySurface consumes an explicit LibraryBinarySurface artifact
+contract for static/shared outputs and creates stable scoped LibrarySurface
+roots without inventing internal callers. Private/unlisted declarations never
+become surface entries. Existing lifecycle/platform roots are retained;
+entries and repeated application are idempotent. Origin identities remain
+independent root requirements; framed root IDs avoid delimiter collisions.
+Cross-scope/output-kind/node and existing-root conflicts fail. Returned surface
+and closure are detached and deterministic under permutations/concurrent use.
+
+Real installed Clang/ar fixtures ran without skipping. Canonical static archive
+selection retains entry/helper and excludes an unused member. Shared-library
+retention keeps entry/helper and strips unused implementation; independent ELF
+inspection confirms only the declared entry among fixture symbols is in the
+dynamic surface. A separate external consumer links and executes successfully
+against each library. Internal library callers are not needed to root entry.
+
+This consumes owner-declared binary contracts, not source public visibility.
+Source binary-contract/ABI/visibility producers, registered-target qualification
+and LinkPlan/CLI wiring retain separate owners. C fixtures do not grant general
+Sec C-export syntax or assert a complete whole-program graph/ABI proof.
+
+Exact task files:
+- internal/linking/library_surface.go (new)
+- internal/linking/library_surface_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 8.119s; vet clean; traceability passed 0.234s.
+Other tests cover empty surfaces, existing lifecycle roots, repeated contracts,
+scope/kind/node conflicts, root-key framing, 40 permutations, concurrent readers
+and detached results. Governance check: 0 problems in 47 fragments; all 57
+owner paths exist; fragment canonical; global diff-check clean. Same three
+unrelated integrated:null date hazards remain. Latest handoff checked, including
+Claude's Arena.PrepareOwner release; own reservation released, shared work kept.
+
+## Claude release — Owner termination (2026-12-02)
+
+Closed lifetime.yaml frontend.destruction "Owner termination" (remaining -1).
+internal/sema/destruction_plans.go: new DestructionOwner ("owner", element =
+payload plan) and DestructionPreparedOwner ("prepared-owner") replace the
+Owner/PreparedOwner unsupported boundary; cmd/lsp/destruction_hover.go names
+them; new internal/sema/owner_termination_test.go. Note for Codex: I updated
+your TestOwnerTypesCleanupBoundary (owner_types_test.go) to the new plans —
+@noPanic Drop of Owner[int]/PreparedOwner[int] is now provably panic-free.
+IR destruction import still stops at its named default boundary. Remove at
+next cleanup.
+
+## Codex release — concrete canonical retention / section GC (2026-12-02)
+
+Closed compiler.linking's whole section-45 materialization point (old
+Remaining 17): ID Remaining 39 -> 38; compiler.yaml 105 -> 104;
+Implemented +1, no added Partial. Snapshot also includes Claude's separate
+Owner termination closure in lifetime.yaml; that work is not attributed here.
+
+RetentionMaterializer freezes explicit environment/toolchain/symbol-model facts
+and GNUDriverSectionGC strategy. Materialize derives canonical reachability
+first, then emits gc-sections and literal -Xlinker --undefined=<name> operands
+for each required binding. This is a conservative survival strategy, not an
+optimization completeness requirement. Unreachable bindings never create roots.
+Scopes must match; missing/duplicate bindings, unknown strategies and ambiguous
+live physical names fail before invocation. Native/qualified-foreign canonical
+identities remain distinct from supplied physical symbol names; comma and
+whitespace names cannot become extra driver flags.
+
+Real installed Clang ELF acceptance ran without skipping. Independent symbol
+observation proves that unguarded GC removes callback/helper and static storage
+required during shutdown; canonical materialization retains all three while
+stripping an unused function. Existing ValidateLinkRetention rejects baseline
+loss and accepts the materialized artifact, through both direct argv and GNU
+response transport. Both linked programs execute successfully. These C fixtures
+test concrete component transport, not registered-target or Sec ABI support.
+
+Linker success alone is not retention proof. Registered-target qualification,
+physical-binding/graph producers, full LinkPlan/CLI wiring and complete artifact
+verification remain separate owners; no whole-program coverage claim.
+
+Exact task files:
+- internal/linking/retention_materialization.go (new)
+- internal/linking/retention_materialization_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 8.074s; vet clean; traceability passed 0.227s.
+Tests also cover 40 permutations, concurrent readers, detached results, scope
+and metadata rejection, unused names and explicit foreign-name disambiguation.
+Governance check: 0 problems in 47 fragments; all 55 owner paths exist;
+fragment canonical; global diff-check clean. Same three unrelated
+integrated:null date hazards remain. Latest handoff checked, including Claude's
+Owner termination release and updated TestOwnerTypesCleanupBoundary note;
+those changes are acknowledged and preserved. Own reservation released;
+shared work retained.
+
+## Claude release — Owner.Commit/Take (2026-12-02)
+
+Closed lifetime.yaml frontend.ownership-v2 "Owner.Commit and Owner.Take"
+(remaining -1). Changed internal/sema/owner_borrow.go (ownerTransferMembers,
+registration now covers Borrow/BorrowMut/Commit/Take); analyzer.go
+unchanged this time; new internal/sema/owner_commit_take_test.go. Note: owned
+Owner/PreparedOwner parameters still have unknown cleanup effects (fail
+closed) until "Owner termination". Remove at next cleanup.
+
+## Codex release — concrete static archive group materialization (2026-12-02)
+
+Closed compiler.linking's whole section-27 concrete archive-mechanism point
+(old Remaining 8): ID Remaining 40 -> 39; compiler.yaml 106 -> 105;
+Implemented +1, no added Partial. The snapshot also includes Claude's separate
+Owner.Commit/Take closure in lifetime.yaml; that work is not attributed here.
+
+ArchiveMaterializer consumes an explicit environment/toolchain identity and
+GNUDriverArchiveGroup strategy. Materialize reuses canonical archive closure
+and artifact symbol policy before producing -Wl,--start-group / --end-group
+transport around only selected archive artifacts, sorted by canonical identity.
+Library declaration or map order never becomes selection precedence. Empty and
+unused containers emit no group. Physical mappings require known archive IDs,
+matching environment and absolute non-NUL paths; missing/duplicate/cross-scope
+inputs and unsupported strategies fail before invocation. Static container
+construction is explicitly separate from driver group linkage. Remaining
+version obligations and canonical resolution/provenance remain in the result.
+
+Real installed Clang/ar acceptance ran without skipping: ordinary A,B scanning
+fails on A1 -> B1 -> A2 demand while preserving prior output; canonical grouping
+links and executes correctly through direct argv and GNU response transport.
+The fixture emits canonical native spellings for archive functions and checks
+the existing selection/policy/materializer/driver chain together. This does not
+qualify a registered target or establish a Sec ABI/root/LinkPlan vertical.
+Other toolchain strategies, target qualification, physical discovery and
+LinkPlan/CLI producer wiring retain separate open owners.
+
+Exact task files:
+- internal/linking/archive_materialization.go (new)
+- internal/linking/archive_materialization_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 7.878s; vet clean; traceability passed 0.238s.
+Other tests cover registration-order invariance, detached outputs, empty/unused
+groups, unsupported strategies, invalid mappings and mandatory symbol policy.
+Governance check: 0 problems in 47 fragments; all 53 owner paths exist;
+fragment canonical; global diff-check clean. Same three unrelated
+integrated:null date hazards remain. Latest handoff checked, including Claude's
+Owner.Commit/Take release; shared work retained, own reservation released.
+
+## Claude release — Owner.Borrow/BorrowMut (2026-12-02)
+
+Closed lifetime.yaml frontend.borrowing "Owner.Borrow/BorrowMut" (remaining
+-1). New internal/sema/owner_borrow.go (compiler-known receiver methods with
+a $receiver return summary) registered from internal/sema/analyzer.go
+(one line after registerCompilerKnownFunctions; owner_types.go untouched);
+new internal/sema/owner_borrow_test.go. Commit/Take and NewOwner/PrepareOwner
+remain open. Remove at next cleanup.
+
+## Codex release — native dependency ambiguity policy (2026-12-02)
+
+Closed compiler.linking's whole section-55 ambiguity-policy point (old
+Remaining 27): ID Remaining 41 -> 40; compiler.yaml 107 -> 106;
+Implemented +1, no added Partial.
+
+ResolveNativeDependency consumes already-qualified realization candidates.
+A unique realization is selected without ordering policy; several distinct
+realizations are ambiguous unless a scoped NativeDependencyChoice records the
+owning rule's canonical decision. Identical provider names do not collapse
+different realizations. Repeated facts for one candidate merge sorted origin
+evidence; conflicting provider identity is invalid metadata. Missing/ambiguous
+failures retain every provider/origin, registered S1263 and actionable help.
+Cross-environment/dependency choices, absent choices and missing rule facts
+cannot silently authorize a winner. Inputs and returned views are detached.
+
+This is canonical selection policy over owner-qualified candidates, not host
+library discovery, qualification, source rule production, physical LinkInput/
+LinkPlan construction or driver wiring. No PATH, cwd, filesystem or search-path
+order supplies dependency identity or precedence.
+
+Exact task files:
+- internal/linking/dependency_selection.go (new)
+- internal/linking/dependency_selection_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Full linking race suite passed 7.988s; vet clean; traceability passed 0.367s.
+Tests cover 60 candidate/origin permutations, missing/unique/ambiguous sets,
+same-provider distinct realizations, merged origins, explicit non-first choice,
+invalid metadata and cross-scope choice, detached views, concurrent queries
+and an archive/artifact-policy consumer of the chosen realization.
+Governance check: 0 problems in 47 fragments; all 51 owner paths exist;
+fragment canonical; global diff-check clean. Same three unrelated
+integrated:null date hazards remain. Latest handoff checked against Claude's
+active Owner.Borrow/BorrowMut claim; no overlap, reservation preserved.
+The earlier channel traceability issue is resolved by Claude's references and
+baseline cleanup, now verified locally; removed that obsolete coordination
+note as Claude allowed. Own reservation released; shared work retained.
+
+## Claude release — MD-137 channel CTE fields and capability metadata (2026-12-02)
+
+Closed concurrency_channels.yaml "MD-137 required CTE channel fields" and
+"MD-137 capability set metadata and validation"; added "CompilationPlan
+channel capability facts" (net remaining -1). New
+internal/sema/channel_configuration.go(+_test); changed channel_types.go,
+cte_executor.go (metadata flag skips static materialization), analyzer.go,
+channel_construction_test.go (new S1223 wording), traceability baseline
+shrunk by -update (inferFunctionValueCall now cites a rule). Nonempty
+Capabilities fail closed with S1239 until plan facts exist. Remove at next
+cleanup.
+
+## Codex release — native mangling versus object symbol encoding (2026-12-02)
+
+Closed compiler.linking's whole sections-8-to-10 separation point (old
+Remaining 6): ID Remaining 42 -> 41; compiler.yaml 108 -> 107;
+Implemented +1, no added Partial.
+
+MangleNativeSymbol accepts only an issued BinarySymbolIdentity and returns
+the distinct immutable NativeSymbolSpelling layer, with versioned private
+compiler spelling sec_bsi1_<digest>. ObjectSymbolEncoding freezes explicit
+environment/model decoration facts and returns EncodedLinkSymbol retaining
+the native identity, target context and physical name separately. Zero/missing
+facts and NUL decoration fail. No host model, alias, source path, input order
+or worker state is an input. Foreign names are not accepted as native input.
+
+The representation is implementation-defined, not new source syntax or a
+public ABI spelling guarantee. Source/ABI identity production, qualification
+of registered target models, foreign encoding, existing emitter migration and
+LinkPlan wiring remain separately owned open work; no Sec ABI execution claim.
+
+Exact task files:
+- internal/linking/symbol_encoding.go (new)
+- internal/linking/symbol_encoding_test.go (new)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 7.711s; vet clean. Tests cover a fixed
+mangling vector, all three identity layers, explicit prefix/suffix models,
+zero/incomplete facts, detached state and 80 distinct identities shuffled across
+concurrent encoders. Real Clang ELF and Mach-O object fixtures both ran without
+skipping; independent Go object readers found the exact expected target names.
+These are symbol-transport fixtures, not target qualification or Sec ABI proof.
+
+Global traceability was rechecked and fails on concurrent reserved channel
+work: establishChannelConfiguration and joinCapabilities lack references,
+plus one stale baseline entry. No new linking function is reported. See the
+note above for Claude; reserved Sema files and baseline were not edited.
+Governance check: 0 problems in 47 fragments; all 49 owner paths exist;
+fragment canonical; global diff-check clean. Same three unrelated
+integrated:null date hazards remain. Latest handoff checked against Claude's
+active channel CTE/capability claim. Own reservation released; shared work and
+Claude's reservation preserved.
+
+## Claude release — MD-137 transient set literal CTE (2026-12-02)
+
+Closed compiler.yaml "MD-137 transient set literal evaluation" (remaining
+-1). Changed internal/sema/cte_executor.go (SetLiteral dispatch),
+cte_aggregates.go (setLiteral, collectionError), cte_try.go (protected set
+construction), cte_materialization.go (every set is ResultNotMaterializable);
+new internal/sema/cte_set_literal_test.go. Seen, not mine: cmd/lsp
+TestStaticMemberTooling (Event.Subscribe handler signature) fails on a clean
+HEAD worktree too. Remove at next cleanup.
+
+## Codex release — foreign/provider version metadata (2026-12-02)
+
+Closed compiler.linking's whole section-33 metadata-transport point (old
+Remaining 13): ID Remaining 43 -> 42; compiler.yaml 110 -> 109;
+Implemented +1, no added Partial.
+
+LinkVersionConstraint retains opaque target-owned scheme/expression bytes.
+ImportVersionRequirements separates provider and foreign-symbol constraints
+and binds supplied requirements to the exact selected LinkEnvironment. Zero
+means no supplied requirement, not proof of an unversioned provider. Complete
+facts survive DeclaredSymbolImport -> ResolvedArtifactSymbol.RequiredVersions
+and denied-import evidence/text. Every artifact kind and DynamicImport/
+PlatformProvided mode is covered, for native and qualified-foreign identities.
+Incomplete/cross-environment facts fail; duplicate identical facts are
+idempotent; differing facts need owning canonical resolution rather than
+guessed expression merging or list-order precedence. Unused valid declarations
+do not activate imports. Snapshots are detached and concurrent queries stable.
+
+These are carried obligations, not proof that a provider satisfies a version.
+Version grammar interpretation, provider qualification, physical version
+encoding, final artifact verification and LinkPlan production remain separately
+owned open work. No source syntax or native version-support claim introduced.
+
+Exact task files:
+- internal/linking/symbol_versions.go (new)
+- internal/linking/symbol_versions_test.go (new)
+- internal/linking/symbol_resolution.go (requirements/evidence transport)
+- governance/compiler.yaml (compiler.linking only)
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 7.785s; vet clean; traceability passed
+0.270s. Tests include non-semver/Unicode/newline expressions, separate provider
+and symbol constraints, zero/partial/cross-environment metadata, conflicting
+order, denied/unused routes, snapshots and concurrent readers. Governance check:
+0 problems in 47 fragments; all 47 owner paths exist; fragment canonical;
+global diff-check clean. Same three unrelated integrated:null date hazards
+remain. Latest handoff checked against Claude's active transient set-literal CTE
+claim. Shared compiler.yaml edits were confined to compiler.linking and are
+finished; compiler.compile-time-evaluation was preserved. Own reservation
+released, Claude's reservation and shared changes retained.
+
+## Claude release — MD-137 set literal diagnostics and LSP (2026-12-02)
+
+Closed collections.yaml "MD-137 set literal diagnostics and LSP" (remaining
+-1). New IDs S1277 collections.set-literal-element-type-mismatch and P2045
+parser.set-literal-separator (internal/diagnostics/diagnostics.go), used in
+internal/parser/set_literal.go and internal/sema/collection_literals.go (also
+new SetLiteralFactAt); new cmd/lsp/set_literal_hover.go wired in
+cmd/lsp/hover.go; new cmd/lsp/set_literal_hover_test.go. Remove at next
+cleanup.
+
+## Codex release — linker response-file transport (2026-12-02)
+
+Closed compiler.linking's whole section-58 transport point (old Remaining 32):
+ID Remaining 44 -> 43; compiler.yaml 111 -> 110; Implemented +1, no added
+Partial. RunDriver accepts explicit ResponseFile: GNUResponseFile, using the
+same argument bytes/order and staged output as direct argv. Response paths are
+ephemeral transport, never canonical inputs. Direct argv remains the default;
+existing @ operands stay direct to preserve nested-expansion context. No host
+or executable-name inference chooses a response dialect.
+
+GNU serialization quotes empty/whitespace/quote/backslash/Unicode arguments
+without a shell. Files are created private, closed before process launch and
+removed on every exit. Unsupported styles and NUL fail as invocation failures;
+failed runs preserve old output and remove candidate/response files. Existing
+link-resolution/artifact-verification classification and publication stay intact.
+
+Real installed Clang acceptance tests ran without skipping: object output was
+byte-identical through direct and response transport for a C fixture with
+spaces, apostrophe/double-quote/backslash/Unicode/newline paths. Both transports
+also linked and executed the fixture successfully. Driver errors, cancellation,
+missing artifact and invalid transport retain correct classes and old outputs.
+This verifies the concrete tool invocation, not a second Sec compilation track.
+
+Exact task files:
+- internal/linking/driver.go (transport selection before process launch)
+- internal/linking/response_file.go (new)
+- internal/linking/response_file_test.go (new)
+- governance/compiler.yaml
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 7.786s; vet clean; traceability passed 0.273s;
+existing compiler link-diagnostic transport passed 0.002s. Governance check:
+0 problems in 47 fragments; all 45 owner paths exist; fragment canonical;
+global diff-check clean. Same three unrelated integrated:null date hazards
+remain in compiler.yaml. Canonical LinkPlan production and selected-toolchain
+capability/style production remain separate open owners; CLI still uses direct
+argv until that policy selects another transport. Windows/MSVC tokenization is
+not implemented or claimed. Latest handoff checked against Claude's active
+MD-137 diagnostics/LSP claim; no overlap, reservation preserved. Own reservation
+released; shared changes retained.
+
+## Codex release — explicit binary linkage categories (2026-12-02)
+
+Closed compiler.linking's whole section-14 metadata point (old Remaining 7):
+ID Remaining 45 -> 44; compiler.yaml 112 -> 111; Implemented +1, no added
+Partial. BinaryLinkageCategory explicitly represents Private, NativeInternal,
+NativeLinkable, ForeignImport, GeneratedEntry, GeneratedRuntime,
+GeneratedCallback and PlatformRequired.
+
+ArchiveLinkUnit.Linkage attaches producer-supplied categories to canonical
+definitions/references. Archive validation checks explicit categories and
+rejects invalid/absent symbol keys on direct, selected and unused members.
+Missing metadata stays unclassified; category maps on selected members are
+detached and survive ResolveArtifactSymbols. Categories do not implicitly
+retain members, grant environment import permissions or authorize native
+definition coalescing; these retain their own canonical contracts.
+
+This completes the explicit category model and its archive-metadata transport,
+not source/category fact production, object-format visibility/encoding,
+root production or LinkPlan/driver wiring. No physical symbol-visibility,
+native execution or full compiler-suite claim.
+
+Exact task files:
+- internal/linking/linkage.go (new)
+- internal/linking/linkage_test.go (new)
+- internal/linking/archive_selection.go (category field, validation, snapshot)
+- governance/compiler.yaml
+- mlir/compiler-packages-handoff.md
+
+Full linking race suite passed 7.535s; vet clean; traceability passed 0.235s.
+Tests cover all eight roles, nil/unknown facts, invalid direct/selected/unused
+metadata, registration order, concurrent readers, independent snapshots,
+artifact import policy and explicit coalescing separation. Governance check:
+0 problems in 47 fragments; all 43 owner paths exist; fragment canonical;
+global diff-check clean. The same three unrelated integrated:null date hazards
+remain in compiler.yaml. Latest handoff checked, including Claude's MD-137
+construction/protected/effects release; no overlap. Own reservation released;
+shared changes retained.
+
+## Claude release — MD-137 set construction, protected mode, effects (2026-12-02)
+
+Closed collections.yaml "MD-137 set literal construction semantics" (Sema
+facts), "MD-137 ordinary vs protected set construction" and allocation.yaml
+"MD-137 set literal effects" (remaining -3). Nonempty set literals no longer
+report the Sema S1239 boundary: Sema publishes ResolvedSetLiteralPlan, a
+collection-growth allocation effect, a try failure point
+(collection-construction, CollectionError) and, without try, the new panic
+effect/reason 13 CollectionConstructionFailure (registry + panic.md § 13(1)).
+Semantic IR stops at a named boundary at the literal. Files:
+internal/sema/collection_literals.go, try_failure_set.go, call_graph.go,
+analyzer.go, analyzer_inference.go, analyzer_analysis_pipeline.go,
+analyzer_no_panic.go, panic_cleanup_diagnostics.go, panic_interrupt_context.go,
+internal/diagnostics/panic_reasons.go(+_test), internal/ir/semantic/builder.go,
+rules/errors/panic.md, new tests internal/sema/set_literal_construction_test.go
+and internal/ir/semantic/set_literal_boundary_test.go. Remove at next cleanup.
+
+## Codex release — canonical dead-stripping retention validation (2026-12-02)
+
+Closed compiler.linking's whole section-44 point (old Remaining 21): permit
+dead stripping while rejecting removal of any canonical root or reachable
+dependency. ID Remaining 46 -> 45; compiler.yaml 113 -> 112; Implemented +1,
+no added Partial.
+
+ValidateLinkRetention recomputes canonical reachability from the graph and
+checks a scoped observation of surviving canonical native/qualified-foreign
+obligations. Unreachable nodes may be removed or retained. Every missing root
+or dependency is reported, with all roots/path prefixes retained in detached
+LinkRetentionError evidence. The error carries existing S1264 and help.
+Malformed graphs, cross-scope observations and duplicate/unknown observation
+identities fail separately; same-named foreign providers cannot substitute for
+one another. Surviving foreign requirements are obligations, not a claim that
+the artifact defines those imports.
+
+This implements canonical retention validation. Concrete target linker GC
+materialization, survival-fact extraction, source-root/edge production,
+LinkPlan/driver wiring and full artifact verification retain separate open
+owners. No actual native stripping or full compiler execution claimed.
+
+Exact task files:
+- internal/linking/retention.go (new)
+- internal/linking/retention_test.go (new)
+- governance/compiler.yaml
+- mlir/compiler-packages-handoff.md
+
+Tests exhaust all survival subsets for eight root kinds, keep unused code
+legal, preserve complete witnesses through cycles, distinguish foreign
+providers, compare 50 input permutations, run concurrent readers and exercise
+callback archive extraction followed by retention checks. Full linking race
+suite passed 7.642s; vet clean; traceability passed 0.268s. Governance check:
+0 problems in 47 fragments; all 41 owner paths exist; fragment canonical;
+global diff-check clean. The same three unrelated integrated:null date hazards
+remain in compiler.yaml. Latest handoff checked against Claude's active MD-137
+set-construction/protected/effects claim; no overlap, reservation preserved.
+Own reservation released; all shared changes retained.
+
+## Codex release — canonical link reachability graph (2026-12-02)
+
+Closed compiler.linking's whole canonical LinkReachabilityGraph/LinkRoot
+point (old Remaining 15, linking.md sections 34-43). ID Remaining 47 -> 46;
+compiler.yaml 114 -> 113; Implemented +1, no added Partial.
+
+AnalyzeLinkReachability validates an explicitly scoped graph using canonical
+native/qualified-foreign ArchiveSymbol identities and eight explicit root kinds:
+executable entry, library surface, runtime, initialization, shutdown, static
+storage, callback and platform retention. Iterative multi-source traversal
+retains root/dependency reasons and deterministic shortest parent witnesses,
+including cycles and multiple root facts for one symbol. Public declarations,
+unused foreign imports and merely possible callback thunks do not become roots.
+Results are detached; producer ordering cannot change closure or witnesses.
+
+Tests consume the resulting live symbols through existing archive selection
+and artifact symbol-resolution policy. Source-root/edge producers, linker GC,
+LinkPlan/driver wiring and whole-program completeness remain separately owned
+open work; this service does not assert those stages are implemented.
+
+Exact task files:
+- internal/linking/reachability.go (new)
+- internal/linking/reachability_test.go (new)
+- governance/compiler.yaml
+- mlir/compiler-packages-handoff.md
+
+Full linking race suite passed 7.520s, vet clean, traceability passed 0.223s.
+Coverage includes all root kinds, 80 graph permutations, concurrent readers,
+detached results, a 4000-node cyclic chain, invalid metadata and lazy callback
+archive/foreign-import policy consumption. Governance check: 0 problems in 47
+fragments; all 39 owner paths exist; fragment canonical; global diff-check
+clean. Three pre-existing unrelated integrated:null date hazards remain in
+compiler.yaml. Latest handoff checked, including Claude's MD-137 release;
+no overlapping claim. Shared changes preserved; own reservation released.
+
+## Codex release — artifact symbol-resolution policy (2026-12-02)
+
+Closed three whole compiler.linking policy points together (old Remaining
+10-12, linking.md sections 20-22): ID Remaining 50 -> 47,
+compiler.yaml 117 -> 114, Implemented +3, no added Partial.
+
+NewSymbolResolutionPolicy snapshots explicit environment identity, output kind,
+deferred-external policy and exact import mode/provider permissions. The zero
+policy is unresolved. ResolveArtifactSymbols consumes archive closure and keeps
+StaticDefinition, declared DynamicImport/PlatformProvided and preserved
+later-consumer obligations distinct. Executables cannot preserve missing
+mandatory symbols; object/static-library outputs can do so explicitly;
+shared-library behavior comes from the environment policy. All missing and
+denied requirements retain canonical root/referrer provenance. Only reachable
+declared imports activate permissions; no native/foreign name or host inference.
+
+Unqualified Available inputs cannot bypass the policy. Ambiguous archive
+providers cannot become reusable external obligations; contradictory declared
+providers and static/import collisions require explicit owning resolution.
+Policy/returned metadata are detached and safe for concurrent readers.
+This is the canonical policy service, not LinkEnvironment fact production,
+LinkPlan/driver wiring, interposition policy or native artifact execution.
+Those existing remaining owners stay open; no native or full compiler claim.
+
+Exact task files:
+- internal/linking/symbol_resolution.go (new)
+- internal/linking/symbol_resolution_test.go (new)
+- governance/compiler.yaml
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 7.335s, traceability 0.279s, vet and existing
+compiler link-diagnostic transport 0.002s. Tests cover every output kind,
+strict/reusable modes, exact native/foreign import routes, unused imports,
+multiple failure causes, input aliasing, metadata bypasses, provider ambiguity
+and concurrent readers. Governance check has 0 problems in 47 fragments, all
+37 owner paths exist, fragment canonical and global diff-check clean. The same
+three unrelated null-date hazards remain. Latest handoff checked, including
+Claude's MD-137 release; no overlap. Shared work retained and claim released.
+
+## Claude release — MD-137 set literal typing (2026-12-02)
+
+Closed collections.yaml frontend.collections "MD-137 set literal typing"
+(remaining -1). Changed: internal/sema/collection_literals.go (inferSetLiteral
+rewrite, setLiteralTarget, contextual helpers), contextual_arguments.go,
+null_sentinel.go, analyzer_lifetime.go, analyzer_inference.go (contextual set
+arguments; try forwards context; no try error after the construction
+boundary), internal/diagnostics/diagnostics.go (new S1276
+collections.set-literal-element-type-unknown), new
+internal/sema/set_literal_typing_test.go. Nonempty literals now carry their
+resolved set type but still report S1239 "nonempty set literal construction"
+until the construction/protected/effects items land. Remove at next cleanup.
+
+## Codex release — explicit native definition coalescing (2026-12-02)
+
+Closed compiler.linking's whole explicit coalescing/identity/ABI validation
+point (old Remaining 13, linking.md sections 24-25): ID Remaining 51 -> 50,
+compiler.yaml 118 -> 117, Implemented +1, no added Partial.
+
+NativeCoalescing explicitly authorizes generated/specialization definitions
+with NativeDefinitionIdentity and ABIFingerprint. ValidateNativeDefinitions
+accepts duplicate providers only when every provider is explicitly marked and
+both identity and ABI fingerprint agree. Unmarked groups, definition mismatch
+and ABI mismatch have distinct deterministic conflict reasons retaining all
+providers and their evidence. Invalid/partial/weak/source-kind metadata fails
+closed even on singletons; repeated records for one unit/symbol remain invalid.
+
+ArchiveLinkUnit now carries per-native-definition contracts, validates that
+they name actual native definitions and snapshots the maps in selection output.
+Selected and explicit input definitions use the same validator. This supersedes
+the previous release's initial non-coalescible-only restriction. No automatic
+equivalence from weak flags, names or machine-code resemblance. ABI fingerprints
+are supplied by the canonical ABI owner; this does not implement ABI
+classification, archive-provider arbitration, concrete weak/link-once flags or
+LinkPlan/driver/CLI integration. Those owners remain open.
+
+Exact task files:
+- internal/linking/native_coalescing.go (new)
+- internal/linking/native_coalescing_test.go (new)
+- internal/linking/native_definitions.go
+- internal/linking/archive_selection.go
+- governance/compiler.yaml
+- mlir/compiler-packages-handoff.md
+
+Complete linking race suite passed 7.476s, traceability 0.237s, unchanged source
+weak-linkage rejection 0.005s, existing compiler link-diagnostic transport
+0.003s and vet passed. Tests cover marked/mixed groups, all mismatch reasons,
+permutations, malformed contracts, repeated rows, absent/foreign definition
+keys, selected/unused members and detached contracts. No native/full compiler
+claim. Governance check has 0 problems in 47 fragments, all 35 owner paths
+exist, fragment canonical and global diff-check clean; the same three unrelated
+null-date hazards remain. Latest handoff checked, including Claude's new MD-137
+set-literal claim; no file overlap. Shared work retained and claim released.
+
 ## Codex release — duplicate native definitions (2026-12-01)
 
 Closed compiler.linking's whole duplicate non-coalescible native-definition

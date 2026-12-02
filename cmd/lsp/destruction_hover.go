@@ -94,6 +94,10 @@ func destructionClassification(plan sema.ResolvedDestructionPlan) string {
 		return "compiler-known resource; released through its own contract"
 	case sema.DestructionDynamicArray:
 		return "owning dynamic array; destroys its initialized elements in reverse index order, then releases its backing"
+	case sema.DestructionOwner:
+		return "owner; destroys the owned value exactly once (its custom `free`, then its fields) and ends its storage dependency without reclaiming the backing storage"
+	case sema.DestructionPreparedOwner:
+		return "unused prepared reservation; terminates it without initializing or destroying a value, infallibly and without panic"
 	case sema.DestructionUnsupported:
 		return "no destruction plan in the compilation track yet: " + plan.Unsupported
 	}

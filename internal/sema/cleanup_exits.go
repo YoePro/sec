@@ -24,6 +24,10 @@ const (
 	CleanupExitReturn           CleanupExitKind = "return"
 	CleanupExitErrorPropagation CleanupExitKind = "error-propagation"
 	CleanupExitPanic            CleanupExitKind = "panic"
+	// CleanupExitBlockResult is a return completing a block expression: it
+	// leaves the block's scopes, protecting the transferred result, and
+	// continues in the enclosing expression (grammar.md § 67A(6)).
+	CleanupExitBlockResult CleanupExitKind = "block-result"
 )
 
 // ResolvedCleanupExit is one exit edge: the scopes it leaves (innermost

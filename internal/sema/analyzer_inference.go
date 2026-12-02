@@ -370,6 +370,8 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 		return a.inferCollectionLiteral(expr)
 	case *ast.SetLiteral:
 		return a.inferSetLiteral(expr)
+	case *ast.BlockExpression:
+		return a.inferBlockExpression(expr)
 	case *ast.RangeExpression:
 		// Ranges are contextual: for, membership, slicing, switch cases,
 		// array literal segments, and Append on an owning dynamic array
@@ -2578,7 +2580,7 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 		return Type{}, expressionValue{}, false
 	}
 	for _, argument := range expr.Arguments {
-		if a.isContextualOptionArgument(argument) || isEmptyArrayLiteral(argument) || a.isNullSentinel(argument) {
+		if a.isContextualOptionArgument(argument) || isEmptyArrayLiteral(argument) || a.isNullSentinel(argument) || isEmptyContextualSetLiteral(argument) {
 			return Type{}, expressionValue{}, false
 		}
 	}
@@ -2994,7 +2996,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		if resolved, exists := a.resolvedConstructions[construction]; exists {
 			a.expressionTypes[construction] = resolved.Target
 		}
-	} else if expected, contextual := a.expectedExpressionTypes[expr.Expression]; contextual && protectedCollectionLiteral(expr.Expression) {
+	} else if expected, contextual := a.expectedExpressionTypes[expr.Expression]; contextual && (protectedCollectionLiteral(expr.Expression) || isContextualSetLiteral(expr.Expression)) {
 		// errorhandling.md §9 Amendment MD-137: try changes neither the
 		// type nor the context of a protected literal (collections.md §5.6b).
 		valueType, _ = a.inferExpressionWithExpected(expr.Expression, expected)
@@ -3076,7 +3078,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		return valueType, expressionValue{Display: expr.String()}
 	}
 
-	if a.inDeferBlock && len(expr.Handlers) == 0 {
+	if a.tryPropagationLeavesDefer() && len(expr.Handlers) == 0 {
 		a.addBodylessTryError(expr.Token, "bodyless try cannot propagate from inside defer; add a local try handler")
 		return valueType.TypeArgs[0], expressionValue{Display: expr.String()}
 	}
@@ -3103,6 +3105,19 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		}
 		return valueType.TypeArgs[0], expressionValue{Display: expr.String()}
 	}
+	if !a.deferTryToBlockChannel(func() { a.checkNakedResultTryChannel(expr, valueType) }) {
+		a.checkNakedResultTryChannel(expr, valueType)
+	}
+	return valueType.TypeArgs[0], expressionValue{Display: expr.String()}
+}
+
+// checkNakedResultTryChannel validates that the failure of a bodyless Result
+// try fits the current propagation channel (the function return or the
+// block expression result) and records the propagation decision.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — §12.1 "Result/error propagation", § 12 amendment (block expressions)
+func (a *Analyzer) checkNakedResultTryChannel(expr *ast.TryExpression, valueType Type) {
 	if a.currentFunctionReturn.Kind != ResultType || len(a.currentFunctionReturn.TypeArgs) != 2 {
 		a.addBodylessTryError(
 			expr.Token,
@@ -3112,7 +3127,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 			typeDisplayName(a.currentFunctionReturn),
 			typeDisplayName(valueType.TypeArgs[1]),
 		)
-		return valueType.TypeArgs[0], expressionValue{Display: expr.String()}
+		return
 	}
 
 	valueErrorType := valueType.TypeArgs[1]
@@ -3121,14 +3136,12 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		a.addBodylessTryError(expr.Token, "bodyless try propagates %s with return Err, but this function returns %s; add a local try handler or map %s to %s", typeDisplayName(valueErrorType), typeDisplayName(a.currentFunctionReturn), typeDisplayName(valueErrorType), typeDisplayName(functionErrorType))
 		// rules/errors/errorhandling.md §12.1: an incompatible channel
 		// cannot publish a completed propagation decision to tooling.
-		return valueType.TypeArgs[0], expressionValue{Display: expr.String()}
+		return
 	}
 	a.resolvedTries[expr] = ResolvedTry{
 		Kind: ResolvedTryResultPropagation, SuccessType: valueType.TypeArgs[0], ErrorType: valueErrorType,
 		EnclosingResultType: a.currentFunctionReturn,
 	}
-
-	return valueType.TypeArgs[0], expressionValue{Display: expr.String()}
 }
 
 // inferBoundsTryExpression converts a fixed-array runtime bounds check into
@@ -3151,7 +3164,7 @@ func (a *Analyzer) inferBoundsTryExpression(expr *ast.TryExpression, index *ast.
 		}
 		return plan.ElementType, result
 	}
-	if a.inDeferBlock {
+	if a.tryPropagationLeavesDefer() {
 		a.addBodylessTryError(expr.Token, "bodyless try cannot propagate from inside defer; add a local try handler")
 		return plan.ElementType, result
 	}
@@ -3164,18 +3177,29 @@ func (a *Analyzer) inferBoundsTryExpression(expr *ast.TryExpression, index *ast.
 		a.commitFallibleBoundsIndex(index, plan, errorType)
 		return plan.ElementType, result
 	}
+	if !a.deferTryToBlockChannel(func() { a.checkBoundsTryChannel(expr, index, plan, errorType) }) {
+		a.checkBoundsTryChannel(expr, index, plan, errorType)
+	}
+	return plan.ElementType, result
+}
+
+// checkBoundsTryChannel validates that IndexError fits the current
+// propagation channel and commits the fallible index.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — section 10.3, § 12 amendment (block expressions)
+func (a *Analyzer) checkBoundsTryChannel(expr *ast.TryExpression, index *ast.IndexExpression, plan ResolvedArrayIndexPlan, errorType Type) {
 	if a.currentFunctionReturn.Kind != ResultType || len(a.currentFunctionReturn.TypeArgs) != 2 {
 		a.addBodylessTryError(expr.Token, "bodyless bounds try propagates IndexError with return Err, but this function returns %s", typeDisplayName(a.currentFunctionReturn))
-		return plan.ElementType, result
+		return
 	}
 	functionError := a.currentFunctionReturn.TypeArgs[1]
 	if !a.canInitialize(functionError, errorType, expr.Expression) {
 		a.addBodylessTryError(expr.Token, "bodyless bounds try propagates IndexError with return Err, but this function returns %s", typeDisplayName(a.currentFunctionReturn))
-		return plan.ElementType, result
+		return
 	}
 	a.resolvedTries[expr] = ResolvedTry{Kind: ResolvedTryBoundsPropagation, SuccessType: plan.ElementType, ErrorType: errorType, EnclosingResultType: a.currentFunctionReturn}
 	a.commitFallibleBoundsIndex(index, plan, errorType)
-	return plan.ElementType, result
 }
 
 func (a *Analyzer) inferArithmeticTryExpression(expr *ast.TryExpression, operator ResolvedOperator) (Type, expressionValue) {
@@ -3193,7 +3217,7 @@ func (a *Analyzer) inferArithmeticTryExpression(expr *ast.TryExpression, operato
 		}
 		return operator.ResultType, result
 	}
-	if a.inDeferBlock {
+	if a.tryPropagationLeavesDefer() {
 		a.addBodylessTryError(expr.Token, "bodyless try cannot propagate from inside defer; add a local try handler")
 		return operator.ResultType, result
 	}
@@ -3208,21 +3232,32 @@ func (a *Analyzer) inferArithmeticTryExpression(expr *ast.TryExpression, operato
 		a.resolveArithmeticFailureEffect(expr.Expression)
 		return operator.ResultType, result
 	}
+	if !a.deferTryToBlockChannel(func() { a.checkArithmeticTryChannel(expr, operator, arithmeticError) }) {
+		a.checkArithmeticTryChannel(expr, operator, arithmeticError)
+	}
+	return operator.ResultType, result
+}
+
+// checkArithmeticTryChannel validates that ArithmeticError fits the current
+// propagation channel and removes the checked operation's panic effect.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — §12.1, § 12 amendment (block expressions)
+func (a *Analyzer) checkArithmeticTryChannel(expr *ast.TryExpression, operator ResolvedOperator, arithmeticError Type) {
 	if a.currentFunctionReturn.Kind != ResultType || len(a.currentFunctionReturn.TypeArgs) != 2 {
 		a.addBodylessTryError(expr.Token, "bodyless arithmetic try propagates ArithmeticError with return Err, but this function returns %s; add a local try handler or change the function return type to Result[%s, ArithmeticError]", typeDisplayName(a.currentFunctionReturn), typeDisplayName(a.currentFunctionReturn))
-		return operator.ResultType, result
+		return
 	}
 	functionError := a.currentFunctionReturn.TypeArgs[1]
 	if !a.canInitialize(functionError, arithmeticError, expr.Expression) {
 		a.addBodylessTryError(expr.Token, "bodyless arithmetic try propagates ArithmeticError with return Err, but this function returns %s; add a local try handler or map ArithmeticError to %s", typeDisplayName(a.currentFunctionReturn), typeDisplayName(functionError))
-		return operator.ResultType, result
+		return
 	}
 	a.resolvedTries[expr] = ResolvedTry{
 		Kind: ResolvedTryArithmeticPropagation, SuccessType: operator.ResultType,
 		ErrorType: arithmeticError, EnclosingResultType: a.currentFunctionReturn,
 	}
 	a.resolveArithmeticFailureEffect(expr.Expression)
-	return operator.ResultType, result
 }
 
 // inferMatchExpression maps a complete match to its resolved value type while

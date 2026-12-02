@@ -52,6 +52,17 @@ func (a *Analyzer) checkArenaInvalidationDependencies(operation, domain, owner s
 		}
 		return names[i] < names[j]
 	})
+	if name, declaration, proven, found := a.ownerCarrierDependency(domain, owner, names); found {
+		err := arenaInvalidationDependencyDiagnostic(operation, owner, name, token, declaration)
+		if proven {
+			err.Help += " An Owner or PreparedOwner keeps its Arena storage valid until it is taken, committed, abandoned or destroyed; end it before the operation."
+		} else {
+			err.Help += " The compiler cannot prove that this Owner or PreparedOwner does not use storage of " + owner + "; end it before the operation or keep it from a separately proven Arena."
+			err.ProofState = diagnostics.ProofUnproven
+		}
+		a.appendError(err)
+		return true
+	}
 	current := a.arenaGenerations[domain]
 	for _, name := range names {
 		symbol := a.symbols.get(name)

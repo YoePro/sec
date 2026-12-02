@@ -415,7 +415,7 @@ func (fb *functionBuilder) runScopeCleanup(kind sema.CleanupExitKind, source lex
 		}
 	}
 	if len(scopes) != 0 {
-		fb.emit(Operation{Kind: OpCleanupRunScope, Cleanup: &CleanupFacts{Scopes: scopes, Exit: string(kind)}, Location: location(source)})
+		fb.emit(Operation{Kind: OpCleanupRunScope, Cleanup: &CleanupFacts{Scopes: scopes, Exit: cleanupExitSpelling(kind)}, Location: location(source)})
 	}
 	if fb.cleanupExitsDone == nil {
 		fb.cleanupExitsDone = map[cleanupExitKey]bool{}

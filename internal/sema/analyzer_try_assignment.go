@@ -73,7 +73,21 @@ func (a *Analyzer) analyzeTryAssignmentStatement(stmt *ast.TryAssignmentStatemen
 		return
 	}
 
-	if a.inDeferBlock {
+	if !a.deferTryToBlockChannel(func() { a.propagateTryAssignment(stmt, errorType) }) {
+		a.propagateTryAssignment(stmt, errorType)
+	}
+}
+
+// propagateTryAssignment validates a naked fallible assignment against the
+// current propagation channel (the function return or the block expression
+// result) and records its failure edge, which leaves every scope up to that
+// boundary.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — § 23, § 12 amendment (block expressions)
+//   - rules/memory/destruction.md — § 6.2
+func (a *Analyzer) propagateTryAssignment(stmt *ast.TryAssignmentStatement, errorType Type) {
+	if a.tryPropagationLeavesDefer() {
 		a.addErrorAtTokenWithMetadata(stmt.Token, diagnostics.TryPropagationIncompatible, deferredPropagationHelp(), "naked try assignment cannot propagate from inside defer; add a local try handler")
 		return
 	}
@@ -85,6 +99,10 @@ func (a *Analyzer) analyzeTryAssignmentStatement(stmt *ast.TryAssignmentStatemen
 		a.resolvedTryAssignments[stmt] = ResolvedTryAssignment{
 			Kind: ResolvedTryAssignmentPropagation, ErrorType: errorType, TestBoundary: true,
 		}
+		return
+	}
+	if a.insideBlockExpressionBody() && (a.currentFunctionReturn.Kind != ResultType || len(a.currentFunctionReturn.TypeArgs) != 2 || !a.canInitialize(a.currentFunctionReturn.TypeArgs[1], errorType, stmt.Assignment.Value)) {
+		a.addBodylessTryError(stmt.Token, "naked try assignment propagates %s with return Err, but this function returns %s; add a local try handler or change the function return type to Result[void, %s]", typeDisplayName(errorType), typeDisplayName(a.currentFunctionReturn), typeDisplayName(errorType))
 		return
 	}
 	if a.currentFunctionReturn.Kind != ResultType || len(a.currentFunctionReturn.TypeArgs) != 2 {

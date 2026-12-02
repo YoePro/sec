@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"fmt"
 	"math/big"
 	"strings"
 
@@ -30,6 +31,10 @@ const (
 	// whose materialization may fail to allocate (StringError.Allocation; MD-004
 	// as amended by the 2026-10-03 StringError decision).
 	TryFailureAllocation TryFailureKind = "allocation"
+	// TryFailureCollectionConstruction is a nonempty set literal whose
+	// construction reports CollectionError under try (collections.md
+	// §15.1A(5), MD-137).
+	TryFailureCollectionConstruction TryFailureKind = "collection-construction"
 )
 
 // TryFailurePoint is one language-defined fallible point protected by a try.
@@ -146,6 +151,14 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 		case *ast.ArrayLiteral:
 			for _, element := range node.Elements {
 				visit(element)
+			}
+		case *ast.SetLiteral:
+			for _, element := range node.Elements {
+				visit(element)
+			}
+			if _, constructed := a.setLiteralSites[node]; constructed {
+				a.protectedSetLiterals[node] = true
+				points = append(points, TryFailurePoint{Kind: TryFailureCollectionConstruction, ErrorType: a.types["CollectionError"], Expression: node, Token: node.Token})
 			}
 		case *ast.StructLiteral:
 			for _, field := range node.Fields {
@@ -295,19 +308,9 @@ func (a *Analyzer) inferFailureSetTryExpression(expr *ast.TryExpression, success
 	result := expressionValue{Display: expr.String()}
 	members := tryFailureSetTypes(points)
 	if len(expr.Handlers) == 0 {
-		if !a.checkFailureSetPropagation(expr, points) {
-			return successType, result
+		if !a.deferTryToBlockChannel(func() { a.propagateFailureSetTry(expr, successType, points) }) {
+			a.propagateFailureSetTry(expr, successType, points)
 		}
-		boundary := a.tryPropagatesToTestBoundary()
-		enclosing := a.currentFunctionReturn
-		if boundary {
-			enclosing = Type{}
-		}
-		a.resolvedTries[expr] = ResolvedTry{
-			Kind: ResolvedTryFailureSetPropagation, SuccessType: successType, ErrorType: failureSetErrorType(members),
-			EnclosingResultType: enclosing, Failures: append([]TryFailurePoint(nil), points...), TestBoundary: boundary,
-		}
-		a.commitTryFailurePoints(points)
 		return successType, result
 	}
 
@@ -342,6 +345,27 @@ func (a *Analyzer) inferFailureSetTryExpression(expr *ast.TryExpression, success
 	return successType, result
 }
 
+// propagateFailureSetTry validates a bodyless failure-set try against the
+// current propagation channel and records the propagation decision.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — §11, §12.1, § 12 amendment (block expressions)
+func (a *Analyzer) propagateFailureSetTry(expr *ast.TryExpression, successType Type, points []TryFailurePoint) {
+	if !a.checkFailureSetPropagation(expr, points) {
+		return
+	}
+	boundary := a.tryPropagatesToTestBoundary()
+	enclosing := a.currentFunctionReturn
+	if boundary {
+		enclosing = Type{}
+	}
+	a.resolvedTries[expr] = ResolvedTry{
+		Kind: ResolvedTryFailureSetPropagation, SuccessType: successType, ErrorType: failureSetErrorType(tryFailureSetTypes(points)),
+		EnclosingResultType: enclosing, Failures: append([]TryFailurePoint(nil), points...), TestBoundary: boundary,
+	}
+	a.commitTryFailurePoints(points)
+}
+
 // failureSetErrorType is the single error type of a homogeneous failure set,
 // or the open error root used only to analyze handler patterns of a
 // heterogeneous set; it is never presented as an inferred public type.
@@ -357,7 +381,7 @@ func failureSetErrorType(members []Type) Type {
 // operation of each failure that is not.
 func (a *Analyzer) checkFailureSetPropagation(expr *ast.TryExpression, points []TryFailurePoint) bool {
 	switch {
-	case a.inDeferBlock:
+	case a.tryPropagationLeavesDefer():
 		a.addBodylessTryError(expr.Token, "bodyless try cannot propagate from inside defer; add a local try handler")
 		return false
 	case !a.inFunctionBody:
@@ -487,6 +511,18 @@ func (a *Analyzer) failureSetResidualPropagates(expr *ast.TryExpression, matched
 // Rules:
 //   - rules/errors/errorhandling.md — §22 "Handler failures are outside the protected set", §30 "Diagnostics must act as a mentor"
 func (a *Analyzer) addBodylessTryError(token lexer.Token, format string, args ...any) {
+	if a.insideBlockExpressionBody() {
+		// grammar.md § 67A(5): the failure goes to the block result only.
+		message := strings.ReplaceAll(fmt.Sprintf(format, args...), "this function returns", "this block expression returns")
+		message = strings.ReplaceAll(message, "the function return type", "the block expression's result type")
+		help := "A bodyless try inside a block expression returns the failure as the block's result, so the block must produce a compatible Result (or Option for None); it never returns from the enclosing function. Handle the failure locally or give the block a compatible result type."
+		if a.currentFunctionReturn.Kind == InvalidType {
+			message = "bodyless try inside a block expression needs a Result or Option result type, but neither the block's binding nor its returns establish one"
+			help = "Give the block's binding an explicit Result or Option type, or return a value of that type from the block, so the failure has a channel; otherwise handle it with try handlers."
+		}
+		a.addErrorAtTokenWithMetadata(token, diagnostics.TryPropagationIncompatible, help, "%s", message)
+		return
+	}
 	if a.inDeferBlock {
 		a.addErrorAtTokenWithMetadata(token, diagnostics.TryPropagationIncompatible, deferredPropagationHelp(), format, args...)
 		return

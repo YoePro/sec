@@ -35,6 +35,10 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	previousLambdaNode := a.currentLambdaNode
 	a.currentLambdaNode = expr
 	defer func() { a.currentLambdaNode = previousLambdaNode }()
+	// A lambda is its own return and try boundary (grammar.md § 67A(4)).
+	previousBlockFrames, previousBlockFrameBase := a.blockExpressionFrames, a.blockFrameBase
+	a.blockExpressionFrames, a.blockFrameBase = nil, 0
+	defer func() { a.blockExpressionFrames, a.blockFrameBase = previousBlockFrames, previousBlockFrameBase }()
 
 	params := make([]Type, 0, len(expr.Parameters))
 	modes := make([]bool, 0, len(expr.Parameters))

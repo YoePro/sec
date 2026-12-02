@@ -118,6 +118,7 @@ type Result struct {
 // Rules:
 //   - rules/tooling/formatter.md — "Comment attachment"
 //   - rules/tooling/formatter.md — Appendix A.5 "Build lossless syntax and trivia support"
+//   - rules/memory/ownership.md — §34 "Formatter and LSP requirements"
 func Format(source Source, options Options) Result {
 	original := cst.Parse(source.Text, "")
 	preserve := func() Result {
@@ -140,6 +141,11 @@ func Format(source Source, options Options) Result {
 	if !options.Fix && !sameLiteralData(original.Document, parsed.Document) {
 		return preserve()
 	}
+	// Valid ownership syntax is never a style correction. Malformed legacy
+	// forms remain subject to the explicitly defined correction rules.
+	if !original.Malformed && !sameOwnershipMarkers(original.Document, parsed.Document) {
+		return preserve()
+	}
 	if original.Malformed {
 		ordinary := options
 		ordinary.Fix = false
@@ -150,6 +156,37 @@ func Format(source Source, options Options) Result {
 		}
 	}
 	return Result{Text: text, Comments: append([]ast.CommentAttachment(nil), parsed.Program.Comments...)}
+}
+
+// sameOwnershipMarkers protects the ordered semantic move/consume tokens in
+// valid source, independently of spacing roles and style corrections. Comments
+// and literal contents are not operators. This is a preservation gate, not
+// ownership inference; parser/CST roles still own canonical whitespace.
+// Rules: rules/memory/ownership.md §34; rules/tooling/formatter.md §§21(1–9),29(2),31(8).
+func sameOwnershipMarkers(before, after cst.Document) bool {
+	markers := func(document cst.Document) []lexer.TokenType {
+		var result []lexer.TokenType
+		for _, element := range document.Elements {
+			if element.Kind != cst.Token {
+				continue
+			}
+			switch element.Token.Type {
+			case lexer.MOVE_DECLARE, lexer.MOVE_ASSIGN, lexer.CONSUME_ARROW:
+				result = append(result, element.Token.Type)
+			}
+		}
+		return result
+	}
+	first, second := markers(before), markers(after)
+	if len(first) != len(second) {
+		return false
+	}
+	for i, token := range first {
+		if second[i] != token {
+			return false
+		}
+	}
+	return true
 }
 
 // sameLiteralData protects exact source-sensitive token spelling; arbitrary

@@ -1,7 +1,11 @@
 package sema
 
 import (
+	"fmt"
+	"strings"
+
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -25,6 +29,62 @@ type blockExpressionFrame struct {
 	// cleanupEntry is the cleanup scope enclosing the block: a result
 	// edge leaves every scope inside it.
 	cleanupEntry CleanupScopeID
+	// returns are the return keywords that complete the block.
+	returns []lexer.Token
+}
+
+// ResolvedBlockExpression is the analyzed shape of one block expression for
+// tooling: its delimiters and unsafe marker, its result type when one was
+// established, and the return keywords that complete it.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(4)
+//   - rules/tooling/lsp.md — "Amendment block expressions"
+type ResolvedBlockExpression struct {
+	Open       lexer.Token
+	Close      lexer.Token
+	Unsafe     lexer.Token
+	ResultType Type
+	Resolved   bool
+	Returns    []lexer.Token
+}
+
+// BlockExpressionAt returns the block expression whose opening or closing
+// brace, unsafe marker or completing return keyword is at the position.
+// Rules: rules/tooling/lsp.md — "Amendment block expressions".
+func (a *Analyzer) BlockExpressionAt(file string, line, column int) (ResolvedBlockExpression, bool) {
+	if a == nil {
+		return ResolvedBlockExpression{}, false
+	}
+	at := func(token lexer.Token) bool {
+		return token.Line == line && token.Column == column && (file == "" || token.File == file)
+	}
+	for _, block := range a.resolvedBlockExpressions {
+		if at(block.Open) || at(block.Close) || block.Unsafe.Line != 0 && at(block.Unsafe) {
+			return block, true
+		}
+		for _, ret := range block.Returns {
+			if at(ret) {
+				return block, true
+			}
+		}
+	}
+	return ResolvedBlockExpression{}, false
+}
+
+// recordResolvedBlockExpression retains the tooling facts of an analyzed
+// block expression.
+// Rules: rules/tooling/lsp.md — "Amendment block expressions".
+func (a *Analyzer) recordResolvedBlockExpression(expr *ast.BlockExpression, frame *blockExpressionFrame) {
+	if a.resolvedBlockExpressions == nil {
+		a.resolvedBlockExpressions = map[sourceTokenKey]ResolvedBlockExpression{}
+	}
+	fact := ResolvedBlockExpression{Open: expr.Open, Close: expr.Body.EndToken, Unsafe: expr.Unsafe,
+		ResultType: frame.result, Resolved: frame.resolved, Returns: append([]lexer.Token(nil), frame.returns...)}
+	if !fact.Resolved && frame.expected != nil {
+		fact.ResultType, fact.Resolved = *frame.expected, true
+	}
+	a.resolvedBlockExpressions[sourceTokenLocation(expr.Open)] = fact
 }
 
 // pendingBlockTry is one deferred channel check with the cleanup scope and
@@ -104,8 +164,17 @@ func (a *Analyzer) inferBlockExpression(expr *ast.BlockExpression) (Type, expres
 	a.callGraphPathReachable = previousReachable
 	a.currentFunctionReturn = previousReturn
 
+	defer a.recordResolvedBlockExpression(expr, frame)
 	if fallsThrough {
-		a.addErrorAtToken(expr.Body.EndToken,
+		// correction § 8(5): explain that a final expression is not an
+		// implicit return, suggesting `return` only for an apparent result.
+		help := "A block expression's value comes only from an explicit return; every path that continues after the block must end with one."
+		if count := len(expr.Body.Statements); count > 0 {
+			if last, ok := expr.Body.Statements[count-1].(*ast.ExpressionStatement); ok && last.Expression != nil {
+				help = "The last statement `" + last.Expression.String() + "` is an expression statement, not the block's value: a final expression is not an implicit return. Write `return " + last.Expression.String() + "` if it is meant to be the result."
+			}
+		}
+		a.addErrorAtTokenWithMetadata(expr.Body.EndToken, "", help,
 			"block expression can reach its end without returning a value; every continuing path must end with an explicit return, and a final expression is not a result")
 	}
 	if len(frame.edges) == 0 {
@@ -148,6 +217,36 @@ func (a *Analyzer) deferTryToBlockChannel(check func()) bool {
 	}
 	frame.pending = append(frame.pending, pendingBlockTry{check: check, cleanupScope: a.currentCleanupScope, handlerDepth: a.tryHandlerDepth})
 	return true
+}
+
+// patchResidualChannel records the block result channel, known only after
+// the body, as the enclosing type of a stored partial-handler plan whose
+// residual failures propagate through it.
+// Rules: rules/errors/errorhandling.md — § 16, § 12 amendment (block expressions).
+func (a *Analyzer) patchResidualChannel(expr *ast.TryExpression) {
+	if plan, ok := a.resolvedTryPlans[expr]; ok && plan.ResidualPropagates {
+		plan.EnclosingResultType = a.currentFunctionReturn
+		a.resolvedTryPlans[expr] = plan
+	}
+}
+
+// addResidualChannelError reports residual failures of partial try handlers
+// that cannot propagate. Inside a block expression it names the block result
+// instead of the function return, and an unestablished channel as such.
+// Rules:
+//   - rules/errors/errorhandling.md — § 16, § 30, § 12 amendment (block expressions)
+func (a *Analyzer) addResidualChannelError(token lexer.Token, unhandled, help, format string, args ...any) {
+	if !a.insideBlockExpressionBody() {
+		a.addErrorAtTokenWithMetadata(token, diagnostics.TryResidualUnpropagatable, help, format, args...)
+		return
+	}
+	message := strings.ReplaceAll(fmt.Sprintf(format, args...), "this function returns", "this block expression returns")
+	if a.currentFunctionReturn.Kind == InvalidType {
+		message = fmt.Sprintf("try handlers leave %s unhandled, but neither the block's binding nor its returns establish a Result or Option result type for them", unhandled)
+	}
+	a.addErrorAtTokenWithMetadata(token, diagnostics.TryResidualUnpropagatable,
+		"Failures that partial try handlers leave unhandled become the block expression's Err or None result, never a return from the enclosing function. Add a catch-all handler, or give the block a compatible Result or Option result type.",
+		"%s", message)
 }
 
 // replayPendingBlockTries runs the deferred channel checks against the
@@ -212,17 +311,87 @@ func (a *Analyzer) applyBlockExpressionContinuation(frame *blockExpressionFrame,
 	a.arenaGenerations = generations
 	for root, records := range a.borrows {
 		for _, record := range records {
-			if _, visible := a.symbols.lookup(record.Holder); record.Holder != "" && !visible {
+			if _, visible := a.symbols.lookup(record.Holder); record.Holder != "" && !visible && !blockResultHolder(record.Holder) {
 				a.dropBorrowsHeldBy(record.Holder)
 			}
 		}
 		_ = root
 	}
 	for name := range a.localRefContainers {
-		if _, visible := a.symbols.lookup(name); !visible {
+		if _, visible := a.symbols.lookup(name); !visible && !blockResultHolder(name) {
 			delete(a.localRefContainers, name)
 		}
 	}
+	// The result's borrows now belong to the expression that consumes it:
+	// a binding takes them over, otherwise they end with the statement.
+	a.pendingBlockResultHolders = append(a.pendingBlockResultHolders, frame.holder())
+}
+
+// holder is the synthetic borrow holder of the block's result. Braces cannot
+// occur in an identifier, so it never collides with a source binding.
+// Rules: rules/foundations/grammar.md — § 67A(6); rules/memory/borrowing.md — § 15.
+func (frame *blockExpressionFrame) holder() string {
+	return fmt.Sprintf("{block %s:%d:%d}", frame.open.File, frame.open.Line, frame.open.Column)
+}
+
+// blockResultHolder reports a synthetic block-result borrow holder.
+// Rules: rules/foundations/grammar.md — § 67A(6); rules/memory/borrowing.md — § 15.
+func blockResultHolder(name string) bool {
+	return strings.HasPrefix(name, "{block ")
+}
+
+// recordBlockResultBorrows makes the borrows and reference provenance a
+// returned value carries (a `ref` of surrounding storage, a reference holder,
+// an aggregate containing references) the block result's own, held by the
+// block's synthetic holder, and joins the referent Places of every return.
+// A reference holder local to the block hands its borrows over before the
+// block's bindings end.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(6)
+//   - rules/memory/borrowing.md — §§ 11, 15
+//   - rules/memory/reference_model.md — Provenance
+func (a *Analyzer) recordBlockResultBorrows(frame *blockExpressionFrame, value ast.Expression, valueType Type) {
+	holder := frame.holder()
+	a.bindBorrowHoldersFromExpression(value, holder)
+	if identifier, ok := value.(*ast.Identifier); ok && identifier.Value != holder {
+		// A copied reference holder keeps its own borrows; the result
+		// holds the same authority, which must outlive a holder that ends
+		// with the block (borrowing.md § 15).
+		for root, records := range a.borrows {
+			for _, record := range records {
+				if record.Holder == identifier.Value {
+					copied := record
+					copied.Holder = holder
+					a.borrows[root] = append(a.borrows[root], copied)
+				}
+			}
+		}
+	}
+	if _, transferred := value.(*ast.Identifier); transferred {
+		if _, moved := a.localRefContainers[holder]; moved {
+			return
+		}
+	}
+	origin, hasOrigin := a.localReferenceOriginForExpression(value)
+	if !hasOrigin && typeCarriesReferenceOrigin(valueType) {
+		origin, hasOrigin = a.directReferenceOrigin(value)
+	}
+	contained := a.containedReferenceOrigins(value)
+	if !hasOrigin && len(contained) == 0 {
+		return
+	}
+	origin.Contained = contained
+	if !hasOrigin {
+		recomputeContainedOriginSummary(&origin)
+	}
+	if previous, joined := a.localRefContainers[holder]; joined {
+		places := append(localOriginPlaces(previous), localOriginPlaces(origin)...)
+		local := previous.Local || origin.Local
+		origin = localOriginWithPlaces(previous, places)
+		origin.Local = local
+	}
+	a.localRefContainers[holder] = origin
 }
 
 // analyzeBlockExpressionReturn types one return that completes the block
@@ -237,6 +406,7 @@ func (a *Analyzer) analyzeBlockExpressionReturn(stmt *ast.ReturnStatement) {
 	if frame == nil {
 		return
 	}
+	frame.returns = append(frame.returns, stmt.Token)
 	defer func() { frame.edges = append(frame.edges, a.captureLoopEdgeState()) }()
 	if stmt.Value == nil {
 		a.addErrorAtToken(stmt.Token, "a bare return cannot supply the value of a block expression")
@@ -289,10 +459,34 @@ func (a *Analyzer) analyzeBlockExpressionReturn(stmt *ast.ReturnStatement) {
 			}
 		}
 	}
+	if !a.validateBlockResultTransfer(stmt.Value) {
+		return
+	}
 	a.markMoveSource(stmt.Value)
+	a.recordBlockResultBorrows(frame, stmt.Value, valueType)
 	// The result edge runs the cleanup of every scope it leaves before the
 	// enclosing expression continues (grammar.md § 67A(6)).
 	a.recordCleanupExit(CleanupExitBlockResult, stmt.Token, a.currentCleanupScope, a.cleanupScopeChain(a.currentCleanupScope, frame.cleanupEntry), false, stmt.Value, "block-result")
+}
+
+// validateBlockResultTransfer records the ownership transfer of a returned
+// owned Place into the block's result: a whole owned local or parameter moves
+// into the continuation like a branch result (TransferSiteBranch), and an
+// explicit `<-x` is relabelled to that site. Constructions keep their own
+// operand validation.
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(6)
+//   - rules/memory/ownership.md — § 17
+func (a *Analyzer) validateBlockResultTransfer(value ast.Expression) bool {
+	if source, explicit := explicitMoveArgument(value); explicit {
+		a.relabelTransferSite(source.Right, TransferSiteBranch)
+		return true
+	}
+	place, reusable := a.resolvePlace(value)
+	if !reusable || !requiresOwnershipTransfer(place.Type) {
+		return true
+	}
+	return a.validateNamedOwnershipSource(ast.OwnershipMove, value, expressionToken(value), false, false, TransferSiteBranch)
 }
 
 // blockExpressionFrameFor finds the active frame a return targets.

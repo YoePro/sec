@@ -24,6 +24,9 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 
 	path := pathFromURI(uri)
 	analysis, release := cachedLSPAnalysisResult(uri, text, program, firstSourceOverlay(overlays))
+	// The manifest's lsp_depth selects how much call-graph and effect detail
+	// hover presents (rules/tooling/lsp.md § 33(4a)).
+	hoverDepth := hoverPresentationDepth(path, firstSourceOverlay(overlays))
 	program, analyzer := analysis.program, analysis.analyzer
 	defer release()
 	defer func() {
@@ -122,6 +125,13 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 			if suffix := placeUseHover(analyzer, token); suffix != "" {
 				if !found {
 					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Place use"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += suffix
+			}
+			if suffix := blockExpressionHover(analyzer, token); suffix != "" {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Block expression"}, Range: tokenRange(text, token)}
 					found = true
 				}
 				result.Contents.Value += suffix
@@ -253,7 +263,7 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		}
 		if isSelfMemberSelector(text, nameStart) {
 			if contents, ok := selfMemberHoverContents(target, name, analyzer.Functions(), program, path); ok {
-				contents += callGraphHoverSuffix(analyzer, uri, text, pos)
+				contents += callGraphHoverSuffix(analyzer, uri, text, pos, hoverDepth)
 				return hoverResult{Contents: markupContent{Kind: "markdown", Value: contents}, Range: nameRange}, true
 			}
 		}
@@ -297,8 +307,8 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		}
 	}
 	if functions := analyzer.Functions()[name]; len(functions) > 0 && !internalCompilerOverloads(functions) {
-		contents := functionHoverContents(functions, program, path)
-		contents += callGraphHoverSuffix(analyzer, uri, text, pos)
+		contents := functionHoverContents(declaredOverloads(analyzer, uri, text, pos, functions), program, path)
+		contents += callGraphHoverSuffix(analyzer, uri, text, pos, hoverDepth)
 		return hoverResult{Contents: markupContent{Kind: "markdown", Value: contents}, Range: nameRange}, true
 	}
 	if symbol, ok := analyzer.Symbols()[name]; ok {

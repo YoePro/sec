@@ -33,9 +33,12 @@ func allocationHoverLines(analyzer *sema.Analyzer, graph *sema.CallGraph, id sem
 		if len(fact.UnknownPath) > 0 {
 			lines = append(lines, "Unknown allocation path: "+renderPath(fact.UnknownPath))
 		}
+		reasons := make([]string, 0, len(fact.UnknownEvidence))
 		for _, evidence := range fact.UnknownEvidence {
-			lines = append(lines, evidence.Reason)
+			reasons = append(reasons, evidence.Reason)
 		}
+		// A repeated unlocated reason is stated once with its count.
+		lines = append(lines, countedLines(reasons)...)
 	}
 	return lines
 }

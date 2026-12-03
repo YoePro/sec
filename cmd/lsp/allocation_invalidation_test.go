@@ -28,6 +28,7 @@ func allocationRefreshFixture(t *testing.T, name string) string {
 // A previously analyzed unrelated module retains its scheduled generation.
 // Rules: rules/memory/allocation.md — §29(5); rules/tooling/lsp.md — "Snapshots", "Incremental analysis".
 func TestAllocationImportInvalidation(t *testing.T) {
+	withDeepHover(t)
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, ".sec"), 0755); err != nil {
 		t.Fatal(err)
@@ -193,6 +194,7 @@ func TestAllocationImportInvalidation(t *testing.T) {
 // plan and returns on reload, while older queued work is invalidated immediately.
 // Rules: rules/memory/allocation.md — §§17(7)-(9),22(4),29(5).
 func TestAllocationProfileInvalidation(t *testing.T) {
+	withDeepHover(t)
 	root := t.TempDir()
 	manifestDir := filepath.Join(root, ".sec")
 	if err := os.Mkdir(manifestDir, 0755); err != nil {

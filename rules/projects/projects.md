@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
+- **Last updated:** 2026-12-03 (§ 6(2A), Amendment stack budgets, MD-044); 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/projects/projects.md`
@@ -324,6 +324,8 @@ ProjectManifest {
 ```
 
 § 6(2) Additional sections owned by another rulebook may extend the manifest.
+
+§ 6(2A) *Stack budgets (MD-044, 2026-12-03).* `AnalysisSettings`, `ProfileDefinition`, `VariantDefinition`, `TargetDefinition` and a Target's Variant definition may each carry an optional `StackBudgetSettings` table, `[analysis.stack]`, `[profile.<name>.stack]`, `[variant.<name>.stack]`, `[target.<name>.stack]` and `[target.<name>.variant.<variant>.stack]`. Their schema, measurement and merge rules are owned by "Amendment stack budgets" below.
 
 § 6(3) The logical model does not require one particular host-language struct layout.
 
@@ -2130,6 +2132,44 @@ is superseded.
 § 53(24) Project tooling implementation status belongs in `governance/tooling_projects.yaml`, while modules, compiler plans, platform behavior, diagnostics and LSP behavior remain in their respective governance owners.
 
 ---
+
+## Amendment stack budgets (MD-044, 2026-12-03)
+
+Integrated from `rules/corrections/applied/MD-044-stack-budget-project-contracts-correction-2026-12-03-20261203.md` §§ 1–3, 6(1), 7(1)–(2), 9. `rules/analysis/stack_analysis.md` (Amendment stack budgets) owns physical-domain binding, platform constraints and validation; `rules/tooling/diagnostics.md` §§ 5(14)–5(15) owns the `C` configuration namespace.
+
+**SB(1) Purpose.** A project may require a verified finite stack bound for a physical stack domain. A budget limits demand; it does not reserve memory, allocate a stack, select a scheduler or change the execution model. The selected CompilationPlan determines the platform, runtime, physical stack domains and resource facts; platform capacity and project policy stay independent. Budgets may vary by build profile, Variant, Target and Target-specific Variant without changing the source program. This section supplies the manifest producer of the existing immutable `StackBudget` model (`stack_analysis.md` § 59); it changes no stack-bound inference, adds no source declaration, runtime stack API or CLI budget option, and leaves the external/callable contract producers of MD-045 open.
+
+**SB(2) Tables.** In increasing precedence: `[analysis.stack]`, `[profile.<name>.stack]`, `[variant.<name>.stack]`, `[target.<name>.stack]`, `[target.<name>.variant.<variant>.stack]`. For example:
+
+```toml
+[analysis.stack]
+measurement = "machine"
+main = 16384
+thread = 8192
+
+[profile.release.stack]
+main = 8192
+
+[variant.board-m4.stack]
+main = 4096
+interrupt = 1024
+
+[target.controller.stack]
+main = 3072
+
+[target.controller.variant.board-m4.stack]
+main = 2048
+```
+
+`[profile.<name>.stack]` belongs to the selected build-option profile (§ 22), not to a target-profile family. Variant, Target and Target-specific Variant tables must name valid declared project identities.
+
+**SB(3) Fields.** The only fields are `measurement`, `main`, `thread`, `task` and `interrupt`, all optional. A domain field is a nonnegative TOML integer giving an exact byte count; zero is a finite zero-byte budget, not an absent one. Negative, non-integer and out-of-domain values, unit strings, booleans and unknown fields are invalid; nothing is rounded, truncated or unit-guessed. `measurement` accepts exactly `"machine"` and `"semantic"` and defaults to `"machine"` for its own table. A measurement field alone creates no budget, an omitted domain field creates no declaration at that scope (it does not remove an inherited budget), and there is no `unlimited` sentinel.
+
+**SB(4) Measurement and precedence.** Each table has one measurement level for every budget it declares, so each declared selector yields a pair `(MeasurementLevel, MaximumBytes)` before merging; the default of SB(3) is local to the table and never inherited. Declarations merge per selector in the scope order of SB(2), following § 25: a more specific declaration replaces the whole earlier pair for that selector, a table cannot reinterpret an inherited byte limit at another level, and unmentioned selectors keep their earlier pair and provenance. With `[analysis.stack] measurement = "semantic", main = 16384, thread = 8192` and `[variant.board-m4.stack] main = 4096`, the effective main budget on `board-m4` is machine 4096 B while the inherited thread budget stays semantic 8192 B; other Variants keep the project defaults. This says nothing about whether either selector binds a physical domain.
+
+**SB(5) Validation.** Manifest loading validates the typed schema and keeps source provenance. Invalid keys, values and measurements, and the inapplicable explicit Variant declarations of `stack_analysis.md` (Amendment stack budgets) SB-A(4), are mandatory configuration errors in the `C` namespace with the offending TOML span and scope or Variant when available; registry allocation follows `diagnostics.md` § 5(8) and reuses an equivalent existing identity. Unselected Variants must still have valid syntax. An invalid configuration cannot activate an invented or partial budget or publish a valid CompilationPlan; plan construction resolves the selected scope declarations and hands the validated, immutable budgets to stack analysis.
+
+**SB(6) Identity and reuse.** Budget facts and proof reuse are compatible only with the selected CompilationPlan, canonical domain mapping, measurement level, platform/runtime identity and dependency fingerprints. A configuration edit invalidates the affected policy and validation results; a changed budget needs a fresh comparison, while an independent requirement proof may be reused under its existing compatibility rules.
 
 ## References
 

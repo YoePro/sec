@@ -507,6 +507,9 @@ func Host() Target {
 	}
 }
 
+// NormalizeOS rewrites defined OS aliases only; it does not validate registry
+// membership. ResolveIdentity is the canonical resolution boundary.
+// Rules: rules/platform/platform_model.md §16.
 func NormalizeOS(osName string) string {
 	switch osName {
 	case "darwin":
@@ -516,6 +519,9 @@ func NormalizeOS(osName string) string {
 	}
 }
 
+// NormalizeArch rewrites defined architecture aliases only; unknown spellings
+// remain unknown and are rejected by ResolveIdentity, never mapped to the host.
+// Rules: rules/platform/platform_model.md §16.
 func NormalizeArch(arch string) string {
 	switch arch {
 	case "arm":
@@ -525,37 +531,21 @@ func NormalizeArch(arch string) string {
 	}
 }
 
-// Parse resolves registered OS/architecture spellings before the generic
-// separator fallback, preserving hyphens inside architectures such as cortex-m3.
-// Rules: rules/platform/platform_model.md — target registry and target selection;
-// rules/memory/allocation.md — §§22,29(1).
+// Parse normalizes target spelling and rejects ambiguous registered
+// interpretations. A syntactically valid unknown spelling is retained for
+// diagnostics; ResolveIdentity/Find must succeed before semantic resolution.
+// Rules: rules/platform/platform_model.md §§16,21.
 func Parse(value string) (Target, bool) {
-	for _, definition := range definitions {
-		if osName, found := strings.CutSuffix(value, "-"+definition.Arch); found && NormalizeOS(osName) == definition.OS {
-			return Target{OS: definition.OS, Arch: definition.Arch}, true
-		}
-	}
-	separator := strings.LastIndex(value, "-")
-	if separator <= 0 || separator == len(value)-1 {
-		return Target{}, false
-	}
-	target := Target{
-		OS:   NormalizeOS(value[:separator]),
-		Arch: NormalizeArch(value[separator+1:]),
-	}
-	if target.OS == "" || target.Arch == "" {
-		return Target{}, false
-	}
-	return target, true
+	return parseTargetSpelling(definitions, value)
 }
 
+// Find resolves a unique canonical registry identity, including defined input
+// aliases. Unknown or ambiguous identities fail closed; registry order cannot
+// select a target and compiler support is checked independently.
+// Rules: rules/platform/platform_model.md §§15-16,21.
 func Find(target Target) (Definition, bool) {
-	for _, definition := range definitions {
-		if definition.OS == target.OS && definition.Arch == target.Arch {
-			return definition, true
-		}
-	}
-	return Definition{}, false
+	definition, err := ResolveIdentity(target)
+	return definition, err == nil
 }
 
 // ScalarPlan projects canonical representation and frozen atomic/IPC capability

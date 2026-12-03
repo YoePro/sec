@@ -10,6 +10,7 @@ import (
 // reports unresolved domains; ordinary safety never becomes an effect guarantee.
 // Rules: rules/memory/unsafe.md §§13–15,52(1); rules/tooling/lsp.md §10.2.
 func TestUnsafeCanonicalEffectsHover(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/analysis/unsafe_effects.sec")
 	if err != nil {
 		t.Fatal(err)

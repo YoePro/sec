@@ -334,9 +334,10 @@ LogicalResult FloatClassifyOp::verify() {
 }
 
 LogicalResult FloatRoundOp::verify() {
-  if (!isOneOf(getKind(), {"floor", "ceiling", "truncate", "nearest-even"}))
-    return emitOpError(
-        "kind must be floor, ceiling, truncate, or nearest-even");
+  if (!isOneOf(getKind(), {"floor", "ceiling", "truncate", "nearest-even",
+                           "nearest-away", "away-from-zero"}))
+    return emitOpError("kind must be floor, ceiling, truncate, nearest-even, "
+                       "nearest-away, or away-from-zero");
   if (!isSecFloatSemanticType(getValue().getType()) ||
       getValue().getType() != getResult().getType())
     return emitOpError("operand and result must have the same Sec float type");

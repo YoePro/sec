@@ -9,6 +9,7 @@ import (
 	"sec/internal/ast/walk"
 	"sec/internal/lexer"
 	"sec/internal/parser"
+	"sec/internal/sema/scheduling"
 )
 
 // Canonical yield facts distinguish logical scheduling/cancellation and physical
@@ -43,6 +44,39 @@ func TestResolvedSchedulingPoints(t *testing.T) {
 		if fact.Source.File != "../../testdata/sema/scheduling_point_facts_valid.sec" || fact.Source.Lexeme != "Yield" || fact.TaskSchedulingPoint != task || fact.CurrentCancellationPoint != task || fact.PhysicalSchedulerHint == task {
 			t.Fatal(fact)
 		}
+		wantMigration := scheduling.NotSchedulingPoint
+		if task {
+			wantMigration = scheduling.Unknown
+		}
+		if fact.Migration.State() != wantMigration || fact.Migration.Permission().State != scheduling.Unknown {
+			t.Fatal("yield invented migration evidence", fact)
+		}
+		// Qualified synthetic policy can permit migration only at a task
+		// point. A live TLS requirement forbids it without proving that the
+		// scheduler has already enforced non-migration.
+		permission := scheduling.Permission{State: scheduling.Permitted, Provenance: "synthetic selected-runtime policy"}
+		unrestricted, err := scheduling.Resolve(fact.TaskSchedulingPoint, permission, scheduling.Requirements{Complete: true, Provenance: "synthetic complete liveness"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := scheduling.NotSchedulingPoint
+		if task {
+			want = scheduling.Permitted
+		}
+		if unrestricted.State() != want {
+			t.Fatal(unrestricted.State())
+		}
+		restricted, err := scheduling.Resolve(fact.TaskSchedulingPoint, permission, scheduling.Requirements{Restrictions: []scheduling.Restriction{{
+			Kind: scheduling.ThreadBoundReference, Identity: "borrow-owner:17",
+			Source: fact.Source, Reason: "live physical-thread attachment generation",
+			Provenance: "synthetic liveness owner",
+		}}})
+		if task {
+			want = scheduling.Forbidden
+		}
+		if err != nil || restricted.State() != want || len(restricted.Restrictions()) != 1 {
+			t.Fatal(restricted.State(), err)
+		}
 	}
 	matched := 0
 	if err := walk.Inspect(program, func(node any) error {
@@ -65,6 +99,7 @@ func TestResolvedSchedulingPoints(t *testing.T) {
 	original := a.SchedulingPoints()
 	facts[0].MemberID = "corrupted"
 	facts[0].CurrentCancellationPoint = false
+	facts[0].Migration = scheduling.Unresolved(false)
 	if !reflect.DeepEqual(original, a.SchedulingPoints()) {
 		t.Fatal("snapshot mutated producer")
 	}
@@ -80,6 +115,8 @@ func TestResolvedSchedulingPoints(t *testing.T) {
 	}
 	if facts := a.SchedulingPoints(); len(facts) != 1 || facts[0].MemberID != "CKM-TASK-YIELD" {
 		t.Fatal(facts)
+	} else if facts[0].Migration.State() != scheduling.Unknown {
+		t.Fatal("invalid root gained migration proof", facts)
 	}
 	if errors := a.Analyze(parse("thread_legacy_errors_local.sec")); len(errors) != 0 || len(a.SchedulingPoints()) != 0 {
 		t.Fatal("facts leaked into another program", errors, a.SchedulingPoints())

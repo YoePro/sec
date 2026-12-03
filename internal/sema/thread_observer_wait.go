@@ -9,7 +9,7 @@ import (
 // Rules: rules/concurrency/threads.md — §40(1–6).
 func isThreadObserverType(typ Type) bool {
 	typ = dereferenceType(typ)
-	return typ.Intrinsic && typ.Name == "ThreadObserver" && len(typ.TypeArgs) == 1
+	return typ.Intrinsic && typ.Kind == StructType && typ.Name == "ThreadObserver" && len(typ.TypeArgs) == 1
 }
 
 // reportThreadObserverWait explains why an observation handle cannot acquire a

@@ -249,7 +249,7 @@ func runtimeCapability(facility RuntimeFacility, capabilities layout.AllocationC
 	if capabilities.DynamicAllocation.Activation == layout.AllocationDisabled {
 		return "disabled"
 	}
-	if capabilities.DynamicAllocation.Availability == layout.AllocationSupported && capabilities.DynamicAllocation.Activation == layout.AllocationEnabled {
+	if capabilities.DynamicAllocation.AllowsUse() {
 		return "supported"
 	}
 	return "unresolved"

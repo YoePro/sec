@@ -232,6 +232,7 @@ func allocationParityKey(id string, line, column int) string {
 // Rules: rules/memory/allocation.md — §29(1),(5);
 // rules/tooling/lsp.md — "Document synchronization", "Target-aware analysis".
 func TestAllocationTargetOverlay(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/sema/allocation_context_facts_valid.sec")
 	if err != nil {
 		t.Fatal(err)

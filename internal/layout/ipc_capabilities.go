@@ -34,12 +34,12 @@ type IPCRequirement struct {
 // IPCAvailability is independent of ordinary atomics and of runtime failure.
 // Unknown is missing evidence, not static Unsupported and never Supported.
 // Rules: rules/concurrency/ipc.md §§118,122–124.
-type IPCAvailability string
+type IPCAvailability = CapabilityAvailability
 
 const (
-	IPCUnknown     IPCAvailability = "unknown"
-	IPCSupported   IPCAvailability = "supported"
-	IPCUnsupported IPCAvailability = "unsupported"
+	IPCUnknown     IPCAvailability = CapabilityUnknown
+	IPCSupported   IPCAvailability = CapabilitySupported
+	IPCUnsupported IPCAvailability = CapabilityUnsupported
 )
 
 // IPCCapability is a trusted target producer's complete-family assertion.

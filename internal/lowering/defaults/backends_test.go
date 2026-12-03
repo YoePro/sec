@@ -112,7 +112,7 @@ func TestDefaultBackendConformance(t *testing.T) {
 // rules/mlir/packages/sec-mlir-dialect_package14.md — §§24–27.
 func checkDefaultFacts(t *testing.T, module *semantic.Module, fixture string) {
 	t.Helper()
-	arrays := map[string]int{}
+	arrays, fills := map[string]int{}, map[string]int{}
 	structs, explicit := 0, 0
 	for _, fn := range module.Functions {
 		for _, block := range fn.Blocks {
@@ -127,6 +127,10 @@ func checkDefaultFacts(t *testing.T, module *semantic.Module, fixture string) {
 					if len(op.Operands) != 2 || len(op.StructOrigins) != 2 || len(op.StructActions) != 2 {
 						t.Fatalf("incomplete nested aggregate: %#v", op)
 					}
+				case semantic.OpArrayFill:
+					// An element default not implied by its representation
+					// (Override's explicit 37) is built once and filled.
+					fills[op.ArrayLength]++
 				case semantic.OpArrayDefault:
 					arrays[op.ArrayLength]++
 					if len(op.Operands) != 0 {
@@ -139,7 +143,7 @@ func checkDefaultFacts(t *testing.T, module *semantic.Module, fixture string) {
 	if fixture == "scalars" && explicit != 1 {
 		t.Fatalf("explicit scalar default lost: %d", explicit)
 	}
-	if fixture == "aggregates" && (structs != 6 || explicit != 3 || arrays["4"] != 1 || arrays["3"] != 1 || arrays["0"] != 1) {
-		t.Fatalf("missing aggregate defaults: structs=%d explicit=%d arrays=%v", structs, explicit, arrays)
+	if fixture == "aggregates" && (structs != 6 || explicit != 4 || arrays["4"] != 1 || arrays["3"] != 0 || fills["3"] != 1 || arrays["0"] != 1) {
+		t.Fatalf("missing aggregate defaults: structs=%d explicit=%d arrays=%v fills=%v", structs, explicit, arrays, fills)
 	}
 }

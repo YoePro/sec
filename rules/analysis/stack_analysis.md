@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-03 (§ 59(8), Amendment stack budgets, MD-044); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/stack_analysis.md`
@@ -1332,6 +1332,8 @@ budgets.
 
 **§ 59(7)** This representation is conceptual and does not define configuration syntax.
 
+**§ 59(8)** (MD-044, 2026-12-03.) Project stack budgets are produced from the manifest tables of `rules/projects/projects.md` (Amendment stack budgets); their physical-domain binding, platform constraints and validation follow "Amendment stack budgets" at the end of this rulebook.
+
 ---
 
 ## § 60 Budget validation
@@ -2210,3 +2212,31 @@ reporting, and platform tooling.
 **§ 94(14)** Interactive analysis may expose pending or partial results but must remain sound.
 Standard performs every stack proof required by the active build. Deep may add
 more expensive precision and explanation without changing source semantics.
+
+---
+
+## Amendment stack budgets (MD-044, 2026-12-03)
+
+Integrated from `rules/corrections/applied/MD-044-stack-budget-project-contracts-correction-2026-12-03-20261203.md` §§ 3(4), 4–8. The manifest schema, measurement and merge rules are owned by `rules/projects/projects.md` (Amendment stack budgets); this amendment extends §§ 15–16, 59–62, 76 and 89 without renumbering them.
+
+**SB-A(1) Measurement.** A semantic contract is validated against verified semantic stack demand and a machine contract against verified final machine demand including ABI and backend frame effects (§§ 5, 61). Neither level substitutes for the other; an early semantic estimate alone neither satisfies nor conclusively rejects a machine contract.
+
+**SB-A(2) Physical-domain binding.** The selectors `main`, `thread`, `task` and `interrupt` select canonical physical stack domains (§ 15), not functions, logical execution roots or invented domains; the active platform/runtime and CompilationPlan supply the mapping. `main` is the physical stack of main execution, `thread` each separate non-main thread stack, `task` each physically separate task stack and `interrupt` each separate interrupt stack. A selector may bind several domains of its class; each is validated independently and their requirements are never added. Several roots sharing one domain compose by the actual nesting and reentry model. A selector creates no stack where none exists.
+
+**SB-A(3) Shared stacks.** Tasks running on thread stacks contribute to those domains and get no separate task budget. Interrupts sharing the main or a thread stack contribute to that stack including permitted nesting (§ 16); separate interrupt stacks are validated against `interrupt` when present.
+
+**SB-A(4) Applicability.** A declaration from a platform-independent scope (`analysis`, build profile or Target) whose selector is proven inapplicable to the selected platform is ignored for that plan. A declaration explicitly scoped to the selected Variant (including a Target-specific Variant) for a proven-inapplicable selector is a mandatory configuration error, checked even when a more specific declaration would otherwise override it. Unselected Variants do not activate domain checks for the current plan.
+
+**SB-A(5) Unknown mapping.** Unknown domain availability is not proven absence: a budget is never silently discarded, and a build that needs the binding fails closed, explaining the missing domain facts. Missing or invalid configuration or platform selection facts use configuration (`C`) diagnostics; a resolved budget with unknown required demand uses the existing proof diagnostic (§ 76.2).
+
+**SB-A(6) Combination.** Domain identities come from canonical platform/runtime facts and are preserved through analysis and lowering. All independent contracts binding one domain must hold; same-level bounds combine by minimum. Unrelated budgets are never summed and a semantic budget is never compared with a machine requirement.
+
+**SB-A(7) Platform constraints.** Platform and target-profile facts may independently impose finite physical capacities (usable bytes of the canonical domain after reservations) or stricter policies (`rules/platform/target_profiles.md` § 16); these are not manifest overrides and project configuration cannot raise them. For each domain every applicable mandatory platform contract and the effective project contract are validated; two finite machine limits for one domain give their minimum, so a looser project ceiling neither requests nor relaxes capacity (a real request to configure an unsupported capacity is a separate configuration error of the platform owner). A semantic project budget does not replace a machine capacity; both obligations apply. Unknown capacity is never fabricated from host defaults or treated as infinite.
+
+**SB-A(8) Hosted and embedded systems.** Hosted systems have no universal project budget; a project may opt in at any allowed scope, and verified OS/runtime capacities stay authoritative. Compiler-host stack settings are never substituted for target facts. Bare-metal and RTOS systems use their actual resource model; no implicit byte limits are invented. Without an applicable mandatory finite contract, `Unknown` and other results remain under § 62, and no budget authorizes disabling required safety analysis.
+
+**SB-A(9) Validation outcomes.** An exact demand or verified upper bound not above the finite budget satisfies it; an exact demand above it proves excess (S1121, § 76.1); a verified upper bound above it fails to establish compliance without proving overflow (S1122, § 76.2); `Unknown` fails the required proof (S1122) and `Unbounded` cannot satisfy a finite budget (S1123, § 76.3). A valid configuration the program fails to satisfy is an analysis (`S`) diagnostic, never a `C` diagnostic; S1121–S1123 keep their numbers. Diagnostics name the physical domain, measurement level, effective byte limit, applicable scope and proof state with cause evidence where available, and unknown or invalid upstream facts produce no misleading secondary stack failures.
+
+**SB-A(10) Pipeline.** Required active-budget validation runs even when optional stack reporting is disabled. A machine contract is checked against final frame facts before a successful artifact is published; a check-only operation lacking final machine facts claims no machine-budget compliance, and no successful build is published while an applicable mandatory finite proof is missing or invalid.
+
+**SB-A(11) Required tests (extends § 89).** The 48 conformance cases T01–T48 of the integrated correction § 8 (scope inheritance and overrides, measurement defaults and pairs, zero and invalid values, unknown keys and spellings, duplicate declarations, selector applicability for selected and unselected Variants, per-domain validation of threads, tasks and interrupts, unknown mapping, platform-cap minimum, independent semantic and machine checks, the S1121–S1123 outcomes, missing final machine facts, disabled reporting, edit invalidation, registry-backed `C` diagnostics and `S` for valid-but-violated budgets) are required test intentions exercising the canonical configuration producer or the selected-plan validation boundary.

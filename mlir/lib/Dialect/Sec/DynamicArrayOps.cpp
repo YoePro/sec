@@ -264,6 +264,11 @@ LogicalResult DynamicArrayGrowBackingOp::verify() {
   if (!transition || (*transition != "establish-domain" && *transition != "advance-epoch" &&
                       *transition != "replace-domain"))
     return emitOpError("transition must be establish-domain, advance-epoch or replace-domain");
+  // Growing existing backing relocates it; only Movable backing may be
+  // relocated (P18 §§ 69-70). Establishing the first backing moves nothing.
+  if (*transition != "establish-domain" && getStability() && *getStability() != "Movable")
+    return emitOpError("relocates ") << *getStability()
+                                     << " backing; only Movable backing may be relocated (P18 § 69)";
   return verifyEstablishment(*this);
 }
 

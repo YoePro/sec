@@ -175,11 +175,12 @@ func validateOwnershipLoweringCapabilities(program *ast.Program, analyzer *sema.
 }
 
 // ownedLocalMoveLowerable reports a transfer the P17 producers lower: a move
-// of a whole local binding into a return, local, call, owning construction
-// or match arm result.
+// of a whole local binding into a return, local, call, owning construction,
+// match arm result or assignment destination (a whole local or an owned
+// element, which own.replace-place / own.initialize-place install).
 func ownedLocalMoveLowerable(plan sema.ResolvedTransferPlan) bool {
 	return plan.Action == sema.TransferMove && len(plan.Source.Projections) == 0 && !plan.Partial &&
-		(plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteInitialization || plan.Site == sema.TransferSiteArgument || plan.Site == sema.TransferSiteConstruction || plan.Site == sema.TransferSiteBranch)
+		(plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteInitialization || plan.Site == sema.TransferSiteArgument || plan.Site == sema.TransferSiteConstruction || plan.Site == sema.TransferSiteBranch || plan.Site == sema.TransferSiteAssignment)
 }
 
 // ArrayConstructionNeedsOwnership exposes the canonical type-table boundary

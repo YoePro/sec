@@ -3,17 +3,21 @@ package diagnostics
 import "fmt"
 
 // Namespace is the permanent leading-letter ID namespace, independent of
-// topic family, severity and whether policy may disable a diagnostic.
-// Rules: rules/tooling/diagnostics.md — §§3(8-10),5(2-5),7(5).
+// topic family, severity and whether policy may disable a diagnostic. The
+// inventory is closed (§ 5(4)); C is the explicit configuration extension.
+// Rules: rules/tooling/diagnostics.md — §§3(8-10),5(2-5),5(14)-5(15),7(5).
 type Namespace string
 
 const (
-	NamespaceLexical   Namespace = "L"
-	NamespaceParser    Namespace = "P"
-	NamespaceSemantic  Namespace = "S"
-	NamespaceAdvisory  Namespace = "A"
-	NamespaceBuild     Namespace = "B"
-	NamespaceFormatter Namespace = "F"
+	NamespaceLexical  Namespace = "L"
+	NamespaceParser   Namespace = "P"
+	NamespaceSemantic Namespace = "S"
+	NamespaceAdvisory Namespace = "A"
+	NamespaceBuild    Namespace = "B"
+	// NamespaceConfiguration holds configuration syntax, schema, value and
+	// compatibility validation (diagnostics.md §§ 5(3), 5(14)).
+	NamespaceConfiguration Namespace = "C"
+	NamespaceFormatter     Namespace = "F"
 )
 
 // ArgumentKind is the closed logical vocabulary of diagnostic message inputs.
@@ -78,7 +82,7 @@ func validateDefinition(d Definition) error {
 		return fmt.Errorf("diagnostic %q has invalid ID syntax", d.ID)
 	}
 	switch d.Namespace {
-	case NamespaceLexical, NamespaceParser, NamespaceSemantic, NamespaceAdvisory, NamespaceBuild, NamespaceFormatter:
+	case NamespaceLexical, NamespaceParser, NamespaceSemantic, NamespaceAdvisory, NamespaceBuild, NamespaceConfiguration, NamespaceFormatter:
 	default:
 		return fmt.Errorf("diagnostic %s has unknown namespace %q", d.ID, d.Namespace)
 	}

@@ -64,7 +64,7 @@ func (manifest *Manifest) TargetVersion(name string) (Version, bool) {
 // rejecting production Targets that select the project-root test-only tree.
 // Invalid input publishes no resolved project. The root comes from the canonical
 // manifest path, independently of display name or UUID; it is absolute and clean.
-// Rules: rules/projects/projects.md — §§5(1),7–11,17–18,28,49(1–3);
+// Rules: rules/projects/projects.md — §§5(1),7–11,17–18,28,49(1–3), Amendment stack budgets SB(5);
 // rules/tooling/testing.md — §8.1.
 func ParseManifest(path, text string) (*Manifest, []ManifestError) {
 	absolute, err := filepath.Abs(path)
@@ -81,6 +81,11 @@ func ParseManifest(path, text string) (*Manifest, []ManifestError) {
 	targets := ParseManifestTargets(text)
 	for _, issue := range ValidateTargetSourcesSnapshot(text) {
 		diagnostics = append(diagnostics, ManifestError{Line: issue.Line, Message: issue.Message})
+	}
+	// MD-044: every stack table, selected or not, must be valid before any
+	// plan can use the manifest (projects.md, Amendment stack budgets SB(5)).
+	for _, issue := range ValidateStackBudgetTables(text) {
+		diagnostics = append(diagnostics, ManifestError{Line: issue.Line, Message: issue.Message, ID: issue.ID})
 	}
 	var counters map[string]BuildCounter
 	if len(diagnostics) == 0 {

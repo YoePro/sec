@@ -8,8 +8,11 @@ import (
 	"sort"
 	"sync"
 
+	"encoding/json"
+	"os"
 	"sec/internal/ast"
 	"sec/internal/sema"
+	"strings"
 )
 
 // analysisCache shares one complete document analysis between the read-only
@@ -323,4 +326,39 @@ func analyzeLSPDocumentResultContext(ctx context.Context, uri string, parsed *as
 // text and needs no epoch.
 func analysisInputsChangeOutsideIdentity(method string) bool {
 	return stateMutatingMethod(method) || method == "workspace/executeCommand"
+}
+
+// watchedFilesAffectAnalysis reports whether a didChangeWatchedFiles
+// notification changes an analysis input the cache identity does not already
+// capture. A manifest, a created or deleted file, or a changed file that is
+// not open does; a saved open document whose disk text equals its snapshot
+// does not, because open text is part of every analysis identity. Saving a
+// file therefore no longer drops every cached analysis and reanalyzes every
+// open document. Malformed parameters are treated as relevant.
+// Rules: rules/tooling/lsp.md — "Snapshots", "Responsiveness model", § 33(5).
+func (s *server) watchedFilesAffectAnalysis(raw json.RawMessage) bool {
+	var params struct {
+		Changes []struct {
+			URI  string `json:"uri"`
+			Type int    `json:"type"`
+		} `json:"changes"`
+	}
+	if err := json.Unmarshal(raw, &params); err != nil || len(params.Changes) == 0 {
+		return true
+	}
+	for _, change := range params.Changes {
+		path := pathFromURI(change.URI)
+		if change.Type != 2 || strings.HasSuffix(path, "sec.toml") {
+			return true
+		}
+		snapshot, open := s.documentSnapshots.Snapshot(change.URI)
+		if !open {
+			return true
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != snapshot.Text {
+			return true
+		}
+	}
+	return false
 }

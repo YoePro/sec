@@ -68,9 +68,6 @@ func (fb *functionBuilder) buildNumericConversion(call *ast.CallExpression, plan
 // variant and routes it to the active try; only the success edge consumes the
 // candidate (package20.md §§ 41, 47–59, 71–72).
 func (fb *functionBuilder) buildCheckedNumericConversion(call *ast.CallExpression, plan sema.ResolvedNumericConversionPlan, point sema.TryFailurePoint) (builtValue, error) {
-	if len(plan.Failures) == 0 {
-		return builtValue{}, fb.unsupported("checked numeric conversion without failure causes", call.Token)
-	}
 	sourceType, err := fb.owner.internType(plan.SourceType)
 	if err != nil {
 		return builtValue{}, err
@@ -78,6 +75,19 @@ func (fb *functionBuilder) buildCheckedNumericConversion(call *ast.CallExpressio
 	targetType, err := fb.owner.internType(plan.TargetType)
 	if err != nil {
 		return builtValue{}, err
+	}
+	return fb.buildCheckedNumericConversionOperand(call, plan, point, sourceType, targetType, func() (builtValue, error) {
+		return fb.buildExpr(call.Arguments[0], sourceType)
+	})
+}
+
+// buildCheckedNumericConversionOperand shares the checked float conversion
+// with a rounded conversion, whose operand first rounds the source value;
+// operand runs once, after the failure representation is validated.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 41, 71–72; rules/types/units.md — § 30.
+func (fb *functionBuilder) buildCheckedNumericConversionOperand(call *ast.CallExpression, plan sema.ResolvedNumericConversionPlan, point sema.TryFailurePoint, sourceType, targetType TypeID, operand func() (builtValue, error)) (builtValue, error) {
+	if len(plan.Failures) == 0 {
+		return builtValue{}, fb.unsupported("checked numeric conversion without failure causes", call.Token)
 	}
 	errorType, err := fb.owner.internType(point.ErrorType)
 	if err != nil {
@@ -105,7 +115,7 @@ func (fb *functionBuilder) buildCheckedNumericConversion(call *ast.CallExpressio
 	if err != nil {
 		return builtValue{}, err
 	}
-	value, err := fb.buildExpr(call.Arguments[0], sourceType)
+	value, err := operand()
 	if err != nil {
 		return builtValue{}, err
 	}

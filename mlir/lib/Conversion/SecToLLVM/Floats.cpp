@@ -123,6 +123,22 @@ Value lowerRound(OpBuilder &builder, Location loc, FloatType type,
     Value negative = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OLT, guarded, zero);
     Value step = arith::SelectOp::create(builder, loc, negative, i64Constant(-1), i64Constant(1));
     adjustment = arith::SelectOp::create(builder, loc, away, step, adjustment);
+  } else if (kind == "nearest-away" || kind == "away-from-zero") {
+    // MD-047 RoundingMode.NearestAwayFromZero rounds a tie away from zero;
+    // AwayFromZero moves every nonzero fraction away from zero. The
+    // distance |x - trunc(x)| is exact here.
+    Value distance = withSignOf(builder, loc, layout,
+                                arith::SubFOp::create(builder, loc, guarded, truncated), zero);
+    Value away;
+    if (kind == "nearest-away") {
+      Value half = floatConstant(builder, loc, type, APFloat(type.getFloatSemantics(), "0.5"));
+      away = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OGE, distance, half);
+    } else {
+      away = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OGT, distance, zero);
+    }
+    Value negative = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OLT, guarded, zero);
+    Value step = arith::SelectOp::create(builder, loc, negative, i64Constant(-1), i64Constant(1));
+    adjustment = arith::SelectOp::create(builder, loc, away, step, adjustment);
   }
   Value rounded = arith::SIToFPOp::create(
       builder, loc, type, arith::AddIOp::create(builder, loc, integer, adjustment));

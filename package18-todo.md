@@ -229,7 +229,7 @@ hidden allocation, mandatory runtime, physical descriptor or allocator choice
   candidate never reaches its failure edge) and the convention on
   `dynamic-array.grow-backing` (failed -> AllocationError path ->
   CollectionError.AllocationFailed, no panic). Producers are P18-18.
-- [ ] P18-17 — Internal append and growth operations, growth transition
+- [x] P18-17 — Internal append and growth operations, growth transition
   application, element ownership during growth, non-relocatable elements,
   address stability (§§ 35–37, 65–70). Update 2026-11-15 (Claude): single
   `Append` of a trivial element lowers (has-backing / has-capacity /
@@ -239,6 +239,16 @@ hidden allocation, mandatory runtime, physical descriptor or allocator choice
   Append lowers (one growth by the segment count, compact
   `dynamic-array.append-range-prepared`, count-matched capacity verifier).
   Open: non-trivial elements (MD-135 decided 2026-11-30; implementation pending), non-relocatable elements (§ 69).
+  Done 2026-12-03 (Claude): non-trivial elements landed with MD-135 on
+  2026-11-30 (transactional `Append(<-place)`, lowering.yaml). § 69 is
+  enforced: growth of existing backing (advance-epoch or replace-domain)
+  requires Movable backing in the Semantic IR builder (named boundary before
+  any operation), the Go verifier and the `sec.dynamic_array.grow_backing`
+  MLIR verifier; establishing the first backing moves nothing and accepts
+  every class. No source type produces non-Movable dynamic-array backing yet
+  (the allocation plan always proves Movable, § 70). Growth transition
+  selection stays conservative (every growth of existing backing advances
+  the epoch; in-place growth is not distinguished), which § 67 permits.
 - [x] P18-18 — Construction from existing compiler/core producers; keep
   `ToByteArray`/`ToRuneArray` at the MD-072 boundary (§§ 72–73).
   Update 2026-11-23 (Claude): `ToRuneArray` of a string Place lowers from

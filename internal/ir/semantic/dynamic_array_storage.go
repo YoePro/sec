@@ -203,6 +203,12 @@ func verifyDynamicArrayStorageOperation(types *TypeTable, op Operation, values m
 		default:
 			return fmt.Errorf("dynamic-array.grow-backing transition %q is not establish-domain, advance-epoch or replace-domain", op.Backing.Transition)
 		}
+		// Growing existing backing relocates it; only Movable backing may be
+		// relocated (P18 §§ 69–70). Establishing the first backing moves no
+		// element.
+		if sema.BackingTransitionKind(op.Backing.Transition) != sema.BackingTransitionEstablishDomain && op.Backing.Stability != string(sema.AddressStabilityMovable) {
+			return fmt.Errorf("dynamic-array.grow-backing relocates %s backing; only Movable backing may be relocated (P18 § 69)", op.Backing.Stability)
+		}
 		return verifyBackingFacts(op)
 	case OpDynamicArrayAllocate:
 		if len(op.Operands) != 0 || len(op.Results) != 3 {
@@ -593,7 +599,9 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 	// unmoved and registered.
 	committed := append([]Operation(nil), fb.pendingArgumentCancels[pendingDepth:]...)
 	fb.pendingArgumentCancels = fb.pendingArgumentCancels[:pendingDepth]
-	fb.emitEnsuredAppendCommit(owner, appendOp, count, plan, allocationType, failure, loc, func() { fb.emitAll(committed) })
+	if err := fb.emitEnsuredAppendCommit(owner, appendOp, count, plan, allocationType, failure, loc, func() { fb.emitAll(committed) }); err != nil {
+		return builtValue{}, err
+	}
 	success := fb.result(Operation{Kind: OpResultOk, Location: loc}, resultType)
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{success.id}}}, Location: loc})
 
@@ -681,15 +689,21 @@ func (fb *functionBuilder) buildEmptyRangeAppend(call *ast.CallExpression, membe
 // growth branches to failure with its AllocationError; the owner is
 // unchanged. fb.current is the block after appendOp.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 25–31, 35–37, 58–68.
-func (fb *functionBuilder) emitEnsuredAppend(owner builtValue, appendOp Operation, count *big.Int, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location) {
-	fb.emitEnsuredAppendCommit(owner, appendOp, count, plan, allocationType, failure, loc, nil)
+func (fb *functionBuilder) emitEnsuredAppend(owner builtValue, appendOp Operation, count *big.Int, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location) error {
+	return fb.emitEnsuredAppendCommit(owner, appendOp, count, plan, allocationType, failure, loc, nil)
 }
 
 // emitEnsuredAppendCommit is emitEnsuredAppend with an acceptance commit run
 // at the start of the ensured-capacity block, before the prepared append: a
 // destructive source becomes an owned operand only there (MD-135 § 8(2)-(3)).
-// Rules: rules/collections/collections.md — § 6.7A(2)-(3); rules/mlir/packages/sec-mlir-dialect_package18.md — Amendment MD-135.
-func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Operation, count *big.Int, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location, commit func()) {
+// Growth of existing backing relocates it, so a backing whose plan proves a
+// class other than Movable stops before any operation is emitted: P18 never
+// silently relocates pinned or address-stable storage (§§ 69–70).
+// Rules: rules/collections/collections.md — § 6.7A(2)-(3); rules/mlir/packages/sec-mlir-dialect_package18.md — Amendment MD-135, §§ 69–70.
+func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Operation, count *big.Int, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location, commit func()) error {
+	if plan.AddressStability != sema.AddressStabilityMovable {
+		return &UnsupportedFeatureError{Feature: "growth of a dynamic array whose backing is " + string(plan.AddressStability) + " (relocation is not permitted, P18 § 69)", Package: fb.owner.maxPackage, Location: loc}
+	}
 	boolean := fb.owner.module.Types.Intern(Type{Kind: TypeBool, Name: "bool"})
 	facts := BackingMetadata{
 		Domain: uint32(plan.Transition.Domain), Allocation: uint32(plan.Allocation), Context: uint32(plan.ContextIdentity),
@@ -730,6 +744,7 @@ func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Op
 		commit()
 	}
 	fb.emit(appendOp)
+	return nil
 }
 
 // buildDynamicArrayClear lowers `values.Clear()` on an owning dynamic array

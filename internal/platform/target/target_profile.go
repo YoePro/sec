@@ -7,13 +7,6 @@ import (
 	"sec/internal/layout"
 )
 
-// Target-profile families (rules/platform/target_profiles.md § 4).
-const (
-	FamilyHosted    = "hosted"
-	FamilyRTOS      = "rtos"
-	FamilyBareMetal = "baremetal"
-)
-
 // AllocationProvider is one entry of a target's verified allocation-provider
 // catalog: a canonical identity, the allocation modes it can serve, whether
 // it is the target's declared default, and its provenance. A manifest can
@@ -37,7 +30,7 @@ var allocationProviderCatalogs = map[string][]AllocationProvider{}
 // its canonical family: hosted → hosted, rtos → rtos, freestanding →
 // baremetal. Any other label fails closed.
 // Rules: rules/platform/target_profiles.md — § 41(1).
-func (definition Definition) ProfileFamily() (string, error) {
+func (definition Definition) ProfileFamily() (ProfileFamily, error) {
 	switch definition.Profile {
 	case "hosted":
 		return FamilyHosted, nil
@@ -59,9 +52,14 @@ func (definition Definition) AllocationProviders() []AllocationProvider {
 // one Target–Variant plan (target_profiles.md § 41(7)). ProviderIdentity is
 // empty when Absent. Capability facts beyond availability, activation and
 // context kind are owned by the provider entry once providers exist.
+// ResourceLimits keeps quantitative facts separate from activation. Until a
+// producer supplies a bound or explicit policy, every field is UnknownLimit.
+// ResourcePolicies keeps stack models and enforcement independent per resource;
+// an omitted enforcement mode never implies permission or a runtime fallback.
+// Rules: rules/platform/target_profiles.md §§14-15,22,41(7).
 type ResolvedTargetProfile struct {
 	TargetProfileIdentity  string
-	BaseProfileFamily      string
+	BaseProfileFamily      ProfileFamily
 	AllocationPolicy       string
 	PolicyFromBaseline     bool
 	AllocationAvailability layout.AllocationAvailability
@@ -69,6 +67,8 @@ type ResolvedTargetProfile struct {
 	AllocationContextKind  layout.AllocationContextProvider
 	ProviderIdentity       string
 	ProviderProvenance     string
+	ResourceLimits         ProfileResourceLimits
+	ResourcePolicies       ProfileResourcePolicies
 }
 
 // ResolveTargetProfile freezes the target profile and allocation policy of a
@@ -84,18 +84,40 @@ type ResolvedTargetProfile struct {
 // an error. A provider without a mode is checked but enables nothing.
 // Rules: rules/platform/target_profiles.md — §§ 41(1)-(7); rules/memory/allocation.md — § 28A;
 // MD-139 correction §§ 2-5.
+// The complete modeled result passes ValidateTargetProfile before publication
+// (rules/platform/target_profiles.md §§23,28).
 func ResolveTargetProfile(definition Definition, profile, mode, provider string) (ResolvedTargetProfile, error) {
+	resolved, err := resolveTargetProfile(definition, profile, mode, provider)
+	if err != nil {
+		return ResolvedTargetProfile{}, err
+	}
+	if err := ValidateTargetProfile(definition, resolved); err != nil {
+		return ResolvedTargetProfile{}, err
+	}
+	return resolved, nil
+}
+
+// resolveTargetProfile computes canonical family/allocation facts for the
+// explicit resolution and validation phases. Callers publish only after
+// ValidateTargetProfile succeeds; no source feature use is consulted here.
+// Rules: rules/platform/target_profiles.md §§23,28,41(1)-(9).
+func resolveTargetProfile(definition Definition, profile, mode, provider string) (ResolvedTargetProfile, error) {
 	family, err := definition.ProfileFamily()
 	if err != nil {
 		return ResolvedTargetProfile{}, err
 	}
-	if profile != "" && profile != family {
-		return ResolvedTargetProfile{}, fmt.Errorf("target %s/%s is a %s target; profile %q would reclassify it", definition.OS, definition.Arch, family, profile)
+	if profile != "" {
+		selected, err := ParseProfileFamily(profile)
+		if err != nil {
+			return ResolvedTargetProfile{}, err
+		}
+		if selected != family {
+			return ResolvedTargetProfile{}, fmt.Errorf("target %s/%s is a %s target; profile %q would reclassify it", definition.OS, definition.Arch, family, profile)
+		}
 	}
 	resolved := ResolvedTargetProfile{
-		TargetProfileIdentity: family, BaseProfileFamily: family,
+		TargetProfileIdentity: string(family), BaseProfileFamily: family,
 		AllocationAvailability: layout.AllocationAvailabilityUnknown,
-		AllocationActivation:   layout.AllocationDisabled,
 		AllocationContextKind:  layout.AllocationNoContext,
 	}
 	if mode == "" {
@@ -109,12 +131,14 @@ func ResolveTargetProfile(definition Definition, profile, mode, provider string)
 				return ResolvedTargetProfile{}, err
 			}
 		}
+		disposition := DispositionDisabled
 		if family == FamilyHosted {
+			disposition = DispositionEnabledIfSupported
 			if selected, err := lookupProvider(definition, "", "hosted"); err == nil {
-				resolved.activate(selected, layout.AllocationCompilerContext)
+				resolved.bindAllocationProvider(selected, layout.AllocationCompilerContext)
 			}
 		}
-		return resolved, nil
+		return resolved.withAllocationDisposition(disposition)
 	}
 	resolved.AllocationPolicy = mode
 	switch mode {
@@ -122,7 +146,7 @@ func ResolveTargetProfile(definition Definition, profile, mode, provider string)
 		if provider != "" {
 			return ResolvedTargetProfile{}, fmt.Errorf("provider %q contradicts allocation mode noalloc", provider)
 		}
-		return resolved, nil
+		return resolved.withAllocationDisposition(DispositionDisabled)
 	case "hosted", "embedded-arena":
 		selected, err := lookupProvider(definition, provider, mode)
 		if err != nil {
@@ -132,17 +156,17 @@ func ResolveTargetProfile(definition Definition, profile, mode, provider string)
 		if mode == "embedded-arena" {
 			context = layout.AllocationSuppliedContext
 		}
-		resolved.activate(selected, context)
-		return resolved, nil
+		resolved.bindAllocationProvider(selected, context)
+		return resolved.withAllocationDisposition(DispositionRequired)
 	}
 	return ResolvedTargetProfile{}, fmt.Errorf("allocation mode %q is not hosted, embedded-arena or noalloc", mode)
 }
 
-// activate records a verified provider as the supported, enabled context.
-// Rules: rules/platform/target_profiles.md — § 41(7).
-func (resolved *ResolvedTargetProfile) activate(provider AllocationProvider, context layout.AllocationContextProvider) {
+// bindAllocationProvider records qualified availability and context independently
+// of permission. withAllocationDisposition resolves activation before publication.
+// Rules: rules/platform/target_profiles.md §§3,5,23,41(7).
+func (resolved *ResolvedTargetProfile) bindAllocationProvider(provider AllocationProvider, context layout.AllocationContextProvider) {
 	resolved.AllocationAvailability = layout.AllocationSupported
-	resolved.AllocationActivation = layout.AllocationEnabled
 	resolved.AllocationContextKind = context
 	resolved.ProviderIdentity, resolved.ProviderProvenance = provider.ID, provider.Provenance
 }

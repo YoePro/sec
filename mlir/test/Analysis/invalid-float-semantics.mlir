@@ -107,7 +107,7 @@ func.func @invalid_classification(%x: f32) -> i1 {
 }
 // -----
 func.func @invalid_round(%x: f32) -> f32 {
-  // expected-error@+1 {{kind must be floor, ceiling, truncate, or nearest-even}}
+  // expected-error@+1 {{kind must be floor, ceiling, truncate, nearest-even, nearest-away, or away-from-zero}}
   %v = "sec.float.round"(%x) {kind = "away"} : (f32) -> f32
   return %v : f32
 }

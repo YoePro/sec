@@ -49,7 +49,7 @@ func.func @classify_kind(%a: f64) -> i1 {
 // -----
 
 func.func @round_kind(%a: f64) -> f64 {
-  // expected-error @+1 {{kind must be floor, ceiling, truncate, or nearest-even}}
+  // expected-error @+1 {{kind must be floor, ceiling, truncate, nearest-even, nearest-away, or away-from-zero}}
   %r = "sec.float.round"(%a) <{kind = "half-up"}> : (f64) -> f64
   return %r : f64
 }

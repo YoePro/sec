@@ -41,5 +41,19 @@ func validSequenceBoundsFailureBlock(module *Module, block *Block, values map[Va
 		return false
 	}
 	last := block.Operations[len(block.Operations)-1]
-	return len(block.Operations) == 3 && last.Kind == OpReturn && len(last.Operands) == 1 && last.Operands[0] == construct.Results[0].ID
+	if len(block.Operations) < 3 || last.Kind != OpReturn || len(last.Operands) != 1 || last.Operands[0] != construct.Results[0].ID {
+		return false
+	}
+	// The propagation edge leaves the invocation, so the cleanup of what is
+	// still owned there (a temporary, a local or a parameter that a fallible
+	// element replacement did not consume) runs before the return
+	// (destruction.md §§ 6.2, 8; MD-124 § 4(5)). Nothing else may intervene.
+	for _, operation := range block.Operations[2 : len(block.Operations)-1] {
+		switch operation.Kind {
+		case OpCleanupRunScope, OpCleanupRunFunction, OpOwnDestroyValue, OpOwnDestroyPlace:
+		default:
+			return false
+		}
+	}
+	return true
 }

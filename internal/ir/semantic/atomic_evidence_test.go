@@ -3,6 +3,8 @@ package semantic
 import (
 	"strings"
 	"testing"
+
+	"sec/internal/layout"
 )
 
 // TestAtomicEvidenceVerifier: semantic_ir.md § 123B(2)-(3). A fence built
@@ -74,5 +76,30 @@ func TestAtomicEvidenceVerifier(t *testing.T) {
 	}
 	if err := VerifyAtomicEmissionEvidence(module); err == nil || !strings.Contains(err.Error(), "atomic.Fence") {
 		t.Fatalf("emission gate: %v", err)
+	}
+}
+
+// TestAtomicEvidenceSharedContextVocabulary checks both proven evidence and
+// unresolved obligations at the IR boundary against the common categories.
+// Rules: rules/platform/target_profiles.md §19; rules/compiler/semantic_ir.md §123B.
+func TestAtomicEvidenceSharedContextVocabulary(t *testing.T) {
+	for _, availability := range []string{"supported", "unknown"} {
+		for _, context := range []string{"Ordinary", "Task", "Thread", "Interrupt", "Startup", "Shutdown", "", "worker-1", "ordinary", "IRQ0"} {
+			e := AtomicCapabilityEvidence{Operation: "Fence", Order: "SeqCst", Context: context, Availability: availability, Provenance: "test invocation contract"}
+			if availability == "supported" {
+				e.Implementation, e.ImplementationKind = "test-fence", "native-instruction"
+			} else {
+				e.Missing = "unresolved target capability"
+			}
+			op := Operation{Kind: OpAtomicFence, AtomicOrder: "SeqCst", AtomicEvidence: []AtomicCapabilityEvidence{e}}
+			err := verifyAtomicEvidence(op)
+			valid := layout.ContextID(context).IsCanonical() || availability == "unknown" && context == ""
+			if (err == nil) != valid {
+				t.Fatalf("%s context %q: %v", availability, context, err)
+			}
+			if op.AtomicEvidence[0] != e {
+				t.Fatal("verification changed invocation category")
+			}
+		}
 	}
 }

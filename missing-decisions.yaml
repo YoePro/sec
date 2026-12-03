@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-01"
-last_id: MD-158
+updated: "2026-12-03"
+last_id: MD-159
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -223,26 +223,6 @@ decisions:
       StringError route; separately protected operands retain the outer panic mode.
     classification: constraining
     status: decided-implementation-pending
-
-  - id: MD-044
-    area: stack-budget-project-contracts
-    rulebooks:
-      - rules/analysis/stack_analysis.md
-      - rules/projects/projects.md
-    description: >-
-      stack_analysis.md headings "Stack budgets" and "Budget validation"
-      define physical Domain, MeasurementLevel and MaximumBytes but explicitly
-      do not define configuration syntax. projects.md section 23 defines only
-      the analysis lsp_depth setting, with no stack-budget declaration. The
-      project-supplied contract producer needs an owning manifest section and
-      key syntax, byte-value representation, binding to canonical physical
-      stack domains (rather than logical roots), authoritative measurement
-      level and profile/target override precedence. The immutable compiler
-      budget model and explicit same-domain/same-level comparisons are
-      implemented independently; project parsing and activation of hard budget
-      policy must wait for this decision instead of accepting invented keys.
-    classification: localized
-    status: open
 
   - id: MD-045
     area: callable-and-external-stack-contract-producers
@@ -1055,23 +1035,6 @@ decisions:
     classification: constraining
     status: decided-implementation-pending
 
-  - id: MD-124
-    area: try-on-sequence-element-assignment
-    rulebooks:
-      - rules/errors/errorhandling.md
-      - rules/errors/runtime_checks.md
-      - rules/collections/collections.md
-    description: >-
-      Raised 2026-11-02 while closing P16. `try view[index]` reads an element with
-      IndexError, and collections.md § 14.5 uses `try users[id] = user` for maps, but
-      `try data[index] = value` on an array or slice is rejected with S1096 because
-      no rule names it a fallible assignment. Decide: (A) it is a fallible assignment
-      with IndexError that leaves the element unchanged on failure, matching the read;
-      (B) it stays invalid, and code checks the index or uses a borrowed element under
-      try. Recommended: A. P16 acceptance does not depend on this.
-    classification: localized
-    status: open
-
   - id: MD-127
     area: copyability-of-function-values-with-unknown-environment
     rulebooks:
@@ -1810,5 +1773,95 @@ decisions:
       contract on callable types and extern declarations) and otherwise (A);
       (D) leave them unchecked with a documented hole. Governance owner:
       frontend.borrowing.
+    classification: localized
+    status: open
+
+  - id: MD-159
+    area: block-expressions-rulebook-and-naming
+    rulebooks:
+      - rules/foundations/grammar.md
+      - rules/errors/errorhandling.md
+      - rules/control-flow/defer.md
+      - rules/compiler/semantic_ir.md
+      - "dedicated block-expression rulebook (not yet written; name to be decided)"
+    description: >-
+      Documentation request (2026-12-03, raised by Claude at the owner's
+      request). Block expressions are part of Sec 0.1.1 and are implemented
+      through parser, Sema, Semantic IR and Sec MLIR emission (governance
+      parser.yaml frontend.grammar-conformance "Block expressions, ..."
+      entries), but their normative text is spread over the MD-157
+      correction integration (grammar.md § 67A(1)-(6), § 43(2A), § 48(0);
+      errorhandling.md and semantic_ir.md "Amendment block expressions") and
+      several behaviors were fixed during implementation without rule text.
+      Decide (1) the NAME of the construct and its parts: "block expression"
+      (current code and rules), or an alternative such as "value block",
+      "result block" or "local block"; the name of a `return` that completes
+      it ("local return", "block return" or "block result"); the unsafe form
+      ("unsafe block expression"); and the name of the result continuation
+      used in Semantic IR. (2) PLACEMENT: keep grammar.md § 67A as the owner
+      with amendments, or write a dedicated rulebook (for example
+      rules/control-flow/block_expressions.md) that grammar.md, errorhandling.md,
+      defer.md and semantic_ir.md reference. (3) The rule text for behavior
+      implemented without explicit wording, each of which the owner should
+      confirm or change: (a) disambiguation: statement braces in a value
+      position are a block, `{}` and comma sequences are set literals
+      (MD-137), a nested lambda's return does not make the braces a block;
+      note that `{ input * 2 }` (one expression, no statement) is therefore
+      a one-element set literal, so the likely mistaken "final expression"
+      form reports "must return int, got set[int]"; decide whether that case
+      gets a mentor hint pointing at `{ return input * 2 }`;
+      (b) result typing: the first value return fixes the type with ordinary
+      contextual typing, an expected type shapes literals, `Ok(...)`/`Some`/
+      `None`/`Err` alone cannot type an untyped block; (c) try channel: an
+      unhandled bodyless try or fallible assignment propagates through the
+      block result, whose channel is the binding type, an earlier return, or
+      a LATER return (the check is deferred to the end of the body); a block
+      inside a test body is nearer than the test boundary; (d) loop
+      transfers: break/continue keep their loop target and supply no result,
+      a block whose every path breaks/continues/panics takes its context type
+      and is an error without one, a break in a block expression in a loop
+      body makes `while true` continuing, while a block expression in a loop
+      HEADER (condition or iterable) is not counted for that loop (open: which
+      loop such a break targets, or whether it is forbidden); (e) defer: a
+      block opened inside a defer body is a local try channel, a return
+      inside defer never targets a block outside it, and break/continue/
+      await/cancel/defer stay forbidden inside defer even within a block;
+      (f) lambdas and spawn bodies hide the enclosing block (their return and
+      try boundaries are their own); (g) `fallthrough` and `return <- value`
+      inside a block (fallthrough is never directly in a switch case there;
+      confirm it is simply invalid, and that `return <- v` is the terminal
+      transfer of the block result); (h) cleanup: the result edge runs the
+      cleanup of every scope it leaves before the enclosing expression
+      continues, expressed in Semantic IR as the existing fallthrough scope
+      exit with a BlockExpressionRecord and result edges marked by
+      BlockExpressionID; (i) diagnostics: the block-specific wording ("this
+      block expression returns T", "neither the block's binding nor its
+      returns establish one", "a final expression is not a result") and
+      whether the remaining Semantic IR limitations keep their named
+      unsupported-lowering form; (j) owned results: today `return x` of an
+      owned Place moves it implicitly into the block result like a function
+      return (recorded as a branch transfer), also when `x` is a binding
+      from OUTSIDE the block, which is then unavailable after the block
+      ("use of moved value"); decide whether an implicit move is right for
+      outer bindings or whether they need an explicit `return <-x` (block
+      locals clearly may move implicitly); (k) B59 (correction § 8(4),
+      unsafe/effect provenance verification): the only unsafe authorization
+      Semantic IR records today is that of volatile access (hardware, Sec
+      0.5) and direct `unsafe` call prefixes; an unsafe block expression
+      keeps its lexical unsafe scope and BlockExpressionRecord.Unsafe, but
+      there is nothing else to verify yet. Decide whether the B59 verifier
+      item moves to Sec 0.5 with the hardware work, or stays a 0.1.1 item;
+      (l) formatting: a one-line block expression such as `{ return a }` is
+      laid out multiline like every executable block (formatter.md § 8(4));
+      confirm, or allow a single-line form; (m) borrows through a block
+      result (implemented 2026-12-03 for rule text): a returned `ref`/`ref
+      mut` of surrounding storage, or a reference holder (also one local to
+      the block), makes the consuming binding hold that borrow; a result
+      nobody binds (an argument, a field read) is a temporary whose borrow
+      ends with its statement; a reference to a binding that ends with the
+      block is rejected; and Sec's existing no-shadowing rule means a block
+      local can never hide an outer name. Implementation continues meanwhile; renaming
+      after the decision is a mechanical follow-up. Governance owner:
+      frontend.grammar-conformance (block expression items).
     classification: localized
     status: open

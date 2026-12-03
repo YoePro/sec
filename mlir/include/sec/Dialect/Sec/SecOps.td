@@ -243,7 +243,7 @@ def Sec_FloatClassifyOp : Sec_Op<"float.classify", [Pure]> {
 }
 
 def Sec_FloatRoundOp : Sec_Op<"float.round", [Pure]> {
-  let summary = "Sec integral rounding: floor, ceiling, truncate or nearest-even";
+  let summary = "Sec integral rounding: floor, ceiling, truncate, nearest-even, nearest-away or away-from-zero";
   let arguments = (ins StrAttr:$kind, AnyType:$value);
   let results = (outs AnyType:$result);
   let hasVerifier = 1;

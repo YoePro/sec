@@ -335,6 +335,7 @@ fn Handle(vehicle: ref mut Vehicle) Result[void, SpeedError] {
 //   - rules/errors/panic.md — § 21 "@noPanic", registered panic reasons
 //   - rules/tooling/lsp.md — "Hover"
 func TestFunctionHoverShowsPanicSummary(t *testing.T) {
+	withDeepHover(t)
 	source := `module main
 
 fn Pick(values: ref int[], index: uint) int {

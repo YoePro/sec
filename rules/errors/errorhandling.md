@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-21
-- **Last updated:** 2026-12-01 (Amendment `OwnerCreationError`, Sec 0.1.1); 2026-12-01 (§ 9 protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (Amendment block-expression propagation boundary); 2026-11-30 (Amendment MD-135 acceptance facts through result handling); 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
+- **Last updated:** 2026-12-03 (§ 23 sequence element replacement, MD-124); 2026-12-01 (Amendment `OwnerCreationError`, Sec 0.1.1); 2026-12-01 (§ 9 protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (Amendment block-expression propagation boundary); 2026-11-30 (Amendment MD-135 acceptance facts through result handling); 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/errors/errorhandling.md`
@@ -1298,6 +1298,21 @@ Rules:
   propagation rules as ordinary `try`;
 - no explicit `Ok(...)` handler is permitted;
 - a fallible assignment without `try` is invalid.
+
+Sequence element replacement (MD-124, 2026-11-30, integrated 2026-12-03,
+`rules/corrections/applied/MD-124-fallible-sequence-element-assignment-correction-2026-11-30-20261203.md` § 5): `try values[index] = value` and
+`try resources[index] <- resource` on a writable `T[N]`, `T[]`, slice or list
+element are fallible assignment paths with the error type `IndexError`
+(variant `OutOfBounds`). Like `string +=`, ordinary indexed replacement keeps
+its existing checked, panicking form, so `values[index] = value` without `try`
+stays valid and is not an unhandled fallible assignment. The bounds error is one
+failure source of the statement: other supported fallible suboperations keep
+their own `try` boundary, first-failure order and error identity, and no error
+union or conversion is inferred. After a locally handled failure the statement
+continues normally without retrying; on propagation the enclosing cleanup
+follows the actual ownership state of the failure edge
+(`rules/collections/collections.md` §§ 8.3–8.4;
+`rules/errors/runtime_checks.md` § 24(4)).
 
 Assignment success is a normal success control-flow edge. It is not specified as
 an artificial source-level `Ok(())` value.

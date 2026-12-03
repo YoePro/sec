@@ -39,6 +39,953 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+## Codex release — explicit task migration model (2026-12-03)
+
+Closed concurrency.scheduling-v2 old Remaining 2: explicit permission/
+restriction modelling. ID/file Remaining 9 -> 8, Implemented 17 -> 18,
+no new Partial. Released six files: new internal/sema/scheduling/migration.go
+and migration_test.go; internal/sema/scheduling_points.go +
+scheduling_points_test.go; governance/concurrency_scheduling.yaml and this file.
+No target producer, TLS liveness solver, runtime/backend enforcement, MCP,
+units, default-values or LSP changes.
+
+Opaque immutable resolution distinguishes Unknown, Permitted, Forbidden and
+NotSchedulingPoint. Producer policy remains separate from active thread-bound
+reference/attachment/other affine requirements. Permission requires BOTH known
+runtime policy and a complete provenance-bearing liveness inventory; an empty
+or missing list alone never proves unrestricted execution. Known restrictions
+and prohibitions dominate even while other evidence is incomplete. Keep owner
+identities and source/reason/provenance; witnesses are detached, canonically
+ordered and exactly deduplicated. Inspection JSON cannot install evidence.
+
+Existing Sema yield facts carry the same model: Task.Yield starts Unknown;
+Thread.Yield is NotSchedulingPoint, never an implicit task migration boundary
+from native preemption or worker affinity. Forbidden requires preservation of
+physical identity or rejection; it does NOT prove that a scheduler already
+enforces non-migration. Task identity/context, ownership and synchronization
+guarantees are not inferred from permission. Selected-plan capability producers,
+actual affine/TLS liveness and backend/runtime enforcement remain under the
+existing separate scheduling points. No schema, source syntax or runtime added.
+
+Passed final model/Sema race (1.016s/1.116s), full Sema after source integration
+(38.232s; final inventory-completeness refinement covered by focused final race),
+existing sec analyse scheduling race (35.032s), final vet, traceability (0.216s),
+governance (0 problems), canonical fragment, 76 paths and global diff check.
+No timeouts or full CLI/LSP/native/MCP suites claimed. Latest Claude fixed-array
+default and P18 relocation releases read/preserved; his types.yaml Remaining +1
+is separate. Remove at cleanup.
+
+## Codex release — copyable metadata-only ThreadObserver (2026-12-03)
+
+Closed concurrency.thread-v2 old Remaining 8: the copyable metadata-only
+ThreadObserver[T] frontend point. ID/file Remaining 18 -> 17, Implemented
+20 -> 21, no new Partial. Working set released. ThreadPlatform producers,
+physical observer retention, Semantic IR and runtime/lowering remain under
+the existing separate thread items, not claimed here.
+
+Fixed actual holes: observer T wrongly inherited lifecycle/open-error discard
+obligations, reference containment and result-free call-graph dependencies;
+empty struct literals could fabricate observer state. T now remains a phantom
+completion identity. Actual ref ThreadObserver still carries its own borrow.
+Copies survive owner move/join/detach; dropping an observer cannot resolve an
+unjoined owner. Constructor/struct fabrication, owner-only members and writes
+to all four metadata properties get mandatory S1279 with actionable help.
+Platform reads retain a precise S1239 selected-target declaration boundary.
+Existing no-Wait/select behavior is preserved. No new runtime or ABI shape.
+
+Exact files: new internal/sema/thread_observer.go + thread_observer_test.go;
+thread_observer_wait.go; analyzer.go; analyzer_inference.go;
+compiler_known_calls.go; open_error_discard.go; static_destruction.go;
+internal/diagnostics/diagnostics.go; internal/traceability/testdata/baseline.txt
+(four now-documented functions removed, earlier removals preserved);
+new cmd/compiler/thread_observer_test.go + cmd/lsp/thread_observer_test.go;
+new testdata/sema/thread_observer_metadata_valid.sec + _invalid.sec;
+governance/concurrency_thread.yaml and this file. No LSP production, MCP,
+units/rounded-conversion or sec/ library changes.
+
+Passed full Sema after reference containment fix (43.989s), focused thread/
+open-error/diagnostic race (2.105s/1.009s), final observer race (1.092s), CLI/LSP
+race transport (17.694s/17.023s), vet, traceability (0.236s), governance (0 problems),
+canonical fragment, 141 paths and global diff check. CLI JSON and LSP share
+exactly five S1279 occurrences with help/ranges; valid reference-shaped phantom
+T is accepted. No timeouts or full CLI/LSP/native/MCP suites claimed. Latest
+Claude rounded-conversion/hover releases read and preserved. Remove at cleanup.
+
+## Codex release — native variadic overload identity (2026-12-03)
+
+Closed frontend.function-overload-backend-identity's final Remaining: 1 -> 0,
+Partial 1 -> 0, status implemented. declarations.yaml Remaining 108 -> 107.
+Identity acceptance is complete for represented functions; general homogeneous
+pack representation/execution remains explicitly under the existing
+frontend.functions-v2 pack lowering point (clarified, not added or closed).
+
+Released files: new testdata/build/native/overload_variadic_identity.sec,
+cmd/compiler/native_track_test.go, new internal/lowering/secmlir/
+overload_variadic_identity_test.go, internal/ir/semantic/call_construction.go,
+new ir/semantic/variadic_call_boundary_test.go, governance/declarations.yaml
+and this file. No cmd/lsp or MCP edits. Claude's MD-047 branch in
+call_construction.go was read and preserved; our addition is the independent
+native homogeneous-pack call guard before direct-call arity formation.
+
+Native fixture executes a fixed-preferred overload and five concrete typed
+pack specializations, including empty packs and int8/uint8 fixed parameters
+sharing physical i8. Tests preserve exact source-selected targets/arity, native
+rather than C ABI facts, unique call/definition symbols, 32/64-bit plans,
+reversed source/IR order, repeated emission and sole-demanded symbols.
+Homogeneous ...T declarations retain distinct signature identity; selected
+calls now stop with a source-located homogeneous native variadic pack call
+boundary for zero/one/many arguments instead of invalid call arity. A selected
+fixed sibling still works. No homogeneous native pack or C-varargs ABI invented.
+
+Passed all four native overload programs (7.259s, no skips), full Semantic IR
+(10.450s), focused IR/emitter race (1.457s/1.386s), final expanded boundary and
+overload race (1.107s/1.378s), final sole-pack emitter race (1.173s), vet,
+traceability (0.221s), governance (0 problems), canonical fragment, 27 paths and
+global diff check. No timeouts or full compiler/LSP/MCP suite claimed; actual
+native execution is on the configured host, not 32-bit target qualification.
+Latest Claude MD-047/hover releases read; his types.yaml Remaining +2 is separate.
+Remove at cleanup.
+
+## Codex release — associated immutable member identity (2026-12-03)
+
+Closed frontend.static-declarations-members old Remaining 5, the complete
+focused nested-owner/generic-specialization identity conformance point.
+ID 15 -> 14; declarations.yaml 109 -> 108; Implemented +1, no new Partial.
+Working set released: internal/sema/analyzer.go, analyzer_inference.go,
+new impl_nested_registration.go and static_associated_identity_test.go,
+internal/traceability/testdata/baseline.txt (one removal),
+governance/declarations.yaml and this file. No cmd/lsp or MCP edits.
+
+Tests exposed two source-resolution holes: qualified nested-target headers
+ran before their owner surface existed, and generic associated declarations/
+reads lacked owner parameter scope/concrete substitution. Headers now register
+validated owner surfaces by depth, primary before extensions at each depth,
+retaining defining-module authority. Reads substitute a detached result type;
+they do not mutate the template symbol. Tests cover two nesting levels,
+extension-owned nested types/values, both source-file orders, exact declaration
+navigation, same-named values under distinct owners, Option[int]/Option[string]
+and repeated reads, type-mismatch rejection, no short-name leaks and foreign
+primary-impl rejection. Literal nested impl block syntax and physical generic
+static storage/IR/lowering retain their existing open owners.
+
+Passed full Sema after fixes (39.587s), focused impl/static/generic race (3.890s),
+final expanded identity race (1.071s), focused existing IR tests (0.287s),
+Sema vet, traceability (0.294s), governance (0 problems), canonical fragment,
+86 paths and global git diff --check. No timeouts or full CLI/LSP/native/MCP
+suite claimed. Latest Claude hover/configuration claim read and preserved.
+Remove at cleanup.
+
+## Claude release — fixed-array element defaults carried explicitly (2026-12-03)
+
+frontend.default-values: array.default only for representation-implied
+element defaults; named/enum/struct-reaching elements build their resolved
+default once and use array.fill; enum defaults build as enum.constant; the
+verifier rejects array.default otherwise. types.yaml remaining +1 net (one
+item closed into implemented, two split items added). Touched
+internal/ir/semantic (defaults.go, verifier.go, new test) and
+internal/lowering/defaults/backends_test.go. No claim posted beforehand
+(oversight). Remove at cleanup.
+
+## Claude release — P18-17 closed, § 69 relocation guard (2026-12-03)
+
+P18-17 checkbox closed in package18-todo.md; lowering.yaml partial −1,
+implemented +1 (no remaining change). Growth of existing dynamic-array
+backing requires Movable backing in the Semantic IR builder, the Go verifier
+and the grow_backing MLIR verifier (DynamicArrayOps.cpp, one lit case).
+emitEnsuredAppendCommit now returns an error (fill, rune materialization,
+Append callers updated). build/sec-mlir rebuilt. No claim was posted
+beforehand (oversight). Remove at cleanup.
+
+## Claude release — MD-047 rounded conversion from binary floats (2026-12-03)
+
+Closed the float-source split item of frontend.units-v2 (types.yaml remaining
+−1, implemented +1). float.round gains kinds nearest-away and away-from-zero
+(Semantic IR, SecOps.cpp verifier, SecToLLVM Floats.cpp, package20.md § 67,
+two lit expectations). Sema classifies rounded float conversions NonFinite
+before OutOfRange. build/sec-mlir rebuilt (cmake -j 4); native test passes
+via llc (system clang cannot parse +qnan from the newer mlir-translate).
+Released all files of the claim. Remove at cleanup.
+
+## Claude release — MD-047 rounded conversions in Semantic IR (2026-12-03)
+
+Closed the constant and integer-source part of frontend.units-v2 "Semantic IR
+and lowering of rounded conversions"; the rest split into three remaining
+items (float source, decimal source, unit transforms). types.yaml remaining
++2 net (−1 closed, +3 split), implemented +1. Touched internal/ir/semantic
+(rounded_conversion.go, call_construction.go), new tests in
+internal/ir/semantic and internal/lowering/secmlir, governance/types.yaml.
+No claim was posted beforehand (oversight); no overlap with Codex releases.
+Remove at cleanup.
+
+## Claude release — LSP hover depth and responsiveness (2026-12-03)
+
+New whole point tooling.lsp-hover-depth-and-responsiveness, added and closed
+(tooling_lsp.yaml remaining 0 → 0, implemented +5). Hover detail follows
+lsp_depth (lsp.md § 33(4a), owner decision): interactive no call-graph/effect
+section, standard counted summary, deep everything grouped. Saves of unchanged
+open files no longer clear the analysis cache; line index and AST walk caches.
+Released: cmd/lsp hover/analysis files, tests, rules/tooling/lsp.md,
+governance/tooling_lsp.yaml. Remove at cleanup.
+
+## Codex release — resolved target-profile verification (2026-12-03)
+
+Closed platform.target-profiles old Remaining 30: verification commands for
+the first ResolvedTargetProfile slice. ID 30 -> 29; platform.yaml 241 -> 240;
+Implemented +1, no new Partial. Working set released: new
+internal/platform/target/VERIFYING.md, governance/platform.yaml and this file.
+The recipe documents reproducible checkout-root commands and their boundaries;
+dated results live in governance. No production or MCP changes.
+
+Passed full platform/project/layout race suites (target 1.850s, project 1.758s,
+layout 1.161s), focused compiler/LSP race (1.032s/1.027s) and atomic source/IR/
+Sec MLIR race (3.277s/1.287s/1.044s). Separate verbose Clang layout comparison
+passed (0.340s), not skipped. Vet clean; traceability 0.505s; governance 0 problems,
+canonical fragment, 48 paths present; four documentation links resolve;
+global git diff --check clean. No timeouts, full compiler/LSP/native/MCP suite
+or real provider/runtime qualification claimed. Latest Claude unsafe-block and
+collection releases read and preserved. Remove at cleanup.
+
+## Claude release — frontend.unsafe block expressions (2026-12-03)
+
+Closed memory.yaml frontend.unsafe "unsafe block expression on the general
+block expression" (remaining 1 -> 0, status implemented). Only a new test
+(TestUnsafeBlockExpression in internal/sema/block_expression_test.go); the
+behavior already landed with the block expression work. I forgot to post a
+claim before this step. Remove at next cleanup.
+
+## Claude release — MD-135 list.Insert and set.Add (2026-12-03)
+
+Closed collections.yaml "MD-135 list.Insert" and "MD-135 set.Add"; net
+remaining -2. internal/sema/collection_transactions.go
+inferTransactionalInsertion (boolean insertions leave the source
+ConditionallyAvailable after success); compiler_known_calls.go routes Insert
+and set.Add through it; new collection_boolean_insertion_test.go. Remove at
+next cleanup.
+
+## Codex release — context capability restrictions (2026-12-03)
+
+Closed platform.target-profiles old Remaining 19 (target_profiles.md §19).
+ID Remaining 31 -> 30; platform.yaml 242 -> 241; Implemented +1, no new Partial.
+Working set released. No MCP or Claude collection-transfer edits.
+
+CapabilityState.ForContext accepts only explicit inheritance/disabling under the
+canonical six categories. It preserves physical availability and cannot broaden
+global permission or default missing reachability to Ordinary. Target producers
+alias that same policy type; atomic queries inherit through the common service.
+AtomicCapabilities.ProfilePolicy returns detached global permission even when
+concrete carrier/layout evidence is missing.
+
+Fixed the actual Sema gap too: a physical implementation previously let known
+Disabled/NotApplicable use pass. Reachable use now gets mandatory S1261 with
+operation/order/context, restriction reason and provenance, without duplicate
+physical-denial errors. Missing layout cannot hide global denial.
+
+IMPORTANT for Sema fact consumers: ResolvedAtomicCapability.Availability is the
+requirement evidence status; Capability.Availability retains physical truth and
+Capability.Activation retains global permission. A known profile prohibition
+produces Unsupported plus S1261. Supported hardware with unresolved permission
+produces Unknown and a missing-activation obligation. Existing analysis-only IR
+preserves that obligation and executable emission rejects it as S1265; only
+explicit Enabled policy plus physical proof produces supported IR. Positive test
+fixtures now use WithAtomicCapabilityRules with qualified test-only Enabled
+policy. WithAtomicCapabilities still supplies physical facts only. No new source
+syntax, real-target support, IR/wire/key schema or runtime implementation.
+
+Exact files: new internal/layout/context_capability.go + context_capability_test.go;
+layout/atomic_capabilities.go; internal/platform/target/context.go + context_test.go;
+new internal/sema/atomic_context_policy.go + atomic_context_policy_test.go;
+sema/atomic_capability.go + atomic_capability_test.go;
+internal/lowering/secmlir/atomic_evidence_test.go; governance/platform.yaml and
+this file. Earlier changes in these files preserved, not reattributed here.
+
+Passed final atomic/context race suites: Sema 3.431s, layout 1.030s, IR 1.314s,
+Sec MLIR 1.051s; all platform/project/layout race suites (target 1.723s, project
+1.674s, layout 1.140s); focused compiler/LSP race 1.036s/1.021s; vet clean;
+traceability 0.469s. Final source gate/help race 1.146s. A temporary Go overlay
+suppressing the source gate reproduces 0 errors instead of 4; workspace source
+was never rolled back. No full compiler/LSP/native or MCP suite claimed.
+
+INCOMPLETE: the earlier broader LSP atomic group timed out at 120.123s in
+TestAtomicCoreIdentityLSP, before the final Sema fix (hover analysis in call-graph
+syntax-origin preparation); not a broad pass or a baseline-cause diagnosis.
+Narrow final LSP tests passed separately. Governance clean, 48 paths present,
+canonical platform.yaml and global git diff --check clean. Latest Claude
+MD-135 list.Insert/set.Add release read/preserved; his Remaining -2 is separate.
+Remove at cleanup.
+
+## Claude release — MD-135 map upsert value transfer (2026-12-03)
+
+Closed collections.yaml "MD-135 map indexed upsert value transfer"; net
+remaining -1. internal/sema/try_assignment_join.go mapUpsertFailureEntry
+(called from analyzer_try_assignment.go for map upsert targets); new
+map_upsert_transfer_test.go. Map IR stays with the general map lowering
+item. Remove at next cleanup.
+
+## Claude release — owned element and move replacement (2026-12-03)
+
+Closed collections.yaml "Owned element replacement in Semantic IR" (net -1);
+the MD-124 remaining item now holds only lists and native execution tests.
+Note for Codex: ownedLocalMoveLowerable now admits TransferSiteAssignment;
+Sema prepareOwnedCleanupAssignment and recordOwnedFieldAssignment accept
+`<-`; ownership_state.go exempts referent Places from the whole-owner
+replace-place rule; sequence_bounds.go admits cleanup ops on a propagation
+edge. New internal/ir/semantic/owned_element_assignment.go (+test); changed
+builder.go, fallible_element_write.go, dynamic_array_ops.go,
+slice_source_index.go, reference_lowering.go, reference_use.go,
+reference_receiver.go, cleanup_producers.go, ownership_capabilities.go,
+verifier.go; internal/sema/cleanup_assignments.go, analyzer.go. Remove at
+next cleanup.
+
+## Codex release — mandatory profile safety policy (2026-12-03)
+
+Closed platform.target-profiles old Remaining 18 (target_profiles.md §12).
+ID Remaining 32 -> 31; platform.yaml 243 -> 242; Implemented +1, no new Partial.
+Working set released. No MCP DTO/schema or Claude MD-124 source/IR edits.
+
+ResolvedTargetProfile.SafetyPolicy returns StaticProofOrDynamicCheck for every
+canonical family. Unknown family/identity fails closed; a derived identity's
+policy query retains its canonical lineage obligation without itself qualifying
+that derived profile. ValidateTargetProfile requires the policy before publication.
+CanElideMandatoryCheck accepts only the owning analysis's already-established
+cannot-fail decision; an unproven condition keeps its dynamic check. Invalid or
+weakened policies return false even with asserted proof. This introduces the
+canonical policy model, not new proof producers, actual check lowering, a general
+runtime dependency or physical panic strategy; those keep their own owners.
+
+IMPORTANT for fingerprint consumers: ProfileFingerprints now includes Safety,
+and the composite Profile key includes it. Older composite profile keys change;
+existing narrower identity/allocation/resource keys retain their meanings. No
+scalar-plan, Semantic IR or dialect schema bump. CLI target info also adds
+target_profile_safety_policy and a human safety-policy line. The underlying
+ResolvedTargetProfile DTO and project.resolve/MCP response shapes are unchanged.
+
+Exact files: new internal/platform/target/safety_policy.go + safety_policy_test.go;
+profile_validation.go; profile_fingerprints.go + profile_fingerprints_test.go;
+cmd/compiler/platform_target.go + platform_profile_fingerprints_test.go;
+governance/platform.yaml and this file. Earlier changes in those files preserved.
+
+Passed: platform/project/layout race suites (target 1.582s, project 1.638s,
+layout 1.139s), focused compiler/LSP race 1.028s/1.017s; vet clean; traceability
+0.391s. All registered families and baseline/noalloc modes, unresolved/invented
+policies, conservative failure results, safety fingerprints and CLI parity pass.
+No timeouts; no full compiler/LSP/native suite claimed; MCP adapter suite not run
+during its separate expansion. Governance clean, 41 paths present, platform.yaml
+canonical; scoped diff check clean. Global diff check retains the unrelated extra
+EOF blank line in internal/sema/try_failure_set.go, untouched here. Latest Claude
+MD-124 release read/preserved; a concurrent collections Remaining +1 offsets our
+Remaining -1 only in the global total. Remove at cleanup.
+
+## Codex release — resolved profile fingerprints (2026-12-03)
+
+Closed platform.target-profiles old Remaining 29 (target_profiles.md §§33-34).
+ID Remaining 33 -> 32; platform.yaml 244 -> 243; Implemented +1, no new Partial.
+Working set released. No MCP or Claude MD-124 source/IR edits.
+
+New API: Definition.ProfileFingerprints(profile) validates the profile and returns
+Identity, Allocation, Resources, detached ResourceConstraints keys and composite
+Profile under sec.profile-fingerprint/1. All eleven resource constraints reuse
+canonical queries and LimitIdentity. Keys retain bounds/units/states, enforcement,
+stack-model identities and runtime binding/failure facts; descriptive provenance
+and equivalent baseline/explicit selection do not alter semantic meaning.
+Profile keys compose with scalar-plan keys; they do not replace them or qualify
+runtime support. Future model fields require a dependency review in tests.
+Actual dependency-driven invalidation and new capability/provider producers remain
+separate owners. No existing scalar fingerprint, IR or dialect schema is changed.
+
+CLI target info adds target_profile_fingerprints in JSON and a human profile
+fingerprint line for the resolved family baseline, with no project overrides.
+The field is omitted if no canonical family resolves. Profile DTO shape and
+project.resolve/MCP responses are unchanged; parallel tooling may reuse the API.
+
+Exact files: new internal/platform/target/profile_fingerprints.go +
+profile_fingerprints_test.go; cmd/compiler/platform_target.go + new
+platform_profile_fingerprints_test.go; governance/platform.yaml and this file.
+
+Passed: platform/project/layout race suites (target 1.609s, project 1.621s,
+layout 1.127s), focused compiler/LSP race 1.029s/1.018s; vet and traceability clean.
+Final focused fingerprint race 1.035s after family/field-review tests. No timeouts;
+no full compiler/LSP/native suite claimed; MCP adapter suite deliberately not run.
+Governance clean, 39 paths present, platform.yaml canonical; scoped diff check
+clean. Global diff check still flags only the extra EOF blank line in concurrently
+changed internal/sema/try_failure_set.go, untouched here. Latest Claude nested-path
+MD-124 release read/preserved; his collections Implemented +1 is separate.
+Remove at cleanup.
+
+## Claude release — MD-124 nested destination paths (2026-12-03)
+
+Owner decision: every index of the destination path converts (recorded in
+collections.md § 8.3). collections.yaml: new implemented entry, remaining
+MD-124 IR item shrank (net 0). Changed internal/sema/analyzer_try_assignment.go,
+internal/ir/semantic/builder.go (buildNestedAggregateAssignment takes an
+optional *fallibleElementWrite; existing callers pass nil),
+fallible_element_write.go (shared failure edge), tests. Remove at next
+cleanup.
+
+## Claude release — MD-124 verifier unchecked index (2026-12-03)
+
+collections.yaml: new implemented entry for MD124-47; the remaining MD-124 IR
+item keeps only MD124-48 for the verifier (net 0). New
+internal/ir/semantic/index_proof_verification.go (verifyConstantIndexProofs,
+called from verifier.go for every function). analysis.yaml MD-044 activation
+item now names its implementation prerequisites. I forgot to post a claim
+before this step. Remove at next cleanup.
+
+## Codex release — profile baseline dispositions (2026-12-03)
+
+Closed platform.target-profiles old Remaining 12 (target_profiles.md §§5,23).
+ID Remaining 34 -> 33; platform.yaml 245 -> 244; Implemented +1, no new Partial.
+Working set released. No MCP or MD-124 source/IR edits.
+
+ProfileDisposition.Resolve handles Required, EnabledIfSupported, Disabled and
+TargetDefined against independent canonical availability, returning resolved
+CapabilityState only. Required and target-defined Enabled need Supported;
+unsupported/unknown EnabledIfSupported resolves Disabled. TargetDefined needs
+explicit resolved target permission; missing/unknown/invented states fail before
+freeze, with no partially publishable output. Availability is never repaired or
+inferred from source demand/host capabilities. Allocation baselines and explicit
+modes use this same resolver after provider evidence binding; provider selection,
+qualification, public validation, wire shape and fingerprints remain unchanged.
+The full family capability matrix and concrete producers remain separate owners.
+
+Exact files: new internal/platform/target/profile_disposition.go and
+profile_disposition_test.go; target_profile.go (this task only routes allocation
+activation through dispositions and renames activate to bindAllocationProvider);
+governance/platform.yaml and this file. Earlier family and validation changes in
+target_profile.go are preserved, not reattributed to this point.
+
+Passed: all platform/project/layout race suites (target 1.590s, project 1.730s,
+layout 1.134s), focused compiler/LSP race 1.019s/1.015s; vet clean; traceability
+0.434s. Tests cover every disposition/availability pair, concrete target
+permissions, invalid/unresolved inputs, all three synthetic provider family
+baselines, explicit modes and rejection of raw disposition values by profile
+validation. No timeouts; no full compiler/LSP/native suite claimed. MCP adapter
+suite deliberately not run during its separate expansion. Governance check clean,
+all 36 paths present, platform.yaml canonical. Scoped git diff --check clean;
+global check flags only an extra EOF blank line in concurrently changed
+internal/sema/try_failure_set.go (untouched here). Latest Claude MD-124 updates
+read and preserved; his collections Implemented +1/Remaining unchanged is separate.
+Remove at cleanup.
+
+## Claude release — MD-124 IR slices and dynamic arrays (2026-12-03)
+
+collections.yaml: new implemented entry for slices and owning dynamic arrays;
+the remaining MD-124 IR item shrank (net 0). Sema: commitFallibleIndexPlans
+(extracted from the TryFailureBounds commit in try_failure_set.go) now also
+marks MD-124 write plans fallible; MD-124 only accepts `=` and `<-`. IR:
+functionBuilder.fallibleWrite; slice_source_index.go and dynamic_array_ops.go
+element Place lowering route the active write's failure edge through
+fallibleElementFailure; builder.go fixed-array failure-mode check. Remove at
+next cleanup.
+
+## Codex release — shared capability state model (2026-12-03)
+
+Closed compiler.platform-model old Remaining 20 (platform_model.md §14;
+target_profiles.md §3). ID Remaining 51 -> 50; platform.yaml 246 -> 245;
+Implemented +1, no new Partial. Working set released.
+
+CapabilityAvailability and CapabilityActivation are canonical independent types.
+Allocation/atomic/IPC/mutex/physical-thread availability APIs are aliases; both
+existing activation APIs alias the shared permission vocabulary. CapabilityState
+requires Supported + Enabled for AllowsUse; allocation Arena context queries and
+Sema initialization runtime requirements consume the predicate. Unknown facts,
+NotApplicable and unresolved permission never grant use. Domain-specific proof,
+context, implementation and provenance validators remain in charge. The three
+resolved permissions remain distinct from internal construction states.
+
+Wire spellings, JSON shapes and fingerprint facts are unchanged, including the
+legacy allocation "unknown" versus atomic empty unresolved activation. No schema
+bump or new target capability support. Full family baselines, capability producers
+and contextual/executable qualification retain their separate open points.
+
+Exact files: new internal/layout/capability_state.go + capability_state_test.go;
+aliases in allocation_capabilities.go, atomic_capabilities.go, atomic_producer.go,
+ipc_capabilities.go, mutex_capabilities.go and physical_thread_capability.go;
+internal/sema/program_plans.go + new runtime_capability_state_test.go;
+governance/platform.yaml and this handoff. Earlier context-type work in
+atomic_capabilities.go is preserved, not part of this point. No MCP edits.
+
+Passed: full layout/platform/project race suites (layout 1.154s, target 1.548s,
+project 1.590s), focused Sema/IR race 10.285s/1.380s and compiler/LSP race
+37.209s/106.417s; vet and traceability clean. No timeouts. Cross-product,
+immutable-query, alias identity, JSON compatibility and initialization consumer
+tests pass. Governance clean, all 39 paths present, canonical formatting and
+global git diff --check clean. No full compiler/LSP/native suite claimed; MCP
+adapter suite deliberately not run during its separate expansion. Latest Claude
+MD-124 fixed-array IR release read and preserved; his collections Implemented +1
+with unchanged Remaining is separate. Remove at cleanup.
+
+## Claude release — MD-124 Semantic IR fixed arrays (2026-12-03)
+
+collections.yaml: split "MD-124 Semantic IR and lowering"; the fixed-array
+part is implemented (new entry), the rest stays one remaining item (net 0).
+New internal/ir/semantic/fallible_element_write.go (+test); builder.go
+buildArrayIndexAssignment takes an optional *fallibleElementWrite (existing
+caller passes nil); try_assignment.go dispatches to lowerFallibleElementWrite;
+internal/lowering/secmlir/fallible_element_write_emit_test.go. Remove at next
+cleanup.
+
+## Codex release — canonical semantic plan fingerprints (2026-12-03)
+
+Closed compiler.platform-model old Remaining 39 (platform_model.md §23).
+ID Remaining 52 -> 51, platform.yaml 247 -> 246; Implemented +1, no new Partial.
+Working set released. No MCP code was changed; its expansion remains separate.
+
+PlanFingerprints now canonicalizes detached address-domain order, nil/empty
+domain sets, reference defaults (64-bit epochs and panic exhaustion), C ABI
+display spelling and inactive ABI/float fields. Canonical ABI identity and
+representation properties remain dependencies, as do semantic reference proof/
+strategy identities. All binary-float guarantees now affect Architecture,
+Runtime and the composite plan, fixing omitted capability dependencies; other
+domains retain their independent meanings. Existing alignment/capability fact
+projections already discard producer order and descriptive provenance.
+
+IMPORTANT for all consumers, including the parallel MCP expansion: the internal
+fingerprint schema advances from sec.plan-fingerprint/1 to /2. Old keys are
+intentionally invalidated. PlanFingerprints API and plan JSON shape are unchanged;
+consumers should compute fresh values rather than persist expected digest text.
+This does not change the Semantic IR or dialect schema. Fingerprints establish
+no validity proof; complete plan composition and dependency-driven invalidation
+remain separately open.
+
+Exact files: internal/layout/plan_fingerprints.go, plan_fingerprints_test.go (new),
+governance/platform.yaml and this handoff. Also removed only the extra EOF blank
+line in internal/sema/try_assignment_join.go left by the completed MD-124 work;
+its code is unchanged. Existing target provenance tests were run/linked, not edited.
+
+Passed: full layout/platform/project race suites (layout 1.111s, target 1.508s,
+project 1.579s), focused compiler target/profile race suite 1.015s and LSP target/
+profile race suite 1.012s; vet clean; traceability 0.276s. No timeouts. Coverage:
+canonical equivalence, snapshot immutability, each float guarantee and selective
+domain/reference/ABI dependencies; prior capability provenance/order tests pass.
+No full compiler/LSP/native suite claimed; MCP adapter suite deliberately not run
+during its separate expansion. Governance check 0 problems, all 29 paths present,
+canonical formatting and global git diff --check clean. Snapshot:
+/tmp/sec-plan-semantic-fingerprints-20261203.json. Latest Claude MD-124 Sema
+release read and preserved; his collections Remaining -1 is separate. Remove at cleanup.
+
+## Claude release — MD-124 Sema (2026-12-03)
+
+Closed collections.yaml "MD-124 Sema: fallible sequence element replacement";
+net remaining -1 (execution-observable test IDs moved into the MD-124 IR
+item). Changed internal/sema/analyzer_try_assignment.go,
+try_assignment_join.go, new sequence_element_try_test.go; updated the MD-131
+expectation in constrained_member_compound_test.go (plain element try now
+fails with the IndexError channel). IR try_assignment.go only names the new
+boundary. Remove at next cleanup.
+
+## Claude release — MD-044 producer and C stack IDs (2026-12-03)
+
+Closed tooling_projects.yaml "MD-044 stack budget manifest producer" and
+errors_diagnostics.yaml "C diagnostics for MD-044 stack configuration"; net
+remaining -2 (unsupported-domain ID and consumer tests 8-9 folded into the
+existing analysis.yaml activation item). New C1001-C1004 in
+internal/diagnostics/configuration.go; internal/project/stack_budgets.go
+(+test); ManifestError gained an optional ID field (keyed literals only) and
+ParseManifest now rejects invalid stack tables. I forgot to post a claim
+before this step. Remove at next cleanup.
+
+## Codex release — explicit target-profile validation phase (2026-12-03)
+
+Closed platform.target-profiles old Remaining 23: explicit ResolveTargetProfile
+and ValidateTargetProfile phases (target_profiles.md §§23,28-29,41). ID Remaining
+35 -> 34; platform.yaml 248 -> 247, Implemented +1, no new Partial.
+Working set released. C namespace remained entirely with Claude.
+
+ResolveTargetProfile computes privately, invokes public ValidateTargetProfile
+and returns a zero profile on failure. Validation reuses the same canonical
+family/allocation resolver against the selected definition/catalog, rather than
+maintaining a second capability matrix. Invalid/imported drafts, reclassification,
+activation/context contradictions, unqualified provider identity/provenance,
+removed or mode-incompatible providers and obsolete baseline nomination fail
+before source use. An explicit provider survives a default-only change. Every
+modeled resource policy goes through the existing canonical query validator;
+its facts remain independent and never activate allocation. Validation is read-only
+and neither repairs the draft nor proves program requirements. It validates the
+profile against the owning resolver's definition, not an entire CompilationPlan.
+Future capability producers, derived profiles, plan verification and physical
+runtime qualification remain separately open; synthetic catalogs are not evidence
+of registered-target provider support.
+
+Exact files: internal/platform/target/profile_validation.go +
+profile_validation_test.go (new), internal/platform/target/target_profile.go,
+governance/platform.yaml, this handoff. Also removed only one extra EOF blank
+line from rules/analysis/stack_analysis.md introduced during the concurrent
+correction sync; its normative text is unchanged.
+
+Final passes after all guards: platform/project/layout race suites (target
+1.562s, project 1.649s, layout 1.122s); full MCP race/real stdio/CLI acceptance
+21.322s; focused CLI profile-selection/inspection race suite 1.016s; LSP manifest
+diagnostic race suite 1.018s; vet clean; traceability 0.274s. No timeouts.
+Governance: 0 problems, all 34 paths present, canonical formatting and global
+git diff --check clean. Snapshot: /tmp/sec-profile-validation-20261203.json.
+Latest Claude C-namespace release read and preserved; no overlapping edits.
+Remove at next cleanup.
+
+## Claude release — C namespace registry (2026-12-03)
+
+Closed errors_diagnostics.yaml "C configuration namespace registry support";
+net remaining -1 (consumer test 6 moved into the C stack-ID item). Changed
+internal/diagnostics/definition_model.go (+test), cmd/yamlstatus/
+diagnostic_audit.go (+test). NamespaceConfiguration exists now. Remove at
+next cleanup.
+
+## Claude release — MD-044, MD-124, C namespace corrections (2026-12-03)
+
+Integrated the three corrections and moved them to rules/corrections/applied/
+(-20261203). Rulebooks: diagnostics.md §§ 5(3), 5(14)-5(15), 9(6A) (namespace
+C); projects.md § 6(2A) + Amendment stack budgets; stack_analysis.md § 59(8) +
+Amendment stack budgets; target_profiles.md § 16; collections.md §§ 8.3-8.4;
+runtime_checks.md § 24(4); errorhandling.md § 23; semantic_ir.md § 126.17; P16
+§§ 53, 56 and slice IR § 20 follow-up notes. Governance remaining: +2
+errors_diagnostics (C registry, C stack IDs), +1 tooling_projects (MD-044
+producer), 0 analysis (MD-044 item rewritten as decided), +2 collections
+(MD-124 Sema, MD-124 IR). MD-044 and MD-124 removed from
+missing-decisions.yaml. Note for Codex: NamespaceConfiguration is not yet in
+internal/diagnostics. Remove at next cleanup.
+
+## Codex release — typed canonical target-profile families (2026-12-03)
+
+Closed platform.target-profiles old Remaining 12: Hosted, RTOS and BareMetal
+compiler-known families (target_profiles.md §§2,4,41). ID Remaining 36 -> 35;
+platform.yaml 249 -> 248, Implemented +1, no new Partial. Working set released.
+
+ProfileFamily is the shared compiler family type. ProfileFamilies returns the
+detached canonical inventory; ParseProfileFamily accepts only the existing
+hosted/rtos/baremetal selections. Registry label mapping now returns that type;
+ResolveTargetProfile rejects invalid/reclassifying selections before publishing
+facts; BaseProfileFamily and CLI target inspection carry the type. Family
+selection does not supply provider/runtime/capability evidence. Derived profile
+identities and complete capability baselines remain separate open points.
+
+JSON preserves prior strings. Family decoding validates before replacing the
+family: malformed/null input, registry labels, build-option names, allocation
+modes and invented families fail without changing its prior value. Empty is
+retained for unresolved inspection only, never a successful family selection.
+MCP schema vocabulary comes from the same compiler inventory; no new family
+aliases, manifest syntax, protocol shape or provider qualification are added.
+
+Exact files: internal/platform/target/profile_family.go + profile_family_test.go
+(new); internal/platform/target/target_profile.go; cmd/compiler/platform_target.go;
+cmd/sec-mcp/project_schema.go + project_schema_test.go; governance/platform.yaml
+and this handoff. Earlier resource/context changes in these dirty files remain
+intact and are not attributed to this family point.
+
+Passed: all platform/project/layout race suites (target 1.577s, project 1.596s,
+layout 1.147s); full MCP race/real stdio/CLI acceptance 12.062s; focused CLI
+profile-selection/inspection race suite 1.015s; LSP manifest-selection diagnostic
+race suite 1.010s; both vet runs clean; traceability 0.388s. No timeouts.
+All registered label mappings, all three families, cross-family rejection,
+unresolved-state distinction, strict family transport and SDK schemas covered.
+Governance check 0 problems, all 32 paths present, canonical formatting and
+git diff --check clean. Snapshot: /tmp/sec-profile-families-20261203.json.
+Latest Claude handoff checked; no overlapping active claim. Remove at cleanup.
+
+## Codex release — audited asm explicit unsafe boundary (2026-12-03)
+
+Closed platform.inline-assembly-v1 old Remaining 5 (inline_assembly.md §12;
+unsafe.md §§7,11,47,50,52). ID Remaining 51 -> 50; platform.yaml 250 -> 249.
+Consolidated the older classification-only Implemented entry into the complete
+verified entry: Implemented count stays 9 for the ID / 42 for the file, with
+no new Partial. Working set released.
+
+This is an already-enforced requirement, not a new production implementation:
+analyzeAsmStatement routes every asm through authorizeUnsafe. New source-backed
+108-case matrix tests all three accepted spellings (string, parenthesized
+string, structured), ordinary/unsafe fn bodies, explicit/nested blocks, scope
+entry/restoration and deferred bodies under linux-armv7, macos-amd64 and
+baremetal-cortex-m4 plans. A callable's unsafe status and target selection grant
+no body permission. Denied sites retain mandatory S1241, exact source spans and
+guidance; all trust sites retain authorization and obligations. The initial
+scope-restoration fixture was corrected to avoid the existing single-output asm
+return shorthand. Target operands, effects, control-flow contracts and native
+asm lowering remain separately open; no new executable support is claimed.
+
+Exact changed files: internal/sema/asm_unsafe_context_test.go (new),
+governance/platform.yaml, this handoff. Existing production files and CLI/LSP
+tests were inspected/run and linked as evidence, not changed.
+
+Passed: final Sema asm/unsafe race suite 1.699s; CLI unsafe-body and named-output
+lowering-boundary tests 19.063s; LSP unsafe-body race tests 28.253s; vet clean;
+traceability 0.242s. No timeouts. Governance check 0 problems, all 43 paths
+present, canonical format and git diff --check clean. Counts snapshot:
+/tmp/sec-asm-unsafe-boundary-20261203.json. Latest Claude try-chain release
+read and preserved; no overlapping work. Remove at next cleanup.
+
+## Codex release — deterministic target identity resolution (2026-12-03)
+
+Closed compiler.platform-model old Remaining 5 (platform_model.md §§15-16,21,28).
+ID Remaining 53 -> 52, platform.yaml 251 -> 250; Implemented +1, no new Partial
+checklist item. Corrected stale owner status planned -> partial and its summary
+to describe actual integration, not the complete future platform model.
+Working set released.
+
+ResolveIdentity normalizes existing OS/architecture aliases at the built-in
+registry boundary and requires exactly one definition. Find delegates to it,
+so direct callers, CLI and LSP no longer differ on alias handling. Unknown
+identities and duplicate definitions (including identical duplicates) fail
+closed. Typed errors retain requested/canonical identities and every sorted
+candidate; registry order cannot select a definition. Parse considers every
+hyphen split, retains embedded architecture names and rejects multiple
+registered interpretations. It deliberately preserves syntactically valid
+unknown spellings for diagnostics; parsing is not registry qualification.
+No new alias spellings, target capabilities, host fallback or CPU/device/
+external-definition schema are introduced. Other domains remain separate.
+
+Exact files: internal/platform/target/identity.go + identity_test.go (new),
+internal/platform/target/target.go; cmd/compiler/platform_target_test.go;
+cmd/lsp/target_identity_test.go (new); governance/platform.yaml and this handoff.
+
+Passed: all platform/project/layout race suites (target 1.522s, project 1.552s,
+layout 1.127s); independent MCP real stdio/CLI acceptance 20.177s; focused CLI
+identity/inspection race tests 1.021s and LSP identity/ambiguity tests 1.015s;
+vet clean; traceability 0.295s. CLI canonical/alias JSON includes identical
+fingerprints; LSP plans are identical. Governance: 0 problems, all 26 paths
+present, canonical format and git diff --check clean.
+
+INCOMPLETE: broad race selections Test.*(Target|Platform|ParseCompiler|FindTarget)
+in cmd/compiler and Test.*Target in cmd/lsp hit the 120s package timeout in
+TestAnalyseCrossTargetConformance and TestCrossTargetTypingRefreshesDependencies
+respectively. No full compiler/LSP pass or baseline-cause claim. Focused passes
+above do not replace these missing broad results. Full commands/results are
+recorded in platform.yaml. Snapshot:
+/tmp/sec-platform-identity-resolution-20261203.json. Latest Claude try-chain
+release read and preserved; his errors.yaml Partial change is separate from
+this platform delta. Remove at next cleanup.
+
+## Claude release — try-chain owned intermediate receivers (2026-12-03)
+
+errors.yaml frontend.errorhandling-v2: split "try-chain-intermediate-lowering";
+the propagating owned-receiver part is implemented (new implemented entry),
+the remainder (handled chains across the join, native execution, Option
+receivers) stays one remaining item; net remaining 0. Changed
+internal/ir/semantic/failure_set_try.go (routeFailure ends the protected
+expression's temporaries per failure edge; propagation target sees only
+older temporaries) and new try_chain_owned_receiver_test.go. Remove at next
+cleanup.
+
+## Claude release — Block expressions precise ownership (2026-12-03)
+
+Closed parser.yaml "Block expressions, Sema/IR: precise ownership, borrows
+and cleanup"; net remaining -1. Sema: block results carry borrows under a
+synthetic holder "{block file:line:col}" (never a source identifier), taken
+over by bindBorrowHoldersFromExpression (new *ast.BlockExpression case) or
+dropped at statement end (analyzeStatement deferred hook). Files:
+internal/sema/block_expressions.go, analyzer.go, block_expression_test.go;
+internal/ir/semantic/block_expressions_test.go. I forgot to post a claim
+before this step. Remove at next cleanup.
+
+## Claude release — Block expressions owned results (2026-12-03)
+
+Closed parser.yaml "Block expressions, Semantic IR: owned results"; net
+remaining -1. Sema: validateBlockResultTransfer records a returned owned
+Place as a TransferSiteBranch move. IR: owned merge parameter; block
+expressions count as fresh arguments (cleanup_producers.go ownedArgumentLowerable
+/freshArgument) and fresh discards (discard.go). MD-159 extended with (j)-(l)
+(implicit move of outer bindings, B59 placement 0.1.1 vs 0.5, one-line
+layout). I forgot to post a claim before this step. Remove at next cleanup.
+
+## Codex release — canonical execution-context categories (2026-12-03)
+
+Closed platform.target-profiles old Remaining 22: six compiler-known execution
+contexts (target_profiles.md §19). ID Remaining 37 -> 36; platform.yaml 252 ->
+251, Implemented +1, no new Partial. Working set released.
+
+layout.ContextID is the common category authority: Ordinary, Task, Thread,
+Interrupt, Startup, Shutdown. The target-profile API and legacy AtomicContext
+are aliases of the same type; Sema consumes the shared detached stable inventory,
+and the IR evidence verifier calls the canonical validator instead of maintaining
+a duplicate switch. Exact wire strings and capability identities are unchanged;
+no schema bump. Empty/unresolved reachability never defaults to Ordinary;
+arbitrary IDs, worker names, source names and vectors are not categories.
+Existing Task/Thread/Interrupt invocation derivation and open obligations stay
+intact. Category introduction grants no permissions or target support. Context
+policies, capability restriction and additional reachability producers remain
+separately open, not claimed by this category-definition point.
+
+Exact files: internal/layout/context.go + context_test.go (new),
+internal/layout/atomic_capabilities.go; internal/platform/target/context.go +
+context_test.go (new); internal/sema/atomic_capability.go;
+internal/ir/semantic/atomic_evidence.go + atomic_evidence_test.go;
+governance/platform.yaml and this handoff.
+
+Passed: all platform/layout/project race suites, full Semantic IR race suite
+53.127s, Sema atomic race tests 3.463s, full independent MCP race/stdio/CLI suite
+17.595s. Vet clean; traceability 0.521s. Governance check 0 problems, all 29
+paths present, canonical formatting and git diff --check clean. Snapshot:
+/tmp/sec-platform-context-categories-20261203.json. Concurrent Claude parser
+Remaining -1 is separate from this platform delta. Latest Claude owned-result
+release read and preserved; no overlapping files. Remove at next cleanup.
+
+## Codex release — three target-profile resource-policy points (2026-12-03)
+
+Closed platform.target-profiles old Remaining 22,23,24: separate execution-stack
+models/budgets, independent task/thread/count/heap constraints and resource
+enforcement policies (target_profiles.md sections 14-18). ID Remaining 40 -> 37;
+platform.yaml 255 -> 252, Implemented +3, no new Partial. Working set released.
+
+ResolvedTargetProfile.ResourcePolicies and StackPolicy/CountConstraint/
+ByteConstraint queries keep all four execution-stack models, budgets and
+enforcement separate, alongside five independent count domains and static/heap
+bytes. Unknown models never inherit main/worker/host stack facts. Model and
+policy provenance remain detached; task counts never become thread counts and
+heap budgets never activate allocation. WithResourcePolicies validates every
+supplied policy before publishing a value; failures return a zero profile.
+
+Assess consumes an applicable verified upper bound from the owning analysis;
+it never derives one. StaticRequired rejects missing/insufficient proofs and
+Unknown limits; NoDeclaredLimit remains no finite constraint, not physical
+capacity. RuntimeEnforced requires the supplying runtime/platform's declared
+exhaustion contract even when a numeric comparison proves the upper bound fits.
+The contract binds exact plan/resource/semantic-limit/stack-model identities and
+retains failure behavior/provenance; the result retains a runtime enforcement
+obligation, never an implicit physical realization. Advisory never decides
+language validity. Empty mode is unresolved, not Advisory or dynamic permission.
+These are complete profile-level facts/query/validation responsibilities (§16
+explicitly gives demand analysis to stack/ISR owners); source configuration,
+demand producers, physical runtime counters/failure paths and complete driver
+integration stay with their separately open owners. Test contracts establish
+no real-target support. Semantic limit fingerprints exclude descriptive origin
+and do not replace the independently supplied complete CompilationPlan identity.
+
+Exact files:
+- internal/platform/target/resource_policies.go (new), resource_policies_test.go (new)
+- internal/platform/target/target_profile.go
+- cmd/sec-mcp/project_schema_test.go (added policy roundtrip/schema conformance)
+- governance/platform.yaml (target-profile owner), this handoff
+
+Final full race suites passed: target 1.525s, all platform packages, projectconfig
+1.567s, project 1.561s and layout 1.143s; full MCP stdio/CLI parity suite 13.013s.
+Both vet runs clean; traceability 0.378s. Coverage: independent execution models/
+all resource domains, absent policies/stack models, exact boundary comparisons,
+unknown/no-declared states, required runtime failure contracts, plan/resource/
+limit/model invalidation, advisory non-validity, atomic publication, detached
+concurrent readers, profile JSON and actual SDK schema transport. Governance:
+0 problems in 47 fragments, all 20 owner paths exist, canonical YAML and global
+diff-check pass. No full compiler/LSP or physical runtime suite claimed.
+Latest Claude block-expression tooling claim preserved and checked; no overlap.
+Durable evidence is in platform.yaml. Remove this release at next cleanup.
+
+## Claude release — Block expressions tooling (2026-12-03)
+
+Closed parser.yaml "Block expressions, tooling" (B55, LSP return target,
+missing-result help); net remaining -1. New Sema accessor BlockExpressionAt
+(ResolvedBlockExpression). cmd/lsp: new block_expression_tooling.go (+test);
+hover.go gets one blockExpressionHover hook, main.go documentHighlightsForSource
+checks block highlights first. internal/formatter/block_expression_format_test.go.
+MD-159 extended with the `{ x }` set-literal pitfall. Remove at next cleanup.
+
+## Claude release — Block partial handlers before channel (2026-12-03)
+
+Closed parser.yaml "Block expressions, Sema: partial try handlers before the
+block channel is known"; net remaining -1. Residual checks in
+checkTryResidualPropagation/checkOptionResidualPropagation are deferred in an
+untyped block and patch the stored plan's EnclosingResultType afterwards;
+block wording via addResidualChannelError. Files: internal/sema/analyzer.go,
+analyzer_try_option.go, analyzer_try_assignment.go, block_expressions.go,
+block_expression_test.go; internal/ir/semantic/block_expressions_test.go.
+Remove at next cleanup.
+
+## Codex release — typed target-profile resource-limit states (2026-12-03)
+
+Closed platform.target-profiles Remaining 22 (target_profiles.md sections
+14-15,21-22). ID Remaining 41 -> 40; platform.yaml 256 -> 255, Implemented +1,
+no new Partial. Working set released.
+
+ResourceLimit[ResourceCount]/ResourceLimit[ResourceBytes] are immutable facts
+with KnownLimit (including zero), NoDeclaredLimit and UnknownLimit states.
+Unit fields prevent both assignment and explicit Go conversion across domains;
+JSON retains and validates the domain too. Finite values are nonnegative,
+canonical arbitrary-precision integers with provenance and detached queries.
+Only KnownLimit can prove an exact demand is within a finite constraint.
+NoDeclaredLimit is not infinite physical capacity; Unknown never proves even
+zero demand fits. Comparisons do not establish physical provisioning or enable
+capabilities. ResolvedTargetProfile.ResourceLimits includes the eleven current
+count/stack/static/heap facts; every unsupplied registered-target fact remains
+explicitly Unknown. Source configuration, producers, enforcement, generalized
+profile resolution, cache wiring and target qualification stay separately open.
+
+Strict JSON rejects ambiguous/missing/null/cross-unit/noncanonical data before
+replacing a fact. MCP's initial reflection schema treated private fact storage
+as an empty object; fixed before release by deriving its input/output schema
+overrides from canonical ResourceLimitSnapshot (no compiler SDK dependency).
+All five project tools retain SDK validation and canonical plan verification.
+Profile JSON now transports explicit resource states; changed proposals still
+undergo the existing exact-plan hash and startup approval checks.
+
+Exact files:
+- internal/platform/target/resource_limits.go (new), resource_limits_test.go (new)
+- internal/platform/target/target_profile.go
+- cmd/sec-mcp/project_schema.go (new), project_schema_test.go (new), project_tools.go
+- cmd/sec-mcp/go.mod (existing jsonschema dependency now direct; same version)
+- governance/platform.yaml (owner summary/state/evidence; existing reviewed/revised
+  field order in the hardware owner normalized for canonical editing only)
+- this handoff
+
+Final full race suites passed: target 1.401s, all platform packages, projectconfig
+1.453s, project 1.475s and layout 1.090s; full independent MCP 8.586s including
+real stdio and CLI/MCP acceptance. Both vet runs clean; traceability 0.216s.
+Tests cover state/zero/boundary semantics, 200-bit values, detached concurrent
+readers, constructor/query/snapshot mutation, strict atomic imports, every
+registered profile family, allocation-policy independence and schema transport.
+Governance: 0 problems in 47 fragments, all 18 owner paths exist, canonical YAML
+and global diff-check pass. No full compiler/LSP or native-runtime suite claimed.
+Latest Claude partial-handler and MD-159/block-expression releases checked;
+no overlap and concurrent edits preserved. Durable evidence is in platform.yaml.
+Remove this release at next cleanup.
+
+## Claude release — Block expressions IR failure edges, MD-159 (2026-12-03)
+
+Closed parser.yaml "Block expressions, Semantic IR: failure propagation and
+try-handler returns through the block result"; net remaining -1. Note for
+Codex: functionBuilder.emit now redirects every OpReturn emitted while a
+block expression body is being lowered to emitBlockFailureEdge (a result edge
+to the block's merge block); Sema cleanupTrySite has InBlock/BlockEntry and
+try/fallible-assignment error-propagation exits inside a block are scope
+exits (FunctionExit false) bounded by the block. Added MD-159 (block
+expression rulebook and naming request; last_id MD-159). Files:
+internal/ir/semantic/block_expressions.go (+test), builder.go;
+internal/sema/cleanup_exits.go, cleanup_plans.go, analyzer_try_assignment.go;
+missing-decisions.yaml. I forgot to post a claim before this step. Remove at
+next cleanup.
+
+## Codex release — MD-143 plan-time BuildInfo exclusion (2026-12-03)
+
+Closed tooling.project-version-model's whole plan-time exclusion point (old
+Remaining 1): ID Remaining 2 -> 1; tooling_projects.yaml 6 -> 5, Implemented +1,
+no new Partial. The existing cache Partial and native metadata representation
+Remaining stay open. Working set released.
+
+The restricted source-selection evaluator now exists. Its call prohibition and
+the shared attribute validator now report BuildInfo.Current through one located
+S1118 diagnostic explaining the circular CompilationPlan dependency, without
+falsely calling BuildInfo runtime-only. A supplied old/resolved snapshot never
+authorizes plan-time access. Ordinary code and semantic CTE remain accepted;
+no arbitrary user call/alias is evaluated to select the source graph. The exact
+reserved BuildInfo.Current spelling gets specialized help; other calls retain
+the generic plan-time diagnostic. No selection-language extension, new
+diagnostic ID or native string/Option lowering.
+
+Exact files:
+- internal/sema/build_info_plan_time.go (new), attributes.go, source_selection.go
+- internal/sema/build_info_plan_time_test.go (new)
+- cmd/compiler/build_info_plan_time_test.go (new)
+- cmd/lsp/build_info_plan_time_test.go (new)
+- testdata/sema/build_info_plan_time_invalid.sec (new)
+- governance/tooling_projects.yaml (version owner only), this handoff
+
+Final full Sema/traceability passed 45.424s/0.340s. BuildInfo/source-selection
+race regressions passed Sema 1.456s, CLI 34.267s, LSP 118.591s; final focused Sema
+race after the extra shared-attribute/unrelated-Current test passed 1.188s.
+Vet Sema/CLI/LSP clean. New CLI JSON/human errors retain ID/name/span/help and
+prevent artifacts; LSP unsaved correction clears the error. Both missing and
+present metadata snapshots, nested/boolean expressions (including false-and
+and true-or), config-based selection followed by semantic CTE and ordinary
+metadata reads pass. Governance: 0 problems in 47 fragments, all 75 owner paths
+exist, canonical owner YAML and global diff-check pass. No full compiler/LSP or
+native metadata representation suite claimed. Latest handoff checked; concurrent
+block-expression/cleanup and missing-decisions edits preserved untouched.
+Durable evidence is in tooling_projects.yaml. Remove at next cleanup.
+
 ## Codex release — ownership formatter preservation (2026-12-02)
 
 Closed lifetime.yaml frontend.ownership-v2 ownership-formatter-v2 (old Remaining

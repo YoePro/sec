@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+	"strings"
 	"sec/internal/lexer"
 	"sec/internal/sema"
 )
@@ -58,6 +59,22 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 			}
 			return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: loc}, typeID), nil
 		}
+	case sema.EnumDefault:
+		// default_values.md § 32: the member marked default, otherwise the
+		// first declared member, by identity rather than underlying value.
+		definition, ok := fb.owner.enumDefinition(typeID)
+		if !ok {
+			break
+		}
+		member := resolution.Value.Lexeme
+		if dot := strings.LastIndexByte(member, '.'); dot >= 0 {
+			member = member[dot+1:]
+		}
+		caseID, ok := enumCaseIDByName(definition, member)
+		if !ok {
+			return builtValue{}, fmt.Errorf("enum default member %q is not a case of %s", member, typ.Name)
+		}
+		return fb.result(Operation{Kind: OpEnumConstant, EnumCase: caseID, Location: loc}, typeID), nil
 	case sema.StructDefault:
 		definition, ok := fb.owner.structDefinition(typeID)
 		if !ok {
@@ -99,6 +116,22 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 		elementType, elementErr := fb.owner.internType(*typ.Element)
 		if elementErr != nil {
 			return builtValue{}, elementErr
+		}
+		if length.Sign() != 0 && !representationDefault(fb.owner.module, elementType) {
+			// The element default is not implied by the element's
+			// representation (a named type's range, membership or explicit
+			// default, an enum's default member, or a struct reaching one):
+			// array.default would leave it to a later stage that no longer
+			// knows it. The resolved element default is built once and
+			// copied into every element (P14 §§ 25–27).
+			if fb.owner.copyClassificationOf(*typ.Element) != sema.CopyTrivial || !fb.owner.triviallyDestructible(*typ.Element) {
+				return builtValue{}, fb.unsupported("fixed-array default of "+typ.Name+" whose non-trivial element default is not implied by its representation", lexer.Token{})
+			}
+			element, err := fb.buildResolvedDefault(*typ.Element, *resolution.ArrayElementDefault, loc)
+			if err != nil {
+				return builtValue{}, err
+			}
+			return fb.result(Operation{Kind: OpArrayFill, Operands: []ValueID{element.id}, ArrayElementType: elementType, ArrayLength: length.String(), Location: loc}, typeID), nil
 		}
 		op := Operation{
 			Kind: OpArrayDefault, ArrayElementType: elementType,

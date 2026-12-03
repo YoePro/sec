@@ -13,6 +13,7 @@ import (
 // compiler facts, including mixed evidence and spawn's synchronous boundary.
 // Rules: rules/memory/allocation.md — §§24,29(1)-(2),30; rules/tooling/lsp.md — "Hover".
 func TestAllocationHoverCanonicalParity(t *testing.T) {
+	withDeepHover(t)
 	file := "../../testdata/sema/allocation_facts_valid.sec"
 	data, err := os.ReadFile(file)
 	if err != nil {

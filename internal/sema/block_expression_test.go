@@ -3,6 +3,10 @@ package sema
 import (
 	"strings"
 	"testing"
+
+	"sec/internal/ast"
+	"sec/internal/lexer"
+	"sec/internal/parser"
 )
 
 const blockExpressionPrelude = `module main
@@ -82,6 +86,15 @@ fn UnsafeStatementInside(input: int) int {
     return value
 }
 
+fn OwnedResult(input: int) int {
+    let t := {
+        let tok := Token { id: input }
+        return tok
+    }
+    Sink(<-t)
+    return input
+}
+
 fn Argument(input: int) int {
     return Compute() + { return input }
 }
@@ -102,13 +115,14 @@ fn main() int {
 	}
 
 	for name, check := range map[string]struct{ body, want string }{
-		"missing result":     {"fn F(input: int) int {\n    let x := {\n        let y := input\n        discard y\n    }\n    return x\n}\n", "block expression can reach its end without returning a value"},
-		"fallthrough branch": {"fn F(input: int) int {\n    let x := {\n        if input > 0 {\n            return 1\n        }\n    }\n    return x\n}\n", "block expression can reach its end without returning a value"},
-		"bare return":        {"fn F() int {\n    let x := {\n        return\n    }\n    return x\n}\n", "a bare return cannot supply the value of a block expression"},
-		"incompatible":       {"fn F(flag: bool) int {\n    let x := {\n        if flag {\n            return 1\n        }\n        return \"a\"\n    }\n    return x\n}\n", "block expression returns string here but int on an earlier path"},
-		"local reference":    {"fn F() int {\n    let r := {\n        let local := 5\n        return ref local\n    }\n    return *r\n}\n", "cannot return a reference to local, which ends with the block"},
-		"moved on a path":    {"fn F(flag: bool) int {\n    let t := Token { id: 1 }\n    let r := {\n        if flag {\n            Sink(<-t)\n            return 1\n        }\n        return 2\n    }\n    return r + t.id\n}\n", "no longer available"},
-		"no panic guarantee": {"@noPanic\nfn F(input: int) int {\n    let x := {\n        return 100 / input\n    }\n    return x\n}\n", "does not satisfy @noPanic"},
+		"missing result":        {"fn F(input: int) int {\n    let x := {\n        let y := input\n        discard y\n    }\n    return x\n}\n", "block expression can reach its end without returning a value"},
+		"fallthrough branch":    {"fn F(input: int) int {\n    let x := {\n        if input > 0 {\n            return 1\n        }\n    }\n    return x\n}\n", "block expression can reach its end without returning a value"},
+		"bare return":           {"fn F() int {\n    let x := {\n        return\n    }\n    return x\n}\n", "a bare return cannot supply the value of a block expression"},
+		"incompatible":          {"fn F(flag: bool) int {\n    let x := {\n        if flag {\n            return 1\n        }\n        return \"a\"\n    }\n    return x\n}\n", "block expression returns string here but int on an earlier path"},
+		"local reference":       {"fn F() int {\n    let r := {\n        let local := 5\n        return ref local\n    }\n    return *r\n}\n", "cannot return a reference to local, which ends with the block"},
+		"outer moved as result": {"fn F() int {\n    let t := Token { id: 1 }\n    let r := {\n        return t\n    }\n    return r.id + t.id\n}\n", "use of moved value t"},
+		"moved on a path":       {"fn F(flag: bool) int {\n    let t := Token { id: 1 }\n    let r := {\n        if flag {\n            Sink(<-t)\n            return 1\n        }\n        return 2\n    }\n    return r + t.id\n}\n", "no longer available"},
+		"no panic guarantee":    {"@noPanic\nfn F(input: int) int {\n    let x := {\n        return 100 / input\n    }\n    return x\n}\n", "does not satisfy @noPanic"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			joined := ""
@@ -426,5 +440,236 @@ test "block channel in test" {
 	}
 	if !strings.Contains(joined, "this block expression returns int") {
 		t.Fatalf("try in a test's block expression bypassed the block channel:\n%s", joined)
+	}
+}
+
+// Partial try handlers before the block channel is known: residual failures
+// of a partial Result or Option handler set in an untyped block propagate
+// through the channel a later return establishes, are rejected with block
+// wording when the later result is scalar or no channel is established, and
+// the stored handler plan records the block result as its enclosing type.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(4)–(5)
+//   - rules/errors/errorhandling.md — § 16, § 12 amendment
+func TestBlockExpressionPartialHandlersBeforeChannel(t *testing.T) {
+	prelude := `module main
+
+type MultiError enum error {
+    First,
+    Second,
+}
+
+fn ReadMulti() Result[int, MultiError] {
+    return Ok(1)
+}
+
+fn Find() Option[int] {
+    return Some(2)
+}
+
+`
+	valid := prelude + `fn ResultLater(flag: bool) Result[int, MultiError] {
+    let r := {
+        let value := try ReadMulti() {
+            Err(MultiError.First) => 0
+        }
+        if flag {
+            return ReadMulti()
+        }
+        return Ok(value)
+    }
+    return r
+}
+
+fn OptionLater(flag: bool) Option[int] {
+    let r := {
+        let value := try Find() {
+            None where flag => 0
+        }
+        let next: Option[int] := Some(value)
+        return next
+    }
+    return r
+}
+
+fn main() int {
+    return 0
+}
+`
+	parsed := parser.New(lexer.New(valid)).Parse()
+	if parsed.HasErrors {
+		t.Fatalf("parse: %v", parsed.Diagnostics)
+	}
+	analyzer := NewAnalyzer()
+	if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
+		t.Fatalf("partial handlers before the block channel rejected: %v", errors)
+	}
+	plans := 0
+	ast.Visit(parsed.Program, func(node any) bool {
+		if try, ok := node.(*ast.TryExpression); ok && len(try.Handlers) > 0 {
+			plan, found := analyzer.ResolvedTryPlanOf(try)
+			if !found || !plan.ResidualPropagates || !blockResultChannel(plan.EnclosingResultType) {
+				t.Errorf("%s: plan = %+v, %t; want residual through the block result", try.String(), plan, found)
+			}
+			plans++
+		}
+		return true
+	})
+	if plans != 2 {
+		t.Fatalf("checked %d partial handler plans, want 2", plans)
+	}
+
+	for name, check := range map[string]struct{ body, want string }{
+		"later scalar":  {"fn F() int {\n    let x := {\n        let value := try ReadMulti() {\n            Err(MultiError.First) => 0\n        }\n        return value\n    }\n    return x\n}\n", "but this block expression returns int"},
+		"no channel":    {"fn F() Result[int, MultiError] {\n    let x := {\n        let value := try ReadMulti() {\n            Err(MultiError.First) => 0\n        }\n        return Ok(value)\n    }\n    return x\n}\n", "neither the block's binding nor its returns establish a Result or Option result type for them"},
+		"option scalar": {"fn F(flag: bool) int {\n    let x := {\n        let value := try Find() {\n            None where flag => 0\n        }\n        return value\n    }\n    return x\n}\n", "but this block expression returns int"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			joined := ""
+			for _, err := range analyzeSourceRaw(t, prelude+check.body+"\nfn main() int {\n    return 0\n}\n") {
+				joined += err.Error() + "\n"
+			}
+			if !strings.Contains(joined, check.want) {
+				t.Fatalf("missing %q in:\n%s", check.want, joined)
+			}
+		})
+	}
+}
+
+// A reference result keeps its origin and authority: a binding of a block
+// that returns `ref t`, `ref mut t` or a block-local holder of `ref t` holds
+// that borrow, so moving t or taking a conflicting borrow while the binding
+// is live is rejected; a block result consumed within its statement (an
+// argument, a field read) ends its borrow with the statement; a block that
+// only reads through a local reference holds nothing afterwards.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(6)
+//   - rules/memory/borrowing.md — §§ 11, 15
+func TestBlockExpressionReferenceProvenance(t *testing.T) {
+	valid := blockExpressionPrelude + `fn Use(r: ref Token) int {
+    return r.id
+}
+
+fn Shared() int {
+    let t := Token { id: 1 }
+    let r := {
+        return ref t
+    }
+    return r.id + t.id
+}
+
+fn ReadOnly() int {
+    let mut t := Token { id: 1 }
+    let n := {
+        let inner := ref t
+        return inner.id
+    }
+    Sink(<-t)
+    return n
+}
+
+fn Argument() int {
+    let mut t := Token { id: 1 }
+    let n := Use({
+        return ref t
+    })
+    Sink(<-t)
+    return n
+}
+
+fn FieldRead() int {
+    let mut t := Token { id: 1 }
+    let n := {
+        return ref t
+    }.id
+    Sink(<-t)
+    return n
+}
+
+fn main() int {
+    return 0
+}
+`
+	if errors := analyzeSourceRaw(t, valid); len(errors) != 0 {
+		t.Fatalf("valid block reference results rejected: %v", errors)
+	}
+	for name, check := range map[string]struct{ body, want string }{
+		"move while borrowed": {"fn F() int {\n    let mut t := Token { id: 1 }\n    let r := {\n        return ref t\n    }\n    Sink(<-t)\n    return r.id\n}\n", "cannot move t while it is borrowed"},
+		"conflicting borrow":  {"fn F() int {\n    let mut t := Token { id: 1 }\n    let r := {\n        return ref mut t\n    }\n    let s := ref t\n    r.id = 4\n    return s.id\n}\n", "cannot create shared reference to t while it is mutably borrowed"},
+		"block-local holder":  {"fn F() int {\n    let mut t := Token { id: 1 }\n    let r := {\n        let inner := ref t\n        return inner\n    }\n    Sink(<-t)\n    return r.id\n}\n", "cannot move t while it is borrowed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			joined := ""
+			for _, err := range analyzeSourceRaw(t, blockExpressionPrelude+check.body+"\nfn main() int {\n    return 0\n}\n") {
+				joined += err.Error() + "\n"
+			}
+			if !strings.Contains(joined, check.want) {
+				t.Fatalf("missing %q in:\n%s", check.want, joined)
+			}
+		})
+	}
+}
+
+// Unsafe block expressions: the lexical unsafe authorization begins and ends
+// with the braces, so an unsafe call inside them is authorized (B03) while one
+// after the closing brace (B50) or in an ordinary block without its own
+// direct authorization (B08 vs B09) is rejected; the result follows the
+// general explicit-return rules, so a final nonvoid call is a missing-result
+// error (B04); the unsafe statement and direct call keep their meaning (B06,
+// B07); and unsafe does not relax the result's lifetime rules (B51).
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 67A(2)–(6)
+//   - rules/memory/unsafe.md — §§ 4(4)–(5), 51(1), 53(1), 54(1), 55(2)
+func TestUnsafeBlockExpression(t *testing.T) {
+	prelude := "module main\n\nunsafe fn Peek() int {\n    return 1\n}\n\nunsafe fn Poke() void {\n}\n\n"
+	valid := prelude + `fn ExplicitReturn() int {
+    let v := unsafe {
+        return Peek()
+    }
+    return v
+}
+
+fn Statement() void {
+    unsafe {
+        Poke()
+    }
+}
+
+fn Direct() int {
+    return unsafe Peek()
+}
+
+fn AuthorizedInOrdinaryBlock() int {
+    let v := {
+        return unsafe Peek()
+    }
+    return v
+}
+
+fn main() int {
+    return 0
+}
+`
+	if errors := analyzeSourceRaw(t, valid); len(errors) != 0 {
+		t.Fatalf("valid unsafe block expressions rejected: %v", errors)
+	}
+	for name, check := range map[string]struct{ body, want string }{
+		"B04 final call":     {"fn F() int {\n    let v := unsafe {\n        let x := 1\n        discard x\n        Peek()\n    }\n    return v\n}\n", "block expression can reach its end without returning a value"},
+		"B08 ordinary block": {"fn F() int {\n    let v := {\n        return Peek()\n    }\n    return v\n}\n", "calling unsafe function Peek requires unsafe"},
+		"B50 outside brace":  {"fn F() int {\n    let v := unsafe {\n        return 1\n    }\n    return v + Peek()\n}\n", "calling unsafe function Peek requires unsafe"},
+		"B51 lifetime":       {"fn F() int {\n    let r := unsafe {\n        let local := 5\n        return ref local\n    }\n    return *r\n}\n", "cannot return a reference to local, which ends with the block"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			joined := ""
+			for _, err := range analyzeSourceRaw(t, prelude+check.body+"\nfn main() int {\n    return 0\n}\n") {
+				joined += err.Error() + "\n"
+			}
+			if !strings.Contains(joined, check.want) {
+				t.Fatalf("missing %q in:\n%s", check.want, joined)
+			}
+		})
 	}
 }

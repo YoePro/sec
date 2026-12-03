@@ -88,6 +88,7 @@ func (a *Analyzer) staticDestructionOrder() ([]string, []string) {
 // destructionBodies returns the callables that destroying a value of typ may
 // execute: the custom free of typ and of every owned field or payload type,
 // and every callable reachable from them.
+// Rules: rules/memory/destruction.md §3; rules/concurrency/threads.md §42(3).
 func (a *Analyzer) destructionBodies(typ Type) []CallableNode {
 	if a.callGraph == nil {
 		return nil
@@ -96,6 +97,12 @@ func (a *Analyzer) destructionBodies(typ Type) []CallableNode {
 	seen := map[string]bool{}
 	var visit func(Type)
 	visit = func(typ Type) {
+		// T identifies the observed completion type, never retained payload
+		// storage. Observer cleanup cannot invoke T's free/effect dependencies.
+		// Rules: rules/concurrency/threads.md §§41(4),42(2–3).
+		if isThreadObserverType(typ) {
+			return
+		}
 		key := canonicalTypeIdentity(typ)
 		if seen[key] {
 			return

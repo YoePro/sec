@@ -2626,6 +2626,7 @@ impl Worker {
 }
 
 func TestHoverShowsCallGraphReachabilityAndRecursion(t *testing.T) {
+	withDeepHover(t)
 	source := `module main
 
 fn alpha() void {
@@ -2680,6 +2681,7 @@ fn main() void {
 }
 
 func TestHoverShowsArenaEffectsAndSynchronousAllocationPath(t *testing.T) {
+	withDeepHover(t)
 	source := `module main
 
 fn Allocate() void {
@@ -3215,6 +3217,7 @@ fn Drain() void {
 }
 
 func TestCallHierarchyAndHoverPreserveSpawnExecutionRelations(t *testing.T) {
+	withDeepHover(t)
 	source := `module main
 
 fn TaskWork() void {}

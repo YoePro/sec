@@ -210,7 +210,8 @@ func (fb *functionBuilder) lowerReceiverWrite(stmt *ast.AssignmentStatement) (bo
 	if !rooted {
 		return false, nil
 	}
-	if !ok || stmt.Operator != "=" {
+	// `self.f <- v` replaces the field like `self.f = v` with an explicit move.
+	if !ok || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return true, fb.unsupported("receiver write other than a plain field assignment", stmt.Token)
 	}
 	leaf := plans[len(plans)-1].MemberType

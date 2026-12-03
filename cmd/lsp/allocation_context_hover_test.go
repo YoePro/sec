@@ -16,6 +16,7 @@ import (
 // Rules: rules/memory/allocation.md — §§5,6,17,29(1),(3); rules/tooling/lsp.md — "Allocation and escape analysis";
 // rules/mlir/packages/sec-mlir-dialect_package19.md — §§52–54,72–76.
 func TestAllocationContextHover(t *testing.T) {
+	withDeepHover(t)
 	file := "../../testdata/sema/allocation_context_facts_valid.sec"
 	data, err := os.ReadFile(file)
 	if err != nil {

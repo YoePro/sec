@@ -67,6 +67,10 @@ type cleanupExitKey struct {
 type cleanupTrySite struct {
 	Scope      CleanupScopeID
 	Invocation CallableID
+	// InBlock marks a try whose channel is a block expression result; its
+	// failure edge leaves the scopes up to BlockEntry, not the invocation.
+	InBlock    bool
+	BlockEntry CleanupScopeID
 }
 
 // cleanupFlowState is the per-analysis cleanup flow record.
@@ -148,13 +152,28 @@ func (a *Analyzer) recordCleanupPanic(token lexer.Token) {
 
 // recordCleanupTrySite retains where a try was analyzed.
 func (a *Analyzer) recordCleanupTrySite(expr *ast.TryExpression) {
-	if a.inDeferBlock || a.summaryPass {
+	if a.tryPropagationLeavesDefer() || a.summaryPass {
 		return
 	}
 	if a.cleanupFlow.trySites == nil {
 		a.cleanupFlow.trySites = map[*ast.TryExpression]cleanupTrySite{}
 	}
-	a.cleanupFlow.trySites[expr] = cleanupTrySite{Scope: a.currentCleanupScope, Invocation: a.currentCallable}
+	site := cleanupTrySite{Scope: a.currentCleanupScope, Invocation: a.currentCallable}
+	if entry, inBlock := a.blockExpressionCleanupEntry(); inBlock {
+		site.InBlock, site.BlockEntry = true, entry
+	}
+	a.cleanupFlow.trySites[expr] = site
+}
+
+// blockExpressionCleanupEntry returns the cleanup scope enclosing the
+// innermost block expression of the current invocation, whose result is the
+// propagation channel of a try analyzed now.
+// Rules: rules/foundations/grammar.md — § 67A(5)–(6).
+func (a *Analyzer) blockExpressionCleanupEntry() (CleanupScopeID, bool) {
+	if !a.insideBlockExpressionBody() {
+		return 0, false
+	}
+	return a.blockExpressionFrames[len(a.blockExpressionFrames)-1].cleanupEntry, true
 }
 
 // recordCleanupExit records the exact exited scopes and protected value, checking

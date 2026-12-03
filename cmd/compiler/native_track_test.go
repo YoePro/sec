@@ -46,6 +46,7 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"overload_identity", 0, false},
 		{"overload_specialization_identity", 0, false},
 		{"overload_nominal_identity", 0, false},
+		{"overload_variadic_identity", 0, false},
 		{"integer_conversions", 0, false},
 		{"characters", 0, false},
 		{"character_predicates", 0, false},

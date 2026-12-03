@@ -1367,6 +1367,10 @@ using the canonical P11 enum.
 
 No parallel `BoundsError` type.
 
+Follow-up (MD-124, integrated 2026-12-03): the fallible write
+`try writable[index] = value` uses the same `IndexError.OutOfBounds` identity;
+see § 56 and `rules/compiler/semantic_ir.md` § 126.17. It does not reopen P16.
+
 ---
 
 # 54. Slice element place
@@ -1440,6 +1444,13 @@ The slice does not own the element.
 The write mutates the owner's element in place.
 
 P16 complete path requires trivial replacement semantics.
+
+Follow-up (MD-124, integrated 2026-12-03, `rules/corrections/applied/MD-124-fallible-sequence-element-assignment-correction-2026-11-30-20261203.md` § 9(3)): the
+fallible form `try writable[index] = value` validates the index before
+evaluating the RHS and routes an invalid index to the typed
+`IndexError.OutOfBounds` error edge without forming the element Place; the
+canonical contract is `rules/compiler/semantic_ir.md` § 126.17. This is
+follow-up work, not part of the completed P16 acceptance subset.
 
 ---
 

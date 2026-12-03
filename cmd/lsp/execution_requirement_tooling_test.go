@@ -33,6 +33,7 @@ fn Work() void require(task) {
 // inside a require clause offers exactly task, thread and cancellable.
 // Rules: rules/tooling/lsp.md — § 13(3); rules/concurrency/cancellation.md — § 59(8).
 func TestExecutionContractTooling(t *testing.T) {
+	withDeepHover(t)
 	uri := uriFromPath(filepath.Join(t.TempDir(), "main.sec"))
 	text := executionContractToolingSource
 	hover := func(marker string) string {

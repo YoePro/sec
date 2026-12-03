@@ -25,9 +25,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	if boundary, ok := fb.coreArrayMaterializationBoundary(call); ok {
 		return builtValue{}, boundary
 	}
-	if _, rounded := fb.owner.analyzer.RoundedConversionOf(call); rounded {
-		// MD-047: Semantic IR has no rounding-conversion operation yet.
-		return builtValue{}, fb.unsupported("explicit rounded conversion (RoundingMode)", call.Token)
+	if plan, rounded := fb.owner.analyzer.RoundedConversionOf(call); rounded {
+		// MD-047: units.md § 30.
+		return fb.buildRoundedConversion(call, plan)
 	}
 	if fb.owner.analyzer.IsTypePackForward(call) {
 		return fb.buildPackForward(call)
@@ -105,6 +105,19 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	if resolved.Kind == sema.ResolvedInterfaceMethodCall {
 		return builtValue{}, fb.unsupported("interface method dispatch", call.Token)
+	}
+	// An unexpanded homogeneous pack is neither one scalar parameter nor C
+	// varargs. Until its representation exists, stop before a call with a
+	// mismatched physical arity can enter executable IR. Heterogeneous packs
+	// use the separate canonical specialization producer below.
+	// Rules: rules/declarations/functions.md §§28–29;
+	// rules/compiler/semantic_ir.md §27A; rules/platform/ffi.md §26.
+	if !resolved.Function.Extern && resolved.Function.GenericTypePack == "" {
+		for _, parameter := range resolved.Function.Parameters {
+			if parameter.Variadic {
+				return builtValue{}, fb.unsupported("homogeneous native variadic pack call", call.Token)
+			}
+		}
 	}
 	callee := functionID(resolved.Function, fb.owner.module.Types)
 	parameters := resolved.Function.Parameters

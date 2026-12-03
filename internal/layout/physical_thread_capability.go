@@ -10,12 +10,12 @@ import (
 // PhysicalThreadAvailability is target evidence, independent of logical tasks,
 // ordinary scalar layout, runtime creation exhaustion and compiler-host support.
 // Rules: rules/concurrency/cancellation.md §§11,24; rules/platform/platform_model.md §9.
-type PhysicalThreadAvailability string
+type PhysicalThreadAvailability = CapabilityAvailability
 
 const (
-	PhysicalThreadUnknown     PhysicalThreadAvailability = "unknown"
-	PhysicalThreadSupported   PhysicalThreadAvailability = "supported"
-	PhysicalThreadUnsupported PhysicalThreadAvailability = "unsupported"
+	PhysicalThreadUnknown     PhysicalThreadAvailability = CapabilityUnknown
+	PhysicalThreadSupported   PhysicalThreadAvailability = CapabilitySupported
+	PhysicalThreadUnsupported PhysicalThreadAvailability = CapabilityUnsupported
 )
 
 // PhysicalThreadCapability is a trusted producer's physical execution identity

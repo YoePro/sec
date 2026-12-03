@@ -594,6 +594,10 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 		a.reportProcessObserverConstruction(expr.Token, true)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	if isThreadObserverType(typ) {
+		a.reportThreadObserverConstruction(expr.Token, true)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	if _, owner := ownerCarrierType(typ); owner {
 		a.reportOwnerConstruction(expr.Token, typ)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -803,6 +807,9 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 		return Type{Kind: InvalidType}, false
 	}
 	if a.rejectProcessObserverPlatform(objectType, expr.Property.Value, expr.Property.Token) {
+		return Type{Kind: InvalidType}, false
+	}
+	if a.rejectThreadObserverMember(objectType, expr.Property.Value, expr.Property.Token) {
 		return Type{Kind: InvalidType}, false
 	}
 	if a.rejectHardwareFieldAccess(expr, objectType) {
@@ -1041,7 +1048,17 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 		return Type{}, false
 	}
 	a.bindDefinition(expr.Property.Token, symbol.Token)
-	return symbol.Type, true
+	// An associated declaration belongs to its concrete owner even when the
+	// declaration token is shared by all specializations. Never mutate the
+	// template symbol: another use may select different type arguments.
+	// Rules: rules/declarations/static.md §14; generics.md §17.
+	substitution := make(map[string]Type)
+	for index, parameter := range a.types[typeName].GenericParameters {
+		if index < len(typ.TypeArgs) {
+			substitution[parameter] = typ.TypeArgs[index]
+		}
+	}
+	return substituteGenericType(symbol.Type, substitution), true
 }
 
 func (a *Analyzer) inferArrayLiteral(expr *ast.ArrayLiteral) (Type, expressionValue) {
@@ -2191,6 +2208,10 @@ func (a *Analyzer) inferCompilerKnownConstructor(expr *ast.CallExpression) (Type
 	}
 	if name == "ProcessObserver" && a.expressionNamesType(expr.Callee) {
 		a.reportProcessObserverConstruction(expr.Token, false)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+	}
+	if name == "ThreadObserver" && a.expressionNamesType(expr.Callee) {
+		a.reportThreadObserverConstruction(expr.Token, false)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	// cancellation.md §§35–38: opaque owners are created by Background or

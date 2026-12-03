@@ -365,7 +365,8 @@ func (fb *functionBuilder) lowerElementPlace(expr *ast.IndexExpression, projecti
 		op.ArrayCheckKind, op.ArrayProofKind = ArrayIndexProvenSafe, proof
 		return fb.placeResult(op, placeType), nil
 	}
-	if indexPlan.CheckKind != sema.ArrayIndexRuntimeCheck || indexPlan.FailureMode != sema.ArrayIndexFailureOrdinary {
+	write := fb.fallibleWriteOf(expr)
+	if indexPlan.CheckKind != sema.ArrayIndexRuntimeCheck || write == nil && indexPlan.FailureMode != sema.ArrayIndexFailureOrdinary || write != nil && indexPlan.FailureMode != sema.ArrayIndexFailureFallible {
 		return builtValue{}, fb.unsupported("non-ordinary fixed-array element borrow failure mode", expr.Token)
 	}
 	boolType, err := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
@@ -377,7 +378,15 @@ func (fb *functionBuilder) lowerElementPlace(expr *ast.IndexExpression, projecti
 	failure := fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{predicate.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: location(expr.Token)})
 	fb.current = failure
-	fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: location(expr.Token)})
+	if write != nil {
+		// MD-124: a fallible replacement through a reference takes the
+		// typed IndexError edge before its replacement is evaluated.
+		if err := fb.fallibleElementFailure(write); err != nil {
+			return builtValue{}, err
+		}
+	} else {
+		fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: location(expr.Token)})
+	}
 	fb.current = success
 	op.ArrayCheckKind, op.ArrayProofKind, op.ArrayGuard = ArrayIndexRuntimeCheck, ArrayIndexProofGuarded, predicate.id
 	return fb.placeResult(op, placeType), nil

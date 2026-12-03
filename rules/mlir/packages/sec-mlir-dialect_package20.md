@@ -1416,7 +1416,14 @@ floor
 ceiling
 truncate
 nearest-even
+nearest-away
+away-from-zero
 ```
+
+`nearest-away` rounds a tie away from zero and `away-from-zero` moves every
+nonzero fraction away from zero; with the four kinds above they give every
+core `RoundingMode` case one kind (units.md § 30, MD-047; added 2026-12-03 for
+rounded conversions from binary floats). No source method maps to them yet.
 
 ---
 

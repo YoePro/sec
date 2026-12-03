@@ -993,6 +993,46 @@ integrations:
       - command: go run ./cmd/yamlstatus check
         result: planned work recorded on 2026-10-28 after source inspection confirmed raw member.ID in compilerKnownMemberHover, ID-based synthetic URI basenames and IDs in existing synthetic-definition expectations; no implementation claim
 
+  - id: tooling.lsp-hover-depth-and-responsiveness
+    area: tooling-lsp
+    status: implemented
+    integrated: "2026-12-03"
+    summary: >-
+      Hover detail follows the project's lsp_depth (owner decision 2026-12-03):
+      interactive presents no call-graph or effect section, standard a short
+      counted summary and deep every fact with repeated reasons grouped; a
+      declaration hover shows only its own overload; and ordinary hovers no
+      longer wait on whole-workspace reanalysis after a save or on repeated
+      per-request source scans.
+    rules:
+      - rules/tooling/lsp.md
+    code:
+      - cmd/lsp/hover.go
+      - cmd/lsp/hover_detail.go
+      - cmd/lsp/call_graph_hover.go
+      - cmd/lsp/panic_hover.go
+      - cmd/lsp/allocation_hover.go
+      - cmd/lsp/analysis_depth.go
+      - cmd/lsp/analysis_cache.go
+      - cmd/lsp/line_index.go
+      - cmd/lsp/ast_walk_cache.go
+      - cmd/lsp/duration_hover.go
+      - cmd/lsp/main.go
+    tests:
+      - cmd/lsp/hover_depth_policy_test.go
+      - cmd/lsp/hover_responsiveness_test.go
+      - cmd/lsp/hover_depth_test_helper_test.go
+    implemented:
+      - "Hover depth policy (2026-12-03, lsp.md § 33(4a)): callGraphHoverSuffix takes the depth resolved from the nearest manifest snapshot (unsaved edits included); interactive returns before any call-graph or effect work, standard renders callGraphHoverSummary (call counts, reachability, recursion and one counted line each for allocation, panic, effects and blocking; unknown facts stay marked unknown), deep renders the full section. Tests: TestHoverDepthPolicy; detail tests run at deep through withDeepHover."
+      - "Duplicate grouping (2026-12-03): identical unknown-allocation reasons collapse to one line with (×n) through countedLines, and panic causes are grouped per callee and call path with each Called-from line shown once and file names shortened to their base name. Tests: TestCountedLines, TestPanicHoverShowsAllCauses."
+      - "Declared overload only (2026-12-03): a hover on a function declaration or a resolved call shows the one overload the compiler resolved at that position (declaredOverloads); an unresolved or ambiguous position keeps the whole set."
+      - "Save no longer discards analysis (2026-12-03): workspace/didChangeWatchedFiles invalidates the analysis epoch only for manifest changes, created or deleted files, files that are not open, or open files whose disk text differs from the editor snapshot (watchedFilesAffectAnalysis); a plain save of an open document keeps its cached analysis and does not re-run diagnostics for every open document. Malformed parameters still invalidate. Test: TestWatchedFilesAffectAnalysis."
+      - "Per-request source scans cached (2026-12-03): a bounded physical-line index (LF, CRLF, CR) replaces strings.Split on every diagnostic token lookup; AST node and expression walks are cached per program and statement count with capacity-capped results; duration hover computes the hovered range once. Cached hover on the measured project fell from about 200 ms to about 65 ms. Test: TestPhysicalLineIndex."
+    remaining: []
+    verification:
+      - command: go vet ./cmd/lsp; go test ./cmd/lsp -run 'CallGraph|Panic|Allocation|Effect|Blocking|Arena|Overload|FunctionHover|Execution|Contract|HoverDepth|CountedLines|PhysicalLineIndex|WatchedFilesAffect' -count=1
+        result: "passed 2026-12-03: affected detail subset 627s with the 20 detail tests at deep through withDeepHover; one expectation updated to base file names (TestPanicHoverShowsAllCauses) and rerun passed; new depth, grouping, line-index and watched-file tests pass; vet and traceability pass. Whole point added and closed: remaining 0 to 0, implemented +5."
+
   - id: tooling.lsp-analysis-selection
     status: planned
     summary: >-

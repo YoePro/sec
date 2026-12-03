@@ -135,7 +135,9 @@ func (fb *functionBuilder) buildDynamicArrayFill(call *ast.CallExpression, plan 
 
 	fb.current = body
 	owner := fb.ownedStoragePlace(stored, token)
-	fb.emitEnsuredAppend(owner, Operation{Kind: OpDynamicArrayAppendPrepared, Operands: []ValueID{owner.id, value.id}, Location: loc}, big.NewInt(1), allocation, allocationType, failure, loc)
+	if err := fb.emitEnsuredAppend(owner, Operation{Kind: OpDynamicArrayAppendPrepared, Operands: []ValueID{owner.id, value.id}, Location: loc}, big.NewInt(1), allocation, allocationType, failure, loc); err != nil {
+		return builtValue{}, err
+	}
 	next, err := fb.forAdd(position, one, countType, loc)
 	if err != nil {
 		return builtValue{}, err

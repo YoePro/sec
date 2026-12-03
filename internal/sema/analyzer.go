@@ -571,15 +571,21 @@ type Analyzer struct {
 	// blockFrameBase is the number of frames that belong to enclosing
 	// invocations: a deferred body only sees block expressions opened
 	// inside it.
-	blockFrameBase        int
-	switchCaseBody        *ast.BlockStatement
-	inDeferBlock          bool
-	deferOuterSymbols     *symbolTable
-	deferCaptures         map[string]borrowRecord
-	suppressPlaceRootRead int
-	placeBaseExpr         ast.Expression
-	loopBackedgePlaces    map[string]bool
-	cancellableDepth      int
+	blockFrameBase int
+	// resolvedBlockExpressions are the analyzed block expressions keyed by
+	// their opening brace, for tooling (grammar.md § 67A).
+	resolvedBlockExpressions map[sourceTokenKey]ResolvedBlockExpression
+	// pendingBlockResultHolders are the synthetic borrow holders of block
+	// results completed in the current statement.
+	pendingBlockResultHolders []string
+	switchCaseBody            *ast.BlockStatement
+	inDeferBlock              bool
+	deferOuterSymbols         *symbolTable
+	deferCaptures             map[string]borrowRecord
+	suppressPlaceRootRead     int
+	placeBaseExpr             ast.Expression
+	loopBackedgePlaces        map[string]bool
+	cancellableDepth          int
 	// executionRequirements holds the operations each callable performs that
 	// need a current-execution context (task_context_requirement.go).
 	executionRequirements map[CallableID][]executionRequirementSite
@@ -2246,78 +2252,50 @@ func genericParameterNameValues(parameters []*ast.GenericParameter) []string {
 	return names
 }
 
+// registerImplTypeDeclarations registers owner surfaces before dependent impl
+// headers, retaining primary-before-extension validation at every owner depth.
+// Rules: rules/declarations/impl.md §§9–10,22–23.
 func (a *Analyzer) registerImplTypeDeclarations(program *ast.Program) {
-	// Register the single primary impl for each target first. Extension validity
-	// must not depend on which source file was appended to the module program
-	// first.
+	maxDepth := 0
 	a.withProgramModules(program, func(stmt ast.Statement) {
-		impl, ok := stmt.(*ast.ImplStatement)
-		if !ok || impl == nil || impl.Extends {
-			return
+		if impl, ok := stmt.(*ast.ImplStatement); ok && impl != nil && impl.Target != nil {
+			if depth := strings.Count(impl.Target.Name, "."); depth > maxDepth {
+				maxDepth = depth
+			}
 		}
-		if _, ok := a.validateImplTarget(impl); !ok {
-			return
-		}
-		key := a.implBlockKey(impl)
-		if previous, exists := a.implBlocks[key]; exists {
-			a.addErrorAtTokenWithPrevious(impl.Target.Token, previous, "duplicate impl block for %s; additional blocks must use impl extends %s", impl.Target.Name, impl.Target.Name)
-			return
-		}
-		a.implBlocks[key] = impl.Target.Token
-		a.implBlockModules[key] = a.currentModule
-		a.validImplStatements[impl] = true
 	})
-
-	// Extensions are validated only after all primaries are known. This permits
-	// the primary and its extensions to live in any files of the same module.
-	a.withProgramModules(program, func(stmt ast.Statement) {
-		impl, ok := stmt.(*ast.ImplStatement)
-		if !ok || impl == nil || !impl.Extends {
-			return
-		}
-		if _, ok := a.validateImplTarget(impl); !ok {
-			return
-		}
-		primary, exists := a.implBlocks[a.implBlockKey(impl)]
-		if !exists {
-			a.addErrorAtToken(impl.Target.Token, "impl extends %s requires a primary impl %s block in the same module", impl.Target.Name, impl.Target.Name)
-			return
-		}
-		primaryModule := a.implBlockModules[a.implBlockKey(impl)]
-		if primaryModule != a.currentModule {
-			a.addErrorAtTokenWithPrevious(impl.Target.Token, primary, "impl extension for %s must be in module %s", impl.Target.Name, moduleDisplayName(primaryModule))
-			return
-		}
-		a.validImplStatements[impl] = true
-	})
-
-	for _, stmt := range program.Statements {
-		impl, ok := stmt.(*ast.ImplStatement)
-		if !ok || impl == nil || !a.validImplStatements[impl] {
-			continue
-		}
-		nested := map[string]lexer.Token{}
-		for _, member := range impl.Members {
-			name, token, ok := implNestedTypeName(member)
-			if !ok {
-				continue
-			}
-			if _, isUnit := member.(*ast.UnitDeclStatement); !isUnit {
-				a.validateNominalTypeName(&ast.Identifier{Value: name, Token: token})
-			}
-			if _, exists := nested[name]; exists {
-				a.addErrorAtToken(token, "duplicate nested type %q in impl %s", name, impl.Target.Name)
-				continue
-			}
-			nested[name] = token
-
-			qualified := impl.Target.Name + "." + name
-			if _, exists := a.types[qualified]; exists {
-				a.addErrorAtToken(token, "duplicate nested type %q in impl %s", name, impl.Target.Name)
-				continue
-			}
-			a.types[qualified] = Type{Name: qualified, Kind: InvalidType}
-			a.registerTypeDefinition(qualified, token)
+	for depth := 0; depth <= maxDepth; depth++ {
+		for _, extension := range []bool{false, true} {
+			a.withProgramModules(program, func(stmt ast.Statement) {
+				impl, ok := stmt.(*ast.ImplStatement)
+				if !ok || impl == nil || impl.Target == nil || impl.Extends != extension || strings.Count(impl.Target.Name, ".") != depth {
+					return
+				}
+				if _, ok := a.validateImplTarget(impl); !ok {
+					return
+				}
+				key := a.implBlockKey(impl)
+				if !extension {
+					if previous, exists := a.implBlocks[key]; exists {
+						a.addErrorAtTokenWithPrevious(impl.Target.Token, previous, "duplicate impl block for %s; additional blocks must use impl extends %s", impl.Target.Name, impl.Target.Name)
+						return
+					}
+					a.implBlocks[key] = impl.Target.Token
+					a.implBlockModules[key] = a.currentModule
+				} else {
+					primary, exists := a.implBlocks[key]
+					if !exists {
+						a.addErrorAtToken(impl.Target.Token, "impl extends %s requires a primary impl %s block in the same module", impl.Target.Name, impl.Target.Name)
+						return
+					}
+					if primaryModule := a.implBlockModules[key]; primaryModule != a.currentModule {
+						a.addErrorAtTokenWithPrevious(impl.Target.Token, primary, "impl extension for %s must be in module %s", impl.Target.Name, moduleDisplayName(primaryModule))
+						return
+					}
+				}
+				a.validImplStatements[impl] = true
+				a.registerImplNestedTypeNames(impl)
+			})
 		}
 	}
 }
@@ -2615,6 +2593,19 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	previousStatementToken := a.currentStatementToken
 	a.currentStatementToken = statementToken(stmt)
 	defer func() { a.currentStatementToken = previousStatementToken }()
+	// grammar.md § 67A(6): block results nobody took over end with the
+	// statement that evaluated them.
+	pendingBlockResults := len(a.pendingBlockResultHolders)
+	defer func() {
+		if len(a.pendingBlockResultHolders) > pendingBlockResults {
+			holders := a.pendingBlockResultHolders[pendingBlockResults:]
+			a.pendingBlockResultHolders = a.pendingBlockResultHolders[:pendingBlockResults]
+			for _, holder := range holders {
+				a.dropBorrowsHeldBy(holder)
+				delete(a.localRefContainers, holder)
+			}
+		}
+	}()
 	// rules/compiler/compiler_analysis.md §18(2): observe live body borrows
 	// before block cleanup removes lexical holders.
 	if len(a.activeIterationDependencies) != 0 {
@@ -2835,11 +2826,19 @@ func isDiscardableType(typ Type) bool {
 	return typeIsDiscardable(typ, map[string]bool{})
 }
 
+// typeIsDiscardable follows owned payload obligations, excluding observer T.
+// Rules: rules/control-flow/discard.md — recursive discardability;
+// rules/concurrency/threads.md §§40–42.
 func typeIsDiscardable(typ Type, visiting map[string]bool) bool {
 	if typ.Kind == ReferenceType {
 		return true
 	}
 	typ = dereferenceType(typ)
+	// The observer's T is identity metadata, not an owned completion payload.
+	// Rules: rules/concurrency/threads.md §§40(3),41(4),42(2–3).
+	if isThreadObserverType(typ) {
+		return true
+	}
 	if isTaskType(typ) || isThreadType(typ) {
 		return false
 	}
@@ -4582,9 +4581,16 @@ func switchCoversBoolLiterals(stmt *ast.SwitchStatement) bool {
 	return seen[true] && seen[false]
 }
 
+// typeContainsReference follows carried references rather than phantom result
+// identities. A reference to an observer still borrows the observer itself.
+// Rules: rules/memory/references.md — reference-containing types;
+// rules/concurrency/threads.md §§40(3),42(3).
 func typeContainsReference(typ Type, visiting map[string]bool) bool {
 	if typeCarriesReferenceOrigin(typ) {
 		return true
+	}
+	if isThreadObserverType(typ) {
+		return false
 	}
 	identity := typeDeclarationIdentity(typ)
 	if identity != "" && visiting[identity] {
@@ -6912,7 +6918,9 @@ func (a *Analyzer) registerImplStatement(stmt *ast.ImplStatement) {
 				a.reportCapabilityUnavailable(let.Token, "Declare the field in the type's struct declaration until per-instance impl storage is implemented.", "instance member %s requires per-instance storage and initialization, which are not implemented yet", let.Name.Value)
 				continue
 			}
-			a.analyzeImplAssociatedLet(stmt.Target.Name, let)
+			a.withGenericTypeParameters(genericParams, func() {
+				a.analyzeImplAssociatedLet(stmt.Target.Name, let)
+			})
 			continue
 		}
 		if initializer, ok := member.(*ast.InitDeclaration); ok {
@@ -7799,6 +7807,10 @@ func (a *Analyzer) bindBorrowHoldersFromExpression(expr ast.Expression, holder s
 		a.registerLambdaBorrowCaptures(holder, expr)
 	case *ast.Identifier:
 		a.transferBorrowHolderFromExpression(expr, holder)
+	case *ast.BlockExpression:
+		// grammar.md § 67A(6): the binding takes over the borrows the
+		// block's result carries.
+		a.transferBorrowHolder((&blockExpressionFrame{open: expr.Open}).holder(), holder)
 	case *ast.StructLiteral:
 		for _, field := range expr.Fields {
 			if field != nil {
@@ -8162,11 +8174,13 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 		a.recordResolvedPropertyWrite(stmt.Target, a.propertyOwnerForMember(member, staticProperty), property, stmt.Operator)
 	}
 	a.applyAssignmentOwnership(stmt)
-	if stmt.Operator == "=" && !propertyOK && !staticSymbolOK {
+	// `p.f <- v` replaces the field like `p.f = v` with an explicit move.
+	replacement := stmt.Operator == "=" || stmt.Operator == "<-"
+	if replacement && !propertyOK && !staticSymbolOK {
 		a.updateContainedOriginsForAssignment(member, stmt.Value)
 	}
 	if placeOK {
-		if stmt.Operator == "=" {
+		if replacement {
 			a.recordOwnedFieldAssignment(stmt, place)
 		}
 		a.markPlaceAvailable(place)
@@ -10453,12 +10467,20 @@ func (a *Analyzer) checkTryResidualPropagation(expr *ast.TryExpression, errorTyp
 		// handler set propagate like ordinary try to the test invocation
 		// boundary, which records Failed and reports the unexpected error.
 		return true
+	case a.deferTryToBlockChannel(func() {
+		if a.checkTryResidualPropagation(expr, errorType, missing) {
+			a.patchResidualChannel(expr)
+		}
+	}):
+		// grammar.md § 67A(4)–(5): the block's later returns decide the
+		// channel; the check runs after the body.
+		return true
 	case a.currentFunctionReturn.Kind != ResultType || len(a.currentFunctionReturn.TypeArgs) != 2:
-		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.TryResidualUnpropagatable, "Handlers in a try are partial: failures they do not match leave the function through return Err. Add a catch-all Err(_) handler, or return a Result whose error channel accepts the remaining failures.", "try handlers leave %s unhandled; they would propagate with return Err, but this function returns %s; add Err(_) => ... to handle the remaining errors locally or return Result[%s, %s]",
+		a.addResidualChannelError(expr.Token, unhandled, "Handlers in a try are partial: failures they do not match leave the function through return Err. Add a catch-all Err(_) handler, or return a Result whose error channel accepts the remaining failures.", "try handlers leave %s unhandled; they would propagate with return Err, but this function returns %s; add Err(_) => ... to handle the remaining errors locally or return Result[%s, %s]",
 			unhandled, typeDisplayName(a.currentFunctionReturn), typeDisplayName(a.currentFunctionReturn), typeDisplayName(errorType))
 		return false
 	case !a.canInitialize(a.currentFunctionReturn.TypeArgs[1], errorType, expr.Expression):
-		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.TryResidualUnpropagatable, "Handlers in a try are partial: failures they do not match leave the function through return Err. Add a catch-all Err(_) handler, or return a Result whose error channel accepts the remaining failures.", "try handlers leave %s unhandled; they would propagate with return Err, but this function returns %s; add Err(_) => ... or map %s to %s",
+		a.addResidualChannelError(expr.Token, unhandled, "Handlers in a try are partial: failures they do not match leave the function through return Err. Add a catch-all Err(_) handler, or return a Result whose error channel accepts the remaining failures.", "try handlers leave %s unhandled; they would propagate with return Err, but this function returns %s; add Err(_) => ... or map %s to %s",
 			unhandled, typeDisplayName(a.currentFunctionReturn), typeDisplayName(errorType), typeDisplayName(a.currentFunctionReturn.TypeArgs[1]))
 		return false
 	}

@@ -14,6 +14,7 @@ import (
 //   - rules/analysis/call_graph.md — "Spawn cycles"
 //   - rules/analysis/call_graph.md — "Thread-start cycles"
 func TestHoverShowsExecutionBoundaryCycles(t *testing.T) {
+	withDeepHover(t)
 	source := `module main
 
 fn TaskA() void {

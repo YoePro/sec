@@ -1,7 +1,7 @@
 # Collections
 
 **Created:** 2026-08-11  
-**Last updated:** 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
+**Last updated:** 2026-12-03 (§§ 8.3–8.4 fallible element replacement, MD-124); 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
 **Document revision:** 1  
 **Language version:** Sec 0.1  
 **Status:** Draft for Sec 0.1
@@ -1388,6 +1388,32 @@ A dynamic index uses the normal checked access path.
 
 The fallible access form uses the canonical `IndexError` family.
 
+(MD-124, 2026-11-30, integrated 2026-12-03, `rules/corrections/applied/MD-124-fallible-sequence-element-assignment-correction-2026-11-30-20261203.md` §§ 1–2.) Fallible
+element replacement is symmetric with fallible reads. A writable linear sequence
+element of `T[N]`, `T[]`, a writable slice or a list (including bounded forms
+where ordinary element assignment is legal) supports
+
+```sec
+try values[index] = value
+try resources[index] <- resource
+```
+
+using the existing `TryAssignmentStatement` (`rules/foundations/grammar.md` § 43);
+no new syntax, error type or panic identity is introduced. The ordinary and the
+fallible write use the same spatial check as the corresponding read, against `N`
+or the logical `Len` (never backing capacity), checking the original index without
+premature narrowing or signed-to-unsigned wraparound. An out-of-bounds index fails
+with `IndexError.OutOfBounds` in the fallible form and keeps the existing bounds
+panic in the ordinary form. A statically known invalid index, an illegal index
+type, a read-only destination, an invalid Place, an illegal move or a conflicting
+borrow stays a compile-time error with or without `try`. Required reference
+validity, provenance and temporal checks precede the spatial check; `try`
+converts only the spatial failure. A sound bounds proof may remove the check and
+its unreachable failure edge. Every index of the destination path converts, not
+only the selected element's: in `try grid[i][j] = value` an out-of-bounds `i` or
+`j` both fail with `IndexError.OutOfBounds` before the replacement is evaluated,
+symmetric with the protected read `try grid[i][j]` (owner decision 2026-12-03).
+
 ## 8.4 Replacement
 
 Indexed assignment requires:
@@ -1402,6 +1428,28 @@ fully evaluated replacement before old-value destruction
 
 The old owned value is destroyed exactly once after the replacement is ready
 and ownership transfer is valid.
+
+(MD-124 §§ 3–4.) A fallible replacement evaluates the receiver and index once in
+the ordinary order (`rules/foundations/operators.md` § 83), performs the required
+temporal and spatial validation, and only on the valid path evaluates the
+replacement exactly once and prepares it under the ordinary type, conversion,
+contract, ownership, borrowing and overlap rules; the old element stays until the
+replacement can validly commit. An index failure evaluates no replacement,
+creates no temporary, forms or accesses no element Place, destroys no old element,
+consumes no `<-` source (a reusable source stays available) and changes no
+element, length, capacity, backing identity or invalidation generation. A failed
+preparation after a pending transfer cancels that transfer under the existing
+ownership rules; already completed evaluation effects are not undone and no
+transactional rollback of user code is promised. Ordinary `=` never moves a
+reusable move-only value implicitly; a committed `<-` makes the source
+unavailable, and `try` grants no new permission to move out of a collection or
+slice. A successful replacement changes the selected element only: an index equal
+to `Len` never appends and no allocation, capacity change or relocation is
+implied. Availability on success, handled failure, propagated failure and their
+joins follows the existing ownership and destruction analyses (conditional
+availability and `is available` refinement); the MD-135 transactional element
+ownership rules apply. Map upsert (§ 14.5) and compound indexed assignment keep
+their own rules.
 
 ## 8.5 Move-only indexed reads
 

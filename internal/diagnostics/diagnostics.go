@@ -421,6 +421,8 @@ const (
 	SelectOperationNotSelectable = "S1256"
 	// ProcessObserverInvalidOperation enforces the opaque observer call/construction surface.
 	ProcessObserverInvalidOperation = "S1257"
+	// ThreadObserverInvalidOperation enforces metadata-only, non-owning observation.
+	ThreadObserverInvalidOperation = "S1279"
 	// BuildInfoUnavailable rejects BuildInfo.Current() without a resolved
 	// Target and Variant (MD-143).
 	// Rules: rules/compiler/compiler_known_members.md — § 113B(3).
@@ -721,6 +723,7 @@ var registry = map[string]Definition{
 	ObserverWaitUnavailable:              {ID: ObserverWaitUnavailable, Name: "observer.wait-unavailable", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
 	SelectOperationNotSelectable:         {ID: SelectOperationNotSelectable, Name: "select.operation-not-selectable", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
 	ProcessObserverInvalidOperation:      {ID: ProcessObserverInvalidOperation, Name: "process.observer-invalid-operation", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
+	ThreadObserverInvalidOperation:       {ID: ThreadObserverInvalidOperation, Name: "thread.observer-invalid-operation", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
 	BuildInfoUnavailable:                 {ID: BuildInfoUnavailable, Name: "build-info.unresolved-plan", Family: "types", DefaultSeverity: SeverityError, Mandatory: true},
 	UnsafeCallRequiresContext:            {ID: UnsafeCallRequiresContext, Name: "unsafe.call-requires-context", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
 	UnsafeOperationRequiresContext:       {ID: UnsafeOperationRequiresContext, Name: "unsafe.operation-requires-context", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},

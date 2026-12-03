@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-11-25 (§§ 7(6), 11(5), 39(6) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-11-01 (string materialization failure modes, MD-039); 2026-10-28 (decimal division and arithmetic failures, MD-066/MD-067)
+- **Last updated:** 2026-12-03 (§ 24(4) fallible element replacement, MD-124); 2026-11-25 (§§ 7(6), 11(5), 39(6) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-11-01 (string materialization failure modes, MD-039); 2026-10-28 (decimal division and arithmetic failures, MD-066/MD-067)
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/errors/runtime_checks.md`
@@ -730,6 +730,16 @@ let value := try values[index]
 ```
 
 **§ 24(3)** Failure produces the canonical concrete error `IndexError.OutOfBounds`.
+
+**§ 24(4)** (MD-124, 2026-11-30, integrated 2026-12-03, `rules/corrections/applied/MD-124-fallible-sequence-element-assignment-correction-2026-11-30-20261203.md`.) Element replacement has the same two forms and the same spatial check:
+
+```sec
+values[index] = value          // ordinary: existing bounds panic
+try values[index] = value      // fallible: IndexError.OutOfBounds
+try resources[index] <- resource
+```
+
+The fallible write fails before evaluating its replacement and leaves the sequence and a reusable `<-` source unchanged (`rules/collections/collections.md` §§ 8.3–8.4). Temporal validity of the reference or Place is checked first and keeps its own failure semantics; `try` converts only the spatial failure, and an arbitrary panic of the replacement expression or a called function is not caught. A reachable converted bounds failure contributes the fallible error effect instead of a bounds panic effect; a sound bounds proof removes it, and other effects keep their ordinary proofs (`@noPanic`, `@noAlloc`).
 
 ---
 

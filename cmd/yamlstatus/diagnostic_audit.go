@@ -16,8 +16,8 @@ import (
 	"sec/internal/diagnostics"
 )
 
-var diagnosticIDPattern = regexp.MustCompile(`\b[LPSABF][0-9]{4}\b`)
-var exactDiagnosticIDPattern = regexp.MustCompile(`^[LPSABF][0-9]{4}$`)
+var diagnosticIDPattern = regexp.MustCompile(`\b[LPSABCF][0-9]{4}\b`)
+var exactDiagnosticIDPattern = regexp.MustCompile(`^[LPSABCF][0-9]{4}$`)
 
 type DiagnosticMention struct {
 	File   string `json:"file"`

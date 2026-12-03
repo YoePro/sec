@@ -143,7 +143,19 @@ func (a *Analyzer) checkOptionResidualPropagation(expr *ast.TryExpression, optio
 	case !a.inFunctionBody:
 		a.addErrorAtToken(expr.Token, "try handlers leave None unhandled, and it cannot propagate outside a function; add an unguarded None => ... handler")
 		return false
+	case a.deferTryToBlockChannel(func() {
+		if a.checkOptionResidualPropagation(expr, optionType) {
+			a.patchResidualChannel(expr)
+		}
+	}):
+		// grammar.md § 67A(4)–(5): the block's later returns decide the
+		// channel; the check runs after the body.
+		return true
 	case returnType.Kind != UnionType || returnType.Name != "Option" || len(returnType.TypeArgs) != 1 || !a.canInitialize(returnType, optionType, expr.Expression):
+		if a.insideBlockExpressionBody() {
+			a.addResidualChannelError(expr.Token, "None", "", "try handlers leave %s unhandled; it propagates only through an Option return, but this function returns %s; add an unguarded None => ... handler", "None", typeDisplayName(returnType))
+			return false
+		}
 		a.addErrorAtToken(expr.Token, "try handlers leave None unhandled; it propagates only through an Option return, but this function returns %s; add an unguarded None => ... handler", typeDisplayName(returnType))
 		return false
 	}

@@ -198,7 +198,9 @@ fn Untried(r: ref mut Percent) void {
 		t.Fatalf("A2011 advisories = %q", got)
 	}
 
-	// Without a contract the element is not a fallible target.
+	// Without a contract the element's only fallible step is its spatial
+	// check (MD-124, collections.md § 8.3): the failure is IndexError, which
+	// the ContractError channel does not accept.
 	plain := `module main
 
 fn F() Result[void, ContractError] {
@@ -207,7 +209,7 @@ fn F() Result[void, ContractError] {
     return Ok()
 }
 `
-	if errors := analyzeSourceRaw(t, plain); len(errors) != 1 || errors[0].ID != diagnostics.TryAssignmentWithoutFallibleTarget {
+	if errors := analyzeSourceRaw(t, plain); len(errors) != 1 || !strings.Contains(errors[0].Message, "naked try assignment propagates IndexError") {
 		t.Fatalf("plain element try = %v", errors)
 	}
 }

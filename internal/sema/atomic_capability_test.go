@@ -131,7 +131,7 @@ func TestAtomicCapabilityQuery(t *testing.T) {
 	supported := layout.AtomicCapability{Key: hits[0].Requirement.Key, Availability: layout.AtomicSupported, Provenance: "test-only",
 		Implementation: layout.AtomicImplementation{Kind: layout.AtomicNativeInstruction, Identity: "test-load64", Blocking: layout.AtomicPropertyNo}}
 	denied := layout.AtomicCapability{Key: swap[0].Requirement.Key, Availability: layout.AtomicUnsupported, Provenance: "test-only", Reason: "test target has no 64-bit swap."}
-	withFacts, err := plan.WithAtomicCapabilities([]layout.AtomicCapability{supported, denied})
+	withFacts, err := plan.WithAtomicCapabilityRules(layout.AtomicProfilePolicy{Activation: layout.AtomicEnabled, Provenance: "test-only profile proof"}, []layout.AtomicCapabilityRule{{Fact: supported}, {Fact: denied}})
 	if err != nil {
 		t.Fatal(err)
 	}

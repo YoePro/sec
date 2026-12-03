@@ -133,7 +133,26 @@ func TestAtomicEmissionGate(t *testing.T) {
 		facts = append(facts, layout.AtomicCapability{Key: result.Requirement.Key, Availability: layout.AtomicSupported, Provenance: "test-only",
 			Implementation: layout.AtomicImplementation{Kind: layout.AtomicNativeInstruction, Identity: "test-" + result.Requirement.Key.Operation, Blocking: layout.AtomicPropertyNo}})
 	}
-	supportedPlan, err := withAlignments.WithAtomicCapabilities(facts)
+	unresolvedPlan, err := withAlignments.WithAtomicCapabilities(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	module, _ = buildAtomicEvidence(t, fenceOnlySource, unresolvedPlan)
+	for _, op := range atomicEvidenceOps(module) {
+		for _, evidence := range op.AtomicEvidence {
+			if evidence.Availability != "unknown" || evidence.Implementation != "" || !strings.Contains(evidence.Missing, "global atomic profile activation") {
+				t.Fatalf("unresolved permission became positive IR evidence: %+v", evidence)
+			}
+		}
+	}
+	if _, err := EmitWithOptions(module, unresolvedPlan, EmitOptions{DialectVersion: 15}); !errors.As(err, &gate) || !strings.Contains(err.Error(), "global atomic profile activation") {
+		t.Fatalf("unresolved global permission did not stop executable emission: %v", err)
+	}
+	var rules []layout.AtomicCapabilityRule
+	for _, fact := range facts {
+		rules = append(rules, layout.AtomicCapabilityRule{Fact: fact})
+	}
+	supportedPlan, err := withAlignments.WithAtomicCapabilityRules(layout.AtomicProfilePolicy{Activation: layout.AtomicEnabled, Provenance: "test-only profile proof"}, rules)
 	if err != nil {
 		t.Fatal(err)
 	}

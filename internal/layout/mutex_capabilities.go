@@ -21,12 +21,12 @@ const (
 
 // MutexAvailability separates absent evidence from a proven platform denial.
 // Rules: rules/concurrency/mutex.md §§27(6),63; rules/platform/platform_model.md §9.
-type MutexAvailability string
+type MutexAvailability = CapabilityAvailability
 
 const (
-	MutexUnknown     MutexAvailability = "unknown"
-	MutexSupported   MutexAvailability = "supported"
-	MutexUnsupported MutexAvailability = "unsupported"
+	MutexUnknown     MutexAvailability = CapabilityUnknown
+	MutexSupported   MutexAvailability = CapabilitySupported
+	MutexUnsupported MutexAvailability = CapabilityUnsupported
 )
 
 // MutexCapability is trusted evidence for a conforming acquisition contract,

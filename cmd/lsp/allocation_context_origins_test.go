@@ -14,6 +14,7 @@ import (
 // Rules: rules/memory/allocation.md §§5,6,29;
 // rules/memory/arena.md §§4.2,4.3,67(4); rules/tooling/lsp.md — Hover, snapshots.
 func TestAllocationContextOriginsLSP(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/sema/allocation_context_facts_valid.sec")
 	if err != nil {
 		t.Fatal(err)

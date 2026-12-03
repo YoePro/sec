@@ -24,10 +24,14 @@ type activeBlockExpression struct {
 // lexical authorization provenance), every return that completes the block
 // runs the cleanup of the scopes it leaves and then branches to the merge
 // block with the result as its only argument, and the merge block parameter
-// is the expression's value. The body's temporaries are isolated from the
-// enclosing full expression, so a result edge never destroys an operand the
-// continuation still owns. Owned results and try propagation through the
-// block result are named boundaries of this slice.
+// is the expression's value. A failure the body propagates through the block
+// result (try, fallible assignment, residual handler failure) is a result
+// edge as well (emitBlockFailureEdge), and a try-handler return completes the
+// block like any other block return. The body's temporaries are isolated
+// from the enclosing full expression, so a result edge never destroys an
+// operand the continuation still owns. An owned result moves into the merge
+// parameter (an owned local through own.move and cleanup.cancel before the
+// block cleanup), which then has exactly one owner in the continuation.
 //
 // Rules:
 //   - rules/foundations/grammar.md — § 67A(4)–(6)
@@ -37,14 +41,10 @@ func (fb *functionBuilder) buildBlockExpression(expr *ast.BlockExpression, expec
 	if expr.Body == nil {
 		return builtValue{}, fb.unsupported("block expression without a body", expr.Token)
 	}
-	if token, what, found := blockExpressionUnloweredTransfer(fb.owner.analyzer, expr); found {
-		return builtValue{}, fb.unsupported(what, token)
-	}
 	resultType := expected
+	owned := false
 	if typ, ok := fb.owner.analyzer.ResolvedTypeOf(expr); ok && typ.Kind != sema.InvalidType {
-		if !fb.owner.triviallyDestructible(typ) {
-			return builtValue{}, fb.unsupported("block expression with an owned result", expr.Token)
-		}
+		owned = !fb.owner.triviallyDestructible(typ)
 		interned, err := fb.owner.internType(typ)
 		if err != nil {
 			return builtValue{}, err
@@ -56,7 +56,11 @@ func (fb *functionBuilder) buildBlockExpression(expr *ast.BlockExpression, expec
 	}
 
 	merge := fb.newBlock()
-	parameter := fb.newValue(resultType, OwnershipImmediate, location(expr.Token))
+	ownership := OwnershipImmediate
+	if owned {
+		ownership = OwnershipOwned
+	}
+	parameter := fb.newValue(resultType, ownership, location(expr.Token))
 	merge.Parameters = []Value{parameter}
 	id := BlockExpressionID(len(fb.fn.BlockExpressions) + 1)
 	fb.fn.BlockExpressions = append(fb.fn.BlockExpressions, BlockExpressionRecord{
@@ -144,6 +148,59 @@ func (fb *functionBuilder) buildBlockResultReturn(stmt *ast.ReturnStatement) err
 	return nil
 }
 
+// emitBlockFailureEdge lowers a failure propagation emitted inside a block
+// expression body (a bodyless try, fallible assignment or residual handler
+// failure whose channel Sema resolved to the block result) as a result edge:
+// the edge's own temporaries end, the scopes the error-propagation exit
+// leaves are cleaned, and the Err/None result branches to the merge block.
+// Every return the body lowers is such a propagation, because each source
+// return in the body completes the block through buildBlockResultReturn.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — § 12 amendment (block expressions)
+//   - rules/foundations/grammar.md — § 67A(5)–(6)
+//   - rules/compiler/semantic_ir.md — "Amendment block expressions"
+func (fb *functionBuilder) emitBlockFailureEdge(op Operation) {
+	target := fb.blockExpressions[len(fb.blockExpressions)-1]
+	source := lexer.Token{File: op.Location.File, Line: op.Location.Line, Column: op.Location.Column}
+	if fb.propagatingTry.Line != 0 {
+		source = fb.propagatingTry
+	}
+	fail := func(what string) {
+		if fb.temporaryError == nil {
+			fb.temporaryError = fb.unsupported(what, source)
+		}
+		fb.current.Operations = append(fb.current.Operations, Operation{Kind: OpUnreachable, Synthesized: true, Reason: "unlowered-block-failure", Location: op.Location})
+	}
+	if len(op.Operands) != 1 {
+		fail("block expression failure edge without exactly one result")
+		return
+	}
+	if value, ok := fb.valueType(op.Operands[0]); !ok || value != target.resultType {
+		fail("failure propagation whose channel type differs from the block expression result")
+		return
+	}
+	// The block's temporaries are isolated from the enclosing expression,
+	// so every pending one belongs to this edge (destruction.md § 8(7)).
+	if err := fb.destroyTemporaries(fb.prepared); err != nil && fb.temporaryError == nil {
+		fb.temporaryError = err
+	}
+	if err := fb.destroyTemporaries(fb.temporaries); err != nil && fb.temporaryError == nil {
+		fb.temporaryError = err
+	}
+	if leaving, ok := fb.scopeCleanupExit(sema.CleanupExitErrorPropagation, source); ok || len(fb.armTemporaries) != 0 {
+		if err := fb.leaveArmTemporaries(true, sema.CleanupExitErrorPropagation, leaving.Exited, source); err != nil && fb.temporaryError == nil {
+			fb.temporaryError = err
+		}
+	}
+	fb.runScopeCleanup(sema.CleanupExitErrorPropagation, source)
+	fb.scopesCleaned = nil
+	fb.current.Operations = append(fb.current.Operations, Operation{Kind: OpBranch,
+		Successors:        []BranchTarget{{Block: target.merge.ID, Arguments: []ValueID{op.Operands[0]}}},
+		BlockExpressionID: target.id, Location: op.Location})
+	target.edges++
+}
+
 // cleanupExitSpelling is the cleanup.run-scope exit kind of a Sema exit: a
 // block result leaves its scopes and continues in the enclosing expression,
 // which the existing fallthrough scope exit expresses (no new dialect kind,
@@ -153,74 +210,6 @@ func cleanupExitSpelling(kind sema.CleanupExitKind) string {
 		return string(sema.CleanupExitFallthrough)
 	}
 	return string(kind)
-}
-
-// blockExpressionUnloweredTransfer finds a transfer in the block body whose
-// lowering this slice does not provide: a try or fallible assignment that
-// propagates through the block result, or a try handler whose return
-// completes the block. Nested callables and nested block expressions own
-// their transfers.
-//
-// Rules:
-//   - rules/errors/errorhandling.md — § 12 amendment (block expressions)
-//   - rules/compiler/semantic_ir.md — "Unsupported lowerings"
-func blockExpressionUnloweredTransfer(analyzer *sema.Analyzer, expr *ast.BlockExpression) (lexer.Token, string, bool) {
-	var token lexer.Token
-	what := ""
-	returnsToBlock := func(handlers []*ast.TryHandler) bool {
-		found := false
-		for _, handler := range handlers {
-			ast.Visit(handler, func(node any) bool {
-				switch node := node.(type) {
-				case *ast.LambdaExpression, *ast.SpawnExpression, *ast.FunctionDeclaration:
-					return false
-				case *ast.ReturnStatement:
-					if node.BlockTarget.Line == expr.Open.Line && node.BlockTarget.Column == expr.Open.Column && node.BlockTarget.File == expr.Open.File {
-						found = true
-					}
-				}
-				return !found
-			})
-		}
-		return found
-	}
-	ast.Visit(expr.Body, func(node any) bool {
-		if what != "" {
-			return false
-		}
-		switch node := node.(type) {
-		case *ast.LambdaExpression, *ast.SpawnExpression, *ast.FunctionDeclaration, *ast.BlockExpression:
-			return false
-		case *ast.TryExpression:
-			if resolved, ok := analyzer.ResolvedTryOf(node); ok && tryPropagates(resolved.Kind) {
-				token, what = node.Token, "try propagation through a block expression result"
-			} else if plan, ok := analyzer.ResolvedTryPlanOf(node); ok && plan.ResidualPropagates {
-				token, what = node.Token, "try propagation through a block expression result"
-			} else if returnsToBlock(node.Handlers) {
-				token, what = node.Token, "try handler return completing a block expression"
-			}
-		case *ast.TryAssignmentStatement:
-			if resolved, ok := analyzer.ResolvedTryAssignmentOf(node); ok && resolved.Kind == sema.ResolvedTryAssignmentPropagation {
-				token, what = node.Token, "fallible assignment propagation through a block expression result"
-			} else if returnsToBlock(node.Handlers) {
-				token, what = node.Token, "try handler return completing a block expression"
-			}
-		}
-		return what == ""
-	})
-	return token, what, what != ""
-}
-
-// tryPropagates reports the resolved try kinds whose failure edge leaves
-// through the enclosing result channel.
-// Rules: rules/errors/errorhandling.md — § 12 "Propagation".
-func tryPropagates(kind sema.ResolvedTryKind) bool {
-	switch kind {
-	case sema.ResolvedTryResultPropagation, sema.ResolvedTryResultReturnForwarding, sema.ResolvedTryArithmeticPropagation,
-		sema.ResolvedTryBoundsPropagation, sema.ResolvedTryOptionPropagation, sema.ResolvedTryFailureSetPropagation:
-		return true
-	}
-	return false
 }
 
 // verifyBlockExpressionRecords checks every block expression record against
@@ -279,7 +268,7 @@ func verifyBlockExpressionRecords(fn *Function, blocks map[BlockID]*Block, value
 				// B58: the block cleanup before the edge must not end the
 				// result it transfers.
 				for _, earlier := range block.Operations {
-					if earlier.Kind != OpOwnDestroyValue && earlier.Kind != OpDiscardValue {
+					if earlier.Kind != OpOwnDestroyValue && earlier.Kind != OpDiscardValue && earlier.Kind != OpOwnDiscard {
 						continue
 					}
 					for _, operand := range earlier.Operands {
@@ -304,4 +293,30 @@ func verifyBlockExpressionRecords(fn *Function, blocks map[BlockID]*Block, value
 		}
 	}
 	return nil
+}
+
+// valueType finds the type of a value the function under construction
+// already defines (a parameter, block parameter or operation result).
+// Rules: rules/compiler/semantic_ir.md — "Amendment block expressions".
+func (fb *functionBuilder) valueType(id ValueID) (TypeID, bool) {
+	for _, parameter := range fb.fn.Parameters {
+		if parameter.Value.ID == id {
+			return parameter.Value.Type, true
+		}
+	}
+	for _, block := range fb.fn.Blocks {
+		for _, parameter := range block.Parameters {
+			if parameter.ID == id {
+				return parameter.Type, true
+			}
+		}
+		for _, op := range block.Operations {
+			for _, result := range op.Results {
+				if result.ID == id {
+					return result.Type, true
+				}
+			}
+		}
+	}
+	return 0, false
 }

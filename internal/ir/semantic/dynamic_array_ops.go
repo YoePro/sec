@@ -302,6 +302,8 @@ func (fb *functionBuilder) lowerDynamicArrayElementPlace(expr *ast.IndexExpressi
 		return fb.placeResult(op, elementPlaceType()), nil
 	}
 	_, protected := fb.failurePoint(expr)
+	write := fb.fallibleWriteOf(expr)
+	protected = protected || write != nil
 	if protected != (plan.FailureMode == sema.ArrayIndexFailureFallible) || !protected && plan.FailureMode != sema.ArrayIndexFailureOrdinary {
 		return builtValue{}, fb.unsupported("dynamic-array index failure mode without its resolved try boundary", expr.Token)
 	}
@@ -311,7 +313,11 @@ func (fb *functionBuilder) lowerDynamicArrayElementPlace(expr *ast.IndexExpressi
 	success, failure := fb.newBlock(), fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{predicate.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: loc})
 	fb.current = failure
-	if protected {
+	if write != nil {
+		if err := fb.fallibleElementFailure(write); err != nil {
+			return builtValue{}, err
+		}
+	} else if protected {
 		errorValue, err := fb.outOfBoundsError(plan.ErrorType, expr.Token)
 		if err != nil {
 			return builtValue{}, err
@@ -352,8 +358,12 @@ func (fb *functionBuilder) lowerDynamicArrayIndexRead(expr *ast.IndexExpression,
 // Rules: rules/foundations/operators.md — "Assignment evaluation order", "Compound assignment";
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 42, 74–76.
 func (fb *functionBuilder) lowerDynamicArrayIndexWrite(stmt *ast.AssignmentStatement, index *ast.IndexExpression, plan sema.ResolvedDynamicArrayIndexPlan) error {
-	if plan.UseKind != sema.ArrayIndexWrite || plan.Action != sema.ArrayTransferConstructDirect || !fb.owner.triviallyDestructible(plan.ElementType) || fb.owner.copyClassificationOf(plan.ElementType) != sema.CopyTrivial {
-		return fb.unsupported("non-trivial dynamic-array element replacement", stmt.Token)
+	if plan.UseKind != sema.ArrayIndexWrite {
+		return fb.unsupported("dynamic-array element replacement without a write plan", stmt.Token)
+	}
+	trivial := fb.owner.triviallyDestructible(plan.ElementType) && fb.owner.copyClassificationOf(plan.ElementType) == sema.CopyTrivial
+	if !trivial && stmt.Operator != "=" && stmt.Operator != "<-" {
+		return fb.unsupported("compound assignment of a non-trivial dynamic-array element", stmt.Token)
 	}
 	place, err := fb.lowerDynamicArrayElementPlace(index, plan)
 	if err != nil {
@@ -362,6 +372,12 @@ func (fb *functionBuilder) lowerDynamicArrayIndexWrite(stmt *ast.AssignmentState
 	typ, _ := fb.owner.module.Types.Lookup(place.typ)
 	if !typ.Mutable {
 		return fmt.Errorf("dynamic-array element write through a read-only owner Place")
+	}
+	if !trivial {
+		// An owned element: the replacement is evaluated after the guarded
+		// Place and installed by own.replace-place, which destroys the old
+		// element exactly once (collections.md § 8.4; destruction.md § 13).
+		return fb.replaceOwnedElementPlace(stmt, place, typ.Element, plan.ElementType)
 	}
 	if !package14TrivialValue(fb.owner.module, typ.Element) {
 		return fb.unsupported("dynamic-array element replacement outside the trivial value surface", stmt.Token)

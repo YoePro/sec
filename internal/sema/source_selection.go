@@ -281,9 +281,7 @@ func (selection SourceSelection) whenOperand(expr ast.Expression) (selectionValu
 	// source graph cannot depend on that graph's semantics (§ 5(3)–(4)).
 	if offending, what := planTimeViolation(expr); offending != nil {
 		if _, call := offending.(*ast.CallExpression); call || what != "this expression" {
-			e := selectionError(expressionToken(offending), diagnostics.AttributeArgumentNotCompileTime,
-				"Attribute arguments are evaluated while the compilation is planned, before any code runs. Use a literal, a configuration parameter, or a named compile-time constant.",
-				"argument of @when must be known while the compilation is planned; %s needs run-time execution", what)
+			e := planTimeArgumentError("when", offending, what)
 			return selectionValue{}, &e
 		}
 	}

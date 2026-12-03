@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
+- **Last updated:** 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/lsp.md`
@@ -3570,6 +3570,20 @@ lsp_depth = "interactive"
 `interactive` when the section, key, or project manifest is absent. The setting
 changes resource budget and optional precision, never source-language semantics
 or which safety proofs are required.
+
+**§ 33(4a)** The depth also selects how much call-graph and effect detail a
+hover presents (owner decision 2026-12-03):
+
+1. `interactive` shows no call-graph or effect section in a hover and does not
+   run the analysis for it;
+2. `standard` shows a short summary: call counts, reachability, recursion and
+   one line per effect family (allocation, panic, effects, blocking) with
+   counts and categories instead of every site;
+3. `deep` shows every site and path. Identical reasons are shown once with a
+   count, and repeated call paths are grouped per callee.
+
+A hover on a function declaration shows only the declared overload, not every
+overload of the name.
 
 **§ 33(5)** The server must re-read this value after project-configuration notifications or
 watched-file changes, invalidate analysis facts produced under the old depth,

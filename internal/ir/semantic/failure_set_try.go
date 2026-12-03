@@ -18,6 +18,10 @@ type failureRouter struct {
 	// chain holds the intermediate Result receivers of a protected call chain;
 	// buildExpr routes each one's Err and continues with its Ok value.
 	chain map[ast.Expression]bool
+	// temporaryBase is the number of full-expression temporaries that
+	// predate the protected expression; younger ones are live only on the
+	// path inside it and end on each failure edge that leaves it.
+	temporaryBase int
 }
 
 // failureTarget is the failure edge of one member error type of the set.
@@ -45,6 +49,15 @@ func (fb *functionBuilder) routeFailure(expr ast.Expression, errorValue builtVal
 	for _, candidate := range router.targets {
 		if candidate.errorType == errorValue.typ {
 			target = candidate
+		}
+	}
+	// The owned temporaries the protected expression created so far (an
+	// intermediate receiver's Ok value) end on this failure edge, youngest
+	// first; the shared failure target sees only the older ones
+	// (destruction.md § 8(3), (7)).
+	if inside := fb.temporaries[min(router.temporaryBase, len(fb.temporaries)):]; len(inside) != 0 {
+		if err := fb.destroyTemporaries(inside); err != nil && fb.temporaryError == nil {
+			fb.temporaryError = err
 		}
 	}
 	if target == nil {
@@ -106,7 +119,7 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 			return builtValue{}, fb.unsupported("try residual propagation to a test boundary", expr.Token)
 		}
 	}
-	router := &failureRouter{points: map[ast.Expression]sema.TryFailurePoint{}, routed: map[ast.Expression]bool{}}
+	router := &failureRouter{points: map[ast.Expression]sema.TryFailurePoint{}, routed: map[ast.Expression]bool{}, temporaryBase: len(fb.temporaries)}
 	var carrier *sema.TryFailurePoint
 	for index, point := range resolved.Failures {
 		switch point.Kind {
@@ -120,11 +133,9 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 			if point.Expression != expr.Expression {
 				// An intermediate Result receiver of a protected chain routes its
 				// Err and passes its Ok value on as the next receiver
-				// (errorhandling.md § 11). An owned success value would also need
-				// its temporary cleanup.
-				if successType, ok := fb.owner.analyzer.ResolvedTypeOf(point.Expression); !ok || !fb.owner.triviallyDestructible(successType) {
-					return builtValue{}, fb.unsupported("failure-set try over an intermediate Result receiver that needs destruction", point.Token)
-				}
+				// (errorhandling.md § 11). An owned Ok value is the next call's
+				// receiver temporary: it ends with the full expression on success
+				// and on every later failure edge (routeFailure).
 				router.points[point.Expression] = point
 				if router.chain == nil {
 					router.chain = map[ast.Expression]bool{}
@@ -195,6 +206,11 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 		return builtValue{}, fb.unsupported("failure-set propagation without an enclosing Result", expr.Token)
 	}
 	continuation := fb.current
+	// The failure edges already ended the protected expression's own
+	// temporaries; a propagation return ends only the older ones.
+	temporaries := fb.temporaries
+	fb.temporaries = temporaries[:min(router.temporaryBase, len(temporaries))]
+	defer func() { fb.temporaries = temporaries }()
 	for _, target := range router.targets {
 		if target.errorType != enclosingType.Error {
 			return builtValue{}, fb.unsupported("failure-set propagation with error widening", expr.Token)

@@ -200,10 +200,8 @@ func (a *Analyzer) validateAttributeArgumentValues(attribute *ast.Attribute) {
 			continue
 		}
 		if offending, what := planTimeViolation(argument.Value); offending != nil {
-			token := expressionToken(offending)
-			a.addErrorAtTokenWithMetadata(token, diagnostics.AttributeArgumentNotCompileTime,
-				"Attribute arguments are evaluated while the compilation is planned, before any code runs. Use a literal, a configuration parameter, or a named compile-time constant.",
-				"argument of @%s must be known while the compilation is planned; %s needs run-time execution", name, what)
+			problem := planTimeArgumentError(name, offending, what)
+			a.appendError(problem)
 			continue
 		}
 		invalid := func(help string, format string, args ...any) {

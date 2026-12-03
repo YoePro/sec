@@ -11,6 +11,12 @@ func lspAnalysisDepth(sourcePath string) sema.AnalysisDepth {
 	return lspAnalysisDepthWithOverlay(sourcePath, sourceOverlay{})
 }
 
+// hoverPresentationDepth resolves the depth that selects how much call-graph
+// and effect detail a hover shows (lsp.md § 33(4a)). Tests replace it to
+// exercise the deep presentation without a project manifest.
+// Rules: rules/tooling/lsp.md — § 33(4a).
+var hoverPresentationDepth = lspAnalysisDepthWithOverlay
+
 // lspAnalysisDepthWithOverlay uses the nearest manifest snapshot, including
 // unsaved settings. Missing or temporarily invalid settings keep the interactive
 // budget; the compiler still runs required safety analysis at every depth.

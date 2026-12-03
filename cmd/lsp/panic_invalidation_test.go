@@ -33,6 +33,7 @@ func panicRefreshFixture(t *testing.T, name string) string {
 // rules/compiler/incremental_compilation.md — §§13,57–58;
 // rules/tooling/lsp.md — "Snapshots", "Incremental analysis".
 func TestPanicDependencyInvalidation(t *testing.T) {
+	withDeepHover(t)
 	root := t.TempDir()
 	mainFile := filepath.Join(root, "app", "main.sec")
 	helperFile := filepath.Join(root, "helper", "helper.sec")
@@ -198,6 +199,7 @@ func TestPanicDependencyInvalidation(t *testing.T) {
 // Rules: rules/errors/panic.md — §28(8); rules/tooling/lsp.md — "Snapshots";
 // rules/platform/platform_model.md — source selection by target.
 func TestPanicPlanInvalidation(t *testing.T) {
+	withDeepHover(t)
 	root := t.TempDir()
 	for _, dir := range []string{".sec", "app", "helper"} {
 		if err := os.Mkdir(filepath.Join(root, dir), 0755); err != nil {

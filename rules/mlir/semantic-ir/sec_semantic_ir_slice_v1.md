@@ -296,6 +296,10 @@ on the slice element Place.
 P16 complete whole-value element reads/replacements support the existing trivial
 subset only.
 
+Follow-up (MD-124, integrated 2026-12-03): fallible element replacement is
+specified in the consolidated `rules/compiler/semantic_ir.md` § 126.17; this
+historical text is unchanged otherwise.
+
 Moving an element out of a slice is not introduced.
 
 ---

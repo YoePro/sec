@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
+- **Last updated:** 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/tooling/diagnostics.md`
@@ -192,7 +192,11 @@ A
     advisory and mentor analysis
 
 B
-    project, manifest, target, variant and build rules
+    project structure, target and variant resolution, and build rules,
+    excluding configuration validation assigned to C
+
+C
+    configuration syntax, schema, value and compatibility validation
 
 F
     formatter and canonical-source rules
@@ -226,6 +230,10 @@ F
 § 5(12) A new ID is required when the programmer-visible rule itself becomes materially different.
 
 § 5(13) Internal compiler failures are not ordinary source diagnostics and must use a distinct internal-error representation rather than consuming a normal diagnostic ID.
+
+§ 5(14) (2026-12-03, `rules/corrections/applied/configuration-diagnostics-C-namespace-integration-2026-12-03-20261203.md`.) `C` is the owner-approved explicit extension (§ 5(4)) for configuration diagnostics. It uses the ordinary format of one uppercase letter and four decimal digits; numeric values remain opaque registry allocations (§§ 5(6)–5(8)). Existing published IDs and symbolic names, including configuration-related `B` diagnostics, remain unchanged. An existing equivalent rule is reused rather than duplicated under `C`; new distinct configuration-validation rules belong to `C`.
+
+§ 5(15) Configuration validity and satisfaction of a valid configuration are distinct. Malformed TOML, invalid schema, value or range, conflicting settings and unsupported platform-specific configuration are configuration validation (`C`). A program that fails to satisfy a valid configuration, such as a valid stack budget (`rules/analysis/stack_analysis.md`, MD-044 amendment), reports an analysis diagnostic. An internal compiler failure is neither (§ 5(13)).
 
 ---
 
@@ -432,6 +440,8 @@ RelatedLocation {
 § 9(5) A source diagnostic has one primary source location.
 
 § 9(6) A project, build or target diagnostic may lack a source span when no source or manifest location exists.
+
+§ 9(6A) (2026-12-03, C namespace integration.) § 9(6) includes configuration diagnostics. A configuration diagnostic uses the actual configuration location, such as the offending TOML span, when available and otherwise the existing locationless model. An invalid configuration that prevents a valid requested operation is a mandatory error (§ 4); no valid CompilationPlan may be published from an invalid configuration.
 
 § 9(7) When a diagnostic depends on an earlier source event, the occurrence should include that event as a related location rather than forcing the programmer to reconstruct it from prose.
 

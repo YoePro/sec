@@ -46,17 +46,24 @@ type ManifestVersions struct {
 	TargetOverrides map[string]VersionOverride
 }
 
-// ManifestError is one located manifest version error.
+// ManifestError is one located manifest error. ID is the registered
+// diagnostic identity when the rule has one (configuration diagnostics in the
+// C namespace, diagnostics.md § 5(14)); older manifest rules carry none yet.
 type ManifestError struct {
 	Line    int
 	Message string
+	ID      string
 }
 
 func (err ManifestError) Error() string {
-	if err.Line > 0 {
-		return fmt.Sprintf("sec.toml:%d: %s", err.Line, err.Message)
+	message := err.Message
+	if err.ID != "" {
+		message = err.ID + ": " + message
 	}
-	return "sec.toml: " + err.Message
+	if err.Line > 0 {
+		return fmt.Sprintf("sec.toml:%d: %s", err.Line, message)
+	}
+	return "sec.toml: " + message
 }
 
 var (

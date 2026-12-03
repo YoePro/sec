@@ -1,0 +1,72 @@
+module main
+
+// MD-047 (units.md § 30): every RoundingMode on positive, negative, halfway
+// and integral binary-float values, NonFinite before OutOfRange, executed
+// natively. Run is the first function of the source inventory.
+
+enum RoundingMode {
+    NearestEven
+    NearestAwayFromZero
+    TowardZero
+    AwayFromZero
+    Ceil
+    Floor
+}
+
+type ConversionError union error {
+    OutOfRange,
+    InvalidScalar,
+    PrecisionLoss,
+    ScaleOverflow,
+    NonFinite,
+}
+
+fn Run() int {
+    // The § 30(4) table: 1.6, -1.6, 2.5, -2.5 per mode.
+    if NearestEven(1.6) != 2 || NearestEven(-1.6) != -2 || NearestEven(2.5) != 2 || NearestEven(-2.5) != -2 { return 1 }
+    if NearestAway(1.6) != 2 || NearestAway(-1.6) != -2 || NearestAway(2.5) != 3 || NearestAway(-2.5) != -3 { return 2 }
+    if TowardZero(1.6) != 1 || TowardZero(-1.6) != -1 || TowardZero(2.5) != 2 || TowardZero(-2.5) != -2 { return 3 }
+    if AwayFromZero(1.6) != 2 || AwayFromZero(-1.6) != -2 || AwayFromZero(2.5) != 3 || AwayFromZero(-2.5) != -3 { return 4 }
+    if Ceil(1.6) != 2 || Ceil(-1.6) != -1 || Ceil(2.5) != 3 || Ceil(-2.5) != -2 { return 5 }
+    if Floor(1.6) != 1 || Floor(-1.6) != -2 || Floor(2.5) != 2 || Floor(-2.5) != -3 { return 6 }
+    // Integral values and zero are unchanged by every mode.
+    if AwayFromZero(3.0) != 3 || NearestAway(-4.0) != -4 || Ceil(0.0) != 0 || AwayFromZero(0.25) != 1 || AwayFromZero(-0.25) != -1 { return 7 }
+    // The range check applies to the rounded value: 127.4 rounds into int8,
+    // 127.5 rounds away to 128 and fails.
+    if NearestAway(127.4) != 127 || NearestAway(127.5) != -100 || Floor(-128.9) != -100 || Ceil(-128.9) != -128 { return 8 }
+    // NaN and the infinities fail with NonFinite, not OutOfRange.
+    if Reason(float64.NaN) != -1 || Reason(float64.Infinity) != -1 || Reason(float64.NegativeInfinity) != -1 { return 9 }
+    if Reason(1000.0) != -2 || Reason(-0.5) != 0 { return 10 }
+    return 0
+}
+
+fn NearestEven(x: float64) int8 {
+    return try int8(x, RoundingMode.NearestEven) { Err(_) => -100 }
+}
+
+fn NearestAway(x: float64) int8 {
+    return try int8(x, RoundingMode.NearestAwayFromZero) { Err(_) => -100 }
+}
+
+fn TowardZero(x: float64) int8 {
+    return try int8(x, RoundingMode.TowardZero) { Err(_) => -100 }
+}
+
+fn AwayFromZero(x: float64) int8 {
+    return try int8(x, RoundingMode.AwayFromZero) { Err(_) => -100 }
+}
+
+fn Ceil(x: float64) int8 {
+    return try int8(x, RoundingMode.Ceil) { Err(_) => -100 }
+}
+
+fn Floor(x: float64) int8 {
+    return try int8(x, RoundingMode.Floor) { Err(_) => -100 }
+}
+
+fn Reason(x: float64) int8 {
+    return try int8(x, RoundingMode.Ceil) {
+        Err(ConversionError.NonFinite) => -1
+        Err(_) => -2
+    }
+}

@@ -259,3 +259,56 @@ func TestDiagnosticDefinitionV2Export(t *testing.T) {
 		t.Fatal("emitted key differs from catalog")
 	}
 }
+
+// Configuration diagnostics keep their C identity through the canonical
+// catalog: `sec diagnostics --json` exports them with namespace C and their
+// symbolic names, and `sec diagnostics C1002` renders the definition detail.
+// Rules: rules/tooling/diagnostics.md — §§ 5(14), 13, 33(1).
+func TestDiagnosticCatalogConfigurationNamespace(t *testing.T) {
+	var out bytes.Buffer
+	if err := runDiagnosticCatalogCommand([]string{"--json"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var catalog struct {
+		Definitions []struct {
+			ID        string `json:"id"`
+			Name      string `json:"name"`
+			Namespace string `json:"namespace"`
+			Mandatory bool   `json:"mandatory"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]string{}
+	for _, definition := range catalog.Definitions {
+		if strings.HasPrefix(definition.ID, "C") {
+			if definition.Namespace != "C" || !definition.Mandatory {
+				t.Fatalf("configuration definition exported as %+v", definition)
+			}
+			found[definition.ID] = definition.Name
+		}
+	}
+	for id, name := range map[string]string{
+		diagnostics.ConfigurationStackUnknownKey:         "configuration.stack.unknown-key",
+		diagnostics.ConfigurationStackInvalidByteCount:   "configuration.stack.invalid-byte-count",
+		diagnostics.ConfigurationStackInvalidMeasurement: "configuration.stack.invalid-measurement",
+		diagnostics.ConfigurationStackInvalidTable:       "configuration.stack.invalid-table",
+	} {
+		if found[id] != name {
+			t.Errorf("catalog %s = %q, want %q", id, found[id], name)
+		}
+	}
+	out.Reset()
+	if err := runDiagnosticCatalogCommand([]string{diagnostics.ConfigurationStackInvalidByteCount}, &out); err != nil {
+		t.Fatal(err)
+	}
+	namespaced := false
+	for _, line := range strings.Split(out.String(), "\n") {
+		fields := strings.Fields(line)
+		namespaced = namespaced || len(fields) == 2 && fields[0] == "NAMESPACE" && fields[1] == "C"
+	}
+	if !namespaced {
+		t.Fatalf("detail does not show namespace C:\n%s", out.String())
+	}
+}

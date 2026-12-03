@@ -7,18 +7,10 @@ integrations:
     feature: scheduling-and-yield
     status: partial
     reviewed: "2026-09-27"
-    revised: "2026-12-01"
+    revised: "2026-12-03"
     document_revision: "2.0"
     repository_baseline: main-reviewed-2026-09-27
-    summary: >-
-      Canonical Sec 0.1 scheduling model distinguishing logical task scheduling
-      from physical thread scheduling. Task.Yield() is a logical scheduling and
-      current-task cancellation point. Thread.Yield() is only a physical
-      scheduler hint and is not a cancellation point. Program entry always has
-      physical ThreadContext but never receives an implicit root TaskContext.
-      Task migration, native preemption, TLS provenance, priority, affinity,
-      target scheduling capabilities, analysis, IR, lowering, and tooling are
-      specified without imposing one scheduler algorithm.
+    summary: Canonical Sec 0.1 scheduling model distinguishing logical task scheduling from physical thread scheduling. Task.Yield() is a logical scheduling and current-task cancellation point. Thread.Yield() is only a physical scheduler hint and is not a cancellation point. Program entry always has physical ThreadContext but never receives an implicit root TaskContext. Task migration, native preemption, TLS provenance, priority, affinity, target scheduling capabilities, analysis, IR, lowering, and tooling are specified without imposing one scheduler algorithm. Migration permission, active affine restrictions and liveness-inventory completeness now have one explicit immutable model shared by resolved yield facts. Missing evidence remains Unknown; runtime policy/capability producers and physical enforcement remain open.
     rules:
       - rules/concurrency/scheduling.md
       - rules/concurrency/tasks.md
@@ -55,6 +47,7 @@ integrations:
       - internal/sema/thread_setting.go
       - internal/sema/thread_config.go
       - sec/core/thread_configuration.sec
+      - internal/sema/scheduling/migration.go
     tests:
       - internal/sema/yield_surface_test.go
       - cmd/compiler/yield_surface_test.go
@@ -96,6 +89,7 @@ integrations:
       - cmd/lsp/scheduling_tooling_test.go
       - testdata/lsp/scheduling_tooling.sec
       - cmd/compiler/scheduling_tooling_test.go
+      - internal/sema/scheduling/migration_test.go
     implemented:
       - legacy scheduling.md already distinguishes logical tasks from physical threads
       - legacy frontend has compiler-known ThreadPriority identity
@@ -114,9 +108,9 @@ integrations:
       - "2026-11-17 (governance sync, verified): Thread.Yield does not observe or commit cancellation (scheduling.md §§ 11-13): the signature-resolved fact for CKM-THREAD-YIELD is only PhysicalSchedulerHint, never TaskSchedulingPoint or CurrentCancellationPoint; it records no logical-task requirement; its compiler-known documentation says it is not a cancellation point; sec analyse reports it as a scheduler hint only. Preserving this through lowering is part of the Yield lowering item (internal/sema/scheduling_points.go, execution_context_members.go; TestResolvedSchedulingPoints in internal/sema/scheduling_points_test.go)."
       - ThreadPriority/CpuSet/ThreadConfig synchronization with threads-v2 completed and verified (2026-11-22; scheduling.md sections 32-36, threads.md sections 4,6-7,10-11). Both books already agree and use the canonical thread-owned source types; no competing scheduling declarations or new coercions were needed. Source-backed Sema coverage at Interactive/Standard/Deep on 32/64-bit plans verifies all five portable priorities, explicit Default/Preferred/Required wrappers, nominal CpuSet affinity, named moved configurations and fresh inline configurations. Eight independently located negative controls reject bare priority/affinity, set[uint] affinity, numeric and crossed payloads, native priority variants and portable runtime SetPriority/SetAffinity mutation. CLI checks the shared fixtures and suppresses invalid IR artifacts; LSP diagnostics share those fixtures, with existing canonical enum and typed-field hover/completion coverage retained. This closes the whole source/rule synchronization item; target capability validation, runtime application and lowering remain in their existing separate items.
       - "LSP scheduling presentation completed 2026-12-01 (scheduling.md sections 55-57): existing shared compiler catalogs supply exact Task.Yield/Thread.Yield signatures, logical-task scheduling/cancellation versus physical-thread scheduler-hint documentation and synthetic operation navigation, without synchronization/fairness guarantees or an implicit main task. Added canonical trusted core source declarations for ThreadPriority, CpuSet, ThreadConfig, ThreadSetting, ThreadStartMode and ThreadStorage using the already validated thread-owned shapes; this fixes the reproduced missing ThreadConfig navigation and gives all six types real declaration targets. The enabled-cache source regression verifies yield completion/navigation/hover, all six type declaration locations and context-independent Task.Yield completion in main followed by the precise S1213 diagnostic, with invalid/valid edits removing stale errors. Existing enum/configuration completion, stale-error absence and transitive context-diagnostic regressions complete the presentation matrix. Target capability validation, migration/TLS diagnostics, scheduler progress analysis, terminal thread members and runtime/IR/lowering retain their existing owning requirements; no unproduced safety or target fact is invented by the editor."
+      - "Explicit task migration model (2026-12-03; scheduling.md §§14-19,42-43,47-50): internal/sema/scheduling composes Unknown/Permitted/Forbidden producer permission, active thread-bound-reference/ThreadAttachment/execution-affine restrictions and explicit completeness of the owning liveness inventory. Empty or missing restrictions cannot establish unrestricted execution; Permitted requires qualified runtime permission plus a complete provenance-bearing inventory. Known prohibitions dominate even while other evidence is incomplete. Results keep policy, inventory completeness, canonical owner-provided identities and source/reason/provenance independently, with detached canonical witnesses, exact duplicate elimination and a safe Unknown zero/error result. JSON is inspectable but cannot install resolved evidence. Existing Sema yield facts carry the same model: Task.Yield starts Unknown with no invented policy/liveness proof; Thread.Yield is NotSchedulingPoint and never grants task migration from a native scheduler hint. Source-backed queries preserve cancellation-versus-scheduling distinctions, snapshots and reanalysis. This closes the whole permission/restriction modelling point; selected CompilationPlan producers, actual TLS/affine liveness solving, backend proof enforcement and runtime migration retain the existing separate open points. Forbidden is a requirement to preserve physical identity or reject, not proof that enforcement has happened; TaskID/TaskContext preservation, ownership and synchronization are not inferred from permission."
     remaining:
       - implement Task.Yield cancellation-point first-commit behavior
-      - model task migration permission/restriction explicitly
       - preserve execution-affine/TLS physical-thread provenance through scheduler lowering
       - prevent backend preemption/migration from violating validated thread-bound borrow facts
       - complete CompilationPlan scheduling capability declarations
@@ -154,6 +148,14 @@ integrations:
       - Semantic IR distinguishes logical Task.Yield from physical Thread.Yield
       - LSP documents cancellation distinction
     verification:
+      - command: "go vet ./internal/sema/scheduling ./internal/sema ./cmd/compiler\ngo test ./internal/traceability -count=1\ngo run ./cmd/yamlstatus check\ngo run ./cmd/yamlstatus fmt -check governance/concurrency_scheduling.yaml\ngo run ./cmd/yamlstatus -paths -id concurrency.scheduling-v2\ngit diff --check"
+        result: "Passed 2026-12-03: final vet clean, traceability 0.216s, governance 0 problems, canonical scheduling fragment, 76 references present and global diff check clean. One whole modelling point closes: ID/file Remaining 9 to 8, Implemented 17 to 18, no new Partial. Target/runtime permission producers, complete affine/TLS liveness solving and lowering/runtime enforcement retain their existing separate open points. No timeouts, source syntax, profile/manifest options, host inference, real-target qualification or MCP changes. Latest Claude fixed-array-default and P18 relocation releases preserved; his types.yaml Remaining +1 is separate."
+      - command: go test -race ./cmd/compiler -run '^TestAnalyseSchedulingPoints$' -count=1 -timeout=90s
+        result: "Passed 2026-12-03 (35.032s): existing sec analyse scheduling presentation consumes the enriched compiler facts without inventing target migration support or changing task scheduling/cancellation versus physical scheduler-hint meaning. No full compiler/LSP/native suite claimed."
+      - command: go test ./internal/sema -count=1 -timeout=180s
+        result: Passed 2026-12-03 (38.232s) after integrating the model into yield facts. Final independent completeness refinement is additionally covered by the final focused model/Sema race suite. No existing source typing, cancellation flags, execution-root checks or scheduler behavior was changed.
+      - command: go test -race ./internal/sema/scheduling ./internal/sema -run 'TestMigration|TestResolvedSchedulingPoints' -count=1 -timeout=90s
+        result: "Passed 2026-12-03: final migration model 1.016s and source scheduling facts 1.116s, after adding independent liveness-inventory completeness. Tests cover permission/restriction combinations, known prohibition dominance with incomplete facts, no positive decision from empty/missing liveness inventory, required known-policy/completeness provenance, invalid inputs publishing only Unknown, canonical detached/deduplicated witnesses, concurrent readers and read-only JSON. Source-backed Task.Yield remains Unknown without producer facts; Thread.Yield is NotSchedulingPoint. Qualified policy and liveness fixtures are synthetic, not target qualification or a backend stability proof."
       - command: go test -p 4 ./cmd/lsp -run 'Test(SchedulingTooling|YieldSurface|TaskYieldContext|ThreadConfigurationEnums|ThreadConfig|CpuSet|ThreadStorage|ThreadSetting|ThreadLegacyErrors)' -count=1 -timeout=180s
         result: "passed 2026-12-01: 68.852s on final sources; canonical core type navigation for all six configuration types, exact yield hover/completion and synthetic operation navigation, context-independent completion with precise S1213, enabled-cache error reset, existing valid/invalid enum/setting/config/storage/affinity contracts and stale-error exclusion. No full LSP suite or race run claimed."
       - command: go vet -p 4 ./cmd/lsp ./cmd/compiler; git diff --check

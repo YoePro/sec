@@ -371,7 +371,7 @@ func (s *server) run() error {
 		if !ok {
 			return queue.err()
 		}
-		if analysisInputsChangeOutsideIdentity(message.Method) {
+		if analysisInputsChangeOutsideIdentity(message.Method) && (message.Method != "workspace/didChangeWatchedFiles" || s.watchedFilesAffectAnalysis(message.Params)) {
 			// Document text, open imports and selected targets are part of
 			// each cached analysis's identity; only state outside it
 			// (configuration, workspace, files on disk, commands) drops the
@@ -554,6 +554,11 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 		}
 		return s.respondAnalysis(ctx, message.ID, s.documentInlayHints(params.TextDocument.URI, snapshot.Text, params.Range))
 	case "workspace/didChangeWatchedFiles":
+		if !s.watchedFilesAffectAnalysis(message.Params) {
+			// Saving an open document whose disk text equals its snapshot
+			// changes no analysis input (rules/tooling/lsp.md "Snapshots").
+			return nil
+		}
 		s.updatePitfallSettings(nil)
 		// Analysis configuration is read from the project manifest for each
 		// analysis. Re-publishing open documents applies a changed depth without
@@ -896,6 +901,11 @@ func documentHighlightsForSource(uri string, text string, pos position, overlays
 	use, ok := sourceTokenAtPosition(uri, text, pos)
 	if !ok {
 		return []documentHighlight{}
+	}
+	// grammar.md § 67A(4): a block expression's braces and its completing
+	// returns highlight the local return target.
+	if block, found := blockExpressionHighlights(analyzer, text, use); found {
+		return block
 	}
 	definitions := uniqueDefinitionTokens(analyzer.DefinitionsAt(use.File, use.Line, use.Column))
 	// A highlight must never combine separate overloads or otherwise ambiguous symbols.
@@ -1419,7 +1429,7 @@ func astStructFieldsInProgram(program *ast.Program) []*ast.StructField {
 //
 // Rules:
 //   - rules/tooling/lsp.md — "Semantic tokens"
-func astNodesInProgram(program *ast.Program) []any {
+func walkAstNodesInProgram(program *ast.Program) []any {
 	if program == nil {
 		return nil
 	}
@@ -1724,7 +1734,7 @@ func constructionAtOffset(program *ast.Program, sourcePath string, text string, 
 // Rules:
 //   - rules/tooling/lsp.md — "Semantic tokens" and "Rename"
 //   - rules/foundations/lexical_structure.md — §10 "Contextual operator `x`"
-func astExpressionsInProgram(program *ast.Program) []ast.Expression {
+func walkAstExpressionsInProgram(program *ast.Program) []ast.Expression {
 	if program == nil {
 		return nil
 	}
@@ -4923,12 +4933,11 @@ func diagnosticTokenRange(token lexer.Token, text string) lspRange {
 func diagnosticTokenStart(text string, token lexer.Token) position {
 	line := max(token.Line-1, 0)
 	scalarColumn := max(token.Column-1, 0)
-	normalized := strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-	lines := strings.Split(normalized, "\n")
-	if line >= len(lines) {
+	content, ok := physicalLine(text, line)
+	if !ok {
 		return position{Line: line, Character: scalarColumn}
 	}
-	runes := []rune(lines[line])
+	runes := []rune(content)
 	if scalarColumn > len(runes) {
 		scalarColumn = len(runes)
 	}

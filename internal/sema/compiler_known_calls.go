@@ -81,6 +81,9 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		a.reportThreadObserverWait(memberExpr.Property.Token)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
+	if a.rejectThreadObserverMember(lookupType, memberExpr.Property.Value, memberExpr.Property.Token) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+	}
 	if lookupType.Kind == StringType && (memberExpr.Property.Value == "FromByteArray" || memberExpr.Property.Value == "FromRuneArray") {
 		a.addErrorAtTokenWithMetadata(memberExpr.Property.Token, diagnostics.UnknownCallTarget,
 			"Call string."+memberExpr.Property.Value+"(data) using the type name; the input is borrowed.",
@@ -268,12 +271,8 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		if !ok {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[1], elementType)
-		if !a.canInitialize(elementType, valueType, expr.Arguments[1]) {
-			a.addErrorAtToken(expressionToken(expr.Arguments[1]), "Insert value must be %s, got %s", typeDisplayName(elementType), typeDisplayName(valueType))
-			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
-		}
-		return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true
+		// MD-135 § 6.7A(6): only Ok(true) accepts the inserted value.
+		return a.inferTransactionalInsertion(expr, 1, elementType, member, true)
 	case "Remove", "Contains", "IndexOf", "Add":
 		if !a.checkCompilerKnownCallArity(expr, typeDisplayName(lookupType)+"."+member.Name, 1, 1) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
@@ -284,6 +283,12 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		}
 		if !ok {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		if member.ID == "CKM-SET-ADD" {
+			// MD-135 § 6.7A(6): only Ok(true) accepts the added value; a
+			// duplicate (Ok(false)) keeps it owned and never replaces or
+			// destroys the stored element.
+			return a.inferTransactionalInsertion(expr, 0, argumentType, member, true)
 		}
 		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], argumentType)
 		if !a.canInitialize(argumentType, valueType, expr.Arguments[0]) {
@@ -352,6 +357,18 @@ func (a *Analyzer) rejectCompilerKnownPropertyWrite(objectType Type, member *ast
 	}
 	if _, field := lookupStructField(receiver, member.Property.Value); field {
 		return false
+	}
+	// Observer metadata never grants mutation authority, even while the
+	// selected target's Platform declaration is still unavailable.
+	// Rules: rules/concurrency/threads.md §40(4–5).
+	if isThreadObserverType(receiver) {
+		switch member.Property.Value {
+		case "ID", "Name", "Status", "Platform":
+			a.addErrorAtTokenWithMetadata(member.Property.Token, diagnostics.ThreadObserverInvalidOperation,
+				"Read the observer metadata without assigning to it; ThreadObserver[T] cannot change thread identity, name, lifecycle status or platform metadata.",
+				"ThreadObserver property %s is read-only", member.Property.Value)
+			return true
+		}
 	}
 	known, ok := compilerKnownMember(receiver, member.Property.Value, false)
 	if !ok || known.Kind != CompilerKnownProperty {

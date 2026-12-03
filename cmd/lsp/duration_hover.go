@@ -16,11 +16,12 @@ import (
 // rules/types/units.md — "Quantity literals", "LSP requirements";
 // rules/tooling/lsp.md — "Hover".
 func quantityDurationHover(text string, program *ast.Program, analyzer *sema.Analyzer, hovered lexer.Token) (hoverResult, bool) {
+	hoveredRange := tokenRange(text, hovered)
 	for _, expression := range astExpressionsInProgram(program) {
 		plan, converted := analyzer.DurationConversionPlanOf(expression)
 		var literal *ast.QuantityLiteral
 		var start lexer.Token
-		rng := tokenRange(text, hovered)
+		rng := hoveredRange
 		switch expression := expression.(type) {
 		case *ast.CallExpression:
 			if !converted || !expressionOwnsTypeToken(expression, hovered) {

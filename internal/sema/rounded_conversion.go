@@ -10,7 +10,8 @@ import (
 // conversion with a RoundingMode (MD-047): result = round(value * Factor +
 // Offset) by Mode, applied exactly once to the exact mathematical value, then
 // checked against the target carrier. Proof says why no runtime check is
-// needed; a Checked plan fails with ConversionError.OutOfRange under try.
+// needed; a Checked plan fails with ConversionError.OutOfRange under try,
+// and a binary-float source first with NonFinite.
 //
 // Rules:
 //   - rules/types/units.md — "Explicit rounding"
@@ -113,8 +114,16 @@ func (a *Analyzer) inferRoundedConversion(expr ast.Expression, valueExpr, modeEx
 	}
 	a.roundedConversions[expr] = plan
 	if plan.Checked {
-		a.checkedConversions[expr] = checkedConversion{source: source, target: target, failure: ConversionFailureOutOfRange}
-		a.fallibleConversionRelations[expr] = ConversionFailureOutOfRange
+		conversion := checkedConversion{source: source, target: target, failure: ConversionFailureOutOfRange}
+		if source.Kind == FloatType {
+			// A NaN or infinite source has no rounded integer: it fails with
+			// NonFinite before the range check (units.md § 22.5 failure
+			// table; float conversion priority NonFinite, OutOfRange).
+			conversion.failure = ConversionFailureNonFinite
+			conversion.failures = []ConversionFailureKind{ConversionFailureNonFinite, ConversionFailureOutOfRange}
+		}
+		a.checkedConversions[expr] = conversion
+		a.fallibleConversionRelations[expr] = conversion.failure
 	} else {
 		delete(a.checkedConversions, expr)
 		delete(a.fallibleConversionRelations, expr)

@@ -149,3 +149,15 @@ func TestDiagnosticAuditCLI(t *testing.T) {
 		t.Fatal("accepted malformed governance")
 	}
 }
+
+// The governance audit recognizes configuration diagnostic IDs in the closed
+// C namespace and still ignores letters outside the inventory.
+// Rules: rules/tooling/diagnostics.md — §§ 5(3)-5(4), 5(14).
+func TestDiagnosticAuditConfigurationNamespace(t *testing.T) {
+	if !exactDiagnosticIDPattern.MatchString("C1001") || !diagnosticIDPattern.MatchString("see C1001 here") {
+		t.Fatal("C diagnostic IDs are not recognized")
+	}
+	if exactDiagnosticIDPattern.MatchString("D1001") || diagnosticIDPattern.MatchString("see D1001 here") {
+		t.Fatal("an unknown namespace letter is recognized")
+	}
+}

@@ -102,3 +102,65 @@ func TestDefinitionModelValidation(t *testing.T) {
 		t.Fatal("negative tests changed registry", err)
 	}
 }
+
+// The C configuration namespace is a closed-inventory extension: a C
+// definition is accepted with an explicit or inferred namespace, an ID and
+// namespace that disagree are rejected in both directions, unknown letters
+// stay rejected, a registered mandatory C diagnostic keeps its identity
+// through Lookup and All and cannot be disabled or demoted by policy, and
+// the existing namespaces are unchanged.
+//
+// Rules:
+//   - rules/tooling/diagnostics.md — §§ 5(3)-5(4), 5(14)-5(15), 9(6A), 33(5)
+func TestConfigurationNamespace(t *testing.T) {
+	config := Definition{ID: "C9990", Name: "configuration.test-only", Family: "configuration", DefaultSeverity: SeverityError, Mandatory: true}
+	if err := validateDefinition(definitionSnapshot(config)); err != nil {
+		t.Fatalf("inferred C namespace rejected: %v", err)
+	}
+	if snapshot := definitionSnapshot(config); snapshot.Namespace != NamespaceConfiguration {
+		t.Fatalf("namespace inferred as %q, want C", snapshot.Namespace)
+	}
+	explicit := config
+	explicit.Namespace = NamespaceConfiguration
+	if err := validateDefinition(definitionSnapshot(explicit)); err != nil {
+		t.Fatalf("explicit C namespace rejected: %v", err)
+	}
+	for name, d := range map[string]Definition{
+		"C ID in B":      {ID: "C9990", Namespace: NamespaceBuild, Name: "x", DefaultSeverity: SeverityError},
+		"B ID in C":      {ID: "B9990", Namespace: NamespaceConfiguration, Name: "x", DefaultSeverity: SeverityError},
+		"malformed C ID": {ID: "C99x0", Namespace: NamespaceConfiguration, Name: "x", DefaultSeverity: SeverityError},
+		"unknown letter": {ID: "D9990", Namespace: "D", Name: "x", DefaultSeverity: SeverityError},
+	} {
+		if err := validateDefinition(definitionSnapshot(d)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+
+	registry[config.ID] = config
+	defer delete(registry, config.ID)
+	if err := Validate(); err != nil {
+		t.Fatalf("registry with a C definition rejected: %v", err)
+	}
+	found, ok := Lookup(config.ID)
+	if !ok || found.Namespace != NamespaceConfiguration || found.Name != config.Name {
+		t.Fatalf("Lookup = %+v, %t", found, ok)
+	}
+	listed := false
+	for _, d := range All() {
+		listed = listed || d.ID == config.ID && d.Namespace == NamespaceConfiguration
+	}
+	if !listed {
+		t.Fatal("All omits the C definition")
+	}
+	for _, state := range []string{"off", "warning", "info"} {
+		severity, reported := RulePolicy{config.ID: state, config.Name: state}.Effective(config.ID)
+		if !reported || severity != SeverityError {
+			t.Fatalf("mandatory C diagnostic under %q = %q, %t", state, severity, reported)
+		}
+	}
+	for _, namespace := range []Namespace{NamespaceLexical, NamespaceParser, NamespaceSemantic, NamespaceAdvisory, NamespaceBuild, NamespaceFormatter} {
+		if err := validateDefinition(Definition{ID: string(namespace) + "9990", Namespace: namespace, Name: "x", DefaultSeverity: SeverityError}); err != nil {
+			t.Errorf("existing namespace %s rejected: %v", namespace, err)
+		}
+	}
+}

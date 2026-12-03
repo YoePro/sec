@@ -126,7 +126,9 @@ func (fb *functionBuilder) buildRuneArrayMaterialization(call *ast.CallExpressio
 	fb.current = body
 	fb.emit(Operation{Kind: OpStorageStore, Storage: cursor, Operands: []ValueID{next.ID}, Location: loc})
 	owner := fb.ownedStoragePlace(stored, token)
-	fb.emitEnsuredAppend(owner, Operation{Kind: OpDynamicArrayAppendPrepared, Operands: []ValueID{owner.id, decoded.ID}, Location: loc}, big.NewInt(1), allocation, allocationType, failure, loc)
+	if err := fb.emitEnsuredAppend(owner, Operation{Kind: OpDynamicArrayAppendPrepared, Operands: []ValueID{owner.id, decoded.ID}, Location: loc}, big.NewInt(1), allocation, allocationType, failure, loc); err != nil {
+		return builtValue{}, err
+	}
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: condition.ID}}, LoopID: loop.id, LoopEdge: LoopEdgeBack, Location: loc})
 
 	endView := func() {

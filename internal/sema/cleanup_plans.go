@@ -164,6 +164,18 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 			continue
 		}
 		resolved, ok := a.resolvedTries[expr]
+		if try.InBlock {
+			// grammar.md § 67A(5)–(6): the failure becomes the block
+			// result; its edge leaves the block's scopes and continues.
+			// Residual failures of partial handlers take the same edge.
+			if !ok || !tryPropagates(resolved.Kind) && !a.resolvedTryPlans[expr].ResidualPropagates {
+				continue
+			}
+			plan.Exits = append(plan.Exits, ResolvedCleanupExit{Kind: CleanupExitErrorPropagation, Source: expr.Token, Invocation: invocation,
+				Scope: try.Scope, Exited: a.cleanupScopeChain(try.Scope, try.BlockEntry), RunsCleanup: true,
+				Protected: expr.Token, ProtectedKind: "error"})
+			continue
+		}
 		if !ok || !tryPropagates(resolved.Kind) || resolved.TestBoundary {
 			continue
 		}

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"sort"
 )
 
 // PlanFingerprints are the domain-specific semantic fingerprints of one
@@ -28,22 +29,70 @@ type PlanFingerprints struct {
 // rules/concurrency/mutex.md — §60 (selected lock capability meaning).
 // rules/concurrency/cancellation.md — §24 (selected physical-thread capability).
 // rules/concurrency/atomics.md — § 37A(14) (atomic capability meaning and key schema).
+// rules/mlir/packages/sec-mlir-dialect_package20.md — §83 (binary float contract).
 func (p ResolvedScalarPlan) Fingerprints() PlanFingerprints {
 	digest := func(domain string, facts ...any) string {
-		encoded, _ := json.Marshal(append([]any{"sec.plan-fingerprint/1", domain}, facts...))
+		encoded, _ := json.Marshal(append([]any{"sec.plan-fingerprint/2", domain}, facts...))
 		sum := sha256.Sum256(encoded)
 		return hex.EncodeToString(sum[:])
 	}
+	cabi := p.CABI.semanticFacts()
+	references := p.References.semanticFacts()
+	floats := p.Float.semanticFacts()
 	fingerprints := PlanFingerprints{
-		Architecture: digest("architecture", p.TargetArch, p.PointerWidthBits, p.Endianness, p.Atomics.semanticFacts()),
-		Layout:       digest("layout", p.PointerWidthBits, p.Endianness, p.CABI, p.References, p.Alignments.canonical(), p.AtomicAlignments.canonical()),
-		Memory:       digest("memory", p.Profile, p.AddressDomains, p.References, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact()),
-		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact()),
+		Architecture: digest("architecture", p.TargetArch, p.PointerWidthBits, p.Endianness, p.Atomics.semanticFacts(), floats),
+		Layout:       digest("layout", p.PointerWidthBits, p.Endianness, cabi, references, p.Alignments.canonical(), p.AtomicAlignments.canonical()),
+		Memory:       digest("memory", p.Profile, canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact()),
+		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), floats),
 		Execution:    digest("execution", p.TargetOS, p.TargetArch, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact()),
-		ABI:          digest("abi", p.TargetOS, p.TargetArch, p.ABI, p.CABI),
+		ABI:          digest("abi", p.TargetOS, p.TargetArch, p.ABI, cabi),
 		Link:         digest("link", p.TargetOS, p.TargetArch, p.LLVMTriple, p.ABI),
 	}
 	fingerprints.Plan = digest("plan", fingerprints.Architecture, fingerprints.Layout, fingerprints.Memory,
 		fingerprints.Runtime, fingerprints.Execution, fingerprints.ABI, fingerprints.Link)
 	return fingerprints
+}
+
+// canonicalAddressDomains normalizes producer order without changing supplied
+// facts. Validated plans have unique identities; nil/empty both supply no domain.
+// Rules: rules/platform/platform_model.md §§10,23,28; MD-111 §§1(6)-(7).
+func canonicalAddressDomains(domains []AddressDomain) []AddressDomain {
+	result := append([]AddressDomain(nil), domains...)
+	sort.Slice(result, func(i, j int) bool { return result[i].Identity < result[j].Identity })
+	return result
+}
+
+// semanticFacts preserves the canonical ABI identity and every representation
+// property, excluding only the descriptive data-model spelling. An undefined
+// model provides no C ABI facts, regardless of unused field contents.
+// Rules: rules/platform/platform_model.md §23; rules/platform/abi.md §19.
+func (model CABIModel) semanticFacts() CABIModel {
+	if !model.Defined() {
+		return CABIModel{}
+	}
+	model.DataModelSpelling = ""
+	return model
+}
+
+// semanticFacts resolves the reference policy's defined defaults before hashing,
+// retaining proof/strategy identities because they can affect permitted checks.
+// Rules: rules/platform/platform_model.md §23;
+// rules/memory/reference_model.md §§33-34; rules/memory/arena.md §39 (MD-140).
+func (policy ResolvedReferencePolicy) semanticFacts() ResolvedReferencePolicy {
+	policy.LogicalEpochBits = policy.EpochBits()
+	if policy.ArenaExhaustion == "" {
+		policy.ArenaExhaustion = ArenaEpochPanic
+	}
+	return policy
+}
+
+// semanticFacts retains every established float guarantee; flags in an unknown
+// contract establish nothing. This key is not proof of executable support.
+// Rules: rules/platform/platform_model.md §§9,23;
+// rules/mlir/packages/sec-mlir-dialect_package20.md §83.
+func (facts FloatCapabilities) semanticFacts() FloatCapabilities {
+	if !facts.Known {
+		return FloatCapabilities{}
+	}
+	return facts
 }

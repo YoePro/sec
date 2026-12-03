@@ -393,7 +393,8 @@ func (fb *functionBuilder) lowerReferenceUse(expr ast.Expression, use sema.Resol
 // Rules: rules/foundations/operators.md — "Compound assignment";
 // rules/memory/references.md — "Explicit whole-value dereference" (MD-063).
 func (fb *functionBuilder) lowerReferenceWrite(stmt *ast.AssignmentStatement, use sema.ResolvedReferenceUse) error {
-	if stmt.Operator != "=" {
+	// `*r <- v` replaces the referent like `*r = v` with an explicit move.
+	if stmt.Operator != "=" && stmt.Operator != "<-" {
 		return fb.lowerReferenceCompoundWrite(stmt, use)
 	}
 	if !use.TrivialReplacement && fb.owner.maxPackage < ownershipLoweringPackage {

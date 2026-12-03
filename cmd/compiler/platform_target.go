@@ -26,28 +26,30 @@ type platformTargetSummary struct {
 // reference and epoch policy, capability tables, compiler stage support and
 // the semantic fingerprints. Nothing is derived from the compiler host.
 type platformTargetInfo struct {
-	Target           string                        `json:"target"`
-	Triple           string                        `json:"triple"`
-	ABI              string                        `json:"abi"`
-	CABI             string                        `json:"c_abi,omitempty"`
-	Profile          string                        `json:"profile"`
-	ProfileFamily    string                        `json:"profile_family,omitempty"`
-	Status           string                        `json:"status"`
-	PointerWidthBits uint16                        `json:"pointer_width_bits"`
-	Endianness       string                        `json:"endianness"`
-	DataLayout       string                        `json:"data_layout,omitempty"`
-	ScalarAlignments map[string]uint64             `json:"scalar_alignments"`
-	AtomicAlignments map[string]uint64             `json:"atomic_alignments"`
-	EpochBits        uint16                        `json:"logical_epoch_bits"`
-	EpochExhaustion  string                        `json:"arena_epoch_exhaustion"`
-	AddressDomains   int                           `json:"address_domains"`
-	Allocation       layout.AllocationCapabilities `json:"allocation"`
-	AtomicFacts      int                           `json:"atomic_capability_facts"`
-	IPCFacts         int                           `json:"ipc_capability_facts"`
-	MutexFacts       int                           `json:"mutex_capability_facts"`
-	PhysicalThreads  bool                          `json:"physical_thread_capability"`
-	Stages           map[string]bool               `json:"compiler_stages"`
-	Fingerprints     layout.PlanFingerprints       `json:"fingerprints"`
+	Target              string                              `json:"target"`
+	Triple              string                              `json:"triple"`
+	ABI                 string                              `json:"abi"`
+	CABI                string                              `json:"c_abi,omitempty"`
+	Profile             string                              `json:"profile"`
+	ProfileFamily       platformtarget.ProfileFamily        `json:"profile_family,omitempty"`
+	Status              string                              `json:"status"`
+	PointerWidthBits    uint16                              `json:"pointer_width_bits"`
+	Endianness          string                              `json:"endianness"`
+	DataLayout          string                              `json:"data_layout,omitempty"`
+	ScalarAlignments    map[string]uint64                   `json:"scalar_alignments"`
+	AtomicAlignments    map[string]uint64                   `json:"atomic_alignments"`
+	EpochBits           uint16                              `json:"logical_epoch_bits"`
+	EpochExhaustion     string                              `json:"arena_epoch_exhaustion"`
+	AddressDomains      int                                 `json:"address_domains"`
+	Allocation          layout.AllocationCapabilities       `json:"allocation"`
+	AtomicFacts         int                                 `json:"atomic_capability_facts"`
+	IPCFacts            int                                 `json:"ipc_capability_facts"`
+	MutexFacts          int                                 `json:"mutex_capability_facts"`
+	PhysicalThreads     bool                                `json:"physical_thread_capability"`
+	Stages              map[string]bool                     `json:"compiler_stages"`
+	Fingerprints        layout.PlanFingerprints             `json:"fingerprints"`
+	ProfileFingerprints *platformtarget.ProfileFingerprints `json:"target_profile_fingerprints,omitempty"`
+	SafetyPolicy        platformtarget.SafetyCheckPolicy    `json:"target_profile_safety_policy,omitempty"`
 }
 
 // runPlatformTarget lists registered targets or inspects one target's
@@ -112,8 +114,10 @@ func runPlatformTarget(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// platformTargetInfoOf projects the frozen plan of one registry definition.
+// platformTargetInfoOf projects the scalar plan and resolved family-baseline
+// profile fingerprints of one registry definition, without project overrides.
 // Rules: rules/compiler/compiler.md — § 64(3); rules/memory/layout.md — §§ 47.2, 47.6.
+// rules/platform/target_profiles.md §§12,23,33.
 func platformTargetInfoOf(definition platformtarget.Definition) (platformTargetInfo, error) {
 	plan, err := definition.ScalarPlan()
 	if err != nil {
@@ -129,6 +133,19 @@ func platformTargetInfoOf(definition platformtarget.Definition) (platformTargetI
 	}
 	if family, err := definition.ProfileFamily(); err == nil {
 		info.ProfileFamily = family
+		profile, err := platformtarget.ResolveTargetProfile(definition, "", "", "")
+		if err != nil {
+			return platformTargetInfo{}, err
+		}
+		info.SafetyPolicy, err = profile.SafetyPolicy()
+		if err != nil {
+			return platformTargetInfo{}, err
+		}
+		fingerprints, err := definition.ProfileFingerprints(profile)
+		if err != nil {
+			return platformTargetInfo{}, err
+		}
+		info.ProfileFingerprints = &fingerprints
 	}
 	if layoutText, ok := definition.DataLayout(); ok {
 		info.DataLayout = layoutText
@@ -171,6 +188,9 @@ func sortedAlignments(facts map[string]uint64) string {
 	return strings.Join(parts, " ")
 }
 
+// writePlatformTargetInfo presents canonical plan facts and profile dependency
+// fingerprints without deriving capabilities from display labels.
+// Rules: rules/tooling/cli.md §10; rules/platform/target_profiles.md §§12,33.
 func writePlatformTargetInfo(out io.Writer, info platformTargetInfo) {
 	line := func(label, format string, args ...any) {
 		fmt.Fprintf(out, "%-18s %s\n", label, fmt.Sprintf(format, args...))
@@ -179,6 +199,10 @@ func writePlatformTargetInfo(out io.Writer, info platformTargetInfo) {
 	line("status", "%s", info.Status)
 	line("abi", "%s, C ABI %s", info.ABI, info.CABI)
 	line("profile", "%s (family %s)", info.Profile, info.ProfileFamily)
+	if info.ProfileFingerprints != nil {
+		line("profile fingerprint", "%s", info.ProfileFingerprints.Profile)
+		line("safety policy", "%s", info.SafetyPolicy)
+	}
 	line("pointer", "%d bits, %s-endian", info.PointerWidthBits, info.Endianness)
 	if info.DataLayout != "" {
 		line("data layout", "%s", info.DataLayout)

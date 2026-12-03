@@ -930,7 +930,7 @@ integrations:
       - implement per-element copy or move transfer for direct variadic arguments and destruction of remaining owned pack elements
       - make receiver-capability inference distinguish shared and mutable/exclusive ordinary methods, member ownership effects, and complete interface conformance for every parameter ownership and variadic contract
       - represent parameter modes, strict argument order, delayed transfer commit, cleanup edges, and native packs explicitly in Semantic IR
-      - lower calls and native packs through Sec MLIR and LLVM without hidden heap allocation or confusion with foreign varargs
+      - lower calls and native packs through Sec MLIR and LLVM without hidden heap allocation or confusion with foreign varargs; homogeneous native ...T calls currently stop at the source-located homogeneous native variadic pack call boundary, including zero/one/many arguments. Their pack representation, argument expansion and read/index/iteration/spread behavior remain here; ordinary and concrete heterogeneous-pack overload identity is complete under frontend.function-overload-backend-identity
       - add exact revision-2.0 diagnostics and the full parser, Sema, ownership, formatter, LSP, Semantic IR, ABI, and backend test matrix from functions.md
     verification:
       - command: go vet -p 4 ./internal/sema ./internal/diagnostics ./internal/ir/... ./internal/cst ./internal/formatter ./cmd/compiler ./cmd/lsp
@@ -1960,7 +1960,7 @@ integrations:
     area: frontend-analysis-and-lowering
     status: partial
     integrated: "2026-08-14"
-    revised: "2026-11-27"
+    revised: "2026-12-03"
     document_revision: "2.2"
     summary: >-
       Explicit static impl bindings are type-owned; non-static impl bindings are
@@ -2014,6 +2014,7 @@ integrations:
       - internal/ir/semantic/static_storage.go
       - internal/ir/semantic/static_initializer_type.go
       - mlir/lib/Dialect/Sec/SecOps.cpp
+      - internal/sema/impl_nested_registration.go
     tests:
       - internal/sema/static_placement_test.go
       - internal/ir/semantic/static_placement_test.go
@@ -2057,6 +2058,7 @@ integrations:
       - testdata/semantic_ir/static_defaults/values.sec
       - testdata/semantic_ir/static_defaults/budget_invalid.sec
       - mlir/test/Dialect/Sec/static-nominal-initializers.mlir
+      - internal/sema/static_associated_identity_test.go
     implemented:
       - "Static/instance member duplicates verified and identified (2026-11-11; static.md §§ 6, 9, 28): across primary and impl extends fragments, same-signature callables (static or instance), method/property/event conflicts with fields, properties, events or nested types, and repeated associated members report mandatory S1221 declarations.duplicate-declaration (the associated message no longer repeats its location), associated storage colliding with another member category keeps S1197, and static overloads with distinct signatures stay valid. TestStaticAndInstanceMemberDuplicatesHaveStableIdentity"
       - "Instance-qualified static access (2026-11-10; static.md § 8, § 28): a static fn called through a value (`box.Make()`) and type-owned static storage read through a value (`box.Limit`) report mandatory S1210 static.type-qualified-access-required with a type-qualified replacement instead of silently resolving or reporting an unknown member; mixed static/instance overload sets keep ordinary resolution. static_receiver.go, analyzer_inference.go; TestStaticMembersRequireTypeQualifiedAccess"
@@ -2091,6 +2093,7 @@ integrations:
       - testdata/associated_values_valid.sec uses explicit static for every type-owned binding
       - "MD-081 function-local holders and referent validity (2026-10-30; rules/corrections/applied/MD-081-static-reference-initializers-approved-20261030.md §§ 6(3), 7, 10(3)): every function-local `static let` initialized with a reference is collected before any callable body is analyzed and its borrow is live in every callable, including its own function before the declaration, so conflicting access to the same static anywhere is rejected (S1159-S1162); a borrowed static cannot be replaced or moved (S1162, S1163); a computed reference target keeps the stable non-addressable identity S1168 as its only diagnostic (TestFunctionLocalStaticReferenceHolders, TestStaticReferenceReferentStaysValid)."
       - "Default-initialized static materialization (2026-11-27; default_values.md §§40-41; static.md §§15-16; semantic_ir.md §28): synthesized fixed-array and struct defaults are materialized from the canonical DefaultResolution through the shared CTE default value service, not from the bounded AST preview or an ordinary source array-literal plan. Arrays retain exact lengths, nested element defaults, zero-length behavior and elements beyond the 4096-entry compatibility preview. Immutable initializer facts participate in static dependency evaluation and survive snapshotting and Semantic IR serialization. Named scalar static initializers keep their nominal TypeID while resolving the physical base for constant conversion/verification (missing/cyclic bases fail closed); contracted defaults retain their selected value rather than invented zero. Existing CTE storage/step/materialization budgets bound expansion before publication; exhaustion reports a compiler resource limit and publishes no partial static facts. Source-backed Sema/IR/Sec-MLIR emission tests cover 32/64-bit plans, byte[64], byte[4097], nested/empty arrays, structs, a range default of 2, a dependent static copy, detached facts, preview mutation and no hidden initialization calls. Existing representation boundaries remain explicit; no runtime initializer, new schema or default constructor was added."
+      - "Associated immutable identity conformance (2026-12-03; static.md §§6,8,14; impl.md §§9-10,22): focused tests cover qualified nested targets at two depths, extension-owned nested types and values, reversed source-file order, same-named values under distinct owners, exact declaration navigation, concrete Option[int]/Option[string] reads, repeated specialization without template mutation, type-mismatch rejection, no unqualified leaks and rejection of a foreign-module primary impl. These tests exposed and fixed owner-surface registration after dependent headers, missing impl generic scope for associated declarations and missing concrete substitution on reads. Validated owner names now publish before deeper qualified impl headers, preserve defining-module authority and retain primary-before-extension validation. Literal nested impl block syntax, physical generic static-storage specialization and associated-value IR/lowering remain under their existing open points; this closes the complete focused identity-test point only."
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete every remaining static storage edge case (targeted instance-qualified access diagnostics for static fn and static let are implemented, S1210)"
     remaining:
@@ -2098,7 +2101,6 @@ integrations:
       - implement per-instance impl let and let mut storage, construction-time initialization, self/instance lookup, ownership, destruction, layout and lowering before accepting those declarations
       - represent associated immutable values unambiguously in Semantic IR and retain one representation with explicit static identity
       - lower compile-time associated values and addressable immutable associated storage consistently through Sec MLIR and every backend
-      - complete focused nested-impl and generic-specialization identity tests for associated immutable values
       - lower static properties through Semantic IR, Sec MLIR, and the backend
       - materialize function-local static declarations as one persistent storage location in Semantic IR and backend lowering
       - extend static compile-time evaluation from known runtime-call and local-capture rejection to the complete compiler-known evaluator contract
@@ -2117,6 +2119,12 @@ integrations:
       - once instance storage is implemented, independent instances retain independent member state with correct initialization and cleanup
       - combined static/instance name conflicts are rejected across implementation fragments
     verification:
+      - command: "go test ./internal/ir/semantic -run 'Test(Static|Generic|Associated)' -count=1 -timeout=120s\ngo vet ./internal/sema\ngo test ./internal/traceability -count=1"
+        result: "Passed 2026-12-03: focused existing IR regressions 0.287s, Sema vet clean, traceability 0.294s. One now-documented registerImplTypeDeclarations entry removed from traceability baseline using the update command; no entries added. No CLI/LSP/native/MCP suite claimed; cmd/lsp remains reserved by Claude."
+      - command: go test -race ./internal/sema -run 'Test(AssociatedImmutable|Impl|Static|GenericImpl)' -count=1 -timeout=120s
+        result: "Passed 2026-12-03 (3.890s): focused associated identity, impl, static and generic impl regressions. Final TestAssociatedImmutable race suite also passed (1.071s) after adding the defining-module guard. Positive/negative concrete associated Option types, nested owner/extension registration, exact definition tokens, reverse file order, template isolation and no short-name leaks verified. Before fixes, the focused source failed with unknown impl target Vehicle.Engine and unknown type T; no native storage or nested impl block syntax claim."
+      - command: go test ./internal/sema -count=1 -timeout=180s
+        result: Passed 2026-12-03 (39.587s) after production fixes for owner-depth header registration and generic associated declaration/read typing. Full Sema package pass; the final expanded identity matrix and foreign-module guard were additionally run in the focused final race check recorded separately.
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/lowering/secmlir ./internal/ir/semantic ./internal/traceability -count=1 -timeout=120s; python3 "$LLVM_LIT" -sv build/sec-mlir/test/Dialect/Sec
         result: "Passed 2026-11-27: emitter 21.668s, Semantic IR 9.141s, traceability 0.259s; all 172 dialect tests pass. BUG-000054 first reproduced with the real MLIR tool: nominal static initializers were rejected despite valid Sema/IR facts. Root and recursive aggregate-component verification now inspect the base representation without rewriting declared nominal identity. Positive chained/named/distinct integer, bool, float and array cases plus malformed scalar/component negatives pass. Source-backed 32/64-bit default globals pass the existing place/reference/borrow and scalar-lowering verifier chain and explicitly retain main::Positive. One concrete bug fixed; no broad remaining checklist requirement claimed closed."
       - command: go test -race -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run 'Test(StaticDefault|CTEArrayDefault|ResolvedStaticScalar|InvalidStaticScalar|StaticScalarCTE|CTE.*Default)' -count=1 -timeout=90s
@@ -2337,12 +2345,12 @@ integrations:
 
   - id: frontend.function-overload-backend-identity
     area: frontend-semantic-ir-and-lowering
-    status: partial
+    status: implemented
     audited: "2026-08-19"
-    revised: "2026-11-11"
+    revised: "2026-12-03"
     document_revision: "2.0"
     repository_baseline: c515862
-    summary: Sema-selected ordinary overloads retain complete canonical input-signature identity through Semantic IR and deterministic Sec MLIR symbols, independently of physical carrier, display spelling, source/IR order and target width. Nested nominal and callable types, sequence ownership/authority, generic arguments and variadic input shape are preserved without adding outer return type or non-discriminating consuming mode. Native variadic ABI execution remains open; this is not an external stable ABI claim.
+    summary: Sema-selected overloads preserve complete canonical input-signature identity through Semantic IR and deterministic Sec MLIR symbols, independently of carrier, display spelling, source/IR order and target width. Nested nominal/callable types, sequence authority, generic arguments and native variadic shape remain distinct without return-type or consuming-mode overload discrimination. Concrete heterogeneous native-pack overloads now pass native execution and 32/64-bit emitter identity checks. Homogeneous pack call representation remains owned by frontend.functions-v2 and stops explicitly before invalid call arity; no C-vararg reinterpretation or external stable ABI is claimed.
     rules:
       - rules/declarations/functions.md
       - rules/declarations/generics.md
@@ -2356,6 +2364,7 @@ integrations:
       - internal/lowering/secmlir/function_symbols.go
       - internal/lowering/secmlir/emitter_options.go
       - internal/ir/semantic/type_identity.go
+      - internal/ir/semantic/call_construction.go
     tests:
       - internal/sema/analyzer_test.go
       - internal/ir/semantic
@@ -2369,6 +2378,9 @@ integrations:
       - internal/lowering/secmlir/overload_nominal_identity_test.go
       - testdata/build/native/overload_nominal_identity.sec
       - internal/ir/semantic/overload_signature_test.go
+      - testdata/build/native/overload_variadic_identity.sec
+      - internal/lowering/secmlir/overload_variadic_identity_test.go
+      - internal/ir/semantic/variadic_call_boundary_test.go
     implemented:
       - ordinary overload groups are registered in Sema by source name
       - overload identity excludes return type
@@ -2383,10 +2395,9 @@ integrations:
       - "Same-arity parameter-type overload track acceptance verified on 2026-11-10: native source distinguishes Choose(Signed, Unsigned), Choose(Unsigned, Signed) and Choose(int8, uint8), including a nested selected call. Named signed/unsigned eight-bit arguments share physical integer carriers without conflating definitions or call symbols. Source-backed emitter checks cover 32/64-bit plans; the existing ordinary and generic overload native cases remain covered. This closes the stale acceptance item beyond the earlier primitive-only coverage; unavailable type families retain their existing explicit unsupported-lowering boundaries."
       - "Semantic IR definitions and direct calls preserve the exact Sema-selected ordinary callable through the same canonical FunctionID projection, with no downstream overload ranking. Fixed nested reference/array/slice identity construction to recurse into canonical element facts instead of display names: nominal referent modules and concrete generic substitutions now survive (ref T in a concrete specialization becomes ref int or ref bool). Regression tests compare all five source-position call selections with emitted IR on 32/64-bit plans and reject nested nominal module collisions; reference/slice and pack-specialization expectations now require the complete identity. Identity logic was extracted from builder.go into type_identity.go (2026-11-10)."
       - "Input signature identity audit completed 2026-11-11 (functions.md sections 11,19-20,28,36): canonical keys retain ordered parameter types/arity, module-qualified nominal and generic/constant arguments, exact arbitrary-precision array bounds, shared/mutable reference and slice authority, owning-array versus borrowed-slice identity, nested callable parameter/result identities, normalized shared/mutable/consuming callable capability and fixed/native-variadic input shape. Fixed return type, parameter names, forced-consuming by-value mode and non-discriminating declaration safety/static/receiver properties do not split outer overload keys. Structured callable types no longer fall back to display spelling, and dynamic owners cannot alias slice keys. Pure identity regressions reproduce the collisions before the fix; complete Semantic IR/emitter suites and three existing native overload programs pass. This preserves identity independently of backend representation availability; it neither enables unsupported callback/dynamic-array lowering nor completes the separately tracked native-variadic ABI."
-    partial:
-      - Canonical input-signature identity and selected ordinary calls are verified, including nested callable contracts and sequence authority. Native variadic execution/ABI and foreign-varargs separation remain pending independently of the input-key shape marker.
-    remaining:
-      - integrate native variadic overload identity later without conflating it with C/foreign varargs
+      - "Native variadic overload identity acceptance (2026-12-03; functions.md §§19-20,28-29,38A(9); semantic_ir.md §§27A,61; ffi.md §26): the single native track builds and runs a fixed-arity overload together with five concrete heterogeneous pack specializations, including empty packs, signed/unsigned eight-bit fixed inputs with the same physical carrier and exact fixed-over-variadic preference. Source-backed emitter tests verify selected fixed arities, native rather than foreign ABI facts, unique definition/call symbols, repeated byte-identical emission and stable keys across 32/64-bit plans, reversed source declarations and reversed IR functions. Homogeneous source signatures retain their distinct ...T identity; selected calls now stop at a source-located homogeneous native variadic pack call boundary before argument-arity-invalid IR, for zero, one and several arguments, while a selected fixed sibling remains valid. This closes overload identity and represented native-pack execution, not homogeneous pack representation or a stable external ABI; the existing frontend.functions-v2 native-pack lowering point owns that implementation, independently of C varargs."
+    partial: []
+    remaining: []
     required_tests:
       - same-name different-arity overloads lower to distinct deterministic symbols
       - same-name same-arity different-parameter-type overloads both lower and call the Sema-selected targets
@@ -2395,6 +2406,14 @@ integrations:
       - forced-consuming versus ordinary mode does not create a distinct overload symbol because such source overload pairs are already invalid
       - unsupported backend paths fail before publishing invalid or ambiguous IR
     verification:
+      - command: "go vet ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler\ngo test ./internal/traceability -count=1\ngo run ./cmd/yamlstatus check\ngo run ./cmd/yamlstatus fmt -check governance/declarations.yaml\ngo run ./cmd/yamlstatus -paths -id frontend.function-overload-backend-identity\ngit diff --check"
+        result: "Passed 2026-12-03: vet clean, traceability 0.221s, governance 0 problems, canonical declaration fragment, 27 references present and global diff check clean. Complete identity integration closes Remaining 1 to 0 and clears its stale Partial note; declarations.yaml Remaining 108 to 107. The existing frontend.functions-v2 pack lowering point is retained and clarified, not added or counted as implemented. No full compiler/LSP/MCP suite claimed; no timeouts. Latest Claude MD-047 rounded-conversion release preserved, including his call_construction.go changes and separate types.yaml Remaining +2."
+      - command: go test -race ./internal/lowering/secmlir -run '^TestOverloadVariadicIdentity$' -count=1 -timeout=90s
+        result: "Passed 2026-12-03 (1.173s) after adding sole-demanded-specialization coverage: five native pack specializations plus one fixed overload retain exact arity, separate native ABI facts, unique definition/call symbols, source/IR-order and 32/64-bit stability, and repeated byte-identical emission. Removing sibling demands never renames a pack specialization. No external stable ABI or homogeneous-pack execution claim."
+      - command: "go test ./internal/ir/semantic -count=1 -timeout=120s\ngo test -race ./internal/ir/semantic ./internal/lowering/secmlir -run 'Test(Overload|HomogeneousVariadic|PackForward|TypePackOverload)' -count=1 -timeout=120s"
+        result: "Passed 2026-12-03: complete Semantic IR suite 10.450s; focused IR/emitter race groups 1.457s/1.386s. Final expanded homogeneous boundary/fixed-preference and overload race selection passed 1.107s/1.378s. Homogeneous direct calls formerly published argument-arity-invalid IR for multiple arguments; now zero/one/many all return a named source-located capability boundary, without blocking a Sema-selected fixed sibling. Pack shape remains distinct from foreign ABI."
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler -run '^TestNativeTrackBuildsAndRuns/overload_' -v -count=1 -timeout=90s
+        result: "Passed 2026-12-03 (7.259s), no skips: ordinary overload identity, generic specialization, nominal same-carrier signatures and the new native variadic program all build and execute through the single native track. New fixture executes a fixed-preferred call and five concrete heterogeneous pack specializations (two empty), observing distinct signed/unsigned tag behavior and pack lengths. Actual native execution on the configured host; 32-bit target identity is emitter-tested separately, not target-run qualification."
       - command: go vet -p 4 ./internal/ir/semantic ./internal/lowering/secmlir
         result: passed 2026-11-11.
       - command: go test -race -p 4 ./internal/ir/semantic -run '^TestOverload(CompleteSignatureIdentity|NestedNominalIdentity|SelectedCallIdentity)$' -count=1 -timeout=60s

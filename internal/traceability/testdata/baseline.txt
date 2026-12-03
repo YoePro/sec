@@ -1030,7 +1030,6 @@ internal/sema:(*Analyzer).defineMatchFieldBindings
 internal/sema:(*Analyzer).defineOrReuseStaticSymbol
 internal/sema:(*Analyzer).defineSymbol
 internal/sema:(*Analyzer).dereferencedReferenceType
-internal/sema:(*Analyzer).destructionBodies
 internal/sema:(*Analyzer).directReferenceOrigin
 internal/sema:(*Analyzer).dominatingConditionProves
 internal/sema:(*Analyzer).dominatingRelationImplies
@@ -1259,7 +1258,6 @@ internal/sema:(*Analyzer).registerFunctionDeclarations
 internal/sema:(*Analyzer).registerHardwareFailure
 internal/sema:(*Analyzer).registerImplDeclarations
 internal/sema:(*Analyzer).registerImplEventDeclaration
-internal/sema:(*Analyzer).registerImplTypeDeclarations
 internal/sema:(*Analyzer).registerInitDeclaration
 internal/sema:(*Analyzer).registerRootKind
 internal/sema:(*Analyzer).registerToIntegerConversion
@@ -2255,9 +2253,6 @@ internal/sema:tryFailureSetDisplay
 internal/sema:tryFailureSetTypes
 internal/sema:tryHandlerBlockValue
 internal/sema:tryPropagates
-internal/sema:typeContainsReference
-internal/sema:typeIsDiscardable
-internal/sema:typeMentionsErrorRoot
 internal/sema:typeMentionsGenericName
 internal/sema:typeObligationKey
 internal/sema:typePackForwardTemplateModeProblem

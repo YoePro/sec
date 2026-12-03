@@ -11,6 +11,7 @@ import (
 // Rules: rules/analysis/effect_analysis.md — §§5,30;
 // rules/foundations/attributes.md — §81(1); rules/tooling/lsp.md — §4.1(7).
 func TestBlockingHoverCanonicalEvidence(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/tooling/blocking_hover.sec")
 	if err != nil {
 		t.Fatal(err)

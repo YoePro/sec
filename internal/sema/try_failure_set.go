@@ -437,21 +437,7 @@ func (a *Analyzer) commitTryFailurePoints(points []TryFailurePoint) {
 		case TryFailureBounds:
 			index := point.Expression.(*ast.IndexExpression)
 			a.callGraph.removeEffect(a.currentCallable, EffectMayPanicBounds, expressionToken(index))
-			if plan, ok := a.resolvedArrayIndexPlans[index]; ok {
-				a.commitFallibleBoundsIndex(index, plan, point.ErrorType)
-			}
-			if plan, ok := a.resolvedSliceIndexPlans[index]; ok {
-				plan.FailureMode = ArrayIndexFailureFallible
-				plan.ErrorType = point.ErrorType
-				a.resolvedSliceIndexPlans[index] = cloneSliceIndexPlan(plan)
-			}
-			a.commitFallibleDynamicArrayIndex(index, point.ErrorType)
-			a.commitFallibleMapIndex(index, point.ErrorType)
-			if plan, ok := a.resolvedListIndexPlans[index]; ok {
-				plan.FailureMode = ArrayIndexFailureFallible
-				plan.ErrorType = point.ErrorType
-				a.recordResolvedListIndexPlan(index, plan)
-			}
+			a.commitFallibleIndexPlans(index, point.ErrorType)
 		}
 	}
 }
@@ -555,4 +541,25 @@ func (a *Analyzer) appendStringMaterializationPoint(points []TryFailurePoint, ex
 		a.protectedStringMaterializations[expr] = true
 	}
 	return append(points, TryFailurePoint{Kind: TryFailureAllocation, ErrorType: a.types["StringError"], Expression: expr, Token: token})
+}
+
+// commitFallibleIndexPlans marks the resolved index plan of a protected read
+// or a fallible element replacement as taking the typed IndexError edge.
+// Rules: rules/errors/runtime_checks.md — § 24; rules/compiler/semantic_ir.md — § 126.17.
+func (a *Analyzer) commitFallibleIndexPlans(index *ast.IndexExpression, errorType Type) {
+	if plan, ok := a.resolvedArrayIndexPlans[index]; ok {
+		a.commitFallibleBoundsIndex(index, plan, errorType)
+	}
+	if plan, ok := a.resolvedSliceIndexPlans[index]; ok {
+		plan.FailureMode = ArrayIndexFailureFallible
+		plan.ErrorType = errorType
+		a.resolvedSliceIndexPlans[index] = cloneSliceIndexPlan(plan)
+	}
+	a.commitFallibleDynamicArrayIndex(index, errorType)
+	a.commitFallibleMapIndex(index, errorType)
+	if plan, ok := a.resolvedListIndexPlans[index]; ok {
+		plan.FailureMode = ArrayIndexFailureFallible
+		plan.ErrorType = errorType
+		a.recordResolvedListIndexPlan(index, plan)
+	}
 }

@@ -1,0 +1,10 @@
+module main
+
+@when(BuildInfo.Current().VersionMajor == 1)
+fn Selected() int {
+    return 7
+}
+
+fn main() int {
+    return 0
+}

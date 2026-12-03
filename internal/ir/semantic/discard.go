@@ -164,8 +164,8 @@ func (fb *functionBuilder) discardOwnedBinding(stmt *ast.DiscardStatement, fact 
 	return nil
 }
 
-// discardFreshOwned destroys a call or try result or a struct or array literal nothing
-// else owns, once, through its type-level plan; the literal's operands are
+// discardFreshOwned destroys a call or try result, a struct or array literal or a
+// block expression result nothing else owns, once, through its type-level plan; the literal's operands are
 // prepared, and moved sources cancelled, before it is destroyed
 // (rules/control-flow/discard.md §§ 5, 9, aggregate temporary discard; dialect v13 § 11).
 func (fb *functionBuilder) discardFreshOwned(expr ast.Expression, typ sema.Type, provenance DiscardProvenance, token lexer.Token) error {
@@ -173,7 +173,10 @@ func (fb *functionBuilder) discardFreshOwned(expr ast.Expression, typ sema.Type,
 	_, tried := expr.(*ast.TryExpression)
 	_, literal := expr.(*ast.StructLiteral)
 	_, array := expr.(*ast.ArrayLiteral)
-	if !call && !tried && !literal && !array || fb.owner.maxPackage < ownershipLoweringPackage {
+	// A block expression's result is a fresh value its result edges
+	// transferred into the merge parameter (grammar.md § 67A(6)).
+	_, block := expr.(*ast.BlockExpression)
+	if !call && !tried && !literal && !array && !block || fb.owner.maxPackage < ownershipLoweringPackage {
 		return fb.unsupported(fmt.Sprintf("discard of %s, which needs destruction", typ.Name), token)
 	}
 	planID, err := fb.owner.importDestructionPlans(sema.ResolveDestructionPlans(typ), typ)

@@ -297,7 +297,7 @@ func verifySubobjectState(module *Module, fn *Function) error {
 			}
 			switch op.Kind {
 			case OpOwnMoveFromPlace, OpOwnCopyFromPlace, OpOwnReplacePlace:
-				if op.Kind == OpOwnReplacePlace && len(path) == 0 && op.Ownership.OldCleanup == 0 && op.Ownership.NewCleanup == 0 && !trivialDestruction(module, definitionsType(op.Operands[1], definitions, fn)) {
+				if op.Kind == OpOwnReplacePlace && len(path) == 0 && op.Ownership.OldCleanup == 0 && op.Ownership.NewCleanup == 0 && !trivialDestruction(module, definitionsType(op.Operands[1], definitions, fn)) && !referentPlace(op.Operands[0], definitions) {
 					return fmt.Errorf("own.replace-place of a whole owner needs its old and new cleanup actions; only a stored field keeps its owner's")
 				}
 				if previous, conflict := overlapping(); conflict {
@@ -389,4 +389,27 @@ func containsOwnedPath(paths []OwnedPath, path OwnedPath) bool {
 		}
 	}
 	return false
+}
+
+// referentPlace reports a Place reached through a reference (`*r`, a
+// `ref mut self` receiver): the referent is owned by the reference's
+// origin, so replacing it as a whole destroys the old value by plan and has
+// no local cleanup registration to hand over (destruction.md § 13;
+// package17 § 64).
+// Rules: rules/memory/destruction.md — § 13; rules/memory/references.md — MD-063.
+func referentPlace(id ValueID, definitions map[ValueID]Operation) bool {
+	for {
+		op, ok := definitions[id]
+		if !ok || len(op.Operands) == 0 {
+			return false
+		}
+		switch op.Kind {
+		case OpReferenceDerefPlace:
+			return true
+		case OpPlaceField, OpPlaceUnionPayload:
+			id = op.Operands[0]
+		default:
+			return false
+		}
+	}
 }

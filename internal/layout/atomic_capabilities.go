@@ -13,32 +13,19 @@ import (
 // Rules: rules/concurrency/atomics.md — § 37A(14).
 const atomicKeySchema = "sec.atomic-capability-key/3"
 
-// AtomicContext is a compiler-known execution category. A task, thread,
-// function name or interrupt vector is never a category; the producer
-// derives it from execution-context analysis and the invocation contract.
-// Rules: rules/concurrency/atomics.md — § 37A(8);
-// rules/platform/target_profiles.md — § 19.
-type AtomicContext string
+// AtomicContext is the shared compiler-known invocation category. The alias
+// preserves existing capability APIs and wire identities without a second vocabulary.
+// Rules: rules/platform/target_profiles.md §19; rules/concurrency/atomics.md §37A(8).
+type AtomicContext = ContextID
 
 const (
-	AtomicContextOrdinary  AtomicContext = "Ordinary"
-	AtomicContextTask      AtomicContext = "Task"
-	AtomicContextThread    AtomicContext = "Thread"
-	AtomicContextInterrupt AtomicContext = "Interrupt"
-	AtomicContextStartup   AtomicContext = "Startup"
-	AtomicContextShutdown  AtomicContext = "Shutdown"
+	AtomicContextOrdinary  = ContextOrdinary
+	AtomicContextTask      = ContextTask
+	AtomicContextThread    = ContextThread
+	AtomicContextInterrupt = ContextInterrupt
+	AtomicContextStartup   = ContextStartup
+	AtomicContextShutdown  = ContextShutdown
 )
-
-// canonical reports whether c is one of the six categories of
-// target_profiles.md § 19; any other spelling is noncanonical input (T23).
-// Rules: rules/concurrency/atomics.md — § 37A(8).
-func (c AtomicContext) canonical() bool {
-	switch c {
-	case AtomicContextOrdinary, AtomicContextTask, AtomicContextThread, AtomicContextInterrupt, AtomicContextStartup, AtomicContextShutdown:
-		return true
-	}
-	return false
-}
 
 // AtomicContextRefinement holds canonical target facts that restrict a
 // category's proof when the selected target distinguishes them. A
@@ -92,12 +79,12 @@ type AtomicRequirement struct {
 // language eligibility. An absent fact is Unknown, not Unsupported or Supported.
 // Rules: rules/concurrency/atomics.md — §§8(7),37–39, 37A(11);
 // rules/platform/platform_model.md — §§ 9, 14.
-type AtomicAvailability string
+type AtomicAvailability = CapabilityAvailability
 
 const (
-	AtomicUnknown     AtomicAvailability = "unknown"
-	AtomicSupported   AtomicAvailability = "supported"
-	AtomicUnsupported AtomicAvailability = "unsupported"
+	AtomicUnknown     AtomicAvailability = CapabilityUnknown
+	AtomicSupported   AtomicAvailability = CapabilitySupported
+	AtomicUnsupported AtomicAvailability = CapabilityUnsupported
 )
 
 // AtomicCapability retains a target producer's fact for one key and its
@@ -135,6 +122,18 @@ type atomicCapabilitySnapshot struct {
 	policy AtomicProfilePolicy
 }
 
+// ProfilePolicy exposes detached global permission even when a concrete operation
+// still lacks carrier/layout evidence. No snapshot means unresolved permission;
+// callers consume this only from their validated selected plan. The policy does
+// not prove any physical operation or permit any context-local override.
+// Rules: rules/platform/target_profiles.md §19; rules/concurrency/atomics.md §37A(11)-(12).
+func (c AtomicCapabilities) ProfilePolicy() AtomicProfilePolicy {
+	if c.snapshot == nil {
+		return AtomicProfilePolicy{}
+	}
+	return c.snapshot.policy
+}
+
 // validate checks completeness and canonical vocabulary of a key. The
 // source-language operation/order matrix remains Sema's responsibility: a
 // target fact can never legalize Load(Release), a relaxed Fence or an
@@ -144,7 +143,7 @@ type atomicCapabilitySnapshot struct {
 // Rules: rules/concurrency/atomics.md — §§24(1–4), 37A(4)-(9), 45;
 // rules/memory/layout.md — § 47.6(4), (6).
 func (k AtomicCapabilityKey) validate() error {
-	if !k.Context.canonical() {
+	if !k.Context.IsCanonical() {
 		return fmt.Errorf("atomic requirement needs a canonical execution category (Ordinary, Task, Thread, Interrupt, Startup or Shutdown), got %q", k.Context)
 	}
 	if k.Context == AtomicContextInterrupt && !k.InterruptSafe {
@@ -332,9 +331,12 @@ func (c AtomicCapabilities) semanticFacts() []any {
 // is substituted. Producers expand their explicitly covered refinements before
 // freezing; lookup never treats an empty refinement as a wildcard. Profile
 // activation is returned independently, including when operation evidence is
-// missing. Lowering owns any proven order strengthening.
+// missing. Context permission inherits through the canonical restriction service;
+// a category-specific physical implementation cannot enable a disabled profile.
+// Lowering owns any proven order strengthening.
 // Rules: rules/concurrency/atomics.md — §§24(3), 37, 37A(6), 37A(9)-(11), 47(1–4);
 // rules/platform/platform_model.md — §§ 9, 14.
+// rules/platform/target_profiles.md §19 (context restrictions).
 func (p ResolvedScalarPlan) AtomicCapability(request AtomicRequirement) (AtomicCapability, error) {
 	if err := p.Validate(); err != nil {
 		return AtomicCapability{}, err
@@ -351,6 +353,11 @@ func (p ResolvedScalarPlan) AtomicCapability(request AtomicRequirement) (AtomicC
 		result.ActivationProvenance = p.Atomics.snapshot.policy.Provenance
 		result.ActivationReason = p.Atomics.snapshot.policy.Reason
 	}
+	state, err := (CapabilityState{Availability: result.Availability, Activation: result.Activation}).ForContext(request.Key.Context, ContextInheritCapability)
+	if err != nil {
+		return AtomicCapability{}, err
+	}
+	result.Activation = state.Activation
 	return result, nil
 }
 
@@ -377,4 +384,3 @@ func (c AtomicCapabilities) Facts() []AtomicCapability {
 	}
 	return out
 }
-

@@ -10,8 +10,11 @@ import (
 // the one compiler-resolved declaration at the hover position.
 // Rules: rules/analysis/call_graph.md — "One canonical graph, multiple analysis views";
 // rules/tooling/lsp.md — "Hover"; rules/memory/allocation.md — §29.
-func callGraphHoverSuffix(analyzer *sema.Analyzer, uri string, text string, pos position) string {
-	if analyzer == nil {
+func callGraphHoverSuffix(analyzer *sema.Analyzer, uri string, text string, pos position, depth sema.AnalysisDepth) string {
+	// Interactive hover presents no call-graph or effect section at all;
+	// standard presents a short summary and deep every fact (owner decision
+	// 2026-12-03, rules/tooling/lsp.md § 33(4a)).
+	if analyzer == nil || depth == sema.AnalysisInteractive {
 		return ""
 	}
 	token, ok := sourceTokenAtPosition(uri, text, pos)
@@ -28,6 +31,9 @@ func callGraphHoverSuffix(analyzer *sema.Analyzer, uri string, text string, pos 
 		return ""
 	}
 	node := nodes[0]
+	if depth == sema.AnalysisStandard {
+		return callGraphHoverSummary(analyzer, graph, node.ID)
+	}
 	contractLines := executionContractLines(analyzer, node.ID)
 	incoming := graph.Incoming(node.ID)
 	outgoing := graph.Outgoing(node.ID)

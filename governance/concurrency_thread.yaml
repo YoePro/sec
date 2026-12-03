@@ -7,7 +7,7 @@ integrations:
     feature: physical-thread-lifecycle
     status: partial
     reviewed: "2026-09-24"
-    revised: "2026-12-01"
+    revised: "2026-12-03"
     document_revision: "2.0"
     repository_baseline: main-reviewed-2026-09-24
     summary: >-
@@ -71,6 +71,9 @@ integrations:
       - internal/sema/spawn_inference.go
       - internal/sema/lifecycle_scope.go
       - sec/core/thread_configuration.sec
+      - internal/sema/thread_observer.go
+      - internal/sema/open_error_discard.go
+      - internal/sema/static_destruction.go
     tests:
       - internal/sema/thread_lifecycle_errors_test.go
       - cmd/compiler/thread_lifecycle_errors_test.go
@@ -153,6 +156,11 @@ integrations:
       - cmd/lsp/scheduling_tooling_test.go
       - testdata/lsp/scheduling_tooling.sec
       - cmd/compiler/scheduling_tooling_test.go
+      - internal/sema/thread_observer_test.go
+      - cmd/compiler/thread_observer_test.go
+      - cmd/lsp/thread_observer_test.go
+      - testdata/sema/thread_observer_metadata_valid.sec
+      - testdata/sema/thread_observer_metadata_invalid.sec
     implemented:
       - "join statement (2026-11-09, grammar.md § 61A, thread_join.go, TestParseJoinStatement, TestThreadJoinStatement): contextual `join worker` parses (join(x) stays a call), formats and completes as a keyword; Sema requires an owned Thread[T] binding, resolves the thread for scope exit on every joining path, preserves the handle (ID stays readable) and rejects a second join and joining a task or through a reference"
       - compiler-known Thread[T] identity exists and is classified move-only
@@ -174,6 +182,7 @@ integrations:
       - "Exact ThreadConfig source contract completed 2026-11-12 (threads.md sections 10-11): reserved nominal non-generic core @noCopy struct with exactly Name: ThreadSetting[string], Stack: ThreadSetting[uint], Affinity: ThreadSetting[CpuSet], Priority: ThreadSetting[ThreadPriority], Start: ThreadStartMode and Storage: Option[ref mut ThreadStorage]. Trusted declarations validate all nested reference/generic shapes and retain field navigation identities; untrusted replacements fail. ThreadConfig() and omitted literal fields use the exact initializer defaults Default/Default/Default/Default/Eager/None without changing ordinary ThreadSetting defaultability. Stack payload bounds follow the selected scalar plan. Contextual spawn thread { fields } Work() materializes one fresh ordinary struct literal, requires no synthetic move marker and distinguishes spawned bodies/empty inline config with missing-call recovery. Ordinary typed union/aggregate checks reject plain priority and mismatched fields, while configuration source errors do not commit ownership preparation. Formatter round-trips the syntax; CLI and LSP share diagnostics, field hover and completion including references. LSP member completion was extracted into a focused sibling file. Immutable construction plans carry all defaults with legacy AST materialization on or off. Runtime storage lifecycle, fallible spawn and native lowering remain separately tracked; valid source still fails native emission explicitly with unsupported-lowering type ThreadConfig and publishes no artifact."
       - "Portable hard-termination boundary completed 2026-11-12 (threads.md sections 40(6),52(7),53(1-4); applied thread correction section 23): audit confirms no universal platform.Terminate method or compiler catalog identity is retained. Typed Sema rejection now reports mandatory S1227 / thread.termination-not-portable for the removed lowercase platform path and undeclared direct/captured Terminate on canonical Thread[T] and ThreadObserver[T], including borrowed receivers. Inferred spawn handles now retain the same canonical intrinsic Thread identity as declared parameters instead of constructing a flag-less lookalike. The source-spanned error explains owner RequestCancel plus join and the requirement for an explicitly declared unsafe target-specific API with specified lifecycle/storage/cleanup effects. Lookup remains ordinary for explicitly declared methods and unrelated receivers, including user-owned platform fields and native control functions. Invalid calls acquire no executable compiler member facts and do not consume the owner join capability. CLI human/JSON and LSP diagnostics agree on nine negative cases; invalid IR emission publishes no artifact. Catalog/completion/hover/navigation expose no fabricated termination capability, while declared ordinary methods remain navigable. Actual target-specific termination operations and native thread lifecycle implementation are not introduced by this removal."
       - Raw callable and explicitly typed lambda spawn thread expressions now resolve to canonical Result[Thread[T], ThreadSpawnError], preserving complete child T, including nested application Result and void, without reclassifying application failure as creation failure. Ordinary try propagation, local recovery and exhaustive match extraction obtain the same intrinsic Thread[T] owner for join/detach/metadata. Source-backed Sema/CLI/LSP tests cover direct/generic/static-method/callable-value/lambda creation, nested errors, noncopyable owner identity, invalid direct-owner returns, join before creation handling, incompatible propagation and forbidden explicit discard. Existing configuration transfer/rollback, lifecycle, execution-root/call-graph and hover fixtures explicitly handle the creation layer. This completes raw typing independently of block capability/MD-133, target/runtime creation, ownership-commit and aggregate lifecycle work.
+      - "Copyable metadata-only ThreadObserver[T] frontend conformance (2026-12-03; threads.md §§40-43): canonical observers are copyable and discardable independently of T, which is an observation identity and never an owned completion/error/reference payload. Observer T no longer creates lifecycle/open-error discard obligations, retained-reference classification or result-free call-graph dependencies; actual ref ThreadObserver still borrows the observer itself. Copies remain usable after the owner moves, joins or detaches, while discarding an observer cannot resolve an unjoined owner. Empty source struct literals and call constructors cannot fabricate observation state. Read-only ID/Name/Status, all four metadata write restrictions, owner-only Value/Panic/Termination/Start/RequestCancel/Observe rejection and actionable mandatory S1279 thread.observer-invalid-operation are verified through Sema and shared CLI JSON/LSP diagnostics. Existing no-Wait/select behavior is retained. Platform reads report their explicit selected-target declaration boundary; complete ThreadPlatform producers, physical observer retention, Semantic IR and runtime/lowering stay under the separate existing thread points, not marked complete here."
     remaining:
       - implement explicit storage borrow transfer/release across spawn, join, detach and failure cleanup
       - add the remaining CamelCase Thread[T] members Value, Panic, and Termination with terminal-availability analysis, and Platform with target-resolved ThreadPlatform
@@ -182,7 +191,6 @@ integrations:
       - implement terminal completion synchronization and join-owned native cleanup for join (the statement and its one-shot capability check are frontend-complete)
       - implement runtime readiness and commit of a selectable join Thread[T] (frontend branch, one-shot check and no-effect non-selection are implemented in concurrency.select-v2)
       - implement join cancellation race without implicit detach/termination/join cleanup policy
-      - implement copyable metadata-only ThreadObserver[T]
       - implement detach runtime cleanup and detached borrow/storage escape analysis
       - implement RequestCancel and Thread.Current/ThreadContext exact physical-thread semantics
       - implement Thread.Yield physical scheduling hint
@@ -224,6 +232,14 @@ integrations:
       - status polling does not substitute for join synchronization
       - Semantic IR rejects duplicated join/result ownership
     verification:
+      - command: "go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp\ngo test ./internal/traceability -count=1\ngo run ./cmd/yamlstatus check\ngo run ./cmd/yamlstatus fmt -check governance/concurrency_thread.yaml\ngo run ./cmd/yamlstatus -paths -id concurrency.thread-v2\ngit diff --check"
+        result: "Passed 2026-12-03: vet clean, traceability 0.236s, governance 0 problems, canonical thread fragment, 141 references present and global diff check clean. Four now-documented functions removed from the traceability baseline, no entries added. One whole frontend point closed: concurrency.thread-v2 and concurrency_thread.yaml Remaining 18 to 17, Implemented 20 to 21, no new Partial. Complete target ThreadPlatform declarations, physical observer retention, IR and runtime/lowering retain their existing separate open points. No timeouts and no full native/MCP suite claimed; no Sec source/library or units/rounded-conversion changes."
+      - command: go test -race ./cmd/compiler ./cmd/lsp -run '^TestThreadObserverMetadata' -count=1 -timeout=120s
+        result: "Passed 2026-12-03: compiler 17.694s and LSP 17.023s. Shared valid source includes a reference-shaped phantom T; invalid source produces exactly five mandatory S1279 occurrences with actionable help and source ranges through canonical CLI JSON and LSP transport. No LSP production changes or complete CLI/LSP suite claimed."
+      - command: go test -race ./internal/sema ./internal/diagnostics -run 'Test(Thread|OpenErrorDiscard|RegistryIsValid|KnownDiagnostic)' -count=1 -timeout=120s
+        result: "Passed 2026-12-03: Sema 2.105s, diagnostics 1.009s. Final TestThreadObserver race 1.092s after all four metadata write restrictions and shared valid fixture, covering phantom Thread/error/reference T, retained actual ref-observer borrow, no result-free dependencies, copy/discard, owner move/join/detach independence, unresolved owner preservation, fabrication, owner-only members and target Platform read boundary. Before fixes, focused source reproduced inherited lifecycle discard failure and accepted empty observer struct construction."
+      - command: go test ./internal/sema -count=1 -timeout=180s
+        result: Passed 2026-12-03 (43.989s) after phantom-result lifecycle/open-error/reference and cleanup-dependency fixes. Earlier full Sema pass was 38.937s; the repeated full run followed the new reference-containment change, not just unchanged tests. Final Platform write restriction and fixture consolidation are covered by the final focused race test separately. No physical thread runtime/lowering is claimed.
       - command: go test -p 4 ./cmd/lsp -run 'Test(SchedulingTooling|YieldSurface|TaskYieldContext|ThreadConfigurationEnums|ThreadConfig|CpuSet|ThreadStorage|ThreadSetting|ThreadLegacyErrors)' -count=1 -timeout=180s
         result: "passed 2026-12-01: 68.852s on final sources; canonical core type navigation for all six configuration types, exact yield hover/completion and synthetic operation navigation, context-independent completion with precise S1213, enabled-cache error reset, existing valid/invalid enum/setting/config/storage/affinity contracts and stale-error exclusion. No full LSP suite or race run claimed."
       - command: go vet -p 4 ./cmd/lsp ./cmd/compiler; git diff --check

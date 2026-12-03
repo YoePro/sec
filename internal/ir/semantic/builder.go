@@ -325,6 +325,9 @@ type functionBuilder struct {
 	nextMatch       MatchID
 	nextLoop        LoopID
 	loops           []*activeLoop
+	// fallibleWrite is the fallible element replacement whose element Place
+	// is being formed (MD-124): its index takes the typed failure edge.
+	fallibleWrite *fallibleElementWrite
 	// blockExpressions are the block expressions whose bodies are being
 	// lowered, innermost last.
 	blockExpressions []*activeBlockExpression
@@ -1337,14 +1340,30 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 	if fb.owner.maxPackage < 3 {
 		return fb.unsupported("assignment", stmt.Token)
 	}
+	if index, ok := stmt.Target.(*ast.IndexExpression); ok {
+		// An element of a local array in owned storage, by `=` or `<-`.
+		if handled, err := fb.assignOwnedElement(stmt, index, nil); handled {
+			return err
+		}
+		// An element of a fixed-array field of the method receiver.
+		if handled, err := fb.lowerReceiverElementWrite(stmt, index, nil); handled {
+			return err
+		}
+	}
+	if member, ok := stmt.Target.(*ast.MemberExpression); ok && stmt.Operator == "<-" {
+		// `p.f <- v` on an owner in storage replaces the field in place.
+		if handled, err := fb.assignOwnedField(stmt, member); handled {
+			return err
+		}
+	}
 	if stmt.Operator != "=" {
 		return fb.buildCompoundAssignment(stmt)
 	}
 	if index, ok := stmt.Target.(*ast.IndexExpression); ok && fb.owner.maxPackage >= 14 {
 		if _, simple := index.Left.(*ast.Identifier); !simple {
-			return fb.buildNestedAggregateAssignment(stmt)
+			return fb.buildNestedAggregateAssignment(stmt, nil)
 		}
-		return fb.buildArrayIndexAssignment(stmt, index)
+		return fb.buildArrayIndexAssignment(stmt, index, nil)
 	}
 	if member, ok := stmt.Target.(*ast.MemberExpression); ok && fb.owner.maxPackage >= registerLoweringPackage {
 		if _, register := fb.owner.analyzer.ResolvedRegisterFieldOf(member); register {
@@ -1353,7 +1372,7 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 	}
 	if member, ok := stmt.Target.(*ast.MemberExpression); ok && fb.owner.maxPackage >= 13 {
 		if fb.owner.maxPackage >= 14 && aggregatePathContainsIndex(member) {
-			return fb.buildNestedAggregateAssignment(stmt)
+			return fb.buildNestedAggregateAssignment(stmt, nil)
 		}
 		return fb.buildStructFieldAssignment(stmt, member)
 	}
@@ -1432,7 +1451,7 @@ func aggregatePathContainsIndex(expr ast.Expression) bool {
 // stored struct fields and fixed-array indexes rooted in one trivial mutable
 // local. Each index is evaluated and guarded once before the RHS; reverse
 // replacement commits the exact root type through one storage.store.
-func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentStatement) error {
+func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentStatement, fallible *fallibleElementWrite) error {
 	root, projections, err := fb.resolveAggregateAssignmentPath(stmt.Target)
 	if err != nil {
 		return err
@@ -1442,7 +1461,9 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 	}
 	fact, ok := fb.owner.analyzer.ResolvedBindingOf(root)
 	if !ok {
-		return fmt.Errorf("missing resolved aggregate root binding")
+		// A receiver root such as `self.items[i]` has no local binding;
+		// its element writes are a named boundary, not an internal error.
+		return fb.unsupported("nested element assignment through a receiver root", root.Token)
 	}
 	bind, ok := fb.bindings[fact.ID]
 	if !ok || bind.storage == 0 || !bind.mutable || !fb.storageAllowed(bind.typ) {
@@ -1480,8 +1501,8 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 				return internErr
 			}
 			if projection.index.CheckKind == sema.ArrayIndexRuntimeCheck {
-				if projection.index.FailureMode != sema.ArrayIndexFailureOrdinary {
-					return fb.unsupported("non-ordinary nested array index", expressionToken(projection.indexExpr))
+				if (fallible != nil) != (projection.index.FailureMode == sema.ArrayIndexFailureFallible) || fallible == nil && projection.index.FailureMode != sema.ArrayIndexFailureOrdinary {
+					return fb.unsupported("nested array index failure mode without its resolved try boundary", expressionToken(projection.indexExpr))
 				}
 				boolType, boolErr := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
 				if boolErr != nil {
@@ -1498,7 +1519,15 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 					Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: location(stmt.Token),
 				})
 				fb.current = failure
-				fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: location(stmt.Token)})
+				if fallible != nil {
+					// Every index of the destination path takes the typed
+					// failure edge (collections.md § 8.3, MD-124).
+					if err := fb.fallibleElementFailure(fallible); err != nil {
+						return err
+					}
+				} else {
+					fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: location(stmt.Token)})
+				}
 				fb.current = success
 				projection.checkKind = ArrayIndexRuntimeCheck
 				projection.proofKind = ArrayIndexProofGuarded
@@ -1561,6 +1590,7 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 		}
 	}
 	fb.emit(Operation{Kind: OpStorageStore, Storage: bind.storage, Operands: []ValueID{replacement.id}, Location: location(stmt.Token)})
+	fb.finishFallibleElementWrite(fallible)
 	return nil
 }
 
@@ -1606,7 +1636,7 @@ func (fb *functionBuilder) resolveAggregateAssignmentPath(target ast.Expression)
 // and index are resolved once, runtime bounds failure precedes RHS evaluation,
 // and successful replacement commits through exactly one storage.store.
 // Nested aggregate paths remain the separate P14-52 boundary.
-func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStatement, target *ast.IndexExpression) error {
+func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStatement, target *ast.IndexExpression, fallible *fallibleElementWrite) error {
 	root, ok := target.Left.(*ast.Identifier)
 	if !ok {
 		return fb.unsupported("nested fixed-array index assignment", target.Token)
@@ -1649,8 +1679,8 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 	proofKind, proofOK := semanticArrayIndexProof(plan.ProofKind)
 	guard := ValueID(0)
 	if plan.CheckKind == sema.ArrayIndexRuntimeCheck {
-		if plan.FailureMode != sema.ArrayIndexFailureOrdinary {
-			return fb.unsupported("non-ordinary fixed-array assignment failure mode", target.Token)
+		if (fallible != nil) != (plan.FailureMode == sema.ArrayIndexFailureFallible) || fallible == nil && plan.FailureMode != sema.ArrayIndexFailureOrdinary {
+			return fb.unsupported("fixed-array assignment failure mode without its resolved try boundary", target.Token)
 		}
 		current = fb.result(Operation{Kind: OpStorageLoad, Storage: bind.storage, Location: loc}, bind.typ)
 		boolType, boolErr := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
@@ -1668,7 +1698,15 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 			Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: loc,
 		})
 		fb.current = failure
-		fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: loc})
+		if fallible != nil {
+			// MD-124: the fallible form takes the typed IndexError edge
+			// before the replacement is evaluated.
+			if err := fb.fallibleElementFailure(fallible); err != nil {
+				return err
+			}
+		} else {
+			fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: loc})
+		}
 		fb.current = success
 		checkKind = ArrayIndexRuntimeCheck
 		proofKind = ArrayIndexProofGuarded
@@ -1693,6 +1731,7 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 		ArrayCheckKind: checkKind, ArrayProofKind: proofKind, ArrayGuard: guard, Location: loc,
 	}, bind.typ)
 	fb.emit(Operation{Kind: OpStorageStore, Storage: bind.storage, Operands: []ValueID{updated.id}, Location: location(stmt.Token)})
+	fb.finishFallibleElementWrite(fallible)
 	return nil
 }
 
@@ -4206,6 +4245,12 @@ func (fb *functionBuilder) result(op Operation, typ TypeID) builtValue {
 	return builtValue{id: v.ID, typ: typ}
 }
 func (fb *functionBuilder) emit(op Operation) {
+	if op.Kind == OpReturn && len(fb.blockExpressions) > 0 {
+		// grammar.md § 67A(5): inside a block expression every lowered
+		// failure return propagates through the block result.
+		fb.emitBlockFailureEdge(op)
+		return
+	}
 	fb.leaveOnReturn(op)
 	if op.Kind == OpStorageDeclare && len(fb.loops) > 0 {
 		if fb.loopStorages == nil {

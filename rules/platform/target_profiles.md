@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-24
-- **Last updated:** 2026-11-25 (§ 13 Arena epoch exhaustion, MD-140); 2026-11-24 (§§ 19, 29–32 atomic context categories and capability proofs, MD-095); 2026-11-17 (§ 7 MD-034 freestanding allocation policy); 2026-09-24
+- **Last updated:** 2026-12-03 (§ 16 physical stack capacities, MD-044); 2026-11-25 (§ 13 Arena epoch exhaustion, MD-140); 2026-11-24 (§§ 19, 29–32 atomic context categories and capability proofs, MD-095); 2026-11-17 (§ 7 MD-034 freestanding allocation policy); 2026-09-24
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `45e5cd4`
@@ -335,6 +335,16 @@ requirements and compare them with those constraints.
 Task constraints may independently cover total tasks, detached tasks, per-parent
 tasks, and scheduler queue capacity. Thread constraints remain separate.
 Sec does not assume one task equals one thread.
+
+(MD-044, 2026-12-03.) A profile's finite stack capacity is expressed as usable
+bytes of a canonical physical stack domain under the platform's reservation
+model. It is a mandatory platform fact, independent of project stack budgets
+(`rules/projects/projects.md`, Amendment stack budgets): a manifest budget can
+never raise it, a looser project ceiling is not a request for more capacity, and
+for one domain the effective machine limit is the minimum of the platform
+capacity and the project budget (`rules/analysis/stack_analysis.md`, Amendment
+stack budgets, SB-A(7)). An unknown capacity is never fabricated from compiler
+host defaults.
 
 ## 17. Heap budgets
 

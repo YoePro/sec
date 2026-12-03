@@ -543,7 +543,9 @@ func (fb *functionBuilder) ownedArgumentLowerable(argument ast.Expression) bool 
 			(plan.Site == sema.TransferSiteArgument || plan.Site == sema.TransferSiteConstruction || plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteBranch)
 	case *ast.PrefixExpression:
 		return argument.Operator == "<-" && fb.ownedArgumentLowerable(argument.Right)
-	case *ast.CallExpression, *ast.StructLiteral:
+	case *ast.CallExpression, *ast.StructLiteral, *ast.BlockExpression:
+		// A block expression's result is a fresh value its result edges
+		// transferred into the merge parameter (grammar.md § 67A(6)).
 		return true
 	case *ast.TryExpression:
 		// The success value of a try over a fresh call is itself fresh.
@@ -568,7 +570,7 @@ func (fb *functionBuilder) freshArgument(argument ast.Expression) bool {
 		return true
 	}
 	switch argument := argument.(type) {
-	case *ast.CallExpression, *ast.StructLiteral:
+	case *ast.CallExpression, *ast.StructLiteral, *ast.BlockExpression:
 		return true
 	case *ast.TryExpression:
 		_, call := argument.Expression.(*ast.CallExpression)
@@ -965,7 +967,8 @@ func (fb *functionBuilder) storedFieldPlace(owned ownedStorage, root *ast.Identi
 // owned on some paths only replaced where owned. The owner's registration keeps
 // covering the field (package17 §§ 13, 64; destruction.md § 13).
 func (fb *functionBuilder) assignOwnedField(stmt *ast.AssignmentStatement, target *ast.MemberExpression) (bool, error) {
-	if fb.owner.maxPackage < ownershipLoweringPackage || stmt.Operator != "=" {
+	// `p.f <- v` replaces the field like `p.f = v` with an explicit move.
+	if fb.owner.maxPackage < ownershipLoweringPackage || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return false, nil
 	}
 	root, chain := memberRoot(target)

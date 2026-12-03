@@ -22,7 +22,19 @@ type ResolvedCollectionTransaction struct {
 // and a temporary or a copyable value keeps its ordinary semantics.
 // Rules: rules/collections/collections.md — §§ 6.7, 6.7A, 13.10 (MD-135 amendment); rules/memory/copy_move.md — §§ 8.2, 10.
 func (a *Analyzer) inferTransactionalAppend(expr *ast.CallExpression, elementType Type, member CompilerKnownMember) (Type, expressionValue, bool) {
-	argument := expr.Arguments[0]
+	return a.inferTransactionalInsertion(expr, 0, elementType, member, false)
+}
+
+// inferTransactionalInsertion checks the element argument at index of a
+// compiler-known transactional insertion under MD-135. A `<-place` source is
+// reserved: after Append's success edge it is Unavailable; after the success
+// edge of a boolean insertion (list.Insert, set.Add) it is only
+// ConditionallyAvailable, because Ok(false) (an invalid position or a
+// duplicate) does not accept the value and keeps it owned. The operation's own
+// Err edge always sees it available (analyzeTransactionalTryHandler).
+// Rules: rules/collections/collections.md — §§ 6.7A(2)–(6), 13.10, 15.3; rules/memory/ownership.md — §§ 20–21.
+func (a *Analyzer) inferTransactionalInsertion(expr *ast.CallExpression, index int, elementType Type, member CompilerKnownMember, boolean bool) (Type, expressionValue, bool) {
+	argument := expr.Arguments[index]
 	move, explicit := explicitMoveArgument(argument)
 	var valueType Type
 	if explicit {
@@ -34,7 +46,7 @@ func (a *Analyzer) inferTransactionalAppend(expr *ast.CallExpression, elementTyp
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	if !a.canInitialize(elementType, valueType, explicitMoveSource(argument)) {
-		a.addErrorAtToken(expressionToken(argument), "Append value must be %s, got %s", typeDisplayName(elementType), typeDisplayName(valueType))
+		a.addErrorAtToken(expressionToken(argument), "%s value must be %s, got %s", member.Name, typeDisplayName(elementType), typeDisplayName(valueType))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	if !explicit {
@@ -54,7 +66,13 @@ func (a *Analyzer) inferTransactionalAppend(expr *ast.CallExpression, elementTyp
 	}
 	a.recordTransferPlan(source, place, TransferSiteArgument, TransferMove)
 	if ident, direct := source.(*ast.Identifier); direct {
-		a.availabilityStates[ident.Value] = unavailableState("moved into Append")
+		if boolean {
+			// Ok(false) keeps the value owned, so the success edge only
+			// conditionally consumed it (§ 6.7A(5)–(6)).
+			a.availabilityStates[ident.Value] = unavailablePlaceState{Availability: availabilityConditional, Reasons: "moved into " + member.Name + " only when it returns Ok(true)"}
+		} else {
+			a.availabilityStates[ident.Value] = unavailableState("moved into " + member.Name)
+		}
 	}
 	if !a.summaryPass {
 		if a.collectionTransactions == nil {

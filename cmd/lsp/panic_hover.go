@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"sec/internal/diagnostics"
 	"sec/internal/sema"
 	"strings"
@@ -37,6 +38,14 @@ func panicHoverLines(graph *sema.CallGraph, id sema.CallableID) []string {
 		}
 		lines = append(lines, line)
 	}
+	// Causes in the same callee reached through the same call path are
+	// listed together, followed by that path once.
+	type causeGroup struct {
+		callee string
+		path   []string
+		causes []string
+	}
+	var groups []*causeGroup
 	for _, cause := range summary.PanicCauses {
 		if len(cause.Path) == 0 {
 			if cause.Effect.HasMessage {
@@ -45,20 +54,39 @@ func panicHoverLines(graph *sema.CallGraph, id sema.CallableID) []string {
 			continue
 		}
 		node, _ := graph.Node(cause.Callable)
-		line := fmt.Sprintf("Panic cause in `%s`: `%s` at %s:%d:%d", node.Name, cause.Effect.Kind, cause.Source.File, cause.Source.Line, cause.Source.Column)
+		text := fmt.Sprintf("`%s` at %s:%d:%d", cause.Effect.Kind, filepath.Base(cause.Source.File), cause.Source.Line, cause.Source.Column)
 		for _, reason := range cause.Effect.PanicReasonIDs {
 			if definition, ok := diagnostics.PanicReasonByID(reason); ok {
-				line += " (`" + definition.Name + "`)"
+				text += " (`" + definition.Name + "`)"
 			}
 		}
 		if cause.Effect.HasMessage {
-			line += fmt.Sprintf("; message %q", cause.Effect.Message)
+			text += fmt.Sprintf("; message %q", cause.Effect.Message)
 		}
-		lines = append(lines, line)
+		path := make([]string, 0, len(cause.Path))
 		for _, site := range cause.Path {
 			caller, _ := graph.Node(site.Caller)
-			lines = append(lines, fmt.Sprintf("Called from `%s` at %s:%d:%d (%s, %s)", caller.Name, site.Source.File, site.Source.Line, site.Source.Column, site.Dispatch, site.Execution))
+			path = append(path, fmt.Sprintf("Called from `%s` at %s:%d:%d (%s, %s)", caller.Name, filepath.Base(site.Source.File), site.Source.Line, site.Source.Column, site.Dispatch, site.Execution))
 		}
+		var group *causeGroup
+		for _, candidate := range groups {
+			if candidate.callee == node.Name && strings.Join(candidate.path, "\n") == strings.Join(path, "\n") {
+				group = candidate
+			}
+		}
+		if group == nil {
+			group = &causeGroup{callee: node.Name, path: path}
+			groups = append(groups, group)
+		}
+		group.causes = append(group.causes, text)
+	}
+	for _, group := range groups {
+		label := "Panic cause"
+		if len(group.causes) > 1 {
+			label = "Panic causes"
+		}
+		lines = append(lines, fmt.Sprintf("%s in `%s`: %s", label, group.callee, strings.Join(group.causes, "; ")))
+		lines = append(lines, group.path...)
 	}
 	if len(summary.PanicPath) > 1 {
 		path := make([]string, 0, len(summary.PanicPath))

@@ -74,7 +74,8 @@ type ResolvedOwnedCleanupAssignment struct {
 // rules/memory/destruction.md — §§6.1(4–5),13.2(5–8),13.3(5);
 // rules/mlir/packages/sec-mlir-dialect_package17.md — §§31–33,38.
 func (a *Analyzer) prepareOwnedCleanupAssignment(stmt *ast.AssignmentStatement, errorsBefore int) *ResolvedOwnedCleanupAssignment {
-	if len(a.errors) != errorsBefore || stmt.Operator != "=" {
+	// `x <- y` replaces x like `x = y` with an explicit move of its source.
+	if len(a.errors) != errorsBefore || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return nil
 	}
 	target, ok := stmt.Target.(*ast.Identifier)

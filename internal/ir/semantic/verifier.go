@@ -572,6 +572,12 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyMatchRecords(module.Types, fn, blocks, values); err != nil {
 		return err
 	}
+	if err := verifyGuardedReplacementSources(fn); err != nil {
+		return err
+	}
+	if err := verifyConstantIndexProofs(module.Types, fn, values); err != nil {
+		return err
+	}
 	if err := verifyLoopRecords(fn, blocks); err != nil {
 		return err
 	}
@@ -1429,7 +1435,52 @@ func verifyArrayDefault(module *Module, op Operation) error {
 	if !arrayElementDefaultable(module, op.ArrayElementType) {
 		return fmt.Errorf("array.default element has unsupported default")
 	}
+	if !representationDefault(module, op.ArrayElementType) {
+		return fmt.Errorf("array.default element default is not implied by its representation; build it and use array.fill (P14 §§ 25–27)")
+	}
 	return nil
+}
+
+// representationDefault reports an element type whose canonical default
+// follows from its Semantic IR representation alone: the zero, false or
+// empty value of a built-in scalar, and arrays and structs built only from
+// such types. A named type may carry a range, membership or explicit
+// default, and an enum defaults to its marked or first member, neither of
+// which the Semantic IR type records, so both are excluded.
+// Rules: rules/types/default_values.md — §§ 5, 32; rules/mlir/packages/sec-mlir-dialect_package14.md — §§ 25–27.
+func representationDefault(module *Module, id TypeID) bool {
+	return representationDefaultVisiting(module, id, map[TypeID]bool{})
+}
+
+// representationDefaultVisiting is representationDefault with recursion
+// protection for self-referential type tables.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package14.md — §§ 25–27.
+func representationDefaultVisiting(module *Module, id TypeID, visiting map[TypeID]bool) bool {
+	typ, ok := module.Types.Lookup(id)
+	if !ok || visiting[id] {
+		return false
+	}
+	switch typ.Kind {
+	case TypeBool, TypeByte, TypeChar, TypeRune, TypeString, TypeDecimal, TypeDecimal128, TypeInt, TypeUint, TypeFloat:
+		return true
+	case TypeArray:
+		length, ok := parseCanonicalArrayLength(typ.Length)
+		return ok && (length.Sign() == 0 || representationDefaultVisiting(module, typ.Element, visiting))
+	case TypeStruct:
+		definition, ok := structDefinition(module, id)
+		if !ok {
+			return false
+		}
+		visiting[id] = true
+		defer delete(visiting, id)
+		for _, field := range definition.Fields {
+			if !representationDefaultVisiting(module, field.Type, visiting) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func verifyArrayLength(types *TypeTable, op Operation, values map[ValueID]Value) error {

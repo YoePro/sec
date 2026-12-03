@@ -3,29 +3,28 @@ package layout
 // AllocationAvailability separates a facility's availability from whether an
 // allocation profile enables its use. Unknown never supplies positive proof.
 // Rules: rules/platform/target_profiles.md — §3; rules/memory/allocation.md — §22.
-type AllocationAvailability string
+type AllocationAvailability = CapabilityAvailability
 
 const (
-	AllocationSupported           AllocationAvailability = "supported"
-	AllocationUnsupported         AllocationAvailability = "unsupported"
-	AllocationAvailabilityUnknown AllocationAvailability = "unknown"
+	AllocationSupported           AllocationAvailability = CapabilitySupported
+	AllocationUnsupported         AllocationAvailability = CapabilityUnsupported
+	AllocationAvailabilityUnknown AllocationAvailability = CapabilityUnknown
 )
 
-// AllocationActivationUnknown is permitted only in unresolved allocation
-// facts, not a completely frozen ResolvedTargetProfile.
+// AllocationActivation aliases canonical profile permission. Its legacy Unknown
+// spelling is permitted only in unresolved facts, not a frozen ResolvedTargetProfile.
 // Rules: rules/platform/target_profiles.md — §§3,23.
-type AllocationActivation string
+type AllocationActivation = CapabilityActivation
 
 const (
-	AllocationEnabled           AllocationActivation = "enabled"
-	AllocationDisabled          AllocationActivation = "disabled"
-	AllocationActivationUnknown AllocationActivation = "unknown"
+	AllocationEnabled           AllocationActivation = CapabilityEnabled
+	AllocationDisabled          AllocationActivation = CapabilityDisabled
+	AllocationActivationUnknown AllocationActivation = CapabilityActivationUnknown
 )
 
-type AllocationCapability struct {
-	Availability AllocationAvailability
-	Activation   AllocationActivation
-}
+// AllocationCapability retains the shared independent platform state pair.
+// Rules: rules/platform/platform_model.md §14; rules/platform/target_profiles.md §3.
+type AllocationCapability = CapabilityState
 
 // AllocationContextProvider describes the allocation profile's context source,
 // never a concrete allocator, domain identity, capacity or ISR permission.
@@ -99,6 +98,6 @@ func (p ResolvedScalarPlan) AllocationCapabilities() AllocationCapabilities {
 // Rules: rules/memory/allocation.md — §§5(2),17(9),22(4);
 // rules/platform/target_profiles.md — §§3,29.
 func (f AllocationCapabilities) HasActiveArenaContext() bool {
-	return f.ProfileKnown && f.DynamicAllocation.Availability == AllocationSupported && f.DynamicAllocation.Activation == AllocationEnabled &&
+	return f.ProfileKnown && f.DynamicAllocation.AllowsUse() &&
 		(f.ContextProvider == AllocationCompilerContext || f.ContextProvider == AllocationSuppliedContext)
 }

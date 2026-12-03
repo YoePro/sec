@@ -108,11 +108,7 @@ func verifyAtomicEvidence(op Operation) error {
 		if e.Operation != operation || e.Order != order || e.FailureOrder != failure || e.Provenance == "" {
 			return fmt.Errorf("%s capability evidence does not match its operation and orders", op.Kind)
 		}
-		canonical := false
-		switch layout.AtomicContext(e.Context) {
-		case layout.AtomicContextOrdinary, layout.AtomicContextTask, layout.AtomicContextThread, layout.AtomicContextInterrupt, layout.AtomicContextStartup, layout.AtomicContextShutdown:
-			canonical = true
-		}
+		canonical := layout.ContextID(e.Context).IsCanonical()
 		switch e.Availability {
 		case string(layout.AtomicSupported):
 			if e.Implementation == "" || e.ImplementationKind == "" || e.Missing != "" || !canonical {

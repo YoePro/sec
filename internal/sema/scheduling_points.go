@@ -5,6 +5,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
+	"sec/internal/sema/scheduling"
 )
 
 // ResolvedSchedulingPoint describes independent properties of a resolved yield
@@ -21,6 +22,9 @@ type ResolvedSchedulingPoint struct {
 	TaskSchedulingPoint      bool
 	CurrentCancellationPoint bool
 	PhysicalSchedulerHint    bool
+	// Migration keeps missing runtime/liveness evidence explicit; a physical
+	// hint never becomes a task migration point. It grants no lowering proof.
+	Migration scheduling.Resolution
 }
 
 // recordSchedulingPoint consumes the compiler-selected member identity only
@@ -38,6 +42,7 @@ func (a *Analyzer) recordSchedulingPoint(call *ast.CallExpression, member Compil
 	default:
 		return
 	}
+	fact.Migration = scheduling.Unresolved(fact.TaskSchedulingPoint)
 	a.schedulingPoints[call] = fact
 }
 

@@ -10,6 +10,7 @@ import (
 // synchronous panic proof and invalidates the displayed facts on replacement.
 // Rules: rules/errors/panic.md §§6–9,21,28(7); lsp.md — Hover.
 func TestChildPanicDomainsLSP(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/sema/child_panic_domains_valid.sec")
 	if err != nil {
 		t.Fatal(err)

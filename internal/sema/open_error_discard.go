@@ -61,8 +61,16 @@ func (a *Analyzer) nonDiscardableSubject(typ Type) string {
 	return typeDisplayName(typ) + ", which may carry " + strings.Join(names, ", ") + ","
 }
 
+// typeMentionsErrorRoot finds possible owned open-error payloads; a thread
+// observer's result identity cannot carry such a payload.
+// Rules: rules/errors/errorhandling.md §2.1; rules/concurrency/threads.md §42(3).
 func typeMentionsErrorRoot(typ Type, visiting map[string]bool) bool {
 	typ = dereferenceType(typ)
+	// Observer type arguments never retain a completion/error payload.
+	// Rules: rules/concurrency/threads.md §§40(3),42(2–3).
+	if isThreadObserverType(typ) {
+		return false
+	}
 	if typ.Kind == ErrorRootType {
 		return true
 	}

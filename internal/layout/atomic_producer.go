@@ -9,13 +9,13 @@ import (
 // Its zero value is missing evidence, never implicit permission.
 // Rules: rules/concurrency/atomics.md — § 37A(11);
 // rules/platform/platform_model.md — § 14.
-type AtomicActivation string
+type AtomicActivation = CapabilityActivation
 
 const (
-	AtomicActivationUnknown AtomicActivation = ""
-	AtomicEnabled           AtomicActivation = "enabled"
-	AtomicDisabled          AtomicActivation = "disabled"
-	AtomicNotApplicable     AtomicActivation = "not-applicable"
+	AtomicActivationUnknown AtomicActivation = CapabilityUnresolved
+	AtomicEnabled           AtomicActivation = CapabilityEnabled
+	AtomicDisabled          AtomicActivation = CapabilityDisabled
+	AtomicNotApplicable     AtomicActivation = CapabilityNotApplicable
 )
 
 // AtomicProfilePolicy applies to every atomic operation/context in this plan.

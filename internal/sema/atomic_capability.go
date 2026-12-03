@@ -15,19 +15,22 @@ import (
 // contract places on the implementation (not claims about it).
 // Rules: rules/concurrency/atomics.md — § 37A(8); rules/platform/target_profiles.md — § 19.
 type atomicContextRequirement struct {
-	Context       layout.AtomicContext
+	Context       layout.ContextID
 	NoBlocking    bool
 	InterruptSafe bool
 }
 
 // ResolvedAtomicCapability is the MD-095 capability result of one atomic
 // operation under one applicable execution context: the requirement queried
-// from the selected plan and its availability. Supported keeps the evidence;
+// from the selected plan and its requirement evidence status. Capability retains
+// physical availability and profile activation independently. Supported keeps
+// the evidence, including known profile permission;
 // Unsupported has also been reported (S1261); Unknown is an unfulfilled proof
 // obligation whose Missing names what kept it open (no plan, symbolic or
 // unresolved carrier, incomplete atomic layout, unresolved reachability, or
-// a plan without a fact). Analysis continues on Unknown; executable emission
-// must discharge it or fail closed (lowering.atomics-v2).
+// a plan without a fact, or unresolved profile permission). Analysis continues
+// on Unknown; executable emission must discharge it or fail closed
+// (lowering.atomics-v2).
 // Rules: rules/concurrency/atomics.md — §§ 37A(2)-(3), 37A(9)-(13), 46(7).
 type ResolvedAtomicCapability struct {
 	Source       lexer.Token
@@ -153,6 +156,12 @@ func (a *Analyzer) queryAtomicCapability(source lexer.Token, callable CallableID
 		result := ResolvedAtomicCapability{Source: source, Callable: callable,
 			Requirement:  layout.AtomicRequirement{SemanticTypeID: semantic, Key: keyed, Provenance: tokenProvenance(source)},
 			Availability: layout.AtomicUnknown, Missing: missing}
+		policy := a.targetCapabilityPlan.Atomics.ProfilePolicy()
+		result.Capability.Key = keyed
+		result.Capability.Availability = layout.AtomicUnknown
+		result.Capability.Activation = policy.Activation
+		result.Capability.ActivationProvenance = policy.Provenance
+		result.Capability.ActivationReason = policy.Reason
 		if missing == "" {
 			if a.targetCapabilityPlan.PointerWidthBits == 0 {
 				result.Missing = "no selected CompilationPlan"
@@ -165,7 +174,14 @@ func (a *Analyzer) queryAtomicCapability(source lexer.Token, callable CallableID
 				}
 			}
 		}
-		if result.Availability == layout.AtomicUnsupported {
+		profileDenied := a.reportAtomicProfileRestriction(source, result.Requirement, policy)
+		if profileDenied {
+			result.Availability = layout.AtomicUnsupported
+		} else if result.Availability == layout.AtomicSupported && policy.Activation == layout.AtomicActivationUnknown {
+			result.Availability = layout.AtomicUnknown
+			result.Missing = "the selected plan has unresolved global atomic profile activation"
+		}
+		if !profileDenied && result.Availability == layout.AtomicUnsupported {
 			subject := "atomic.Fence"
 			if semantic != "" {
 				subject = "Atomic[" + semantic + "]." + key.Operation
@@ -202,20 +218,20 @@ func tokenProvenance(token lexer.Token) string {
 // Ordinary for a callable no root reaches.
 // Rules: rules/concurrency/atomics.md — §§ 37A(8), 39(6); rules/platform/target_profiles.md — § 19.
 func (a *Analyzer) atomicExecutionContexts(program *ast.Program) map[CallableID][]atomicContextRequirement {
-	categories := map[CallableID]map[layout.AtomicContext]bool{}
-	add := func(id CallableID, context layout.AtomicContext) {
+	categories := map[CallableID]map[layout.ContextID]bool{}
+	add := func(id CallableID, context layout.ContextID) {
 		if categories[id] == nil {
-			categories[id] = map[layout.AtomicContext]bool{}
+			categories[id] = map[layout.ContextID]bool{}
 		}
 		categories[id][context] = true
 	}
 	for _, root := range a.callGraph.Roots() {
-		context := layout.AtomicContextOrdinary
+		context := layout.ContextOrdinary
 		switch root.Kind {
 		case CallRootTaskEntry:
-			context = layout.AtomicContextTask
+			context = layout.ContextTask
 		case CallRootThreadEntry:
-			context = layout.AtomicContextThread
+			context = layout.ContextThread
 		}
 		for id := range a.callGraph.sameExecutionReachable(root.Node) {
 			add(id, context)
@@ -233,7 +249,7 @@ func (a *Analyzer) atomicExecutionContexts(program *ast.Program) map[CallableID]
 		safe := isr || hasAttribute(fn.Attributes, "interruptSafe")
 		for reached := range a.callGraph.sameExecutionReachable(id) {
 			if isr {
-				add(reached, layout.AtomicContextInterrupt)
+				add(reached, layout.ContextInterrupt)
 			}
 			noBlocking[reached] = noBlocking[reached] || blocks || safe
 			interruptSafe[reached] = interruptSafe[reached] || safe
@@ -254,7 +270,7 @@ func (a *Analyzer) atomicExecutionContexts(program *ast.Program) map[CallableID]
 			}
 		}
 	})
-	order := []layout.AtomicContext{layout.AtomicContextOrdinary, layout.AtomicContextTask, layout.AtomicContextThread, layout.AtomicContextInterrupt, layout.AtomicContextStartup, layout.AtomicContextShutdown}
+	order := layout.ExecutionContexts()
 	contexts := map[CallableID][]atomicContextRequirement{}
 	for id, set := range categories {
 		for _, context := range order {
@@ -262,7 +278,7 @@ func (a *Analyzer) atomicExecutionContexts(program *ast.Program) map[CallableID]
 				continue
 			}
 			requirement := atomicContextRequirement{Context: context, NoBlocking: noBlocking[id], InterruptSafe: interruptSafe[id]}
-			if context == layout.AtomicContextInterrupt {
+			if context == layout.ContextInterrupt {
 				requirement.NoBlocking, requirement.InterruptSafe = true, true
 			}
 			contexts[id] = append(contexts[id], requirement)

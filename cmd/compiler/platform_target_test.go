@@ -43,3 +43,23 @@ func TestPlatformTargetInspection(t *testing.T) {
 		t.Fatalf("bad subcommand: %d %s", code, stderr)
 	}
 }
+
+// TestPlatformTargetAliasIdentity verifies canonical CLI inspection uses the
+// same plan and fingerprint for a defined alias; unknown identities still fail.
+// Rules: rules/platform/platform_model.md §§16,21; rules/tooling/cli.md §10.
+func TestPlatformTargetAliasIdentity(t *testing.T) {
+	inspect := func(name string) (string, int) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		code := runPlatformCommand([]string{"target", "info", "--target", name, "--json"}, &stdout, &stderr)
+		return stdout.String(), code
+	}
+	canonical, code := inspect("macos-amd64")
+	alias, aliasCode := inspect("darwin-amd64")
+	if code != 0 || aliasCode != 0 || canonical != alias {
+		t.Fatalf("alias changed inspected plan: %d %d\n%s\n%s", code, aliasCode, canonical, alias)
+	}
+	if _, code := inspect("not-an-os-amd64"); code == 0 {
+		t.Fatal("CLI accepted unknown identity")
+	}
+}

@@ -58,13 +58,50 @@ func (a *Analyzer) analyzeTryAssignmentStatement(stmt *ast.TryAssignmentStatemen
 	if call, isCall := stmt.Assignment.Value.(*ast.CallExpression); isCall && errorType.Name == "ContractError" && a.runtimeContractConversion(call) {
 		a.resolveContractFailureEffect(call)
 	}
+	sequenceElement := false
+	if target, indexed := stmt.Assignment.Target.(*ast.IndexExpression); indexed && errorType.Name == "IndexError" && a.sequenceElementTarget(target) {
+		// MD-124: the converted spatial check is a fallible error edge, not
+		// a bounds panic (runtime_checks.md § 24(4)).
+		sequenceElement = true
+		if !a.summaryPass {
+			a.callGraph.removeEffect(a.currentCallable, EffectMayPanicBounds, expressionToken(target))
+		}
+		// The write's index plan carries the typed failure edge, like a
+		// protected read (semantic_ir.md § 126.17). Every index of the
+		// destination path converts too (owner decision 2026-12-03,
+		// collections.md § 8.3), so `try grid[i][j] = v` never panics on
+		// grid[i].
+		a.commitFallibleIndexPlans(target, errorType)
+		for path := target.Left; path != nil; {
+			switch step := path.(type) {
+			case *ast.IndexExpression:
+				if !a.summaryPass {
+					a.callGraph.removeEffect(a.currentCallable, EffectMayPanicBounds, expressionToken(step))
+				}
+				a.commitFallibleIndexPlans(step, errorType)
+				path = step.Left
+			case *ast.MemberExpression:
+				path = step.Object
+			default:
+				path = nil
+			}
+		}
+	}
 	if len(stmt.Handlers) > 0 {
 		// The success edge stores the value; each handler is a branch of the
 		// failure edge, where the target keeps its previous state. Only the
 		// success continuation and normally completing handlers reach the
 		// statement join.
 		success := a.currentBranchAnalysisState()
-		capture := &tryAssignmentHandlerBranches{entry: a.tryAssignmentFailureEntry(stmt.Assignment.Target, before, success)}
+		entry := a.tryAssignmentFailureEntry(stmt.Assignment.Target, before, success)
+		if sequenceElement {
+			entry = a.sequenceElementFailureEntry(stmt.Assignment, before, entry)
+		} else if index, indexed := stmt.Assignment.Target.(*ast.IndexExpression); indexed {
+			if plan, mapped := a.resolvedMapIndexPlans[index]; mapped && plan.Upsert {
+				entry = a.mapUpsertFailureEntry(stmt.Assignment, before, entry)
+			}
+		}
+		capture := &tryAssignmentHandlerBranches{entry: entry}
 		previous := a.tryAssignmentHandlers
 		a.tryAssignmentHandlers = capture
 		a.analyzeTryAssignmentHandlers(stmt, errorType)
@@ -120,7 +157,13 @@ func (a *Analyzer) propagateTryAssignment(stmt *ast.TryAssignmentStatement, erro
 		EnclosingResultType: a.currentFunctionReturn,
 	}
 	// The failure edge leaves the function like a propagating try, running
-	// every enclosing scope's cleanup (destruction.md § 6.2; P17 § 40).
+	// every enclosing scope's cleanup (destruction.md § 6.2; P17 § 40);
+	// inside a block expression it leaves only the block's scopes
+	// (grammar.md § 67A(5)–(6)).
+	if entry, inBlock := a.blockExpressionCleanupEntry(); inBlock {
+		a.recordCleanupExit(CleanupExitErrorPropagation, stmt.Token, a.currentCleanupScope, a.cleanupScopeChain(a.currentCleanupScope, entry), false, nil, "")
+		return
+	}
 	a.recordCleanupExit(CleanupExitErrorPropagation, stmt.Token, a.currentCleanupScope, a.cleanupScopeChain(a.currentCleanupScope, 0), true, nil, "")
 }
 
@@ -142,6 +185,16 @@ func (a *Analyzer) analyzeTryAssignmentHandlers(stmt *ast.TryAssignmentStatement
 			ErrorType:   errorType,
 			HandlerPlan: plan,
 		}
+		if plan.ResidualPropagates && plan.EnclosingResultType.Kind == InvalidType {
+			// The residual channel is the block result its later returns
+			// establish (grammar.md § 67A(4)–(5)); record it once known.
+			a.deferTryToBlockChannel(func() {
+				if assignment, ok := a.resolvedTryAssignments[stmt]; ok {
+					assignment.HandlerPlan.EnclosingResultType = a.currentFunctionReturn
+					a.resolvedTryAssignments[stmt] = assignment
+				}
+			})
+		}
 	}
 }
 
@@ -158,6 +211,12 @@ func (a *Analyzer) tryAssignmentErrorType(stmt *ast.AssignmentStatement) (Type, 
 		// A constrained element checks the stored value (MD-131).
 		if a.contractedMemberTryTargets[stmt] {
 			return a.types["ContractError"], true
+		}
+		// MD-124: a writable sequence element fails its spatial check with
+		// IndexError.OutOfBounds, symmetric with the fallible read. Compound
+		// assignment keeps its own rules (MD-124 § 8(2)).
+		if (stmt.Operator == "=" || stmt.Operator == "<-") && a.sequenceElementTarget(target) {
+			return a.indexErrorType(), true
 		}
 	case *ast.PrefixExpression:
 		// `try *r = value` / `try *r op= value` on a constrained referent.

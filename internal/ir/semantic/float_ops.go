@@ -157,7 +157,7 @@ const (
 
 var (
 	floatClassifyKinds = map[string]bool{"finite": true, "infinite": true, "nan": true, "normal": true, "subnormal": true}
-	floatRoundKinds    = map[string]bool{"floor": true, "ceiling": true, "truncate": true, "nearest-even": true}
+	floatRoundKinds    = map[string]bool{"floor": true, "ceiling": true, "truncate": true, "nearest-even": true, "nearest-away": true, "away-from-zero": true}
 	floatPropertyKinds = map[string]bool{"min": true, "max": true, "epsilon": true, "infinity": true, "negative-infinity": true, "nan": true}
 )
 

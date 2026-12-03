@@ -1,0 +1,25 @@
+module main
+
+fn Pick(tag: int8, value: bool) uint { return 11 }
+
+fn Pick[...Types](tag: int8, values: ...Types) uint {
+    if tag < 0 { return 100 + values.Len }
+    return 200 + values.Len
+}
+
+fn Pick[...Types](tag: uint8, values: ...Types) uint {
+    if tag > 128 { return 300 + values.Len }
+    return 400 + values.Len
+}
+
+fn main() int {
+    let signed: int8 := -2
+    let unsigned: uint8 := 200
+    if Pick(signed, true) != 11 { return 1 }
+    if Pick(signed) != 100 { return 2 }
+    if Pick(unsigned) != 300 { return 3 }
+    if Pick(signed, signed, unsigned) != 102 { return 4 }
+    if Pick(unsigned, signed, true) != 302 { return 5 }
+    if Pick(unsigned, true) != 301 { return 6 }
+    return 0
+}

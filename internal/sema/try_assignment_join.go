@@ -118,3 +118,73 @@ func copyReferenceOriginTypes(origins map[string]Type) map[string]Type {
 	}
 	return out
 }
+
+// sequenceElementTarget reports a writable linear sequence element: an index
+// of a fixed array, owning dynamic array, slice or list (collections.md
+// § 8.3; MD-124).
+// Rules: rules/collections/collections.md — §§ 8.3–8.4.
+func (a *Analyzer) sequenceElementTarget(target *ast.IndexExpression) bool {
+	if _, ok := a.resolvedArrayIndexPlans[target]; ok {
+		return true
+	}
+	if _, ok := a.resolvedDynamicArrayIndexPlans[target]; ok {
+		return true
+	}
+	if _, ok := a.resolvedListIndexPlans[target]; ok {
+		return true
+	}
+	_, ok := a.resolvedSliceIndexPlans[target]
+	return ok
+}
+
+// sequenceElementFailureEntry is the failure edge of a fallible sequence
+// element replacement: the receiver and index were evaluated, but the spatial
+// check failed before the replacement was evaluated, so every move the
+// statement made outside its target (the replacement and a `<-` source) is
+// undone and the source stays available (MD-124 §§ 3(1), 4(2)).
+// Rules: rules/collections/collections.md — § 8.4; rules/errors/runtime_checks.md — § 24(4).
+func (a *Analyzer) sequenceElementFailureEntry(stmt *ast.AssignmentStatement, before, failure branchAnalysis) branchAnalysis {
+	targetTokens := map[sourceTokenKey]bool{}
+	ast.Visit(stmt.Target, func(node any) bool {
+		if expression, ok := node.(ast.Expression); ok {
+			targetTokens[sourceTokenLocation(expressionToken(expression))] = true
+		}
+		return true
+	})
+	for place, token := range failure.moved {
+		if _, earlier := before.moved[place]; earlier || targetTokens[sourceTokenLocation(token)] {
+			continue
+		}
+		delete(failure.moved, place)
+		delete(failure.availabilityStates, place)
+	}
+	return failure
+}
+
+// mapUpsertFailureEntry is the failure edge of a fallible map upsert
+// (`try users[id] <- user`): the replacement was evaluated, but a pre-commit
+// failure (structural growth) never accepted it, so the directly reserved
+// `<-` source stays owned and available; transfers an operand expression
+// completed on its own are not rolled back (MD-135; collections.md
+// § 6.7A(4)–(6), § 14.5).
+// Rules: rules/collections/collections.md — §§ 6.7A(4)–(6), 14.5.
+func (a *Analyzer) mapUpsertFailureEntry(stmt *ast.AssignmentStatement, before, failure branchAnalysis) branchAnalysis {
+	if stmt.Ownership != ast.OwnershipMove {
+		return failure
+	}
+	place, ok := a.resolvePlace(stmt.Value)
+	if !ok {
+		return failure
+	}
+	key := place.String()
+	for moved := range failure.moved {
+		if _, earlier := before.moved[moved]; earlier {
+			continue
+		}
+		if moved == key || strings.HasPrefix(moved, key+".") || strings.HasPrefix(moved, key+"[") {
+			delete(failure.moved, moved)
+			delete(failure.availabilityStates, moved)
+		}
+	}
+	return failure
+}

@@ -15,6 +15,7 @@ import (
 //   - rules/compiler/semantic_ir.md — § 109(1)–(3)
 //   - rules/tooling/lsp.md — § 24.4(2)
 func TestEffectCauseChainHover(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/tooling/effect_cause_chains.sec")
 	if err != nil {
 		t.Fatal(err)

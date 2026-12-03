@@ -54,6 +54,8 @@ func (fb *functionBuilder) lowerSliceElementPlace(expr *ast.IndexExpression, pla
 			return builtValue{}, fmt.Errorf("slice index has unknown check kind %q", plan.CheckKind)
 		}
 		_, protected := fb.failurePoint(expr)
+		write := fb.fallibleWriteOf(expr)
+		protected = protected || write != nil
 		if protected != (plan.FailureMode == sema.ArrayIndexFailureFallible) || !protected && plan.FailureMode != sema.ArrayIndexFailureOrdinary {
 			return builtValue{}, fb.unsupported("slice index failure mode without its resolved try boundary", expr.Token)
 		}
@@ -62,7 +64,11 @@ func (fb *functionBuilder) lowerSliceElementPlace(expr *ast.IndexExpression, pla
 		success, failure := fb.newBlock(), fb.newBlock()
 		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{predicate.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: loc})
 		fb.current = failure
-		if protected {
+		if write != nil {
+			if err := fb.fallibleElementFailure(write); err != nil {
+				return builtValue{}, err
+			}
+		} else if protected {
 			errorValue, err := fb.outOfBoundsError(plan.ErrorType, expr.Token)
 			if err != nil {
 				return builtValue{}, err
@@ -104,12 +110,22 @@ func (fb *functionBuilder) lowerSliceIndexRead(expr *ast.IndexExpression, plan s
 // rules/compiler/semantic_ir.md — §126.19–20;
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§50–58.
 func (fb *functionBuilder) lowerSliceIndexWrite(stmt *ast.AssignmentStatement, index *ast.IndexExpression, plan sema.ResolvedSliceIndexPlan) error {
-	if plan.UseKind != sema.ArrayIndexWrite || plan.Action != sema.ArrayTransferConstructDirect || !plan.Mutable || !fb.owner.triviallyDestructible(plan.ElementType) || fb.owner.copyClassificationOf(plan.ElementType) != sema.CopyTrivial {
-		return fb.unsupported("non-trivial slice element replacement (P17)", stmt.Token)
+	if plan.UseKind != sema.ArrayIndexWrite || !plan.Mutable {
+		return fb.unsupported("slice element replacement without a mutable write plan", stmt.Token)
+	}
+	trivial := fb.owner.triviallyDestructible(plan.ElementType) && fb.owner.copyClassificationOf(plan.ElementType) == sema.CopyTrivial
+	if !trivial && stmt.Operator != "=" && stmt.Operator != "<-" {
+		return fb.unsupported("compound assignment of a non-trivial slice element", stmt.Token)
 	}
 	place, err := fb.lowerSliceElementPlace(index, plan)
 	if err != nil {
 		return err
+	}
+	if !trivial {
+		// The slice replaces its owner's element in place; it never owns it
+		// (collections.md § 8.4).
+		typ, _ := fb.owner.module.Types.Lookup(place.typ)
+		return fb.replaceOwnedElementPlace(stmt, place, typ.Element, plan.ElementType)
 	}
 	typ, _ := fb.owner.module.Types.Lookup(place.typ)
 	if !package14TrivialValue(fb.owner.module, typ.Element) || typeHasKind(fb.owner.module.Types, typ.Element, TypeString) && fb.owner.maxPackage < arenaLoweringPackage {

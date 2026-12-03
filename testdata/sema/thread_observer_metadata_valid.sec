@@ -1,0 +1,24 @@
+module main
+
+fn Copy(observer: ThreadObserver[Thread[void]]) ThreadObserver[Thread[void]] {
+    let another := observer
+    discard another
+    return observer
+}
+
+fn Observe(owner: ref Thread[Thread[void]]) ThreadObserver[Thread[void]] {
+    let observer := owner.Observe()
+    let id: ThreadID := observer.ID
+    let name: string := observer.Name
+    let status: ThreadStatus := observer.Status
+    discard id
+    discard name
+    discard status
+    return observer
+}
+
+fn PhantomReference(observer: ThreadObserver[ref int]) ThreadObserver[ref int] {
+    let another := observer
+    discard another
+    return observer
+}

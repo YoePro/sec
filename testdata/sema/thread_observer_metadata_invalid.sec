@@ -1,0 +1,17 @@
+module main
+
+fn FakeLiteral() void {
+    let observer := ThreadObserver[int] {}
+    discard observer
+}
+
+fn FakeConstructor() void {
+    let observer := ThreadObserver[int]()
+    discard observer
+}
+
+fn OwnerOnly(observer: ThreadObserver[int]) void {
+    discard observer.Value
+    observer.Status = observer.Status
+    observer.RequestCancel()
+}

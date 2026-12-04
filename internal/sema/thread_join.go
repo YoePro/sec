@@ -23,6 +23,7 @@ func (a *Analyzer) analyzeJoinStatement(stmt *ast.JoinStatement) {
 // lifecycle for diagnostic recovery, avoiding an unrelated scope-exit cascade.
 // Rules: rules/concurrency/mutex.md — §41(2–3);
 // rules/concurrency/tasks.md — §17(13–16); rules/concurrency/threads.md — §§34–35.
+// rules/concurrency/blocking.md — §5; rules/foundations/attributes.md — @noBlock.
 func (a *Analyzer) analyzeJoinCommit(stmt *ast.JoinStatement, mayWait bool) {
 	if stmt == nil || stmt.Value == nil {
 		return
@@ -58,6 +59,11 @@ func (a *Analyzer) analyzeJoinCommit(stmt *ast.JoinStatement, mayWait bool) {
 	}
 	if mayWait {
 		a.checkLiveMutexGuardsAcrossBoundary(stmt.Token, "join")
+		operation := "Thread.join"
+		if isTaskType(valueType) {
+			operation = "Task.join"
+		}
+		a.recordBlockingOperation(operation, stmt.Token)
 	}
 	a.closedResources[identifier.Value] = stmt.Token
 }

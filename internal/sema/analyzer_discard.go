@@ -44,7 +44,9 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 	if _, ok := stmt.Value.(*ast.SpawnExpression); ok {
 		typ, _ := a.inferExpression(stmt.Value)
 		if typ.Kind != InvalidType {
-			a.addErrorAtToken(stmt.Token, "cannot discard spawn result because successful creation would abandon %s", typeDisplayName(typ))
+			a.addErrorAtTokenWithMetadata(stmt.Token, diagnostics.NonDiscardableValue,
+				"Handle creation failure with try or match, then resolve or transfer the successful owner. Discard does not resolve its lifecycle obligation.",
+				"cannot discard spawn result because successful creation would abandon %s", typeDisplayName(typ))
 		}
 		return
 	}

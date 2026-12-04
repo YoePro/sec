@@ -23,10 +23,18 @@ func (a *Analyzer) analyzeExpressionStatement(stmt *ast.ExpressionStatement) Typ
 	errorsBefore := len(a.errors)
 	exprType, _ := a.inferExpression(stmt.Expression)
 	if _, ok := stmt.Expression.(*ast.SpawnExpression); ok && exprType.Kind != InvalidType {
-		a.addErrorAtToken(stmt.Token, "spawned task result must be owned, awaited, joined or detached")
+		a.addErrorAtTokenWithMetadata(stmt.Token, diagnostics.UnhandledMustUseResult,
+			"Handle creation failure with try or match, then resolve the successful owner with await, join, legal detach or ownership transfer. Discarding the creation Result would abandon its successful owner.",
+			"spawned task result must be owned, awaited, joined or detached")
 		return exprType
 	}
 	if exprType.Kind == InvalidType || exprType.Kind == VoidType {
+		return exprType
+	}
+	if _, creation := creationOwnerType(exprType); creation {
+		a.addErrorAtTokenWithMetadata(expressionToken(stmt.Expression), diagnostics.UnhandledMustUseResult,
+			"Handle creation failure with try or match, then await, join, legally detach or transfer the successful owner. Discarding the Result cannot resolve that lifecycle obligation.",
+			"result of %s has type %s and must be handled explicitly", expressionStatementDisplayName(stmt.Expression), typeDisplayName(exprType))
 		return exprType
 	}
 	if !isMustUseType(exprType) {

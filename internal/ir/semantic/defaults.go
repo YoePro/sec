@@ -3,9 +3,9 @@ package semantic
 import (
 	"fmt"
 	"math/big"
-	"strings"
 	"sec/internal/lexer"
 	"sec/internal/sema"
+	"strings"
 )
 
 // resolvedDefaultSupported selects canonical scalar defaults and the aggregate

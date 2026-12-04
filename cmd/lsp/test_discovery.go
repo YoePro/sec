@@ -3,23 +3,63 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
 	"sec/internal/lexer"
+	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
+	"sec/internal/sema"
+	"sort"
 )
 
 type testDiscoveryParams struct {
 	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Scope        string                 `json:"scope,omitempty"`
 	Run          string                 `json:"run,omitempty"`
 }
 
 type discoveredTest struct {
-	Module   string   `json:"module"`
-	Identity []string `json:"identity"`
-	Name     string   `json:"name"`
-	Location location `json:"location"`
+	Module   string                `json:"module"`
+	Identity []string              `json:"identity"`
+	Name     string                `json:"name"`
+	Location location              `json:"location"`
+	Category sema.TestCategory     `json:"category"`
+	Actions  []testDiscoveryAction `json:"actions"`
 }
 
+// testDiscoverySelection transports existing compiler identities and selected
+// plan context to a thin client. It defines no new CLI selector grammar.
+// Rules: rules/tooling/testing.md §§6,26.4,28,39.4–39.7.
+type testDiscoverySelection struct {
+	Scope         string   `json:"scope"`
+	Module        string   `json:"module"`
+	Identity      []string `json:"identity,omitempty"`
+	Files         []string `json:"files"`
+	Run           string   `json:"run,omitempty"`
+	TargetOS      string   `json:"targetOS"`
+	TargetArch    string   `json:"targetArch"`
+	LogicalTarget string   `json:"logicalTarget,omitempty"`
+	Variant       string   `json:"variant,omitempty"`
+}
+
+type testDiscoveryAction struct {
+	Kind      string                 `json:"kind"`
+	Available bool                   `json:"available"`
+	Reason    string                 `json:"reason"`
+	Selection testDiscoverySelection `json:"selection"`
+}
+
+// testDiscoverySnapshotError requests rediscovery when a source disappeared
+// before its compiler-provided scalar span could be mapped to an LSP range.
+// Rules: rules/tooling/lsp.md — Snapshots, stale results.
+type testDiscoverySnapshotError struct{ error }
+
 type testDiscoveryResult struct {
+	CompilationMode sema.CompilationMode  `json:"compilationMode"`
+	Scope           string                `json:"scope"`
+	Actions         []testDiscoveryAction `json:"actions"`
+
 	CompilationValid bool             `json:"compilationValid"`
 	Tests            []discoveredTest `json:"tests"`
 }
@@ -29,17 +69,35 @@ type testDiscoveryResult struct {
 // Rules: rules/tooling/testing.md — §§6,39.1–39.4;
 // rules/compiler/compiler_pipeline.md — §11(3–5), §92(2).
 func discoverTests(uri, text, pattern string, overlay sourceOverlay) (testDiscoveryResult, error) {
-	result := testDiscoveryResult{Tests: []discoveredTest{}}
+	return discoverTestsInScope(uri, text, pattern, "file", overlay)
+}
+
+// discoverTestsInScope analyzes a private TestCompilationPlan snapshot and
+// exposes only validated Sema metadata in the requested file or module. Ordinary
+// production analysis is untouched; no shared analyzer mode is changed.
+// Rules: rules/tooling/testing.md §§25–26,28,39.1–39.7.
+func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverlay) (testDiscoveryResult, error) {
+	if scope == "" {
+		scope = "file"
+	}
+	result := testDiscoveryResult{Tests: []discoveredTest{}, Actions: []testDiscoveryAction{}, CompilationMode: sema.CompilationTest, Scope: scope}
+	if scope != "file" && scope != "module" {
+		return result, fmt.Errorf("test discovery scope must be file or module")
+	}
+
 	path := pathFromURI(uri)
 	p := parser.New(lexer.NewWithFile(text, path))
 	parsed := p.Parse()
 	if parsed.HasErrors {
 		return result, nil
 	}
+	module := programModulePath(parsed.Program)
+	_, sourceDirected := lspserver.ProgramTarget(parsed.Program)
 	if errors := prepareProgramForLSP(parsed.Program, path, overlay); len(errors) != 0 {
 		return result, nil
 	}
 	a := newLSPAnalyzerWithOverlay(uri, parsed.Program, overlay)
+	a.SetCompilationMode(sema.CompilationTest)
 	if errors := analyzeCompilerSnapshot(a, parsed.Program, overlay); len(errors) != 0 {
 		return result, nil
 	}
@@ -48,17 +106,63 @@ func discoverTests(uri, text, pattern string, overlay sourceOverlay) (testDiscov
 		return result, err
 	}
 	result.CompilationValid = true
+	targetOS, targetArch := a.PlanTarget()
+	planSelection := lspTargetSelection{}
+	if plan, ok := selectedLSPPlan(path, overlay); ok && !sourceDirected && plan.TargetOS == targetOS && plan.TargetArch == targetArch {
+		planSelection = overlay.Targets[normalizedSourcePath(findProjectRoot(path))]
+	}
+	files := map[string]bool{}
 	for _, metadata := range selected {
-		if normalizedSourcePath(metadata.Source.File) != normalizedSourcePath(path) {
+		if metadata.Identity.Module != module || (scope == "file" && normalizedSourcePath(metadata.Source.File) != normalizedSourcePath(path)) {
 			continue
 		}
-		point := diagnosticTokenStart(text, lexer.Token{Line: metadata.Source.Line, Column: metadata.Source.Column})
-		end := diagnosticTokenStart(text, lexer.Token{Line: metadata.Source.EndLine, Column: metadata.Source.EndColumn})
+		sourceText := text
+		sourceURI := uri
+		sourcePath := normalizedSourcePath(metadata.Source.File)
+		if sourcePath != normalizedSourcePath(path) {
+			data, err := lspserver.ReadSource(sourcePath, overlay.Sources)
+			if err != nil {
+				return testDiscoveryResult{}, &testDiscoverySnapshotError{fmt.Errorf("test source snapshot unavailable: %w", err)}
+			}
+			sourceText = string(data)
+			sourceURI = uriFromPath(sourcePath)
+		}
+		files[sourcePath] = true
+		selection := testDiscoverySelection{Scope: "test", Module: metadata.Identity.Module, Identity: append([]string(nil), metadata.Identity.Path...), Files: []string{sourcePath}, Run: "^(?:" + regexp.QuoteMeta(metadata.Name) + ")$", TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant}
+		point := diagnosticTokenStart(sourceText, lexer.Token{Line: metadata.Source.Line, Column: metadata.Source.Column})
+		end := diagnosticTokenStart(sourceText, lexer.Token{Line: metadata.Source.EndLine, Column: metadata.Source.EndColumn})
 		result.Tests = append(result.Tests, discoveredTest{Module: metadata.Identity.Module,
 			Identity: append([]string(nil), metadata.Identity.Path...), Name: metadata.Name,
-			Location: location{URI: uri, Range: lspRange{Start: point, End: end}}})
+			Location: location{URI: sourceURI, Range: lspRange{Start: point, End: end}}, Category: metadata.Category, Actions: unavailableTestActions(selection)})
+	}
+	if len(result.Tests) > 0 {
+		paths := make([]string, 0, len(files))
+		for file := range files {
+			paths = append(paths, file)
+		}
+		sort.Strings(paths)
+		result.Actions = unavailableTestActions(testDiscoverySelection{Scope: scope, Module: module, Files: paths, Run: pattern, TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant})
 	}
 	return result, nil
+}
+
+// unavailableTestActions describes Run/Debug selection without inventing a
+// second runner or advertising commands the canonical sec test path cannot run.
+// Each returned action owns its selection slices independently.
+// Rules: rules/tooling/testing.md §§35.3,39.5–39.7,46.3.
+func unavailableTestActions(selection testDiscoverySelection) []testDiscoveryAction {
+	actions := make([]testDiscoveryAction, 0, 2)
+	for _, kind := range []string{"run", "debug"} {
+		copy := selection
+		copy.Identity = append([]string(nil), selection.Identity...)
+		copy.Files = append([]string(nil), selection.Files...)
+		reason := "static test harness/lowering and sec test execution wiring are not implemented"
+		if kind == "debug" {
+			reason += "; test debugger integration is not implemented"
+		}
+		actions = append(actions, testDiscoveryAction{Kind: kind, Available: false, Reason: reason, Selection: copy})
+	}
+	return actions
 }
 
 // handleTestDiscovery serves snapshot discovery/selection to thin clients.
@@ -79,8 +183,12 @@ func (s *server) handleTestDiscoveryContext(ctx context.Context, message rpcMess
 	if !found {
 		return s.respondError(message.ID, -32602, "test document is not open")
 	}
-	result, err := discoverTests(params.TextDocument.URI, snapshot.Text, params.Run, s.sourceOverlayContext(ctx))
+	result, err := discoverTestsInScope(params.TextDocument.URI, snapshot.Text, params.Run, params.Scope, s.sourceOverlayContext(ctx))
 	if err != nil {
+		var snapshotError *testDiscoverySnapshotError
+		if errors.As(err, &snapshotError) {
+			return s.respondError(message.ID, -32801, err.Error())
+		}
 		return s.respondError(message.ID, -32602, "invalid test selection: "+err.Error())
 	}
 	return s.respondAnalysis(ctx, message.ID, result)

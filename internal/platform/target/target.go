@@ -50,6 +50,12 @@ type Definition struct {
 	// PhysicalThreads is explicit identity support, not host or task inference.
 	// Rules: rules/concurrency/cancellation.md §24.
 	PhysicalThreads layout.PhysicalThreadCapabilities
+	// Channels is verified exact-combination evidence, never host-derived support.
+	// Rules: rules/concurrency/channels.md §56.
+	Channels layout.ChannelCapabilities
+	// Scheduling carries explicit target/profile declarations, never host facts.
+	// Rules: rules/concurrency/scheduling.md §§46–48.
+	Scheduling layout.SchedulingCapabilities
 	// AddressDomains are the hardware address domains this target supplies
 	// (MD-111 §§ 1(6)-1(7)); see AddressDomains for the defaults.
 	AddressDomains []layout.AddressDomain
@@ -570,6 +576,8 @@ func (definition Definition) ScalarPlan() (layout.ResolvedScalarPlan, error) {
 		IPC:              definition.IPC,
 		Mutex:            definition.Mutex,
 		PhysicalThreads:  definition.PhysicalThreads,
+		Channels:         definition.Channels,
+		Scheduling:       definition.Scheduling,
 		AddressDomains:   definition.addressDomains(),
 	}
 	// P20 § 83: an LLVM-lowered target preserves IEEE-754 semantics in

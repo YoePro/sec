@@ -52,9 +52,9 @@ module str
  * Allocates storage for the resulting string.
  */
 fn CollapseWhitespace(value: string) Result[string, CollectionError] {
-    let mut builder := try new Builder(value.Len)
+    let mut builder      := try new Builder(value.Len)
     let mut pendingSpace := false
-    let mut hasContent := false
+    let mut hasContent   := false
 
     for character in value {
         if _IsWhitespaceRune(character) {
@@ -146,8 +146,8 @@ fn NormalizeWhitespace(value: string) Result[string, CollectionError] {
  * Allocates storage for the resulting string.
  */
 fn Indent(value: string, prefix: string) Result[string, CollectionError] {
-    let mut builder := try new Builder(value.Len)
-    let mut startOfLine := true
+    let mut builder       := try new Builder(value.Len)
+    let mut startOfLine   := true
     let mut previousWasCR := false
 
     for character in value {
@@ -208,14 +208,14 @@ fn Indent(value: string, prefix: string) Result[string, CollectionError] {
  * Does not require a temporary array of lines.
  */
 fn Dedent(value: string) Result[string, CollectionError] {
-    let mut common: Option[string] := None()
-    let mut position: uint := 0
-    let mut lineStart: uint := 0
+    let mut common:    Option[string] := None()
+    let mut position:  uint           := 0
+    let mut lineStart: uint           := 0
 
     // First pass: determine the common indentation.
     for character in value {
         if character in [10r, 13r, 133r, 8232r, 8233r] {
-            let line := try value.Slice(lineStart, position) {
+            let line := try value[lineStart..<position].ToString() {
                 Err(_) => {
                     panic "Dedent: invalid line bounds"
                 }
@@ -699,7 +699,7 @@ fn _UpdateDedentPrefix(current: Option[string], line: string) Option[string] {
             let mut matched: uint := 0
 
             while matched < previous.Len &&
-            matched < indentation.Len {
+                matched < indentation.Len {
                 if previous.ByteAt(matched) !=
                     indentation.ByteAt(matched) {
                     break

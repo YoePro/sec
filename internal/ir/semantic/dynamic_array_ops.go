@@ -42,6 +42,13 @@ func verifyDynamicArrayOperation(types *TypeTable, op Operation, values map[Valu
 		if op.Results[0].Ownership != OwnershipOwned {
 			return fmt.Errorf("dynamic-array.empty produces an owned value")
 		}
+		// The canonical empty owner has length and capacity zero, no
+		// backing relation and no allocation identity (default_values.md
+		// § 29(1); P18 §§ 7, 22): nothing may attach backing facts or an
+		// element count to it.
+		if op.Backing != nil || op.Integer != nil || op.ArrayGuard != 0 {
+			return fmt.Errorf("dynamic-array.empty is the canonical empty owner and carries no backing, allocation or count")
+		}
 	case OpDynamicArrayLength:
 		if len(op.Operands) != 1 || len(op.Results) != 1 || len(op.Successors) != 0 {
 			return fmt.Errorf("dynamic-array.length requires one owner Place and one uint result")

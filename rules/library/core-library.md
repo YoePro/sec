@@ -1549,6 +1549,30 @@ let spaced := try value.ToString("N2", ",", " ")
 // spaced == "1 234 567,50"
 ```
 
+`R` text (MD-146, owner decision 2026-11-20; the Java `BigDecimal.toString`
+rule):
+
+(1) Let `adjusted = digitCount(coefficient) - 1 - Scale`. The digit count of
+a zero coefficient is 1.
+
+(2) When `Scale >= 0` and `adjusted >= -6`, plain notation is used. Every
+coefficient digit is written, with a point before the last `Scale` digits.
+Below one, the text starts with `0.` followed by the leading zeros. A
+negative value has a leading `-`.
+
+(3) Otherwise the text is `d[.ddd]E<+|-><adjusted>`: the first coefficient
+digit, a point and the remaining coefficient digits when there are any, then
+`E`, a mandatory sign and the decimal `adjusted` value.
+
+(4) Examples: `1234.456` at `Scale` 4 is `"1234.4560"`; `0.000001` is
+`"0.000001"`; `1` at `Scale` 7 is `"1E-7"`; `12` at `Scale` -2 is `"1.2E+3"`.
+
+(5) The mapping is injective. Reading an `R` text restores the coefficient
+from its digits and `Scale = fraction digits - exponent`, where a plain text
+has exponent 0. Any future text-to-decimal surface (`Parse()` stays deferred
+under § 10.6(4)) must read every `R` text this way, so that the round trip
+restores both the value and `Scale`.
+
 Display precision may round the rendered text with nearest-even; it never
 mutates the value or its `Scale`. `R` never loses value or scale information.
 Invalid format strings follow the `StringError`/`FormatError` contract, and

@@ -2100,6 +2100,12 @@ type builtValue struct {
 //   - rules/compiler/semantic_ir.md — "Unsupported lowerings"
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 44, 89, 103
 func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (builtValue, error) {
+	// Await requires the complete lifecycle/commit/cancellation contract; a
+	// result type or a historical opcode spelling cannot supply that contract.
+	// Rules: rules/concurrency/await.md §60; rules/compiler/semantic_ir.md §77(6–11).
+	if await, ok := expr.(*ast.AwaitExpression); ok {
+		return builtValue{}, fb.unsupported("await lifecycle, commit and cancellation", await.Token)
+	}
 	if plan, ok := fb.owner.analyzer.DurationConversionPlanOf(expr); ok {
 		return fb.buildDurationConversion(expr, plan)
 	}
@@ -4453,8 +4459,14 @@ func uniqueSorted(values []string) []string {
 }
 func location(t lexer.Token) Location                  { return Location{File: t.File, Line: t.Line, Column: t.Column} }
 func locationFromExpression(e ast.Expression) Location { return location(expressionToken(e)) }
+
+// expressionToken preserves the source anchor used for IR locations and
+// implementation-capability diagnostics, including unsupported await nodes.
+// Rules: rules/compiler/semantic_ir.md §16; rules/concurrency/await.md §60(2).
 func expressionToken(e ast.Expression) lexer.Token {
 	switch x := e.(type) {
+	case *ast.AwaitExpression:
+		return x.Token
 	case *ast.Identifier:
 		return x.Token
 	case *ast.QuantityLiteral:

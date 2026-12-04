@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	"sec/internal/ast"
+	"sec/internal/layout"
 	"sec/internal/lexer"
 	"sec/internal/sema/scheduling"
 )
@@ -25,6 +26,11 @@ type ResolvedSchedulingPoint struct {
 	// Migration keeps missing runtime/liveness evidence explicit; a physical
 	// hint never becomes a task migration point. It grants no lowering proof.
 	Migration scheduling.Resolution
+	// TargetCapabilities is an immutable declaration snapshot, not an operation
+	// realization, complete liveness inventory or execution-context proof.
+	// Rules: rules/concurrency/scheduling.md §§47–48.
+	TargetCapabilities layout.SchedulingCapabilities
+	PlanFingerprint    string
 }
 
 // recordSchedulingPoint consumes the compiler-selected member identity only
@@ -43,7 +49,48 @@ func (a *Analyzer) recordSchedulingPoint(call *ast.CallExpression, member Compil
 		return
 	}
 	fact.Migration = scheduling.Unresolved(fact.TaskSchedulingPoint)
+	if !a.bindSchedulingPointTarget(&fact) {
+		return
+	}
 	a.schedulingPoints[call] = fact
+}
+
+// bindSchedulingPointTarget retains validated declarations and feeds only an
+// explicit task migration policy into the canonical migration model. A missing
+// affine/TLS liveness inventory stays incomplete. Thread.Yield never acquires
+// a task migration boundary, even on a migration-capable runtime.
+// Rules: rules/concurrency/scheduling.md §§15–19,43,47–50.
+func (a *Analyzer) bindSchedulingPointTarget(fact *ResolvedSchedulingPoint) bool {
+	plan := a.targetCapabilityPlan
+	if !plan.Scheduling.Defined() {
+		return true
+	}
+	feature := layout.SchedulingPhysicalThreads
+	if fact.TaskSchedulingPoint {
+		feature = layout.SchedulingTaskMigration
+	}
+	capability, err := plan.SchedulingCapability(feature)
+	if err != nil {
+		a.reportCapabilityUnavailable(fact.Source, "Resolve the selected CompilationPlan again; scheduling evidence cannot cross target/profile changes.", "invalid selected scheduling capability: %s", err)
+		return false
+	}
+	fact.TargetCapabilities, fact.PlanFingerprint = plan.Scheduling, a.planFingerprints.Plan
+	if !fact.TaskSchedulingPoint {
+		return true
+	}
+	permission := scheduling.Permission{State: scheduling.Unknown}
+	switch capability.Availability {
+	case layout.CapabilitySupported:
+		permission = scheduling.Permission{State: scheduling.Permitted, Provenance: capability.Provenance, Reason: capability.Reason}
+	case layout.CapabilityUnsupported:
+		permission = scheduling.Permission{State: scheduling.Forbidden, Provenance: capability.Provenance, Reason: capability.Reason}
+	}
+	fact.Migration, err = scheduling.Resolve(true, permission, scheduling.Requirements{})
+	if err != nil {
+		a.reportCapabilityUnavailable(fact.Source, "Provide a validated selected-runtime migration contract.", "invalid selected scheduling migration policy: %s", err)
+		return false
+	}
+	return true
 }
 
 // SchedulingPointOf returns the compiler's signature-resolved yield facts for

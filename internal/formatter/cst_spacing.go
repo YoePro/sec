@@ -1,12 +1,11 @@
 package formatter
 
 import (
-	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 type formatterReplacement struct {
@@ -15,8 +14,14 @@ type formatterReplacement struct {
 	text  string
 }
 
-// formatCSTRoles formats only parser-proven concrete grammatical roles.
+// formatPlannedCSTRoles formats only parser-proven concrete grammatical roles.
 // Identical token spellings in other grammatical positions remain untouched.
+//
+// The pass runs on the line plan before
+// indentation is written: role spacing and every column alignment (struct
+// fields and tags, parameters, enum values, named types, registers and
+// bindings) measure the columns the indentation emission will produce, from
+// plannedDocument, instead of re-parsing already indented text.
 //
 // Rules:
 //   - rules/tooling/formatter.md — §5 "Required syntax representation"
@@ -24,8 +29,6 @@ type formatterReplacement struct {
 //   - rules/declarations/generics.md — §12 "Multiple constraints"
 //   - rules/foundations/lexical_structure.md — §10 "Contextual operator x"
 //   - rules/foundations/operators.md — "Matrix multiplication operator x"
-//   - rules/foundations/operators.md — "Increment and decrement aliases"
-//   - rules/types/units.md — "Unit metadata"
 //   - rules/types/units.md — "Structural unit expressions"
 //   - rules/tooling/testing.md — §5.1 "Canonical form"
 //   - rules/tooling/testing.md — §41 "Formatter requirements"
@@ -38,13 +41,19 @@ type formatterReplacement struct {
 //   - rules/tooling/formatter.md — §15(4) enum assignment alignment
 //   - rules/tooling/formatter.md — §7(6) and §9(2) named-type group alignment
 //   - rules/tooling/formatter.md — §16(18–19),§22(1) declaration header modifiers
-func formatCSTRoles(text string, maxPadding int) string {
-	p := parser.New(lexer.New(text))
-	program := p.ParseProgram()
-	document := cst.Build(text, "")
-	document.ApplyProgramRoles(program)
+func formatPlannedCSTRoles(text string, indentationWidth, maxPadding int) string {
+	return runLayoutPass(text, func(text string, parsed cst.ParsedDocument) []formatterReplacement {
+		plan := newFormattingPlan(text, parsed, indentationWidth)
+		return cstRoleEdits(text, plannedDocument(text, parsed, plan), maxPadding)
+	})
+}
+
+// cstRoleEdits computes the edits of formatCSTRoles against one shared snapshot.
+func cstRoleEdits(text string, parsed cst.ParsedDocument, maxPadding int) []formatterReplacement {
+	document := parsed.Document
 
 	replacements := []formatterReplacement{}
+	arrowEdits := map[int]int{}
 	removedHorizontalTrivia := map[[2]int]bool{}
 	removeHorizontalTrivia := func(start, end int) {
 		if start >= end {
@@ -66,19 +75,19 @@ func formatCSTRoles(text string, maxPadding int) string {
 			replacementText = " & "
 		case element.HasRole(cst.ContextualMatrixOperator):
 			replacementText = " x "
-		case element.HasRole(cst.PostfixMutationAlias):
-			for start > 0 && isHorizontalFormatterByte(text[start-1]) {
-				start--
+		case element.HasRole(cst.UnitAnnotationOpen):
+			after := end
+			for after < len(text) && isHorizontalFormatterByte(text[after]) {
+				after++
 			}
-			replacementText = " += 1"
-			if element.Token.Type == lexer.DECREMENT {
-				replacementText = " -= 1"
+			removeHorizontalTrivia(end, after)
+			continue
+		case element.HasRole(cst.UnitAnnotationClose):
+			before := start
+			for before > 0 && isHorizontalFormatterByte(text[before-1]) {
+				before--
 			}
-			replacements = append(replacements, formatterReplacement{
-				start: start,
-				end:   end,
-				text:  replacementText,
-			})
+			removeHorizontalTrivia(before, start)
 			continue
 		case element.HasRole(cst.UnitExpressionCompactToken), element.HasRole(cst.HeaderCompoundHyphen):
 			before := start
@@ -131,10 +140,11 @@ func formatCSTRoles(text string, maxPadding int) string {
 				document.Elements[previous].Token.Type == lexer.COMMA {
 				continue
 			}
-			// §11(3): an argument, element, or field list is multiline only when
-			// its closing delimiter sits on its own line; a single argument that
-			// hugs the delimiters, such as Append(Value { ... }), is not.
-			if element.HasRole(cst.CommaListClose) && !strings.Contains(text[document.Elements[previous].Span.End:start], "\n") {
+			// §11(3): a parameter, type-argument, argument, element, or field
+			// list is multiline only when its closing delimiter sits on its own
+			// line; a single item that hugs the delimiters, such as
+			// Append(Value { ... }) or F(value: Result[...]), is not.
+			if !strings.Contains(text[document.Elements[previous].Span.End:start], "\n") {
 				continue
 			}
 			// §11(7): a struct literal may separate its fields by line layout
@@ -251,6 +261,7 @@ func formatCSTRoles(text string, maxPadding int) string {
 			for end < len(text) && isHorizontalFormatterByte(text[end]) {
 				end++
 			}
+			arrowEdits[elementIndex] = len(replacements)
 			replacements = append(replacements, formatterReplacement{start: start, end: end, text: " => "})
 			continue
 		case element.HasRole(cst.SwitchCaseSeparator):
@@ -271,17 +282,6 @@ func formatCSTRoles(text string, maxPadding int) string {
 				start--
 			}
 			replacements = append(replacements, formatterReplacement{start: start, end: end, text: element.Text})
-			continue
-		case element.HasRole(cst.UnitMetadataName):
-			canonical, known := canonicalUnitMetadataName(element.Text)
-			if !known || canonical == element.Text {
-				continue
-			}
-			replacements = append(replacements, formatterReplacement{
-				start: start,
-				end:   end,
-				text:  canonical,
-			})
 			continue
 		case element.HasRole(cst.TestDeclarationName):
 			for start > 0 && isHorizontalFormatterByte(text[start-1]) {
@@ -367,8 +367,16 @@ func formatCSTRoles(text string, maxPadding int) string {
 			continue
 		}
 
+		tokenStart := start
 		for start > 0 && isHorizontalFormatterByte(text[start-1]) {
 			start--
+		}
+		if start == 0 || text[start-1] == '\n' || text[start-1] == '\r' {
+			// A token that starts its line keeps the line's indentation, which
+			// belongs to the line plan (a leading operator of a multiline
+			// infix layout, § 9(13)–(15)).
+			start = tokenStart
+			replacementText = strings.TrimLeft(replacementText, " ")
 		}
 		for end < len(text) && isHorizontalFormatterByte(text[end]) {
 			end++
@@ -383,15 +391,33 @@ func formatCSTRoles(text string, maxPadding int) string {
 	replacements = append(replacements, parameterAlignmentReplacements(document, maxPadding)...)
 	replacements = append(replacements, enumValueAlignmentReplacements(document, maxPadding)...)
 	replacements = append(replacements, namedTypeAlignmentReplacements(document, maxPadding)...)
-	if len(p.Errors()) == 0 {
+	if !parsed.Parse.HasErrors {
 		replacements = append(replacements, bindingAlignmentReplacements(document, maxPadding)...)
 	}
-
-	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
-	for _, replacement := range replacements {
-		text = text[:replacement.start] + replacement.text + text[replacement.end:]
+	// Match arms align on the columns the other role edits leave, so a
+	// pattern whose spacing changes in this pass still aligns (§ 18(3)).
+	for arrow, padding := range matchArmPadding(document, maxPadding, columnShift(text, replacements)) {
+		if index, ok := arrowEdits[arrow]; ok {
+			replacements[index].text = strings.Repeat(" ", padding) + "=> "
+		}
 	}
-	return text
+	return replacements
+}
+
+// columnShift returns, for a byte offset, how many columns the replacements
+// lying wholly between the start of its line and the offset add to it.
+// Rules: rules/tooling/formatter.md — § 9(1)–(2).
+func columnShift(text string, replacements []formatterReplacement) func(offset int) int {
+	return func(offset int) int {
+		lineStart := strings.LastIndexByte(text[:offset], '\n') + 1
+		shift := 0
+		for _, replacement := range replacements {
+			if replacement.start >= lineStart && replacement.end <= offset {
+				shift += utf8.RuneCountInString(replacement.text) - utf8.RuneCountInString(text[replacement.start:replacement.end])
+			}
+		}
+		return shift
+	}
 }
 
 // canonicalUnitMetadataName maps every accepted migration spelling to the

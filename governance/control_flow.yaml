@@ -141,7 +141,7 @@ integrations:
     area: frontend-ownership-and-lowering
     status: partial
     integrated: "2026-09-04"
-    revised: "2026-12-01"
+    revised: "2026-12-04"
     document_revision: "2.0"
     repository_baseline: 56be75d
     summary: Tracks revision-2.0 explicit and implicit discard semantics. The lexer, parser, AST, semantic analysis, compiler dump, and current backend path support explicit discard expressions, simple-binding invalidation, mutable-binding reinitialization, reference-holder release, ordinary call-result discard, recursive must-use/discardability checks, and the current Task/Thread/spawn safety rules plus configurable implicit-result advisories. Arbitrary Place support, path-sensitive aggregate state, additional advisory diagnostics, explicit Semantic IR provenance, and complete destruction/cleanup lowering remain.
@@ -203,6 +203,11 @@ integrations:
       - cmd/compiler/discard_availability_provenance_test.go
       - cmd/lsp/discard_availability_provenance_test.go
       - testdata/sema/discard_availability_provenance.sec
+      - internal/sema/spawn_discard_boundary_test.go
+      - cmd/compiler/spawn_discard_boundary_test.go
+      - cmd/lsp/spawn_discard_boundary_test.go
+      - testdata/sema/spawn_discard_boundary_valid.sec
+      - testdata/sema/spawn_discard_boundary_invalid.sec
     implemented:
       - discard is a lexer keyword with parser and AST support for discard expression
       - discard without an operand is rejected by the parser
@@ -241,6 +246,7 @@ integrations:
       - "Semantic IR discard lowering (P17, 2026-11-03/04; discard.md §§ 3, 5, 9, 26; destruction.md § 12): explicit and implicit discard of a value that needs destruction lowers to own.discard with its resolved destruction plan; a whole owned binding cancels its cleanup registration, a conditionally available one ends in place with if_owned, and reinitialization after a discard registers a new incarnation. Stored fields end through their field Place. Tests: TestDiscardOfOwnedBindings, TestDiscardOfFreshOwnedValues, ownership_variants.sec."
       - "no inference of discard from unused SSA (2026-11-03): --sec-verify-ownership rejects an owned value that needs destruction and has no terminal ownership action ('leaves an owned value with no terminal ownership action'), so backends never treat an unused SSA result as a discard."
       - separate canonical Availability from moved/discarded/detached reason provenance across joins
+      - "Fallible task spawn and TaskOutcome detach/discard boundary completed 2026-12-04 (discard.md sections 15-17, 23-24; tasks.md sections 4, 12, 16, 22): detach and detach-with-discard require the successfully unwrapped lifecycle owner and reject the creation Result with mandatory S1281 and creation-error guidance. Raw spawn discard is S1006 and unhandled raw/factory creation results are S1005 with no suggestion that discard could resolve the successful child. Rejected detach preserves the creation Result for subsequent try/match handling. After await, the canonical TaskOutcome[T] retains recursive must-use/discard obligations, including TaskOutcome[Result[V,E]] and non-discardable nested owners; no outcome exemption or flattening is introduced. Tests cover void and value detach, explicit discard of nested normal Result outcomes, match/return of creation Results, Task/Thread success forms, CLI JSON and LSP IDs/help/source parity and rejection before IR artifact emission. Executable detach/await lowering, generic active-payload reasoning and the complete cross-backend regression matrix retain their separate open owners."
     remaining:
       - register stable IDs, symbolic names, structured notes and help, and related locations for broader unhandled must-use, borrow conflicts; complete structured transport for existing non-discardable errors
       - complete path-sensitive active-payload reasoning for wrapper and union discardability without weakening conservative defaults
@@ -249,7 +255,6 @@ integrations:
       - introduce canonical Semantic IR DiscardValue ownership operations with explicit, implicit-call-result, and compiler-temporary provenance
       - add non-discardable unresolved Process handling when Process becomes a complete compiler-known lifecycle type
       - complete recursive Result of lifecycle-handle spawn modelling for every supported spawn kind
-      - account for fallible task spawn before a Task[T] exists and the TaskOutcome[T] observation layer after successful creation when validating detach and discard
       - complete parser, Sema, ownership, borrow, destruction, formatter, diagnostics, LSP, Semantic IR, MLIR, and backend regression coverage
     required_tests:
       - explicit discard of trivial local binding
@@ -288,6 +293,14 @@ integrations:
       - Semantic IR records implicit call-result discard provenance
       - backend never infers semantic discard from unused SSA
     verification:
+      - command: go test ./internal/diagnostics ./internal/traceability -count=1; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-04: registry 0.004s, traceability 0.462s, vet clean. Documented analyzeDetachStatement and removed its old traceability exception; no baseline additions."
+      - command: go test -race ./internal/sema -run 'TestSpawnDiscardBoundary|TestDetach|TestSpawnResultMustBeOwned|TestCreationLifecycleScope' -count=1 -timeout=90s
+        result: "Passed 2026-12-04: 1.312s. Detach never handles creation failure, rejected detach leaves the Result available, and nested outcome obligations remain intact."
+      - command: go test ./cmd/compiler ./cmd/lsp -run 'TestSpawnDiscardBoundary|TestCreationLifecycle|TestUnresolvedChildReturnLifecycle' -count=1 -timeout=90s
+        result: "Passed 2026-12-04: compiler 9.324s, LSP 8.721s. Eight negative cases retain S1281/S1005/S1006, help and source ranges; valid lifecycle forms pass and invalid source produces no IR artifact."
+      - command: go test ./internal/sema -count=1 -timeout=180s
+        result: "Passed 2026-12-04: full Sema suite 42.941s, including valid/invalid fallible spawn detach/discard and recursive TaskOutcome observation boundaries."
       - command: go test ./cmd/compiler ./cmd/lsp -run '^TestDiscardAvailabilityProvenance' -count=1 -timeout=90s
         result: "Passed 2026-12-01: compiler 1.689s, LSP 1.762s. The source fixture reports mandatory registered S1088 with both discarded and moved reasons, definite unavailability, mentor help and related discard witness; no stale conditional diagnostic. No full compiler/LSP/repository suite claimed."
       - command: go test -race ./internal/sema -run 'DiscardAvailability|PlaceAvailability|UnavailablePlaceDiagnostics|DiscardAlreadyUnavailable|RepeatedDiscard|DiscardOwnedField' -count=1 -timeout=90s

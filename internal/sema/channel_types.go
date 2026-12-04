@@ -108,6 +108,7 @@ func (a *Analyzer) inferChannelConstructor(expr *ast.CallExpression) (Type, expr
 	case argumentType.Kind == InvalidType:
 		return invalid()
 	case isIntegerType(argumentType):
+		a.recordDefaultChannelConfiguration(expr)
 	case argumentType.Name == "ChannelOptions" && argumentType.Kind == StructType:
 		if !a.checkChannelOptions(expr, argument) {
 			return invalid()

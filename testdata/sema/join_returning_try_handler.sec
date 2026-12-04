@@ -1,0 +1,15 @@
+module main
+
+fn Work() void {}
+
+fn main() void {
+    let taskHandle := try spawn task Work() { Err(_) => { return } }
+    let threadHandle := try spawn thread Work() {
+        Err(_) => {
+            join taskHandle
+            return
+        }
+    }
+    join taskHandle
+    join threadHandle
+}

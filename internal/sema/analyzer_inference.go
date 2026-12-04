@@ -3006,7 +3006,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		plan := a.resolvedTryPlans[expr]
 		if exists && (tryPropagates(resolved.Kind) || plan.ResidualPropagates) {
 			for _, symbol := range pending {
-				a.reportUnresolvedCreation(symbol)
+				a.reportUnresolvedChildLifecycle(symbol)
 			}
 		}
 	}()
@@ -3051,7 +3051,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		}
 	}
 	if !a.provesResultProjectionSafe(expr.Expression, "Ok") {
-		pending = a.pendingCreationLifecycles()
+		pending = a.pendingChildLifecycles()
 	}
 	points := a.collectTryFailurePoints(expr.Expression)
 	if len(points) == 0 && !rootIsResult && !isOption && protectedCollectionLiteral(expr.Expression) {

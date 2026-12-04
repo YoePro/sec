@@ -1,12 +1,10 @@
 package formatter
 
 import (
-	"sort"
 	"strings"
 
 	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 // formatCSTTokenSpacing normalizes the horizontal gap between two adjacent
@@ -27,13 +25,18 @@ import (
 //   - rules/tooling/formatter.md — §21(5) consuming call-site marker attachment
 //   - rules/tooling/formatter.md — §25 "Malformed and incomplete source"
 func formatCSTTokenSpacing(text string) string {
-	document := cst.Build(text, "")
+	return runLayoutPass(text, func(text string, parsed cst.ParsedDocument) []formatterReplacement {
+		return tokenSpacingEdits(text, parsed)
+	})
+}
+
+// tokenSpacingEdits computes the edits of formatCSTTokenSpacing against one shared snapshot.
+func tokenSpacingEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	document := privateElements(parsed.Document)
 	if hasUncertainConcreteSyntax(document) {
-		return text
+		return nil
 	}
-	p := parser.New(lexer.New(text))
-	document.ApplyProgramRoles(p.ParseProgram())
-	document.ApplySingleLineDelimiterRoles(len(p.Errors()) == 0)
+	document.ApplySingleLineDelimiterRoles(!parsed.Parse.HasErrors)
 
 	replacements := []formatterReplacement{}
 	previous := -1
@@ -63,12 +66,7 @@ func formatCSTTokenSpacing(text string) string {
 		}
 		previous = index
 	}
-
-	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
-	for _, replacement := range replacements {
-		text = text[:replacement.start] + replacement.text + text[replacement.end:]
-	}
-	return text
+	return replacements
 }
 
 // canonicalTokenGap returns the canonical same-line gap between two adjacent

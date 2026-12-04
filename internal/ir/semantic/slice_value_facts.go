@@ -33,3 +33,27 @@ func verifySliceValueFacts(types *TypeTable, op Operation) error {
 	}
 	return nil
 }
+
+// verifySliceProvenance rejects a safe slice produced from nothing: an
+// operation without operands may yield a shared or mutable slice only when
+// its provenance is checked where the value was produced — a call result
+// (return-origin facts) or a load of storage initialized from a slice value.
+// Construction, reborrow and transfer operations take their source as an
+// operand and are checked by their own verifiers. No default, constant or
+// aggregate constructor may fabricate an origin-free slice.
+// Rules: rules/types/default_values.md — §§ 29(2), 30(2)–(4); rules/compiler/semantic_ir.md — § 126.2–4.
+func verifySliceProvenance(types *TypeTable, op Operation) error {
+	if len(op.Operands) != 0 {
+		return nil
+	}
+	switch op.Kind {
+	case OpDirectCall, OpForeignCall, OpStorageLoad, OpStaticLoad:
+		return nil
+	}
+	for _, result := range op.Results {
+		if typeHasKind(types, result.Type, TypeSharedSlice, TypeMutableSlice) {
+			return fmt.Errorf("%s produces safe slice %%%d without an origin", op.Kind, result.ID)
+		}
+	}
+	return nil
+}

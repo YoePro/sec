@@ -15,7 +15,7 @@ fn Cleanup(value: Resource) void {
     let mut replacement := Create()
     replacement <- destination
     Consume(<-replacement)
-    let payload       := Packet{ Value: <-Create() }
+    let payload       := Packet { Value: <-Create() }
     let option        := Some(<-Create())
     let captureSource := Create()
     let closure := capture(<-captureSource) fn() void {

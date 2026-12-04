@@ -295,7 +295,6 @@ internal/ir/semantic:enumDefinition
 internal/ir/semantic:enumValueFits
 internal/ir/semantic:expectedFailureCategory
 internal/ir/semantic:explicitMoveFree
-internal/ir/semantic:expressionToken
 internal/ir/semantic:failureCategory
 internal/ir/semantic:fieldPaths
 internal/ir/semantic:firstCustomFreeDeclaration
@@ -912,7 +911,6 @@ internal/sema:(*Analyzer).analyzeBranchBlock
 internal/sema:(*Analyzer).analyzeBranchBlockWithCallGraphReachability
 internal/sema:(*Analyzer).analyzeCancelStatement
 internal/sema:(*Analyzer).analyzeDereferenceAssignmentStatement
-internal/sema:(*Analyzer).analyzeDetachStatement
 internal/sema:(*Analyzer).analyzeEarlyEnumDeclarations
 internal/sema:(*Analyzer).analyzeEnumDeclarations
 internal/sema:(*Analyzer).analyzeFreeBody

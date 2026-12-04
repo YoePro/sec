@@ -1,0 +1,41 @@
+module main
+
+enum Problem error { Failed }
+fn Work() int { return 1 }
+fn VoidWork() void {}
+fn Fallible() Result[int, Problem] { return Ok(1) }
+
+fn DetachVoidTask() void {
+    let worker := try spawn task VoidWork() { Err(_) => { return } }
+    detach worker
+}
+fn DetachVoidThread() void {
+    let worker := try spawn thread VoidWork() { Err(_) => { return } }
+    detach worker
+}
+fn DetachValue() void {
+    let worker := try spawn task Work() { Err(_) => { return } }
+    detach worker discard
+}
+fn DetachNestedResult() void {
+    let worker := try spawn task Fallible() { Err(_) => { return } }
+    detach worker discard
+}
+fn ObserveNestedResult() void {
+    let worker := try spawn task Fallible() { Err(_) => { return } }
+    let outcome: TaskOutcome[Result[int, Problem]] := await worker
+    discard outcome
+}
+fn MatchCreation() void {
+    let creation := spawn task Work()
+    match creation {
+        Ok(worker) => { detach worker discard }
+        Err(_) => {}
+    }
+}
+fn ForwardCreation() Result[Task[int], TaskSpawnError] {
+    return spawn task Work()
+}
+fn DiscardOrdinaryOutcome(outcome: TaskOutcome[int]) void { discard outcome }
+
+fn main() void { DetachVoidTask() }

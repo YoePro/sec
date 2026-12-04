@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-11-30 (Amendment block expressions); 2026-11-09 (borrow keyword spacing, § 21(12)); 2026-11-04 (owner clarifications: preserve authored declaration blank lines in compact style, § 7(4), and mandatory function/comment separation, § 7(7a)); 2026-10-28 (MD-029/MD-042 error-pattern and inactive-arm preservation §§ 20(11)–20(12); MD-062 metadata spacing and preservation policy §§ 22(11)–22(13)); 2026-10-27 (MD-099 comment-column cap §§ 9(10a), 12(6a); MD-100 enum-only exemption § 15(4a); MD-037 `sec fmt` path selection §§ 28(9)–28(14)); 2026-10-18 (trailing single-line block comments, MD-097; direct unsafe call, MD-079)
+- **Last updated:** 2026-12-04 (owner decision: §§ 15(9)–15(11) examples use the `impl` header, § 20(1) examples are one-level payload patterns, §§ 20(7)–20(8) await `let` destructuring; owner decisions: no `mut` modifier column § 9(4), match `=>` alignment § 18(3), compact one-statement case bodies § 18(10); § 16(2)/§ 16(18) examples show aligned parameters); 2026-11-30 (Amendment block expressions); 2026-11-09 (borrow keyword spacing, § 21(12)); 2026-11-04 (owner clarifications: preserve authored declaration blank lines in compact style, § 7(4), and mandatory function/comment separation, § 7(7a)); 2026-10-28 (MD-029/MD-042 error-pattern and inactive-arm preservation §§ 20(11)–20(12); MD-062 metadata spacing and preservation policy §§ 22(11)–22(13)); 2026-10-27 (MD-099 comment-column cap §§ 9(10a), 12(6a); MD-100 enum-only exemption § 15(4a); MD-037 `sec fmt` path selection §§ 28(9)–28(14)); 2026-10-18 (trailing single-line block comments, MD-097; direct unsafe call, MD-079)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/formatter.md`
@@ -400,12 +400,12 @@ let port:    uint16   := 8080
 let timeout: Duration := 30<s>
 ```
 
-§ 9(4) `mut` may occupy a structural modifier column when a mixed declaration group benefits from it:
+§ 9(4) `mut` does not occupy a structural modifier column. In a mixed declaration group the `let` or `let mut` prefix stays compact before its identifier, and the type and initializer columns align across the group (owner decision 2026-12-04):
 
 ```sec
-let     host:    string   := "localhost"
-let mut port:    uint16   := 8080
-let     timeout: Duration := 30<s>
+let host:     string   := "localhost"
+let mut port: uint16   := 8080
+let timeout:  Duration := 30<s>
 ```
 
 § 9(5) Struct fields follow the same structural alignment principle:
@@ -737,10 +737,10 @@ Result[
 
 § 15(8) A clean deliberately multiline generic list may remain multiline even if later width conditions would allow it to collapse.
 
-§ 15(9) A short `implements` list may remain on the declaration header:
+§ 15(9) A short `implements` list may remain on the declaration header. Interface conformance is declared on the primary `impl` (`rules/foundations/grammar.md`), so the examples in §§ 15(9)–15(11) use that header (owner decision 2026-12-04):
 
 ```sec
-type Car struct implements Vehicle, Serializable, Inspectable {
+impl Car implements Vehicle, Serializable, Inspectable {
     ...
 }
 ```
@@ -748,7 +748,7 @@ type Car struct implements Vehicle, Serializable, Inspectable {
 § 15(10) When width requires continuation, an `implements` list may use a compact continuation:
 
 ```sec
-type Car struct implements Vehicle,
+impl Car implements Vehicle,
     Serializable, Inspectable {
     ...
 }
@@ -757,7 +757,7 @@ type Car struct implements Vehicle,
 § 15(11) A deliberately vertical `implements` list is also permitted:
 
 ```sec
-type Car struct implements
+impl Car implements
     Vehicle,
     Serializable,
     Inspectable {
@@ -779,8 +779,8 @@ type Car struct implements
 
 ```sec
 fn Connect(
-    host: string,
-    port: uint16,
+    host:    string,
+    port:    uint16,
     timeout: Duration,
 ) Result[Connection, ConnectError] {
     ...
@@ -882,7 +882,7 @@ unsafe fn ReadRaw() void {
 
 ```sec
 extern "C" fn write(
-    fd: int32,
+    fd:     int32,
     buffer: RawPtr[byte],
     length: uint,
 ) int64
@@ -973,7 +973,7 @@ values[start..end]
 
 § 18(2) Parentheses are not introduced around ordinary Sec conditions by the formatter.
 
-§ 18(3) A `match` with short homogeneous arms may align `=>` when the padding limit permits:
+§ 18(3) Consecutive single-line expression arms of one `match` align `=>` in one column when the padding limit permits; block arms, blank lines and standalone comments end such a group, and a group whose padding would exceed `max_alignment_padding` keeps one space before `=>` (owner decision 2026-12-04):
 
 ```sec
 match value {
@@ -1020,7 +1020,7 @@ switch value {
 
 § 18(9) The case `:` follows the final alternative. The formatter does not insert a trailing comma immediately before the case colon.
 
-§ 18(10) A switch case body is indented one structural level from its case label.
+§ 18(10) A switch case body is indented one structural level from its case label. A case body written as one statement on the label's own line (`case 188r: return 0.25 // ¼`) is a permitted compact table form and is preserved; the formatter moves a body below its label only when the body opens a block on the label line, so that the block is laid out from the body's own level (owner decision 2026-12-04).
 
 § 18(10a) Inside `switch`, each `case` or `default` label is indented one configured indentation level relative to the `switch` statement, its body one further configured level, and the closing `}` aligns with `switch`. The number of spaces per level is the configured `indentation_width` (§ 4(5)); the § 18(7) example shows the default four spaces, not a fixed width (MD-032, 2026-10-12).
 
@@ -1119,12 +1119,12 @@ let value := unsafe pointer.Read() + SafeAdjustment()
 
 **Governance tags:** `tooling.formatter-v2`
 
-§ 20(1) Simple nested patterns remain compact when they fit:
+§ 20(1) Simple payload patterns remain compact when they fit. Sec 0.1.1 match patterns are one level deep (`rules/foundations/grammar.md`), so the examples bind the payload directly (owner decision 2026-12-04):
 
 ```sec
 Some(value)
-Some(SameSite.Strict)
-Ok(Some(value))
+Message.Text(text)
+Err(.NotFound)
 ```
 
 § 20(2) Pattern delimiters do not acquire interior padding:
@@ -1176,7 +1176,7 @@ Some(
 }
 ```
 
-§ 20(7) A destructuring declaration may keep its initializer after the closing pattern delimiter when that line remains readable:
+§ 20(7) A destructuring declaration may keep its initializer after the closing pattern delimiter when that line remains readable. `let` struct destructuring is not Sec 0.1.1 syntax; §§ 20(7)–20(8) are kept for the version that introduces it and do not apply until then (owner decision 2026-12-04):
 
 ```sec
 let Point {

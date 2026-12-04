@@ -1,0 +1,40 @@
+# Shared CLI/LSP equivalence corpus (rules/tooling/formatter.md § 28(1)-(4)).
+# Each line: input expected [project [format] settings, ';'-separated].
+# cmd/compiler and cmd/lsp both format every input under the same project
+# configuration and must produce exactly the expected bytes.
+binding_alignment.sec binding_alignment.expected.sec
+binding_alignment.sec binding_alignment.compact.expected.sec vertical_style = "compact"
+binding_alignment_padding.sec binding_alignment_padding.expected.sec max_alignment_padding = 1
+cpu_set.sec cpu_set.expected.sec
+cst_delimiter_spacing.sec cst_delimiter_spacing.expected.sec
+declaration_forms.sec declaration_forms.expected.sec
+destruction_syntax.sec destruction_syntax.expected.sec
+destruction_syntax.sec destruction_syntax.compact.expected.sec vertical_style = "compact"
+enum_defaults.sec enum_defaults.expected.sec
+errorhandling_forms.sec errorhandling_forms.expected.sec
+expression_continuations.sec expression_continuations.expected.sec
+expression_continuations.sec expression_continuations.compact.expected.sec vertical_style = "compact"
+for_binding_headers.sec for_binding_headers.expected.sec
+function_comment_spacing.sec function_comment_spacing.expected.sec
+header_spacing.sec header_spacing.expected.sec
+minimal_edit.sec minimal_edit.expected.sec
+module_static.sec module_static.expected.sec
+ownership_markers.sec ownership_markers.expected.sec
+preferred_width.sec preferred_width.expected.sec
+preferred_width.sec preferred_width.narrow.expected.sec line_width = 64
+preferred_width.sec preferred_width.narrow.expected.sec width_mode = "adaptive";adaptive_min_width = 64;adaptive_max_width = 120;adaptive_fallback_width = 64
+raw_pointer_conversions.sec raw_pointer_conversions.expected.sec
+raw_pointer_operations.sec raw_pointer_operations.expected.sec
+return_continuation_literals.sec return_continuation_literals.expected.sec
+spawn_forms.sec spawn_forms.expected.sec
+try_handler_blocks.sec try_handler_blocks.expected.sec
+unit_metadata_spacing.sec unit_metadata_spacing.expected.sec
+vertical_spacing.sec vertical_spacing.expected.sec
+vertical_spacing.sec vertical_spacing.compact.expected.sec vertical_style = "compact"
+multiline_intent.sec multiline_intent.sec
+multiline_intent.sec multiline_intent.sec line_width = 200
+# Indentation widths, compact with width 2, and Language Corrections (§ 30(10), § 30(15)).
+vertical_spacing.sec vertical_spacing.indent2.expected.sec indentation_width = 2
+expression_continuations.sec expression_continuations.indent6.expected.sec indentation_width = 6
+destruction_syntax.sec destruction_syntax.compact2.expected.sec vertical_style = "compact";indentation_width = 2
+bulk_fix_input.sec bulk_fix_input.corrected.expected.sec language_corrections = true

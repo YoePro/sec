@@ -1,13 +1,11 @@
 package formatter
 
 import (
-	"sort"
 	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 // formatStructuralBlockLayout makes every non-empty single-line structural
@@ -19,28 +17,26 @@ import (
 // blocks stay compact, and blocks holding comments or several comma-free
 // members on one line are left for structural formatting. Only line breaks
 // and the trailing comma are inserted; indentation is owned by later passes.
+// A body brace on a line of its own moves up to the declaration header.
 //
 // Rules:
-//   - rules/tooling/formatter.md — § 15(1) structural declaration blocks, § 8(7) empty blocks, § 11(2)–(3)
+//   - rules/tooling/formatter.md — § 15(1) structural declaration blocks, § 8(1) brace placement, § 8(7) empty blocks, § 11(2)–(3)
 func formatStructuralBlockLayout(text string) string {
 	if !strings.Contains(text, "{") {
 		return text
 	}
-	document := cst.Build(text, "")
-	if hasUncertainConcreteSyntax(document) {
-		return text
+	return runLayoutPass(text, func(text string, parsed cst.ParsedDocument) []formatterReplacement {
+		return structuralBlockEdits(text, parsed)
+	})
+}
+
+// structuralBlockEdits computes the edits of formatStructuralBlockLayout against one shared snapshot.
+func structuralBlockEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	document, program := parsed.Document, parsed.Program
+	if hasUncertainConcreteSyntax(document) || parsed.Parse.HasErrors || program == nil {
+		return nil
 	}
-	p := parser.New(lexer.New(text))
-	program := p.ParseProgram()
-	if len(p.Errors()) > 0 || program == nil {
-		return text
-	}
-	byOffset := map[int]int{}
-	for index, element := range document.Elements {
-		if element.Kind == cst.Token {
-			byOffset[element.Span.Start] = index
-		}
-	}
+	byOffset := document.ASTIndexes()
 	closeOf := map[int]int{}
 	for _, group := range document.Groups {
 		if group.Close >= 0 {
@@ -56,6 +52,10 @@ func formatStructuralBlockLayout(text string) string {
 		open := structuralBlockOpen(document, start)
 		if open < 0 {
 			return
+		}
+		// § 8(1): the body brace shares the declaration header's line.
+		if join, ok := headerBraceJoin(document, open); ok {
+			replacements = append(replacements, join)
 		}
 		close, ok := closeOf[open]
 		if !ok {
@@ -109,11 +109,7 @@ func formatStructuralBlockLayout(text string) string {
 	for _, statement := range program.Statements {
 		visitStatement(statement)
 	}
-	sort.SliceStable(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
-	for _, replacement := range replacements {
-		text = text[:replacement.start] + replacement.text + text[replacement.end:]
-	}
-	return text
+	return replacements
 }
 
 // structuralBlockOpen returns the declaration's body brace: the first `{` at

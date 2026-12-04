@@ -72,6 +72,15 @@ func TestFormatImportGroupHeadings(t *testing.T) {
 		t.Errorf("runs and attached comments:\n%s\nwant:\n%s", got, want)
 	}
 
+	// Comment lines and trailing comments are recognized from CST comment
+	// elements, so a comment delimiter inside a line comment's text is only
+	// comment text.
+	input = "module main\n\nimport (\n    // Base /* core */\n    \"zeta\" // see /* note\n    \"alpha\"\n)\n"
+	want = "module main\n\nimport (\n    // Base /* core */\n    \"alpha\"\n    \"zeta\" // see /* note\n)\n"
+	if got := Format(Source{Text: input}, Options{}).Text; got != want {
+		t.Errorf("comment delimiters inside line comments:\n%s\nwant:\n%s", got, want)
+	}
+
 	for name, ambiguous := range map[string]string{
 		"trailing group comment":     "module main\n\nimport (\n    // Network libraries\n    \"net/url\"\n    \"net/http\"\n    // more to come\n)\n",
 		"comment ending a run":       "module main\n\nimport (\n    // Network libraries\n    \"net/url\"\n    \"net/http\"\n    // orphan\n\n    // File libraries\n    \"io\"\n)\n",

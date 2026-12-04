@@ -1,5 +1,6 @@
 // Package testexec defines the compiler/tooling boundary to test execution.
-// It defines no target transport, source timeout, or implicit host fallback.
+// Its coordinator defines no source timeout or implicit host fallback;
+// concrete providers own their reporting transports.
 package testexec
 
 import (

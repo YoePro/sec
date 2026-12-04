@@ -1,0 +1,20 @@
+module main
+
+enum Problem error { Failed }
+fn Work() int { return 1 }
+fn Begin() Result[Task[int], TaskSpawnError] { return spawn task Work() }
+
+fn DetachCreation() void { detach spawn task Work() }
+fn DetachCreationWithDiscard() void { detach spawn task Work() discard }
+fn DiscardCreation() void { discard spawn task Work() }
+fn IgnoreCreation() void { spawn task Work() }
+fn IgnoreFactory() void { Begin() }
+fn IgnoreNestedResult(worker: Task[Result[int, Problem]]) void { await worker }
+fn DiscardNestedOwner(outcome: TaskOutcome[Task[void]]) void { discard outcome }
+
+fn FailedDetachPreservesResult() void {
+    let creation := spawn task Work()
+    detach creation discard
+    let worker := try creation { Err(_) => { return } }
+    detach worker discard
+}

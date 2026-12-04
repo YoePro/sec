@@ -1,0 +1,11 @@
+module main
+
+enum Problem error { First }
+fn Work() void {}
+fn Fail() Result[void, Problem] { return Err(Problem.First) }
+
+fn main() void {
+    let handle := try spawn task Work() { Err(_) => { return } }
+    try Fail() { Err(_) => { return } }
+    join handle
+}

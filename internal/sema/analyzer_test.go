@@ -440,8 +440,8 @@ fn ThreadWork() void {}
 
 fn main() void {
 	let taskHandle := try spawn task TaskWork(Build()) { Err(_) => { return } }
-	let threadHandle := try spawn thread ThreadWork() { Err(_) => { return } }
 	detach taskHandle
+	let threadHandle := try spawn thread ThreadWork() { Err(_) => { return } }
 	detach threadHandle
 }
 `)
@@ -9286,6 +9286,7 @@ fn Test(work: Task[int]) void {
 
 	expected := []string{
 		"cannot discard unresolved Task[int]; await, join or detach it explicitly at 5:10",
+		"owned task work is unresolved at scope exit at 4:9",
 	}
 
 	assertSemaErrors(t, errors, expected)
@@ -10585,7 +10586,8 @@ type Message struct {
 }
 
 fn Use(work: Task[int]) void {
-	let channel := try Channel[Message](1) { Err(_) => { return } }
+	let channel := try Channel[Message](1) { Err(_) => { join work
+        return } }
 	let tx :<- channel.Tx
 	let rx :<- channel.Rx
 	let outbound := Message{ value: 1 }
@@ -12765,6 +12767,7 @@ fn Test(
 	let structWithSlice := view == view
 	let unionWithSlice := choice != choice
 	let opaqueResource := work == work
+	join work
 }
 `
 	errors := analyzeSourceRaw(t, invalid)

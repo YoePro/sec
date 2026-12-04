@@ -14,6 +14,9 @@ const (
 	caseLayoutStart  Role = "case-layout-start"
 	tableLayoutOpen  Role = "table-layout-open"
 	enumLayoutOpen   Role = "enum-layout-open"
+	// commaBodyOpen marks a struct, union or enum body, whose members a comma
+	// may separate and end.
+	commaBodyOpen Role = "comma-body-open"
 )
 
 // applyLayoutRoles identifies layout boundaries exclusively from parsed nodes.
@@ -45,12 +48,17 @@ func (d *Document) applyLayoutRoles(program *ast.Program) {
 		switch node := value.(type) {
 		case *ast.TypeDeclStatement:
 			if node.StructType != nil || node.Union || node.RegisterType != nil {
-				mark(openAfter(node.Token, node.Token.ByteEnd), tableLayoutOpen)
+				open := openAfter(node.Token, node.Token.ByteEnd)
+				mark(open, tableLayoutOpen)
+				if node.RegisterType == nil {
+					mark(open, commaBodyOpen)
+				}
 			}
 		case *ast.EnumDeclaration:
 			if index, ok := indexes[node.BodyOpen.ByteStart]; ok && node.BodyOpen.Type == lexer.LBRACE {
 				mark(index, tableLayoutOpen)
 				mark(index, enumLayoutOpen)
+				mark(index, commaBodyOpen)
 			}
 		case *ast.InterfaceDeclaration:
 			mark(openAfter(node.Token, node.Token.ByteEnd), tableLayoutOpen)
@@ -199,6 +207,24 @@ func (d Document) LineLayout() []LineLayout {
 		}
 		if clause >= 0 {
 			branches[clause].active = true
+		}
+	}
+	// § 12(15), § 18(10a): standalone comments directly before a `case` or
+	// `default` label lead that label and take its level; a blank line
+	// leaves them with the preceding case body.
+	label := -1
+	for i := len(lines) - 1; i >= 0; i-- {
+		row := &lines[i]
+		switch {
+		case row.Blank || row.Opaque:
+			label = -1
+		case row.first >= 0:
+			label = -1
+			if row.caseStart {
+				label = row.Level
+			}
+		case label >= 0:
+			row.Level = label
 		}
 	}
 	return lines

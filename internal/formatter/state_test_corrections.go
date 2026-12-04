@@ -2,12 +2,10 @@ package formatter
 
 import (
 	"reflect"
-	"sort"
 	"strings"
 
 	"sec/internal/ast"
-	"sec/internal/lexer"
-	"sec/internal/parser"
+	"sec/internal/cst"
 )
 
 // fixStateTestBadPractice applies the explicit sloppy corrections of MD-006:
@@ -26,10 +24,16 @@ import (
 //   - rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md — §§ 7.8–7.9, 7.13–7.16, 7.25
 //   - rules/tooling/formatter.md — § 26 "Language Corrections model", § 27 "Correction catalogue"
 func fixStateTestBadPractice(text string) string {
-	p := parser.New(lexer.New(text))
-	program := p.ParseProgram()
-	if len(p.Errors()) > 0 || program == nil {
-		return text
+	return runFormatPass(text, stateTestBadPracticeEdits)
+}
+
+// stateTestBadPracticeEdits computes the state-test corrections of one
+// snapshot.
+// Rules: rules/tooling/formatter.md — § 26, § 27.
+func stateTestBadPracticeEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	program := parsed.Program
+	if parsed.Parse.HasErrors || program == nil {
+		return nil
 	}
 	replacements := []formatterReplacement{}
 	var visit func(value reflect.Value, parent ast.Node)
@@ -72,11 +76,7 @@ func fixStateTestBadPractice(text string) string {
 	for _, statement := range program.Statements {
 		visit(reflect.ValueOf(statement), nil)
 	}
-	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
-	for _, replacement := range replacements {
-		text = text[:replacement.start] + replacement.text + text[replacement.end:]
-	}
-	return text
+	return replacements
 }
 
 // stateTestCorrection returns the rewrite of one bad-practice state-test form

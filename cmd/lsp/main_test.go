@@ -4284,7 +4284,7 @@ return Token{}
 `
 
 	want := `fn token(typ: TokenType, lexeme: string, line: int, column: int) Token {
-    return Token{}
+    return Token {}
 }
 `
 

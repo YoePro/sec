@@ -6,7 +6,6 @@ import (
 	"sec/internal/ast"
 	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 // RangeEdit formats selected complete syntax units in full document context,
@@ -112,17 +111,11 @@ func OnTypeEdit(source Source, options Options, cursor int, trigger string) (Edi
 // formattingRegions admits only complete parser/CST snapshots for local edits.
 // Rules: rules/tooling/formatter.md §§5,25; rules/tooling/lsp.md Appendix A.8.
 func formattingRegions(text string) (*ast.Program, []cst.Span) {
-	document := cst.Build(text, "")
-	if hasUncertainConcreteSyntax(document) {
-		return nil, nil
-	}
-	p := parser.New(lexer.New(text))
-	p.EnableSyntaxRanges()
-	program := p.ParseProgram()
-	if len(p.Errors()) != 0 {
-		return nil, nil
-	}
-	if !document.ApplySyntax(p.SyntaxSnapshot(program)) {
+	// cst.Parse projects the parser's syntax ranges; any failed projection
+	// or parse error marks the snapshot Malformed.
+	parsed := parseSnapshot(text)
+	document, program := parsed.Document, parsed.Program
+	if parsed.Malformed {
 		return nil, nil
 	}
 	regions := document.FormattingRegions(program)

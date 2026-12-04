@@ -41,8 +41,8 @@ fn ThreadB() void {
 
 fn main() void {
 	let taskChild := try spawn task TaskA() { Err(_) => { return } }
-	let threadChild := try spawn thread ThreadA() { Err(_) => { return } }
 	detach taskChild
+	let threadChild := try spawn thread ThreadA() { Err(_) => { return } }
 	detach threadChild
 }
 `)

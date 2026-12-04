@@ -22,6 +22,9 @@ type TextChange struct {
 // roles, actual delimiter parents and parser-owned comment attachments. Blank
 // lines, standalone comments, nested blocks and explicit/implicit enum changes
 // split groups. Literal contents cannot create boundaries or exempt a group.
+// Code widths are measured from each row's first non-whitespace byte: every
+// row of a group shares one structural level, so the columns are those of the
+// final indented text even before indentation is written.
 // Rules: rules/tooling/formatter.md — §§9(8–10a),12(4–6a),15(4a),22(4a).
 func (d Document) CommentAlignment(maxPadding int) []TextChange {
 	text := d.Text()
@@ -78,12 +81,12 @@ func (d Document) CommentAlignment(maxPadding int) []TextChange {
 			widest := 0
 			exempt := enum && len(group) > 0
 			for _, row := range group {
-				widest = max(widest, utf8.RuneCountInString(text[lines[row.line].Span.Start:row.codeEnd]))
+				widest = max(widest, utf8.RuneCountInString(text[lines[row.line].Body.Start:row.codeEnd]))
 				exempt = exempt && row.explicit
 			}
 			drop := false
 			for _, row := range group {
-				if row.comment >= 0 && !exempt && widest-utf8.RuneCountInString(text[lines[row.line].Span.Start:row.codeEnd])+StructuralColumnSpacing > maxPadding {
+				if row.comment >= 0 && !exempt && widest-utf8.RuneCountInString(text[lines[row.line].Body.Start:row.codeEnd])+StructuralColumnSpacing > maxPadding {
 					drop = true
 				}
 			}
@@ -93,7 +96,7 @@ func (d Document) CommentAlignment(maxPadding int) []TextChange {
 				}
 				padding := StructuralColumnSpacing
 				if !drop {
-					padding += widest - utf8.RuneCountInString(text[lines[row.line].Span.Start:row.codeEnd])
+					padding += widest - utf8.RuneCountInString(text[lines[row.line].Body.Start:row.codeEnd])
 				}
 				end := d.Elements[row.comment].Span.Start
 				desired := strings.Repeat(" ", padding)

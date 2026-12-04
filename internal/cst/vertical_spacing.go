@@ -14,13 +14,16 @@ import (
 // Required preserves function/comment separation in every style;
 // Together groups consecutive defer blocks. Compact avoids adding optional
 // separation while preserving an existing declaration gap (§7(4)).
-// Rules: rules/tooling/formatter.md — §7(3–12),§12,§29(4).
+// SwitchCaseGap precedes a later `case`/`default` label: structured keeps an
+// authored blank line there and compact removes it (§18(11)).
+// Rules: rules/tooling/formatter.md — §7(3–12),§12,§18(11),§29(4).
 type VerticalBoundary struct {
-	Whitespace int
-	Required   bool
-	Structured bool
-	Compact    bool
-	Together   bool
+	Whitespace    int
+	Required      bool
+	Structured    bool
+	Compact       bool
+	Together      bool
+	SwitchCaseGap bool
 }
 
 // VerticalBoundaries projects sibling relationships and parser-owned comment
@@ -32,10 +35,9 @@ func (d Document) VerticalBoundaries(program *ast.Program) []VerticalBoundary {
 	if program == nil {
 		return result
 	}
-	indexes := map[int]int{}
-	for index, element := range d.Elements {
-		indexes[element.Span.Start] = index
-	}
+	// AST offsets locate elements through ASTIndexes/ASTStart, which also
+	// hold for a snapshot carried forward by Rebase.
+	indexes := d.ASTIndexes()
 	leading := map[ast.Node]int{}
 	documented := map[ast.Node]bool{}
 	placements := map[int]ast.CommentPlacement{}
@@ -83,7 +85,7 @@ func (d Document) VerticalBoundaries(program *ast.Program) []VerticalBoundary {
 		if trailing < len(d.Elements) && d.Elements[trailing].Kind == Whitespace && !strings.ContainsAny(d.Elements[trailing].Text, "\r\n") {
 			trailing++
 		}
-		if trailing < len(d.Elements) && d.Elements[trailing].Kind == Comment && placements[d.Elements[trailing].Span.Start] == ast.CommentTrailing {
+		if trailing < len(d.Elements) && d.Elements[trailing].Kind == Comment && placements[d.ASTStart(trailing)] == ast.CommentTrailing {
 			gap = trailing + 1
 		}
 		if gap+1 < len(d.Elements) && d.Elements[gap].Kind == Whitespace &&
@@ -103,7 +105,7 @@ func (d Document) VerticalBoundaries(program *ast.Program) []VerticalBoundary {
 					switch d.Elements[first-2].Token.Type {
 					case lexer.STATIC, lexer.MUT, lexer.CONSUME_ARROW:
 						first -= 2
-						start = d.Elements[first].Span.Start
+						start = d.ASTStart(first)
 					default:
 						first = 0
 					}
@@ -117,7 +119,7 @@ func (d Document) VerticalBoundaries(program *ast.Program) []VerticalBoundary {
 				continue
 			}
 			before := d.Elements[first-2]
-			if before.Kind == Comment && placements[before.Span.Start] != ast.CommentTrailing {
+			if before.Kind == Comment && placements[d.ASTStart(first-2)] != ast.CommentTrailing {
 				continue
 			}
 			if before.Kind != Token && before.Kind != Comment {
@@ -150,6 +152,23 @@ func (d Document) VerticalBoundaries(program *ast.Program) []VerticalBoundary {
 				statements = append(statements, member)
 			}
 			group(statements)
+		case *ast.SwitchStatement:
+			// §18(11): the whitespace before each later label, unless a
+			// comment separates the cases.
+			labels := []int{}
+			for _, label := range append(append([]*ast.SwitchCase{}, node.Cases...), node.Default) {
+				if label != nil && label.Token.ByteEnd > label.Token.ByteStart {
+					labels = append(labels, label.Token.ByteStart)
+				}
+			}
+			sort.Ints(labels)
+			for position, start := range labels {
+				index, ok := indexes[start]
+				if position == 0 || !ok || index < 2 || d.Elements[index-1].Kind != Whitespace || d.Elements[index-2].Kind != Token {
+					continue
+				}
+				result = append(result, VerticalBoundary{Whitespace: index - 1, SwitchCaseGap: true})
+			}
 		case *ast.InterfaceDeclaration:
 			members := []ast.Node{}
 			for _, method := range node.Methods {

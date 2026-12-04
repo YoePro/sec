@@ -2,26 +2,34 @@ package formatter
 
 import (
 	"sec/internal/cst"
-	"sort"
-	"strings"
 )
 
 // alignDeclarationTrailingComments renders the shared CST's structural column
-// plan. Parser trivia owns attachment and CST delimiter parents own groups;
-// line spellings and existing indentation no longer infer declaration kinds.
+// plan once, after every pass that can move a structural column (indentation,
+// executable blocks, parameter lists, CST roles with their struct field,
+// parameter, enum value, named-type, register and binding columns, infix and
+// continuation layout). Parser trivia owns attachment, CST delimiter parents
+// own groups and columns are measured on CST elements; physical lines,
+// spellings and existing indentation never infer declaration kinds.
+// Rules: rules/tooling/formatter.md — §§9(8–10a),12(4–6a),15(4a),22(4a),29.
+func alignDeclarationTrailingComments(text string, maxPadding int) string {
+	return runLayoutPass(text, func(_ string, parsed cst.ParsedDocument) []formatterReplacement {
+		return trailingCommentEdits(parsed, maxPadding)
+	})
+}
+
+// trailingCommentEdits turns the CST comment-column plan into formatter edits.
 // Rules: rules/tooling/formatter.md — §§9(8–10a),12(4–6a),15(4a),22(4a).
-func alignDeclarationTrailingComments(lines []string, _ int, maxPadding int) []string {
-	text := strings.Join(lines, "\n")
-	parsed := cst.Parse(text, "")
+func trailingCommentEdits(parsed cst.ParsedDocument, maxPadding int) []formatterReplacement {
 	if parsed.Malformed {
-		return lines
+		return nil
 	}
 	changes := parsed.Document.CommentAlignment(maxPadding)
-	sort.Slice(changes, func(i, j int) bool { return changes[i].Start > changes[j].Start })
-	for _, edit := range changes {
-		text = text[:edit.Start] + edit.Text + text[edit.End:]
+	edits := make([]formatterReplacement, 0, len(changes))
+	for _, change := range changes {
+		edits = append(edits, formatterReplacement{start: change.Start, end: change.End, text: change.Text})
 	}
-	return strings.Split(text, "\n")
+	return edits
 }
 
 const structuralColumnSpacing = cst.StructuralColumnSpacing

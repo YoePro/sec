@@ -1,38 +1,30 @@
 package formatter
 
 import (
-	"strings"
+	"sort"
 
 	"sec/internal/cst"
-	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
-// formatExpressionContinuations consumes CST-owned return/if continuation relations
-// after structural indentation. Each relation adds one configured indentation
-// level; nested expressions compose without altering operators or literals.
+// continuationLevels returns, per line-layout row, the extra indentation
+// levels of the CST-owned continuation relations (return, if, let and
+// assignment values) that start on that row. The levels join the row's
+// structural level in the one indentation emission, so continuation lines
+// are never re-indented after indentation; nested expressions compose
+// without altering operators or literals.
 // Rules: rules/tooling/formatter.md — §4(8), §5, §6(3), §9(15), §25, §29.
-func formatExpressionContinuations(text string, indentationWidth int) string {
-	document := cst.Build(text, "")
-	if hasUncertainConcreteSyntax(document) {
-		return text
+func continuationLevels(parsed cst.ParsedDocument, layout []cst.LineLayout) map[int]int {
+	document := parsed.Document
+	if hasUncertainConcreteSyntax(document) || parsed.Parse.HasErrors || parsed.Program == nil {
+		return nil
 	}
-	p := parser.New(lexer.New(text))
-	program := p.ParseProgram()
-	if len(p.Errors()) != 0 || program == nil {
-		return text
-	}
-	document.ApplyProgramRoles(program)
 	levels := map[int]int{}
 	for _, continuation := range document.ExpressionContinuations {
-		levels[document.Elements[continuation.Element].Token.Line]++
+		start := document.Elements[continuation.Element].Span.Start
+		row := sort.Search(len(layout), func(i int) bool { return layout[i].Span.End >= start })
+		if row < len(layout) && !layout[row].Opaque {
+			levels[row]++
+		}
 	}
-	if len(levels) == 0 {
-		return text
-	}
-	lines := strings.Split(text, "\n")
-	for line, extra := range levels {
-		lines[line-1] = strings.Repeat(" ", extra*indentationWidth) + lines[line-1]
-	}
-	return strings.Join(lines, "\n")
+	return levels
 }

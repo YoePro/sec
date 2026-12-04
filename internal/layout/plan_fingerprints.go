@@ -28,6 +28,8 @@ type PlanFingerprints struct {
 // rules/concurrency/ipc.md — §118 (selected IPC capability meaning).
 // rules/concurrency/mutex.md — §60 (selected lock capability meaning).
 // rules/concurrency/cancellation.md — §24 (selected physical-thread capability).
+// rules/concurrency/channels.md — §56 (channel combinations and sender bounds).
+// rules/concurrency/scheduling.md — §47 (scheduler declarations and resource bounds).
 // rules/concurrency/atomics.md — § 37A(14) (atomic capability meaning and key schema).
 // rules/mlir/packages/sec-mlir-dialect_package20.md — §83 (binary float contract).
 func (p ResolvedScalarPlan) Fingerprints() PlanFingerprints {
@@ -42,9 +44,9 @@ func (p ResolvedScalarPlan) Fingerprints() PlanFingerprints {
 	fingerprints := PlanFingerprints{
 		Architecture: digest("architecture", p.TargetArch, p.PointerWidthBits, p.Endianness, p.Atomics.semanticFacts(), floats),
 		Layout:       digest("layout", p.PointerWidthBits, p.Endianness, cabi, references, p.Alignments.canonical(), p.AtomicAlignments.canonical()),
-		Memory:       digest("memory", p.Profile, canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact()),
-		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), floats),
-		Execution:    digest("execution", p.TargetOS, p.TargetArch, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact()),
+		Memory:       digest("memory", p.Profile, canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
+		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts(), floats),
+		Execution:    digest("execution", p.TargetOS, p.TargetArch, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
 		ABI:          digest("abi", p.TargetOS, p.TargetArch, p.ABI, cabi),
 		Link:         digest("link", p.TargetOS, p.TargetArch, p.LLVMTriple, p.ABI),
 	}

@@ -6,6 +6,7 @@ integrations:
     area: in-process-channel-language-surface
     status: partial
     reviewed: "2026-09-15"
+    revised: "2026-12-04"
     document_revision: "2.0"
     repository_baseline: main-reviewed-2026-09-15
     summary: >-
@@ -33,27 +34,50 @@ integrations:
       - rules/platform/platform_model.md
       - rules/tooling/lsp.md
       - language-rulebook-status.md
-    normative:
-      - "Channel[T] is an @noCopy source-visible/compiler-known aggregate exposing exactly Tx: Sender[T] and Rx: Receiver[T]."
-      - Channel construction is fallible only through canonical AllocationError when dynamic allocation is required and not proven infallible.
-      - ChannelOptions is exactly Capacity uint, MaxSenders uint, Capabilities set[ChannelCapability].
-      - ChannelCapability is exactly Revocation, Expiration, ISRSafeSend, Statistics.
-      - Priority is not a Sec 0.1 ChannelCapability.
-      - Sender[T], Receiver[T], and MessageTicket[T] are @noCopy.
-      - Blocking Send uses ChannelSendResult[T] = Sent | Closed(T).
-      - TrySend uses ChannelTrySendResult[T] = Sent | WouldBlock(T) | Closed(T).
-      - Receive returns Option[T], where None means send side closed and drained only.
-      - TryReceive uses ChannelTryReceiveResult[T] = Received(T) | Empty | Closed.
-      - SendRevocable uses ChannelRevocableSendResult[T] = Accepted(MessageTicket[T]) | Closed(T).
-      - MessageTicket[T].Revoke consumes the ticket and returns ChannelRevokeResult[T] = Revoked(T) | Unavailable(MessageDisposition).
-      - MessageDisposition is exactly Received, Expired, Discarded; receiver close maps queued messages to Discarded.
-      - Sender[T].Share returns Option[Sender[T]], with None meaning MaxSenders is reached.
-      - Statistics capability exposes saturating Sent/Received/Revoked/Expired/Discarded uint64 counters.
-      - Ordinary channels remain strictly in-process and never automatically become IPC.
-      - Waiting channel operations are current-execution cancellation points; Try operations are non-waiting.
-      - Channel wait timeout is composed through select/after rather than SendTimed/ReceiveTimed.
-      - Sec 0.1 channels define no ref Context overloads.
-      - Select readiness is non-destructive and only the selected branch commits.
+    code:
+      - internal/sema/channel_types.go
+      - internal/sema/types.go
+      - internal/sema/type_declarations.go
+      - sec/core/channel.sec
+      - internal/sema/analyzer_inference.go
+      - internal/sema/channel_revoke_types.go
+      - internal/sema/core_union_declarations.go
+      - internal/sema/channel_ticket_revoke.go
+      - internal/sema/compiler_known_calls.go
+      - internal/sema/compiler_known_members.go
+      - internal/layout/channel_capabilities.go
+      - internal/layout/scalar_plan.go
+      - internal/layout/capability_plan.go
+      - internal/layout/plan_fingerprints.go
+      - internal/platform/target/target.go
+      - internal/sema/channel_configuration.go
+      - internal/sema/channel_target_capabilities.go
+    tests:
+      - internal/sema/channel_capability_test.go
+      - cmd/compiler/channel_capability_test.go
+      - cmd/lsp/channel_capability_test.go
+      - testdata/sema/channel_capability_valid.sec
+      - testdata/sema/channel_capability_invalid.sec
+      - internal/sema/channel_endpoints_test.go
+      - cmd/compiler/channel_endpoints_test.go
+      - cmd/lsp/channel_endpoints_test.go
+      - testdata/sema/channel_endpoints_valid.sec
+      - testdata/sema/channel_endpoints_invalid.sec
+      - internal/sema/channel_revoke_types_test.go
+      - cmd/compiler/channel_revoke_types_test.go
+      - cmd/lsp/channel_revoke_types_test.go
+      - testdata/sema/channel_revoke_types_valid.sec
+      - testdata/sema/channel_revoke_types_invalid.sec
+      - testdata/sema/channel_revoke_types_core.sec
+      - internal/sema/channel_ticket_revoke_test.go
+      - cmd/compiler/channel_ticket_revoke_test.go
+      - cmd/lsp/channel_ticket_revoke_test.go
+      - testdata/sema/ticket_revoke_valid.sec
+      - testdata/sema/ticket_revoke_invalid.sec
+      - internal/layout/channel_capabilities_test.go
+      - internal/platform/target/channel_capabilities_test.go
+      - internal/sema/channel_target_capabilities_test.go
+      - testdata/sema/channel_target_contracts.sec
     implemented:
       - "MD-137 required CTE channel fields (2026-12-02; channels.md § 6(3) Amendment MD-137, compile_time_evaluation.md § 8(8)): every Channel[T](ChannelOptions { ... }) records its MaxSenders and Capabilities field expressions and, after callable bodies, evaluates them with the canonical semantic CTE executor in a metadata context (no static materialization): a CTE-legal helper such as MaxSenders: Senders() is accepted, a runtime-only dependency is S1223 naming the field and where evaluation stopped, optimization-folded values are never accepted, MaxSenders below 1 (including the omitted 0) is rejected, Capacity stays runtime-capable, and the options must still be written at the construction (conservative indirect-options boundary of correction § 12(2)); results are published as ResolvedChannelConfigurationOf (internal/sema/channel_configuration.go, channel_types.go, cte_executor.go; TestChannelConfigurationCompileTimeFields, TestChannelConfigurationRejections; MD137 T52-T55, T67)."
       - "MD-137 capability set metadata and validation (2026-12-02; channels.md §§ 6(5), 6(7), 56(4)): Capabilities becomes canonical finite membership in ChannelCapability declaration order with duplicates once; omitted, {} and set[ChannelCapability] {} give the same empty membership; a directly written capability literal is configuration metadata and is not planned as a runtime set construction (no allocation effect); MaxSenders 0 is rejected; validation is compile-time even under try. Because no CompilationPlan carries channel capability facts yet, every nonempty capability set fails closed with S1239 naming the capabilities instead of being reduced (TestChannelConfigurationCompileTimeFields, TestChannelConfigurationRejections; MD137 T47-T51, T56, T57). The simple constructor and channel AllocationError path are unchanged (T59, T60)."
@@ -71,8 +95,8 @@ integrations:
       - "2026-11-17: fallible Channel constructors (channels.md §§ 19(1)-(4), 20): Channel[T](capacity) and Channel[T](ChannelOptions { ... }) yield Result[Channel[T], AllocationError] from the canonical core AllocationError, with no ChannelCreateError and no infallible construction left in Sema; endpoints are reached after try. Existing channel fixtures and tests construct with try (internal/sema/channel_types.go inferChannelConstructor; TestChannelConstructionIsFallibleAndValidatesOptions)."
       - "2026-11-17: ChannelOptions is the exact § 6(1) struct (Capacity: uint, MaxSenders: uint, Capabilities: set[ChannelCapability]) and invalid compile-time-known options are compile-time diagnostics (§§ 6(2)-(4), (6); 19(4)): the options must be a literal at the construction, MaxSenders must be compile-time-known and at least 1 (an omitted MaxSenders is 0 and rejected), and Capacity may be runtime-known (channelOptionsType, checkChannelOptions; TestChannelConstructionIsFallibleAndValidatesOptions)."
       - "2026-11-17: Sender.Share() is typed Option[Sender[T]] (channels.md §§ 16(3), 24(2)-(5)): Some carries the new sender capability, None means MaxSenders is reached, the original sender is not consumed either way; a Share result must be unwrapped (match or try) before use (internal/sema/analyzer_inference.go inferSenderCall; TestSenderShareReturnsOption)."
+      - "Selected CompilationPlan channel contracts completed 2026-12-04 (channels.md sections 6(3)-(7), 19(4), 24, 45, 56): immutable layout.ChannelCapabilities bind producer evidence to the complete selected scalar/profile plan. Each exact feature combination has independent Supported/Unsupported/Unknown state, provenance/reason, default and maximum sender counts; positive Expiration requires a monotonic-clock contract and ISRSafeSend requires an ISR-safe nonblocking-send contract. Singleton/subset support never authorizes a combination. Malformed, duplicate, stale and target-uint-overflowing evidence is rejected without partial output; inspection JSON cannot install contracts. Target definitions project the same immutable facts; every currently registered target remains Unknown, not inferred from the host or ordinary atomic support. Memory/runtime/execution fingerprints include semantic contracts and exclude descriptive provenance. Sema validates literal and CTE-established configurations against the exact contract, rejects excessive MaxSenders and unproven optional combinations with S1239/help, and retains detached contract/fingerprint facts. Simple constructors publish the plan-selected default sender limit only when established; omitted MaxSenders in ChannelOptions remains invalid. Existing ordinary source typing on unresolved plans does not prove executable channel support. Real target qualification, channel runtime/ISR execution, IR/lowering and channel-origin capability propagation retain their separate owners."
     remaining:
-      - "CompilationPlan channel capability facts (channels.md § 56(1)-(4); split from MD-137 capability validation 2026-12-02): add selected-target facts for ISR-safe non-blocking send, monotonic clock (Expiration), revocation/statistics support and default/max sender count, then validate each capability and combination against them instead of the current fail-closed S1239 for every nonempty set"
       - implement ChannelStatistics and saturating counter semantics
       - implement MaxSenders sender-slot accounting and generation-safe sender-slot reuse at run time so Share() yields None exactly when MaxSenders live senders exist (§ 24(1), (4), (7)); Share() is typed Option[Sender[T]] (2026-11-17)
       - implement WouldBlock(T) ownership return for full buffered and unmatched rendezvous TrySend
@@ -124,57 +148,17 @@ integrations:
         expectation: Ordinary Send/TrySend/Receive/TryReceive/Share/Revoke/Discard/Close/Statistics do not dynamically allocate.
       - id: channel-ipc-boundary
         expectation: Ordinary Channel/Sender/Receiver/MessageTicket are rejected across process-transfer boundaries.
-    governance_reconciliation:
-      - rules/concurrency/channels.md is the sole canonical owner of ordinary in-process Channel[T], Sender[T], Receiver[T], MessageTicket[T], their result/configuration/statistics types, and channel lifecycle
-      - rules/concurrency/ipc.md remains the canonical owner of IPCSender[T]/IPCReceiver[T] and all process-transfer/capability-transfer semantics
-      - rules/concurrency/select.md remains the generic owner of select syntax, source-order priority, readiness and branch commit
-      - rules/concurrency/cancellation.md remains the owner of current-execution cancellation and Context semantics; channels do not add ref Context overloads in Sec 0.1
-      - rules/concurrency/concurrency_memory_model.md remains owner of generic happens-before/acquire/release rules
-      - rules/memory/allocation.md and the canonical core allocation surface remain owner of AllocationError and allocation-context semantics
-      - concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
-      - implementation status belongs in this governance fragment rather than new root implementation-status.yaml entries
-    corrections_applied:
-      - rules/corrections/applied/channels-v2-cross-rulebook-correction-20260915.md
-    governance_sync_completed:
-      - rules/concurrency/channels.md is replaced by canonical normative revision 2.0 with the exact source-visible channel declarations
-      - select, cancellation, memory-model, Semantic IR, and LSP rulebooks contain the required channel v2 cross-rulebook synchronization
-      - language-rulebook-status.md records concurrency/channels.md revision 2.0 as Written while implementation remains partial
-      - governance/concurrency_channels.yaml remains the already-registered sole owner of concurrency.channels-v2
-    revised: "2026-11-09"
-    code:
-      - internal/sema/channel_types.go
-      - internal/sema/types.go
-      - internal/sema/type_declarations.go
-      - sec/core/channel.sec
-      - internal/sema/analyzer_inference.go
-      - internal/sema/channel_revoke_types.go
-      - internal/sema/core_union_declarations.go
-      - internal/sema/channel_ticket_revoke.go
-      - internal/sema/compiler_known_calls.go
-      - internal/sema/compiler_known_members.go
-    tests:
-      - internal/sema/channel_capability_test.go
-      - cmd/compiler/channel_capability_test.go
-      - cmd/lsp/channel_capability_test.go
-      - testdata/sema/channel_capability_valid.sec
-      - testdata/sema/channel_capability_invalid.sec
-      - internal/sema/channel_endpoints_test.go
-      - cmd/compiler/channel_endpoints_test.go
-      - cmd/lsp/channel_endpoints_test.go
-      - testdata/sema/channel_endpoints_valid.sec
-      - testdata/sema/channel_endpoints_invalid.sec
-      - internal/sema/channel_revoke_types_test.go
-      - cmd/compiler/channel_revoke_types_test.go
-      - cmd/lsp/channel_revoke_types_test.go
-      - testdata/sema/channel_revoke_types_valid.sec
-      - testdata/sema/channel_revoke_types_invalid.sec
-      - testdata/sema/channel_revoke_types_core.sec
-      - internal/sema/channel_ticket_revoke_test.go
-      - cmd/compiler/channel_ticket_revoke_test.go
-      - cmd/lsp/channel_ticket_revoke_test.go
-      - testdata/sema/ticket_revoke_valid.sec
-      - testdata/sema/ticket_revoke_invalid.sec
     verification:
+      - command: go test ./internal/sema -count=1 -timeout=180s; go vet ./internal/layout ./internal/platform/target ./internal/sema; go test ./internal/traceability -count=1
+        result: "Passed 2026-12-04 after the final alignment-map freeze: full Sema 35.233s; vet clean, traceability 0.254s. No timeouts, runtime qualification, full CLI/LSP suite or independent MCP suite claimed."
+      - command: go test ./internal/layout ./internal/platform/target ./internal/project -count=1 -timeout=120s; go test -race ./internal/layout -run TestChannelCapability -count=1 -timeout=90s
+        result: "Passed 2026-12-04 after final immutable-binding fix: layout 0.019s, target 0.335s, project 0.174s, channel layout race 1.058s. The shared capabilityPlanBase now detaches scalar/atomic alignment maps as well as address domains; caller mutations cannot rewrite frozen channel or other capability bindings. Regression TestChannelCapabilityFreezesAlignmentBinding covers both maps."
+      - command: go test ./cmd/compiler ./cmd/lsp -run 'Test.*Channel|TestTicketOwnedRevoke' -count=1 -timeout=150s
+        result: "Passed 2026-12-04: compiler 16.158s and LSP 57.757s; canonical constructor, configuration, capability, endpoint, result and ticket diagnostics/tooling regressions. Real targets still carry Unknown channel evidence; synthetic contracts do not establish native support."
+      - command: go test -race ./internal/layout ./internal/platform/target ./internal/sema -run 'TestChannelTarget|TestChannelCapability|TestChannelConfiguration' -count=1 -timeout=90s; go vet ./internal/layout ./internal/platform/target ./internal/sema; go test ./internal/traceability -count=1
+        result: "Passed 2026-12-04: final focused race layout 1.143s, target 1.029s, Sema 2.798s; vet clean and traceability 0.304s. All 16 combinations at 32/64 bits, literal/CTE bounds and defaults, independent support states, stale/malformed proof rejection, detached snapshots, canonical fingerprints and registered-target Unknown behavior. Synthetic contracts do not qualify real channel execution."
+      - command: go test ./internal/layout ./internal/platform/target ./internal/codegen/targetplan ./internal/project -count=1 -timeout=120s; go test ./internal/sema -count=1 -timeout=180s
+        result: "Passed 2026-12-04: layout 0.022s, target 0.495s, project 0.287s; targetplan has no test files; full Sema 39.914s. Fixed unresolved-plan JSON roundtrip regression found by the layout suite, then reran the complete listed layout/target/project packages successfully. Final cosmetic mask/diagnostic changes covered by the focused race matrix."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Channel|CompileTime|CTE" -count=1; go vet ./internal/sema
         result: "Passed 2026-12-02: complete Sema 35.787s, traceability, compiler subset 30.763s, LSP subset 92.911s; vet passed (MD-137 channel CTE fields and capability metadata)."
       - command: go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
@@ -203,3 +187,40 @@ integrations:
         result: passed on 2026-10-16; real core and standalone identities agree, all four capability values are accepted, Priority and untrusted redeclarations are rejected, and LSP uses the closed variant set, attached documentation and source navigation
       - command: go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: passed on 2026-10-16
+    normative:
+      - "Channel[T] is an @noCopy source-visible/compiler-known aggregate exposing exactly Tx: Sender[T] and Rx: Receiver[T]."
+      - Channel construction is fallible only through canonical AllocationError when dynamic allocation is required and not proven infallible.
+      - ChannelOptions is exactly Capacity uint, MaxSenders uint, Capabilities set[ChannelCapability].
+      - ChannelCapability is exactly Revocation, Expiration, ISRSafeSend, Statistics.
+      - Priority is not a Sec 0.1 ChannelCapability.
+      - Sender[T], Receiver[T], and MessageTicket[T] are @noCopy.
+      - Blocking Send uses ChannelSendResult[T] = Sent | Closed(T).
+      - TrySend uses ChannelTrySendResult[T] = Sent | WouldBlock(T) | Closed(T).
+      - Receive returns Option[T], where None means send side closed and drained only.
+      - TryReceive uses ChannelTryReceiveResult[T] = Received(T) | Empty | Closed.
+      - SendRevocable uses ChannelRevocableSendResult[T] = Accepted(MessageTicket[T]) | Closed(T).
+      - MessageTicket[T].Revoke consumes the ticket and returns ChannelRevokeResult[T] = Revoked(T) | Unavailable(MessageDisposition).
+      - MessageDisposition is exactly Received, Expired, Discarded; receiver close maps queued messages to Discarded.
+      - Sender[T].Share returns Option[Sender[T]], with None meaning MaxSenders is reached.
+      - Statistics capability exposes saturating Sent/Received/Revoked/Expired/Discarded uint64 counters.
+      - Ordinary channels remain strictly in-process and never automatically become IPC.
+      - Waiting channel operations are current-execution cancellation points; Try operations are non-waiting.
+      - Channel wait timeout is composed through select/after rather than SendTimed/ReceiveTimed.
+      - Sec 0.1 channels define no ref Context overloads.
+      - Select readiness is non-destructive and only the selected branch commits.
+    governance_reconciliation:
+      - rules/concurrency/channels.md is the sole canonical owner of ordinary in-process Channel[T], Sender[T], Receiver[T], MessageTicket[T], their result/configuration/statistics types, and channel lifecycle
+      - rules/concurrency/ipc.md remains the canonical owner of IPCSender[T]/IPCReceiver[T] and all process-transfer/capability-transfer semantics
+      - rules/concurrency/select.md remains the generic owner of select syntax, source-order priority, readiness and branch commit
+      - rules/concurrency/cancellation.md remains the owner of current-execution cancellation and Context semantics; channels do not add ref Context overloads in Sec 0.1
+      - rules/concurrency/concurrency_memory_model.md remains owner of generic happens-before/acquire/release rules
+      - rules/memory/allocation.md and the canonical core allocation surface remain owner of AllocationError and allocation-context semantics
+      - concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
+      - implementation status belongs in this governance fragment rather than new root implementation-status.yaml entries
+    corrections_applied:
+      - rules/corrections/applied/channels-v2-cross-rulebook-correction-20260915.md
+    governance_sync_completed:
+      - rules/concurrency/channels.md is replaced by canonical normative revision 2.0 with the exact source-visible channel declarations
+      - select, cancellation, memory-model, Semantic IR, and LSP rulebooks contain the required channel v2 cross-rulebook synchronization
+      - language-rulebook-status.md records concurrency/channels.md revision 2.0 as Written while implementation remains partial
+      - governance/concurrency_channels.yaml remains the already-registered sole owner of concurrency.channels-v2

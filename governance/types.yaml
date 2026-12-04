@@ -374,6 +374,8 @@ integrations:
       - internal/diagnostics/diagnostics.go
       - cmd/lsp/main.go
       - internal/ir/semantic/verifier.go
+      - internal/ir/semantic/slice_value_facts.go
+      - internal/ir/semantic/dynamic_array_ops.go
     tests:
       - internal/lowering/defaults/backends_test.go
       - testdata/defaults/backends/
@@ -405,7 +407,9 @@ integrations:
       - cmd/lsp/main_test.go
       - cmd/lsp/contract_diagnostic_test.go
       - internal/ir/semantic/array_default_representation_test.go
+      - internal/ir/semantic/default_provenance_test.go
     implemented:
+      - "Empty owners and slice provenance verified (2026-12-04, default_values.md §§ 29-30; P18 §§ 7, 22): the dynamic-array.empty verifier now also requires the canonical empty owner to carry no backing facts, allocation identity or element count, and verifySliceProvenance rejects any operation without operands that produces a shared or mutable slice, except a call result or a storage or static load, whose provenance is checked where the value was returned or stored; slice construction, reborrow and transfer keep their source-operand checks. The audit found no existing producer violating either rule (Semantic IR, Sec MLIR with sec-mlir-opt, defaults conformance and the cmd/compiler slice, P16, P18, default, Arena and StringView subsets pass). Test: TestDefaultProvenanceVerifier."
       - "Fixed-array element defaults carried explicitly (2026-12-03, default_values.md §§ 5, 32; P14 §§ 25-27): array.default stood for every element default, but Semantic IR records no range, membership or explicit default of a named type and no default member of an enum, so Override[3] (default 37), a range type with a non-zero default and an enum array would have been left to a later stage that can only assume zero. The builder now keeps array.default only when the element default follows from its representation (built-in scalars, and arrays and structs of them), builds the resolved element default once and emits array.fill otherwise, and stops with a named boundary for a non-trivial element whose default is not implied; the verifier rejects array.default for such an element (representationDefault). Enum defaults now build as enum.constant of the marked or first declared member (they were an unsupported resolved default before). Readable struct fields were already proven complete by the struct.construct verifier. Tests: TestArrayDefaultRepresentation, TestDefaultBackendConformance (aggregates now expects the Override[3] fill)."
       - "Implemented 2026-11-22 (MD-049 T11 resolved by owner decision; contracts.md § 16(6)): a range contract without any bound (`range ..`, `range ..<`) stays a parser error under parser_recovery.md § 34.1(2), because a contract that can never constrain anything is an error like an unreachable branch; this supersedes test vector T11 and the matching sentence of correction § 10(7). TestRangeWithoutBoundsIsRejected."
       - "maintained default backend conformance (2026-10-08): one source matrix covers scalar, named and explicit defaults, nested mutable/omitted/partially explicit structs, fixed and zero-length arrays, constrained range/membership defaults, empty owning arrays/lists and non-defaultable borrowed slices on 32/64-bit scalar plans; supported LLVM scalars and legacy decimal zero are compiled with clang and executed on x86-64, while unsupported forms must fail before emitting output"
@@ -464,7 +468,6 @@ integrations:
       - lower synthesized mutable, struct, fixed-array, owning dynamic-array, and list defaults through the maintained Semantic IR and Sec MLIR pipelines
       - track partial aggregate, array, and collection construction cleanup for nontrivial elements and failure paths
       - "Verify constrained default constants against their named type's contracts in Semantic IR (split 2026-12-03 from the default verifier item): Semantic IR named types carry no range, membership or explicit-default facts, so the verifier cannot yet prove a const of a named type valid; the builder emits Sema's resolved value"
-      - "Verifier proof that empty owning descriptors are complete and that no safe slice is fabricated without provenance (split 2026-12-03 from the default verifier item): audit the dynamic-array.empty and slice-forming verifiers against default_values.md and add the missing negative tests"
     verification:
       - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./... -count=1
         result: passed on 2026-10-08; full Go suite and default matrix on both scalar plans, actual Sec MLIR verification/lowering passes, clang compilation and x86-64 scalar/decimal execution; extended named native/fixed-width/explicit floating-default cases also passed in focused rerun

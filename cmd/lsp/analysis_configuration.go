@@ -37,9 +37,15 @@ func newLSPAnalyzerForInputs(uri string, program *ast.Program, overlay sourceOve
 // newLSPAnalyzerForInputsAtDepth binds the selected snapshot budget to the shared
 // target-aware analyzer; no safety proof is disabled by a reduced depth.
 // Rules: rules/compiler/compiler_analysis.md — §§60(1–5),62(1–3);
-// rules/tooling/lsp.md — "Configuration", "Snapshots".
+// rules/tooling/lsp.md — "Configuration", "Snapshots";
+// rules/tooling/testing.md — §§25–26,39.3 (separate compilation views).
 func newLSPAnalyzerForInputsAtDepth(uri string, program *ast.Program, overlay sourceOverlay, depth sema.AnalysisDepth) *sema.Analyzer {
 	analyzer := newTargetLSPAnalyzer(uri, program, overlay, depth)
+	// Test documents use their own test compilation view for all editor
+	// queries; ordinary production documents retain the production default.
+	if sema.IsTestOnlySource(pathFromURI(uri)) {
+		analyzer.SetCompilationMode(sema.CompilationTest)
+	}
 	applyLSPCBindingPlan(analyzer, program, pathFromURI(uri))
 	applyLSPBuildInfo(analyzer, pathFromURI(uri), overlay)
 	analyzer.SetHardwareModuleContext(lspHardwareModuleContext(program, pathFromURI(uri)))

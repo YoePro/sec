@@ -349,6 +349,7 @@ func tryHandlerRecoveryValueHelp(successType Type) string {
 // analyzeTryHandlerBody validates handler recovery and non-continuing paths
 // using compiler-resolved branch and match facts rather than syntax alone.
 // Rules: rules/errors/errorhandling.md — §§15,21–22;
+// rules/concurrency/tasks.md — §§17,22 path-sensitive one-shot join;
 // rules/control-flow/flowcontrol_match.md — §23 "Return and termination analysis".
 func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Type, errorType Type, bindingName string) (flow ResolvedTryHandlerFlow) {
 	// rules/errors/errorhandling.md §22: guards and handler bodies are
@@ -357,6 +358,7 @@ func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Ty
 	defer func() { a.tryHandlerDepth-- }()
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
+	previousClosedResources := copyMoved(a.closedResources)
 	// rules/errors/errorhandling.md section 15: handler bindings are local to
 	// one handler arm. Preserve any shadowed outer Place state and remove every
 	// move/discard marker created for the handler binding when the arm ends.
@@ -410,6 +412,10 @@ func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Ty
 		// producing handler keeps only the constants it left unchanged.
 		if flow == TryHandlerReturns || flow == TryHandlerTerminates {
 			a.constInts = previousConstInts
+			// These paths cannot reach the successful continuation or a later
+			// handler. Keep their join evidence for cleanup/diagnostics while
+			// analyzing the body, then restore the incoming lifecycle state.
+			a.closedResources = previousClosedResources
 		} else {
 			a.restoreConstInts(previousConstInts)
 		}

@@ -7,20 +7,26 @@ import (
 	"sec/internal/ast"
 )
 
-// applyBindingExtent keeps multiline initializer expressions outside single-
-// line declaration tables, including unparenthesized operator continuations.
-// Delimiter completion remains owned by the lossless hierarchy.
+// recordBindingExtent records a let binding name and the last real token of
+// its initializer; applyLineFacts marks the name BindingMultiline when that
+// token lies on a later line, which keeps multiline initializer expressions,
+// including unparenthesized operator continuations, outside single-line
+// declaration tables. Delimiter completion remains owned by the lossless
+// hierarchy.
 // Rules: rules/tooling/formatter.md — § 9(1)–(2), (8), § 29(2), (4).
-func (d *Document) applyBindingExtent(node *ast.LetStatement, indexes map[concreteTokenKey]int) {
+func (d *Document) recordBindingExtent(node *ast.LetStatement, indexes map[concreteTokenKey]int) {
 	if node.Name == nil || node.Value == nil {
 		return
 	}
-	end := continuationExpressionTokenEnd(reflect.ValueOf(node.Value))
-	last := sort.Search(len(d.Elements), func(i int) bool { return d.Elements[i].Span.End >= end })
-	if last >= len(d.Elements) || d.Elements[last].Token.Line <= node.Name.Token.Line {
+	name, ok := indexes[keyForToken(node.Name.Token)]
+	if !ok {
 		return
 	}
-	if name, ok := indexes[keyForToken(node.Name.Token)]; ok && !d.Elements[name].HasRole(BindingMultiline) {
-		d.Elements[name].Roles = append(d.Elements[name].Roles, BindingMultiline)
-	}
+	d.bindingExtents = append(d.bindingExtents, d.newExtent(name, continuationExpressionTokenEnd(reflect.ValueOf(node.Value))))
+}
+
+// elementEndingAt returns the first element whose span ends at or after
+// offset, or len(Elements) when none does.
+func (d *Document) elementEndingAt(offset int) int {
+	return sort.Search(len(d.Elements), func(i int) bool { return d.Elements[i].Span.End >= offset })
 }

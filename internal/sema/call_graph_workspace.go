@@ -286,7 +286,9 @@ func sortGraphScopes(scopes []CallGraphScope) {
 // and conservative owned custom-free invocation edges were produced.
 // Version 11 invalidates producers which discarded generic constraint effect
 // guarantees or failed to account for unknown generic ownership cleanup.
-const callGraphCheckpointVersion = 11
+// Version 12 invalidates producers which omitted ordinary task/thread join
+// blocking effects, so restored graphs cannot silently bypass @noBlock checks.
+const callGraphCheckpointVersion = 12
 
 type graphCheckpoint struct {
 	Format  string

@@ -1,0 +1,11 @@
+module main
+
+@noBlock
+fn TaskJoin(value: Task[void]) void {
+    join value
+}
+
+@noBlock
+fn ThreadJoin(value: Thread[void]) void {
+    join value
+}

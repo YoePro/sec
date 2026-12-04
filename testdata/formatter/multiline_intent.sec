@@ -1,0 +1,12 @@
+module intent
+
+fn Join(
+    first:  int,
+    second: int,
+) int {
+    return first + second
+}
+
+fn Use() int {
+    return Join(1, 2)
+}

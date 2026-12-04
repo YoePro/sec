@@ -6,11 +6,12 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
+	"sec/internal/layout"
 	"sec/internal/lexer"
 )
 
 // ResolvedChannelConfiguration is the canonical configuration of one
-// Channel[T](options) construction: the established sender limit and the
+// Channel[T] construction: the established sender limit and the
 // finite capability membership (enum member names in declaration order,
 // each once; empty when Capabilities is omitted or empty). Capacity stays an
 // ordinary runtime-capable value and is not part of this metadata.
@@ -22,6 +23,10 @@ type ResolvedChannelConfiguration struct {
 	MaxSenders   *big.Int
 	Capabilities []string
 	Token        lexer.Token
+	// TargetContract is exact-combination evidence, not runtime availability.
+	// Rules: rules/concurrency/channels.md §56.
+	TargetContract  layout.ChannelCapability
+	PlanFingerprint string
 }
 
 type deferredChannelConfiguration struct {
@@ -51,7 +56,10 @@ func (a *Analyzer) recordConstantChannelConfiguration(call *ast.CallExpression, 
 	if a.summaryPass || maxSenders.Sign() <= 0 {
 		return
 	}
-	a.resolvedChannelConfigurations[call] = ResolvedChannelConfiguration{MaxSenders: new(big.Int).Set(maxSenders), Capabilities: []string{}, Token: call.Token}
+	configuration := ResolvedChannelConfiguration{MaxSenders: new(big.Int).Set(maxSenders), Capabilities: []string{}, Token: call.Token}
+	if a.validateChannelTargetConfiguration(&configuration) {
+		a.resolvedChannelConfigurations[call] = configuration
+	}
 }
 
 // executeChannelConfigurations establishes the deferred MaxSenders and
@@ -61,9 +69,8 @@ func (a *Analyzer) recordConstantChannelConfiguration(call *ast.CallExpression, 
 // dependency, an unexecuted form or a failure) is a compile-time error that
 // names the field; nothing is accepted because an optimization could fold
 // it. MaxSenders must be at least 1. Capability membership is canonical and
-// duplicates count once. No selected CompilationPlan yet carries channel
-// capability facts (channels.md §56(2)), so a nonempty capability set fails
-// closed as a compiler capability boundary rather than being reduced.
+// duplicates count once. Optional features require a complete exact-combination
+// contract from the selected CompilationPlan; missing evidence fails closed.
 //
 // Rules:
 //   - rules/concurrency/channels.md — §§6(2)–(7), 56(4) Amendment MD-137
@@ -120,13 +127,8 @@ func (a *Analyzer) establishChannelConfiguration(program *ast.Program, deferred 
 		}
 		configuration.Capabilities = canonicalChannelCapabilities(value.Aggregate.Elements)
 	}
-	if len(configuration.Capabilities) > 0 {
-		a.reportCapabilityUnavailable(expressionToken(deferred.capabilities),
-			"The selected CompilationPlan has no channel capability facts yet, so no optional channel capability can be proven supported; the capability set is never silently reduced. Omit Capabilities until target support exists.",
-			"selected target does not establish support for channel capability %s", joinCapabilities(configuration.Capabilities))
-		return configuration, false
-	}
-	return configuration, true
+	valid := a.validateChannelTargetConfiguration(&configuration)
+	return configuration, valid
 }
 
 // channelMetadataValue evaluates one required channel field in the semantic

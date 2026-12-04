@@ -36,6 +36,7 @@ func (a *Analyzer) recordResolvedTestMetadata(declaration *ast.TestDeclaration) 
 	}
 	endLine, endColumn := declaration.Name.Token.EndPosition()
 	metadata := ResolvedTestMetadata{
+		Category: resolvedTestCategory(declaration.Name.Token.File),
 		Identity: TestIdentity{
 			Module: a.currentModule,
 			Path:   []string{declaration.Name.Value},
@@ -51,4 +52,14 @@ func (a *Analyzer) recordResolvedTestMetadata(declaration *ast.TestDeclaration) 
 	}
 	a.resolvedTestMetadata[declaration] = metadata
 	a.resolvedTests = append(a.resolvedTests, metadata)
+}
+
+// resolvedTestCategory uses the canonical project-root tests/ boundary rather
+// than inferring integration tests from an arbitrary directory called tests.
+// Rules: rules/tooling/testing.md §§4.3,8.1,39.4.
+func resolvedTestCategory(file string) TestCategory {
+	if belowTestRoot(file, ProjectTestRoot(file)) {
+		return TestIntegration
+	}
+	return TestWhiteBox
 }

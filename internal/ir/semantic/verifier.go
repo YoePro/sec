@@ -731,6 +731,9 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	if err := verifySliceValueFacts(module.Types, op); err != nil {
 		return err
 	}
+	if err := verifySliceProvenance(module.Types, op); err != nil {
+		return err
+	}
 	if err := verifyUnitMetadataOperation(op); err != nil {
 		return err
 	}

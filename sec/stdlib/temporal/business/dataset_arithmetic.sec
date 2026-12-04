@@ -251,11 +251,13 @@ fn AddBusinessDays(value: date, count: int, data: ref BusinessCalendarData) Resu
         // Count working days through the starting date.
         // The next qualifying date has the next ordinal.
         let seen := _countBusinessDaysBefore(
-            data, origin + 1,
+            data,
+            origin + 1,
         )
 
         let total := _countBusinessDaysBefore(
-            data, last + 1,
+            data,
+            last + 1,
         )
 
         if requested > total - seen {
@@ -284,7 +286,8 @@ fn AddBusinessDays(value: date, count: int, data: ref BusinessCalendarData) Resu
         let middle := lower + (upper - lower) / 2
 
         let cumulative := _countBusinessDaysBefore(
-            data, middle + 1,
+            data,
+            middle + 1,
         )
 
         if cumulative >= targetOrdinal {

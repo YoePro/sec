@@ -158,3 +158,22 @@ func TestStrayClosingBraceEvidenceBoundaries(t *testing.T) {
 		})
 	}
 }
+
+// A nested lambda body or a switch nested in a case closes into a context
+// where the following statement or case is legal, so a brace-only parse is
+// no error and layout never declares its closing brace stray, however the
+// opener line is indented (MD-132 applies only when the brace-only parse
+// fails anyway).
+// Rules: rules/compiler/parser_recovery.md — § 24.2(1)–(5).
+func TestStrayClosingBraceIgnoresNestedBodies(t *testing.T) {
+	for _, source := range []string{
+		"fn F(a: int) int {\n    let transform := fn(\nvalue: int,\n) int {\n        return value\n    }\n    return a\n}\n",
+		"fn F(a: int, b: int) void {\n    switch a {\n        case 1:\nswitch b {\n            case 2:\n                return\n            }\n        case 3:\n            return\n    }\n}\n",
+	} {
+		p := New(lexer.NewWithFile(source, "nested.sec"))
+		p.ParseProgram()
+		if len(p.Diagnostics()) != 0 {
+			t.Fatalf("%q: %v", source, p.Diagnostics())
+		}
+	}
+}

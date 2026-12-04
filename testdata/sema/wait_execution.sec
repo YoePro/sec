@@ -1,0 +1,89 @@
+module main
+
+fn Shared() void {
+    let channel := try Channel[int](1) { Err(_) => { return } }
+    let tx :<- channel.Tx
+    let rx :<- channel.Rx
+    discard tx
+    discard rx.Receive()
+}
+
+fn Wrapper() void {
+    Shared()
+}
+
+extern "C" fn NativeWait() int32
+
+fn Foreign() void {
+    discard NativeWait()
+}
+
+fn Callback(action: fn() void) void {
+    action()
+}
+
+fn Poll() void {
+    let channel := try Channel[int](1) { Err(_) => { return } }
+    let tx :<- channel.Tx
+    let rx :<- channel.Rx
+    discard tx
+    discard rx.TryReceive()
+    select {
+        value := rx.Receive() => { discard value }
+        default => {}
+    }
+}
+
+fn Unreached() void {
+    discard NativeWait()
+}
+
+fn SpawnOnly() void {
+    let worker := try spawn task Wrapper() { Err(_) => { return } }
+    detach worker
+}
+
+fn Recursive(flag: bool) void {
+    if flag { Recursive(flag) }
+    Shared()
+}
+
+fn SelectWait(rx: ref mut Receiver[int]) void {
+    select {
+        value := rx.Receive() => { discard value }
+    }
+}
+
+@noBlock
+fn PollJoin(worker: Thread[void]) void {
+    select {
+        join worker => {}
+        default => { detach worker }
+    }
+}
+
+fn RunTask() void {
+    let taskHandle := try spawn task Wrapper() { Err(_) => { return } }
+    join taskHandle
+}
+
+fn RunThread() void {
+    let threadHandle := try spawn thread Wrapper() { Err(_) => { return } }
+    join threadHandle
+}
+
+fn RunAwait() void {
+    let awaited := try spawn task Wrapper() { Err(_) => { return } }
+    discard await awaited
+}
+
+fn main() void {
+    Wrapper()
+    Foreign()
+    Callback(Poll)
+    RunTask()
+    RunThread()
+    RunAwait()
+    SpawnOnly()
+    Thread.Yield()
+}

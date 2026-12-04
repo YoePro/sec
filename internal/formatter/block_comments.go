@@ -1,7 +1,6 @@
 package formatter
 
 import (
-	"sort"
 	"strings"
 
 	"sec/internal/cst"
@@ -20,7 +19,14 @@ import (
 //   - rules/tooling/formatter.md — §12(12) surrounding indentation
 //   - rules/tooling/formatter.md — §12(14) preformatted preservation
 func formatCSTBlockComments(text string) string {
-	document := cst.Build(text, "")
+	return runLayoutPass(text, blockCommentEdits)
+}
+
+// blockCommentEdits re-indents standalone multiline block comments of one
+// snapshot.
+// Rules: rules/tooling/formatter.md — §12.
+func blockCommentEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	document := parsed.Document
 	replacements := []formatterReplacement{}
 	for _, element := range document.Elements {
 		if element.Kind != cst.Comment || !strings.Contains(element.Text, "\n") ||
@@ -42,11 +48,29 @@ func formatCSTBlockComments(text string) string {
 		})
 	}
 
-	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
-	for _, replacement := range replacements {
-		text = text[:replacement.start] + replacement.text + text[replacement.end:]
+	return replacements
+}
+
+// applyBlockCommentColumns places the star lines of every standalone
+// multiline block comment one column right of the comment's planned column,
+// so the aligned-star form (§ 12(8)) is written once by the indentation
+// emission at the comment's final indentation.
+// Rules: rules/tooling/formatter.md — §12(8), §12(12).
+func applyBlockCommentColumns(text string, parsed cst.ParsedDocument, plan linePlan) {
+	for _, element := range parsed.Document.Elements {
+		if element.Kind != cst.Comment || !strings.Contains(element.Text, "\n") ||
+			!strings.HasPrefix(element.Text, "/*") || !strings.HasSuffix(element.Text, "*/") {
+			continue
+		}
+		if _, standalone := standaloneCommentIndent(text, element.Span); !standalone || hasNestedBlockComment(element.Text) {
+			continue
+		}
+		first, last := plan.row(element.Span.Start), plan.row(element.Span.End-1)
+		column := plan.rowColumn(first) + 1
+		for row := first + 1; row <= last; row++ {
+			plan.columns[row] = column
+		}
 	}
-	return text
 }
 
 func standaloneCommentIndent(text string, span cst.Span) (string, bool) {

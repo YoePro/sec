@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"sec/internal/ast"
+	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 // importEntry is one parser-confirmed import together with the comments that
@@ -47,13 +47,27 @@ func formatImportRegion(text string, compact bool) string {
 	if !strings.Contains(text, "import") {
 		return text
 	}
-	p := parser.New(lexer.New(text))
-	program := p.ParseProgram()
-	if len(p.Errors()) > 0 || program == nil {
-		return text
+	return runFormatPass(text, func(text string, parsed cst.ParsedDocument) []formatterReplacement {
+		return importRegionEdits(text, parsed, compact)
+	})
+}
+
+// importRegionEdits computes the import-region rewrite of one snapshot as
+// line removals and one region insertion.
+// Rules: rules/tooling/formatter.md — § 13, § 14(1)–(5).
+func importRegionEdits(text string, parsed cst.ParsedDocument, compact bool) []formatterReplacement {
+	if parsed.Parse.HasErrors || parsed.Program == nil {
+		return nil
 	}
-	lines := strings.Split(text, "\n")
-	tokens := lexImportRegionTokens(text)
+	document := parsed.Document
+	comments := importRegionComments(document)
+	// The physical line view comes from the CST line layout of this snapshot.
+	layoutRows := document.LineLayout()
+	lines := make([]string, len(layoutRows))
+	for i, row := range layoutRows {
+		lines[i] = text[row.Span.Start:row.Span.End]
+	}
+	tokens := importRegionTokens(document)
 	tokensByLine := map[int][]lexer.Token{}
 	for _, token := range tokens {
 		tokensByLine[token.Line] = append(tokensByLine[token.Line], token)
@@ -67,19 +81,23 @@ func formatImportRegion(text string, compact bool) string {
 	entryByLine := map[int]*importEntry{}
 	ownedAnchors := map[int]bool{}
 	order := 0
-	for _, statement := range program.Statements {
-		switch statement := statement.(type) {
-		case *ast.ModuleStatement:
+	statements, ok := importRegionStatements(document)
+	if !ok {
+		return nil
+	}
+	for _, statement := range statements {
+		switch {
+		case statement.module:
 			if moduleLine != 0 || len(declarations) > 0 {
-				return text
+				return nil
 			}
 			moduleLine = statement.Token.Line
-		case *ast.ImportStatement:
+		default:
 			// An import selected by @target/@when keeps its own declaration
 			// and position: merging or reordering would move the attribute
 			// onto another statement (attributes.md § 16).
-			if moduleLine == 0 || len(statement.Attributes) > 0 {
-				return text
+			if moduleLine == 0 || statement.selected {
+				return nil
 			}
 			declaration, grouped := byImportToken[statement.Token.ByteStart]
 			if !grouped {
@@ -91,7 +109,7 @@ func formatImportRegion(text string, compact bool) string {
 			first := statement.PathToken
 			if statement.Alias != "" {
 				if statement.AliasToken.Line != statement.PathToken.Line {
-					return text
+					return nil
 				}
 				first = statement.AliasToken
 			}
@@ -106,7 +124,7 @@ func formatImportRegion(text string, compact bool) string {
 		}
 	}
 	if len(declarations) == 0 {
-		return text
+		return nil
 	}
 
 	// Establish each declaration's exact line span and require that its lines
@@ -114,12 +132,12 @@ func formatImportRegion(text string, compact bool) string {
 	for _, declaration := range declarations {
 		importToken, ok := tokenStartingAt(tokensByLine, declaration.firstLine, "import")
 		if !ok {
-			return text
+			return nil
 		}
 		lineTokens := tokensByLine[declaration.firstLine]
 		if len(lineTokens) >= 2 && lineTokens[1].Type == lexer.LPAREN {
 			if len(lineTokens) != 2 || lineTokens[0].ByteStart != importToken.ByteStart {
-				return text
+				return nil
 			}
 			closeLine := 0
 			for line := declaration.firstLine + 1; line <= len(lines); line++ {
@@ -132,18 +150,18 @@ func formatImportRegion(text string, compact bool) string {
 					continue
 				}
 				if !importItemLine(candidates) {
-					return text
+					return nil
 				}
 			}
 			if closeLine == 0 {
-				return text
+				return nil
 			}
 			ownedAnchors[lineTokens[1].ByteStart] = true
 			ownedAnchors[tokensByLine[closeLine][0].ByteStart] = true
 			declaration.lastLine = closeLine
 		} else {
 			if len(declaration.entries) != 1 || !importItemLine(lineTokens[1:]) || lineTokens[0].ByteStart != importToken.ByteStart {
-				return text
+				return nil
 			}
 			declaration.lastLine = declaration.firstLine
 		}
@@ -161,14 +179,14 @@ func formatImportRegion(text string, compact bool) string {
 
 	// MD-055: a group whose blank-line-separated runs carry heading comments
 	// keeps its runs; the comments inside it are attributed by its lines.
-	headed, headedOK := headedImportGroup(lines, tokensByLine, declarations, entryByLine)
+	headed, headedOK := headedImportGroup(importLineComments(document), tokensByLine, declarations, entryByLine)
 	if !headedOK {
-		return text
+		return nil
 	}
 
 	// Attach parser-owned comment groups; a comment the pass cannot attribute
 	// to exactly one import keeps the whole region unchanged.
-	for _, attachment := range program.Comments {
+	for _, attachment := range comments {
 		if len(attachment.Comments) == 0 {
 			continue
 		}
@@ -186,7 +204,7 @@ func formatImportRegion(text string, compact bool) string {
 				continue
 			}
 			if ownedAnchors[attachment.Anchor.ByteStart] || inside {
-				return text
+				return nil
 			}
 		case ast.CommentLeading, ast.CommentDocumentation:
 			if entry, ok := entryByAnchor[attachment.Anchor.ByteStart]; ok {
@@ -201,11 +219,11 @@ func formatImportRegion(text string, compact bool) string {
 				continue
 			}
 			if ownedAnchors[attachment.Anchor.ByteStart] || inside {
-				return text
+				return nil
 			}
 		default:
 			if inside || ownedAnchors[attachment.Anchor.ByteStart] {
-				return text
+				return nil
 			}
 		}
 	}
@@ -226,22 +244,37 @@ func formatImportRegion(text string, compact bool) string {
 
 	insertBefore := declarations[0].firstLine
 	if firstDeclarationLine != 0 && firstDeclarationLine < insertBefore {
-		insertBefore = leadingCommentStart(program.Comments, firstDeclarationLine)
+		insertBefore = leadingCommentStart(comments, firstDeclarationLine)
 	}
-	out := make([]string, 0, len(lines)+2)
+	// The region is inserted at the start of its line (before any removal
+	// that starts there) and every removed line goes with its line break.
+	lineStarts := make([]int, len(lines)+1)
 	for index, line := range lines {
-		number := index + 1
-		if number == insertBefore {
-			out = append(out, "")
-			out = append(out, region...)
-			out = append(out, "")
-		}
-		if removed[number] {
+		lineStarts[index+1] = lineStarts[index] + len(line) + 1
+	}
+	edits := []formatterReplacement{{
+		start: lineStarts[insertBefore-1],
+		end:   lineStarts[insertBefore-1],
+		text:  "\n" + strings.Join(region, "\n") + "\n\n",
+	}}
+	for number := 1; number <= len(lines); number++ {
+		if !removed[number] {
 			continue
 		}
-		out = append(out, line)
+		end := lineStarts[number]
+		if end > len(text) {
+			// The final line has no line break of its own; the one before it
+			// goes, unless that line's own removal already takes it.
+			start := lineStarts[number-1]
+			if start > 0 && !removed[number-1] && insertBefore != number {
+				start--
+			}
+			edits = append(edits, formatterReplacement{start: start, end: len(text)})
+			continue
+		}
+		edits = append(edits, formatterReplacement{start: lineStarts[number-1], end: end})
 	}
-	return strings.Join(out, "\n")
+	return edits
 }
 
 // importRun is one blank-line-separated run of a grouped import declaration
@@ -267,7 +300,25 @@ type importRun struct {
 //   - rules/tooling/formatter.md — § 13 "Imports"
 //   - rules/corrections/applied/md028-md032-md055-try-switch-import-comments-correction-20261012.md — § 4
 //   - rules/corrections/applied/md027-md033-md036-md054-contextual-literals-formatter-configuration-correction-20261012.md — § 3
-func headedImportGroup(lines []string, tokensByLine map[int][]lexer.Token, declarations []*importDeclaration, entryByLine map[int]*importEntry) ([]importRun, bool) {
+func headedImportGroup(commentsByLine map[int][]cst.Element, tokensByLine map[int][]lexer.Token, declarations []*importDeclaration, entryByLine map[int]*importEntry) ([]importRun, bool) {
+	// Each line is classified from its CST tokens and comment elements, so
+	// comment delimiters inside string literals never count.
+	blank := func(line int) bool { return len(tokensByLine[line]) == 0 && len(commentsByLine[line]) == 0 }
+	lineComment := func(line int) (string, bool) {
+		comments := commentsByLine[line]
+		if len(tokensByLine[line]) > 0 || len(comments) != 1 || !strings.HasPrefix(comments[0].Text, "//") {
+			return "", false
+		}
+		return strings.TrimSpace(comments[0].Text), true
+	}
+	blockComment := func(line int) bool {
+		for _, comment := range commentsByLine[line] {
+			if !strings.HasPrefix(comment.Text, "//") {
+				return true
+			}
+		}
+		return false
+	}
 	hasHeading := false
 	var runs []importRun
 	leading := map[*importEntry][]string{}
@@ -293,24 +344,24 @@ func headedImportGroup(lines []string, tokensByLine map[int][]lexer.Token, decla
 			return true
 		}
 		for line := declaration.firstLine + 1; line < declaration.lastLine; line++ {
-			trimmed := strings.TrimSpace(lines[line-1])
+			comment, isLineComment := lineComment(line)
 			switch {
-			case trimmed == "":
+			case blank(line):
 				if len(current.entries) > 0 {
 					if !flush() {
 						return nil, false
 					}
 				}
-			case strings.HasPrefix(trimmed, "//"):
+			case isLineComment:
 				if len(current.entries) == 0 && blankSinceItem {
-					current.heading = append(current.heading, trimmed)
-					if line > declaration.firstLine+1 && strings.TrimSpace(lines[line-2]) == "" && len(current.heading) > 1 {
+					current.heading = append(current.heading, comment)
+					if line > declaration.firstLine+1 && blank(line-1) && len(current.heading) > 1 {
 						return nil, false
 					}
 					continue
 				}
-				pending = append(pending, trimmed)
-			case strings.Contains(trimmed, "/*"):
+				pending = append(pending, comment)
+			case blockComment(line):
 				if len(current.heading) > 0 || hasHeading {
 					return nil, false
 				}
@@ -322,16 +373,10 @@ func headedImportGroup(lines []string, tokensByLine map[int][]lexer.Token, decla
 				}
 				leading[entry] = pending
 				pending = nil
-				if tokens := tokensByLine[line]; len(tokens) > 0 {
-					end := tokens[len(tokens)-1].ByteEnd - tokenLineStart(lines, line)
-					if end >= 0 && end <= len(lines[line-1]) {
-						if rest := strings.TrimSpace(lines[line-1][end:]); rest != "" {
-							if !strings.HasPrefix(rest, "//") {
-								return nil, false
-							}
-							trailing[entry] = rest
-						}
-					}
+				// Only a line comment can follow the entry's tokens here;
+				// a block comment was handled above.
+				if comments := commentsByLine[line]; len(comments) > 0 {
+					trailing[entry] = strings.TrimSpace(comments[len(comments)-1].Text)
 				}
 				current.entries = append(current.entries, entry)
 				blankSinceItem = false
@@ -387,15 +432,6 @@ func renderHeadedImportGroup(runs []importRun) []string {
 		}
 	}
 	return append(region, ")")
-}
-
-// tokenLineStart returns the byte offset at which line starts.
-func tokenLineStart(lines []string, line int) int {
-	offset := 0
-	for index := 0; index < line-1; index++ {
-		offset += len(lines[index]) + 1
-	}
-	return offset
 }
 
 // sortImportEntries orders imports alphabetically by logical import path,
@@ -502,17 +538,131 @@ func leadingCommentStart(comments []ast.CommentAttachment, line int) int {
 	return line
 }
 
-// lexImportRegionTokens returns the real (non-comment) tokens of text.
-func lexImportRegionTokens(text string) []lexer.Token {
-	source := lexer.New(text)
-	tokens := []lexer.Token{}
-	for {
-		token := source.NextToken()
-		if token.Type == lexer.EOF {
-			return tokens
+// importRegionStatement is one top-level module declaration or import entry
+// read from the CST: the module keyword, or an import entry's keyword (shared
+// by the entries of a group), alias and path tokens and selection marker.
+type importRegionStatement struct {
+	module     bool
+	selected   bool
+	Token      lexer.Token
+	AliasToken lexer.Token
+	PathToken  lexer.Token
+	Alias      string
+	Path       string
+}
+
+// importRegionStatements lists the top-level module declaration and import
+// entries in source order from the CST: ModuleStatement and ImportStatement
+// syntax nodes directly under Program and the parser-owned import roles of
+// their tokens. A grouped declaration is one node whose entries are its
+// ImportAlias/ImportPath tokens. It reports false when an import node has no
+// confirmed keyword or entry.
+// Rules: rules/tooling/formatter.md — §§ 5(2)–(5), 13.
+func importRegionStatements(document cst.Document) ([]importRegionStatement, bool) {
+	statements := []importRegionStatement{}
+	previous := cst.Span{Start: -1, End: -1}
+	for _, node := range document.Syntax {
+		if node.Parent < 0 || document.Syntax[node.Parent].Kind != "Program" || node.First < 0 {
+			continue
 		}
-		if token.Type != lexer.COMMENT {
-			tokens = append(tokens, token)
+		switch node.Kind {
+		case "ModuleStatement":
+			for index := node.First; index <= node.Last; index++ {
+				if document.Elements[index].Kind == cst.Token {
+					statements = append(statements, importRegionStatement{module: true, Token: document.Elements[index].Token})
+					break
+				}
+			}
+		case "ImportStatement":
+			if node.Span == previous {
+				continue
+			}
+			previous = node.Span
+			var keyword lexer.Token
+			selected, found := false, false
+			var alias lexer.Token
+			for index := node.First; index <= node.Last; index++ {
+				element := document.Elements[index]
+				switch {
+				case element.HasRole(cst.ImportKeyword):
+					keyword, found = element.Token, true
+					selected = element.HasRole(cst.ImportSelected)
+				case element.HasRole(cst.ImportAlias):
+					alias = element.Token
+				case element.HasRole(cst.ImportPath):
+					if !found {
+						return nil, false
+					}
+					statement := importRegionStatement{selected: selected, Token: keyword, PathToken: element.Token, Path: importPathValue(element.Text)}
+					if alias.Type != "" {
+						statement.AliasToken, statement.Alias = alias, alias.Lexeme
+					}
+					statements = append(statements, statement)
+					alias = lexer.Token{}
+				}
+			}
+			if !found {
+				return nil, false
+			}
 		}
 	}
+	return statements, true
+}
+
+// importPathValue decodes an import path string token.
+func importPathValue(lexeme string) string {
+	if value, ok := lexer.DecodeStringLiteral(lexeme); ok {
+		return value
+	}
+	return lexeme
+}
+
+// importRegionComments returns the parser-established comment groups from
+// the CST trivia attachments, with their anchor and comment tokens.
+// Rules: rules/tooling/formatter.md — §§ 5(2)–(5), 12, 13.
+func importRegionComments(document cst.Document) []ast.CommentAttachment {
+	comments := make([]ast.CommentAttachment, 0, len(document.Trivia))
+	for _, trivia := range document.Trivia {
+		attachment := ast.CommentAttachment{Placement: trivia.Placement}
+		if trivia.Anchor >= 0 {
+			attachment.Anchor = document.Elements[trivia.Anchor].Token
+		}
+		for _, index := range trivia.Elements {
+			if document.Elements[index].Kind == cst.Comment {
+				attachment.Comments = append(attachment.Comments, document.Elements[index].Token)
+			}
+		}
+		comments = append(comments, attachment)
+	}
+	return comments
+}
+
+// importRegionTokens returns the real (non-comment) tokens of the shared CST
+// token tape, in source order.
+// Rules: rules/tooling/formatter.md — § 5(1)–(4), § 13.
+// importLineComments maps every physical line to the comment elements that
+// cover it; a block comment covers each line it spans.
+// Rules: rules/tooling/formatter.md — § 5(2)–(5), § 13.
+func importLineComments(document cst.Document) map[int][]cst.Element {
+	byLine := map[int][]cst.Element{}
+	for _, element := range document.Elements {
+		if element.Kind != cst.Comment {
+			continue
+		}
+		last, _ := element.Token.EndPosition()
+		for line := element.Token.Line; line <= max(last, element.Token.Line); line++ {
+			byLine[line] = append(byLine[line], element)
+		}
+	}
+	return byLine
+}
+
+func importRegionTokens(document cst.Document) []lexer.Token {
+	tokens := []lexer.Token{}
+	for _, element := range document.Elements {
+		if element.Kind == cst.Token || element.Kind == cst.Error {
+			tokens = append(tokens, element.Token)
+		}
+	}
+	return tokens
 }

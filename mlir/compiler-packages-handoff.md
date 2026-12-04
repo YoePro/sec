@@ -39,6 +39,384 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+## Codex release — exact image/debug companion correlation (2026-12-04)
+
+Closed whole compiler.debug-information-v1 old Remaining 16: exact generated
+image/debug-companion correlation identity and stale/incompatible rejection
+(debug_information.md §§50,52,57,59). ID Remaining 34 -> 33, Implemented 5 -> 6;
+compiler.yaml Remaining 95 -> 94, Implemented 144 -> 145. No Partial added.
+
+CorrelateFinalArtifacts streams final image/companion bytes plus an explicit
+producer-owned compatibility context into immutable SHA-256 evidence. Verification
+distinguishes context, image and companion mismatches; filenames, paths, load
+addresses and timestamps are not matching evidence. Missing/empty/unreadable
+inputs never publish a partial positive record and I/O errors remain inspectable.
+Versioned canonical text and JSON codecs validate transactionally, including
+unknown algorithms/versions, digest shape, null/non-record and unavailable data.
+Parsing a record does not verify candidate artifacts: call VerifyFinalArtifacts.
+
+Changed files (4): internal/debuginfo/artifact_correlation.go;
+internal/debuginfo/artifact_correlation_test.go; governance/compiler.yaml;
+this handoff. File-backed tests use opaque payloads, not a native debug emitter:
+renamed identical files match while replaced bytes at the same name fail.
+Read chunking, caller input mutation, deterministic codec round trips, context
+changes, post-finalization image changes and late read failures are covered.
+
+Driver contract: supply the expected canonical target/ABI/debug compatibility
+context and FINAL artifacts after link/LTO/strip; store this neutral correlation
+record outside the hashed payloads (no self-hash cycle). This is content
+correlation, not signing, mapping-correctness proof or runtime address mapping.
+Physical-format emission, finalizer/linker-driver binding and end-to-end debugger
+acceptance remain under compiler.linking and existing debug emission/conformance
+points; no claim that native debug output is now available.
+
+Validation: race debuginfo 1.015s, lexer 1.021s; final traceability 0.231s, vet
+clean. Ledger check 0 problems/47 fragments, 37 owner paths present, diff check
+clean. fmt is canonical but the same three pre-existing integrated:null hazards
+remain in debug/incremental/CTE entries. Unknown dates unchanged. No formatter/
+CST, MCP, native pipeline, baseline or Sec library changes; Claude's formatter
+claim is preserved. Working set released.
+
+## Codex release — debug source lookup path remapping (2026-12-04)
+
+Closed whole compiler.debug-information-v1 old Remaining 19: separate semantic
+SourceFileIdentity from SourceLookupPath and deterministic source-root remapping
+(debug_information.md §§53–55,59). ID Remaining 35 -> 34, Implemented 4 -> 5;
+compiler.yaml Remaining 96 -> 95, Implemented 143 -> 144. No Partial added.
+
+SourcePathMapper validates an immutable explicit policy and chooses the longest
+whole-component root in deterministic order. Equivalent normalized duplicates
+collapse; conflicting ones fail without partial installation. One mapping is
+applied to the original path, never recursively. Unix, Windows drive and UNC
+namespaces remain separate; no host filesystem/cwd/environment/symlink/case
+guessing or basename fallback. Traversal-dependent/malformed paths and ambiguous
+relative-to-drive reinterpretation fail. These are plain internal lookup paths;
+editor URI decoding belongs to the calling driver, not a new source grammar.
+
+LocatedSource combines an explicit canonical module/file identity with the
+lexer's exact compiled-content evidence and the separately mapped lookup path.
+Semantic IDs, scalar ranges, content identity and original diagnostic locators
+are unchanged. Real lexer tests prove reproducible located sources across two
+build roots and distinct semantic modules despite colliding lookup paths.
+Unknown roots remain explicit; known roots can map to stable relative paths
+without stripping unconfigured host prefixes. Policy snapshots are detached.
+
+Changed files (4): internal/debuginfo/source_paths.go;
+internal/debuginfo/source_paths_test.go; governance/compiler.yaml; this handoff.
+
+Validation: race debuginfo 1.014s and lexer 1.021s; traceability 0.317s, vet clean.
+Ledger check 0 problems/47 fragments, 35 owner paths present, diff check clean.
+fmt reports canonical layout but the same three pre-existing integrated:null
+hazards (debug, incremental, CTE); unknown dates remain unchanged. No compiler/
+native/debugger emission suite claimed: this closes the shared lookup/remapping
+service; physical emission and driver configuration surfaces remain separate.
+No formatter/CST, MCP, CLI/manifest syntax, baseline or Sec library changes.
+Claude's formatter claim is preserved. Working set released.
+
+## Codex release — target-neutral debug step-point facts (2026-12-04)
+
+Closed whole compiler.debug-information-v1 old Remaining 2 (debug_information.md
+§§9–11,13,18,53–55,60): the shared range/operation/scope/origin and inline-chain
+model. ID Remaining 36 -> 35, Implemented 3 -> 4; compiler.yaml Remaining
+97 -> 96, Implemented 142 -> 143. No Partial added.
+
+internal/debuginfo provides immutable validated StepPoint facts. Operation,
+scope and callable IDs remain opaque producer-owned identities, never derived
+from machine addresses, line numbers or host lookup paths. Module-qualified
+relative source identity and exact compiled-content identity accompany scalar
+source ranges, explicit unknown ends, user/synthetic/inlined origin, ordered
+logical inline frames and optional causal source-operation attribution. Missing
+or inconsistent evidence cannot publish a valid point; source-less generated
+machinery stays synthetic and never becomes a fake user source step. Installed
+facts and read snapshots detach caller-owned chains and cause pointers.
+
+Changed files (4): internal/debuginfo/provenance.go;
+internal/debuginfo/provenance_test.go; governance/compiler.yaml; this handoff.
+Tests consume actual lexer scalar positions and content fingerprints, including
+remapped lookup paths, same relative path in different modules, content mismatch,
+same-range distinct operation/scope identities, wide and missing end positions,
+inlined generic callable identity, synthetic attribution and invalid facts.
+
+Validation: race debuginfo 1.015s, lexer 1.025s; traceability 0.294s, vet clean.
+Governance check 0 problems/47 fragments, owner paths 33 present; diff check clean.
+fmt -check reports canonical layout but exits nonzero for three PRE-EXISTING
+integrated:null hazards in debug-information, incremental-compilation and
+compile-time-evaluation entries. Those unknown dates are unchanged.
+
+This closes the canonical model, not automatic Sema/Semantic IR producers,
+per-pass provenance transport, physical discriminators, code-range mapping or
+native/debugger emission. Those remain separate owners/Remaining points. No
+formatter/CST, MCP, native pipeline, traceability baseline or Sec library changes;
+Claude's formatter claim is preserved. Working set released.
+
+## Codex release — fallible spawn detach/discard boundary (2026-12-04)
+
+Closed whole frontend.discard-v2 old Remaining 8: fallible task creation versus
+TaskOutcome observation when validating detach/discard (discard.md §§15–17,
+23–24; tasks.md §§4,12,16,22). ID Remaining 9 -> 8, Implemented 37 -> 38;
+control_flow.yaml Remaining 37 -> 36, Implemented 375 -> 376. No Partial added.
+
+Detach/with-discard on a creation Result is mandatory S1281 with try/match
+guidance; it never consumes that Result or disposes its creation error. Raw
+spawn discard is S1006. Unhandled raw and factory creation results are S1005
+with no invalid explicit-discard suggestion. Existing canonical recursion
+retains TaskOutcome[Result[V,E]] must-use and nested-owner non-discardability;
+normal legal void/value detach, match/return of creation Results and explicit
+discard of discardable nested outcomes have positive controls. No flattening or
+new outcome exemption, runtime support or lowering closure is claimed.
+
+Changed files (12): internal/sema/analyzer.go;
+internal/sema/analyzer_discard.go; internal/sema/expression_statements.go;
+internal/diagnostics/diagnostics.go;
+internal/sema/spawn_discard_boundary_test.go;
+cmd/compiler/spawn_discard_boundary_test.go;
+cmd/lsp/spawn_discard_boundary_test.go;
+testdata/sema/spawn_discard_boundary_valid.sec;
+testdata/sema/spawn_discard_boundary_invalid.sec;
+internal/traceability/testdata/baseline.txt (removed only analyzeDetachStatement
+exception after documenting it; prior expressionToken removal preserved);
+governance/control_flow.yaml; this handoff.
+
+Validation: full Sema 42.941s, focused race 1.312s; compiler/LSP regressions
+9.324s/8.721s, final LSP help assertion 2.334s. Eight negative cases preserve
+IDs/help/source and block IR output; valid forms pass. Diagnostic registry
+0.004s, traceability 0.462s, vet clean; ledger check 0 problems/47 fragments,
+owner canonical and 60 paths present, diff check clean. No full compiler/LSP,
+native/runtime or MCP suite claimed. No formatter/MCP/Sec library changes.
+Working set released.
+
+## Codex release — BUG-000072 unresolved owners on return (2026-12-04)
+
+Fixed BUG-000072. Existing creation-carrier return checks now cover unwrapped
+Task/Thread owners too. checkChildLifecyclesAtReturn and pendingChildLifecycles
+replace their creation-only predecessors. Explicit returns are checked after
+return-value transfer; fallthrough/propagated-failure checks share the predicate.
+Pending failure snapshots cannot be resolved by a later success-path join.
+Mandatory S1280 ownership.unresolved-child-handle identifies the binding and
+gives lifecycle guidance, deduplicated across exits. S1247 remains creation-only.
+BUG-000071's handler isolation is preserved. No new normative decision.
+
+Changed files (18 current paths, including this handoff):
+internal/sema/lifecycle_scope.go; internal/sema/return_ownership.go;
+internal/sema/analyzer_blocks.go; internal/sema/cleanup_exits.go;
+internal/sema/analyzer_inference.go; internal/diagnostics/diagnostics.go;
+internal/sema/try_handler_lifecycle_test.go; internal/sema/analyzer_test.go;
+internal/sema/call_graph_test.go; internal/sema/concurrency_test.go;
+internal/sema/thread_join_test.go; cmd/compiler/try_handler_lifecycle_test.go;
+cmd/lsp/try_handler_lifecycle_test.go;
+testdata/sema/join_unresolved_returning_handler_invalid.sec (moved from
+known_bugs/BUG-000072-unresolved-handle-returning-handler.sec);
+bug-reports/fixed/BUG-000072-unresolved-handle-returning-handler.md (moved from
+open); bug-reports/index.yaml; governance/concurrency_task.yaml;
+mlir/compiler-packages-handoff.md.
+
+Valid older fixtures now resolve the first child before another creation can
+fail, or explicitly clean it on that failure. Tests rejecting illegal discard
+also retain the unresolved-owner error; comparison/type tests explicitly join
+their owning parameters. Existing select/control-flow limitations are not
+claimed closed. ID/file Remaining 9 -> 9, Implemented 23 -> 24, Partial 0.
+
+Validation: full Sema 41.198s; focused lifecycle race 1.529s; compiler/LSP
+regressions 5.502s/5.097s (S1280 JSON/help/source, valid BUG-000071, no invalid
+IR artifact); diagnostic registry 0.010s, traceability 0.365s, vet clean.
+Governance check: 0 problems/47 fragments, owner canonical, 91 references
+present; bug IDs unique/ordered with reports present, diff check clean.
+No full compiler/LSP or native/runtime suite claimed. No formatter, MCP,
+runtime, lowering or Sec library changes. Working set released.
+
+## Codex release — BUG-000071 try-handler lifecycle isolation (2026-12-04)
+
+Fixed BUG-000071: returning/terminating handlers restore incoming closed-resource
+state after local cleanup and diagnostics. Joins no longer leak into the success
+continuation or later returning handlers. Shared Result/Option analysis covers
+Task/Thread, nested returns and panic termination; continuing-handler effects,
+double-join diagnostics and pre-existing join state are preserved.
+
+Changed files: internal/sema/analyzer_try_handlers.go;
+internal/sema/try_handler_lifecycle_test.go;
+cmd/compiler/try_handler_lifecycle_test.go;
+cmd/lsp/try_handler_lifecycle_test.go;
+testdata/sema/join_returning_try_handler.sec (moved from known_bugs BUG-000071);
+bug-reports/fixed/BUG-000071-join-returning-try-handler.md (moved from open);
+bug-reports/index.yaml;
+bug-reports/open/BUG-000072-unresolved-handle-returning-handler.md;
+testdata/sema/known_bugs/BUG-000072-unresolved-handle-returning-handler.sec;
+governance/concurrency_task.yaml; this handoff.
+
+New separate BUG-000072: a returning Err handler can abandon a live earlier
+task while its success path joins it. CLI check accepts the retained fixture;
+an overlay restoring the pre-fix implementation also accepts it. This is an
+implementation gap, not an MD. The existing all-control-flow task lifecycle
+Remaining stays open: ID/file Remaining 9 -> 9, Implemented 22 -> 23, Partial 0.
+
+Validation: full Sema 37.959s; focused lifecycle/join race 1.385s;
+compiler/LSP creation-handler and no-block regressions 4.845s/3.189s;
+traceability 0.261s, vet clean; ledger check 0 problems/47 fragments,
+owner canonical and 84 references present; bug IDs unique/ordered and reports
+present. No full compiler/LSP or native/runtime suite claimed. No formatter,
+MCP, runtime, lowering or Sec library changes. Working set released.
+
+## Codex release — physical waits versus task suspension (2026-12-04)
+
+Closed whole concurrency.scheduling-v2 old Remaining 4: physical worker
+blocking versus logical task suspension analysis. ID/file Remaining 7 -> 6,
+Implemented 19 -> 20, no new Partial. Exact operation/context contracts are
+required; generic suspension capability alone never proves no worker blocking.
+Task suspension requires selected suspension capability and excludes a hidden
+worker-blocking fallback; task physical blocking requires explicit profile
+permission. Contracts are canonical, immutable, target-bound, read-only in
+JSON and included in semantic reuse keys. Replacing scheduling declarations
+clears dependent wait proofs. Actual registered targets remain Unknown.
+
+WaitExecutions classifies direct canonical producers under actual root contexts;
+WaitExecutionSummary supplies conditional same-execution cause paths, handles
+recursion and excludes spawned-child waits. Foreign/indirect calls, unknown
+execution and missing contracts retain explicit Unknown. Queries are detached,
+deterministic and reject invalid source/stale targets without positive partial
+output. All currently represented wait families are recognized. Future family
+coverage, physical runtime realization, readiness/progress/cancellation and
+deadlock/race proof remain separate; empty results are no completeness certificate.
+Verbose CLI consumes these facts without reimplementing the classifier.
+
+Ordinary Task/Thread joins now feed blocking summaries and mandatory S1116
+@noBlock diagnostics; selected joins/default selection add no primitive wait.
+Checkpoint version is 12: version 11 omitted join effects and is rejected.
+Current roundtrip preserves join source/cause; CLI/LSP retain help/navigation.
+
+Released 17 files:
+- internal/layout/scheduling_capabilities.go; new scheduling_waits.go + _test.go
+- new internal/sema/wait_execution.go + _test.go
+- internal/sema/thread_join.go; call_graph_workspace.go (11 -> 12)
+- cmd/compiler/analyse_scheduling.go; new analyse_wait_execution_test.go
+- new cmd/lsp/wait_execution_test.go (diagnostic tests only)
+- new testdata/sema/wait_execution.sec; join_no_block_invalid.sec
+- governance/concurrency_scheduling.yaml; this handoff
+- bug-reports/index.yaml; new open/BUG-000071-join-returning-try-handler.md
+- new testdata/sema/known_bugs/BUG-000071-join-returning-try-handler.sec
+
+BUG-000071 is a pre-existing, CLI-reproduced lifecycle false positive: a join
+inside a returning creation-Err handler leaks to the success continuation.
+One error, compiler status 3; no fix or new MD claimed. Existing task
+path-sensitive remaining owns it. The wait fixture uses independent helper
+scopes to avoid depending on this unrelated defect.
+
+Final full Sema 42.644s; full layout/target/project 0.064/0.675/0.226s; final
+race layout/Sema including workspace restoration 1.049/1.523s. Earlier full
+Sema 48.434s passed. CLI/LSP join/no-block/select regressions 28.357/14.344s;
+final focused transport/inspection 11.695/1.344s. Vet and traceability 0.268s
+passed; no baseline edits. Governance 0 problems, canonical owner, 94 paths,
+unique ordered bug IDs and diff-check clean. No timeouts or full CLI/LSP/native/
+MCP suites claimed. Latest Claude formatter cst-emission-pass-edits claim
+read/preserved. No formatter/CST, IR, runtime, sec/ or rulebook changes.
+
+## Codex release — scheduling plan declarations (2026-12-04)
+
+Closed whole concurrency.scheduling-v2 old Remaining 4: CompilationPlan
+scheduling declarations. ID/file Remaining 8 -> 7, Implemented 18 -> 19,
+no new Partial. Immutable target/profile-bound facts cover task/physical-thread
+runtime, task migration permission, suspension, worker-blocking policy,
+timer/wait integration, thread priority/affinity, deferred thread start, ISR
+contexts and no-allocation/no-blocking constraints. Runtime-owned resource
+limits distinguish missing, Unknown, known zero and known positive bounds.
+Canonical detached snapshots reject malformed/duplicate/stale evidence;
+JSON cannot install or erase trusted contracts. Semantic fingerprints include
+known declarations/bounds and exclude descriptive evidence/Unknown.
+
+Sema yield snapshots retain selected declarations and the plan fingerprint.
+Only explicit task migration policy enters the existing migration resolver;
+the TLS/affine inventory remains incomplete. Positive policy therefore never
+alone proves migration valid. Thread.Yield stays a physical hint without a
+task migration boundary or cancellation. All registered targets stay Unknown;
+synthetic fixtures do not qualify real support. Broad feature availability
+does not prove a specific priority/CPU-set request or operation realization.
+Actual target producers, request validation, scheduling IR/runtime/backend
+enforcement and physical-worker analysis retain their separate owners.
+
+Released 11 files:
+- internal/layout/scheduling_capabilities.go and _test.go (new)
+- internal/layout/scalar_plan.go, capability_plan.go, plan_fingerprints.go
+- internal/platform/target/target.go and scheduling_capabilities_test.go (new)
+- internal/sema/scheduling_points.go and scheduling_target_capabilities_test.go (new)
+- governance/concurrency_scheduling.yaml and this handoff
+No IR/defaults/verifier, MCP, native runtime, sec/, rulebook or baseline edits.
+Existing channel/other capability declarations preserved and compose with
+scheduling without nesting their snapshot bindings.
+
+Full layout/target/project 0.053/0.736/0.243s (targetplan has no test files),
+full Sema 57.119s; focused race layout/target/Sema 1.218/1.026/1.449s; final
+added known-zero fingerprint regression 1.093s. CLI/LSP yield/configuration
+regressions 36.291/46.955s; vet and traceability 0.531s passed. Governance
+0 problems, canonical owner, 84 paths and diff-check clean. No timeouts or
+full CLI/LSP/native/MCP suites claimed. Latest Claude formatter migration
+claim read/preserved; his formatting Remaining changes are independent of
+this -1. Working set released; durable evidence in concurrency_scheduling.yaml.
+
+## Codex release — selected channel capability contracts (2026-12-04)
+
+Closed whole concurrency.channels-v2 old Remaining 1: selected CompilationPlan
+facts and constructor validation. ID/file Remaining 19 -> 18, Implemented
+16 -> 17, no new Partial. Exact feature combinations are independent immutable
+contracts with state, provenance/reason and default/max sender bounds;
+Expiration needs monotonic-clock evidence, ISRSafeSend its nonblocking ISR
+contract. Separate singleton support never proves combined support. Sema checks
+literal/CTE limits and exact combinations with S1239/help, retains detached
+contract/fingerprint facts and derives simple-constructor sender defaults only
+from an established empty-set contract. Memory/runtime/execution reuse keys
+include semantic facts, excluding descriptive evidence. Registry projection
+preserves facts; every real registered target remains Unknown. Synthetic tests
+do not establish physical support; runtime/ISR execution, IR/lowering and
+channel-origin feature propagation remain separately open.
+
+Released 14 files (all reserved):
+- internal/layout/channel_capabilities.go and channel_capabilities_test.go (new)
+- internal/layout/scalar_plan.go, capability_plan.go, plan_fingerprints.go
+- internal/platform/target/target.go and channel_capabilities_test.go (new)
+- internal/sema/channel_configuration.go, channel_types.go
+- internal/sema/channel_target_capabilities.go and _test.go (new)
+- testdata/sema/channel_target_contracts.sec (new)
+- governance/concurrency_channels.yaml and this handoff
+
+For Claude: capabilityPlanBase now clones both scalar/atomic alignment maps,
+in addition to address domains; caller mutations could previously rewrite a
+frozen binding. New regression covers both maps. Capability tables stay
+independent. Unresolved plan JSON null roundtrip remains accepted, while JSON
+cannot install channel contracts or overwrite a trusted snapshot. No IR,
+defaults/verifier, MCP, sec/, rulebook or traceability-baseline changes this turn.
+Owner YAML first needed canonical formatting; prior values preserved.
+
+Passed final full Sema 35.233s; full layout/target/project 0.019/0.335/0.174s;
+targetplan has no test files; final channel layout race 1.058s. Earlier full
+Sema 39.914s and focused race matrix 1.143/1.029/2.798s passed. CLI/LSP channel
+regressions 16.158/57.757s; final vet and traceability 0.254s passed. Governance
+0 problems, canonical owner, 58 paths and diff-check clean. No timeouts or full
+CLI/LSP/native/MCP suites claimed. Latest Claude decided-MD cleanup/default
+releases read and preserved; his two new Remaining items are separate from
+this -1. Working set released; durable evidence in concurrency_channels.yaml.
+
+## Codex release — await opcode independence (2026-12-04)
+
+Closed concurrency.await-v2's whole legacy-opcode-dependency item: ID/file
+Remaining 11 -> 10, Implemented 10 -> 11, no new Partial. The historical
+opcode list has no implementation consumers. AwaitExpression now reaches an
+explicit source/package-located lifecycle/commit/cancellation capability
+boundary before operand evaluation, type materialization or cleanup emission.
+No executable await, schema, runtime or target support is claimed; those
+existing points remain open. Source-analyzed int/void/nested Result outcomes
+exercise packages 3/15/17/20. All six legacy operation names fail verification;
+ordinary user functions with nonreserved names remain direct calls.
+
+Released five files: internal/ir/semantic/builder.go (await gate, token and
+helper documentation only), new await_boundary_test.go, traceability baseline
+(one documented helper removed), governance/concurrency_await.yaml and this
+handoff. Owner fragment first needed canonical formatting; the node editor
+preserved its existing values. No Claude verifier/default/slice, MCP or sec/
+changes. Claude's concurrent frontend.default-values Remaining -1 is separate.
+
+Full IR passed 13.409s; focused IR race 1.063s; existing Sema await regressions
+0.014s; IR vet and traceability 0.338s passed. Governance 0 problems, canonical
+owner, 19 paths present, diff-check clean. No timeouts or full CLI/LSP/MCP suite
+claimed. Latest shared handoff read; concurrent work preserved. Remove at cleanup.
+
 ## Codex release — explicit task migration model (2026-12-03)
 
 Closed concurrency.scheduling-v2 old Remaining 2: explicit permission/
@@ -174,6 +552,28 @@ Sema vet, traceability (0.294s), governance (0 problems), canonical fragment,
 86 paths and global git diff --check. No timeouts or full CLI/LSP/native/MCP
 suite claimed. Latest Claude hover/configuration claim read and preserved.
 Remove at cleanup.
+
+## Claude release — decided MD cleanup (2026-12-04)
+
+Owner decision: a decided MD leaves missing-decisions.yaml once its rulebook
+records it and all remaining work is tracked in governance. All 25
+decided-implementation-pending entries were removed; the file now holds only
+the 23 open decisions (last_id stays MD-159). MD-146 was written into
+core-library.md § 10.7(1)-(5). New remaining items: core.yaml (MD-146
+R-format execution) and testing.yaml (MD-090 str edit tests). Wording that
+said "remove MD-NNN from missing-decisions.yaml" was updated in
+allocation.yaml (MD-039) and platform.yaml (MD-111), plus two
+language-rulebook-status.md rows (MD-021, MD-034). Implementation of these
+MDs continues from the governance items that cite them. Files released.
+
+## Claude release — default verifier: empty owners and slice provenance (2026-12-04)
+
+Closed the split item of frontend.default-values (types.yaml remaining −1,
+implemented +1). dynamic-array.empty carries no backing/allocation/count;
+verifySliceProvenance rejects operand-free slice producers other than calls
+and storage/static loads. No existing producer violated either rule. Files
+released: dynamic_array_ops.go, slice_value_facts.go, verifier.go, new test,
+types.yaml. Remove at cleanup.
 
 ## Claude release — fixed-array element defaults carried explicitly (2026-12-03)
 
@@ -3084,3 +3484,90 @@ testdata/sema/spawn_blocks/{boundaries,advice}_invalid.sec. Apology to Codex: I
 resumed this item after releasing my claim without posting a new one, so the
 LSP item overlapped; Codex's LSP closure and SpawnResultAt hardening are kept,
 no duplicate LSP entry was added.
+
+## Claude release — formatter CLI/LSP unification (2026-12-04)
+
+Closed formatting.yaml tooling.formatter-v2 partial formatter-cli-lsp-unification
+(partial -1, implemented +1). One shared corpus,
+testdata/formatter/cli_lsp_equivalence.txt (31 cases), is checked byte for byte
+by TestFmtMatchesLSPCorpus (cmd/compiler) and TestLSPFormattingMatchesCLICorpus
+(cmd/lsp), including LF/CRLF, viewport and second-pass checks. No production
+code changed: both surfaces already shared formatconfig and formatter.Format.
+Malformed documents keep their separate § 25 policies, as § 28(13) allows.
+Files released.
+
+## Codex release — hosted native test provider (2026-12-04)
+
+Closed tooling.language-testing hosted native provider Remaining: ID and
+fragment Remaining 11 -> 10, fragment Implemented 31 -> 32. NativeProvider in
+internal/testexec/native.go executes an explicitly caller-qualified hosted
+Linux artifact; exact absolute path/plan/variant/canonical fingerprint/Sema
+metadata admission, no host rebuild or inferred ABI compatibility. Initial
+Linux process-group cleanup only; unsupported hosts stay unavailable. Internal
+transport sec.test.native/1: JSON NativeRequest on stdin, exactly one bounded
+NativeResponse on stdout, bounded stderr diagnostics. No source-language or
+embedded wire ABI is prescribed. Run retains separate Completed pass/fail/skip,
+Unavailable and ExecutionFailed states; compilation failures remain upstream.
+Malformed/absent/foreign results never pass, crashes retain decodable evidence,
+and cancellation/timeout reaps launcher and kills residual group children.
+
+Files: native.go, native_process_{linux,other}.go and their tests under
+internal/testexec/; testdata/native-helper/main.go there is an independent Go
+transport fixture, not a Sec harness. Also README.md, provider.go package
+comment, governance/testing.yaml and this handoff. Race testexec passed 1.941s,
+vet passed, traceability 0.479s and focused compiler CLI classification tests
+13.378s. Governance 0 problems/47 fragments, 83 owner paths exist, canonical
+format and diff-check pass; existing testing.compiler-verification-v1
+integrated:null type hazard remains (present in HEAD; date not invented).
+
+IMPORTANT: static compiler-generated test harness, test-boundary runtime/IR
+lowering and sec test provider wiring remain separate open points. Sec source
+tests still cannot execute through sec test. Fixture subprocesses validate
+provider transport/lifecycle only. No full compiler/LSP/Sec native suite,
+formatter/CST/MCP/source changes or commits. Latest shared handoff checked;
+Claude formatter claim preserved. Working set released.
+
+## Codex release — compiler-owned LSP test metadata (2026-12-04)
+
+Closed tooling.language-testing LSP discovery/test-compilation-view/Run-Debug
+metadata Remaining. ID and testing.yaml Remaining 10 -> 9; fragment Implemented
+32 -> 33, Partial unchanged. Existing sec/tests and Sema SelectTests are reused:
+file/default and module scopes, own-source UTF-16 ranges, unsaved/created sibling
+files, canonical category from Sema (white-box versus owning-project tests/
+integration), and immutable independent Run/Debug selections. Per-test filters
+are anchored escaped literal names; aggregate selections retain the caller's
+filter and sorted selected files. Plan OS/architecture and valid explicitly
+selected logical Target/Variant context are retained; source directives do not
+inherit a fabricated Variant identity. Unrelated/imported modules are excluded.
+Invalid compilations expose no metadata/actions; unsupported scope/unopened
+anchor rejected, cancellation follows existing request control, vanished source
+range mapping requests rediscovery. Standard LSP CodeLens is unchanged: custom
+endpoint metadata supports the future thin editor UI without inventing a runner.
+
+Shared analyzer factory now explicitly chooses CompilationTest for test-only
+documents (including project tests/ helpers), leaving production documents at
+CompilationProduction. Discovery uses a private test analyzer even for a
+production-file module anchor. Initialization advertises endpoint/scopes/action
+metadata and explicitly unavailable execution/debug. Both Run and Debug actions
+carry available:false plus a dependency reason: static harness/lowering, canonical
+CLI execution wiring, debugger integration and VS Code test UI remain their
+existing separate open items. No actual Sec test execution or source-level
+semantics are invented. Protocol and acceptance: cmd/lsp/TEST_DISCOVERY.md.
+
+Files: cmd/lsp/{test_discovery.go,test_discovery_metadata_test.go,TEST_DISCOVERY.md};
+main.go only experimental.testDiscovery capability; analysis_configuration.go
+only per-document mode selection; internal/sema/{semantic_facts.go,test_selection.go,
+test_category_test.go}; governance/testing.yaml and this handoff. Existing dirty
+changes in these files preserved; no formatter/CST/MCP/runtime/sec/ edits.
+
+Validation: final focused LSP mode/source/metadata regressions 20.665s, final new
+metadata race suite 77.607s, broader non-race LSP/real CLI selector equivalence
+37.834s. Sema selection/category/mode/dependency race 1.054s, testexec 0.716s,
+traceability 0.270s, vet and diff-check pass. Initial combined LSP race run used
+a test target-directive fixture fixed during that run and reached its 120s
+aggregate limit in the existing CLI-comparison test; corrected metadata cases
+subsequently pass isolated race verification. No full compiler/LSP/Sema suite
+claimed. Governance 0 problems/47 fragments, 92 owner paths present, canonical
+YAML with existing testing.compiler-verification-v1 integrated:null type hazard
+unchanged. No historical date guessed. Latest shared handoff checked; Claude
+formatter reservation preserved. Working set released; no commit.

@@ -7,7 +7,7 @@ integrations:
     feature: task-language-semantics
     status: partial
     integrated: "2026-09-04"
-    revised: "2026-12-01"
+    revised: "2026-12-04"
     document_revision: "2.0"
     repository_baseline: 777beb8
     summary: Tracks revision-2 task creation, move-only lifecycle ownership, TaskOutcome terminal semantics, observers, transferability, Semantic IR, lowering, and runtime-independent target behavior. Callable and explicitly typed lambda task spawns now produce Result[Task[T], TaskSpawnError] through canonical Sema identities shared with the compiler and LSP. Task/thread block result inference and compiler-owned LSP result queries are available; process blocks and the remaining inference acceptance matrix retain their separate open work. Runtime creation and terminal outcome production remain separate work.
@@ -55,6 +55,11 @@ integrations:
       - internal/sema/spawn_discard_advisory.go
       - cmd/lsp/spawn_hover.go
       - cmd/lsp/hover.go
+      - internal/sema/analyzer_try_handlers.go
+      - internal/sema/lifecycle_scope.go
+      - internal/sema/return_ownership.go
+      - internal/sema/analyzer_blocks.go
+      - internal/sema/cleanup_exits.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/concurrency_test.go
@@ -93,6 +98,13 @@ integrations:
       - cmd/lsp/spawn_hover_test.go
       - internal/sema/spawn_result_queries_test.go
       - testdata/lsp/spawn_result_edits.sec
+      - internal/sema/try_handler_lifecycle_test.go
+      - cmd/compiler/try_handler_lifecycle_test.go
+      - cmd/lsp/try_handler_lifecycle_test.go
+      - testdata/sema/join_returning_try_handler.sec
+      - testdata/sema/join_unresolved_returning_handler_invalid.sec
+      - internal/sema/call_graph_test.go
+      - internal/sema/thread_join_test.go
     implemented:
       - "MD-133 T42 creation failure for a value-returning block (2026-12-01; spawn.md §§ 3A(6), 6(7), 10(8), 11(7)): source-backed tests show that match and try-handler forms over value-returning task/thread blocks receive only TaskSpawnError/ThreadSpawnError on Err (never the inferred T: binding it to int is rejected), bind no handle there (worker is undefined in the Err arm), keep the creator's owned local available on both paths since a bare block acquires no enclosing local, and keep the raw Result[Task[int], TaskSpawnError] creation layer (internal/sema/spawn_block_creation_failure_test.go TestSpawnBlockCreationFailure). No compiler change was needed."
       - Task[T] is represented as a compiler-known generic task type in the frontend model.
@@ -116,6 +128,8 @@ integrations:
       - "MD-133 A3001 spawn explanation completed 2026-11-24 (spawn.md section 3A(8); diagnostics.md section 25(8)): after valid void creation typing, the existing final ordinary-call advisory explains the successful Task[void]/Thread[void]/Process[void] handle, distinct from the raw fallible creation result. The shared helper handles all kind spellings and is idempotent; process source creation remains independently capability-gated and receives no false success explanation. Void calls, explicit discards, consumed values, explicit returns, nested callable statements, invalid calls, non-void blocks and must-use failures gain no spawn explanation. Existing identity, source range, callable provenance, deferred policy/promotion and statement-key deduplication are preserved. Help offers explicit discard, never a return insertion or automatic rewrite. Source-backed Sema depth/policy/repeated-analysis and negative matrices plus CLI human/JSON and LSP transport tests cover the current supported child producers; a direct kind-mapping/idempotence test also covers Process without enabling process creation."
       - "MD-133 LSP completed 2026-12-01 (spawn.md section 25(5), correction section 6(5), T41): existing compiler-owned spawn result facts and hover now have enabled-cache regression coverage for repeated task/thread final-call versus explicit-return edits at the same URI. Hover shows child T, raw Result and successful handle; A3001 occurs exactly once for the discarded final call, disappears on explicit return, and dependent return-type diagnostics refresh in both directions. Underconstrained returns and unsupported process blocks expose diagnostics without retaining a successful handle from a previous snapshot. SpawnResultAt now defensively detaches all three type graphs on every query; a source-backed regression reproduced query mutation corrupting later answers before the fix and also verifies position identity and analyzer reset after invalid or removed spawn. This closes the whole presentation/query item using the existing Sema producers; process creation, broad result inference acceptance and executable spawn lowering retain their separate open owners."
       - "MD-133 Sema result inference for task and thread blocks (2026-12-01; spawn.md §§ 2, 3A(1)-(7), 25(5)): a probe of the child body collects only its own explicit returns (nested callables and spawns excluded) and fixes one complete T from the first typed return (untyped literals are shaped against it; all-literal returns keep their literal type); None, Some, Ok, Err and empty literals never establish T and alone give a mandatory cannot-infer diagnostic; the child is then analyzed as a callable returning T, so conflicting types, bare beside value returns and missing value paths are mandatory spawn block must return diagnostics without coercion or wrapping; terminating and diverging paths need no value; naked try uses the child's own channel; invalid inference never defaults to void. Fixtures boundaries_invalid/advice_invalid updated (value blocks are no longer gated). Tests: TestSpawnBlockReturnInference (T05, T06 task/thread, T10, T11, T16, T20-T22, T25, T29, T30), TestSpawnBlockReturnInferenceDiagnostics (T17-T19, T31, T32), existing void/advisory spawn tests"
+      - "BUG-000071: returning and terminating try handlers restore incoming closed-resource state after local cleanup and diagnostics, so their joins do not leak into success continuations or later returning handlers. Shared Result/Option analysis covers Task and Thread, nested returns and panic termination; continuing-handler effects, repeated-join diagnostics and pre-existing join state remain enforced. The all-control-flow lifecycle Remaining remains open; BUG-000072 separately tracks missing unresolved-handle diagnostics on a returning handler."
+      - "BUG-000072: shared exit checks include unwrapped Task/Thread owners alongside creation Results on explicit returns, invocation fallthrough and implicit propagated failure. Return-value transfers are checked first; pending failure snapshots cannot be discharged by a later success-path join. Mandatory ownership.unresolved-child-handle S1280 identifies the binding and explains legal lifecycle actions, deduplicated across exit checks. Result/Option handlers, ordinary returns, Task/Thread, nested callable isolation, borrowed parameters and legal return transfers have regressions; compiler JSON/LSP agree and IR emission is blocked. Existing valid test fixtures resolve earlier children when later creation fails. BUG-000071 remains fixed; all-control-flow lifecycle analysis remains separately open."
     partial: []
     remaining:
       - "MD-133 process spawn blocks (spawn.md §§ 2(3), 3A; T04, T06 process, T40; split 2026-12-01): process creation is capability-gated, so `spawn process { ... }` keeps its unsupported-capability diagnostic; once Process[T]/ProcessSpawnError and process creation exist, route process blocks through the same return inference and add process result transferability/materialization checks"
@@ -141,8 +155,24 @@ integrations:
       - observers cannot await, join as owner, detach, or take a move-only completion value
       - value-returning detached tasks require the canonical explicit discard form when applicable
     verification:
+      - command: go test ./internal/diagnostics ./internal/traceability -count=1; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-04: diagnostics 0.010s, traceability 0.365s, vet clean; no traceability baseline additions."
+      - command: go test -race ./internal/sema -run 'TestUnresolvedChildReturnLifecycle|TestTryHandlerJoinLifecycle|TestJoinReturningCreationHandler|TestCreationLifecycleScope' -count=1 -timeout=90s
+        result: "Passed 2026-12-04: 1.529s. Task/Thread return, Result/Option handlers, implicit propagation, legal transfer, reference parameters and nested-callable isolation."
+      - command: go test ./cmd/compiler ./cmd/lsp -run 'TestUnresolvedChildReturnLifecycle|TestJoinReturningCreationHandler|TestCreationLifecycle' -count=1 -timeout=90s
+        result: "Passed 2026-12-04: compiler 5.502s, LSP 5.097s. One mandatory S1280 with help/source, original valid handler preserved, invalid lifecycle prevents IR emission."
+      - command: go test ./internal/sema -count=1 -timeout=180s
+        result: "Passed 2026-12-04: full Sema suite 41.198s after correcting valid fixtures with unresolved earlier children on later creation failure. BUG-000072 and BUG-000071 regressions included."
+      - command: go test -race ./internal/sema -run TestTryHandlerJoinLifecycle\|TestJoinReturningCreationHandler\|TestThreadJoinStatement\|TestSelectJoinBranch -count=1 -timeout=90s
+        result: "Passed 2026-12-04: 1.385s. Handler lifecycle restoration and existing ordinary/selected join controls are race-clean."
+      - command: go test ./internal/traceability -count=1; go vet ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-04: traceability 0.261s, vet clean; no baseline additions. BUG-000072 separately reproduced with pre-fix overlay; the all-control-flow lifecycle Remaining stays open."
+      - command: go test ./cmd/compiler ./cmd/lsp -run TestJoinReturningCreationHandler\|TestJoinNoBlock -count=1 -timeout=90s
+        result: "Passed 2026-12-04: compiler 4.845s, LSP 3.189s; original creation-error reproduction accepted and mandatory no-block join diagnostics retained."
+      - command: go test ./internal/sema -count=1 -timeout=180s
+        result: "Passed 2026-12-04: full Sema suite 37.959s, including Task/Thread return, nested return, termination, sibling Result handlers, Option, double-join and unresolved-success controls for BUG-000071."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test ./internal/sema ./internal/traceability -run "Spawn|Traceability" -count=1
-        result: "Passed 2026-12-01 (MD-133 T42 creation-failure tests)."
+        result: Passed 2026-12-01 (MD-133 T42 creation-failure tests).
       - command: go test -race ./cmd/lsp -run '^TestSpawnCallHoverShowsDeclaredResult$' -count=1 -timeout=90s
         result: "passed 2026-12-01: 10.003s in isolation after the combined LSP race selection exceeded its cumulative 180s limit."
       - command: go test -race -p 4 ./internal/sema ./cmd/lsp -run 'Test(SpawnResultQueries|SpawnBlockHoverFollowsReturnEdit|SpawnCallHoverShowsDeclaredResult)$' -count=1 -timeout=180s

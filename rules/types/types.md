@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
+- **Last updated:** 2026-12-04 (§§ 3(2), 7(2), 7(6), 46(2) Owner/PreparedOwner recognition per owner.md § 12(2)); 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
 - **Document revision:** 2.6
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/types/types.md`
@@ -75,6 +75,7 @@
 | borrowed slices | `ref T[]`, `ref mut T[]` |
 | safe references | `ref T`, `ref mut T` |
 | raw addresses | `RawPtr[T]` |
+| owning indirection (0.1.1) | `Owner[T]`, `PreparedOwner[T]` |
 | callable types | `fn(T, U) R`, `mut fn() R`, `-> fn() R` |
 | first-class collections | `list`, `map`, `set` |
 | first-class shaped types | `vector`, `matrix`, `tensor`, `tensor_view` |
@@ -279,6 +280,9 @@ TensorLayout[Rank]
 MemorySpace
 
 RawPtr[T]
+
+Owner[T]
+PreparedOwner[T]
 ```
 
 **§ 7(3)** Being compiler-known does not make these types structural.
@@ -289,6 +293,20 @@ RawPtr[T]
 type. Its explicit conformance, yielded type, and static `for` resolution are
 defined by `rules/control-flow/flowcontrol_for.md`. Compiler knowledge of the
 interface does not create a runtime interface representation.
+
+**§ 7(6)** `Owner[T]` and `PreparedOwner[T]` (Sec 0.1.1) are compiler-known
+nominal MoveOnly types owned by `rules/memory/owner.md`. `Owner[T]` is the
+unique value-ownership capability for one initialized `T` in separately
+provided storage; `PreparedOwner[T]` is the unique reservation capability that
+prepares such storage. Their type identity is nominal per argument `T`; they
+are neither aliases of `ref T`, `RawPtr[T]` or any `Box[T]`, nor structural
+types. An immediate safe-reference argument (`ref U`, `ref mut U`) is invalid,
+also through generic substitution (owner.md § 3(4)). Neither type has an
+implicit default or empty state; absence is `Option[Owner[T]]` (owner.md
+§ 2(6)). `Owner[T]` has a finite carrier layout and is an indirection boundary
+in the layout graph, which admits recursive types (owner.md §§ 2(2), 7).
+Construction, borrowing, transfer, termination and the approved Arena
+integration are defined only by owner.md; this paragraph adds no operation.
 
 ---
 
@@ -2423,6 +2441,7 @@ copy_move.md
 borrowing.md
 lifetime_analysis.md
 raw_pointers.md
+memory/owner.md
 functions.md
 declarations/lambda-functions.md
 declarations/generics.md

@@ -1,0 +1,17 @@
+module main
+
+fn SenderLimit() uint {
+    return 4
+}
+
+fn Make(capacity: uint) Result[void, AllocationError] {
+    let explicit := try Channel[int](ChannelOptions {
+        Capacity: capacity,
+        MaxSenders: SenderLimit(),
+        Capabilities: {},
+    })
+    discard explicit
+    let simple := try Channel[int](capacity)
+    discard simple
+    return Ok()
+}

@@ -40,6 +40,12 @@ type ResolvedScalarPlan struct {
 	// PhysicalThreads carries the selected physical execution identity contract.
 	// Rules: rules/concurrency/cancellation.md §24.
 	PhysicalThreads PhysicalThreadCapabilities
+	// Channels carries exact optional-feature combinations and sender bounds.
+	// Rules: rules/concurrency/channels.md §§6,56.
+	Channels ChannelCapabilities
+	// Scheduling declares independent runtime features and resource bounds.
+	// Rules: rules/concurrency/scheduling.md §§46–48.
+	Scheduling SchedulingCapabilities
 	// Float is the binary floating-point contract (P20 § 83); zero is Unknown.
 	Float FloatCapabilities
 	// Alignments are the target's typed scalar alignment facts (MD-141),
@@ -67,6 +73,7 @@ type ResolvedScalarPlan struct {
 // rules/concurrency/atomics.md — §37(1–5); rules/concurrency/ipc.md — §§118–124.
 // rules/concurrency/mutex.md — §§27,60 (target/profile lock contracts).
 // rules/concurrency/cancellation.md — §24 (physical-thread identity contract).
+// rules/concurrency/scheduling.md — §47 (scheduler declaration binding).
 func (p ResolvedScalarPlan) Validate() error {
 	if p.TargetOS == "" || p.TargetArch == "" {
 		return fmt.Errorf("scalar plan requires target OS and architecture")
@@ -99,6 +106,12 @@ func (p ResolvedScalarPlan) Validate() error {
 		return err
 	}
 	if err := p.PhysicalThreads.validateFor(p); err != nil {
+		return err
+	}
+	if err := p.Channels.validateFor(p); err != nil {
+		return err
+	}
+	if err := p.Scheduling.validateFor(p); err != nil {
 		return err
 	}
 	return validateAddressDomains(p.AddressDomains)

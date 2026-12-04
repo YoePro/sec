@@ -147,7 +147,14 @@ type Parser struct {
 	// lineFirstColumns maps a source line to the column of its first token
 	// (stray_brace_recovery.go).
 	lineFirstColumns map[int]int
-	sourceTokenKeys  map[string]struct{}
+	// functionBodyDepth and switchDepth count the function bodies and switch
+	// bodies being parsed. MD-132 layout evidence applies only to the
+	// outermost one: closing a nested lambda body or a switch inside a case
+	// returns to a context where the statement or case that follows is legal,
+	// so the brace-only parse is no error there.
+	functionBodyDepth int
+	switchDepth       int
+	sourceTokenKeys   map[string]struct{}
 }
 
 type diagnosticKey struct {
@@ -1956,12 +1963,14 @@ func (p *Parser) parseSwitchStatement() ast.Statement {
 	}
 	p.nextToken()
 	p.nextToken()
+	p.switchDepth++
+	defer func() { p.switchDepth-- }()
 
 	for p.curToken.Type != lexer.EOF {
 		if p.curToken.Type == lexer.RBRACE {
 			// MD-132: a deeper-indented `}` followed by another case keeps
-			// the switch open instead of closing it early.
-			if p.strayClosingBrace(stmt.Token, "switch", switchContinuesWith) {
+			// the outermost switch open instead of closing it early.
+			if p.switchDepth == 1 && p.strayClosingBrace(stmt.Token, "switch", switchContinuesWith) {
 				p.nextToken()
 				continue
 			}
@@ -4145,12 +4154,16 @@ func (p *Parser) parseStatementBlockCore(name string) *ast.BlockStatement {
 		p.addError("unterminated %s", name)
 		return block
 	}
+	if name == "function body" {
+		p.functionBodyDepth++
+		defer func() { p.functionBodyDepth-- }()
+	}
 	p.nextToken()
 	for p.curToken.Type != lexer.EOF {
 		if p.curToken.Type == lexer.RBRACE {
 			// MD-132: inside a function body, a deeper-indented `}` followed
 			// by a statement-only token cannot end the function.
-			if name == "function body" && p.strayClosingBrace(opener, name, functionBodyContinuesWith) {
+			if name == "function body" && p.functionBodyDepth == 1 && p.strayClosingBrace(opener, name, functionBodyContinuesWith) {
 				p.nextToken()
 				continue
 			}
@@ -8032,7 +8045,7 @@ func isDocumentableDeclaration(node ast.Node) bool {
 		*ast.RegisterField,
 		*ast.FunctionDeclaration, *ast.LetStatement, *ast.LetGroupStatement,
 		*ast.ImplStatement, *ast.InitDeclaration, *ast.FreeDeclaration, *ast.PropertyDeclaration,
-		*ast.EventDeclaration, *ast.UnitMetadataDeclaration:
+		*ast.EventDeclaration, *ast.UnitMetadataDeclaration, *ast.TestDeclaration:
 		return true
 	default:
 		return false

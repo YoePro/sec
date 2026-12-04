@@ -68,7 +68,8 @@ fn Calculate() int {
 
 fn Selected() void {
     let worker := try spawn thread Calculate() { Err(_) => { return } }
-    let work := try spawn Calculate() { Err(_) => { return } }
+    let work := try spawn Calculate() { Err(_) => { join worker
+        return } }
     select {
         join worker => {
             join work
@@ -112,7 +113,7 @@ fn Unresolved() void {
 `)
 	want := []string{
 		"thread worker is used by more than one branch in the same select",
-		"thread worker was already joined at 23:9",
+		"thread worker was already joined at 24:9",
 		"task work is used by more than one branch in the same select",
 		"owned thread worker is unresolved at scope exit",
 	}

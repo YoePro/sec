@@ -52,6 +52,16 @@ type TestSourceLocation struct {
 	EndColumn int
 }
 
+// TestCategory distinguishes same-module white-box tests from project tests/
+// integration modules. It is compiler metadata, never a generated symbol kind.
+// Rules: rules/tooling/testing.md §§4.3,8.1,39.4.
+type TestCategory string
+
+const (
+	TestWhiteBox    TestCategory = "white-box"
+	TestIntegration TestCategory = "integration"
+)
+
 // ResolvedTestMetadata is the compiler-owned frontend description consumed by
 // later test planning, canonical IR, and tooling integrations.
 //
@@ -60,6 +70,7 @@ type TestSourceLocation struct {
 //   - rules/tooling/testing.md — § 33.1 "Explicit semantic identity"
 //   - rules/tooling/testing.md — § 39.4 "Runnable test metadata"
 type ResolvedTestMetadata struct {
+	Category    TestCategory
 	Identity    TestIdentity
 	Name        string
 	Source      TestSourceLocation

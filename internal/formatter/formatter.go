@@ -4,7 +4,6 @@ package formatter
 import (
 	"fmt"
 	"strings"
-	"unicode"
 
 	"sec/internal/ast"
 	"sec/internal/cst"
@@ -120,7 +119,7 @@ type Result struct {
 //   - rules/tooling/formatter.md — Appendix A.5 "Build lossless syntax and trivia support"
 //   - rules/memory/ownership.md — §34 "Formatter and LSP requirements"
 func Format(source Source, options Options) Result {
-	original := cst.Parse(source.Text, "")
+	original := parseSnapshot(source.Text)
 	preserve := func() Result {
 		return Result{Text: source.Text, Comments: append([]ast.CommentAttachment(nil), original.Program.Comments...), Malformed: true}
 	}
@@ -128,7 +127,7 @@ func Format(source Source, options Options) Result {
 		return preserve()
 	}
 	text := format(source.Text, options)
-	parsed := cst.Parse(text, "")
+	parsed := parseSnapshot(text)
 	if parsed.Malformed {
 		if original.Malformed && options.Fix {
 			return correctSafeSiblings(source, options, original)
@@ -150,7 +149,7 @@ func Format(source Source, options Options) Result {
 		ordinary := options
 		ordinary.Fix = false
 		text = format(text, ordinary)
-		parsed = cst.Parse(text, "")
+		parsed = parseSnapshot(text)
 		if parsed.Malformed || (!options.Fix && !sameLiteralData(original.Document, parsed.Document)) {
 			return preserve()
 		}
@@ -251,20 +250,31 @@ func format(text string, options Options) string {
 		normal = fixStateTestBadPractice(normal)
 		normal = fixLegacyAssignedNamedType(normal)
 		normal = fixLegacyTargetDirective(normal)
+		normal = fixForeignFunctionKeyword(normal)
+		normal = fixReversedTypeDeclarationOrder(normal)
 	}
-	normal = formatModuleStatic(normal)
+	normal = formatRewritePhase(normal, options.compact())
 	normal = formatHardwareDeclarations(normal)
-	normal = formatImportRegion(normal, options.compact())
 	normal = formatStructuralBlockLayout(normal)
 	normal = formatPropertyAccessorLayout(normal)
 	normal = formatVerticalSpacing(normal, options.compact())
 	normal = formatCSTTokenSpacing(normal)
 	normal = formatCSTBlockComments(normal)
-	parsedLayout := cst.Parse(normal, "")
-	layout := parsedLayout.Document.LineLayout()
+	normal = formatExecutableBlockBreaks(normal)
+	normal = formatCallableParameterListLayout(normal, options.lineWidth(), options.indentationWidth())
+	normal = formatMultilineInfixLayout(normal, options.indentationWidth())
+	normal = formatCSTLineComments(normal)
+	normal = formatPlannedCSTRoles(normal, options.indentationWidth(), options.maximumAlignmentPadding())
+	// rules/tooling/formatter.md, Alignment groups and General trailing-comment
+	// alignment: one CST comment-column plan against the planned structural
+	// columns, so comment text never participates in structural indentation
+	// and a second formatting pass is a fixed point (§ 29).
+	normal = alignDeclarationTrailingComments(normal, options.maximumAlignmentPadding())
+	plan := newFormattingPlan(normal, layoutSnapshot(normal), options.indentationWidth())
+	layout := plan.layout
 	out := make([]string, 0, len(layout))
 	blank, lastOpensBlock := false, false
-	for _, row := range layout {
+	for rowIndex, row := range layout {
 		if row.Opaque {
 			out = append(out, normal[row.Span.Start:row.Span.End])
 			lastOpensBlock = row.OpensBlock
@@ -277,10 +287,6 @@ func format(text string, options Options) string {
 			continue
 		}
 		body := normal[row.Body.Start:row.Body.End]
-		if options.Fix {
-			body = normalizeReversedTypeDeclaration(body)
-			body = normalizeFunc(body)
-		}
 		if blank && (lastOpensBlock || row.ClosingBlock) {
 			blank = false
 		}
@@ -288,27 +294,12 @@ func format(text string, options Options) string {
 			out = append(out, "")
 			blank = false
 		}
-		out = append(out, strings.Repeat(" ", row.Level*options.indentationWidth())+body)
+		out = append(out, strings.Repeat(" ", plan.rowColumn(rowIndex))+body)
 		lastOpensBlock = row.OpensBlock
 	}
 	hadFinal := strings.HasSuffix(normal, "\n")
 
-	// rules/tooling/formatter.md, Alignment groups and General trailing-comment
-	// alignment. Run after indentation so CLI and LSP observe identical visual
-	// columns and comment text never participates in structural indentation.
-	out = alignDeclarationTrailingComments(out, options.indentationWidth(), options.maximumAlignmentPadding())
 	result := strings.Join(out, "\n")
-	result = formatExecutableBlocks(result, options.indentationWidth())
-	result = formatCallableParameterListLayout(result, options.lineWidth(), options.indentationWidth())
-	result = formatCSTRoles(result, options.maximumAlignmentPadding())
-	result = formatMultilineInfixLayout(result, options.indentationWidth())
-	result = formatExpressionContinuations(result, options.indentationWidth())
-	// The role pass may widen field, register, and named-type columns; align
-	// trailing comments again against those final columns so a second
-	// formatting pass is a fixed point (rules/tooling/formatter.md §29).
-	result = strings.Join(alignDeclarationTrailingComments(strings.Split(result, "\n"), options.indentationWidth(), options.maximumAlignmentPadding()), "\n")
-	result = formatCSTBlockComments(result)
-	result = formatCSTLineComments(result)
 	if hadFinal || result != "" {
 		result += "\n"
 	}
@@ -317,148 +308,6 @@ func format(text string, options Options) string {
 
 func leadingSpaces(line string) int {
 	return len(line) - len(strings.TrimLeft(line, " "))
-}
-
-func normalizeReversedTypeDeclaration(line string) string {
-	for _, kind := range []string{"struct", "union"} {
-		prefix := "type " + kind + " "
-		if !strings.HasPrefix(line, prefix) {
-			continue
-		}
-		name, rest := leadingIdentifier(line[len(prefix):])
-		if name != "" && (rest == "" || strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "{")) {
-			return "type " + name + " " + kind + rest
-		}
-	}
-
-	const registerPrefix = "type register "
-	if strings.HasPrefix(line, registerPrefix) {
-		name, rest := leadingIdentifier(line[len(registerPrefix):])
-		if name != "" && strings.HasPrefix(rest, "[") {
-			return "type " + name + " register" + rest
-		}
-	}
-	return line
-}
-
-func leadingIdentifier(text string) (string, string) {
-	end := 0
-	for index, r := range text {
-		if r != '_' && !unicode.IsLetter(r) && (index == 0 || !unicode.IsDigit(r)) {
-			break
-		}
-		end = index + len(string(r))
-	}
-	if end == 0 {
-		return "", text
-	}
-	return text[:end], text[end:]
-}
-
-func normalizeFunc(line string) string {
-	if !strings.HasPrefix(line, "func ") {
-		return line
-	}
-	open := strings.Index(line, "(")
-	if open < 0 || !ident(strings.TrimSpace(line[5:open])) {
-		return line
-	}
-	close := matchingParen(line, open)
-	if close < 0 || !strings.Contains(line[close+1:], "{") {
-		return line
-	}
-	return "fn " + line[5:]
-}
-func ident(name string) bool {
-	if name == "" {
-		return false
-	}
-	for i, r := range name {
-		if r != '_' && !unicode.IsLetter(r) && (i == 0 || !unicode.IsDigit(r)) {
-			return false
-		}
-	}
-	return true
-}
-
-func matchingParen(s string, open int) int {
-	depth, angle := 0, 0
-	literals := literalEnds(s)
-	for index := 0; index < len(s); index++ {
-		if end, ok := literals[index]; ok {
-			index = end - 1
-			continue
-		}
-		if index < open {
-			continue
-		}
-		i := index - open
-		switch s[index] {
-		case '<':
-			angle++
-		case '>':
-			if angle > 0 {
-				angle--
-			}
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 && angle == 0 {
-				return open + i
-			}
-		}
-	}
-	return -1
-}
-func split(s string) []string {
-	parts := []string{}
-	start, paren, bracket, brace, angle := 0, 0, 0, 0, 0
-	literals := literalEnds(s)
-	unterminated := false
-	for i := 0; i < len(s); i++ {
-		if end, ok := literals[i]; ok {
-			if end >= len(s) && !literalClosed(s[i:end]) {
-				unterminated = true
-			}
-			i = end - 1
-			continue
-		}
-		switch s[i] {
-		case '(':
-			paren++
-		case ')':
-			paren--
-		case '[':
-			bracket++
-		case ']':
-			bracket--
-		case '{':
-			brace++
-		case '}':
-			brace--
-		case '<':
-			angle++
-		case '>':
-			if angle > 0 {
-				angle--
-			}
-		case ',':
-			if paren == 0 && bracket == 0 && brace == 0 && angle == 0 {
-				if p := strings.TrimSpace(s[start:i]); p != "" {
-					parts = append(parts, p)
-				}
-				start = i + 1
-			}
-		}
-	}
-	if unterminated || paren != 0 || bracket != 0 || brace != 0 || angle != 0 {
-		return nil
-	}
-	if p := strings.TrimSpace(s[start:]); p != "" {
-		parts = append(parts, p)
-	}
-	return parts
 }
 
 // correctSafeSiblings applies enabled corrections only to complete top-level
@@ -471,18 +320,18 @@ func correctSafeSiblings(source Source, options Options, original cst.ParsedDocu
 	// an unrelated malformed sibling cannot turn it into a speculative edit.
 	// Rules: rules/tooling/formatter.md — §27(33–35).
 	text := fixLegacyAssignedNamedType(source.Text)
-	original = cst.Parse(text, "")
+	original = parseSnapshot(text)
 	spans := original.Document.SafeStatementSpans(original.Program)
 	for i := len(spans) - 1; i >= 0; i-- {
 		span := spans[i]
 		candidate := format(text[span.Start:span.End], options)
-		parsed := cst.Parse(candidate, "")
+		parsed := parseSnapshot(candidate)
 		if parsed.Malformed {
 			continue
 		}
 		candidate = strings.TrimSuffix(candidate, "\n")
 		text = text[:span.Start] + candidate + text[span.End:]
 	}
-	parsed := cst.Parse(text, "")
+	parsed := parseSnapshot(text)
 	return Result{Text: text, Comments: append([]ast.CommentAttachment(nil), parsed.Program.Comments...), Malformed: true}
 }

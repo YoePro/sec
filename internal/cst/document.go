@@ -67,6 +67,39 @@ type Document struct {
 	Diagnostics             []lexer.Diagnostic
 	Recovery                []RecoveryNode
 	ExpressionContinuations []ExpressionContinuation
+
+	// continuationAnchors and bindingExtents are the parser-owned, index-based
+	// inputs of the line-dependent facts that applyLineFacts derives.
+	continuationAnchors []elementExtent
+	bindingExtents      []elementExtent
+
+	// origins holds, for a snapshot carried forward by Rebase, each element's
+	// start offset in the source the AST was parsed from (-1 for whitespace
+	// that source did not have); nil means the AST was parsed from this text.
+	origins []int
+}
+
+// ASTStart returns the offset that AST tokens use for element index: its
+// start in the source the AST was parsed from.
+// Rules: rules/tooling/formatter.md — § 5(1)–(5), § 25(1)–(2).
+func (d Document) ASTStart(index int) int {
+	if d.origins != nil {
+		return d.origins[index]
+	}
+	return d.Elements[index].Span.Start
+}
+
+// ASTIndexes maps the AST offset of every token and comment (lexer.Token
+// ByteStart) to its element index, also for a carried-forward snapshot.
+// Rules: rules/tooling/formatter.md — § 5(1)–(5), § 25(1)–(2).
+func (d Document) ASTIndexes() map[int]int {
+	indexes := make(map[int]int, len(d.Elements))
+	for index, element := range d.Elements {
+		if element.Kind != Whitespace && d.ASTStart(index) >= 0 {
+			indexes[d.ASTStart(index)] = index
+		}
+	}
+	return indexes
 }
 
 // Text reconstitutes the exact source, including comments, invalid bytes,

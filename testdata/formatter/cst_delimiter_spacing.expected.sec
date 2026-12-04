@@ -1,6 +1,6 @@
 module main
 fn Build() void {
-    let value := Outer{ item: Inner{ x: 1, y: 2 }, values: [1, 2] }
+    let value := Outer { item: Inner { x: 1, y: 2 }, values: [1, 2] }
     let url   := Make("https://site/x,( ){}", 2)
     let raw   := `literal ( [ { // `
     let opaque := Make( /* keep   note */  [1, 2]   )

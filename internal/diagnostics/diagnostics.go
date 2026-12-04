@@ -235,6 +235,8 @@ const (
 	AssertConditionNotBool                        = "S1102"
 	IfConditionNotBool                            = "S1246"
 	UnresolvedCreationLifecycle                   = "S1247"
+	UnresolvedChildLifecycle                      = "S1280"
+	DetachBeforeCreationHandled                   = "S1281"
 	CAliasOutsideBindingModule                    = "S1248"
 	CAliasInvalidName                             = "S1249"
 	CAliasDuplicate                               = "S1250"
@@ -894,6 +896,8 @@ var registry = map[string]Definition{
 	AssertConditionNotBool:                        {ID: AssertConditionNotBool, Name: "panic.assert-condition-not-bool", Family: "panic", DefaultSeverity: SeverityError, Mandatory: true},
 	IfConditionNotBool:                            {ID: IfConditionNotBool, Name: "control-flow.if-condition-not-bool", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
 	UnresolvedCreationLifecycle:                   {ID: UnresolvedCreationLifecycle, Name: "ownership.unresolved-creation-result", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	UnresolvedChildLifecycle:                      {ID: UnresolvedChildLifecycle, Name: "ownership.unresolved-child-handle", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	DetachBeforeCreationHandled:                   {ID: DetachBeforeCreationHandled, Name: "ownership.detach-before-creation-handled", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasOutsideBindingModule:                    {ID: CAliasOutsideBindingModule, Name: "ffi.c-alias-outside-binding-module", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasInvalidName:                             {ID: CAliasInvalidName, Name: "ffi.c-alias-invalid-name", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasDuplicate:                               {ID: CAliasDuplicate, Name: "ffi.c-alias-duplicate", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},

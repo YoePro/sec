@@ -1058,7 +1058,7 @@ _=>0
 
 func TestFormatMatchPatternDelimitersFromCST(t *testing.T) {
 	input := "fn Read(value: Shape) int {\nreturn match value {\nShape.Circle ( ref mut circle )=>1\nRectangle{width : w ,height:ref h }=>2\n}\n}\n"
-	want := "fn Read(value: Shape) int {\n    return match value {\n        Shape.Circle(ref mut circle) => 1\n        Rectangle { width: w, height: ref h } => 2\n    }\n}\n"
+	want := "fn Read(value: Shape) int {\n    return match value {\n        Shape.Circle(ref mut circle)          => 1\n        Rectangle { width: w, height: ref h } => 2\n    }\n}\n"
 	got := Format(Source{Text: input}, Options{}).Text
 	if got != want {
 		t.Fatalf("wrong CST match-pattern delimiter formatting:\n%s\nwant:\n%s", got, want)

@@ -97,7 +97,7 @@ integrations:
     area: compiler-debug-information-and-artifact-correlation
     status: partial
     integrated: null
-    revised: "2026-10-14"
+    revised: "2026-12-04"
     document_revision: "1.0"
     repository_baseline: main-reviewed-2026-09-23
     summary: >-
@@ -139,18 +139,26 @@ integrations:
       - internal/debuginfo/placement.go
       - internal/debuginfo/content.go
       - internal/lexer/source.go
+      - internal/debuginfo/provenance.go
+      - internal/debuginfo/source_paths.go
+      - internal/debuginfo/artifact_correlation.go
     tests:
       - internal/debuginfo/level_test.go
       - internal/debuginfo/placement_test.go
       - internal/debuginfo/content_test.go
       - internal/lexer/source_content_test.go
+      - internal/debuginfo/provenance_test.go
+      - internal/debuginfo/source_paths_test.go
+      - internal/debuginfo/artifact_correlation_test.go
     implemented:
       - "Canonical compiler-internal DebugInformationLevel (2026-10-14): internal/debuginfo defines exactly None, LineTables and Full with canonical names, explicit validation and internal text metadata round trips. Invalid values and extra tiers are rejected without changing an existing selection; backend support, debug emission and CLI/manifest spellings remain separate obligations."
       - "Target-neutral debug placement (2026-10-14): internal/debuginfo represents exactly Embedded and Separate and preserves the independent Level and Placement axes in Selection. Canonical internal metadata round trips preserve all six combinations; invalid placements fail without changing the prior selection. Physical emission, target capability resolution and exact companion correlation remain separate remaining items."
       - "Source-content identity (2026-10-14): immutable algorithm-tagged SHA-256 metadata fingerprints exact in-memory compiler input without retaining source text. Lexer.SourceContent associates the fingerprint with token-source provenance before BOM/UTF-8 decoding, preserving editor overlays, path independence and parser rewind. Consumers detect source-version mismatch; missing or malformed identity fails closed. Physical debug emission and debugger mismatch policy remain separate."
+      - "Target-neutral step-point and source-provenance facts completed 2026-12-04 (debug_information.md sections 9-11, 13, 18, 53-55, 60): internal/debuginfo provides validated immutable StepPoint facts with opaque producer-owned semantic operation and lexical scope identities, stable module-qualified source-relative file identity, compiled-content fingerprint, Unicode-scalar range and explicit unknown end, user/synthetic/inlined classification, detached outer-to-inner inline call chains and optional source-operation attribution for generated machinery. Unknown origin, invalid ranges, missing content/IDs and contradictory inline/synthetic evidence cannot publish a valid point; machinery with no meaningful source attribution remains explicitly synthetic and never becomes a user step. Source-backed lexer tests verify scalar ranges, path-remapping independence, source mismatch detection, module separation, same-range distinct semantic IDs, wide coordinates and immutable snapshots. This closes the canonical model only: automatic Sema/Semantic IR producers, pass transport, physical same-line discriminators and native/debugger emission retain their separate open points."
+      - "Source lookup identity and deterministic path remapping completed 2026-12-04 (debug_information.md sections 53-55, 59): SourceLookupPath is a separate presentation locator; SourcePathMapper consumes explicit internal source-root policies and LocatedSource preserves canonical module/file identity and exact compiled-content evidence from the lexer. Longest whole-component root wins in canonical order, independent of input/map order; equal normalized rules collapse and conflicting duplicates fail before publication. Rules apply once, never cascade, never infer roots or basenames and never consult cwd, environment, filesystem, symlinks or host case behavior. Portable Unix, Windows drive and UNC namespaces, root-relative output and explicit absolute destination policy are supported. Traversal-dependent/malformed paths and ambiguous drive reinterpretation fail instead of guessing. Input/output policy snapshots are detached; source-backed tests prove equal outputs from distinct build roots, preserved content/ranges/module separation and unchanged original diagnostic paths. This closes the shared lookup/remapping service; CLI/manifest policy spelling and physical debug emission retain their existing owning boundaries."
+      - "Exact generated-image/debug-companion correlation completed 2026-12-04 (debug_information.md sections 50, 52, 57, 59): CorrelateFinalArtifacts streams final image and companion bytes plus an explicit producer-owned compatibility context into an immutable SHA-256 correlation record; filenames, paths, timestamps and load addresses are not evidence. VerifyFinalArtifacts distinguishes build-context, final-image and companion mismatches and rejects missing, empty or unreadable inputs without partial positive evidence. Versioned canonical text and JSON codecs round-trip deterministically and reject malformed, unknown-version/algorithm, noncanonical digest, null and non-record metadata atomically. Parsing never replaces actual byte verification. File-backed regressions prove renamed identical payloads still match while stale content at the same path fails; read chunking and input mutation do not change installed identity, and underlying I/O errors remain inspectable. This is the shared compiler artifact-correlation service, not a signature, source-mapping correctness proof or automatic physical-format embedding. Driver binding after final link/LTO/strip, physical emission and end-to-end debugger acceptance remain under compiler.linking and existing debug emission/conformance points."
     remaining:
       - keep debug level orthogonal to optimization, runtime checks, panic strategy, ABI, ownership, scheduling, and program semantics
-      - introduce target-neutral debug step-point and source-provenance facts with source range, lexical scope, semantic operation identity, user/synthetic/inlined origin, and inline chain
       - preserve same-line distinct source step points using columns/ranges/discriminators where the target encoding permits
       - implement LineTables emission for source mapping, concrete function/specialization identity, inline chains, breakpoints, stepping, and source symbolization
       - implement Full lexical-scope, parameter, local, static/global, capture, canonical Sec type, generic substitution, and exact value-location/reconstruction metadata
@@ -165,10 +173,8 @@ integrations:
       - implement logical Task frame identity across suspension/resumption and worker migration without requiring physical worker stack preservation
       - preserve distinct Process, physical Thread, and logical Task identities plus causal spawn/await/join relations without fabricating call frames
       - provide debugger-facing runtime hooks for active logical-task inspection where selected target support requires them while keeping them outside Sec source reflection
-      - introduce exact generated-image/debug-companion correlation identity and reject stale or incompatible companion artifacts
       - make debug mapping image-aware and relocatable across ASLR, shared libraries, dynamic images, and firmware placement
       - separate debug stripping from generation and protect metadata required by runtime, ABI, panic, loader, or other non-debug semantics
-      - separate canonical SourceFileIdentity from SourceLookupPath and support deterministic source-root/path remapping
       - make debug artifact generation deterministic/reproducible under the build reproducibility contract and exclude incidental host paths, timestamps, random IDs, process IDs, and traversal order where configured/avoidable
       - define backend lowering from the target-neutral Sec debug model to target-supported physical formats such as DWARF or CodeView without relabeling Sec as another source language
       - use Sec-specific debugger extensions/companion records when a standard physical debug format cannot faithfully encode required Sec availability, logical-task, or causal facts
@@ -186,6 +192,30 @@ integrations:
       - add Full tests for locals/parameters, shadowing, reinitialization, ownership availability, partial moves, unions, exact constants, piecewise values, optimized-out values, named/unit types, Option/Result, references, strings, arrays/views, generics, per-instantiation statics, suspended-task locals, and MMIO-safe-read behavior
       - add companion-artifact mismatch, source-content mismatch, path-remapping, reproducibility, and negative target-capability tests
     verification:
+      - command: go run ./cmd/yamlstatus fmt -check governance/compiler.yaml
+        result: "Nonzero 2026-12-04: canonical formatting, same three pre-existing integrated: null type hazards in compiler.debug-information-v1, compiler.incremental-compilation-v1 and compiler.compile-time-evaluation. Dates are unchanged; no new type hazard."
+      - command: go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus -paths -id compiler.debug-information-v1; git diff --check
+        result: "Passed 2026-12-04: 0 structural problems in 47 fragments, 37 owner paths present, diff check clean. Debug ID Remaining 34 to 33; compiler.yaml Remaining 95 to 94."
+      - command: go test ./internal/traceability -count=1; go vet ./internal/debuginfo ./internal/lexer
+        result: "Passed 2026-12-04: final traceability 0.231s, vet clean; no traceability baseline changes."
+      - command: go test -race ./internal/debuginfo ./internal/lexer -count=1 -timeout=90s
+        result: "Passed 2026-12-04: debuginfo 1.015s, lexer 1.021s. Exact image/companion/context mismatch rejection, renamed files and stale content at the same path, deterministic streaming independent of read chunking, immutable input evidence, transactional text/JSON records including null rejection, and missing/empty/late-I/O-failure controls."
+      - command: go run ./cmd/yamlstatus fmt -check governance/compiler.yaml
+        result: "Nonzero 2026-12-04: canonical formatting, same three pre-existing integrated: null type hazards in compiler.debug-information-v1, compiler.incremental-compilation-v1 and compiler.compile-time-evaluation. Dates are unchanged; no new type hazard."
+      - command: go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus -paths -id compiler.debug-information-v1; git diff --check
+        result: "Passed 2026-12-04: 0 structural problems in 47 fragments, 35 owner paths present, diff check clean. Debug ID Remaining 35 to 34; compiler.yaml Remaining 96 to 95."
+      - command: go test ./internal/traceability -count=1; go vet ./internal/debuginfo ./internal/lexer
+        result: "Passed 2026-12-04: traceability 0.317s and vet clean; no traceability baseline changes."
+      - command: go test -race ./internal/debuginfo ./internal/lexer -count=1 -timeout=90s
+        result: "Passed 2026-12-04: debuginfo 1.014s, lexer 1.021s. Unix/Windows/UNC root matching, longest complete prefix, single application, deterministic permutations, immutable snapshots, conflict rejection, invalid/traversal-dependent inputs and drive reinterpretation. Real lexer/content tests preserve module/file/range/content identity and original diagnostic locators across build-root remapping."
+      - command: go run ./cmd/yamlstatus fmt -check governance/compiler.yaml
+        result: "Nonzero 2026-12-04: formatting is canonical, but three pre-existing integrated: null type hazards remain in compiler.debug-information-v1, compiler.incremental-compilation-v1 and compiler.compile-time-evaluation. Dates were already unknown before this change and were not fabricated or changed."
+      - command: go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus -paths -id compiler.debug-information-v1; git diff --check
+        result: "Passed 2026-12-04: 0 structural problems in 47 fragments, 33 owner paths present, diff check clean."
+      - command: go test ./internal/traceability -count=1; go vet ./internal/debuginfo ./internal/lexer
+        result: "Passed 2026-12-04: traceability 0.294s, vet clean; no traceability baseline changes."
+      - command: go test -race ./internal/debuginfo ./internal/lexer -count=1 -timeout=90s
+        result: "Passed 2026-12-04: debuginfo 1.015s and lexer 1.025s. Real lexer/content provenance, module and lookup-path independence, scalar/wide/unknown ranges, same-range distinct operations/scopes, logical inline order, detached input/output chains and synthetic causes, and 22 invalid/contradictory metadata cases. No backend emission claimed."
       - command: go test ./internal/debuginfo ./internal/lexer ./internal/parser -race -count=1
         result: Passed on 2026-10-14 after source-content identity support, including the full parser suite; the final rewind-specific lexer case also passed its targeted race run.
       - command: go test ./cmd/lsp -run TestLSPCollectionGrowth\|TestLSPGenericStoragePaths -count=1

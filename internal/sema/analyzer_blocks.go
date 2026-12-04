@@ -41,9 +41,9 @@ func (a *Analyzer) analyzeBlockStatementsWithRecovery(block *ast.BlockStatement,
 		a.recordResolvedCreationLifecycles()
 		if a.currentCleanupScope != 0 && a.cleanupFlow.roots[a.currentCallable] == a.currentCleanupScope && a.blockCanFallThrough(block) {
 			// Parameters predate the block's local-name snapshot but their
-			// owned creation Results also leave the invocation here.
+			// child owners and creation Results also leave the invocation here.
 			// Rules: rules/memory/ownership.md §§14,17.
-			a.checkCreationLifecyclesAtReturn()
+			a.checkChildLifecyclesAtReturn()
 		}
 		a.recordBlockExitKnownVariants(block)
 		if _, wanted := a.blockExitConstInts[block]; wanted {

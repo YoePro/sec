@@ -26,7 +26,7 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	if a.recordSpawnReturnCandidate(stmt) {
 		return
 	}
-	defer a.checkCreationLifecyclesAtReturn()
+	defer a.checkChildLifecyclesAtReturn()
 	// A return is terminal even when reached through a match/try arm. Keeping
 	// this as analyzer context lets aggregate and union inference apply the same
 	// rule recursively without teaching each constructor about ReturnStatement.

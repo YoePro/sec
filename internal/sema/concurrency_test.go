@@ -71,6 +71,7 @@ fn Run() void {
 
 	analyzer, errors := analyzeSourceWithAnalyzer(t, input)
 	assertSemaErrors(t, errors, []string{
+		"owned task taskHandle is unresolved at scope exit at 9:9",
 		"owned thread threadHandle is unresolved at scope exit at 10:9",
 	})
 
@@ -120,8 +121,8 @@ fn Work() void {
 
 fn Run() void {
     let taskHandle := try spawn Work() { Err(_) => { return } }
-    let threadHandle := try spawn thread Work() { Err(_) => { return } }
     detach taskHandle
+    let threadHandle := try spawn thread Work() { Err(_) => { return } }
     detach threadHandle
 }
 `
@@ -148,9 +149,9 @@ fn Invalid() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
+		"owned task taskHandle is unresolved at scope exit at 9:9",
 		"detaching Task[int] with non-void result requires explicit discard at 11:12",
 		"detaching Thread[int] with non-void result requires explicit discard at 12:12",
-		"owned task taskHandle is unresolved at scope exit at 9:9",
 		"owned thread threadHandle is unresolved at scope exit at 10:9",
 	})
 }
@@ -165,8 +166,8 @@ fn Calculate() int {
 
 fn Run() void {
     let taskHandle := try spawn Calculate() { Err(_) => { return } }
-    let threadHandle := try spawn thread Calculate() { Err(_) => { return } }
     detach taskHandle discard
+    let threadHandle := try spawn thread Calculate() { Err(_) => { return } }
     detach threadHandle discard
 }
 `
@@ -382,6 +383,7 @@ fn Invalid(worker: Thread[int]) void {
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
 		"cannot discard unresolved Thread[int]; await, join or detach it explicitly at 5:13",
+		"owned thread worker is unresolved at scope exit at 4:12",
 	})
 }
 
@@ -390,6 +392,7 @@ func TestThreadAndThreadLocalTypesResolve(t *testing.T) {
 module main
 
 fn Use(worker: Thread[int], local: ThreadLocal[string], context: ThreadContext) void {
+    join worker
     let status: ThreadStatus := ThreadStatus.Running
     discard local
     discard context

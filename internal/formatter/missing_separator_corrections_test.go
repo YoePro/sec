@@ -82,7 +82,7 @@ type Pair struct {
 }
 
 fn main() void {
-    let pair := Pair{
+    let pair := Pair {
         left: 1
         right: 2
     }

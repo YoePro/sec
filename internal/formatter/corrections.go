@@ -1,14 +1,12 @@
 package formatter
 
 import (
-	"sort"
 	"strconv"
 	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 // fixRedundantNestedParentheses removes the inner pair when one complete
@@ -25,9 +23,14 @@ import (
 //   - rules/tooling/formatter.md — §26 "Language Corrections model"
 //   - rules/tooling/formatter.md — §27(19) redundant expression parentheses
 func fixRedundantNestedParentheses(text string) string {
-	document := cst.Build(text, "")
+	return runFormatPass(text, redundantNestedParenthesesEdits)
+}
+
+// redundantNestedParenthesesEdits computes the edits of fixRedundantNestedParentheses against one shared snapshot.
+func redundantNestedParenthesesEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	document := parsed.Document
 	if len(document.Diagnostics) > 0 || len(document.UnmatchedClosers) > 0 {
-		return text
+		return nil
 	}
 
 	removals := make([]formatterReplacement, 0)
@@ -50,12 +53,7 @@ func fixRedundantNestedParentheses(text string) string {
 			formatterReplacement{start: document.Elements[inner.Close].Span.Start, end: document.Elements[inner.Close].Span.End},
 		)
 	}
-
-	sort.Slice(removals, func(i, j int) bool { return removals[i].start > removals[j].start })
-	for _, removal := range removals {
-		text = text[:removal.start] + text[removal.end:]
-	}
-	return text
+	return removals
 }
 
 // fixRedundantControlConditionParentheses removes a complete outer grouping
@@ -68,9 +66,12 @@ func fixRedundantNestedParentheses(text string) string {
 //   - rules/tooling/formatter.md — §26 "Language Corrections model"
 //   - rules/tooling/formatter.md — §27(17–18) control-condition parentheses
 func fixRedundantControlConditionParentheses(text string) string {
-	program := parser.New(lexer.New(text)).ParseProgram()
-	document := cst.Build(text, "")
-	document.ApplyProgramRoles(program)
+	return runFormatPass(text, redundantControlConditionEdits)
+}
+
+// redundantControlConditionEdits computes the edits of fixRedundantControlConditionParentheses against one shared snapshot.
+func redundantControlConditionEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	document := parsed.Document
 
 	removals := make([]formatterReplacement, 0)
 	opens := []int{}
@@ -94,11 +95,7 @@ func fixRedundantControlConditionParentheses(text string) string {
 			removals = append(removals, formatterReplacement{start: delimiter.Span.Start, end: delimiter.Span.End})
 		}
 	}
-	sort.Slice(removals, func(i, j int) bool { return removals[i].start > removals[j].start })
-	for _, removal := range removals {
-		text = text[:removal.start] + text[removal.end:]
-	}
-	return text
+	return removals
 }
 
 func containsBraceElement(elements []cst.Element) bool {
@@ -132,9 +129,14 @@ func onlyWhitespaceElements(elements []cst.Element) bool {
 //   - rules/tooling/formatter.md — § 27(33)–(35)
 //   - rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md — §§ 3.10–3.11, 4.4–4.5
 func fixLegacyAssignedNamedType(text string) string {
-	program := parser.New(lexer.New(text)).ParseProgram()
+	return runFormatPass(text, legacyAssignedNamedTypeEdits)
+}
+
+// legacyAssignedNamedTypeEdits computes the edits of fixLegacyAssignedNamedType against one shared snapshot.
+func legacyAssignedNamedTypeEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	program := parsed.Program
 	if program == nil {
-		return text
+		return nil
 	}
 	replacements := []formatterReplacement{}
 	for _, statement := range program.Statements {
@@ -157,11 +159,7 @@ func fixLegacyAssignedNamedType(text string) string {
 		}
 		replacements = append(replacements, formatterReplacement{start: start, end: end, text: " "})
 	}
-	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
-	for _, replacement := range replacements {
-		text = text[:replacement.start] + replacement.text + text[replacement.end:]
-	}
-	return text
+	return replacements
 }
 
 // fixMissingListSeparators inserts the comma that the parser proved missing
@@ -180,8 +178,14 @@ func fixLegacyAssignedNamedType(text string) string {
 //   - rules/tooling/formatter.md — § 27(37) missing list separators
 //   - rules/compiler/parser_recovery.md — "Missing comma"
 func fixMissingListSeparators(text string) string {
-	document := cst.Build(text, "")
-	document.ApplyRecovery(parser.New(lexer.New(text)).Parse().Recovery)
+	return runFormatPass(text, missingListSeparatorEdits)
+}
+
+// missingListSeparatorEdits inserts the parser-proved missing commas of one
+// snapshot.
+// Rules: rules/tooling/formatter.md — § 27(37).
+func missingListSeparatorEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	document := parsed.Document
 	offsets := []int{}
 	seen := map[int]bool{}
 	for _, node := range document.Recovery {
@@ -196,11 +200,11 @@ func fixMissingListSeparators(text string) string {
 		seen[offset] = true
 		offsets = append(offsets, offset)
 	}
-	sort.Sort(sort.Reverse(sort.IntSlice(offsets)))
+	edits := make([]formatterReplacement, 0, len(offsets))
 	for _, offset := range offsets {
-		text = text[:offset] + "," + text[offset:]
+		edits = append(edits, formatterReplacement{start: offset, end: offset, text: ","})
 	}
-	return text
+	return edits
 }
 
 // fixLegacyTargetDirective migrates the file-level `#target(os:, arch:)`
@@ -216,10 +220,16 @@ func fixMissingListSeparators(text string) string {
 //   - rules/foundations/attributes.md — § 25 "#target compatibility form"
 //   - rules/tooling/formatter.md — § 26 "Language Corrections model"
 func fixLegacyTargetDirective(text string) string {
-	p := parser.New(lexer.New(text))
-	program := p.ParseProgram()
-	if program == nil || len(p.Errors()) > 0 {
-		return text
+	return runFormatPass(text, legacyTargetDirectiveEdits)
+}
+
+// legacyTargetDirectiveEdits rewrites the first file-level `#target` form of
+// one snapshot.
+// Rules: rules/foundations/attributes.md — § 25; rules/tooling/formatter.md — § 26.
+func legacyTargetDirectiveEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	program := parsed.Program
+	if program == nil || parsed.Parse.HasErrors {
+		return nil
 	}
 	for _, statement := range program.Statements {
 		directive, ok := statement.(*ast.TargetDirective)
@@ -228,18 +238,18 @@ func fixLegacyTargetDirective(text string) string {
 		}
 		start := directive.Token.ByteStart
 		if start < 0 || start >= len(text) || text[start] != '#' {
-			return text
+			return nil
 		}
 		end := strings.IndexByte(text[start:], ')')
 		if end < 0 || strings.Contains(text[start:start+end], "\n") {
-			return text
+			return nil
 		}
 		replacement := "@target(os: " + strconv.Quote(directive.OS)
 		if directive.Arch != "any" {
 			replacement += ", arch: " + strconv.Quote(directive.Arch)
 		}
 		replacement += ")"
-		return text[:start] + replacement + text[start+end+1:]
+		return []formatterReplacement{{start: start, end: start + end + 1, text: replacement}}
 	}
-	return text
+	return nil
 }

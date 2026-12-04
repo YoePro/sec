@@ -7,7 +7,6 @@ import (
 	"sec/internal/ast"
 	"sec/internal/cst"
 	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 // formatPropertyAccessorLayout places every accessor of an impl property with
@@ -22,17 +21,17 @@ import (
 //   - rules/tooling/formatter.md — §8(1), §8(4) executable blocks are multiline
 //   - rules/tooling/formatter.md — §25 "Malformed and incomplete source"
 func formatPropertyAccessorLayout(text string) string {
-	document := cst.Build(text, "")
+	return runLayoutPass(text, propertyAccessorEdits)
+}
+
+// propertyAccessorEdits computes the accessor and closing-brace line breaks.
+// Rules: rules/tooling/formatter.md — §16(7), §16(9), §8(1), §8(4), §25.
+func propertyAccessorEdits(_ string, parsed cst.ParsedDocument) []formatterReplacement {
+	document, program := parsed.Document, parsed.Program
 	if hasUncertainConcreteSyntax(document) {
-		return text
+		return nil
 	}
-	program := parser.New(lexer.New(text)).ParseProgram()
-	byOffset := map[int]int{}
-	for index, element := range document.Elements {
-		if element.Kind == cst.Token {
-			byOffset[element.Span.Start] = index
-		}
-	}
+	byOffset := document.ASTIndexes()
 	closeOf := map[int]int{}
 	for _, group := range document.Groups {
 		if group.Close >= 0 {
@@ -114,13 +113,9 @@ func formatPropertyAccessorLayout(text string) string {
 		}
 	}
 
-	starts := make([]int, 0, len(breaks))
-	for start := range breaks {
-		starts = append(starts, start)
+	edits := make([]formatterReplacement, 0, len(breaks))
+	for start, end := range breaks {
+		edits = append(edits, formatterReplacement{start: start, end: end, text: "\n"})
 	}
-	sort.Sort(sort.Reverse(sort.IntSlice(starts)))
-	for _, start := range starts {
-		text = text[:start] + "\n" + text[breaks[start]:]
-	}
-	return text
+	return edits
 }

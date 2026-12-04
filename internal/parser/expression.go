@@ -62,6 +62,12 @@ const (
 // Rules: rules/foundations/grammar.md — Expressions; rules/tooling/formatter.md — §5.
 func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expression {
 	var left ast.Expression
+	// Every intermediate operand of the Pratt loop (the prefix expression and
+	// each infix, member, call, index and conversion node built on it) gets
+	// its own syntax range, so the CST knows the complete expression tree and
+	// not only the outermost envelope. Ranges are recorded only when a
+	// formatter enabled them.
+	start, diagnostics := p.curToken, len(p.diagnostics)
 
 	switch p.curToken.Type {
 	case lexer.IDENT, lexer.SELF:
@@ -206,6 +212,7 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 	}
 
 	for p.peekToken.Type != lexer.EOF && currentPrecedence < p.peekPrecedence() {
+		p.recordSyntaxRange(left, start, p.curToken, diagnostics)
 		if left == nil {
 			// A failed postfix form (such as `a[]`) yields no expression; a
 			// following `.member` must not build on a missing receiver

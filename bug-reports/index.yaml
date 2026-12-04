@@ -1749,3 +1749,52 @@ reports:
       - cmd/lsp/reference_store_lifetimes_test.go
       - testdata/sema/reference_stores/invalid.sec
       - testdata/sema/reference_stores/valid.sec
+
+  - id: BUG-000071
+    title: Join state leaks from a returning creation-error handler
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-04"
+    fixed: "2026-12-04"
+    report: fixed/BUG-000071-join-returning-try-handler.md
+    area: task-lifecycle-branch-merging
+    rulebooks:
+      - rules/concurrency/tasks.md
+      - rules/concurrency/threads.md
+      - rules/errors/errorhandling.md
+    governance:
+      - concurrency.tasks-v2
+    evidence: >-
+      Analyzer.Analyze reports taskHandle already joined on the creation-success
+      continuation after a thread-creation Err handler joined it and returned.
+      Reproduced during source-backed wait analysis on 2026-12-04; source is
+      now retained as testdata/sema/join_returning_try_handler.sec.
+    resolution: Restore incoming closed-resource state after returning or terminating try handlers, after their cleanup and within-arm diagnostics have been analyzed. Continuing handlers retain their existing lifecycle effects. The separate unresolved-return gap is tracked by BUG-000072.
+    regression_tests:
+      - internal/sema/try_handler_lifecycle_test.go
+      - cmd/compiler/try_handler_lifecycle_test.go
+      - cmd/lsp/try_handler_lifecycle_test.go
+      - testdata/sema/join_returning_try_handler.sec
+
+  - id: BUG-000072
+    title: Returning try handler can abandon a live task
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-04"
+    fixed: "2026-12-04"
+    report: fixed/BUG-000072-unresolved-handle-returning-handler.md
+    area: task-lifecycle-branch-merging
+    rulebooks:
+      - rules/concurrency/tasks.md
+      - rules/errors/errorhandling.md
+    governance:
+      - concurrency.tasks-v2
+    evidence: Before the fix CLI check accepted the reproduction with zero errors, including with an overlay restoring the pre-BUG-000071 implementation. The returning handler abandons the earlier task; the success-path join cannot discharge that obligation. The fixture is now testdata/sema/join_unresolved_returning_handler_invalid.sec.
+    resolution: Extend shared return/fallthrough and propagated-failure lifecycle checks from creation carriers to unwrapped Task/Thread owners. Preserve return-value transfer and incoming pending-exit snapshots, report mandatory S1280 with lifecycle guidance once per binding, and retain BUG-000071 handler state isolation.
+    regression_tests:
+      - internal/sema/try_handler_lifecycle_test.go
+      - cmd/compiler/try_handler_lifecycle_test.go
+      - cmd/lsp/try_handler_lifecycle_test.go
+      - testdata/sema/join_unresolved_returning_handler_invalid.sec

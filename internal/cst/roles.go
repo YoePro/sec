@@ -2,6 +2,7 @@ package cst
 
 import (
 	"reflect"
+	"sort"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
@@ -31,6 +32,11 @@ const (
 	// UnitExpressionCompactToken marks a real operator or grouping delimiter in
 	// a parser-confirmed structural unit expression.
 	UnitExpressionCompactToken Role = "unit-expression-compact-token"
+	// UnitAnnotationOpen and UnitAnnotationClose mark the `<` and `>` around
+	// a parser-confirmed unit expression; no space follows `<` or precedes
+	// `>` (rules/tooling/formatter.md § 22(8)–(9)).
+	UnitAnnotationOpen  Role = "unit-annotation-open"
+	UnitAnnotationClose Role = "unit-annotation-close"
 	// CallableParameterListOpen marks the real opening parenthesis of a parsed
 	// function, lambda, or initializer parameter list.
 	CallableParameterListOpen Role = "callable-parameter-list-open"
@@ -231,6 +237,8 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 		return
 	}
 	d.ExpressionContinuations = nil
+	d.continuationAnchors, d.bindingExtents = nil, nil
+	defer d.applyLineFacts()
 	continuationLayouts := map[concreteTokenKey]bool{}
 	indexes := make(map[concreteTokenKey]int, len(d.Elements))
 	for index, element := range d.Elements {
@@ -514,7 +522,7 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 				break
 			}
 			mark(node.Name.Token, BindingName)
-			d.applyBindingExtent(node, indexes)
+			d.recordBindingExtent(node, indexes)
 			// Typed declarations such as `float: low := 1.0` start with their
 			// type name, not a let keyword.
 			if node.Token.Type == lexer.LET {
@@ -742,17 +750,49 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 	}
 	visitProgramNodes(program, func(node any) {
 		var anchor lexer.Token
-		var expression ast.Expression
+		var expression any
 		switch statement := node.(type) {
+		case *ast.ImplStatement:
+			// § 15(10)–(11): a continued `implements` list continues one
+			// level below its `impl` header.
+			if len(statement.Implements) > 0 {
+				anchor, expression = statement.Token, statement.Implements
+			}
 		case *ast.ReturnStatement:
 			anchor, expression = statement.Token, statement.Value
 		case *ast.IfStatement:
 			anchor, expression = statement.Token, statement.Condition
+		case *ast.WhileStatement:
+			// § 18(14): loop conditions continue like if conditions.
+			anchor, expression = statement.Token, statement.Condition
+		case *ast.ForStatement:
+			if statement.Iterable != nil {
+				anchor, expression = statement.Token, statement.Iterable
+			}
+		case *ast.LetStatement:
+			// § 6(3): an inline-start let value continues one level deeper;
+			// the continuation is anchored on the initialization operator.
+			if statement.Value != nil {
+				anchor, expression = d.valueOperator(statement.Value, indexes), statement.Value
+			}
+		case *ast.AssignmentStatement:
+			if statement.Value != nil {
+				anchor, expression = d.valueOperator(statement.Value, indexes), statement.Value
+			}
+		case *ast.AssertStatement:
+			// § 23(3)–(4): the condition and an optional message continue
+			// one level below `assert`; the message's end bounds the relation.
+			if statement.Condition != nil {
+				anchor, expression = statement.Token, statement.Condition
+				if statement.Message != nil {
+					expression = statement.Message
+				}
+			}
 		}
-		if expression != nil {
+		if expression != nil && anchor.Type != "" {
 			key := keyForToken(anchor)
 			if !continuationLayouts[key] {
-				d.applyExpressionContinuations(anchor, expression, indexes)
+				d.recordExpressionContinuation(anchor, expression, indexes)
 				continuationLayouts[key] = true
 			}
 		}
@@ -760,6 +800,8 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 		d.applyOwnershipSpacingRoles(node, indexes, mark)
 		markSpacingRoles(node)
 		d.applyAttributeRoles(node, indexes)
+		d.applyImportRoles(node, mark)
+		d.applyHardwareMemberRoles(node, mark)
 		switch node := node.(type) {
 		case *ast.ExecutionRequirementClause:
 			// Preserve written order and attachment; only complete valid clauses
@@ -792,6 +834,9 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 		case *ast.TypeReference:
 			for _, separator := range node.ForeignSeparators {
 				mark(separator, ForeignQualifierSeparator)
+			}
+			if !node.Invalid && node.UnitExpression != nil {
+				d.markUnitAnnotation(node.UnitExpression)
 			}
 			// rules/types/types.md "Safe references" and "Function types";
 			// rules/tooling/formatter.md §3 and §16(13): `ref T`, `ref mut T`,
@@ -884,6 +929,11 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 				markNextGroup(node.NameToken, lexer.LPAREN, MatchPatternPayloadOpen, MatchPatternPayloadClose)
 			case node.Kind == ast.MatchPatternFields:
 				markNextGroup(node.NameToken, lexer.LBRACE, MatchPatternFieldsOpen, MatchPatternFieldsClose)
+				// § 20(3)–(5): a nonempty field pattern is a comma list
+				// (grammar.md FieldPattern) with the ordinary list layout.
+				if len(node.Fields) > 0 {
+					markNextGroup(node.NameToken, lexer.LBRACE, CommaListOpen, CommaListClose)
+				}
 				for index, field := range node.Fields {
 					if field == nil {
 						continue
@@ -954,6 +1004,10 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			}
 		case *ast.StructLiteral:
 			if node.Open.Type == lexer.LBRACE {
+				// A typed aggregate literal reads `Point { X: 1 }` (§ 15(2)).
+				if node.Type != nil {
+					mark(node.Open, SpacedBefore)
+				}
 				markGroupPair(node.Open, CommaListOpen, CommaListClose)
 			}
 		case *ast.SwitchCase:
@@ -1001,6 +1055,9 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			}
 		case *ast.StructField:
 			if node.Type != nil && !node.Type.Invalid {
+				// § 9(8a): the colon binds to its field name like every
+				// other declaration colon.
+				markPreviousToken(node.Type.Token, lexer.COLON, DeclarationColon)
 				markPreviousToken(node.Type.Token, lexer.COLON, StructFieldColon)
 				mark(node.Type.Token, StructFieldTypeStart)
 				if node.TagToken.Type == lexer.RAW_STRING {
@@ -1185,4 +1242,31 @@ func typeReferenceFirstToken(typ *ast.TypeReference) lexer.Token {
 		return lexer.Token{}
 	}
 	return typ.Token
+}
+
+// markUnitAnnotation marks the `<` before and the `>` after a unit
+// expression, found from its token span on the concrete tape (the AST
+// offsets of a fresh parse, which the role pass runs on).
+// Rules: rules/tooling/formatter.md — § 22(8)–(9).
+func (d *Document) markUnitAnnotation(unit *ast.UnitExpression) {
+	value := reflect.ValueOf(unit)
+	span := Span{Start: verticalNodeStart(value), End: continuationExpressionTokenEnd(value)}
+	if span.Start < 0 || span.End <= span.Start {
+		return
+	}
+	first := sort.Search(len(d.Elements), func(i int) bool { return d.Elements[i].Span.Start >= span.Start })
+	open := first - 1
+	for open >= 0 && d.Elements[open].Kind == Whitespace {
+		open--
+	}
+	close := d.elementEndingAt(span.End) + 1
+	for close < len(d.Elements) && d.Elements[close].Kind == Whitespace {
+		close++
+	}
+	if open < 0 || close >= len(d.Elements) || d.Elements[open].Kind != Token || d.Elements[close].Kind != Token ||
+		d.Elements[open].Token.Type != lexer.LT || d.Elements[close].Token.Type != lexer.GT {
+		return
+	}
+	d.Elements[open].Roles = appendUniqueRole(d.Elements[open].Roles, UnitAnnotationOpen)
+	d.Elements[close].Roles = appendUniqueRole(d.Elements[close].Roles, UnitAnnotationClose)
 }

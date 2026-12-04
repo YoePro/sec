@@ -1,12 +1,9 @@
 package formatter
 
 import (
-	"sort"
 	"strings"
 
 	"sec/internal/cst"
-	"sec/internal/lexer"
-	"sec/internal/parser"
 )
 
 // formatVerticalSpacing renders parser-owned sibling boundaries. Only whitespace
@@ -14,14 +11,17 @@ import (
 // Optional control-flow and outlier separation is not added automatically.
 // Rules: rules/tooling/formatter.md — §7(3–13),§12,§25,§29.
 func formatVerticalSpacing(text string, compact bool) string {
-	document := cst.Build(text, "")
-	if hasUncertainConcreteSyntax(document) {
-		return text
-	}
-	p := parser.New(lexer.New(text))
-	program := p.ParseProgram()
-	if len(p.Errors()) != 0 {
-		return text
+	return runLayoutPass(text, func(text string, parsed cst.ParsedDocument) []formatterReplacement {
+		return verticalSpacingEdits(parsed, compact)
+	})
+}
+
+// verticalSpacingEdits computes the sibling-boundary whitespace edits.
+// Rules: rules/tooling/formatter.md — §7(3–13),§12,§18(11),§25,§29.
+func verticalSpacingEdits(parsed cst.ParsedDocument, compact bool) []formatterReplacement {
+	document, program := parsed.Document, parsed.Program
+	if hasUncertainConcreteSyntax(document) || parsed.Parse.HasErrors {
+		return nil
 	}
 	var replacements []formatterReplacement
 	seen := map[int]bool{}
@@ -35,7 +35,14 @@ func formatVerticalSpacing(text string, compact bool) string {
 			continue // Horizontal layout belongs to the declaration/block passes.
 		}
 		count := 0
-		if boundary.Required {
+		if boundary.SwitchCaseGap {
+			// §18(11): compact removes optional blank lines between cases;
+			// structured keeps the author's single blank line.
+			if !compact {
+				continue
+			}
+			count = 1
+		} else if boundary.Required {
 			count = 2
 		} else if compact && boundary.Compact {
 			// Compact avoids adding optional separation; an author's existing
@@ -59,9 +66,5 @@ func formatVerticalSpacing(text string, compact bool) string {
 			replacements = append(replacements, formatterReplacement{start: element.Span.Start, end: element.Span.End, text: want})
 		}
 	}
-	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start > replacements[j].start })
-	for _, replacement := range replacements {
-		text = text[:replacement.start] + replacement.text + text[replacement.end:]
-	}
-	return text
+	return replacements
 }

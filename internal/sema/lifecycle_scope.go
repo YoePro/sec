@@ -55,14 +55,14 @@ func (a *Analyzer) recordResolvedCreationLifecycles() {
 	}
 }
 
-// checkCreationLifecyclesAtReturn checks every visible carrier on an early exit,
+// checkChildLifecyclesAtReturn checks every visible child owner on an early exit,
 // after the return expression has transferred any returned owner.
 // Rules: rules/memory/ownership.md §17; rules/concurrency/tasks.md §30;
 // rules/concurrency/threads.md §34.
-func (a *Analyzer) checkCreationLifecyclesAtReturn() {
+func (a *Analyzer) checkChildLifecyclesAtReturn() {
 	names := []string{}
 	for name, symbol := range a.symbols.all() {
-		if _, creation := creationOwnerType(symbol.Type); symbol.Local && creation {
+		if symbol.Local && a.childLifecyclePending(symbol) {
 			names = append(names, name)
 		}
 	}
@@ -72,13 +72,13 @@ func (a *Analyzer) checkCreationLifecyclesAtReturn() {
 	}
 }
 
-// pendingCreationLifecycles snapshots outstanding carriers before try handlers
+// pendingChildLifecycles snapshots outstanding child owners before try handlers
 // change success-path state. An unhandled failure exits with these obligations.
 // Rules: rules/errors/errorhandling.md §§12.1,16; rules/memory/ownership.md §§17,20–21.
-func (a *Analyzer) pendingCreationLifecycles() []Symbol {
+func (a *Analyzer) pendingChildLifecycles() []Symbol {
 	var pending []Symbol
-	for name, symbol := range a.symbols.all() {
-		if _, creation := creationOwnerType(symbol.Type); symbol.Local && creation && !a.creationLifecycleResolved(name) {
+	for _, symbol := range a.symbols.all() {
+		if symbol.Local && a.childLifecyclePending(symbol) {
 			pending = append(pending, symbol)
 		}
 	}
@@ -112,29 +112,56 @@ func (a *Analyzer) reportUnresolvedCreation(symbol Symbol) {
 // rules/concurrency/threads.md — §§2,34; rules/control-flow/discard.md — §9.
 func (a *Analyzer) checkUnresolvedTaskAtScopeExit(name string) {
 	symbol, ok := a.symbols.lookup(name)
-	if !ok {
+	if !ok || !a.childLifecyclePending(symbol) {
 		return
 	}
+	a.reportUnresolvedChildLifecycle(symbol)
+}
+
+// childLifecyclePending uses existing ownership and join facts to recognize a
+// live direct Task/Thread owner or an unresolved creation carrier.
+// Rules: rules/concurrency/tasks.md §§4,7,17,22; rules/concurrency/threads.md §34.
+func (a *Analyzer) childLifecyclePending(symbol Symbol) bool {
+	name := symbol.Name
 	if _, creation := creationOwnerType(symbol.Type); creation {
-		if a.creationLifecycleResolved(name) {
-			return
-		}
-		a.reportUnresolvedCreation(symbol)
-		return
+		return !a.creationLifecycleResolved(name)
 	}
 	if !isTaskType(symbol.Type) && !isThreadType(symbol.Type) {
-		return
+		return false
+	}
+	if assigned, tracked := a.assigned[name]; tracked && !assigned {
+		return false
 	}
 	if _, moved := a.moved[name]; moved {
-		return
+		return false
 	}
 	if _, joined := a.closedResources[name]; joined {
 		// threads.md § 34, tasks.md § 17: a joined handle's lifecycle is resolved.
+		return false
+	}
+	return true
+}
+
+// reportUnresolvedChildLifecycle reports a retained pending-exit snapshot even
+// if a different continuation has since resolved the owner. Repeated exit checks
+// share one primary diagnostic per binding.
+// Rules: rules/concurrency/tasks.md §§7,30; rules/concurrency/threads.md §34;
+// rules/tooling/diagnostics.md §§8–9,21.
+func (a *Analyzer) reportUnresolvedChildLifecycle(symbol Symbol) {
+	if _, creation := creationOwnerType(symbol.Type); creation {
+		a.reportUnresolvedCreation(symbol)
 		return
 	}
 	kind := "task"
 	if isThreadType(symbol.Type) {
 		kind = "thread"
 	}
-	a.addErrorAtToken(symbol.Token, "owned %s %s is unresolved at scope exit", kind, name)
+	message := fmt.Sprintf("owned %s %s is unresolved at scope exit", kind, symbol.Name)
+	for _, previous := range a.errors {
+		if previous.ID == diagnostics.UnresolvedChildLifecycle && previous.File == symbol.Token.File && previous.Line == symbol.Token.Line && previous.Column == symbol.Token.Column && previous.Message == message {
+			return
+		}
+	}
+	a.addErrorAtTokenWithMetadata(symbol.Token, diagnostics.UnresolvedChildLifecycle,
+		"Resolve the owning handle on every exit path: join, await, legally detach, or transfer ownership. A join on a different continuation does not resolve this path.", "%s", message)
 }

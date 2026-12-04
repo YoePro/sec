@@ -46,3 +46,24 @@ func TestFormatMultilineMemberChainUsesLeadingDots(t *testing.T) {
 		t.Fatalf("second pass changed output:\n%s", again)
 	}
 }
+
+// The layout reads statements, operators and comments from the CST: `//`
+// inside a string literal is data, not a comment, so the broken chain is laid
+// out, while a real comment inside the value keeps it unchanged.
+// Rules:
+//   - rules/tooling/formatter.md — § 5(2), § 9(13)–(15)
+func TestFormatMultilineInfixUsesCSTComments(t *testing.T) {
+	input := "fn F(path: string) string {\n    let url := \"http://host/\" +\n        path\n    return url\n}\n"
+	want := "fn F(path: string) string {\n    let url :=\n          \"http://host/\"\n        + path\n    return url\n}\n"
+	got := Format(Source{Text: input}, Options{}).Text
+	if got != want {
+		t.Fatalf("Format() =\n%s\nwant:\n%s", got, want)
+	}
+	if again := Format(Source{Text: got}, Options{}).Text; again != got {
+		t.Fatalf("second pass changed output:\n%s", again)
+	}
+	commented := "fn F(path: string) string {\n    let other := \"a\" /* b */ +\n        path\n    return other\n}\n"
+	if got := formatMultilineInfixLayout(commented, 4); got != commented {
+		t.Fatalf("a value with a comment was laid out:\n%s", got)
+	}
+}

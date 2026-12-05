@@ -175,3 +175,60 @@ func applyFormatterReplacements(text string, replacements []formatterReplacement
 	}
 	return text
 }
+
+// fixForeignAggregateKeyword rewrites a foreign aggregate declaration header
+// `struct Name {` (planned Sec 0.2 syntax, grammar.md § 20) or `union Name {`
+// to the canonical Sec 0.1 `type Name struct {` or `type Name union {`. A
+// standalone `enum Name {` is valid Sec (grammar.md § 22) and is not touched. The header
+// must start its line outside every delimiter group, with one space between
+// the keyword and the name and the opening brace of the body directly after
+// the name on the same line; a generic, attributed or otherwise decorated
+// header is not uniquely determined and stays unchanged. The body is not
+// translated; the corrected source is accepted only if it parses.
+//
+// This is an opt-in Language Correction and must never run during ordinary
+// formatting.
+//
+// Rules:
+//   - rules/tooling/formatter.md — § 26 "Language Corrections model"
+//   - rules/tooling/formatter.md — § 27(30)–(31) foreign aggregate keywords
+func fixForeignAggregateKeyword(text string) string {
+	return runFormatPass(text, foreignAggregateKeywordEdits)
+}
+
+// foreignAggregateKeywordEdits computes the edits of fixForeignAggregateKeyword against one shared snapshot.
+func foreignAggregateKeywordEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
+	document := parsed.Document
+	if hasUncertainConcreteSyntax(document) {
+		return nil
+	}
+	replacements := []formatterReplacement{}
+	elements := document.Elements
+	for index, element := range elements {
+		if element.Kind != cst.Token || !startsLine(document, index) {
+			continue
+		}
+		switch element.Token.Type {
+		case lexer.STRUCT, lexer.UNION:
+		default:
+			continue
+		}
+		nested := false
+		for _, group := range document.Groups {
+			if group.Open < index && index < group.Close {
+				nested = true
+				break
+			}
+		}
+		line := lineTokens(document, index)
+		if nested || len(line) < 3 || elements[line[1]].Token.Type != lexer.IDENT || elements[line[2]].Token.Type != lexer.LBRACE {
+			continue
+		}
+		name := elements[line[1]]
+		if text[element.Span.End:name.Span.Start] != " " {
+			continue
+		}
+		replacements = append(replacements, formatterReplacement{start: element.Span.Start, end: name.Span.End, text: "type " + name.Text + " " + element.Text})
+	}
+	return replacements
+}

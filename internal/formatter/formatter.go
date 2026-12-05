@@ -244,14 +244,28 @@ func format(text string, options Options) string {
 	// another convention, so CRLF and bare CR input are normalized to LF.
 	normal := cst.Build(text, "").NormalizeLineEndings()
 	if options.Fix {
-		normal = fixMissingListSeparators(normal)
-		normal = fixRedundantNestedParentheses(normal)
-		normal = fixRedundantControlConditionParentheses(normal)
-		normal = fixStateTestBadPractice(normal)
-		normal = fixLegacyAssignedNamedType(normal)
-		normal = fixLegacyTargetDirective(normal)
-		normal = fixForeignFunctionKeyword(normal)
-		normal = fixReversedTypeDeclarationOrder(normal)
+		// § 26(9): one correction can make source valid that another
+		// correction needs (`func` before `if (a)`), so the catalogue runs
+		// until it changes nothing more; each pass only removes a correctable
+		// form, so a few rounds reach the fixed point.
+		for round := 0; round < 4; round++ {
+			before := normal
+			normal = fixMissingListSeparators(normal)
+			normal = fixRedundantNestedParentheses(normal)
+			normal = fixRedundantControlConditionParentheses(normal)
+			normal = fixStateTestBadPractice(normal)
+			normal = fixLegacyAssignedNamedType(normal)
+			normal = fixLegacyTargetDirective(normal)
+			normal = fixForeignFunctionKeyword(normal)
+			normal = fixForeignAggregateKeyword(normal)
+			normal = fixReversedTypeDeclarationOrder(normal)
+			normal = fixTrailingStatementSemicolons(normal)
+			normal = fixForeignLoopForms(normal)
+			normal = fixForeignExpressionDefer(normal)
+			if normal == before {
+				break
+			}
+		}
 	}
 	normal = formatRewritePhase(normal, options.compact())
 	normal = formatHardwareDeclarations(normal)

@@ -47,6 +47,7 @@ export function registerTargetSelection(context: vscode.ExtensionContext, getCli
       await client.sendRequest("sec/selectTarget", { uri, logicalTarget: choice.option?.logicalTarget ?? "", variant: choice.option?.variant ?? "" });
       await refresh();
       await vscode.commands.executeCommand("sec.refreshTargetStatus");
+      await vscode.commands.executeCommand("sec.refreshTests");
     } catch (error) { vscode.window.showErrorMessage(`SEC target selection failed: ${error instanceof Error ? error.message : String(error)}`); }
   }), vscode.window.onDidChangeActiveTextEditor(() => void refresh()), vscode.workspace.onDidSaveTextDocument(() => void refresh()));
   const initialClient = getClient();

@@ -38,6 +38,9 @@ func TestInterruptEntryCalls(t *testing.T) {
 						t.Fatal(p.Errors())
 					}
 					a := NewAnalyzerWithScalarPlanAndDepth(layout.ResolvedScalarPlan{PointerWidthBits: width}, depth)
+					if fixture.name == "interrupt_entry_testing_invalid_test.sec" {
+						a.SetCompilationMode(CompilationTest)
+					}
 					errors := a.Analyze(program)
 					count := 0
 					for _, diagnostic := range errors {

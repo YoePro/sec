@@ -475,7 +475,10 @@ func assignmentTargetUsesUnshadowedMember(expr ast.Expression, memberNames map[s
 	case *ast.Identifier:
 		return memberNames[expr.Value] && !shadowed[expr.Value]
 	case *ast.MemberExpression:
-		return expressionUsesSelf(expr.Object)
+		// A nested write through an implicit member (`_single.Value`,
+		// `_entries[i].Value`) mutates the receiver like `self._single.Value`
+		// (names_scopes_visibility.md § 17 lookup step 4).
+		return expressionUsesSelf(expr.Object) || assignmentTargetUsesUnshadowedMember(expr.Object, memberNames, shadowed)
 	case *ast.IndexExpression:
 		return assignmentTargetUsesUnshadowedMember(expr.Left, memberNames, shadowed)
 	}

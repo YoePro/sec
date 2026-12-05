@@ -4,6 +4,7 @@ import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-lan
 
 import { registerTargetSelection } from "./targets";
 import { registerTargetStatus } from "./targetStatus";
+import { registerTesting } from "./testing";
 
 let client: LanguageClient | undefined;
 let output: vscode.OutputChannel | undefined;
@@ -65,6 +66,7 @@ export function activate(context: vscode.ExtensionContext) {
   registerShowLocations(context);
   registerTargetSelection(context, () => client);
   registerTargetStatus(context, () => client);
+  registerTesting(context, () => client);
   client.start().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
     output?.appendLine(`Failed to start SEC language server: ${message}`);

@@ -138,6 +138,7 @@ integrations:
       - internal/sema/layout_requirements.go
       - internal/sema/destruction_plans.go
     tests:
+      - internal/sema/implicit_member_mutation_test.go
       - internal/parser/parser_test.go
       - internal/cst/roles_test.go
       - internal/formatter/formatter_test.go
@@ -203,6 +204,7 @@ integrations:
       - "ownership-errorhandling-sync for named creation Results (BUG-000029, 2026-11-18): Result[Task[T], E] and Result[Thread[T], E] retain their potential child obligation at lexical scope exit, explicit return, parameter fallthrough and implicit try propagation. Result match payloads use canonical ownership moves; Err-only carriers and transferred success payloads resolve the obligation through the existing continuing-path lifecycle snapshots. Conditional moves cannot hide live success owners; reinitialization and mutable borrowing invalidate discharged carrier facts. Extracted match owners still require resolution. S1247/ownership.unresolved-creation-result carries source range and mentor help through compiler JSON and LSP. Forwarding, try extraction, exhaustive match, failure-only mutable/immutable carriers and loop break controls are covered; native spawn representation/runtime and general recursive availability remain separately tracked."
       - "Owner types (Sec 0.1.1; rules/memory/owner.md §§ 2-3, 4(5), 9(1), 9(6); ownership.md Amendment Owner): recognize compiler-known opaque Owner[T] and PreparedOwner[T] as MoveOnly, non-null, without implicit default, user construction, field access or conversion from ref/ref mut/RawPtr; reject immediate ref U/ref mut U type arguments also after generic substitution while admitting aggregates with borrowed fields; gate on Sec 0.1.1 (OC-T11 type part)"
       - "ownership-formatter-v2 (2026-12-02; ownership.md §34, formatter.md §21): parser/CST roles retain canonical attached move/consume spelling, and a final ordered-token gate rejects formatting that inserts, removes or changes :<-, <- or -> in valid source, including --fix. Existing malformed-source and explicitly defined legacy-correction boundaries remain authoritative. AST ownership comparisons and golden tests cover declarations, assignments, consuming parameters, projected arguments, captures, returns, ordinary unmarked values and availability conditions, with comment/literal preservation, configurable indentation, both vertical styles, CRLF and idempotence; real CLI and LSP entry points share the same formatter."
+      - "BUG-000075 fixed (2026-12-05; ownership.md § 8, impl.md § 8, names_scopes_visibility.md § 17): receiver-mutability inference now treats a nested write through an unshadowed implicit member (`_single.Value = v`, `_entries[i].Value = v`) like the `self.`-qualified write, so the method becomes a mutating receiver instead of reporting \"cannot assign to immutable place\". Call sites keep enforcing the requirement (a call through `ref Env` is rejected). Found in sec/stdlib/os/env/env.sec `Set`. Test: TestImplicitMemberNestedWriteInfersMutatingReceiver."
     remaining:
       - closure-capture-reference-modes-and-lifetimes
       - partial-availability-v2

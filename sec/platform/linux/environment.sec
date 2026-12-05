@@ -1,2 +1,73 @@
-#target(os: "linux", arch: "any")
+@target(os: "linux")
 module linux
+
+/*
+ * Sec Platform Library - Linux environment
+ *
+ * File:        platform/linux/environment.sec
+ * Module:      linux
+ * Revision:    1
+ * Updated:     2026-12-05
+ *
+ * Purpose:
+ * Provides native Linux process environment operations.
+ *
+ * Rulebook:
+ * stdlib/os/env/std-os-env.md §4.3, §6, §8
+ */
+
+/**
+ * Compares two environment variable names.
+ *
+ * Description:
+ * Linux environment variable names are case-sensitive
+ * and compared using exact byte equality.
+ *
+ * Does not perform Unicode normalization, case folding
+ * or name validation.
+ *
+ * Parameters:
+ * - left: The first environment variable name.
+ * - right: The second environment variable name.
+ *
+ * Returns:
+ * True when both names contain identical bytes.
+ *
+ * Ownership:
+ * Borrows both strings without retaining references.
+ *
+ * Allocation:
+ * Does not allocate.
+ */
+fn EnvironmentNameEqual(left: ref string, right: ref string) bool {
+    if left.SizeOf != right.SizeOf {
+        return false
+    }
+
+    let mut index: uint := 0
+
+    while index < left.SizeOf {
+        if left.ByteAt(index) != right.ByteAt(index) {
+            return false
+        }
+
+        index += 1
+    }
+
+    return true
+}
+
+/**
+ * Native C environment lookup.
+ *
+ * Safety:
+ * - name must point to a valid NUL-terminated C string.
+ * - The returned pointer is borrowed from libc.
+ * - The returned storage must not be modified or freed.
+ *
+ * Standards:
+ * - ISO C: getenv
+ * - POSIX: getenv
+ */
+@link_name("getenv")
+unsafe extern "C" fn _getenv(name: RawPtr[c::char]) RawPtr[c::char]

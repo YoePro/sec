@@ -11,8 +11,8 @@ import (
 	"sec/internal/parser"
 )
 
-// TestTestDeclarationIdentityValidation verifies the frontend-only identity
-// rules that do not require a TestCompilationPlan or executable test harness.
+// TestTestDeclarationIdentityValidation verifies identity diagnostics within an
+// explicitly selected TestCompilationPlan, independently of executable lowering.
 //
 // Rules:
 //   - rules/tooling/testing.md — §4.2 "Test declaration location"
@@ -39,7 +39,7 @@ func TestTestDeclarationIdentityValidation(t *testing.T) {
 			if result.HasErrors {
 				t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 			}
-			errors := NewAnalyzer().Analyze(result.Program)
+			errors := newTestCompilationAnalyzer().Analyze(result.Program)
 			if len(errors) != 1 || errors[0].ID != test.wantID {
 				t.Fatalf("errors = %+v, want one %s diagnostic", errors, test.wantID)
 			}
@@ -67,7 +67,7 @@ test "second case" {}
 	if result.HasErrors {
 		t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 	}
-	analyzer := NewAnalyzer()
+	analyzer := newTestCompilationAnalyzer()
 	assertSemaErrors(t, analyzer.Analyze(result.Program), nil)
 
 	resolved := analyzer.ResolvedTests()
@@ -110,7 +110,7 @@ test "equality" {
 	if result.HasErrors {
 		t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 	}
-	analyzer := NewAnalyzer()
+	analyzer := newTestCompilationAnalyzer()
 	if errors := analyzer.Analyze(result.Program); len(errors) != 0 {
 		t.Fatalf("testing equality errors = %+v", errors)
 	}
@@ -148,7 +148,7 @@ func TestTestingEqualityOperationDiagnostics(t *testing.T) {
 			if result.HasErrors {
 				t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 			}
-			errors := NewAnalyzer().Analyze(result.Program)
+			errors := newTestCompilationAnalyzer().Analyze(result.Program)
 			if len(errors) != 1 || errors[0].ID != test.wantID {
 				t.Fatalf("errors = %+v, want one %s", errors, test.wantID)
 			}
@@ -160,7 +160,7 @@ func TestTestingEqualityOperationDiagnostics(t *testing.T) {
 		if result.HasErrors {
 			t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 		}
-		errors := NewAnalyzer().Analyze(result.Program)
+		errors := newTestCompilationAnalyzer().Analyze(result.Program)
 		if len(errors) != 1 || errors[0].ID != diagnostics.TestingOutsideTestContext || !strings.Contains(errors[0].Message, "ExpectEqual") {
 			t.Fatalf("outside-context errors = %+v", errors)
 		}
@@ -180,7 +180,7 @@ func TestTestingTerminationOperations(t *testing.T) {
 	if result.HasErrors {
 		t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 	}
-	analyzer := NewAnalyzer()
+	analyzer := newTestCompilationAnalyzer()
 	if errors := analyzer.Analyze(result.Program); len(errors) != 0 {
 		t.Fatalf("termination operation errors = %+v", errors)
 	}
@@ -206,7 +206,7 @@ func TestTestingTerminationOperationDiagnostics(t *testing.T) {
 	if result.HasErrors {
 		t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 	}
-	errors := NewAnalyzer().Analyze(result.Program)
+	errors := newTestCompilationAnalyzer().Analyze(result.Program)
 	wants := []string{"Pass", "Fail", "Fail", "Skip", "Skip"}
 	if len(errors) != len(wants) {
 		t.Fatalf("errors = %+v, want %d diagnostics", errors, len(wants))
@@ -226,7 +226,7 @@ func TestTestingTerminationOperationDiagnostics(t *testing.T) {
 	if result.HasErrors {
 		t.Fatalf("outside parser diagnostics = %+v", result.Diagnostics)
 	}
-	errors = NewAnalyzer().Analyze(result.Program)
+	errors = newTestCompilationAnalyzer().Analyze(result.Program)
 	if len(errors) != 1 || errors[0].ID != diagnostics.TestingOutsideTestContext {
 		t.Fatalf("outside-context errors = %+v", errors)
 	}
@@ -248,7 +248,7 @@ func TestTestingOperationsResolveInTestContext(t *testing.T) {
 	if result.HasErrors {
 		t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 	}
-	analyzer := NewAnalyzer()
+	analyzer := newTestCompilationAnalyzer()
 	if errors := analyzer.Analyze(result.Program); len(errors) != 0 {
 		t.Fatalf("testing operation errors = %+v", errors)
 	}
@@ -291,7 +291,7 @@ func TestTestingOperationDiagnostics(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := parser.New(lexer.NewWithFile(string(source), path)).Parse()
-		errors := NewAnalyzer().Analyze(result.Program)
+		errors := newTestCompilationAnalyzer().Analyze(result.Program)
 		if len(errors) != 1 || errors[0].ID != diagnostics.TestingOutsideTestContext {
 			t.Fatalf("outside-context errors = %+v", errors)
 		}
@@ -304,7 +304,7 @@ func TestTestingOperationDiagnostics(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := parser.New(lexer.NewWithFile(string(source), path)).Parse()
-		errors := NewAnalyzer().Analyze(result.Program)
+		errors := newTestCompilationAnalyzer().Analyze(result.Program)
 		want := []string{
 			diagnostics.InvalidTestingExpectArguments,
 			diagnostics.InvalidTestingExpectArguments,
@@ -360,7 +360,7 @@ func TestDistinctTestNamesAreAccepted(t *testing.T) {
 				}
 				program.Statements = append(program.Statements, result.Program.Statements...)
 			}
-			analyzer := NewAnalyzer()
+			analyzer := newTestCompilationAnalyzer()
 			if errors := analyzer.Analyze(program); len(errors) != 0 {
 				t.Fatalf("valid test identity errors = %+v", errors)
 			}
@@ -386,7 +386,7 @@ func TestOrdinaryTestBodySemanticsAreAnalyzed(t *testing.T) {
 	if result.HasErrors {
 		t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 	}
-	errors := NewAnalyzer().Analyze(result.Program)
+	errors := newTestCompilationAnalyzer().Analyze(result.Program)
 	if len(errors) != 1 || errors[0].Message != "assert condition must be bool, got int" {
 		t.Fatalf("ordinary body errors = %+v", errors)
 	}

@@ -581,6 +581,12 @@ integrations:
       - internal/formatter/conformance_imports_tests_test.go
       - internal/formatter/malformed_bytes_test.go
       - internal/formatter/configuration_matrix_test.go
+      - internal/formatter/round_trip_test.go
+      - internal/formatter/golden_test.go
+      - internal/formatter/correction_model_test.go
+      - internal/formatter/statement_corrections_test.go
+      - internal/formatter/aggregate_corrections_test.go
+      - internal/formatter/loop_corrections_test.go
       - internal/cst/rebase_test.go
       - internal/formatter/snapshot_rebase_test.go
       - internal/formatter/token_rewrites_test.go
@@ -885,20 +891,18 @@ integrations:
       - "conformance-cli-lsp-equivalence closed 2026-12-04 (split from formatter-invariants-and-tests; formatter.md § 30(15), § 28(1)-(4)): the shared corpus testdata/formatter/cli_lsp_equivalence.txt, which TestFmtMatchesLSPCorpus (sec fmt) and TestLSPFormattingMatchesCLICorpus (textDocument/formatting, LF and CRLF, with and without a viewport) both hold to the same expected bytes, now also covers indentation widths 2 and 6, compact style with indentation width 2, and language_corrections = true, beside the existing structured/compact, alignment-padding, fixed and adaptive width and clean-multiline cases. New goldens: vertical_spacing.indent2, expression_continuations.indent6, destruction_syntax.compact2 and bulk_fix_input.corrected (expected.sec). Both surfaces already agreed; no code change was needed."
       - "conformance-malformed-bytes closed 2026-12-04 (split from formatter-invariants-and-tests; formatter.md § 30(11), § 25(2)-(7), § 26(10)): no code change was needed; the byte-preservation tests now exist. TestMalformedRegionsKeepExactBytes builds one source per uncertain-region kind (unclosed brace, parenthesis and bracket, unmatched closer, unterminated string, block comment and raw string, missing token, incomplete expression, incomplete declaration, invalid character), surrounded by untidy valid code with tabs, CRLF, trailing spaces and unaligned bindings, with and without a following declaration. In default, compact/indent 2 and indent 6/width 40 every file is returned byte for byte and reported malformed; with Language Corrections the region's bytes survive exactly. TestMalformedRegionSiblingCorrection checks that corrections still fix a complete valid sibling beside a balanced parse-error region while that region keeps its bytes, and that an unbalanced delimiter leaves the whole file unchanged."
       - "conformance-configuration-matrix closed 2026-12-04 (split from formatter-invariants-and-tests; formatter.md § 30(6)-(10), § 10(1)-(2), § 6(1)-(2)): no code change was needed; the matrix tests now exist. TestWidthBoundaries builds a call line exactly as wide as the preferred width and one column wider at effective widths 80 and 200 and at the default boundaries 119, 120 and 121 (and with the default width): the fitting half-broken call joins to one line, the wider one breaks into one argument per line. TestConfigurationMatrix formats every testdata/formatter fixture and a deeply nested function in structured and compact style, at indentation widths 2, 4 and 6 and widths 80, 120 and 200: valid input reaches a fixed point indented with spaces only, malformed input is returned unchanged. TestLinePlanOwnsEveryIndentation now also runs at indentation width 6, so every planned row starts at its structural column for 2, 4 and 6. The § 30(6) regression topics are covered by the existing suites (comments, documentation, malformed source, long lines, alignment, imports, ownership, units, tests, patterns, correction positives and negatives); registers are Sec 0.5 and stay in formatter-register-surface."
+      - "conformance-round-trip closed 2026-12-05 (split from formatter-invariants-and-tests; formatter.md § 30(4)-(5), § 3(3), § 25(1), § 29): no code change was needed; the round-trip test now exists. TestOrdinaryFormattingRoundTrip formats every .sec file under testdata that the formatter proves valid (no parser error and no recovery episode) in default style, and every formatter fixture also in compact/indent 2 style. It parses the source after the sanctioned token-rewrite phase (module-level `static`, statement `++`/`--`, canonical unit metadata names, the import region; static.md §§ 3, 25, operators.md, units.md, formatter.md § 13) and the formatted text, and compares their syntax trees with token types and spellings but without positions, separator-comma bookkeeping or import order, plus the multiset of meaningful tokens apart from trailing commas. Every layout pass therefore preserves syntax. While building it, sec/stdlib/os/file.sec and sec/tools/secdoc/scanner.sec turned out to parse with recovery episodes but no reported error, so the formatter preserves them as malformed; those sources are outside the current compile targets."
+      - "conformance-golden-structure closed 2026-12-05 (split from formatter-invariants-and-tests; formatter.md § 30(1)-(3)): no code change was needed; one golden runner now covers every golden. TestGoldenStructure reads the golden pairs and their project settings from testdata/formatter/cli_lsp_equivalence.txt (vertical_style, indentation_width, max_alignment_padding, line_width, language_corrections; adaptive-width lines need an editor viewport and stay with the CLI/LSP tests), adds attributes/general and the canonical-only interpolation_alignment golden. For each case the messy input must format to the canonical output and the canonical output must format to itself (the automatic second pass). Every *.expected.sec under testdata/formatter must belong to a golden case (range_selection is the range-formatting golden of range_test.go), so a new golden cannot be left unchecked. Boundary goldens are TestWidthBoundaries, TestMalformedRegionsKeepExactBytes and the clean-multiline corpus lines; the focused paragraph tests (canonical_contract, *_surface) supply the per-behavior goldens of § 30(1)."
+      - "corrections-model-tests closed 2026-12-05 (split from formatter-language-corrections; formatter.md § 26(3)-(15), § 29): the correction model now has focused tests, and one gap is fixed. § 26(9) composition: a correction could make source valid that an earlier correction in the catalogue needed (`func F(a: bool)` with `if (a)` in its body), so `--fix` corrected `func` but left the parentheses until a second run, and Language Corrections mode was not idempotent. format() now runs the correction catalogue until it changes nothing (at most four rounds; each pass only removes a correctable form). TestCorrectionModel: only the declaration position of `func` is corrected (strings, comments and an identifier named func stay; § 26(4), (7), (8)); no mutability is inferred (§ 26(5)-(6)); the compact variant form `type Kind = First Second` and foreign library spellings (`std::vector<int>`, `nullptr`) stay unchanged (§ 26(6), (11)-(12), § 27(34)); `func`, redundant control-condition parentheses and an assigned named type compose in one run (§ 26(9)); an unbalanced region keeps the whole file, including a correctable sibling, unchanged (§ 26(10)). TestCorrectionCatalogueOutputIsCanonical: the corrected result of every golden is a fixed point of both ordinary formatting and the catalogue (§ 26(13)-(14), § 29), and ordinary formatting applies no correction (§ 26(3), § 26(15))."
+      - "corrections-statement-forms closed 2026-12-05 (split from formatter-language-corrections; formatter.md § 27(15)-(16), § 27(20)-(21), § 26(10), § 26(15)): statement `++`/`--` was already an ordinary token rewrite to `+= 1`/`-= 1` (operators.md increment and decrement aliases); `--fix` keeps it, and an embedded `Next(i++)` stays a malformed, byte-identical file. New: fixTrailingStatementSemicolons removes a foreign `;` that is the last token of its line (only whitespace or a line comment may follow), follows a statement-completing token on the same line, is outside every parenthesis and bracket group, and is the only `;` of its line. `A(); B()`, `A(); B();` and an empty `;` statement are not corrected (§ 27(21)), and ordinary formatting keeps every semicolon. The correction runs in the § 26(9) fixed-point loop, so `i++;` becomes `i += 1`. Tests: TestStatementFormCorrections."
+      - "corrections-aggregates-and-states closed 2026-12-05 (split from formatter-language-corrections; formatter.md § 27(30)-(32), § 27(36)-(37), § 26(15); grammar.md §§ 20, 22, 23): new fixForeignAggregateKeyword rewrites a line-initial, top-level `struct Name {` (planned Sec 0.2 syntax, invalid in Sec 0.1) and `union Name {` (unions exist only as `type Name union`) to `type Name struct {` / `type Name union {`. One space must separate keyword and name, and the body brace must follow the name on the same line; a generic or decorated header is not uniquely determined and stays. A standalone `enum Name {` is valid Sec (grammar.md § 22 EnumDeclaration; units.md uses it) and is not touched; the unit_metadata_spacing golden caught an early version that rewrote it. With the § 27(20) semicolon correction, `struct Point {...};` becomes `type Point struct {...}`. § 27(32) negatives: null/nil, foreign `new`, Rust `?`, try/catch and C pointer syntax stay unchanged. § 27(36): the existing state-test correction tests now cite the rule, and TestFixKeepsNegatedNullTest checks that `!(p is null)` has no negated correction. § 27(37): the missing-separator tests now cite the rule and parser_recovery.md. Tests: TestForeignAggregateCorrections, state_test_corrections_test.go, missing_separator_corrections_test.go."
+      - "corrections-loops-and-defer closed 2026-12-05 (split from formatter-language-corrections; formatter.md § 27(22)-(26), § 26(15); grammar.md §§ 50, 51(6)-(7), 52, DeferStatement): new fixForeignLoopForms rewrites a line-initial loop header that ends with its body brace. The C-style `for (;;) {` and the Rust-style `loop {` become `for {`. The Go-style `for condition {` becomes `while condition {` only when the header is one expression, with no `in`, `,`, `;`, `:=` or `=` outside nested groups and no `;` anywhere; an iterable `for`, a Go `range` or init clause and a C-style three-clause loop therefore stay unchanged (§ 27(25)). A parenthesized condition then loses its parentheses through § 27(17) in the same fixed-point run. New fixForeignExpressionDefer rewrites `defer Call(...)` to a block `defer` at the line's indentation, only when the rest of the line is a call ending at its closing parenthesis with no comment, brace or `;` after it; `defer Close();` composes with § 27(20). A deferred non-call, a commented call and `loop running {` stay unchanged, as do valid `for {}`, `for x in xs`, `while` and block `defer`. Ordinary formatting changes none of them. Tests: TestForeignLoopAndDeferCorrections."
     remaining:
       - >-
         formatter-register-surface (Sec 0.5 hardware): give § 22(2), § 22(3), §
         22(4a), § 22(5) and § 22(6) (register field comma policy and alignment,
         address attributes, symbolic and numeric addresses) focused formatter
         tests together with the Sec 0.5 register work.
-      - >-
-        corrections-model-tests (§ 26(4)-(15)): focused positive and negative
-        tests for the correction model itself - only locally unambiguous
-        rewrites, no guessed intent, mutability, ownership, types or policy,
-        grammar-context sensitivity (same tokens correctable in one position and
-        not another), safe composition, unsafe cases left unchanged, the
-        explicit foreign-symbol whitelist, untouched unknown namespaces, and an
-        unchanged ordinary output when the catalogue grows.
       - >-
         corrections-declaration-forms (§ 27(2)-(5)): foreign return arrows and
         missing-colon declarations with foreign type placement for locals,
@@ -917,34 +921,10 @@ integrations:
         components of a valid Sec qualified name to `.`, never for special
         foreign roots or `c::`, and whitelist mappings only to real Sec symbols.
       - >-
-        corrections-statement-forms (§ 27(15)-(16), § 27(20)-(21)): statement
-        `++`/`--` (already implemented; give it § 27(15)-(16) tests including
-        the embedded-expression negative) and trailing foreign semicolons, never
-        splitting a C-style multi-statement line.
-      - >-
-        corrections-loops-and-defer (§ 27(22)-(26)): C-style and Rust-style
-        infinite loops, Go-style condition loops, no automatic C-style
-        three-clause loop conversion, and foreign expression `defer` to block
-        `defer`.
-      - >-
         corrections-ownership-and-operators (§ 27(27)-(29)): historical `name:
         <- Type` to `->name: Type` (not implemented yet: --fix leaves `value: <-
         Buffer` unchanged), never adding `->` for a move-only type, and foreign
         inequality spelling.
-      - >-
-        corrections-aggregates-and-states (§ 27(30)-(32), § 27(36), § 27(37)):
-        foreign aggregate keywords and equivalent enum/union forms, no
-        translation of null/nil/new and similar, the redundant state-test
-        comparison, and the missing-separator correction (implemented; add §
-        27(37) references to its tests).
-      - >-
-        conformance-golden-structure (§ 30(1)-(3)): organize the formatter
-        fixtures into the § 30(2) golden structure and run the automatic second
-        pass over every golden output.
-      - >-
-        conformance-round-trip (§ 30(4)-(5)): a parse-format-parse test over the
-        fixtures and corpus that compares meaningful token structure and AST
-        shape modulo trivia, positions and trailing commas.
       - >-
         conformance-correction-pairs (§ 30(12)): an audit that every correction
         rule has both a positive and a negative test (closes after the

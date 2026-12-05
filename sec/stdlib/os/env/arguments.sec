@@ -1,0 +1,95 @@
+module env
+
+/*
+ * Sec Standard Library - os/env
+ *
+ * File:        stdlib/os/env/argument.sec
+ * Module:      env
+ * Revision:    1
+ * Updated:     2026-12-05
+ * Status:      Stub - not implemented
+ *
+ * Purpose:
+ * Provides access to the startup arguments of the current
+ * process.
+ *
+ * Rulebook:
+ * stdlib/os/env/std-os-env.md §7
+ */
+
+/**
+ * Returns all startup arguments of the current process.
+ *
+ * Description:
+ * Preserves the original argument order and empty arguments.
+ *
+ * Returns:
+ * An owning array of startup arguments.
+ *
+ * Errors:
+ * - InvalidEncoding
+ * - Allocation
+ * - TooLarge
+ * - Unsupported
+ * - NativeFailure
+ *
+ * Ownership:
+ * The returned array is independent of native storage.
+ *
+ * Allocation:
+ * May allocate.
+ */
+fn Arguments() Result[string[], EnvError] {
+    // TODO: Implement through platform startup services.
+    return Err(EnvError.Unsupported)
+}
+
+/**
+ * Returns the startup argument at the specified index.
+ *
+ * Parameters:
+ * - index: Zero-based argument index.
+ *
+ * Returns:
+ * Some(argument) when present, otherwise None.
+ *
+ * Errors:
+ * - InvalidEncoding
+ * - Allocation
+ * - TooLarge
+ * - Unsupported
+ * - NativeFailure
+ *
+ * Ownership:
+ * The returned string is independent of native storage.
+ *
+ * Allocation:
+ * May allocate.
+ */
+fn Argument(index: uint) Result[Option[string], EnvError] {
+    // TODO: Implement through platform startup services.
+    return Err(EnvError.Unsupported)
+}
+
+/**
+ * Returns the number of startup arguments.
+ *
+ * Description:
+ * Counts argument slots independently of their encoding
+ * validity.
+ *
+ * Returns:
+ * The number of startup arguments.
+ *
+ * Errors:
+ * - TooLarge
+ * - Unsupported
+ * - NativeFailure
+ *
+ * Allocation:
+ * Does not allocate once startup metadata is available.
+ */
+fn ArgumentCount() Result[uint, EnvError] {
+    // TODO: Implement through platform startup services.
+    return Err(EnvError.Unsupported)
+}

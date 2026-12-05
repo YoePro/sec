@@ -21,6 +21,7 @@
   "scripts": {
     "compile": "tsc -p ./",
     "test:target-status": "node --test test/targetStatus.test.cjs",
+    "test:testing": "node --test test/testing.test.cjs",
     "watch": "tsc -watch -p ./"
   },
   "dependencies": {
@@ -33,6 +34,7 @@
   },
   "contributes": {
     "commands": [
+      { "command": "sec.refreshTests", "title": "SEC: Refresh Tests" },
       { "command": "sec.selectTarget", "title": "SEC: Select Project Target" },
       { "command": "sec.refreshTargetStatus", "title": "SEC: Refresh Target Comparison", "icon": "$(refresh)" }
     ],

@@ -435,7 +435,8 @@ test "block channel in test" {
 }
 `
 	joined = ""
-	for _, err := range analyzeSourceRaw(t, inTest) {
+	_, testErrors := analyzeSourceFilesInModeRaw(t, CompilationTest, sourceFile{"block_channel_test.sec", inTest})
+	for _, err := range testErrors {
 		joined += err.Error() + "\n"
 	}
 	if !strings.Contains(joined, "this block expression returns int") {

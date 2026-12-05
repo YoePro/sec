@@ -17,6 +17,7 @@ This repository contains a minimal Visual Studio Code extension for the SEC lang
 - Type highlighting for built-in SEC types
 - String interpolation highlighting for `$"..."`
 - Format on save through the SEC language server.
+- Compiler-owned test discovery in the native VS Code Test Explorer.
 
 ## Language Highlights
 
@@ -31,7 +32,8 @@ SEC is a compiled language with a strong static and semantic type system. The sy
 
 ## Language Server Direction
 
-The extension currently provides TextMate syntax highlighting only.
+The extension starts the compiler-owned stdio language server for semantic
+editor features alongside TextMate syntax highlighting.
 
 The intended source-code server path is a Sec Language Server Protocol (LSP)
 process, for example `sec lsp` or `sec-lsp`, that reuses the compiler's lexer,
@@ -164,3 +166,52 @@ and `diagnostics`. An unavailable row has `current: false` and
 a target. Initialize advertises `experimental.targetStatus`.
 
 Run `npm run test:target-status` for the headless client-state regression.
+
+
+### Native Test Explorer
+
+Opening a SEC document activates the **SEC Tests** controller in VS Code's
+Testing view. It requests `sec/tests` module metadata from the language server;
+there is no editor-side Sec parser, filename-based test detection, project-wide
+source scan, or independent runner. Tests in the open document's module,
+including closed and unsaved sibling files, appear under their compiler-provided
+source file with their name, category, selected target and UTF-16 source range.
+Clicking a test navigates to that source range. Equal display names, slashes,
+Unicode and equal module names in different projects retain distinct structured
+identities. Duplicate discoveries from open anchors are merged only when the
+compiler metadata and selected target agree.
+
+Use the native Testing refresh button or **SEC: Refresh Tests** to refresh.
+Text changes, opened/closed documents, watched source/manifest changes, project
+Target selection, configuration and language-server lifecycle changes invalidate
+the old tree immediately. Requests are debounced and cancellable; late responses
+for older source versions or targets cannot repopulate the tree. Discovery is
+limited to modules anchored by open SEC documents because the canonical LSP
+currently provides file/module discovery, not project-wide enumeration. Closing
+all SEC documents clears this discovered view. Older servers without the
+advertised discovery capability leave the tree empty and explain why in the
+**SEC Tests** output channel.
+
+Run and Debug are currently unavailable: the static compiler-generated test
+harness, test-boundary lowering and canonical `sec test` execution wiring remain
+open compiler work. The extension advertises no enabled run/debug profiles,
+launches no shell/compiler/debugger and assigns no fabricated Passed/Failed/
+Skipped outcomes. Backend availability reasons and invalid compilation/protocol
+errors appear in **SEC Tests** output; source errors remain in Problems. A future
+execution adapter must use the canonical TestCompilationPlan and result path,
+including provider faults; this discovery UI is not evidence that Sec test
+bodies execute yet.
+
+Validation:
+
+```sh
+npm --prefix vscode run compile
+npm --prefix vscode run test:testing
+npm --prefix vscode run test:target-status
+```
+
+The headless tests exercise the VS Code testing API lifecycle, cancellation,
+stale/invalid/malformed/foreign-target responses and an actual `-trimpath` stdio
+LSP server. They require the checked-out Go toolchain and extension development
+dependencies. They do not launch a graphical Extension Development Host or run
+Sec test bodies.

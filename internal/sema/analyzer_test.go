@@ -621,6 +621,12 @@ type sourceFile struct {
 // analyzeSourceFilesRaw parses each source as its own file and analyzes the
 // combined program, as the compiler does for a multi-file build.
 func analyzeSourceFilesRaw(t *testing.T, files ...sourceFile) (*Analyzer, []Error) {
+	return analyzeSourceFilesInModeRaw(t, CompilationProduction, files...)
+}
+
+// analyzeSourceFilesInModeRaw builds an explicit compilation-mode fixture.
+// Rules: rules/tooling/testing.md §§25–26.
+func analyzeSourceFilesInModeRaw(t *testing.T, mode CompilationMode, files ...sourceFile) (*Analyzer, []Error) {
 	t.Helper()
 	program := &ast.Program{}
 	for _, file := range files {
@@ -632,6 +638,7 @@ func analyzeSourceFilesRaw(t *testing.T, files ...sourceFile) (*Analyzer, []Erro
 		program.Statements = append(program.Statements, parsed.Statements...)
 	}
 	analyzer := NewAnalyzer()
+	analyzer.SetCompilationMode(mode)
 	return analyzer, analyzer.Analyze(program)
 }
 

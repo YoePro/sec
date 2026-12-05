@@ -34,6 +34,9 @@ func TestTaskYieldContextDiagnostics(t *testing.T) {
 			t.Fatal(p.Errors())
 		}
 		a := NewAnalyzer()
+		if tc.file == "task_yield_context_invalid_test.sec" {
+			a.SetCompilationMode(CompilationTest)
+		}
 		errors := a.Analyze(program)
 		if len(errors) != tc.errors {
 			t.Fatalf("%s: %v", tc.file, errors)

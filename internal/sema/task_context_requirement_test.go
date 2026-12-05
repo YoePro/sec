@@ -82,7 +82,7 @@ func TestExecutionContextRequirementsInTests(t *testing.T) {
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
 	}
-	errors := NewAnalyzer().Analyze(program)
+	errors := newTestCompilationAnalyzer().Analyze(program)
 	if len(errors) != 1 || !strings.Contains(errors[0].Message, "because Observe uses Task.Current() at 4:17; a test body is not a logical task") || errors[0].Line != 8 {
 		t.Fatalf("diagnostics = %v", errors)
 	}

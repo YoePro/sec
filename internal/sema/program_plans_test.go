@@ -249,7 +249,7 @@ test "threads are joined or detached" {
 }
 `, "plans_test.sec"))
 	program := p.ParseProgram()
-	analyzer := NewAnalyzer()
+	analyzer := newTestCompilationAnalyzer()
 	analyzer.SetProgramTargetKind(ProgramTargetTest)
 	if errors := analyzer.Analyze(program); len(errors) != 0 {
 		t.Fatal(errors)

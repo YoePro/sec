@@ -5,7 +5,7 @@ integrations:
   - id: tooling.language-testing
     area: language-testing-and-tooling
     status: partial
-    revised: "2026-12-04"
+    revised: "2026-12-05"
     repository_baseline: 814a584
     summary: >-
       Implements the canonical Sec 0.1 source testing model: *_test.sec source
@@ -72,6 +72,12 @@ integrations:
       - cmd/lsp/TEST_DISCOVERY.md
       - internal/sema/semantic_facts.go
       - internal/sema/test_selection.go
+      - vscode/src/testing.ts
+      - vscode/src/testingProtocol.ts
+      - vscode/src/extension.ts
+      - vscode/src/targets.ts
+      - vscode/package.json
+      - vscode/README.md
     tests:
       - internal/parser/parser_test.go
       - internal/cst/roles_test.go
@@ -110,6 +116,19 @@ integrations:
       - cmd/lsp/test_discovery_metadata_test.go
       - internal/sema/test_category_test.go
       - internal/sema/test_selection_test.go
+      - vscode/test/testing.test.cjs
+      - vscode/test/targetStatus.test.cjs
+      - internal/sema/test_plan_boundary_test.go
+      - cmd/compiler/test_plan_boundary_test.go
+      - cmd/lsp/test_plan_boundary_test.go
+      - internal/sema/test_declaration_test.go
+      - internal/sema/call_graph_callables_test.go
+      - internal/sema/block_expression_test.go
+      - internal/sema/program_plans_test.go
+      - internal/sema/task_context_requirement_test.go
+      - internal/sema/task_yield_context_diagnostics_test.go
+      - internal/sema/interrupt_entry_calls_test.go
+      - internal/sema/try_assignment_flow_test.go
     implemented:
       - "Standard-library import spelling synchronized (verified 2026-11-10): rules/projects/modules.md § 8 and projects.md § 16(2) use direct canonical logical paths such as `import \"io\"` and `import \"net/http\"`; no source-visible std/ prefix remains in either rulebook"
       - contextual top-level `test "name" { ... }` recognition retains a distinct ast.TestDeclaration with its source name and ordinary Sec body while `test` remains an identifier outside the declaration shape
@@ -137,8 +156,9 @@ integrations:
       - "project-root tests/ test-only source universe (2026-11-22; testing.md §§ 4.3, 8.1-8.4, 25.2; modules.md § 19.1): IsTestOnlySource classifies *_test.sec and every source below <project>/tests as test-only (same-directory *_test.sec selection only in test compilation was already in place); TestOnlyImportIssues rejects a tests/ import with S1145 in every production plan and from production source in a test plan, and resolves it from test-only source (Test -> Test, Test -> Production) in the CLI and in the LSP test view of test-only files. Tests: TestProjectTestsTreeIsTestOnly, TestLSPProjectTestsTreeImports"
       - "Hosted native TestExecutionProvider (2026-12-04; testing.md §§ 29-31, 34-38): NativeProvider admits an explicitly caller-qualified hosted Linux artifact by absolute path, selected plan/variant, canonical plan fingerprint and Sema test metadata; launches it directly with a versioned bounded JSON stdin/stdout transport; validates completed pass/fail/skip and fail-fast reports through the existing coordinator; distinguishes unavailable artifacts, launch/protocol failures and crashes, retains partial observations, and reaps/kills its process group on timeout/cancellation. CompilationFailed remains a pre-provider CLI result (regression verified); ExecutionUnavailable, ExecutionFailed and Completed remain separate. Unsupported hosts are unavailable, never rebuilt for the host. Real subprocess fixture tests use canonical host target facts and compiler-owned test identities. This closes the execution-provider point only: static Sec harness/lowering, CLI execution wiring and native Sec-source execution remain explicitly unimplemented in their existing points."
       - "Compiler-owned LSP test discovery, compilation views and Run/Debug metadata (2026-12-04; testing.md §§ 6, 8, 25-28, 39.1-39.7): sec/tests now supports file/default and same-module discovery using Sema SelectTests/ResolvedTestMetadata and the existing target-aware workspace source assembler, including unsaved/new sibling sources and UTF-16 ranges from their own text. Sema supplies white-box versus owning-project tests/ integration categories; nested directories merely named tests remain white-box. The shared analyzer factory puts test-only documents in CompilationTest while production documents retain their separate production view; discovery owns a private test analyzer even when anchored at production source. Initialization advertises the endpoint/scopes and unavailable execution/debug capabilities. Per-test and aggregate file/module Run/Debug action metadata retain structured module/path identity, source files, exact escaped per-test name filters or existing aggregate filters, resolved target OS/architecture and valid explicit logical Target/Variant context; source directives take precedence without fabricating a Variant identity. Every action is explicitly unavailable with a reason until canonical harness/lowering/CLI/debug support exists; no command or second runner is invented. Invalid compilations expose no test/actions, unopened anchors/invalid scopes are rejected, cancellation uses the existing request path, and disappearing source ranges require rediscovery. Thin-client protocol and acceptance boundaries are documented in cmd/lsp/TEST_DISCOVERY.md. Project-wide enumeration, actual execution/debugging and the VS Code test UI remain their existing separate open implementation points."
+      - "Native VS Code Test Explorer integration (2026-12-05; testing.md §§ 6, 35.3, 39.1-39.8, 46.3): extension activation registers a native TestController and SEC: Refresh Tests command, consumes only advertised sec/tests module discovery over open Sec anchors, and displays compiler-owned tests under their source files with structured identity, category, selected target and unchanged UTF-16 ranges. Closed/new/unsaved same-module siblings come from the compiler; no independent Sec parser, filename-based test detection, project source scan or target resolver is added. Source URI/module/path identities remain distinct across slash/Unicode names and separate projects; overlapping anchors deduplicate only matching metadata and selected plans. Runtime protocol validation rejects malformed/foreign identities, invalid ranges, unsupported categories, contradictory invalid compilations and missing action/selection context. Source/manifest/workspace/configuration edits, accepted canonical target selection and server lifecycle invalidate earlier discoveries immediately; debounced cancellable requests reject late source-version/target responses, and cancellation/disposal cannot republish old trees. Unavailable capabilities, invalid compilation and discovery failures never become pass/fail/skip outcomes. Current Run/Debug action reasons are visible in SEC Tests output and no enabled profile, shell/debugger launch or second runner is provided while the static harness/lowering/canonical CLI execution path remains absent. These execution dependencies stay in their existing open points; this closes the native editor discovery/UI integration only. Headless editor API tests include a real -trimpath stdio LSP exchange; generated tracked JS/maps and README are synchronized."
+      - "Test declaration plan membership, diagnostics and callable/effect facts completed (2026-12-05; testing.md §§ 3.1, 4.2, 5-6, 25-26, 33.1, 40.1-40.2, 43.1-43.2): valid *_test.sec spelling no longer admits a test declaration into the default or explicitly selected production compilation. Mandatory registered S1282 testing.declaration-outside-test-plan identifies the test keyword with a focused source range and help directing the user to sec test or production source exclusion. Existing S1030 independently rejects declarations in ordinary files, including in test mode; the filename error owns that invalid-file case instead of duplicating a plan error. Invalid declarations do not establish test-body contexts, ResolvedTestMetadata, compiler-known testing-operation facts or test callable nodes. Reusing an analyzer across Test/Production/Test modes clears stale test metadata and callable facts. Existing P2011/P2020 top-level/name/header recovery, S1031/S1032 identities and related locations, S1033 return-value diagnostics, retained non-callable identities and selected-test helper/defer/panic effects are audited and verified. Malformed recovered headers cannot register test callable facts while following ordinary functions survive. Unit fixtures now explicitly select their TestCompilationPlan instead of relying on the previous missing check; production fixture helpers retain production default. Direct compiler sema rejects an otherwise valid test file with S1282 while sec test --list admits and lists it; ordinary LSP test-document views remain valid and production-file declarations retain S1030. This closes the whole earlier Partial declaration/plan/callable-facts point only; test runtime, cleanup outcomes, static harness and lowering remain separate open work."
     partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): require TestCompilationPlan context in addition to the implemented *_test.sec filename check, complete remaining declaration diagnostics, and callable-effect facts"
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete the compiler-known test-context namespace with Run and TestResult, plus execution/control-flow semantics for the implemented Pass, Fail, Skip, Expect, Require, ExpectEqual, and RequireEqual frontend surface"
     remaining:
       - lower test-boundary try propagation so an unexpected Err terminates the current invocation as a structured Failed outcome reporting the error after ordinary cleanup; Sema accepts and resolves it (ResolvedTry.TestBoundary), Semantic IR rejects it explicitly until the test harness outcome exists
@@ -147,10 +167,13 @@ integrations:
       - generate a static selected-test harness without runtime reflection, constructor registration, or a mandatory heap
       - "complete sec test: project-model source universe (production source directories and tests/ instead of a recursive scan of the project root), canonical module/path selectors once the CLI/project model defines them, fail-fast scheduling, execution through the harness with PASS/FAIL/SKIP outcomes and failure records, and the test-only dependency direction"
       - support selection before final linking so constrained target artifacts may include only the selected test set and required code
-      - integrate the VS Code extension with compiler-owned test metadata and the editor-native test UI without adding an independent Sec test parser
       - add required parser, Sema, cleanup, subtest, discovery, CLI, LSP, hosted, and provider regression tests from rules/tooling/testing.md
       - "MD-090 str rune-edit execution (decided 2026-11-16, rules/corrections/applied/MD-090-stdlib-str-rune-edit-positions-20261116-20261117.md; stdlib_str.md §§ 11.1-11.9 synchronized; entry removed from missing-decisions.yaml 2026-12-04): run the 56 tests in sec/stdlib/str/edit_test.sec (Insert/RemoveRange/ReplaceRange with zero-based rune indexes, no NotRuneBoundary) through sec test once the static harness above and P23 native string materialization exist; any failure is a library or compiler bug, not an open decision"
     verification:
+      - command: go test ./internal/sema -count=1 -timeout=120s; go test -race ./internal/sema -run 'Test(TestDeclarationRequiresTestPlan|TestPlanMetadataDoesNotSurviveModeChanges|MalformedTestHeadersNeverEstablishTestFacts|CallGraphSelectedTestRoots|TestDeclarationIdentityValidation|Testing|ResolvedTestMetadataRetainsStructuredIdentity|BodylessTry)' -count=1; go test ./internal/parser ./internal/diagnostics ./internal/traceability ./internal/testexec -count=1; go test ./cmd/compiler -run 'Test(TestPlanBoundaryCLI|SecTestDiscoversCompilesAndReportsUnavailableExecution|SecTestAcceptsTryAtTheTestBoundary)$' -count=1 -timeout=120s; go test ./cmd/compiler -run DiagnosticCatalog -count=1; go test ./cmd/lsp -run 'Test(TestPlanBoundaryLSP|LSPTestSelectionMatchesCLI|LSPTestDiscoveryMetadata|LSPIntegrationTestDiscovery|LSPProjectTestsTreeImports)$' -count=1 -timeout=120s; go vet ./internal/sema ./internal/testexec ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-05: complete Sema suite (35.331s), focused declaration/plan/effect/try race tests (1.128s); complete parser suite (141.714s), diagnostics (0.004s), traceability (0.278s), testexec (0.797s). Full parser run finished successfully just before an intended interruption; no parser timeout/failure occurred. Targeted parser declaration/recovery tests separately passed (0.002s). CLI plan-boundary/listing/try tests passed (14.827s), complete dynamic diagnostic catalog checks (0.012s), focused LSP plan/view/discovery/real CLI selection/dependency tests (33.188s); vet passed. Initial full Sema run exposed existing unit fixtures that implicitly analyzed test bodies with production constructors; explicit fixture modes were corrected and the complete suite rerun successfully. No runtime, generated harness, MLIR/test lowering, full compiler/LSP suite or Sec-source execution claimed."
+      - command: npm --prefix vscode run compile; npm --prefix vscode run test:testing; npm --prefix vscode run test:target-status; go test ./internal/traceability -count=1; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/testing.yaml; go run ./cmd/yamlstatus -paths -id tooling.language-testing; git diff --check
+        result: "Passed 2026-12-05: real TypeScript build with synchronized tracked JS/maps; six headless native TestController tests (2.684s), including actual -trimpath stdio LSP discovery, literal Unicode/slash identities, source ranges/categories, target context, malformed/invalid/unavailable protocol, immediate invalidation, late responses, cancellation/disposal, overlapping anchors, and the canonical target-selection refresh hook. Existing target-status presentation test passed (0.674s); traceability passed (0.267s). Governance 0 problems in 47 fragments, all 100 owner paths exist, canonical YAML with the pre-existing testing.compiler-verification-v1 integrated:null type hazard unchanged; global diff-check passed. No graphical Extension Development Host, Sec test body execution, run/debug adapter, full compiler/LSP/Sema suite, Go runtime/source changes, dependency installation or commit claimed. Open-module discovery only follows current advertised server scopes; project-wide enumeration remains canonical compiler work."
       - command: go test -race ./cmd/lsp -run 'Test(LSPTestDiscoveryMetadata|LSPIntegrationTestDiscovery|LSPTestDiscoveryTargetContext)$' -count=1 -timeout=120s; go test ./cmd/lsp -run 'Test(LSPTestSelectionMatchesCLI|LSPTestDiscoveryMetadata|LSPIntegrationTestDiscovery|LSPTestDiscoveryTargetContext|LSPProjectTestsTreeImports|TestSourceHelperVisibilityLSP)$' -count=1 -timeout=120s; go test -race ./internal/sema -run 'Test(CompilerOwnedTestSelection|CompilerOwnedTestCategories|CompilationModeAndTestOnlyImports|ProductionCannotDepend|TestSourceMayDepend)' -count=1; go test ./internal/testexec -count=1; go test ./internal/traceability -count=1; go vet ./cmd/lsp ./internal/sema; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/testing.yaml; go run ./cmd/yamlstatus -paths -id tooling.language-testing; git diff --check
         result: "Verified 2026-12-04: final LSP metadata race suite passed (77.607s); final focused LSP compilation-mode/discovery/target-context/test-source regressions passed (20.665s); broader non-race LSP/real CLI selector equivalence and dependency regressions passed (37.834s). Sema selection/category/compilation-mode/dependency race tests passed (1.054s), testexec passed (0.716s), traceability passed (0.270s), vet and diff-check passed. Governance 0 problems/47 fragments and all 92 owner paths exist, canonical YAML with the pre-existing integrated:null type hazard in testing.compiler-verification-v1 unchanged. An initial combined LSP race run used a test target-directive fixture corrected during that run and reached its 120s total deadline in the existing CLI-comparison test; final corrected metadata cases subsequently passed the isolated race suite. No full compiler/LSP/Sema suite, native Sec execution, generated harness, editor test UI or debugger execution is claimed."
       - command: go test -race ./internal/testexec -count=1; go vet ./internal/testexec; go test ./internal/traceability -count=1; go test ./cmd/compiler -run 'TestSecTest(DiscoversCompilesAndReportsUnavailableExecution|ReportsCompilationFailureSeparately)$' -count=1; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/testing.yaml; go run ./cmd/yamlstatus -paths -id tooling.language-testing; git diff --check
@@ -210,6 +233,7 @@ integrations:
     area: compiler-testing-and-conformance
     status: partial
     integrated: null
+    revised: "2026-12-05"
     document_revision: "1.0"
     repository_baseline: main-reviewed-2026-09-26
     summary: >-
@@ -242,12 +266,24 @@ integrations:
       - internal/sema/errors.go
       - cmd/compiler/diagnostic_catalog.go
       - cmd/lsp/main.go
+      - internal/testsupport/verifier.go
+      - internal/ir/semantic/NEGATIVE_VERIFIERS.md
+      - internal/ir/semantic/verifier.go
     tests:
       - cmd/compiler/diagnostic_catalog_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - cmd/compiler/main_test.go
       - cmd/lsp/main_test.go
+      - internal/testsupport/verifier_test.go
+      - internal/ir/semantic/negative_verifier_contract_test.go
+      - mlir/test/Dialect/Sec/invalid-verifier-result-type.mlir
+      - mlir/test/Dialect/Sec/invalid-verifier-ssa-dominance.mlir
+      - mlir/test/Dialect/Sec/verifier-contract-control.mlir
+      - internal/ir/semantic/ownership_ops_test.go
+      - internal/ir/semantic/cleanup_ops_test.go
+      - internal/ir/semantic/generic_specialization_test.go
+      - internal/ir/semantic/slice_value_facts_test.go
     implemented:
       - id: testing.compiler-verification-v1.host-test-foundation
         description: >-
@@ -292,6 +328,10 @@ integrations:
           verifier as an implemented compiler-pipeline foundation. The new
           rulebook requires this foundation to gain systematic positive,
           negative, fuzz and mutation evidence.
+      - id: testing.compiler-verification-v1.negative-verifier-suite
+        description: >-
+          Add deliberately invalid Semantic IR/Sec MLIR/verifier fixtures and
+          ensure verifier failures are controlled and invariant-specific.
     partial:
       - id: testing.compiler-verification-v1.structured-diagnostics-migration
         description: >-
@@ -340,10 +380,6 @@ integrations:
           Add structured Semantic IR assertions for ownership, Place identity,
           availability, cleanup, effects, specialization identity and provenance
           rather than relying only on implementation text dumps.
-      - id: testing.compiler-verification-v1.negative-verifier-suite
-        description: >-
-          Add deliberately invalid Semantic IR/Sec MLIR/verifier fixtures and
-          ensure verifier failures are controlled and invariant-specific.
       - id: testing.compiler-verification-v1.verifier-fuzzing
         description: >-
           Add structure-aware verifier fuzzing, including mutation of
@@ -446,6 +482,8 @@ integrations:
           owned by rules/compiler/incremental_compilation.md and
           compiler.incremental-compilation-v1.
     verification:
+      - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -race ./internal/testsupport ./internal/ir/semantic -run 'Test(Negative|Verifier)' -count=1 -timeout=120s; go test ./internal/ir/semantic -count=1 -timeout=120s; /home/jonas/mlir/llvm-project/build/bin/llvm-lit -v --filter='(invalid-verifier-(result-type|ssa-dominance)|verifier-contract-control)' build/sec-mlir/test; go test ./internal/traceability -count=1; go vet ./internal/testsupport ./internal/ir/semantic; git diff --check
+        result: "Passed 2026-12-05: configured real Sec MLIR verifier gate and oracle self-tests under race (Semantic IR/native gate 1.431s, testsupport 4.196s), 17 in-memory negative invariant cases plus valid/serialization controls and eight native Sec/standard MLIR/analysis/lowering-precondition cases plus native positive companion. Verifier-process oracle self-tests reject success, unrelated diagnostics, stdout/source echoes, wrong status, signal, deadline, internal-fault markers and truncated output; positive controls reject diagnostic failures and false success. Full Semantic IR Go test package passed (9.511s; optional native portions outside the focused configured gate retain normal skip policy); all three new lit fixtures passed (0.09s). Traceability passed (0.272s), vet and global diff-check pass. No verifier production changes were required, no source-language harness/runtime/CLI test execution or full native MLIR suite claimed. Unimplemented negative-verifier-suite item moved intact to implemented, 23 -> 22 unimplemented in this ID; source-testing Remaining stays 8. This does not close verifier fuzzing, general harness self-tests or mutation infrastructure."
       - command: go test ./cmd/compiler -run DiagnosticCatalog -count=1
         result: passed on 2026-09-27; complete text/JSON catalog consistency, per-ID registry detail, unknown-ID rejection, and argument-shape rejection are covered
     identified_bugs:

@@ -1798,3 +1798,81 @@ reports:
       - cmd/compiler/try_handler_lifecycle_test.go
       - cmd/lsp/try_handler_lifecycle_test.go
       - testdata/sema/join_unresolved_returning_handler_invalid.sec
+
+  - id: BUG-000073
+    title: Match expression without value diagnostic has no ID or help
+    status: fixed
+    severity: low
+    kind: implementation-bug
+    reported: "2026-12-05"
+    fixed: "2026-12-05"
+    report: fixed/BUG-000073-match-expression-without-value-diagnostic.md
+    area: diagnostics-registry
+    rulebooks:
+      - rules/tooling/diagnostics.md
+      - rules/control-flow/flowcontrol_match.md
+    governance:
+      - errors.diagnostics
+    evidence: sec check on sec/stdlib/os/env/env.sec printed "match expression must produce a value" without an ID or help, as a cascade after two arm errors.
+    resolution: Register mandatory S1283 control-flow.match-expression-without-value with help, and report it only when no arm or exhaustiveness diagnostic already explains the match.
+    regression_tests:
+      - internal/sema/match_value_diagnostic_test.go
+
+  - id: BUG-000074
+    title: Ok and Err rejected in Result-producing match arms
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-05"
+    fixed: "2026-12-05"
+    report: fixed/BUG-000074-result-constructor-match-arms.md
+    area: match-result-context
+    rulebooks:
+      - rules/control-flow/flowcontrol_match.md
+      - rules/errors/errorhandling.md
+      - rules/corrections/applied/return-context-ownership-forwarding-correction-20260903.md
+    governance:
+      - frontend.match-v2
+    evidence: "`return match found { Some(_) => Ok(true) None => Ok(false) }` in a Result[bool, E] function was rejected with \"Ok can only be returned from Result-returning function\" on both arms."
+    resolution: A value-producing match with an expected Result type analyzes each continuing arm result against that Result; payload checks and the context-free rejection are unchanged.
+    regression_tests:
+      - internal/sema/match_result_arms_test.go
+
+  - id: BUG-000075
+    title: Nested write through an implicit member did not infer a mutating receiver
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-05"
+    fixed: "2026-12-05"
+    report: fixed/BUG-000075-implicit-member-nested-write-receiver.md
+    area: receiver-mutability-inference
+    rulebooks:
+      - rules/memory/ownership.md
+      - rules/declarations/impl.md
+      - rules/foundations/names_scopes_visibility.md
+    governance:
+      - frontend.ownership-v2
+    evidence: "`_entries[index].Value = *value` in an impl method was rejected with \"cannot assign to immutable place _entries[*].Value\" while the self-qualified write was accepted."
+    resolution: Receiver-mutability inference treats a member-expression target whose object is an unshadowed implicit member path like a self-rooted one; call sites keep enforcing the mutating receiver.
+    regression_tests:
+      - internal/sema/implicit_member_mutation_test.go
+
+  - id: BUG-000076
+    title: Immutable assignment diagnostics had no ID or help
+    status: fixed
+    severity: low
+    kind: implementation-bug
+    reported: "2026-12-05"
+    fixed: "2026-12-05"
+    report: fixed/BUG-000076-immutable-assignment-diagnostic-ids.md
+    area: diagnostics-registry
+    rulebooks:
+      - rules/tooling/diagnostics.md
+      - rules/memory/ownership.md
+    governance:
+      - errors.diagnostics
+    evidence: "\"cannot assign to immutable place\" and \"cannot assign to immutable variable\" were emitted without an ID or help."
+    resolution: Register mandatory S1284 variables.immutable-place-assignment and S1285 variables.immutable-variable-assignment with shared reporters and help.
+    regression_tests:
+      - internal/sema/implicit_member_mutation_test.go

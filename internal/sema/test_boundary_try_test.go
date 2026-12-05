@@ -43,7 +43,7 @@ func analyzeTestBoundarySource(t *testing.T, source string) (*Analyzer, []Error,
 	if result.HasErrors {
 		t.Fatalf("parser diagnostics = %+v", result.Diagnostics)
 	}
-	analyzer := NewAnalyzer()
+	analyzer := newTestCompilationAnalyzer()
 	errors := analyzer.Analyze(result.Program)
 	return analyzer, errors, result.Program
 }

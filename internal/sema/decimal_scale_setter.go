@@ -51,7 +51,7 @@ func (a *Analyzer) checkDecimalScaleWrite(stmt *ast.AssignmentStatement, member 
 		return false
 	}
 	if !place.Mutable {
-		a.addErrorAtToken(member.Property.Token, "cannot assign to immutable place %s", place.String())
+		a.reportImmutablePlaceAssignment(member.Property.Token, place)
 		return false
 	}
 	if a.checkBorrowedMutationPlace(place, member.Property.Token) {

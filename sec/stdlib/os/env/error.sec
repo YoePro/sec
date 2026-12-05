@@ -1,0 +1,83 @@
+module env
+
+/*
+ * Sec Standard Library - os/env
+ *
+ * File:        stdlib/os/env/error.sec
+ * Module:      env
+ * Revision:    1
+ * Updated:     2026-12-05
+ *
+ * Purpose:
+ * Defines portable environment errors and internal
+ * error translation functions.
+ *
+ * Rulebook:
+ * stdlib/os/env/std-os-env.md §3
+ * rules/collections/collections.md
+ * rules/memory/allocation.md
+ */
+
+/**
+ * Describes failures produced by environment operations.
+ *
+ * Description:
+ * Provides a platform-independent error representation
+ * for environment collections, process environment
+ * access and startup arguments.
+ *
+ * Missing environment variables and arguments are
+ * represented by Option rather than errors.
+ */
+type EnvError union error {
+    /** The environment variable name is invalid. */
+    InvalidName
+
+    /** The environment variable value is invalid. */
+    InvalidValue
+
+    /** Native text cannot be decoded losslessly. */
+    InvalidEncoding
+
+    /** The native environment is malformed or ambiguous. */
+    MalformedEnvironment
+
+    /** Allocation failed with a preserved underlying error. */
+    Allocation(AllocationError)
+
+    /** Allocation failed without a preserved underlying error. */
+    AllocationFailed
+
+    /** A size, capacity or platform limit was exceeded. */
+    TooLarge
+
+    /** The requested operation is unavailable on the target. */
+    Unsupported
+
+    /** A native operation failed without a more specific error. */
+    NativeFailure
+}
+
+/**
+ * Translates collection failures into environment errors.
+ *
+ * Description:
+ * Preserves the distinction between allocation failures
+ * and collection size or capacity limitations.
+ *
+ * Parameters:
+ * - error: The collection failure to translate.
+ *
+ * Returns:
+ * The corresponding EnvError.
+ *
+ * Allocation:
+ * Does not allocate.
+ */
+fn _mapCollectionError(error: CollectionError) EnvError {
+    return match error {
+        CollectionError.AllocationFailed => EnvError.AllocationFailed
+        CollectionError.CapacityExceeded => EnvError.TooLarge
+        CollectionError.SizeOverflow     => EnvError.TooLarge
+    }
+}

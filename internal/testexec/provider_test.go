@@ -62,6 +62,7 @@ func providerRequest(t *testing.T, width uint16) Request {
 	}
 	plan := layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "arm", Profile: "runtime-free", PointerWidthBits: width, Endianness: layout.LittleEndian}
 	a := sema.NewAnalyzerWithScalarPlan(plan)
+	a.SetCompilationMode(sema.CompilationTest)
 	if errors := a.Analyze(program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

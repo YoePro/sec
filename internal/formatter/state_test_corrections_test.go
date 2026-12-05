@@ -8,6 +8,7 @@ import (
 // Rules:
 //   - rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md — §§ 7.9, 7.15, 7.25
 //   - rules/tooling/formatter.md — § 26 "Language Corrections model"
+//   - rules/tooling/formatter.md — § 27(36) redundant state-test comparisons
 func TestFixRewritesBadPracticeStateTests(t *testing.T) {
 	input := "fn F(state: State, option: Option[int], ready: bool) bool {\n    let a := (state is Idle) == true\n    let b := !(state is Idle)\n    let c := ready && !(option is None)\n    let d := !(state is not Idle)\n    return true == (state is Running)\n}\n"
 	want := "fn F(state: State, option: Option[int], ready: bool) bool {\n    let a := state is Idle\n    let b := state is not Idle\n    let c := ready && option is not None\n    let d := !(state is not Idle)\n    return state is Running\n}\n"
@@ -37,5 +38,15 @@ func TestFixRewritesLegacyAssignedNamedType(t *testing.T) {
 	ordinary := Format(Source{Text: input}, Options{}).Text
 	if !strings.Contains(ordinary, "type UserID = uint64") || !strings.Contains(ordinary, "type Pair[T] = Box[T]") {
 		t.Fatalf("ordinary formatting converted legacy syntax:\n%s", ordinary)
+	}
+}
+
+// The null test has no negated correction: `!(pointer is null)` stays.
+// Rules: rules/tooling/formatter.md — § 27(36); rules/foundations/operators.md — § 10.4(5).
+func TestFixKeepsNegatedNullTest(t *testing.T) {
+	input := "fn F(p: *int) bool {\n    unsafe {\n        return !(p is null)\n    }\n}\n"
+	got := Format(Source{Text: input}, Options{Fix: true})
+	if got.Text != input {
+		t.Fatalf("Format(Fix) rewrote a negated null test:\n%s", got.Text)
 	}
 }

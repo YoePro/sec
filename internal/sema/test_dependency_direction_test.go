@@ -41,7 +41,7 @@ fn Build() Fixture {
     return Fixture { value: limit }
 }
 `
-	_, errors := analyzeSourceFilesRaw(t, sourceFile{"calc/calc.sec", production}, sourceFile{"calc/calc_test.sec", testDependencyTestFile})
+	_, errors := analyzeSourceFilesInModeRaw(t, CompilationTest, sourceFile{"calc/calc.sec", production}, sourceFile{"calc/calc_test.sec", testDependencyTestFile})
 	got := []string{}
 	for _, err := range errors {
 		if err.ID != diagnostics.ProductionDependsOnTest {
@@ -64,6 +64,6 @@ fn Double(value: int) int {
     return value * 2
 }
 `
-	_, errors := analyzeSourceFilesRaw(t, sourceFile{"calc/calc.sec", production}, sourceFile{"calc/calc_test.sec", testDependencyTestFile})
+	_, errors := analyzeSourceFilesInModeRaw(t, CompilationTest, sourceFile{"calc/calc.sec", production}, sourceFile{"calc/calc_test.sec", testDependencyTestFile})
 	assertSemaErrors(t, errors, nil)
 }

@@ -46,6 +46,7 @@ func TestTestSourceVisibility(t *testing.T) {
 						}
 					}
 					a := NewAnalyzerWithScalarPlanAndDepth(layout.ResolvedScalarPlan{PointerWidthBits: width}, depth)
+					a.SetCompilationMode(CompilationTest)
 					errors := a.Analyze(program)
 					want := 0
 					if mode == "private" {

@@ -1,0 +1,168 @@
+module env
+
+/*
+ * Sec Standard Library - os/env
+ *
+ * File:        stdlib/os/env/current.sec
+ * Module:      env
+ * Revision:    1
+ * Updated:     2026-12-05
+ * Status:      Stub - not implemented
+ *
+ * Purpose:
+ * Provides read access to the environment variables
+ * of the current process.
+ *
+ * Rulebook:
+ * stdlib/os/env/std-os-env.md §6, §8
+ */
+
+/**
+ * Reads a variable from the current process environment.
+ *
+ * Description:
+ * Distinguishes an absent variable from a present variable
+ * containing an empty string.
+ *
+ * Parameters:
+ * - name: The environment variable name.
+ *
+ * Returns:
+ * Some(value) when present, otherwise None.
+ *
+ * Errors:
+ * - InvalidName
+ * - InvalidEncoding
+ * - Allocation
+ * - TooLarge
+ * - Unsupported
+ * - NativeFailure
+ *
+ * Ownership:
+ * The returned string is independent of native
+ * environment storage.
+ *
+ * Allocation:
+ * May allocate.
+ *
+ * Concurrency:
+ * Follows the environment access contract in §8.
+ */
+fn Get(name: ref string) Result[Option[string], EnvError] {
+    // TODO: Implement through platform environment services.
+    return Err(EnvError.Unsupported)
+}
+
+/**
+ * Reads an environment variable with a fallback value.
+ *
+ * Description:
+ * Returns the default value only when the variable is absent.
+ * An empty environment value is not considered absent.
+ * Errors are never replaced with the default value.
+ *
+ * Parameters:
+ * - name: The environment variable name.
+ * - defaultValue: The value returned when the variable
+ *     is absent.
+ *
+ * Returns:
+ * The environment value or the supplied default value.
+ *
+ * Errors:
+ * - InvalidName
+ * - InvalidEncoding
+ * - Allocation
+ * - TooLarge
+ * - Unsupported
+ * - NativeFailure
+ *
+ * Ownership:
+ * The returned string is independent of native storage
+ * and the borrowed arguments.
+ *
+ * Allocation:
+ * May allocate.
+ *
+ * Concurrency:
+ * Follows the environment access contract in §8.
+ */
+fn Get(name: ref string, defaultValue: ref string) Result[string, EnvError] {
+    match try Get(name) {
+        Some(value) => return Ok(value)
+        None        => return Ok(*defaultValue)
+    }
+}
+
+/**
+ * Determines whether an environment variable exists.
+ *
+ * Description:
+ * Tests presence independently of the variable's value.
+ * A present variable with an empty value or a value that
+ * cannot be decoded into a Sec string is still present.
+ *
+ * Parameters:
+ * - name: The environment variable name.
+ *
+ * Returns:
+ * True when the variable exists, otherwise false.
+ *
+ * Errors:
+ * - InvalidName
+ * - Allocation
+ * - TooLarge
+ * - Unsupported
+ * - NativeFailure
+ *
+ * Allocation:
+ * May allocate temporary native comparison or
+ * conversion storage.
+ *
+ * Concurrency:
+ * Follows the environment access contract in §8.
+ */
+fn Has(name: ref string) Result[bool, EnvError] {
+    // TODO: Implement native environment presence lookup.
+    return Err(EnvError.Unsupported)
+}
+
+/**
+ * Captures a snapshot of the current process environment.
+ *
+ * Description:
+ * Captures all ordinary environment variables as one
+ * coherent and independently owned collection.
+ *
+ * Subsequent modifications to the returned Env do not
+ * affect the current process environment.
+ *
+ * No partial snapshot is returned on failure.
+ *
+ * Returns:
+ * An independently owned Env collection.
+ *
+ * Errors:
+ * - InvalidEncoding
+ * - MalformedEnvironment
+ * - InvalidName
+ * - InvalidValue
+ * - Allocation
+ * - TooLarge
+ * - Unsupported
+ * - NativeFailure
+ *
+ * Ownership:
+ * Transfers ownership of the resulting Env to the caller.
+ * Retains no references to native environment storage.
+ *
+ * Allocation:
+ * May allocate.
+ *
+ * Concurrency:
+ * Follows the coherent environment capture contract in §8.
+ */
+fn Snapshot() Result[Env, EnvError] {
+    // TODO: Implement native environment enumeration.
+    return Err(EnvError.Unsupported)
+}

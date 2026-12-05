@@ -28,6 +28,9 @@ func TestTryAssignmentFlows(t *testing.T) {
 			t.Fatal(p.Errors())
 		}
 		a := NewAnalyzer()
+		if fixture == "valid" {
+			a.SetCompilationMode(CompilationTest)
+		}
 		errors := a.Analyze(program)
 		flows := a.TryAssignmentFlows()
 		if fixture == "invalid" {

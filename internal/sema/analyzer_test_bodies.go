@@ -6,17 +6,23 @@ import (
 )
 
 // analyzeTestBodies applies ordinary Sec statement, scope, ownership, and
-// cleanup analysis to every retained test body while preserving the test
+// cleanup analysis to each validated test body while preserving the test
 // declaration itself as the semantic context without a source-callable name.
 //
 // Rules:
 //   - rules/tooling/testing.md — §9.1 "Ordinary body semantics"
 //   - rules/tooling/testing.md — §§9.2–9.4 test completion and return
 //   - rules/tooling/testing.md — §21 "Cleanup and controlled termination"
+//   - rules/tooling/testing.md — §§26,33.1 "TestCompilationPlan", "Explicit semantic identity"
 func (a *Analyzer) analyzeTestBodies(program *ast.Program) {
 	a.withProgramModules(program, func(statement ast.Statement) {
 		declaration, ok := statement.(*ast.TestDeclaration)
 		if !ok || declaration == nil || declaration.Body == nil {
+			return
+		}
+		// Invalid declarations never establish a test context, callable node,
+		// operation facts or a propagation boundary in a production plan.
+		if _, valid := a.resolvedTestMetadata[declaration]; !valid {
 			return
 		}
 		a.analyzeTestBody(declaration)

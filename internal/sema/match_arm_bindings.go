@@ -162,7 +162,7 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		})
 	} else {
 		a.constructionOwnershipDepth++
-		bodyType, _ = a.inferExpression(arm.Body)
+		bodyType, _ = a.inferMatchArmResult(arm.Body)
 		a.constructionOwnershipDepth--
 		ownershipValid := true
 		if a.terminalReturnDepth > 0 {
@@ -221,7 +221,7 @@ func (a *Analyzer) analyzeMatchArmBlockValue(arm *ast.MatchArm) Type {
 		// The arm result takes ownership like an expression arm does, before
 		// the arm scope ends (§ 21 "Ownership of the final expression").
 		a.constructionOwnershipDepth++
-		typ, _ := a.inferExpression(value)
+		typ, _ := a.inferMatchArmResult(value)
 		a.constructionOwnershipDepth--
 		if typ.Kind == VoidType {
 			a.addErrorAtToken(expressionToken(value), "the continuing match arm block does not produce the match result; its final expression is void")
@@ -239,4 +239,18 @@ func (a *Analyzer) analyzeMatchArmBlockValue(arm *ast.MatchArm) Type {
 		armType = typ
 	})
 	return armType
+}
+
+// inferMatchArmResult infers a continuing arm's result value. When the match
+// is expected to produce a Result (it directly supplies a Result return or a
+// typed initializer), the arm is analyzed against that Result, so `Ok(...)`
+// and `Err(...)` arms construct it like a direct `return Ok(...)` does.
+// Rules: rules/control-flow/flowcontrol_match.md — § 20(1)–(3);
+// rules/errors/errorhandling.md — § 5 "Ok and Err";
+// rules/corrections/applied/return-context-ownership-forwarding-correction-20260903.md — § 6.
+func (a *Analyzer) inferMatchArmResult(value ast.Expression) (Type, expressionValue) {
+	if a.matchArmExpectedResult.Kind == ResultType {
+		return a.inferExpressionWithExpected(value, a.matchArmExpectedResult)
+	}
+	return a.inferExpression(value)
 }

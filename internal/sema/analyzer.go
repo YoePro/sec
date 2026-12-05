@@ -64,7 +64,13 @@ type Analyzer struct {
 	// matchArmValueContext is true while the arms of a match expression are
 	// analyzed: a continuing block arm then yields its final expression
 	// (flowcontrol_match.md § 21).
-	matchArmValueContext    bool
+	matchArmValueContext bool
+	// matchArmExpectedResult is the Result type a value-producing match is
+	// expected to produce (a return or typed initializer); each continuing
+	// arm result is analyzed against it, so `Ok(...)`/`Err(...)` arms
+	// construct that Result (return-context-ownership-forwarding correction
+	// § 6; flowcontrol_match.md § 20(2)). Zero when no Result is expected.
+	matchArmExpectedResult  Type
 	ownedCleanupAssignments map[*ast.AssignmentStatement]ResolvedOwnedCleanupAssignment
 	// analyzedContractNodes tracks exact declarations consumed during this analysis.
 	// Rules: rules/compiler/compiler_pipeline.md — lowering prerequisites.
@@ -1308,10 +1314,10 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 
 // validateTestDeclarations validates the source-level portion of canonical
 // test identity without registering tests as ordinary callable functions.
-// TestCompilationPlan membership remains a later frontend integration step.
+// Filename and TestCompilationPlan membership are independent requirements.
 //
 // Rules:
-//   - rules/tooling/testing.md — §4.2 "Test declaration location"
+//   - rules/tooling/testing.md — §4.2 "Test declaration location", §§25–26 "TestCompilationPlan"
 //   - rules/tooling/testing.md — §5.4 "Name requirement"
 //   - rules/tooling/testing.md — §6 "Test identity"
 //   - rules/tooling/diagnostics.md — §§12 and 30 "Diagnostic registry" and "Testing requirements"
@@ -1329,6 +1335,13 @@ func (a *Analyzer) validateTestDeclarations(program *ast.Program) {
 				diagnostics.TestDeclarationOutsideTestFile,
 				"test declarations are only allowed in *_test.sec files",
 			)
+			valid = false
+		} else if a.CompilationMode() != CompilationTest {
+			endLine, endColumn := declaration.Token.EndPosition()
+			a.appendError(Error{ID: diagnostics.TestDeclarationOutsideTestPlan, Severity: diagnostics.SeverityError,
+				File: declaration.Token.File, Line: declaration.Token.Line, Column: declaration.Token.Column, EndLine: endLine, EndColumn: endColumn,
+				Message: "test declarations require a TestCompilationPlan; this is a production compilation",
+				Help:    "Use sec test to compile test declarations, or exclude *_test.sec files from the production source selection."})
 			valid = false
 		}
 		if declaration.Name == nil {
@@ -7580,7 +7593,7 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		return
 	}
 	if !symbol.Mutable {
-		a.addErrorAtToken(target.Token, "cannot assign to immutable variable %s", target.Value)
+		a.reportImmutableVariableAssignment(target.Token, target.Value)
 		return
 	}
 	if propertyOK && property.Fallible && !allowFallible {
@@ -8081,7 +8094,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 		place, placeOK = a.resolvePlace(member)
 	}
 	if placeOK && !place.Mutable {
-		a.addErrorAtToken(member.Property.Token, "cannot assign to immutable place %s", place.String())
+		a.reportImmutablePlaceAssignment(member.Property.Token, place)
 		return
 	}
 
@@ -10798,6 +10811,12 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 	previousArmValueContext := a.matchArmValueContext
 	a.matchArmValueContext = valueContext
 	defer func() { a.matchArmValueContext = previousArmValueContext }()
+	previousArmExpectedResult := a.matchArmExpectedResult
+	a.matchArmExpectedResult = Type{}
+	if expected, ok := a.expectedExpressionTypes[expr]; ok && valueContext && expected.Kind == ResultType {
+		a.matchArmExpectedResult = expected
+	}
+	defer func() { a.matchArmExpectedResult = previousArmExpectedResult }()
 
 	for sourceIndex, arm := range expr.Arms {
 		if arm == nil || arm.Pattern == nil {
@@ -11031,8 +11050,13 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 				}
 				return resultType
 			}
-			if !patternError {
-				a.addErrorAtToken(expr.Token, "match expression must produce a value")
+			// An arm or exhaustiveness error already explains the missing
+			// value; this diagnostic is reported only on its own.
+			// Rules: rules/control-flow/flowcontrol_match.md — § 20(1)–(3), § 39(2).
+			if !patternError && len(a.errors) == analysisErrorCount {
+				a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.MatchExpressionWithoutValue,
+					"Give every arm that continues a result value of one common type, or end it with return, break or continue.",
+					"match expression must produce a value")
 			}
 			return Type{Kind: InvalidType}
 		}

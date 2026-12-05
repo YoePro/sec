@@ -20,7 +20,7 @@ func TestCompilerOwnedTestSelection(t *testing.T) {
 	if program.HasErrors {
 		t.Fatal(p.Errors())
 	}
-	a := NewAnalyzer()
+	a := newTestCompilationAnalyzer()
 	if errors := a.Analyze(program.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

@@ -359,7 +359,7 @@ func TestCallGraphSelectedTestRoots(t *testing.T) {
 	if errs := parsed.Errors(); len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	analyzer := NewAnalyzer()
+	analyzer := newTestCompilationAnalyzer()
 	if errs := analyzer.Analyze(program); len(errs) != 0 {
 		t.Fatal(errs)
 	}

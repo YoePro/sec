@@ -40,6 +40,7 @@ const vscode = __importStar(require("vscode"));
 const node_1 = require("vscode-languageclient/node");
 const targets_1 = require("./targets");
 const targetStatus_1 = require("./targetStatus");
+const testing_1 = require("./testing");
 let client;
 let output;
 function activate(context) {
@@ -89,6 +90,7 @@ function activate(context) {
     registerShowLocations(context);
     (0, targets_1.registerTargetSelection)(context, () => client);
     (0, targetStatus_1.registerTargetStatus)(context, () => client);
+    (0, testing_1.registerTesting)(context, () => client);
     client.start().catch((error) => {
         const message = error instanceof Error ? error.message : String(error);
         output?.appendLine(`Failed to start SEC language server: ${message}`);

@@ -161,6 +161,7 @@ const (
 	ReservedDeclarationName                       = "S1028"
 	OperatorInvalidInterpolationValue             = "S1029"
 	TestDeclarationOutsideTestFile                = "S1030"
+	TestDeclarationOutsideTestPlan                = "S1282"
 	EmptyTestName                                 = "S1031"
 	DuplicateTestIdentity                         = "S1032"
 	TestReturnValue                               = "S1033"
@@ -234,6 +235,16 @@ const (
 	SemanticCompileTimeExecutionUnavailable       = "S1101"
 	AssertConditionNotBool                        = "S1102"
 	IfConditionNotBool                            = "S1246"
+	// MatchExpressionWithoutValue rejects a match in value position whose
+	// continuing arms produce no result value (flowcontrol_match.md § 20,
+	// § 39(2)).
+	MatchExpressionWithoutValue = "S1283"
+	// ImmutablePlaceAssignment rejects a write through a field, element or
+	// dereference path whose root grants no write authority
+	// (ownership.md § 8).
+	ImmutablePlaceAssignment = "S1284"
+	// ImmutableVariableAssignment rejects assigning an immutable binding.
+	ImmutableVariableAssignment = "S1285"
 	UnresolvedCreationLifecycle                   = "S1247"
 	UnresolvedChildLifecycle                      = "S1280"
 	DetachBeforeCreationHandled                   = "S1281"
@@ -898,6 +909,9 @@ var registry = map[string]Definition{
 	UnresolvedCreationLifecycle:                   {ID: UnresolvedCreationLifecycle, Name: "ownership.unresolved-creation-result", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	UnresolvedChildLifecycle:                      {ID: UnresolvedChildLifecycle, Name: "ownership.unresolved-child-handle", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	DetachBeforeCreationHandled:                   {ID: DetachBeforeCreationHandled, Name: "ownership.detach-before-creation-handled", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	MatchExpressionWithoutValue:                   {ID: MatchExpressionWithoutValue, Name: "control-flow.match-expression-without-value", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
+	ImmutablePlaceAssignment:                      {ID: ImmutablePlaceAssignment, Name: "variables.immutable-place-assignment", Family: "variables", DefaultSeverity: SeverityError, Mandatory: true},
+	ImmutableVariableAssignment:                   {ID: ImmutableVariableAssignment, Name: "variables.immutable-variable-assignment", Family: "variables", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasOutsideBindingModule:                    {ID: CAliasOutsideBindingModule, Name: "ffi.c-alias-outside-binding-module", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasInvalidName:                             {ID: CAliasInvalidName, Name: "ffi.c-alias-invalid-name", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasDuplicate:                               {ID: CAliasDuplicate, Name: "ffi.c-alias-duplicate", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1127,6 +1141,7 @@ var registry = map[string]Definition{
 	TestDeclarationOutsideTestFile: {
 		ID: TestDeclarationOutsideTestFile, Name: "testing.declaration-outside-test-file", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,
 	},
+	TestDeclarationOutsideTestPlan: {ID: TestDeclarationOutsideTestPlan, Name: "testing.declaration-outside-test-plan", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true},
 	EmptyTestName: {
 		ID: EmptyTestName, Name: "testing.empty-test-name", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,
 	},

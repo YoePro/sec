@@ -1,0 +1,39 @@
+@target(os: "linux")
+module env
+
+import linux "platform/linux"
+
+/*
+ * Sec Standard Library - os/env
+ *
+ * File:        stdlib/os/env/environment.linux.any.sec
+ * Module:      env
+ * Revision:    1
+ * Updated:     2026-12-05
+ *
+ * Purpose:
+ * Connects the portable environment API to Linux
+ * platform services.
+ *
+ * Rulebook:
+ * stdlib/os/env/std-os-env.md §4.3, §6, §8
+ */
+
+/**
+ * Compares two environment variable names according
+ * to Linux environment semantics.
+ *
+ * Parameters:
+ * - left: The first environment variable name.
+ * - right: The second environment variable name.
+ *
+ * Returns:
+ * Ok(true) when the names are equivalent.
+ * Ok(false) otherwise.
+ *
+ * Allocation:
+ * Does not allocate on Linux.
+ */
+fn _environmentNameEqual(left: ref string, right: ref string) Result[bool, EnvError] {
+    return Ok(linux.EnvironmentNameEqual(left, right))
+}

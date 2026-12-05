@@ -2,6 +2,7 @@ package formatter
 
 import "testing"
 
+// Rules: rules/tooling/formatter.md — § 27(37); rules/compiler/parser_recovery.md — "Missing comma".
 func TestFixMissingListSeparatorsInsertsProvenCommas(t *testing.T) {
 	input := `module main
 
@@ -64,6 +65,7 @@ fn main() void {
 	}
 }
 
+// Rules: rules/tooling/formatter.md — § 27(37); rules/compiler/parser_recovery.md — "Missing comma".
 func TestFixMissingListSeparatorsLeavesUnprovenAndLineSeparatedListsAlone(t *testing.T) {
 	input := `module main
 
@@ -94,6 +96,7 @@ fn main() void {
 	}
 }
 
+// Rules: rules/tooling/formatter.md — § 27(37); rules/compiler/parser_recovery.md — "Missing comma".
 func TestMissingListSeparatorsStayUncorrectedWithoutLanguageCorrections(t *testing.T) {
 	input := "module main\n\ntype Point struct {\n    x: int\n    y: int,\n}\n"
 	if got := Format(Source{Text: input}, Options{}).Text; got != input {

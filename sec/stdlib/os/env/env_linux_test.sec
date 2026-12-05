@@ -1,0 +1,634 @@
+@target(os: "linux")
+module env
+
+/*
+ * Sec Standard Library - os/env - Environment collection tests
+ *
+ * File:        stdlib/os/env/env_test.sec
+ * Module:      env
+ * Revision:    1
+ * Updated:     2026-12-05
+ *
+ * Purpose:
+ * Verify the independently owned Env collection, validation,
+ * target-specific name comparison, lookup, modification,
+ * materialization and copying.
+ *
+ * Rulebook:
+ * stdlib/os/env/std-os-env.md §3, §4, §5, §9
+ *
+ * Target:
+ * Linux for the initial implementation. The common tests can
+ * be made target-independent when other adapters are available.
+ *
+ * Scope:
+ * Does not read or modify the current process environment.
+ * Allocation-failure injection and negative ownership tests
+ * require separate fixtures.
+ */
+
+// ------------------------------------------------------------
+// Default state and lookup
+// ------------------------------------------------------------
+
+test "Env starts empty" {
+    let mut environment: Env
+    let name    := "PATH"
+    let present := try environment.Has(ref name)
+    let entries := try environment.Entries()
+
+    testing.ExpectEqual(uint(0), environment.Count)
+    testing.ExpectEqual(false, present)
+    testing.ExpectEqual(uint(0), entries.Len)
+
+    match try environment.Get(ref name) {
+        Some(_) => testing.Fail("expected an absent variable")
+        None => {
+        }
+    }
+}
+
+test "Env Get returns the fallback for an absent variable" {
+    let mut environment: Env
+    let name     := "MISSING"
+    let fallback := "default"
+    let actual   := try environment.Get(ref name, ref fallback)
+
+    testing.ExpectEqual(fallback, actual)
+}
+
+test "Env preserves an empty value and does not use the fallback" {
+    let mut environment: Env
+    let name     := "EMPTY"
+    let empty    := ""
+    let fallback := "default"
+
+    try environment.Set(ref name, ref empty)
+
+    let present := try environment.Has(ref name)
+    let actual  := try environment.Get(ref name, ref fallback)
+
+    testing.ExpectEqual(uint(1), environment.Count)
+    testing.ExpectEqual(true, present)
+    testing.ExpectEqual("", actual)
+
+    match try environment.Get(ref name) {
+        Some(value) => testing.ExpectEqual("", value)
+        None        => testing.Fail("expected a present empty value")
+    }
+}
+
+test "Env accepts an ordinary fallback containing NUL" {
+    let mut environment: Env
+    let name     := "MISSING"
+    let fallback := "a\0b"
+    let actual   := try environment.Get(ref name, ref fallback)
+
+    testing.ExpectEqual(fallback, actual)
+}
+
+// ------------------------------------------------------------
+// Insert, replace and name comparison
+// ------------------------------------------------------------
+
+test "Env inserts and retrieves multiple entries" {
+    let mut environment: Env
+    let first       := "FIRST"
+    let second      := "SECOND"
+    let firstValue  := "one"
+    let secondValue := "two"
+    let fallback    := "missing"
+
+    try environment.Set(ref first, ref firstValue)
+    try environment.Set(ref second, ref secondValue)
+
+    let actualFirst   := try environment.Get(ref first, ref fallback)
+    let actualSecond  := try environment.Get(ref second, ref fallback)
+    let firstPresent  := try environment.Has(ref first)
+    let secondPresent := try environment.Has(ref second)
+
+    testing.ExpectEqual(uint(2), environment.Count)
+    testing.ExpectEqual(firstValue, actualFirst)
+    testing.ExpectEqual(secondValue, actualSecond)
+    testing.ExpectEqual(true, firstPresent)
+    testing.ExpectEqual(true, secondPresent)
+}
+
+test "Env replaces an existing value without increasing Count" {
+    let mut environment: Env
+    let name        := "KEY"
+    let original    := "original"
+    let replacement := "replacement"
+    let fallback    := "missing"
+
+    try environment.Set(ref name, ref original)
+    try environment.Set(ref name, ref replacement)
+
+    let actual  := try environment.Get(ref name, ref fallback)
+    let entries := try environment.Entries()
+    testing.RequireEqual(uint(1), entries.Len)
+    let entry := try entries[0]
+
+    testing.ExpectEqual(uint(1), environment.Count)
+    testing.ExpectEqual(replacement, actual)
+    testing.ExpectEqual(name, entry.Name)
+    testing.ExpectEqual(replacement, entry.Value)
+}
+
+test "Env distinguishes uppercase and lowercase names on Linux" {
+    let mut environment: Env
+    let upper      := "PATH"
+    let lower      := "Path"
+    let upperValue := "upper"
+    let lowerValue := "lower"
+    let fallback   := "missing"
+
+    try environment.Set(ref upper, ref upperValue)
+    let initiallyPresent := try environment.Has(ref lower)
+    testing.ExpectEqual(false, initiallyPresent)
+
+    try environment.Set(ref lower, ref lowerValue)
+
+    let actualUpper := try environment.Get(ref upper, ref fallback)
+    let actualLower := try environment.Get(ref lower, ref fallback)
+
+    testing.ExpectEqual(uint(2), environment.Count)
+    testing.ExpectEqual(upperValue, actualUpper)
+    testing.ExpectEqual(lowerValue, actualLower)
+}
+
+test "Env preserves Unicode names and values without normalization" {
+    let mut environment: Env
+    let composed    := "CAFÉ"
+    let decomposed  := "CAFE\u{0301}"
+    let firstValue  := "Räksmörgås € 🦊"
+    let secondValue := "e\u{0301}"
+    let fallback    := "missing"
+
+    try environment.Set(ref composed, ref firstValue)
+    try environment.Set(ref decomposed, ref secondValue)
+
+    let actualFirst  := try environment.Get(ref composed, ref fallback)
+    let actualSecond := try environment.Get(ref decomposed, ref fallback)
+
+    testing.ExpectEqual(uint(2), environment.Count)
+    testing.ExpectEqual(firstValue, actualFirst)
+    testing.ExpectEqual(secondValue, actualSecond)
+}
+
+test "Env preserves equals signs whitespace and newlines in values" {
+    let mut environment: Env
+    let name     := "TEXT"
+    let value    := "  a=b\t\n$HOME  "
+    let fallback := "missing"
+
+    try environment.Set(ref name, ref value)
+    let actual := try environment.Get(ref name, ref fallback)
+
+    testing.ExpectEqual(value, actual)
+}
+
+test "Env returned values remain valid after replacement and clear" {
+    let mut environment: Env
+    let name        := "KEY"
+    let original    := "original"
+    let replacement := "replacement"
+    let fallback    := "missing"
+
+    try environment.Set(ref name, ref original)
+    let retained := try environment.Get(ref name, ref fallback)
+    try environment.Set(ref name, ref replacement)
+    environment.Clear()
+
+    testing.ExpectEqual(original, retained)
+    testing.ExpectEqual(uint(0), environment.Count)
+}
+
+// ------------------------------------------------------------
+// Remove and Clear
+// ------------------------------------------------------------
+
+test "Env Remove returns false for an absent entry" {
+    let mut environment: Env
+    let name    := "MISSING"
+    let removed := try environment.Remove(ref name)
+
+    testing.ExpectEqual(false, removed)
+    testing.ExpectEqual(uint(0), environment.Count)
+}
+
+test "Env Remove preserves all other entries" {
+    let mut environment: Env
+    let first    := "FIRST"
+    let middle   := "MIDDLE"
+    let last     := "LAST"
+    let value    := "value"
+    let fallback := "missing"
+
+    try environment.Set(ref first, ref value)
+    try environment.Set(ref middle, ref value)
+    try environment.Set(ref last, ref value)
+
+    let removed      := try environment.Remove(ref middle)
+    let removedAgain := try environment.Remove(ref middle)
+    let stillPresent := try environment.Has(ref middle)
+    let actualFirst  := try environment.Get(ref first, ref fallback)
+    let actualLast   := try environment.Get(ref last, ref fallback)
+
+    testing.ExpectEqual(true, removed)
+    testing.ExpectEqual(false, removedAgain)
+    testing.ExpectEqual(false, stillPresent)
+    testing.ExpectEqual(uint(2), environment.Count)
+    testing.ExpectEqual(value, actualFirst)
+    testing.ExpectEqual(value, actualLast)
+}
+
+test "Env Clear is repeatable and permits subsequent insertion" {
+    let mut environment: Env
+    let first  := "FIRST"
+    let second := "SECOND"
+    let value  := "value"
+
+    environment.Clear()
+    try environment.Set(ref first, ref value)
+    try environment.Set(ref second, ref value)
+    environment.Clear()
+    environment.Clear()
+
+    let firstPresent  := try environment.Has(ref first)
+    let secondPresent := try environment.Has(ref second)
+    let entries       := try environment.Entries()
+
+    testing.ExpectEqual(uint(0), environment.Count)
+    testing.ExpectEqual(false, firstPresent)
+    testing.ExpectEqual(false, secondPresent)
+    testing.ExpectEqual(uint(0), entries.Len)
+
+    try environment.Set(ref first, ref value)
+    let present := try environment.Has(ref first)
+
+    testing.ExpectEqual(uint(1), environment.Count)
+    testing.ExpectEqual(true, present)
+}
+
+// ------------------------------------------------------------
+// Validation and transactional failures
+// ------------------------------------------------------------
+
+test "Env Set rejects an empty name and preserves existing contents" {
+    let mut environment: Env
+    let name        := "KEY"
+    let original    := "original"
+    let fallback    := "missing"
+    let invalid     := ""
+    let replacement := "replacement"
+
+    try environment.Set(ref name, ref original)
+
+    try environment.Set(ref invalid, ref replacement) {
+        Err(EnvError.InvalidName) => {
+            let actual := try environment.Get(ref name, ref fallback)
+            testing.ExpectEqual(uint(1), environment.Count)
+            testing.ExpectEqual(original, actual)
+            testing.Pass()
+        }
+        Err(_) => testing.Fail("expected EnvError.InvalidName")
+    }
+
+    testing.Fail("expected EnvError.InvalidName")
+}
+
+test "Env Set rejects an equals sign in a name and preserves existing contents" {
+    let mut environment: Env
+    let name        := "KEY"
+    let original    := "original"
+    let fallback    := "missing"
+    let invalid     := "A=B"
+    let replacement := "replacement"
+
+    try environment.Set(ref name, ref original)
+
+    try environment.Set(ref invalid, ref replacement) {
+        Err(EnvError.InvalidName) => {
+            let actual := try environment.Get(ref name, ref fallback)
+            testing.ExpectEqual(uint(1), environment.Count)
+            testing.ExpectEqual(original, actual)
+            testing.Pass()
+        }
+        Err(_) => testing.Fail("expected EnvError.InvalidName")
+    }
+
+    testing.Fail("expected EnvError.InvalidName")
+}
+
+test "Env Set rejects an embedded NUL in a name and preserves existing contents" {
+    let mut environment: Env
+    let name        := "KEY"
+    let original    := "original"
+    let fallback    := "missing"
+    let invalid     := "A\0B"
+    let replacement := "replacement"
+
+    try environment.Set(ref name, ref original)
+
+    try environment.Set(ref invalid, ref replacement) {
+        Err(EnvError.InvalidName) => {
+            let actual := try environment.Get(ref name, ref fallback)
+            testing.ExpectEqual(uint(1), environment.Count)
+            testing.ExpectEqual(original, actual)
+            testing.Pass()
+        }
+        Err(_) => testing.Fail("expected EnvError.InvalidName")
+    }
+
+    testing.Fail("expected EnvError.InvalidName")
+}
+
+test "Env Set rejects an embedded NUL when replacing a value and preserves existing contents" {
+    let mut environment: Env
+    let name     := "KEY"
+    let original := "original"
+    let fallback := "missing"
+    let invalid  := "a\0b"
+
+    try environment.Set(ref name, ref original)
+
+    try environment.Set(ref name, ref invalid) {
+        Err(EnvError.InvalidValue) => {
+            let actual := try environment.Get(ref name, ref fallback)
+            testing.ExpectEqual(uint(1), environment.Count)
+            testing.ExpectEqual(original, actual)
+            testing.Pass()
+        }
+        Err(_) => testing.Fail("expected EnvError.InvalidValue")
+    }
+
+    testing.Fail("expected EnvError.InvalidValue")
+}
+
+test "Env Set rejects an embedded NUL when inserting a value and preserves existing contents" {
+    let mut environment: Env
+    let name     := "KEY"
+    let original := "original"
+    let fallback := "missing"
+    let invalid  := "a\0b"
+    let newName  := "NEW"
+
+    try environment.Set(ref name, ref original)
+
+    try environment.Set(ref newName, ref invalid) {
+        Err(EnvError.InvalidValue) => {
+            let actual := try environment.Get(ref name, ref fallback)
+            testing.ExpectEqual(uint(1), environment.Count)
+            testing.ExpectEqual(original, actual)
+            testing.Pass()
+        }
+        Err(_) => testing.Fail("expected EnvError.InvalidValue")
+    }
+
+    testing.Fail("expected EnvError.InvalidValue")
+}
+
+test "Env Get rejects an invalid name" {
+    let mut environment: Env
+    let invalid := "A=B"
+
+    match environment.Get(ref invalid) {
+        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(error) => {
+            match error {
+                EnvError.InvalidName => {
+                }
+                _ => testing.Fail("expected EnvError.InvalidName")
+            }
+        }
+    }
+
+    testing.ExpectEqual(uint(0), environment.Count)
+}
+
+test "Env Get with fallback rejects an invalid name" {
+    let mut environment: Env
+    let invalid  := "A=B"
+    let fallback := "default"
+
+    match environment.Get(ref invalid, ref fallback) {
+        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(error) => {
+            match error {
+                EnvError.InvalidName => {
+                }
+                _ => testing.Fail("expected EnvError.InvalidName")
+            }
+        }
+    }
+
+    testing.ExpectEqual(uint(0), environment.Count)
+}
+
+test "Env Has rejects an invalid name" {
+    let mut environment: Env
+    let invalid := "A=B"
+
+    match environment.Has(ref invalid) {
+        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(error) => {
+            match error {
+                EnvError.InvalidName => {
+                }
+                _ => testing.Fail("expected EnvError.InvalidName")
+            }
+        }
+    }
+
+    testing.ExpectEqual(uint(0), environment.Count)
+}
+
+test "Env Remove rejects an invalid name" {
+    let mut environment: Env
+    let invalid := "A=B"
+
+    match environment.Remove(ref invalid) {
+        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(error) => {
+            match error {
+                EnvError.InvalidName => {
+                }
+                _ => testing.Fail("expected EnvError.InvalidName")
+            }
+        }
+    }
+
+    testing.ExpectEqual(uint(0), environment.Count)
+}
+
+// ------------------------------------------------------------
+// FromEntries, Entries and Copy
+// ------------------------------------------------------------
+
+test "Env FromEntries accepts an empty array" {
+    let mut source: EnvEntry[]
+    let environment := try Env.FromEntries(ref source)
+
+    testing.ExpectEqual(uint(0), environment.Count)
+    testing.ExpectEqual(uint(0), source.Len)
+}
+
+test "Env FromEntries processes duplicates and leaves input unchanged" {
+    let mut source: EnvEntry[]
+    try source.Append(EnvEntry { Name: "KEY", Value: "first" })
+    try source.Append(EnvEntry { Name: "OTHER", Value: "other" })
+    try source.Append(EnvEntry { Name: "KEY", Value: "last" })
+
+    let environment := try Env.FromEntries(ref source)
+    let name        := "KEY"
+    let other       := "OTHER"
+    let fallback    := "missing"
+    let actual      := try environment.Get(ref name, ref fallback)
+    let actualOther := try environment.Get(ref other, ref fallback)
+    let first       := try source[0]
+    let last        := try source[2]
+
+    testing.ExpectEqual(uint(2), environment.Count)
+    testing.ExpectEqual(uint(3), source.Len)
+    testing.ExpectEqual("last", actual)
+    testing.ExpectEqual("other", actualOther)
+    testing.ExpectEqual("first", first.Value)
+    testing.ExpectEqual("last", last.Value)
+}
+
+test "Env FromEntries rejects an invalid entry" {
+    let mut source: EnvEntry[]
+    try source.Append(EnvEntry { Name: "VALID", Value: "value" })
+    try source.Append(EnvEntry { Name: "INVALID=NAME", Value: "value" })
+
+    match Env.FromEntries(ref source) {
+        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(error) => {
+            match error {
+                EnvError.InvalidName => {
+                }
+                _ => testing.Fail("expected EnvError.InvalidName")
+            }
+        }
+    }
+
+    testing.ExpectEqual(uint(2), source.Len)
+}
+
+test "Env FromEntries owns its contents independently of input" {
+    let mut source: EnvEntry[]
+    try source.Append(EnvEntry { Name: "KEY", Value: "original" })
+    let environment := try Env.FromEntries(ref source)
+
+    source[0] = EnvEntry { Name: "CHANGED", Value: "changed" }
+    source.Clear()
+
+    let name     := "KEY"
+    let fallback := "missing"
+    let actual   := try environment.Get(ref name, ref fallback)
+
+    testing.ExpectEqual(uint(1), environment.Count)
+    testing.ExpectEqual("original", actual)
+}
+
+test "Env Entries contains each entry once without requiring an order" {
+    let mut environment: Env
+    let first       := "FIRST"
+    let second      := "SECOND"
+    let firstValue  := "one"
+    let secondValue := "two"
+
+    try environment.Set(ref first, ref firstValue)
+    try environment.Set(ref second, ref secondValue)
+    let entries := try environment.Entries()
+
+    testing.RequireEqual(uint(2), entries.Len)
+    let mut firstCount:  uint := 0
+    let mut secondCount: uint := 0
+    let mut index:       uint := 0
+
+    while index < entries.Len {
+        let entry := try entries[index]
+
+        if entry.Name == first {
+            testing.ExpectEqual(firstValue, entry.Value)
+            firstCount += 1
+        } else if entry.Name == second {
+            testing.ExpectEqual(secondValue, entry.Value)
+            secondCount += 1
+        } else {
+            testing.Fail("unexpected environment entry")
+        }
+
+        index += 1
+    }
+
+    testing.ExpectEqual(uint(1), firstCount)
+    testing.ExpectEqual(uint(1), secondCount)
+}
+
+test "Env Entries returns an independently mutable array" {
+    let mut environment: Env
+    let name     := "KEY"
+    let original := "original"
+    let fallback := "missing"
+
+    try environment.Set(ref name, ref original)
+    let mut entries := try environment.Entries()
+    testing.RequireEqual(uint(1), entries.Len)
+
+    entries[0] = EnvEntry { Name: "OTHER", Value: "changed" }
+    let actual := try environment.Get(ref name, ref fallback)
+    testing.ExpectEqual(original, actual)
+    testing.ExpectEqual(uint(1), environment.Count)
+
+    environment.Clear()
+    let detached := try entries[0]
+    testing.ExpectEqual("OTHER", detached.Name)
+    testing.ExpectEqual("changed", detached.Value)
+}
+
+test "Env Copy accepts an empty collection" {
+    let mut environment: Env
+    let duplicate := try environment.Copy()
+
+    testing.ExpectEqual(uint(0), environment.Count)
+    testing.ExpectEqual(uint(0), duplicate.Count)
+}
+
+test "Env Copy creates independent collections" {
+    let mut environment: Env
+    let first       := "FIRST"
+    let second      := "SECOND"
+    let original    := "original"
+    let replacement := "replacement"
+    let fallback    := "missing"
+
+    try environment.Set(ref first, ref original)
+    try environment.Set(ref second, ref original)
+    let mut duplicate := try environment.Copy()
+
+    testing.ExpectEqual(uint(2), duplicate.Count)
+    let copied := try duplicate.Get(ref first, ref fallback)
+    testing.ExpectEqual(original, copied)
+
+    try duplicate.Set(ref first, ref replacement)
+    let removed := try environment.Remove(ref second)
+    testing.ExpectEqual(true, removed)
+
+    let originalFirst   := try environment.Get(ref first, ref fallback)
+    let duplicateFirst  := try duplicate.Get(ref first, ref fallback)
+    let duplicateSecond := try duplicate.Get(ref second, ref fallback)
+
+    testing.ExpectEqual(original, originalFirst)
+    testing.ExpectEqual(replacement, duplicateFirst)
+    testing.ExpectEqual(original, duplicateSecond)
+    testing.ExpectEqual(uint(1), environment.Count)
+    testing.ExpectEqual(uint(2), duplicate.Count)
+
+    environment.Clear()
+    let retained := try duplicate.Get(ref second, ref fallback)
+    testing.ExpectEqual(original, retained)
+    testing.ExpectEqual(uint(2), duplicate.Count)
+}

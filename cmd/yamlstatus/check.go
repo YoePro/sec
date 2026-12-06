@@ -172,10 +172,11 @@ func checkIntegration(file string, integration *yaml.Node, statuses map[string]b
 		switch {
 		case key == "verification":
 			problems = append(problems, checkVerification(file, id, value)...)
-		case checklistFields[key]:
+		case checklistFields[key] || key == "required_tests":
 			problems = append(problems, checkChecklist(file, id, key, value)...)
 		}
 	}
+	problems = append(problems, checkPointAccounting(file, id, integration)...)
 	return problems
 }
 
@@ -195,8 +196,9 @@ func checkVerification(file, id string, list *yaml.Node) []Problem {
 	return problems
 }
 
-// checkChecklist accepts plain strings and the two keyed item forms the ledger
-// uses: {id, description} and, in required_tests, {id, expectation}.
+// checkChecklist validates the three point-state lists and required_tests
+// specification metadata. Metadata does not establish a fourth point state.
+// Accepted keyed forms are {id, description} and {id, expectation}.
 func checkChecklist(file, id, key string, list *yaml.Node) []Problem {
 	if list.Kind != yaml.SequenceNode {
 		return []Problem{{File: file, Line: list.Line, Integration: id, Message: fmt.Sprintf("%s is a %s, not a list", key, kindName(list))}}

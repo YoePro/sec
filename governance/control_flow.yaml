@@ -179,6 +179,7 @@ integrations:
       - internal/sema/discard_advisory.go
       - internal/sema/place_availability_state.go
       - internal/sema/availability_diagnostics.go
+      - internal/sema/must_use_borrow_diagnostics.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -208,6 +209,7 @@ integrations:
       - cmd/lsp/spawn_discard_boundary_test.go
       - testdata/sema/spawn_discard_boundary_valid.sec
       - testdata/sema/spawn_discard_boundary_invalid.sec
+      - internal/sema/must_use_borrow_diagnostics_test.go
     implemented:
       - discard is a lexer keyword with parser and AST support for discard expression
       - discard without an operand is rejected by the parser
@@ -247,8 +249,8 @@ integrations:
       - "no inference of discard from unused SSA (2026-11-03): --sec-verify-ownership rejects an owned value that needs destruction and has no terminal ownership action ('leaves an owned value with no terminal ownership action'), so backends never treat an unused SSA result as a discard."
       - separate canonical Availability from moved/discarded/detached reason provenance across joins
       - "Fallible task spawn and TaskOutcome detach/discard boundary completed 2026-12-04 (discard.md sections 15-17, 23-24; tasks.md sections 4, 12, 16, 22): detach and detach-with-discard require the successfully unwrapped lifecycle owner and reject the creation Result with mandatory S1281 and creation-error guidance. Raw spawn discard is S1006 and unhandled raw/factory creation results are S1005 with no suggestion that discard could resolve the successful child. Rejected detach preserves the creation Result for subsequent try/match handling. After await, the canonical TaskOutcome[T] retains recursive must-use/discard obligations, including TaskOutcome[Result[V,E]] and non-discardable nested owners; no outcome exemption or flattening is introduced. Tests cover void and value detach, explicit discard of nested normal Result outcomes, match/return of creation Results, Task/Thread success forms, CLI JSON and LSP IDs/help/source parity and rejection before IR artifact emission. Executable detach/await lowering, generic active-payload reasoning and the complete cross-backend regression matrix retain their separate open owners."
+      - "Registered must-use, discard and borrow diagnostics completed 2026-12-06 (discard.md §§ 2, 5, 14-18; borrowing.md § 5.3; compiler_analysis.md § 32; diagnostics.md §§ 9, 12): an audit of every Sema must-use, discard and borrow report found the last ones without an ID. Detaching a non-void Task/Thread without `discard` is S1005 with help to write `detach handle discard` or await/join; discarding an unresolved Task/Thread is S1006 with await/join/detach help, so every non-discardable report now carries ID and help through the shared Error transport (CLI JSON, LSP code). Borrowing a payload or payload field from a temporary match subject or a temporary Result is S1168 with help to bind the value to a local first. New mandatory S1286 variables.unassigned-use covers reading, borrowing and capturing an unassigned variable, with help and the declaration as related location (\"declared here without a value\"); new mandatory S1287 ownership.discard-without-value covers `discard` without an operand or with `_` (defensive: the parser rejects both forms first). Borrow-conflict reports were already registered with origin and holder locations through addBorrowAuthorityConflict. Tests: TestMustUseAndBorrowDiagnosticsHaveRegisteredIDs, TestTemporaryPayloadBorrowHasRegisteredID; full internal/sema passes."
     remaining:
-      - register stable IDs, symbolic names, structured notes and help, and related locations for broader unhandled must-use, borrow conflicts; complete structured transport for existing non-discardable errors
       - complete path-sensitive active-payload reasoning for wrapper and union discardability without weakening conservative defaults
       - extend explicit discard beyond independently tracked direct struct fields to other supported Places and complete field-sensitive partial state
       - complete conditional discard convergence with an explicit availability lattice and path-specific destruction responsibility

@@ -49,7 +49,7 @@ func (a *Analyzer) validateCallArgumentOwnership(function Function, sourceArgs [
 				continue
 			}
 			if preparedSpread {
-				a.addErrorAtToken(move.Token, "explicit <- argument requires an owning value parameter")
+				a.reportInvalidExplicitMove(move.Token, "This argument position does not take ownership: drop `<-` to lend the value, or pass it to a parameter declared to own it.", "explicit <- argument requires an owning value parameter")
 				valid = false
 				continue
 			}
@@ -76,11 +76,7 @@ func (a *Analyzer) validateCallArgumentOwnership(function Function, sourceArgs [
 			// consumers, including final-use advice; do not perform a move.
 			// Rules: rules/memory/copy_move.md — §§5,8.1;
 			// rules/analysis/pitfall_analysis.md — "Large by-value argument at its final use".
-			action := TransferCopyTrivial
-			if CopyClassificationOf(place.Type) == CopySemantic {
-				action = TransferCopySemantic
-			}
-			a.recordTransferPlan(source, place, TransferSiteArgument, action)
+			a.recordTransferPlan(source, place, TransferSiteArgument, TransferCopyTrivial)
 			a.bindTransferArgumentDestination(source, function, sourceIndex, param)
 			continue
 		}
@@ -104,6 +100,7 @@ func (a *Analyzer) validateCallTransferSources(function Function, args []ast.Exp
 	type transfer struct {
 		place Place
 		index int
+		token lexer.Token
 	}
 	transfers := []transfer{}
 	for i, argument := range args {
@@ -127,11 +124,13 @@ func (a *Analyzer) validateCallTransferSources(function Function, args []ast.Exp
 		}
 		for _, previous := range transfers {
 			if placesMayOverlap(place, previous.place) {
-				a.addErrorAtToken(move.Token, "argument %d moves %s while overlapping storage is already selected for transfer by argument %d", i+1, place.String(), previous.index+1)
+				a.reportOverlappingTransfer(move.Token, &previous.token,
+					"One value can be transferred only once per call: pass the overlapping storage in a single argument, or move one part into a local before the call.",
+					"argument %d moves %s while overlapping storage is already selected for transfer by argument %d", i+1, place.String(), previous.index+1)
 				return false
 			}
 		}
-		transfers = append(transfers, transfer{place, i})
+		transfers = append(transfers, transfer{place, i, move.Token})
 	}
 	for _, source := range transfers {
 		for i, argument := range args {
@@ -214,6 +213,10 @@ func ownershipSourceLocation(place Place) RelatedLocation {
 	return RelatedLocation{File: token.File, Line: token.Line, Column: token.Column, EndLine: endLine, EndColumn: endColumn, Label: "source ownership established here"}
 }
 
+// TransferIntentConsumingParameter is the transfer_intent argument of an
+// implicit-move diagnostic whose destination is a declared consuming parameter.
+const TransferIntentConsumingParameter = "consuming-parameter"
+
 // reportMissingConsumingArgument distinguishes an explicit consuming API from
 // ordinary copying and offers a local marker only as a source-level suggestion.
 // Rules: rules/memory/copy_move.md — §§8.2(1–5),28.1(3),28.2(1);
@@ -221,7 +224,11 @@ func ownershipSourceLocation(place Place) RelatedLocation {
 func (a *Analyzer) reportMissingConsumingArgument(function Function, parameter FunctionParameter, source ast.Expression, place Place) {
 	help := fmt.Sprintf("Parameter %s takes ownership. Write `<-%s` in the call to %s to make that transfer explicit; the source becomes unavailable after call entry. If you still need it afterwards, use it before the call or redesign the API to borrow it.", parameter.Name, place.String(), function.Name)
 	message := fmt.Sprintf("reusable source %s passed to %s must use explicit <- ownership transfer", place.String(), function.Name)
-	a.appendError(ownershipArgumentDiagnostic(source, place, parameter, function, message, help))
+	diagnostic := ownershipArgumentDiagnostic(source, place, parameter, function, message, help)
+	// The declared `->` parameter is the compiler-proven consuming intent that
+	// lets tooling offer the call-site `<-` repair (copy_move.md § 29(3)–(4)).
+	diagnostic.Arguments = map[string]string{"transfer_intent": TransferIntentConsumingParameter}
+	a.appendError(diagnostic)
 }
 
 // reportOrdinaryArgumentCopy explains why an ordinary value parameter cannot

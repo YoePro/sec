@@ -827,10 +827,9 @@ const (
 type StructFieldAction string
 
 const (
-	StructActionConstructDirect        StructFieldAction = "construct-direct"
-	StructActionCopyTrivial            StructFieldAction = "copy-trivial"
-	StructActionCopySemanticInfallible StructFieldAction = "copy-semantic-infallible"
-	StructActionMove                   StructFieldAction = "move"
+	StructActionConstructDirect StructFieldAction = "construct-direct"
+	StructActionCopyTrivial     StructFieldAction = "copy-trivial"
+	StructActionMove            StructFieldAction = "move"
 )
 
 type ArrayConstructSegmentKind string
@@ -848,12 +847,11 @@ const (
 type ArrayTransferAction string
 
 const (
-	ArrayActionConstructDirect        ArrayTransferAction = "construct-direct"
-	ArrayActionCopyTrivial            ArrayTransferAction = "copy-trivial"
-	ArrayActionCopySemanticInfallible ArrayTransferAction = "copy-semantic-infallible"
-	ArrayActionMove                   ArrayTransferAction = "move"
-	ArrayActionBorrowShared           ArrayTransferAction = "borrow-shared"
-	ArrayActionBorrowMutable          ArrayTransferAction = "borrow-mutable"
+	ArrayActionConstructDirect ArrayTransferAction = "construct-direct"
+	ArrayActionCopyTrivial     ArrayTransferAction = "copy-trivial"
+	ArrayActionMove            ArrayTransferAction = "move"
+	ArrayActionBorrowShared    ArrayTransferAction = "borrow-shared"
+	ArrayActionBorrowMutable   ArrayTransferAction = "borrow-mutable"
 )
 
 // ArrayIndexCheckKind and ArrayIndexProofKind preserve the compiler-owned

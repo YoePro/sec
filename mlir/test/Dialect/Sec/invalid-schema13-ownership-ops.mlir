@@ -50,6 +50,28 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
 
 // -----
 
+// Sec has no semantic copies (sec_mlir_dialect.md amendment v11.41.8): the
+// retired copy mode and operation are rejected.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @retired_semantic_mode(%p: !sec.place<!sec.int, "rw">) {
+    // expected-error@+1 {{invalid copy mode 'semantic-infallible'}}
+    %a = "sec.own.copy_from_place"(%p) <{copy_mode = "semantic-infallible"}> : (!sec.place<!sec.int, "rw">) -> !sec.int
+    return
+  }
+}
+
+// -----
+
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @retired_semantic_copy(%v: !sec.int) {
+    // expected-error@+1 {{unregistered operation 'sec.own.semantic_copy'}}
+    %a = "sec.own.semantic_copy"(%v) <{semantic_copy_plan = "copy#1"}> : (!sec.int) -> !sec.int
+    return
+  }
+}
+
+// -----
+
 module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
   // MD-125: equal identities inherit the live registration; a conditional
   // replacement must also name a distinct new one.

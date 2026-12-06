@@ -118,7 +118,7 @@ func (a *Analyzer) fillCountArgument(expr ast.Expression) (*big.Int, bool) {
 // rules/memory/copy_move.md — §§3.1–3.4 copy classification.
 func (a *Analyzer) rejectNonCopyableFillElement(element Type, token lexer.Token, operation string) bool {
 	classification := CopyClassificationOf(element)
-	if classification == CopyTrivial || classification == CopySemantic {
+	if classification == CopyTrivial {
 		return false
 	}
 	a.addErrorAtTokenWithMetadata(token, diagnostics.FillElementNotCopyable,

@@ -5,8 +5,8 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
   func.func @values(%v: !sec.int, %p: !sec.place<!sec.int, "rw">, %r: !sec.ref<!sec.int>) {
     // CHECK: sec.own.copy
     %a = "sec.own.copy"(%v) : (!sec.int) -> !sec.int
-    // CHECK: sec.own.semantic_copy
-    %b = "sec.own.semantic_copy"(%a) <{semantic_copy_plan = "copy#1"}> : (!sec.int) -> !sec.int
+    // CHECK: sec.own.move
+    %b = "sec.own.move"(%a) : (!sec.int) -> !sec.int
     // CHECK: sec.own.move
     %c = "sec.own.move"(%b) : (!sec.int) -> !sec.int
     // CHECK: sec.own.copy_from_place

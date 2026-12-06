@@ -5,8 +5,8 @@ integrations:
   - id: governance.source-rulebook-traceability
     area: compiler-implementation-governance
     status: implemented
-    revised: "2026-11-20"
     audited: "2026-08-20"
+    revised: "2026-11-20"
     repository_baseline: c515862
     summary: Establish a general Sec implementation traceability rule. Where applicable, every source file and every function that implements, validates, analyzes, or lowers normative Sec behavior must identify in comments the canonical rulebook(s) and the specific rule/section(s) it implements. Narrow functions should cite precise rules; broad cross-cutting functions may cite several books or higher-level sections. Pure non-normative infrastructure may use a documented exception.
     code:
@@ -77,7 +77,7 @@ integrations:
     area: governance
     status: implemented
     integrated: "2026-10-09"
-    revised: "2026-11-18"
+    revised: "2026-12-06"
     summary: cmd/yamlstatus provides governance statistics, selection, search, snapshots, HTML reporting, reference and decision/correction/diagnostic audits, canonical formatting and validated editing. All tracked yamlstatus-tooling requirements are implemented, including canonical integration field order shared by every writer.
     rules:
       - codex.md
@@ -109,6 +109,7 @@ integrations:
       - cmd/yamlstatus/audit_query.go
       - internal/diagnostics/diagnostics.go
       - cmd/yamlstatus/key_order.go
+      - cmd/yamlstatus/checklist_policy.go
     tests:
       - cmd/yamlstatus/main_test.go
       - cmd/yamlstatus/selection_test.go
@@ -125,6 +126,7 @@ integrations:
       - cmd/yamlstatus/corrections_test.go
       - cmd/yamlstatus/diagnostic_audit_test.go
       - cmd/yamlstatus/key_order_test.go
+      - cmd/yamlstatus/checklist_policy_test.go
     implemented:
       - statistics and remaining-point selection (-file, -id, -point, -random, -exclude, -json)
       - fmt harmonizes fragments into one canonical layout without changing any decoded value, and reports type hazards that only fmt -fix-types rewrites
@@ -143,6 +145,8 @@ integrations:
       - "2026-11-18: Canonical integration field order is shared by fmt and every editing command (IDEAS.md section 4.1). Known metadata, references and checklist fields use an explicit order; unknown extension fields retain relative order after them. Wrapped integrations, standalone mappings and top-level integration lists are supported without reordering headers, registry metadata, nested mappings or list entries. Source nodes remain unmodified; decoded values/types are checked before writing. Preview/check/write and subsequent edits are covered, including stable extension fields, typed scalars and idempotence. Existing fragments adopt the order explicitly through fmt; no mass rewrite is required."
     remaining: []
     verification:
+      - command: go test -race ./cmd/yamlstatus -count=1 -timeout=90s; go vet ./cmd/yamlstatus; go run ./cmd/yamlstatus check
+        result: "Passed 2026-12-06: complete normal package 1.483s and complete race package 16.646s, vet and 47-fragment ledger validation. Owner decision: implemented/remaining/partial are the only work-item lists, including prohibition of nested metadata ledgers. Parallel aliases and unknown metadata containers fail validation, edits, statistics, selection and snapshots; duplicate identities/text across states fail. Test requirements and normative/evidence/scope metadata remain specifications, not point states. Migrated 45 unimplemented and 25 phase-specific remaining items into remaining; audit/history and out-of-scope/cross-owner notes retain their metadata meaning. Compiler Remaining baseline 1839 -> 1909 (+70), implemented/partial unchanged; no feature completion claimed. Existing date hazards retained without inventing dates."
       - command: go test ./cmd/yamlstatus -count=1; go test -race ./cmd/yamlstatus -count=1; go vet ./cmd/yamlstatus
         result: "2026-11-18: full suite passed (0.047s), race suite passed (1.211s), vet passed. Canonical field ordering covers all three integration shapes, stable unknown fields, unchanged header/registry/nested/list order, source-tree immutability, typed scalar/value preservation, idempotence, read-only preview/check and subsequent edits. Real governance formatting changed zero decoded values and zero checklist counts before the explicit closure. ID remaining 1 to 0 and status implemented; governance.yaml remaining 15 to 14."
       - command: go run ./cmd/yamlstatus -diagnostics -json
@@ -310,7 +314,7 @@ integrations:
     implemented:
       - "Normative compiler book carries no status snapshots (verified 2026-11-20): compiler.md §§ 1(12), 82(2) and 93(5) forbid them and §§ 31-34 contain only rules. The legacy direct-LLVM path is retired (compiler_pipeline.md § 45(6), MD-101; single track in compiler.backend-architecture). The live owners are: CLI implementation in tooling.cli; target registry, plan and capability state in compiler.platform-model and compiler.platform-resolution; platform-path and bootstrap import state in frontend.modules and tooling.project-discovery-and-boundary; the toolchain path and tool lookup (internal/mlir/toolchain.go) in compiler.backend-architecture."
       - "P1-P14 history and newer-rule synchronization (2026-11-20): governance/analysis-ownership.md 'P1-P14 are implementation history' keeps the original package records and completion claims. It maps each package to its live owner and now to its pipeline boundaries. It names where newer rules extend old assumptions: Iterator[T] in semantic-ir.core-v2/frontend.semantic-ir-v2, @target/@when in frontend.attributes-v2/tooling.compiler-core, and Target/Variant/CompilationPlan in compiler.platform-model with compiler-side slices in compiler.platform-resolution."
-      - "compiler.platform-model is the canonical Target/Variant/CompilationPlan implementation plan (2026-11-20). compiler.platform-resolution now states in its summary that it records compiler-side resolution slices and evidence under that plan, and analysis-ownership.md names the same split."
+      - compiler.platform-model is the canonical Target/Variant/CompilationPlan implementation plan (2026-11-20). compiler.platform-resolution now states in its summary that it records compiler-side resolution slices and evidence under that plan, and analysis-ownership.md names the same split.
     remaining: []
 
   - id: governance.compiler-pipeline

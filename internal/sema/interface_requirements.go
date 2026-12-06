@@ -37,9 +37,9 @@ func (a *Analyzer) interfaceMethodRequirement(interfaceName string, fn *ast.Func
 			}
 			if param.Consuming && paramType.Kind == ReferenceType {
 				if paramType.ReferenceMutable {
-					a.addErrorAtToken(param.Name.Token, "consuming parameter cannot use ref mut type")
+					a.reportInvalidParameterMode(param.Name.Token, "consuming parameter cannot use ref mut type")
 				} else {
-					a.addErrorAtToken(param.Name.Token, "consuming parameter cannot use ref type")
+					a.reportInvalidParameterMode(param.Name.Token, "consuming parameter cannot use ref type")
 				}
 				continue
 			}

@@ -25,7 +25,7 @@ func ownershipModule() *Module {
 		Structs: []StructDefinition{
 			{TypeID: boxType, SymbolID: "main::Box", Name: "Box", CopyClassification: "move-only",
 				Fields: []StructFieldDefinition{{ID: 0, Name: "Value", Type: textType}}},
-			{TypeID: textType, SymbolID: "main::Text", Name: "Text", CopyClassification: "semantic"},
+			{TypeID: textType, SymbolID: "main::Text", Name: "Text", CopyClassification: "move-only"},
 		},
 		DestructionPlans: []DestructionPlanRecord{
 			{ID: "destroy:main::Box", Type: boxType, Kind: "struct", Fields: []DestructionFieldRecord{{Field: 0, Plan: "destroy:main::Text"}}},
@@ -50,13 +50,13 @@ func ownershipModule() *Module {
 		{Kind: OpOwnDestroyPlace, Operands: []ValueID{4}, Ownership: &OwnershipFacts{DestructionPlan: "destroy:main::Box", Cause: "scope-exit"}},
 		{Kind: OpReturn},
 	}}}
-	values := &Function{ID: "main::Values(main::Text,int,ref int)", Name: "Values", ReturnType: voidType,
+	values := &Function{ID: "main::Values(main::Text,int,ref int,main::Text)", Name: "Values", ReturnType: voidType,
 		Parameters: []Parameter{{Name: "text", Value: v(1, textType, owned)}, {Name: "count", Value: v(2, intType, imm)},
-			{Name: "view", Value: v(3, refInt, OwnershipSharedReference), Reference: p15Proven(1, 0)}},
+			{Name: "view", Value: v(3, refInt, OwnershipSharedReference), Reference: p15Proven(1, 0)}, {Name: "spare", Value: v(8, textType, owned)}},
 		Storages: []Storage{{ID: 1, Name: "cell", Type: intType, Mutable: true, Class: StorageLocalAutomatic, AddressTaken: true}}}
 	values.Parameters[2].Reference.ProofProvenance, values.Parameters[2].Reference.Provenance = "caller-owned-borrow", "parameter"
 	values.Blocks = []*Block{{ID: 0, Operations: []Operation{
-		{Kind: OpOwnSemanticCopy, Operands: []ValueID{1}, Results: []Value{v(4, textType, owned)}, Ownership: &OwnershipFacts{SemanticCopyPlan: "copy:main::Text"}},
+		{Kind: OpOwnMove, Operands: []ValueID{8}, Results: []Value{v(4, textType, owned)}, Ownership: &OwnershipFacts{}},
 		{Kind: OpOwnDiscard, Operands: []ValueID{4}, Ownership: &OwnershipFacts{DiscardOrigin: "explicit", DestructionPlan: "destroy:main::Text"}},
 		{Kind: OpOwnDestroyValue, Operands: []ValueID{1}, Ownership: &OwnershipFacts{DestructionPlan: "destroy:main::Text", Cause: "function-exit"}},
 		{Kind: OpOwnCopy, Operands: []ValueID{2}, Results: []Value{v(5, intType, imm)}, Ownership: &OwnershipFacts{}},
@@ -89,7 +89,7 @@ func TestOwnershipOperationsVerifyAndPrint(t *testing.T) {
 		"own.move %1", "own.initialize-place %4, %5", "own.move-from-place %4",
 		`own.replace-place %4, %2 plan="destroy:main::Box" cleanup=#1->#2`,
 		`own.destroy-place %4 plan="destroy:main::Box" cause=scope-exit`,
-		`own.semantic-copy %1 copy-plan="copy:main::Text"`,
+		"own.move %8",
 		`own.discard %4 plan="destroy:main::Text" origin=explicit`,
 		`own.destroy-value %1 plan="destroy:main::Text" cause=function-exit`,
 		"own.copy %2", "own.copy-from-place %6 mode=trivial", "own.discard %3 origin=implicit-call-result",
@@ -120,7 +120,10 @@ func TestOwnershipOperationsRejectInvalidUse(t *testing.T) {
 		change     func(*Module)
 	}{
 		{"copy of move-only", "own.copy requires a copy-trivial type", func(m *Module) { op(m, 0, 0).Kind = OpOwnCopy }},
-		{"semantic copy without plan", "resolved infallible semantic-copy plan", func(m *Module) { op(m, 1, 0).Ownership.SemanticCopyPlan = "" }},
+		// Sec has no semantic copies: the retired operation kind and copy mode are unknown.
+		// Rules: rules/mlir/sec_mlir_dialect.md — amendment v11.41.8; rules/memory/copy_move.md — § 3.3.
+		{"retired semantic copy", `unknown operation "own.semantic-copy"`, func(m *Module) { op(m, 1, 0).Kind = OpKind("own.semantic-copy") }},
+		{"retired semantic copy mode", `unknown copy mode "semantic-infallible"`, func(m *Module) { op(m, 1, 7).Ownership.CopyMode = "semantic-infallible" }},
 		{"move changes type", "must keep its value type", func(m *Module) { op(m, 0, 0).Results[0].Type = 1 }},
 		{"use after move", "after own.move consumed it", func(m *Module) { op(m, 0, 6).Operands[1] = 1 }},
 		{"double destroy", "after own.destroy-value consumed it", func(m *Module) {

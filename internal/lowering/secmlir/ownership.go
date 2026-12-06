@@ -8,7 +8,7 @@ import (
 )
 
 var ownershipOperationNames = map[semantic.OpKind]string{
-	semantic.OpOwnCopy: "sec.own.copy", semantic.OpOwnSemanticCopy: "sec.own.semantic_copy", semantic.OpOwnMove: "sec.own.move",
+	semantic.OpOwnCopy: "sec.own.copy", semantic.OpOwnMove: "sec.own.move",
 	semantic.OpOwnCopyFromPlace: "sec.own.copy_from_place", semantic.OpOwnMoveFromPlace: "sec.own.move_from_place",
 	semantic.OpOwnInitializePlace: "sec.own.initialize_place", semantic.OpOwnReplacePlace: "sec.own.replace_place",
 	semantic.OpOwnDiscard: "sec.own.discard", semantic.OpOwnDestroyValue: "sec.own.destroy_value", semantic.OpOwnDestroyPlace: "sec.own.destroy_place",
@@ -77,7 +77,6 @@ func ownershipProperties(op semantic.Operation) []string {
 	}
 	if facts := op.Ownership; facts != nil {
 		text("copy_mode", facts.CopyMode)
-		text("semantic_copy_plan", facts.SemanticCopyPlan)
 		text("destruction_plan", facts.DestructionPlan)
 		text("cause", facts.Cause)
 		text("discard_origin", facts.DiscardOrigin)

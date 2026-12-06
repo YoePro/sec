@@ -159,6 +159,9 @@ func processYAMLFile(path string, stats *Stats) error {
 			if item.ID == "" {
 				return fmt.Errorf("integration is missing its id")
 			}
+			if problems := checkPointAccounting(path, item.ID, itemNodes[index]); len(problems) > 0 {
+				return fmt.Errorf("%s", problems[0].String())
+			}
 			stats.Entries = append(stats.Entries, Entry{Item: item, File: path, Node: itemNodes[index]})
 			stats.TotalObjects++
 			stats.TotalImplemented += len(item.Implemented)

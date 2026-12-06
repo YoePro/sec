@@ -90,7 +90,7 @@ func (a *Analyzer) validateConsumingPackSpreads(function Function, call *ast.Cal
 		}
 		parameter, known := functionVariadicParameter(function)
 		if _, borrowed := callParameterBorrowMode(parameter); known && borrowed {
-			a.addErrorAtToken(move.Token, "<-%s... moves the pack, but parameter %s borrows; pass %s... to lend it", spread.Value.String(), parameter.Name, spread.Value.String())
+			a.addErrorAtTokenWithMetadata(move.Token, diagnostics.MoveIntoBorrowedParameter, fmt.Sprintf("Parameter %s borrows its arguments: pass `%s...` without `<-` to lend the pack.", parameter.Name, spread.Value.String()), "<-%s... moves the pack, but parameter %s borrows; pass %s... to lend it", spread.Value.String(), parameter.Name, spread.Value.String())
 			return false
 		}
 		place, ok := a.resolvePlace(spread.Value)
@@ -365,7 +365,7 @@ func (a *Analyzer) inferTypePackForward(call *ast.CallExpression, functions []Fu
 		}
 		mode := typePackSourceModeOf(element)
 		if consuming && mode != typePackSourceOwned {
-			a.addErrorAtToken(move.Token, "<-%s... needs a currently owned pack; %s is %s, so forward it with %s...", identifier.Value, identifier.Value, mode, identifier.Value)
+			a.reportInvalidExplicitMove(move.Token, fmt.Sprintf("%s is %s and cannot give up ownership: forward it with `%s...` without `<-`.", identifier.Value, mode, identifier.Value), "<-%s... needs a currently owned pack; %s is %s, so forward it with %s...", identifier.Value, identifier.Value, mode, identifier.Value)
 			return invalid, value
 		}
 		if spreads != 0 && (mode == typePackSourceMutable || consuming || forward.consuming) {

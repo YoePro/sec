@@ -498,7 +498,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 		formatHardwareOperation(out, op)
 	case OpRegisterValueFitsBits, OpRegisterValueFromBits, OpRegisterValueToBits:
 		formatRegisterConversionOperation(out, op)
-	case OpOwnCopy, OpOwnSemanticCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
+	case OpOwnCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
 		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace:
 		formatOwnershipOperation(out, op)
 	case OpCleanupTrackOwned, OpCleanupCancel, OpCleanupDeferRegister, OpCleanupDeferYield, OpCleanupRunScope, OpCleanupRunFunction:

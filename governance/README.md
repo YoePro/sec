@@ -28,6 +28,36 @@ ledger: `implemented`, `partial`, and `planned`.
 An integration has one canonical owner.  Related work is referenced through
 rulebook paths or integration IDs; it is never copied into a second fragment.
 
+## Checklist accounting
+
+Work items have exactly one canonical state list: `implemented`, `remaining` or
+`partial` (owner decision 2026-12-06). No alternate names or parallel lists are
+allowed, including `unimplemented`, phase-specific `*_remaining`, `todo`,
+`deferred`, `known_holes` or `incorrect_or_partial`. Preserve a work item's stable
+ID when moving it. The same ID or identical text cannot occur twice in the owning
+integration's state lists. Nested state lists under metadata are also forbidden;
+requirement IDs and acceptance clauses remain specifications, with historical
+implementation notes under evidence. Phase labels belong in the item's text, not its key.
+
+`tests`, `required_tests`, `required_fixtures` and `required_test_families` specify
+test evidence, not another work state. `verification` records actual runs. `plans` records structured plan evidence,
+not planned work items.
+`normative`, `obligations` and rule requirements describe the specification;
+`evidence` and foundation/baseline records preserve implementation audits/history.
+`excluded` records scope exclusions. `cross_references` and dependency metadata
+refer to work owned elsewhere and must not become a second backlog. Active work
+must be recorded in one of the three state lists of its canonical owner.
+
+`yamlstatus check`, statistics, selection and snapshots reject non-canonical point
+fields, duplicate points and unknown list/map metadata containers. The explicit
+metadata vocabulary is maintained in `cmd/yamlstatus/checklist_policy.go`; adding
+metadata requires defining its meaning there rather than hiding work in an
+unrecognized field. Scalar descriptive metadata remains extensible.
+
+The 2026-12-06 normalization exposes previously uncounted work; an increase in
+Remaining from that migration is a corrected baseline, not newly invented work.
+No feature is implemented merely by moving or normalizing its ledger entry.
+
 ## Semantic IR schema ownership
 
 `governance.semantic-ir-v2` owns the executable-schema maintenance policy in

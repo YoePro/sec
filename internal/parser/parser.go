@@ -600,15 +600,53 @@ func (p *Parser) parseStatementCore() ast.Statement {
 //   - rules/foundations/grammar.md — "Assignment is not expression syntax"
 //   - rules/control-flow/flowcontrol_if.md, rules/control-flow/flowcontrol_while.md — §10 "Assignment is not an expression"
 func (p *Parser) recoverAssignmentInCondition(construct string) bool {
-	unexpected := p.peekToken
-	before := len(p.diagnostics)
-	p.addDiagnostic(compilerdiagnostics.ParserInvalidAssignmentExpr, unexpected, []lexer.TokenType{lexer.LBRACE}, &unexpected,
-		"assignment in %s condition at %d:%d", construct, unexpected.Line, unexpected.Column)
-	if len(p.diagnostics) > before {
-		p.diagnostics[len(p.diagnostics)-1].Help = "Assignment is a statement, not an expression. Use == to compare, or assign before the " + construct + "."
-	}
+	p.reportAssignmentInCondition(construct, p.peekToken, []lexer.TokenType{lexer.LBRACE})
 	p.skipUntilBlockStart()
 	return p.curToken.Type == lexer.LBRACE
+}
+
+// reportAssignmentInCondition reports the mandatory S3201 for an `=` written
+// where a boolean condition is required. The parser does not know the operand
+// types, so the help does not offer `==` (§ 23(4) allows it only for operands
+// that support equality).
+//
+// Rules:
+//   - rules/tooling/diagnostics.md — § 23 "Assignment in boolean-condition contexts"
+//   - rules/compiler/parser_recovery.md — § 7.3 "No silent reinterpretation"
+func (p *Parser) reportAssignmentInCondition(construct string, operator lexer.Token, expected []lexer.TokenType) {
+	before := len(p.diagnostics)
+	p.addDiagnostic(compilerdiagnostics.AssignmentInCondition, operator, expected, &operator,
+		"assignment in %s condition at %d:%d", construct, operator.Line, operator.Column)
+	if len(p.diagnostics) > before {
+		p.diagnostics[len(p.diagnostics)-1].Help = "Assignment is a statement in Sec, not a bool condition: assign before the " + construct + " and test the value, or write the comparison the condition needs."
+	}
+}
+
+// skipAssignmentConditionRest skips the rest of an assignment written as a
+// condition up to, not including, the first token of kind stop at the same
+// delimiter depth, or the end of the line when stop is EOF.
+// Rules: rules/compiler/parser_recovery.md — § 7.3.
+func (p *Parser) skipAssignmentConditionRest(stop lexer.TokenType) {
+	depth := 0
+	line := p.curToken.Line
+	for p.peekToken.Type != lexer.EOF {
+		switch p.peekToken.Type {
+		case lexer.LPAREN, lexer.LBRACKET, lexer.LBRACE:
+			if depth == 0 && p.peekToken.Type == stop {
+				return
+			}
+			depth++
+		case lexer.RPAREN, lexer.RBRACKET, lexer.RBRACE:
+			if depth == 0 {
+				return
+			}
+			depth--
+		}
+		if depth == 0 && (p.peekToken.Type == stop || stop == lexer.EOF && p.peekToken.Line != line) {
+			return
+		}
+		p.nextToken()
+	}
 }
 
 // assignmentConditionPlaceholder retains the parsed left side and the `=`
@@ -616,7 +654,7 @@ func (p *Parser) recoverAssignmentInCondition(construct string) bool {
 // Sema does not report a second, cascading condition-type error.
 func (p *Parser) assignmentConditionPlaceholder(left ast.Expression) ast.Expression {
 	return &ast.InvalidExpression{Token: p.peekToken, Message: "assignment in condition", Left: left, Operator: p.peekToken,
-		Recovery: &ast.RecoveryInfo{Reported: true, DiagnosticID: compilerdiagnostics.ParserInvalidAssignmentExpr, Message: "assignment in condition"}}
+		Recovery: &ast.RecoveryInfo{Reported: true, DiagnosticID: compilerdiagnostics.AssignmentInCondition, Message: "assignment in condition"}}
 }
 
 // rejectRangeValue reports a range operator that would make a range a value
@@ -1124,7 +1162,16 @@ func (p *Parser) parseAssertStatement() ast.Statement {
 	}
 
 	p.nextToken()
+	previousConditionContext := p.conditionContext
+	p.conditionContext = "assert"
 	stmt.Condition = p.parseExpression(LOWEST)
+	p.conditionContext = previousConditionContext
+	if stmt.Condition != nil && p.peekToken.Type == lexer.ASSIGN {
+		// diagnostics.md § 23(5): assert takes a bool condition.
+		stmt.Condition = p.assignmentConditionPlaceholder(stmt.Condition)
+		p.reportAssignmentInCondition("assert", p.peekToken, nil)
+		p.skipAssignmentConditionRest(lexer.COMMA)
+	}
 	if stmt.Condition == nil {
 		p.addAssertDiagnostic(compilerdiagnostics.ParserAssertMissingCondition, p.curToken,
 			"write the bool condition that must hold, for example `assert count > 0`",

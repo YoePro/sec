@@ -148,7 +148,7 @@ func (a *Analyzer) analyzeUnionFieldPatternAt(subject ast.Expression, subjectPla
 		switch binding.Mode {
 		case ast.MatchBindingSharedRef, ast.MatchBindingMutableRef:
 			if !hasPlace {
-				a.addErrorAtToken(binding.Token, "cannot borrow union payload field from temporary match subject")
+				a.reportTemporaryPayloadBorrow(binding.Token, "cannot borrow union payload field from temporary match subject")
 				valid = false
 				continue
 			}
@@ -238,8 +238,6 @@ func resolvedMatchFieldBindings(info matchPatternInfo) []ResolvedMatchFieldBindi
 			action = MatchBindingBorrowShared
 		default:
 			switch CopyClassificationOf(field.Type) {
-			case CopySemantic:
-				action = MatchBindingCopySemantic
 			case CopyConditional:
 				action = MatchBindingConditional
 			}

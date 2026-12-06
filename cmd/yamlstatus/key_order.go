@@ -13,7 +13,7 @@ var integrationKeyOrder = []string{
 	"integrated", "audited", "reviewed", "revised", "updated", "created",
 	"document_revision", "repository_baseline", "summary",
 	"rules", "code", "tests", "implemented", "partial", "remaining",
-	"unimplemented", "required_tests", "verification",
+	"required_tests", "verification",
 }
 
 // orderedIntegrationRoot copies only the document containers that hold actual

@@ -209,7 +209,7 @@ func (a *Analyzer) analyzeErrorPayloadPattern(subject ast.Expression, errorPlace
 			return info, false
 		}
 	case single.PayloadBorrow:
-		a.addErrorAtToken(info.PayloadToken, "cannot borrow an error payload from a temporary Result")
+		a.reportTemporaryPayloadBorrow(info.PayloadToken, "cannot borrow an error payload from a temporary Result")
 		return info, false
 	}
 	return info, true

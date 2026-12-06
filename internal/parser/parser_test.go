@@ -4817,7 +4817,7 @@ fn Test() void {
 	if len(p.Errors()) != 1 || p.Errors()[0] != expectedError {
 		t.Fatalf("wrong parser errors. got=%v want=%q", p.Errors(), expectedError)
 	}
-	if len(p.Diagnostics()) != 1 || p.Diagnostics()[0].ID != diagnostics.ParserInvalidAssignmentExpr {
+	if len(p.Diagnostics()) != 1 || p.Diagnostics()[0].ID != diagnostics.AssignmentInCondition {
 		t.Fatalf("wrong structured parser diagnostics: %+v", p.Diagnostics())
 	}
 	if len(p.Warnings()) != 0 {

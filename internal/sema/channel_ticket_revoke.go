@@ -45,7 +45,7 @@ func (a *Analyzer) inferTicketRevokeCall(expr *ast.CallExpression, member *ast.M
 			return Type{Kind: InvalidType}, value, true
 		}
 		if !place.Addressable || len(place.Projections) > 0 && !place.PartialMoveSafe {
-			a.addErrorAtToken(member.Property.Token, "MessageTicket.Revoke requires independently tracked owned ticket storage")
+			a.reportInvalidExplicitMove(member.Property.Token, moveNeedsTrackedHelp, "MessageTicket.Revoke requires independently tracked owned ticket storage")
 			return Type{Kind: InvalidType}, value, true
 		}
 		if a.checkBorrowedMovePlaceForAction(place, member.Property.Token, "consume") {

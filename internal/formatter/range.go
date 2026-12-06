@@ -2,6 +2,7 @@ package formatter
 
 import (
 	"reflect"
+	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/cst"
@@ -15,9 +16,26 @@ import (
 // are untouched, including their line endings and blank lines. Malformed or
 // incomplete syntax receives no speculative edit. Byte offsets must be scalar
 // and CRLF boundaries. An empty range selects the unit containing the cursor.
+//
+// Self-contained top-level units are formatted standalone, together with the
+// neighbouring units they share an alignment group with, so the cost follows
+// the selection rather than the document; every other selection uses the
+// whole-document path, which is also the oracle the standalone path must
+// match.
 // Rules: rules/tooling/formatter.md §§5,9,12,13,25,28,29;
 // rules/tooling/lsp.md Appendix A.8.
 func RangeEdit(source Source, options Options, start, end int) (Edit, bool) {
+	if edit, changed, ok := rangeEditIncremental(source, options, start, end); ok {
+		return edit, changed
+	}
+	return rangeEditWholeDocument(source, options, start, end)
+}
+
+// rangeEditWholeDocument formats the whole document and returns the minimal
+// edit confined to the selected units.
+// Rules: rules/tooling/formatter.md §§5,9,12,13,25,28,29;
+// rules/tooling/lsp.md Appendix A.8.
+func rangeEditWholeDocument(source Source, options Options, start, end int) (Edit, bool) {
 	text := source.Text
 	if start < 0 || end < start || end > len(text) || !editBoundary(text, start) || !editBoundary(text, end) {
 		return Edit{}, false
@@ -42,6 +60,23 @@ func RangeEdit(source Source, options Options, start, end int) (Edit, bool) {
 			return Edit{}, false
 		}
 	}
+	first, last := selectedUnits(before, regions, start, end)
+	if first < 0 {
+		return Edit{}, false
+	}
+	oldStart, oldEnd := regions[first].Start, regions[last].End
+	newStart, newEnd := newRegions[first].Start, newRegions[last].End
+	edit, changed := MinimalEdit(text[oldStart:oldEnd], formatted.Text[newStart:newEnd])
+	edit.Start += oldStart
+	edit.End += oldStart
+	return edit, changed
+}
+
+// selectedUnits returns the first and last top-level unit the selection
+// touches, or -1. An empty selection selects the unit containing it. Imports
+// are one canonical sortable region, never individual destinations.
+// Rules: rules/tooling/formatter.md §§12,13,25.
+func selectedUnits(program *ast.Program, regions []cst.Span, start, end int) (int, int) {
 	first, last := -1, -1
 	for i, region := range regions {
 		intersects := region.Start < end && region.End > start
@@ -56,31 +91,91 @@ func RangeEdit(source Source, options Options, start, end int) (Edit, bool) {
 		}
 	}
 	if first < 0 {
-		return Edit{}, false
+		return -1, -1
 	}
-	// Imports are one canonical sortable region, never individual destinations.
-	if _, ok := before.Statements[first].(*ast.ImportStatement); ok {
+	if _, ok := program.Statements[first].(*ast.ImportStatement); ok {
 		for first > 0 {
-			if _, ok := before.Statements[first-1].(*ast.ImportStatement); !ok {
+			if _, ok := program.Statements[first-1].(*ast.ImportStatement); !ok {
 				break
 			}
 			first--
 		}
 	}
-	if _, ok := before.Statements[last].(*ast.ImportStatement); ok {
+	if _, ok := program.Statements[last].(*ast.ImportStatement); ok {
 		for last+1 < len(regions) {
-			if _, ok := before.Statements[last+1].(*ast.ImportStatement); !ok {
+			if _, ok := program.Statements[last+1].(*ast.ImportStatement); !ok {
 				break
 			}
 			last++
 		}
 	}
+	return first, last
+}
+
+// rangeEditIncremental formats only the selected top-level units. The
+// standalone document is the selected units widened to their cluster: the
+// neighbouring units with no blank line between them, because alignment
+// groups never cross a blank line (formatter.md § 9(8)). It declines (ok is
+// false) for Language Corrections, which may depend on declarations elsewhere,
+// for whole-document selections, module headers and imports, and whenever
+// the standalone result does not reparse into the same units.
+// Rules: rules/tooling/formatter.md §§5,9,12,13,25,28,29;
+// rules/tooling/lsp.md Appendix A.8.
+func rangeEditIncremental(source Source, options Options, start, end int) (Edit, bool, bool) {
+	text := source.Text
+	if options.Fix || start < 0 || end < start || end > len(text) || (start == 0 && end == len(text)) ||
+		!editBoundary(text, start) || !editBoundary(text, end) {
+		return Edit{}, false, false
+	}
+	program, regions := formattingRegions(text)
+	if program == nil {
+		return Edit{}, false, false
+	}
+	first, last := selectedUnits(program, regions, start, end)
+	if first < 0 {
+		return Edit{}, false, false
+	}
+	adjacent := func(upper, lower int) bool {
+		if regions[upper].End >= regions[lower].Start {
+			return true // units sharing a line
+		}
+		// Regions end after their newline: any newline between them is a blank line.
+		return !strings.Contains(text[regions[upper].End:regions[lower].Start], "\n")
+	}
+	clusterFirst, clusterLast := first, last
+	for clusterFirst > 0 && adjacent(clusterFirst-1, clusterFirst) {
+		clusterFirst--
+	}
+	for clusterLast+1 < len(regions) && adjacent(clusterLast, clusterLast+1) {
+		clusterLast++
+	}
+	for _, statement := range program.Statements[clusterFirst : clusterLast+1] {
+		switch statement.(type) {
+		case *ast.ModuleStatement, *ast.ImportStatement:
+			return Edit{}, false, false
+		}
+	}
+	clusterStart, clusterEnd := regions[clusterFirst].Start, regions[clusterLast].End
+	standalone := text[clusterStart:clusterEnd]
+	formatted := Format(Source{Text: standalone}, options)
+	if formatted.Malformed {
+		return Edit{}, false, false
+	}
+	after, newRegions := formattingRegions(formatted.Text)
+	if after == nil || len(newRegions) != clusterLast-clusterFirst+1 {
+		return Edit{}, false, false
+	}
+	for i, statement := range after.Statements {
+		if reflect.TypeOf(statement) != reflect.TypeOf(program.Statements[clusterFirst+i]) {
+			return Edit{}, false, false
+		}
+	}
 	oldStart, oldEnd := regions[first].Start, regions[last].End
-	newStart, newEnd := newRegions[first].Start, newRegions[last].End
+	newStart, newEnd := newRegions[first-clusterFirst].Start, newRegions[last-clusterFirst].End
 	edit, changed := MinimalEdit(text[oldStart:oldEnd], formatted.Text[newStart:newEnd])
 	edit.Start += oldStart
 	edit.End += oldStart
-	return edit, changed
+	return edit, changed, true
 }
 
 // OnTypeEdit accepts a real closing block delimiter or a whitespace newline

@@ -721,7 +721,6 @@ const (
 	MatchBindingBorrowShared  ResolvedMatchBindingAction = "borrow-shared"
 	MatchBindingBorrowMutable ResolvedMatchBindingAction = "borrow-mutable"
 	MatchBindingMove          ResolvedMatchBindingAction = "move"
-	MatchBindingCopySemantic  ResolvedMatchBindingAction = "copy-semantic"
 	MatchBindingConditional   ResolvedMatchBindingAction = "copy-conditional"
 )
 
@@ -859,7 +858,6 @@ const (
 	ArrayTransferConstructDirect ResolvedArrayTransferAction = "construct-direct"
 	ArrayTransferCopyTrivial     ResolvedArrayTransferAction = "copy-trivial"
 	ArrayTransferMove            ResolvedArrayTransferAction = "move"
-	ArrayTransferCopySemantic    ResolvedArrayTransferAction = "copy-semantic"
 	ArrayTransferBorrowShared    ResolvedArrayTransferAction = "borrow-shared"
 	ArrayTransferBorrowMutable   ResolvedArrayTransferAction = "borrow-mutable"
 )
@@ -995,12 +993,11 @@ const (
 type ResolvedStructFieldAction string
 
 const (
-	StructFieldConstructDirect        ResolvedStructFieldAction = "construct-direct"
-	StructFieldCopyTrivial            ResolvedStructFieldAction = "copy-trivial"
-	StructFieldMove                   ResolvedStructFieldAction = "move"
-	StructFieldCopySemanticInfallible ResolvedStructFieldAction = "copy-semantic-infallible"
-	StructFieldBorrowShared           ResolvedStructFieldAction = "borrow-shared"
-	StructFieldBorrowMutable          ResolvedStructFieldAction = "borrow-mutable"
+	StructFieldConstructDirect ResolvedStructFieldAction = "construct-direct"
+	StructFieldCopyTrivial     ResolvedStructFieldAction = "copy-trivial"
+	StructFieldMove            ResolvedStructFieldAction = "move"
+	StructFieldBorrowShared    ResolvedStructFieldAction = "borrow-shared"
+	StructFieldBorrowMutable   ResolvedStructFieldAction = "borrow-mutable"
 )
 
 type ResolvedStructEntry struct {

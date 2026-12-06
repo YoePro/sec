@@ -13,11 +13,8 @@ def Sec_OwnCopyOp : Sec_OwnOp<"own.copy", [Pure]> {
   let arguments = (ins AnyType:$source);
   let results = (outs AnyType:$result);
 }
-def Sec_OwnSemanticCopyOp : Sec_OwnOp<"own.semantic_copy"> {
-  let summary = "Copy through a resolved infallible semantic-copy plan";
-  let arguments = (ins AnyType:$source, StrAttr:$semantic_copy_plan);
-  let results = (outs AnyType:$result);
-}
+// sec.own.semantic_copy is retired (sec_mlir_dialect.md amendment v11.41.8):
+// Sec has no semantically copyable classification.
 def Sec_OwnMoveOp : Sec_OwnOp<"own.move"> {
   let summary = "Consume ownership on this path; the result is its continuation";
   let arguments = (ins AnyType:$source);
@@ -25,7 +22,7 @@ def Sec_OwnMoveOp : Sec_OwnOp<"own.move"> {
 }
 def Sec_OwnCopyFromPlaceOp : Sec_OwnOp<"own.copy_from_place"> {
   let summary = "Copy out of a Place, which stays initialized";
-  let arguments = (ins AnyType:$place, StrAttr:$copy_mode, OptionalAttr<StrAttr>:$semantic_copy_plan);
+  let arguments = (ins AnyType:$place, StrAttr:$copy_mode);
   let results = (outs AnyType:$result);
 }
 def Sec_OwnMoveFromPlaceOp : Sec_OwnOp<"own.move_from_place"> {

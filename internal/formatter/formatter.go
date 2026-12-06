@@ -262,6 +262,12 @@ func format(text string, options Options) string {
 			normal = fixTrailingStatementSemicolons(normal)
 			normal = fixForeignLoopForms(normal)
 			normal = fixForeignExpressionDefer(normal)
+			normal = fixForeignBindingKeywords(normal)
+			normal = fixForeignQualifiedNames(normal)
+			normal = fixHistoricalConsumingParameter(normal)
+			normal = fixForeignInequality(normal)
+			normal = fixForeignDeclarationForms(normal)
+			normal = fixForeignTypeSyntax(normal)
 			if normal == before {
 				break
 			}

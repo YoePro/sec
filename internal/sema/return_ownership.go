@@ -264,7 +264,7 @@ func (a *Analyzer) rejectVariadicPackElementReturn(expr ast.Expression, elementT
 	if !a.variadicPackElementExpression(expr) || !requiresOwnershipTransfer(elementType) {
 		return false
 	}
-	a.addErrorAtToken(expressionToken(expr), "cannot move element out of variadic parameter pack")
+	a.reportInvalidExplicitMove(expressionToken(expr), moveOutOfPackHelp, "cannot move element out of variadic parameter pack")
 	return true
 }
 

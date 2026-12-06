@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-11-21 (metadata header; last substantive update 2026-11-06)
+- **Last updated:** 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_dialect.md`
@@ -815,8 +815,8 @@ imply an offset, store, destruction, `insertvalue` or `memcpy`.
 
 Schema-v9 construct, spread, extract and replacement forms are pure because
 their executable transfer subset is limited to `construct-direct` and
-`copy-trivial`. This purity must not be generalized to later move,
-semantic-copy or ownership-aware forms. Properties never lower through these
+`copy-trivial`. This purity must not be generalized to later move or
+ownership-aware forms. Properties never lower through these
 field operations merely because their source syntax is member access.
 
 # 42. Storage and pass compatibility
@@ -983,7 +983,7 @@ segment length == "M"
 segment action == "copy-trivial"
 ```
 
-P14 compiler output does not emit move/semantic-copy spread.
+P14 compiler output does not emit move spread.
 
 ---
 
@@ -2128,6 +2128,7 @@ other operation may be used in schema 11 without being recorded here.
 | `sec.named.convert`; named integer operands of `sec.int.*` | semantic_ir.md §§ 7(4)–(5), 59(6) (v11.41.7 below) | 2026-11-04 |
 | `!sec.string_view`, `sec.string.rune_len`, `sec.string.view_borrow`, `sec.string_view.byte_len`, `sec.string_view.decode_next` | MD-126 (dialect v13 § 36A) | 2026-11-06 |
 | equal-identity `sec.own.replace_place`; `unless_active` on `sec.cleanup.track_owned` | MD-125 (dialect v13 §§ 10, 15) | 2026-11-06 |
+| retired: `sec.own.semantic_copy` (dialect v13 § 5) | v11.41.8 below; copy_move.md § 3.3(1) | 2026-12-06 |
 
 Schemas 7–10 remain readable without these operations. Lowering of each one is
 listed in `sec-check-lowering-support`; a module using any of them outside
@@ -2395,6 +2396,15 @@ Installed 2026-11-04. The owner decided that a named integer keeps its identity 
 - **`sec.named.convert`** (`Pure`, one operand, one result) changes only the nominal identity: between a named integer and its carrier, or between two named types over the same carrier. The verifier rejects an unchanged type, a pair without a named type, and different carriers. No check exists because the value is unchanged. A conversion that changes the carrier, involves units or validates contracts keeps its own operation.
 - `sec-lower-integer-core` erases the identity. A named integer becomes its carrier's signless integer, `sec.named.convert` becomes its operand, and bridges at storage boundaries follow the carrier's rule.
 - Native lowering of mutable storage whose element type is a named integer is not implemented yet. `sec-finalize-for-llvm` rejects it explicitly.
+
+
+### v11.41.8 Retired semantic copy (copy_move.md § 3.3(1))
+
+Installed 2026-12-06 (rules/corrections/applied/copy-semantic-removal-correction-2026-12-06-20261206.md). Sec has no semantically copyable classification, so every implicit copy is a trivial copy.
+
+- **`sec.own.semantic_copy`** (dialect v13 § 5) is retired. No schema emits it and the verifier rejects it. A copy is `sec.own.copy`, or `copy-trivial` in transfer-action attributes; the `semantic-copy` transfer action is retired with it.
+- Fallible or type-defined duplication remains an ordinary call with its own result flow.
+- Semantic IR retires `own.semantic-copy` and its `SemanticCopyPlan` fact correspondingly (`sec_semantic_ir_ownership_destruction_v1.md` § 7). Lowering never produces the retired operation (`sec_mlir_lowering.md`).
 
 ---
 

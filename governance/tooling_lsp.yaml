@@ -466,7 +466,9 @@ integrations:
       - "One semantic analysis per document state (2026-11-06, step 1 of the responsiveness plan): the request analysis cache is content-identified. Its identity is the document text, a fingerprint of every open document's text (possible imports) and the selected targets, the effective analysis depth, and an epoch that advances only for state outside that identity (configuration, workspace folders, watched files on disk, initialization, commands). Document synchronization no longer discards cached analyses. A diagnostics group with a single open document shares the same entry, including its import and semantic errors and pitfall priority, so diagnostics, hover, semantic tokens and the other requests analyze one document state once. Multi-document groups keep their joint analysis, so cross-file diagnostics see one consistent set of versions. Closing a document drops its entry. Tests: TestDiagnosticsAndRequestsShareOneAnalysis (identity, reuse, invalidation, equality with independent analysis, multi-document groups) plus the existing diagnostic batch tests."
       - "Layered scope tables (2026-11-06, step 2 of the responsiveness plan): Analyzer.symbols and completionSymbols are a symbolTable (internal/sema/symbol_table.go), a chain of layers instead of a map. Entering a branch, loop, switch case, test, function, accessor, match arm, try handler, defer or lambda body opens a child layer instead of copying every visible symbol; leaving restores the parent and discards the child's writes and removals, so the observable behavior of the former copies is kept. A lambda hides enclosing locals in its layer instead of copying all module-level symbols. A loop-header snapshot forks the current layer (snapshot and continuing analysis each get a child). Chains deeper than 48 layers are flattened. copySymbols is gone. BenchmarkAnalyzeStdlibDocument went from 3.62 GB and 2.07 s to 1.94 GB and 1.70 s per analysis. Tests: TestSymbolTableLayersBehaveLikeScopeCopies, TestSymbolTableDepthIsBounded, and the internal/sema, internal/ir/semantic and internal/lowering/secmlir suites unchanged and green."
     remaining:
-      - reuse parsed core and unchanged module sources across requests instead of re-parsing and re-analyzing them for every new document version (completion, rename, code lenses and diagnostics still analyze afresh)
+      - "lsp-source-parse-cache (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): content-keyed parse cache for core and imported module sources across requests and document versions; post-parse AST mutation (qualifyImportedModule renaming, provenance marking) must work on a clone or become non-mutating so a cached AST is never changed; equivalence test against fresh parsing"
+      - "lsp-shared-analysis-for-all-requests (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): completion, rename and code lenses use the content-identified shared analysis cache (analysis_cache.go) instead of analyzing afresh, with the same identity and invalidation rules as diagnostics and hover"
+      - "lsp-unchanged-module-analysis-reuse (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): reuse the semantic analysis of core and unchanged imported modules across document versions (module summaries or a cached analyzed module surface) instead of re-analyzing them for every new version of the edited document"
     verification:
       - command: scripted stdio LSP session on sec/stdlib/net/url/url.sec (initialize, didOpen, semanticTokens, documentSymbol, formatting, hover x3, willSaveWaitUntil, didSave)
         result: measured on 2026-10-02 after the change; per-request latency about 0.12 s, formatting 0.004 s
@@ -665,9 +667,9 @@ integrations:
 
   - id: tooling.lsp-inlay-hints
     area: tooling-lsp
-    status: partial
+    status: implemented
     integrated: "2026-10-04"
-    revised: "2026-11-04"
+    revised: "2026-12-06"
     summary: >-
       Implements textDocument/inlayHint from Sema facts with individually
       configurable inferred-type and parameter-name categories, the first slice
@@ -701,6 +703,7 @@ integrations:
       - testdata/lsp/struct_default_hints/valid.sec
       - testdata/lsp/struct_default_hints/literals_invalid.sec
       - cmd/lsp/inlay_resolve_test.go
+      - cmd/lsp/inlay_no_copy_hints_test.go
       - testdata/lsp/inlay_resolve/main.sec
       - cmd/lsp/inlay_moves_test.go
       - internal/sema/receiver_moves_test.go
@@ -725,8 +728,8 @@ integrations:
       - inlayHint/resolve advertises resolveProvider and enriches stable label parts with Markdown tooltips and exact resolved type or selected parameter declaration locations, including imported types; built-in, unresolved and compound types without one physical declaration remain unlinked
       - client resolveSupport independently negotiates tooltip, label.tooltip and label.location; unsupported lazy properties are supplied eagerly, while resolve regenerates current compiler facts, rejects malformed, forged, disabled or stale items, replaces client decorations, preserves display fields and uses the read-only queue with queued-edit/close supersession
       - "Implicit move hints (2026-11-04): move before canonical reusable sources transferred by terminal returns and owning construction (nested struct, Option/Result, union and array paths, including partial Places), from ResolvedTransferPlanOf. Accepted receiver consumption, including Result.Ok()/Err(), publishes detached per-call ResolvedReceiverMoveOf facts at Sema commit; LSP does not guess from names or types. Explicit markers, copy-only returns, fresh values, ordinary methods and rejected receiver operations receive no redundant or false move hints. Ownership category, active-file/range, UTF-16/CRLF, source snapshot, protocol listing and resolve behavior use existing shared paths. Receiver queries detach Places and reset on reanalysis; no new ownership semantics, lowering operations or editor-specific ownership engine."
-    remaining:
-      - "`copy` hints currently never fire because no type classifies as CopySemantic yet; they follow the classification once semantic copies exist"
+      - "copy-semantic-removal-lsp completed 2026-12-06 (owner decision; lsp.md § 17(3)-(4)): the `copy` inlay hints at by-value arguments, let initializers and match bindings and the semantic-copy case of ownership operation hover are removed, superseding the `copy` part of the 2026-10-04 ownership-hints entry; trivial copies stay unannotated. Test: TestInlayHintsShowNoCopyHints."
+    remaining: []
     verification:
       - command: go test -p 4 ./internal/sema ./internal/ir/semantic -count=1 -timeout=180s; go test -p 4 -race ./cmd/lsp ./internal/sema -run 'Inlay|ReceiverMove|ResultProjection|ConsumingResult|TerminalReturn|TransferPlan|TransferDestination' -count=1 -timeout=180s; go vet -p 4 ./internal/sema ./cmd/lsp
         result: "Passed 2026-11-04 with disk GOCACHE/GOTMPDIR. Full Sema 20.736s and Semantic IR 7.358s; inlay/ownership race suites LSP 152.712s and Sema 1.604s; vet clean. New source/protocol tests cover terminal construction and partial Places, consuming Result projections, explicit/fresh/copy/ordinary/rejected suppression, detached/reset facts, ownership setting, exact range, active siblings, Unicode UTF-16, CRLF, resolve tooltip/identity and stale snapshots. yamlstatus check: 0 problems in 45 fragments; canonical fragment; git diff --check clean. Whole point closed: inlay-hints remaining 3 to 2, tooling_lsp.yaml 22 to 21; no replacement remaining or MD."

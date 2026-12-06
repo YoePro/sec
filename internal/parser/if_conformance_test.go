@@ -20,7 +20,7 @@ func TestIfConformanceHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := New(lexer.NewWithFile(string(source), "headers_invalid.sec")).Parse()
-	want := []string{diagnostics.ParserInvalidAssignmentExpr, diagnostics.ParserInvalidPattern, diagnostics.ParserInvalidPattern}
+	want := []string{diagnostics.AssignmentInCondition, diagnostics.ParserInvalidPattern, diagnostics.ParserInvalidPattern}
 	lines := []int{6, 10, 18}
 	if !result.HasErrors || result.Fatal || len(result.Diagnostics) != len(want) {
 		t.Fatalf("want three recoverable header errors: %+v", result.Diagnostics)

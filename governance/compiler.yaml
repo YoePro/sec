@@ -295,7 +295,6 @@ integrations:
     partial: []
     remaining:
       - "Split from P19-28 (2026-11-30, owner; rules/mlir/packages/sec-mlir-dialect_package19.md § 138): public/module metadata preserves RequiresAllocationContext, declared/inferred allocation effects, the Arena demand summary, explicit Arena parameter summaries (ArenaParameterResets), provider requirements, open callable bounds and trust provenance in the ModuleSurface, and a change to any of them invalidates dependents"
-    unimplemented:
       - "MD-049 decimal scale as a semantic dependency (correction § 13(7)): trailing-zero or bound-expression edits invalidate dependent inferred scales even when the rational is unchanged; cold and incremental builds, serialized caches, module interfaces and LSP agree. Tests (§ 17(3), planned): cold/incremental/LSP equivalence and cache invalidation"
       - id: compiler.incremental-compilation-v1.snapshot-generations
         description: >-
@@ -679,15 +678,6 @@ integrations:
         result: Passed 2026-11-26; registered mandatory linking diagnostics and rulebook traceability.
       - command: go test -race ./internal/linking -count=1
         result: "Passed 2026-11-26: real subprocess missing/start/crash/cancellation, unsuccessful exit, missing/empty/nonregular candidates, publication, output preservation and cleanup; S1262-S1264 registry."
-    incorrect_or_partial:
-      - no canonical LinkPlan is constructed before concrete invocation
-      - no resolved LinkEnvironment owns target linkage semantics
-      - the default clang executable is resolved through host PATH
-      - explicit clang override compatibility is not validated against LinkEnvironment capabilities
-      - target linkage currently depends on LLVMTriple and external driver defaults
-      - link inputs, dependencies, roots and symbols are not typed provenance-bearing canonical facts
-      - output-affecting host environment is not modeled as canonical link state
-      - successful external process exit is accepted without canonical artifact verification
     excluded:
       - Sec module and source declaration identity semantics
       - ABI parameter/return classification
@@ -708,6 +698,15 @@ integrations:
       - cross-link platform model LinkEnvironment work and ABI stale-artifact checks
       - keep CanLink as a coarse compiler/toolchain support summary rather than target-linkage semantics
       - do not describe the existing direct clang invocation as canonical linking completion
+    evidence:
+      - no canonical LinkPlan is constructed before concrete invocation
+      - no resolved LinkEnvironment owns target linkage semantics
+      - the default clang executable is resolved through host PATH
+      - explicit clang override compatibility is not validated against LinkEnvironment capabilities
+      - target linkage currently depends on LLVMTriple and external driver defaults
+      - link inputs, dependencies, roots and symbols are not typed provenance-bearing canonical facts
+      - output-affecting host environment is not modeled as canonical link state
+      - successful external process exit is accepted without canonical artifact verification
 
   - id: compiler.program-initialization
     area: projects-initialization-and-build

@@ -240,7 +240,7 @@ func (a *Analyzer) inferArenaAbandonPrepared(expr *ast.CallExpression, receiver 
 	if explicit && move.Operator == "<-" {
 		source = move.Right
 	} else if _, reusable := a.resolvePlace(argument); reusable {
-		a.addErrorAtToken(expressionToken(argument), "reusable source %s passed to AbandonPrepared must use explicit <- ownership transfer", argument.String())
+		a.addErrorAtTokenWithMetadata(expressionToken(argument), diagnostics.ImplicitMoveDisallowed, "AbandonPrepared takes ownership: write `<-"+argument.String()+"`; the source becomes unavailable after the call.", "reusable source %s passed to AbandonPrepared must use explicit <- ownership transfer", argument.String())
 		return invalid()
 	}
 	tokenType, _ := a.inferExpression(source)

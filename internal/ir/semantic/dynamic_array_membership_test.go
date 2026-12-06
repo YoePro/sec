@@ -54,7 +54,7 @@ func TestDynamicArrayMembershipIR(t *testing.T) {
 						definitions[value.ID] = *op
 					}
 					switch op.Kind {
-					case OpDynamicArrayAllocate, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpOwnSemanticCopy, OpOwnMove, OpOwnMoveFromPlace:
+					case OpDynamicArrayAllocate, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpOwnMove, OpOwnMoveFromPlace:
 						t.Fatalf("%s: membership allocated/transferred an owner with %s", fn.Name, op.Kind)
 					case OpDirectCall:
 						calls++

@@ -91,15 +91,24 @@ integrations:
       - Shared-parser confirmation enables CST roles for complete same-line delimiter groups, colon/comma punctuation and permitted trailing-comma removal without a second grammar or literal scanner; the formatter no longer normalizes calls, delimiters, assert-message separators or panic keywords through trimmed-line spacing passes.
       - add grammar-aware CST nodes and stable parser-owned source ranges above the new lexical delimiter hierarchy without duplicating AST semantics
       - "Deduplicated 2026-12-04: the CST-driven formatter pipeline and the migration of parser/AST/lexer-assisted special cases onto CST roles are tracked only as the tooling.formatter-v2 cst-engine-* remaining items (split of formatter-cst-engine-migration); this foundation entry has no separate open work for them."
+      - "incremental-range-formatting implemented 2026-12-06 (formatter.md §§5,9,12,13,25,28,29; lsp.md Appendix A.8): RangeEdit, and through it LSP range and on-type formatting, formats only the selected top-level units widened to their alignment cluster (neighbouring units with no blank line between, since alignment groups never cross one) as a standalone document and returns the minimal edit of the selected units. It declines to the whole-document path, which stays as the oracle, for Language Corrections, whole-document selections, module headers, import groups and any standalone result that does not reparse into the same units. Tests: TestIncrementalRangeMatchesWholeDocumentOracle (240 fixtures, LF and CRLF, cursor and full-unit selections: 4660 selections identical to the oracle, 2822 on the incremental path), TestIncrementalRangeDeclinesContextDependentSelections, TestIncrementalRangeKeepsClusterAlignment."
     remaining:
       - >-
-        incremental-range-formatting: LSP range and on-type formatting compute
-        minimal edits from the CST of the changed region instead of formatting
-        the whole document and diffing.
+        incremental-snapshot-whitespace-rebase (split 2026-12-06 from
+        incremental-snapshot-reuse, owner decision): when an LSP document
+        version differs from the previously formatted or parsed version only in
+        whitespace, comment text or trailing commas, carry the previous parse
+        forward with cst.ParsedDocument.Rebase instead of parsing again, also
+        for the first pass of Format (which today requires a parse with exact
+        AST positions); equivalence test against a fresh parse.
       - >-
-        incremental-snapshot-reuse: reuse the previous parsed snapshot across
-        LSP document edits (Rebase for whitespace-only edits, reparsing only the
-        affected declarations otherwise).
+        incremental-snapshot-declaration-reparse (split 2026-12-06 from
+        incremental-snapshot-reuse, owner decision): for other edits, reparse
+        only the top-level declarations whose source ranges the edit touches and
+        splice them into the previous snapshot (CST elements, groups, roles,
+        syntax ranges, AST positions), falling back to a full parse when the
+        edit crosses a declaration boundary or the splice cannot be proven;
+        equivalence test against a fresh parse.
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/parser ./internal/cst ./internal/formatter -run "SyntaxRanges|GrammarSyntax|FormattingUsesGrammarSyntaxRanges|Range|OnType" -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/lsp -run "^TestSelectionFormatting" -count=1 -timeout=120s
         result: "Passed 2026-11-29: focused parser/CST/formatter race tests 1.054s/1.020s/1.493s; LSP range/on-type protocol race 1.419s. Final focused source tests also verify identical grammar structure on a fresh reparse and no guessed formatting-region fallback for an uncertain production. The original whole grammar-node/range requirement moved intact, with no replacement checklist points."
@@ -402,6 +411,7 @@ integrations:
       - cmd/compiler/main_test.go
       - cmd/lsp/main_test.go
       - internal/formatter/range_test.go
+      - internal/formatter/range_incremental_test.go
       - cmd/lsp/format_selection_test.go
       - testdata/formatter/range_selection.sec
       - testdata/formatter/range_selection.expected.sec
@@ -587,6 +597,9 @@ integrations:
       - internal/formatter/statement_corrections_test.go
       - internal/formatter/aggregate_corrections_test.go
       - internal/formatter/loop_corrections_test.go
+      - internal/formatter/binding_name_corrections_test.go
+      - internal/formatter/declaration_type_corrections_test.go
+      - internal/formatter/correction_pairs_test.go
       - internal/cst/rebase_test.go
       - internal/formatter/snapshot_rebase_test.go
       - internal/formatter/token_rewrites_test.go
@@ -897,38 +910,18 @@ integrations:
       - "corrections-statement-forms closed 2026-12-05 (split from formatter-language-corrections; formatter.md § 27(15)-(16), § 27(20)-(21), § 26(10), § 26(15)): statement `++`/`--` was already an ordinary token rewrite to `+= 1`/`-= 1` (operators.md increment and decrement aliases); `--fix` keeps it, and an embedded `Next(i++)` stays a malformed, byte-identical file. New: fixTrailingStatementSemicolons removes a foreign `;` that is the last token of its line (only whitespace or a line comment may follow), follows a statement-completing token on the same line, is outside every parenthesis and bracket group, and is the only `;` of its line. `A(); B()`, `A(); B();` and an empty `;` statement are not corrected (§ 27(21)), and ordinary formatting keeps every semicolon. The correction runs in the § 26(9) fixed-point loop, so `i++;` becomes `i += 1`. Tests: TestStatementFormCorrections."
       - "corrections-aggregates-and-states closed 2026-12-05 (split from formatter-language-corrections; formatter.md § 27(30)-(32), § 27(36)-(37), § 26(15); grammar.md §§ 20, 22, 23): new fixForeignAggregateKeyword rewrites a line-initial, top-level `struct Name {` (planned Sec 0.2 syntax, invalid in Sec 0.1) and `union Name {` (unions exist only as `type Name union`) to `type Name struct {` / `type Name union {`. One space must separate keyword and name, and the body brace must follow the name on the same line; a generic or decorated header is not uniquely determined and stays. A standalone `enum Name {` is valid Sec (grammar.md § 22 EnumDeclaration; units.md uses it) and is not touched; the unit_metadata_spacing golden caught an early version that rewrote it. With the § 27(20) semicolon correction, `struct Point {...};` becomes `type Point struct {...}`. § 27(32) negatives: null/nil, foreign `new`, Rust `?`, try/catch and C pointer syntax stay unchanged. § 27(36): the existing state-test correction tests now cite the rule, and TestFixKeepsNegatedNullTest checks that `!(p is null)` has no negated correction. § 27(37): the missing-separator tests now cite the rule and parser_recovery.md. Tests: TestForeignAggregateCorrections, state_test_corrections_test.go, missing_separator_corrections_test.go."
       - "corrections-loops-and-defer closed 2026-12-05 (split from formatter-language-corrections; formatter.md § 27(22)-(26), § 26(15); grammar.md §§ 50, 51(6)-(7), 52, DeferStatement): new fixForeignLoopForms rewrites a line-initial loop header that ends with its body brace. The C-style `for (;;) {` and the Rust-style `loop {` become `for {`. The Go-style `for condition {` becomes `while condition {` only when the header is one expression, with no `in`, `,`, `;`, `:=` or `=` outside nested groups and no `;` anywhere; an iterable `for`, a Go `range` or init clause and a C-style three-clause loop therefore stay unchanged (§ 27(25)). A parenthesized condition then loses its parentheses through § 27(17) in the same fixed-point run. New fixForeignExpressionDefer rewrites `defer Call(...)` to a block `defer` at the line's indentation, only when the rest of the line is a call ending at its closing parenthesis with no comment, brace or `;` after it; `defer Close();` composes with § 27(20). A deferred non-call, a commented call and `loop running {` stay unchanged, as do valid `for {}`, `for x in xs`, `while` and block `defer`. Ordinary formatting changes none of them. Tests: TestForeignLoopAndDeferCorrections."
+      - "corrections-binding-keywords closed 2026-12-06 (split from formatter-language-corrections; formatter.md § 27(6)-(8), § 26(5)-(6), § 26(15)): new fixForeignBindingKeywords rewrites a line-initial local `var name ...` inside a block to `let mut name ...` and `const name ...` to `let name ...`, with a foreign `=` initializer becoming `:=`. The declaration names one identifier, may carry a `: Type` annotation and needs an initializer. A module-level `const`, a `var` without initializer and Go-style type placement without a colon (`var count int = 3`, § 27(3)) stay unchanged, and a plain `let value = 3` is never made mutable (§ 27(8)). Tests: TestForeignBindingKeywordCorrections."
+      - "corrections-qualified-names closed 2026-12-06 (split from formatter-language-corrections; formatter.md § 27(12)-(14), § 27(13a), § 26(15)): new fixForeignQualifiedNames rewrites `::` to `.` along a qualified-name chain whose root the file itself declares at top level (type, enum, union, struct) or imports (alias or last path segment), so `Status::Ready` and `env::Env::Has` become `Status.Ready` and `env.Env.Has`. `c::` is canonical Sec and never rewritten (§ 27(13a)); an undeclared foreign root such as `std::vector` is left alone and no symbol mapping is applied (§ 27(13)-(14)); a chain holding a turbofish `::<` is left whole for corrections-type-syntax. Tests: TestForeignQualifiedNameCorrections."
+      - "corrections-ownership-and-operators closed 2026-12-06 (split from formatter-language-corrections; formatter.md § 27(27)-(29), § 26(15)): new fixHistoricalConsumingParameter rewrites the historical `name: <- Type` and `name:<- Type` parameter of a function declaration (`fn Name(` or `fn Name[T](`, first parameter or after a comma) to `->name: Type`; a parameter with only a move-only type gains no `->` (§ 27(28)), and a `<-` move outside a parameter list is untouched. New fixForeignInequality rewrites F#-style `<>` to `!=` when `<` and `>` are adjacent with a space on both sides between an operand end (identifier, literal, closing delimiter) and an operand start (also `(`, `-`, `!`); `a<>b` and an empty generic list `Make<>()` stay. TestFormattingEmitsNoObsoleteSyntax now also checks that `--fix` leaves no historical consuming parameter. Tests: TestOwnershipAndOperatorCorrections."
+      - "corrections-declaration-forms closed 2026-12-06 (split from formatter-language-corrections; formatter.md § 27(2)-(5), § 26(15)): new fixForeignDeclarationForms removes a foreign return arrow after a function parameter list (`fn Parse() -> int` becomes `fn Parse() int`, § 27(2)); gives a line-initial `let [mut] name Type = value` its colon and `:=` (§ 27(3)), `property Name Type {` its colon (§ 27(4)), and a function parameter `name Type` (first or after a comma) or a stored field `name Type,` in a `type Name struct` body its colon (§ 27(5)). The type must start with an identifier or `[`; the initializer is found at the line's own nesting level, counting `>>` as two closers. A let without initializer, a call `G(a b)`, a struct literal item and the consuming `->name` stay unchanged. Tests: TestForeignDeclarationFormCorrections."
+      - "corrections-type-syntax closed 2026-12-06 (split from formatter-language-corrections; formatter.md § 27(9)-(11), § 27(13a), § 26(15)): new fixForeignTypeSyntax rewrites the type in a proven type position (after the colon of a function parameter, struct field, line-initial `let` or `property`, or the return type after a parameter list) when the whole type matches `[]* Name(.Name)* [<Type, ...>] ([]|[N])*`: Go-style prefix slices `[]byte`/`[][]byte` become `byte[]`/`byte[][]` (§ 27(9)), angle-bracket generics including nested `>>` become `[...]` (§ 27(10)). The Rust turbofish `Parser::Parse::<Token>(input)` and `Build::<int, Option<int>>(1)` become `Parser.Parse[Token](input)` and `Build[int, Option[int]](1)` (§ 27(11)). A generic call `Make<int>(1)` whose `<` is not provably a delimiter, a comparison, a fixed-size Go prefix array `[4]byte` and any `c::` chain stay unchanged. Declaration, arrow and type corrections compose in one fixed-point run. Tests: TestForeignTypeSyntaxCorrections."
+      - "conformance-correction-pairs closed 2026-12-06 (formatter.md § 30(12), § 26(13)-(14), § 32(11)): TestEveryCorrectionHasPositiveAndNegativeCase reads the correction catalogue that format() runs from formatter.go, requires exactly one audited pair per correction (all 18), and calls each correction directly on a positive input it must change and a nearby negative input it must leave unchanged; a new correction cannot be added without its pair. The per-correction tests (corrections-* entries) keep the fuller positive and negative suites."
     remaining:
       - >-
         formatter-register-surface (Sec 0.5 hardware): give § 22(2), § 22(3), §
         22(4a), § 22(5) and § 22(6) (register field comma policy and alignment,
         address attributes, symbolic and numeric addresses) focused formatter
         tests together with the Sec 0.5 register work.
-      - >-
-        corrections-declaration-forms (§ 27(2)-(5)): foreign return arrows and
-        missing-colon declarations with foreign type placement for locals,
-        properties, parameters and stored fields, each with positive and
-        negative tests.
-      - >-
-        corrections-binding-keywords (§ 27(6)-(8)): foreign `var` and `const`
-        locals to Sec bindings only when proven, and a plain foreign `let` never
-        made mutable.
-      - >-
-        corrections-type-syntax (§ 27(9)-(11)): Go-style array/slice placement,
-        foreign generic delimiters and Rust turbofish in proven type and generic
-        positions.
-      - >-
-        corrections-qualified-names (§ 27(12)-(14), § 27(13a)): `::` between
-        components of a valid Sec qualified name to `.`, never for special
-        foreign roots or `c::`, and whitelist mappings only to real Sec symbols.
-      - >-
-        corrections-ownership-and-operators (§ 27(27)-(29)): historical `name:
-        <- Type` to `->name: Type` (not implemented yet: --fix leaves `value: <-
-        Buffer` unchanged), never adding `->` for a move-only type, and foreign
-        inequality spelling.
-      - >-
-        conformance-correction-pairs (§ 30(12)): an audit that every correction
-        rule has both a positive and a negative test (closes after the
-        corrections-* items).
     required_tests:
       - golden canonical formatting
       - second-pass idempotence
@@ -1017,7 +1010,6 @@ integrations:
       - tooling.formatter-stdin
     obligations:
       - id: formatter-lossless-syntax
-        status: implemented
         rules:
           - § 5(1)
           - § 5(2)
@@ -1047,7 +1039,6 @@ integrations:
           - Never synthesize missing source tokens as an ordinary formatting action.
           - Keep ordinary formatting independent of semantic analysis.
       - id: formatter-cst-engine-migration
-        status: implemented
         split: "2026-12-04: tracked as the cst-engine-shared-snapshot, cst-engine-line-corrections, cst-engine-ast-decisions, cst-engine-column-alignment and cst-engine-single-emission remaining items of tooling.formatter-v2; all of them, and the cst-emission-pass-edits, cst-emission-line-plan, cst-emission-alignment-plan, cst-emission-carried-snapshot and cst-emission-token-rewrites items split from cst-engine-single-emission, are closed (2026-12-04)"
         rules:
           - § 5(1)
@@ -1076,7 +1067,6 @@ integrations:
           - CLI and LSP continue to use the same formatter and retain byte-identical output throughout the migration.
           - Focused migration tests preserve idempotence, valid syntax meaning, exact literals/comments, and malformed-region bytes.
       - id: formatter-canonical-layout
-        status: implemented
         rules:
           - § 3(1)
           - § 3(2)
@@ -1103,7 +1093,6 @@ integrations:
           - Width breaks syntax rather than literal data.
           - Alignment padding respects the configured maximum.
       - id: formatter-project-configuration
-        status: implemented
         rules:
           - § 4(1)
           - § 4(2)
@@ -1130,12 +1119,10 @@ integrations:
           - Existing `format_version = 1` output does not intentionally drift between formatter implementation releases.
           - Personal editor preferences do not silently change canonical project source bytes.
           - Fixed and adaptive width modes produce deterministic output for a known effective width.
-        implemented:
+        evidence:
           - "MD-036/MD-054 project configuration (2026-10-12, formatter.md § 4(18)-(23), projects.md § 6(8)-(10)): internal/project.ParseManifestFormat reads the [format] table of .sec/sec.toml (the § 4(5) keys only; unknown keys, wrong value kinds, duplicate keys and a second table are manifest errors); internal/formatconfig resolves explicit invocation options over [format] over the § 4(5) defaults (language_corrections = false), validates format_version = 1, indentation_width, vertical_style, width_mode and the width settings, and finds the owning project by the same nearest-.sec/sec.toml rule as the compiler and LSP; sec fmt adds --indentation-width, keeps --fix as the explicit language_corrections override, validates every file's configuration before writing any file, and never rewrites the manifest; LSP formatting uses the same resolver and returns no edit for an invalid configuration (TestResolveAppliesOverridesManifestAndDefaults, TestResolveRejectsInvalidConfiguration, TestForSourceUsesTheOwningProject, TestFmtCommandUsesProjectFormatConfiguration, TestLSPFormattingUsesProjectFormatConfiguration)"
           - "Effective width consumed (2026-11-04): Settings.EffectiveOptions resolves fixed width or clamped adaptive observation/fallback without mutating the project snapshot; CLI file/stdin and LSP formatting use those options. Callable parameter layout consumes the resulting preference after canonical structural indentation, including single-line and mixed headers, exact Unicode-column thresholds and deliberately multiline preservation. Optional LSP secPresentationWidth supplies an observed viewport; clients without a reliable observation use the project fallback. Existing project validation, style, indentation, alignment limits, correction defaults and preflight rules remain covered by the full configuration and formatter suites. Other language-layout and range/on-type work remains separately owned."
-        remaining: []
       - id: formatter-imports-and-file-layout
-        status: implemented
         rules:
           - § 13
           - § 14
@@ -1149,14 +1136,13 @@ integrations:
           - Imports are never removed by ordinary formatting.
           - Attached import comments move with their import.
           - Ordinary top-level declarations retain source order.
-        implemented:
+        evidence:
           - "2026-10-03 (internal/formatter/import_region.go): every top-level import is gathered into one canonical region after the module declaration and before the first ordinary declaration (including its attributes and parser-attached leading comments); one import keeps single-import form, two or more form one group"
           - "MD-033 (2026-10-12): imports are sorted alphabetically by logical path, never by alias and never by a guessed standard-library, project or platform origin; blank-line-separated groups of one import group, with or without headings, are kept in source order and sorted internally without exchanging imports; sorting needs no module lookup, stdlib inventory or CompilationPlan (TestFormatImportsSortWithinExplicitGroups, TestFormatImportRegionHasNoImportClasses); duplicates and apparently unused imports are kept"
           - parser-attached leading, documentation, and trailing line comments move with their import; a comment the pass cannot attribute to exactly one import (dangling group comments, inline block comments, group-level comments) leaves the source unchanged, as does any parse error or a line holding more than one import item
           - ordinary top-level declarations keep source order
           - "MD-055 import group headings (2026-10-12, formatter.md § 13(11)-(14)): a single grouped import declaration whose blank-line-separated runs start with standalone `//` heading comments keeps its runs in source order, sorts imports only within each run, places each heading directly above its run's first import (removing blank lines between them) and separates runs with one empty line; comments between imports of a run lead the next import and trailing line comments stay with their import; a comment that ends a run or the group, an inline block comment, or headings across several import declarations leave the region unchanged; verified for widths 2, 4 and 6 and idempotence (TestFormatImportGroupHeadings)"
       - id: formatter-language-surface
-        status: implemented
         rules:
           - § 15
           - § 16
@@ -1182,7 +1168,6 @@ integrations:
           - Range expressions remain on one line whenever syntactically possible, even with modest preferred-width overflow.
           - "`test \"name\" { ... }` preserves the test-name string exactly."
       - id: formatter-language-corrections
-        status: partial
         rules:
           - § 26
           - § 27
@@ -1199,7 +1184,7 @@ integrations:
           - "Historical consuming parameter syntax `name: <- Type` corrects to `->name: Type` only when that syntax is unambiguous."
           - Statement `i++` corrects to `i += 1` without introducing expression-level post-increment semantics.
           - The correction catalogue can expand through dogfooding without weakening the unambiguity rule.
-        implemented:
+        evidence:
           - ordinary formatting no longer rewrites a locally recognizable foreign `func` declaration to `fn`
           - the existing explicit formatter fix option performs the bounded `func` to `fn` correction and remains idempotent
           - ambiguous identifier, call-like, and incomplete `func` shapes remain unchanged even when fixes are enabled
@@ -1213,7 +1198,6 @@ integrations:
           - "`sec fmt --fix` applies the Language Corrections from the CLI, also with --check and --stdin; lexically malformed source stays byte-for-byte unchanged in fix mode too (§ 25)"
           - "§ 27(36), MD-006 (2026-10-03): explicit fixes rewrite `(state is Idle) == true` to `state is Idle` and `!(state is Idle)` to `state is not Idle` (including `is None` and `is available`) only where the parent binds more loosely than the equality/state-test level; Option binding tests, the null test, already negated tests, comment-bearing groups, and documents with parse errors are never rewritten, and ordinary formatting leaves every form unchanged"
       - id: formatter-cli-lsp-unification
-        status: implemented
         rules:
           - § 28(1)
           - § 28(2)
@@ -1233,11 +1217,10 @@ integrations:
           - No independent LSP formatter grammar or formatting policy exists.
           - CLI/LSP equivalence tests compare exact output bytes.
           - Format-on-save preserves clean permitted multiline intent.
-        implemented:
+        evidence:
           - "2026-12-04: one shared CLI/LSP golden corpus (testdata/formatter/cli_lsp_equivalence.txt) holds both surfaces to identical bytes, including format-on-save request shape, viewport handling and CRLF input (TestFmtMatchesLSPCorpus, TestLSPFormattingMatchesCLICorpus)."
           - "2026-10-26: internal/formatter.MinimalEdit expresses the exact shared formatter output as one minimal enclosing byte edit, excluding unchanged prefix/suffix and never splitting a Unicode scalar or CRLF. The LSP formatDocument adapter is extracted from main.go into format_document.go, uses the live snapshot or disk fallback, converts safe byte offsets to UTF-16 positions, and returns no edit for canonical source. Golden request tests cover both input sources, non-BMP characters, LF/CRLF (including canonical LF normalization) and second-pass idempotence. Range/on-type and incremental syntax-tree formatting remain separate work; this is one enclosing edit, not a disjoint syntax-tree diff."
       - id: formatter-invariants
-        status: partial
         rules:
           - § 29
           - § 31
@@ -1253,7 +1236,6 @@ integrations:
           - Ordinary formatting never changes ownership, borrowing, mutability, unsafe boundaries, control flow, or error behavior.
           - Obsolete Sec syntax is not emitted as canonical output.
       - id: formatter-conformance-tests
-        status: partial
         rules:
           - § 30
         requirement: >-

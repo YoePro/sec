@@ -2166,13 +2166,11 @@ the source does not spell, from Sema facts:
   Sema's validated transfer plans and per-call receiver-move facts, including
   partial Places; the LSP never infers consumption from a method's name.
   Explicit source `<-` markers, ordinary copying returns, fresh receivers,
-  non-consuming methods and rejected receiver operations get no `move` hint;
-- `copy` before a plain place passed by value or used as a `let` initializer
-  when its type copies semantically, and after a semantically copying match
-  binding.
+  non-consuming methods and rejected receiver operations get no `move` hint.
 
-**§ 17(4)** Explicit `<-` and `ref` forms, temporaries, existing references, and trivial
-copies get no hint.
+**§ 17(4)** Explicit `<-` and `ref` forms, temporaries, existing references, and copies
+get no hint: every implicit copy is trivial (`copy_move.md` § 3.3(1)), so it has
+no hidden effect to show (2026-12-06).
 
 **§ 17(5)** Inlay hint resolve (2026-10-29): `inlayHintProvider.resolveProvider`
 advertises `inlayHint/resolve`. Hints retain stable label parts and opaque data

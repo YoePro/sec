@@ -115,7 +115,7 @@ func sharedReferenceRecommendation(parameter ParameterUsageParameterSummary, cos
 	// Rules: rules/memory/copy_move.md §22(1–6);
 	// rules/analysis/parameter_usage_analysis.md §§63–65,92.
 	classification := CopyClassificationOf(parameter.DeclaredType)
-	if classification != CopyTrivial && classification != CopySemantic {
+	if classification != CopyTrivial {
 		result.Status = "not-preferred"
 		result.Reasons = []string{"implicit copying is not proven for copy classification " + string(classification)}
 		return result

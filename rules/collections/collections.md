@@ -1242,7 +1242,8 @@ The compiler/core implementation may use move-based swap semantics.
 ref mut T[]
 ```
 
-when `T` supports ordinary infallible semantic copying.
+when `T` is implicitly copyable (`copy_move.md` § 3: trivially copyable, or
+conditionally copyable resolving to trivially copyable at the use site).
 
 The operation:
 

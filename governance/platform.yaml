@@ -203,11 +203,6 @@ integrations:
         result: "Passed 2026-11-17: full Sema 27.199s; focused Sema/CLI/LSP 0.076s/0.132s/3.887s; volatile Semantic IR tests 0.151s; vet passed. All 20 aggregate invalid accesses were accepted before the fix. Regressions cover ten aggregate type forms, both read and write, rejection without volatile effects or IR artifacts, exact LSP call lines, unchanged ordinary aggregate pointer access, user-defined methods and concrete scalar volatile snapshots. This completes the explicit-contract frontend guard; producing verified physical contracts and aggregate target realization remain open."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestVolatileGenericEligibility|TestCompilerKnownRawPointerVolatile|TestVolatilePhysicalPlanBoundary" -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-17: full Sema 27.104s; final focused Sema/CLI/LSP 0.040s/0.074s/1.866s; vet passed. Before the fix all six invalid generic read/write sites were accepted. Regressions cover unconstrained parameters, ordinary-interface constraints, generic impl methods, exact diagnostic lines, rejection without successful volatile effects or partial IR artifacts, valid ordinary generic pointer operations and concrete volatile access inside generic declarations. CompilationPlan-sensitive physical eligibility and target lowering remain open."
-    incorrect_or_partial:
-      - current accepted @address Symbol.Volatile metadata is not end-to-end volatile support
-      - frontend eligibility excludes void, unproven generic pointees and aggregates without physical access contracts; complete representation validity and CompilationPlan-sensitive eligibility remain incomplete
-      - physical VolatileReadable and VolatileWritable eligibility is not CompilationPlan-sensitive yet
-      - the effect sites do not yet carry resolved physical-access contracts or occurrence identities into Semantic IR
     corrections_applied:
       - rules/corrections/applied/foundations-correction-20260827.md
       - rules/corrections/applied/platform-correction-20260827.md
@@ -226,6 +221,11 @@ integrations:
       - atomic memory-order semantics
       - target/device knowledge-pack format
       - general C-style volatile types or @volatile source syntax
+    evidence:
+      - current accepted @address Symbol.Volatile metadata is not end-to-end volatile support
+      - frontend eligibility excludes void, unproven generic pointees and aggregates without physical access contracts; complete representation validity and CompilationPlan-sensitive eligibility remain incomplete
+      - physical VolatileReadable and VolatileWritable eligibility is not CompilationPlan-sensitive yet
+      - the effect sites do not yet carry resolved physical-access contracts or occurrence identities into Semantic IR
 
   - id: platform.interrupts-v1
     area: platform-interrupts
@@ -913,20 +913,6 @@ integrations:
         result: passed on 2026-11-09 (2.510s); final CLI regression also asserts that invalid emit-ir produces no artifact
       - command: go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "^TestAsmOperandTypes" -count=1
         result: passed on 2026-11-09; Sema 0.006s, CLI 2.480s, LSP 1.611s; twenty high-level input/output operand errors have canonical S1207, while primitive carriers, RawPtr and explicit conversion remain valid
-    incorrect_or_partial:
-      - current LLVM asm block lowering supports exactly one output and hardcodes the result type to i64
-      - current LLVM lowering coerces every asm input to i64, including implicit integer extension/truncation, contrary to the exact-width rule
-      - current LLVM lowering permits pointer-to-i64 coercion rather than preserving RawPtr as a target-aware raw-address operand contract
-      - current LLVM lowering supplies rcx and r11 as implicit default clobbers when none are declared; canonical inline asm has no architecture-specific hidden default clobber set
-      - current Sema requires at least one output for structured asm blocks, while canonical instruction-only/side-effect asm must be legal without artificial outputs
-      - current Sema derives asm output type from the enclosing function return or defaults to int64 instead of resolving an explicit low-level output type contract
-      - current source platform syscall functions use target-sized int/uint at the asm boundary and require migration to explicit fixed-width machine ABI values
-      - current platform syscall source places asm directly in unsafe fn bodies and must be synchronized with unsafe.md's rule that unsafe fn bodies are not implicitly unsafe contexts
-      - current frontend does not yet model register width/class compatibility, target register identity, target feature requirements, privilege, or assembler dialect through CompilationPlan
-      - current lowering goes from AST-level asm directly toward LLVM constraint strings rather than preserving a first-class complete Semantic IR/Sec MLIR asm contract
-      - current model does not yet distinguish precise memory effects, unknown memory, external effects, machine-state effects, atomic/order/completion contracts, or stack effects
-      - current model does not yet carry compiler-visible global symbol dependencies/relocations for asm
-      - current model does not yet enforce object-model directive restrictions or general control-flow/stack boundary requirements
     excluded:
       - direct Sec MLIR source injection
       - direct LLVM IR source injection
@@ -942,3 +928,17 @@ integrations:
       - automatic inference of atomicity, interrupt masking, ordering, completion, blocking, or other correctness-critical semantics from instruction mnemonics
       - a specific future GPU/SIMD machine-vector operand design
       - "target applicability scope syntax such as the exact ownership of #target versus @target"
+    evidence:
+      - current LLVM asm block lowering supports exactly one output and hardcodes the result type to i64
+      - current LLVM lowering coerces every asm input to i64, including implicit integer extension/truncation, contrary to the exact-width rule
+      - current LLVM lowering permits pointer-to-i64 coercion rather than preserving RawPtr as a target-aware raw-address operand contract
+      - current LLVM lowering supplies rcx and r11 as implicit default clobbers when none are declared; canonical inline asm has no architecture-specific hidden default clobber set
+      - current Sema requires at least one output for structured asm blocks, while canonical instruction-only/side-effect asm must be legal without artificial outputs
+      - current Sema derives asm output type from the enclosing function return or defaults to int64 instead of resolving an explicit low-level output type contract
+      - current source platform syscall functions use target-sized int/uint at the asm boundary and require migration to explicit fixed-width machine ABI values
+      - current platform syscall source places asm directly in unsafe fn bodies and must be synchronized with unsafe.md's rule that unsafe fn bodies are not implicitly unsafe contexts
+      - current frontend does not yet model register width/class compatibility, target register identity, target feature requirements, privilege, or assembler dialect through CompilationPlan
+      - current lowering goes from AST-level asm directly toward LLVM constraint strings rather than preserving a first-class complete Semantic IR/Sec MLIR asm contract
+      - current model does not yet distinguish precise memory effects, unknown memory, external effects, machine-state effects, atomic/order/completion contracts, or stack effects
+      - current model does not yet carry compiler-visible global symbol dependencies/relocations for asm
+      - current model does not yet enforce object-model directive restrictions or general control-flow/stack boundary requirements

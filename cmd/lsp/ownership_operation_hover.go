@@ -66,8 +66,6 @@ func ownershipActionSpelling(action sema.TransferAction, partial bool) string {
 	switch action {
 	case sema.TransferCopyTrivial:
 		return "trivial copy"
-	case sema.TransferCopySemantic:
-		return "semantic copy"
 	case sema.TransferMove:
 		if partial {
 			return "partial move"

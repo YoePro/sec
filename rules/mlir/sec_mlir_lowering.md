@@ -231,7 +231,6 @@ If a union payload requires:
 
 ```text
 move
-semantic copy
 non-copyable handling
 conditional copy
 non-trivial destruction
@@ -482,7 +481,7 @@ copy-trivial subset.
 # 31. Ownership, destruction and layout gates
 
 P13 accepts only `construct-direct` and `copy-trivial` complete value actions.
-Move, semantic copy, borrows, conditional or non-copyable transfer, partial
+Move, borrows, conditional or non-copyable transfer, partial
 move and non-trivial destruction are rejected explicitly until their canonical
 lowering exists. Struct equality, physical fields/offsets, LLVM aggregate
 operations, aggregate ABI and runtime dependencies remain out of scope.

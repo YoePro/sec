@@ -647,9 +647,18 @@ func (p *Parser) parseMatchArm() *ast.MatchArm {
 		p.nextToken()
 		arm.WhereToken = p.curToken
 		p.nextToken()
+		previousConditionContext := p.conditionContext
+		p.conditionContext = "match guard"
 		guard := p.parseExpression(LOWEST)
+		p.conditionContext = previousConditionContext
 		if guard == nil {
 			return nil
+		}
+		if p.peekToken.Type == lexer.ASSIGN {
+			// diagnostics.md § 23(5): a match guard is a bool condition.
+			guard = p.assignmentConditionPlaceholder(guard)
+			p.reportAssignmentInCondition("match guard", p.peekToken, []lexer.TokenType{lexer.ARROW})
+			p.skipAssignmentConditionRest(lexer.ARROW)
 		}
 		arm.Guard = guard
 	}
@@ -2221,6 +2230,14 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 	p.stopBeforeBrace = previousStopBeforeBrace
 	if expr == nil {
 		return nil
+	}
+	if p.conditionContext != "" && p.peekToken.Type == lexer.ASSIGN {
+		// A parenthesized assignment inside a condition (`if (ready = true)`)
+		// is the same S3201 error; the group keeps its closing delimiter.
+		// Rules: rules/tooling/diagnostics.md — § 23(5).
+		expr = p.assignmentConditionPlaceholder(expr)
+		p.reportAssignmentInCondition(p.conditionContext, p.peekToken, []lexer.TokenType{lexer.RPAREN})
+		p.skipAssignmentConditionRest(lexer.RPAREN)
 	}
 
 	if !p.expectPeek(lexer.RPAREN) {

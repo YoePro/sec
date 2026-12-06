@@ -899,8 +899,7 @@ func TestPackage14RejectsDeferredArraySourcePathsWithoutPartialIR(t *testing.T) 
 }
 
 // TestPackage14RejectsDeferredArraySpreadActions locks the Semantic IR boundary
-// for semantic-copy and later ownership actions even though current source Sema
-// has no concrete type whose implicit copy classification is CopySemantic.
+// for later ownership actions; Sec has no semantic copies (amendment v11.41.8).
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 21, 89, 103
@@ -909,7 +908,6 @@ func TestPackage14RejectsDeferredArraySpreadActions(t *testing.T) {
 		t.Fatalf("copy-trivial spread action = %q, %t", action, ok)
 	}
 	for _, deferred := range []sema.ResolvedArrayTransferAction{
-		sema.ArrayTransferCopySemantic,
 		sema.ArrayTransferMove,
 		sema.ArrayTransferBorrowShared,
 		sema.ArrayTransferBorrowMutable,
@@ -1021,9 +1019,9 @@ func TestPackage14ArrayOperationVerifierMatrix(t *testing.T) {
 			wantError: "spread segment 1 mismatch",
 		},
 		{
-			name: "spread semantic copy deferred",
+			name: "spread retired semantic copy",
 			mutate: func(module *Module) {
-				module.Functions[0].Blocks[0].Operations[1].ArrayActions[1] = ArrayActionCopySemanticInfallible
+				module.Functions[0].Blocks[0].Operations[1].ArrayActions[1] = ArrayTransferAction("copy-semantic-infallible")
 			},
 			wantError: "spread segment 1 mismatch",
 		},

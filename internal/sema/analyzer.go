@@ -2920,7 +2920,7 @@ func (a *Analyzer) checkUnclosedResourceAtScopeExit(name string) {
 		return
 	}
 	resource := closeTrackedResourceName(symbol.Type)
-	a.addErrorAtToken(symbol.Token, "owned %s %s is still open at scope exit; call %s.Close() or return it to transfer ownership", resource, name, name)
+	a.reportResourceOpenAtScopeExit(symbol.Token, resource, name)
 }
 
 func isCloseTrackedResourceType(typ Type) bool {
@@ -3005,7 +3005,7 @@ func (a *Analyzer) analyzeDetachStatement(stmt *ast.DetachStatement) {
 	}
 	resultType := valueType.TypeArgs[0]
 	if resultType.Kind != VoidType && !stmt.DiscardResult {
-		a.addErrorAtToken(expressionToken(stmt.Value), "detaching %s with non-void result requires explicit discard", typeDisplayName(valueType))
+		a.reportDetachWithoutResultDiscard(expressionToken(stmt.Value), valueType)
 		return
 	}
 	if a.markMoveSource(stmt.Value) {
@@ -3760,9 +3760,9 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 		a.rejectInterfaceByValueParameter(param.Name.Value, paramType, param.Type.Token)
 		if param.Consuming && paramType.Kind == ReferenceType {
 			if paramType.ReferenceMutable {
-				a.addErrorAtToken(param.Name.Token, "consuming parameter cannot use ref mut type")
+				a.reportInvalidParameterMode(param.Name.Token, "consuming parameter cannot use ref mut type")
 			} else {
-				a.addErrorAtToken(param.Name.Token, "consuming parameter cannot use ref type")
+				a.reportInvalidParameterMode(param.Name.Token, "consuming parameter cannot use ref type")
 			}
 			continue
 		}
@@ -3780,7 +3780,7 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 				continue
 			}
 			if param.Consuming {
-				a.addErrorAtToken(param.Name.Token, "consuming variadic parameters are not supported")
+				a.reportInvalidParameterMode(param.Name.Token, "consuming variadic parameters are not supported")
 				continue
 			}
 			if (param.Ref || param.MutableRef || paramType.Kind == ReferenceType) && !isDeclaredTypePackMode(paramType, function.GenericTypePack) {
@@ -3830,7 +3830,7 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 				return
 			}
 			if functionParametersDifferOnlyByConsumingMode(existing.Parameters, function.Parameters) {
-				a.addErrorAtTokenWithPrevious(fn.Name.Token, existing.Token, "function overloads cannot differ only by consuming parameter mode")
+				a.addErrorAtTokenWithMetadataAndPrevious(fn.Name.Token, existing.Token, diagnostics.InvalidParameterMode, "A call cannot choose an overload by ownership marker: give the overloads different parameter types or different names.", "function overloads cannot differ only by consuming parameter mode")
 				return
 			}
 			a.addErrorAtTokenWithPreviousID(fn.Name.Token, existing.Token, diagnostics.DuplicateDeclaration, "duplicate function %q with same signature", name)
@@ -7741,7 +7741,7 @@ func (a *Analyzer) validateMoveAssignmentTarget(stmt *ast.AssignmentStatement) b
 	if !placesMayOverlap(destination, source) {
 		return true
 	}
-	a.addErrorAtToken(expressionToken(stmt.Value), "cannot move value %s into itself", source.String())
+	a.reportOverlappingTransfer(expressionToken(stmt.Value), nil, "The destination overlaps the moved source, so the move would empty its own target: move into a different Place, or move the part out into a local first.", "cannot move value %s into itself", source.String())
 	return false
 }
 
@@ -8592,7 +8592,7 @@ func (a *Analyzer) resolveFunctionType(ref *ast.TypeReference) (Type, bool) {
 		consuming := i < len(ref.FunctionParameterConsuming) && ref.FunctionParameterConsuming[i]
 		variadic := ref.FunctionVariadic && i == len(ref.FunctionParameterTypes)-1
 		if (consuming && variadic) || ((consuming || variadic) && paramType.Kind == ReferenceType) {
-			a.addErrorAtToken(paramRef.Token, "function type cannot combine consuming, reference and variadic parameter modes")
+			a.reportInvalidParameterMode(paramRef.Token, "function type cannot combine consuming, reference and variadic parameter modes")
 			ok = false
 		}
 		params = append(params, paramType)
@@ -8815,8 +8815,6 @@ func resolvedStructCopyAction(typ Type) ResolvedStructFieldAction {
 	switch CopyClassificationOf(typ) {
 	case CopyTrivial:
 		return StructFieldCopyTrivial
-	case CopySemantic:
-		return StructFieldCopySemanticInfallible
 	case CopyMoveOnly, CopyNonCopyable, CopyConditional:
 		return StructFieldMove
 	default:
@@ -8924,8 +8922,6 @@ func arraySpreadTransferAction(classification CopyClassification) (ResolvedArray
 	switch classification {
 	case CopyTrivial:
 		return ArrayTransferCopyTrivial, true
-	case CopySemantic:
-		return ArrayTransferCopySemantic, true
 	default:
 		return "", false
 	}
@@ -9619,7 +9615,7 @@ func (a *Analyzer) callArgumentTypes(args []ast.Expression, allowVariadicSpread 
 				return nil, nil, nil, nil, false
 			}
 			if argType.Kind != VariadicPackType || argType.Element == nil || argType.Element.Kind == ReferenceType {
-				a.addErrorAtToken(move.Token, "<-%s... needs a complete, currently owned native parameter pack; %s cannot be spread consumingly", spread.Value.String(), typeDisplayName(argType))
+				a.reportInvalidExplicitMove(move.Token, "Only a currently owned native parameter pack can be spread with `<-`: drop `<-` to lend it, or spread an owned pack.", "<-%s... needs a complete, currently owned native parameter pack; %s cannot be spread consumingly", spread.Value.String(), typeDisplayName(argType))
 				return nil, nil, nil, nil, false
 			}
 			if !allowVariadicSpread {
@@ -9646,7 +9642,7 @@ func (a *Analyzer) callArgumentTypes(args []ast.Expression, allowVariadicSpread 
 			if argType.Kind == VariadicPackType || argType.Kind == SliceType || (argType.Kind == ArrayType && arrayShapeOf(argType) == ArrayShapeDynamic) {
 				if allowVariadicSpread {
 					if !implicitlyCopyable(*argType.Element) {
-						a.addErrorAtToken(spread.Token, "cannot spread %s into function arguments; indexed expansion would require unsupported consuming element reads", sourceDisplay)
+						a.reportInvalidExplicitMove(spread.Token, fmt.Sprintf("Spreading %s would read its non-copyable elements by value: pass the elements individually with `<-`, or spread a pack of copyable values.", sourceDisplay), "cannot spread %s into function arguments; indexed expansion would require unsupported consuming element reads", sourceDisplay)
 						return nil, nil, nil, nil, false
 					}
 					// A dynamic source contributes elements of its element type to
@@ -9662,7 +9658,7 @@ func (a *Analyzer) callArgumentTypes(args []ast.Expression, allowVariadicSpread 
 				return nil, nil, nil, nil, false
 			}
 			if !implicitlyCopyable(*argType.Element) {
-				a.addErrorAtToken(spread.Token, "cannot spread %s into function arguments; indexed expansion would require unsupported consuming element reads", sourceDisplay)
+				a.reportInvalidExplicitMove(spread.Token, fmt.Sprintf("Spreading %s would read its non-copyable elements by value: pass the elements individually with `<-`, or spread a pack of copyable values.", sourceDisplay), "cannot spread %s into function arguments; indexed expansion would require unsupported consuming element reads", sourceDisplay)
 				return nil, nil, nil, nil, false
 			}
 			length, representable := legacyArrayLength(argType)
@@ -10402,7 +10398,7 @@ func (a *Analyzer) analyzeTryHandlers(expr *ast.TryExpression, resultType Type) 
 		blockValue := handler.BlockBody != nil && flow == TryHandlerProducesValue && successType.Kind != VoidType && !a.statementTries[expr]
 		narrowed := errorType.Kind == ErrorRootType && variantName != ""
 		classification := CopyClassificationOf(bindingType)
-		bindingCopies := resolvedBindingName != "" && (classification == CopyTrivial || classification == CopySemantic)
+		bindingCopies := resolvedBindingName != "" && classification == CopyTrivial
 		plan.Handlers = append(plan.Handlers, ResolvedTryHandler{PatternKind: patternKind, Variant: variantName, BindingName: resolvedBindingName, BindingType: bindingType, PayloadDiscard: payloadDiscard, Flow: flow, ResultType: successType, SourceIndex: sourceIndex, Guarded: guarded, BlockValue: blockValue, OpenErrorNarrowing: narrowed, BindingCopies: bindingCopies,
 			ErrorPayload: variantName != "" && resolvedBindingName != "", FieldBindings: fieldBindings != nil, FieldBindingList: resolvedMatchFieldBindings(matchPatternInfo{FieldBindings: fieldBindings})})
 	}
@@ -10893,7 +10889,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 				info.BindingType.ReferenceOriginMatchScoped = true
 				info.BindingType.ReferenceOriginToken = info.PayloadToken
 			} else if info.PayloadBorrow {
-				a.addErrorAtToken(info.PayloadToken, "cannot borrow union payload from temporary match subject")
+				a.reportTemporaryPayloadBorrow(info.PayloadToken, "cannot borrow union payload from temporary match subject")
 				info.BindingType = Type{Kind: InvalidType}
 			}
 			if (subjectType.Kind == UnionType || subjectType.Kind == ResultType) && !info.PayloadBorrow {
@@ -11505,8 +11501,6 @@ func resolvedMatchBindingAction(info matchPatternInfo) ResolvedMatchBindingActio
 	switch CopyClassificationOf(info.BindingType) {
 	case CopyTrivial:
 		return MatchBindingCopyTrivial
-	case CopySemantic:
-		return MatchBindingCopySemantic
 	case CopyConditional:
 		return MatchBindingConditional
 	default:
@@ -12457,7 +12451,7 @@ func isMutexGuardType(typ Type) bool {
 
 func implicitlyCopyable(typ Type) bool {
 	switch CopyClassificationOf(typ) {
-	case CopyTrivial, CopySemantic:
+	case CopyTrivial:
 		return true
 	default:
 		return false

@@ -11,7 +11,6 @@ type ResolvedArgumentOperation string
 
 const (
 	ArgumentCopyTrivial       ResolvedArgumentOperation = "copy-trivial"
-	ArgumentCopySemantic      ResolvedArgumentOperation = "copy-semantic"
 	ArgumentBorrowShared      ResolvedArgumentOperation = "borrow-shared"
 	ArgumentBorrowMutable     ResolvedArgumentOperation = "borrow-mutable"
 	ArgumentWholePackTransfer ResolvedArgumentOperation = "whole-pack-transfer"
@@ -159,8 +158,6 @@ func resolvedArgumentOperation(typ Type, parameter FunctionParameter, consuming 
 	switch CopyClassificationOf(typ) {
 	case CopyTrivial:
 		return ArgumentCopyTrivial
-	case CopySemantic:
-		return ArgumentCopySemantic
 	}
 	// A non-spread fresh value is transferred without a reusable source.
 	// Invalid non-copyable spreads have already been rejected before publication.
@@ -181,8 +178,6 @@ func (a *Analyzer) resolvedOrdinaryArgumentOperation(argument ast.Expression, pa
 		switch plan.Action {
 		case TransferCopyTrivial:
 			return ArgumentCopyTrivial
-		case TransferCopySemantic:
-			return ArgumentCopySemantic
 		case TransferMove:
 			return ArgumentMove
 		}

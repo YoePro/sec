@@ -753,7 +753,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		semantic.OpReferenceReborrowShared, semantic.OpReferenceReborrowMutable, semantic.OpReferenceIsValid,
 		semantic.OpReferenceGenerationFailure, semantic.OpReferenceEndBorrow, semantic.OpReferenceCompare:
 		return e.emitPlaceReference(function, operation, values, storages)
-	case semantic.OpOwnCopy, semantic.OpOwnSemanticCopy, semantic.OpOwnMove, semantic.OpOwnCopyFromPlace,
+	case semantic.OpOwnCopy, semantic.OpOwnMove, semantic.OpOwnCopyFromPlace,
 		semantic.OpOwnMoveFromPlace, semantic.OpOwnInitializePlace, semantic.OpOwnReplacePlace, semantic.OpOwnDiscard,
 		semantic.OpOwnDestroyValue, semantic.OpOwnDestroyPlace,
 		semantic.OpCleanupTrackOwned, semantic.OpCleanupCancel, semantic.OpCleanupDeferRegister,

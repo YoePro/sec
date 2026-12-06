@@ -2849,8 +2849,6 @@ func semanticStructAction(action sema.ResolvedStructFieldAction) (StructFieldAct
 		return StructActionConstructDirect, true
 	case sema.StructFieldCopyTrivial:
 		return StructActionCopyTrivial, true
-	case sema.StructFieldCopySemanticInfallible:
-		return StructActionCopySemanticInfallible, true
 	case sema.StructFieldMove:
 		return StructActionMove, true
 	default:

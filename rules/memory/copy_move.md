@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-11-30 (§ 9.5 MD-130 static storage in every transfer context); 2026-10-30 (§ 18(3) example: an impl method is written `fn`); 2026-10-27 (MD-117 variadic pack arguments, § 8.3(5)); 2026-10-21 (explicit move at ordinary value arguments, §§ 8.1(4–5))
+- **Last updated:** 2026-12-06 (§§ 3.1(2), 3.3(1), 3.4(3): no semantically copyable classification; rules/corrections/applied/copy-semantic-removal-correction-2026-12-06-20261206.md); 2026-11-30 (§ 9.5 MD-130 static storage in every transfer context); 2026-10-30 (§ 18(3) example: an impl method is written `fn`); 2026-10-27 (MD-117 variadic pack arguments, § 8.3(5)); 2026-10-21 (explicit move at ordinary value arguments, §§ 8.1(4–5))
 - **Document revision:** 2.2
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/memory/copy_move.md`
@@ -67,7 +67,6 @@ TransferAcrossFFI
 
 ```text
 TriviallyCopyable
-SemanticallyCopyable
 ConditionallyCopyable
 MoveOnly
 ExplicitlyNonCopyable
@@ -83,9 +82,9 @@ ExplicitlyNonCopyable
 
 **§ 3.2(3)** Trivial copy classification is semantic. A backend may still lower a large trivial copy through `memcpy`, vector operations, registers, or target-specific instructions.
 
-### § 3.3 Semantically copyable
+### § 3.3 No type-defined implicit copy
 
-**§ 3.3(1)** A semantically copyable value may be copied implicitly only when the language-defined copy is infallible, allocation-free, and free from observable side effects.
+**§ 3.3(1)** Sec defines no semantically copyable classification and no type-defined implicit copy. An implicit copy is always a trivial copy of the resolved value (§ 3.2); a type whose duplication would need type-defined behavior, allocation, failure or side effects is not implicitly copyable (owner decision 2026-12-06).
 
 **§ 3.3(2)** Sec 0.1 does not recognize arbitrary user methods named `Copy`, `Clone`, `Duplicate`, `Snapshot`, `ToOwned`, or similar as implicit copy implementations.
 
@@ -96,6 +95,8 @@ ExplicitlyNonCopyable
 **§ 3.4(1)** A generic or aggregate type may be conditionally copyable when copyability depends on resolved type arguments, payloads, fields, captures, or other statically known constituents.
 
 **§ 3.4(2)** Conditional copyability must be resolved at the concrete use site before an implicit copy is accepted.
+
+**§ 3.4(3)** At the concrete use site a conditionally copyable type resolves either to trivially copyable or to not implicitly copyable (move-only or explicitly non-copyable).
 
 ### § 3.5 Move-only and explicitly non-copyable
 

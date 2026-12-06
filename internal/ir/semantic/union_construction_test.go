@@ -160,8 +160,8 @@ fn Make() U { return U.Pair { right: 2, left: 1 } }
 		{"out of range variant", func(p *sema.ResolvedUnionConstruction) { p.VariantIndex = ^uint32(0) }},
 		{"wrong variant", func(p *sema.ResolvedUnionConstruction) { p.VariantName = "Other" }},
 		{"wrong kind", func(p *sema.ResolvedUnionConstruction) { p.Kind = sema.ResolvedUnionVariantSingle }},
-		{"semantic copy", func(p *sema.ResolvedUnionConstruction) {
-			p.PayloadPreparation[0].Action = sema.StructFieldCopySemanticInfallible
+		{"retired semantic copy", func(p *sema.ResolvedUnionConstruction) {
+			p.PayloadPreparation[0].Action = sema.ResolvedStructFieldAction("copy-semantic-infallible")
 		}},
 		{"unknown action", func(p *sema.ResolvedUnionConstruction) { p.PayloadPreparation[0].Action = "guessed" }},
 	} {

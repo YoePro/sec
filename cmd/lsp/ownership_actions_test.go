@@ -24,6 +24,7 @@ func TestOwnershipCodeActionsRequireProof(t *testing.T) {
 	}{
 		{"declaration_invalid", 1}, {"assignment_invalid", 1},
 		{"later_use_invalid", 0}, {"deferred_use_invalid", 0}, {"live_borrow_invalid", 0},
+		{"call_consuming_invalid", 1}, {"call_by_value_invalid", 0}, {"call_consuming_later_use_invalid", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data, err := os.ReadFile("../../testdata/tooling/move_actions/" + test.name + ".sec")
@@ -57,7 +58,7 @@ func TestOwnershipCodeActionsRequireProof(t *testing.T) {
 			if test.want == 0 {
 				for _, d := range current {
 					if d.Code == diagnostics.ImplicitMoveDisallowed {
-						edit, _, ok := ownershipMoveSyntaxEdit(text, d)
+						edit, _, ok := ownershipMoveSyntaxEdit(text, d, false)
 						if !ok {
 							continue
 						}
@@ -272,6 +273,65 @@ func TestOwnershipCodeActionsUnicodeAndCRLF(t *testing.T) {
 		}
 		if errors, complete := ownershipActionErrors(uri, fixed, sourceOverlay{}); !complete || len(errors) != 0 {
 			t.Fatal(errors)
+		}
+	}
+}
+
+// A call-site `<-` is offered only for a parameter the compiler proved
+// consuming and only when the moved source passes reanalysis; an ordinary
+// by-value parameter leaves move, borrow and API change to the author even
+// where inserting `<-` would compile.
+// Rules: rules/memory/copy_move.md — §§8.2,29(3–4); rules/tooling/lsp.md — "Safe fixes".
+func TestOwnershipCallSiteMoveRequiresConsumingIntent(t *testing.T) {
+	load := func(name string) (string, string, []diagnostic) {
+		data, err := os.ReadFile("../../testdata/tooling/move_actions/" + name + ".sec")
+		if err != nil {
+			t.Fatal(err)
+		}
+		uri := uriFromPath(filepath.Join(t.TempDir(), "main.sec"))
+		return uri, string(data), analyze(uri, string(data))
+	}
+	uri, text, current := load("call_consuming_invalid")
+	actions := ownershipCodeActions(uri, text, current)
+	if len(actions) != 1 {
+		t.Fatalf("consuming call site: actions=%+v", actions)
+	}
+	if fixed := applyTextEdits(text, actions[0].Edit.Changes[uri]); !strings.Contains(fixed, "Take(1, <-source)") {
+		t.Fatalf("call-site repair:\n%s", fixed)
+	}
+	if !strings.Contains(actions[0].Title, "consuming parameter") {
+		t.Fatalf("title %q", actions[0].Title)
+	}
+	uri, text, current = load("call_by_value_invalid")
+	if actions := ownershipCodeActions(uri, text, current); len(actions) != 0 {
+		t.Fatalf("by-value parameter must not get a move repair: %+v", actions)
+	}
+	for _, d := range current {
+		if d.Code != diagnostics.ImplicitMoveDisallowed {
+			continue
+		}
+		edit, _, ok := ownershipMoveSyntaxEdit(text, d, true)
+		if !ok {
+			t.Fatal("by-value fixture must have a syntactic call-site position")
+		}
+		if errors, complete := ownershipActionErrors(uri, applyTextEdits(text, []textEdit{edit}), sourceOverlay{}); !complete || len(errors) != 0 {
+			t.Fatalf("by-value fixture must show the withholding is intent, not proof: %v", errors)
+		}
+	}
+	uri, text, current = load("call_consuming_later_use_invalid")
+	if actions := ownershipCodeActions(uri, text, current); len(actions) != 0 {
+		t.Fatalf("unproved call-site move offered: %+v", actions)
+	}
+	for _, d := range current {
+		if d.Code != diagnostics.ImplicitMoveDisallowed {
+			continue
+		}
+		edit, _, ok := ownershipMoveSyntaxEdit(text, d, true)
+		if !ok {
+			t.Fatal("later-use fixture must have a call-site position")
+		}
+		if errors, complete := ownershipActionErrors(uri, applyTextEdits(text, []textEdit{edit}), sourceOverlay{}); !complete || len(errors) == 0 {
+			t.Fatal("later-use fixture must demonstrate a semantic move failure")
 		}
 	}
 }

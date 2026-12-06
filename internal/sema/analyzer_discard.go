@@ -34,11 +34,11 @@ func (a *Analyzer) ResolvedDiscardSourceStateOf(stmt *ast.DiscardStatement) (Dis
 //   - rules/memory/destruction.md — §6.1(3), §12 (cleanup cancellation)
 func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 	if stmt.Value == nil {
-		a.addErrorAtToken(stmt.Token, "discard requires expression")
+		a.reportDiscardWithoutValue(stmt.Token, "discard requires expression")
 		return
 	}
 	if ident, ok := stmt.Value.(*ast.Identifier); ok && ident.Value == "_" {
-		a.addErrorAtToken(ident.Token, "discard requires named value")
+		a.reportDiscardWithoutValue(ident.Token, "discard requires named value")
 		return
 	}
 	if _, ok := stmt.Value.(*ast.SpawnExpression); ok {
@@ -198,7 +198,7 @@ func (a *Analyzer) recordDiscardedPlaceFacts(expr ast.Expression) {
 // discardable merely because consuming it would perform no second destruction.
 func (a *Analyzer) validateExplicitDiscardType(valueType Type, token lexer.Token) bool {
 	if isTaskType(valueType) || isThreadType(valueType) {
-		a.addErrorAtToken(token, "cannot discard unresolved %s; await, join or detach it explicitly", typeDisplayName(valueType))
+		a.reportUnresolvedLifecycleDiscard(token, valueType)
 		return false
 	}
 	if a.isDiscardable(valueType) {

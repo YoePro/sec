@@ -67,20 +67,6 @@ LogicalResult OwnCopyOp::verify() {
   return success();
 }
 
-LogicalResult OwnSemanticCopyOp::verify() {
-  if (failed(requireOwnershipSchema(*this)))
-    return failure();
-  if (getSource().getType() != getResult().getType())
-    return emitOpError("copy preserves the value type");
-  if (isBorrowType(getSource().getType()))
-    return emitOpError("a reference has no semantic copy");
-  if (isa<DynamicArrayType>(getSource().getType()))
-    return emitOpError("an owning dynamic array is move-only and has no semantic copy");
-  if (getSemanticCopyPlan().empty())
-    return emitOpError("requires a resolved semantic-copy plan");
-  return success();
-}
-
 LogicalResult OwnMoveOp::verify() {
   if (failed(requireOwnershipSchema(*this)))
     return failure();
@@ -94,10 +80,9 @@ LogicalResult OwnCopyFromPlaceOp::verify() {
       failed(placeOf(*this, getPlace(), getResult().getType(), false)))
     return failure();
   StringRef mode = getCopyMode();
-  if (mode != "trivial" && mode != "semantic-infallible")
+  // Only trivial copies exist: Sec has no semantic copies (amendment v11.41.8).
+  if (mode != "trivial")
     return emitOpError("has an invalid copy mode '") << mode << "'";
-  if ((mode == "semantic-infallible") != getSemanticCopyPlan().has_value())
-    return emitOpError("a semantic copy, and only it, names a semantic-copy plan");
   return success();
 }
 

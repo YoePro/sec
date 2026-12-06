@@ -106,6 +106,8 @@ integrations:
       - rules/corrections/applied/return-context-ownership-forwarding-correction-20260903.md
       - rules/memory/owner.md
     code:
+      - internal/sema/ownership_diagnostics.go
+      - cmd/lsp/ownership_actions.go
       - internal/ast/ast.go
       - internal/parser/expression.go
       - internal/parser/parser.go
@@ -138,6 +140,13 @@ integrations:
       - internal/sema/layout_requirements.go
       - internal/sema/destruction_plans.go
     tests:
+      - internal/sema/ownership_diagnostics_test.go
+      - internal/sema/copy_classification_classes_test.go
+      - internal/ir/semantic/ownership_ops_test.go
+      - mlir/test/Dialect/Sec/invalid-schema13-ownership-ops.mlir
+      - cmd/lsp/ownership_actions_test.go
+      - cmd/lsp/core_test_sources_test.go
+      - testdata/tooling/move_actions/call_consuming_invalid.sec
       - internal/sema/implicit_member_mutation_test.go
       - internal/parser/parser_test.go
       - internal/cst/roles_test.go
@@ -205,6 +214,14 @@ integrations:
       - "Owner types (Sec 0.1.1; rules/memory/owner.md §§ 2-3, 4(5), 9(1), 9(6); ownership.md Amendment Owner): recognize compiler-known opaque Owner[T] and PreparedOwner[T] as MoveOnly, non-null, without implicit default, user construction, field access or conversion from ref/ref mut/RawPtr; reject immediate ref U/ref mut U type arguments also after generic substitution while admitting aggregates with borrowed fields; gate on Sec 0.1.1 (OC-T11 type part)"
       - "ownership-formatter-v2 (2026-12-02; ownership.md §34, formatter.md §21): parser/CST roles retain canonical attached move/consume spelling, and a final ordered-token gate rejects formatting that inserts, removes or changes :<-, <- or -> in valid source, including --fix. Existing malformed-source and explicitly defined legacy-correction boundaries remain authoritative. AST ownership comparisons and golden tests cover declarations, assignments, consuming parameters, projected arguments, captures, returns, ordinary unmarked values and availability conditions, with comment/literal preservation, configurable indentation, both vertical styles, CRLF and idempotence; real CLI and LSP entry points share the same formatter."
       - "BUG-000075 fixed (2026-12-05; ownership.md § 8, impl.md § 8, names_scopes_visibility.md § 17): receiver-mutability inference now treats a nested write through an unshadowed implicit member (`_single.Value = v`, `_entries[i].Value = v`) like the `self.`-qualified write, so the method becomes a mutating receiver instead of reporting \"cannot assign to immutable place\". Call sites keep enforcing the requirement (a call through `ref Env` is rejected). Found in sec/stdlib/os/env/env.sec `Set`. Test: TestImplicitMemberNestedWriteInfersMutatingReceiver."
+      - "Tooling: stable ownership diagnostic IDs completed 2026-12-06 (ownership.md §§ 9-14, 18; functions.md §§ 9, 28, 36; destruction.md §§ 4-5; diagnostics.md § 12): an audit of the Sema ownership reports registered the last ones without an ID. New mandatory S1288 ownership.invalid-explicit-move (move or consume of a non-reusable, non-addressable or not independently tracked source; `<-` to a non-owning position; moving out of a variadic pack; consuming spreads; borrowed Result consumption; MessageTicket.Revoke storage; `is available` on a non-Place), S1289 ownership.overlapping-transfer (self move; two call arguments transferring overlapping storage), S1290 functions.invalid-parameter-mode (consuming with ref/ref mut, consuming variadic, function-type and lambda mode combinations, overloads differing only by consuming mode) and S1291 ownership.resource-open-at-scope-exit. Whole-self consumption in an ordinary method now uses S1212, a borrowing pack parameter receiving `<-pack...` S1176 ownership.move-into-borrowed-parameter, and AbandonPrepared without `<-` S1007. Every site keeps its message and span and adds help. Test: TestOwnershipDiagnosticsHaveRegisteredIDsAndHelp; full internal/sema passes."
+      - "Tooling: mentor diagnostics with Place, earlier operation, reason, and practical correction completed 2026-12-06 (ownership.md §§ 5, 10-14, 20; copy_move.md § 28; diagnostics.md §§ 9, 15): every registered ownership diagnostic names the Place and the reason in its message and carries a practical correction as help (the S1288-S1291 reporters added the missing help). The earlier operation is linked where one exists: the move/discard/detach site for unavailable and conditionally unavailable Places (addUnavailableOwnershipDiagnostic), the parameter contract and source owner for missing call-site moves, the first argument for overlapping call transfers (new related location \"overlapping storage already selected for transfer here\"), and the borrow origin and holder for borrow conflicts. Test: TestOwnershipMentorDiagnosticsNamePlaceEarlierOperationAndCorrection (use after move, conditional move, missing call-site move, overlapping transfer)."
+      - "Tooling: missing call-site move quick fix completed 2026-12-06 (copy_move.md §§ 8.2, 29(3)-(4); lsp.md \"Safe fixes\"): S1007 for a source passed to a declared consuming parameter (`->name`) carries the registered optional argument transfer_intent=consuming-parameter, the compiler-proven consuming intent. The LSP ownership quick fix inserts `<-` before such a call argument only for that intent and only when the edited document re-analyses without errors; an ordinary by-value parameter gets no move repair (move, borrow or API change stay the author's choice), and a later use of the source withholds the fix. Fixtures testdata/tooling/move_actions/call_consuming_invalid.sec, call_by_value_invalid.sec, call_consuming_later_use_invalid.sec; tests TestOwnershipCodeActionsRequireProof, TestOwnershipCallSiteMoveRequiresConsumingIntent."
+      - "Tooling: hover for availability state, unavailability provenance, and copied versus consumed arguments closed 2026-12-06 as duplicate bookkeeping (owner decision 2026-12-06; copy_move.md § 29(1)-(4), semantic_ir.md § 109(1)-(3)): no code change; the work is implemented and recorded in tooling.yaml (2026-11-11 later-use availability hover, cmd/lsp/place_use_hover.go: availability or partial owner state with the moved parts and their sites, value origin, consequence preview; 2026-11-17 ownership/availability/Place provenance, cmd/lsp/ownership_operation_hover.go: copy classification, copy versus move, owning destination and consuming parameter, source state after). Re-verified 2026-12-06: TestPlaceUseHover and TestOwnershipOperationHover pass."
+      - "copy-semantic-removal-rulebooks completed 2026-12-06 (owner-approved correction rules/corrections/applied/copy-semantic-removal-correction-2026-12-06-20261206.md): Sec has no semantically copyable classification. Integrated into copy_move.md §§ 3.1(2), 3.3(1), 3.4(3), struct.md § 12, lsp.md § 17(3)-(4), collections.md § 7.9, semantic_ir.md § 34(5), sec_semantic_ir_ownership_destruction_v1.md § 7, sec_ownership_destruction_sync_v1.md § 14, sec_semantic_ir_struct_v1.md, sec_mlir_lowering.md, and sec_mlir_dialect.md amendment v11.41.8 retiring sec.own.semantic_copy (retirement notes in dialect v13 § 5 and lowering v13). Language-level uses of \"semantic copy\" stay (correction § 8). Implementation stays tracked in copy-semantic-removal-sema, copy-semantic-removal-semantic-ir and tooling_lsp copy-semantic-removal-lsp."
+      - "BUG-000077 fixed (2026-12-06; testing.md §§ 4.3-4.4, 28.4): the LSP loaded sec/core/*_test.sec into implicit core, so every analysis reported the production-compilation test-declaration error and the ownership quick fixes (which need a clean re-analysis) were never offered. resolveCoreSources now keeps only production core sources, like the CLI. Test: TestLSPImplicitCoreExcludesCoreTests."
+      - "copy-semantic-removal-sema completed 2026-12-06 (owner decision; copy_move.md §§ 3.1-3.4): CopySemantic left CopyClassification and TransferCopySemantic, MatchBindingCopySemantic, ArrayTransferCopySemantic, StructFieldCopySemanticInfallible and ArgumentCopySemantic left the resolved fact vocabularies, with every consumer branch in copy classification, lifetime, call ownership, match fields, array literals, spread arguments, dereference, compiler-known calls, parameter recommendations, transfer plans, closure capture and index plans; implicit copies are trivial only. TestNoConcreteTypeIsSemanticallyCopyable was replaced by TestCopyClassificationHasNoSemanticClass (copy_classification_classes_test.go)."
+      - "copy-semantic-removal-semantic-ir completed 2026-12-06 (sec_mlir_dialect.md amendment v11.41.8): Semantic IR retired own.semantic-copy, the semantic copy plan fact, the semantic-infallible copy mode, the semantic struct/array actions and the semantic copy classification (model, builder, verifier, printer, ownership capabilities, place references); Go Sec MLIR lowering dropped sec.own.semantic_copy and semantic_copy_plan; the C++ Sec dialect removed sec.own.semantic_copy, the copy_from_place semantic_copy_plan attribute, the semantic-infallible mode and copy-semantic-infallible struct/array actions. Tests: TestOwnershipOperationsRejectInvalidUse rejects the retired op kind and copy mode; lit invalid-schema13-ownership-ops.mlir rejects the retired mode and the unregistered op."
     remaining:
       - closure-capture-reference-modes-and-lifetimes
       - partial-availability-v2
@@ -223,6 +240,27 @@ integrations:
       - destruction-classification-boundary
       - ownership-lsp-v2
       - "ownership-mentor-diagnostics: registered ID and mentor help for the static-ownership target policy (§ 33.4) once that policy is enforced (missing move markers, move while borrowed and invalid overlap are verified with IDs and help since 2026-11-10)"
+      - "Semantic IR: represent copy versus consume explicitly"
+      - "Semantic IR: represent move source Place and destination ownership"
+      - "Semantic IR: represent Availability plus recursive partial and conditional masks where lowering needs them"
+      - "Semantic IR: preserve UnavailableReason and source provenance for tooling"
+      - "Semantic IR: represent pending and committed call-transfer facts or an equivalent resolved ownership plan"
+      - "Semantic IR: distinguish replacement from reinitialization"
+      - "Semantic IR: represent conditional destruction and cleanup responsibility"
+      - "Semantic IR: represent return forwarding explicitly"
+      - "Semantic IR: verify ownership operations instead of inferring moves from unused SSA values"
+      - "Semantic IR: retain source Place and rule provenance for diagnostics and LSP"
+      - "Lowering: lower static ownership state without unnecessary runtime flags"
+      - "Lowering: lower genuinely dynamic conditional ownership through local SSA or drop-state when policy permits"
+      - "Lowering: eliminate runtime ownership state when static proof is sufficient"
+      - "Lowering: conditionally destroy exactly once for discard, replacement, and scope exit"
+      - "Lowering: commit call transfers atomically at the callee-entry boundary"
+      - "Lowering: retain caller ownership when failure occurs before outer-call commit"
+      - "Lowering: preserve completed nested argument-expression effects"
+      - "Lowering: verify Sec MLIR and LLVM ownership and cleanup behavior"
+      - "Lowering: keep local ownership bookkeeping out of public ABI unless an ABI rule requires it"
+      - "Tooling: expose pending versus committed transfer where useful"
+      - "Tooling: expose static versus runtime-dependent availability and target-policy rejection"
     required_tests:
       - ordinary copy of copyable reusable source preserves source availability
       - ordinary value syntax never silently moves a reusable @noCopy/move-only source
@@ -327,34 +365,6 @@ integrations:
       - frontend.match-v2
       - frontend.discard-v2
       - frontend.defer-v2
-    semantic_ir_remaining:
-      - represent copy versus consume explicitly
-      - represent move source Place and destination ownership
-      - represent Availability plus recursive partial and conditional masks where lowering needs them
-      - preserve UnavailableReason and source provenance for tooling
-      - represent pending and committed call-transfer facts or an equivalent resolved ownership plan
-      - distinguish replacement from reinitialization
-      - represent conditional destruction and cleanup responsibility
-      - represent return forwarding explicitly
-      - verify ownership operations instead of inferring moves from unused SSA values
-      - retain source Place and rule provenance for diagnostics and LSP
-    lowering_remaining:
-      - lower static ownership state without unnecessary runtime flags
-      - lower genuinely dynamic conditional ownership through local SSA or drop-state when policy permits
-      - eliminate runtime ownership state when static proof is sufficient
-      - conditionally destroy exactly once for discard, replacement, and scope exit
-      - commit call transfers atomically at the callee-entry boundary
-      - retain caller ownership when failure occurs before outer-call commit
-      - preserve completed nested argument-expression effects
-      - verify Sec MLIR and LLVM ownership and cleanup behavior
-      - keep local ownership bookkeeping out of public ABI unless an ABI rule requires it
-    tooling_remaining:
-      - stable ownership diagnostic IDs
-      - mentor diagnostics with Place, earlier operation, reason, and practical correction
-      - missing call-site move quick fix only for compiler-proven consuming intent
-      - hover for availability state, unavailability provenance, and copied versus consumed arguments
-      - expose pending versus committed transfer where useful
-      - expose static versus runtime-dependent availability and target-policy rejection
     corrections_applied:
       - functions-ownership-v2-correction
       - interfaces-ownership-v2-correction

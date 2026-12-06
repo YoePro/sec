@@ -613,6 +613,7 @@ integrations:
       - "BUG-000040 fixed (2026-11-22; diagnostics.md sections 5-9,12,15): registered mandatory S1259 operator.incompatible-operand-types in the operators family for the existing cannot-apply-operator diagnostic, including uint minus int. A shared Sema reporter supplies the unchanged primary message, exact operator-token span and guidance for compatible types and explicit fallible conversions across all four identical reporting sites. Arithmetic acceptance and literal/conversion rules are unchanged; numeric-carrier-specific and other differently worded diagnostics are outside this fix. The existing plain-arithmetic inference function was extracted from analyzer_inference.go into arithmetic_inference.go with rulebook traceability. Source-backed three-depth 32/64-bit tests, CLI JSON/detailed registry lookup and LSP span/help checks pass."
       - "BUG-000073 fixed (2026-12-05; diagnostics.md § 12, flowcontrol_match.md § 20(1)-(3), § 39(2)): registered mandatory S1283 control-flow.match-expression-without-value for \"match expression must produce a value\", with help to give every continuing arm a value of one common type or end it with return, break or continue. It is now reported only when no arm or exhaustiveness diagnostic already explains the match, so the cascade after invalid arms (seen in sec/stdlib/os/env/env.sec) is gone. Tests: TestMatchExpressionWithoutValueHasRegisteredID, TestMatchExpressionWithoutValueIsNotACascade."
       - "BUG-000076 fixed (2026-12-05; diagnostics.md § 12, ownership.md § 8): registered mandatory S1284 variables.immutable-place-assignment (both Sema sites, including the decimal Scale setter) and S1285 variables.immutable-variable-assignment, each with one shared reporter that keeps the message and span and adds help (`let mut` on the named root, or a `ref mut` parameter or borrow; `let mut` or a new binding). `cannot assign to immutable static storage` stays unregistered under diagnostics.id-migration. Test: TestImmutableAssignmentDiagnosticsHaveRegisteredIDs."
+      - "diagnostics.assignment-condition implemented (2026-12-06; diagnostics.md § 23, parser_recovery.md § 7.3): registered mandatory S3201 control-flow.assignment-in-condition in the control-flow family and replaced P2013 for `=` written where a bool condition is required. One shared parser reporter covers if, else if, while, assert (statement and function-like form, with or without message), match `where` guards and parenthesized condition operands such as `if (ready = true)` and `if Check(ready) && (ready = true)`; it reports once on the `=` token, keeps a bool placeholder condition and skips the rest of the assignment to the block, comma or arrow, so no cascade follows. The help explains that assignment is a statement and does not suggest `==` (§ 23(4)). CLI `sec diagnostics S3201` and LSP codes carry the same ID. Test: TestAssignmentInConditionContexts; existing if/while conformance and LSP tests now expect S3201."
       - MD-049 A2012 types.inferred-decimal-scale completed 2026-11-27 (correction sections 7, 15(1), 15(6); diagnostics.md section 31A). The configurable types-family information diagnostic is emitted once where a named decimal scale is inferred, never for explicit or inherited scales. Detached structured arguments retain named type, carrier width, preferred/selected scale, capacity reduction and limiting bound; the limiting range is related when available. CLI occurrence/message arguments and LSP data preserve the same producer facts. The LSP quick fix uses current-snapshot diagnostics, inserts scale S before the first range, reanalyzes the exact edit under the same target/overlays and compares the fixed grid, scale-bearing range conjunction and synthesized default. Existing numeric spellings, comments and Unicode text are untouched. Additional contracts without an equivalence proof, malformed/error snapshots, stale/forged reports and inapplicable declarations are conservatively withheld. Source-backed fidelity tests cover open/multiple ranges, negative/capacity-reduced scales, derived carriers, explicit/inherited suppression, JSON transport and immutable warning facts; no checklist subdivision.
       - id: diagnostics.registry-definition-v2
         description: >-
@@ -638,14 +639,86 @@ integrations:
         description: >-
           A2001 exists, but richer evidence-driven mentor analysis remains
           incomplete.
-    remaining: []
-    unimplemented:
-      - id: diagnostics.extended-explanations
+    remaining:
+      - id: diagnostics.extended-explanations-ownership-memory
         description: >-
-          The § 13(6) explanation registry and its CLI/JSON rendering exist
-          (internal/diagnostics/explanations.go), but only S3001 has an entry;
-          the other registered diagnostics still lack description, extended
-          explanation, causes, alternatives and examples.
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          ownership, borrowing, escape, destruction, cleanup, variables,
+          initialization, stack, arena, allocation.
+      - id: diagnostics.extended-explanations-types-values
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          types, units, literal, operators, bounds, compile-time, temporal,
+          collections.
+      - id: diagnostics.extended-explanations-control-flow-errors
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          control-flow, flow-control, for, errors, error-handling, panic,
+          suspicious, performance (S3001 already done).
+      - id: diagnostics.extended-explanations-declarations-names
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          names, modules, projects, declarations, struct, union, interfaces,
+          members, properties, functions, calls, generics, static, attribute.
+      - id: diagnostics.extended-explanations-platform-toolchain
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          ffi, unsafe, asm, linking, backend, pipeline, compiler-capability,
+          compiler-resource, testing.
+      - id: diagnostics.extended-explanations-lexer-parser
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          lexer, parser.
+      - id: diagnostics.extended-explanations-concurrency
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          concurrency, task, atomic, blocking, thread, thread-local (thread
+          families follow their rulebooks' phase).
+      - id: diagnostics.extended-explanations-hardware
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          hardware, interrupt. Sec 0.5 (hardware is 0.5); not part of the 0.1.1
+          scope.
       - id: diagnostics.localized-catalogs
         description: >-
           Structured localization catalogs, template validation, locale
@@ -662,10 +735,6 @@ integrations:
       - id: diagnostics.complete-unused-analysis
         description: >-
           S3101-S3107 complete semantic unused analysis is not implemented.
-      - id: diagnostics.assignment-condition
-        description: >-
-          Reserved S3201 must remain reserved until the canonical
-          assignment-in-condition diagnostic is implemented.
       - id: diagnostics.complete-fix-schema
         description: >-
           Canonical Automatic/ExplicitSafe/Suggestion fixes with ordered
@@ -692,6 +761,7 @@ integrations:
       - S1057 identifies the shadowing local and the hidden declaration.
       - S1058 identifies a regex contract that cannot be validated until the regex syntax is decided.
       - S3001 identifies the unreachable statement and explains the terminator.
+      - S3201 identifies `=` in every bool-condition context once, without suggesting `==`, and parsing recovers.
       - S4001 identifies reads and borrows after discard, keeps the discard source location, and remains mandatory Error.
       - Parser recovery does not generate unrelated cascades.
       - Machine-readable occurrence output matches the canonical logical schema once implemented.

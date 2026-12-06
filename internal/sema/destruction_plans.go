@@ -39,7 +39,7 @@ const (
 	// panic-free and allocates nothing (owner.md §§6(7)–(8), (12)). Capacity
 	// restoration is a lowering obligation, not a source effect.
 	DestructionPreparedOwner DestructionPlanKind = "prepared-owner"
-	DestructionUnsupported  DestructionPlanKind = "unsupported"
+	DestructionUnsupported   DestructionPlanKind = "unsupported"
 )
 
 // DestructionFieldStep destroys one remaining owned stored field. Steps are
@@ -254,15 +254,15 @@ func (b *destructionPlanBuilder) plan(typ Type) DestructionPlanID {
 type TransferAction string
 
 const (
-	TransferCopyTrivial  TransferAction = "copy-trivial"
-	TransferCopySemantic TransferAction = "copy-semantic"
-	TransferMove         TransferAction = "move"
-	TransferRejected     TransferAction = "rejected"
+	TransferCopyTrivial TransferAction = "copy-trivial"
+	TransferMove        TransferAction = "move"
+	TransferRejected    TransferAction = "rejected"
 )
 
 // ResolveTransferAction maps a concrete type's copy classification to the
 // ownership action of a transfer. An implicit (copy-shaped) transfer copies
-// only trivially or semantically copyable values; MoveOnly and @noCopy values
+// only trivially copyable values (Sec has no semantic copies, copy_move.md
+// § 3.3(1)); MoveOnly and @noCopy values
 // need an explicit move, and a still-conditional classification is never
 // treated as a trivial copy. An explicit move is legal for every concrete
 // classification, since @noCopy forbids copying, not moving. The reason
@@ -285,8 +285,6 @@ func ResolveTransferAction(typ Type, explicitMove bool) (TransferAction, string)
 	switch classification {
 	case CopyTrivial:
 		return TransferCopyTrivial, ""
-	case CopySemantic:
-		return TransferCopySemantic, ""
 	case CopyMoveOnly:
 		return TransferRejected, "move-only value requires an explicit move (<-)"
 	case CopyNonCopyable:

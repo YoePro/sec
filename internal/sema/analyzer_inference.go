@@ -105,7 +105,7 @@ func inferGenericTypeSubstitutionWithFixed(pattern Type, concrete Type, substitu
 func (a *Analyzer) inferAvailabilityExpression(expr *ast.AvailabilityExpression) (Type, expressionValue) {
 	place, ok := a.resolvePlace(expr.Place)
 	if !ok || !place.Addressable {
-		a.addErrorAtToken(expr.Token, "is available requires an addressable ownership Place")
+		a.reportInvalidExplicitMove(expr.Token, "`is available` tests the ownership state of a named Place: bind the value to a local and test the local.", "is available requires an addressable ownership Place")
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	a.bindAvailabilityPlaceRoot(expr.Place)
@@ -264,7 +264,7 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 			}
 		}
 		if assigned, ok := a.assigned[expr.Value]; ok && !assigned {
-			a.addErrorAtToken(expr.Token, "variable %s is unassigned", expr.Value)
+			a.reportUnassignedUse(expr.Token, expr.Value, nil, "variable %s is unassigned", expr.Value)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		if place, placeOK := a.resolvePlace(expr); placeOK && a.checkPlaceAvailableForRead(place, expr.Token) {

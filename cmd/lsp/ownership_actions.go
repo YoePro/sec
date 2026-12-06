@@ -32,7 +32,7 @@ func ownershipCodeActions(uri string, text string, reported []diagnostic, overla
 	}
 	seen := map[lspRange]bool{}
 	for _, reportedDiagnostic := range candidates {
-		current := false
+		current, consumingParameter := false, false
 		for _, error := range baseline {
 			if error.ID != diagnostics.ImplicitMoveDisallowed || !diagnosticBelongsToSource(error, pathFromURI(uri)) {
 				continue
@@ -40,13 +40,14 @@ func ownershipCodeActions(uri string, text string, reported []diagnostic, overla
 			canonical := semaDiagnosticWithSources(error, 1, uri, text, overlay)
 			if canonical.Range == reportedDiagnostic.Range {
 				current = true
+				consumingParameter = error.Arguments["transfer_intent"] == sema.TransferIntentConsumingParameter
 				break
 			}
 		}
 		if !current {
 			continue
 		}
-		edit, title, ok := ownershipMoveSyntaxEdit(text, reportedDiagnostic)
+		edit, title, ok := ownershipMoveSyntaxEdit(text, reportedDiagnostic, consumingParameter)
 		if !ok || seen[edit.Range] {
 			continue
 		}
@@ -120,10 +121,14 @@ func ownershipActionAnalysis(uri, text string, overlay sourceOverlay) (snapshot 
 // ownershipMoveSyntaxEdit turns only the operator belonging to a verified
 // implicit-move diagnostic into its explicit-move equivalent. The diagnostic
 // is attached to the named source, so the immediately preceding token must be
-// the ordinary declaration or assignment operator. Semantic admission belongs
-// to ownershipCodeActions; this helper alone establishes no ownership proof.
-// Rules: rules/memory/copy_move.md — §29(3–4).
-func ownershipMoveSyntaxEdit(text string, reported diagnostic) (textEdit, string, bool) {
+// the ordinary declaration or assignment operator, or, for a call argument,
+// `(` or `,`. A call argument gets `<-` only when the compiler proved the
+// parameter consuming (consumingParameter); an ordinary by-value parameter
+// leaves the choice between move, borrow and API change to the author.
+// Semantic admission belongs to ownershipCodeActions; this helper alone
+// establishes no ownership proof.
+// Rules: rules/memory/copy_move.md — §§8.2,29(3–4).
+func ownershipMoveSyntaxEdit(text string, reported diagnostic, consumingParameter bool) (textEdit, string, bool) {
 	targetOffset := lineCharToOffset(text, reported.Range.Start.Line, reported.Range.Start.Character)
 	l := lexer.New(text)
 	previous := lexer.Token{}
@@ -141,6 +146,13 @@ func ownershipMoveSyntaxEdit(text string, reported diagnostic) (textEdit, string
 			case lexer.ASSIGN:
 				replacement = "<-"
 				title = "Change = to <- to move the value (source becomes unavailable)"
+			case lexer.LPAREN, lexer.COMMA:
+				if !consumingParameter {
+					return textEdit{}, "", false
+				}
+				at := tokenRange(text, token).Start
+				return textEdit{Range: lspRange{Start: at, End: at}, NewText: "<-"},
+					"Insert <- to transfer ownership to the consuming parameter (source becomes unavailable)", true
 			default:
 				return textEdit{}, "", false
 			}

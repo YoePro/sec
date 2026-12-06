@@ -220,7 +220,7 @@ integrations:
         result: passed on 2026-10-11 with S1145 for a test-only function, type and static used from production, members of a test-only type covered by the type, Test -> Production accepted, and sec test failing compilation for a test-only helper and a test-only import while a production import stays valid; `sec sema sec` matches HEAD and stdlib sec test --list fails only on pre-existing library errors
     corrections_applied:
       - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
-    deferred:
+    excluded:
       - benchmark source syntax and sec benchmark semantics
       - fuzz source syntax and sec fuzz semantics
       - executable documentation examples
@@ -233,7 +233,7 @@ integrations:
     area: compiler-testing-and-conformance
     status: partial
     integrated: null
-    revised: "2026-12-05"
+    revised: "2026-12-06"
     document_revision: "1.0"
     repository_baseline: main-reviewed-2026-09-26
     summary: >-
@@ -269,6 +269,11 @@ integrations:
       - internal/testsupport/verifier.go
       - internal/ir/semantic/NEGATIVE_VERIFIERS.md
       - internal/ir/semantic/verifier.go
+      - internal/testsupport/facts.go
+      - internal/testsupport/mutation_review.go
+      - internal/testsupport/COMPILER_ORACLES.md
+      - internal/testsupport/flake.go
+      - internal/testsupport/implementation_path.go
     tests:
       - cmd/compiler/diagnostic_catalog_test.go
       - internal/parser/parser_test.go
@@ -284,6 +289,13 @@ integrations:
       - internal/ir/semantic/cleanup_ops_test.go
       - internal/ir/semantic/generic_specialization_test.go
       - internal/ir/semantic/slice_value_facts_test.go
+      - internal/testsupport/facts_test.go
+      - internal/testsupport/mutation_review_test.go
+      - internal/ir/semantic/structured_facts_test.go
+      - internal/ir/semantic/verifier_fuzz_test.go
+      - internal/testsupport/flake_test.go
+      - internal/testsupport/implementation_path_test.go
+      - cmd/compiler/implementation_path_test.go
     implemented:
       - id: testing.compiler-verification-v1.host-test-foundation
         description: >-
@@ -332,6 +344,30 @@ integrations:
         description: >-
           Add deliberately invalid Semantic IR/Sec MLIR/verifier fixtures and
           ensure verifier failures are controlled and invariant-specific.
+      - id: testing.compiler-verification-v1.survivor-review
+        description: >-
+          Track killed, survived, equivalent, unbuildable, timeout and
+          infrastructure mutation outcomes and require explicit review of
+          non-equivalent survivors.
+      - id: testing.compiler-verification-v1.verifier-fuzzing
+        description: >-
+          Add structure-aware verifier fuzzing, including mutation of
+          otherwise-valid IR to violate one invariant at a time.
+      - id: testing.compiler-verification-v1.semantic-ir-assertions
+        description: >-
+          Add structured Semantic IR assertions for ownership, Place identity,
+          availability, cleanup, effects, specialization identity and provenance
+          rather than relying only on implementation text dumps.
+      - id: testing.compiler-verification-v1.flake-classification
+        description: >-
+          Add canonical intermittent-failure classification where retry may
+          diagnose but never convert an observed failure into an ordinary pass;
+          keep quarantine distinct from skip and from passing evidence.
+      - id: testing.compiler-verification-v1.path-enforcement
+        description: >-
+          Add test metadata capable of requiring a canonical lowering/backend
+          path and forbidding fallback so legacy success cannot certify an
+          unused replacement path.
     partial:
       - id: testing.compiler-verification-v1.structured-diagnostics-migration
         description: >-
@@ -363,7 +399,7 @@ integrations:
           and debugger-integration evidence, but the common debugger-driving and
           normalized Sec-observation harness required here is not yet
           implemented.
-    unimplemented:
+    remaining:
       - id: testing.compiler-verification-v1.canonical-harness
         description: >-
           Implement a shared compiler-test harness model with stable case
@@ -375,20 +411,6 @@ integrations:
           Implement machine-readable traceability from canonical
           feature/integration obligations to sufficient tests and required
           concrete matrix executions.
-      - id: testing.compiler-verification-v1.semantic-ir-assertions
-        description: >-
-          Add structured Semantic IR assertions for ownership, Place identity,
-          availability, cleanup, effects, specialization identity and provenance
-          rather than relying only on implementation text dumps.
-      - id: testing.compiler-verification-v1.verifier-fuzzing
-        description: >-
-          Add structure-aware verifier fuzzing, including mutation of
-          otherwise-valid IR to violate one invariant at a time.
-      - id: testing.compiler-verification-v1.compiler-fuzzing
-        description: >-
-          Add required arbitrary-source robustness fuzzing and structure-aware
-          source or compiler-path fuzzing with bounded resource controls,
-          replayable concrete inputs and ordinary regression promotion.
       - id: testing.compiler-verification-v1.generated-metamorphic-testing
         description: >-
           Add verified program generators and explicit invariant-backed
@@ -405,11 +427,6 @@ integrations:
           relevant Target, Variant, ABI, optimization, debug,
           implementation-path and capability classes without requiring a full
           Cartesian product.
-      - id: testing.compiler-verification-v1.path-enforcement
-        description: >-
-          Add test metadata capable of requiring a canonical lowering/backend
-          path and forbidding fallback so legacy success cannot certify an
-          unused replacement path.
       - id: testing.compiler-verification-v1.plan-isolation
         description: >-
           Add multi-Variant and cross-compilation tests that verify target-plan,
@@ -420,11 +437,6 @@ integrations:
           Add canonical per-test temporary/output isolation, explicit resource
           locks, sharding semantics, randomized-order/repeat modes and
           reproducible seed/input capture.
-      - id: testing.compiler-verification-v1.flake-classification
-        description: >-
-          Add canonical intermittent-failure classification where retry may
-          diagnose but never convert an observed failure into an ordinary pass;
-          keep quarantine distinct from skip and from passing evidence.
       - id: testing.compiler-verification-v1.harness-self-tests
         description: >-
           Add direct fail-closed self-tests for expectation parsing, matrix
@@ -437,11 +449,6 @@ integrations:
           testing for soundness-critical ownership, borrowing, types/generics,
           effects, cleanup, verifier, atomics, ABI/layout, target-capability and
           transactional logic.
-      - id: testing.compiler-verification-v1.survivor-review
-        description: >-
-          Track killed, survived, equivalent, unbuildable, timeout and
-          infrastructure mutation outcomes and require explicit review of
-          non-equivalent survivors.
       - id: testing.compiler-verification-v1.regression-provenance
         description: >-
           Add stable regression provenance, failure-predicate preservation,
@@ -482,8 +489,18 @@ integrations:
           owned by rules/compiler/incremental_compilation.md and
           compiler.incremental-compilation-v1.
     verification:
-      - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -race ./internal/testsupport ./internal/ir/semantic -run 'Test(Negative|Verifier)' -count=1 -timeout=120s; go test ./internal/ir/semantic -count=1 -timeout=120s; /home/jonas/mlir/llvm-project/build/bin/llvm-lit -v --filter='(invalid-verifier-(result-type|ssa-dominance)|verifier-contract-control)' build/sec-mlir/test; go test ./internal/traceability -count=1; go vet ./internal/testsupport ./internal/ir/semantic; git diff --check
+      - command: go test ./internal/testsupport -count=1 -timeout=60s; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler -run ^TestCompilerRequiredImplementationPath$ -count=1 -timeout=90s; go test -race ./internal/testsupport -count=1 -timeout=60s; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -race ./cmd/compiler -run ^TestCompilerRequiredImplementationPath$ -count=1 -timeout=90s; go test ./internal/traceability -count=1; go vet ./internal/testsupport ./cmd/compiler
+        result: "Passed 2026-12-06: complete testsupport normal 0.118s / race 6.240s; actual CLI/native required-path integration normal 3.999s / race 18.967s; traceability 0.249s and vet pass. Typed path metadata requires exact actual execution and ordered completed checkpoints, supports explicit forbidden paths/no fallback, rejects failed/missing/unknown/out-of-order evidence and contradictory expectations. Test wrapper forwards exact argv to the configured real sec-mlir-opt, records actual sec-lower-to-llvm completion, builds/runs add with independent exit 5, and proves deliberately failed mandatory lowering returns exit 4 with no executable or successful fallback. Native prerequisites absent are explicit skips, not conformance; this run configured the real driver. Whole path-enforcement Remaining moved intact to implemented; no compiler fuzzing, new backend or persistent metadata schema claimed."
+      - command: go test ./internal/testsupport -count=1 -timeout=60s; go test -race ./internal/testsupport -count=1 -timeout=60s; go test ./internal/ir/semantic ./internal/traceability -count=1 -timeout=90s; go vet ./internal/testsupport
+        result: "2026-12-06: complete testsupport normal 0.122s and race 6.263s pass, Semantic IR 11.485s and vet pass. Canonical compiler-case classification retains original failure on failure/pass/pass, separates skip/quarantine/timeout/infrastructure outcomes, validates same invocation and contiguous attempts, keeps canonical-result drift intermittent, and gates conformance strictly on ordinary passes. Real same-invocation bounded subprocess test plus table-driven malformed/identity/quarantine cases pass. No automatic retry scheduling, source test runtime or general harness completion claimed. Concurrent global traceability failed on parser skipAssignmentConditionRest missing a rule reference (0.302s); Claude notified through handoff, reserved parser untouched. Whole flake-classification Remaining moved intact to implemented."
+      - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -race ./internal/testsupport ./internal/ir/semantic -run 'Test(Negative|Verifier)' -count=1 -timeout=120s; go test ./internal/ir/semantic -count=1 -timeout=120s; "$LLVM_LIT" -v --filter='(invalid-verifier-(result-type|ssa-dominance)|verifier-contract-control)' build/sec-mlir/test; go test ./internal/traceability -count=1; go vet ./internal/testsupport ./internal/ir/semantic; git diff --check
         result: "Passed 2026-12-05: configured real Sec MLIR verifier gate and oracle self-tests under race (Semantic IR/native gate 1.431s, testsupport 4.196s), 17 in-memory negative invariant cases plus valid/serialization controls and eight native Sec/standard MLIR/analysis/lowering-precondition cases plus native positive companion. Verifier-process oracle self-tests reject success, unrelated diagnostics, stdout/source echoes, wrong status, signal, deadline, internal-fault markers and truncated output; positive controls reject diagnostic failures and false success. Full Semantic IR Go test package passed (9.511s; optional native portions outside the focused configured gate retain normal skip policy); all three new lit fixtures passed (0.09s). Traceability passed (0.272s), vet and global diff-check pass. No verifier production changes were required, no source-language harness/runtime/CLI test execution or full native MLIR suite claimed. Unimplemented negative-verifier-suite item moved intact to implemented, 23 -> 22 unimplemented in this ID; source-testing Remaining stays 8. This does not close verifier fuzzing, general harness self-tests or mutation infrastructure."
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -race ./internal/testsupport ./internal/ir/semantic -run "Test(Structured|Mutation)|Fuzz(Semantic|SecMLIRVerifier)" -count=1 -timeout=90s; go test ./internal/traceability -count=1; go vet ./internal/testsupport ./internal/ir/semantic
+        result: "passed 2026-12-06: focused race testsupport 1.010s and Semantic IR/native fuzz seeds 1.250s; traceability 0.266s and vet pass. Initial checkpoint expectations corrected for complete reference provenance and exact source line before passing reruns. No full compiler/LSP, source-runtime harness or broad compiler mutation campaign claimed."
+      - command: go test ./internal/ir/semantic -run ^$ -fuzz ^FuzzSemanticVerifierInvariant$ -fuzztime=10s -parallel=2 -timeout=40s; go test ./internal/ir/semantic -run ^$ -fuzz ^FuzzSemanticIRAdmission$ -fuzztime=10s -parallel=2 -timeout=40s; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./internal/ir/semantic -run ^$ -fuzz ^FuzzSecMLIRVerifierInvariant$ -fuzztime=10s -parallel=2 -timeout=40s
+        result: "passed 2026-12-06: three bounded campaigns, 11692 structure-aware one-invariant cases (10.074s), 2496 serialized admission cases (11.024s), 1170 real Sec MLIR control/mutation cases (10.036s). No compiler defect discovered; concrete seeds replay during ordinary tests, Go preserves future failures for reduction/regression promotion. Native subprocesses use explicit five-second deadlines and controlled invariant-specific rejection; unconfigured native runs are skips, never conformance. Finite exploration does not finish fuzzing or establish executable target support."
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./internal/testsupport ./internal/ir/semantic -count=1 -timeout=120s
+        result: "passed 2026-12-06: complete testsupport (0.133s) and Semantic IR (10.857s) packages, including configured native verifier seed replay. Structured typed checkpoints cover ownership transfer/replacement, Place/reference provenance, cleanup responsibility, availability, effects, source location and generic specialization. Mutation review distinguishes all six outcomes, requires baseline/relevant-failure evidence, preserves reviewed survivor gaps, rejects malformed/empty/duplicate/inconclusive records and is tested with a deliberately weakened assertion adapter. No source test harness or general soundness-critical mutation campaigns claimed."
       - command: go test ./cmd/compiler -run DiagnosticCatalog -count=1
         result: passed on 2026-09-27; complete text/JSON catalog consistency, per-ID registry detail, unknown-ID rejection, and argument-shape rejection are covered
     identified_bugs:
@@ -509,6 +526,7 @@ integrations:
       - global correctness thresholds expressed only as test count, line coverage or mutation score
       - duplication of feature-specific semantic implementation backlogs
       - ordinary CI execution-history storage in governance
+      - Compiler fuzzing implementation is deferred to a later roadmap phase by owner decision 2026-12-06; testing.compiler-verification-v1.compiler-fuzzing is outside the current work list, not implemented. Rulebook requirements remain future obligations.
     corrections_applied:
       - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
       - rules/corrections/applied/incremental-compilation-cross-rulebook-correction-20260928.md

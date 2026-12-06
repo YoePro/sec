@@ -1,0 +1,10 @@
+module main
+@noCopy
+type Resource struct { Raw: int }
+fn Keep(value: Resource) void {
+    discard value
+}
+fn Transfer() void {
+    let source := Resource { Raw: 1 }
+    Keep(source)
+}

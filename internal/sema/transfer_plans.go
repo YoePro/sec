@@ -140,8 +140,6 @@ func transferActionOf(typ Type) (TransferAction, bool) {
 	switch CopyClassificationOf(typ) {
 	case CopyTrivial:
 		return TransferCopyTrivial, true
-	case CopySemantic:
-		return TransferCopySemantic, true
 	case CopyMoveOnly, CopyNonCopyable:
 		return TransferMove, true
 	}
@@ -261,8 +259,6 @@ func (a *Analyzer) constructionOperandAction(expr ast.Expression, typ Type) Reso
 		switch plan.Action {
 		case TransferCopyTrivial:
 			return StructFieldCopyTrivial
-		case TransferCopySemantic:
-			return StructFieldCopySemanticInfallible
 		default:
 			return StructFieldMove
 		}

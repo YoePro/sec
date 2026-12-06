@@ -19,7 +19,7 @@ func remainingSearchFixtures(t *testing.T) string {
     status: partial
     summary: hidden only
     implemented: [hidden only]
-    partial: [hidden only]
+    partial: [partial hidden only]
     remaining:
       - Bind C::Value with [ref]
       - id: MD-021
@@ -29,7 +29,7 @@ func remainingSearchFixtures(t *testing.T) string {
       - id: own.test
         expectation: 'Keep C:: signatures'
     plans:
-      - remaining: [hidden only]
+      - notes: [hidden only]
   - id: work.done
     status: implemented
     implemented: [C:: historical]

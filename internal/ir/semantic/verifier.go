@@ -319,7 +319,7 @@ func sameTypeIDs(left []TypeID, right []TypeID) bool {
 
 func validCopyClassification(classification string) bool {
 	switch classification {
-	case "trivial", "semantic", "move-only", "conditional", "non-copyable":
+	case "trivial", "move-only", "conditional", "non-copyable":
 		return true
 	default:
 		return false
@@ -1294,7 +1294,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyRegisterConversionOperation(module, op, values); err != nil {
 			return err
 		}
-	case OpOwnCopy, OpOwnSemanticCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
+	case OpOwnCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
 		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace:
 		if err := verifyOwnershipOperation(module, op, values); err != nil {
 			return err

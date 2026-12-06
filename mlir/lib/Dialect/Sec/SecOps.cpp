@@ -984,11 +984,12 @@ LogicalResult ArrayConstructOp::verify() {
       return failure();
 
     if (kind.getValue() == "element") {
-      // Schema 13 elements may move or semantically copy; spread stays a copy
-      // (rules/mlir/dialect-versions/sec_mlir_dialect_v13.md, section 29).
+      // Schema 13 elements may move; spread stays a copy
+      // (rules/mlir/dialect-versions/sec_mlir_dialect_v13.md, section 29;
+      // semantic copies are retired by sec_mlir_dialect.md amendment v11.41.8).
       auto schema = (*this)->getParentOfType<ModuleOp>()->getAttrOfType<IntegerAttr>("sec.dialect_version");
       bool owning = schema && schema.getInt() >= 13 &&
-                    (action.getValue() == "move" || action.getValue() == "copy-semantic-infallible");
+                    action.getValue() == "move";
       if (action.getValue() != "construct-direct" && !owning)
         return emitOpError(
             "element segment action must be construct-direct");

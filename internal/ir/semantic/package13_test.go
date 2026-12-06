@@ -375,7 +375,7 @@ fn Build(value: int) Pair { return Pair { First: 1, Second: value } }`, 13)
 	if len(construct.StructActions) != 2 || construct.StructActions[0] != StructActionConstructDirect || construct.StructActions[1] != StructActionCopyTrivial {
 		t.Fatalf("construction actions = %#v", construct.StructActions)
 	}
-	for _, action := range []StructFieldAction{StructActionMove, StructActionCopySemanticInfallible} {
+	for _, action := range []StructFieldAction{StructActionMove} {
 		original := construct.StructActions[0]
 		construct.StructActions[0] = action
 		if err := Verify(module); err == nil || !strings.Contains(err.Error(), "struct.construct field") {
@@ -383,13 +383,13 @@ fn Build(value: int) Pair { return Pair { First: 1, Second: value } }`, 13)
 		}
 		construct.StructActions[0] = original
 	}
-	for _, action := range []sema.ResolvedStructFieldAction{sema.StructFieldMove, sema.StructFieldCopySemanticInfallible} {
+	for _, action := range []sema.ResolvedStructFieldAction{sema.StructFieldMove} {
 		mapped, ok := semanticStructAction(action)
 		if !ok || mapped == StructActionConstructDirect || mapped == StructActionCopyTrivial {
 			t.Fatalf("current action vocabulary lost %q: %q, %t", action, mapped, ok)
 		}
 	}
-	for _, action := range []sema.ResolvedStructFieldAction{sema.StructFieldMove, sema.StructFieldCopySemanticInfallible} {
+	for _, action := range []sema.ResolvedStructFieldAction{sema.StructFieldMove} {
 		if err := package13BuildLiteralWithForcedAction(t, action); err == nil || !strings.Contains(err.Error(), "non-trivial struct field action "+string(action)) {
 			t.Fatalf("forced action %q error = %v", action, err)
 		}

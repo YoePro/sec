@@ -95,9 +95,9 @@ module attributes {sec.dialect_version = 14 : i32, sec.semantic_ir_version = 1 :
 // -----
 
 module attributes {sec.dialect_version = 14 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "arrays", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
-  func.func @semantic(%a: !sec.dynamic_array<!sec.int>) -> !sec.dynamic_array<!sec.int> {
-    // expected-error@+1 {{an owning dynamic array is move-only and has no semantic copy}}
-    %b = "sec.own.semantic_copy"(%a) <{semantic_copy_plan = "copy"}> : (!sec.dynamic_array<!sec.int>) -> !sec.dynamic_array<!sec.int>
+  func.func @copy_owning(%a: !sec.dynamic_array<!sec.int>) -> !sec.dynamic_array<!sec.int> {
+    // expected-error@+1 {{an owning dynamic array is move-only and never copied}}
+    %b = "sec.own.copy"(%a) : (!sec.dynamic_array<!sec.int>) -> !sec.dynamic_array<!sec.int>
     return %b : !sec.dynamic_array<!sec.int>
   }
 }

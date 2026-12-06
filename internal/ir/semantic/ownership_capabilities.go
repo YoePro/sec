@@ -152,7 +152,7 @@ func validateOwnershipLoweringCapabilities(program *ast.Program, analyzer *sema.
 				// own site, by the match and try-handler payload producers.
 				wholeLocalMove := planned && (ownedLocalMoveLowerable(plan) || fieldMoveLowerable(plan) || plan.Site == sema.TransferSiteMatchBinding)
 				if planned && !wholeLocalMove &&
-					(plan.Action == sema.TransferCopySemantic || !sema.TriviallyDestructible(plan.Source.Type)) {
+					!sema.TriviallyDestructible(plan.Source.Type) {
 					return &UnsupportedFeatureError{Feature: "P17 non-trivial ownership transfer (P17-26/P17-27)", Package: maxPackage, Location: location(expressionToken(expression))}
 				}
 				at := expressionToken(expression)

@@ -14,7 +14,6 @@ import (
 // not used again; the path-sensitive ownership verifier is P17-52.
 const (
 	OpOwnCopy            OpKind = "own.copy"
-	OpOwnSemanticCopy    OpKind = "own.semantic-copy"
 	OpOwnMove            OpKind = "own.move"
 	OpOwnCopyFromPlace   OpKind = "own.copy-from-place"
 	OpOwnMoveFromPlace   OpKind = "own.move-from-place"
@@ -25,11 +24,10 @@ const (
 	OpOwnDestroyPlace    OpKind = "own.destroy-place"
 )
 
-// Copy modes of own.copy-from-place (dialect v13 § 7).
-const (
-	OwnCopyTrivial            = "trivial"
-	OwnCopySemanticInfallible = "semantic-infallible"
-)
+// Copy mode of own.copy-from-place (dialect v13 § 7). The semantic copy mode
+// and own.semantic-copy are retired: Sec has no semantically copyable
+// classification (copy_move.md § 3.3(1); sec_mlir_dialect.md v11.41.8).
+const OwnCopyTrivial = "trivial"
 
 // Destruction causes (package17 § 57) and discard origins (§ 56).
 var (
@@ -41,9 +39,6 @@ var (
 type OwnershipFacts struct {
 	// CopyMode is the own.copy-from-place mode.
 	CopyMode string
-	// SemanticCopyPlan names the resolved infallible semantic-copy plan of
-	// own.semantic-copy and semantic copy-from-place.
-	SemanticCopyPlan string
 	// DestructionPlan is the type-level plan a destroy, a non-trivial
 	// discard or the old value of a replacement uses.
 	DestructionPlan string
@@ -108,7 +103,7 @@ type DestructionVariantRecord struct {
 
 func isOwnershipOperation(kind OpKind) bool {
 	switch kind {
-	case OpOwnCopy, OpOwnSemanticCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
+	case OpOwnCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
 		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace:
 		return true
 	}
@@ -128,8 +123,8 @@ func consumesOwnership(op Operation, index int) bool {
 	return false
 }
 
-// ownedCopyClass classifies a Semantic IR type for copying: "trivial",
-// "semantic" or "move-only". Arena remains a move-only owner independent of backing.
+// ownedCopyClass classifies a Semantic IR type for copying: "trivial" or
+// "move-only" (Sec has no semantic copies, copy_move.md § 3.3(1)). Arena remains a move-only owner independent of backing.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§6,84.
 func ownedCopyClass(module *Module, id TypeID) string {
 	typ, ok := module.Types.Lookup(id)
@@ -165,9 +160,6 @@ func ownedCopyClass(module *Module, id TypeID) string {
 		success, failure := ownedCopyClass(module, typ.Success), ownedCopyClass(module, typ.Error)
 		if success == "move-only" || failure == "move-only" {
 			return "move-only"
-		}
-		if success == "semantic" || failure == "semantic" {
-			return "semantic"
 		}
 		return "trivial"
 	}
@@ -259,7 +251,7 @@ func verifyOwnershipOperation(module *Module, op Operation, values map[ValueID]V
 		return nil
 	}
 	switch op.Kind {
-	case OpOwnCopy, OpOwnSemanticCopy, OpOwnMove:
+	case OpOwnCopy, OpOwnMove:
 		if err := shape(1, 1); err != nil {
 			return err
 		}
@@ -272,10 +264,6 @@ func verifyOwnershipOperation(module *Module, op Operation, values map[ValueID]V
 		case OpOwnCopy:
 			if class != "trivial" {
 				return fmt.Errorf("own.copy requires a copy-trivial type, got %s", class)
-			}
-		case OpOwnSemanticCopy:
-			if class != "semantic" || facts.SemanticCopyPlan == "" {
-				return fmt.Errorf("own.semantic-copy requires a resolved infallible semantic-copy plan")
 			}
 		}
 	case OpOwnCopyFromPlace, OpOwnMoveFromPlace:
@@ -300,10 +288,6 @@ func verifyOwnershipOperation(module *Module, op Operation, values map[ValueID]V
 		case OwnCopyTrivial:
 			if class != "trivial" {
 				return fmt.Errorf("trivial own.copy-from-place of a %s type", class)
-			}
-		case OwnCopySemanticInfallible:
-			if class != "semantic" || facts.SemanticCopyPlan == "" {
-				return fmt.Errorf("semantic own.copy-from-place requires a resolved infallible semantic-copy plan")
 			}
 		default:
 			return fmt.Errorf("own.copy-from-place has unknown copy mode %q", facts.CopyMode)
@@ -428,9 +412,6 @@ func formatOwnershipOperation(out *strings.Builder, op Operation) {
 	}
 	if facts.CopyMode != "" {
 		fmt.Fprintf(out, " mode=%s", facts.CopyMode)
-	}
-	if facts.SemanticCopyPlan != "" {
-		fmt.Fprintf(out, " copy-plan=%q", facts.SemanticCopyPlan)
 	}
 	if facts.DestructionPlan != "" {
 		fmt.Fprintf(out, " plan=%q", facts.DestructionPlan)

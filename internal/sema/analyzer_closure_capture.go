@@ -144,7 +144,7 @@ func (a *Analyzer) recordLambdaCaptureFacts(lambda *ast.LambdaExpression) {
 			}
 		default:
 			classification := CopyClassificationOf(symbol.Type)
-			if classification != CopyTrivial && classification != CopySemantic {
+			if classification != CopyTrivial {
 				continue
 			}
 		}
@@ -320,7 +320,7 @@ func (a *Analyzer) defineLambdaCaptures(expr *ast.LambdaExpression, outerSymbols
 			continue
 		}
 		if assigned, exists := outerAssigned[name]; exists && !assigned {
-			a.addErrorAtToken(capture.Name.Token, "cannot capture unassigned variable %s", name)
+			a.reportUnassignedUse(capture.Name.Token, name, &symbol.Token, "cannot capture unassigned variable %s", name)
 			continue
 		}
 		outer := symbol

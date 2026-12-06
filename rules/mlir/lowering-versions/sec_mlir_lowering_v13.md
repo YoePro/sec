@@ -29,7 +29,7 @@ Trivial copy:
 sec.own.copy
 ```
 
-Infallible semantic copy:
+Infallible semantic copy (retired 2026-12-06, `sec_mlir_dialect.md` v11.41.8: Sec has no semantically copyable classification; lowering never produces it):
 
 ```text
 sec.own.semantic_copy

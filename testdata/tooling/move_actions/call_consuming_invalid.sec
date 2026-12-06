@@ -1,0 +1,10 @@
+module main
+@noCopy
+type Resource struct { Raw: int }
+fn Take(first: int, ->value: Resource) void {
+    discard value
+}
+fn Transfer() void {
+    let source := Resource { Raw: 1 }
+    Take(1, source)
+}

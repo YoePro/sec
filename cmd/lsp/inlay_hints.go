@@ -209,11 +209,6 @@ func inlayHintsForSource(uri string, text string, requested lspRange, settings i
 			if node == nil || node.Name == nil || node.Value == nil || !inThisFile(node.Name.Token) {
 				return
 			}
-			if settings.Ownership && node.Ownership == "" {
-				if hint, ok := semanticCopyHint(analyzer, text, node.Value); ok {
-					add(hint)
-				}
-			}
 			if !settings.Types || node.Type != nil || node.Name.Value == "_" {
 				return
 			}
@@ -381,8 +376,6 @@ func callArgumentOwnershipHints(analyzer *sema.Analyzer, text string, call *ast.
 			label = "ref mut"
 		case parameter.Ref || parameter.Type.Kind == sema.ReferenceType:
 			label = "ref"
-		case !parameter.Consuming && sema.CopyClassificationOf(argumentType) == sema.CopySemantic:
-			label = "copy"
 		default:
 			continue
 		}
@@ -395,26 +388,10 @@ func callArgumentOwnershipHints(analyzer *sema.Analyzer, text string, call *ast.
 	return hints
 }
 
-// semanticCopyHint shows `copy` before a plain place initializer whose type
-// copies semantically, such as `let b := a` for a string.
-func semanticCopyHint(analyzer *sema.Analyzer, text string, value ast.Expression) (inlayHint, bool) {
-	if !ownershipPlaceExpression(value) {
-		return inlayHint{}, false
-	}
-	typ, ok := subjectExpressionType(analyzer, value)
-	if !ok || sema.CopyClassificationOf(typ) != sema.CopySemantic {
-		return inlayHint{}, false
-	}
-	token := leftmostExpressionToken(value)
-	if !validDefinitionTokenForHint(token) {
-		return inlayHint{}, false
-	}
-	return inlayHint{Position: tokenRange(text, token).Start, Label: "copy", PaddingRight: true}, true
-}
-
 // matchBindingOwnershipHints shows the compiler-resolved action of a by-value
 // match payload binding after its name: `moves if selected` when the arm
-// would move a move-only payload, and `copy` for a semantic copy. The hint is
+// would move a move-only payload. Copies get no hint: every implicit copy is
+// trivial (copy_move.md § 3.3(1); lsp.md § 17(4)). The hint is
 // placed on the binding, never on the subject, because pattern success alone
 // does not move the subject.
 //
@@ -439,8 +416,6 @@ func matchBindingOwnershipHints(analyzer *sema.Analyzer, text string, match *ast
 		switch resolved.BindingAction {
 		case sema.MatchBindingMove:
 			label = "moves if selected"
-		case sema.MatchBindingCopySemantic:
-			label = "copy"
 		default:
 			continue
 		}

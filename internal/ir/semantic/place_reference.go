@@ -436,7 +436,7 @@ func verifyPlaceReferenceOperation(module *Module, op Operation, values map[Valu
 			return verifyReferenceMetadata(op)
 		}
 		if op.PlaceReadMode == "" && !package14TrivialValue(module, place.Element) {
-			return fmt.Errorf("place.read supports copy-trivial referents only; move-only and semantic-copy reads are unsupported")
+			return fmt.Errorf("place.read supports copy-trivial referents only; move-only reads are unsupported")
 		}
 	case OpPlaceWrite:
 		place, placeOK := placeType(types, firstOperandType(op, values))

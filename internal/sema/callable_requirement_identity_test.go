@@ -107,16 +107,16 @@ fn Valid() void require(task) {
 		t.Fatalf("compatible conversions rejected:\n%s", joined)
 	}
 	for name, tc := range map[string]struct{ body, want string }{
-		"task to none":            {"fn Bad() void {\n    let erased: fn() void := NeedsTask\n    discard erased\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
-		"inside a task":           {"fn Bad() void require(task) {\n    let erased: fn() void := NeedsTask\n    discard erased\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
-		"through a binding":       {"fn Bad() void {\n    let inferred := NeedsTask\n    let erased: fn() void := inferred\n    discard erased\n}\n", "cannot use inferred, which requires require(task), as fn() void"},
-		"task to cancellable":     {"fn Bad() void {\n    let weaker: fn() void require(cancellable) := NeedsTask\n    discard weaker\n}\n", "as fn() void require(cancellable)"},
-		"thread to task":          {"fn Bad() void {\n    let other: fn() bool require(task) := Physical\n    discard other\n}\n", "cannot use Physical, which requires require(thread), as fn() bool require(task)"},
-		"declared to none":        {"fn Bad() void {\n    let erased: fn() void := Declared\n    discard erased\n}\n", "cannot initialize fn() void with fn() void require(task)"},
-		"struct field":            {"type Plain struct {\n    Work: fn() void,\n}\n\nfn Bad() void {\n    let holder := Plain { Work: NeedsTask }\n    discard holder\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
-		"argument":                {"fn Take(work: fn() void) void {\n}\n\nfn Bad() void {\n    Take(NeedsTask)\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
-		"lambda erasure":          {"fn Bad() void {\n    let erased: fn() void := fn() void {\n        Task.Yield()\n    }\n    discard erased\n}\n", "which requires require(task), as fn() void"},
-		"capability independent":  {"fn Bad() void {\n    let wrong: fn() void require(task) := Physical\n    discard wrong\n}\n", ""},
+		"task to none":           {"fn Bad() void {\n    let erased: fn() void := NeedsTask\n    discard erased\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
+		"inside a task":          {"fn Bad() void require(task) {\n    let erased: fn() void := NeedsTask\n    discard erased\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
+		"through a binding":      {"fn Bad() void {\n    let inferred := NeedsTask\n    let erased: fn() void := inferred\n    discard erased\n}\n", "cannot use inferred, which requires require(task), as fn() void"},
+		"task to cancellable":    {"fn Bad() void {\n    let weaker: fn() void require(cancellable) := NeedsTask\n    discard weaker\n}\n", "as fn() void require(cancellable)"},
+		"thread to task":         {"fn Bad() void {\n    let other: fn() bool require(task) := Physical\n    discard other\n}\n", "cannot use Physical, which requires require(thread), as fn() bool require(task)"},
+		"declared to none":       {"fn Bad() void {\n    let erased: fn() void := Declared\n    discard erased\n}\n", "cannot initialize fn() void with fn() void require(task)"},
+		"struct field":           {"type Plain struct {\n    Work: fn() void,\n}\n\nfn Bad() void {\n    let holder := Plain { Work: NeedsTask }\n    discard holder\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
+		"argument":               {"fn Take(work: fn() void) void {\n}\n\nfn Bad() void {\n    Take(NeedsTask)\n}\n", "cannot use NeedsTask, which requires require(task), as fn() void"},
+		"lambda erasure":         {"fn Bad() void {\n    let erased: fn() void := fn() void {\n        Task.Yield()\n    }\n    discard erased\n}\n", "which requires require(task), as fn() void"},
+		"capability independent": {"fn Bad() void {\n    let wrong: fn() void require(task) := Physical\n    discard wrong\n}\n", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			joined := callableRequirementErrors(t, tc.body)

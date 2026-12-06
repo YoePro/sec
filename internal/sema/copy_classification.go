@@ -181,10 +181,6 @@ func aggregateCopyClassification(parts []Type, visiting map[string]bool) CopyCla
 			if result == CopyTrivial {
 				result = CopyConditional
 			}
-		case CopySemantic:
-			if result == CopyTrivial {
-				result = CopySemantic
-			}
 		}
 	}
 	return result

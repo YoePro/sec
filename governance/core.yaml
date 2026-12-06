@@ -109,7 +109,7 @@ integrations:
         result: passed
       - command: go run ./cmd/compiler sema testdata/lsp/named_string_underlying_members_valid.sec
         result: passed with 0 errors and 0 warnings
-    limitations:
+    cross_references:
       - Semantic IR lowering of named string parameters remains blocked by the separately governed Package 13 non-scalar parameter limitation
       - The complete net/url module currently stops at missing function bodies in percent.sec before semantic analysis
 

@@ -259,9 +259,9 @@ value is discarded.
 
 ---
 
-# 14. Infallible semantic copy
+# 14. No hidden duplication
 
-Only infallible semantic copy belongs to implicit/ordinary ownership transfer.
+Implicit and ordinary ownership transfer contains only trivial copies (2026-12-06).
 
 Fallible duplication remains an explicit function returning Result.
 

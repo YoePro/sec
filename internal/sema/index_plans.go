@@ -361,8 +361,6 @@ func arrayIndexTransferAction(elementType Type, use ArrayIndexUseKind) ResolvedA
 	switch CopyClassificationOf(elementType) {
 	case CopyTrivial:
 		return ArrayTransferCopyTrivial
-	case CopySemantic:
-		return ArrayTransferCopySemantic
 	default:
 		return ArrayTransferMove
 	}

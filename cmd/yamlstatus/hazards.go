@@ -25,7 +25,7 @@ type Hazard struct {
 var (
 	dateKeys        = map[string]bool{"integrated": true, "audited": true, "revised": true, "updated": true, "created": true, "reviewed": true}
 	versionKeys     = map[string]bool{"document_revision": true, "revision": true}
-	checklistFields = map[string]bool{"implemented": true, "remaining": true, "partial": true, "required_tests": true, "unimplemented": true}
+	checklistFields = map[string]bool{"implemented": true, "remaining": true, "partial": true}
 )
 
 func findHazards(document *Document) []Hazard {
@@ -39,7 +39,7 @@ func findHazards(document *Document) []Hazard {
 			for i := 0; i+1 < len(node.Content); i += 2 {
 				key, value := node.Content[i].Value, node.Content[i+1]
 				hazards = append(hazards, scalarHazards(document.Path, integration, key, value)...)
-				if checklistFields[key] && value.Kind == yaml.SequenceNode {
+				if (checklistFields[key] || key == "required_tests") && value.Kind == yaml.SequenceNode {
 					hazards = append(hazards, checklistHazards(document.Path, integration, key, value)...)
 				}
 			}

@@ -63,7 +63,7 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 		// rules/declarations/functions.md — §§9,28,36.
 		if paramType.Kind == VoidType || (param.Consuming && paramType.Kind == ReferenceType) ||
 			(param.Variadic && (variadic || index != len(expr.Parameters)-1 || param.Consuming || paramType.Kind == ReferenceType)) {
-			a.addErrorAtToken(param.Name.Token, "invalid lambda parameter mode: consuming, reference and variadic modes must follow ordinary function rules")
+			a.reportInvalidParameterMode(param.Name.Token, "invalid lambda parameter mode: consuming, reference and variadic modes must follow ordinary function rules")
 			continue
 		}
 		variadic = variadic || param.Variadic

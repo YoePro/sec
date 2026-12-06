@@ -513,7 +513,6 @@ func TestArraySpreadTransferActionVocabulary(t *testing.T) {
 		ok             bool
 	}{
 		{CopyTrivial, ArrayTransferCopyTrivial, true},
-		{CopySemantic, ArrayTransferCopySemantic, true},
 		{CopyMoveOnly, "", false},
 		{CopyConditional, "", false},
 		{CopyNonCopyable, "", false},

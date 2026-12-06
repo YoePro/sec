@@ -245,47 +245,71 @@ const (
 	ImmutablePlaceAssignment = "S1284"
 	// ImmutableVariableAssignment rejects assigning an immutable binding.
 	ImmutableVariableAssignment = "S1285"
-	UnresolvedCreationLifecycle                   = "S1247"
-	UnresolvedChildLifecycle                      = "S1280"
-	DetachBeforeCreationHandled                   = "S1281"
-	CAliasOutsideBindingModule                    = "S1248"
-	CAliasInvalidName                             = "S1249"
-	CAliasDuplicate                               = "S1250"
-	CAliasCycle                                   = "S1251"
-	CAliasIllegalTarget                           = "S1252"
-	ExplicitSelfParameter                         = "S1103"
-	ParameterShadowsDeclaration                   = "S1104"
-	GenericParameterShadowsDeclaration            = "S1105"
-	InterfaceMemberMissing                        = "S1106"
-	InterfaceMemberIncompatible                   = "S1107"
-	NoAllocViolation                              = "S1108"
-	ProgramEntryMissing                           = "S1109"
-	ProgramEntryInvalid                           = "S1110"
-	ProgramEntryDuplicate                         = "S1111"
-	AttributeDuplicate                            = "S1112"
-	AttributeDuplicateArgument                    = "S1113"
-	AttributeInvalidArgument                      = "S1114"
-	AttributeNotAllowedOnTarget                   = "S1115"
-	NoBlockViolation                              = "S1116"
-	AttributeConflict                             = "S1117"
-	AttributeArgumentNotCompileTime               = "S1118"
-	ArrayRangeSegmentInvalid                      = "S1119"
-	InvalidUnicodeScalarLiteral                   = "S1120"
-	StackBudgetExceeded                           = "S1121"
-	StackBudgetProofUnavailable                   = "S1122"
-	StackBudgetUnboundedDemand                    = "S1123"
-	RequiredAnalysisInvalid                       = "S1124"
-	RequiredProofUnavailable                      = "S1125"
-	ArenaResetLiveDependency                      = "S1126"
-	ArenaReleaseLiveDependency                    = "S1127"
-	EscapeLocalStorage                            = "S1128"
-	EscapeOuterPlace                              = "S1129"
-	EscapeMatchPayload                            = "S1130"
-	EscapeClosureCapture                          = "S1131"
-	EscapeProvenanceUnknown                       = "S1132"
-	EscapeVariadicPack                            = "S1133"
-	IndexOutOfBounds                              = "S1134"
-	UnitPolymorphismReserved                      = "S1135"
+	// UnassignedUse rejects reading, borrowing or capturing a variable on a
+	// path where it has no value yet (compiler_analysis.md § 32).
+	UnassignedUse = "S1286"
+	// DiscardWithoutValue rejects `discard` without an operand or with `_`
+	// (discard.md §§ 2, 5).
+	DiscardWithoutValue = "S1287"
+	// InvalidExplicitMove rejects an explicit move or consuming operation whose
+	// source is not a reusable, addressable, independently tracked owned
+	// Place, or whose destination cannot take ownership (ownership.md §§ 10–14).
+	InvalidExplicitMove = "S1288"
+	// OverlappingTransfer rejects a move into overlapping storage: a value
+	// moved into itself, or two call arguments transferring overlapping
+	// storage (ownership.md § 14; copy_move.md § 8).
+	OverlappingTransfer = "S1289"
+	// InvalidParameterMode rejects consuming, reference and variadic parameter
+	// modes that cannot combine (functions.md §§ 9, 28, 36).
+	InvalidParameterMode = "S1290"
+	// ResourceOpenAtScopeExit rejects an owned close-tracked resource that is
+	// neither closed nor transferred at scope exit (destruction.md § 6).
+	ResourceOpenAtScopeExit = "S1291"
+	// AssignmentInCondition rejects `=` written where a boolean condition is
+	// required: if, else if, while, assert and match guards (diagnostics.md
+	// § 23; parser_recovery.md § 7.3).
+	AssignmentInCondition              = "S3201"
+	UnresolvedCreationLifecycle        = "S1247"
+	UnresolvedChildLifecycle           = "S1280"
+	DetachBeforeCreationHandled        = "S1281"
+	CAliasOutsideBindingModule         = "S1248"
+	CAliasInvalidName                  = "S1249"
+	CAliasDuplicate                    = "S1250"
+	CAliasCycle                        = "S1251"
+	CAliasIllegalTarget                = "S1252"
+	ExplicitSelfParameter              = "S1103"
+	ParameterShadowsDeclaration        = "S1104"
+	GenericParameterShadowsDeclaration = "S1105"
+	InterfaceMemberMissing             = "S1106"
+	InterfaceMemberIncompatible        = "S1107"
+	NoAllocViolation                   = "S1108"
+	ProgramEntryMissing                = "S1109"
+	ProgramEntryInvalid                = "S1110"
+	ProgramEntryDuplicate              = "S1111"
+	AttributeDuplicate                 = "S1112"
+	AttributeDuplicateArgument         = "S1113"
+	AttributeInvalidArgument           = "S1114"
+	AttributeNotAllowedOnTarget        = "S1115"
+	NoBlockViolation                   = "S1116"
+	AttributeConflict                  = "S1117"
+	AttributeArgumentNotCompileTime    = "S1118"
+	ArrayRangeSegmentInvalid           = "S1119"
+	InvalidUnicodeScalarLiteral        = "S1120"
+	StackBudgetExceeded                = "S1121"
+	StackBudgetProofUnavailable        = "S1122"
+	StackBudgetUnboundedDemand         = "S1123"
+	RequiredAnalysisInvalid            = "S1124"
+	RequiredProofUnavailable           = "S1125"
+	ArenaResetLiveDependency           = "S1126"
+	ArenaReleaseLiveDependency         = "S1127"
+	EscapeLocalStorage                 = "S1128"
+	EscapeOuterPlace                   = "S1129"
+	EscapeMatchPayload                 = "S1130"
+	EscapeClosureCapture               = "S1131"
+	EscapeProvenanceUnknown            = "S1132"
+	EscapeVariadicPack                 = "S1133"
+	IndexOutOfBounds                   = "S1134"
+	UnitPolymorphismReserved           = "S1135"
 	// DefaultCycle and BackendDefaultLeftUndefined are semantic compiler-rule
 	// identities, including failures found during lowering, not build-rule IDs.
 	// Rules: rules/types/default_values.md — "Diagnostics";
@@ -912,6 +936,13 @@ var registry = map[string]Definition{
 	MatchExpressionWithoutValue:                   {ID: MatchExpressionWithoutValue, Name: "control-flow.match-expression-without-value", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
 	ImmutablePlaceAssignment:                      {ID: ImmutablePlaceAssignment, Name: "variables.immutable-place-assignment", Family: "variables", DefaultSeverity: SeverityError, Mandatory: true},
 	ImmutableVariableAssignment:                   {ID: ImmutableVariableAssignment, Name: "variables.immutable-variable-assignment", Family: "variables", DefaultSeverity: SeverityError, Mandatory: true},
+	UnassignedUse:                                 {ID: UnassignedUse, Name: "variables.unassigned-use", Family: "variables", DefaultSeverity: SeverityError, Mandatory: true},
+	DiscardWithoutValue:                           {ID: DiscardWithoutValue, Name: "ownership.discard-without-value", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	InvalidExplicitMove:                           {ID: InvalidExplicitMove, Name: "ownership.invalid-explicit-move", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	OverlappingTransfer:                           {ID: OverlappingTransfer, Name: "ownership.overlapping-transfer", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	InvalidParameterMode:                          {ID: InvalidParameterMode, Name: "functions.invalid-parameter-mode", Family: "functions", DefaultSeverity: SeverityError, Mandatory: true},
+	ResourceOpenAtScopeExit:                       {ID: ResourceOpenAtScopeExit, Name: "ownership.resource-open-at-scope-exit", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
+	AssignmentInCondition:                         {ID: AssignmentInCondition, Name: "control-flow.assignment-in-condition", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasOutsideBindingModule:                    {ID: CAliasOutsideBindingModule, Name: "ffi.c-alias-outside-binding-module", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasInvalidName:                             {ID: CAliasInvalidName, Name: "ffi.c-alias-invalid-name", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	CAliasDuplicate:                               {ID: CAliasDuplicate, Name: "ffi.c-alias-duplicate", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1077,6 +1108,9 @@ var registry = map[string]Definition{
 		Family:          "ownership",
 		DefaultSeverity: SeverityError,
 		Mandatory:       true,
+		Arguments: []ArgumentDefinition{
+			{Name: "transfer_intent", Kind: ArgumentText, Required: false, Description: "consuming-parameter when the destination is a parameter declared to take ownership (`->name`), so a call-site `<-` is the proven repair; absent otherwise."},
+		},
 	},
 	InvalidExplicitDefault: {
 		ID: InvalidExplicitDefault, Name: "types.invalid-explicit-default", Family: "types", DefaultSeverity: SeverityError, Mandatory: true,

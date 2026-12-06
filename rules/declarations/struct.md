@@ -436,8 +436,10 @@ specified by the property rulebook.
 
 Struct copyability is derived according to the canonical copy/move rulebook.
 
-A struct may be trivially or semantically copyable when all relevant fields and
-nominal policies permit safe implicit copy.
+A struct is trivially copyable when all relevant fields and nominal policies
+permit safe implicit copy, and conditionally copyable when that depends on
+resolved type arguments (`copy_move.md` §§ 3.2–3.4; Sec has no semantically
+copyable classification, 2026-12-06).
 
 A struct becomes move-only or non-copyable when required by contained fields,
 resource ownership, destruction semantics, address-stability requirements, or a

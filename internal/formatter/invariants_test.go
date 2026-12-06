@@ -128,6 +128,7 @@ func TestFormattingEmitsNoObsoleteSyntax(t *testing.T) {
 	for _, input := range []string{
 		"module main\n\nfunc F() void {\n}\n",
 		"module main\n\ntype Meters = int\n",
+		"module main\n\nfn Fire(buffer: <- Buffer) void {\n}\n",
 	} {
 		if remaining := obsoleteSyntax(Format(Source{Text: input}, Options{Fix: true}).Text); len(remaining) != 0 {
 			t.Errorf("correction left obsolete syntax %v:\n%s", remaining, input)

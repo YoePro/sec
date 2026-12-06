@@ -3251,7 +3251,8 @@ func diagnosticBelongsToSource(err sema.Error, sourceFile string) bool {
 
 // resolveCoreSources loads core declarations and their parser-owned documentation
 // together, preserving canonical source navigation and hover.
-// Rules: rules/library/core-library.md; rules/concurrency/atomics.md — §§4–5,43.
+// Rules: rules/library/core-library.md; rules/concurrency/atomics.md — §§4–5,43;
+// rules/tooling/testing.md — §§4.3–4.4,28.4.
 func resolveCoreSources(program *ast.Program, sourceFile string, overlays ...sourceOverlay) {
 	if program == nil {
 		return
@@ -3269,6 +3270,15 @@ func resolveCoreSources(program *ast.Program, sourceFile string, overlays ...sou
 	if err != nil || len(matches) == 0 {
 		return
 	}
+	// Implicit core is production source only; core's own tests belong to an
+	// explicit test compilation (testing.md §§ 4.3–4.4, 28.4), as in the CLI.
+	production := matches[:0]
+	for _, match := range matches {
+		if !strings.HasSuffix(match, "_test.sec") {
+			production = append(production, match)
+		}
+	}
+	matches = production
 	sort.Strings(matches)
 	coreStatements := []ast.Statement{}
 	for _, match := range matches {

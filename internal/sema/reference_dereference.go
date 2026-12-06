@@ -66,7 +66,7 @@ func (a *Analyzer) inferDereferenceExpression(expr *ast.PrefixExpression) (Type,
 	}
 	if !a.isPlaceBase(expr) {
 		switch CopyClassificationOf(referent) {
-		case CopyTrivial, CopySemantic:
+		case CopyTrivial:
 		default:
 			a.addErrorAtTokenWithMetadata(
 				expr.Token,
@@ -223,7 +223,7 @@ func referenceValueHelp(expected Type, actual Type, expr ast.Expression) string 
 		return ""
 	}
 	switch CopyClassificationOf(expected) {
-	case CopyTrivial, CopySemantic:
+	case CopyTrivial:
 		return "`" + expr.String() + "` is a reference of type " + typeDisplayName(actual) + "; write `*" + expr.String() + "` to pass a copy of the referenced value."
 	}
 	return ""

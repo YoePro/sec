@@ -44,7 +44,7 @@ func (a *Analyzer) rejectOrdinaryMethodWholeSelfConsumption(place Place, token l
 		place.Root != "self" || len(place.Projections) != 0 {
 		return false
 	}
-	a.addErrorAtToken(token, "ordinary method cannot consume complete self; consume an owned member or use destruction")
+	a.addErrorAtTokenWithMetadata(token, diagnostics.OrdinaryConsumingReceiver, "An ordinary method only borrows self: move out an owned member with `<-self.member`, or let destruction (`free`) end the whole value.", "ordinary method cannot consume complete self; consume an owned member or use destruction")
 	return true
 }
 
@@ -63,7 +63,7 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 	place, ok := a.resolvePlace(value)
 	if !ok {
 		if mode == ast.OwnershipMove {
-			a.addErrorAtToken(token, "explicit move requires a reusable source place")
+			a.reportInvalidExplicitMove(token, moveNeedsPlaceHelp, "explicit move requires a reusable source place")
 			return false
 		}
 		return true
@@ -84,7 +84,7 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 	if a.variadicPackElementExpression(value) && (mode == ast.OwnershipMove || requiresOwnershipTransfer(place.Type) && !isOwnedTypePackElement(place.Type)) {
 		// rules/declarations/functions.md section 34: no direct or partial
 		// move may extract an element from the invocation-lifetime pack.
-		a.addErrorAtToken(expressionToken(value), "cannot move element out of variadic parameter pack")
+		a.reportInvalidExplicitMove(expressionToken(value), moveOutOfPackHelp, "cannot move element out of variadic parameter pack")
 		return false
 	}
 	if a.variadicPackElementExpression(value) && isOwnedTypePackElement(place.Type) {
@@ -97,18 +97,18 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 	}
 	if mode == ast.OwnershipMove {
 		if !place.Addressable {
-			a.addErrorAtToken(token, "explicit move requires an addressable source place")
+			a.reportInvalidExplicitMove(token, moveNeedsPlaceHelp, "explicit move requires an addressable source place")
 			return false
 		}
 		if _, isIndex := value.(*ast.IndexExpression); isIndex {
-			a.addErrorAtToken(token, "explicit indexed extraction is not implemented; move the containing value")
+			a.reportInvalidExplicitMove(token, moveIndexedExtractedHelp, "explicit indexed extraction is not implemented; move the containing value")
 			return false
 		}
 		if a.rejectCustomFreePartialMove(place, expressionToken(value)) {
 			return false
 		}
 		if len(place.Projections) > 0 && !place.PartialMoveSafe {
-			a.addErrorAtToken(token, "partial move requires independently tracked local struct storage")
+			a.reportInvalidExplicitMove(token, moveNeedsTrackedHelp, "partial move requires independently tracked local struct storage")
 			return false
 		}
 		if a.checkBorrowedMovePlace(place, expressionToken(value)) {
@@ -118,12 +118,8 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 		return true
 	}
 	classification := CopyClassificationOf(place.Type)
-	if classification == CopyTrivial || classification == CopySemantic {
-		action := TransferCopyTrivial
-		if classification == CopySemantic {
-			action = TransferCopySemantic
-		}
-		a.recordTransferPlan(value, place, site, action)
+	if classification == CopyTrivial {
+		a.recordTransferPlan(value, place, site, TransferCopyTrivial)
 		return true
 	}
 	moveSyntax := "<-"
@@ -333,7 +329,7 @@ func (a *Analyzer) checkPlaceAvailableForBorrow(place Place, token lexer.Token) 
 		return invalid
 	}
 	if assigned, tracked := a.assigned[place.Root]; tracked && !assigned {
-		a.addErrorAtToken(token, "cannot borrow uninitialized place %s", place.String())
+		a.reportUnassignedUse(token, place.Root, nil, "cannot borrow uninitialized place %s", place.String())
 		return true
 	}
 	movedAt, movedKey, partial, unavailable := a.unavailablePlace(place)
@@ -762,7 +758,7 @@ func (a *Analyzer) validateLambdaCaptureOwnership(expr *ast.LambdaExpression) {
 		}
 
 		classification := CopyClassificationOf(symbol.Type)
-		if classification == CopyTrivial || classification == CopySemantic {
+		if classification == CopyTrivial {
 			// A plain capture copies into its environment slot (P17-13).
 			a.recordAcceptedCopy(capture.Name, place, TransferSiteCapture)
 			continue

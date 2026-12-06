@@ -644,7 +644,7 @@ integrations:
         lowering, foreign array ABI, physical layout, MemRef, LLVM arrays, GEP,
         allocation, and runtime helpers remain explicitly rejected or deferred.
     post_implementation_acceptance: []
-    deferred:
+    cross_references:
       - fixed-array-to-slice borrowing and remaining slice production are tracked by lowering.sec-mlir-package16 (partial); P16 Sema plans and selected Semantic IR type/range/holder/length contracts are implemented, while slice borrowing, source production and schema 12 remain
       - move-out, semantic copy and non-trivial array ownership/destruction remain P17 work (package17-todo.md); P14 and P15 cover only the supported trivial read/replacement subset
       - fixed-array equality and membership lowering remain unsupported by the Semantic IR builder (TestPackage14RejectsDeferredArrayOperatorsAtSemanticIRBoundary)
@@ -906,11 +906,6 @@ integrations:
       llvm_lit: lit 24.0.0dev
       sec_mlir_bin: ${SEC_MLIR_BIN}
       llvm_lit_path: ${LLVM_LIT}
-    deferred:
-      - P16 owns slice values, parameters, borrowing/reborrowing, lengths/indexes and inherited schema-12 integration; represented source/IR/dialect paths are installed, including MD-115 returned-range metadata/verifiers (2026-10-27); projected holders and general path-specific endpoints remain partial. P24 retains physical reference/slice representation.
-      - move-only or semantic-copy reads and non-trivial replacement/destruction remain P17 work (package17-todo.md)
-      - owning dynamic-array backing-storage transitions remain P18 work (package18-todo.md; frontend.dynamic-array-public-api); this is distinct from existing Sema dynamic-array semantics
-      - stable/weak handles, safe-reference/RawPtr conversions, physical reference layout and LLVM lowering, physical epochs, pinning and concurrent invalidation remain outside the implemented P15 core; P24 owns physical layout, call ABI remains separate, and semantic-ir.raw-pointers provides distinct raw values without conversions or an executable Sec MLIR route
     evidence:
       - internal/sema/static_initializers.go
       - internal/sema/static_initializers_test.go
@@ -920,6 +915,11 @@ integrations:
       - internal/lowering/secmlir/receiver_value_copy_test.go
       - testdata/semantic_ir/receiver_value_copy.sec
       - testdata/build/native/static_cte.sec
+    cross_references:
+      - P16 owns slice values, parameters, borrowing/reborrowing, lengths/indexes and inherited schema-12 integration; represented source/IR/dialect paths are installed, including MD-115 returned-range metadata/verifiers (2026-10-27); projected holders and general path-specific endpoints remain partial. P24 retains physical reference/slice representation.
+      - move-only or semantic-copy reads and non-trivial replacement/destruction remain P17 work (package17-todo.md)
+      - owning dynamic-array backing-storage transitions remain P18 work (package18-todo.md; frontend.dynamic-array-public-api); this is distinct from existing Sema dynamic-array semantics
+      - stable/weak handles, safe-reference/RawPtr conversions, physical reference layout and LLVM lowering, physical epochs, pinning and concurrent invalidation remain outside the implemented P15 core; P24 owns physical layout, call ABI remains separate, and semantic-ir.raw-pointers provides distinct raw values without conversions or an executable Sec MLIR route
 
   - id: lowering.sec-mlir-package16
     area: semantic-ir-sec-mlir-and-lowering
@@ -1726,7 +1726,7 @@ integrations:
     name: Borrowed Shared and Mutable Slices
     predecessors:
       - SEC-MLIR-P15 (implemented)
-    deferred:
+    cross_references:
       - reading a contained slice or reference out of an aggregate, rebinding a holder in mutable storage, the fail-closed edge-schedule boundary and an empty child used after its parent's end moved to lowering.sec-mlir-package17 on 2026-11-02
       - Arena-backed source slices wait for Arena lowering; dynamic validity is proved today by epoch-injected builds and represented MLIR
       - owning dynamic T[] backing representation remains P18 work (package18-todo.md; frontend.dynamic-array-public-api)
@@ -1988,7 +1988,7 @@ integrations:
         result: passed with schema-v5 checked-guard verification
       - command: go test ./internal/sema -run 'TestArithmeticTry|TestInvalidArithmeticTry' -v
         result: passed with direct, handled, transitive operand-call, ordinary Result try, and invalid-try effect coverage
-    deferred:
+    cross_references:
       - physical Result representation remains P24 work (lowering.layout), with call ABI separate; ordinary integer-enum carriers, including ArithmeticError enum values, are covered by lowering.integer-enum-representation, but arithmetic-reason-to-error mapping and Result operations are still rejected by the single LLVM track
 
   - id: lowering.sec-mlir-local-try-handlers
@@ -2062,7 +2062,7 @@ integrations:
       - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./internal/lowering/secmlir ./cmd/compiler ./internal/mlir
         result: passed with real sec-mlir-opt integration
     mlir_toolchain: LLVM 24.0.0git optimized build with assertions
-    deferred:
+    cross_references:
       - physical Result representation remains P24 work (lowering.layout), with call ABI separate; ordinary enum errors use the implemented P11/integer-enum route, while legacy core-error operations and arithmetic-reason-to-error mapping are not lowered by the single LLVM track
       - union payload try-handler patterns (MD-029, decided 2026-10-28) are lowered under frontend.errorhandling-v2 md029-error-pattern-ir-lowering and md029-error-pattern-mlir-and-execution; nontrivial owned handler payload transfer/cleanup remains P17 work
 
@@ -2162,7 +2162,7 @@ integrations:
       - command: go test ./internal/ir/semantic ./cmd/compiler -run Package11 -count=1
         result: passed with nominal identity, concrete type-argument, copy-classification, and updated enum-conversion coverage
     mlir_toolchain: LLVM 24.0.0git optimized build with assertions
-    deferred:
+    cross_references:
       - Result-valued runtime integer-to-enum validation and EnumValueError control flow remain unsupported; the implemented lowering.integer-enum-representation route covers ordinary enum constants/equality and proven-exact enum-to-integer conversions, and explicitly rejects sec.enum.from_integer and bit-backed enum lowering
       - physical union tag/payload representation remains P24 work (lowering.layout); call ABI is separate and destruction dispatch remains P17 work; union operations are still rejected by the single LLVM track
       - ownership-sensitive union payload moves, semantic copies, partial moves and nontrivial destruction remain P17 work; P12 supports only its copy-trivial match subset
@@ -3118,7 +3118,10 @@ integrations:
     name: Exact Decimal Semantic Operations
     predecessors:
       - SEC-MLIR-P20 (schema 16, not implemented)
-    known_holes:
+    notes:
+      - "2026-10-28: the existing SEC-MLIR-P21-D1/D2/D3 entries in sec-mlir-dialect_package21.yaml are already decided and reference the accepted correction. Governance follows those same gates; no parallel IDs or blanket implementation acceptance are added."
+      - "verified 2026-10-16: the package's claim that sec/core/decimal.sec declares `ToString() string` is stale; it already returns Result[string, StringError] (body is a TODO stub)"
+    evidence:
       - "fixed 2026-10-30 (MD-068 §§ 9-10, Sema/LSP; internal/sema/decimal_core.go, sec/core/decimal.sec, sec/core/decimal128.sec): decimal and decimal128 expose the compiler-known conversions ToInt, ToInt32, ToInt64, ToInt128, ToFloat, ToFloat32 and ToFloat64 (optional RoundingMode, Result[target, ConversionError], per-type CKM-DECIMAL-* / CKM-DECIMAL128-* identities, arity and argument checks, synthetic hover); the three ToString overloads (default, format, format with separators) are declared in the trusted core sources for both types, decimal128.sec is new; compiler_known_members.md synchronized. The complete MD-068 member family is now registered with identical signatures for both types (TestDecimalConversionMethods, TestDecimalMembersLSP)"
       - "fixed 2026-10-29 (MD-066 § 8, MD-068 § 9(2), Sema; internal/sema/decimal_core.go): decimal and decimal128 expose the compiler-known methods Normalize, Floor, Ceiling, Truncate, Round, Min, Max (receiver type), Abs (Result[T, OverflowError]), Clamp (Result[T, RangeError]), Rescale(scale: int32) and RoundTo(scale: int32[, mode: RoundingMode]) (Result[T, PrecisionError]) with per-type identities, arity and argument checks, core error types resolved at the call, and synthetic hover signatures; compiler_known_members.md records them. Test: TestDecimalCoreMethods."
       - "fixed 2026-10-29 (MD-068 § 9(2), Sema): decimal and decimal128 expose the read-only compiler-known properties IsInteger, IsZero, IsPositive, IsNegative (bool) and Sign (int) with per-type identities CKM-DECIMAL-* / CKM-DECIMAL128-*, synthetic hover documentation and read-only assignment rejection; compiler_known_members.md records the identities. Test: TestDecimalValuePredicateProperties."
@@ -3132,9 +3135,6 @@ integrations:
       - "fixed 2026-10-16 (was a known hole): decimal literal facts (internal/sema DecimalValue) carry an exact arbitrary-precision coefficient, so decimal128 literals beyond int64 are represented exactly (P21 sync § 8); a literal initializes decimal only if its coefficient fits i64 and decimal128 only if it fits i128 (layout.md components); decimal range checks compare exact values, which also fixes a wrong descending-range error for ranges such as 9.95..10.0 whose raw coefficients compared 995 > 100 (TestDecimalLiteralValueUsesLexeme, TestDecimalLiteralsAreExactAndWidthChecked)"
       - "corrected by P22 (rules/mlir/normative-sync/sec_p20_p21_conversion_compatibility_package22.md): P20/P21 conversions must not introduce NumericConversionError; MD-012 already settled the canonical `ConversionError` (OutOfRange, InvalidScalar, PrecisionLoss, ScaleOverflow, NonFinite, Contract(ContractError)) declared in sec/core/error.sec (verified 2026-10-16); P21's NumericConversionError references map to ConversionError"
       - "P21 compatibility audit § 2: P20 assumes binary64 `float`, superseded by MD-014 (target-sized float: f32 on 32-bit, f64 on 64-bit); P20 plans and tests must follow MD-014 before P21 conversions"
-    notes:
-      - "2026-10-28: the existing SEC-MLIR-P21-D1/D2/D3 entries in sec-mlir-dialect_package21.yaml are already decided and reference the accepted correction. Governance follows those same gates; no parallel IDs or blanket implementation acceptance are added."
-      - "verified 2026-10-16: the package's claim that sec/core/decimal.sec declares `ToString() string` is stale; it already returns Result[string, StringError] (body is a TODO stub)"
 
   - id: lowering.sec-mlir-checked-integer-arith
     area: mlir-dialect-conversion
@@ -3332,7 +3332,6 @@ integrations:
     verification:
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./internal/ir/semantic ./internal/lowering/secmlir ./internal/mlir -count=1; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler -run "TestNativeTrackBuildsAndRuns|TestSecMLIRPublication|TestRetainedSecMLIR|TestReference.*Inspection" -count=1 -timeout=150s; go vet ./internal/ir/semantic ./cmd/compiler
         result: "passed 2026-10-29: full IR/emission/toolchain suites (3.5s/15.6s/1.0s), native/publication/inspection regressions (20.5s) and vet. Two whole governance points closed: logical flow 3 to 2 and lowering pipeline 5 to 4."
-    known_holes: null
 
   - id: lowering.integer-enum-representation
     status: implemented

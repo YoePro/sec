@@ -331,7 +331,7 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		}
 		elementType, ok := compilerKnownCollectionElement(lookupType)
 		classification := CopyClassificationOf(elementType)
-		if !ok || classification != CopyTrivial && classification != CopySemantic {
+		if !ok || classification != CopyTrivial {
 			a.addErrorAtToken(memberExpr.Property.Token, "%s requires a copyable set element type", member.Name)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}

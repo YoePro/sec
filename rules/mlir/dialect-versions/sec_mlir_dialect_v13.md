@@ -93,6 +93,8 @@ Source remains semantically valid.
 
 # 5. `sec.own.semantic_copy`
 
+> **Retired 2026-12-06** (`sec_mlir_dialect.md` v11.41.8; rules/corrections/applied/copy-semantic-removal-correction-2026-12-06-20261206.md): Sec has no semantically copyable classification. The text below is historical.
+
 Operand/result:
 
 ```text

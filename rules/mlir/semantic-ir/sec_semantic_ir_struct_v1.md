@@ -237,7 +237,6 @@ Resolved actions may include:
 construct-direct
 copy-trivial
 move
-semantic-copy
 borrow-shared
 borrow-mutable
 ```

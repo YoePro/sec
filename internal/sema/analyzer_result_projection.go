@@ -59,7 +59,7 @@ func (a *Analyzer) inferConsumingResultProjection(
 		return Type{Kind: InvalidType}, value, true
 	}
 	if receiverType.Kind == ReferenceType {
-		a.addErrorAtToken(memberExpr.Property.Token, "%s() consumes an owned Result; use %sRef to inspect a borrowed Result", member.Name, member.Name)
+		a.reportInvalidExplicitMove(memberExpr.Property.Token, "A borrowed Result cannot be consumed: call "+member.Name+"Ref() to inspect it, or consume the owning Result instead.", "%s() consumes an owned Result; use %sRef to inspect a borrowed Result", member.Name, member.Name)
 		return Type{Kind: InvalidType}, value, true
 	}
 
@@ -92,14 +92,14 @@ func (a *Analyzer) inferConsumingResultProjection(
 			return Type{Kind: InvalidType}, value, true
 		}
 		if !place.Addressable {
-			a.addErrorAtToken(memberExpr.Property.Token, "%s() requires an addressable owned Result receiver", member.Name)
+			a.reportInvalidExplicitMove(memberExpr.Property.Token, moveNeedsPlaceHelp, "%s() requires an addressable owned Result receiver", member.Name)
 			return Type{Kind: InvalidType}, value, true
 		}
 		if a.rejectCustomFreePartialMove(place, memberExpr.Property.Token) {
 			return Type{Kind: InvalidType}, value, true
 		}
 		if len(place.Projections) > 0 && !place.PartialMoveSafe {
-			a.addErrorAtToken(memberExpr.Property.Token, "%s() cannot consume this Result projection because its storage is not independently tracked", member.Name)
+			a.reportInvalidExplicitMove(memberExpr.Property.Token, moveNeedsTrackedHelp, "%s() cannot consume this Result projection because its storage is not independently tracked", member.Name)
 			return Type{Kind: InvalidType}, value, true
 		}
 		if a.checkBorrowedMovePlaceForAction(place, memberExpr.Property.Token, "consume") {

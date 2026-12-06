@@ -64,7 +64,7 @@ func TestDynamicArrayReferenceObservations(t *testing.T) {
 						}
 					case OpPlaceWrite:
 						writes++
-					case OpOwnSemanticCopy, OpDynamicArrayAllocate, OpDynamicArrayGrowBacking:
+					case OpDynamicArrayAllocate, OpDynamicArrayGrowBacking:
 						t.Fatalf("%s: observation copied or allocated owner", fn.Name)
 					}
 				}

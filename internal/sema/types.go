@@ -538,7 +538,6 @@ type CopyClassification string
 
 const (
 	CopyTrivial     CopyClassification = "trivial"
-	CopySemantic    CopyClassification = "semantic"
 	CopyMoveOnly    CopyClassification = "move-only"
 	CopyConditional CopyClassification = "conditional"
 	CopyNonCopyable CopyClassification = "non-copyable"

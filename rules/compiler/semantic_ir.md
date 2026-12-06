@@ -975,6 +975,8 @@ VariantInactive
 
 § 34(4) A by-value non-consuming call argument uses copy semantics where the source requires copy.
 
+§ 34(5) Every Semantic IR copy of a Sec value is a trivial copy (`copy_move.md` §§ 3.2–3.3); Semantic IR has no type-defined or semantic-copy-plan copy operation (2026-12-06).
+
 ---
 
 ## § 35 Move

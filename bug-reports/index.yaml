@@ -1876,3 +1876,22 @@ reports:
     resolution: Register mandatory S1284 variables.immutable-place-assignment and S1285 variables.immutable-variable-assignment with shared reporters and help.
     regression_tests:
       - internal/sema/implicit_member_mutation_test.go
+
+  - id: BUG-000077
+    title: LSP loaded core test files into production analysis
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-06"
+    fixed: "2026-12-06"
+    report: fixed/BUG-000077-lsp-core-test-sources.md
+    area: lsp
+    rulebooks:
+      - rules/tooling/testing.md
+      - rules/library/core-library.md
+    governance:
+      - frontend.ownership-v2
+    evidence: "Every LSP analysis that assembled core reported \"test declarations require a TestCompilationPlan; this is a production compilation\" for sec/core/types_test.sec, so ownership quick fixes (which require a clean re-analysis) were never offered."
+    resolution: resolveCoreSources keeps only production core sources (no _test.sec), matching the CLI's productionDependencySources.
+    regression_tests:
+      - cmd/lsp/core_test_sources_test.go

@@ -115,9 +115,9 @@ The result owns an independent destruction responsibility when non-trivial.
 
 # 7. Semantic copy
 
-Semantic copy is valid only with a resolved infallible copy plan.
-
-A failing duplication algorithm is not a SemanticCopy operation.
+Semantic IR has no semantic-copy operation. A copy is a trivial copy
+(`semantic_ir.md` § 34(5)). Fallible or type-defined duplication remains an
+explicit call returning its own result (2026-12-06, rules/corrections/applied/copy-semantic-removal-correction-2026-12-06-20261206.md).
 
 ---
 

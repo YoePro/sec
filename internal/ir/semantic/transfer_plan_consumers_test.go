@@ -135,10 +135,10 @@ fn Unwrap(maybe: Option[Handle]) Option[Handle] {
 
 	// An action without a lowering is a structured boundary, not a fallback.
 	fb := functionBuilder{owner: &builder{analyzer: analyzer, maxPackage: 17}}
-	_, err = fb.unionPayloadAction(sema.StructFieldCopySemanticInfallible, &ast.Identifier{Value: "x"}, sema.Type{Kind: sema.IntType})
+	_, err = fb.unionPayloadAction(sema.ResolvedStructFieldAction("copy-semantic-infallible"), &ast.Identifier{Value: "x"}, sema.Type{Kind: sema.IntType})
 	var unsupported *UnsupportedFeatureError
 	if !errors.As(err, &unsupported) {
-		t.Errorf("semantic-copy payload transfer = %v, want structured unsupported", err)
+		t.Errorf("retired semantic-copy payload transfer = %v, want structured unsupported", err)
 	}
 	if _, err := fb.tryBindingMoves(&ast.TryHandler{}, sema.ResolvedTryHandler{BindingName: "e", BindingType: sema.Type{Kind: sema.StructType}}); !errors.As(err, &unsupported) {
 		t.Errorf("try binding without a transfer plan = %v, want structured unsupported", err)

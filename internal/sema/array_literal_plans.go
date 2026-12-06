@@ -1,6 +1,8 @@
 package sema
 
 import (
+	"fmt"
+
 	"math/big"
 
 	"sec/internal/ast"
@@ -46,8 +48,6 @@ func (a *Analyzer) resolveOrdinaryArrayElement(element ast.Expression, expected 
 			// Preserve P14's ordinary trivial-element encoding. The separate
 			// transfer plan retains the reusable source and copy provenance.
 			return typ, ArrayTransferConstructDirect
-		case CopySemantic:
-			return typ, ArrayTransferCopySemantic
 		}
 	}
 	return typ, ArrayTransferConstructDirect
@@ -83,7 +83,7 @@ func (a *Analyzer) resolveArrayLiteralPlan(expr *ast.ArrayLiteral, expected Type
 			}
 			action, supported := arraySpreadTransferAction(CopyClassificationOf(*concreteSource.Element))
 			if !supported {
-				a.addErrorAtToken(spread.Token, "cannot spread %s into fixed-array literal; indexed expansion would require unsupported consuming element reads", sourceDisplay)
+				a.reportInvalidExplicitMove(spread.Token, fmt.Sprintf("Spreading %s would read its non-copyable elements by value: pass the elements individually with `<-`, or spread a pack of copyable values.", sourceDisplay), "cannot spread %s into fixed-array literal; indexed expansion would require unsupported consuming element reads", sourceDisplay)
 				return ResolvedArrayLiteralPlan{}, false
 			}
 			plan.Entries = append(plan.Entries, ResolvedArrayLiteralEntry{

@@ -1752,6 +1752,56 @@ LogicalResult FailPanicOp::verify() {
   return success();
 }
 
+// TestEventOp::verify keeps test events inside explicit test entries or
+// subtest bodies with a known logical kind (testing.md §§ 10.3, 22, 33.2,
+// 36.1). A subtest event's `assertion` is the subtest's compact site id.
+LogicalResult TestEventOp::verify() {
+  StringRef kind = getKind();
+  bool subtest = kind == "subtest-started" || kind == "subtest-finished";
+  if (!subtest && kind != "expect-failed" && kind != "require-failed" &&
+      kind != "fail" && kind != "skip" && kind != "log" &&
+      kind != "unexpected-error")
+    return emitOpError() << "has unknown test event kind \"" << kind << "\"";
+  if (getAssertion() < 1)
+    return emitOpError(subtest ? "requires a compact subtest site >= 1"
+                               : "requires a compact AssertionId >= 1");
+  size_t operands =
+      kind == "unexpected-error" || kind == "subtest-finished" ? 1 : 0;
+  // An equality failure may carry its expected and actual values: two
+  // scalars of one type (testing.md §§ 18.6, 19.1-19.3).
+  bool equality = (kind == "expect-failed" || kind == "require-failed") &&
+                  getValue().size() == 2;
+  if (equality) {
+    Type compared = getValue()[0].getType();
+    Type scalar = compared;
+    for (;;) {
+      if (auto named = dyn_cast<NamedType>(scalar))
+        scalar = named.getBase();
+      else if (auto distinct = dyn_cast<DistinctType>(scalar))
+        scalar = distinct.getBase();
+      else
+        break;
+    }
+    if (getValue()[1].getType() != compared ||
+        !isa<IntegerType, mlir::FloatType, CharType, RuneType, EnumType, IntType, UIntType>(scalar))
+      return emitOpError("equality values must be two scalars of one type");
+    operands = 2;
+  }
+  if (getValue().size() != operands)
+    return emitOpError() << "kind \"" << kind << "\" takes " << operands
+                         << " operand(s)";
+  if (kind == "subtest-finished") {
+    auto outcome = dyn_cast<IntegerType>(getValue().front().getType());
+    if (!outcome || outcome.getWidth() != 8)
+      return emitOpError("subtest-finished carries the child's 8-bit outcome");
+  }
+  auto function = (*this)->getParentOfType<func::FuncOp>();
+  if (!function || (!function->getAttrOfType<DictionaryAttr>("sec.test_entry") &&
+                    !function->getAttrOfType<DictionaryAttr>("sec.subtest")))
+    return emitOpError("must be inside a function with sec.test_entry or sec.subtest");
+  return success();
+}
+
 LogicalResult FailReferenceGenerationOp::verify() {
   if (getReason() != "panic.invalid-reference-generation")
     return emitOpError("reason must be panic.invalid-reference-generation");

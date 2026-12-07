@@ -175,7 +175,7 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 	}
 
 	var exprType Type
-	if stmt.SynthesizedDefault && declaredType.Kind == ArrayType && arrayShapeOf(declaredType) == ArrayShapeFixed {
+	if stmt.SynthesizedDefault && declaredType.Kind == ArrayType && arrayShapeOf(declaredType) == ArrayShapeFixed && !a.materializedArenaArrayDefault(stmt.Value, declaredType) {
 		// SEC-MLIR Package 14 sections 24-26: the compact DefaultResolution is
 		// authoritative. The bounded legacy ArrayLiteral may be empty for large N
 		// and must never be reinterpreted as a user-written zero-length literal.
@@ -232,4 +232,20 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 		a.recordRawPointerOriginBinding(stmt.Name.Value, stmt.Value)
 		a.recordOwnedCleanupInitialization(stmt, errorsBefore)
 	}
+}
+
+// materializedArenaArrayDefault reports a synthesized fixed-array default
+// whose elements contain a builtin Arena and are all materialized: one
+// compact element default cannot give each element its own fresh domain, so
+// the per-element literal is analyzed like a written one and every Arena {}
+// gets its own default-creation plan. A larger array keeps the compact
+// default, which Semantic IR rejects as a named boundary.
+// Rules: rules/memory/arena.md — § 131(4), (15); rules/types/default_values.md — § 65B(3).
+func (a *Analyzer) materializedArenaArrayDefault(value ast.Expression, declared Type) bool {
+	literal, ok := value.(*ast.ArrayLiteral)
+	length, fixed := exactFixedArrayLength(declared)
+	if !ok || !fixed || !DefaultResolutionHasArena(DefaultValueOf(declared)) {
+		return false
+	}
+	return length.IsInt64() && int64(len(literal.Elements)) == length.Int64()
 }

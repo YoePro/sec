@@ -136,6 +136,9 @@ func (a *Analyzer) propagateTryAssignment(stmt *ast.TryAssignmentStatement, erro
 		a.resolvedTryAssignments[stmt] = ResolvedTryAssignment{
 			Kind: ResolvedTryAssignmentPropagation, ErrorType: errorType, TestBoundary: true,
 		}
+		// testing.md §§ 10.2, 21.1: the failure leaves the test invocation
+		// through ordinary cleanup.
+		a.recordCleanupExit(CleanupExitErrorPropagation, stmt.Token, a.currentCleanupScope, a.cleanupScopeChain(a.currentCleanupScope, 0), true, nil, "")
 		return
 	}
 	if a.insideBlockExpressionBody() && (a.currentFunctionReturn.Kind != ResultType || len(a.currentFunctionReturn.TypeArgs) != 2 || !a.canInitialize(a.currentFunctionReturn.TypeArgs[1], errorType, stmt.Assignment.Value)) {

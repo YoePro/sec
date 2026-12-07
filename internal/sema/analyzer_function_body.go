@@ -34,6 +34,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousClosedResources := a.closedResources
+	previousSpawnArena := a.spawnArena
 	previousBorrows := a.borrows
 	previousLocalRefContainers := a.localRefContainers
 	previousArenaGenerations := a.arenaGenerations
@@ -54,6 +55,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	a.moved = map[string]lexer.Token{}
 	a.availabilityStates = placeAvailabilityStates{}
 	a.closedResources = map[string]lexer.Token{}
+	a.spawnArena = &spawnArenaState{bySpawn: map[*ast.SpawnExpression]*spawnArenaRetention{}, completions: map[lexer.Token]bool{}, handles: map[string]bool{}, bound: map[*ast.SpawnExpression]bool{}}
 	a.borrows = a.staticHolderBorrows()
 	a.localRefContainers = map[string]localReferenceOrigin{}
 	a.arenaGenerations = map[string]int{}
@@ -89,6 +91,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 		a.availabilityStates = previousMoveReasons
 		a.borrows = previousBorrows
 		a.closedResources = previousClosedResources
+		a.spawnArena = previousSpawnArena
 		a.localRefContainers = previousLocalRefContainers
 		a.arenaGenerations = previousArenaGenerations
 		a.currentFunctionName = previousFunctionName

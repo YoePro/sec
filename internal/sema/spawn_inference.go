@@ -15,6 +15,8 @@ func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type,
 		if result.Kind == ResultType && len(result.TypeArgs) == 2 && len(result.TypeArgs[0].TypeArgs) == 1 {
 			a.explainVoidSpawnDiscard(expr, result.TypeArgs[0].TypeArgs[0], errorsBefore)
 			a.recordSpawnResult(expr, result)
+			a.recordSpawnArenaRetention(expr)
+			a.recordSpawnBorrows(expr)
 		}
 	}()
 	child := expr.Value

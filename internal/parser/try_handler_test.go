@@ -97,3 +97,41 @@ func TestParseMatchErrorVariantNarrowing(t *testing.T) {
 		t.Fatalf("non-Err nested pattern must stay invalid: %+v", result.Diagnostics)
 	}
 }
+
+// An indexed try operand followed by its handler block is an index plus
+// handlers, not a generic struct literal `entries[index] { ... }`; a typed
+// generic literal and its recovery are unaffected.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — §§ 12, 19 handler blocks
+//   - rules/foundations/grammar.md — IndexExpression, StructLiteral
+//   - rules/compiler/parser_recovery.md — §§ 7.3, 65
+func TestTryHandlerAfterIndexedOperand(t *testing.T) {
+	input := "module main\nfn F(entries: ref int[], index: uint) int {\n    let entry := try entries[index] {\n        Err(_) => {\n            panic \"bad\"\n        }\n    }\n    return entry\n}\n"
+	result := New(lexer.New(input)).Parse()
+	if result.HasErrors {
+		t.Fatalf("unexpected diagnostics: %+v", result.Diagnostics)
+	}
+	let := result.Program.Statements[1].(*ast.FunctionDeclaration).Body.Statements[0].(*ast.LetStatement)
+	try, ok := let.Value.(*ast.TryExpression)
+	if !ok || len(try.Handlers) != 1 {
+		t.Fatalf("try = %#v", let.Value)
+	}
+	if _, indexed := try.Expression.(*ast.IndexExpression); !indexed {
+		t.Fatalf("operand = %#v", try.Expression)
+	}
+
+	literal := "module main\nfn F() Box[int] {\n    return Box[int] { value: 1 }\n}\n"
+	result = New(lexer.New(literal)).Parse()
+	if result.HasErrors {
+		t.Fatalf("generic literal: %+v", result.Diagnostics)
+	}
+	ret := result.Program.Statements[1].(*ast.FunctionDeclaration).Body.Statements[0].(*ast.ReturnStatement)
+	if _, ok := ret.Value.(*ast.StructLiteral); !ok {
+		t.Fatalf("generic literal = %#v", ret.Value)
+	}
+	broken := "module main\nfn F() Box[int] {\n    return Box[int] { value 1 }\n}\n"
+	if result = New(lexer.New(broken)).Parse(); !result.HasErrors {
+		t.Fatal("a broken generic literal must stay invalid")
+	}
+}

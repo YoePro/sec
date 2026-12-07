@@ -159,6 +159,7 @@ func TestDiagnosticCatalogDetailMatchesRegisteredDefinition(t *testing.T) {
 		"DIAGNOSTIC":       definition.ID,
 		"NAME":             definition.Name,
 		"FAMILY":           definition.Family,
+		"CLASS":            string(diagnostics.Classify(definition.ID)),
 		"DEFAULT_SEVERITY": string(definition.DefaultSeverity),
 		"MANDATORY":        "true",
 		"CONFIGURABLE":     "false",
@@ -193,14 +194,6 @@ func TestDiagnosticCatalogDetailIncludesExtendedExplanation(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if err := runDiagnosticCatalogCommand([]string{diagnostics.UseAfterDiscard}, &out); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out.String(), "DESCRIPTION") {
-		t.Errorf("unexplained diagnostic rendered extended sections:\n%s", out.String())
-	}
-
-	out.Reset()
 	if err := runDiagnosticCatalogCommand([]string{"--json"}, &out); err != nil {
 		t.Fatal(err)
 	}
@@ -212,6 +205,17 @@ func TestDiagnosticCatalogDetailIncludesExtendedExplanation(t *testing.T) {
 		_, explained := diagnostics.Explain(definition.ID)
 		if explained != (definition.Explanation != nil) {
 			t.Errorf("%s: JSON explanation presence %v, registry %v", definition.ID, definition.Explanation != nil, explained)
+		}
+		if !explained {
+			// Check optional rendering without freezing any real ID as forever
+			// undocumented. Completing another family must not invalidate this test.
+			var detail bytes.Buffer
+			if err := runDiagnosticCatalogCommand([]string{definition.ID}, &detail); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(detail.String(), "DESCRIPTION") {
+				t.Errorf("%s: unexplained diagnostic rendered extended sections", definition.ID)
+			}
 		}
 		if definition.ID == diagnostics.UnreachableStatement && (definition.Explanation == nil || len(definition.Explanation.Causes) == 0) {
 			t.Errorf("S3001 JSON explanation incomplete: %+v", definition.Explanation)
@@ -311,4 +315,57 @@ func TestDiagnosticCatalogConfigurationNamespace(t *testing.T) {
 	if !namespaced {
 		t.Fatalf("detail does not show namespace C:\n%s", out.String())
 	}
+}
+
+// TestDiagnosticCatalogCompleteExplanationFamilies checks real CLI renderers for
+// every entry in the completed families, including historical IDs. JSON
+// and human detail are projections of the same detached canonical documentation.
+// Rules: rules/tooling/diagnostics.md §§12(7),13(4)–(6),17.
+func TestDiagnosticCatalogCompleteExplanationFamilies(t *testing.T) {
+	families := map[string]bool{}
+	for _, family := range strings.Fields("control-flow flow-control for errors error-handling panic suspicious performance types units literal operators bounds compile-time temporal collections ffi unsafe asm linking backend pipeline compiler-capability compiler-resource testing ownership borrowing escape destruction cleanup variables initialization stack arena allocation names modules projects declarations struct union interfaces members properties functions calls generics static attribute lexer parser concurrency task atomic blocking thread thread-local") {
+		families[family] = true
+	}
+	var out bytes.Buffer
+	if err := runDiagnosticCatalogCommand([]string{"--json"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var catalog diagnosticCatalog
+	if err := json.Unmarshal(out.Bytes(), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, entry := range catalog.Definitions {
+		if !families[entry.Family] {
+			continue
+		}
+		count++
+		expected, ok := diagnostics.Explain(entry.ID)
+		if !ok || entry.Explanation == nil || !reflect.DeepEqual(expected, *entry.Explanation) {
+			t.Fatalf("%s JSON documentation differs from canonical registry", entry.ID)
+		}
+		out.Reset()
+		if err := runDiagnosticCatalogCommand([]string{entry.ID}, &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, section := range []string{"DESCRIPTION\n", "EXPLANATION\n", "COMMON CAUSES\n", "VALID ALTERNATIVES\n", "EXAMPLE\n", "RELATED\n", "SINCE\n"} {
+			if !strings.Contains(out.String(), section) {
+				t.Errorf("%s detail lacks %q", entry.ID, section)
+			}
+		}
+		if !strings.Contains(out.String(), expected.Description) {
+			t.Errorf("%s detail lost authored description", entry.ID)
+		}
+		// Human detail indents multiline source examples; JSON above verifies
+		// the complete original bytes, while each displayed line must remain.
+		for _, line := range strings.Split(expected.Example, "\n") {
+			if text := strings.TrimSpace(line); text != "" && !strings.Contains(out.String(), text) {
+				t.Errorf("%s detail lost example line %q", entry.ID, line)
+			}
+		}
+	}
+	if count == 0 {
+		t.Fatal("family conformance selected no entries")
+	}
+	t.Logf("verified detail and JSON explanations for %d registered IDs", count)
 }

@@ -255,11 +255,17 @@ LogicalResult normalizeSecIntegerStorage(ModuleOp module) {
 
 // foldRoundTripCasts removes the signless -> semantic -> signless cast pairs
 // that keep a normalized storage load's source signedness visible during
-// conversion (normalizeSecIntegerStorage); no cast survives the pass.
+// conversion (normalizeSecIntegerStorage); no cast survives the pass. An
+// inverse erased while folding an earlier cast is itself in the worklist, so
+// erased casts are skipped rather than visited again (named float bridges
+// form such chains, MD-150).
 void foldRoundTripCasts(ModuleOp module) {
   SmallVector<UnrealizedConversionCastOp> casts;
   module.walk([&](UnrealizedConversionCastOp cast) { casts.push_back(cast); });
+  llvm::SmallPtrSet<Operation *, 16> erased;
   for (UnrealizedConversionCastOp cast : casts) {
+    if (erased.contains(cast.getOperation()))
+      continue;
     if (cast->getNumOperands() != 1 || cast->getNumResults() != 1)
       continue;
     Value source = cast.getOperand(0);
@@ -269,12 +275,13 @@ void foldRoundTripCasts(ModuleOp module) {
           inverse->getNumResults() == 1 &&
           inverse.getResult(0).getType() == source.getType()) {
         inverse.getResult(0).replaceAllUsesWith(source);
+        erased.insert(inverse.getOperation());
         inverse.erase();
       }
     }
   }
   for (UnrealizedConversionCastOp cast : casts)
-    if (cast->use_empty())
+    if (!erased.contains(cast.getOperation()) && cast->use_empty())
       cast.erase();
 }
 
@@ -1115,7 +1122,9 @@ public:
     WalkResult preconditions = module.walk([&](func::FuncOp function) {
       if (failed(sec::verifyCheckedIntegerGuards(function)))
         return WalkResult::interrupt();
-      if (!function.isExternal())
+      // Test-event sinks (sec-outline-test-events) are internal
+      // placeholders that sec-lower-test-harness erases; no ABI boundary.
+      if (!function.isExternal() || function->hasAttr("sec.test_event_sink"))
         return WalkResult::advance();
       for (auto [index, type] : llvm::enumerate(function.getArgumentTypes())) {
         auto integer = dyn_cast<IntegerType>(type);

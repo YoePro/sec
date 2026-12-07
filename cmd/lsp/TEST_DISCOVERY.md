@@ -49,13 +49,13 @@ string, treat the name filter as a module selector or substitute a host build.
 The selection is metadata, not a new CLI argument grammar or a transportable
 proof that the compiled artifact exists.
 
-Both actions currently report `available: false`, with the outstanding static
-harness/lowering/CLI execution dependency stated in `reason`. Debug also names
+Both actions currently report `available: false`, with the outstanding
+editor-to-`sec test` execution wiring stated in `reason`. Debug also names
 its missing debugger integration. Do not construct debug flags, launch another
-runner or display an enabled execution control from this metadata. Future
-execution must use the canonical `sec test` compilation/result path and the
-explicit execution provider. The native provider alone does not supply a
-compiler-generated test harness.
+runner or display an enabled execution control from this metadata. `sec test`
+now builds the compiler-generated static harness and runs it through the
+hosted execution provider; editor execution must use that canonical
+compilation/result path (`sec test --json`), never a second runner.
 
 The request owns a private analyzer in `CompilationTest` mode. Other editor
 queries over test-only documents also select that mode through the shared

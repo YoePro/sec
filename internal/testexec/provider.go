@@ -29,6 +29,23 @@ type Artifact struct {
 type Test struct {
 	Identity sema.TestIdentity
 	Source   sema.TestSourceLocation
+	// ID is the artifact's compact TestId and Assertions its host-side
+	// event metadata; providers whose transport carries compact identities
+	// (the hosted event channel) require them (testing.md §§ 36.1–36.2).
+	ID         uint32
+	Assertions []Assertion
+	// Subtests are the test's compact subtest sites (testing.md § 22).
+	Subtests []Subtest
+}
+
+// Subtest is the host-side metadata of one testing.Run site of a test: its
+// compact site id, the enclosing subtest site (0 for the test body) and its
+// name, which extends the parent identity (testing.md §§ 6.4, 22.4, 36.2).
+type Subtest struct {
+	Site   uint32
+	Parent uint32
+	Name   string
+	Source sema.TestSourceLocation
 }
 
 // Capabilities are probed for the exact selected artifact, not the compiler
@@ -102,6 +119,10 @@ type Failure struct {
 	Expected        string
 	Actual          string
 	UnexpectedError string
+	// NotEqual marks an equality expectation whose values were not equal;
+	// Type names the compared type (testing.md §§ 19.1, 19.4).
+	NotEqual bool
+	Type     string
 }
 
 // Invocation reports a completed top-level test or hierarchical subtest.
@@ -110,9 +131,14 @@ type Failure struct {
 // Rules: rules/tooling/testing.md — §§3.3,6,19–20,31.
 type Invocation struct {
 	Identity sema.TestIdentity
+	// Source is the declaration of the test, or the testing.Run site of a
+	// subtest (testing.md § 31.2).
+	Source   sema.TestSourceLocation
 	Outcome  Outcome
 	Message  string
 	Failures []Failure
+	// Logs are the testing.Log messages of the invocation, in order.
+	Logs []string
 }
 
 type FaultKind string

@@ -1,0 +1,786 @@
+{
+  "S1030": {
+    "description": "A test declaration appears outside a test source file.",
+    "explanation": "A test declaration appears outside a test source file. rules/tooling/testing.md — test source files. A test declaration was placed in ordinary production source rather than a permitted test file.",
+    "common_causes": [
+      "A test declaration was placed in ordinary production source rather than a permitted test file."
+    ],
+    "valid_alternatives": [
+      "Move the declaration into the test source universe and keep production declarations independent of test-only code."
+    ],
+    "example": "Scenario: a top-level test is written in ordinary library.sec instead of a permitted *_test.sec source.",
+    "related": [
+      "S1282",
+      "S1145"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1031": {
+    "description": "A test has an empty name.",
+    "explanation": "A test has an empty name. rules/tooling/testing.md — test identity. The declaration's literal name does not provide a nonempty stable test identity.",
+    "common_causes": [
+      "The declaration's literal name does not provide a nonempty stable test identity."
+    ],
+    "valid_alternatives": [
+      "Give the test a nonempty descriptive literal name under the canonical test syntax."
+    ],
+    "example": "Scenario: a test declaration uses an empty string as its name.",
+    "related": [
+      "S1032",
+      "S1030"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1032": {
+    "description": "Two test declarations have the same canonical identity.",
+    "explanation": "Two test declarations have the same canonical identity. rules/tooling/testing.md — canonical test identity. The selected test source universe contains declarations whose module/path/name identities collide.",
+    "common_causes": [
+      "The selected test source universe contains declarations whose module/path/name identities collide."
+    ],
+    "valid_alternatives": [
+      "Rename or remove the duplicate while preserving independent selection of distinct tests."
+    ],
+    "example": "Scenario: the same module contains two declarations with the same test identity.",
+    "related": [
+      "S1031",
+      "S1282"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1033": {
+    "description": "A test body attempts to return an ordinary value.",
+    "explanation": "A test body attempts to return an ordinary value. rules/tooling/testing.md — test invocation completion. A return expression treats the test invocation boundary as a value-returning function.",
+    "common_causes": [
+      "A return expression treats the test invocation boundary as a value-returning function."
+    ],
+    "valid_alternatives": [
+      "Use the test's defined control operations or a bare return; put value-returning computations in ordinary helper functions."
+    ],
+    "example": "Scenario: a test body contains return 42.",
+    "related": [
+      "S1034",
+      "S1044"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1034": {
+    "description": "A testing control operation appears outside an allowed test context.",
+    "explanation": "A testing control operation appears outside an allowed test context. rules/tooling/testing.md — compiler-known test context. A test-only operation is used where no current test invocation can receive its outcome.",
+    "common_causes": [
+      "A test-only operation is used where no current test invocation can receive its outcome."
+    ],
+    "valid_alternatives": [
+      "Use it within its permitted test execution context, or return an ordinary typed result from production/helper code."
+    ],
+    "example": "Scenario: production code calls a compiler-known testing control operation.",
+    "related": [
+      "S1033",
+      "S1145"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1035": {
+    "description": "Expect arguments do not satisfy the testing operation's signature.",
+    "explanation": "Expect arguments do not satisfy the testing operation's signature. rules/tooling/testing.md — Expect contract. The condition or optional information has an invalid type/count for Expect.",
+    "common_causes": [
+      "The condition or optional information has an invalid type/count for Expect."
+    ],
+    "valid_alternatives": [
+      "Pass the required boolean assertion and supported diagnostic information; use equality-specific operations when appropriate."
+    ],
+    "example": "Scenario: Expect receives an integer instead of a boolean condition.",
+    "related": [
+      "S1036",
+      "S1042"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1036": {
+    "description": "Require arguments do not satisfy the testing operation's signature.",
+    "explanation": "Require arguments do not satisfy the testing operation's signature. rules/tooling/testing.md — Require contract. The operation lacks a valid required boolean condition or uses unsupported extra arguments.",
+    "common_causes": [
+      "The operation lacks a valid required boolean condition or uses unsupported extra arguments."
+    ],
+    "valid_alternatives": [
+      "Supply the defined boolean condition and permitted information; remember that Require failure terminates the current invocation."
+    ],
+    "example": "Scenario: Require is called without a condition.",
+    "related": [
+      "S1035",
+      "S1043"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1037": {
+    "description": "Log arguments do not match the defined testing log operation.",
+    "explanation": "Log arguments do not match the defined testing log operation. rules/tooling/testing.md — Log contract. The argument count/type or formatting form is outside Log's compiler-known contract.",
+    "common_causes": [
+      "The argument count/type or formatting form is outside Log's compiler-known contract."
+    ],
+    "valid_alternatives": [
+      "Use the documented log signature and explicit formatting operations instead of inventing an implicit variadic conversion."
+    ],
+    "example": "Scenario: Log is called with an unsupported argument shape.",
+    "related": [
+      "S1035",
+      "S1044"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1292": {
+    "description": "testing.Run arguments do not match the subtest operation.",
+    "explanation": "testing.Run(name, body) creates a nested test invocation: name is a runtime string and body is a parameterless void callable written with the canonical lambda syntax, run once synchronously. Rules: rules/tooling/testing.md §§ 22.2-22.6.",
+    "common_causes": [
+      "Passing a name that is not a string, a body with parameters or a return value, or a different number of arguments."
+    ],
+    "valid_alternatives": [
+      "Call testing.Run(name, fn() void { ... }) with a string name; capture case data explicitly with capture(...)."
+    ],
+    "example": "Scenario: testing.Run(\"case\", fn(value: int) void { }) gives the subtest body a parameter.",
+    "related": [
+      "S1037",
+      "S1044"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1041": {
+    "description": "A generic extern has no resolved concrete foreign ABI surface.",
+    "explanation": "A generic extern has no resolved concrete foreign ABI surface. rules/platform/ffi.md — concrete foreign ABI declarations. An unresolved type parameter reaches an extern declaration/call that needs a concrete ABI signature.",
+    "common_causes": [
+      "An unresolved type parameter reaches an extern declaration/call that needs a concrete ABI signature."
+    ],
+    "valid_alternatives": [
+      "Provide the permitted concrete foreign binding or specialization facts; do not lower an open generic signature as a host ABI guess."
+    ],
+    "example": "Scenario: an extern parameter still contains an unresolved generic type at the ABI boundary.",
+    "related": [
+      "S1079",
+      "S1077"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1042": {
+    "description": "ExpectEqual operands do not satisfy its equality contract.",
+    "explanation": "ExpectEqual operands do not satisfy its equality contract. rules/tooling/testing.md — ExpectEqual contract. The arguments have an invalid count or do not provide the compatible comparison required by ExpectEqual.",
+    "common_causes": [
+      "The arguments have an invalid count or do not provide the compatible comparison required by ExpectEqual."
+    ],
+    "valid_alternatives": [
+      "Pass compatible values with defined equality and use an explicit conversion only when the language defines it."
+    ],
+    "example": "Scenario: ExpectEqual compares an integer and an unrelated struct value.",
+    "related": [
+      "S1043",
+      "S1019"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1043": {
+    "description": "RequireEqual operands do not satisfy its equality contract.",
+    "explanation": "RequireEqual operands do not satisfy its equality contract. rules/tooling/testing.md — RequireEqual contract. The operation cannot form its required compatible equality test.",
+    "common_causes": [
+      "The operation cannot form its required compatible equality test."
+    ],
+    "valid_alternatives": [
+      "Use compatible comparable operands; keep its invocation-terminating failure behavior distinct from ExpectEqual."
+    ],
+    "example": "Scenario: RequireEqual receives incompatible operand types.",
+    "related": [
+      "S1042",
+      "S1036"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1044": {
+    "description": "Arguments do not match a test termination/control operation.",
+    "explanation": "Arguments do not match a test termination/control operation. rules/tooling/testing.md — test control signatures. Pass, Fail, Skip or another control form is called with an unsupported count/type of information.",
+    "common_causes": [
+      "Pass, Fail, Skip or another control form is called with an unsupported count/type of information."
+    ],
+    "valid_alternatives": [
+      "Use that operation's exact documented signature; an ordinary return value is not a test outcome payload."
+    ],
+    "example": "Scenario: a test control call is given an argument its canonical signature does not accept.",
+    "related": [
+      "S1033",
+      "S1034"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1076": {
+    "description": "The requested c:: fundamental type is unknown.",
+    "explanation": "The requested c:: fundamental type is unknown. rules/platform/ffi.md §5 — fundamental C scalar names. A misspelled or unsupported fundamental name is used in compiler-owned C qualification.",
+    "common_causes": [
+      "A misspelled or unsupported fundamental name is used in compiler-owned C qualification."
+    ],
+    "valid_alternatives": [
+      "Use a defined c:: fundamental spelling, or a separately supplied platform binding namespace for library typedefs."
+    ],
+    "example": "c::not_a_fundamental",
+    "related": [
+      "S1078",
+      "S1077"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1077": {
+    "description": "The selected plan has no resolved C ABI model for this operation.",
+    "explanation": "The selected plan has no resolved C ABI model for this operation. rules/platform/ffi.md §5 and rules/platform/abi.md — selected C ABI model. A foreign scalar's width/layout/calling convention cannot be resolved from verified target facts.",
+    "common_causes": [
+      "A foreign scalar's width/layout/calling convention cannot be resolved from verified target facts."
+    ],
+    "valid_alternatives": [
+      "Select or supply the required target C ABI facts; never substitute the compiler host's C widths."
+    ],
+    "example": "Scenario: c::long is needed but the CompilationPlan has no usable C ABI model.",
+    "related": [
+      "S1076",
+      "S1079"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1078": {
+    "description": "A qualified C binding type is unresolved in the selected environment.",
+    "explanation": "A qualified C binding type is unresolved in the selected environment. rules/platform/ffi.md §6 — binding environments. The target/library binding environment does not supply the requested declaration or has not been selected/resolved.",
+    "common_causes": [
+      "The target/library binding environment does not supply the requested declaration or has not been selected/resolved."
+    ],
+    "valid_alternatives": [
+      "Use the selected platform binding declaration or provide its defined environment metadata; importing an unrelated host typedef is not a fallback."
+    ],
+    "example": "c::stddef::size_t in a plan whose binding environment does not provide it.",
+    "related": [
+      "S1076",
+      "S1077"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1079": {
+    "description": "A type is not legal at this foreign ABI boundary.",
+    "explanation": "A type is not legal at this foreign ABI boundary. rules/platform/ffi.md — supported foreign type shapes. An extern parameter/result/field requires a representation the FFI contract does not allow here.",
+    "common_causes": [
+      "An extern parameter/result/field requires a representation the FFI contract does not allow here."
+    ],
+    "valid_alternatives": [
+      "Use an explicitly permitted ABI representation or a safe wrapper that translates to one; unsafe does not invent an ABI."
+    ],
+    "example": "Scenario: an ordinary owning Sec value without a foreign representation is used directly in an extern ABI slot.",
+    "related": [
+      "S1041",
+      "S1077"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1080": {
+    "description": "The raw-pointer null sentinel is used outside an explicit unsafe context.",
+    "explanation": "The raw-pointer null sentinel is used outside an explicit unsafe context. rules/platform/ffi.md §11 — null sentinel scope. Source uses null without the required lexical unsafe authorization.",
+    "common_causes": [
+      "Source uses null without the required lexical unsafe authorization."
+    ],
+    "valid_alternatives": [
+      "Use the explicitly authorized foreign/raw-pointer operation inside unsafe, or Option[T] for ordinary optional Sec values."
+    ],
+    "example": "if pointer is null { return } outside unsafe.",
+    "related": [
+      "S1081",
+      "S1082"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1081": {
+    "description": "Null has no supported raw-pointer expected type here.",
+    "explanation": "Null has no supported raw-pointer expected type here. rules/platform/ffi.md §11 — contextual null typing. The sentinel is used as if it were an ordinary self-typed value.",
+    "common_causes": [
+      "The sentinel is used as if it were an ordinary self-typed value."
+    ],
+    "valid_alternatives": [
+      "Provide an unambiguous supported foreign/raw-pointer context inside unsafe, or use None with an actual Option type."
+    ],
+    "example": "Scenario: unsafe code attempts to infer an ordinary local variable solely from null.",
+    "related": [
+      "S1080",
+      "S1083"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1082": {
+    "description": "Null is compared using equality instead of its defined state test.",
+    "explanation": "Null is compared using equality instead of its defined state test. rules/platform/ffi.md §11 — null tests. The expression uses == or != with the foreign/raw-pointer sentinel.",
+    "common_causes": [
+      "The expression uses == or != with the foreign/raw-pointer sentinel."
+    ],
+    "valid_alternatives": [
+      "Use pointer is null or pointer is not null inside the required unsafe context; do not add nullable ordinary references."
+    ],
+    "example": "unsafe { let missing := pointer == null }",
+    "related": [
+      "S1080",
+      "S1083"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1083": {
+    "description": "The operand of a null state test is not a supported raw/foreign pointer.",
+    "explanation": "The operand of a null state test is not a supported raw/foreign pointer. rules/platform/ffi.md §11 — null-test operand. An ordinary value is tested against the raw-pointer sentinel.",
+    "common_causes": [
+      "An ordinary value is tested against the raw-pointer sentinel."
+    ],
+    "valid_alternatives": [
+      "Use an appropriate raw-pointer operand inside unsafe, or test the actual Option/union state for ordinary Sec values."
+    ],
+    "example": "unsafe { let missing := integerValue is null }",
+    "related": [
+      "S1081",
+      "S1082"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1124": {
+    "description": "A required analysis did not produce a valid result.",
+    "explanation": "A required analysis did not produce a valid result. rules/compiler/compiler_analysis.md — mandatory analysis validity. The compiler cannot treat missing/invalid mandatory safety facts as successful verification.",
+    "common_causes": [
+      "The compiler cannot treat missing/invalid mandatory safety facts as successful verification."
+    ],
+    "valid_alternatives": [
+      "Resolve the reported analysis failure or unsupported producer before relying on its conclusions; an optional advisory setting cannot disable mandatory proof."
+    ],
+    "example": "Scenario: a compilation step requires safety analysis whose canonical result is invalid.",
+    "related": [
+      "S1125",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1125": {
+    "description": "A required safety proof is unavailable.",
+    "explanation": "A required safety proof is unavailable. rules/compiler/compiler_analysis.md — mandatory proof availability. The compiler has insufficient canonical facts to establish a mandatory obligation.",
+    "common_causes": [
+      "The compiler has insufficient canonical facts to establish a mandatory obligation."
+    ],
+    "valid_alternatives": [
+      "Provide the necessary verified facts or restructure the program within supported proofs; unknown is not a positive safety result."
+    ],
+    "example": "Scenario: a mandatory safety check needs a producer that has no complete proof result for the selected plan.",
+    "related": [
+      "S1124",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1137": {
+    "description": "Lowering left a required default value undefined.",
+    "explanation": "Lowering left a required default value undefined. rules/types/default_values.md §57 — backend default lowering. The frontend resolved a defined Sec default, but the backend path did not materialize it.",
+    "common_causes": [
+      "The frontend resolved a defined Sec default, but the backend path did not materialize it."
+    ],
+    "valid_alternatives": [
+      "Report/complete the missing lowering with its resolved default facts; do not replace a defined default with arbitrary uninitialized bytes."
+    ],
+    "example": "Scenario: a defined aggregate default reaches emission without a concrete initialized representation.",
+    "related": [
+      "S1062",
+      "S1244"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1141": {
+    "description": "An unsafe callable does not match the destination function-value safety contract.",
+    "explanation": "An unsafe callable does not match the destination function-value safety contract. rules/memory/unsafe.md §39 — function-value compatibility. A conversion or assignment would erase unsafe calling obligations, or the callable safety types otherwise disagree.",
+    "common_causes": [
+      "A conversion or assignment would erase unsafe calling obligations, or the callable safety types otherwise disagree."
+    ],
+    "valid_alternatives": [
+      "Use the matching explicitly unsafe callable type where supported, or a genuine safe wrapper that proves the required obligations."
+    ],
+    "example": "Scenario: an unsafe function is assigned to an ordinary safe fn-valued variable.",
+    "related": [
+      "S1240",
+      "S1241"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1142": {
+    "description": "A raw-pointer interpretation is proven to dereference null.",
+    "explanation": "A raw-pointer interpretation is proven to dereference null. rules/memory/unsafe.md §§20–21 — raw pointer validity. The compiler knows that an operation requires pointed-to storage but the pointer is null.",
+    "common_causes": [
+      "The compiler knows that an operation requires pointed-to storage but the pointer is null."
+    ],
+    "valid_alternatives": [
+      "Avoid the operation on the null path and establish a valid pointer before interpreting it; unsafe authorization is not a non-nullness proof."
+    ],
+    "example": "Scenario: a pointer proven null is used for a raw Read operation.",
+    "related": [
+      "S1204",
+      "S1206"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1145": {
+    "description": "Production code depends on a test-only declaration.",
+    "explanation": "Production code depends on a test-only declaration. rules/tooling/testing.md — test-only dependency direction. Name/type/member resolution crosses from production source into the test source universe.",
+    "common_causes": [
+      "Name/type/member resolution crosses from production source into the test source universe."
+    ],
+    "valid_alternatives": [
+      "Move shared production functionality into production code; tests may depend on production, not the reverse."
+    ],
+    "example": "Scenario: an ordinary library function calls a helper declared only in *_test.sec.",
+    "related": [
+      "S1030",
+      "S1282"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1177": {
+    "description": "This concrete use needs heterogeneous pack expansion that is not available at this boundary.",
+    "explanation": "This concrete use needs heterogeneous pack expansion that is not available at this boundary. rules/corrections/applied/md117-heterogeneous-variadic-type-packs-correction-20261121.md — concrete pack expansion. The declaration is recognized, but the selected parameter/body/expansion/lowering mode needs unsupported concrete pack machinery.",
+    "common_causes": [
+      "The declaration is recognized, but the selected parameter/body/expansion/lowering mode needs unsupported concrete pack machinery."
+    ],
+    "valid_alternatives": [
+      "Use a supported pack mode or complete the named expansion capability; do not replace the pack by a runtime container or an ordinary single-type parameter."
+    ],
+    "example": "Scenario: a concrete heterogeneous call reaches a pack expansion mode that its selected compiler phase cannot represent.",
+    "related": [
+      "S1239",
+      "S1268"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1186": {
+    "description": "The compiler cannot supply the required hardware schema facts.",
+    "explanation": "The compiler cannot supply the required hardware schema facts. rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md §13 — hardware schema capability. A hardware declaration needs canonical schema facts unavailable in this compiler capability boundary.",
+    "common_causes": [
+      "A hardware declaration needs canonical schema facts unavailable in this compiler capability boundary."
+    ],
+    "valid_alternatives": [
+      "Provide the defined schema implementation before relying on the declaration; do not infer endpoint/layout facts from a familiar name."
+    ],
+    "example": "Sec 0.5 scenario: a hardware declaration needs a schema family the compiler cannot resolve.",
+    "related": [
+      "S1187",
+      "S1125"
+    ],
+    "since": "Sec 0.5 hardware surface; explicit capability diagnostics remain inspectable in Sec 0.1.1."
+  },
+  "S1187": {
+    "description": "The selected plan lacks the required canonical hardware context.",
+    "explanation": "The selected plan lacks the required canonical hardware context. rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md §13 — hardware context capability. A hardware declaration needs resolved target/domain/region context that is absent or not usable.",
+    "common_causes": [
+      "A hardware declaration needs resolved target/domain/region context that is absent or not usable."
+    ],
+    "valid_alternatives": [
+      "Resolve the defined hardware plan facts or leave the construct unsupported; do not substitute the host address space."
+    ],
+    "example": "Sec 0.5 scenario: an endpoint declaration has no resolved hardware address-domain context.",
+    "related": [
+      "S1186",
+      "S1125"
+    ],
+    "since": "Sec 0.5 hardware surface; explicit capability diagnostics remain inspectable in Sec 0.1.1."
+  },
+  "S1204": {
+    "description": "A raw-pointer interpretation lacks explicit unsafe authorization.",
+    "explanation": "A raw-pointer interpretation lacks explicit unsafe authorization. rules/memory/unsafe.md §§19–21 — raw pointer interpretation. The operation interprets external storage rather than merely storing or transporting a pointer value.",
+    "common_causes": [
+      "The operation interprets external storage rather than merely storing or transporting a pointer value."
+    ],
+    "valid_alternatives": [
+      "Mark the exact unsafe operation or a justified unsafe block, retaining all validity/lifetime obligations."
+    ],
+    "example": "Scenario: pointer.Read() is performed outside an unsafe context.",
+    "related": [
+      "S1241",
+      "S1142"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1205": {
+    "description": "The requested raw-pointer operation has no defined valid form.",
+    "explanation": "The requested raw-pointer operation has no defined valid form. rules/memory/unsafe.md §§19–24 — defined raw-pointer operations. An unsupported operation or incompatible pointer/operand type is used at the raw-storage boundary.",
+    "common_causes": [
+      "An unsupported operation or incompatible pointer/operand type is used at the raw-storage boundary."
+    ],
+    "valid_alternatives": [
+      "Use the documented pointer operation and compatible representation; unsafe is not permission for arbitrary pointer semantics."
+    ],
+    "example": "Scenario: a raw pointer is used with an unsupported arithmetic or interpretation form.",
+    "related": [
+      "S1204",
+      "S1206"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1206": {
+    "description": "A raw-pointer operation uses storage whose origin is no longer valid.",
+    "explanation": "A raw-pointer operation uses storage whose origin is no longer valid. rules/memory/unsafe.md §§21,29 — raw pointer lifetime. The compiler has evidence that the referent's lifetime ended or its storage was invalidated.",
+    "common_causes": [
+      "The compiler has evidence that the referent's lifetime ended or its storage was invalidated."
+    ],
+    "valid_alternatives": [
+      "Keep the referent alive through the operation or obtain a new valid pointer; an unsafe marker cannot extend a lifetime."
+    ],
+    "example": "Scenario: a pointer derived from local storage is read after that storage's lifetime ended.",
+    "related": [
+      "S1142",
+      "S1204"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1207": {
+    "description": "An asm register operand has an invalid type for its resolved constraint.",
+    "explanation": "An asm register operand has an invalid type for its resolved constraint. rules/platform/inline_assembly.md — register operands. The operand's value/representation cannot satisfy the assembly register class or width.",
+    "common_causes": [
+      "The operand's value/representation cannot satisfy the assembly register class or width."
+    ],
+    "valid_alternatives": [
+      "Use a compatible operand type/constraint and explicit supported conversions; do not assume aggregate values fit a scalar register."
+    ],
+    "example": "Scenario: an aggregate value is bound to an ordinary scalar-register asm operand.",
+    "related": [
+      "S1079",
+      "S1241"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1239": {
+    "description": "The compiler recognizes a construct but cannot implement the required capability here.",
+    "explanation": "The compiler recognizes a construct but cannot implement the required capability here. rules/compiler/compiler_pipeline.md — implementation capability boundaries. A supported syntax/semantic form reaches a named missing implementation path.",
+    "common_causes": [
+      "A supported syntax/semantic form reaches a named missing implementation path."
+    ],
+    "valid_alternatives": [
+      "Use the supported subset or implement the reported capability in the single compilation track; do not silently fall back to another backend."
+    ],
+    "example": "Scenario: a verified construct reaches a lowering boundary that explicitly reports unsupported-lowering.",
+    "related": [
+      "S1177",
+      "S1125"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1240": {
+    "description": "An unsafe callable is invoked without explicit authorization.",
+    "explanation": "An unsafe callable is invoked without explicit authorization. rules/memory/unsafe.md §§4,6,8 — unsafe calls. The caller reaches a declared unsafe operation outside an allowed unsafe context.",
+    "common_causes": [
+      "The caller reaches a declared unsafe operation outside an allowed unsafe context."
+    ],
+    "valid_alternatives": [
+      "Use a justified unsafe call/block and satisfy its documented proof obligations; the marker alone does not prove memory validity."
+    ],
+    "example": "Scenario: UnsafeRead(pointer) calls an unsafe fn without an unsafe marker.",
+    "related": [
+      "S1241",
+      "S1141"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1241": {
+    "description": "An operation classified as unsafe lacks its explicit context.",
+    "explanation": "An operation classified as unsafe lacks its explicit context. rules/memory/unsafe.md §§4,47 — unsafe operation registry. A compiler-known raw/foreign/representation operation needs authorization at this exact syntax boundary.",
+    "common_causes": [
+      "A compiler-known raw/foreign/representation operation needs authorization at this exact syntax boundary."
+    ],
+    "valid_alternatives": [
+      "Mark the actual operation or a justified block; authorization of an outer call does not automatically authorize unsafe argument/receiver operations."
+    ],
+    "example": "Scenario: an unsafe call's argument performs a separate unsafe operation without its own authorization.",
+    "related": [
+      "S1240",
+      "S1204"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1242": {
+    "description": "An unsafe context authorizes no operation that requires it.",
+    "explanation": "An unsafe context authorizes no operation that requires it. rules/memory/unsafe.md §5 — unnecessary unsafe. The block/call context contains only operations already valid without unsafe.",
+    "common_causes": [
+      "The block/call context contains only operations already valid without unsafe."
+    ],
+    "valid_alternatives": [
+      "Remove the unnecessary marker when the source-specific advice proves it safe; do not remove a marker that carries a real unsafe boundary."
+    ],
+    "example": "unsafe { let value := 1 }",
+    "related": [
+      "S1243",
+      "S1241"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1243": {
+    "description": "An unsafe context repeats authorization already provided by an enclosing context.",
+    "explanation": "An unsafe context repeats authorization already provided by an enclosing context. rules/memory/unsafe.md §5 — redundant unsafe. Nested markers introduce no additional unsafe boundary in the diagnosed operation.",
+    "common_causes": [
+      "Nested markers introduce no additional unsafe boundary in the diagnosed operation."
+    ],
+    "valid_alternatives": [
+      "Remove the redundant inner marker where doing so preserves the intended boundary and all proof obligations."
+    ],
+    "example": "Scenario: an unsafe block contains another unsafe block solely around an operation already authorized by the outer block.",
+    "related": [
+      "S1242",
+      "S1241"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1248": {
+    "description": "A c:: alias is declared outside an authorized binding module.",
+    "explanation": "A c:: alias is declared outside an authorized binding module. rules/platform/ffi.md — C binding aliases. Source attempts to publish a target/library C binding alias from an ordinary module.",
+    "common_causes": [
+      "Source attempts to publish a target/library C binding alias from an ordinary module."
+    ],
+    "valid_alternatives": [
+      "Place the alias in the defined binding environment/module; ordinary modules cannot forge compiler-owned foreign type authority."
+    ],
+    "example": "Scenario: a normal application module declares a C binding alias.",
+    "related": [
+      "S1249",
+      "S1252"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1249": {
+    "description": "A C binding alias name is not valid for the binding namespace.",
+    "explanation": "A C binding alias name is not valid for the binding namespace. rules/platform/ffi.md — C binding alias names. The declaration uses an invalid qualified name or attempts a forbidden/reserved alias spelling.",
+    "common_causes": [
+      "The declaration uses an invalid qualified name or attempts a forbidden/reserved alias spelling."
+    ],
+    "valid_alternatives": [
+      "Use the canonical allowed binding name and preserve compiler-owned fundamental names."
+    ],
+    "example": "Scenario: a binding alias declaration uses a malformed c:: qualification.",
+    "related": [
+      "S1248",
+      "S1250"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1250": {
+    "description": "A C binding alias is defined more than once.",
+    "explanation": "A C binding alias is defined more than once. rules/platform/ffi.md — C binding alias uniqueness. Two binding declarations supply the same canonical alias identity.",
+    "common_causes": [
+      "Two binding declarations supply the same canonical alias identity."
+    ],
+    "valid_alternatives": [
+      "Keep one authoritative declaration or use distinct legitimate identities; file order must not silently choose a winner."
+    ],
+    "example": "Scenario: two selected binding declarations define the same c:: library typedef alias.",
+    "related": [
+      "S1249",
+      "S1251"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1251": {
+    "description": "C binding aliases form a cycle.",
+    "explanation": "C binding aliases form a cycle. rules/platform/ffi.md — C binding alias dependencies. Resolving one alias transitively requires the same unresolved alias.",
+    "common_causes": [
+      "Resolving one alias transitively requires the same unresolved alias."
+    ],
+    "valid_alternatives": [
+      "Break the alias cycle by resolving to a legal concrete binding representation."
+    ],
+    "example": "Scenario: alias A names B and alias B names A.",
+    "related": [
+      "S1250",
+      "S1252"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1252": {
+    "description": "A C binding alias resolves to an illegal target type.",
+    "explanation": "A C binding alias resolves to an illegal target type. rules/platform/ffi.md — C binding alias targets. The alias would give foreign binding authority to a type outside its permitted representation contract.",
+    "common_causes": [
+      "The alias would give foreign binding authority to a type outside its permitted representation contract."
+    ],
+    "valid_alternatives": [
+      "Resolve the alias to a legal binding type; an alias does not make an arbitrary Sec type ABI-compatible."
+    ],
+    "example": "Scenario: a C binding alias targets an ordinary owning Sec collection.",
+    "related": [
+      "S1248",
+      "S1079"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1262": {
+    "description": "The selected link toolchain could not be invoked successfully.",
+    "explanation": "The selected link toolchain could not be invoked successfully. rules/compiler/linking.md — toolchain invocation failures. The driver cannot start the tool or complete the invocation as required; this is distinct from an unresolved program symbol.",
+    "common_causes": [
+      "The driver cannot start the tool or complete the invocation as required; this is distinct from an unresolved program symbol."
+    ],
+    "valid_alternatives": [
+      "Repair the explicitly selected toolchain/configuration and retain the reported cause; do not change source types to hide an infrastructure fault."
+    ],
+    "example": "Scenario: sec build selects a missing clang executable.",
+    "related": [
+      "S1263",
+      "S1264"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1263": {
+    "description": "The link operation failed to resolve the required program image.",
+    "explanation": "The link operation failed to resolve the required program image. rules/compiler/linking.md — native symbol resolution. Definitions, libraries, dependencies or symbol identities do not satisfy the resolved LinkPlan.",
+    "common_causes": [
+      "Definitions, libraries, dependencies or symbol identities do not satisfy the resolved LinkPlan."
+    ],
+    "valid_alternatives": [
+      "Supply the correct target-compatible native definitions/dependencies and inspect the mapped linker diagnostics."
+    ],
+    "example": "Scenario: an extern function has no matching definition in the selected link inputs.",
+    "related": [
+      "S1262",
+      "S1264"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1264": {
+    "description": "The link result does not satisfy the requested artifact contract.",
+    "explanation": "The link result does not satisfy the requested artifact contract. rules/compiler/linking.md — final artifact verification. A purported successful link produced a missing, empty, malformed or incompatible output artifact.",
+    "common_causes": [
+      "A purported successful link produced a missing, empty, malformed or incompatible output artifact."
+    ],
+    "valid_alternatives": [
+      "Check the actual linker output, target/output kind and required artifact verifier; exit status alone is not image validity."
+    ],
+    "example": "Scenario: a link driver exits successfully but produces an empty executable file.",
+    "related": [
+      "S1262",
+      "S1263"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1268": {
+    "description": "Generic specialization exhausted a compiler resource budget.",
+    "explanation": "Generic specialization exhausted a compiler resource budget. rules/compiler/monomorphization.md §18.7 — specialization resources. Concrete specialization work exceeded an implementation limit; this does not prove illegal source recursion or semantic non-convergence.",
+    "common_causes": [
+      "Concrete specialization work exceeded an implementation limit; this does not prove illegal source recursion or semantic non-convergence."
+    ],
+    "valid_alternatives": [
+      "Reduce reachable specialization work or use an appropriate supported budget, preserving the resource-versus-language-error distinction."
+    ],
+    "example": "Scenario: a finite generic instantiation graph exceeds the compiler's specialization work limit.",
+    "related": [
+      "S1225",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1282": {
+    "description": "A test declaration is compiled outside its permitted test plan.",
+    "explanation": "A test declaration is compiled outside its permitted test plan. rules/tooling/testing.md — TestCompilationPlan source boundary. The selected production/test source classification does not authorize the declaration even if its filename looks test-like.",
+    "common_causes": [
+      "The selected production/test source classification does not authorize the declaration even if its filename looks test-like."
+    ],
+    "valid_alternatives": [
+      "Compile the declaration through the canonical test source universe and TestCompilationPlan; avoid basename-only source selection assumptions."
+    ],
+    "example": "Scenario: a test declaration is explicitly selected into a production CompilationPlan.",
+    "related": [
+      "S1030",
+      "S1145"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  }
+}

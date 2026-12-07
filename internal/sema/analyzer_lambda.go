@@ -150,7 +150,10 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	defer func() { a.loopStarts = previousLoopStarts }()
 	// A lambda declared inside a test is its own callable boundary. Its return
 	// statements follow the declared lambda return type, not test-return rules.
-	a.currentTest = nil
+	// The body of testing.Run is a nested invocation of the same test: the
+	// testing operations, try propagation and terminations inside it act on
+	// the subtest (testing.md § 22.4).
+	a.currentTest = a.subtestBodies[expr]
 	defer func() {
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts

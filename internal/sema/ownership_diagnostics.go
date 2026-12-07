@@ -10,10 +10,19 @@ import (
 // reportInvalidExplicitMove reports an explicit move or consuming operation
 // whose source is not a reusable, addressable, independently tracked owned
 // Place, or whose destination cannot take ownership. help names the practical
-// correction for the specific shape.
-// Rules: rules/memory/ownership.md — §§ 10–14, 18; rules/tooling/diagnostics.md — §§ 9, 12.
+// correction for the specific shape, retained as an intent-only Suggestion
+// without invented concrete edits or an equivalence proof.
+// Rules: rules/memory/ownership.md — §§ 10–14, 18; rules/tooling/diagnostics.md — §§ 9, 11, 12.
 func (a *Analyzer) reportInvalidExplicitMove(token lexer.Token, help string, format string, args ...any) {
+	before := len(a.errors)
 	a.addErrorAtTokenWithMetadata(token, diagnostics.InvalidExplicitMove, help, format, args...)
+	if len(a.errors) > before && help != "" {
+		// Ownership changes require programmer intent; no edit or safety proof is invented.
+		a.errors[len(a.errors)-1].Fixes = []diagnostics.DiagnosticFix{{
+			Title:         diagnostics.DiagnosticMessage{Key: "ownership.invalid-explicit-move.fix", Text: help},
+			Applicability: diagnostics.FixSuggestion, Edits: []diagnostics.TextEdit{},
+		}}
+	}
 }
 
 // Practical corrections shared by several explicit-move shapes.

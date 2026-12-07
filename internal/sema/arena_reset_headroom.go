@@ -272,15 +272,24 @@ func (a *Analyzer) isArenaEpochPreservingCall(call *ast.CallExpression) bool {
 // Reset of domain, whether a dominating active condition fact establishes a
 // true observation of the same domain at the current generation with no
 // intervening barrier. A Reset proven on one visit and unproven on another
-// stays unproven.
-// Rules: rules/memory/arena.md — § 132(6)-(8); MD-153 §§ 4(1)-(7).
+// stays unproven. Inside a defer body only observations made in the body
+// count.
+// Rules: rules/memory/arena.md — § 132(6)-(8); MD-153 §§ 4(1)-(7);
+// rules/control-flow/defer.md — § 24.
 func (a *Analyzer) noteArenaResetHeadroomProof(call *ast.CallExpression, domain string) {
 	if a.summaryPass || !a.callGraphPathReachable {
 		return
 	}
 	var source lexer.Token
 	proven := false
-	for _, active := range a.activeConditionFacts {
+	facts := a.activeConditionFacts
+	if a.inDeferBlock && a.deferFactBase <= len(facts) {
+		// A defer body runs at cleanup time, after operations that may
+		// advance the epoch: an observation made where the defer registered
+		// proves nothing there (defer.md § 24; arena.md § 132(7)).
+		facts = facts[a.deferFactBase:]
+	}
+	for _, active := range facts {
 		if active.fact.Condition == nil {
 			continue
 		}

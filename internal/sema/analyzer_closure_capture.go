@@ -323,6 +323,9 @@ func (a *Analyzer) defineLambdaCaptures(expr *ast.LambdaExpression, outerSymbols
 			a.reportUnassignedUse(capture.Name.Token, name, &symbol.Token, "cannot capture unassigned variable %s", name)
 			continue
 		}
+		// The capture name is a use of the outer binding: tooling navigates
+		// from it and lowering reads the captured value through it.
+		a.bindDefinition(capture.Name.Token, symbol.Token)
 		outer := symbol
 		if capture.IsBorrow() {
 			// §§19–20: a borrow capture is a reference holder used through
@@ -351,6 +354,9 @@ func (a *Analyzer) defineLambdaCaptures(expr *ast.LambdaExpression, outerSymbols
 		a.symbols.set(name, symbol)
 		a.assigned[name] = true
 		delete(a.constInts, name)
+		if capture.IsBorrow() {
+			a.recordSubtestBorrowCaptureFacts(expr, capture, symbol)
+		}
 		a.recordCaptureEscapeFact(name, capture.Name.Token, outer)
 	}
 }

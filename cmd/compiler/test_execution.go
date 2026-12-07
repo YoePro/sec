@@ -1,0 +1,488 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"math/big"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync/atomic"
+
+	"sec/internal/ast"
+	semantic "sec/internal/ir/semantic"
+	"sec/internal/layout"
+	"sec/internal/linking"
+	secmlirlowering "sec/internal/lowering/secmlir"
+	mlirtoolchain "sec/internal/mlir"
+	"sec/internal/sema"
+	"sec/internal/testexec"
+)
+
+// testRunCounter makes each provider run identity of one sec test process unique.
+var testRunCounter atomic.Uint64
+
+// testIdentityKey is an unambiguous key of a structured test identity.
+func testIdentityKey(identity sema.TestIdentity) string {
+	return identity.Module + "\x00" + strings.Join(identity.Path, "\x00")
+}
+
+// testPlanUnit is one compiled test module of a sec test run: its analyzed
+// program, source files, selected tests and the TestIdBase that keeps its
+// compact TestIds unique across the plan (testing.md §§ 26.3, 36.2).
+type testPlanUnit struct {
+	program  *ast.Program
+	analyzer *sema.Analyzer
+	files    []string
+	selected []sema.ResolvedTestMetadata
+	base     uint32
+}
+
+// executeTestPlan builds one static harness artifact for the selected tests
+// of every test module in the plan (testing.md §§ 26.3, 27.4, 28.7, 32,
+// 34.3–34.4) on the single native track and runs it once through the hosted
+// NativeProvider. Each test module lowers to a runner; a generated main runs
+// the runners in plan order, so fail-fast and TestId order span the whole
+// plan. A module the track cannot build, or whose required code cannot be
+// lowered, is execution-unavailable on its own; a target without an
+// execution provider makes every module unavailable. Neither is a test
+// failure (§§ 30.4, 35.3). The result has one Execution per unit.
+//
+// Rules:
+//   - rules/tooling/testing.md — §§ 26, 27.4, 28.7, 29–31, 32–37
+//   - rules/compiler/compiler_pipeline.md — §§ 32–34 single compilation track
+func executeTestPlan(units []testPlanUnit, command testCommand) []testexec.Execution {
+	executions := make([]testexec.Execution, len(units))
+	all := func(execution testexec.Execution) []testexec.Execution {
+		for index := range executions {
+			if len(units[index].selected) > 0 {
+				executions[index] = execution
+			}
+		}
+		return executions
+	}
+	unavailable := func(format string, args ...any) testexec.Execution {
+		return testexec.Execution{Status: testexec.Unavailable, Err: fmt.Errorf(format, args...)}
+	}
+	runnable := false
+	for index, unit := range units {
+		if len(unit.selected) == 0 {
+			executions[index] = testexec.Execution{Status: testexec.Completed}
+		} else {
+			runnable = true
+		}
+	}
+	if !runnable {
+		return executions
+	}
+	definition, err := requireTargetCanLink(command.target)
+	if err != nil {
+		return all(unavailable("%v", err))
+	}
+	plan, err := definition.scalarPlan()
+	if err != nil {
+		return all(unavailable("%v", err))
+	}
+	// § 34.2: the artifact runs only where a provider can execute exactly
+	// this target; it is never rebuilt for the host.
+	if plan.TargetOS != runtime.GOOS || plan.TargetArch != runtime.GOARCH || plan.Profile != "hosted" {
+		return all(unavailable("no execution provider for target %s on this %s/%s host", command.target.String(), runtime.GOOS, runtime.GOARCH))
+	}
+	directory, err := os.MkdirTemp("", "sec-test-*")
+	if err != nil {
+		return all(unavailable("%v", err))
+	}
+	defer os.RemoveAll(directory)
+	artifact, included, failures, err := buildTestPlanArtifact(units, definition, plan, directory)
+	for index, failure := range failures {
+		executions[index] = testexec.Execution{Status: testexec.Unavailable, Err: failure}
+	}
+	if err != nil {
+		for _, index := range included {
+			executions[index] = testexec.Execution{Status: testexec.Unavailable, Err: err}
+		}
+		return executions
+	}
+	if len(included) == 0 {
+		return executions
+	}
+	provider, err := testexec.NewNativeProvider(artifact)
+	if err != nil {
+		for _, index := range included {
+			executions[index] = testexec.Execution{Status: testexec.Unavailable, Err: err}
+		}
+		return executions
+	}
+	request := testexec.Request{RunID: fmt.Sprintf("sec-test-%d-%d", os.Getpid(), testRunCounter.Add(1)), Artifact: artifact, FailFast: command.failFast}
+	execution := testexec.Run(context.Background(), provider, request)
+	for _, index := range included {
+		executions[index] = execution
+	}
+	return executions
+}
+
+// compileTestObject lowers one Semantic IR module to an object on the single
+// native track: Sec MLIR, the LLVM dialect (with its harness role for a test
+// plan module), LLVM IR and llc object code. Every unit exports its
+// functions under module-independent symbols, so the modules of one plan
+// link together and resolve each other's imports (linking.md §§ 9, 15, 19).
+func compileTestObject(toolchain mlirtoolchain.Toolchain, module *semantic.Module, plan layout.ResolvedScalarPlan, triple, base string, role *mlirtoolchain.TestHarnessRole) (string, error) {
+	options := secmlirlowering.EmitOptions{ExportSymbols: true}
+	if usesUnitDimensionValues(module) {
+		options.DialectVersion = unitDimensionSchemaVersion
+	}
+	text, err := secmlirlowering.EmitWithOptions(module, plan, options)
+	if err != nil {
+		return "", err
+	}
+	secPath, dialect, llvmPath, object := base+".sec.mlir", base+".llvm.mlir", base+".ll", base+".o"
+	if err := os.WriteFile(secPath, text, 0o644); err != nil {
+		return "", err
+	}
+	if role != nil {
+		err = toolchain.LowerSecTestPlanModuleToLLVM(secPath, dialect, *role)
+	} else {
+		err = toolchain.LowerSecToLLVM(secPath, dialect, "")
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := toolchain.TranslateToLLVMIR(dialect, llvmPath); err != nil {
+		return "", err
+	}
+	if err := toolchain.CompileObject(llvmPath, object, triple); err != nil {
+		return "", err
+	}
+	return object, nil
+}
+
+// observeTestArtifact, when set by tests, receives the modules compiled into
+// each test artifact (testing.md § 28.7 regression evidence).
+var observeTestArtifact func(compiled []*semantic.Module)
+
+// testHarnessModule is the Semantic IR identity of the generated module
+// holding the harness main of a test plan; it has no Sec functions.
+const testHarnessModule = "sec.test.harness"
+
+// buildTestPlanArtifact builds, retains, lowers and links the static harness
+// artifact of the selected tests of every unit in directory: unselected test
+// bodies are never built and only the code the selected tests reach is
+// compiled and linked (testing.md §§ 28.7, 32). A module imported by several
+// units, or itself a test module of the plan, is built and linked once.
+// It returns the artifact, the units it runs, the per-unit reasons a unit
+// is not run, and an error that affects every included unit.
+func buildTestPlanArtifact(units []testPlanUnit, definition TargetDefinition, plan layout.ResolvedScalarPlan, directory string) (testexec.Artifact, []int, map[int]error, error) {
+	failures := map[int]error{}
+	toolchain := mlirtoolchain.NewToolchain("")
+	if err := verifyBackendDataLayout(toolchain, definition.Definition); err != nil {
+		for index, unit := range units {
+			if len(unit.selected) > 0 {
+				failures[index] = err
+			}
+		}
+		return testexec.Artifact{}, nil, failures, nil
+	}
+	tests := map[int]*semantic.Module{}
+	modules := map[string]*semantic.Module{}
+	for index, unit := range units {
+		if len(unit.selected) == 0 {
+			continue
+		}
+		chosen := map[string]bool{}
+		for _, metadata := range unit.selected {
+			chosen[testIdentityKey(metadata.Identity)] = true
+		}
+		built, err := semantic.Build(unit.program, unit.analyzer, semantic.BuildOptions{
+			RequestedModule: unit.selected[0].Identity.Module, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage,
+			Tests: true, Exported: true, TestIDBase: unit.base,
+			TestSelection: func(identity sema.TestIdentity) bool { return chosen[testIdentityKey(identity)] },
+		})
+		if err != nil {
+			failures[index] = fmt.Errorf("the native track cannot build this test module yet: %v", err)
+			continue
+		}
+		if modules[built.Identity] != nil {
+			failures[index] = fmt.Errorf("test module %s is selected by more than one test compilation", built.Identity)
+			continue
+		}
+		tests[index] = built
+		modules[built.Identity] = built
+	}
+	// Imported modules are built after every test module, so a module that
+	// is itself tested in this plan is linked once, as its test module.
+	for index, unit := range units {
+		built := tests[index]
+		if built == nil {
+			continue
+		}
+		if err := buildImportedTestModules(unit, built, modules); err != nil {
+			failures[index] = fmt.Errorf("the native track cannot build an imported module yet: %v", err)
+			delete(tests, index)
+		}
+	}
+	ordered := make([]*semantic.Module, 0, len(modules))
+	for _, module := range modules {
+		ordered = append(ordered, module)
+	}
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Identity < ordered[j].Identity })
+	// § 28.7: only the selected tests and the code they reach go into the
+	// artifact; unselected test bodies were never built.
+	semantic.RetainReachable(ordered, func(function *semantic.Function) bool {
+		return function.Test != nil || function.Subtest != nil
+	})
+	testModules := map[string]bool{}
+	for _, built := range tests {
+		testModules[built.Identity] = true
+	}
+	objects := map[string]string{}
+	lowering := map[string]error{}
+	runners := map[string]string{}
+	var compiled []*semantic.Module
+	lower := func(module *semantic.Module) error {
+		if err, done := lowering[module.Identity]; done {
+			return err
+		}
+		var role *mlirtoolchain.TestHarnessRole
+		if testModules[module.Identity] {
+			runners[module.Identity] = fmt.Sprintf("sec_test_run_%d", len(runners)+1)
+			role = &mlirtoolchain.TestHarnessRole{Runner: runners[module.Identity], TestCount: -1}
+		}
+		object, err := compileTestObject(toolchain, module, plan, definition.LLVMTriple, filepath.Join(directory, fmt.Sprintf("module%d", len(lowering))), role)
+		if err != nil {
+			kind := "an imported module"
+			if role != nil {
+				kind = "this test module"
+			}
+			err = fmt.Errorf("the native track cannot lower %s yet: %v", kind, err)
+		} else {
+			objects[module.Identity] = object
+			compiled = append(compiled, module)
+		}
+		lowering[module.Identity] = err
+		return err
+	}
+	var included []int
+	var runnerOrder []string
+	var artifactTests []testexec.Test
+	for index := range units {
+		built := tests[index]
+		if built == nil {
+			continue
+		}
+		var failure error
+		for _, module := range testModulesInUse(built, modules) {
+			if err := lower(module); err != nil && failure == nil {
+				failure = err
+			}
+		}
+		if failure != nil {
+			failures[index] = failure
+			continue
+		}
+		included = append(included, index)
+		runnerOrder = append(runnerOrder, runners[built.Identity])
+		artifactTests = append(artifactTests, testArtifactMetadata(built, units[index].selected, plan.PointerWidthBits)...)
+	}
+	if len(included) == 0 {
+		return testexec.Artifact{}, nil, failures, nil
+	}
+	if observeTestArtifact != nil {
+		observeTestArtifact(compiled)
+	}
+	harness := &semantic.Module{Version: tests[included[0]].Version, Identity: testHarnessModule, Types: semantic.NewTypeTable(), PointerWidthBits: tests[included[0]].PointerWidthBits}
+	mainObject, err := compileTestObject(toolchain, harness, plan, definition.LLVMTriple, filepath.Join(directory, "harness"),
+		&mlirtoolchain.TestHarnessRole{Runners: runnerOrder, TestCount: len(artifactTests)})
+	if err != nil {
+		return testexec.Artifact{}, included, failures, fmt.Errorf("the native track cannot lower the test harness yet: %v", err)
+	}
+	// Only the objects the included units require are linked.
+	linked := map[string]bool{}
+	arguments := []string{"-target", definition.LLVMTriple, mainObject}
+	for _, index := range included {
+		for _, module := range testModulesInUse(tests[index], modules) {
+			if !linked[module.Identity] {
+				linked[module.Identity] = true
+				arguments = append(arguments, objects[module.Identity])
+			}
+		}
+	}
+	clang, err := exec.LookPath("clang")
+	if err != nil {
+		return testexec.Artifact{}, included, failures, fmt.Errorf("clang not found: %v", err)
+	}
+	executable := filepath.Join(directory, "tests")
+	var linkOutput bytes.Buffer
+	if err := linking.RunDriver(context.Background(), linking.DriverRequest{Tool: clang, Target: definition.LLVMTriple, Output: executable,
+		Arguments: arguments, Stdout: &linkOutput, Stderr: &linkOutput}); err != nil {
+		return testexec.Artifact{}, included, failures, fmt.Errorf("linking the test artifact failed: %v %s", err, linkOutput.String())
+	}
+	return testexec.Artifact{Path: executable, PlanID: plan.Fingerprints().Plan, Plan: plan, Tests: artifactTests}, included, failures, nil
+}
+
+// buildImportedTestModules builds every module a test module imports
+// functions from, transitively and in canonical identity order, as the build
+// route does (linking.md § 15), into modules; a module already there (built
+// for another unit or tested in this plan) is reused. Nothing is compiled
+// yet, so the artifact's retention can be decided over the whole plan first.
+func buildImportedTestModules(unit testPlanUnit, entry *semantic.Module, modules map[string]*semantic.Module) error {
+	visited := map[string]bool{entry.Identity: true}
+	pending := importedModulesOf(entry, visited)
+	for len(pending) > 0 {
+		sort.Strings(pending)
+		name := pending[0]
+		pending = pending[1:]
+		if visited[name] {
+			continue
+		}
+		visited[name] = true
+		module := modules[name]
+		if module == nil {
+			built, err := semantic.Build(unit.program, unit.analyzer, semantic.BuildOptions{RequestedModule: name, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, Exported: true})
+			if err != nil {
+				return err
+			}
+			module = built
+			modules[name] = module
+		}
+		pending = append(pending, importedModulesOf(module, visited)...)
+	}
+	return nil
+}
+
+// testModulesInUse is the test module followed, in identity order, by the
+// modules whose functions it still reaches, directly or through another
+// retained module (testing.md § 28.7).
+func testModulesInUse(entry *semantic.Module, modules map[string]*semantic.Module) []*semantic.Module {
+	used := map[string]bool{entry.Identity: true}
+	pending := []*semantic.Module{entry}
+	for len(pending) > 0 {
+		module := pending[0]
+		pending = pending[1:]
+		for _, function := range module.Functions {
+			if function.Imported && !used[function.DefiningModule] {
+				used[function.DefiningModule] = true
+				if next := modules[function.DefiningModule]; next != nil {
+					pending = append(pending, next)
+				}
+			}
+		}
+	}
+	names := make([]string, 0, len(used))
+	for name := range used {
+		if name != entry.Identity && modules[name] != nil {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	result := []*semantic.Module{entry}
+	for _, name := range names {
+		result = append(result, modules[name])
+	}
+	return result
+}
+
+// testArtifactMetadata pairs each selected test's Sema identity with the
+// compact TestId and assertion table of its test entry, the host-side
+// metadata the event transport refers to (testing.md §§ 31.3, 36.2).
+func testArtifactMetadata(module *semantic.Module, selected []sema.ResolvedTestMetadata, pointerBits uint16) []testexec.Test {
+	entries := map[string]*semantic.TestEntry{}
+	for _, function := range module.Functions {
+		if function.Test != nil {
+			entries[testIdentityKey(sema.TestIdentity{Module: function.Test.Module, Path: function.Test.Path})] = function.Test
+		}
+	}
+	tests := []testexec.Test{}
+	for _, metadata := range selected {
+		entry := entries[testIdentityKey(metadata.Identity)]
+		if entry == nil {
+			continue
+		}
+		test := testexec.Test{Identity: metadata.Identity, Source: metadata.Source, ID: entry.ID}
+		for _, assertion := range entry.Assertions {
+			test.Assertions = append(test.Assertions, testexec.Assertion{
+				ID: assertion.ID, Kind: string(assertion.Kind), Message: assertion.Message,
+				Source:    sema.TestSourceLocation{File: assertion.Location.File, Line: assertion.Location.Line, Column: assertion.Location.Column},
+				ErrorType: assertion.ErrorType, ErrorValues: errorIdentityNames(module, assertion),
+				Equality: assertion.Equality, ComparedType: assertion.ComparedType,
+				Values: equalityValueFormat(module, assertion, pointerBits),
+			})
+		}
+		for _, subtest := range entry.Subtests {
+			test.Subtests = append(test.Subtests, testexec.Subtest{
+				Site: subtest.ID, Parent: subtest.Parent, Name: subtest.Name,
+				Source: sema.TestSourceLocation{File: subtest.Location.File, Line: subtest.Location.Line, Column: subtest.Location.Column},
+			})
+		}
+		tests = append(tests, test)
+	}
+	return tests
+}
+
+// equalityValueFormat gives the host the rendering of the values an equality
+// failure carries: the width of a target-sized integer is the artifact's
+// pointer width, and an enum value renders as Type.Case (testing.md
+// §§ 19.1-19.3).
+func equalityValueFormat(module *semantic.Module, assertion semantic.TestAssertion, pointerBits uint16) *testexec.ValueFormat {
+	if assertion.Values == nil {
+		return nil
+	}
+	format := &testexec.ValueFormat{Kind: string(assertion.Values.Kind), Bits: assertion.Values.Bits, TypeName: assertion.ComparedType}
+	if assertion.Values.TargetSize {
+		format.Bits = pointerBits
+	}
+	if assertion.Values.Kind == semantic.TestValueEnum {
+		for _, enum := range module.Enums {
+			if enum.TypeID != assertion.Values.Enum {
+				continue
+			}
+			format.EnumNames = map[uint64]string{}
+			for _, enumCase := range enum.Cases {
+				if enumCase.Value == nil {
+					continue
+				}
+				// The transport carries the value's bits zero-extended from its width.
+				bits := new(big.Int).Set(enumCase.Value)
+				if bits.Sign() < 0 && format.Bits > 0 && format.Bits <= 64 {
+					bits.Add(bits, new(big.Int).Lsh(big.NewInt(1), uint(format.Bits)))
+				}
+				if bits.IsUint64() {
+					format.EnumNames[bits.Uint64()] = assertion.ComparedType + "." + enumCase.Name
+				}
+			}
+		}
+	}
+	return format
+}
+
+// errorIdentityNames renders the identity an unexpected-error event carries:
+// the value of an integer-represented error enum as Type.Case (testing.md
+// § 19.3) and the variant index of a union error as Type.Variant (§ 10.3).
+func errorIdentityNames(module *semantic.Module, assertion semantic.TestAssertion) map[uint32]string {
+	if assertion.Kind != semantic.TestEventUnexpectedError {
+		return nil
+	}
+	if len(assertion.ErrorVariants) > 0 {
+		names := map[uint32]string{}
+		for index, variant := range assertion.ErrorVariants {
+			names[uint32(index)] = assertion.ErrorType + "." + variant
+		}
+		return names
+	}
+	for _, enum := range module.Enums {
+		if enum.TypeID != assertion.ErrorTypeID || enum.RepresentationKind != semantic.EnumRepresentationInteger {
+			continue
+		}
+		names := map[uint32]string{}
+		for _, enumCase := range enum.Cases {
+			if enumCase.Value != nil && enumCase.Value.IsUint64() && enumCase.Value.Uint64() <= 0xffffffff {
+				names[uint32(enumCase.Value.Uint64())] = assertion.ErrorType + "." + enumCase.Name
+			}
+		}
+		return names
+	}
+	return nil
+}

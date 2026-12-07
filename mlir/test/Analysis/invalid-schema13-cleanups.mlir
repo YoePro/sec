@@ -262,3 +262,53 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
     return
   }
 }
+
+// -----
+
+// A defer body may cancel an outer owner's cleanup only after consuming it.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @defer_cancel_without_consume(%v0: !sec.int) {
+    %s1 = "sec.storage.declare"() {sec.mutable = true, sec.source_name = "r", sec.storage_class = "local-automatic", sec.storage_id = 1 : i32, sec.address_taken = true} : () -> !sec.storage<!sec.int>
+    %p1 = "sec.place.storage"(%s1) <{place_root_id = 1 : i32, storage_identity = 1 : i32, address_space = "ordinary"}> : (!sec.storage<!sec.int>) -> !sec.place<!sec.int, "rw">
+    "sec.own.initialize_place"(%p1, %v0) : (!sec.place<!sec.int, "rw">, !sec.int) -> ()
+    "sec.cleanup.track_owned"(%p1) <{cleanup_action_id = 1 : i32, cleanup_scope_id = 1 : i32, cleanup_registration_ordinal = 1 : i32, destruction_plan = "p"}> : (!sec.place<!sec.int, "rw">) -> ()
+    %p2 = "sec.place.storage"(%s1) <{place_root_id = 1 : i32, storage_identity = 1 : i32, address_space = "ordinary"}> : (!sec.storage<!sec.int>) -> !sec.place<!sec.int, "rw">
+    "sec.cleanup.defer_register"(%p2) <{cleanup_action_id = 2 : i32, cleanup_scope_id = 1 : i32, cleanup_registration_ordinal = 2 : i32, defer_id = 1 : i32}> ({
+    ^bb0(%c: !sec.place<!sec.int, "rw">):
+      // expected-error@+1 {{without a dominating consume of its capture}}
+      "sec.cleanup.cancel"() <{cleanup_action_id = 1 : i32, reason = "transferred"}> : () -> ()
+      "sec.cleanup.defer_yield"() : () -> ()
+    }) : (!sec.place<!sec.int, "rw">) -> ()
+    "sec.cleanup.run_function"() <{exit_kind = "fallthrough"}> : () -> ()
+    return
+  }
+}
+
+// -----
+
+// The owner cleanup a defer cancels must be active on every path where the
+// defer registers; otherwise the cancel must be if-active.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @defer_cancel_not_active(%v0: !sec.int, %flag: i1) {
+    %s1 = "sec.storage.declare"() {sec.mutable = true, sec.source_name = "r", sec.storage_class = "local-automatic", sec.storage_id = 1 : i32, sec.address_taken = true} : () -> !sec.storage<!sec.int>
+    %p1 = "sec.place.storage"(%s1) <{place_root_id = 1 : i32, storage_identity = 1 : i32, address_space = "ordinary"}> : (!sec.storage<!sec.int>) -> !sec.place<!sec.int, "rw">
+    "sec.own.initialize_place"(%p1, %v0) : (!sec.place<!sec.int, "rw">, !sec.int) -> ()
+    "sec.cleanup.track_owned"(%p1) <{cleanup_action_id = 1 : i32, cleanup_scope_id = 1 : i32, cleanup_registration_ordinal = 1 : i32, destruction_plan = "p"}> : (!sec.place<!sec.int, "rw">) -> ()
+    cf.cond_br %flag, ^bb1, ^bb2
+  ^bb1:
+    %m = "sec.own.move_from_place"(%p1) : (!sec.place<!sec.int, "rw">) -> !sec.int
+    "sec.cleanup.cancel"() <{cleanup_action_id = 1 : i32, reason = "moved"}> : () -> ()
+    cf.br ^bb2
+  ^bb2:
+    %p2 = "sec.place.storage"(%s1) <{place_root_id = 1 : i32, storage_identity = 1 : i32, address_space = "ordinary"}> : (!sec.storage<!sec.int>) -> !sec.place<!sec.int, "rw">
+    // expected-error@+1 {{not active on every path where the defer registers}}
+    "sec.cleanup.defer_register"(%p2) <{cleanup_action_id = 2 : i32, cleanup_scope_id = 1 : i32, cleanup_registration_ordinal = 2 : i32, defer_id = 1 : i32}> ({
+    ^bb0(%c: !sec.place<!sec.int, "rw">):
+      %n = "sec.own.move_from_place"(%c) : (!sec.place<!sec.int, "rw">) -> !sec.int
+      "sec.cleanup.cancel"() <{cleanup_action_id = 1 : i32, reason = "transferred"}> : () -> ()
+      "sec.cleanup.defer_yield"() : () -> ()
+    }) : (!sec.place<!sec.int, "rw">) -> ()
+    "sec.cleanup.run_function"() <{exit_kind = "fallthrough"}> : () -> ()
+    return
+  }
+}

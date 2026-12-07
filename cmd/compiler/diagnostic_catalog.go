@@ -18,6 +18,7 @@ type diagnosticCatalogField struct {
 }
 
 type diagnosticCatalogDefinition struct {
+	Class           diagnostics.DiagnosticClass      `json:"diagnostic_class"`
 	ID              string                           `json:"id"`
 	Name            string                           `json:"name"`
 	Family          string                           `json:"family"`
@@ -49,18 +50,22 @@ type diagnosticCatalogCoverage struct {
 }
 
 type diagnosticCatalog struct {
-	Summary                  diagnosticCatalogSummary      `json:"summary"`
-	Coverage                 diagnosticCatalogCoverage     `json:"coverage"`
-	DefinitionFields         []diagnosticCatalogField      `json:"definition_fields"`
-	ArgumentDefinitionFields []diagnosticCatalogField      `json:"argument_definition_fields"`
-	SemanticOccurrenceFields []diagnosticCatalogField      `json:"semantic_occurrence_fields"`
-	ParserOccurrenceFields   []diagnosticCatalogField      `json:"parser_occurrence_fields"`
-	TokenFields              []diagnosticCatalogField      `json:"token_fields"`
-	EmittedOccurrenceFields  []diagnosticCatalogField      `json:"emitted_occurrence_fields"`
-	Definitions              []diagnosticCatalogDefinition `json:"definitions"`
+	DiagnosticFixFields      []diagnosticCatalogField       `json:"diagnostic_fix_fields"`
+	TextEditFields           []diagnosticCatalogField       `json:"text_edit_fields"`
+	FixApplicabilities       []diagnostics.FixApplicability `json:"fix_applicabilities"`
+	Summary                  diagnosticCatalogSummary       `json:"summary"`
+	Coverage                 diagnosticCatalogCoverage      `json:"coverage"`
+	DefinitionFields         []diagnosticCatalogField       `json:"definition_fields"`
+	ArgumentDefinitionFields []diagnosticCatalogField       `json:"argument_definition_fields"`
+	SemanticOccurrenceFields []diagnosticCatalogField       `json:"semantic_occurrence_fields"`
+	ParserOccurrenceFields   []diagnosticCatalogField       `json:"parser_occurrence_fields"`
+	TokenFields              []diagnosticCatalogField       `json:"token_fields"`
+	EmittedOccurrenceFields  []diagnosticCatalogField       `json:"emitted_occurrence_fields"`
+	Definitions              []diagnosticCatalogDefinition  `json:"definitions"`
 }
 
 var diagnosticDefinitionFields = []diagnosticCatalogField{
+	{Name: "Class", Type: "DiagnosticClass", Required: true, Description: "Shared compiler responsibility class, separate from advisory policy category and proof state."},
 	{Name: "ID", Type: "string", Required: true, Description: "Stable diagnostic identifier."},
 	{Name: "Name", Type: "string", Required: true, Description: "Stable symbolic diagnostic name."},
 	{Name: "Family", Type: "string", Required: true, Description: "Diagnostic rule family."},
@@ -87,6 +92,7 @@ var diagnosticArgumentFields = []diagnosticCatalogField{
 }
 
 var semanticOccurrenceFields = []diagnosticCatalogField{
+	{Name: "Fixes", Type: "[]DiagnosticFix", Required: false, Description: "Compiler-owned applicability, structured titles and ordered source edits."},
 	{Name: "Arguments", Type: "map[string]string", Required: false, Description: "Detached producer-owned structured message facts."},
 	{Name: "ID", Type: "string", Required: false, Description: "Registered diagnostic identifier; empty on an unmigrated diagnostic."},
 	{Name: "Severity", Type: "Severity", Required: true, Description: "Effective severity for this occurrence."},
@@ -127,6 +133,7 @@ var parserOccurrenceFields = []diagnosticCatalogField{
 //   - rules/tooling/diagnostics.md — §13(4) exported field schemas
 //   - rules/tooling/diagnostics.md — §14 "Machine-readable emitted occurrences"
 var emittedOccurrenceFields = []diagnosticCatalogField{
+	{Name: "Class", Type: "DiagnosticClass", Required: true, Description: "Compiler-owned source/configuration/target/capability/resource/toolchain/link/ICE responsibility; unclassified preserves missing identity."},
 	{Name: "ID", Type: "*string", Required: true, Description: "Registered diagnostic identifier; null only on an unregistered migration-fallback occurrence."},
 	{Name: "Name", Type: "*string", Required: true, Description: "Registered symbolic name for ID; null when unregistered."},
 	{Name: "Unregistered", Type: "bool", Required: true, Description: "True for an unmigrated host or tool diagnostic that has no stable registered identity yet."},
@@ -136,7 +143,7 @@ var emittedOccurrenceFields = []diagnosticCatalogField{
 	{Name: "Related", Type: "[]RelatedLocation", Required: true, Description: "Ordered related source locations, such as an earlier declaration."},
 	{Name: "Notes", Type: "[]Message", Required: true, Description: "Ordered explanatory notes."},
 	{Name: "Help", Type: "[]Message", Required: true, Description: "Ordered actionable help messages with display text."},
-	{Name: "Fixes", Type: "[]Fix", Required: true, Description: "Ordered structured fixes; empty until the fix schema is implemented."},
+	{Name: "Fixes", Type: "[]DiagnosticFix", Required: true, Description: "Ordered structured titles, Automatic/ExplicitSafe/Suggestion applicability and concrete TextEdit payloads; a Suggestion may omit edits."},
 	{Name: "Message", Type: "Message", Required: true, Description: "Primary message key, arguments, and rendered display text."},
 	{Name: "Source", Type: "string", Required: true, Description: "Producing stage: lexer, parser, sema, or the tool error kind."},
 }
@@ -200,6 +207,7 @@ func writeDiagnosticDefinitionDetail(output io.Writer, id string) error {
 	fmt.Fprintf(w, "DIAGNOSTIC\t%s\n", definition.ID)
 	fmt.Fprintf(w, "NAME\t%s\n", definition.Name)
 	fmt.Fprintf(w, "FAMILY\t%s\n", definition.Family)
+	fmt.Fprintf(w, "CLASS\t%s\n", diagnostics.Classify(definition.ID))
 	fmt.Fprintf(w, "DEFAULT_SEVERITY\t%s\n", definition.DefaultSeverity)
 	fmt.Fprintf(w, "MANDATORY\t%t\n", definition.Mandatory)
 	fmt.Fprintf(w, "CONFIGURABLE\t%t\n", !definition.Mandatory)
@@ -255,6 +263,9 @@ func writeDiagnosticExplanation(output io.Writer, explanation diagnostics.Explan
 
 func buildDiagnosticCatalog() diagnosticCatalog {
 	catalog := diagnosticCatalog{
+		DiagnosticFixFields: append([]diagnosticCatalogField(nil), diagnosticFixFields...),
+		TextEditFields:      append([]diagnosticCatalogField(nil), diagnosticTextEditFields...),
+		FixApplicabilities:  []diagnostics.FixApplicability{diagnostics.FixAutomatic, diagnostics.FixExplicitSafe, diagnostics.FixSuggestion},
 		Coverage: diagnosticCatalogCoverage{
 			Complete: false,
 			Note:     "The catalog contains every registered definition. Some parser, semantic, compiler, and build diagnostics still use generic or empty IDs pending migration. Argument schemas and localized message catalogs also remain incomplete; empty metadata is not proof of complete occurrence coverage.",
@@ -269,6 +280,7 @@ func buildDiagnosticCatalog() diagnosticCatalog {
 
 	for _, definition := range diagnostics.All() {
 		catalog.Definitions = append(catalog.Definitions, diagnosticCatalogDefinition{
+			Class:     diagnostics.Classify(definition.ID),
 			ID:        definition.ID,
 			Name:      definition.Name,
 			Family:    definition.Family,
@@ -314,17 +326,17 @@ func writeDiagnosticCatalogText(output io.Writer, catalog diagnosticCatalog) err
 	writeDiagnosticFieldTable(w, "TOKEN FIELDS", catalog.TokenFields)
 
 	fmt.Fprintln(w, "DIAGNOSTIC DEFINITIONS")
-	fmt.Fprintln(w, "ID\tNAME\tFAMILY\tDEFAULT_SEVERITY\tMANDATORY\tRETIRED\tNAMESPACE\tCATEGORY\tSHORT_MESSAGE_KEY\tEXPLANATION_KEY\tRELATED_IDS\tARGUMENTS")
+	fmt.Fprintln(w, "ID\tNAME\tFAMILY\tDEFAULT_SEVERITY\tMANDATORY\tRETIRED\tNAMESPACE\tCATEGORY\tSHORT_MESSAGE_KEY\tEXPLANATION_KEY\tRELATED_IDS\tARGUMENTS\tCLASS")
 	for _, definition := range catalog.Definitions {
 		fmt.Fprintf(
 			w,
-			"%s\t%s\t%s\t%s\t%t\t%t\t%s\t%s\t%s\t%s\t%v\t%v\n",
+			"%s\t%s\t%s\t%s\t%t\t%t\t%s\t%s\t%s\t%s\t%v\t%v\t%s\n",
 			definition.ID,
 			definition.Name,
 			definition.Family,
 			definition.DefaultSeverity,
 			definition.Mandatory,
-			definition.Retired, definition.Namespace, definition.Category, definition.ShortMessageKey, definition.ExplanationKey, definition.RelatedIDs, definition.Arguments,
+			definition.Retired, definition.Namespace, definition.Category, definition.ShortMessageKey, definition.ExplanationKey, definition.RelatedIDs, definition.Arguments, definition.Class,
 		)
 	}
 

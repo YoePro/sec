@@ -2,7 +2,6 @@ package parser
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"sec/internal/ast"
@@ -60,6 +59,10 @@ const (
 // the resulting expression is type-correct. Those checks belong in semantic
 // analysis.
 // Rules: rules/foundations/grammar.md — Expressions; rules/tooling/formatter.md — §5.
+// Recovery audit: Prefix failure is retained by parseExpression. Postfix failures
+// retain the previous base/operator in InvalidExpression before returning,
+// so subsequent syntax cannot attach to a missing receiver.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expression {
 	var left ast.Expression
 	// Every intermediate operand of the Pratt loop (the prefix expression and
@@ -229,6 +232,7 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 			return p.parsePostfixSpread(left)
 		}
 
+		previous, operator, diagnosticStart := left, p.peekToken, len(p.diagnostics)
 		switch p.peekToken.Type {
 		case lexer.LPAREN:
 			p.nextToken()
@@ -296,6 +300,11 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 
 		default:
 			return left
+		}
+		if left == nil {
+			invalid := p.retainFailedExpression(start, diagnosticStart)
+			invalid.Left, invalid.Operator = previous, operator
+			return invalid
 		}
 	}
 
@@ -399,167 +408,10 @@ func numericSuffixMigrationMessage(token lexer.Token) (string, bool) {
 	), true
 }
 
-// parseCaptureLambdaExpression parses copy, `<-` move, `ref` shared-borrow
-// and `ref mut` mutable-borrow captures while diagnosing the removed
-// `-> name` consuming spelling.
-//
-// Rules:
-//   - rules/declarations/lambda-functions.md — §§15–20 "Capture forms"
-//   - rules/foundations/grammar.md — "CaptureEntry"
-//   - rules/corrections/applied/grammar-ownership-v2-correction-20260826.md — "Capture syntax"
-func (p *Parser) parseCaptureLambdaExpression() ast.Expression {
-	defer p.withRecoveryContext(RecoveryContextLambda)()
-	captures := []ast.LambdaCapture{}
-
-	if !p.expectPeek(lexer.LPAREN) {
-		return nil
-	}
-	captureOpen := p.curToken
-
-	for p.peekToken.Type != lexer.RPAREN && p.peekToken.Type != lexer.EOF {
-		capture := ast.LambdaCapture{Mode: ast.LambdaCaptureCopy}
-		switch p.peekToken.Type {
-		case lexer.IDENT:
-			p.nextToken()
-			capture.Token = p.curToken
-		case lexer.MOVE_ASSIGN:
-			p.nextToken()
-			capture.Token = p.curToken
-			capture.Mode = ast.LambdaCaptureMove
-			if !p.expectPeek(lexer.IDENT) {
-				return nil
-			}
-		case lexer.REF:
-			p.nextToken()
-			capture.Token = p.curToken
-			capture.Mode = ast.LambdaCaptureSharedBorrow
-			if p.peekToken.Type == lexer.MUT {
-				p.nextToken()
-				capture.MutToken = p.curToken
-				capture.Mode = ast.LambdaCaptureMutableBorrow
-			}
-			if !p.expectPeek(lexer.IDENT) {
-				return nil
-			}
-		case lexer.CONSUME_ARROW:
-			p.nextToken()
-			capture.Token = p.curToken
-			capture.Mode = ast.LambdaCaptureMove
-			p.addError(
-				"legacy consuming capture syntax '->' is not supported; use '<-' at %d:%d",
-				p.curToken.Line,
-				p.curToken.Column,
-			)
-			if !p.expectPeek(lexer.IDENT) {
-				return nil
-			}
-		default:
-			p.addError(
-				"capture entry must be an identifier, '<-' identifier, 'ref' identifier or 'ref mut' identifier at %d:%d",
-				p.peekToken.Line,
-				p.peekToken.Column,
-			)
-			if !p.skipCaptureEntry() {
-				return nil
-			}
-			if p.peekToken.Type == lexer.COMMA {
-				p.nextToken()
-			}
-			continue
-		}
-		capture.Name = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-		if p.peekToken.Type != lexer.COMMA && p.peekToken.Type != lexer.RPAREN && p.peekToken.Type != lexer.EOF {
-			// lambda-functions.md § 14: captures name bindings only.
-			p.addError("capture entries name a local binding; arbitrary capture expressions are not part of Sec 0.1: bind the value first (`let value := ...`) and capture that binding at %d:%d", p.peekToken.Line, p.peekToken.Column)
-			if !p.skipCaptureEntry() {
-				return nil
-			}
-		} else {
-			captures = append(captures, capture)
-		}
-
-		if p.peekToken.Type == lexer.COMMA {
-			p.nextToken()
-			continue
-		}
-	}
-
-	if !p.expectPeek(lexer.RPAREN) {
-		return nil
-	}
-	if !p.expectPeek(lexer.FN) {
-		p.addError("capture must be followed by lambda at %d:%d", p.peekToken.Line, p.peekToken.Column)
-		return nil
-	}
-
-	return p.parseLambdaExpression(captures, captureOpen)
-}
-
-// parseLambdaExpression retains the committed callable and its body when a
-// missing return type can be represented by an invalid type before a real body.
-// It never infers void or treats the invalid signature as a valid callable.
-// Rules: rules/declarations/lambda-functions.md §2;
-// rules/compiler/parser_recovery.md §§14.5,14.7,15,46.2.
-func (p *Parser) parseLambdaExpression(captures []ast.LambdaCapture, captureOpen lexer.Token) ast.Expression {
-	defer p.withRecoveryContext(RecoveryContextLambda)()
-	expr := &ast.LambdaExpression{Token: p.curToken, CaptureOpen: captureOpen, Captures: captures}
-
-	if p.peekToken.Type == lexer.LBRACKET {
-		// lambda-functions.md § 31: a lambda is one concrete callable; a
-		// generic one would be a template. Skip the parameter list and keep
-		// parsing the lambda.
-		p.nextToken()
-		p.addError("generic lambdas are not part of Sec 0.1; declare a named generic function and use a concrete specialization as the callable value at %d:%d", p.curToken.Line, p.curToken.Column)
-		p.skipBalancedGroup(lexer.LBRACKET, lexer.RBRACKET)
-	}
-	if !p.expectPeek(lexer.LPAREN) {
-		return nil
-	}
-	expr.ParameterOpen = p.curToken
-
-	// Lambdas share the ordinary native typed pack grammar.
-	// Rules: rules/declarations/lambda-functions.md — §§4,30.
-	expr.Parameters = p.parseParameters(true)
-	if expr.Parameters == nil {
-		return nil
-	}
-
-	if !isTypeStart(p.peekToken.Type) {
-		unexpected := p.peekToken
-		p.addDiagnostic(compilerdiagnostics.ParserInvalidTypeReference, unexpected, nil, &unexpected,
-			"lambda return type is required at %d:%d", unexpected.Line, unexpected.Column)
-		if unexpected.Type != lexer.LBRACE {
-			return nil
-		}
-		expr.ReturnType = p.invalidTypeReference(unexpected, "")
-	} else {
-		p.nextToken()
-		expr.ReturnType = p.parseTypeReference()
-	}
-
-	expr.ExecutionRequirements = p.parseExecutionRequirements()
-	if p.peekToken.Type == lexer.ARROW {
-		// lambda-functions.md § 2: a lambda always has a block body; the
-		// expression shorthand is recovered as a block returning it.
-		p.nextToken()
-		arrow := p.curToken
-		p.addError("lambda expression bodies are not part of Sec 0.1; write a block such as `{ return ... }` at %d:%d", arrow.Line, arrow.Column)
-		p.nextToken()
-		value := p.parseExpression(LOWEST)
-		if value == nil {
-			return nil
-		}
-		expr.Body = &ast.BlockStatement{Token: arrow, EndToken: p.curToken, Statements: []ast.Statement{&ast.ReturnStatement{Token: arrow, Value: value}}}
-		return expr
-	}
-	expr.Body = p.parseFunctionBlockStatement()
-	if expr.Body == nil {
-		return nil
-	}
-
-	return expr
-}
-
+// Recovery audit: Failure before a complete subject/body is delegated to the owning
+// expression/statement recovery. Once the arm list opens it always returns
+// a (possibly empty or invalid) list, retaining parsed arms at EOF.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseMatchExpression() *ast.MatchExpression {
 	defer p.withRecoveryContext(RecoveryContextMatch)()
 	expr := &ast.MatchExpression{Token: p.curToken}
@@ -635,6 +487,10 @@ func (p *Parser) parseMatchArmBlock() []*ast.MatchArm {
 	}
 }
 
+// Recovery audit: Failure is consumed by parseMatchArmBlock, which synchronizes at
+// the next arm and appends an invalid arm/pattern covering the failed source.
+// This helper does not publish an absent arm in the completed arm list.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseMatchArm() *ast.MatchArm {
 	defer p.withRecoveryContext(RecoveryContextMatchArm)()
 	arm := &ast.MatchArm{Token: p.curToken}
@@ -707,6 +563,11 @@ func (p *Parser) parseMatchArm() *ast.MatchArm {
 //   - rules/control-flow/flowcontrol_match.md — "Variant patterns"
 //   - rules/control-flow/flowcontrol_match.md — "Whole-payload binding"
 //   - rules/declarations/unions.md — "match"
+//
+// Recovery audit: Failure is propagated through parseMatchArm/parseTryHandler to the
+// corresponding list owner, which retains the malformed outer arm/handler as
+// invalid; a rejected payload must not become a valid exhaustiveness witness.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseMatchPattern() *ast.MatchPattern {
 	start := p.curToken
 	if start.Type == lexer.UNDERSCORE {
@@ -858,6 +719,10 @@ func (p *Parser) looksLikeStructuredErrPattern() bool {
 	return next == lexer.LPAREN || next == lexer.LBRACE
 }
 
+// Recovery audit: A failed payload binding invalidates the outer pattern. The arm or
+// handler list owner records that source as invalid, instead of fabricating
+// a binding identifier or treating a missing payload as a unit variant.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseMatchPatternBinding() *ast.MatchPatternBinding {
 	binding := &ast.MatchPatternBinding{Token: p.curToken, Mode: ast.MatchBindingValue}
 	if p.curToken.Type == lexer.LPAREN {
@@ -892,6 +757,10 @@ func (p *Parser) parseMatchPatternBinding() *ast.MatchPatternBinding {
 	return binding
 }
 
+// Recovery audit: A failed field list invalidates its outer pattern; its arm/handler
+// owner records an invalid pattern and skipped range. A partial field list
+// must not be published as though it were a complete valid pattern.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseMatchFieldPatterns() []*ast.MatchFieldPattern {
 	fields := []*ast.MatchFieldPattern{}
 	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
@@ -1095,6 +964,19 @@ func (p *Parser) parseExplicitGenericCallExpression(left ast.Expression) ast.Exp
 		return nil
 	}
 
+	// A following block does not prove generic ownership when the speculative
+	// type list needed recovery: in a for header it may be an ordinary slice
+	// followed by the loop body. Roll back just as for ambiguous member access.
+	// Rules: rules/foundations/grammar.md — SliceExpression, ForStatement;
+	// rules/compiler/parser_recovery.md §§7.3,65.
+	if p.peekToken.Type == lexer.LBRACE || p.peekToken.Type == lexer.DOT {
+		for _, typeArg := range typeArgs {
+			if typeArg == nil || typeArg.Invalid {
+				return nil
+			}
+		}
+	}
+
 	if p.peekToken.Type == lexer.LBRACE {
 		ref, ok := typeReferenceFromExpression(left)
 		if !ok {
@@ -1113,14 +995,6 @@ func (p *Parser) parseExplicitGenericCallExpression(left ast.Expression) ast.Exp
 	}
 
 	if p.peekToken.Type == lexer.DOT {
-		for _, typeArg := range typeArgs {
-			if typeArg == nil || typeArg.Invalid {
-				// An invalid bracket payload followed by member access remains
-				// ambiguous with indexing or slicing. Do not claim generic
-				// ownership until Sema has a structurally valid type list.
-				return nil
-			}
-		}
 		p.nextToken()
 		member := p.parseMemberExpression(left)
 		if member == nil {
@@ -1226,81 +1100,37 @@ func (p *Parser) parseBracketExpression(left ast.Expression) ast.Expression {
 		p.warnings = p.warnings[:warningCount]
 	}
 
-	generic := p.parseExplicitGenericCallExpression(left)
-	if generic != nil {
-		return generic
-	}
-	if p.curToken.Type != lexer.RBRACKET || p.peekToken.Type != lexer.LPAREN {
+	rollback := func() {
 		p.curToken = curToken
 		p.peekToken = peekToken
 		p.l.Restore(lexerState)
 		p.rollbackErrors(errorCount)
 		p.warnings = p.warnings[:warningCount]
+	}
+	generic := p.parseExplicitGenericCallExpression(left)
+	if _, literal := generic.(*ast.StructLiteral); literal && len(p.errors) > errorCount {
+		// `x[i] {` is speculatively a generic struct literal, but a brace
+		// whose content is no literal may open a try handler block or a
+		// statement body after an ordinary index (`try entries[index] { Err(_)
+		// => ... }`). Prefer the index when it parses cleanly; otherwise keep
+		// the recovered literal and its diagnostics.
+		// Rules: rules/foundations/grammar.md — IndexExpression, TryExpression;
+		// rules/compiler/parser_recovery.md §§ 7.3, 65.
+		rollback()
+		if index := p.parseIndexOrSliceExpression(left); len(p.errors) == errorCount {
+			return index
+		}
+		rollback()
+		return p.parseExplicitGenericCallExpression(left)
+	}
+	if generic != nil {
+		return generic
+	}
+	if p.curToken.Type != lexer.RBRACKET || p.peekToken.Type != lexer.LPAREN {
+		rollback()
 		return p.parseIndexOrSliceExpression(left)
 	}
 	return generic
-}
-
-// parseArrayLiteral retains completed array elements when EOF provides a safe
-// synchronization boundary. The missing bracket is still emitted as a
-// structured virtual-token repair, so recovery helps tooling without making
-// the incomplete literal valid source.
-//
-// Rules:
-//   - rules/compiler/parser_recovery.md — "Array-literal recovery"
-//   - rules/compiler/parser_recovery.md — "Recovery goals"
-func (p *Parser) parseArrayLiteral() ast.Expression {
-	defer p.withRecoveryContext(RecoveryContextArrayLiteral)()
-	lit := &ast.ArrayLiteral{Token: p.curToken}
-
-	p.skipPeekComments()
-	if p.peekToken.Type == lexer.RBRACKET {
-		p.nextToken()
-		return lit
-	}
-
-	for {
-		p.nextToken()
-		element := p.parseExpression(LOWEST)
-		if element == nil {
-			return nil
-		}
-		if p.peekToken.Type == lexer.RANGE || p.peekToken.Type == lexer.RANGE_EXCLUSIVE {
-			element = p.parseRangeSegment(element)
-		}
-		if _, alreadySpread := element.(*ast.SpreadExpression); !alreadySpread && p.peekToken.Type == lexer.SPREAD {
-			p.nextToken()
-			element = &ast.SpreadExpression{Token: p.curToken, Value: element}
-		}
-		lit.Elements = append(lit.Elements, element)
-		elementEnd := p.curToken
-		p.skipPeekComments()
-
-		switch p.peekToken.Type {
-		case lexer.COMMA:
-			p.nextToken()
-			p.skipPeekComments()
-			if p.peekToken.Type == lexer.RBRACKET {
-				p.nextToken()
-				return lit
-			}
-		case lexer.RBRACKET:
-			p.nextToken()
-			return lit
-		case lexer.EOF:
-			// The failed expectation records a virtual ] at EOF while the
-			// retained literal keeps all elements parsed before that boundary.
-			p.expectPeek(lexer.RBRACKET)
-			return lit
-		default:
-			if p.isExpressionStart(p.peekToken.Type) && nextItemOnLaterLine(elementEnd, p.peekToken) {
-				p.recoverMissingSeparator(elementEnd, p.peekToken, "]", "array literal element")
-				continue
-			}
-			p.addError("expected ',' or ']' after array literal element at %d:%d", p.peekToken.Line, p.peekToken.Column)
-			return nil
-		}
-	}
 }
 
 // parseIndexOrSliceExpression retains a completed or explicitly invalid index
@@ -1312,6 +1142,11 @@ func (p *Parser) parseArrayLiteral() ast.Expression {
 //   - rules/compiler/parser_recovery.md — "Index and slice recovery"
 //   - rules/compiler/parser_recovery.md — "Postfix expression"
 //   - rules/compiler/parser_recovery.md — "Recovery goals"
+//
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseIndexOrSliceExpression(left ast.Expression) ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextIndexSlice)()
 	token := p.curToken
@@ -1330,8 +1165,8 @@ func (p *Parser) parseIndexOrSliceExpression(left ast.Expression) ast.Expression
 		p.nextToken()
 		return nil
 	}
-	if p.peekToken.Type == lexer.EOF {
-		// At EOF both the required index position and the closing bracket are
+	if p.peekToken.Type == lexer.EOF || p.nextStartsIndependentStatement(token) {
+		// At a reliable boundary both the required index position and the closing bracket are
 		// absent. Retain an explicit invalid child, but use the missing bracket
 		// as the single primary recovery diagnostic for this episode.
 		end := p.peekToken
@@ -1366,6 +1201,11 @@ func (p *Parser) parseIndexOrSliceExpression(left ast.Expression) ast.Expression
 //   - rules/compiler/parser_recovery.md — "Index and slice recovery"
 //   - rules/compiler/parser_recovery.md — "Postfix expression"
 //   - rules/compiler/parser_recovery.md — "Recovery goals"
+//
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseSliceExpressionAfterRange(left ast.Expression, token lexer.Token, start ast.Expression) ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextIndexSlice)()
 	expr := &ast.SliceExpression{
@@ -1391,6 +1231,10 @@ func (p *Parser) parseSliceExpressionAfterRange(left ast.Expression, token lexer
 // parseRuntimeCallExpression preserves the intrinsic call and its real argument opener.
 // Rules: rules/foundations/grammar.md — "Runtime or compiler call expression";
 // rules/tooling/lsp.md — "Signature help".
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseRuntimeCallExpression() ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextCall)()
 	expr := &ast.RuntimeCallExpression{Token: p.curToken}
@@ -1640,6 +1484,11 @@ func (p *Parser) parseTryHandlerBlock() []*ast.TryHandler {
 // Rules:
 //   - rules/errors/errorhandling.md — §15.2 "No nested match wrapper syntax"
 //   - rules/compiler/parser_recovery.md — "Recovery goals"
+//
+// Recovery audit: Without the obsolete wrapper opener there is no inner handler list
+// to publish. The enclosing try/statement becomes invalid. Once opened, the
+// recovered handlers are retained even when either closing brace is missing.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) recoverObsoleteTryMatchHandlerBlock() []*ast.TryHandler {
 	wrapper := p.curToken
 	before := len(p.diagnostics)
@@ -1679,6 +1528,10 @@ func (p *Parser) isTryHandlerBlockRecoveryStart(t lexer.TokenType) bool {
 	}
 }
 
+// Recovery audit: Failure is delegated to parseTryHandlerBlock, which records the
+// skipped handler and appends an invalid TryHandler/InvalidPattern. It does
+// not drop the handler or consume later sibling handlers.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseTryHandler() *ast.TryHandler {
 	defer p.withRecoveryContext(RecoveryContextTryHandler)()
 	handler := &ast.TryHandler{Token: p.curToken}
@@ -1774,146 +1627,6 @@ func (p *Parser) skipPatternEntry(start lexer.Token) RecoveryEvent {
 	return p.recordSkippedRecovery(skipStart, end, skipped, RecoveryProbable)
 }
 
-func (p *Parser) parseStructLiteralExpression(left ast.Expression) ast.Expression {
-	defer p.withRecoveryContext(RecoveryContextStructLiteral)()
-	ref, ok := typeReferenceFromExpression(left)
-	if !ok {
-		p.addError("expected struct literal type before '{' at %d:%d", p.curToken.Line, p.curToken.Column)
-		return nil
-	}
-
-	return p.parseStructLiteralWithType(ref)
-}
-
-// parseStructLiteralWithType parses a typed struct literal and retains its
-// completed fields when EOF supplies a reliable recovery boundary. The
-// missing closing brace remains a structured parser error and virtual-token
-// recovery event, so batch compilation stays blocked while tooling keeps the
-// partial expression and its enclosing declarations.
-//
-// A direct switch case with shorthand/destructuring fields is rejected as a
-// pattern and recovered as one balanced region instead of emitting colon errors.
-//
-// Rules:
-//   - rules/control-flow/flowcontrol_switch.md — §§28, 35, 40
-//   - rules/foundations/grammar.md — "StructLiteralItem"
-//   - rules/concurrency/threads.md — §7(2), positional CpuSet indices
-//   - rules/compiler/parser_recovery.md — "Struct literal recovery"
-//   - rules/compiler/parser_recovery.md — "Missing closing brace"
-func (p *Parser) parseStructLiteralWithType(ref *ast.TypeReference) ast.Expression {
-	defer p.withRecoveryContext(RecoveryContextStructLiteral)()
-	switchCase := ref.Token == p.switchCaseStart && ref.Token.Type != ""
-	lit := &ast.StructLiteral{
-		Token: ref.Token,
-		Type:  ref,
-	}
-	if p.curToken.Type == lexer.LBRACE {
-		lit.Open = p.curToken
-	}
-
-	for {
-		for p.peekToken.Type == lexer.COMMENT {
-			p.nextToken()
-		}
-		if p.peekToken.Type == lexer.RBRACE || p.peekToken.Type == lexer.EOF {
-			break
-		}
-		p.nextToken()
-		if switchCase && p.curToken.Type == lexer.UNDERSCORE {
-			return p.recoverSwitchStructPattern(ref)
-		}
-		value := p.parseExpression(LOWEST)
-		if value == nil {
-			return nil
-		}
-
-		field := &ast.StructLiteralField{Token: expressionToken(value)}
-		_, namedField := value.(*ast.Identifier)
-		namedField = namedField && p.peekToken.Type == lexer.COLON
-		if (isShapedMetadataLiteralType(ref.Name) || ref.Name == "CpuSet") && !namedField {
-			// MD-016: shaped metadata literals list their components in
-			// order; threads.md §7(2) likewise defines CpuSet { indices }.
-			// Ordinary structs do not gain positional literal syntax.
-			field.Value = value
-			field.Positional = true
-			// A synthetic, never-public component name keeps every analysis
-			// that keys literal fields by name well defined.
-			field.Name = &ast.Identifier{Token: field.Token, Value: "_" + strconv.Itoa(len(lit.Fields))}
-		} else if spread, ok := value.(*ast.SpreadExpression); ok {
-			field.Token = spread.Token
-			field.Value = spread.Value
-			field.Spread = true
-		} else if p.peekToken.Type == lexer.SPREAD {
-			p.nextToken()
-			field.Token = p.curToken
-			field.Value = value
-			field.Spread = true
-		} else {
-			name, ok := value.(*ast.Identifier)
-			if !ok {
-				if switchCase {
-					return p.recoverSwitchStructPattern(ref)
-				}
-				p.addError("expected struct literal field name or spread expression at %d:%d", expressionToken(value).Line, expressionToken(value).Column)
-				return nil
-			}
-			field.Name = name
-			if switchCase && p.peekToken.Type != lexer.COLON {
-				return p.recoverSwitchStructPattern(ref)
-			}
-			if !p.expectPeek(lexer.COLON) {
-				return nil
-			}
-			p.nextToken()
-			field.Value = p.parseExpression(LOWEST)
-			if field.Value == nil {
-				return nil
-			}
-		}
-
-		lit.Fields = append(lit.Fields, field)
-		for p.peekToken.Type == lexer.COMMENT {
-			p.nextToken()
-		}
-
-		switch p.peekToken.Type {
-		case lexer.COMMA:
-			p.nextToken()
-			if p.peekToken.Type == lexer.RBRACE {
-				break
-			}
-		case lexer.EOF:
-			// Let the loop terminate at its EOF guard. expectPeek below
-			// records the virtual closing brace at the reliable boundary.
-			continue
-		case lexer.IDENT:
-			// Multiline struct literals may separate fields by line layout
-			// without commas. Newlines are trivia to the lexer, so the next
-			// field identifier and its source line are the separator visible
-			// to the parser.
-			if p.peekToken.Line > expressionToken(field.Value).Line {
-				continue
-			}
-			p.addError("expected ',' or '}' after struct literal field")
-			return nil
-		case lexer.RBRACE:
-			break
-		default:
-			p.addError("expected ',' or '}' after struct literal field")
-			return nil
-		}
-	}
-
-	if !p.expectPeek(lexer.RBRACE) {
-		if p.peekToken.Type == lexer.EOF {
-			return lit
-		}
-		return nil
-	}
-
-	return lit
-}
-
 // typeReferenceFromExpression retains nominal source identity when a parsed
 // identifier/member chain becomes a type constructor or conversion target.
 // Rules: rules/foundations/grammar.md — TypeReference, postfix expressions;
@@ -1972,6 +1685,10 @@ func (p *Parser) parseMemberExpression(left ast.Expression) ast.Expression {
 	return expr
 }
 
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseRefExpression() ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextExpression)()
 	expr := &ast.RefExpression{Token: p.curToken}
@@ -2010,6 +1727,10 @@ func (p *Parser) parseIdentifierExpression() ast.Expression {
 	}
 }
 
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseIntegerLiteral() ast.Expression {
 	bigValue, ok := ast.ParseIntegerLiteralLexeme(p.curToken.Lexeme)
 	if !ok {
@@ -2029,6 +1750,10 @@ func (p *Parser) parseIntegerLiteral() ast.Expression {
 	}
 }
 
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseFloatLiteral() ast.Expression {
 	value, ok := ast.ParseFloatLiteralFloat64(p.curToken.Lexeme)
 	if !ok {
@@ -2125,6 +1850,11 @@ func (p *Parser) parseAdjacentUnitAnnotation() (adjacentUnitAnnotation, bool) {
 // Rules:
 //   - rules/types/units.md — "Unit names and compiler-known names" (qualified unit references)
 //   - rules/foundations/grammar.md — "Qualified unit references"
+//
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseUnitReferenceExpression() ast.Expression {
 	open := p.curToken
 	unit, expression := p.parseUnit()
@@ -2213,9 +1943,17 @@ func (p *Parser) parsePrefixExpression() ast.Expression {
 // Rules:
 //   - rules/compiler/parser_recovery.md — "Grouped expression"
 //   - rules/compiler/parser_recovery.md — "Recovery goals"
+//
+// Recovery audit: Internal failures are retained by parseExpression as InvalidExpression
+// with the primary diagnostic, real source region and recovery event; no
+// committed source expression is published as an absent AST child.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseGroupedExpression() ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextGroupedExpression)()
 	open := p.curToken
+	if p.nextStartsIndependentStatement(open) {
+		return p.missingOperandExpression(open, p.peekToken)
+	}
 	p.nextToken()
 
 	// Parentheses own their closing delimiter: an inner try handler cannot
@@ -2335,6 +2073,10 @@ func isMissingOperandBoundary(tokenType lexer.TokenType) bool {
 // independently of any parentheses inside the unit expression.
 // Rules: rules/foundations/grammar.md — "Unit conversion expression";
 // rules/tooling/lsp.md — "Signature help".
+// Recovery audit: The non-identifier and failed unit-call probes are uncommitted;
+// failed probes restore lexer/token/diagnostic state. After the call opener,
+// a failure is retained by the committed expression boundary with its base.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseUnitConversionExpression(left ast.Expression) ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextUnit)()
 	ident, ok := left.(*ast.Identifier)

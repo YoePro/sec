@@ -49,9 +49,13 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	previousBorrows := a.borrows
 	previousLocalRefContainers := a.localRefContainers
 	previousArenaGenerations := a.arenaGenerations
+	previousDeferArenaEntries := a.deferArenaEntries
 	previousInDeferBlock := a.inDeferBlock
+	previousDeferFactBase := a.deferFactBase
+	a.deferFactBase = len(a.activeConditionFacts)
 	previousDeferOuterSymbols := a.deferOuterSymbols
 	previousDeferCaptures := a.deferCaptures
+	deferDomains := a.visibleArenaDomains()
 	a.symbols = previousSymbols.child()
 	a.constInts = copyConstInts(previousConstInts)
 	a.assigned = copyAssigned(previousAssigned)
@@ -61,6 +65,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	a.borrows = copyBorrows(previousBorrows)
 	a.localRefContainers = copyLocalRefContainers(previousLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
+	a.enterDeferArenaEpochs(stmt.Token, deferDomains)
 	a.inDeferBlock = true
 	previousBlockFrameBase := a.blockFrameBase
 	a.blockFrameBase = len(a.blockExpressionFrames)
@@ -86,7 +91,9 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 		a.borrows = previousBorrows
 		a.localRefContainers = previousLocalRefContainers
 		a.arenaGenerations = previousArenaGenerations
+		a.deferArenaEntries = previousDeferArenaEntries
 		a.inDeferBlock = previousInDeferBlock
+		a.deferFactBase = previousDeferFactBase
 		a.blockFrameBase = previousBlockFrameBase
 		a.deferOuterSymbols = previousDeferOuterSymbols
 		a.deferCaptures = previousDeferCaptures

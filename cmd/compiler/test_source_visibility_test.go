@@ -9,8 +9,10 @@ import (
 )
 
 // TestSecTestCoreHelperVisibility exercises the actual trusted-core loader and
-// test command. Listing may succeed before execution exists; private production
-// and sibling-test helpers must still be rejected rather than granted access.
+// test command. Running passes where the native toolchain can execute the
+// host artifact and is otherwise execution-unavailable, never failed; private
+// production and sibling-test helpers must still be rejected rather than
+// granted access.
 // Rules: rules/tooling/testing.md — §§4,7,27–31;
 // rules/projects/modules.md — §6; rules/library/core-library.md — §1.2.
 func TestSecTestCoreHelperVisibility(t *testing.T) {
@@ -36,12 +38,15 @@ func TestSecTestCoreHelperVisibility(t *testing.T) {
 	}
 	for _, list := range []bool{true, false} {
 		args := []string{"test", "--json"}
-		wantCode, wantStatus := testExitExecutionUnavailable, testExecutionUnavailable
+		wantCode, wantStatus := testExitSuccess, testPassed
 		if list {
 			args = append(args, "--list")
 			wantCode, wantStatus = testExitSuccess, testListed
 		}
 		stdout, stderr, code := runCLIForDiagnostics(t, append(args, core)...)
+		if !list && code == testExitExecutionUnavailable {
+			wantCode, wantStatus = testExitExecutionUnavailable, testExecutionUnavailable
+		}
 		if code != wantCode {
 			t.Fatalf("list=%v exit %d: %s\n%s", list, code, stdout, stderr)
 		}
@@ -49,7 +54,7 @@ func TestSecTestCoreHelperVisibility(t *testing.T) {
 		if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 			t.Fatal(err, stdout)
 		}
-		if len(report.Modules) != 1 || !report.Modules[0].Compiled || report.Summary.Selected != 2 || report.Summary.Passed != 0 {
+		if len(report.Modules) != 1 || !report.Modules[0].Compiled || report.Summary.Selected != 2 || report.Summary.Failed != 0 {
 			t.Fatalf("unexpected report: %+v", report)
 		}
 		for _, test := range report.Modules[0].Tests {

@@ -7,6 +7,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   UnitDimensions.cpp
   StructProjections.cpp
   ProvenBranches.cpp
+  TestHarness.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${SEC_MLIR_SOURCE_DIR}/include/sec/Conversion/SecToLLVM

@@ -357,7 +357,14 @@ type Function struct {
 	// Specialization is set on one concrete specialization of a generic
 	// template: its template and concrete scalar generic arguments.
 	Specialization *SpecializationFacts
-	Location       Location
+	// Test marks a source test body built as a test entry: its explicit
+	// identity and invocation-local failure state (testing.md § 33.1). Only a
+	// test compilation builds test entries; nothing derives them from names.
+	Test *TestEntry
+	// Subtest marks the body of a testing.Run built as its own internal
+	// function (testing.md § 22.4).
+	Subtest  *SubtestEntry
+	Location Location
 	// deferCaptureBorrows maps a defer body's capture parameter to the
 	// borrow of the reference whose referent the enclosing function
 	// dereferenced into it; verification only (cleanup_ops.go).
@@ -964,6 +971,8 @@ type Operation struct {
 	// body of cleanup.defer-register (P17-33; cleanup_ops.go).
 	Cleanup *CleanupFacts
 	Region  *Region
+	// TestEvent carries the logical event of a test.event operation.
+	TestEvent *TestEventFacts
 	// UnsafeAuthorization is the source position of a call's direct
 	// `unsafe` prefix (MD-079); nil when the call carries no prefix.
 	UnsafeAuthorization *Location

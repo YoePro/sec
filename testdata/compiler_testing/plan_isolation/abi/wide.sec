@@ -1,0 +1,6 @@
+module sample
+
+fn Check() void {
+    let wide: c::long := 3000000000
+    discard wide
+}

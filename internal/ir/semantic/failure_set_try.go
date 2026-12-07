@@ -105,18 +105,12 @@ func (fb *functionBuilder) outOfBoundsError(errorType sema.Type, token lexer.Tok
 //   - rules/errors/runtime_checks.md — "What try converts", "Propagation rule"
 //   - rules/mlir/packages/sec-mlir-dialect_package16.md — §§21–23,79–80
 func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved sema.ResolvedTry) (builtValue, error) {
-	if resolved.TestBoundary {
-		return builtValue{}, fb.unsupported("try propagation to a test boundary", expr.Token)
-	}
 	var plan sema.ResolvedTryPlan
 	if resolved.Kind == sema.ResolvedTryHandledFailureSet {
 		var ok bool
 		plan, ok = fb.owner.analyzer.ResolvedTryPlanOf(expr)
 		if !ok || !lowerableTryPlan(plan) {
 			return builtValue{}, fb.unsupported("unresolved failure-set try handler plan", expr.Token)
-		}
-		if plan.ResidualTestBoundary {
-			return builtValue{}, fb.unsupported("try residual propagation to a test boundary", expr.Token)
 		}
 	}
 	router := &failureRouter{points: map[ast.Expression]sema.TryFailurePoint{}, routed: map[ast.Expression]bool{}, temporaryBase: len(fb.temporaries)}
@@ -196,6 +190,22 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 		}
 		target := router.targets[0]
 		return fb.buildLocalTryHandlers(expr, plan, fb.current, success, target.block, builtValue{id: target.value, typ: target.errorType})
+	}
+	if resolved.TestBoundary {
+		// errorhandling.md § 41: every routed failure fails the test
+		// invocation, whatever its error type (no widening is involved).
+		continuation := fb.current
+		temporaries := fb.temporaries
+		fb.temporaries = temporaries[:min(router.temporaryBase, len(temporaries))]
+		defer func() { fb.temporaries = temporaries }()
+		for _, target := range router.targets {
+			fb.current = target.block
+			if err := fb.failAtTestBoundary(builtValue{id: target.value, typ: target.errorType}, Operation{Location: location(expr.Token)}); err != nil {
+				return builtValue{}, err
+			}
+		}
+		fb.current = continuation
+		return success, nil
 	}
 	enclosing, err := fb.owner.internType(resolved.EnclosingResultType)
 	if err != nil {

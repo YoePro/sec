@@ -1,0 +1,15 @@
+module main
+
+fn ObserveVersion(number: uint64) int {
+    if number == 11 {
+        return 11
+    }
+    if number == 12 {
+        return 12
+    }
+    return 99
+}
+
+fn main() int {
+    return ObserveVersion(BuildInfo.Current().VersionBuild)
+}

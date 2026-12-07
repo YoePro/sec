@@ -11,11 +11,11 @@ type TestingNamespaceMember struct {
 }
 
 // TestingNamespaceMembers returns the implemented canonical 0.1 testing
-// surface in rulebook order, one entry per overload. testing.Run and
-// testing.TestResult are not listed until Sema implements them.
+// surface in rulebook order, one entry per overload. The testing.TestResult
+// type is a compiler-known type of the TestCompilationPlan, not a member.
 //
 // Rules:
-//   - rules/tooling/testing.md — §11.4 "Canonical 0.1 surface", §§12-18
+//   - rules/tooling/testing.md — §11.4 "Canonical 0.1 surface", §§12-18, 22
 func TestingNamespaceMembers() []TestingNamespaceMember {
 	return []TestingNamespaceMember{
 		{"Pass", TestingOperationPass, "Pass()", "Ends the current test successfully."},
@@ -30,5 +30,6 @@ func TestingNamespaceMembers() []TestingNamespaceMember {
 		{"ExpectEqual", TestingOperationExpectEqual, "ExpectEqual(expected, actual, message: string)", "Records a failure with a message and continues when the values differ."},
 		{"RequireEqual", TestingOperationRequireEqual, "RequireEqual(expected, actual)", "Fails and ends the current test when the values differ."},
 		{"RequireEqual", TestingOperationRequireEqual, "RequireEqual(expected, actual, message: string)", "Fails with a message and ends the current test when the values differ."},
+		{"Run", TestingOperationRun, "Run(name: string, body: fn() void) TestResult", "Runs a named subtest synchronously and returns its result."},
 	}
 }

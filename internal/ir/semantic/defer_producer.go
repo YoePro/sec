@@ -46,7 +46,7 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 		// dereferences: through its referent Place (P17-41).
 		holderValue := false
 		if bound, known := fb.bindings[capture.Binding]; known && capture.Kind == sema.DeferCaptureValueUse && bound.storage == 0 {
-			if typ, ok := fb.owner.module.Types.Lookup(bound.typ); ok && typ.Kind == TypeReference {
+			if typ, ok := fb.owner.module.Types.Lookup(bound.typ); ok && (typ.Kind == TypeReference || typ.Kind == TypeSharedSlice || typ.Kind == TypeMutableSlice) {
 				holderValue = true
 			}
 		}
@@ -125,6 +125,8 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	entry := fb.newBlock()
 	entry.Parameters = parameters
 	fb.current = entry
+	restoreArenaStates := fb.enterDeferArenaStates()
+	defer restoreArenaStates()
 	// A captured dynamic-epoch holder is read out of its Place when the body
 	// starts; each use then validates it against the current epoch.
 	captured := make([]sema.BindingID, 0, len(saved))
@@ -290,15 +292,34 @@ func (fb *functionBuilder) captureReferenceHolder(capture sema.ResolvedDeferCapt
 	if !known || bound.storage != 0 || bound.capture != 0 || bound.referent != 0 {
 		return 0, Value{}, fb.unsupported("defer capturing a reference holder in mutable storage", capture.Use)
 	}
+	refType, typed := fb.owner.module.Types.Lookup(bound.typ)
+	slice := typed && (refType.Kind == TypeSharedSlice || refType.Kind == TypeMutableSlice)
 	metadata, ok := fb.references[bound.value]
+	if !ok && slice {
+		// An Arena allocation unwrapped by try has no facts of its own: its
+		// uses read it with Sema's facts (package15 § 101), so the body reads
+		// it out of the captured holder Place at each use.
+		root := capture.Place
+		root.Projections = nil
+		placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: bound.typ})
+		place := fb.placeResult(Operation{Kind: OpPlaceValueRoot, Operands: []ValueID{bound.value}, Place: placeMetadataOf(root), Location: loc}, placeType)
+		parameter := fb.newValue(placeType, OwnershipCompilerTemporary, loc)
+		saved[capture.Binding] = bound
+		fb.bindings[capture.Binding] = binding{typ: bound.typ, holderPlace: parameter.ID}
+		return place.id, parameter, nil
+	}
 	if !ok {
 		return 0, Value{}, fb.unsupported("defer capturing a reference holder without lowered reference facts", capture.Use)
 	}
-	refType, ok := fb.owner.module.Types.Lookup(bound.typ)
-	if !ok || refType.Kind != TypeReference {
+	ok = typed
+	if !ok || refType.Kind != TypeReference && !slice {
 		return 0, Value{}, fb.unsupported("defer capturing a reference holder that is not a reference value", capture.Use)
 	}
-	if metadata.Validity == ReferenceDynamicEpoch {
+	// A slice holder, such as an Arena allocation, has no single referent
+	// Place: like a dynamic-epoch holder, the defer captures the holder's own
+	// Place and reads it when the body runs, so each element access checks the
+	// view's facts then (P19 § 140: the dependent use runs before Release).
+	if metadata.Validity == ReferenceDynamicEpoch || slice {
 		// A dynamic-epoch holder is validated when the body runs: the defer
 		// captures the holder's own Place and the body reads the holder out
 		// of it on entry, so every use validates its current epoch then
@@ -387,4 +408,87 @@ func verifyHolderReads(fn *Function) error {
 		return nil
 	}
 	return walk(fn.Blocks)
+}
+
+// ownerInStorage reports an owner held in address-taken storage instead of
+// an SSA value: a field moves out of it, or a defer body consumes it.
+// Rules: rules/control-flow/defer.md — §§ 9–10, 25; rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 139–140.
+// Rules: rules/control-flow/defer.md — § 25; rules/memory/destruction.md — § 8.
+func (fb *functionBuilder) ownerInStorage(binding sema.BindingID) bool {
+	return fb.partialRoots[binding] || fb.deferConsumed[binding]
+}
+
+// markDeferConsumedOwners finds, before any code is built, the captured
+// owners a defer body consumes (a move, a consuming call or an Arena
+// Release Sema published a cleanup cancellation for). They live in storage,
+// so the body moves them out of a writable capture Place and cancels their
+// pending cleanup when it runs.
+// Rules: rules/control-flow/defer.md — §§ 9–11, 25; rules/memory/destruction.md — §§ 8, 9.1.
+func (fb *functionBuilder) markDeferConsumedOwners(body *ast.BlockStatement) {
+	_ = walk.Inspect(body, func(node any) error {
+		stmt, ok := node.(*ast.DeferStatement)
+		if !ok {
+			return nil
+		}
+		plan, ok := fb.owner.analyzer.ResolvedDeferPlanOf(stmt)
+		if !ok {
+			return nil
+		}
+		captured := map[sema.BindingID]bool{}
+		for _, capture := range plan.Captures {
+			captured[capture.Binding] = capture.Binding != 0
+		}
+		return walk.Inspect(stmt.Body, func(inner any) error {
+			expr, ok := inner.(ast.Expression)
+			if !ok || expr == nil {
+				return nil
+			}
+			token := expressionToken(expr)
+			for _, cancellation := range fb.owner.analyzer.ResolvedOwnedCleanupCancellationsAt(token.File, token.Line, token.Column) {
+				if captured[cancellation.Binding] {
+					if fb.deferConsumed == nil {
+						fb.deferConsumed = map[sema.BindingID]bool{}
+					}
+					fb.deferConsumed[cancellation.Binding] = true
+				}
+			}
+			return nil
+		})
+	})
+}
+
+// readCapturedBinding reads a binding a defer body captured through its
+// capture Place. A copy-trivial or trivially destructible value is read; an
+// owner needing destruction is only moved out, by Sema's transfer plan: the
+// move empties the writable Place and cancels the owner's pending cleanup,
+// which runs after this defer, so the owner is never destroyed twice.
+// Rules: rules/control-flow/defer.md — §§ 9–11, 25; rules/memory/destruction.md — §§ 8, 9.1, 9.2(3);
+// rules/mlir/packages/sec-mlir-dialect_package17.md — §§ 38, 55.
+func (fb *functionBuilder) readCapturedBinding(identifier *ast.Identifier, fact sema.ResolvedBinding, bound binding) (builtValue, error) {
+	loc := location(identifier.Token)
+	if fb.owner.triviallyDestructible(fact.Type) {
+		return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{bound.capture}, Location: loc}, bound.typ), nil
+	}
+	plan, ok := fb.owner.analyzer.ResolvedTransferPlanOf(identifier)
+	if !ok || !ownedLocalMoveLowerable(plan) {
+		return builtValue{}, fb.unsupported("defer body copying a captured value that needs destruction", identifier.Token)
+	}
+	action, tracked := fb.trackedActions[fact.ID]
+	if !tracked || !bound.mutable {
+		return builtValue{}, fb.unsupported("defer body consuming a captured owner without tracked writable storage", identifier.Token)
+	}
+	move := Operation{Kind: OpOwnMoveFromPlace, Operands: []ValueID{bound.capture}, Ownership: &OwnershipFacts{}, Location: loc}
+	reason := "moved"
+	if plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteArgument {
+		reason = "transferred"
+	}
+	cancels := fb.ownedCancels(fact.ID, action, reason, false, loc)
+	if plan.Site == sema.TransferSiteArgument {
+		moved := fb.deferredResult(move, bound.typ)
+		fb.pendingArgumentCancels = append(fb.pendingArgumentCancels, cancels...)
+		return moved, nil
+	}
+	moved := fb.result(move, bound.typ)
+	fb.emitAll(cancels)
+	return moved, nil
 }

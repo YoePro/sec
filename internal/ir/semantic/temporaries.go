@@ -109,13 +109,25 @@ func (fb *functionBuilder) endArmTemporaries(depth int) error {
 // jump leaves are cleaned first (destruction.md § 8(3)); the scopes cleaned here
 // are recorded so the jump's own cleanup skips them.
 func (fb *functionBuilder) leaveArmTemporaries(returning bool, kind sema.CleanupExitKind, exited []sema.CleanupScopeID, token lexer.Token) error {
+	cleaned := map[sema.CleanupScopeID]bool{}
+	if err := fb.leaveArmTemporariesIn(fb.armTemporaries, returning, kind, exited, token, cleaned); err != nil {
+		return err
+	}
+	fb.scopesCleaned = cleaned
+	return nil
+}
+
+// leaveArmTemporariesIn destroys the arm temporaries of one list as
+// leaveArmTemporaries does, adding the scopes it cleans to cleaned, so the
+// lists of several nested block-expression levels share one record.
+// Rules: rules/memory/destruction.md — § 8(3), (7); rules/tooling/testing.md — § 21.1.
+func (fb *functionBuilder) leaveArmTemporariesIn(list []pendingTemporary, returning bool, kind sema.CleanupExitKind, exited []sema.CleanupScopeID, token lexer.Token, cleaned map[sema.CleanupScopeID]bool) error {
 	leaving := map[sema.CleanupScopeID]bool{}
 	for _, scope := range exited {
 		leaving[scope] = true
 	}
-	cleaned := map[sema.CleanupScopeID]bool{}
-	for index := len(fb.armTemporaries) - 1; index >= 0; index-- {
-		temporary := fb.armTemporaries[index]
+	for index := len(list) - 1; index >= 0; index-- {
+		temporary := list[index]
 		if !returning && temporary.loops < len(fb.loops) {
 			continue
 		}
@@ -133,7 +145,6 @@ func (fb *functionBuilder) leaveArmTemporaries(returning bool, kind sema.Cleanup
 			return err
 		}
 	}
-	fb.scopesCleaned = cleaned
 	return nil
 }
 

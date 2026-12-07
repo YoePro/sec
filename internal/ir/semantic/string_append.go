@@ -190,6 +190,14 @@ func (fb *functionBuilder) finishStringAppendTry(stmt *ast.TryAssignmentStatemen
 		_, err = fb.buildLocalTryHandlers(handlers, fact.HandlerPlan, success, builtValue{typ: voidType}, target.block, builtValue{id: target.value, typ: target.errorType})
 		return err
 	}
+	if fact.TestBoundary {
+		fb.current = target.block
+		if err := fb.failAtTestBoundary(builtValue{id: target.value, typ: target.errorType}, Operation{Location: location(stmt.Token)}); err != nil {
+			return err
+		}
+		fb.current = success
+		return nil
+	}
 	enclosing, err := fb.owner.internType(fact.EnclosingResultType)
 	if err != nil {
 		return err

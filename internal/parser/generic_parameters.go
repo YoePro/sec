@@ -13,6 +13,12 @@ import (
 //   - rules/declarations/generics.md — "Generic parameter syntax", §16A
 //   - rules/corrections/applied/md117-heterogeneous-variadic-type-packs-correction-20261121.md — §2(1–6)
 //   - rules/compiler/parser_recovery.md — "Generic parameter recovery"
+//
+// Recovery audit: Only an empty explicit generic list returns nil; declaration/signature callers
+// propagate that failure to their enclosing invalid declaration/member/expression owner.
+// Nonempty malformed lists retain parsed parameters, diagnostics and the skipped-list recovery
+// event.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseGenericParameters(allowPack bool) []*ast.GenericParameter {
 	defer p.withRecoveryContext(RecoveryContextGenericParameters)()
 	var packSeen bool

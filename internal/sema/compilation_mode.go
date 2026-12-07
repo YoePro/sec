@@ -28,6 +28,7 @@ const (
 func (a *Analyzer) SetCompilationMode(mode CompilationMode) {
 	a.recordConfiguration(func(b *Analyzer) { b.SetCompilationMode(mode) })
 	a.compilationMode = mode
+	a.syncTestingTypes()
 }
 
 // CompilationMode returns the plan's mode; an unconfigured analyzer is a

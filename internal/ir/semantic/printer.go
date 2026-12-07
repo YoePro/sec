@@ -176,6 +176,12 @@ func formatFunction(out *strings.Builder, fn *Function) {
 		return
 	}
 	fmt.Fprintf(out, " %s {\n", formatLocation(fn.Location))
+	if fn.Test != nil {
+		formatTestEntry(out, fn.Test)
+	}
+	if fn.Subtest != nil {
+		fmt.Fprintf(out, "    subtest of test #%d site=#%d failure=$%d\n", fn.Subtest.Test, fn.Subtest.Site, fn.Subtest.FailureStorage)
+	}
 	if len(fn.Storages) > 0 {
 		out.WriteString("    storage {\n")
 		for _, s := range fn.Storages {
@@ -245,6 +251,17 @@ func formatOperation(out *strings.Builder, op Operation) {
 	}
 	out.WriteString(string(op.Kind))
 	switch op.Kind {
+	case OpTestEvent:
+		if op.TestEvent != nil {
+			if op.TestEvent.Subtest != 0 {
+				fmt.Fprintf(out, " %s subtest=#%d", op.TestEvent.Kind, op.TestEvent.Subtest)
+			} else {
+				fmt.Fprintf(out, " %s assertion=#%d", op.TestEvent.Kind, op.TestEvent.Assertion)
+			}
+		}
+		for _, operand := range op.Operands {
+			fmt.Fprintf(out, " %%%d", operand)
+		}
 	case OpUnitDimensionCompare:
 		fmt.Fprintf(out, " %%%d %s %%%d", op.Operands[0], op.Operator, op.Operands[1])
 	case OpUnitDimensionAxisCount, OpUnitDimensionIsDimensionless:
@@ -652,4 +669,23 @@ func formatConversionProof(out *strings.Builder, proof *ConversionProof) {
 	if proof.PlanPointerWidthBits != 0 {
 		fmt.Fprintf(out, " plan=%d", proof.PlanPointerWidthBits)
 	}
+}
+
+// formatTestEntry prints a test entry's explicit metadata (testing.md § 33.1).
+func formatTestEntry(out *strings.Builder, entry *TestEntry) {
+	fmt.Fprintf(out, "    test #%d module=%q path=%q name=%q category=%s failure=$%d %s {\n", entry.ID, entry.Module, entry.Path, entry.Name, entry.Category, entry.FailureStorage, formatLocation(entry.Source))
+	for _, assertion := range entry.Assertions {
+		message := ""
+		if assertion.HasMessage {
+			message = fmt.Sprintf(" message=%q", assertion.Message)
+		}
+		if assertion.ErrorType != "" {
+			message += fmt.Sprintf(" error=%q", assertion.ErrorType)
+		}
+		fmt.Fprintf(out, "      #%d %s%s %s\n", assertion.ID, assertion.Kind, message, formatLocation(assertion.Location))
+	}
+	for _, subtest := range entry.Subtests {
+		fmt.Fprintf(out, "      subtest #%d parent=#%d name=%q %s\n", subtest.ID, subtest.Parent, subtest.Name, formatLocation(subtest.Location))
+	}
+	out.WriteString("    }\n")
 }

@@ -34,6 +34,9 @@ func (a *Analyzer) addBorrowAuthorityConflict(place Place, token lexer.Token, re
 	} else if isDeferredUseKind(record.Kind) {
 		label = "defer retains this storage"
 		help = borrowOverlapExplanation(place, record) + " The registered defer still needs this storage when cleanup runs. Keep the required value or reference holder live until then, or restructure the defer and ownership operation."
+	} else if a.spawnHandleHolder(record.Holder) {
+		label = "spawned execution borrows this until it completes"
+		help += " The spawned task or thread keeps this borrow until it completes; await or join its handle first."
 	} else if index := callReservationArgumentIndex(record); index > 0 {
 		label = fmt.Sprintf("borrow prepared for argument %d", index)
 	}

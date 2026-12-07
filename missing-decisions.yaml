@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-04"
-last_id: MD-159
+updated: "2026-12-07"
+last_id: MD-161
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -731,5 +731,66 @@ decisions:
       local can never hide an outer name. Implementation continues meanwhile; renaming
       after the decision is a mechanical follow-up. Governance owner:
       frontend.grammar-conformance (block expression items).
+    classification: localized
+    status: open
+
+  - id: MD-160
+    area: cli-module-and-path-selectors
+    rulebooks:
+      - rules/tooling/testing.md
+      - rules/tooling/cli.md
+      - rules/projects/projects.md
+      - rules/projects/modules.md
+    description: >-
+      Open decision (2026-12-07, raised by Claude while closing LT-F of
+      tooling.language-testing). testing.md § 28.3 requires sec test to
+      restrict a run to a selected test scope but leaves the "exact general
+      module/path selector syntax" to the canonical CLI/project model and
+      forbids a competing grammar; cli.md and projects.md define none. Today
+      sec test takes filesystem paths, directories (searched recursively over
+      source modules) and shell-style globs, plus --run <Go regexp> for names
+      (§ 28.6, tooling-versioned). Decide the canonical selector for sec test
+      and, if shared, other commands (check, analyse, build of a module):
+      (A) canonical import-path selectors resolved through the project model,
+      e.g. `sec test calc`, `sec test compiler/...` with a recursive `...`
+      suffix and `tests/calc` for an integration-test module, filesystem
+      paths kept for explicit files only; (B) declare filesystem
+      paths/directories/globs canonical (today's behavior) and document it in
+      cli.md; (C) Target-based selection (`sec test <Target>` runs the tests
+      of the modules in the Target's import graph) plus one of (A)/(B) for
+      single modules; (D) a flag form such as repeatable `--module <import
+      path>`. Also decide whether a selector distinguishes a white-box module
+      from its tests/ integration module of the same short name (§ 28.5) and
+      whether a selector naming a dependency outside the project (stdlib,
+      platform) may select that dependency's own tests (§ 28.4). Governance
+      owner: tooling.language-testing (LT-F2).
+    classification: localized
+    status: open
+  - id: MD-161
+    area: testing-termination-inside-defer
+    rulebooks:
+      - rules/tooling/testing.md
+      - rules/control-flow/defer.md
+    description: >-
+      Open decision (2026-12-07, raised by Claude while splitting LT-B3 of
+      tooling.language-testing). testing.md §§ 12-14 and 17 make
+      testing.Pass, testing.Fail, testing.Skip and a failing
+      testing.Require/RequireEqual end the current invocation, and defer.md
+      § 34 runs every registered defer when an invocation terminates; but
+      neither rulebook says whether such a termination may be written inside a
+      defer body that runs while the invocation is already exiting. defer.md
+      § 16 rejects a return that targets the enclosing invocation from a defer
+      body and § 15 keeps a try from propagating out of one; Sema accepts the
+      testing terminations there today, while Semantic IR rejects them
+      explicitly. Options: (A) reject Pass/Fail/Skip/Require/RequireEqual
+      inside a defer body with a Sema diagnostic, as for return (§ 16), while
+      Expect/ExpectEqual/Log stay legal and record into the exiting
+      invocation; (B) allow them: Fail and a failing Require record a failure
+      and end the defer body, Skip and Pass only record their request, and
+      the already chosen exit continues with the remaining cleanup; (C) allow
+      only Fail and Require (failure recording) and reject Pass/Skip, which
+      could otherwise change an exit already in progress. Also decide whether
+      a subtest body's own defers follow the same rule (§ 22). Governance
+      owner: tooling.language-testing (LT-B3c).
     classification: localized
     status: open

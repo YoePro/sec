@@ -31,6 +31,7 @@ func TestTestingNamespaceCompletionListsOnlyTestingMembers(t *testing.T) {
 		"testing.ExpectEqual(expected, actual, message: string)",
 		"testing.RequireEqual(expected, actual)",
 		"testing.RequireEqual(expected, actual, message: string)",
+		"testing.Run(name: string, body: fn() void) TestResult",
 	}
 	if strings.Join(details, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("testing completions:\n%s", strings.Join(details, "\n"))

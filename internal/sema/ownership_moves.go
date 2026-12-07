@@ -24,6 +24,7 @@ func (a *Analyzer) markMoveSource(expr ast.Expression) bool {
 		}
 		a.moved[expr.Value] = expr.Token
 		a.availabilityStates[expr.Value] = unavailableState("moved")
+		a.noteSpawnHandleMove(expr.Value, expr.Token)
 		a.recordMoveSource(expr)
 		return true
 	case *ast.MemberExpression:
@@ -102,6 +103,7 @@ func (a *Analyzer) markResourceTransfer(expr ast.Expression) bool {
 		if a.checkBorrowedMove(expr.Value, expr.Token) {
 			return false
 		}
+		a.rejectSpawnHandleEscape(expr.Value, expr.Token)
 		a.moved[expr.Value] = expr.Token
 		a.availabilityStates[expr.Value] = unavailableState("returned")
 		if place, ok := a.rootPlace(expr.Value); ok {

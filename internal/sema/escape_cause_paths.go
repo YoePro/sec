@@ -334,7 +334,8 @@ func (a *Analyzer) reportEscapeExpressionDiagnostic(expr ast.Expression, origin 
 	}
 }
 
-// cloneSemanticErrors keeps published diagnostic explanations detached.
+// cloneSemanticErrors keeps published diagnostic explanations and fixes detached.
+// Rules: rules/tooling/diagnostics.md — §§8,10–11.
 // Rules: rules/compiler/compiler_analysis.md — §8(1–4), immutable results;
 // rules/analysis/escape_analysis.md — "Public compiler-facing result".
 func cloneSemanticErrors(errors []Error) []Error {
@@ -343,6 +344,7 @@ func cloneSemanticErrors(errors []Error) []Error {
 	}
 	result := append([]Error(nil), errors...)
 	for index := range result {
+		result[index].Fixes = diagnostics.CloneFixes(result[index].Fixes)
 		if result[index].Arguments != nil {
 			args := make(map[string]string, len(result[index].Arguments))
 			for key, value := range result[index].Arguments {

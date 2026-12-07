@@ -147,8 +147,17 @@ type Analyzer struct {
 	foreignExtentContracts       *ForeignBufferExtentContractStore
 	resolvedForeignBufferExtents map[*ast.CallExpression][]ResolvedForeignBufferExtent
 	resolvedTestingOperations    map[*ast.CallExpression]ResolvedTestingOperation
-	resolvedInterpolationPlans   map[*ast.InterpolatedStringLiteral]ResolvedInterpolationPlan
-	stringConcatPlans            map[ast.Expression]StringConcatPlan
+	// subtestBodies are the lambda bodies of testing.Run, analyzed as nested
+	// invocations of their test (testing.md § 22.4).
+	subtestBodies map[*ast.LambdaExpression]*ast.TestDeclaration
+	// subtestOwnedCaptures are the owned move captures a subtest body
+	// destroys at its exits (testing.md § 22.4; lambda-functions.md § 17).
+	subtestOwnedCaptures map[*ast.LambdaExpression][]ownedCleanupParameter
+	// subtestBorrowCaptureFacts are the callee-side reference facts of a
+	// subtest body's borrow captures, keyed by the capture name's token.
+	subtestBorrowCaptureFacts  map[sourceTokenKey]ReferenceFacts
+	resolvedInterpolationPlans map[*ast.InterpolatedStringLiteral]ResolvedInterpolationPlan
+	stringConcatPlans          map[ast.Expression]StringConcatPlan
 	// targetProfile records the explicitly selected allocation profile. The
 	// selection flag distinguishes unresolved input from the unbound source-
 	// analysis hosted default; scalar width does not select a profile.
@@ -362,6 +371,7 @@ type Analyzer struct {
 	staticConsumptionReported     map[sourceTokenKey]bool
 	pendingCollectionTransactions map[*ast.CallExpression]Place
 	matchTransactionSource        *Place
+	matchSpawnSubject             *ast.SpawnExpression
 	arenaHeadroomPlans            map[*ast.MemberExpression]ResolvedArenaHeadroomObservation
 	arenaHeadroomBarrier          uint64
 	conditionBindingVersions      map[string]uint64
@@ -469,6 +479,7 @@ type Analyzer struct {
 	localRefContainers         map[string]localReferenceOrigin
 	expressionReferenceOrigins map[ast.Expression]localReferenceOrigin
 	arenaGenerations           map[string]int
+	deferArenaEntries          map[string]deferArenaEntry
 	currentFunctionName        string
 	currentFunctionReturn      Type
 	currentFunctionToken       lexer.Token
@@ -586,6 +597,8 @@ type Analyzer struct {
 	pendingBlockResultHolders []string
 	switchCaseBody            *ast.BlockStatement
 	inDeferBlock              bool
+	deferFactBase             int              // active condition facts when the current defer body began
+	spawnArena                *spawnArenaState // Arena dependencies retained by spawned children (P19 § 141)
 	deferOuterSymbols         *symbolTable
 	deferCaptures             map[string]borrowRecord
 	suppressPlaceRootRead     int
@@ -1021,6 +1034,9 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.typePackForwards = nil
 	a.resolvedForeignBufferExtents = map[*ast.CallExpression][]ResolvedForeignBufferExtent{}
 	a.resolvedTestingOperations = map[*ast.CallExpression]ResolvedTestingOperation{}
+	a.subtestBodies = map[*ast.LambdaExpression]*ast.TestDeclaration{}
+	a.subtestOwnedCaptures = map[*ast.LambdaExpression][]ownedCleanupParameter{}
+	a.subtestBorrowCaptureFacts = map[sourceTokenKey]ReferenceFacts{}
 	a.resolvedInterpolationPlans = map[*ast.InterpolatedStringLiteral]ResolvedInterpolationPlan{}
 	a.stringConcatPlans = map[ast.Expression]StringConcatPlan{}
 	a.confusableSkeletons = map[string]string{}
@@ -2606,6 +2622,10 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	previousStatementToken := a.currentStatementToken
 	a.currentStatementToken = statementToken(stmt)
 	defer func() { a.currentStatementToken = previousStatementToken }()
+	if a.spawnArena != nil {
+		first := len(a.spawnArena.pending)
+		defer a.checkUnboundSpawnBorrows(stmt, first)
+	}
 	// grammar.md § 67A(6): block results nobody took over end with the
 	// statement that evaluated them.
 	pendingBlockResults := len(a.pendingBlockResultHolders)
@@ -2679,6 +2699,11 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 		}
 		if a.currentTest != nil {
 			a.analyzeTestReturnStatement(stmt)
+			if stmt.Value == nil {
+				// testing.md § 21.1: a bare return ends the invocation
+				// through ordinary cleanup.
+				a.recordCleanupReturn(stmt)
+			}
 			return
 		}
 		if a.inFunctionBody {
@@ -7718,6 +7743,10 @@ func (a *Analyzer) applyLetOwnership(stmt *ast.LetStatement) {
 	}
 	a.bindMutexAcquisition(stmt.Name.Value, stmt.Value)
 	a.bindArenaDomainFromExpression(stmt.Name.Value, stmt.Value)
+	a.bindSpawnArenaRetention(stmt.Name.Value, stmt.Value)
+	if spawn := unwrapSpawn(stmt.Value); spawn != nil {
+		a.bindSpawnBorrows(stmt.Name.Value, spawn)
+	}
 	a.bindPreparedOwnerDomain(stmt.Name.Value, stmt.Value, stmt.Mutable)
 	if stmt.Ownership == ast.OwnershipMove {
 		a.markExplicitMoveSource(stmt.Value)
@@ -9404,11 +9433,12 @@ func numericCarrierConversionResult(target, source Type) (Type, bool) {
 }
 
 // validateTestingEquality applies the same literal shaping, unit comparison,
-// and equality-comparability rules as an ordinary == expression. Both source
+// and equality-comparability rules as an ordinary == expression over
+// comparison, the `expected == actual` the operation evaluates. Both source
 // operands have already been inferred, so neither is visited a second time.
 // Rule: rules/tooling/testing.md — §18.5–18.6 "Ordinary Sec equality".
-func (a *Analyzer) validateTestingEquality(expected, actual ast.Expression, expectedType, actualType Type, token lexer.Token, diagnosticID string) bool {
-	comparison := &ast.InfixExpression{Token: token, Left: expected, Operator: "==", Right: actual}
+func (a *Analyzer) validateTestingEquality(comparison *ast.InfixExpression, expectedType, actualType Type, token lexer.Token, diagnosticID string) bool {
+	expected, actual := comparison.Left, comparison.Right
 	if typ, shaped := a.shapeCharacterLiteral(actual, expectedType); shaped {
 		actualType = typ
 	}
@@ -10692,6 +10722,9 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 		a.matchTransactionSource = &place
 	}
 	defer func() { a.matchTransactionSource = previousTransaction }()
+	previousSpawnSubject := a.matchSpawnSubject
+	a.matchSpawnSubject = unwrapSpawn(expr.Subject)
+	defer func() { a.matchSpawnSubject = previousSpawnSubject }()
 	// A constructed subject such as `Some(<-h)` owns what it was built from,
 	// exactly like the same construction in a `let` initializer: the operands
 	// it takes are moved when the subject is evaluated. A Place subject keeps

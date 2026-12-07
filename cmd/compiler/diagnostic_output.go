@@ -34,16 +34,9 @@ const (
 	emittedOccurrenceFormatVersion = 1
 )
 
-type occurrencePosition struct {
-	Line   int `json:"line"`
-	Column int `json:"column"`
-}
+type occurrencePosition = diagnostics.SourcePosition
 
-type occurrenceSpan struct {
-	File  string             `json:"file"`
-	Start occurrencePosition `json:"start"`
-	End   occurrencePosition `json:"end"`
-}
+type occurrenceSpan = diagnostics.SourceSpan
 
 type occurrenceLocation struct {
 	Span occurrenceSpan `json:"span"`
@@ -71,18 +64,19 @@ type occurrenceRelated struct {
 //   - rules/tooling/diagnostics.md — §14(3)–(4) minimum fields and display text
 //   - rules/tooling/diagnostics.md — §32(2) temporary fallback behavior in governance
 type emittedOccurrence struct {
-	ID           *string              `json:"id"`
-	Name         *string              `json:"name"`
-	Unregistered bool                 `json:"unregistered"`
-	Severity     diagnostics.Severity `json:"severity"`
-	Arguments    map[string]string    `json:"arguments"`
-	Primary      *occurrenceLocation  `json:"primary"`
-	Related      []occurrenceRelated  `json:"related"`
-	Notes        []occurrenceMessage  `json:"notes"`
-	Help         []occurrenceMessage  `json:"help"`
-	Fixes        []any                `json:"fixes"`
-	Message      occurrenceMessage    `json:"message"`
-	Source       string               `json:"source"`
+	Class        diagnostics.DiagnosticClass `json:"diagnostic_class"`
+	ID           *string                     `json:"id"`
+	Name         *string                     `json:"name"`
+	Unregistered bool                        `json:"unregistered"`
+	Severity     diagnostics.Severity        `json:"severity"`
+	Arguments    map[string]string           `json:"arguments"`
+	Primary      *occurrenceLocation         `json:"primary"`
+	Related      []occurrenceRelated         `json:"related"`
+	Notes        []occurrenceMessage         `json:"notes"`
+	Help         []occurrenceMessage         `json:"help"`
+	Fixes        []diagnostics.DiagnosticFix `json:"fixes"`
+	Message      occurrenceMessage           `json:"message"`
+	Source       string                      `json:"source"`
 }
 
 type occurrenceDocument struct {
@@ -175,6 +169,7 @@ func newOccurrence(id string, severity diagnostics.Severity, source string, text
 		key = *name + ".message"
 	}
 	return emittedOccurrence{
+		Class:        diagnostics.Classify(id),
 		ID:           identity,
 		Name:         name,
 		Unregistered: unregistered,
@@ -183,7 +178,7 @@ func newOccurrence(id string, severity diagnostics.Severity, source string, text
 		Related:      []occurrenceRelated{},
 		Notes:        []occurrenceMessage{},
 		Help:         []occurrenceMessage{},
-		Fixes:        []any{},
+		Fixes:        []diagnostics.DiagnosticFix{},
 		Message:      occurrenceMessage{Key: key, Arguments: map[string]string{}, Text: text},
 		Source:       source,
 	}
@@ -210,6 +205,14 @@ func tokenSpan(token lexer.Token) occurrenceSpan {
 }
 
 func (r *diagnosticReporter) record(occurrence emittedOccurrence, human string) {
+	if occurrence.Class == "" {
+		id := ""
+		if occurrence.ID != nil {
+			id = *occurrence.ID
+		}
+		occurrence.Class = diagnostics.Classify(id)
+	}
+
 	if occurrence.Primary != nil && occurrence.Primary.Span.File == "" {
 		occurrence.Primary.Span.File = r.file
 	}
@@ -233,6 +236,9 @@ func (r *diagnosticReporter) record(occurrence emittedOccurrence, human string) 
 	if r.format == diagnosticFormatJSON {
 		r.occurrences = append(r.occurrences, occurrence)
 		return
+	}
+	if occurrence.Class != diagnostics.ClassSource && occurrence.Class != diagnostics.ClassUnclassified {
+		fmt.Fprintf(r.output, "[%s] ", occurrence.Class)
 	}
 	fmt.Fprint(r.output, human)
 }

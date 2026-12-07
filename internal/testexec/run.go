@@ -237,6 +237,8 @@ func cloneRequest(request Request) Request {
 	request.Artifact.Tests = slices.Clone(request.Artifact.Tests)
 	for i := range request.Artifact.Tests {
 		request.Artifact.Tests[i].Identity.Path = slices.Clone(request.Artifact.Tests[i].Identity.Path)
+		request.Artifact.Tests[i].Assertions = slices.Clone(request.Artifact.Tests[i].Assertions)
+		request.Artifact.Tests[i].Subtests = slices.Clone(request.Artifact.Tests[i].Subtests)
 	}
 	return request
 }

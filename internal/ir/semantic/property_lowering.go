@@ -461,6 +461,13 @@ func (fb *functionBuilder) lowerFallibleProperty(stmt *ast.TryAssignmentStatemen
 		_, err := fb.buildLocalTryHandlers(handlers, fact.HandlerPlan, successBlock, builtValue{typ: resultType.Success}, errorBlock, errorValue)
 		return true, err
 	}
+	if fact.TestBoundary {
+		if err := fb.failAtTestBoundary(errorValue, Operation{Location: loc}); err != nil {
+			return true, err
+		}
+		fb.current = successBlock
+		return true, nil
+	}
 	enclosing, err := fb.owner.internType(fact.EnclosingResultType)
 	if err != nil {
 		return true, err

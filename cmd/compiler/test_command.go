@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,22 +9,26 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
 	"sec/internal/sema"
+	"sec/internal/testexec"
 )
 
-// testCommand is `sec test [--list] [--run <pattern>] [--json]
+// testCommand is `sec test [--list] [--run <pattern>] [--json] [--fail-fast]
 // [--target <os-arch>] [<file_test.sec|dir|glob>...]`.
 type testCommand struct {
-	inputs []string
-	run    *regexp.Regexp
-	list   bool
-	json   bool
-	target CompilerTarget
+	inputs   []string
+	run      *regexp.Regexp
+	list     bool
+	json     bool
+	failFast bool
+	target   CompilerTarget
 }
 
 // testStatus keeps completed outcomes (§3.3) apart from selection and
@@ -36,13 +41,29 @@ const (
 	testSkipped              testStatus = "skipped"
 	testCompilationFailed    testStatus = "compilation-failed"
 	testExecutionUnavailable testStatus = "execution-unavailable"
-	testListed               testStatus = "listed"
+	testExecutionFailed      testStatus = "execution-failed"
+	// testNotRun is a selected test that fail-fast did not schedule (§29.2).
+	testNotRun testStatus = "not-run"
+	testListed testStatus = "listed"
 )
 
-// executionUnavailableReason explains why a compiled test is not executed:
-// the static harness and the lowering of test bodies and test-boundary
-// outcomes (testing.md §§32–33) do not exist yet.
-const executionUnavailableReason = "test execution is not available yet: the static test harness and lowering of test bodies are not implemented"
+// testFailure is one failure record of a failed test (§31.3).
+type testFailure struct {
+	Kind            string `json:"kind"`
+	File            string `json:"file,omitempty"`
+	Line            int    `json:"line,omitempty"`
+	Column          int    `json:"column,omitempty"`
+	Message         string `json:"message,omitempty"`
+	UnexpectedError string `json:"unexpectedError,omitempty"`
+	// NotEqual and Type report a failed equality expectation: the values
+	// were not equal, compared as Type (testing.md §§ 19.1, 19.4).
+	NotEqual bool   `json:"notEqual,omitempty"`
+	Type     string `json:"type,omitempty"`
+	// Expected and Actual are the rendered values the single evaluation of
+	// the operands established, when the compared type has a rendering.
+	Expected string `json:"expected,omitempty"`
+	Actual   string `json:"actual,omitempty"`
+}
 
 // testResult is the structured record of one selected top-level test
 // (testing.md §31.2, §31.5).
@@ -54,7 +75,14 @@ type testResult struct {
 	Line     int        `json:"line"`
 	Column   int        `json:"column"`
 	Status   testStatus `json:"status"`
-	Message  string     `json:"message,omitempty"`
+	// Message is the skip message, or why the test was not executed.
+	Message  string        `json:"message,omitempty"`
+	Failures []testFailure `json:"failures,omitempty"`
+	Logs     []string      `json:"logs,omitempty"`
+	// Subtests are the completed testing.Run invocations below this one, in
+	// start order; Identity extends the parent's path (testing.md §§ 6.4,
+	// 22.4, 31.2).
+	Subtests []testResult `json:"subtests,omitempty"`
 }
 
 // testModuleResult is one test compilation: the selected *_test.sec files of
@@ -75,6 +103,8 @@ type testRunSummary struct {
 	Skipped              int `json:"skipped"`
 	CompilationFailed    int `json:"compilationFailedModules"`
 	ExecutionUnavailable int `json:"executionUnavailable"`
+	ExecutionFailed      int `json:"executionFailed"`
+	NotRun               int `json:"notRun"`
 }
 
 type testRunReport struct {
@@ -93,6 +123,7 @@ const (
 	testExitTestFailure          = 1
 	testExitCompilationFailure   = 3
 	testExitExecutionUnavailable = 4
+	testExitExecutionFailure     = 5
 )
 
 // runTestCommand discovers, compiles, selects and reports source tests.
@@ -131,8 +162,29 @@ func runTestCommand(args []string, out io.Writer) int {
 	if command.run != nil {
 		report.Filter = command.run.String()
 	}
-	for _, group := range groups {
-		report.Modules = append(report.Modules, compileTestGroup(group, command, &report))
+	// § 26.3: every compiled test module of the run joins one plan and one
+	// harness artifact; fail-fast and TestIds span the whole plan.
+	units := make([]testPlanUnit, len(groups))
+	var base uint32
+	for index, group := range groups {
+		var result testModuleResult
+		result, units[index] = compileTestGroup(group, command, &report)
+		units[index].base = base
+		if units[index].analyzer != nil {
+			base += uint32(len(units[index].analyzer.ResolvedTests()))
+		}
+		report.Modules = append(report.Modules, result)
+	}
+	var executions []testexec.Execution
+	if !command.list {
+		executions = executeTestPlan(units, command)
+	}
+	for index := range report.Modules {
+		var execution testexec.Execution
+		if executions != nil {
+			execution = executions[index]
+		}
+		completeTestGroup(&report.Modules[index], units[index], execution, command)
 	}
 	report.summarize()
 	if command.json {
@@ -156,6 +208,8 @@ func parseTestCommandArgs(args []string, host CompilerTarget) (testCommand, erro
 			command.list = true
 		case arg == "--json":
 			command.json = true
+		case arg == "--fail-fast":
+			command.failFast = true
 		case arg == "--run" || arg == "--target":
 			if index+1 >= len(args) {
 				return testCommand{}, fmt.Errorf("%s requires a value", arg)
@@ -190,9 +244,14 @@ type testSourceGroup struct {
 }
 
 // selectTestSourceGroups selects *_test.sec files. Explicit files must be
-// test files; directories and globs are searched recursively. Without
-// inputs the active project (.sec/sec.toml) is the default scope (§28.2);
-// tests of imported standard-library modules are never added implicitly.
+// test files; directories and globs are searched recursively over source
+// module directories. Without inputs the active project (.sec/sec.toml) is
+// the default scope: the white-box tests of its production modules and its
+// tests/ integration tests (§28.2). The reserved project-root bin output
+// directory and hidden directories such as .sec are never source modules
+// and are not searched (projects.md §§ 15.3–15.4); tests of imported
+// standard-library modules are never added implicitly (§28.4). A nested
+// project is rejected by the governing-manifest validation (S1154).
 func selectTestSourceGroups(inputs []string) ([]testSourceGroup, error) {
 	if len(inputs) == 0 {
 		cwd, err := os.Getwd()
@@ -238,12 +297,19 @@ func selectTestSourceGroups(inputs []string) ([]testSourceGroup, error) {
 				add(match)
 				continue
 			}
+			output := ""
+			if root := findProjectRoot(match); hasProjectManifest(root) {
+				output = sameSourceFileKey(filepath.Join(root, "bin"))
+			}
 			err = filepath.WalkDir(match, func(path string, entry fs.DirEntry, err error) error {
 				if err != nil {
 					return err
 				}
 				if entry.IsDir() {
 					if path != match && strings.HasPrefix(entry.Name(), ".") {
+						return filepath.SkipDir
+					}
+					if output != "" && sameSourceFileKey(path) == output && path != match {
 						return filepath.SkipDir
 					}
 					return nil
@@ -272,10 +338,17 @@ func selectTestSourceGroups(inputs []string) ([]testSourceGroup, error) {
 	return groups, nil
 }
 
+// hasProjectManifest reports whether dir is a project root with .sec/sec.toml.
+func hasProjectManifest(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, ".sec", "sec.toml"))
+	return err == nil && !info.IsDir()
+}
+
 // compileTestGroup builds one test compilation: the selected test files plus
 // the production files of their directory module (white-box tests, §7), then
-// discovers the top-level tests declared in the selected files (§27.2).
-func compileTestGroup(group testSourceGroup, command testCommand, report *testRunReport) testModuleResult {
+// discovers the top-level tests declared in the selected files (§27.2). The
+// returned unit carries the selected tests into the run's plan.
+func compileTestGroup(group testSourceGroup, command testCommand, report *testRunReport) (testModuleResult, testPlanUnit) {
 	result := testModuleResult{Directory: group.dir, Files: group.files, Tests: []testResult{}}
 	program := &ast.Program{}
 	for _, file := range group.files {
@@ -292,16 +365,16 @@ func compileTestGroup(group testSourceGroup, command testCommand, report *testRu
 		program.Statements = append(program.Statements, parsed.Program.Statements...)
 	}
 	if result.Diagnostics > 0 {
-		return result
+		return result, testPlanUnit{}
 	}
 	if diagnostics := validateProductionGraph(program, command.target); diagnostics > 0 {
 		result.Diagnostics += diagnostics
-		return result
+		return result, testPlanUnit{}
 	}
 	analyzer, diagnostics := analyzeTestProgram(program, command.target, group.files)
 	result.Diagnostics += diagnostics
 	if analyzer == nil || diagnostics > 0 {
-		return result
+		return result, testPlanUnit{}
 	}
 	result.Compiled = true
 	selected := map[string]bool{}
@@ -316,28 +389,57 @@ func compileTestGroup(group testSourceGroup, command testCommand, report *testRu
 	if err != nil {
 		reportToolError("test selection", "%v", err)
 		result.Compiled = false
-		return result
+		return result, testPlanUnit{}
 	}
 	for _, metadata := range analyzer.ResolvedTests() {
 		if selected[sameSourceFileKey(metadata.Source.File)] {
 			report.FilteredOut++
 		}
 	}
+	chosen := []sema.ResolvedTestMetadata{}
 	for _, metadata := range resolved {
 		if !selected[sameSourceFileKey(metadata.Source.File)] {
 			continue
 		}
 		report.FilteredOut--
-		status, message := testExecutionUnavailable, executionUnavailableReason
-		if command.list {
-			status, message = testListed, ""
-		}
-		result.Tests = append(result.Tests, testResult{
+		chosen = append(chosen, metadata)
+	}
+	return result, testPlanUnit{program: program, analyzer: analyzer, files: group.files, selected: chosen}
+}
+
+// completeTestGroup records the outcome of each selected test of one test
+// module from the plan's execution (or lists it).
+func completeTestGroup(result *testModuleResult, unit testPlanUnit, execution testexec.Execution, command testCommand) {
+	chosen := unit.selected
+	invocations := map[string]testexec.Invocation{}
+	for _, invocation := range execution.Report.Invocations {
+		invocations[testIdentityKey(invocation.Identity)] = invocation
+	}
+	for _, metadata := range chosen {
+		test := testResult{
 			Module: metadata.Identity.Module, Name: metadata.Name,
 			Identity: append([]string(nil), metadata.Identity.Path...),
 			File:     metadata.Source.File, Line: metadata.Source.Line, Column: metadata.Source.Column,
-			Status: status, Message: message,
-		})
+		}
+		switch invocation, ok := invocations[testIdentityKey(metadata.Identity)]; {
+		case command.list:
+			test.Status = testListed
+		case execution.Status == testexec.Unavailable:
+			test.Status, test.Message = testExecutionUnavailable, fmt.Sprint(execution.Err)
+		case ok:
+			applyInvocation(&test, invocation)
+			test.Subtests = subtestResults(execution.Report.Invocations, metadata.Identity)
+		case slices.ContainsFunc(execution.Report.NotRun, func(identity sema.TestIdentity) bool {
+			return testIdentityKey(identity) == testIdentityKey(metadata.Identity)
+		}):
+			test.Status, test.Message = testNotRun, "not run: --fail-fast stopped after an earlier failure"
+			if execution.Status != testexec.Completed {
+				test.Message = "not run: the test run ended early: " + executionFailureMessage(execution, metadata.Identity)
+			}
+		default:
+			test.Status, test.Message = testExecutionFailed, executionFailureMessage(execution, metadata.Identity)
+		}
+		result.Tests = append(result.Tests, test)
 	}
 	sort.SliceStable(result.Tests, func(i, j int) bool {
 		left, right := result.Tests[i], result.Tests[j]
@@ -346,7 +448,6 @@ func compileTestGroup(group testSourceGroup, command testCommand, report *testRu
 		}
 		return left.Line < right.Line
 	})
-	return result
 }
 
 // analyzeTestProgram runs the shared CLI compilation steps without exiting,
@@ -475,6 +576,10 @@ func (r *testRunReport) summarize() {
 				r.Summary.Skipped++
 			case testExecutionUnavailable:
 				r.Summary.ExecutionUnavailable++
+			case testExecutionFailed:
+				r.Summary.ExecutionFailed++
+			case testNotRun:
+				r.Summary.NotRun++
 			}
 		}
 	}
@@ -484,6 +589,8 @@ func (r testRunReport) exitStatus(list bool) int {
 	switch {
 	case r.Summary.CompilationFailed > 0:
 		return testExitCompilationFailure
+	case r.Summary.ExecutionFailed > 0:
+		return testExitExecutionFailure
 	case r.Summary.Failed > 0:
 		return testExitTestFailure
 	case !list && r.Summary.ExecutionUnavailable > 0:
@@ -507,9 +614,12 @@ func (r testRunReport) writeHuman(out io.Writer, list bool) {
 		for _, test := range module.Tests {
 			label := map[testStatus]string{
 				testPassed: "PASS", testFailed: "FAIL", testSkipped: "SKIP",
-				testExecutionUnavailable: "UNAVAILABLE", testListed: "TEST",
+				testExecutionUnavailable: "UNAVAILABLE", testExecutionFailed: "EXEC FAIL",
+				testNotRun: "NOT RUN", testListed: "TEST",
 			}[test.Status]
 			fmt.Fprintf(out, "%-12s  %s %q  %s:%d:%d\n", label, test.Module, test.Name, test.File, test.Line, test.Column)
+			writeTestDetails(out, test)
+			writeSubtests(out, test.Subtests, 1)
 		}
 	}
 	switch {
@@ -526,9 +636,118 @@ func (r testRunReport) writeHuman(out io.Writer, list bool) {
 		fmt.Fprintln(out)
 		return
 	}
-	fmt.Fprintf(out, "%d selected: %d passed, %d failed, %d skipped, %d execution unavailable; %d modules failed to compile\n",
-		r.Summary.Selected, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.ExecutionUnavailable, r.Summary.CompilationFailed)
-	if r.Summary.ExecutionUnavailable > 0 {
-		fmt.Fprintln(out, "note: "+executionUnavailableReason+"; use --list to only discover and compile tests")
+	fmt.Fprintf(out, "%d selected: %d passed, %d failed, %d skipped, %d not run, %d execution unavailable, %d execution failed; %d modules failed to compile\n",
+		r.Summary.Selected, r.Summary.Passed, r.Summary.Failed, r.Summary.Skipped, r.Summary.NotRun, r.Summary.ExecutionUnavailable, r.Summary.ExecutionFailed, r.Summary.CompilationFailed)
+	if r.Summary.Selected > 0 && r.Summary.Selected == r.Summary.Skipped {
+		fmt.Fprintln(out, "note: every selected test was skipped; no test passed")
 	}
+}
+
+// applyInvocation records a completed invocation's outcome, message, logs and
+// failure records (testing.md §§ 31.1–31.4).
+func applyInvocation(test *testResult, invocation testexec.Invocation) {
+	test.Status = map[testexec.Outcome]testStatus{testexec.Passed: testPassed, testexec.Failed: testFailed, testexec.Skipped: testSkipped}[invocation.Outcome]
+	test.Message, test.Logs = invocation.Message, invocation.Logs
+	for _, failure := range invocation.Failures {
+		test.Failures = append(test.Failures, testFailure{Kind: failure.Kind, File: failure.Source.File, Line: failure.Source.Line, Column: failure.Source.Column, Message: failure.Message, UnexpectedError: failure.UnexpectedError, NotEqual: failure.NotEqual, Type: failure.Type, Expected: failure.Expected, Actual: failure.Actual})
+	}
+}
+
+// subtestResults builds the tree of completed child invocations of one
+// identity from the provider report, which lists invocations in start order.
+// Rules: rules/tooling/testing.md — §§ 6.4, 22.4, 31.2.
+func subtestResults(invocations []testexec.Invocation, parent sema.TestIdentity) []testResult {
+	var children []testResult
+	for _, invocation := range invocations {
+		path := invocation.Identity.Path
+		if invocation.Identity.Module != parent.Module || len(path) != len(parent.Path)+1 || !slices.Equal(path[:len(parent.Path)], parent.Path) {
+			continue
+		}
+		child := testResult{
+			Module: invocation.Identity.Module, Name: path[len(path)-1], Identity: slices.Clone(path),
+			File: invocation.Source.File, Line: invocation.Source.Line, Column: invocation.Source.Column,
+		}
+		applyInvocation(&child, invocation)
+		child.Subtests = subtestResults(invocations, invocation.Identity)
+		children = append(children, child)
+	}
+	return children
+}
+
+// writeSubtests prints the subtest tree below a test, indented by depth.
+// Rules: rules/tooling/testing.md — §§ 6.4, 31.1–31.3.
+func writeSubtests(out io.Writer, tests []testResult, depth int) {
+	indent := strings.Repeat("  ", depth)
+	for _, test := range tests {
+		label := map[testStatus]string{testPassed: "PASS", testFailed: "FAIL", testSkipped: "SKIP"}[test.Status]
+		fmt.Fprintf(out, "%s%-12s  %s %s  %s:%d:%d\n", indent, label, test.Module, quotedPath(test.Identity), test.File, test.Line, test.Column)
+		var details bytes.Buffer
+		writeTestDetails(&details, test)
+		for _, line := range strings.SplitAfter(details.String(), "\n") {
+			if line != "" {
+				fmt.Fprint(out, indent+line)
+			}
+		}
+		writeSubtests(out, test.Subtests, depth+1)
+	}
+}
+
+// quotedPath renders a hierarchical identity as quoted path components.
+// Rules: rules/tooling/testing.md — § 6.4 "Hierarchical identity".
+func quotedPath(path []string) string {
+	parts := make([]string, len(path))
+	for index, part := range path {
+		parts[index] = strconv.Quote(part)
+	}
+	return strings.Join(parts, " / ")
+}
+
+// writeTestDetails prints a test's failure records, its logs when it failed,
+// and why it was skipped or not executed (§§30.2, 31.3–31.4).
+func writeTestDetails(out io.Writer, test testResult) {
+	for _, failure := range test.Failures {
+		detail := failure.Message
+		if failure.UnexpectedError != "" {
+			detail = failure.UnexpectedError
+		}
+		if failure.NotEqual {
+			// testing.md § 19.4: the fallback when values are not rendered.
+			detail = "values are not equal (type " + failure.Type + ")"
+			if failure.Expected != "" || failure.Actual != "" {
+				detail = "expected " + failure.Expected + ", actual " + failure.Actual + " (type " + failure.Type + ")"
+			}
+			if failure.Message != "" {
+				detail += ": " + failure.Message
+			}
+		}
+		if detail == "" {
+			detail = "(no message)"
+		}
+		fmt.Fprintf(out, "    %s:%d:%d: %s: %s\n", failure.File, failure.Line, failure.Column, failure.Kind, detail)
+	}
+	if test.Status == testFailed {
+		for _, log := range test.Logs {
+			fmt.Fprintf(out, "    log: %s\n", log)
+		}
+	}
+	if test.Message != "" {
+		fmt.Fprintf(out, "    %s\n", test.Message)
+	}
+}
+
+// executionFailureMessage describes the fault that kept a selected test from
+// completing, attributed to it when the provider knows it was running (§37).
+func executionFailureMessage(execution testexec.Execution, identity sema.TestIdentity) string {
+	for _, fault := range execution.Report.Faults {
+		if fault.Active != nil && testIdentityKey(*fault.Active) == testIdentityKey(identity) {
+			return fmt.Sprintf("%s while this test ran: %s", fault.Kind, fault.Message)
+		}
+	}
+	for _, fault := range execution.Report.Faults {
+		return fmt.Sprintf("%s: %s", fault.Kind, fault.Message)
+	}
+	if execution.Err != nil {
+		return execution.Err.Error()
+	}
+	return "the test produced no result"
 }

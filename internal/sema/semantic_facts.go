@@ -88,6 +88,8 @@ const (
 	TestingOperationLog          TestingOperationKind = "log"
 	TestingOperationExpectEqual  TestingOperationKind = "expect-equal"
 	TestingOperationRequireEqual TestingOperationKind = "require-equal"
+	// TestingOperationRun creates a synchronous subtest (testing.md § 22).
+	TestingOperationRun TestingOperationKind = "run"
 )
 
 // ResolvedTestingOperation records a compiler-known testing call validated in
@@ -104,6 +106,25 @@ type ResolvedTestingOperation struct {
 	Expected  ast.Expression
 	Actual    ast.Expression
 	Message   ast.Expression
+	// Equality is the comparison plan of ExpectEqual/RequireEqual.
+	Equality *TestingEqualityPlan
+	// Name and Body are the runtime subtest name and the subtest body of a
+	// testing.Run (testing.md §§ 22.2-22.4).
+	Name ast.Expression
+	Body *ast.LambdaExpression
+}
+
+// TestingEqualityPlan is the resolved comparison of an equality expectation
+// (testing.md §§ 18.5-18.6): Comparison is the compiler-owned
+// `expected == actual` over the source operands, analyzed with the facts of an
+// ordinary == expression (operand shaping, unit comparison and the resolved
+// operator) without inferring either operand again, so lowering evaluates
+// each operand exactly once through canonical Sec equality. OperandType is
+// the shaped expected operand type, named by a failure that cannot render the
+// values (§ 19.4).
+type TestingEqualityPlan struct {
+	Comparison  *ast.InfixExpression
+	OperandType Type
 }
 
 type InterpolationFormatKind string
@@ -1739,7 +1760,7 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 			resolved = ResolvedOperator{Kind: ResolvedBoolNot, LeftType: operand, ResultType: result, FailureBehavior: OperatorDoesNotFail}
 			break
 		}
-		if ok && isBuiltinFloatOperatorType(operand) && (expression.Operator == "+" || expression.Operator == "-") {
+		if ok && (isBuiltinFloatOperatorType(operand) || isNamedFloatOperatorType(operand)) && (expression.Operator == "+" || expression.Operator == "-") {
 			kind := ResolvedFloatUnaryPlus
 			if expression.Operator == "-" {
 				kind = ResolvedFloatNegate
@@ -2023,7 +2044,9 @@ func (a *Analyzer) ResolvedRangeMembershipOf(expr *ast.InfixExpression) (Resolve
 //   - rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 21–26
 //   - rules/foundations/operators.md — floating arithmetic and comparison
 func resolvedFloatInfixOperator(operator string, left Type, right Type, result Type) (ResolvedOperator, bool) {
-	if !isBuiltinFloatOperatorType(left) || !isBuiltinFloatOperatorType(right) || !sameConcreteType(left, right) {
+	builtin := isBuiltinFloatOperatorType(left) && isBuiltinFloatOperatorType(right)
+	named := isNamedFloatOperatorType(left) && isNamedFloatOperatorType(right)
+	if !builtin && !named || !sameConcreteType(left, right) {
 		return ResolvedOperator{}, false
 	}
 	kind, ok := map[string]ResolvedOperatorKind{
@@ -2042,6 +2065,17 @@ func resolvedFloatInfixOperator(operator string, left Type, right Type, result T
 // contract or nominal semantics.
 func isBuiltinFloatOperatorType(typ Type) bool {
 	return typ.Kind == FloatType && !typ.Named && !typ.Declared && typ.Unit == "" && typ.Dimension.IsZero() && len(typ.Contracts) == 0
+}
+
+// isNamedFloatOperatorType admits a named (possibly chained) binary float
+// without units or contracts: its operators keep the named identity on both
+// operands and apply the base float semantics exactly (MD-150; a unit-bearing
+// float needs the unit-quantity representation, a constrained one a contract
+// check on the result).
+// Rules: rules/foundations/operators.md — "Named types", "Contracts";
+// rules/library/core-library.md — § 9.4(1)-(2); rules/compiler/semantic_ir.md — § 7(4).
+func isNamedFloatOperatorType(typ Type) bool {
+	return typ.Kind == FloatType && typ.Named && typ.Unit == "" && typ.Dimension.IsZero() && len(typ.Contracts) == 0
 }
 
 func isBuiltinIntegerOperatorType(typ Type) bool {

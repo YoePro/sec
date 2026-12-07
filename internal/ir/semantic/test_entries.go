@@ -1,0 +1,685 @@
+package semantic
+
+import (
+	"fmt"
+	"math/big"
+
+	"sec/internal/ast"
+	"sec/internal/lexer"
+	"sec/internal/sema"
+)
+
+// Test outcome encoding of a test entry's uint8 result (testing.md § 3.3).
+// The generated harness and the host decode outcomes by these values, never
+// by symbol spelling (testing.md § 33.3).
+const (
+	TestOutcomePassed  uint8 = 0
+	TestOutcomeFailed  uint8 = 1
+	TestOutcomeSkipped uint8 = 2
+)
+
+// OpTestEvent reports one logical test event of the current invocation
+// (testing.md §§ 15, 16, 17, 35.4): it has no operands or results and names
+// its compact AssertionId in the enclosing TestEntry.
+const OpTestEvent OpKind = "test.event"
+
+// TestEventKind is the logical event a test.event reports.
+type TestEventKind string
+
+const (
+	TestEventExpectFailed  TestEventKind = "expect-failed"
+	TestEventRequireFailed TestEventKind = "require-failed"
+	TestEventFail          TestEventKind = "fail"
+	TestEventSkip          TestEventKind = "skip"
+	TestEventLog           TestEventKind = "log"
+	// TestEventUnexpectedError reports an Err that propagated to the test
+	// boundary; its single operand is the error value, so the event keeps
+	// the concrete error identity (testing.md §§ 10.2-10.3).
+	TestEventUnexpectedError TestEventKind = "unexpected-error"
+	// TestEventSubtestStarted and TestEventSubtestFinished bracket one
+	// testing.Run invocation in its parent; they name the subtest site, and
+	// the finished event carries the child's uint8 outcome (testing.md
+	// §§ 22.4-22.5, 36.1).
+	TestEventSubtestStarted  TestEventKind = "subtest-started"
+	TestEventSubtestFinished TestEventKind = "subtest-finished"
+)
+
+// TestEventFacts identify the event of a test.event operation.
+type TestEventFacts struct {
+	Kind TestEventKind
+	// Assertion is the compact AssertionId: an index+1 into the enclosing
+	// TestEntry.Assertions.
+	Assertion uint32
+	// Subtest is the compact subtest site id of a subtest event: an
+	// index+1 into the root TestEntry.Subtests.
+	Subtest uint32
+}
+
+// TestSubtest is the host-side metadata of one testing.Run site of a test:
+// its compact site id, the enclosing site (0 for the test body), the
+// literal name and its source location (testing.md §§ 6, 22.2-22.3).
+type TestSubtest struct {
+	ID       uint32
+	Parent   uint32
+	Name     string
+	Location Location
+}
+
+// SubtestEntry is the explicit metadata of a subtest body function: the
+// root TestId, its site and its own monotonic failure state. Its events use
+// the root test's assertion and subtest tables.
+type SubtestEntry struct {
+	Test           uint32
+	Site           uint32
+	FailureStorage StorageID
+}
+
+// TestEntry is the explicit test metadata of a test body built as a Semantic
+// IR function (testing.md § 33.1): identity, name and source location, the
+// compact TestId, and the invocation-local monotonic failure state.
+type TestEntry struct {
+	// ID is the compact TestId: the 1-based position of the test among the
+	// module's valid tests in source order, after the TestIDBase of the
+	// earlier modules of a multi-module plan.
+	ID       uint32
+	Module   string
+	Path     []string
+	Name     string
+	Category string
+	Source   Location
+	// FailureStorage is the invocation-local bool storage recording that a
+	// failure happened; it only ever changes from false to true (§ 9.5).
+	FailureStorage StorageID
+	// Assertions are the host-side metadata of the invocation's events, by
+	// compact AssertionId (ID = index+1). Messages are compile-time literals;
+	// the event transport never carries text (testing.md § 35.4).
+	Assertions []TestAssertion
+	// Subtests are the testing.Run sites of the test and its subtests, by
+	// compact site id (ID = index+1).
+	Subtests []TestSubtest
+}
+
+// TestAssertion is the source metadata of one test event site.
+type TestAssertion struct {
+	ID         uint32
+	Kind       TestEventKind
+	Location   Location
+	Message    string
+	HasMessage bool
+	// ErrorType names the static error type of an unexpected-error event;
+	// ErrorTypeID is that type in the module's type table, so the host can
+	// render the reported error identity (testing.md § 31.3).
+	ErrorType   string
+	ErrorTypeID TypeID
+	// ErrorVariants names the variants of a union error type in declaration
+	// order; the event of such a site carries the variant index as its
+	// identity instead of the payload-carrying value (§§ 10.2-10.3).
+	ErrorVariants []string
+	// Equality marks the failure of ExpectEqual/RequireEqual: the values
+	// were not equal; ComparedType names their type (testing.md § 19.4).
+	Equality     bool
+	ComparedType string
+	// Values is the format of the expected and actual values the failure
+	// event carries as its two operands; nil when the compared type has no
+	// transported representation (§ 19.4 fallback).
+	Values *TestValueFormat
+}
+
+// testInvocation is the state of the test or subtest invocation being
+// built; entry is always the root test's metadata.
+type testInvocation struct {
+	entry       *TestEntry
+	failed      StorageID
+	boolType    TypeID
+	outcomeType TypeID
+	// site is the subtest site of a subtest body, 0 for the test body.
+	site uint32
+}
+
+// buildTestEntries builds each valid, selected test body of the requested
+// module as a test entry, in source order; the TestId is the position among
+// all valid tests. Only a test compilation reaches here.
+// Rules: rules/tooling/testing.md — §§ 9, 21, 26, 33.1–33.3.
+func (b *builder) buildTestEntries(program *ast.Program, selected func(sema.TestIdentity) bool, base uint32) error {
+	if b.analyzer.CompilationMode() != sema.CompilationTest {
+		return fmt.Errorf("test entries require a TestCompilationPlan analysis")
+	}
+	current := ""
+	ordinal := base
+	for _, statement := range program.Statements {
+		if declaration, ok := statement.(*ast.ModuleStatement); ok {
+			current = declaration.Path
+			continue
+		}
+		test, ok := statement.(*ast.TestDeclaration)
+		if !ok || current != b.module.Identity || test == nil || test.Body == nil {
+			continue
+		}
+		metadata, valid := b.analyzer.ResolvedTestMetadataOf(test)
+		if !valid {
+			continue
+		}
+		ordinal++
+		if selected != nil && !selected(metadata.Identity) {
+			continue
+		}
+		if err := b.buildTestEntry(test, metadata, ordinal); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// buildTestEntry lowers one test body to a parameterless function returning
+// its uint8 outcome. Normal completion and bare return produce Passed unless
+// a failure was recorded; every controlled exit runs ordinary cleanup.
+// Rules: rules/tooling/testing.md — §§ 9.2–9.5, 21, 33.1–33.2.
+func (b *builder) buildTestEntry(test *ast.TestDeclaration, metadata sema.ResolvedTestMetadata, ordinal uint32) error {
+	boolType, err := b.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
+	if err != nil {
+		return err
+	}
+	outcomeSema := sema.Type{Name: "uint8", Kind: sema.UintType}
+	outcomeType, err := b.internType(outcomeSema)
+	if err != nil {
+		return err
+	}
+	loc := location(test.Token)
+	entry := &TestEntry{
+		ID: ordinal, Module: metadata.Identity.Module, Path: append([]string(nil), metadata.Identity.Path...),
+		Name: metadata.Name, Category: string(metadata.Category),
+		Source: Location{File: metadata.Source.File, Line: metadata.Source.Line, Column: metadata.Source.Column},
+	}
+	name := fmt.Sprintf("test#%d", ordinal)
+	fn := &Function{ID: FunctionID(b.module.Identity + "::" + name + "()"), Name: name, ReturnType: outcomeType, Location: loc, Test: entry}
+	if b.maxPackage >= arenaLoweringPackage {
+		fn.ArenaDemand = arenaDemandFactsOf(b.analyzer.ArenaDemandSummariesOf(test.Body))
+	}
+	b.module.Functions = append(b.module.Functions, fn)
+	resolved := sema.Function{Name: name, Module: b.module.Identity, ReturnType: outcomeSema}
+	fb := &functionBuilder{owner: b, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1, resolved: &resolved}
+	if plan, ok := b.analyzer.ResolvedTestCleanupPlanOf(test); ok {
+		fb.invocationPlan = &plan
+	}
+	// The synthetic declaration only anchors the invocation's implicit
+	// fallthrough exit and entry-root facts at the test keyword; it is never
+	// a source-callable function (testing.md § 5.7).
+	decl := &ast.FunctionDeclaration{Token: test.Token, Name: &ast.Identifier{Token: test.Token, Value: name}, Body: test.Body}
+	block := fb.newBlock()
+	fn.Entry = block.ID
+	fb.current = block
+	if b.maxPackage >= arenaLoweringPackage && b.analyzer.RequiresAllocationContextAt(test.Token) {
+		capabilities := b.analyzer.AllocationCapabilities()
+		if !capabilities.HasActiveArenaContext() {
+			return fb.unsupported("test entry requiring an allocation context without a target-provided context (profile "+capabilities.Profile+")", test.Token)
+		}
+		fb.produceTargetAllocationContext(capabilities.Profile, decl)
+	}
+	failed := fb.nextStorage
+	fb.nextStorage++
+	fn.Storages = append(fn.Storages, Storage{ID: failed, Name: "$test.failed", Type: boolType, Mutable: true, Class: StorageLocalAutomatic, Location: loc})
+	initial := false
+	value := fb.result(Operation{Kind: OpConstBool, Bool: &initial, Location: loc}, boolType)
+	fb.emit(Operation{Kind: OpStorageDeclare, Storage: failed, Location: loc})
+	fb.emit(Operation{Kind: OpStorageInit, Storage: failed, Operands: []ValueID{value.id}, Location: loc})
+	entry.FailureStorage = failed
+	fb.test = &testInvocation{entry: entry, failed: failed, boolType: boolType, outcomeType: outcomeType}
+
+	fb.markPathDependentBindings(test.Body)
+	fb.markPartialRoots(test.Body)
+	fb.markDeferReadOwners(test.Body)
+	fb.markDeferConsumedOwners(test.Body)
+	if err := fb.buildStatements(test.Body.Statements); err != nil {
+		return err
+	}
+	if fb.current != nil {
+		if err := fb.finishTest(TestOutcomePassed, test.Token); err != nil {
+			return err
+		}
+	}
+	if err := fb.normalizeSliceBorrowEnds(); err != nil {
+		return err
+	}
+	return fb.runFunctionCleanup(decl)
+}
+
+// buildTestingOperation lowers a resolved compiler-known testing statement.
+// Rules: rules/tooling/testing.md — §§ 12–17, 21.
+func (fb *functionBuilder) buildTestingOperation(call *ast.CallExpression, operation sema.ResolvedTestingOperation) error {
+	token := testingOperationToken(call)
+	if fb.test == nil {
+		return fb.unsupported("testing operation outside a test entry", token)
+	}
+	if fb.inDeferBody {
+		return fb.unsupported("testing operation inside a test defer body", token)
+	}
+	loc := location(token)
+	switch operation.Kind {
+	case sema.TestingOperationLog:
+		id, err := fb.testAssertion(TestEventLog, token, operation.Message)
+		if err != nil {
+			return err
+		}
+		fb.emitTestEvent(TestEventLog, id, loc)
+		return nil
+	case sema.TestingOperationPass:
+		return fb.finishTest(TestOutcomePassed, token)
+	case sema.TestingOperationFail:
+		id, err := fb.testAssertion(TestEventFail, token, operation.Message)
+		if err != nil {
+			return err
+		}
+		fb.emitTestEvent(TestEventFail, id, loc)
+		fb.recordTestFailure(loc)
+		return fb.finishTest(TestOutcomeFailed, token)
+	case sema.TestingOperationSkip:
+		id, err := fb.testAssertion(TestEventSkip, token, operation.Message)
+		if err != nil {
+			return err
+		}
+		// A skip after a recorded failure keeps Failed; the event retains
+		// the skip request for tooling (§ 9.6).
+		fb.emitTestEvent(TestEventSkip, id, loc)
+		return fb.finishTest(TestOutcomeSkipped, token)
+	case sema.TestingOperationExpect, sema.TestingOperationRequire:
+		return fb.buildTestingCheck(operation, operation.Condition, "", token)
+	case sema.TestingOperationExpectEqual, sema.TestingOperationRequireEqual:
+		if operation.Equality == nil || operation.Equality.Comparison == nil {
+			return fb.unsupported("testing."+string(operation.Kind)+" without a resolved equality plan", token)
+		}
+		return fb.buildTestingCheck(operation, operation.Equality.Comparison, sema.TypeDisplayName(operation.Equality.OperandType), token)
+	case sema.TestingOperationRun:
+		_, err := fb.buildTestingRun(call, operation)
+		return err
+	default:
+		return fb.unsupported("testing."+string(operation.Kind), token)
+	}
+}
+
+// buildTestingCheck lowers Expect and ExpectEqual (record and continue) and
+// Require and RequireEqual (record and end the invocation as Failed through
+// ordinary cleanup). An equality expectation checks Sema's `expected ==
+// actual` comparison, which evaluates each operand exactly once with
+// canonical Sec equality; its failure metadata names the compared type
+// (comparedType) because the event carries no operand values.
+// Rules: rules/tooling/testing.md — §§ 16.1, 17.1, 18.2-18.6, 19.4, 21.1.
+func (fb *functionBuilder) buildTestingCheck(operation sema.ResolvedTestingOperation, check ast.Expression, comparedType string, token lexer.Token) error {
+	kind := TestEventExpectFailed
+	if operation.Kind == sema.TestingOperationRequire || operation.Kind == sema.TestingOperationRequireEqual {
+		kind = TestEventRequireFailed
+	}
+	id, err := fb.testAssertion(kind, token, operation.Message)
+	if err != nil {
+		return err
+	}
+	var capture *equalityCapture
+	if operation.Equality != nil {
+		fb.test.entry.Assertions[id-1].Equality = true
+		fb.test.entry.Assertions[id-1].ComparedType = comparedType
+		capture = &equalityCapture{comparison: check}
+	}
+	enclosing := fb.equality
+	fb.equality = capture
+	condition, err := fb.buildExpr(check, fb.test.boolType)
+	fb.equality = enclosing
+	if err != nil {
+		return err
+	}
+	if err := fb.endFullExpression(); err != nil {
+		return err
+	}
+	loc := location(token)
+	failure := fb.newBlock()
+	success := fb.newBlock()
+	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: loc})
+	fb.current = failure
+	var values []ValueID
+	if capture != nil && len(capture.values) == 2 && capture.values[0].typ == capture.values[1].typ {
+		if format, ok := testValueFormat(fb.owner.module, capture.values[0].typ); ok {
+			fb.test.entry.Assertions[id-1].Values = &format
+			values = []ValueID{capture.values[0].id, capture.values[1].id}
+		}
+	}
+	fb.emit(Operation{Kind: OpTestEvent, Operands: values, TestEvent: &TestEventFacts{Kind: kind, Assertion: id}, Location: loc})
+	fb.recordTestFailure(loc)
+	if kind == TestEventExpectFailed {
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: success.ID}}, Location: loc})
+	} else {
+		cleaned := fb.scopesCleaned
+		if err := fb.finishTest(TestOutcomeFailed, token); err != nil {
+			return err
+		}
+		fb.scopesCleaned = cleaned
+	}
+	fb.current = success
+	return nil
+}
+
+// finishTest ends the current invocation with the requested outcome after
+// ordinary cleanup; an earlier recorded failure keeps Failed (§§ 9.5, 12.4,
+// 9.6). The returned outcome is the only result of a test entry.
+func (fb *functionBuilder) finishTest(requested uint8, token lexer.Token) error {
+	loc := location(token)
+	if err := fb.destroyTemporaries(fb.prepared); err != nil {
+		return err
+	}
+	if err := fb.endFullExpression(); err != nil {
+		return err
+	}
+	if err := fb.leaveArmTemporaries(true, sema.CleanupExitReturn, nil, token); err != nil {
+		return err
+	}
+	if err := fb.leaveBlockExpressionsForTest(token); err != nil {
+		return err
+	}
+	var outcome ValueID
+	if requested == TestOutcomeFailed {
+		outcome = fb.testOutcomeConstant(TestOutcomeFailed, loc).id
+	} else {
+		failed := fb.result(Operation{Kind: OpStorageLoad, Storage: fb.test.failed, Location: loc}, fb.test.boolType)
+		onFailure := fb.testOutcomeConstant(TestOutcomeFailed, loc)
+		onSuccess := fb.testOutcomeConstant(requested, loc)
+		exit := fb.newBlock()
+		parameter := fb.newValue(fb.test.outcomeType, OwnershipImmediate, loc)
+		exit.Parameters = []Value{parameter}
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{failed.id}, Successors: []BranchTarget{
+			{Block: exit.ID, Arguments: []ValueID{onFailure.id}}, {Block: exit.ID, Arguments: []ValueID{onSuccess.id}},
+		}, Location: loc})
+		fb.current = exit
+		outcome = parameter.ID
+	}
+	fb.scopesCleaned = nil
+	fb.temporaryExit, fb.testExit = true, true
+	fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{outcome}, Location: loc})
+	fb.temporaryExit, fb.testExit = false, false
+	fb.current = nil
+	return nil
+}
+
+// leaveBlockExpressionsForTest ends, for a test termination inside block
+// expression bodies, the temporaries each enclosing level isolated from its
+// body, innermost first: the termination leaves the whole invocation, not
+// only the block, and its return bypasses the block result channel.
+// Rules: rules/tooling/testing.md — §§ 12-14, 17.1, 21.1-21.2;
+// rules/memory/destruction.md — § 8(7); rules/foundations/grammar.md — § 67A.
+func (fb *functionBuilder) leaveBlockExpressionsForTest(token lexer.Token) error {
+	if len(fb.blockExpressions) == 0 {
+		return nil
+	}
+	cleaned := fb.scopesCleaned
+	if cleaned == nil {
+		cleaned = map[sema.CleanupScopeID]bool{}
+	}
+	for index := len(fb.blockExpressions) - 1; index >= 0; index-- {
+		level := fb.blockExpressions[index]
+		if err := fb.destroyTemporaries(level.outerPrepared); err != nil {
+			return err
+		}
+		if err := fb.destroyTemporaries(level.outerTemporaries); err != nil {
+			return err
+		}
+		if err := fb.leaveArmTemporariesIn(level.outerArm, true, sema.CleanupExitReturn, nil, token, cleaned); err != nil {
+			return err
+		}
+	}
+	fb.scopesCleaned = cleaned
+	return nil
+}
+
+// recordTestFailure sets the invocation's monotonic failure state.
+// Rules: rules/tooling/testing.md — § 9.5 "Failure state is monotonic".
+func (fb *functionBuilder) recordTestFailure(loc Location) {
+	set := true
+	value := fb.result(Operation{Kind: OpConstBool, Bool: &set, Location: loc}, fb.test.boolType)
+	fb.emit(Operation{Kind: OpStorageStore, Storage: fb.test.failed, Operands: []ValueID{value.id}, Location: loc})
+}
+
+// testOutcomeConstant materializes one encoded test outcome.
+// Rules: rules/tooling/testing.md — § 3.3 "Test outcome".
+func (fb *functionBuilder) testOutcomeConstant(outcome uint8, loc Location) builtValue {
+	return fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(int64(outcome)), Location: loc}, fb.test.outcomeType)
+}
+
+// emitTestEvent emits one logical event with its compact AssertionId.
+// Rules: rules/tooling/testing.md — §§ 15.1, 16.1, 17.1, 35.4.
+func (fb *functionBuilder) emitTestEvent(kind TestEventKind, assertion uint32, loc Location) {
+	fb.emit(Operation{Kind: OpTestEvent, TestEvent: &TestEventFacts{Kind: kind, Assertion: assertion}, Location: loc})
+}
+
+// testAssertion registers the host-side metadata of one event site and
+// returns its compact AssertionId. A message must be a string literal: the
+// event transport carries identities, not text (testing.md §§ 35.4, 36).
+func (fb *functionBuilder) testAssertion(kind TestEventKind, token lexer.Token, message ast.Expression) (uint32, error) {
+	assertion := TestAssertion{Kind: kind, Location: location(token)}
+	if message != nil {
+		literal, ok := message.(*ast.StringLiteral)
+		if !ok {
+			return 0, fb.unsupported("non-literal testing message (runtime message transport is LT-D2)", token)
+		}
+		assertion.Message, assertion.HasMessage = literal.Value, true
+	}
+	entry := fb.test.entry
+	assertion.ID = uint32(len(entry.Assertions) + 1)
+	entry.Assertions = append(entry.Assertions, assertion)
+	return assertion.ID, nil
+}
+
+// testingOperationToken is the operation name token (`Pass` in
+// `testing.Pass()`), where Sema keys the operation's cleanup exit.
+// Rules: rules/tooling/testing.md — § 21.1 "Cleanup applies".
+func testingOperationToken(call *ast.CallExpression) lexer.Token {
+	if member, ok := call.Callee.(*ast.MemberExpression); ok && member != nil && member.Property != nil {
+		return member.Property.Token
+	}
+	return call.Token
+}
+
+// verifyTestEntry checks a test entry's explicit metadata, signature and
+// failure state, and a subtest body's link to its root test (testing.md
+// §§ 22.4, 33.1–33.3).
+func verifyTestEntry(module *Module, fn *Function, storages map[StorageID]Storage) error {
+	entry := fn.Test
+	failure := StorageID(0)
+	switch {
+	case entry != nil && fn.Subtest != nil:
+		return fmt.Errorf("function is both a test entry and a subtest body")
+	case entry != nil:
+		if entry.ID == 0 || entry.Module == "" || entry.Name == "" || len(entry.Path) == 0 || entry.Source.File == "" || entry.Source.Line == 0 {
+			return fmt.Errorf("test entry without complete identity metadata")
+		}
+		if entry.Module != module.Identity {
+			return fmt.Errorf("test entry of module %q in module %q", entry.Module, module.Identity)
+		}
+		// A test entry is an entry root: it creates its target allocation
+		// context itself (P19 § 60) and the harness calls it without inputs.
+		if len(fn.Parameters) != 0 {
+			return fmt.Errorf("test entry has inputs; an entry root creates its own allocation context")
+		}
+		for index, assertion := range entry.Assertions {
+			if assertion.ID != uint32(index+1) || !validTestEventKind(assertion.Kind) {
+				return fmt.Errorf("invalid test assertion metadata %d", index+1)
+			}
+		}
+		for index, subtest := range entry.Subtests {
+			if subtest.ID != uint32(index+1) || subtest.Parent >= subtest.ID || subtest.Name == "" {
+				return fmt.Errorf("invalid subtest metadata %d", index+1)
+			}
+		}
+		failure = entry.FailureStorage
+	case fn.Subtest != nil:
+		for _, candidate := range module.Functions {
+			if candidate.Test != nil && candidate.Test.ID == fn.Subtest.Test {
+				entry = candidate.Test
+			}
+		}
+		if entry == nil || fn.Subtest.Site == 0 || int(fn.Subtest.Site) > len(entry.Subtests) {
+			return fmt.Errorf("subtest body without its root test or site")
+		}
+		failure = fn.Subtest.FailureStorage
+	default:
+		return nil
+	}
+	if fn.Extern || fn.Imported || fn.ABI != "" || fn.LinkName != "" {
+		return fmt.Errorf("test entry must be an internal Sec function")
+	}
+	if !isExactUnsignedIntegerType(module.Types, fn.ReturnType, 8) {
+		return fmt.Errorf("test entry must return its uint8 outcome")
+	}
+	storage, ok := storages[failure]
+	if !ok || !storage.Mutable || !typeHasKind(module.Types, storage.Type, TypeBool) {
+		return fmt.Errorf("test entry without a mutable bool failure storage")
+	}
+	for _, block := range fn.Blocks {
+		for _, op := range block.Operations {
+			if op.Kind == OpStorageStore && op.Storage == failure {
+				// The failure state is monotonic: only a constant true is stored.
+				if !storesConstantTrue(fn, op) {
+					return fmt.Errorf("test failure state may only change to true")
+				}
+			}
+			if op.Kind != OpTestEvent || op.TestEvent == nil {
+				continue
+			}
+			if isSubtestEvent(op.TestEvent.Kind) {
+				if op.TestEvent.Subtest == 0 || int(op.TestEvent.Subtest) > len(entry.Subtests) {
+					return fmt.Errorf("test.event names unknown subtest %d", op.TestEvent.Subtest)
+				}
+				continue
+			}
+			if op.TestEvent.Assertion == 0 || int(op.TestEvent.Assertion) > len(entry.Assertions) || entry.Assertions[op.TestEvent.Assertion-1].Kind != op.TestEvent.Kind {
+				return fmt.Errorf("test.event names unknown assertion %d", op.TestEvent.Assertion)
+			}
+		}
+	}
+	return nil
+}
+
+// verifyTestEvent checks the shape of one test.event operation: an
+// unexpected-error event carries the propagated error value and a
+// subtest-finished event the child's outcome; the others have no operand.
+// Rules: rules/tooling/testing.md — §§ 10.2-10.3, 22.4-22.5, 33.2, 35.4.
+func verifyTestEvent(fn *Function, op Operation) error {
+	if fn.Test == nil && fn.Subtest == nil {
+		return fmt.Errorf("test.event outside a test entry")
+	}
+	operands := 0
+	if op.TestEvent != nil && (op.TestEvent.Kind == TestEventUnexpectedError || op.TestEvent.Kind == TestEventSubtestFinished) {
+		operands = 1
+	}
+	// An equality failure may carry its expected and actual values.
+	if op.TestEvent != nil && (op.TestEvent.Kind == TestEventExpectFailed || op.TestEvent.Kind == TestEventRequireFailed) && len(op.Operands) == 2 {
+		operands = 2
+	}
+	if op.TestEvent == nil || !validTestEventKind(op.TestEvent.Kind) && !isSubtestEvent(op.TestEvent.Kind) || len(op.Operands) != operands || len(op.Results) != 0 || len(op.Successors) != 0 {
+		return fmt.Errorf("invalid test.event")
+	}
+	return nil
+}
+
+// validTestEventKind accepts the logical test events of Sec 0.1.
+// Rules: rules/tooling/testing.md — §§ 12–17.
+func validTestEventKind(kind TestEventKind) bool {
+	switch kind {
+	case TestEventExpectFailed, TestEventRequireFailed, TestEventFail, TestEventSkip, TestEventLog, TestEventUnexpectedError:
+		return true
+	}
+	return false
+}
+
+// isSubtestEvent reports the events that bracket a subtest invocation.
+// Rules: rules/tooling/testing.md — §§ 22.4, 36.1.
+func isSubtestEvent(kind TestEventKind) bool {
+	return kind == TestEventSubtestStarted || kind == TestEventSubtestFinished
+}
+
+// storesConstantTrue reports a storage.store whose operand is a const.bool
+// true defined in the same function.
+// Rules: rules/tooling/testing.md — § 9.5 "Failure state is monotonic".
+func storesConstantTrue(fn *Function, store Operation) bool {
+	if len(store.Operands) != 1 {
+		return false
+	}
+	for _, block := range fn.Blocks {
+		for _, op := range block.Operations {
+			if op.Kind == OpConstBool && len(op.Results) == 1 && op.Results[0].ID == store.Operands[0] {
+				return op.Bool != nil && *op.Bool
+			}
+		}
+	}
+	return false
+}
+
+// failAtTestBoundary ends the current test invocation on the failure edge of
+// a try whose Err propagates to the test boundary: it reports the error value
+// as an unexpected error, ends an owned error, and returns Failed through the
+// invocation's ordinary cleanup. ret carries the edge's return marks; its
+// location must be the try's Sema cleanup exit (or an aliased propagation).
+// Rules: rules/tooling/testing.md — §§ 10.1-10.3, 21.1;
+// rules/errors/errorhandling.md — § 41 "Test propagation boundary".
+func (fb *functionBuilder) failAtTestBoundary(errorValue builtValue, ret Operation) error {
+	if fb.test == nil {
+		return fb.unsupported("try propagation to a test boundary outside a test entry", lexer.Token{File: ret.Location.File, Line: ret.Location.Line, Column: ret.Location.Column})
+	}
+	loc := ret.Location
+	token := lexer.Token{File: loc.File, Line: loc.Line, Column: loc.Column}
+	errorType, known := fb.owner.semaTypes[errorValue.typ]
+	if !known {
+		return fb.unsupported("test-boundary error without a resolved type", token)
+	}
+	entry := fb.test.entry
+	assertion := TestAssertion{ID: uint32(len(entry.Assertions) + 1), Kind: TestEventUnexpectedError, Location: loc, ErrorType: sema.TypeDisplayName(errorType), ErrorTypeID: errorValue.typ}
+	identity := errorValue
+	if definition, ok := unionDefinitionOf(fb.owner.module, errorValue.typ); ok && len(definition.Variants) > 0 {
+		var err error
+		if identity, err = fb.unionErrorIdentity(errorValue, definition, loc); err != nil {
+			return err
+		}
+		for _, variant := range definition.Variants {
+			assertion.ErrorVariants = append(assertion.ErrorVariants, variant.Name)
+		}
+	}
+	entry.Assertions = append(entry.Assertions, assertion)
+	fb.emit(Operation{Kind: OpTestEvent, Operands: []ValueID{identity.id}, TestEvent: &TestEventFacts{Kind: TestEventUnexpectedError, Assertion: assertion.ID}, Location: loc})
+	if !fb.owner.triviallyDestructible(errorType) {
+		if err := fb.destroyFreshSubject(errorValue, errorType, token); err != nil {
+			return err
+		}
+	}
+	ret.Kind = OpReturn
+	ret.Operands = []ValueID{fb.testOutcomeConstant(TestOutcomeFailed, loc).id}
+	fb.emit(ret)
+	fb.current = nil
+	return nil
+}
+
+// unionErrorIdentity selects the variant index of a union error by observing
+// its tag with one union.is-variant test per variant; the last variant is the
+// remaining case. The value itself is neither consumed nor copied, so its
+// ordinary cleanup still follows.
+// Rules: rules/tooling/testing.md — §§ 10.2-10.3, 36.1; rules/errors/errorhandling.md — § 41.
+func (fb *functionBuilder) unionErrorIdentity(errorValue builtValue, definition UnionDefinition, loc Location) (builtValue, error) {
+	identityType, err := fb.owner.internType(sema.Type{Name: "uint32", Kind: sema.UintType})
+	if err != nil {
+		return builtValue{}, err
+	}
+	constant := func(index int) builtValue {
+		return fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(int64(index)), Location: loc}, identityType)
+	}
+	exit := fb.newBlock()
+	parameter := fb.newValue(identityType, OwnershipImmediate, loc)
+	exit.Parameters = []Value{parameter}
+	last := len(definition.Variants) - 1
+	for index := 0; index < last; index++ {
+		value := constant(index)
+		matches := fb.result(Operation{Kind: OpUnionIsVariant, Operands: []ValueID{errorValue.id}, UnionVariant: UnionVariantIndex(index), Location: loc}, fb.test.boolType)
+		next := fb.newBlock()
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{matches.id}, Successors: []BranchTarget{
+			{Block: exit.ID, Arguments: []ValueID{value.id}}, {Block: next.ID},
+		}, Location: loc})
+		fb.current = next
+	}
+	value := constant(last)
+	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: exit.ID, Arguments: []ValueID{value.id}}}, Location: loc})
+	fb.current = exit
+	return builtValue{id: parameter.ID, typ: identityType}, nil
+}

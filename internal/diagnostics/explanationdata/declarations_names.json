@@ -1,0 +1,1074 @@
+{
+  "A2007": {
+    "description": "A payload-bearing variant pattern intentionally omits its payload.",
+    "explanation": "A bare variant can select the variant without binding its fields. This configurable information replaces the retired mandatory payload-binding error and suggests making the omission explicit. Rules: rules/declarations/unions.md §9.2a; rules/tooling/diagnostics.md §24(4e).",
+    "common_causes": [
+      "Matching a payload-bearing variant using only its name."
+    ],
+    "valid_alternatives": [
+      "Bind the needed payload or use the defined explicit payload-omission form when no payload is needed."
+    ],
+    "example": "Scenario: a bare payload variant is matched; an explicit Variant(_) or Variant {} documents intentional omission.",
+    "related": [
+      "S1152",
+      "A2009"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A2009": {
+    "description": "A non-exhaustive union statement match uses an implicit empty catch-all.",
+    "explanation": "The optional catch-all rule permits an otherwise valid statement match to ignore remaining variants. This warning makes that implicit behavior visible; it does not make an expression match produce a missing value. Rules: rules/control-flow/flowcontrol_match.md — Optional empty catch-all; rules/tooling/diagnostics.md §24(4g).",
+    "common_causes": [
+      "A union match statement omits variants without an explicit fallback."
+    ],
+    "valid_alternatives": [
+      "List the intended cases or write the supported explicit catch-all to show deliberate handling."
+    ],
+    "example": "Scenario: a union statement match handles one variant and intentionally does nothing for the others.",
+    "related": [
+      "A2007",
+      "S1283"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1001": {
+    "description": "A source file lacks its required module declaration.",
+    "explanation": "Module identity is a source contract tied to the canonical module graph. Inferring a different identity silently from a file path would hide an inconsistent module surface. Rules: rules/projects/modules.md §§3–4.",
+    "common_causes": [
+      "Compiling a source file without its module header."
+    ],
+    "valid_alternatives": [
+      "Add the correct module declaration for its source directory and selected project."
+    ],
+    "example": "Scenario: a source file starts with fn declarations but has no module header.",
+    "related": [
+      "S1002",
+      "S1158"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1002": {
+    "description": "A source file declares its module more than once.",
+    "explanation": "One file belongs to one canonical module; a second header does not start another module inside the same source file. Rules: rules/projects/modules.md §4.",
+    "common_causes": [
+      "Pasting another module header into an existing source file."
+    ],
+    "valid_alternatives": [
+      "Keep one correct header and split distinct modules into their own valid directories/files."
+    ],
+    "example": "Scenario: module app appears twice in one source file.",
+    "related": [
+      "S1001",
+      "S1158"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1003": {
+    "description": "Declarations conflict in the module's shared namespace.",
+    "explanation": "Types, functions and other ordinary declarations occupy the namespace defined by the naming rules. Only permitted distinct overloads share a callable name; result type alone cannot distinguish overloads. Rules: rules/foundations/names_scopes_visibility.md §§2–4.",
+    "common_causes": [
+      "Declaring incompatible categories or duplicate signatures with the same module name."
+    ],
+    "valid_alternatives": [
+      "Rename the conflicting declaration or combine only valid distinct overloads."
+    ],
+    "example": "Scenario: a type and an ordinary function both declare the same module-level name.",
+    "related": [
+      "S1221",
+      "S1197"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1004": {
+    "description": "A local name is declared twice in the same scope.",
+    "explanation": "A second local declaration cannot overwrite the first binding's identity. Assignment to an eligible mutable binding is different from declaring another binding. Rules: rules/foundations/names_scopes_visibility.md §§7–8.",
+    "common_causes": [
+      "Repeating a let name in the same lexical scope."
+    ],
+    "valid_alternatives": [
+      "Choose a distinct name or assign the existing mutable binding when that is the intended operation."
+    ],
+    "example": "Scenario: two let count declarations appear in one block.",
+    "related": [
+      "S1057",
+      "S1285"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1010": {
+    "description": "A struct construction omits a field that has no valid default.",
+    "explanation": "Partial struct literals rely only on actual field/type defaults. They cannot silently leave nondefaultable owned storage uninitialized. Rules: rules/declarations/struct.md §§5–7.",
+    "common_causes": [
+      "Leaving a required nondefaultable field out of a struct literal."
+    ],
+    "valid_alternatives": [
+      "Supply the field or define a valid default under the field's type contract."
+    ],
+    "example": "Scenario: a struct literal omits its required Resource field, whose type has no default.",
+    "related": [
+      "S1009",
+      "S1063"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1012": {
+    "description": "Interface inheritance contains a cycle.",
+    "explanation": "An interface's inherited behavioral requirements must form a resolvable graph. A cycle cannot be resolved by silently dropping one inheritance edge. Rules: rules/declarations/interfaces.md §5.",
+    "common_causes": [
+      "Interfaces directly or indirectly inherit each other."
+    ],
+    "valid_alternatives": [
+      "Break the inheritance cycle and factor common requirements into an independent interface."
+    ],
+    "example": "Scenario: interface A inherits B while B inherits A.",
+    "related": [
+      "S1106",
+      "S1107"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1026": {
+    "description": "This redundant-static diagnostic is retired and retained for historical lookup.",
+    "explanation": "The ID remains reserved and must not be re-emitted or reused. Current rules distinguish instance let members from explicitly static storage; removing static from an impl member may change semantics. Rules: rules/declarations/static.md §§3,6; rules/tooling/diagnostics.md §§5(10),12(6).",
+    "common_causes": [
+      "Reading an old diagnostic report that classified static associated storage as redundant."
+    ],
+    "valid_alternatives": [
+      "Consult the current static/member rules and preserve modifiers required by the intended member category."
+    ],
+    "example": "Historical scenario: an old report suggests removing static from an impl binding; inspect current semantics before applying that advice.",
+    "related": [
+      "S1195",
+      "S1210"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1027": {
+    "description": "A generic type-parameter name does not begin with an uppercase letter.",
+    "explanation": "Type parameters are type names: after an optional visibility prefix, their initial letter must be uppercase. Compile-time value parameters follow their separate value-naming rules. Rules: rules/foundations/names_scopes_visibility.md §15.",
+    "common_causes": [
+      "A type parameter is spelled with a lowercase initial after its visibility prefix."
+    ],
+    "valid_alternatives": [
+      "Rename the type parameter with an uppercase initial and update its references."
+    ],
+    "example": "Fragment: fn F[t](value: t) void {} uses lowercase t; declare T and refer to T instead.",
+    "related": [
+      "S1028",
+      "S1039"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1028": {
+    "description": "A declaration uses a reserved name.",
+    "explanation": "Keywords and compiler-reserved names cannot be redeclared as ordinary user identities. Visual similarity or an alternative declaration category does not remove reservation. Rules: rules/foundations/names_scopes_visibility.md — Reserved names; rules/foundations/lexical_structure.md §7.",
+    "common_causes": [
+      "Naming a declaration with a reserved language or compiler name."
+    ],
+    "valid_alternatives": [
+      "Rename the declaration to an allowed identifier."
+    ],
+    "example": "Scenario: a source declaration tries to reuse a reserved built-in identity.",
+    "related": [
+      "L1005",
+      "S1099"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1038": {
+    "description": "A nominal type name does not begin with an uppercase letter.",
+    "explanation": "User-defined nominal type names begin uppercase after any visibility prefix. This includes nested and generic types; a lowercase module qualification is not the declaration name. Compiler-known lowercase fundamental types have their defined exemption. Rules: rules/foundations/names_scopes_visibility.md §§6,13.",
+    "common_causes": [
+      "Declaring a named scalar, struct, union, enum or interface with a lowercase initial."
+    ],
+    "valid_alternatives": [
+      "Use an uppercase initial after the visibility prefix and update references to that declared type."
+    ],
+    "example": "Fragment: type percent int must declare an uppercase nominal name, such as type Percent int.",
+    "related": [
+      "P2008",
+      "S1003"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1039": {
+    "description": "A generic parameter shadows a visible type identity.",
+    "explanation": "Generic lookup must remain unambiguous: a parameter cannot silently hide an existing type where the naming rules forbid that shadowing. Rules: rules/foundations/names_scopes_visibility.md — Shadowing.",
+    "common_causes": [
+      "Reusing a visible type name as a generic type parameter."
+    ],
+    "valid_alternatives": [
+      "Choose a distinct generic parameter name."
+    ],
+    "example": "Scenario: a visible type Item is hidden by a function generic parameter also named Item.",
+    "related": [
+      "S1027",
+      "S1105"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1040": {
+    "description": "A function parameter shadows a visible type identity.",
+    "explanation": "A parameter is a local value binding, but its name still obeys the language's type-shadowing restriction. Rules: rules/foundations/names_scopes_visibility.md — Shadowing.",
+    "common_causes": [
+      "Giving a parameter the same name as a visible type."
+    ],
+    "valid_alternatives": [
+      "Rename the parameter and its uses."
+    ],
+    "example": "Scenario: a parameter named Packet hides the visible type Packet.",
+    "related": [
+      "S1104",
+      "S1057"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1046": {
+    "description": "An attribute name is not in the supported compiler-known set.",
+    "explanation": "Attributes are a closed language surface. Unknown annotations cannot silently grant effects, target selection or layout contracts. Rules: rules/foundations/attributes.md §§3–4,13.",
+    "common_causes": [
+      "Misspelling an attribute or using an unregistered annotation."
+    ],
+    "valid_alternatives": [
+      "Use the documented supported attribute or remove the unsupported annotation."
+    ],
+    "example": "Scenario: @noAllocation is written where the supported guarantee is @noAlloc.",
+    "related": [
+      "S1115",
+      "S1114"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1048": {
+    "description": "An attribute has no declaration or callable attachment.",
+    "explanation": "Whitespace and comments do not create an attribute target. An annotation must attach using an allowed source form and cannot float at end of file. Rules: rules/foundations/attributes.md §§9–10.",
+    "common_causes": [
+      "Leaving an attribute with no following eligible construct."
+    ],
+    "valid_alternatives": [
+      "Place it directly on the supported intended target or remove the orphan annotation."
+    ],
+    "example": "Scenario: a file ends with @noPanic and no callable declaration.",
+    "related": [
+      "S1115",
+      "S1046"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1051": {
+    "description": "An import path cannot be resolved to an accessible module.",
+    "explanation": "Resolution uses the selected project/dependency/standard-library/platform namespaces and internal-access rules. The compiler host's unrelated paths are not a fallback. Rules: rules/projects/modules.md §§7–9,13.",
+    "common_causes": [
+      "Misspelled import path, absent dependency or inaccessible internal module."
+    ],
+    "valid_alternatives": [
+      "Correct the logical path and selected dependency graph, and import only modules accessible from this module."
+    ],
+    "example": "Scenario: an import names a module absent from every allowed resolution root.",
+    "related": [
+      "S1158",
+      "S1220"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1055": {
+    "description": "A struct stores itself recursively by value with no finite layout.",
+    "explanation": "Direct or indirect inline recursion produces infinite size. A source type named Box is not automatically a heap indirection; only a defined finite storage boundary breaks the cycle. Rules: rules/declarations/struct.md §15; rules/memory/layout.md §25.",
+    "common_causes": [
+      "A field chain returns to the same by-value struct type."
+    ],
+    "valid_alternatives": [
+      "Use an existing permitted finite indirection/storage boundary or redesign the recursive representation."
+    ],
+    "example": "Scenario: struct A contains B by value and B contains A by value.",
+    "related": [
+      "S1071",
+      "S1072"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1057": {
+    "description": "A local binding hides a declaration that may not be shadowed.",
+    "explanation": "Scope lookup must retain the declaration identities protected by the naming rules. A new local name cannot silently redirect later type/member/call resolution. Rules: rules/foundations/names_scopes_visibility.md §8.",
+    "common_causes": [
+      "Declaring a local with the same name as a protected visible declaration."
+    ],
+    "valid_alternatives": [
+      "Rename the local and its references."
+    ],
+    "example": "Scenario: a local binding reuses the visible callable declaration name it would hide.",
+    "related": [
+      "S1004",
+      "S1104"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1063": {
+    "description": "An omitted struct field depends on an invalid explicit type default.",
+    "explanation": "Omitted fields use the semantic default of their declared type. If that type has an invalid explicit default, omission cannot construct a valid field. This does not introduce field-initializer syntax or a separate field-local default contract. Rules: rules/declarations/struct.md §§6–8; rules/types/default_values.md §§9,20.",
+    "common_causes": [
+      "A struct literal omits a field whose declared type has an invalid explicit default."
+    ],
+    "valid_alternatives": [
+      "Initialize the field explicitly with a valid value, or correct the explicit default on its declared type."
+    ],
+    "example": "Scenario: a named type has an invalid explicit range default, and a struct literal omits a field of that type.",
+    "related": [
+      "S1010",
+      "S1060"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1070": {
+    "description": "A source member conflicts with a compiler-authoritative property.",
+    "explanation": "Members whose authority belongs to the compiler retain one canonical contract. Source declarations cannot replace their representation or semantics with another property of the same name. Rules: rules/compiler/compiler_known_members.md §6.",
+    "common_causes": [
+      "Redeclaring a reserved compiler-known property on its owning type."
+    ],
+    "valid_alternatives": [
+      "Remove the conflicting member or choose a separate user-defined name."
+    ],
+    "example": "Scenario: an impl attempts to redefine a property whose canonical meaning is compiler-owned.",
+    "related": [
+      "S1197",
+      "S1221"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1071": {
+    "description": "A union's by-value payload recursion has no finite representation.",
+    "explanation": "Tagged union payloads still contribute their full inline size. A recursion cycle must cross a genuinely finite defined indirection; an ordinary wrapper type does not imply one. Rules: rules/declarations/unions.md §18; rules/memory/layout.md §25.",
+    "common_causes": [
+      "A payload recursively stores the same union by value."
+    ],
+    "valid_alternatives": [
+      "Use an existing supported finite storage boundary or revise the recursive payload representation."
+    ],
+    "example": "Scenario: List contains a payload with another List inline, with no indirection.",
+    "related": [
+      "S1055",
+      "S1072"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1099": {
+    "description": "An identifier is confusable with another visible identity under the naming rules.",
+    "explanation": "Unicode-valid spelling alone does not establish an unambiguous declaration name. The diagnostic concerns the defined confusable-name collision, not a ban on non-ASCII identifiers. Rules: rules/foundations/lexical_structure.md — Visually confusable identifiers.",
+    "common_causes": [
+      "Declaring visually confusable names in a context forbidden by the naming contract."
+    ],
+    "valid_alternatives": [
+      "Choose clearly distinct names while preserving any required public API migration."
+    ],
+    "example": "Scenario: two visible declaration names differ only by a prohibited Unicode confusable spelling.",
+    "related": [
+      "L1004",
+      "S1028"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1100": {
+    "description": "A declared ToString member does not return Result[string, StringError].",
+    "explanation": "Every declared ToString overload in an impl or interface uses the canonical Result[string, StringError] result: built-in string and the canonical StringError, not an arbitrary named-string wrapper or error channel. Even identity materializations retain this uniform result contract. Rules: rules/compiler/compiler_known_members.md §§52,58.",
+    "common_causes": [
+      "Returning bare string, a named string type or an incompatible Result failure type from ToString."
+    ],
+    "valid_alternatives": [
+      "Declare Result[string, StringError] and handle its materialization failures, or give unrelated formatting behavior a different method name."
+    ],
+    "example": "Scenario: ToString() string conflicts with the canonical ToString() Result[string, StringError] result.",
+    "related": [
+      "S1107",
+      "S1202"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1103": {
+    "description": "A method explicitly declares the receiver that Sec supplies implicitly.",
+    "explanation": "Ordinary impl methods receive self through the method model. Writing a separate self parameter does not define another supported receiver ABI. Rules: rules/declarations/functions.md §22.",
+    "common_causes": [
+      "Adding self, ref self or ref mut self to an ordinary method parameter list."
+    ],
+    "valid_alternatives": [
+      "Remove the explicit receiver parameter and let receiver authority be inferred from the body."
+    ],
+    "example": "Scenario: fn Read(self: ref Device) appears inside impl Device.",
+    "related": [
+      "S1189",
+      "S1212"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1104": {
+    "description": "A parameter shadows a protected visible declaration.",
+    "explanation": "Parameters participate in local name resolution and must not hide a declaration where the naming rule forbids it. Rules: rules/foundations/names_scopes_visibility.md §8.",
+    "common_causes": [
+      "Reusing a visible declaration's name for a parameter."
+    ],
+    "valid_alternatives": [
+      "Rename the parameter without changing its type or ownership mode."
+    ],
+    "example": "Scenario: a function parameter hides a visible module-level function name.",
+    "related": [
+      "S1040",
+      "S1057"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1105": {
+    "description": "A generic parameter shadows a protected declaration.",
+    "explanation": "A generic parameter introduces a new identity; it cannot conceal a protected visible declaration merely because it appears in a generic header. Rules: rules/foundations/names_scopes_visibility.md §§8,15.",
+    "common_causes": [
+      "A generic parameter reuses a visible declaration name."
+    ],
+    "valid_alternatives": [
+      "Choose an unambiguous generic parameter name."
+    ],
+    "example": "Scenario: a generic header hides an existing nominal or callable declaration with the same spelling.",
+    "related": [
+      "S1039",
+      "S1027"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1106": {
+    "description": "An explicit interface conformance lacks a required member.",
+    "explanation": "Conformance is checked against the resolved complete requirement set, including inherited requirements. Similar fields or unrelated methods do not satisfy a missing behavioral member. Rules: rules/declarations/interfaces.md §§4–6.",
+    "common_causes": [
+      "Declaring implements while omitting a required method or property."
+    ],
+    "valid_alternatives": [
+      "Implement the missing member with its exact compatible contract or remove an incorrect conformance declaration."
+    ],
+    "example": "Scenario: a type claims Reader but its combined impl has no required Read method.",
+    "related": [
+      "S1107",
+      "S1189"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1107": {
+    "description": "An implementing member is incompatible with its interface requirement.",
+    "explanation": "Compatibility includes category, parameter modes/types, receiver capability, result/fallibility, generics, execution requirements and declared effect guarantees where applicable. Rules: rules/declarations/interfaces.md §§3,5–6.",
+    "common_causes": [
+      "A same-named implementation has a different signature or cannot prove a required guarantee."
+    ],
+    "valid_alternatives": [
+      "Implement the declared contract without strengthening caller obligations or weakening required guarantees."
+    ],
+    "example": "Scenario: an interface requires a read-only method but its implementation mutates the receiver.",
+    "related": [
+      "S1106",
+      "S1189"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1112": {
+    "description": "An attribute is duplicated on one target.",
+    "explanation": "An explicitly repeated attribute is checked under its duplication and implication rules. Repeating an annotation is not a way to strengthen its guarantee. Rules: rules/foundations/attributes.md §§71–72.",
+    "common_causes": [
+      "Writing the same attribute more than once on one declaration."
+    ],
+    "valid_alternatives": [
+      "Keep one valid annotation and remove the duplicate."
+    ],
+    "example": "Scenario: a callable has two explicit @noPanic annotations.",
+    "related": [
+      "S1117",
+      "S1113"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1113": {
+    "description": "An attribute argument is supplied more than once.",
+    "explanation": "Each named or positional argument must bind according to the attribute's schema. Duplicate binding is ambiguous even if the repeated values are equal. Rules: rules/foundations/attributes.md §§7,73.",
+    "common_causes": [
+      "Repeating an argument key or binding one argument both positionally and by name."
+    ],
+    "valid_alternatives": [
+      "Provide each schema argument once."
+    ],
+    "example": "Scenario: one attribute lists os twice in its argument list.",
+    "related": [
+      "S1114",
+      "S1112"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1114": {
+    "description": "An attribute argument does not satisfy its schema.",
+    "explanation": "Argument names, types, allowed values and required entries are owned by the specific attribute. Parsing an expression is not sufficient schema validation. Rules: rules/foundations/attributes.md §§7–8,13.",
+    "common_causes": [
+      "Supplying an unknown key, wrong type or forbidden argument value."
+    ],
+    "valid_alternatives": [
+      "Use the documented argument names and valid compile-time values."
+    ],
+    "example": "Scenario: a selector attribute receives a value of an unsupported type for its os key.",
+    "related": [
+      "S1113",
+      "S1118"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1115": {
+    "description": "This attribute is not allowed on the selected construct.",
+    "explanation": "An attribute's meaning depends on its allowed attachment category and source placement. It cannot grant an unrelated declaration the semantics of another callable or storage form. Rules: rules/foundations/attributes.md §§9,12,68–70.",
+    "common_causes": [
+      "Applying a callable effect attribute to an unsupported declaration category."
+    ],
+    "valid_alternatives": [
+      "Move the attribute to a permitted target if that expresses the intended contract, otherwise remove it."
+    ],
+    "example": "Scenario: a callable-only guarantee is attached to an ordinary storage binding.",
+    "related": [
+      "S1048",
+      "S1114"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1117": {
+    "description": "Attributes on one target have conflicting contracts.",
+    "explanation": "Annotations must form one coherent contract after implications and validation. Contradictory declarations cannot be resolved by textual order. Rules: rules/foundations/attributes.md §§71,74.",
+    "common_causes": [
+      "Combining attributes whose required semantics are incompatible."
+    ],
+    "valid_alternatives": [
+      "Choose a compatible set that accurately describes the target."
+    ],
+    "example": "Scenario: a declaration's annotations impose mutually incompatible target or callable requirements.",
+    "related": [
+      "S1112",
+      "S1115"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1118": {
+    "description": "An attribute argument is not compile-time known where required.",
+    "explanation": "Attribute interpretation occurs before the runtime operation it describes. A runtime variable cannot supply a required static selection or contract fact. Rules: rules/foundations/attributes.md §8.",
+    "common_causes": [
+      "Using runtime state in an attribute argument."
+    ],
+    "valid_alternatives": [
+      "Use an admissible compile-time expression and preserve its required target/plan dependence."
+    ],
+    "example": "Scenario: an attribute argument reads an ordinary runtime parameter.",
+    "related": [
+      "S1114",
+      "S1223"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1148": {
+    "description": "The root source module name differs from the project's required identity.",
+    "explanation": "The root module belongs to the project's declared source model. Renaming only a directory or only a source header cannot establish a consistent identity. Rules: rules/projects/projects.md §§7,13–14.",
+    "common_causes": [
+      "A project-root source file declares another module name."
+    ],
+    "valid_alternatives": [
+      "Align the project metadata and source module headers using the canonical layout."
+    ],
+    "example": "Scenario: a project's declared root identity is app but its root source header declares another module.",
+    "related": [
+      "S1158",
+      "S1149"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1149": {
+    "description": "The project uses an invalid source directory or file layout.",
+    "explanation": "Production roots, logical modules and recognized reserved directories are defined by the project model; an arbitrary recursive filesystem scan cannot make every .sec file production source. Rules: rules/projects/projects.md §§4,13–16.",
+    "common_causes": [
+      "Placing source in an incompatible or mixed module layout."
+    ],
+    "valid_alternatives": [
+      "Move files to the defined production/test/module locations and align their module declarations."
+    ],
+    "example": "Scenario: selected files in one source directory declare incompatible module identities.",
+    "related": [
+      "S1148",
+      "S1154"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1150": {
+    "description": "A project or target version value is invalid.",
+    "explanation": "Versions must satisfy the canonical component model and declared format. The compiler does not silently reinterpret malformed strings or arbitrary numbers as compatible versions. Rules: rules/projects/projects.md §§8–11.",
+    "common_causes": [
+      "A manifest supplies a malformed component, format or override."
+    ],
+    "valid_alternatives": [
+      "Correct the version using the documented manifest schema."
+    ],
+    "example": "Scenario: a target version override has a component value outside its accepted representation.",
+    "related": [
+      "S1154",
+      "S1114"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1151": {
+    "description": "A payload-bearing union variant is constructed without its required payload.",
+    "explanation": "Selecting a variant identity does not initialize its payload storage. Construction must provide the variant's declared fields or tuple values with their ordinary type and ownership checks. Rules: rules/declarations/unions.md §5.",
+    "common_causes": [
+      "Using a payload variant as though it were a fieldless value."
+    ],
+    "valid_alternatives": [
+      "Construct the variant with its required payload, using explicit moves when appropriate."
+    ],
+    "example": "Scenario: DetailedError.OpenError requires a path payload but is constructed as a bare fieldless variant.",
+    "related": [
+      "A2007",
+      "S1010"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1152": {
+    "description": "This mandatory payload-binding diagnostic is retired.",
+    "explanation": "Bare payload-variant patterns may deliberately omit their payload. The current configurable A2007 explains omission; this reserved historical ID does not make that syntax invalid again. Rules: rules/declarations/unions.md §9.2a; rules/tooling/diagnostics.md §24(4e).",
+    "common_causes": [
+      "Inspecting an old report that demanded a binding for every payload pattern."
+    ],
+    "valid_alternatives": [
+      "Follow the current pattern rules, binding needed data or using the supported explicit omission form."
+    ],
+    "example": "Historical scenario: a bare payload variant that formerly emitted S1152 now receives A2007 guidance when applicable.",
+    "related": [
+      "A2007",
+      "A2009"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1154": {
+    "description": "Project discovery or source selection crosses an invalid project boundary.",
+    "explanation": "The single-manifest project contract determines membership. Nested or conflicting boundaries cannot silently merge independently owned project configuration. Rules: rules/projects/projects.md §§4–5,36.",
+    "common_causes": [
+      "Ambiguous manifests or source discovery crossing a forbidden project boundary."
+    ],
+    "valid_alternatives": [
+      "Use one canonical project boundary for the invocation and model other projects as declared dependencies."
+    ],
+    "example": "Scenario: an invocation encounters conflicting nested project manifests in its selected source universe.",
+    "related": [
+      "S1149",
+      "S1150"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1157": {
+    "description": "The call target cannot be resolved to a callable identity.",
+    "explanation": "A call requires a visible function, method or supported constructor/conversion. A misspelled name is different from an implemented callable with an unavailable compiler capability. Rules: rules/foundations/names_scopes_visibility.md §17; rules/declarations/functions.md §16.",
+    "common_causes": [
+      "Calling an unknown, inaccessible or non-callable name."
+    ],
+    "valid_alternatives": [
+      "Correct the name, qualification or import, and use the actual supported callable form."
+    ],
+    "example": "Scenario: a function calls MisspelledName() with no visible declaration for that target.",
+    "related": [
+      "S1051",
+      "S1177"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1158": {
+    "description": "Source files disagree about the canonical module identity.",
+    "explanation": "Files contributing to a module must declare the identity required by their source directory and selected graph. The importer cannot relabel inconsistent source to make the mismatch disappear. Rules: rules/projects/modules.md §§3–4,17.",
+    "common_causes": [
+      "An imported file declares a different module from its selected peers or expected directory identity."
+    ],
+    "valid_alternatives": [
+      "Correct the module headers or move the file into the appropriate module."
+    ],
+    "example": "Scenario: one file selected for module net declares module io instead.",
+    "related": [
+      "S1001",
+      "S1148"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1172": {
+    "description": "A named interface is used as an ordinary by-value parameter.",
+    "explanation": "Interface contracts do not create boxed owned interface values. Borrowed interface views and explicit generic constraints provide the defined alternatives. Rules: rules/declarations/interfaces.md §7.",
+    "common_causes": [
+      "Declaring a function that takes an interface by value as if it were a storable concrete type."
+    ],
+    "valid_alternatives": [
+      "Use ref/ref mut interface borrowing with its defined contract or an explicit generic constrained parameter."
+    ],
+    "example": "Scenario: fn Read(value: Reader) uses a behavioral interface as a by-value concrete parameter.",
+    "related": [
+      "S1189",
+      "S1274"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1189": {
+    "description": "A concrete method needs stronger receiver capability than its interface permits.",
+    "explanation": "A read-only interface requirement cannot authorize mutation; a mutable receiver requirement is a separate public caller obligation. Concrete receiver inference must remain compatible. Rules: rules/declarations/interfaces.md §3.",
+    "common_causes": [
+      "Implementing a read-only requirement with a receiver-mutating body."
+    ],
+    "valid_alternatives": [
+      "Provide a compatible implementation or declare the appropriate interface receiver contract where the API permits it."
+    ],
+    "example": "Scenario: an interface fn Value() is implemented by a body that requires exclusive self access.",
+    "related": [
+      "S1107",
+      "S1211"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1190": {
+    "description": "Interface conformance is declared in an invalid location.",
+    "explanation": "The primary impl owns the explicit implements list. Extension fragments add behavior but cannot redeclare ownership of the conformance list. Rules: rules/declarations/interfaces.md §§4,11.",
+    "common_causes": [
+      "Placing implements on a type declaration or impl extends fragment."
+    ],
+    "valid_alternatives": [
+      "Put the conformance list on the primary impl of the owning type."
+    ],
+    "example": "Scenario: impl extends Device implements Reader attempts to add conformance from an extension fragment.",
+    "related": [
+      "P2038",
+      "S1106"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1193": {
+    "description": "An interface application has the wrong number of generic arguments.",
+    "explanation": "The resolved interface's generic signature determines arity before conformance and method substitution can be checked. Rules: rules/declarations/interfaces.md §9; rules/declarations/generics.md — Type arguments.",
+    "common_causes": [
+      "Supplying too few or too many arguments to a generic interface."
+    ],
+    "valid_alternatives": [
+      "Provide the exact declared type-argument count and satisfy its constraints."
+    ],
+    "example": "Scenario: Iterator is applied with two type arguments although its signature requires one.",
+    "related": [
+      "S1274",
+      "S1107"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1195": {
+    "description": "An instance-bound member is accessed without an instance.",
+    "explanation": "A non-static impl binding belongs to an instance. Qualifying it with the type does not convert it into static storage or supply self. Rules: rules/declarations/static.md §§6,8.",
+    "common_causes": [
+      "Using Type.Member for a non-static associated binding."
+    ],
+    "valid_alternatives": [
+      "Access it through an available eligible instance, or declare static storage only if that is the intended semantics."
+    ],
+    "example": "Scenario: Device.State is used when State is an instance-bound impl let.",
+    "related": [
+      "S1210",
+      "S1197"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1196": {
+    "description": "A static function uses an invalid instance or lifecycle context.",
+    "explanation": "Static functions have no implicit instance receiver and do not become lifecycle construction operations by accessing self or reserved lifecycle behavior. Rules: rules/declarations/static.md §§9–10.",
+    "common_causes": [
+      "Using self inside a static function or invoking a lifecycle-only operation from that context."
+    ],
+    "valid_alternatives": [
+      "Pass the required value explicitly or use the appropriate instance/lifecycle declaration form."
+    ],
+    "example": "Scenario: a static fn attempts to read self.Field.",
+    "related": [
+      "S1103",
+      "S1195"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1197": {
+    "description": "Associated members conflict in the combined member namespace.",
+    "explanation": "Primary and extension impl fragments contribute to one namespace. Static flags and member categories do not permit incompatible declarations to reuse the same name. Rules: rules/declarations/static.md §§6–8; rules/foundations/names_scopes_visibility.md §5.",
+    "common_causes": [
+      "Declaring a property, stored member or method with an already occupied incompatible name."
+    ],
+    "valid_alternatives": [
+      "Rename the conflicting member or retain only the intended declaration across all fragments."
+    ],
+    "example": "Scenario: an instance let and a static property use the same member name.",
+    "related": [
+      "S1221",
+      "S1070"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1198": {
+    "description": "Generic specialization is proven not to converge.",
+    "explanation": "A specialization chain that constructs endlessly growing distinct type arguments cannot generate a finite program. This semantic non-convergence differs from merely exhausting the compiler's work budget. Rules: rules/compiler/monomorphization.md — Termination.",
+    "common_causes": [
+      "Recursive specialization grows type arguments without a converging identity."
+    ],
+    "valid_alternatives": [
+      "Restructure the generic recursion so specializations reach a finite set or use a nongeneric runtime loop."
+    ],
+    "example": "Scenario: each specialization recursively requests another with a strictly larger nested type.",
+    "related": [
+      "S1268",
+      "S1274"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1202": {
+    "description": "The call does not match a supported StringView member contract.",
+    "explanation": "Borrowed text operations retain their declared parameter, result and lifetime contracts. A value's string-like spelling does not create an overload absent from the canonical surface. Rules: rules/library/core-library.md — StringView; rules/compiler/compiler_known_members.md — Member signatures.",
+    "common_causes": [
+      "Calling a StringView member with an invalid argument count, mode or type."
+    ],
+    "valid_alternatives": [
+      "Use the declared member signature or an explicit supported conversion with its failure/lifetime checks."
+    ],
+    "example": "Scenario: a StringView operation is called with an index type not accepted by its contract.",
+    "related": [
+      "S1157",
+      "S1167"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1210": {
+    "description": "A static member requires type-qualified access.",
+    "explanation": "Static storage belongs to its declaring type rather than a particular instance. Access spelling must not imply instance ownership or evaluation of a receiver. Rules: rules/declarations/static.md §8.",
+    "common_causes": [
+      "Using instance.Member for a static member where type qualification is required."
+    ],
+    "valid_alternatives": [
+      "Use Type.Member with the canonical owning type."
+    ],
+    "example": "Scenario: instance.Limit is written for a static Limit property owned by Device.",
+    "related": [
+      "S1195",
+      "S1196"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1211": {
+    "description": "An interface receiver contract attempts unsupported whole-self consumption.",
+    "explanation": "Interface receiver capability supports the defined shared/mutable contracts; an ordinary interface requirement cannot turn receiver access into consuming whole self. Rules: rules/declarations/interfaces.md §3.",
+    "common_causes": [
+      "Using a consuming interface receiver declaration or consuming self through it."
+    ],
+    "valid_alternatives": [
+      "Keep receiver capability within the interface model and use an explicit owned parameter for a distinct consuming API when appropriate."
+    ],
+    "example": "Scenario: an interface requirement attempts a -> self receiver.",
+    "related": [
+      "P2039",
+      "S1189"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1212": {
+    "description": "An ordinary method consumes whole self.",
+    "explanation": "Ordinary methods may obtain inferred read or mutable authority and legally transfer fields under the ownership rules, but do not consume the receiver as a whole. Rules: rules/declarations/functions.md §22; rules/memory/ownership.md §9.",
+    "common_causes": [
+      "Moving, discarding or returning whole self as an owned transfer from an ordinary method."
+    ],
+    "valid_alternatives": [
+      "Use a separate explicit owned/consuming parameter API or operate on permitted fields without consuming whole self."
+    ],
+    "example": "Scenario: an ordinary impl method attempts to move self into another owner.",
+    "related": [
+      "S1087",
+      "S1288"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1216": {
+    "description": "A property is not visible from this access site.",
+    "explanation": "Property access follows the declaration's module and source-file visibility, including accessor restrictions. Knowing its name does not authorize reading or setting it. Rules: rules/declarations/properties.md §§8–12; rules/foundations/names_scopes_visibility.md §12.",
+    "common_causes": [
+      "Accessing a private property or a restricted accessor from outside its permitted scope."
+    ],
+    "valid_alternatives": [
+      "Use the public API or move the access into the declaration's permitted scope."
+    ],
+    "example": "Scenario: another source file tries to read a source-file-private property.",
+    "related": [
+      "S1219",
+      "S1157"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1217": {
+    "description": "The same module is imported redundantly in one source file.",
+    "explanation": "An import binding is file-local; changing an alias does not necessarily create a distinct permitted module import. Duplicate imports are checked by resolved module identity. Rules: rules/projects/modules.md §§10,14.",
+    "common_causes": [
+      "Importing the same module more than once in one file."
+    ],
+    "valid_alternatives": [
+      "Keep one canonical import and update uses to its chosen qualifier."
+    ],
+    "example": "Scenario: a file imports the same module twice under different local aliases.",
+    "related": [
+      "S1218",
+      "S1220"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1218": {
+    "description": "A module imports itself.",
+    "explanation": "Self-import cannot create a separate namespace or initialize another instance of the same module. Declarations in the current module are already resolved through its own surface. Rules: rules/projects/modules.md §14.",
+    "common_causes": [
+      "An import resolves to the current module's canonical identity."
+    ],
+    "valid_alternatives": [
+      "Remove the self-import and use the current module declarations directly."
+    ],
+    "example": "Scenario: module app imports the logical path resolving back to app.",
+    "related": [
+      "S1217",
+      "S1051"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1219": {
+    "description": "The property access requires mutable receiver authority.",
+    "explanation": "Setter and effectful getter bodies determine receiver access requirements. A shared or immutable receiver cannot satisfy an operation needing exclusive mutation. Rules: rules/declarations/properties.md §§4–8.",
+    "common_causes": [
+      "Writing through a property or reading a mutating getter through a shared receiver."
+    ],
+    "valid_alternatives": [
+      "Obtain legal mutable authority or use an accessor whose contract permits shared access."
+    ],
+    "example": "Scenario: a property setter is invoked through ref Device instead of ref mut Device.",
+    "related": [
+      "S1216",
+      "S1165"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1220": {
+    "description": "An import qualifier collides with another visible identity.",
+    "explanation": "The file-local qualifier namespace must remain unambiguous. Different imported modules or conflicting declarations cannot share the same local qualifier. Rules: rules/projects/modules.md §§10–11.",
+    "common_causes": [
+      "Two imports use one alias or an import alias conflicts with a protected declaration."
+    ],
+    "valid_alternatives": [
+      "Choose distinct permitted aliases and update qualified references."
+    ],
+    "example": "Scenario: two different modules are both imported under the alias util.",
+    "related": [
+      "S1217",
+      "S1003"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1221": {
+    "description": "A declaration duplicates an incompatible existing identity.",
+    "explanation": "Duplicate checking uses the complete canonical declaration surface, including contributing files and impl fragments. Merely moving a declaration to another file does not create a new namespace. Rules: rules/foundations/names_scopes_visibility.md §§2–5; rules/projects/modules.md §5.",
+    "common_causes": [
+      "Repeating a type/member or callable signature in one owning namespace."
+    ],
+    "valid_alternatives": [
+      "Keep one declaration, rename the conflicting identity or use only valid distinct overloads."
+    ],
+    "example": "Scenario: two files of one module declare the same nominal type.",
+    "related": [
+      "S1003",
+      "S1197"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1235": {
+    "description": "Alternative declarations have incompatible public shapes.",
+    "explanation": "Target/configuration alternatives for one logical declaration must preserve the required signature and ownership/interface surface. Selection cannot silently expose unrelated APIs under one identity. Rules: rules/foundations/attributes.md §23.",
+    "common_causes": [
+      "Variants differ in required public parameters, types or member shape."
+    ],
+    "valid_alternatives": [
+      "Align variant contracts or give genuinely different APIs distinct identities."
+    ],
+    "example": "Scenario: two selected-target alternatives declare the same function name with incompatible public signatures.",
+    "related": [
+      "S1237",
+      "S1238"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1236": {
+    "description": "A selection expression names an undeclared compile-time parameter.",
+    "explanation": "config names come from the canonical typed configuration schema, not ambient environment variables or arbitrary compiler-host state. Rules: rules/foundations/attributes.md §§26–29; rules/projects/projects.md §24.",
+    "common_causes": [
+      "A when condition refers to config.<name> absent from the selected project schema."
+    ],
+    "valid_alternatives": [
+      "Declare a valid typed parameter through the owning manifest model or correct the misspelling."
+    ],
+    "example": "Scenario: a declaration's selection condition reads config.fastMode when no such parameter is declared.",
+    "related": [
+      "S1118",
+      "S1238"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1237": {
+    "description": "More than one declaration variant is active for the same identity.",
+    "explanation": "Selection must resolve a unique compatible declaration. Textual order does not choose between overlapping target/when alternatives. Rules: rules/foundations/attributes.md §§21–22.",
+    "common_causes": [
+      "Two variant predicates are both true under the selected CompilationPlan."
+    ],
+    "valid_alternatives": [
+      "Make predicates disjoint or remove the duplicate alternative while preserving required shape."
+    ],
+    "example": "Scenario: two alternatives of one declaration both match the active target and configuration.",
+    "related": [
+      "S1235",
+      "S1238"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1238": {
+    "description": "No declaration variant is active where one is required.",
+    "explanation": "An unresolved logical declaration cannot be supplied by an excluded variant or a fallback chosen from the compiler host. Rules: rules/foundations/attributes.md §24.",
+    "common_causes": [
+      "Every available alternative is excluded for the active plan."
+    ],
+    "valid_alternatives": [
+      "Provide a compatible alternative for that plan or correct the target/configuration selection."
+    ],
+    "example": "Scenario: all alternatives for a required declaration exclude the selected arch.",
+    "related": [
+      "S1237",
+      "S1236"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1274": {
+    "description": "A generic type argument lacks the declared constraint proof.",
+    "explanation": "Constraints require the actual error-category or explicit interface conformance promised by the template. Structural resemblance and a similarly named method are not substitutes. Rules: rules/declarations/generics.md §§14,15A,33.",
+    "common_causes": [
+      "Instantiating a constrained template with a type that does not meet its contract."
+    ],
+    "valid_alternatives": [
+      "Use a conforming type argument or declare and satisfy the required conformance legitimately."
+    ],
+    "example": "Scenario: T requires Reader but the chosen type has no explicit valid Reader conformance.",
+    "related": [
+      "S1106",
+      "S1193"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1290": {
+    "description": "The parameter combines incompatible ownership or variadic modes.",
+    "explanation": "Borrowed, consuming and variadic forms follow explicit declaration contracts. A consuming marker cannot manufacture a supported consuming variadic or consuming-reference mode. Rules: rules/declarations/functions.md §§9–10,28,36.",
+    "common_causes": [
+      "Combining a consuming parameter with a forbidden reference or variadic form."
+    ],
+    "valid_alternatives": [
+      "Use a supported borrowed, owned or consuming parameter form and keep variadic mode within its defined contract."
+    ],
+    "example": "Scenario: a parameter is declared both consuming and native variadic.",
+    "related": [
+      "S1176",
+      "P2005"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

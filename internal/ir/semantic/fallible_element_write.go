@@ -113,6 +113,9 @@ func (fb *functionBuilder) fallibleElementFailure(write *fallibleElementWrite) e
 		write.merge = fb.current
 		return nil
 	}
+	if fact.TestBoundary {
+		return fb.failAtTestBoundary(errorValue, Operation{Location: loc})
+	}
 	enclosing, err := fb.owner.internType(fact.EnclosingResultType)
 	if err != nil {
 		return err

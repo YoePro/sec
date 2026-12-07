@@ -247,7 +247,7 @@ func (fb *functionBuilder) trackOwnedParameters(decl *ast.FunctionDeclaration) e
 		if !ok || bound.storage != 0 {
 			return fb.unsupported("owned parameter without an SSA value", parameter.Token)
 		}
-		if fb.partialRoots[fact.ID] {
+		if fb.ownerInStorage(fact.ID) {
 			if err := fb.declareOwnedStorageAt(parameter.Name, parameter.Token, fact.ID, registration, builtValue{id: bound.value, typ: bound.typ}, parameter.Type); err != nil {
 				return err
 			}
@@ -303,6 +303,9 @@ func (fb *functionBuilder) trackOwned(token lexer.Token, registration sema.Resol
 func (fb *functionBuilder) cleanupPlan() (sema.ResolvedCleanupPlan, bool) {
 	if fb.bodyCleanupPlan != nil {
 		return *fb.bodyCleanupPlan, true
+	}
+	if fb.invocationPlan != nil {
+		return *fb.invocationPlan, true
 	}
 	if fb.resolved == nil {
 		return sema.ResolvedCleanupPlan{}, false

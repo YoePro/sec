@@ -109,6 +109,9 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 	if resolved.OperandType != nil && rightExpr != nil {
 		left, right = fb.widenOperand(left, operandType, loc), fb.widenOperand(right, operandType, loc)
 	}
+	if rightExpr != nil {
+		fb.captureEqualityOperands(expr, left, right)
+	}
 	operands := []ValueID{left.id}
 	if rightExpr != nil {
 		operands = append(operands, right.id)

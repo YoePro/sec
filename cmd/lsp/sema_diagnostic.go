@@ -7,7 +7,7 @@ import (
 	"sec/internal/sema"
 )
 
-// semaDiagnosticWithSources is semaDiagnostic with the current document URI
+// semaDiagnosticWithSources retains canonical fix payloads alongside the current document URI
 // and the open-document overlay, preserving explicit owner proof states so
 // Unproven rejections cannot be presented as proven violations. A related
 // location is converted to UTF-16
@@ -19,7 +19,7 @@ import (
 //   - rules/tooling/lsp.md — "Shared diagnostic model", protocol position encoding
 //   - rules/compiler/compiler_analysis.md — §7(4–8), §58(3)
 //   - rules/memory/allocation.md — §29(4)
-//   - rules/tooling/diagnostics.md — §4 severity and mandatory definitions
+//   - rules/tooling/diagnostics.md — §4 severity and mandatory definitions; §11 fix transport
 
 func semaDiagnosticWithSources(err sema.Error, severity int, uri string, text string, overlay sourceOverlay) diagnostic {
 	start := diagnosticTokenStart(text, lexer.Token{Line: err.Line, Column: err.Column})
@@ -74,12 +74,9 @@ func semaDiagnosticWithSources(err sema.Error, severity int, uri string, text st
 	if err.ID == diagnostics.GenericTypePackExpansionUnavailable {
 		resolvedSeverity = 3
 	}
-	var data *diagnosticData
-	if err.ProofState != "" || len(err.Arguments) != 0 {
-		data = &diagnosticData{ProofState: err.ProofState, Arguments: map[string]string{}}
-		for key, value := range err.Arguments {
-			data.Arguments[key] = value
-		}
+	data := &diagnosticData{Class: diagnostics.Classify(err.ID), ProofState: err.ProofState, Arguments: map[string]string{}, Fixes: diagnostics.CloneFixes(err.Fixes)}
+	for key, value := range err.Arguments {
+		data.Arguments[key] = value
 	}
 	return diagnostic{
 		Range: lspRange{

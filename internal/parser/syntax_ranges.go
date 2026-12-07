@@ -93,9 +93,16 @@ func (p *Parser) parseStatement() ast.Statement {
 // parseExpression records grouping and real operator/call delimiters without
 // reinterpreting precedence or copying semantic expression fields.
 // Rules: rules/foundations/grammar.md — Expressions; rules/tooling/formatter.md — §5.
+// Recovery audit: This is the committed expression boundary: an internal nil failure
+// becomes InvalidExpression with its primary diagnostic and consumed source,
+// rather than leaking an absent child to a binding, return or argument list.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseExpression(level precedence) ast.Expression {
 	start, diagnostics := p.curToken, len(p.diagnostics)
 	node := p.parseExpressionCore(level)
+	if node == nil {
+		node = p.retainFailedExpression(start, diagnostics)
+	}
 	p.recordSyntaxRange(node, start, p.curToken, diagnostics)
 	return node
 }

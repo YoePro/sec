@@ -1,0 +1,15 @@
+interface Requirements {
+    fn Before() int
+    property
+    fn After() int
+}
+
+impl MissingType {
+    property Value: int {
+        get ?
+        set value {}
+    }
+    fn Following() int { return 1 }
+}
+
+fn Next() int { return 7 }

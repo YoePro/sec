@@ -64,3 +64,38 @@ func TestProjectTestsTreeIsTestOnly(t *testing.T) {
 		t.Fatalf("white-box production source importing tests/ = %d %s", code, stderr)
 	}
 }
+
+// TestSecTestProjectDefaultScope runs sec test without inputs in a project:
+// the scope is the white-box tests of production modules and the tests/
+// integration tests; the reserved bin output directory is not a source
+// module and is not searched, while an explicit bin selection still reports
+// its invalid source (testing.md §§ 8.1, 28.2, 28.4; projects.md § 15.3).
+func TestSecTestProjectDefaultScope(t *testing.T) {
+	root := writeTestTreeProject(t, "module main\n\nfn main() int {\n    return 0\n}\n")
+	for name, text := range map[string]string{
+		"calc/calc_test.sec":         "module calc\n\ntest \"white box\" {\n    testing.Expect(Add(1, 1) == 2)\n}\n",
+		"bin/stray/stray_test.sec":   "module stray\n\ntest \"stray\" {\n    testing.Fail(\"generated output is not source\")\n}\n",
+		".hidden/skip/skip_test.sec": "module skip\n\ntest \"hidden\" {\n    testing.Fail(\"hidden\")\n}\n",
+	} {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(filepath.Join(root, "calc"))
+	var out bytes.Buffer
+	if status := runTestCommand([]string{"--list"}, &out); status != testExitSuccess {
+		t.Fatalf("project scope = %d\n%s", status, out.String())
+	}
+	listing := out.String()
+	if !strings.Contains(listing, `calc "white box"`) || !strings.Contains(listing, `calc "adds"`) || strings.Contains(listing, "stray") || strings.Contains(listing, "hidden") || !strings.Contains(listing, "2 tests in 2 modules") {
+		t.Fatalf("project scope listing:\n%s", listing)
+	}
+	out.Reset()
+	if status := runTestCommand([]string{"--list", filepath.Join(root, "bin")}, &out); status != testExitCompilationFailure {
+		t.Fatalf("explicit bin selection = %d\n%s", status, out.String())
+	}
+}

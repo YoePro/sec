@@ -45,6 +45,13 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 	previousTransaction := a.matchTransactionSource
 	a.matchTransactionSource = nil
 	defer func() { a.matchTransactionSource = previousTransaction }()
+	spawnSubject := a.matchSpawnSubject
+	a.matchSpawnSubject = nil
+	defer func() { a.matchSpawnSubject = spawnSubject }()
+	if spawnSubject != nil && info.Kind == "Err" {
+		// MD-128: failed creation releases the borrows the child would have held.
+		a.dropBorrowsHeldBy(spawnBorrowHolder(spawnSubject))
+	}
 	if info.PayloadMoves && info.PayloadPlace.Root != "" {
 		switch {
 		case a.rejectCustomFreePartialMove(info.PayloadPlace, info.PayloadToken):
@@ -72,6 +79,9 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 			}
 			a.assigned[info.BindingName] = true
 			a.clearRootPlaceState(info.BindingName)
+			if spawnSubject != nil && info.Kind == "Ok" {
+				a.bindSpawnBorrows(info.BindingName, spawnSubject)
+			}
 			delete(a.constInts, info.BindingName)
 			if info.PayloadBorrow && info.PayloadPlace.Root != "" && info.BindingType.Kind != InvalidType {
 				borrowToken := info.PayloadBorrowToken

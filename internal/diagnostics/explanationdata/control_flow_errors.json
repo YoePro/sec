@@ -1,0 +1,364 @@
+{
+  "A2001": {
+    "description": "A large value parameter may cause an avoidable copy.",
+    "explanation": "A large value parameter may cause an avoidable copy. rules/analysis/parameter_usage_analysis.md — large-value parameter advice. A callee receives a large aggregate by value even though its actual uses do not need an independent owned value.",
+    "common_causes": [
+      "A callee receives a large aggregate by value even though its actual uses do not need an independent owned value."
+    ],
+    "valid_alternatives": [
+      "Review the proved parameter-usage advice; use a reference only when the lifetime and aliasing contract permit it, or transfer ownership explicitly when that is the intended API."
+    ],
+    "example": "Scenario: a large fixed array is passed by value to a function that only reads its elements.",
+    "related": [
+      "A2004"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "A2004": {
+    "description": "The analysis found a suspicious but otherwise valid construct.",
+    "explanation": "The analysis found a suspicious but otherwise valid construct. rules/analysis/pitfall_analysis.md — proof-aware advisory findings. A particular pitfall rule found evidence worth reviewing; the occurrence identifies the rule and its source-specific reason.",
+    "common_causes": [
+      "A particular pitfall rule found evidence worth reviewing; the occurrence identifies the rule and its source-specific reason."
+    ],
+    "valid_alternatives": [
+      "Read the occurrence's rule, proof and help before changing code; do not treat an advisory as a mandatory language error."
+    ],
+    "example": "Scenario: a nonzero loop step is modified in a way that defeats the loop's intended progress.",
+    "related": [
+      "A2001"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "A2008": {
+    "description": "A match arm is excluded by the known active variant.",
+    "explanation": "A match arm is excluded by the known active variant. rules/control-flow/flowcontrol_match.md — proven control-flow state and reachability. The incoming control-flow facts prove that the matched value cannot have this arm's variant.",
+    "common_causes": [
+      "The incoming control-flow facts prove that the matched value cannot have this arm's variant."
+    ],
+    "valid_alternatives": [
+      "Remove the impossible arm or change the control flow that establishes the active variant; retain the coverage required for every reachable variant."
+    ],
+    "example": "Scenario: a Figure known to be Dot is matched with an additional Line arm.",
+    "related": [
+      "S3001",
+      "S1045"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1014": {
+    "description": "A switch does not cover every required enum value.",
+    "explanation": "A switch does not cover every required enum value. rules/control-flow/flowcontrol_switch.md — enum coverage. An enum switch omits a reachable value and has no applicable default.",
+    "common_causes": [
+      "An enum switch omits a reachable value and has no applicable default."
+    ],
+    "valid_alternatives": [
+      "Add the missing cases or an appropriate default; do not assume that the current test inputs establish exhaustive coverage."
+    ],
+    "example": "Scenario: a switch over Color handles Red but neither Blue nor a default.",
+    "related": [
+      "S1015"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1015": {
+    "description": "Two switch cases cover the same constant.",
+    "explanation": "Two switch cases cover the same constant. rules/control-flow/flowcontrol_switch.md — duplicate constant cases. After compile-time evaluation, two case labels denote the same value or overlapping constant coverage.",
+    "common_causes": [
+      "After compile-time evaluation, two case labels denote the same value or overlapping constant coverage."
+    ],
+    "valid_alternatives": [
+      "Remove the duplicate label or make the covered sets disjoint; different source spellings do not make equal constants distinct."
+    ],
+    "example": "Scenario: two cases use 1 and a constant whose value is also 1.",
+    "related": [
+      "S1014"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1045": {
+    "description": "A try handler cannot be selected.",
+    "explanation": "A try handler cannot be selected. rules/errors/errorhandling.md — handler reachability. An earlier applicable handler already covers its failures, or semantic failure facts exclude the handler.",
+    "common_causes": [
+      "An earlier applicable handler already covers its failures, or semantic failure facts exclude the handler."
+    ],
+    "valid_alternatives": [
+      "Remove the unreachable handler or order specific handlers before an applicable catch-all, respecting guards and residual failure coverage."
+    ],
+    "example": "Scenario: an unguarded Err(_) handler precedes another handler for the same error channel.",
+    "related": [
+      "S1094",
+      "A2008"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1049": {
+    "description": "This try form does not allow an explicit success handler.",
+    "explanation": "This try form does not allow an explicit success handler. rules/errors/errorhandling.md — success handling. An Ok handler was added where the success path is already the try expression's ordinary value path.",
+    "common_causes": [
+      "An Ok handler was added where the success path is already the try expression's ordinary value path."
+    ],
+    "valid_alternatives": [
+      "Use the successful value of try directly and reserve handlers for the failures supported by this form."
+    ],
+    "example": "Scenario: a try form whose grammar permits failure handlers is given an Ok(value) arm.",
+    "related": [
+      "S1095",
+      "S1146"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1056": {
+    "description": "A switch case attempts pattern binding.",
+    "explanation": "A switch case attempts pattern binding. rules/control-flow/flowcontrol_switch.md — case labels. A union-style payload binding was written in a value-based switch case.",
+    "common_causes": [
+      "A union-style payload binding was written in a value-based switch case."
+    ],
+    "valid_alternatives": [
+      "Use match for variant/payload binding, or use ordinary switch value labels without introducing bindings."
+    ],
+    "example": "Scenario: case Figure.Line(point): attempts to bind point in a switch.",
+    "related": [
+      "S1014",
+      "S1095"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1075": {
+    "description": "The iteration source is structurally mutated while iteration is active.",
+    "explanation": "The iteration source is structurally mutated while iteration is active. rules/control-flow/flowcontrol_for.md — structural mutation during iteration. Insertion, removal or another structural change can invalidate the iterator or its outstanding element access.",
+    "common_causes": [
+      "Insertion, removal or another structural change can invalidate the iterator or its outstanding element access."
+    ],
+    "valid_alternatives": [
+      "Restructure the loop so structural edits happen after iteration, or use an operation whose documented iterator contract permits them."
+    ],
+    "example": "Scenario: the collection being traversed is appended to inside its for loop.",
+    "related": [
+      "S1199"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1091": {
+    "description": "One Err binding would represent incompatible concrete error types.",
+    "explanation": "One Err binding would represent incompatible concrete error types. rules/errors/errorhandling.md §11.1 — heterogeneous error binding. The protected expression subtree can fail through several distinct channels, but the handler requests one concrete error value.",
+    "common_causes": [
+      "The protected expression subtree can fail through several distinct channels, but the handler requests one concrete error value."
+    ],
+    "valid_alternatives": [
+      "Split or narrow handlers by concrete error channel, use a wildcard when the value is irrelevant, or map failures explicitly."
+    ],
+    "example": "Scenario: try Wrap(values[index]) protects both indexing and a call with a different error type, then binds Err(error).",
+    "related": [
+      "S1093",
+      "S1095"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1092": {
+    "description": "A callable's no-panic guarantee is not established.",
+    "explanation": "A callable's no-panic guarantee is not established. rules/errors/panic.md §21 — @noPanic. A reachable operation may panic, or a call lacks the effect proof required by @noPanic.",
+    "common_causes": [
+      "A reachable operation may panic, or a call lacks the effect proof required by @noPanic."
+    ],
+    "valid_alternatives": [
+      "Remove the panic path, use a defined fallible operation with explicit handling, or supply the required verified guarantee; try does not catch arbitrary panic."
+    ],
+    "example": "Scenario: an @noPanic function contains an assertion that is not proven true.",
+    "related": [
+      "S1102",
+      "S1125"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1093": {
+    "description": "A bodyless try cannot propagate every protected failure into the enclosing error channel.",
+    "explanation": "A bodyless try cannot propagate every protected failure into the enclosing error channel. rules/errors/errorhandling.md — simple try propagation. A protected call, receiver, argument or runtime check produces an error incompatible with the function's Result channel.",
+    "common_causes": [
+      "A protected call, receiver, argument or runtime check produces an error incompatible with the function's Result channel."
+    ],
+    "valid_alternatives": [
+      "Handle or map incompatible errors locally, or split the expression; preserve protection of argument and receiver subexpressions."
+    ],
+    "example": "Scenario: Result[date, BusinessError] contains a bodyless try whose argument addition may produce ArithmeticError.",
+    "related": [
+      "S1091",
+      "S1094"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1094": {
+    "description": "A partial handler leaves failures that cannot propagate from this context.",
+    "explanation": "A partial handler leaves failures that cannot propagate from this context. rules/errors/errorhandling.md — residual failure propagation. The handlers do not cover the full protected failure set and the enclosing return channel cannot represent the remainder.",
+    "common_causes": [
+      "The handlers do not cover the full protected failure set and the enclosing return channel cannot represent the remainder."
+    ],
+    "valid_alternatives": [
+      "Add handlers for the residual failures or map them into the declared channel; do not infer exhaustive handling from one matching arm."
+    ],
+    "example": "Scenario: only one variant of a call's error channel is handled in a function returning an unrelated error type.",
+    "related": [
+      "S1093",
+      "S1045"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1095": {
+    "description": "A handler pattern is not valid for the protected failure channel.",
+    "explanation": "A handler pattern is not valid for the protected failure channel. rules/errors/errorhandling.md — try handler patterns. A pattern uses the wrong error/Option form, an incompatible concrete channel, or an unsupported binding structure.",
+    "common_causes": [
+      "A pattern uses the wrong error/Option form, an incompatible concrete channel, or an unsupported binding structure."
+    ],
+    "valid_alternatives": [
+      "Use the handler patterns defined for the actual Result or Option channel, with explicit concrete narrowing where required."
+    ],
+    "example": "Scenario: an Err pattern names a variant that does not belong to the call's error type.",
+    "related": [
+      "S1091",
+      "S1192"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1096": {
+    "description": "A try assignment has no applicable fallible assignment target.",
+    "explanation": "A try assignment has no applicable fallible assignment target. rules/errors/errorhandling.md — fallible assignment. The operation was written in a fallible-assignment form without a resolved fallible replacement or assignment contract.",
+    "common_causes": [
+      "The operation was written in a fallible-assignment form without a resolved fallible replacement or assignment contract."
+    ],
+    "valid_alternatives": [
+      "Use the assignment form required by the target's actual contract; add try only for a defined fallible operation, not as a general exception wrapper."
+    ],
+    "example": "Scenario: try is applied to an assignment whose target has no fallible assignment plan.",
+    "related": [
+      "S1139",
+      "S1146"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1102": {
+    "description": "An assertion condition is not bool.",
+    "explanation": "An assertion condition is not bool. rules/errors/panic.md §15.2 — assertion condition typing. The expression supplied as an assertion condition has a numeric, string or other non-boolean type.",
+    "common_causes": [
+      "The expression supplied as an assertion condition has a numeric, string or other non-boolean type."
+    ],
+    "valid_alternatives": [
+      "Write an explicit boolean test; Sec does not use numeric truthiness for assertions."
+    ],
+    "example": "assert(1)",
+    "related": [
+      "S1246",
+      "S1092"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1146": {
+    "description": "A handler can complete without producing the value required by try.",
+    "explanation": "A handler can complete without producing the value required by try. rules/errors/errorhandling.md — value-producing handlers. The try is used as a value, but at least one reachable handler path neither terminates/propagates nor produces the required recovery value.",
+    "common_causes": [
+      "The try is used as a value, but at least one reachable handler path neither terminates/propagates nor produces the required recovery value."
+    ],
+    "valid_alternatives": [
+      "Make every reachable path return, propagate, terminate or produce the required recovery value; a fully terminating exhaustive match is a terminating path."
+    ],
+    "example": "Scenario: a string-valued try has an Err handler that reaches its end without a recovery string or a terminating exit.",
+    "related": [
+      "S1093",
+      "S1094"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1191": {
+    "description": "A Result error argument is not a valid error channel.",
+    "explanation": "A Result error argument is not a valid error channel. rules/errors/errorhandling.md §§3.5,4 — Result error channels. An ordinary non-error type was supplied where Result requires an error-category type or an appropriately constrained generic channel.",
+    "common_causes": [
+      "An ordinary non-error type was supplied where Result requires an error-category type or an appropriately constrained generic channel."
+    ],
+    "valid_alternatives": [
+      "Use a declared error type or the permitted open/constrained channel; do not treat every enum or scalar as an error type."
+    ],
+    "example": "Result[int, int]",
+    "related": [
+      "S1192",
+      "S1091"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1192": {
+    "description": "An error variant needs a concrete channel that this context does not provide.",
+    "explanation": "An error variant needs a concrete channel that this context does not provide. rules/errors/errorhandling.md — concrete error variants. A variant is selected from an open or generic error channel without establishing its concrete owning error type.",
+    "common_causes": [
+      "A variant is selected from an open or generic error channel without establishing its concrete owning error type."
+    ],
+    "valid_alternatives": [
+      "Name or narrow to the concrete error type before selecting its variant."
+    ],
+    "example": "Scenario: a variant is selected directly from an unconstrained open error channel.",
+    "related": [
+      "S1191",
+      "S1095"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1199": {
+    "description": "This iterable cannot supply the requested for binding mode.",
+    "explanation": "This iterable cannot supply the requested for binding mode. rules/control-flow/flowcontrol_for.md — binding modes. A value/shared/mutable/consuming loop binding asks for access the resolved iteration plan does not provide.",
+    "common_causes": [
+      "A value/shared/mutable/consuming loop binding asks for access the resolved iteration plan does not provide."
+    ],
+    "valid_alternatives": [
+      "Choose a binding mode supported by the canonical iterable/iterator plan or change the iterable's explicit borrowing/ownership API."
+    ],
+    "example": "Scenario: a mutable-reference loop binding is requested from a shared-only source.",
+    "related": [
+      "S1075"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1246": {
+    "description": "An if condition is not bool.",
+    "explanation": "An if condition is not bool. rules/control-flow/flowcontrol_if.md — boolean conditions. An ordinary value is used as a condition without a defined boolean result.",
+    "common_causes": [
+      "An ordinary value is used as a condition without a defined boolean result."
+    ],
+    "valid_alternatives": [
+      "Use an explicit comparison or boolean expression; do not rely on truthiness."
+    ],
+    "example": "if 1 { return }",
+    "related": [
+      "S1102",
+      "S3201"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1283": {
+    "description": "A value-producing match has a reachable arm without a value.",
+    "explanation": "A value-producing match has a reachable arm without a value. rules/control-flow/flowcontrol_match.md — expression result paths. A match is used in a value context but an arm completes without the required result.",
+    "common_causes": [
+      "A match is used in a value context but an arm completes without the required result."
+    ],
+    "valid_alternatives": [
+      "Give every normally completing arm a compatible result or a defined terminating exit; keep coverage and result typing separate."
+    ],
+    "example": "Scenario: let value := match kind has an arm that merely performs a void call.",
+    "related": [
+      "S1146",
+      "S3001"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S3201": {
+    "description": "An assignment was used where a condition was required.",
+    "explanation": "An assignment was used where a condition was required. rules/foundations/operators.md — assignment and conditions. A condition contains assignment syntax instead of a boolean test.",
+    "common_causes": [
+      "A condition contains assignment syntax instead of a boolean test."
+    ],
+    "valid_alternatives": [
+      "Use == to compare when comparison is intended, or perform the assignment as a separate statement before the condition."
+    ],
+    "example": "if value = expected { return }",
+    "related": [
+      "S1246",
+      "S1102"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  }
+}

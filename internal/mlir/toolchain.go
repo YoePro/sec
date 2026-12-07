@@ -150,6 +150,49 @@ func (t Toolchain) LowerSecToLLVM(secPath string, llvmDialectPath string, entry 
 	return err
 }
 
+// LowerSecTestHarnessToLLVM lowers a TestCompilationPlan artifact: instead of a
+// command entry, sec-lower-test-harness generates the static harness `main`
+// and the hosted test-event transport (testing.md §§ 32, 35.4, 36).
+func (t Toolchain) LowerSecTestHarnessToLLVM(secPath string, llvmDialectPath string) error {
+	return t.LowerSecTestPlanModuleToLLVM(secPath, llvmDialectPath, TestHarnessRole{TestCount: -1})
+}
+
+// TestHarnessRole places one module in the single harness of a multi-module
+// test plan (testing.md §§ 26.3, 32): a module with Runner lowers its test
+// entries to that public runner function; the module without one generates
+// main, which reports TestCount tests (-1: its own entries), runs its own
+// entries and then calls Runners in plan order.
+type TestHarnessRole struct {
+	Runner    string
+	Runners   []string
+	TestCount int
+}
+
+// LowerSecTestPlanModuleToLLVM lowers one module of a test plan artifact in
+// the given harness role.
+func (t Toolchain) LowerSecTestPlanModuleToLLVM(secPath string, llvmDialectPath string, role TestHarnessRole) error {
+	args := append([]string{secPath}, secVerificationPasses...)
+	pipeline := "--sec-lower-to-llvm=test-harness=true"
+	if role.Runner != "" {
+		pipeline += " test-runner=" + role.Runner
+	}
+	if len(role.Runners) > 0 {
+		pipeline += " test-runners=" + strings.Join(role.Runners, ",")
+	}
+	if role.TestCount >= 0 {
+		pipeline += fmt.Sprintf(" test-count=%d", role.TestCount)
+	}
+	args = append(args, pipeline, "-o", llvmDialectPath)
+	err := t.run("sec-mlir-opt", args...)
+	if err == nil {
+		return nil
+	}
+	if limits := loweringCapabilityErrors(strings.TrimPrefix(err.Error(), "sec-mlir-opt failed: ")); len(limits) > 0 {
+		return errors.Join(limits...)
+	}
+	return err
+}
+
 // LoweringCapabilityError is a construct the Sec MLIR -> LLVM track reported
 // it does not lower yet: an implementation capability limit, not a source
 // error (rules/compiler/compiler_pipeline.md — §32(2–4)).

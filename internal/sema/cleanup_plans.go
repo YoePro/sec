@@ -108,6 +108,13 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 			plan.Registrations = append(plan.Registrations, site(CleanupRegisterParameter, parameter.registration, parameter.source))
 		}
 	}
+	for _, captures := range a.subtestOwnedCaptures {
+		for _, capture := range captures {
+			if capture.registration.Invocation == invocation {
+				plan.Registrations = append(plan.Registrations, site(CleanupRegisterParameter, capture.registration, capture.source))
+			}
+		}
+	}
 	for stmt, registration := range a.ownedCleanupInitializations {
 		if registration.Invocation == invocation {
 			plan.Registrations = append(plan.Registrations, site(CleanupRegisterOwned, registration, stmt.Name.Token))
@@ -176,7 +183,9 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 				Protected: expr.Token, ProtectedKind: "error"})
 			continue
 		}
-		if !ok || !tryPropagates(resolved.Kind) || resolved.TestBoundary {
+		// A test-boundary propagation leaves the test invocation through
+		// ordinary cleanup too (testing.md §§ 10.2, 21.1).
+		if !ok || !tryPropagates(resolved.Kind) && !a.resolvedTryPlans[expr].ResidualTestBoundary {
 			continue
 		}
 		plan.Exits = append(plan.Exits, ResolvedCleanupExit{Kind: CleanupExitErrorPropagation, Source: expr.Token, Invocation: invocation,

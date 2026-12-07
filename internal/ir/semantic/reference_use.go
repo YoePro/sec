@@ -79,6 +79,14 @@ func (fb *functionBuilder) referenceHolder(holder *ast.Identifier) (builtValue, 
 	if !ok {
 		return builtValue{}, nil, fmt.Errorf("binding %d has no IR value", fact.ID)
 	}
+	if held.holderPlace != 0 {
+		facts, resolved := fb.owner.analyzer.ResolvedHolderReadOf(holder)
+		if !resolved || !facts.Checkable() {
+			return builtValue{}, nil, fb.unsupported("captured slice holder "+holder.Value+" without resolved read facts", holder.Token)
+		}
+		value, metadata := fb.holderRead(builtValue{id: held.holderPlace}, held.typ, facts, location(holder.Token))
+		return value, metadata, nil
+	}
 	if held.referent != 0 {
 		return builtValue{}, nil, fb.unsupported("passing on a reference holder a defer body captured", holder.Token)
 	}

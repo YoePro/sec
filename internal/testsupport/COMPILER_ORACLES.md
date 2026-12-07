@@ -161,3 +161,340 @@ native prerequisites are skips, never native conformance. Its wrapper transport
 is POSIX and explicitly skips Windows. Unit acceptance/fault cases for the path
 contract run independently of external tools. No persistent metadata schema or
 canonical compiler harness runner is claimed by this point.
+
+## Regression provenance and faithful reduction
+
+`Regression` retains a stable case ID, tracking reference, original and permanent
+input identities, exact failure predicate, configuration/plan/replay, current
+canonical oracle and fix evidence. Practical pre-fix evidence is preserved; if
+it cannot be obtained, its absence needs an explicit reason. Historical output
+never replaces the current owning rule. These are in-memory harness contracts,
+not a new persistent schema or Sec source test numbering scheme.
+
+`ReduceRegression` deterministically removes contiguous line groups within an
+explicit attempt budget. The observer must still report the same phase, contract
+and invariant. Parser errors, crashes and other invariants do not qualify merely
+because the process failed. Observer errors/cancellation abort without a verified
+result. The original and callback buffers are isolated; the original artifact is
+never overwritten. A budget-exhausted result retains the last proven candidate
+and reports incomplete minimization. Perfect minimality is not promised.
+
+The actual BUG-000070 parser/Sema regression uses this machinery and its ordinary
+positive/negative lifetime assertions. Its pre-fix hook-disable evidence remains
+in the fixed bug report. Reduction candidates run through the real parser and
+Sema; unrelated failures are excluded. `AuditRegressionRetirement` requires a
+reason/review and exposes obligations that have no remaining replacement case.
+Producers must supply real remaining case identities and track reported gaps;
+the helper cannot certify the truth of a supplied evidence reference.
+
+## Distinct corpus roles and promotion
+
+`CorpusCatalog` installs and returns detached, stable-ID-sorted inventories for
+conformance, regression, generated/property, exploration and external inputs.
+`Select` can run regressions independently while the same stable case remains in
+its ordinary conformance suite. Exploration membership supplies no normative
+oracle. `Promote` requires a demonstrated failure, retained artifact, original
+input identity and a separate permanent fixture with current oracle/provenance.
+It preserves the exploration entry; later seed pruning cannot delete that curated
+case. Generated inputs need not each become permanent files. No fuzz campaign or
+source-language fuzz facility is added.
+
+External cases additionally require origin, content pin, license and storage
+policy references. The pin uses SHA-256 in this helper; `CheckExternalCorpusContent`
+checks the actual imported bytes. An intentionally moving external input has an
+explicit probe role and cannot be admitted as reproducible conformance/regression.
+External expected behavior remains subordinate to the Sec oracle. Licensing and
+storage approval come from the producer, never from the existence of a digest.
+
+## External infrastructure identity and drift
+
+`CaptureExternalTool` queries an explicitly selected executable under a deadline,
+records successful bounded version output and hashes the executable bytes before
+and after capture. Missing, empty, failed, excessive or timed-out queries publish
+no positive record. Logical tool identities are independent of install paths.
+Categories cover LLVM, link drivers, debuggers, emulators/simulators, hardware
+probes, execution providers, sanitizers and analysis tools. Capture is provenance,
+not proof that any target capability is present.
+
+`CheckExternalTools` compares exact tool/version/content identities independent
+of order and location. Added, removed, replaced or rebuilt tools are explicit
+drift even if version text is unchanged. `CheckExternalVersionMatrix` requires
+intentional variation to have an `external-version/<tool ID>` dimension whose
+value is the executable SHA-256; conflicting version records for identical
+executable bytes fail. This checks concrete matrix records, not expansion of the
+separately tracked full matrix engine.
+
+The existing native float fixture helper captures the selected Sec MLIR driver,
+MLIR translator, LLVM object compiler and clang link driver before and after real
+lowering/linking/execution. Its independent runtime oracle still checks the
+program's exit result. Optional missing native prerequisites skip explicitly;
+configured broken tools fail. Evidence contains full version records in memory;
+logs print logical IDs and digests, avoiding tool installation paths. This does
+not inventory transitive dependencies hidden inside an opaque external driver;
+producers that depend materially on those must supply additional evidence.
+
+## Shared compiler-case harness and persistent metadata
+
+`CompilerSuite` is the shared case/oracle/matrix model. `RunCompilerSuite` reads
+exact fixture bytes from a caller-owned filesystem, selects stable semantic case
+IDs independently and executes only ready matrix cells. The observer receives
+concrete source and configuration, never the expected facts. Observations must
+explicitly complete; failures, panics, deadline expiry and missing inputs cannot
+satisfy an empty oracle. Observers own actual compiler/subprocess execution and
+must honor their context. The harness does not add a compiler backend or execute
+source-language `sec test` declarations.
+
+Independently authored `CompilerFact` projections cover registered diagnostic IDs,
+proof classifications, named invariants and scalar values. `exactly` compares a
+closed multiset; `contain` supports required and/or forbidden facts. Duplicates
+matter. Exact empty sets explicitly test absence. Unknown kinds/diagnostic IDs,
+contradictions and vacuous open expectations fail before execution. Existing typed
+`CheckFacts[T]` remains available for richer projections such as Place paths.
+
+`RequireCompilerSuitePass` recomputes the required selection from the authoritative
+suite and checks every observed cell, completion, fact assertion and required
+artifact. Missing cells, duplicates, forged pass labels, blocked/omitted cells,
+wrong configuration and missing artifacts cannot certify the suite. Non-applicable
+cells remain visible and do not provide positive passing evidence. Scheduling and
+feature-closure decisions retain their separate governance owners.
+
+Failures retain detached concrete source, actual facts and bounded observer
+artifacts. `WriteCompilerFailureArtifacts` publishes these in a fresh directory
+under a caller-owned output root. It never overwrites an earlier failure and rolls
+back partial publication. Producers choose retention and privacy policy; no files
+are written into the source fixture tree. Metadata errors are infrastructure errors,
+not ordinary expected compiler rejections.
+
+The persistent format is JSON schema `sec.compiler-tests/v1`, decoded by
+`DecodeCompilerSuite` and written deterministically by `EncodeCompilerSuite`.
+Root keys are `schema` and `cases`; cases require `id`, `fixture`, `contract`,
+`expect` and `matrix`, with optional required `artifacts` names, sidecar `markers`
+and independent golden `artifact_sha256` content identities. Expectations require
+`mode`, `required` and `forbidden`; each fact requires `kind` and `value`. Fixture
+paths are relative to the supplied filesystem. Exact tag spelling is enforced at
+every level; unknown fields/versions, missing required fields, duplicate keys
+(including escaped aliases), null values, trailing input and malformed UTF-8 fail
+without a partial suite. There is no permissive old-format fallback. A future
+format change must explicitly migrate old assertions rather than ignore them.
+
+The real `TestReferenceStoreLifetimes` consumes
+`testdata/compiler_testing/reference_stores.json` and the existing valid/invalid
+Sec fixtures. Its separately authored oracle requires exactly eleven S1129s for
+the invalid case and no diagnostics for the valid case, across Interactive,
+Standard and Deep. The observer additionally checks canonical proof/help/origin
+facts. Removing diagnostics or introducing cascades makes this ordinary regression
+fail; it does not regenerate the oracle from the compiler under test.
+
+## Contract-driven matrix expansion
+
+`ExpandCompilerMatrix` expands only the dimensions named by each explicit owning
+obligation, over complete producer-supplied plan identities. It never invents
+Target/Variant/ABI combinations or copies host facts into a target-independent
+frontend case. Relevant optimization, debug, implementation-path, capability,
+pointer-width, endianness, atomic-width, alignment, analysis-depth and external
+version classes remain inspectable. Distinct relevant value combinations expand;
+unrelated dimensions are absent. Overlapping obligations share a concrete cell
+while retaining each reason. IDs and output ordering ignore map/input ordering.
+
+Plans provide immutable logical ID, Target, Variant, ABI, explicit capability
+truth values and relevant fixed facts. A missing capability fact is unknown,
+not unsupported. `execute` cells require supported prerequisites;
+`reject-unavailable` cells require explicitly unsupported capabilities and retain
+the independently authored rejection oracle. Missing facts are blocked, explicit
+plan-filter exclusions or inapplicable capabilities carry their reason, and no
+such state becomes passing evidence. A requested pointer width or endianness
+that differs from a known plan fact is excluded; missing fixed facts block it.
+
+Mode dimensions describe configuration the observer must actually apply. The
+observer remains responsible for proving the actual implementation path with
+`CheckImplementationPath` where relevant; declaring a path value is no execution
+proof. Similarly, plan metadata comes from the real plan producer, not a harness
+claim of native target capability. Human/machine tooling can inspect `MatrixCell`
+records directly or marshal their typed JSON representation.
+
+Limits are explicit infrastructure admission limits, not Sec language rules:
+metadata/source inputs at most 1 MiB, nesting at most 32, 1024 semantic cases,
+128 plans/obligations per case, 12 relevant mode dimensions, 32 values per
+mode and 4096 concrete obligation cells. Excess work fails rather than silently
+truncating required coverage. Observer facts are capped at 4096 and artifacts at
+16 payloads of 64 KiB each. A suite needing more must be deliberately partitioned;
+feature-specific native conformance campaigns and authoring a complete inventory
+of sufficient normative obligations remain separate from this expansion service.
+
+
+## Obligation-to-execution evidence graph
+
+`AuditCompilerEvidence` binds canonical obligation IDs, owning integration IDs and
+rule references to case/requirement pairs. It expands the actual required cells
+from the suite instead of accepting a raw passing-test count. Many-to-many
+relationships are explicit: one case can serve several obligations and one
+obligation can require several positive/negative/boundary cases and matrix cells.
+The typed report has JSON field names for inspection; it is not a persistent
+cross-version execution-admission format or an automatic governance updater.
+
+Each concrete cell retains its complete retry history. Passing records are
+rechecked against the original independent oracle and artifact requirements;
+changed source inputs cannot be pooled into one invocation. Retry classification
+preserves first failure and intermittent results. Quarantine remains non-passing.
+Unknown cases/cells/requirements, duplicate histories/bindings, false pass labels
+and malformed observations abort without a partially positive graph. Missing
+executions appear as not-run, unavailable facts as blocked, and explicit
+non-applicability retains its reason. An obligation needs passing evidence and
+no required non-passing gaps; an entirely non-applicable set is insufficient.
+
+Graph installation and reports are deterministic and detached. Retiring a case
+or narrowing its matrix causes existing bindings to fail or expose missing
+coverage, rather than inheriting an old pass. Authors still own completeness and
+sufficiency of the declared normative requirements. This graph closes the shared
+traceability machinery, not every feature's conformance inventory. Admission is
+bounded to 1024 obligations, 4096 bindings per obligation, 16384 concrete cells
+and 4096 attempts per history; excess work fails rather than truncates.
+
+The ordinary reference-store Sema regression now uses the graph: the real
+`frontend.destruction` lifetime obligation binds both valid/invalid cases and all
+three mandatory analysis-depth cells. Twelve actual observations from two
+seeded repetitions supply six distinct required cells, not twelve independent
+normative obligations.
+
+## Isolated scheduling, resources and replay
+
+`PlanCompilerSchedule` declares shard count/index, repeat count, random-order
+mode, effective seed, environment and per-case resource identities. Stable case
+IDs determine shard membership independently of input order, seed and worker.
+A deterministic hash permutation gives reproducible randomized order without
+ambient random state. Repetition and shard information are provenance, not new
+semantic case identities. Empty shards are legitimate scheduling results and
+never by themselves imply passing feature evidence.
+
+`RunIsolatedCompilerSuite` creates fresh per-repeat and per-matrix-cell output
+folders under an explicit caller-owned root. Every cell receives a concrete
+`input.fixture` copy, declared environment, normalized temporary directory,
+seed and repeat number. Source bytes and results remain captured by the common
+harness. `CompilerCommand` uses only an already resolved absolute executable,
+the cell directory and its declared environment; it never mutates global cwd or
+environment or implicitly inherits locale/configuration variables. Locale defaults
+to C unless explicitly declared. Producers must use the invocation configuration
+and honor its context; the harness cannot sandbox arbitrary callback code.
+
+Named kernel-backed resource locks coordinate goroutines, workers and processes
+sharing the explicitly selected lock root. Resources are acquired in sorted order
+and released on failure/exit, avoiding global serialization of unrelated cases.
+The kernel releases locks when a process dies; an existing lock file is not stale
+ownership. Retention and creation of work/lock roots belong to the caller. The
+roots are local configuration and output paths are omitted from serialized run
+records. Scheduling is bounded to 1024 shards, 128 repetitions, 4096 scheduled
+jobs and 16 declared resources per case.
+
+Acceptance includes a real subprocess with an intentionally polluted parent
+environment: only declared variables reach it, cwd/temp storage stay isolated,
+and each repeat writes its own output. A separate process first observes the
+parent's actual shared-resource lock, then acquires it after an explicit release;
+unrelated resources remain available. Channels/pipes and real locks coordinate
+these tests rather than wall-clock sleeps. The real Sema adopter also runs under
+seed 117, shuffled case order and separate output folders for both repetitions.
+
+## Fail-closed harness self-tests
+
+Direct self-tests cover strict expectation decoding, Exact/Require/Forbid and
+multiplicity, unknown identities, matrix selection/permutation and fixed-plan
+facts, unexecuted/blocked/failed/skip/quarantine/intermittent classification,
+deadlines before and after observation, observer faults, path bypass, pinned
+artifact drift, required-artifact absence and transactional failure publication.
+Deliberately wrong expected/actual pairs must be detected, independently of
+producer-supplied passed labels. Separate existing suites cover verifier process
+crash/timeout/launch faults and mutation-result classification; this does not
+claim the separately tracked full semantic fault-injection/mutation campaigns.
+
+Sidecar `CompilerSourceMarker` metadata selects a specified one-based occurrence
+of exact source text. `ResolveCompilerMarker` resolves original UTF-8 bytes to
+half-open byte/scalar spans without rewriting the compiler input. Missing markers,
+invalid occurrences/UTF-8 and split CRLF boundaries fail explicitly. Independently
+written coordinates in `locations.txt` exercise Unicode, LF, CRLF and bare CR.
+Observers receive resolved spans; invalid anchors fail before execution, and a
+claimed pass is rechecked against its retained concrete source.
+
+Golden artifacts use independently authored SHA-256 content identities in case
+metadata. The actual artifact must exist and match those bytes' identity; its
+name, completion status or passed label is insufficient. The test corpus is never
+rewritten to bless observed output. Self-tests deliberately replace, omit and
+mislabel artifacts, then inspect the retained failure payloads and rerun the
+canonical pass gate to prove those faults cannot become passing evidence.
+
+## Verified generated programs and metamorphic variants
+
+`GenerateIntegerCases(seed, count)` produces a bounded concrete corpus (1–64
+cases), with stable `integer-v1/<seed>/<index>` identities. Requesting the same
+seed and `index+1` cases replays a selected case. This is ordinary deterministic
+compiler testing, not a fuzz campaign. Failure output includes the concrete source.
+
+The supported grammar is pure `int32` literals, two parameter slots and binary
+`+`, `-`, `*`, with no calls/effects inside the expression, no mixed types,
+allocation or floating point. Inputs are explicit. A separate `math/big` evaluator
+checks the tree structure and every intermediate against signed 32-bit bounds,
+including subexpressions whose overflow would later cancel. The proof applies to
+the emitted concrete invocation, not every possible call to its function. Unknown
+operations, missing/extra children, cycles and depth/node-budget exhaustion reject
+before transformation or printing. Bounded generation failure returns no corpus.
+
+`Variants()` produces the original, commuted addition/multiplication, addition of
+zero and parameter-renamed source. Commutation never touches subtraction and
+cannot reorder effects because none are admitted. Adding zero preserves the full
+int32 range. Renaming addresses parameter slots in a closed function with no other
+bindings, so capture/shadowing is excluded by construction. Every transformed tree
+is independently checked again, including its intermediate bounds and expected
+answer. Expected output is calculated before compilation; compiler output is never
+used as the oracle or to approve a transformation.
+
+`TestGeneratedMetamorphicPrograms` compiles and executes all four variants of five
+cases covering negative, zero and positive inputs, using the canonical `sec build`
+track. Each program checks its actual result against the independent exact answer.
+A deliberately inverted result guard must instead exit 1, proving that successful
+builds and mutual agreement cannot silently become passing semantic evidence.
+Build and execution have explicit deadlines and isolated temporary source/artifact
+paths. Missing optional native tools cause an explicit skip; broken configured tools,
+build failures, signals, timeouts and wrong answers fail. This representative domain
+does not certify unrelated language features or every target/optimization class.
+
+```sh
+go test ./internal/testsupport -run TestGeneratedInteger -count=1
+SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler \
+  -run TestGeneratedMetamorphicPrograms -count=1 -timeout=180s
+```
+
+## CompilationPlan isolation evidence
+
+`cmd/compiler/plan_isolation_test.go` supplies interacting-plan regressions under
+`testing.compiler-verification-v1.plan-isolation` (compiler_testing.md § 49):
+
+- A single real layout cache is shared across Linux AMD64, Windows AMD64, Linux
+  ARM64 and Linux ARMv7, then earlier plans are revisited. Each answer must match
+  a cold resolver and independent 32/64-bit word and LP64/LLP64 size expectations.
+  Different plans must miss; an exact repeated plan must reuse. Registry-selected
+  ABI, OS and hosted-profile facts are checked explicitly against the test table.
+- Identical source is reanalyzed in one process under alternating Linux/Windows
+  plans. `3000000000` fits Linux `c::long` but must overflow Windows `c::long` at
+  the same source location; intervening successful plans cannot change the error.
+- One project invocation builds two concrete Variants with real lowering and
+  linking. Both executables observe build 11, their retained LLVM artifacts have
+  distinct identities, and intervening ARM64/AMD64/ARM64 LLVM emissions carry the
+  exact selected triple without changing either Variant artifact. Rebuilding the
+  project produces build 12 in both executables and refreshed artifacts. The
+  manifest counter remains scoped to the logical Target, not each Variant or
+  cross-emission command.
+- ARM64 object/LLVM emission does not authorize native linking: the registered
+  unsupported link request must fail ordinarily for its named target/capability,
+  publish no host/fallback executable and preserve the existing Variant outputs.
+
+The native portion explicitly requires Linux AMD64, clang and configured
+`SEC_MLIR_BIN`; skips are not native or cross-execution conformance. Cross artifacts
+are inspected, never executed on the host. Builds have 30-second deadlines and
+programs five seconds, with a temporary project and separate output paths. The
+canonical-path integration test additionally observes the real lowering driver and
+checks that failure cannot route through a fallback. These tests cover existing
+layout caching; they do not claim a persistent compiled-artifact cache exists.
+
+```sh
+SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler \
+  -run 'TestCompilerPlanIsolation|TestCompilerRequiredImplementationPath' \
+  -count=1 -timeout=90s
+```

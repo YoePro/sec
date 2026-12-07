@@ -553,6 +553,48 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
       return operation->emitError("sec.origin_storages must be an array of i32");
     return success();
   }
+  // testing.md §§ 33.1, 36.2: a test entry carries its compact TestId and
+  // identity explicitly; it takes no source input and returns its outcome.
+  if (name == "sec.test_entry") {
+    auto function = dyn_cast<func::FuncOp>(operation);
+    auto dictionary = dyn_cast<DictionaryAttr>(value);
+    auto id = dictionary ? dictionary.getAs<IntegerAttr>("id") : IntegerAttr();
+    auto module = dictionary ? dictionary.getAs<StringAttr>("module") : StringAttr();
+    auto testName = dictionary ? dictionary.getAs<StringAttr>("name") : StringAttr();
+    if (!function || !dictionary || dictionary.size() != 3 || !id || !module ||
+        !testName || id.getInt() < 1 || module.getValue().empty() ||
+        testName.getValue().empty())
+      return operation->emitError(
+          "sec.test_entry is a dictionary {id, module, name} on func.func");
+    FunctionType type = function.getFunctionType();
+    auto outcome = type.getNumResults() == 1
+                       ? dyn_cast<IntegerType>(type.getResult(0))
+                       : IntegerType();
+    if (!outcome || outcome.getWidth() != 8)
+      return operation->emitError("a sec.test_entry function returns its 8-bit outcome");
+    return success();
+  }
+  // testing.md §§ 22.4, 36.2: a subtest body is an internal function of its
+  // root test (compact TestId) at a compact site; it returns its outcome.
+  if (name == "sec.subtest") {
+    auto function = dyn_cast<func::FuncOp>(operation);
+    auto dictionary = dyn_cast<DictionaryAttr>(value);
+    auto test = dictionary ? dictionary.getAs<IntegerAttr>("test") : IntegerAttr();
+    auto site = dictionary ? dictionary.getAs<IntegerAttr>("site") : IntegerAttr();
+    if (!function || !dictionary || dictionary.size() != 2 || !test || !site ||
+        test.getInt() < 1 || site.getInt() < 1)
+      return operation->emitError(
+          "sec.subtest is a dictionary {site, test} on func.func");
+    if (function->hasAttr("sec.test_entry"))
+      return operation->emitError("a sec.subtest function is not a test entry");
+    FunctionType type = function.getFunctionType();
+    auto outcome = type.getNumResults() == 1
+                       ? dyn_cast<IntegerType>(type.getResult(0))
+                       : IntegerType();
+    if (!outcome || outcome.getWidth() != 8)
+      return operation->emitError("a sec.subtest function returns its 8-bit outcome");
+    return success();
+  }
   if (name == "sec.return_origins") {
     auto function = dyn_cast<func::FuncOp>(operation);
     auto array = dyn_cast<ArrayAttr>(value);

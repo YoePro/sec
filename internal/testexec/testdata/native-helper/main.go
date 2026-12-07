@@ -1,8 +1,10 @@
-// Native transport fixture: an independent executable, not a Sec harness.
+// Native transport fixture: an independent executable, not a Sec harness. It
+// writes the hosted event records of the static harness to file descriptor 3
+// for the two selected tests (TestId 1 and 2) of the provider tests.
 package main
 
 import (
-	"encoding/json"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,21 +13,35 @@ import (
 	"time"
 )
 
+var channel = os.NewFile(3, "events")
+
+// gate reads the fail-fast gate before a test like the static harness: an
+// unopened gate lets every test run, end of file stops scheduling.
+func gate() bool {
+	buffer := make([]byte, 1)
+	count, err := os.NewFile(4, "gate").Read(buffer)
+	return count == 1 || err != nil && err.Error() != "EOF"
+}
+
+func event(kind, test, assertion, payload uint32) {
+	record := make([]byte, 16)
+	for index, value := range []uint32{kind, test, assertion, payload} {
+		binary.LittleEndian.PutUint32(record[index*4:], value)
+	}
+	if _, err := channel.Write(record); err != nil {
+		panic(err)
+	}
+}
+
+const (
+	runStarted, testStarted, testFinished, runFinished = 1, 2, 3, 4
+	expectFailed, skip, log, unexpectedError           = 16, 19, 20, 21
+)
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "child" {
 		time.Sleep(time.Minute)
 		return
-	}
-	var request struct {
-		Protocol, RunID, PlanID, Variant string
-		Tests                            []struct {
-			Identity json.RawMessage
-			Source   struct{ File string }
-		}
-		FailFast bool
-	}
-	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
-		panic(err)
 	}
 	mode := filepath.Base(os.Args[0])
 	switch mode {
@@ -41,58 +57,57 @@ func main() {
 	case "empty":
 		return
 	case "malformed":
-		fmt.Print("not json")
-		return
-	case "overflow":
-		fmt.Print(strings.Repeat("x", 9<<20))
+		_, _ = channel.Write([]byte{1, 0, 0, 0, 2, 0, 0, 0, 0, 0})
 		return
 	case "crash":
 		os.Exit(7)
+	case "noisy":
+		fmt.Print(strings.Repeat("x", 1<<20))
+		fmt.Fprint(os.Stderr, strings.Repeat("y", 1<<20))
 	}
-	invocations := []any{}
-	for _, test := range request.Tests {
-		outcome := "passed"
-		if mode == "failed" {
-			outcome = "failed"
+	count := uint32(2)
+	if mode == "count-mismatch" {
+		count = 5
+	}
+	event(runStarted, 0, 0, count)
+	for id := uint32(1); id <= 2; id++ {
+		if !gate() {
+			if mode != "failfast" {
+				panic("the gate closed without fail-fast")
+			}
+			return
 		}
-		if mode == "skipped" {
-			outcome = "skipped"
+		if mode == "unknown-test" {
+			id = 9
 		}
-		invocations = append(invocations, map[string]any{"Identity": test.Identity, "Outcome": outcome})
-	}
-	report := map[string]any{"RunID": request.RunID, "PlanID": request.PlanID, "Invocations": invocations}
-	protocol := request.Protocol
-	if mode == "wrong-plan" {
-		report["PlanID"] = "foreign"
-	}
-	if mode == "wrong-run" {
-		report["RunID"] = "foreign"
-	}
-	if mode == "wrong-protocol" {
-		protocol = "sec.test.native/999"
-	}
-	if mode == "missing" {
-		report["Invocations"] = invocations[:0]
-	}
-	if mode == "failfast" {
-		if !request.FailFast || request.Variant != "native-debug" {
-			panic("request metadata lost")
+		event(testStarted, id, 0, 0)
+		outcome := uint32(0)
+		switch {
+		case mode == "failed" && id == 1:
+			event(expectFailed, id, 1, 0)
+			event(log, id, 3, 0)
+			outcome = 1
+		case mode == "failfast" && id == 1:
+			event(expectFailed, id, 1, 0)
+			outcome = 1
+		case mode == "skipped":
+			event(skip, id, 2, 0)
+			outcome = 2
+		case mode == "unexpected":
+			event(unexpectedError, id, 4, id)
+			outcome = 1
+		case mode == "unknown-assertion":
+			event(expectFailed, id, 7, 0)
+		case mode == "partial-crash" && id == 2:
+			os.Exit(7)
 		}
-		invocations[0].(map[string]any)["Outcome"] = "failed"
-		report["Invocations"] = invocations[:1]
-		report["NotRun"] = []any{request.Tests[1].Identity}
+		event(testFinished, id, 0, outcome)
+		if mode == "missing" {
+			break
+		}
 	}
-	response := map[string]any{"Protocol": protocol, "Report": report}
-	if mode == "unknown-field" {
-		response["Surprise"] = true
-	}
-	if err := json.NewEncoder(os.Stdout).Encode(response); err != nil {
-		panic(err)
-	}
-	if mode == "extra" {
-		fmt.Print("{}")
-	}
-	if mode == "partial-crash" {
+	event(runFinished, 0, 0, 2)
+	if mode == "late-crash" {
 		os.Exit(7)
 	}
 }

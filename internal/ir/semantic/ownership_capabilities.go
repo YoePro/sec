@@ -180,7 +180,7 @@ func validateOwnershipLoweringCapabilities(program *ast.Program, analyzer *sema.
 // element, which own.replace-place / own.initialize-place install).
 func ownedLocalMoveLowerable(plan sema.ResolvedTransferPlan) bool {
 	return plan.Action == sema.TransferMove && len(plan.Source.Projections) == 0 && !plan.Partial &&
-		(plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteInitialization || plan.Site == sema.TransferSiteArgument || plan.Site == sema.TransferSiteConstruction || plan.Site == sema.TransferSiteBranch || plan.Site == sema.TransferSiteAssignment)
+		(plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteInitialization || plan.Site == sema.TransferSiteArgument || plan.Site == sema.TransferSiteConstruction || plan.Site == sema.TransferSiteBranch || plan.Site == sema.TransferSiteAssignment || plan.Site == sema.TransferSiteCapture)
 }
 
 // ArrayConstructionNeedsOwnership exposes the canonical type-table boundary

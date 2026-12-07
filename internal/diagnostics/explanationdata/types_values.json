@@ -1,0 +1,1008 @@
+{
+  "A2002": {
+    "description": "A state-test result is compared to a redundant boolean literal.",
+    "explanation": "A state-test result is compared to a redundant boolean literal. rules/foundations/operators.md §10.4 — state tests. An is test already produces bool, then code compares that result to true or false.",
+    "common_causes": [
+      "An is test already produces bool, then code compares that result to true or false."
+    ],
+    "valid_alternatives": [
+      "Use the direct positive or negative state test when it expresses the same intent and evaluation behavior."
+    ],
+    "example": "Scenario: (value is Some) == true repeats the boolean meaning of the state test.",
+    "related": [
+      "A2003"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "A2003": {
+    "description": "A negated state test has a clearer direct spelling.",
+    "explanation": "A negated state test has a clearer direct spelling. rules/foundations/operators.md §10.4 — state tests. Logical negation wraps a state test that has an equivalent canonical negative form.",
+    "common_causes": [
+      "Logical negation wraps a state test that has an equivalent canonical negative form."
+    ],
+    "valid_alternatives": [
+      "Prefer the direct is not form when it preserves the intended test and exact-once evaluation."
+    ],
+    "example": "Scenario: !(pointer is null) can be expressed as pointer is not null within the required unsafe context.",
+    "related": [
+      "A2002",
+      "S1083"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "A2011": {
+    "description": "An unchecked contract operation may panic.",
+    "explanation": "An unchecked contract operation may panic. rules/types/contracts.md §12 — initialization and assignment. The operation must maintain a named-type contract, but its runtime validation has not been proven unnecessary.",
+    "common_causes": [
+      "The operation must maintain a named-type contract, but its runtime validation has not been proven unnecessary."
+    ],
+    "valid_alternatives": [
+      "Prove the contract statically, validate the input, or use the defined fallible form with explicit error handling."
+    ],
+    "example": "Scenario: unchecked assignment into a range-constrained named type receives an unbounded runtime integer.",
+    "related": [
+      "S1068",
+      "S1096"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "A2012": {
+    "description": "A named decimal type inferred its fixed scale from its range bounds.",
+    "explanation": "A named decimal type inferred its fixed scale from its range bounds. rules/types/contracts.md §16 — range-inferred scale (MD-049). The declaration has scale-bearing range bounds but no explicit scale contract, so the canonical bound-based rule supplies its scale.",
+    "common_causes": [
+      "The declaration has scale-bearing range bounds but no explicit scale contract, so the canonical bound-based rule supplies its scale."
+    ],
+    "valid_alternatives": [
+      "Review the reported resolved scale; declare an explicit scale contract when that is the intended public precision contract."
+    ],
+    "example": "Scenario: a named decimal range has fractional bounds and no explicit scale, so its fixed scale is inferred from those bounds.",
+    "related": [
+      "S1066",
+      "S1060"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1008": {
+    "description": "An explicit default is not valid for its declared type.",
+    "explanation": "An explicit default is not valid for its declared type. rules/types/default_values.md §§7–9 — explicit defaults. The declared default has an incompatible type, is not a required compile-time value, or violates the declaration's default contract.",
+    "common_causes": [
+      "The declared default has an incompatible type, is not a required compile-time value, or violates the declaration's default contract."
+    ],
+    "valid_alternatives": [
+      "Provide a representable compile-time default of the declared type and validate all inherited contracts."
+    ],
+    "example": "Scenario: a named boolean type declares an integer as its default.",
+    "related": [
+      "S1059",
+      "S1060"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1011": {
+    "description": "A value in an in contract violates another contract on the same type.",
+    "explanation": "A value in an in contract violates another contract on the same type. rules/types/contracts.md §§4,7 — ordered membership. An allowed-value list contains a member excluded by a range or another composed constraint.",
+    "common_causes": [
+      "An allowed-value list contains a member excluded by a range or another composed constraint."
+    ],
+    "valid_alternatives": [
+      "Make every listed value satisfy the full contract set, or change the contract intentionally."
+    ],
+    "example": "Scenario: a type combines range 1..10 with an allowed-value list containing 20.",
+    "related": [
+      "S1065",
+      "S1067"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1013": {
+    "description": "A unit conversion crosses incompatible dimensions.",
+    "explanation": "A unit conversion crosses incompatible dimensions. rules/types/units.md — dimension compatibility. The source and destination unit quantities have different physical dimensions.",
+    "common_causes": [
+      "The source and destination unit quantities have different physical dimensions."
+    ],
+    "valid_alternatives": [
+      "Use a dimensionally compatible unit or an explicitly defined operation with the required dimension-changing meaning."
+    ],
+    "example": "Scenario: a length quantity is converted directly to a time quantity.",
+    "related": [
+      "S1135",
+      "S1174"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1016": {
+    "description": "The operands do not support this ordered comparison.",
+    "explanation": "The operands do not support this ordered comparison. rules/foundations/operators.md §§56–62 — ordering. The operator requests ordering for a type without defined order semantics, or the operand families cannot be ordered together.",
+    "common_causes": [
+      "The operator requests ordering for a type without defined order semantics, or the operand families cannot be ordered together."
+    ],
+    "valid_alternatives": [
+      "Compare supported scalar values or use an explicit domain-specific operation; do not infer structural ordering."
+    ],
+    "example": "Scenario: two struct values are compared with < although the language defines no ordering for them.",
+    "related": [
+      "S1019",
+      "S1259"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1017": {
+    "description": "The shift count is invalid for the selected operand width.",
+    "explanation": "The shift count is invalid for the selected operand width. rules/foundations/operators.md §38 — shift count. A statically known count is negative or outside the operation's permitted width range.",
+    "common_causes": [
+      "A statically known count is negative or outside the operation's permitted width range."
+    ],
+    "valid_alternatives": [
+      "Use an in-range count or validate a runtime count with the defined checked operation; do not rely on masked backend shift counts."
+    ],
+    "example": "Scenario: an eight-bit value is shifted by a count equal to its bit width.",
+    "related": [
+      "S1018",
+      "S1023"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1018": {
+    "description": "A signed left shift cannot preserve the required signed value.",
+    "explanation": "A signed left shift cannot preserve the required signed value. rules/foundations/operators.md §39.2 — signed left shift. The selected shift would discard significant signed bits or produce an unrepresentable signed result.",
+    "common_causes": [
+      "The selected shift would discard significant signed bits or produce an unrepresentable signed result."
+    ],
+    "valid_alternatives": [
+      "Choose a representable count/value or a separately defined explicit bit operation; do not assume wrapping arithmetic."
+    ],
+    "example": "Scenario: a positive signed value is shifted into an unrepresentable sign/magnitude range.",
+    "related": [
+      "S1017",
+      "S1023"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1019": {
+    "description": "These operand types do not have a compatible equality operation.",
+    "explanation": "These operand types do not have a compatible equality operation. rules/foundations/operators.md §§41–55 — equality. A comparison crosses incompatible types or requests equality on a type without defined comparison semantics.",
+    "common_causes": [
+      "A comparison crosses incompatible types or requests equality on a type without defined comparison semantics."
+    ],
+    "valid_alternatives": [
+      "Compare compatible values through a defined equality relation or write an explicit domain-specific predicate."
+    ],
+    "example": "Scenario: an ordinary struct value is compared directly to an unrelated integer.",
+    "related": [
+      "S1016",
+      "S1259"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1020": {
+    "description": "This retired diagnostic described the former runtime-string-concatenation restriction.",
+    "explanation": "This retired diagnostic described the former runtime-string-concatenation restriction. rules/foundations/operators.md §29 — runtime concatenation. Older compiler versions rejected runtime concatenation under this ID; the current fallible materialization policy has a different diagnostic surface.",
+    "common_causes": [
+      "Older compiler versions rejected runtime concatenation under this ID; the current fallible materialization policy has a different diagnostic surface."
+    ],
+    "valid_alternatives": [
+      "Consult S1097 and the current string materialization/allocation rules; do not rewrite code to preserve a retired restriction."
+    ],
+    "example": "Historical scenario: a runtime string + string expression was rejected before defined fallible string materialization.",
+    "related": [
+      "S1097",
+      "S1022"
+    ],
+    "since": "Retired; retained for historical lookup in Sec 0.1.1."
+  },
+  "S1021": {
+    "description": "The membership operator has no defined relation for these operands.",
+    "explanation": "The membership operator has no defined relation for these operands. rules/foundations/operators.md §§63–69 — membership. The right operand is not a supported membership source, or its elements cannot be compared to the left operand.",
+    "common_causes": [
+      "The right operand is not a supported membership source, or its elements cannot be compared to the left operand."
+    ],
+    "valid_alternatives": [
+      "Use a supported range/sequence with compatible element semantics, or a collection's explicit membership API."
+    ],
+    "example": "Scenario: an integer is tested with in against a scalar instead of a supported sequence or range.",
+    "related": [
+      "S1200",
+      "S1259"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1022": {
+    "description": "An operand is not accepted by string concatenation.",
+    "explanation": "An operand is not accepted by string concatenation. rules/foundations/operators.md §29.1 — concatenation operand matrix. The expression attempts a hidden conversion of a value outside the canonical concatenation operand matrix.",
+    "common_causes": [
+      "The expression attempts a hidden conversion of a value outside the canonical concatenation operand matrix."
+    ],
+    "valid_alternatives": [
+      "Convert explicitly through the documented text API, handling any Result, or choose a supported operand type."
+    ],
+    "example": "Scenario: a string is concatenated directly with an arbitrary struct value.",
+    "related": [
+      "S1029",
+      "S1097"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1023": {
+    "description": "A compile-time integer operation exceeds the resolved type's range.",
+    "explanation": "A compile-time integer operation exceeds the resolved type's range. rules/foundations/operators.md §18.1 — constant integer overflow. Constant evaluation proves that the result cannot be represented using the selected plan's integer width.",
+    "common_causes": [
+      "Constant evaluation proves that the result cannot be represented using the selected plan's integer width."
+    ],
+    "valid_alternatives": [
+      "Choose a representable value/type or an explicitly defined alternative; target-width resolution does not authorize wrapping."
+    ],
+    "example": "Scenario: an int8 constant expression adds 1 to 127.",
+    "related": [
+      "S1024",
+      "S1018"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1024": {
+    "description": "A compile-time division has a zero divisor.",
+    "explanation": "A compile-time division has a zero divisor. rules/foundations/operators.md §22 — integer division. The divisor is proven zero during required constant evaluation.",
+    "common_causes": [
+      "The divisor is proven zero during required constant evaluation."
+    ],
+    "valid_alternatives": [
+      "Correct the divisor or handle a nonconstant input through the language-defined checked/fallible operation."
+    ],
+    "example": "1 / 0",
+    "related": [
+      "S1025",
+      "S1023"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1025": {
+    "description": "A compile-time remainder has a zero divisor.",
+    "explanation": "A compile-time remainder has a zero divisor. rules/foundations/operators.md §23 — integer remainder. The remainder operation's divisor is proven zero.",
+    "common_causes": [
+      "The remainder operation's divisor is proven zero."
+    ],
+    "valid_alternatives": [
+      "Correct or validate the divisor; remainder by zero is not a meaningful ordinary integer value."
+    ],
+    "example": "1 % 0",
+    "related": [
+      "S1024"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1029": {
+    "description": "An interpolation value has no permitted text representation for this form.",
+    "explanation": "An interpolation value has no permitted text representation for this form. rules/foundations/operators.md §29.4 — interpolation. An embedded value falls outside the interpolation/formatting contract and would require an implicit general conversion.",
+    "common_causes": [
+      "An embedded value falls outside the interpolation/formatting contract and would require an implicit general conversion."
+    ],
+    "valid_alternatives": [
+      "Use an explicit supported text materializer or formatter and handle its fallible result where required."
+    ],
+    "example": "Scenario: an arbitrary aggregate is embedded into text without a defined formatting operation.",
+    "related": [
+      "S1022",
+      "S1097"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1050": {
+    "description": "A type contract was attached to an individual storage site.",
+    "explanation": "A type contract was attached to an individual storage site. rules/types/contracts.md §§1–2 — contract ownership. A binding, parameter or ordinary field attempts to declare a constraint that belongs on a named type.",
+    "common_causes": [
+      "A binding, parameter or ordinary field attempts to declare a constraint that belongs on a named type."
+    ],
+    "valid_alternatives": [
+      "Declare a named constrained type and use it at the storage site; do not create a location-private type contract."
+    ],
+    "example": "Scenario: a variable declaration adds a range contract directly instead of naming a constrained type.",
+    "related": [
+      "S1064",
+      "S1068"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1053": {
+    "description": "An in contract contains the same value more than once.",
+    "explanation": "An in contract contains the same value more than once. rules/types/contracts.md §7 — ordered membership. Different listed expressions evaluate to equal canonical values.",
+    "common_causes": [
+      "Different listed expressions evaluate to equal canonical values."
+    ],
+    "valid_alternatives": [
+      "Remove duplicate allowed values while retaining the specified order of the remaining entries."
+    ],
+    "example": "Scenario: an in list contains both 1 and a constant whose evaluated value is 1.",
+    "related": [
+      "S1054",
+      "S1011"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1054": {
+    "description": "An in contract has no allowed values.",
+    "explanation": "An in contract has no allowed values. rules/types/contracts.md §7 — ordered membership. The list is empty and therefore cannot describe an inhabitable allowed-value set.",
+    "common_causes": [
+      "The list is empty and therefore cannot describe an inhabitable allowed-value set."
+    ],
+    "valid_alternatives": [
+      "Provide at least one valid allowed value or remove the inappropriate contract."
+    ],
+    "example": "Scenario: a type declares an empty in [] contract.",
+    "related": [
+      "S1053",
+      "S1065"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1058": {
+    "description": "The requested regex contract cannot currently be validated.",
+    "explanation": "The requested regex contract cannot currently be validated. rules/types/contracts.md — regex contract integration. The pattern is retained as a compile-time contract expression but the required canonical regex language/implementation is unavailable.",
+    "common_causes": [
+      "The pattern is retained as a compile-time contract expression but the required canonical regex language/implementation is unavailable."
+    ],
+    "valid_alternatives": [
+      "Avoid relying on this contract until its owning regex decision and implementation are available; do not substitute a host regex dialect as Sec semantics."
+    ],
+    "example": "Scenario: a named string type declares a regex contract while canonical regex validation is unavailable.",
+    "related": [
+      "S1239",
+      "S1066"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1059": {
+    "description": "The selected default violates the type's contracts.",
+    "explanation": "The selected default violates the type's contracts. rules/types/default_values.md §16 — defaults and contracts. A value chosen as a default is representable but lies outside the full valid-value set.",
+    "common_causes": [
+      "A value chosen as a default is representable but lies outside the full valid-value set."
+    ],
+    "valid_alternatives": [
+      "Choose an explicit default satisfying every contract or correct the constraints intentionally."
+    ],
+    "example": "Scenario: a positive-only constrained type explicitly chooses zero as its default.",
+    "related": [
+      "S1008",
+      "S1068"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1060": {
+    "description": "The selected default has no exact representation in the declared type.",
+    "explanation": "The selected default has no exact representation in the declared type. rules/types/default_values.md §§9–13 — representable defaults. The mathematical candidate cannot be materialized using the type's width, carrier or decimal scale.",
+    "common_causes": [
+      "The mathematical candidate cannot be materialized using the type's width, carrier or decimal scale."
+    ],
+    "valid_alternatives": [
+      "Choose an exactly representable explicit default or a suitable declared type/scale; do not silently round a required exact default."
+    ],
+    "example": "Scenario: a fixed-scale decimal default requires more fractional precision than its declared scale permits.",
+    "related": [
+      "S1059",
+      "S1061"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1061": {
+    "description": "The implicit-default rule does not select one unique value.",
+    "explanation": "The implicit-default rule does not select one unique value. rules/types/default_values.md §12 — ambiguous nearest values. Several valid values are equally preferred by the default selection rule.",
+    "common_causes": [
+      "Several valid values are equally preferred by the default selection rule."
+    ],
+    "valid_alternatives": [
+      "Declare an explicit valid default rather than choosing an arbitrary list position or representation."
+    ],
+    "example": "type NonZeroOdd int range -9..9 odd // -1 and 1 are equally near zero; an explicit default is required.",
+    "related": [
+      "S1062",
+      "S1008"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1062": {
+    "description": "This type has no available default value.",
+    "explanation": "This type has no available default value. rules/types/default_values.md — defaultability. Initialization omits a value for a non-defaultable type or component.",
+    "common_causes": [
+      "Initialization omits a value for a non-defaultable type or component."
+    ],
+    "valid_alternatives": [
+      "Supply an explicit valid initializer or define a permitted default on the owning declaration."
+    ],
+    "example": "Scenario: a struct literal omits a field whose reference/resource type has no default.",
+    "related": [
+      "S1061",
+      "S1136"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1064": {
+    "description": "This contract is not applicable to the declared type.",
+    "explanation": "This contract is not applicable to the declared type. rules/types/contracts.md §5 — applicability. A numeric, string or collection-specific constraint was attached to an incompatible type family.",
+    "common_causes": [
+      "A numeric, string or collection-specific constraint was attached to an incompatible type family."
+    ],
+    "valid_alternatives": [
+      "Use a contract supported by that named type's semantic family; changing the underlying carrier does not invent a new contract relation."
+    ],
+    "example": "Scenario: a string-length contract is applied to an integer type.",
+    "related": [
+      "S1050",
+      "S1066"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1065": {
+    "description": "The combined contracts have no satisfiable valid-value set.",
+    "explanation": "The combined contracts have no satisfiable valid-value set. rules/types/contracts.md §4 — composition. Constraints contradict each other, even if each individual argument is well formed.",
+    "common_causes": [
+      "Constraints contradict each other, even if each individual argument is well formed."
+    ],
+    "valid_alternatives": [
+      "Make the contract intersection inhabitable by correcting its bounds, lengths or allowed values."
+    ],
+    "example": "Scenario: a type requires a minimum length greater than its maximum length.",
+    "related": [
+      "S1011",
+      "S1064"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1066": {
+    "description": "A contract argument is not a valid compile-time value for that contract.",
+    "explanation": "A contract argument is not a valid compile-time value for that contract. rules/types/contracts.md §3 — compile-time contract arguments. The argument has the wrong type/domain or cannot be evaluated where a constant is required.",
+    "common_causes": [
+      "The argument has the wrong type/domain or cannot be evaluated where a constant is required."
+    ],
+    "valid_alternatives": [
+      "Provide a compile-time argument of the required type and valid domain; do not replace failed evaluation with a runtime check."
+    ],
+    "example": "Scenario: a minimum-length contract is given a negative or runtime-computed argument.",
+    "related": [
+      "S1064",
+      "S1101"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1067": {
+    "description": "An allowed-value entry is not compatible with the constrained type.",
+    "explanation": "An allowed-value entry is not compatible with the constrained type. rules/types/contracts.md §7 — membership element typing. The in list contains a value of an incompatible semantic type.",
+    "common_causes": [
+      "The in list contains a value of an incompatible semantic type."
+    ],
+    "valid_alternatives": [
+      "Use entries that can be represented as values of the declared constrained type under its explicit typing rules."
+    ],
+    "example": "Scenario: an integer type's allowed-value list contains a string.",
+    "related": [
+      "S1011",
+      "S1053"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1068": {
+    "description": "A value is proven to violate a named-type contract.",
+    "explanation": "A value is proven to violate a named-type contract. rules/types/contracts.md §12 — valid-value preservation. Initialization, assignment or conversion produces a value outside the full permitted set.",
+    "common_causes": [
+      "Initialization, assignment or conversion produces a value outside the full permitted set."
+    ],
+    "valid_alternatives": [
+      "Correct the value, validate input, or handle the defined fallible operation; a constant-invalid value does not become valid merely by adding try."
+    ],
+    "example": "Scenario: a type constrained to 1..10 is initialized with 20.",
+    "related": [
+      "S1059",
+      "A2011"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1069": {
+    "description": "This retired diagnostic represented an older constrained-assignment try requirement.",
+    "explanation": "This retired diagnostic represented an older constrained-assignment try requirement. rules/types/contracts.md §12 — current assignment failure policy. The old ID does not define the current distinction between unchecked and fallible assignment forms.",
+    "common_causes": [
+      "The old ID does not define the current distinction between unchecked and fallible assignment forms."
+    ],
+    "valid_alternatives": [
+      "Consult the current assignment/contract rules and S1096; retain this ID only for catalog/history inspection, not new source emission."
+    ],
+    "example": "Historical scenario: a runtime constrained assignment was rejected solely because it lacked try under the old policy.",
+    "related": [
+      "S1096",
+      "A2011"
+    ],
+    "since": "Retired; retained for historical lookup in Sec 0.1.1."
+  },
+  "S1097": {
+    "description": "Runtime string materialization needs explicit fallible handling.",
+    "explanation": "Runtime string materialization needs explicit fallible handling. rules/foundations/operators.md §29.6 — string materialization. Concatenation or interpolation may allocate and returns through its defined StringError channel.",
+    "common_causes": [
+      "Concatenation or interpolation may allocate and returns through its defined StringError channel."
+    ],
+    "valid_alternatives": [
+      "Protect the materialization with try and handle/propagate StringError while preserving the required allocation context."
+    ],
+    "example": "Scenario: two runtime strings are concatenated without the required try handling.",
+    "related": [
+      "S1022",
+      "S1125"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1101": {
+    "description": "A required compile-time expression lacks a supported evaluation path.",
+    "explanation": "A required compile-time expression lacks a supported evaluation path. rules/compiler/compile_time_evaluation.md §§7–8,65 — required evaluation. The owning language context requires a compile-time result, but the evaluator cannot execute the construct.",
+    "common_causes": [
+      "The owning language context requires a compile-time result, but the evaluator cannot execute the construct."
+    ],
+    "valid_alternatives": [
+      "Use a supported evaluable expression or complete the required compiler capability; do not silently defer a required constant to runtime."
+    ],
+    "example": "Scenario: a required type/contract argument calls an operation the evaluator cannot execute.",
+    "related": [
+      "S1223",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1119": {
+    "description": "A range segment is invalid for its enclosing sequence expression.",
+    "explanation": "A range segment is invalid for its enclosing sequence expression. rules/foundations/operators.md §§71–74 — range forms. The endpoint/segment form is unsupported or incompatible with the sequence's element semantics.",
+    "common_causes": [
+      "The endpoint/segment form is unsupported or incompatible with the sequence's element semantics."
+    ],
+    "valid_alternatives": [
+      "Use a valid range segment with compatible ordered endpoints, or construct the sequence explicitly."
+    ],
+    "example": "Scenario: a sequence range segment mixes incompatible endpoint types.",
+    "related": [
+      "S1200",
+      "S1201"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1120": {
+    "description": "A rune value is not a Unicode scalar.",
+    "explanation": "A rune value is not a Unicode scalar. rules/types/types.md §9.4 — Unicode scalar values. A code point is outside Unicode's scalar range or lies in the surrogate interval.",
+    "common_causes": [
+      "A code point is outside Unicode's scalar range or lies in the surrogate interval."
+    ],
+    "valid_alternatives": [
+      "Use a scalar from U+0000..U+10FFFF excluding U+D800..U+DFFF; a rune is not an arbitrary integer code unit."
+    ],
+    "example": "Scenario: a rune conversion attempts the surrogate value U+D800.",
+    "related": [
+      "S1138",
+      "S1175"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1134": {
+    "description": "An index is proven outside the sequence's valid bounds.",
+    "explanation": "An index is proven outside the sequence's valid bounds. rules/collections/collections.md — indexing. A compile-time index is negative or is not less than a known sequence length.",
+    "common_causes": [
+      "A compile-time index is negative or is not less than a known sequence length."
+    ],
+    "valid_alternatives": [
+      "Use an in-bounds index or a defined checked access for runtime inputs; do not rely on an unchecked backend load."
+    ],
+    "example": "Scenario: index 3 is used on a fixed array of length 3.",
+    "related": [
+      "S1201",
+      "S1200"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1135": {
+    "description": "This generic declaration requests a reserved unit-polymorphic form.",
+    "explanation": "This generic declaration requests a reserved unit-polymorphic form. rules/types/units.md — unit-polymorphic generic boundary. The unit-generic spelling is recognized but is not part of the supported language surface for this context.",
+    "common_causes": [
+      "The unit-generic spelling is recognized but is not part of the supported language surface for this context."
+    ],
+    "valid_alternatives": [
+      "Use a concrete defined quantity/unit type or an ordinary supported generic contract; do not infer a runtime unit container."
+    ],
+    "example": "Scenario: a generic parameter is written to abstract over an unsupported unit parameter form.",
+    "related": [
+      "S1013",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1136": {
+    "description": "Default construction depends cyclically on itself.",
+    "explanation": "Default construction depends cyclically on itself. rules/types/default_values.md §51 — default dependency graph. Expanding defaults re-enters a default whose value is already being resolved.",
+    "common_causes": [
+      "Expanding defaults re-enters a default whose value is already being resolved."
+    ],
+    "valid_alternatives": [
+      "Break the default dependency cycle or supply an explicit initializer that does not require the cyclic default."
+    ],
+    "example": "Scenario: default A needs default B, whose construction needs default A again.",
+    "related": [
+      "S1062",
+      "S1226"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1138": {
+    "description": "A char value is outside its defined range.",
+    "explanation": "A char value is outside its defined range. rules/types/types.md §9.3 — char range. A literal or explicit conversion requests a value the char representation cannot represent. The char value domain is 0..255; it is not an implicit Unicode encoding.",
+    "common_causes": [
+      "A literal or explicit conversion requests a value the char representation cannot represent."
+    ],
+    "valid_alternatives": [
+      "Use a valid char value or rune for the intended Unicode scalar, with an explicit conversion where required."
+    ],
+    "example": "Scenario: a char conversion receives an integer beyond the char range.",
+    "related": [
+      "S1120",
+      "S1174"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1139": {
+    "description": "This conversion may fail and requires try.",
+    "explanation": "This conversion may fail and requires try. rules/types/types.md §25 — checked conversions. The source value is not proven representable in the destination and the relation is a defined checked conversion.",
+    "common_causes": [
+      "The source value is not proven representable in the destination and the relation is a defined checked conversion."
+    ],
+    "valid_alternatives": [
+      "Prove exact representability or handle ConversionError through try; do not replace the conversion with an undocumented wrapping cast."
+    ],
+    "example": "Scenario: a runtime wide integer is explicitly converted to a narrower checked integer type without try.",
+    "related": [
+      "S1174",
+      "S1023"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1140": {
+    "description": "A type name was used as an ordinary value.",
+    "explanation": "A type name was used as an ordinary value. rules/types/types.md — types and value expressions. An expression refers to a type declaration without a defined construction, conversion or static member operation.",
+    "common_causes": [
+      "An expression refers to a type declaration without a defined construction, conversion or static member operation."
+    ],
+    "valid_alternatives": [
+      "Construct/convert a value explicitly or select a defined member; types are not ordinary runtime values."
+    ],
+    "example": "Scenario: a variable initializer is the bare name of a struct type.",
+    "related": [
+      "S1174",
+      "S1147"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1147": {
+    "description": "The argument lacks one unambiguous contextual type.",
+    "explanation": "The argument lacks one unambiguous contextual type. rules/types/types.md §17.5 — contextual arguments. Viable overloads disagree about the expected type of None, an empty literal or another context-dependent argument.",
+    "common_causes": [
+      "Viable overloads disagree about the expected type of None, an empty literal or another context-dependent argument."
+    ],
+    "valid_alternatives": [
+      "Add an explicit type or disambiguate the call so the required context is unique."
+    ],
+    "example": "Scenario: overloads accept Option[int] and Option[string], and the call supplies bare None without further disambiguation.",
+    "related": [
+      "S1140",
+      "S1276"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1153": {
+    "description": "A requested duration conversion violates the temporal conversion contract.",
+    "explanation": "A requested duration conversion violates the temporal conversion contract. rules/types/temporal.md — duration and unit conversion. The time quantity, scale, sign, range or nanosecond representation cannot satisfy the defined duration relation.",
+    "common_causes": [
+      "The time quantity, scale, sign, range or nanosecond representation cannot satisfy the defined duration relation."
+    ],
+    "valid_alternatives": [
+      "Use a compatible time quantity and representable conversion, or explicitly handle the defined conversion failure."
+    ],
+    "example": "Scenario: a time quantity cannot be represented exactly as the required duration value.",
+    "related": [
+      "S1013",
+      "S1174"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1155": {
+    "description": "An owning dynamic-array literal is not valid in this context.",
+    "explanation": "An owning dynamic-array literal is not valid in this context. rules/collections/collections.md — owning dynamic array literals. Its element, fill, spread or ownership form violates the literal's defined construction rules.",
+    "common_causes": [
+      "Its element, fill, spread or ownership form violates the literal's defined construction rules."
+    ],
+    "valid_alternatives": [
+      "Use a well-typed literal with legal element transfers and handle construction failures where required."
+    ],
+    "example": "Scenario: a dynamic-array literal mixes incompatible element types.",
+    "related": [
+      "S1156",
+      "S1267"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1156": {
+    "description": "The fill form would copy an element that cannot be implicitly copied.",
+    "explanation": "The fill form would copy an element that cannot be implicitly copied. rules/collections/collections.md — fill elements. A multi-element fill repeats a move-only or otherwise non-copyable value.",
+    "common_causes": [
+      "A multi-element fill repeats a move-only or otherwise non-copyable value."
+    ],
+    "valid_alternatives": [
+      "Construct distinct values explicitly or use the defined per-element factory form; do not duplicate ownership by bit copying."
+    ],
+    "example": "Scenario: a fill repeats one owned resource into several array positions.",
+    "related": [
+      "S1155",
+      "S1267"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1173": {
+    "description": "A shaped metadata literal does not satisfy its canonical contract.",
+    "explanation": "A shaped metadata literal does not satisfy its canonical contract. rules/collections/shaped-types.md — Shape and Strides metadata. The literal has an invalid rank, element domain or dimension/stride structure.",
+    "common_causes": [
+      "The literal has an invalid rank, element domain or dimension/stride structure."
+    ],
+    "valid_alternatives": [
+      "Provide compile-time metadata matching the declared Shape/Strides contract; do not substitute an ordinary array as equivalent metadata."
+    ],
+    "example": "Scenario: Shape[2] is supplied a literal with three dimensions.",
+    "related": [
+      "S1155",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1174": {
+    "description": "No defined explicit conversion relation exists for these types.",
+    "explanation": "No defined explicit conversion relation exists for these types. rules/types/types.md §25 — explicit conversion relations. The source and destination are not related by a language-defined conversion operation.",
+    "common_causes": [
+      "The source and destination are not related by a language-defined conversion operation."
+    ],
+    "valid_alternatives": [
+      "Choose an actual constructor/conversion API or change the types; try handles a defined failure relation but does not create one."
+    ],
+    "example": "Scenario: an unrelated struct value is passed to a scalar constructor cast.",
+    "related": [
+      "S1139",
+      "S1259"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1175": {
+    "description": "A floating literal/value is not representable in the selected float type.",
+    "explanation": "A floating literal/value is not representable in the selected float type. rules/types/types.md §11 — binary floating-point representation. The requested finite magnitude or representation exceeds the target type's defined limits.",
+    "common_causes": [
+      "The requested finite magnitude or representation exceeds the target type's defined limits."
+    ],
+    "valid_alternatives": [
+      "Use a representable literal/type or an explicitly defined special-value member when that is the intended value."
+    ],
+    "example": "Scenario: a float32 literal requires a finite magnitude beyond the float32 range.",
+    "related": [
+      "S1260",
+      "S1060"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1200": {
+    "description": "The range source is not valid for this operation.",
+    "explanation": "The range source is not valid for this operation. rules/foundations/operators.md §§63–74 — range membership. The endpoint types or range form do not provide the required ordered compatible source.",
+    "common_causes": [
+      "The endpoint types or range form do not provide the required ordered compatible source."
+    ],
+    "valid_alternatives": [
+      "Use supported compatible endpoints or an explicit sequence membership operation."
+    ],
+    "example": "Scenario: a membership range is formed from two unrelated aggregate values.",
+    "related": [
+      "S1021",
+      "S1119"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1201": {
+    "description": "A slice range cannot be valid for its source.",
+    "explanation": "A slice range cannot be valid for its source. rules/collections/collections.md — slice range bounds. Known start/end/step facts violate the defined ordering or bounds constraints.",
+    "common_causes": [
+      "Known start/end/step facts violate the defined ordering or bounds constraints."
+    ],
+    "valid_alternatives": [
+      "Use a valid in-bounds range, or the defined checked operation for uncertain runtime bounds."
+    ],
+    "example": "Scenario: a slice starts after its end or exceeds the source's known extent.",
+    "related": [
+      "S1134",
+      "S1200"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1223": {
+    "description": "Required compile-time execution failed.",
+    "explanation": "Required compile-time execution failed. rules/compiler/compile_time_evaluation.md §§19–29,72 — evaluation failure. The evaluator ran the expression but encountered a language-defined failure instead of producing the required value.",
+    "common_causes": [
+      "The evaluator ran the expression but encountered a language-defined failure instead of producing the required value."
+    ],
+    "valid_alternatives": [
+      "Correct the failing compile-time computation or handle its defined errors within the allowed CTE context."
+    ],
+    "example": "Scenario: a required constant computation reaches a failing checked operation.",
+    "related": [
+      "S1101",
+      "S1224"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1224": {
+    "description": "Required compile-time execution reaches a forbidden effect.",
+    "explanation": "Required compile-time execution reaches a forbidden effect. rules/compiler/compile_time_evaluation.md §§19,21–25 — effect restrictions. The executed path accesses ambient runtime state, performs external I/O or requests another effect disallowed in CTE.",
+    "common_causes": [
+      "The executed path accesses ambient runtime state, performs external I/O or requests another effect disallowed in CTE."
+    ],
+    "valid_alternatives": [
+      "Remove the executed external effect or provide explicit compile-time inputs; an unreachable effect is assessed path-sensitively."
+    ],
+    "example": "Scenario: a required constant expression reads a runtime file or mutable runtime static.",
+    "related": [
+      "S1223",
+      "S1101"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1225": {
+    "description": "Compile-time evaluation exhausted a compiler resource budget.",
+    "explanation": "Compile-time evaluation exhausted a compiler resource budget. rules/compiler/compile_time_evaluation.md — evaluation resources. The evaluator reached an explicit implementation work limit; this is not proof that the source is semantically invalid.",
+    "common_causes": [
+      "The evaluator reached an explicit implementation work limit; this is not proof that the source is semantically invalid."
+    ],
+    "valid_alternatives": [
+      "Reduce evaluation work or use an appropriate supported compiler budget; preserve the distinction from a source dependency cycle."
+    ],
+    "example": "Scenario: a finite but very large required computation exceeds the evaluator's work budget.",
+    "related": [
+      "S1226",
+      "S1268"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1226": {
+    "description": "Required compile-time values form a dependency cycle.",
+    "explanation": "Required compile-time values form a dependency cycle. rules/compiler/compile_time_evaluation.md §§38–40 — value dependency graph. A compile-time value depends transitively on its own unresolved value.",
+    "common_causes": [
+      "A compile-time value depends transitively on its own unresolved value."
+    ],
+    "valid_alternatives": [
+      "Break the value dependency cycle; ordinary function recursion is a separate matter and does not by itself establish this error."
+    ],
+    "example": "Scenario: static value A needs B, while B's value needs A.",
+    "related": [
+      "S1136",
+      "S1225"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1228": {
+    "description": "Compile-time evaluation encountered an internal compiler invariant failure.",
+    "explanation": "Compile-time evaluation encountered an internal compiler invariant failure. rules/compiler/compile_time_evaluation.md §§63–64,72 — compiler invariants. The compiler's typed value or materialization consistency contract was violated.",
+    "common_causes": [
+      "The compiler's typed value or materialization consistency contract was violated."
+    ],
+    "valid_alternatives": [
+      "Report the reproducible compiler defect with source and configuration; do not treat an internal invariant failure as ordinary invalid Sec input."
+    ],
+    "example": "Scenario: an evaluator result contradicts the compiler's own verified type/materialization facts.",
+    "related": [
+      "S1223",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1244": {
+    "description": "The evaluated value cannot be materialized as required program storage.",
+    "explanation": "The evaluated value cannot be materialized as required program storage. rules/compiler/compile_time_evaluation.md §§30–36 — materialization. The value was computable transiently but its concrete type/backing/reference graph has no valid target storage representation here.",
+    "common_causes": [
+      "The value was computable transiently but its concrete type/backing/reference graph has no valid target storage representation here."
+    ],
+    "valid_alternatives": [
+      "Use a defined materializable value/type or keep the computation transient; evaluability alone does not permit static escape."
+    ],
+    "example": "Scenario: a static initializer tries to retain a value backed only by transient evaluator storage.",
+    "related": [
+      "S1223",
+      "S1125"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1258": {
+    "description": "BuildInfo cannot be resolved from the selected project/plan context.",
+    "explanation": "BuildInfo cannot be resolved from the selected project/plan context. rules/projects/projects.md — resolved project BuildInfo. The required project identity or canonical plan facts are unavailable rather than a source literal being malformed.",
+    "common_causes": [
+      "The required project identity or canonical plan facts are unavailable rather than a source literal being malformed."
+    ],
+    "valid_alternatives": [
+      "Provide a valid resolved project CompilationPlan, or avoid a project-only query outside that context; do not substitute host build metadata."
+    ],
+    "example": "Scenario: a BuildInfo field is queried without a resolved project plan.",
+    "related": [
+      "S1239",
+      "S1125"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1259": {
+    "description": "The operator has no compatible resolved operand types.",
+    "explanation": "The operator has no compatible resolved operand types. rules/foundations/operators.md §§6,17 — operand compatibility. Operands cross unsupported numeric families, nominal identities or another unprovided operator relation.",
+    "common_causes": [
+      "Operands cross unsupported numeric families, nominal identities or another unprovided operator relation."
+    ],
+    "valid_alternatives": [
+      "Use a defined compatible pair or an explicit conversion; same-family primitive widening follows the selected CompilationPlan, not host guesses."
+    ],
+    "example": "Scenario: a numeric value is combined arithmetically with an unrelated struct.",
+    "related": [
+      "S1016",
+      "S1174"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1260": {
+    "description": "The selected target plan cannot supply the required float capability.",
+    "explanation": "The selected target plan cannot supply the required float capability. rules/types/types.md §11 and rules/platform/target_profiles.md — float capability. A floating operation needs target support that is absent or not positively resolved.",
+    "common_causes": [
+      "A floating operation needs target support that is absent or not positively resolved."
+    ],
+    "valid_alternatives": [
+      "Select a target/profile with the required verified support or use an available operation; do not silently route to a host implementation."
+    ],
+    "example": "Scenario: a float operation is compiled for a plan without its required floating-point capability.",
+    "related": [
+      "S1175",
+      "S1239"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1267": {
+    "description": "A fill count has a signed type where an unsigned count is required.",
+    "explanation": "A fill count has a signed type where an unsigned count is required. rules/collections/collections.md — fill counts. The literal/fill operation is supplied a signed count instead of its required count type.",
+    "common_causes": [
+      "The literal/fill operation is supplied a signed count instead of its required count type."
+    ],
+    "valid_alternatives": [
+      "Use a suitable unsigned count, performing any checked conversion explicitly; do not reinterpret a potentially negative value."
+    ],
+    "example": "Scenario: an array fill receives a runtime int count where uint is required.",
+    "related": [
+      "S1155",
+      "S1156"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1276": {
+    "description": "An empty set literal has no element type.",
+    "explanation": "An empty set literal has no element type. rules/types/types.md §17.5 and rules/collections/collections.md §15.1A — empty set context. Neither an explicit set type nor an unambiguous expected type supplies T.",
+    "common_causes": [
+      "Neither an explicit set type nor an unambiguous expected type supplies T."
+    ],
+    "valid_alternatives": [
+      "Provide an explicit set[T] type or an unambiguous typed context."
+    ],
+    "example": "Scenario: an empty set literal is initialized without an element-type annotation or expected type.",
+    "related": [
+      "S1277",
+      "S1147"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1277": {
+    "description": "A set literal element is incompatible with its resolved element type.",
+    "explanation": "A set literal element is incompatible with its resolved element type. rules/collections/collections.md §15.1A — set element typing. An element has a different semantic type from the literal's selected T.",
+    "common_causes": [
+      "An element has a different semantic type from the literal's selected T."
+    ],
+    "valid_alternatives": [
+      "Use compatible elements or explicit valid conversions; heterogeneous elements do not create an implicit runtime union."
+    ],
+    "example": "Scenario: a set[int] literal contains a string element.",
+    "related": [
+      "S1276",
+      "S1155"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  }
+}

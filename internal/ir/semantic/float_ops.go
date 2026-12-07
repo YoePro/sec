@@ -60,9 +60,10 @@ func floatLiteralBits(lexeme string, format uint16) (uint64, error) {
 }
 
 // floatFormat is the binary format of a float type: float32 and float64 by
-// name, and plain float by the module's plan width (MD-014).
+// name, and plain float by the module's plan width (MD-014). A named float
+// uses its carrier's format (MD-150).
 func (b *builder) floatFormat(typeID TypeID) (uint16, bool) {
-	typ, ok := b.module.Types.Lookup(typeID)
+	typ, ok := floatScalarType(b.module.Types, typeID)
 	if !ok || typ.Kind != TypeFloat {
 		return 0, false
 	}

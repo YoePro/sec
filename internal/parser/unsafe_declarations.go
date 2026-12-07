@@ -2,6 +2,7 @@ package parser
 
 import (
 	"sec/internal/ast"
+	compilerdiagnostics "sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -9,6 +10,10 @@ import (
 // an ordinary or foreign function; the body remains a normal explicit body.
 // Rules: rules/memory/unsafe.md — §§6–7,10–11;
 // rules/foundations/grammar.md — §36.
+// Recovery audit: The wrapper forwards an invalid modifier/signature to its enclosing
+// declaration/member owner, which retains invalid source with a recovery event rather than
+// dropping it.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseUnsafeFunctionDeclaration() *ast.FunctionDeclaration {
 	defer p.withRecoveryContext(RecoveryContextFunction)()
 	unsafeToken := p.curToken
@@ -45,6 +50,7 @@ func (p *Parser) parseUnsafeImplMethod() ast.ImplMember {
 		return nil
 	}
 	start, diagnosticStart := p.curToken, len(p.diagnostics)
+	p.addDiagnostic(compilerdiagnostics.ParserInvalidBlockMember, start, nil, nil, "unsafe inside impl must modify fn")
 	recovery := p.skipInvalidImplMember()
 	return p.invalidMember(start, diagnosticStart, recovery, "unsafe inside impl must modify fn")
 }

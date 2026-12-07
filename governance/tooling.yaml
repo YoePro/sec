@@ -658,27 +658,50 @@ integrations:
   - id: tooling.compiler-core
     area: compiler-cli-lsp-target-info-and-diagnostics
     status: partial
-    revised: "2026-11-04"
+    revised: "2026-12-07"
     repository_baseline: 998d8d1
     rules:
       - rules/compiler/compiler.md
       - rules/tooling/cli.md
+      - rules/tooling/diagnostics.md
+      - rules/compiler/compiler_pipeline.md
     code:
       - cmd/compiler/cli_help.go
+      - internal/diagnostics/classification.go
+      - cmd/compiler/diagnostic_output.go
+      - cmd/compiler/pipeline_diagnostics.go
+      - cmd/compiler/diagnostic_catalog.go
+      - cmd/lsp/diagnostic_types.go
+      - cmd/lsp/sema_diagnostic.go
+      - cmd/lsp/main.go
     tests:
       - cmd/compiler/analyse_cli_test.go
+      - internal/diagnostics/classification_test.go
+      - cmd/compiler/diagnostic_classification_test.go
+      - cmd/compiler/diagnostic_catalog_test.go
+      - cmd/compiler/pipeline_diagnostics_test.go
+      - cmd/lsp/diagnostic_classification_test.go
+      - cmd/lsp/proof_diagnostics_test.go
     implemented:
       - "Resolved-plan/target-info inspection (2026-11-26; cli.md § 10; compiler.md § 64(3)): `sec platform target list [--json]` lists registered targets; `sec platform target info [--target os-arch] [--json]` reports one target's frozen plan from canonical registry/plan facts (identity, triple, ABI/C ABI, profile and family, status, pointer width, endianness, data layout, scalar alignments, atomic storage minima or unresolved, logical epoch width and Arena exhaustion outcome, address domains, allocation capabilities, atomic/IPC/mutex fact counts, physical-thread capability, compiler stage support, fingerprints) without host capability, project resolution, guessing or mutation; new layout.AtomicCapabilities.Facts() accessor. Test: TestPlatformTargetInspection."
       - developer lex/token/parse/ast/sema/diagnostics/emit/build commands exist in partial form
       - LSP shares several target-aware bootstrap/frontend services
       - diagnostics registry exposes machine-readable data in the current implementation
       - "Compiler rulebook inventory separation (2026-11-04; compiler.md §§1(12–13),64(2),82–83,93(5),94(15)): removed the temporary implementation/capability catalogue and made current command/option inventories belong to executable CLI registry/help and implementation availability/evidence to the owning governance fragments. Stabilized user-facing forms remain owned by tooling/cli.md. Active references to the retired root ledger now name governance/index.yaml and its canonical fragments; the sole remaining root-ledger mention explicitly prohibits recreation. All 437 numbered paragraph IDs and their order are retained. The rulebook status index is synchronized; no executable capability or language contract is added."
+      - distinguish configuration/source/target/compiler-capability/toolchain/link/ICE diagnostics
     remaining:
       - provide one shared compiler workspace/CompilationPlan model to CLI and LSP
-      - distinguish configuration/source/target/compiler-capability/toolchain/link/ICE diagnostics
       - support @target/@when/config completion/hover/diagnostics from canonical compiler services
       - invalidate plan-dependent LSP facts on project/registry/config changes
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1 && GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/diagnostics ./cmd/compiler ./cmd/lsp
+        result: passed on 2026-12-07; traceability 0.254s and vet clean. Focused diagnostics acceptance only; no full compiler/native acceptance claim.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/lsp -run "TestDiagnosticClassesLSP|TestProofDiagnosticWireData|TestCanonicalFixProjection|TestParserDiagnosticIncludesCode|TestStructuredParserDiagnosticUsesFocusedCodeAndTokenRange" -count=1 -timeout=90s
+        result: passed on 2026-12-07 (1.138s); parser and Sema projections preserve identity, range, severity, proof state, arguments and fix data independently of diagnostic_class.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run "TestDiagnosticClassesCLI|TestDiagnosticCatalog|TestDiagnosticDefinitionV2Export|TestDiagnosticFix|TestPipeline|TestLinkFailureDiagnostics" -count=1 -timeout=90s
+        result: passed on 2026-12-07 (10.741s); text, occurrence JSON and catalog carry canonical classes; wrapped and joined typed failures retain responsibility without message-text guessing.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/diagnostics -count=1 -timeout=60s
+        result: passed on 2026-12-07 (2.210s); shared classification covers every registered identity, preserves unclassified migration gaps and separates compiler resources from ICE.
       - command: Python audit of compiler.md numbered paragraphs and active ledger references against HEAD
         result: passed on 2026-11-04; all 437 paragraph IDs retained in exact order, temporary implementation catalogue removed, and the only remaining implementation-status.yaml mention is explicitly historical/retired.
       - command: GOCACHE=/tmp/sec-go-cache go test ./cmd/compiler -run '^TestCLIHelpForms$' -count=1 -timeout=120s

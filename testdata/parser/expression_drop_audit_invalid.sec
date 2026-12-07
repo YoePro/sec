@@ -1,0 +1,16 @@
+module main
+
+type Point struct {
+    First: int,
+    Last: int,
+}
+
+fn Broken() void {
+    let item := capture(
+    let survivor := 7
+    let structure := Point{First: 1, ?, Last: 3}
+    let values := [1, 2]
+    let indexed := values[]
+}
+
+fn After() int { return 9 }

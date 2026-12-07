@@ -11,6 +11,9 @@ import (
 // Rules: rules/compiler/semantic_ir.md — resolved call facts;
 // rules/declarations/interfaces.md — §6; compiler_pipeline.md — lowering prerequisites.
 func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, error) {
+	if operation, ok := fb.owner.analyzer.ResolvedTestingOperationOf(call); ok && operation.Kind == sema.TestingOperationRun {
+		return fb.buildTestingRun(call, operation)
+	}
 	if boundary, ok := fb.dynamicArrayMemberBoundary(call); ok {
 		return builtValue{}, boundary
 	}

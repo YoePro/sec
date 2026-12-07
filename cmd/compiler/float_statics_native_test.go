@@ -74,3 +74,19 @@ func TestFloatCompileTimeCoreMethodParity(t *testing.T) {
 		t.Fatalf("status = %v, want 42 (another status names the failing check)", err)
 	}
 }
+
+// MD-150 (P20; core-library.md § 9.4(1)-(2)): named and chained floats run
+// natively through literals, operators, call arguments and member forms with
+// their carrier's exact binary semantics.
+// Rules: rules/library/core-library.md — § 9.4(1)-(2);
+// rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 13-18, 28-36, 64-69.
+func TestNamedFloatRun(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	var exit *exec.ExitError
+	if err := runNativeProgram(t, "../../testdata/build/native/named_float.sec"); !errors.As(err, &exit) || exit.ExitCode() != 42 {
+		t.Fatalf("status = %v, want 42 (another status names the failing check)", err)
+	}
+}

@@ -138,6 +138,9 @@ bool isLoweredSecOperation(Operation *operation) {
     auto type = cast<sec::EnumType>(valueType);
     return type.getRepresentation() == "integer";
   }
+  // testing.md § 36: test events become hosted records (sec-lower-test-harness).
+  if (isa<sec::TestEventOp>(operation))
+    return true;
   // Result and union values with scalar payloads (sec-lower-tagged-values).
   if (isa<sec::ResultOkOp, sec::ResultErrOp, sec::ResultIsErrOp,
           sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp, sec::UnionConstructOp,
@@ -531,6 +534,24 @@ struct LowerToLLVMOptions : public PassPipelineOptions<LowerToLLVMOptions> {
                             llvm::cl::desc("Sec function identity of the "
                                            "command entry; empty for none"),
                             llvm::cl::init("main::main()")};
+  // testing.md § 32: a test artifact's entry is the generated harness.
+  Option<bool> testHarness{*this, "test-harness",
+                           llvm::cl::desc("Generate the static test harness "
+                                          "instead of a command entry"),
+                           llvm::cl::init(false)};
+  // testing.md §§ 26.3, 32: one harness for a multi-module test plan.
+  Option<std::string> testRunner{*this, "test-runner",
+                                 llvm::cl::desc("Lower the test entries to this "
+                                                "runner function instead of main"),
+                                 llvm::cl::init("")};
+  Option<std::string> testRunners{*this, "test-runners",
+                                  llvm::cl::desc("Comma-separated runner functions "
+                                                 "main calls after its own entries"),
+                                  llvm::cl::init("")};
+  Option<int64_t> testCount{*this, "test-count",
+                            llvm::cl::desc("Tests the whole run reports; -1 "
+                                           "counts this module's entries"),
+                            llvm::cl::init(-1)};
 };
 } // namespace
 
@@ -539,6 +560,9 @@ void sec::registerSecToLLVMPipelines() {
       "sec-lower-to-llvm",
       "Lower verified Sec MLIR through standard MLIR to the LLVM dialect",
       [](OpPassManager &manager, const LowerToLLVMOptions &options) {
+        // testing.md § 36: test events become ordinary sink calls first.
+        if (options.testHarness)
+          manager.addPass(sec::createSecOutlineTestEvents());
         // MD-143: constant BuildInfo projections fold before the entry gate.
         manager.addPass(sec::createSecFoldStructProjections());
         manager.addPass(sec::createSecCheckLoweringSupport());
@@ -551,7 +575,11 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(sec::createSecLowerUnitDimensions());
         manager.addPass(sec::createSecLowerStaticStorage());
         manager.addPass(sec::createSecLowerFailureEndpoints());
-        if (!options.entry.getValue().empty())
+        if (options.testHarness)
+          manager.addPass(sec::createSecLowerTestHarness(sec::SecLowerTestHarnessOptions{
+              options.testRunner.getValue(), options.testRunners.getValue(),
+              options.testCount.getValue()}));
+        else if (!options.entry.getValue().empty())
           manager.addPass(sec::createSecLowerCommandEntry(
               sec::SecLowerCommandEntryOptions{options.entry.getValue()}));
         manager.addPass(sec::createSecLowerTaggedValues());

@@ -35,6 +35,7 @@ func runFloatNativeFixture(t *testing.T, fixture string) {
 	dir := t.TempDir()
 	dialect, llvm, object, program := filepath.Join(dir, "llvm.mlir"), filepath.Join(dir, "module.ll"), filepath.Join(dir, "module.o"), filepath.Join(dir, "clamp")
 	toolchain := NewToolchain("")
+	before := captureNativeTestTools(t, toolchain, clang)
 	if err := toolchain.LowerSecToLLVM(fixture, dialect, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -51,5 +52,9 @@ func runFloatNativeFixture(t *testing.T, fixture string) {
 	defer cancel()
 	if output, err := exec.CommandContext(ctx, program).CombinedOutput(); err != nil {
 		t.Fatalf("native float fixture failed: %v\n%s", err, output)
+	}
+	after := captureNativeTestTools(t, toolchain, clang)
+	if err := testsupport.CheckExternalTools(before, after); err != nil {
+		t.Fatal("external tool drift during native execution", err)
 	}
 }

@@ -36,8 +36,12 @@ func TestProofDiagnosticWireData(t *testing.T) {
 			}
 			data, exists := decoded["data"]
 			if state == "" {
-				if exists || got.Data != nil {
-					t.Fatal("inferred proof from text/severity/ID", string(wire))
+				var payload map[string]json.RawMessage
+				if !exists || json.Unmarshal(data, &payload) != nil || len(payload["proof_state"]) != 0 || got.Data.ProofState != "" {
+					t.Fatal("inferred proof from class/text/severity/ID", string(wire))
+				}
+				if got.Data.Class != diagnostics.ClassSource {
+					t.Fatal("lost independent diagnostic class", string(wire))
 				}
 				continue
 			}

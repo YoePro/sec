@@ -393,6 +393,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if fn.Imported != (fn.DefiningModule != "") || fn.Imported && fn.DefiningModule == module.Identity {
 		return fmt.Errorf("imported declaration %s must name another defining module", fn.ID)
 	}
+	if fn.Test != nil && (fn.Extern || fn.Imported) {
+		return fmt.Errorf("test entry must be an internal Sec function")
+	}
 	if fn.Extern || fn.Imported {
 		values := map[ValueID]Value{}
 		for _, p := range fn.Parameters {
@@ -481,6 +484,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 			return fmt.Errorf("storage $%d has invalid type", s.ID)
 		}
 		storages[s.ID] = s
+	}
+	if err := verifyTestEntry(module, fn, storages); err != nil {
+		return err
 	}
 	preds := map[BlockID][]BlockID{}
 	for _, b := range fn.Blocks {
@@ -1332,6 +1338,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpUnitDimensionConstant, OpUnitDimensionCompare, OpUnitDimensionAxisCount, OpUnitDimensionIsDimensionless:
 		if err := verifyUnitDimensionOperation(module, op, values); err != nil {
+			return err
+		}
+	case OpTestEvent:
+		if err := verifyTestEvent(fn, op); err != nil {
 			return err
 		}
 	default:

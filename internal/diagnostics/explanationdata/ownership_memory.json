@@ -1,0 +1,1187 @@
+{
+  "A2005": {
+    "description": "An explicit reference operation creates a reborrow of existing borrowed authority.",
+    "explanation": "The new borrow retains the original referent and cannot widen authority or outlive the parent borrow. This advisory explains an already legal operation; it does not request another reference layer. Rules: rules/memory/borrowing.md §11.",
+    "common_causes": [
+      "Borrowing through an existing shared or mutable reference."
+    ],
+    "valid_alternatives": [
+      "Keep the explicit borrow when the shorter borrow is intended; use the existing reference directly only where its authority and lifetime fit."
+    ],
+    "example": "Scenario: a mutable reference is reborrowed for a shorter call while the parent remains unavailable for conflicting access.",
+    "related": [
+      "S1160",
+      "S1165"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A2006": {
+    "description": "An explicit discard repeats an ownership-ending action that is already redundant.",
+    "explanation": "This advisory concerns an operation whose redundancy has been established. It does not allow reading a discarded value or turn an unavailable resource into an available one. Rules: rules/control-flow/discard.md §§12–13.",
+    "common_causes": [
+      "An explicit discard appears after an already sufficient terminal ownership action."
+    ],
+    "valid_alternatives": [
+      "Remove the redundant discard while preserving required side effects and cleanup."
+    ],
+    "example": "Scenario: an already ended ownership responsibility is explicitly discarded again on a path where no work remains.",
+    "related": [
+      "S4001",
+      "A3002"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A2013": {
+    "description": "Arena.Reset has no proof of sufficient epoch headroom.",
+    "explanation": "An otherwise legal Reset may panic when its retained epoch cannot advance. The advisory applies to every permitted epoch width; HasResetHeadroom proves one advance only while its domain and epoch facts remain valid. Rules: rules/memory/arena.md §92; rules/corrections/applied/MD-153-arena-reset-headroom-correction-2026-11-27-20261128.md §6.",
+    "common_causes": [
+      "A reachable Reset has unknown remaining epoch headroom."
+    ],
+    "valid_alternatives": [
+      "Guard Reset with the same Arena's HasResetHeadroom and preserve the proof until Reset; satisfy independent borrow and access checks as well."
+    ],
+    "example": "Scenario: one successful HasResetHeadroom test precedes two Resets; the test alone does not justify the second advance.",
+    "related": [
+      "S1126",
+      "S1222"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A3001": {
+    "description": "A legal ordinary call result is implicitly discarded.",
+    "explanation": "The call still executes and its result follows ordinary destruction. This information does not apply permission to discard must-use results or unresolved creation/lifecycle obligations. A final ordinary call in a void spawn block does not implicitly return its result. Rules: rules/control-flow/discard.md §§12,37–38.",
+    "common_causes": [
+      "A call is used as a statement and its legal result is not retained."
+    ],
+    "valid_alternatives": [
+      "Keep the statement if intentional, bind the result if needed, or explicitly return it when it is the intended callable result.",
+      "Write an explicit discard for an intentionally ignored, legally discardable result."
+    ],
+    "example": "Scenario: Compute() is a statement; it executes but its ordinary result is not returned from the enclosing body.",
+    "related": [
+      "S1005",
+      "A3003"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A3002": {
+    "description": "An explicit discard has no useful effect under the proven expression facts.",
+    "explanation": "This advisory requires a proven compile-time temporary whose evaluation and destruction have no observable ownership effect. Ownership-ending Places and nontrivially destructible values are excluded; unknown evaluation is not positive redundancy proof. Rules: rules/control-flow/discard.md §27; rules/tooling/diagnostics.md §25(9).",
+    "common_causes": [
+      "An effect-free compile-time temporary is explicitly discarded."
+    ],
+    "valid_alternatives": [
+      "Remove the effect-free discard; retain computations whose observable effects are required."
+    ],
+    "example": "Fragment: discard 42 computes and ignores a trivial compile-time temporary.",
+    "related": [
+      "A2006",
+      "A3003"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A3003": {
+    "description": "A void expression is redundantly wrapped in discard.",
+    "explanation": "A void call may have effects but produces no owned result to discard. The advisory recommends removing only the wrapper, preserving evaluation of the call. Rules: rules/control-flow/discard.md §§13,27,37–38.",
+    "common_causes": [
+      "Writing discard around a call returning void."
+    ],
+    "valid_alternatives": [
+      "Call the void function as a statement without discard."
+    ],
+    "example": "Scenario: discard LogEvent() where LogEvent returns void; keep LogEvent() itself.",
+    "related": [
+      "A3001",
+      "A3002"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1005": {
+    "description": "A must-use result is left unhandled.",
+    "explanation": "Ordinary call-result discard permission does not override the result's handling contract. The failure or required result must be handled through the defined API, not hidden by ignoring a backend value. Rules: rules/control-flow/discard.md §§7–12.",
+    "common_causes": [
+      "Calling a must-use operation as a statement without handling its result."
+    ],
+    "valid_alternatives": [
+      "Handle the success and failure cases, propagate an allowed error with try, or use an explicitly permitted terminal handling operation."
+    ],
+    "example": "Scenario: a Result-returning operation with a handling obligation is invoked and neither inspected nor propagated.",
+    "related": [
+      "A3001",
+      "S1247"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1006": {
+    "description": "The value's contract does not allow this discard.",
+    "explanation": "Ending an ordinary local lifetime and explicitly discarding an obligated value are not interchangeable. An unresolved resource or lifecycle obligation must be discharged through its own operations. Rules: rules/control-flow/discard.md §§7–11.",
+    "common_causes": [
+      "Discarding a value with a mandatory handling or completion obligation."
+    ],
+    "valid_alternatives": [
+      "Complete or transfer the obligation with its documented API before ending the value."
+    ],
+    "example": "Scenario: attempting to discard a live obligated handle instead of completing its lifecycle.",
+    "related": [
+      "S1005",
+      "S1280"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1007": {
+    "description": "Ordinary value syntax would need an implicit ownership move.",
+    "explanation": "A reusable named non-copyable source cannot silently become unavailable. An explicit move records ownership transfer; fresh temporaries can enter their first owner without a redundant marker. Rules: rules/memory/ownership.md §§10–13.",
+    "common_causes": [
+      "Passing or assigning a named non-copyable value using ordinary copy syntax."
+    ],
+    "valid_alternatives": [
+      "Use the legal explicit move form when transferring ownership, or pass an explicit borrow when the receiver borrows."
+    ],
+    "example": "Scenario: Send(resource) would consume a named non-copyable resource; use the accepted explicit transfer for that parameter.",
+    "related": [
+      "S1288",
+      "S1176"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1009": {
+    "description": "A nondefaultable variable has no initializer.",
+    "explanation": "A declaration cannot manufacture a valid value when the resolved type has no default. This is separate from a mutable variable deliberately tracked as unassigned under the applicable declaration rules. Rules: rules/types/default_values.md §§3–4,18–20.",
+    "common_causes": [
+      "Omitting an initializer where the declaration requires a defaultable type."
+    ],
+    "valid_alternatives": [
+      "Supply a valid initializer or choose a declaration form that legally supports definite assignment before use."
+    ],
+    "example": "Scenario: an immutable variable of a nondefaultable type is declared without a value.",
+    "related": [
+      "S1047",
+      "S1286"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1047": {
+    "description": "An immutable binding must be initialized.",
+    "explanation": "An immutable declaration cannot rely on later assignment to establish its value. Valid initialization is required at the binding site independently of ownership transfer classification. Rules: rules/memory/ownership.md §§5,7.",
+    "common_causes": [
+      "Declaring an immutable binding without an initializer."
+    ],
+    "valid_alternatives": [
+      "Provide its value in the declaration, or use a mutable binding when the language permits later definite assignment."
+    ],
+    "example": "Scenario: let value: int has no initializer; write an initialized immutable declaration instead.",
+    "related": [
+      "S1009",
+      "S1285"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1052": {
+    "description": "A consuming union payload projection lacks an eligible owned storage source.",
+    "explanation": "Moving a payload requires an available independently tracked owned Place and the appropriate active-variant proof. A borrowed or non-owning projection does not become an owner by pattern binding. Rules: rules/control-flow/flowcontrol_match.md §§13–14,18; rules/memory/ownership.md §18.",
+    "common_causes": [
+      "Attempting to consume a payload through borrowed union storage."
+    ],
+    "valid_alternatives": [
+      "Borrow the payload, or consume an eligible owned union using its supported pattern form."
+    ],
+    "example": "Scenario: a pattern tries to move a payload out of a shared reference to a union.",
+    "related": [
+      "S1288",
+      "S1090"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1072": {
+    "description": "The Arena allocation type has no supported concrete size.",
+    "explanation": "Arena allocation needs a resolved finite extent and alignment for its actual type under the selected plan. Naming an unsized or unresolved type cannot substitute for a storage contract. Rules: rules/memory/arena.md §§18–21.",
+    "common_causes": [
+      "Allocating an unsized or unresolved payload type."
+    ],
+    "valid_alternatives": [
+      "Allocate a sized concrete type or use the defined collection/storage construction API."
+    ],
+    "example": "Scenario: an allocation requests storage for a type without a finite resolved layout.",
+    "related": [
+      "S1073",
+      "S1074"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1073": {
+    "description": "Arena allocation cannot initialize the requested value by default.",
+    "explanation": "Storage reservation is not successful construction of a valid value. An allocation form that relies on default initialization requires the type's actual default contract. Rules: rules/memory/arena.md §§19–21,25; rules/types/default_values.md §§3–4.",
+    "common_causes": [
+      "Using a default-initializing allocation for a nondefaultable type."
+    ],
+    "valid_alternatives": [
+      "Supply construction through a supported initialized-value allocation API, or allocate a type with a valid default."
+    ],
+    "example": "Scenario: reserving storage for a nondefaultable payload does not create its required initialized fields.",
+    "related": [
+      "S1072",
+      "S1010"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1074": {
+    "description": "The allocation form cannot take this payload's destruction responsibility.",
+    "explanation": "An Arena's storage lifecycle does not imply per-object destruction support for every allocation form. Non-trivial payload cleanup must be represented by an operation that owns that responsibility. Rules: rules/memory/arena.md §§19,26–27; rules/memory/owner.md §9.",
+    "common_causes": [
+      "Using a trivial-only Arena allocation form with a non-trivially destructible payload."
+    ],
+    "valid_alternatives": [
+      "Use the defined owning allocation form that tracks payload destruction, or a supported trivially destructible payload."
+    ],
+    "example": "Scenario: a raw Arena allocation form is asked to create a resource that requires custom cleanup.",
+    "related": [
+      "S1084",
+      "S1275"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1084": {
+    "description": "The custom free declaration violates the destruction contract.",
+    "explanation": "A custom free is a controlled cleanup operation with a prescribed declaration and receiver contract. It cannot be made valid merely by treating it as an ordinary method. Rules: rules/memory/destruction.md §15.",
+    "common_causes": [
+      "Declaring free with an invalid target, signature or body contract."
+    ],
+    "valid_alternatives": [
+      "Use the supported free declaration form and keep cleanup within its declared destruction responsibility."
+    ],
+    "example": "Scenario: a free declaration supplies an ordinary return value instead of the required cleanup-only contract.",
+    "related": [
+      "S1086",
+      "S1087"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1085": {
+    "description": "A partial move would break a custom-free value's cleanup contract.",
+    "explanation": "Custom free expects the whole value under the Sec 0.1 partial-move restriction. Moving an owned field away can invalidate the custom cleanup's assumptions even if the remaining fields are individually available. Rules: rules/memory/ownership.md §19.",
+    "common_causes": [
+      "Moving one field from a value whose type has custom free."
+    ],
+    "valid_alternatives": [
+      "Transfer the whole value, borrow the field, or restructure the resource type to give the field an independent owner."
+    ],
+    "example": "Scenario: a resource's owned field is moved out before the resource's custom free runs.",
+    "related": [
+      "S1090",
+      "S1084"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1086": {
+    "description": "A defer is declared inside custom free.",
+    "explanation": "The custom-free body must express its cleanup under the prescribed destruction contract; it cannot register another defer inside that operation. Rules: rules/memory/destruction.md §15.",
+    "common_causes": [
+      "Registering deferred work in a free body."
+    ],
+    "valid_alternatives": [
+      "Perform the permitted cleanup directly in free and structure any earlier deferred work outside it."
+    ],
+    "example": "Scenario: a free body attempts to defer cleanup of one of its fields.",
+    "related": [
+      "S1084",
+      "S1203"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1087": {
+    "description": "Custom free attempts to consume its own receiver illegally.",
+    "explanation": "The destruction operation already owns the receiver's terminal cleanup responsibility. Consuming self again can duplicate or invalidate that responsibility. Rules: rules/memory/destruction.md §15.",
+    "common_causes": [
+      "Moving, discarding or otherwise consuming whole self inside free."
+    ],
+    "valid_alternatives": [
+      "Clean up permitted owned fields according to the free contract without consuming the whole receiver again."
+    ],
+    "example": "Scenario: free forwards whole self as an owned argument to another consuming operation.",
+    "related": [
+      "S1084",
+      "S1288"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1088": {
+    "description": "A moved value is used again by its former owner.",
+    "explanation": "A committed move makes its source unavailable. Later reads, borrows and transfers are invalid until legal reinitialization of a mutable Place establishes a new value. Rules: rules/memory/ownership.md §§5,6,10.",
+    "common_causes": [
+      "Reading or moving a named source after ownership transfer."
+    ],
+    "valid_alternatives": [
+      "Use the new owner, borrow before transferring when legal, or reinitialize eligible mutable storage."
+    ],
+    "example": "Scenario: after let destination :<- source, a later expression reads source.",
+    "related": [
+      "S4001",
+      "S1089"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1089": {
+    "description": "The value is available on only some continuing paths.",
+    "explanation": "A join cannot assume that a value moved or discarded on one incoming path remains owned on all others. Availability checks refine ownership facts, not borrow compatibility. Rules: rules/memory/ownership.md §§5,20–21.",
+    "common_causes": [
+      "A conditional branch consumes a value that is used after the join."
+    ],
+    "valid_alternatives": [
+      "Converge ownership on all paths, restructure the branches, or guard a legal use with an availability test."
+    ],
+    "example": "Scenario: one if branch moves resource and a use follows the if without checking availability.",
+    "related": [
+      "S1088",
+      "S1090"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1090": {
+    "description": "A whole-value operation needs a sub-Place that is unavailable.",
+    "explanation": "After a partial move, independently available disjoint fields can remain usable, but the incomplete whole cannot be read, copied or borrowed as a fully available aggregate. Rules: rules/memory/ownership.md §§5,18.",
+    "common_causes": [
+      "Using a whole struct after moving one owned field."
+    ],
+    "valid_alternatives": [
+      "Use only available disjoint fields, or legally reinitialize the missing field before using the whole."
+    ],
+    "example": "Scenario: moving packet.Payload leaves packet.Header usable but does not permit passing packet as a complete value.",
+    "related": [
+      "S1085",
+      "S1088"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1098": {
+    "description": "String materialization lacks a positively established allocation context.",
+    "explanation": "A fallible string result still requires a provider and policy compatible with the CompilationPlan. Unknown provider availability is not proof of permission, and try alone supplies no allocator. Rules: rules/memory/allocation.md §§22,28A.",
+    "common_causes": [
+      "Runtime concatenation or interpolation in a plan without an established allocation context."
+    ],
+    "valid_alternatives": [
+      "Select a supported allocation context/provider through the defined project model or avoid the materializing operation."
+    ],
+    "example": "Scenario: runtime concatenation is protected by try but the selected plan has no established allocation provider.",
+    "related": [
+      "S1108",
+      "S1097"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1108": {
+    "description": "A reachable operation violates an explicit no-allocation guarantee.",
+    "explanation": "The guarantee covers actual allocation effects, including reachable callees and cleanup. Fallible allocation remains allocation; handling its failure does not establish noAlloc. Rules: rules/foundations/attributes.md §§55–59.",
+    "common_causes": [
+      "A noAlloc callable reaches an allocating operation or an unresolved effect that cannot satisfy its guarantee."
+    ],
+    "valid_alternatives": [
+      "Remove the allocation, use a proven nonallocating operation, or revise the guarantee when the public contract permits it."
+    ],
+    "example": "Scenario: a noAlloc function builds a runtime string even though it handles allocation failure.",
+    "related": [
+      "S1098",
+      "S1115"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1109": {
+    "description": "The executable target has no valid Sec entry.",
+    "explanation": "An executable plan needs the entry required by its target kind and owning entry module. Library artifacts have a different contract and are not fixed by adding arbitrary main functions. Rules: rules/compiler/initialization.md §§20–22.",
+    "common_causes": [
+      "A command target's selected entry module supplies no required entry."
+    ],
+    "valid_alternatives": [
+      "Declare the required entry in the selected module or correct the target/entry-module configuration."
+    ],
+    "example": "Scenario: a command target selects a module with no main declaration.",
+    "related": [
+      "S1110",
+      "S1111"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1110": {
+    "description": "The selected entry does not satisfy its target's entry contract.",
+    "explanation": "The source entry signature, ownership and result form must match the resolved entry contract. No implicit Result-to-exit-code mapping is invented. Rules: rules/compiler/initialization.md §§20–24.",
+    "common_causes": [
+      "An entry has unsupported parameters or return type for its target."
+    ],
+    "valid_alternatives": [
+      "Use the signature allowed for that target kind and handle application errors explicitly."
+    ],
+    "example": "Scenario: a command main returns an arbitrary Result instead of a permitted termination-status type.",
+    "related": [
+      "S1109",
+      "S1111"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1111": {
+    "description": "The executable plan selects more than one entry declaration.",
+    "explanation": "A concrete executable has one canonical entry identity. Source selection and module membership must resolve ambiguity before constructing startup actions. Rules: rules/compiler/initialization.md §§20–22.",
+    "common_causes": [
+      "Duplicate active entry declarations in the selected entry module."
+    ],
+    "valid_alternatives": [
+      "Keep one valid active entry and correct duplicate declarations or selection configuration."
+    ],
+    "example": "Scenario: two selected source files each declare the command entry main.",
+    "related": [
+      "S1109",
+      "S1221"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1121": {
+    "description": "A proven stack demand exceeds the matching declared budget.",
+    "explanation": "The exact proven demand exceeds MaximumBytes at the same physical stack domain and authoritative measurement level. A conservative upper bound above the budget alone does not prove actual excess; that inability to certify fit belongs to S1122. Rules: rules/analysis/stack_analysis.md §§59–61.",
+    "common_causes": [
+      "An exact proven stack demand exceeds the active same-domain, same-level budget."
+    ],
+    "valid_alternatives": [
+      "Reduce live storage or call depth, or revise the budget using authoritative platform capacity."
+    ],
+    "example": "Scenario: a 4096-byte proven demand is compared with a 2048-byte budget at the same domain and level.",
+    "related": [
+      "S1122",
+      "S1123"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1122": {
+    "description": "The compiler cannot prove that the declared stack budget is satisfied.",
+    "explanation": "Unknown demand, missing target facts, an unavailable required measurement or an upper bound above the budget cannot certify fit. An upper bound exceeding the limit does not itself prove actual demand exceeds it; that distinction preserves the separate S1121 category. Rules: rules/analysis/stack_analysis.md §§6–8,59–61.",
+    "common_causes": [
+      "A budget depends on an opaque call without an adequate stack contract."
+    ],
+    "valid_alternatives": [
+      "Supply authoritative compatible facts or restructure the unknown contribution; do not treat an omitted estimate as zero."
+    ],
+    "example": "Scenario: an external call has no verified stack contribution, so a hard budget cannot be certified.",
+    "related": [
+      "S1121",
+      "S1123"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1123": {
+    "description": "The stack budget has a proven unbounded demand contribution.",
+    "explanation": "Unbounded is a positive analysis classification distinct from unknown. A finite budget cannot cover a proven unbounded recursive or other nesting path. Rules: rules/analysis/stack_analysis.md §§19–25,59–60.",
+    "common_causes": [
+      "A reachable recursive cycle has proven unbounded simultaneous frames."
+    ],
+    "valid_alternatives": [
+      "Bound the recursion with a valid proof or restructure it to use bounded stack depth."
+    ],
+    "example": "Scenario: a reachable recursive SCC has no terminating depth bound and is proven to grow stack without limit.",
+    "related": [
+      "S1121",
+      "S1122"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1126": {
+    "description": "Arena.Reset would invalidate a live dependency.",
+    "explanation": "Reset ends the current allocation epoch. A surviving reference, view, Owner, prepared reservation or retained dependency must not continue to require that epoch. Headroom proof does not discharge these lifetime obligations. Rules: rules/memory/arena.md §§35–38.",
+    "common_causes": [
+      "Resetting while a later use still depends on an Arena allocation."
+    ],
+    "valid_alternatives": [
+      "End every dependent use before Reset or move Reset after those dependencies have ended."
+    ],
+    "example": "Scenario: a reference to an Arena allocation is used after arena.Reset().",
+    "related": [
+      "S1127",
+      "S1222"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1127": {
+    "description": "Arena.Release would end storage required by a live dependency.",
+    "explanation": "Release is a terminal storage-domain action. It cannot invalidate surviving dependents, including dependencies held indirectly by aggregates or delayed uses. Rules: rules/memory/arena.md §§43–46.",
+    "common_causes": [
+      "Releasing an Arena whose allocated value or borrow is still needed."
+    ],
+    "valid_alternatives": [
+      "Complete the dependent lifetime before Release or extend the Arena's valid ownership lifetime."
+    ],
+    "example": "Scenario: an Owner backed by the Arena survives a call to Release.",
+    "related": [
+      "S1126",
+      "S1222"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1128": {
+    "description": "A reference escapes the local storage that keeps it valid.",
+    "explanation": "Returning a reference or carrying it in an owned aggregate does not extend its local referent's lifetime or promote storage to the heap. Rules: rules/analysis/escape_analysis.md §§5,11,30.",
+    "common_causes": [
+      "Returning a reference to a function-local value."
+    ],
+    "valid_alternatives": [
+      "Return an owned value or a reference whose origin is proven to outlive the destination."
+    ],
+    "example": "Scenario: a function returns ref local where local dies at function exit.",
+    "related": [
+      "S1129",
+      "S1132"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1129": {
+    "description": "A value carrying a short-lived dependency is stored in a longer-lived outer Place.",
+    "explanation": "Escape checks follow referent provenance through fields, views and aggregates rather than only direct reference syntax. Rules: rules/analysis/escape_analysis.md §§10,25,30.",
+    "common_causes": [
+      "Assigning a reference from an inner block into outer storage that survives the block."
+    ],
+    "valid_alternatives": [
+      "Keep the destination within the origin's lifetime or use independent owned storage."
+    ],
+    "example": "Scenario: an inner local is borrowed into an outer variable that is read after the inner scope exits.",
+    "related": [
+      "S1128",
+      "S1143"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1130": {
+    "description": "A reference escapes a match payload whose storage will not survive.",
+    "explanation": "Pattern binding does not create a longer-lived referent. The payload's ownership mode and originating union storage determine whether a returned borrow is valid. Rules: rules/analysis/escape_analysis.md §§23,30.",
+    "common_causes": [
+      "Returning a borrowed payload of a consumed or local match subject."
+    ],
+    "valid_alternatives": [
+      "Return the payload by legal ownership transfer, or borrow from a source with a sufficient lifetime."
+    ],
+    "example": "Scenario: a match on a local owned union returns a reference into its payload.",
+    "related": [
+      "S1128",
+      "S1052"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1131": {
+    "description": "A closure capture would retain a borrow beyond its origin's lifetime.",
+    "explanation": "Moving the closure object does not remove dependencies carried by its captures. Escaping closures must preserve every captured referent for their possible later uses. Rules: rules/analysis/escape_analysis.md §§20,39.",
+    "common_causes": [
+      "Returning or storing a closure that captures a short-lived local by reference."
+    ],
+    "valid_alternatives": [
+      "Capture an independently owned value where permitted or keep the closure within the borrow's valid lifetime."
+    ],
+    "example": "Scenario: a returned closure holds ref local from the returning function.",
+    "related": [
+      "S1128",
+      "S1167"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1132": {
+    "description": "Required escape provenance cannot be established.",
+    "explanation": "Unknown origin or retention is not a proof of safety. The diagnostic identifies the missing dependency facts without claiming that every possible execution necessarily dangles. Rules: rules/analysis/escape_analysis.md §§8,37,49.",
+    "common_causes": [
+      "An opaque call yields a reference without an adequate returned-origin contract."
+    ],
+    "valid_alternatives": [
+      "Use a boundary with authoritative origin/retention facts or avoid allowing its result to escape."
+    ],
+    "example": "Scenario: a returned reference has no proven source lifetime in the callee summary.",
+    "related": [
+      "S1128",
+      "S1166"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1133": {
+    "description": "A native variadic pack or its temporary storage escapes its call.",
+    "explanation": "The pack is a call-bounded read-only structure, not an ordinary owner or heap container. Borrowing or storing an element does not extend caller storage beyond the contract. Rules: rules/declarations/functions.md §§29–34.",
+    "common_causes": [
+      "Returning a reference into a variadic pack or retaining the pack itself."
+    ],
+    "valid_alternatives": [
+      "Consume the values within the call or explicitly construct independently owned output through a supported operation."
+    ],
+    "example": "Scenario: a function returns a slice reference into its temporary variadic pack.",
+    "related": [
+      "S1128",
+      "S1176"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1143": {
+    "description": "Static storage would retain a short-lived reference.",
+    "explanation": "Static destinations require referents that remain valid for every permitted later access. Static storage duration does not extend a local referent's lifetime. Rules: rules/analysis/escape_analysis.md §42; rules/declarations/static.md §5.",
+    "common_causes": [
+      "Storing ref local in a static field or variable."
+    ],
+    "valid_alternatives": [
+      "Store an owned independent value, or a reference with a proven compatible static lifetime and authority."
+    ],
+    "example": "Scenario: a static reference slot is assigned a borrow of a function-local value.",
+    "related": [
+      "S1129",
+      "S1269"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1144": {
+    "description": "Thread-local storage would retain a short-lived reference.",
+    "explanation": "The destination's longer storage lifetime does not make the borrowed local or its carried dependencies valid. Escape proof remains independent of where the holder's bytes reside. Rules: rules/analysis/escape_analysis.md §42.",
+    "common_causes": [
+      "Assigning a local borrow into thread-local storage that survives the call."
+    ],
+    "valid_alternatives": [
+      "Keep the borrow local or store a value whose complete dependencies outlive the destination."
+    ],
+    "example": "Scenario: a thread-local slot receives a reference to a local that is destroyed on return.",
+    "related": [
+      "S1143",
+      "S1129"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1159": {
+    "description": "A shared borrow overlaps an incompatible live borrow.",
+    "explanation": "Shared access cannot coexist with an exclusive borrow of overlapping storage. A lexical block ending is not required if the semantic borrow has already ended, but future retained uses keep it live. Rules: rules/memory/borrowing.md §§4,9–12.",
+    "common_causes": [
+      "Creating a shared borrow while an overlapping mutable borrow still has a future use."
+    ],
+    "valid_alternatives": [
+      "End the exclusive dependency first or borrow proven disjoint storage."
+    ],
+    "example": "Scenario: ref value is requested while an earlier ref mut value is still needed.",
+    "related": [
+      "S1160",
+      "S1161"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1160": {
+    "description": "A mutable borrow conflicts with an existing live borrow.",
+    "explanation": "Exclusive authority cannot overlap another active shared or mutable borrow of the same or possibly overlapping Place. Rules: rules/memory/borrowing.md §§4,10–12.",
+    "common_causes": [
+      "Creating ref mut while an overlapping reference is still live."
+    ],
+    "valid_alternatives": [
+      "Finish the earlier borrow before taking exclusive authority or use proven disjoint Places."
+    ],
+    "example": "Scenario: two mutable references to the same field would be live together.",
+    "related": [
+      "S1159",
+      "S1164"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1161": {
+    "description": "The owner is read while an exclusive borrow still controls the Place.",
+    "explanation": "Ownership availability does not grant simultaneous access through the owner during a mutable borrow. An availability test alone cannot end the borrow. Rules: rules/memory/borrowing.md §§6,10.",
+    "common_causes": [
+      "Reading an owner while a later use of its mutable reference remains."
+    ],
+    "valid_alternatives": [
+      "Read through the authorized reference or wait until its borrow has ended."
+    ],
+    "example": "Scenario: print value directly while ref mut value remains live for a later mutation.",
+    "related": [
+      "S1160",
+      "S1162"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1162": {
+    "description": "Mutation conflicts with a live borrow of overlapping storage.",
+    "explanation": "A write, replacement or setter may invalidate an existing shared observation or violate exclusive access. Borrow liveness includes aliases, captures and delayed uses. Rules: rules/memory/borrowing.md §§9–10,22.",
+    "common_causes": [
+      "Assigning a field while a shared reference to that field is still needed."
+    ],
+    "valid_alternatives": [
+      "Move the write after dependent uses or mutate a proven disjoint Place."
+    ],
+    "example": "Scenario: assigning value.Field precedes a later read through an existing shared borrow of that field.",
+    "related": [
+      "S1159",
+      "S1163"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1163": {
+    "description": "Ending ownership would invalidate an active borrow.",
+    "explanation": "Move, discard, replacement and destruction must respect live references and their transitive dependencies. Ownership transfer cannot silently abandon a borrow's referent. Rules: rules/memory/borrowing.md §22.",
+    "common_causes": [
+      "Moving or discarding a value still borrowed by a later use."
+    ],
+    "valid_alternatives": [
+      "Finish the borrowed use before transferring or ending ownership."
+    ],
+    "example": "Scenario: discard resource is followed by a read through a previously created reference to resource.",
+    "related": [
+      "S1162",
+      "S4001"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1164": {
+    "description": "A borrow carried across a loop backedge conflicts with a later iteration.",
+    "explanation": "The liveness proof includes reachable next-iteration uses, not only textual order in one body. An iteration boundary does not automatically end retained borrowed authority. Rules: rules/memory/borrowing.md §18.",
+    "common_causes": [
+      "Keeping a borrow in a holder used during the next iteration while taking a conflicting borrow."
+    ],
+    "valid_alternatives": [
+      "Keep the borrow iteration-local or restructure the carried state to avoid overlap."
+    ],
+    "example": "Scenario: an outer reference holder retains the previous iteration's borrow when the next iteration mutates its origin.",
+    "related": [
+      "S1160",
+      "S1162"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1165": {
+    "description": "The requested mutable borrow lacks mutable authority.",
+    "explanation": "A shared reference or immutable Place cannot be upgraded to exclusive write authority by adding ref mut. Reborrowing may narrow authority but cannot widen it. Rules: rules/memory/borrowing.md §§7,11.",
+    "common_causes": [
+      "Taking a mutable reference through a shared reference or immutable binding."
+    ],
+    "valid_alternatives": [
+      "Use shared access, or obtain legal mutable authority from an eligible mutable origin."
+    ],
+    "example": "Scenario: ref mut is requested for a field reached only through ref T.",
+    "related": [
+      "S1160",
+      "S1284"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1166": {
+    "description": "The compiler lacks the provenance needed to authorize this borrow.",
+    "explanation": "The compiler must know enough about origin, overlap and lifetime to preserve safe-reference guarantees. Unknown facts cannot be replaced with optimistic no-alias assumptions. Rules: rules/memory/borrowing.md §§12,23–24,29.",
+    "common_causes": [
+      "Borrowing through a boundary whose referent or retention facts are unresolved."
+    ],
+    "valid_alternatives": [
+      "Use a supported reference derivation with known origins or supply the required verified boundary facts."
+    ],
+    "example": "Scenario: a foreign result has no established safe referent provenance for a requested borrow.",
+    "related": [
+      "S1132",
+      "S1167"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1167": {
+    "description": "A borrow escapes the lifetime or retention permitted by its origin.",
+    "explanation": "Storing a reference inside an aggregate, closure or handle preserves its dependency; it does not convert it to ownership or extend its referent. Rules: rules/memory/borrowing.md §§20,23,29.",
+    "common_causes": [
+      "Returning, storing or capturing borrowed authority beyond its valid origin."
+    ],
+    "valid_alternatives": [
+      "Keep the dependent value within its permitted lifetime or transfer independently owned data."
+    ],
+    "example": "Scenario: a reference to a local is captured by a closure retained after the local scope ends.",
+    "related": [
+      "S1128",
+      "S1131"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1168": {
+    "description": "A borrow requires an addressable eligible Place.",
+    "explanation": "An arbitrary computed value or property result is not automatically independently borrowable storage. Defined call-bound temporary borrowing is a specific exception, not general lifetime extension. Rules: rules/memory/borrowing.md §5.",
+    "common_causes": [
+      "Applying ref to an expression without an eligible addressable origin."
+    ],
+    "valid_alternatives": [
+      "Bind a value in suitable storage or use a documented call-bound temporary-borrow form where permitted."
+    ],
+    "example": "Scenario: a property read returning a value is treated as if it were a borrowable backing field.",
+    "related": [
+      "S1169",
+      "S1288"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1169": {
+    "description": "This reference boundary requires explicit ref syntax.",
+    "explanation": "A value argument does not silently acquire borrowed authority just because the parameter is a reference. The call site must expose the required borrow, including its mutability. Rules: rules/memory/borrowing.md §§5,15.",
+    "common_causes": [
+      "Passing a bare owner to a reference parameter."
+    ],
+    "valid_alternatives": [
+      "Write the legal ref or ref mut expression; for collection slices use the explicitly defined slice-borrow spelling."
+    ],
+    "example": "Scenario: a parameter expects ref int but receives bare value instead of ref value.",
+    "related": [
+      "S1165",
+      "S1176"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1176": {
+    "description": "An explicit ownership move targets a borrowed parameter.",
+    "explanation": "Borrowed parameters accept authority to access a value, not ownership of the value. The explicit move permission for ordinary owned parameters does not make reference parameters consuming. Rules: rules/memory/ownership.md §13; rules/memory/borrowing.md §15.",
+    "common_causes": [
+      "Writing a move argument for a ref or ref mut parameter."
+    ],
+    "valid_alternatives": [
+      "Pass the required explicit borrow, or change the receiving API only if ownership transfer is actually intended."
+    ],
+    "example": "Scenario: Borrow(<-resource) is used where Borrow expects ref Resource.",
+    "related": [
+      "S1169",
+      "S1288"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1194": {
+    "description": "A guard consumes a pattern binding before its arm is committed.",
+    "explanation": "A false guard must permit evaluation of later arms without losing the subject's required ownership. Consuming a tentative binding in the guard breaks that continuation. Rules: rules/declarations/unions.md §11; rules/control-flow/flowcontrol_match.md — Guards; rules/memory/ownership.md §28.",
+    "common_causes": [
+      "Moving or discarding a payload binding inside a match guard."
+    ],
+    "valid_alternatives": [
+      "Keep the guard observational and perform the transfer in the selected arm body."
+    ],
+    "example": "Scenario: a match guard calls a consuming function on its bound payload before the guard result is known.",
+    "related": [
+      "S1052",
+      "S1288"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1203": {
+    "description": "Deferred cleanup contains an invalid control-flow exit.",
+    "explanation": "A deferred body runs as registered cleanup; it cannot use a control transfer that escapes to an enclosing function or loop and disrupts required cleanup ordering. Rules: rules/memory/destruction.md §§6,19; rules/control-flow/defer.md §§16–17.",
+    "common_causes": [
+      "Returning from an enclosing callable or breaking an outer loop inside defer."
+    ],
+    "valid_alternatives": [
+      "Keep cleanup locally completing and perform the enclosing control decision outside the deferred body."
+    ],
+    "example": "Scenario: a defer body tries to return a value from the function that registered it.",
+    "related": [
+      "S1086",
+      "S1084"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1222": {
+    "description": "A value is used after its required Arena storage was invalidated.",
+    "explanation": "Reset or Release invalidates dependent allocation epochs/domains. Reusing an address does not restore the old reference or owner identity. Rules: rules/memory/arena.md §§35–38,43–44; rules/memory/reference_model.md §§30,44–46.",
+    "common_causes": [
+      "Using an Arena-backed reference after Reset or Release."
+    ],
+    "valid_alternatives": [
+      "Complete uses before invalidation or obtain a new valid value from the new allocation epoch."
+    ],
+    "example": "Scenario: oldView is read after the backing Arena was reset.",
+    "related": [
+      "S1126",
+      "S1127"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1229": {
+    "description": "The selected plan cannot realize a required runtime startup facility.",
+    "explanation": "Startup requirements are typed and plan-owned. An unsupported facility cannot be supplied by an implicit host runtime or by arbitrary user module initialization. Rules: rules/compiler/initialization.md §§8,11–14,40.",
+    "common_causes": [
+      "Reachable semantics require a runtime facility without a supported target realization."
+    ],
+    "valid_alternatives": [
+      "Select a compatible target/provider or avoid the unsupported requirement until its initialization path exists."
+    ],
+    "example": "Scenario: the plan requires a runtime startup action that the current target cannot lower.",
+    "related": [
+      "S1230",
+      "S1233"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1230": {
+    "description": "Startup requirements have a dependency cycle.",
+    "explanation": "No legal order can establish actions whose prerequisites depend cyclically on one another. Startup ordering follows actual typed dependencies, not import order. Rules: rules/compiler/initialization.md §§15–16.",
+    "common_causes": [
+      "Two startup actions each require the other to be established first."
+    ],
+    "valid_alternatives": [
+      "Remove the cyclic requirement or restructure the runtime/provider dependencies."
+    ],
+    "example": "Scenario: startup action A requires B and B requires A.",
+    "related": [
+      "S1231",
+      "S1229"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1231": {
+    "description": "Shutdown lifetime dependencies have a cycle.",
+    "explanation": "Shutdown is ordered from actual teardown dependencies and is not mechanically reversed startup. A cyclic teardown plan cannot preserve every required lifetime. Rules: rules/compiler/initialization.md §§31–34.",
+    "common_causes": [
+      "Two teardown actions each need the other's resource to remain live until afterward."
+    ],
+    "valid_alternatives": [
+      "Restructure resource dependencies to establish a valid deterministic shutdown order."
+    ],
+    "example": "Scenario: teardown A must precede B while teardown B must also precede A.",
+    "related": [
+      "S1230",
+      "S1232"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1232": {
+    "description": "Required static destruction has no supported shutdown realization.",
+    "explanation": "Static ownership responsibilities must survive into the canonical shutdown plan. Silently omitting cleanup is not a valid workaround for missing lowering support. Rules: rules/compiler/initialization.md §§23,33,40.",
+    "common_causes": [
+      "A selected static owns a non-trivial resource unsupported by the current shutdown path."
+    ],
+    "valid_alternatives": [
+      "Use supported static state or move the resource into explicit application lifetime management until static teardown is supported."
+    ],
+    "example": "Scenario: a static owned resource needs destruction but the plan has no supported action for it.",
+    "related": [
+      "S1231",
+      "S1269"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1233": {
+    "description": "The plan's required termination policy cannot be realized.",
+    "explanation": "Normal shutdown, forced termination and process status are distinct contracts. A compiler cannot substitute an arbitrary exit behavior or ignore mandatory cleanup policy. Rules: rules/compiler/initialization.md §§23–24,35–36.",
+    "common_causes": [
+      "A target requests an unsupported termination/teardown contract."
+    ],
+    "valid_alternatives": [
+      "Select a supported target termination policy through the owning configuration, or remove the unsupported requirement."
+    ],
+    "example": "Scenario: the requested executable termination requires behavior absent from the target adapter.",
+    "related": [
+      "S1229",
+      "S1232"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1247": {
+    "description": "A fallible creation result still carries an unresolved handle obligation.",
+    "explanation": "Successful creation owns a lifecycle responsibility while failure follows the creation contract. Treating the result as an ordinary discarded value loses that distinction. Rules: rules/concurrency/spawn.md — Creation and lifecycle; rules/memory/ownership.md §28.",
+    "common_causes": [
+      "Ignoring or discarding the Result returned by a creation operation."
+    ],
+    "valid_alternatives": [
+      "Handle failure and bind the successful handle before applying its required completion or permitted detach operation."
+    ],
+    "example": "Scenario: a fallible spawn result is discarded before distinguishing Ok(handle) from Err.",
+    "related": [
+      "S1005",
+      "S1281"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1269": {
+    "description": "A consuming operation would leave static storage unavailable.",
+    "explanation": "Static storage remains valid and initialized for its declared lifetime. Ownership consumption cannot create an empty static slot through a move, discard, consuming receiver or consuming pattern. Rules: rules/declarations/static.md §5A; rules/memory/ownership.md — MD-130 static storage amendment.",
+    "common_causes": [
+      "Moving an owned value out of a static variable."
+    ],
+    "valid_alternatives": [
+      "Borrow the static, copy only when permitted, or use a supported replacement operation that preserves its contract."
+    ],
+    "example": "Scenario: a static resource is passed with an ownership-consuming move marker.",
+    "related": [
+      "S1143",
+      "S1288"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1275": {
+    "description": "An Owner or PreparedOwner payload or construction is invalid.",
+    "explanation": "These are unique compiler-known ownership capabilities, not user-forgeable wrappers. Direct safe-reference payloads, empty defaults and forged casts/literals cannot establish their valid initialized ownership state. Rules: rules/memory/owner.md §§2–3,9.",
+    "common_causes": [
+      "Instantiating Owner with a direct ref payload or fabricating an Owner without a live owned value."
+    ],
+    "valid_alternatives": [
+      "Use an admissible owned payload and the approved ownership construction operations."
+    ],
+    "example": "Scenario: Owner[ref int] is requested as if borrowed authority were an owned payload.",
+    "related": [
+      "S1278",
+      "S1288"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1278": {
+    "description": "AbandonPrepared lacks proof that the reservation belongs to this ArenaDomain.",
+    "explanation": "The reservation's exact origin must match the receiver on every reachable path. Similar addresses, equal types or the same provider do not prove domain identity. Rules: rules/memory/owner.md §6(9).",
+    "common_causes": [
+      "Abandoning prepared storage through another Arena or an unresolved merged origin."
+    ],
+    "valid_alternatives": [
+      "Use the originating Arena while its domain and reservation remain valid and provable."
+    ],
+    "example": "Scenario: a reservation from arenaA is passed to arenaB.AbandonPrepared.",
+    "related": [
+      "S1275",
+      "S1127"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1280": {
+    "description": "An owned child handle reaches a boundary without its required lifecycle resolution.",
+    "explanation": "Ordinary value destruction does not imply arbitrary cancellation or completion of child execution. The handle's kind and contract determine its legal terminal operations. Rules: rules/concurrency/spawn.md — Lifecycle requirements; rules/memory/destruction.md §25.",
+    "common_causes": [
+      "Letting a child handle escape scope without completion, transfer or permitted detach."
+    ],
+    "valid_alternatives": [
+      "Complete the child, explicitly transfer its lifecycle obligation, or use a legal detach after handling creation."
+    ],
+    "example": "Scenario: a successful creation handle is left owned at scope exit without its required terminal action.",
+    "related": [
+      "S1247",
+      "S1281"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1281": {
+    "description": "Detach is attempted before fallible creation is handled.",
+    "explanation": "Detach acts on a successfully created child handle, not on an unresolved creation Result. Creation failure and child completion remain separate failure channels. Rules: rules/concurrency/spawn.md — Creation and detach.",
+    "common_causes": [
+      "Trying to detach the wrapper Result before extracting its successful handle."
+    ],
+    "valid_alternatives": [
+      "Handle creation failure first, then detach the successful handle only where its kind permits it."
+    ],
+    "example": "Scenario: Detach is requested on a fallible spawn result rather than its Ok handle.",
+    "related": [
+      "S1247",
+      "S1280"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1284": {
+    "description": "The assignment path provides no mutable authority to its destination.",
+    "explanation": "A mutable-looking field type does not grant permission to write through an immutable root or shared reference. Authority is checked over the complete Place path. Rules: rules/memory/ownership.md §§7–8.",
+    "common_causes": [
+      "Writing a field, element or dereference reached through immutable authority."
+    ],
+    "valid_alternatives": [
+      "Obtain a legal mutable root/reference or use a read-only operation."
+    ],
+    "example": "Scenario: an element assignment is made through ref T[] instead of ref mut T[].",
+    "related": [
+      "S1285",
+      "S1165"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1285": {
+    "description": "An assignment attempts to change an immutable binding.",
+    "explanation": "Availability and mutability are separate: an available value is not necessarily writable, and moving from an immutable binding does not grant later assignment permission. Rules: rules/memory/ownership.md §7.",
+    "common_causes": [
+      "Assigning a new value to an immutable local binding."
+    ],
+    "valid_alternatives": [
+      "Declare the binding mutable when mutation is intended or introduce a new binding."
+    ],
+    "example": "Scenario: let count := 1 is followed by count = 2.",
+    "related": [
+      "S1047",
+      "S1284"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1286": {
+    "description": "A variable is used on a path where it has not been assigned a value.",
+    "explanation": "Definite assignment must hold on every reachable incoming path before reads, borrows or captures. Declared storage alone does not contain a valid initialized value. Rules: rules/memory/ownership.md §5.2; rules/compiler/compiler_analysis.md §32.",
+    "common_causes": [
+      "Only one branch initializes a mutable local before a later read."
+    ],
+    "valid_alternatives": [
+      "Initialize the variable on every continuing path or move the use into a path where assignment is proven."
+    ],
+    "example": "Scenario: a conditional initializes value, then value is read after the join regardless of the condition.",
+    "related": [
+      "S1009",
+      "S1089"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1287": {
+    "description": "Discard has no actual value operand.",
+    "explanation": "Discard ends or intentionally ignores a real expression or Place according to its contract. The wildcard is not an owned value that can be discarded. Rules: rules/control-flow/discard.md §§2,5.",
+    "common_causes": [
+      "Writing bare discard or discard _."
+    ],
+    "valid_alternatives": [
+      "Supply the intended expression/Place, or remove the empty operation."
+    ],
+    "example": "Scenario: discard _ names a wildcard rather than a value.",
+    "related": [
+      "S1006",
+      "A3002"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1288": {
+    "description": "This explicit move has no eligible owned source or ownership destination.",
+    "explanation": "A move transfers an available independently tracked owned Place. It cannot manufacture ownership from borrowed storage, consume an ineligible expression or transfer into a borrowed destination. Rules: rules/memory/ownership.md §§10–14.",
+    "common_causes": [
+      "Applying a move marker to a non-owned projection or an ineligible temporary."
+    ],
+    "valid_alternatives": [
+      "Transfer an eligible owned Place, use an explicit borrow for borrowed parameters, or forward a fresh temporary directly."
+    ],
+    "example": "Scenario: a property result with no independent owned Place is used as an explicit move source.",
+    "related": [
+      "S1176",
+      "S1289"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1289": {
+    "description": "Ownership transfers overlap their source or another transfer.",
+    "explanation": "A transaction cannot consume the same storage twice or move a value into itself. Overlap is determined by Place identity and projections, not just different variable spellings. Rules: rules/memory/ownership.md §14; rules/memory/copy_move.md §8.",
+    "common_causes": [
+      "Self-move assignment or two arguments consuming overlapping parent/field Places."
+    ],
+    "valid_alternatives": [
+      "Use disjoint ownership sources and a nonoverlapping destination, preserving required evaluation order."
+    ],
+    "example": "Scenario: one call transfers both a whole aggregate and its owned field.",
+    "related": [
+      "S1288",
+      "S1090"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1291": {
+    "description": "A close-tracked owned resource remains open at scope exit.",
+    "explanation": "The resource's explicit close obligation is separate from destruction of its holder. Automatic storage cleanup cannot silently satisfy a contract requiring prior close or transfer. Rules: rules/memory/destruction.md §6.",
+    "common_causes": [
+      "Leaving a tracked open resource owned when its scope ends."
+    ],
+    "valid_alternatives": [
+      "Close it through the documented API, register permitted cleanup at acquisition, or transfer its responsibility explicitly."
+    ],
+    "example": "Scenario: a resource that requires Close remains open when its owning scope returns.",
+    "related": [
+      "S1006",
+      "S1280"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S4001": {
+    "description": "A discarded value is used after its ownership ended.",
+    "explanation": "Discard leaves the former Place unavailable. It is not a no-op hint, and a later read, borrow or second transfer cannot reuse the old value. Rules: rules/control-flow/discard.md §§5,26; rules/memory/ownership.md §§5–6.",
+    "common_causes": [
+      "Accessing a named Place after discard ended its owned value."
+    ],
+    "valid_alternatives": [
+      "Use the value before discard, remove an unintended discard, or legally reinitialize eligible mutable storage."
+    ],
+    "example": "Scenario: discard resource is followed by Use(resource).",
+    "related": [
+      "S1088",
+      "S1163"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

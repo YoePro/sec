@@ -146,7 +146,7 @@ func (a *Analyzer) checkStaleArenaReference(symbol Symbol, token lexer.Token) bo
 		return false
 	}
 	for _, origin := range referenceOriginAlternatives(symbol.Type) {
-		if origin.Storage != StorageOriginArena || origin.Name == "" || origin.Generation == a.arenaGenerations[origin.Name] {
+		if origin.Storage != StorageOriginArena || origin.Name == "" || a.arenaGenerationCurrent(origin.Name, origin.Generation) {
 			continue
 		}
 		display := origin.DisplayName

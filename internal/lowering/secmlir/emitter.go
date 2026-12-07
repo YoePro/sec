@@ -250,6 +250,12 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 	if len(function.ReturnOrigins) > 0 {
 		fmt.Fprintf(&e.out, ", sec.return_origins = %s", returnOriginsText(function.ReturnOrigins))
 	}
+	if function.Test != nil {
+		e.out.WriteString(", sec.test_entry = " + testEntryAttribute(function.Test))
+	}
+	if function.Subtest != nil {
+		e.out.WriteString(", sec.subtest = " + subtestAttribute(function.Subtest))
+	}
 	e.out.WriteByte('}')
 	if function.Extern || function.Imported {
 		e.emitLocation(function.Location)
@@ -303,7 +309,12 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 func (e *emitter) emitOperation(function *semantic.Function, operation semantic.Operation, values map[semantic.ValueID]semantic.Value, storages map[semantic.StorageID]semantic.Storage) error {
 	e.out.WriteString("    ")
 	if facts := operation.FloatSemantics; facts.SourceType != 0 {
-		source, _ := e.module.Types.Lookup(facts.SourceType)
+		// The fact names the float family; a named (possibly chained) float
+		// keeps its identity in the operand type and reports its carrier (MD-150).
+		source, ok := e.module.Types.Lookup(facts.SourceType)
+		for depth := 0; ok && source.Kind == semantic.TypeNamed && depth < 64; depth++ {
+			source, ok = e.module.Types.Lookup(source.Base)
+		}
 		e.extraAttributes = append(e.extraAttributes, "sec.float_source_scalar = "+mlirString(source.Name))
 	}
 	switch operation.Kind {
@@ -333,6 +344,10 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.finishResultOperation(operation)
 	case semantic.OpBoolNot:
 		return e.emitBooleanNot(operation)
+	case semantic.OpTestEvent:
+		if err := e.emitTestEvent(operation, values); err != nil {
+			return err
+		}
 	case semantic.OpConstFloat:
 		if err := e.emitResult(operation); err != nil {
 			return err

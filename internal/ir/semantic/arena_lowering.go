@@ -60,15 +60,50 @@ func (fb *functionBuilder) buildArenaCall(call *ast.CallExpression) (builtValue,
 }
 
 // nextArenaState advances the owner state version of a domain created in
-// this function: before is the current version, after a fresh successor.
+// this function: before is the current version, after a fresh successor
+// never numbered before in this function.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — § 121.
 func (fb *functionBuilder) nextArenaState(domain sema.InvalidationDomainID) (uint32, uint32, bool) {
 	before, known := fb.arenaStates[domain]
 	if !known || before == 0 {
 		return 0, 0, false
 	}
-	fb.arenaStates[domain] = before + 1
-	return before, before + 1, true
+	after := fb.freshArenaState(domain, before)
+	fb.arenaStates[domain] = after
+	return before, after, true
+}
+
+// freshArenaState numbers a state version of domain above every version
+// numbered so far, including current.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — § 121.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 121, 139–140.
+func (fb *functionBuilder) freshArenaState(domain sema.InvalidationDomainID, current uint32) uint32 {
+	if fb.arenaStateHigh == nil {
+		fb.arenaStateHigh = map[sema.InvalidationDomainID]uint32{}
+	}
+	high := max(fb.arenaStateHigh[domain], current)
+	fb.arenaStateHigh[domain] = high + 1
+	return high + 1
+}
+
+// enterDeferArenaStates starts the state-version chain of every Arena domain
+// inside a defer region at a fresh version: the body runs at cleanup time,
+// after operations the function body builds later, so its first operation
+// continues the unknown cleanup-time state rather than the state where the
+// defer registered. The returned function restores the body's chain.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 121, 139–140;
+// rules/control-flow/defer.md — § 24.
+func (fb *functionBuilder) enterDeferArenaStates() func() {
+	saved := make(map[sema.InvalidationDomainID]uint32, len(fb.arenaStates))
+	for domain, state := range fb.arenaStates {
+		saved[domain] = state
+		if state != 0 {
+			fb.arenaStates[domain] = fb.freshArenaState(domain, state)
+		}
+	}
+	return func() {
+		fb.arenaStates = saved
+	}
 }
 
 // arenaReceiverPlace is the writable Arena Place of a mutating operation: the
@@ -79,6 +114,9 @@ func (fb *functionBuilder) nextArenaState(domain sema.InvalidationDomainID) (uin
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 87, 106, 113-115.
 func (fb *functionBuilder) arenaReceiverPlace(receiver ast.Expression, plan sema.ResolvedArenaOperationPlan, token lexer.Token) (builtValue, bool, error) {
 	if plan.BackingKind != sema.ArenaBackingCallerSupplied {
+		if place, captured := fb.capturedArenaOwner(receiver); captured {
+			return place, true, nil
+		}
 		owned, stored := fb.ownedStorageOf(receiver)
 		if !stored {
 			return builtValue{}, false, fb.unsupported("Arena "+string(plan.Operation)+" on an owner without local storage", token)
@@ -291,6 +329,13 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 	}
 	owned, stored := fb.ownedStorages[fact.ID]
 	action, tracked := fb.trackedActions[fact.ID]
+	// A Release in a defer body consumes the captured owner through its
+	// writable capture Place and cancels the owner's automatic destruction,
+	// which runs after the defer (P19 § 139; defer.md § 25).
+	captured, inDefer := fb.capturedArenaOwner(identifier)
+	if inDefer {
+		stored = true
+	}
 	if !stored || !tracked {
 		return builtValue{}, fb.unsupported("Arena Release of an owner without tracked local storage", token)
 	}
@@ -302,8 +347,13 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 		return builtValue{}, fb.unsupported("Arena Release without a numbered owner state", token)
 	}
 	loc := location(token)
-	place := fb.ownedStoragePlace(owned, token)
-	arena := fb.newValue(owned.typ, OwnershipOwned, loc)
+	place, arenaType := captured, captured.typ
+	if !inDefer {
+		place, arenaType = fb.ownedStoragePlace(owned, token), owned.typ
+	} else if typ, ok := fb.owner.module.Types.Lookup(arenaType); ok {
+		arenaType = typ.Element
+	}
+	arena := fb.newValue(arenaType, OwnershipOwned, loc)
 	fb.emit(Operation{Kind: OpOwnMoveFromPlace, Operands: []ValueID{place.id}, Results: []Value{arena}, Ownership: &OwnershipFacts{}, Location: loc})
 	facts := arenaBackingFacts(plan, sema.BackingTransitionEndDomain)
 	if backing == "none" {
@@ -319,4 +369,27 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 	fb.emitAll(fb.ownedCancels(fact.ID, action, "released", false, loc))
 	void := fb.owner.module.Types.Intern(Type{Kind: TypeVoid})
 	return builtValue{typ: void}, nil
+}
+
+// capturedArenaOwner is the writable capture Place through which a defer body
+// reaches an Arena owner declared outside it (P19 §§ 139–140).
+// Rules: rules/control-flow/defer.md — §§ 9–11.
+func (fb *functionBuilder) capturedArenaOwner(receiver ast.Expression) (builtValue, bool) {
+	if !fb.inDeferBody {
+		return builtValue{}, false
+	}
+	name, ok := receiver.(*ast.Identifier)
+	if !ok {
+		return builtValue{}, false
+	}
+	fact, ok := fb.owner.analyzer.ResolvedBindingOf(name)
+	if !ok {
+		return builtValue{}, false
+	}
+	bound, ok := fb.bindings[fact.ID]
+	if !ok || bound.capture == 0 || !bound.mutable {
+		return builtValue{}, false
+	}
+	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: bound.typ, Mutable: true})
+	return builtValue{id: bound.capture, typ: placeType}, true
 }

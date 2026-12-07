@@ -165,5 +165,14 @@ func TestPipelineCapabilitySourceAndUnclassifiedFailure(t *testing.T) {
 		if value.Arguments["proof_state"] != "" {
 			t.Fatal("fabricated proof", value)
 		}
+		want := diagnostics.ClassUnclassified
+		if value.Arguments["category"] == "unsupported-lowering" {
+			want = diagnostics.ClassCompilerCapability
+		} else if value.ID != nil {
+			want = diagnostics.Classify(*value.ID)
+		}
+		if value.Class != want {
+			t.Fatal("lost typed boundary class", value)
+		}
 	}
 }

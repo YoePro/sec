@@ -1,0 +1,59 @@
+module main
+
+// MD-150 (P20; core-library.md § 9.4(1)-(2)): named and chained binary floats
+// keep their named type through literals, operators, call arguments and the
+// float member forms, and run with the exact binary64/binary32 semantics of
+// their carrier (round-to-nearest-even, signed zero, NaN unordered).
+
+type Measurement float64
+type Reading Measurement
+type Narrow float32
+
+fn Scale(value: Measurement, factor: Measurement) Measurement {
+    return value * factor
+}
+
+fn Same(a: Measurement, b: Measurement) bool {
+    return a == b && 1.0g / float64(a) == 1.0g / float64(b)
+}
+
+fn main() int {
+    let half: Measurement := 0.5
+    let tenth: Measurement := 0.1
+    let fifth: Measurement := 0.2
+    if tenth + fifth == 0.3 {
+        return 1
+    }
+    if float64(tenth + fifth) != 0.1g + 0.2g {
+        return 2
+    }
+    if Scale(half, 5.0) != 2.5 || -half >= 0.0 || +half != half {
+        return 3
+    }
+    let negative: Measurement := -2.5
+    if negative.Abs != 2.5 || negative.Floor != -3.0 || negative.Round != -2.0 || !Same(negative.Ceiling, -2.0) {
+        return 4
+    }
+    let zero: Measurement := 0.0
+    let minusZero: Measurement := -zero
+    if !Same(minusZero.Min(zero), minusZero) || !Same(zero.Max(minusZero), zero) {
+        return 5
+    }
+    let nan := Measurement.NaN
+    if nan == nan || !nan.IsNaN || nan < half || nan >= half || !(nan != nan) {
+        return 6
+    }
+    let reading: Reading := 7.25
+    let other: Reading := 7.5
+    if reading >= other || reading.Floor != 7.0 || (reading + other).Truncate != 14.0 {
+        return 7
+    }
+    let narrow: Narrow := 16777216.0
+    if narrow + 1.0 != narrow || !(narrow.IsNormal) {
+        return 8
+    }
+    if Measurement.Max.IsInfinite || !(Measurement.Infinity.IsInfinite) {
+        return 9
+    }
+    return 42
+}

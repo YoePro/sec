@@ -104,6 +104,7 @@ func TestArenaResetHeadroomGuardsProveReset(t *testing.T) {
 		"fresh guard per reset": "    if arena.HasResetHeadroom {\n        arena.Reset()\n    }\n    if arena.HasResetHeadroom {\n        arena.Reset()\n    }\n",
 		"guard inside loop":     "    let mut i: uint := 0\n    while i < 3 {\n        if arena.HasResetHeadroom {\n            arena.Reset()\n        }\n        i = i + 1\n    }\n",
 		"allocation between":    "    if arena.HasResetHeadroom {\n        let value := arena.New[int]()\n        arena.Reset()\n    }\n",
+		"guard inside defer":    "    defer {\n        if arena.HasResetHeadroom {\n            arena.Reset()\n        }\n    }\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			source := arenaHeadroomSource(body)
@@ -147,6 +148,9 @@ func TestArenaResetHeadroomUnprovenResets(t *testing.T) {
 		"other domain":       {"    let mut other: byte[8]\n    let mut second := Arena.FromBuffer(ref mut other[..])\n    if second.HasResetHeadroom {\n        arena.Reset()\n    }\n", "arena.Reset()", 1},
 		"false edge":         {"    if arena.HasResetHeadroom {\n    } else {\n        arena.Reset()\n    }\n", "arena.Reset()", 1},
 		"stored then reset":  {"    let can := arena.HasResetHeadroom\n    arena.Reset()\n    if can {\n        arena.Reset()\n    }\n", "arena.Reset()", 2},
+		// A defer body runs at cleanup time: an observation where it
+		// registered proves nothing there (defer.md § 24; § 132(7)).
+		"guard outside defer": {"    if arena.HasResetHeadroom {\n        defer {\n            arena.Reset()\n        }\n    }\n", "arena.Reset()", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			source := arenaHeadroomSource(tc.body)

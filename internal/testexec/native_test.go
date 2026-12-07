@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	platformtarget "sec/internal/platform/target"
+	"sec/internal/sema"
 	"strconv"
 	"testing"
 	"time"
@@ -37,9 +38,9 @@ func TestNativeProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"passed", "failed", "skipped", "failfast", "wrong-plan", "wrong-run", "wrong-protocol", "missing", "empty", "malformed", "overflow", "extra", "unknown-field", "crash", "partial-crash", "timeout", "cancel"} {
+	for _, mode := range []string{"passed", "failed", "skipped", "failfast", "unexpected", "noisy", "count-mismatch", "unknown-test", "unknown-assertion", "missing", "empty", "malformed", "crash", "partial-crash", "late-crash", "timeout", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
-			request := providerRequest(t, 64)
+			request := nativeRequest(t)
 			request.Artifact.Path = filepath.Join(directory, mode)
 			request.Artifact.Plan = plan
 			request.Artifact.Variant = "native-debug"
@@ -126,40 +127,65 @@ func TestNativeProvider(t *testing.T) {
 			}
 			result = Run(ctx, provider, request)
 			switch mode {
-			case "passed", "failed", "skipped", "failfast":
+			case "passed", "failed", "skipped", "failfast", "unexpected", "noisy":
 				if result.Status != Completed || result.Err != nil {
 					t.Fatalf("%+v", result)
 				}
 				expected := Passed
-				if mode == "failed" || mode == "failfast" {
+				if mode == "failed" || mode == "failfast" || mode == "unexpected" {
 					expected = Failed
 				}
 				if mode == "skipped" {
 					expected = Skipped
 				}
-				if result.Report.Invocations[0].Outcome != expected {
+				first := result.Report.Invocations[0]
+				if first.Outcome != expected || first.Identity.Path[0] != request.Artifact.Tests[0].Identity.Path[0] {
 					t.Fatal(result)
 				}
-				if mode == "failfast" && len(result.Report.NotRun) != 1 {
-					t.Fatal(result)
+				switch mode {
+				case "failfast":
+					if len(result.Report.Invocations) != 1 || len(result.Report.NotRun) != 1 {
+						t.Fatal(result)
+					}
+				case "failed":
+					if len(first.Failures) != 1 || first.Failures[0].Kind != "expect-failed" || first.Failures[0].Message != "first" || first.Failures[0].Source.Line != 11 ||
+						len(first.Logs) != 1 || first.Logs[0] != "note" || result.Report.Invocations[1].Outcome != Passed {
+						t.Fatalf("failure records: %+v", result.Report)
+					}
+				case "skipped":
+					if first.Message != "later" {
+						t.Fatalf("skip message: %+v", first)
+					}
+				case "unexpected":
+					second := result.Report.Invocations[1]
+					if first.Failures[0].UnexpectedError != "E.Broken" || second.Failures[0].UnexpectedError != "E (error identity 2)" {
+						t.Fatalf("unexpected errors: %+v", result.Report)
+					}
 				}
 			default:
 				if result.Status != ExecutionFailed {
 					t.Fatalf("false completion: %+v", result)
 				}
-				if mode == "crash" || mode == "partial-crash" {
-					found := false
-					for _, fault := range result.Report.Faults {
-						if fault.Kind == Crash {
-							found = true
+				if mode == "crash" && (len(result.Report.Faults) == 0 || result.Report.Faults[0].Kind != Crash) {
+					t.Fatalf("process crash was not classified: %+v", result)
+				}
+				if mode == "partial-crash" || mode == "late-crash" {
+					var crash *Fault
+					for index := range result.Report.Faults {
+						if result.Report.Faults[index].Kind == Crash {
+							crash = &result.Report.Faults[index]
 						}
 					}
-					if !found {
+					if crash == nil {
 						t.Fatalf("process crash was not classified: %+v", result)
 					}
-				}
-				if mode == "partial-crash" && len(result.Report.Invocations) != 2 {
-					t.Fatalf("lost completed observations: %+v", result)
+					// The crash is attributed to the started, unfinished test only.
+					if mode == "partial-crash" && (len(result.Report.Invocations) != 1 || crash.Active == nil || crash.Active.Path[0] != request.Artifact.Tests[1].Identity.Path[0]) {
+						t.Fatalf("partial crash evidence: %+v", result.Report)
+					}
+					if mode == "late-crash" && (len(result.Report.Invocations) != 2 || crash.Active != nil) {
+						t.Fatalf("late crash evidence: %+v", result.Report)
+					}
 				}
 			}
 			changedFacts := request
@@ -182,7 +208,7 @@ func TestNativeProvider(t *testing.T) {
 	}
 
 	t.Run("launch-failure", func(t *testing.T) {
-		request := providerRequest(t, 64)
+		request := nativeRequest(t)
 		request.Artifact.Path = filepath.Join(directory, "invalid-image")
 		request.Artifact.Plan = plan
 		if err := os.WriteFile(request.Artifact.Path, []byte("invalid native image"), 0700); err != nil {
@@ -207,4 +233,28 @@ func TestNativeProvider(t *testing.T) {
 	if _, err := NewNativeProvider(request.Artifact); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("foreign target accepted: %v", err)
 	}
+	unnumbered := nativeRequest(t)
+	unnumbered.Artifact.Path, unnumbered.Artifact.Plan = binary, plan
+	unnumbered.Artifact.Tests[1].ID = 1
+	if _, err := NewNativeProvider(unnumbered.Artifact); err == nil {
+		t.Fatal("duplicate compact TestId admitted")
+	}
+}
+
+// nativeRequest is the provider request with the compact TestIds and the
+// host-side assertion metadata of the hosted event transport.
+func nativeRequest(t *testing.T) Request {
+	t.Helper()
+	request := providerRequest(t, 64)
+	for index := range request.Artifact.Tests {
+		test := &request.Artifact.Tests[index]
+		test.ID = uint32(index + 1)
+		test.Assertions = []Assertion{
+			{ID: 1, Kind: "expect-failed", Message: "first", Source: sema.TestSourceLocation{File: test.Source.File, Line: 11, Column: 5}},
+			{ID: 2, Kind: "skip", Message: "later"},
+			{ID: 3, Kind: "log", Message: "note"},
+			{ID: 4, Kind: "unexpected-error", ErrorType: "E", ErrorValues: map[uint32]string{1: "E.Broken"}},
+		}
+	}
+	return request
 }

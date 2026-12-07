@@ -21,6 +21,18 @@ type BuildOptions struct {
 	// itself never calls them, because importing modules declare them
 	// (semantic_ir.md § 5(1); linking.md § 15).
 	Exported bool
+	// Tests builds the requested module's valid test bodies as test entries
+	// (testing.md § 33.1); it requires a TestCompilationPlan analysis.
+	Tests bool
+	// TestSelection, when non-nil, limits the built test entries to the
+	// selected tests (testing.md §§ 28.6-28.7, 34.4). Unselected tests keep
+	// their compact TestId position, so a TestId never depends on the
+	// selection; they are neither built nor linked.
+	TestSelection func(sema.TestIdentity) bool
+	// TestIDBase offsets the compact TestIds of this module's test entries,
+	// so the modules of one multi-module test plan share a single harness
+	// with plan-wide unique TestIds (testing.md §§ 26.3, 32, 36.2).
+	TestIDBase uint32
 	// SpecializationLimit is a compiler work budget, never a language-validity
 	// limit or part of specialization identity. Zero selects the documented
 	// implementation default. Rules: rules/compiler/monomorphization.md §18.7.
@@ -182,6 +194,11 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 			return nil, err
 		}
 	}
+	if options.Tests {
+		if err := b.buildTestEntries(program, options.TestSelection, options.TestIDBase); err != nil {
+			return nil, err
+		}
+	}
 	if options.Exported {
 		b.demandOwnAccessors()
 	}
@@ -255,6 +272,13 @@ type functionBuilder struct {
 	// owned locals register and are destroyed inside the region (P17-41).
 	inDeferBody     bool
 	bodyCleanupPlan *sema.ResolvedCleanupPlan
+	// test is set while building a test entry; invocationPlan is its
+	// cleanup plan, keyed by test identity instead of a Function.
+	test *testInvocation
+	// equality captures the operands of an equality expectation's
+	// comparison while it is built (testing.md § 18.6).
+	equality       *equalityCapture
+	invocationPlan *sema.ResolvedCleanupPlan
 	// resolved is the Sema function being built; cleanupOrdinal counts its
 	// owned-value cleanup registrations (P17).
 	resolved       *sema.Function
@@ -268,6 +292,9 @@ type functionBuilder struct {
 	pathDependent map[sema.BindingID]bool
 	// partialRoots marks owners a stored field moves out of (P17-27).
 	partialRoots map[sema.BindingID]bool
+	// deferConsumed marks owners a defer body consumes; they live in storage
+	// so the body can move them out of a writable capture Place.
+	deferConsumed map[sema.BindingID]bool
 	// temporaries are owned temporaries of the current full expression and
 	// armTemporaries fresh match subjects the selected arm leaves (P17-40).
 	temporaries, armTemporaries []pendingTemporary
@@ -331,6 +358,9 @@ type functionBuilder struct {
 	// blockExpressions are the block expressions whose bodies are being
 	// lowered, innermost last.
 	blockExpressions []*activeBlockExpression
+	// testExit marks the return of a test termination, which leaves the
+	// invocation from inside block expression bodies (testing.md § 21.1).
+	testExit bool
 	// fallthroughTargets is the innermost-last stack of next clause bodies
 	// of the switches being built; nil marks a final clause.
 	fallthroughTargets []*Block
@@ -353,6 +383,9 @@ type functionBuilder struct {
 	// created in this function; the builder numbers every mutation in build
 	// order (sec_mlir_dialect_v15.md § 9).
 	arenaStates map[sema.InvalidationDomainID]uint32
+	// arenaStateHigh is the highest state version numbered for each domain,
+	// so a defer region and the body after it never reuse a version.
+	arenaStateHigh map[sema.InvalidationDomainID]uint32
 	// arenaDefaults marks the MD-136 default Arenas created in this
 	// function (no backing borrow to retain).
 	arenaDefaults map[sema.InvalidationDomainID]bool
@@ -394,6 +427,10 @@ type binding struct {
 	// a defer body reads out when it runs; holderMetadata its facts.
 	holderCapture  ValueID
 	holderMetadata *ReferenceMetadata
+	// holderPlace is the capture Place of a slice holder without facts of
+	// its own (an Arena allocation unwrapped by try): each use in the defer
+	// body reads it out of the Place with Sema's facts for that use.
+	holderPlace ValueID
 }
 
 // buildFunction preserves resolved signature identities and emits canonical body
@@ -523,6 +560,7 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	fb.markPathDependentBindings(decl.Body)
 	fb.markPartialRoots(decl.Body)
 	fb.markDeferReadOwners(decl.Body)
+	fb.markDeferConsumedOwners(decl.Body)
 	if err := fb.trackOwnedParameters(decl); err != nil {
 		return err
 	}
@@ -1109,6 +1147,12 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 			if !ok {
 				return fb.unsupported("expression statement", stmt.Token)
 			}
+			if operation, testing := fb.owner.analyzer.ResolvedTestingOperationOf(call); testing {
+				if err := fb.buildTestingOperation(call, operation); err != nil {
+					return err
+				}
+				continue
+			}
 
 			if _, handled, err := fb.buildVolatileCall(call); handled {
 				if err != nil {
@@ -1290,7 +1334,7 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 	fb.bindings[fact.ID] = binding{value: value.id, typ: value.typ}
 	if fb.owner.maxPackage >= ownershipLoweringPackage {
 		if registration, ok := fb.ownedCleanupInitializationOf(stmt); ok {
-			if fb.partialRoots[fact.ID] {
+			if fb.ownerInStorage(fact.ID) {
 				return fb.declareOwnedStorage(stmt, fact.ID, registration, value, fact.Type)
 			}
 			return fb.trackOwnedLocal(stmt, registration, value, fact.Type)
@@ -1848,6 +1892,10 @@ func (fb *functionBuilder) buildReturn(stmt *ast.ReturnStatement) error {
 		}
 	}
 
+	if fb.test != nil && stmt.Value == nil && !fb.inDeferBody {
+		// testing.md § 9.3: a bare return ends the invocation normally.
+		return fb.finishTest(TestOutcomePassed, stmt.Token)
+	}
 	op := Operation{Kind: OpReturn, Location: location(stmt.Token)}
 	if stmt.Value != nil {
 		value, err := fb.buildExpr(stmt.Value, fb.fn.ReturnType)
@@ -2303,8 +2351,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	case *ast.StringLiteral:
 		return fb.result(Operation{Kind: OpConstString, String: e.Value, Location: loc}, typeID), nil
 	case *ast.FloatLiteral:
-		t, _ := fb.owner.module.Types.Lookup(typeID)
-		if t.Kind == TypeFloat {
+		// A named (possibly chained) float literal keeps its named type and
+		// takes the canonical bits of its float carrier (MD-150).
+		if t, _ := floatScalarType(fb.owner.module.Types, typeID); t.Kind == TypeFloat {
 			return fb.buildFloatConstant(e.Token.Lexeme, typeID, loc)
 		}
 		decimal, err := parseDecimalFor(e.Token.Lexeme, fb.decimalBits(typeID))
@@ -2339,7 +2388,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			return builtValue{}, fb.unsupported("non-trivial fixed-array value transfer", e.Token)
 		}
 		if bind.capture != 0 {
-			return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{bind.capture}, Location: loc}, bind.typ), nil
+			return fb.readCapturedBinding(e, fact, bind)
 		}
 		if bind.referent != 0 {
 			return builtValue{}, fb.unsupported("whole reference value of a reference holder a defer body captured", e.Token)
@@ -3108,7 +3157,7 @@ func (fb *functionBuilder) buildResolvedMatch(expr *ast.MatchExpression, resultT
 		ownedScopes := len(fb.cleanupScopes)
 		commitOwned := func() error {
 			if registration, owned := fb.ownedCleanupMatchBindingOf(arm); owned && armPlan.BindingAction == sema.MatchBindingMove && fb.owner.maxPackage >= ownershipLoweringPackage {
-				if fb.partialRoots[registration.Binding] {
+				if fb.ownerInStorage(registration.Binding) {
 					// A field moves out of the binding, so it keeps its state in storage.
 					if err := fb.declareOwnedStorageAt(armPlan.BindingName, arm.Token, registration.Binding, registration, payload, armPlan.BindingType); err != nil {
 						return err
@@ -3521,11 +3570,6 @@ func (fb *functionBuilder) buildTryExpression(expr *ast.TryExpression) (builtVal
 	if !ok {
 		return builtValue{}, fb.unsupported("unresolved try expression", expr.Token)
 	}
-	if resolved.TestBoundary {
-		// rules/errors/errorhandling.md §41: propagation to a test invocation
-		// needs the test harness failure outcome, which has no Semantic IR yet.
-		return builtValue{}, fb.unsupported("try propagation to a test boundary", expr.Token)
-	}
 	switch resolved.Kind {
 	case sema.ResolvedTryArithmeticPropagation:
 		if len(expr.Handlers) != 0 {
@@ -3634,6 +3678,13 @@ func (fb *functionBuilder) buildBoundsTryExpression(expr *ast.TryExpression, res
 		}
 		return fb.buildLocalTryHandlers(expr, plan, successBlock, successValue, errorBlock, errorValue)
 	}
+	if resolved.TestBoundary {
+		if err := fb.failAtTestBoundary(errorValue, Operation{Location: location(expr.Token)}); err != nil {
+			return builtValue{}, err
+		}
+		fb.current = successBlock
+		return successValue, nil
+	}
 	enclosingResult, err := fb.owner.internType(resolved.EnclosingResultType)
 	if err != nil {
 		return builtValue{}, err
@@ -3707,9 +3758,8 @@ func (fb *functionBuilder) buildHandledResult(expr *ast.TryExpression) (builtVal
 // error identity in Semantic IR and is rejected explicitly.
 func (fb *functionBuilder) buildTryResidualPropagation(expr *ast.TryExpression, plan sema.ResolvedTryPlan, errorValue builtValue) error {
 	if plan.ResidualTestBoundary {
-		// errorhandling.md §41: the test invocation boundary has no Semantic
-		// IR representation until test execution lowering exists.
-		return fb.unsupported("try residual propagation to a test boundary", expr.Token)
+		// errorhandling.md § 41: an unhandled Err fails the test invocation.
+		return fb.failAtTestBoundary(errorValue, Operation{TryHandlerKind: TryHandlerResidual, TryHandlerIndex: -1, TryResidualPropagates: true, Location: location(expr.Token)})
 	}
 	enclosing, err := fb.owner.internType(plan.EnclosingResultType)
 	if err != nil {
@@ -4009,12 +4059,18 @@ func (fb *functionBuilder) buildResultPropagation(expr *ast.TryExpression, resol
 
 	fb.current = errorBlock
 	errorValue := fb.result(Operation{Kind: OpResultUnwrapErr, Operands: []ValueID{resultValue.id}, Location: location(expr.Token)}, resultType.Error)
-	enclosingResult, err := fb.owner.internType(resolved.EnclosingResultType)
-	if err != nil {
-		return builtValue{}, err
+	if resolved.TestBoundary {
+		if err := fb.failAtTestBoundary(errorValue, Operation{Location: location(expr.Token)}); err != nil {
+			return builtValue{}, err
+		}
+	} else {
+		enclosingResult, err := fb.owner.internType(resolved.EnclosingResultType)
+		if err != nil {
+			return builtValue{}, err
+		}
+		propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: location(expr.Token)}, enclosingResult)
+		fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: location(expr.Token)})
 	}
-	propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: location(expr.Token)}, enclosingResult)
-	fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: location(expr.Token)})
 
 	fb.current = successBlock
 	if fb.owner.isVoidType(resultType.Success) {
@@ -4203,11 +4259,19 @@ func (fb *functionBuilder) emitCheckedOperator(op Operation, resultType TypeID, 
 		if err != nil {
 			return builtValue{}, err
 		}
+		errorValue := fb.result(Operation{Kind: OpArithmeticErrorFromReason, Operands: []ValueID{failureReason.ID}, Location: op.Location}, errorType)
+		if arithmeticTry.TestBoundary {
+			fb.notePropagationReturn(op.Location)
+			if err := fb.failAtTestBoundary(errorValue, Operation{Location: op.Location}); err != nil {
+				return builtValue{}, err
+			}
+			fb.current = success
+			return builtValue{id: result.ID, typ: result.Type}, nil
+		}
 		resultContainer, err := fb.owner.internType(arithmeticTry.EnclosingResultType)
 		if err != nil {
 			return builtValue{}, err
 		}
-		errorValue := fb.result(Operation{Kind: OpArithmeticErrorFromReason, Operands: []ValueID{failureReason.ID}, Location: op.Location}, errorType)
 		errResult := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: op.Location}, resultContainer)
 		fb.notePropagationReturn(op.Location)
 		fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{errResult.id}, Location: op.Location})
@@ -4249,7 +4313,7 @@ func (fb *functionBuilder) result(op Operation, typ TypeID) builtValue {
 	return builtValue{id: v.ID, typ: typ}
 }
 func (fb *functionBuilder) emit(op Operation) {
-	if op.Kind == OpReturn && len(fb.blockExpressions) > 0 {
+	if op.Kind == OpReturn && len(fb.blockExpressions) > 0 && !fb.testExit {
 		// grammar.md § 67A(5): inside a block expression every lowered
 		// failure return propagates through the block result.
 		fb.emitBlockFailureEdge(op)

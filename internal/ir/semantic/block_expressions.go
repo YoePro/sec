@@ -16,6 +16,10 @@ type activeBlockExpression struct {
 	merge      *Block
 	resultType TypeID
 	edges      int
+	// outer* are the temporaries of the enclosing expression, isolated while
+	// the body is built; a test termination inside the body leaves the
+	// whole invocation and ends them (testing.md § 21.1).
+	outerTemporaries, outerPrepared, outerArm []pendingTemporary
 }
 
 // buildBlockExpression lowers a Sec 0.1.1 block expression as a local result
@@ -66,9 +70,10 @@ func (fb *functionBuilder) buildBlockExpression(expr *ast.BlockExpression, expec
 	fb.fn.BlockExpressions = append(fb.fn.BlockExpressions, BlockExpressionRecord{
 		ID: id, MergeBlock: merge.ID, ResultType: resultType, Unsafe: expr.Unsafe.Type != "", Location: location(expr.Token),
 	})
-	active := &activeBlockExpression{id: id, open: expr.Open, merge: merge, resultType: resultType}
-
 	temporaries, prepared, armTemporaries, armDepth := fb.temporaries, fb.prepared, fb.armTemporaries, fb.armTemporaryDepth
+	active := &activeBlockExpression{id: id, open: expr.Open, merge: merge, resultType: resultType,
+		outerTemporaries: temporaries, outerPrepared: prepared, outerArm: armTemporaries}
+
 	fb.temporaries, fb.prepared, fb.armTemporaries, fb.armTemporaryDepth = nil, nil, nil, 0
 	unsafeScopes := fb.unsafeScopes
 	if expr.Unsafe.Type != "" {

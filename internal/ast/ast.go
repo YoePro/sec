@@ -2688,6 +2688,9 @@ type PropertyDeclaration struct {
 	// the getter only, never to the property or its setter (MD-030).
 	GetterAttributes []*Attribute
 	Setter           *PropertySetter
+	// InvalidAccessors retains malformed source without inventing a get or set.
+	// Rules: rules/compiler/parser_recovery.md §§14,44.
+	InvalidAccessors []*InvalidMember
 }
 
 func (pd *PropertyDeclaration) implMemberNode() {}
@@ -2886,6 +2889,10 @@ type StructLiteral struct {
 	Token  lexer.Token
 	Type   *TypeReference
 	Fields []*StructLiteralField
+	// InvalidItems preserve malformed field/spread positions without inventing
+	// a field name or giving them semantic membership in Fields.
+	// Rules: rules/compiler/parser_recovery.md §§14.4,37.2.
+	InvalidItems []*InvalidExpression
 	// Open is the real opening brace of the field list when parsed from
 	// source, used by formatter roles for multiline trailing commas.
 	Open lexer.Token

@@ -257,11 +257,12 @@ type codeActionDisabled struct {
 }
 
 type codeAction struct {
-	Disabled    *codeActionDisabled `json:"disabled,omitempty"`
-	Title       string              `json:"title"`
-	Kind        string              `json:"kind"`
-	Diagnostics []diagnostic        `json:"diagnostics,omitempty"`
-	Edit        workspaceEdit       `json:"edit"`
+	Data        *diagnostics.DiagnosticFix `json:"data,omitempty"`
+	Disabled    *codeActionDisabled        `json:"disabled,omitempty"`
+	Title       string                     `json:"title"`
+	Kind        string                     `json:"kind"`
+	Diagnostics []diagnostic               `json:"diagnostics,omitempty"`
+	Edit        workspaceEdit              `json:"edit"`
 }
 
 type lspRange struct {
@@ -652,6 +653,7 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 			return s.respondAnalysis(ctx, message.ID, []codeAction{})
 		}
 		actions := ownershipCodeActions(params.TextDocument.URI, snapshot.Text, params.Context.Diagnostics, s.sourceOverlayContext(ctx))
+		actions = append(actions, canonicalDiagnosticFixActions(params.TextDocument.URI, snapshot.Text, params.Context.Diagnostics, s.sourceOverlayContext(ctx))...)
 		if borrowRefactoringRequested(params.Context.Only) {
 			actions = append(actions, borrowCodeActions(params.TextDocument.URI, snapshot.Text, params.Context.Diagnostics, s.sourceOverlayContext(ctx))...)
 		}
@@ -4476,6 +4478,7 @@ func parserDiagnostic(message string) diagnostic {
 		},
 		Severity: 1,
 		Code:     diagnostics.ParserSyntaxError,
+		Data:     &diagnosticData{Class: diagnostics.Classify(diagnostics.ParserSyntaxError)},
 		Source:   "sec",
 		Message:  message,
 	}
@@ -4487,6 +4490,7 @@ func structuredParserDiagnostic(value parser.Diagnostic, text string) diagnostic
 		result.Message += "\n\nhelp: " + value.Help
 	}
 	result.Code = value.ID
+	result.Data = &diagnosticData{Class: diagnostics.Classify(value.ID)}
 	primary := value.Primary
 	if value.Unexpected != nil {
 		primary = *value.Unexpected

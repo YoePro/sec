@@ -1,5 +1,7 @@
 package diagnostics
 
+import "sort"
+
 // Explanation is the extended, registry-owned documentation of one diagnostic
 // identity that `sec diagnostics <ID>` and the JSON catalog publish next to
 // the Definition (rules/tooling/diagnostics.md § 13(6)). It is presentation
@@ -14,7 +16,8 @@ type Explanation struct {
 	Causes []string `json:"common_causes,omitempty"`
 	// Alternatives lists valid ways to resolve it.
 	Alternatives []string `json:"valid_alternatives,omitempty"`
-	// Example is a short Sec source example that triggers the diagnostic.
+	// Example is a source fragment or a labelled configuration/tool scenario.
+	// Fragments state assumptions rather than claiming to be standalone programs.
 	Example string `json:"example,omitempty"`
 	// Related names related registered diagnostic IDs.
 	Related []string `json:"related,omitempty"`
@@ -57,6 +60,9 @@ var explanations = map[string]Explanation{
 func Explain(id string) (Explanation, bool) {
 	explanation, ok := explanations[id]
 	if !ok {
+		explanation, ok = extendedExplanationCatalog()[id]
+	}
+	if !ok {
 		return Explanation{}, false
 	}
 	explanation.Causes = append([]string(nil), explanation.Causes...)
@@ -71,5 +77,9 @@ func ExplainedIDs() []string {
 	for id := range explanations {
 		ids = append(ids, id)
 	}
+	for id := range extendedExplanationCatalog() {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
 	return ids
 }

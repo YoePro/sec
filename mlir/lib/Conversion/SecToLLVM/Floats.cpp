@@ -13,6 +13,7 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "sec/Dialect/Sec/SecOps.h"
+#include "sec/Dialect/Sec/SecTypes.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/StringSwitch.h"
 
@@ -199,6 +200,42 @@ std::optional<APFloat> propertyValue(FloatType type, StringRef kind) {
   return std::nullopt;
 }
 
+// A named (possibly chained) binary float carries its carrier's format;
+// nominal identity has no bits. The float operation works on the carrier
+// between casts, which the later type conversion folds like the integer
+// pass's named bridges (MD-150; layout.md § 18).
+// Rules: rules/library/core-library.md — § 9.4(1)-(2);
+// rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 75–80.
+Type namedFloatCarrier(Type type) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  return isa<Float32Type, Float64Type>(type) ? type : Type();
+}
+
+void bridgeNamedFloats(Operation *operation, IRRewriter &rewriter) {
+  rewriter.setInsertionPoint(operation);
+  for (OpOperand &operand : operation->getOpOperands()) {
+    Type type = operand.get().getType();
+    Type carrier = isa<sec::NamedType>(type) ? namedFloatCarrier(type) : Type();
+    if (!carrier)
+      continue;
+    operand.set(UnrealizedConversionCastOp::create(rewriter, operation->getLoc(),
+                                                   carrier, operand.get())
+                    .getResult(0));
+  }
+  rewriter.setInsertionPointAfter(operation);
+  for (OpResult result : operation->getResults()) {
+    Type type = result.getType();
+    Type carrier = isa<sec::NamedType>(type) ? namedFloatCarrier(type) : Type();
+    if (!carrier)
+      continue;
+    result.setType(carrier);
+    auto back = UnrealizedConversionCastOp::create(rewriter, operation->getLoc(),
+                                                   type, Value(result));
+    result.replaceAllUsesExcept(back.getResult(0), back);
+  }
+}
+
 struct LowerFloatsPass : sec::impl::SecLowerFloatsBase<LowerFloatsPass> {
   void runOnOperation() override {
     ModuleOp module = getOperation();
@@ -222,6 +259,7 @@ struct LowerFloatsPass : sec::impl::SecLowerFloatsBase<LowerFloatsPass> {
       // Fail closed rather than casting an unresolved Sec scalar to builtin
       // FloatType. Rules: rules/mlir/packages/sec-mlir-dialect_package20.md
       // §§75–80; rules/types/types.md (MD-014).
+      bridgeNamedFloats(operation, rewriter);
       Type scalar = operation->getNumOperands() ? operation->getOperand(0).getType()
                                                  : operation->getResult(0).getType();
       if (!isa<Float32Type, Float64Type>(scalar)) {

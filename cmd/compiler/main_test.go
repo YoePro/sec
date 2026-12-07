@@ -381,6 +381,8 @@ func TestSourcePathMatchesTarget(t *testing.T) {
 		{path: "sec/platform/linux/amd64/raw_syscall.sec", want: true},
 		{path: "sec/platform/linux/arm64/raw_syscall.sec", want: false},
 		{path: "sec/stdlib/fmt/fmt.sec", want: true},
+		{path: "sec/platform/windows/file.sec", want: false},
+		{path: "sec/platform/scopedep/implementation.sec", want: true},
 	}
 
 	for _, tt := range tests {

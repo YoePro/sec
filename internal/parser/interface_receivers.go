@@ -12,6 +12,10 @@ import (
 // Rules: rules/declarations/interfaces.md — §3.3;
 // rules/memory/ownership.md — Whole-self consumption;
 // rules/compiler/parser_recovery.md — Invalid AST nodes.
+// Recovery audit: Missing fn returns nil to the interface requirement owner and becomes
+// InvalidMember. A recognized prohibited consuming signature is already represented by
+// InvalidMember.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseConsumingInterfaceReceiver() *ast.InvalidMember {
 	defer p.withRecoveryContext(RecoveryContextInterface)()
 	start := p.curToken

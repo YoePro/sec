@@ -35,6 +35,17 @@ func (a *Analyzer) checkArenaInvalidationDependencies(operation, domain, owner s
 		a.appendError(err)
 		return true
 	}
+	if retention, dependency, found := a.spawnArenaRetentionFor(domain); found {
+		name := retention.Holder
+		if name == "" {
+			name = "spawned execution"
+		}
+		err := arenaInvalidationDependencyDiagnostic(operation, owner, name, token, retention.Spawn)
+		err.Help += " A spawned task or thread may use " + dependency.Name + " until it completes; await or join its handle before the operation (a handle moved elsewhere or never bound keeps the dependency)."
+		err.Related = []RelatedLocation{arenaRetentionLocation(dependency.Token, "spawned execution retains "+dependency.Name+" here")}
+		a.appendError(err)
+		return true
+	}
 	names := make([]string, 0, a.symbols.len())
 	for name := range a.symbols.all() {
 		names = append(names, name)
@@ -63,7 +74,6 @@ func (a *Analyzer) checkArenaInvalidationDependencies(operation, domain, owner s
 		a.appendError(err)
 		return true
 	}
-	current := a.arenaGenerations[domain]
 	for _, name := range names {
 		symbol := a.symbols.get(name)
 		if name == owner {
@@ -74,7 +84,7 @@ func (a *Analyzer) checkArenaInvalidationDependencies(operation, domain, owner s
 		}
 		depends := false
 		for _, origin := range referenceOriginAlternatives(symbol.Type) {
-			if origin.Storage == StorageOriginArena && origin.Name == domain && origin.Generation == current {
+			if origin.Storage == StorageOriginArena && origin.Name == domain && a.arenaGenerationCurrent(domain, origin.Generation) {
 				depends = true
 				break
 			}

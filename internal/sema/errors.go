@@ -19,6 +19,8 @@ type RelatedLocation struct {
 }
 
 type Error struct {
+	// Fixes preserves compiler-owned applicability and ordered concrete edits.
+	Fixes []diagnostics.DiagnosticFix
 	// Arguments are producer-owned structured message facts, detached by snapshot queries.
 	Arguments      map[string]string
 	ID             string

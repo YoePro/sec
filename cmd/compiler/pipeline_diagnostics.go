@@ -79,6 +79,7 @@ func (r *diagnosticReporter) pipelineError(stage string, err error) {
 		fact := failure.ImplementationCapability()
 		message := r.userSourcePaths(failure.Error())
 		occurrence := newOccurrence("", diagnostics.SeverityError, stage, message)
+		occurrence.Class = diagnostics.ClassCompilerCapability
 		for key, value := range map[string]string{"category": "unsupported-lowering", "diagnostic_class": "compiler-capability", "feature": fact.Feature, "boundary": fact.Boundary, "callable": fact.Callable} {
 			if value != "" {
 				occurrence.Arguments[key] = value

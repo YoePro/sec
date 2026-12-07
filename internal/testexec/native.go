@@ -1,7 +1,6 @@
 package testexec
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,33 +14,23 @@ import (
 )
 
 // NativeProtocol identifies this hosted provider's transport, not a Sec source
-// or embedded reporting ABI. stdout is reserved for one NativeResponse; normal
-// diagnostic output goes to stderr. Rules: rules/tooling/testing.md §§31.5,35.4.
-const NativeProtocol = "sec.test.native/1"
+// or embedded reporting ABI: the compiler-generated static harness writes
+// fixed 16-byte event records (events.go) to file descriptor 3, and the host
+// maps their compact TestId/AssertionId back to the artifact's metadata. The
+// test program's own stdin is empty and its stdout/stderr stay its own.
+// Rules: rules/tooling/testing.md §§31.5,35.4,36.
+const NativeProtocol = "sec.test.native-events/1"
 
-const nativeReportLimit = 8 << 20
-const nativeDiagnosticLimit = 64 << 10
+// nativeEventChannel is the child's file descriptor of the event channel;
+// nativeGateChannel is the fail-fast gate: the harness reads one byte from it
+// before each test and stops scheduling tests at end of file. Without
+// fail-fast the gate is not opened and every selected test runs.
+const (
+	nativeEventChannel = 3
+	nativeGateChannel  = 4
+)
 
-// NativeRequest is sent on the selected harness's stdin. No runner flags or
-// magic environment variables become test program arguments. The harness must
-// finish ordinary cleanup before reporting an invocation.
-// Rules: rules/tooling/testing.md §§19–20,29,34.4,38.4–38.5.
-type NativeRequest struct {
-	Protocol string
-	RunID    string
-	PlanID   string
-	Variant  string
-	Tests    []Test
-	FailFast bool
-}
-
-// NativeResponse carries one complete or partial structured report. Only Run
-// can validate completion; successful process exit alone never passes tests.
-// Rules: rules/tooling/testing.md §§30–31,35.3,37.
-type NativeResponse struct {
-	Protocol string
-	Report   Report
-}
+const nativeOutputLimit = 64 << 10
 
 // NativeProvider executes one explicitly admitted hosted artifact on Linux.
 // Admission must come from the caller's resolved executable-target policy:
@@ -63,6 +52,13 @@ func NewNativeProvider(artifact Artifact) (*NativeProvider, error) {
 	}
 	if !filepath.IsAbs(artifact.Path) {
 		return nil, fmt.Errorf("native artifact path must be absolute")
+	}
+	ids := map[uint32]bool{}
+	for _, test := range artifact.Tests {
+		if test.ID == 0 || ids[test.ID] {
+			return nil, fmt.Errorf("native artifact requires unique compact TestIds")
+		}
+		ids[test.ID] = true
 	}
 	admission, err := nativeAdmission(artifact)
 	if err != nil {
@@ -115,11 +111,14 @@ func (p *NativeProvider) Probe(ctx context.Context, artifact Artifact) (Capabili
 	return Capabilities{Execute: true}, nil
 }
 
-// Execute launches the selected image directly (no shell), sends selected test
-// metadata and collects bounded output. It reaps the process before returning;
-// cancellation and residual children are cleaned up as a process group. An
-// ordinary assertion failure is a completed outcome when the harness exits
-// normally; nonzero exit remains a separate process fault.
+// Execute launches the selected image directly (no shell) with the event
+// channel on file descriptor 3, decodes the events while the harness runs and
+// reaps the process before returning; cancellation and residual children are
+// cleaned up as a process group. Fail-fast closes the gate after the first
+// failed test, so no further test starts and no running test is interrupted
+// (testing.md § 29.2). An ordinary assertion failure is a completed outcome when the
+// harness completes the run; a nonzero exit or a cut stream is a fault,
+// attributed to the started, unfinished test when there is one.
 // Rules: rules/tooling/testing.md §§29–31,34–38.
 func (p *NativeProvider) Execute(ctx context.Context, request Request) (Report, error) {
 	if err := validateRequest(request); err != nil {
@@ -128,53 +127,94 @@ func (p *NativeProvider) Execute(ctx context.Context, request Request) (Report, 
 	if _, err := p.Probe(ctx, request.Artifact); err != nil {
 		return Report{}, err
 	}
-	wire := NativeRequest{NativeProtocol, request.RunID, request.Artifact.PlanID, request.Artifact.Variant, request.Artifact.Tests, request.FailFast}
-	input, err := json.Marshal(wire)
+	reader, writer, err := os.Pipe()
 	if err != nil {
 		return Report{}, err
 	}
+	defer reader.Close()
 	command := exec.CommandContext(ctx, request.Artifact.Path)
-	command.Stdin = bytes.NewReader(input)
-	stdout := &nativeOutput{limit: nativeReportLimit}
-	stderr := &nativeOutput{limit: nativeDiagnosticLimit}
+	stdout := &nativeOutput{limit: nativeOutputLimit}
+	stderr := &nativeOutput{limit: nativeOutputLimit}
 	command.Stdout, command.Stderr = stdout, stderr
+	command.ExtraFiles = []*os.File{writer}
+	var gate *os.File
+	if request.FailFast {
+		gateReader, gateWriter, err := os.Pipe()
+		if err != nil {
+			writer.Close()
+			return Report{}, err
+		}
+		defer gateReader.Close()
+		gate = gateWriter
+		defer func() {
+			if gate != nil {
+				gate.Close()
+			}
+		}()
+		command.ExtraFiles = append(command.ExtraFiles, gateReader)
+		// The first test may start.
+		if _, err := gate.Write([]byte{1}); err != nil {
+			writer.Close()
+			return Report{}, err
+		}
+	}
 	command.WaitDelay = time.Second
 	prepareNativeProcess(command)
 	startErr := command.Start()
+	writer.Close()
 	if startErr != nil {
 		return Report{}, fmt.Errorf("start native test artifact: %w", startErr)
 	}
+	collector := newEventCollector(request)
+	var streamErr error
+	record := make([]byte, EventRecordSize)
+	for {
+		count, err := io.ReadFull(reader, record)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			streamErr = fmt.Errorf("event channel cut after a partial record (%d bytes)", count)
+			break
+		}
+		events, err := DecodeEvents(record)
+		if err == nil {
+			var stop bool
+			stop, err = collector.accept(events[0])
+			switch {
+			case stop:
+				// Fail-fast: close the gate so the harness schedules no
+				// further test; the running test was already finished.
+				gate.Close()
+				gate = nil
+			case err == nil && gate != nil && events[0].Kind == EventTestFinished:
+				_, _ = gate.Write([]byte{1})
+			}
+		}
+		if err != nil {
+			streamErr = err
+			_ = command.Cancel()
+			break
+		}
+	}
 	waitErr := command.Wait()
 	cleanupNativeProcess(command)
-	response := NativeResponse{}
-	decoder := json.NewDecoder(bytes.NewReader(stdout.data))
-	decoder.DisallowUnknownFields()
-	decodeErr := decoder.Decode(&response)
-	if decodeErr == nil {
-		var extra any
-		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-			decodeErr = fmt.Errorf("expected exactly one native report")
-		}
+	report := collector.finalReport()
+	output := func() string {
+		return fmt.Sprintf("stdout: %s; stderr: %s", stdout.data, stderr.data)
 	}
-	if stdout.truncated {
-		decodeErr = fmt.Errorf("native report exceeds %d bytes", nativeReportLimit)
+	switch {
+	case streamErr != nil:
+		report.Faults = append(report.Faults, Fault{Kind: InvalidReport, Active: collector.activeIdentity(), Recovery: CannotContinue, Message: fmt.Sprintf("native test events: %v; %s", streamErr, output())})
+	case waitErr != nil:
+		report.Faults = append(report.Faults, Fault{Kind: Crash, Active: collector.activeIdentity(), Recovery: Restart, Message: fmt.Sprintf("native test process: %v; %s", waitErr, output())})
+	case !collector.complete():
+		report.Faults = append(report.Faults, Fault{Kind: InvalidReport, Active: collector.activeIdentity(), Recovery: CannotContinue, Message: fmt.Sprintf("native test events ended before RunFinished; %s", output())})
 	}
-	if decodeErr == nil && response.Protocol != NativeProtocol {
-		decodeErr = fmt.Errorf("unsupported native report protocol %q", response.Protocol)
+	if len(report.Faults) != 0 && !collector.complete() {
+		report.NotRun = collector.unstarted()
 	}
-	// A process fault takes precedence over incomplete transport; retain any
-	// decodable observations without fabricating an active-test attribution.
-	if waitErr != nil {
-		if decodeErr != nil && response.Report.RunID == "" && response.Report.PlanID == "" {
-			response.Report.RunID, response.Report.PlanID = request.RunID, request.Artifact.PlanID
-		}
-		response.Report.Faults = append(response.Report.Faults, Fault{Kind: Crash, Recovery: Restart, Message: fmt.Sprintf("native test process: %v; stderr: %s", waitErr, stderr.data)})
-		return response.Report, nil
-	}
-	if decodeErr != nil {
-		response.Report.Faults = append(response.Report.Faults, Fault{Kind: InvalidReport, Recovery: CannotContinue, Message: fmt.Sprintf("native report: %v; stderr: %s", decodeErr, stderr.data)})
-	}
-	return response.Report, nil
+	return report, nil
 }
 
 // nativeOutput drains process pipes while bounding retained reporting data.

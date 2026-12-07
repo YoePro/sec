@@ -25,7 +25,9 @@ func writeTestModule(t *testing.T, files map[string]string) string {
 
 const calcProduction = "module calc\n\nfn Add(a: int, b: int) int {\n    return a + b\n}\n"
 
-const calcTests = "module calc\n\ntest \"Add sums\" {\n    testing.ExpectEqual(3, Add(1, 2))\n}\n\ntest \"Add keeps zero\" {\n    testing.ExpectEqual(0, Add(0, 0))\n}\n"
+// calcTests log a runtime message, which keeps them at an explicit
+// execution boundary until runtime message transport (LT-D2) exists.
+const calcTests = "module calc\n\ntest \"Add sums\" {\n    let note := \"sum\"\n    testing.Log(note)\n    testing.ExpectEqual(3, Add(1, 2))\n}\n\ntest \"Add keeps zero\" {\n    let note := \"zero\"\n    testing.Log(note)\n    testing.ExpectEqual(0, Add(0, 0))\n}\n"
 
 // sec test compiles the selected *_test.sec files with their white-box
 // production module, discovers top-level tests from compiler metadata, and
@@ -45,7 +47,8 @@ func TestSecTestDiscoversCompilesAndReportsUnavailableExecution(t *testing.T) {
 	if status := runTestCommand([]string{dir}, &out); status != testExitExecutionUnavailable {
 		t.Fatalf("run status = %d\n%s", status, out.String())
 	}
-	if !strings.Contains(out.String(), `UNAVAILABLE   calc "Add keeps zero"`) || !strings.Contains(out.String(), "2 selected: 0 passed, 0 failed, 0 skipped, 2 execution unavailable") {
+	if !strings.Contains(out.String(), `UNAVAILABLE   calc "Add keeps zero"`) || !strings.Contains(out.String(), "2 selected: 0 passed, 0 failed, 0 skipped, 0 not run, 2 execution unavailable, 0 execution failed") ||
+		!strings.Contains(out.String(), "runtime message transport is LT-D2") {
 		t.Fatalf("run output:\n%s", out.String())
 	}
 

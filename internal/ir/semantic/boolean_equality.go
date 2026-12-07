@@ -42,6 +42,7 @@ func (fb *functionBuilder) buildBooleanEquality(expr *ast.InfixExpression, plan 
 	if err != nil {
 		return builtValue{}, err
 	}
+	fb.captureEqualityOperands(expr, left, right)
 	loc := location(expr.Token)
 	invert := fb.newBlock()
 	merge := fb.newBlock()

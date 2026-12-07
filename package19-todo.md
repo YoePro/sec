@@ -405,8 +405,18 @@ runtime (§§ 143–148, 162–163).
   creation (fresh domain, zero capacity, no backing, frozen growth policy).
   Its Sema plan, Semantic IR/schema-15 representation, readiness diagnostics
   and tests T01-T11 are governance remaining items of P19.
-- [ ] P19-21 — P17 cleanup and defer interaction; task/thread boundary
+- [x] P19-21 — P17 cleanup and defer interaction; task/thread boundary
   scope; FFI retention boundary (§§ 139–142).
+  Partial 2026-12-07 (Claude): Arena-backed holders read by a defer lower
+  (TestPackage19DeferReadsArenaAllocation). Split in governance: P19-21a Arena
+  operations inside a defer region, P19-21b task/thread and FFI facts.
+  2026-12-07: Reset/New/Alloc inside defers lower with cleanup-time epochs
+  (TestPackage19ArenaOperationsInsideDefer); Release in a defer moves the
+  owner out of its capture and cancels its DestroyArena (P19-21a-release,
+  closed with lifetime defer-consumed-owner-cleanup). P19-21b closed
+  2026-12-07: spawned tasks/threads retain Arena-backed inputs until a
+  definite await/join (TestArenaDependencyRetainedBySpawnedExecution); FFI
+  retention boundary tested (TestArenaForeignRetentionBoundary).
 
 ## E. Schema 15 and the verifiers
 
@@ -534,6 +544,8 @@ runtime (§§ 143–148, 162–163).
   TestPackage19ReleaseMatrix. Open: defer ordering with Arena operations or
   Arena-backed holders (P19-21) and a T[] backed by an explicit Arena
   (P19-10 §§ 55, 59; MD-135 for non-trivial elements).
+  2026-12-07: the P17 defer-ordering row is covered by
+  TestPackage19DeferReadsArenaAllocation and TestPackage19ArenaOperationsInsideDefer.
 
 ## H. Final acceptance, governance and handoff
 

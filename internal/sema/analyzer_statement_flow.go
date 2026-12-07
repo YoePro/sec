@@ -31,6 +31,11 @@ func (a *Analyzer) blockDefinitelyReturns(block *ast.BlockStatement) bool {
 // rules/memory/unsafe.md — §4 (lexical block).
 func (a *Analyzer) statementDefinitelyReturns(stmt ast.Statement) bool {
 	switch stmt := stmt.(type) {
+	case *ast.ExpressionStatement:
+		// testing.md § 12.2: Pass, Fail and Skip end the test invocation.
+		if a.isTerminalTestingStatement(stmt) {
+			return true
+		}
 	case *ast.IfStatement:
 		if flow, ok := a.resolvedIfFlows[stmt]; ok {
 			return !flow.TruePathContinues && !flow.FalsePathContinues
@@ -140,6 +145,8 @@ func (a *Analyzer) statementCanFallThrough(stmt ast.Statement) bool {
 		return statementCanFallThrough(stmt)
 	case *ast.UnsafeStatement:
 		return a.blockCanFallThrough(stmt.Body)
+	case *ast.ExpressionStatement:
+		return !a.isTerminalTestingStatement(stmt)
 	default:
 		return statementCanFallThrough(stmt)
 	}

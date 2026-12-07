@@ -2,14 +2,14 @@ package diagnostics
 
 import "testing"
 
-// Every extended explanation belongs to a registered, active identity, names
+// Every extended explanation belongs to a registered active or historical identity, names
 // only registered related IDs and carries the § 13(6) core sections.
 // Rules: rules/tooling/diagnostics.md — §§ 12(7), 13(6).
 func TestExplanationsReferenceRegisteredDiagnostics(t *testing.T) {
 	for _, id := range ExplainedIDs() {
-		definition, ok := Lookup(id)
-		if !ok || definition.Retired {
-			t.Errorf("explanation for unregistered or retired %s", id)
+		_, ok := Lookup(id)
+		if !ok {
+			t.Errorf("explanation for unregistered %s", id)
 			continue
 		}
 		explanation, _ := Explain(id)

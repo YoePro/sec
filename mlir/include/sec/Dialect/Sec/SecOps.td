@@ -754,6 +754,23 @@ def Sec_FailPanicOp : Sec_Op<"fail.panic", [Terminator]> {
   let hasVerifier = 1;
 }
 
+// testing.md §§ 33.2, 35.4, 36: one logical event of the enclosing test
+// entry, identified by its compact AssertionId; an unexpected-error event
+// carries the propagated error value. Never derived from symbol names.
+def Sec_TestEventOp : Sec_Op<"test.event"> {
+  let summary = "Logical test event of the current test invocation";
+  let description = [{
+    `assertion` is the compact AssertionId of an assertion, log or
+    unexpected-error event. For `subtest-started` and `subtest-finished` it is
+    the subtest's compact site id within its test; `subtest-finished` carries
+    the child's 8-bit outcome (testing.md §§ 22, 36). An `expect-failed` or
+    `require-failed` event of an equality expectation may carry the expected
+    and actual values, two scalars of one type (testing.md §§ 18.6, 19).
+  }];
+  let arguments = (ins StrAttr:$kind, I32Attr:$assertion, Variadic<AnyType>:$value);
+  let hasVerifier = 1;
+}
+
 def Sec_FailReferenceGenerationOp : Sec_Op<"fail.reference_generation", [Terminator]> {
   let summary = "Deterministic invalid-reference-generation failure";
   let arguments = (ins StrAttr:$reason);

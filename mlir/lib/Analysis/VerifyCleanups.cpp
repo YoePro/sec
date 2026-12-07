@@ -93,10 +93,15 @@ Value consumedValue(Operation *op) {
 // its own invocation (defer.md section 10). A defer body may register and
 // clean owned locals of its own scopes; it holds no nested defer (defer.md
 // section 18) and no function exit, and nothing it registered is still
-// active when it yields (P17-41).
+// active when it yields (P17-41). A defer body that consumes a captured
+// owner cancels that owner's outer registration, whose cleanup runs after
+// the defer (defer.md section 25): the cancel names an outer owned action
+// and a whole consume of the matching capture dominates it.
 class Verifier {
 public:
   explicit Verifier(Region &body, bool deferBody = false) : body(body), deferBody(deferBody) {}
+  Verifier(Region &body, sec::CleanupDeferRegisterOp defer, llvm::DenseMap<int32_t, Value> outer)
+      : body(body), deferBody(true), deferOp(defer), outerOwned(std::move(outer)) {}
 
   LogicalResult run() {
     if (failed(collect()))
@@ -127,8 +132,13 @@ private:
             return failure();
           for (Value capture : defer.getCaptures())
             registrations[defer.getCleanupActionId()].captures.push_back(rootOf(capture));
-          // The body is verified as its own invocation (section 45).
-          if (failed(Verifier(defer.getBody(), true).run()))
+          // The body is verified as its own invocation (section 45); it may
+          // cancel the outer owned registrations made before it.
+          llvm::DenseMap<int32_t, Value> outer;
+          for (auto &[action, registration] : registrations)
+            if (!registration.isDefer)
+              outer[action] = registration.root;
+          if (failed(Verifier(defer.getBody(), defer, std::move(outer)).run()))
             return failure();
         }
       }
@@ -288,6 +298,8 @@ private:
           return op.emitOpError("consumes a value an active defer captures");
     if (auto cancel = dyn_cast<sec::CleanupCancelOp>(op)) {
       auto registration = registrations.find(cancel.getCleanupActionId());
+      if (registration == registrations.end() && deferBody)
+        return checkOuterCancel(cancel);
       if (registration == registrations.end())
         return op.emitOpError("cancels an action that is never registered");
       if (registration->second.isDefer)
@@ -334,6 +346,23 @@ private:
         if (stateOf(state, action) & Consumed)
           return op.emitOpError("would destroy a moved value");
     }
+    // A defer that cancels an outer owner's cleanup when it runs needs that
+    // cleanup active where it registers, or an if-active cancel.
+    if (auto defer = dyn_cast<sec::CleanupDeferRegisterOp>(op)) {
+      WalkResult walked = defer.getBody().walk([&](sec::CleanupCancelOp cancel) {
+        int32_t action = cancel.getCleanupActionId();
+        auto outer = registrations.find(action);
+        if (outer == registrations.end() || cancel.getIfActive())
+          return WalkResult::advance();
+        if (stateOf(state, action) & (Unregistered | Consumed)) {
+          op.emitOpError("holds a cancel of owner cleanup ") << action << " that is not active on every path where the defer registers";
+          return WalkResult::interrupt();
+        }
+        return WalkResult::advance();
+      });
+      if (walked.wasInterrupted())
+        return failure();
+    }
     if (isa<sec::CleanupDeferYieldOp>(op))
       for (auto &[action, registration] : registrations)
         if (stateOf(state, action) & (Live | Consumed))
@@ -356,8 +385,34 @@ private:
     return success();
   }
 
+  // checkOuterCancel accepts a defer body's cancel of an outer owned
+  // registration only after a dominating whole consume of the capture that
+  // reaches that owner.
+  LogicalResult checkOuterCancel(sec::CleanupCancelOp cancel) {
+    auto outer = outerOwned.find(cancel.getCleanupActionId());
+    if (!deferOp || outer == outerOwned.end())
+      return cancel.emitOpError("cancels an action that is never registered");
+    Block &entryBlock = body.front();
+    DominanceInfo dominance(deferOp);
+    for (auto [index, capture] : llvm::enumerate(deferOp.getCaptures())) {
+      if (rootOf(capture) != outer->second || index >= entryBlock.getNumArguments())
+        continue;
+      Value argument = entryBlock.getArgument(index);
+      bool consumed = false;
+      body.walk([&](Operation *candidate) {
+        if (consumedValue(candidate) == argument && dominance.dominates(candidate, cancel.getOperation()))
+          consumed = true;
+      });
+      if (consumed)
+        return success();
+    }
+    return cancel.emitOpError("cancels an outer owner's cleanup without a dominating consume of its capture");
+  }
+
   Region &body;
   bool deferBody = false;
+  sec::CleanupDeferRegisterOp deferOp;
+  llvm::DenseMap<int32_t, Value> outerOwned;
   bool hasExitOps = false;
   llvm::DenseMap<int32_t, Registration> registrations;
   llvm::DenseMap<Block *, State> entry;

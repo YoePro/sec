@@ -14,6 +14,7 @@ import (
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
+	platformtarget "sec/internal/platform/target"
 	"sec/internal/project"
 	"sec/internal/sema"
 )
@@ -779,6 +780,12 @@ func collectSourceRootsFromInputs(inputs []string) []string {
 	return files
 }
 
+// sourcePathMatchesTarget keeps a source whose platform/<os>[/<arch>] segments
+// name the selected Target. Only an operating system of the target registry
+// selects by OS: any other directory below platform is a platform-common module
+// that participates for every Target.
+// Rules: rules/platform/platform_model.md — § 22 (platform-common and
+// architecture-specific sources); rules/projects/modules.md — §§ 8–9.
 func sourcePathMatchesTarget(path string, target CompilerTarget) bool {
 	parts := strings.Split(filepath.ToSlash(filepath.Clean(path)), "/")
 	for i := 0; i+2 < len(parts); i++ {
@@ -786,6 +793,9 @@ func sourcePathMatchesTarget(path string, target CompilerTarget) bool {
 			continue
 		}
 		osPart := parts[i+1]
+		if !isKnownTargetOS(osPart) {
+			return true
+		}
 		if target.OS != "" && osPart != target.OS {
 			return false
 		}
@@ -798,6 +808,17 @@ func sourcePathMatchesTarget(path string, target CompilerTarget) bool {
 		return true
 	}
 	return true
+}
+
+// isKnownTargetOS reports whether part names an operating system of the target
+// registry. Rules: rules/platform/platform_model.md — § 22.
+func isKnownTargetOS(part string) bool {
+	for _, definition := range platformtarget.Definitions() {
+		if definition.OS == part {
+			return true
+		}
+	}
+	return false
 }
 
 func isKnownTargetArch(part string) bool {

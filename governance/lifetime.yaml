@@ -139,6 +139,10 @@ integrations:
       - internal/sema/call_ownership.go
       - internal/sema/layout_requirements.go
       - internal/sema/destruction_plans.go
+      - internal/ir/semantic/defer_producer.go
+      - internal/ir/semantic/builder.go
+      - internal/ir/semantic/cleanup_producers.go
+      - mlir/lib/Analysis/VerifyCleanups.cpp
     tests:
       - internal/sema/ownership_diagnostics_test.go
       - internal/sema/copy_classification_classes_test.go
@@ -180,7 +184,11 @@ integrations:
       - internal/formatter/ownership_markers_test.go
       - cmd/compiler/fmt_ownership_test.go
       - cmd/lsp/format_ownership_test.go
+      - internal/lowering/secmlir/defer_consumed_owner_test.go
+      - mlir/test/Analysis/schema13-defer-consumed-owner.mlir
+      - mlir/test/Analysis/invalid-schema13-cleanups.mlir
     implemented:
+      - "defer-consumed-owner-cleanup closed 2026-12-07 (defer.md §§ 9-11, 25; destruction.md § 8): a defer body that consumes a captured owner (`defer { Take(<-r) }`, an owned parameter, an immutable local, `defer { arena.Release() }`) moves it out of the capture Place with own.move-from-place and cancels the owner's automatic cleanup inside the defer region, so the owner is never destroyed a second time after the defer. Semantic IR keeps every owner a defer consumes in tracked storage (markDeferConsumedOwners from Sema's in-defer cleanup cancellations, ownerInStorage) and reads captured owners by move (readCapturedBinding); a conditional consume cancels only on its consuming path, and a conditionally registered defer cancels a cleanup that is active on its path. The schema-13 cleanup verifier accepts a defer-body cancel of an outer owned action only after a dominating consume of the matching capture and only when that action is active wherever the defer registers. Tests: TestDeferConsumedOwnerCancelsOwnerCleanup (move, conditional consume, conditional registration, immutable local, owned parameter; Semantic IR and dialect verified), schema13-defer-consumed-owner.mlir, invalid-schema13-cleanups.mlir (two defer cancel cases)."
       - "Owner.Commit and Owner.Take (2026-12-02; owner.md §§ 5(3)-(4), 6(1), 6(6), 9(1)-(2)): compiler-known static Owner[T] members CKM-OWNER-COMMIT `static fn Commit(-> prepared: PreparedOwner[T], -> value: T) Owner[T]` and CKM-OWNER-TAKE `static fn Take(-> owner: Owner[T]) T` are installed as ordinary static methods with consuming parameters, so call-entry transfer, explicit <- for reusable named sources, availability, borrow conflicts (Take while a Borrow reference is live) and the existing move restrictions decide every call; Commit returns exactly Owner[T] infallibly (try over it is rejected), Take returns T with its destruction obligation, wrong payloads and a PreparedOwner passed to Take are type errors, and neither adds allocation, panic or blocking effects (the still-unknown cleanup of owned Owner/PreparedOwner values stays with the 'Owner termination' item). Semantic IR keeps its named Owner boundary (internal/sema/owner_borrow.go; TestOwnerCommitAndTake, TestOwnerCommitAndTakeRejections; OC-T08 commit part, OC-T09, OC-T10, Take)."
       - canonical Place identity for roots, fields, selected indexes and slices, references, and union payload projections
       - direct unavailable tracking with moved, discarded, and detached source provenance

@@ -156,7 +156,7 @@ func unavailableTestActions(selection testDiscoverySelection) []testDiscoveryAct
 		copy := selection
 		copy.Identity = append([]string(nil), selection.Identity...)
 		copy.Files = append([]string(nil), selection.Files...)
-		reason := "static test harness/lowering and sec test execution wiring are not implemented"
+		reason := "running tests from the editor through the sec test execution path is not implemented"
 		if kind == "debug" {
 			reason += "; test debugger integration is not implemented"
 		}

@@ -125,6 +125,53 @@ def SecLowerCommandEntry : Pass<"sec-lower-command-entry", "mlir::ModuleOp"> {
   ];
 }
 
+def SecOutlineTestEvents : Pass<"sec-outline-test-events", "mlir::ModuleOp"> {
+  let summary = "Turn test events into calls of private event sinks";
+  let description = [{
+    First step of a TestCompilationPlan lowering: each sec.test.event becomes
+    a call of a private sink declaration with constant kind, TestId and
+    AssertionId operands, so its value operand follows the ordinary type
+    conversions of call arguments. sec-lower-test-harness replaces the calls.
+  }];
+  let dependentDialects = ["mlir::arith::ArithDialect", "mlir::func::FuncDialect"];
+}
+
+def SecLowerTestHarness : Pass<"sec-lower-test-harness", "mlir::ModuleOp"> {
+  let summary = "Generate the static test harness and hosted test-event transport";
+  let description = [{
+    For a TestCompilationPlan artifact: every sec.test.event becomes one fixed
+    16-byte record {kind, TestId, AssertionId, payload} written to the hosted
+    provider channel (file descriptor 3), and a generated platform `main`
+    runs each sec.test_entry function once in TestId order, reporting run
+    and test start/finish events. Before each test it reads one byte from the
+    gate (file descriptor 4); end of file stops scheduling further tests.
+    No heap, registry or reflection.
+
+    A plan with several test modules links one harness (testing.md §§ 26.3,
+    32): each test module is lowered with `runner` to a public function of
+    that name running its own entries in TestId order and returning false
+    when the gate stopped scheduling; the module lowered without `runner`
+    generates `main`, which runs its own entries and then calls the external
+    `runners` (comma-separated, in plan order) until one stops. `test-count`
+    is the number of tests the whole run reports in RunStarted; -1 counts
+    this module's entries.
+  }];
+  let options = [
+    Option<"runner", "runner", "std::string", "\"\"",
+           "Generate this public runner function instead of main">,
+    Option<"runners", "runners", "std::string", "\"\"",
+           "Comma-separated external runner functions main calls in order">,
+    Option<"testCount", "test-count", "int64_t", "-1",
+           "Tests reported by RunStarted; -1 counts this module's entries">
+  ];
+  let dependentDialects = [
+    "mlir::arith::ArithDialect",
+    "mlir::cf::ControlFlowDialect",
+    "mlir::func::FuncDialect",
+    "mlir::LLVM::LLVMDialect"
+  ];
+}
+
 def SecLowerStaticStorage : Pass<"sec-lower-static-storage", "mlir::ModuleOp"> {
   let summary = "Lower Sec static storage to LLVM globals";
   let description = [{

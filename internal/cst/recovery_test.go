@@ -44,10 +44,23 @@ func TestRecoveryAttachesProvenMissingSeparatorAfterItsAnchor(t *testing.T) {
 func TestRecoveryKeepsUnprovenMissingTokenAnchorsInexact(t *testing.T) {
 	source := "module main\n\nfn F() void {\n    let x := (1 + 2\n}\n"
 	document := recoveredDocument(t, source)
-	if len(document.Recovery) != 1 {
+	var node RecoveryNode
+	missing, discarded := 0, 0
+	for _, recovery := range document.Recovery {
+		switch recovery.Kind {
+		case MissingToken:
+			node = recovery
+			missing++
+		case SkippedTokens:
+			discarded++
+			if !recovery.Located || source[recovery.Span.Start:recovery.Span.End] != "(1 + 2" {
+				t.Fatalf("invalid grouped region = %+v", recovery)
+			}
+		}
+	}
+	if missing != 1 || discarded != 1 {
 		t.Fatalf("recovery = %+v", document.Recovery)
 	}
-	node := document.Recovery[0]
 	closer := len(source) - len("}\n")
 	if node.Kind != MissingToken || node.AnchorExact || !node.Located || node.Span != (Span{closer, closer}) ||
 		document.Elements[node.First].Text != "}" || node.Expected[0] != lexer.RPAREN || node.Context != parser.RecoveryContextGroupedExpression {

@@ -542,7 +542,9 @@ func (a *Analyzer) inferAwaitExpression(expr *ast.AwaitExpression) (Type, expres
 		a.addErrorAtToken(expressionToken(expr.Value), "await requires Task[T], got %s", typeDisplayName(valueType))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	a.noteSpawnCompletion(expr.Value)
 	a.markMoveSource(expr.Value)
+	a.endSpawnHandleBorrows(expr.Value)
 	// rules/concurrency/await.md §§2, 5, and 17: await consumes Task[T] but
 	// never erases cancellation, panic, or task-execution failure. The complete
 	// task return T remains nested in TaskOutcome[T]. Runtime commit/cancellation
@@ -1470,6 +1472,9 @@ func (a *Analyzer) inferTestingOperationCall(expr *ast.CallExpression) (Type, ex
 	case "RequireEqual":
 		kind = TestingOperationRequireEqual
 		diagnosticID = diagnostics.InvalidTestingRequireEqualArguments
+	case "Run":
+		kind = TestingOperationRun
+		diagnosticID = diagnostics.InvalidTestingRunArguments
 	default:
 		return Type{}, expressionValue{}, false
 	}
@@ -1496,6 +1501,9 @@ func (a *Analyzer) inferTestingOperationCall(expr *ast.CallExpression) (Type, ex
 		)
 		return Type{Kind: InvalidType}, display, true
 	}
+	if kind == TestingOperationRun {
+		return a.inferTestingRun(expr, member, display)
+	}
 	if kind == TestingOperationPass {
 		if len(expr.Arguments) != 0 {
 			for _, argument := range expr.Arguments {
@@ -1506,6 +1514,7 @@ func (a *Analyzer) inferTestingOperationCall(expr *ast.CallExpression) (Type, ex
 			return Type{Kind: InvalidType}, display, true
 		}
 		a.resolvedTestingOperations[expr] = ResolvedTestingOperation{Kind: kind, Test: a.currentTest}
+		a.recordTestTermination(kind, member.Property.Token)
 		return Type{Name: "void", Kind: VoidType}, display, true
 	}
 	if kind == TestingOperationLog || kind == TestingOperationFail || kind == TestingOperationSkip {
@@ -1543,6 +1552,7 @@ func (a *Analyzer) inferTestingOperationCall(expr *ast.CallExpression) (Type, ex
 			Test:    a.currentTest,
 			Message: message,
 		}
+		a.recordTestTermination(kind, member.Property.Token)
 		return Type{Name: "void", Kind: VoidType}, display, true
 	}
 	if kind == TestingOperationExpectEqual || kind == TestingOperationRequireEqual {
@@ -1559,8 +1569,9 @@ func (a *Analyzer) inferTestingOperationCall(expr *ast.CallExpression) (Type, ex
 		expectedType, _ := a.inferExpression(expected)
 		actualType, _ := a.inferExpression(actual)
 		valid := expectedType.Kind != InvalidType && actualType.Kind != InvalidType
+		comparison := &ast.InfixExpression{Token: member.Property.Token, Left: expected, Operator: "==", Right: actual}
 		if valid {
-			valid = a.validateTestingEquality(expected, actual, expectedType, actualType, member.Property.Token, diagnosticID)
+			valid = a.validateTestingEquality(comparison, expectedType, actualType, member.Property.Token, diagnosticID)
 		}
 		var message ast.Expression
 		if len(expr.Arguments) == 3 {
@@ -1580,7 +1591,9 @@ func (a *Analyzer) inferTestingOperationCall(expr *ast.CallExpression) (Type, ex
 		}
 		a.resolvedTestingOperations[expr] = ResolvedTestingOperation{
 			Kind: kind, Test: a.currentTest, Expected: expected, Actual: actual, Message: message,
+			Equality: a.testingEqualityPlan(comparison),
 		}
+		a.recordTestTermination(kind, member.Property.Token)
 		return Type{Name: "void", Kind: VoidType}, display, true
 	}
 	if len(expr.Arguments) < 1 || len(expr.Arguments) > 2 {
@@ -1637,6 +1650,7 @@ func (a *Analyzer) inferTestingOperationCall(expr *ast.CallExpression) (Type, ex
 		Condition: expr.Arguments[0],
 		Message:   message,
 	}
+	a.recordTestTermination(kind, member.Property.Token)
 	return Type{Name: "void", Kind: VoidType}, display, true
 }
 

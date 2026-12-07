@@ -24,10 +24,6 @@ func (fb *functionBuilder) buildTryAssignment(stmt *ast.TryAssignmentStatement) 
 	if !ok || stmt.Assignment == nil {
 		return fb.unsupported("unresolved try assignment", stmt.Token)
 	}
-	if fact.TestBoundary || fact.HandlerPlan.ResidualTestBoundary {
-		// errorhandling.md §41: the test invocation has no Semantic IR boundary.
-		return fb.unsupported("try assignment propagation to a test boundary", stmt.Token)
-	}
 	if _, appended := fb.owner.analyzer.ResolvedStringAppendOf(stmt.Assignment.Value); appended {
 		return fb.buildStringAppend(stmt.Assignment, stmt)
 	}

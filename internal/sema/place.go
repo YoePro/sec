@@ -966,6 +966,9 @@ func (a *Analyzer) markPlaceUnavailable(place Place, token lexer.Token, reason s
 	key := place.String()
 	a.moved[key] = token
 	a.availabilityStates[key] = unavailableState(reason)
+	if len(place.Projections) == 0 {
+		a.noteSpawnHandleMove(place.Root, token)
+	}
 }
 
 func (a *Analyzer) markPlaceAvailable(place Place) {

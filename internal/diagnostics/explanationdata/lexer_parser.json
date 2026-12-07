@@ -1,0 +1,1058 @@
+{
+  "L1001": {
+    "description": "Source text contains invalid UTF-8 bytes.",
+    "explanation": "Sec source is UTF-8. Invalid byte sequences are lexical errors with their original byte ranges, not replacement characters silently accepted as source. Rules: rules/foundations/lexical_structure.md §1.1.",
+    "common_causes": [
+      "A file was saved in another encoding or contains corrupt bytes."
+    ],
+    "valid_alternatives": [
+      "Save the file as valid UTF-8 and repair the reported byte sequence."
+    ],
+    "example": "Scenario: a source file contains an isolated UTF-8 continuation byte 0x80.",
+    "related": [
+      "L1020",
+      "P2001"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1002": {
+    "description": "A byte-order mark occurs after the beginning of the file.",
+    "explanation": "One UTF-8 BOM is permitted only at the first bytes. An embedded BOM is not ordinary invisible whitespace and must not be discarded silently. Rules: rules/foundations/lexical_structure.md §1.1.",
+    "common_causes": [
+      "Pasting a BOM into the middle of source or concatenating BOM-prefixed files."
+    ],
+    "valid_alternatives": [
+      "Remove the embedded mark; preserve only an optional initial BOM."
+    ],
+    "example": "Scenario: U+FEFF appears between two declarations rather than at byte zero.",
+    "related": [
+      "L1003",
+      "L1020"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1003": {
+    "description": "Source uses an unsupported Unicode whitespace character.",
+    "explanation": "Outside literals and comments only the specified space, tab and line-ending characters are ordinary whitespace. Other invisible spacing must not create visually ambiguous token boundaries. Rules: rules/foundations/lexical_structure.md §3.",
+    "common_causes": [
+      "A nonbreaking space or another Unicode separator appears between tokens."
+    ],
+    "valid_alternatives": [
+      "Replace it with ordinary source whitespace, retaining intentional literal/comment contents."
+    ],
+    "example": "Scenario: U+00A0 separates let from a variable name.",
+    "related": [
+      "L1002",
+      "L1020"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1004": {
+    "description": "An identifier is not in the required NFC normalization form.",
+    "explanation": "Identifier identity uses the source normalization contract. The lexer reports the original spelling rather than silently renaming the identifier or normalizing an entire file. Rules: rules/foundations/lexical_structure.md — Identifiers.",
+    "common_causes": [
+      "A name uses a decomposed spelling when the required NFC spelling differs."
+    ],
+    "valid_alternatives": [
+      "Normalize that identifier and its intended references to NFC without altering unrelated text."
+    ],
+    "example": "Scenario: a decomposed accented identifier has a distinct composed NFC spelling.",
+    "related": [
+      "L1005",
+      "S1099"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1005": {
+    "description": "A character is invalid at its identifier position.",
+    "explanation": "The identifier-start and continuation rules determine token validity. A character's being printable or Unicode does not automatically make it a valid identifier character. Rules: rules/foundations/lexical_structure.md — Identifiers.",
+    "common_causes": [
+      "A name contains forbidden punctuation or a disallowed start/continuation scalar."
+    ],
+    "valid_alternatives": [
+      "Choose a valid identifier while retaining its intended declaration identity."
+    ],
+    "example": "Scenario: a disallowed symbol is embedded inside a declaration name.",
+    "related": [
+      "L1004",
+      "S1028"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1006": {
+    "description": "A quoted literal contains an unknown escape code.",
+    "explanation": "The escape inventory is closed. An unrecognized escape does not silently mean its following character, and raw-string contents follow a different non-decoding contract. Rules: rules/foundations/lexical_structure.md §15.",
+    "common_causes": [
+      "Using an escape code absent from the supported inventory."
+    ],
+    "valid_alternatives": [
+      "Use a supported escape, double a literal backslash, or choose an appropriate raw string."
+    ],
+    "example": "Fragment: \"\\q\" has an unknown escape; \"\\\\q\" writes a literal backslash followed by q.",
+    "related": [
+      "L1007",
+      "L1008"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1007": {
+    "description": "A supported escape prefix has malformed or incomplete syntax.",
+    "explanation": "Hex and Unicode escapes have exact digit/delimiter requirements. Syntax failure is distinct from a syntactically complete escape naming an invalid scalar. Rules: rules/foundations/lexical_structure.md §15.",
+    "common_causes": [
+      "Missing hex digits, missing Unicode braces or a truncated backslash sequence."
+    ],
+    "valid_alternatives": [
+      "Complete the escape's documented syntax without changing its intended decoded value."
+    ],
+    "example": "Fragment: \"\\x4\" lacks the second required hexadecimal digit.",
+    "related": [
+      "L1006",
+      "L1008"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1008": {
+    "description": "A Unicode escape denotes an invalid Unicode scalar.",
+    "explanation": "A complete Unicode escape must denote at most U+10FFFF and must exclude surrogate code points. A numeric code point outside that domain is not a valid rune. Rules: rules/foundations/lexical_structure.md §15.",
+    "common_causes": [
+      "Escaping a surrogate or a value above the Unicode maximum."
+    ],
+    "valid_alternatives": [
+      "Use the intended valid scalar or represent non-text data through the defined byte APIs."
+    ],
+    "example": "Fragment: \"\\u{D800}\" names a surrogate and is invalid.",
+    "related": [
+      "L1007",
+      "S1138"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1009": {
+    "description": "A closed character literal does not decode to exactly one Unicode scalar.",
+    "explanation": "The count is over decoded scalars rather than UTF-8 bytes. A valid multibyte scalar is one character; the empty and multi-scalar forms are invalid. Rules: rules/foundations/lexical_structure.md §13.",
+    "common_causes": [
+      "Writing an empty literal or several characters inside single quotes."
+    ],
+    "valid_alternatives": [
+      "Use one scalar, a string for multiple scalars, or the defined 0t/0r zero literals when intended."
+    ],
+    "example": "Fragment: 'AB' contains two scalars, while 'Ω' contains one.",
+    "related": [
+      "L1018",
+      "L1008"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1010": {
+    "description": "A base-prefixed numeric candidate is malformed.",
+    "explanation": "Binary, octal and hexadecimal prefixes need valid digits and a permitted suffix/separator form. The malformed candidate is retained as a whole rather than split into misleading valid tokens. Rules: rules/foundations/lexical_structure.md §12.3.",
+    "common_causes": [
+      "A bare base prefix, no valid digit, or invalid identifier-like continuation follows the prefix."
+    ],
+    "valid_alternatives": [
+      "Supply valid digits in the chosen base and use only its permitted literal suffix/separator form."
+    ],
+    "example": "Fragment: 0x has no hexadecimal digit.",
+    "related": [
+      "L1011",
+      "L1012"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1011": {
+    "description": "A digit is not representable in the literal's selected base.",
+    "explanation": "An ASCII decimal digit outside the base invalidates the complete numeric candidate. Decimal-looking spelling does not override an explicit base prefix. Rules: rules/foundations/lexical_structure.md §12.3.",
+    "common_causes": [
+      "Writing 2 in binary or 8/9 in octal."
+    ],
+    "valid_alternatives": [
+      "Correct the digit or select the intended base explicitly."
+    ],
+    "example": "Fragment: 0b102 contains a digit outside base two.",
+    "related": [
+      "L1010",
+      "L1013"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1012": {
+    "description": "A digit separator is not between valid digits of its numeric component.",
+    "explanation": "Underscores may group digits but cannot lead, trail or double, nor separate a prefix, decimal point or exponent marker from required digits. Rules: rules/foundations/lexical_structure.md §12.6.",
+    "common_causes": [
+      "A trailing underscore or doubled separator in a numeric literal."
+    ],
+    "valid_alternatives": [
+      "Place each separator only between valid digits, preserving the literal value."
+    ],
+    "example": "Fragment: 1__000 has a doubled separator; 1_000 is the intended grouping.",
+    "related": [
+      "L1010",
+      "L1014"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1013": {
+    "description": "A numeric literal has an invalid suffix or identifier-like continuation.",
+    "explanation": "Canonical i/u/g/m/t/r suffixes select the defined families; fractional and exponent forms allow only g/m. A malformed decimal candidate remains one diagnostic range. Legacy c/d/f suffix migration has its own parser handling. Rules: rules/foundations/lexical_structure.md §12.7.",
+    "common_causes": [
+      "Using a forbidden family suffix on a fractional literal or appending an arbitrary name."
+    ],
+    "valid_alternatives": [
+      "Use an allowed adjacent suffix or separate the intended identifier with valid syntax."
+    ],
+    "example": "Fragment: 1.5t cannot select char from a fractional-form literal.",
+    "related": [
+      "L1011",
+      "L1014"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1014": {
+    "description": "An exponent marker is missing its required digits.",
+    "explanation": "The exponent may have a sign but still needs decimal digits. A parser cannot reinterpret a truncated exponent as a complete numeric value followed by unrelated names. Rules: rules/foundations/lexical_structure.md §12.5.",
+    "common_causes": [
+      "A literal ends after e or its exponent sign."
+    ],
+    "valid_alternatives": [
+      "Complete the exponent digits or remove an unintended exponent marker."
+    ],
+    "example": "Fragment: 1e+ is incomplete; 1e+3 supplies the exponent.",
+    "related": [
+      "L1012",
+      "L1013"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1015": {
+    "description": "A block comment reaches end of input without its closing delimiter.",
+    "explanation": "Block comments retain their source extent and nesting. Recovery cannot silently accept an unterminated comment as if its missing closer existed in source. Rules: rules/foundations/lexical_structure.md — Block comments.",
+    "common_causes": [
+      "An opening block comment or nested comment is not closed."
+    ],
+    "valid_alternatives": [
+      "Close each unmatched block-comment delimiter at the intended location."
+    ],
+    "example": "Fragment: /* explanation reaches EOF without */.",
+    "related": [
+      "L1016",
+      "P2016"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1016": {
+    "description": "An ordinary string lacks its closing quote before its recovery boundary.",
+    "explanation": "An unescaped physical newline or EOF ends an unterminated candidate. The original source is retained; recovery does not synthesize a valid string value. Rules: rules/foundations/lexical_structure.md §14.1.",
+    "common_causes": [
+      "A missing double quote or an unintended physical newline in quoted text."
+    ],
+    "valid_alternatives": [
+      "Close the string and encode intended newlines with escapes or use a defined raw-string form."
+    ],
+    "example": "Scenario: an ordinary double-quoted string reaches the next physical line without a closing quote.",
+    "related": [
+      "L1017",
+      "L1019"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1017": {
+    "description": "A raw string reaches EOF without a closing backtick.",
+    "explanation": "Raw strings do not decode backslash escapes. Adding an ordinary quote or escape sequence cannot replace the required raw-string delimiter. Rules: rules/foundations/lexical_structure.md §14.2.",
+    "common_causes": [
+      "A backtick-delimited string is never closed."
+    ],
+    "valid_alternatives": [
+      "Add the matching backtick at the intended end of raw text."
+    ],
+    "example": "Scenario: a raw string begins with a backtick and extends to EOF without another one.",
+    "related": [
+      "L1016",
+      "P2016"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1018": {
+    "description": "A character literal is not closed before a physical line ending or EOF.",
+    "explanation": "The candidate retains its original source. Direct newlines are forbidden; after closing it, the separate one-scalar requirement still applies. Rules: rules/foundations/lexical_structure.md §13.",
+    "common_causes": [
+      "A missing closing single quote in a character literal."
+    ],
+    "valid_alternatives": [
+      "Close the literal and use a supported escape for any intended line-break scalar."
+    ],
+    "example": "Scenario: a character literal starts with a single quote and reaches EOF before its matching quote.",
+    "related": [
+      "L1009",
+      "L1007"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1019": {
+    "description": "An interpolated string is unfinished at a newline or EOF.",
+    "explanation": "The complete candidate, including unfinished embedded expressions, retains its source range. Recovery must not invent a successful interpolation or suppress independent unmatched-brace errors. Rules: rules/foundations/lexical_structure.md §14.3.",
+    "common_causes": [
+      "Missing the closing quote or interpolation delimiter in an interpolated string."
+    ],
+    "valid_alternatives": [
+      "Balance the embedded expression delimiters and close the string before its physical newline boundary."
+    ],
+    "example": "Scenario: $\"value {name reaches EOF before the expression and string close.",
+    "related": [
+      "L1021",
+      "P2004"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1020": {
+    "description": "A source character has no valid lexical meaning here.",
+    "explanation": "The lexer distinguishes invalid source characters from valid tokens misplaced by grammar. It preserves the original offending bytes for diagnostics and tooling. Rules: rules/foundations/lexical_structure.md §§16,20.",
+    "common_causes": [
+      "Unsupported punctuation or a forbidden source control character outside an allowed context."
+    ],
+    "valid_alternatives": [
+      "Remove the character or use the defined token/literal syntax for the intended operation."
+    ],
+    "example": "Scenario: an unsupported ordinary statement terminator is present in otherwise canonical source.",
+    "related": [
+      "L1005",
+      "P2003"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "L1021": {
+    "description": "A single closing brace appears in interpolated-string text.",
+    "explanation": "Only an expression's matching brace closes interpolation. In surrounding text a literal closing brace is written doubled; recovery retains the malformed text and does not silently escape it. Rules: rules/foundations/lexical_structure.md §14.3.",
+    "common_causes": [
+      "Writing one } in literal text of an interpolated string."
+    ],
+    "valid_alternatives": [
+      "Write }} for a literal closing brace, or correct the intended embedded expression boundary."
+    ],
+    "example": "Fragment: $\"done }\" needs a doubled text brace: $\"done }}\".",
+    "related": [
+      "L1019",
+      "P2004"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2001": {
+    "description": "The token sequence does not match the grammar at this location.",
+    "explanation": "This is the parser's general syntax identity when no more specific registered category applies. Recovery preserves useful structure but does not make the malformed program valid. Rules: rules/compiler/parser_recovery.md §§1–3; rules/foundations/grammar.md §118.",
+    "common_causes": [
+      "A token sequence cannot start or complete the expected construct."
+    ],
+    "valid_alternatives": [
+      "Correct the primary syntax issue using the expected construct and inspect following diagnostics after reparsing."
+    ],
+    "example": "Scenario: tokens after a declaration header do not form any permitted continuation.",
+    "related": [
+      "P2002",
+      "P2003"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2002": {
+    "description": "A required structural token is missing.",
+    "explanation": "Recovery may model a zero-width missing token to retain the surrounding node. That virtual token is tooling data, not a source edit or permission to compile the broken syntax. Rules: rules/compiler/parser_recovery.md §§2,4.4.",
+    "common_causes": [
+      "Omitting a required colon, delimiter or keyword at a known grammar boundary."
+    ],
+    "valid_alternatives": [
+      "Insert the specific required token at the reported position."
+    ],
+    "example": "Fragment: fn F(value int) void {} is missing the colon after value.",
+    "related": [
+      "P2003",
+      "P2010"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2003": {
+    "description": "A real token cannot appear at the current grammar position.",
+    "explanation": "The parser retains the offending token and may skip to a known synchronization boundary. Fixing earlier malformed syntax can change which later tokens are unexpected. Rules: rules/compiler/parser_recovery.md §§1–4.",
+    "common_causes": [
+      "A stray closer, separator or keyword appears inside a construct."
+    ],
+    "valid_alternatives": [
+      "Remove or relocate the unintended token and repair the primary surrounding construct."
+    ],
+    "example": "Scenario: an extra ) appears after an already closed argument list.",
+    "related": [
+      "P2002",
+      "P2004"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2004": {
+    "description": "An opened syntactic construct has no matching closer.",
+    "explanation": "The opener and its contained structure remain available to tooling. Recovery can represent a missing closer, but ordinary compilation must reject the incomplete source. Rules: rules/compiler/parser_recovery.md — Delimiter recovery.",
+    "common_causes": [
+      "An unclosed parenthesis, bracket or brace."
+    ],
+    "valid_alternatives": [
+      "Add the matching closer at the intended boundary after checking nested delimiter ownership."
+    ],
+    "example": "Scenario: a function body opens { and reaches EOF without }.",
+    "related": [
+      "P2016",
+      "P2002"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2005": {
+    "description": "A declaration does not have a valid canonical form.",
+    "explanation": "Declaration category, name, signature and body structure must match their grammar production. Merely retaining an invalid declaration for tooling does not validate it. Rules: rules/foundations/grammar.md §§10,118; rules/compiler/parser_recovery.md §§23–29.",
+    "common_causes": [
+      "A malformed type/function/member declaration header or body."
+    ],
+    "valid_alternatives": [
+      "Use the owning declaration's canonical grammar and repair the earliest missing component."
+    ],
+    "example": "Scenario: a declaration keyword is followed by no required declaration name.",
+    "related": [
+      "P2002",
+      "P2017"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2006": {
+    "description": "The construct is not a valid statement at this location.",
+    "explanation": "Statement grammar is distinct from declaration, expression and lifecycle-member grammar. Recovery must not reinterpret a misplaced construct as valid executable code. Rules: rules/foundations/grammar.md — Statements; rules/compiler/parser_recovery.md §§47–50.",
+    "common_causes": [
+      "A keyword or malformed expression is used in a forbidden statement position."
+    ],
+    "valid_alternatives": [
+      "Write a permitted statement or move the declaration to its required scope."
+    ],
+    "example": "Scenario: an impl-only lifecycle declaration is written as an ordinary function-body statement.",
+    "related": [
+      "P2011",
+      "P2007"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2007": {
+    "description": "An expression is missing or malformed.",
+    "explanation": "An invalid expression node preserves syntax context for later tooling. It supplies no semantic value and must not turn a missing operand into an invented constant. Rules: rules/foundations/grammar.md — Expressions; rules/compiler/parser_recovery.md — Expression recovery.",
+    "common_causes": [
+      "A binary operator lacks an operand or an expression cannot be started."
+    ],
+    "valid_alternatives": [
+      "Supply a valid operand or correct the surrounding expression delimiters/operators."
+    ],
+    "example": "Fragment: let value := 1 + has no right operand.",
+    "related": [
+      "P2008",
+      "P2013"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2008": {
+    "description": "A type reference does not match the type grammar.",
+    "explanation": "Type syntax has its own reference, generic, callable and postfix-array forms. An arbitrary expression cannot be substituted for a required type identity. Rules: rules/foundations/grammar.md §99.",
+    "common_causes": [
+      "A missing type name or malformed reference/generic/array type."
+    ],
+    "valid_alternatives": [
+      "Write a canonical type reference and close its required type delimiters."
+    ],
+    "example": "Scenario: a parameter colon is followed by syntax that cannot begin a type reference.",
+    "related": [
+      "P2026",
+      "P2005"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2009": {
+    "description": "A pattern is malformed in its matching context.",
+    "explanation": "Patterns are a defined grammar, not arbitrary value expressions. Payload and narrowing forms must obey their owning match/try rules. Rules: rules/foundations/grammar.md — Match patterns; rules/compiler/parser_recovery.md — Pattern recovery.",
+    "common_causes": [
+      "Missing payload binding syntax, malformed fields or an expression written where a pattern is required."
+    ],
+    "valid_alternatives": [
+      "Use the pattern form allowed by the subject and handler context."
+    ],
+    "example": "Scenario: a match arm begins with an incomplete payload pattern before its arrow.",
+    "related": [
+      "P2007",
+      "P2002"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2010": {
+    "description": "Two syntax elements lack their required separator.",
+    "explanation": "Recovery can preserve independently identifiable adjacent elements, but cannot silently accept a comma-free list where grammar requires commas. Rules: rules/compiler/parser_recovery.md — Separator recovery; rules/foundations/grammar.md §118.",
+    "common_causes": [
+      "Missing a comma between parameters, arguments, fields or other list entries."
+    ],
+    "valid_alternatives": [
+      "Insert the separator required by that specific list production."
+    ],
+    "example": "Fragment: F(first second) needs the argument separator if first and second are separate arguments.",
+    "related": [
+      "P2002",
+      "P2045"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2011": {
+    "description": "A keyword appears outside the construct that owns it.",
+    "explanation": "Recognizing a keyword does not allow it in every scope. The expected enclosing statement/member determines its legal position. Rules: rules/foundations/grammar.md — Reserved syntax; rules/compiler/parser_recovery.md — Statement recovery.",
+    "common_causes": [
+      "Writing a clause keyword without its required owner."
+    ],
+    "valid_alternatives": [
+      "Move the clause to its matching construct or use the correct standalone statement form."
+    ],
+    "example": "Scenario: an else clause appears without a matching if.",
+    "related": [
+      "P2006",
+      "P2012"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2012": {
+    "description": "The source uses reserved syntax with no accepted meaning here.",
+    "explanation": "Reserved spelling is recognized for a focused error, not interpreted as an ordinary identifier or a future language feature. Rules: rules/foundations/grammar.md §§115,117.",
+    "common_causes": [
+      "Using a reserved operator or unsupported future form."
+    ],
+    "valid_alternatives": [
+      "Use a form defined for the current language version instead of relying on reserved spelling."
+    ],
+    "example": "Fragment: condition ? left : right uses reserved ternary syntax.",
+    "related": [
+      "P2018",
+      "L1020"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2013": {
+    "description": "Assignment is used where a value expression is required.",
+    "explanation": "Sec assignment is a statement. Parentheses do not turn it into an expression, and chained assignment cannot supply an operand value. Rules: rules/foundations/grammar.md §98.",
+    "common_causes": [
+      "Embedding = assignment in an argument, initializer or another expression."
+    ],
+    "valid_alternatives": [
+      "Perform the assignment as a separate statement, or use == when comparison was intended."
+    ],
+    "example": "Fragment: F(value = other) attempts assignment in argument position.",
+    "related": [
+      "S3201",
+      "P2014"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2014": {
+    "description": "Comparison operators are chained without an explicit boolean combination.",
+    "explanation": "A relational chain is not silently rewritten into two comparisons, and an intermediate bool is not an implicit numeric operand. Rules: rules/foundations/operators.md — Comparisons; rules/compiler/parser_recovery.md — Chained comparisons.",
+    "common_causes": [
+      "Writing lower < value < upper."
+    ],
+    "valid_alternatives": [
+      "Write separate comparisons joined by the defined boolean operator, preserving evaluation semantics."
+    ],
+    "example": "Fragment: lower < value && value < upper states the intended conjunction explicitly.",
+    "related": [
+      "P2013",
+      "S3201"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2015": {
+    "description": "The parser exhausted its bounded recovery budget.",
+    "explanation": "The result retains partial source structure and a visible limit diagnostic. Exhaustion is not a proof that all later syntax is invalid and must not trigger unbounded recovery work. Rules: rules/compiler/parser_recovery.md — Recovery budgets.",
+    "common_causes": [
+      "Many malformed tokens prevent bounded useful recovery."
+    ],
+    "valid_alternatives": [
+      "Repair the earliest syntax errors, reduce the malformed region and reparse; report a parser defect if a small valid input exhausts recovery."
+    ],
+    "example": "Scenario: a long damaged construct reaches the parser's recovery-event limit before EOF.",
+    "related": [
+      "P2001",
+      "P2016"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2016": {
+    "description": "The file ends before the current construct is complete.",
+    "explanation": "EOF is a concrete boundary, not a token the parser can advance beyond. Recovery records missing structure without inventing successfully executable source. Rules: rules/compiler/parser_recovery.md — End-of-file recovery.",
+    "common_causes": [
+      "Truncated declarations, missing operands or unfinished delimiters at EOF."
+    ],
+    "valid_alternatives": [
+      "Complete the construct at its intended boundary and check the earliest unmatched opener."
+    ],
+    "example": "Scenario: a call ends at EOF immediately after its opening parenthesis.",
+    "related": [
+      "P2004",
+      "P2002"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2017": {
+    "description": "The enclosing block does not allow this member form.",
+    "explanation": "Impl, interface, type and executable blocks have different member grammars. A valid construct in one category can still be invalid in another. Rules: rules/foundations/grammar.md §§27–28; rules/compiler/parser_recovery.md §§25,27.",
+    "common_causes": [
+      "Putting an executable statement in a declaration-only body or using an unsupported member category."
+    ],
+    "valid_alternatives": [
+      "Move the operation into an appropriate body or use the allowed member declaration syntax."
+    ],
+    "example": "Scenario: an ordinary call statement appears directly inside an interface declaration.",
+    "related": [
+      "P2005",
+      "P2006"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2018": {
+    "description": "Recognized compatibility syntax is invalid canonical source.",
+    "explanation": "Recognition exists for focused diagnostics and recovery. Default formatting does not silently migrate a legacy form into potentially different valid semantics. Rules: rules/foundations/grammar.md §117.",
+    "common_causes": [
+      "Using an old syntax form retained only for migration assistance."
+    ],
+    "valid_alternatives": [
+      "Rewrite it using its documented canonical equivalent and review the semantic meaning."
+    ],
+    "example": "Scenario: legacy source is recognized and retained for tooling but still fails the canonical grammar check.",
+    "related": [
+      "P2023",
+      "P2025"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2019": {
+    "description": "An ordinary function has a complete signature but no body.",
+    "explanation": "Ordinary bodyless prototypes are not valid Sec declarations. The parser retains the signature for navigation and offers guidance without pretending an implementation exists. Rules: rules/declarations/functions.md §4.",
+    "common_causes": [
+      "Leaving a function signature unfinished or using a C-style prototype outside an allowed foreign declaration."
+    ],
+    "valid_alternatives": [
+      "Add the actual function body or use a legitimate foreign/interface declaration when that is the intended contract."
+    ],
+    "example": "Fragment: fn Compute() int has no body.",
+    "related": [
+      "P2005",
+      "S1157"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2020": {
+    "description": "A test declaration has an invalid header, name or body form.",
+    "explanation": "Tests have a dedicated source production and test-target role. An arbitrary ordinary function-like header is not a substitute for its required declaration structure. Rules: rules/tooling/testing.md §5; rules/foundations/grammar.md — Test declaration.",
+    "common_causes": [
+      "A malformed test name or missing test body."
+    ],
+    "valid_alternatives": [
+      "Use the canonical test declaration with its required string name and body."
+    ],
+    "example": "Scenario: a test declaration omits its required literal test name.",
+    "related": [
+      "P2005",
+      "P2002"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2021": {
+    "description": "Foreign qualification is malformed.",
+    "explanation": "The lower-case c:: namespace follows its defined qualification grammar. Incomplete separators or missing name components do not resolve to a native Sec type. Rules: rules/foundations/grammar.md — Foreign type grammar; rules/platform/ffi.md — C binding types.",
+    "common_causes": [
+      "A missing identifier after c:: or malformed repeated qualification separators."
+    ],
+    "valid_alternatives": [
+      "Write the complete supported c::namespace::name form for the intended binding."
+    ],
+    "example": "Fragment: c:: has no following foreign type name.",
+    "related": [
+      "P2022",
+      "P2035"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2022": {
+    "description": "The foreign-qualified spelling names an unsupported distinct form.",
+    "explanation": "A dedicated foreign function or flexible-array form cannot be parsed as an ordinary c:: scalar alias. Recognition does not provide missing ABI or lowering support. Rules: rules/foundations/grammar.md — Foreign type grammar; rules/platform/ffi.md — Foreign forms.",
+    "common_causes": [
+      "Using a recognized c::fn or c::flex form outside its supported grammar/capability."
+    ],
+    "valid_alternatives": [
+      "Use a currently supported binding declaration for the intended ABI, or defer the unavailable form."
+    ],
+    "example": "Scenario: c::fn is used as though it were a resolved ordinary scalar binding type.",
+    "related": [
+      "P2021",
+      "S1078"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2023": {
+    "description": "A named-type declaration uses the legacy equals form.",
+    "explanation": "Canonical named types declare one name followed by their underlying type, without =. Compact variant alternatives need enum or union declarations rather than an invented multi-type alias. Rules: rules/foundations/grammar.md §§14–15,117.",
+    "common_causes": [
+      "Writing type Name = ExistingType."
+    ],
+    "valid_alternatives": [
+      "Remove the legacy equals for one underlying type, or declare actual alternatives with enum/union."
+    ],
+    "example": "Fragment: type Count = int becomes type Count int.",
+    "related": [
+      "P2024",
+      "P2029"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2024": {
+    "description": "A named type lists more than one underlying type.",
+    "explanation": "A nominal declaration has exactly one underlying type. Additional names on the same declaration do not implicitly define an enum or union. Rules: rules/foundations/grammar.md §14.",
+    "common_causes": [
+      "Writing several underlying type references after one named type."
+    ],
+    "valid_alternatives": [
+      "Use one underlying type or an explicit union/enum for alternatives."
+    ],
+    "example": "Fragment: type Value int string attempts two underlying types.",
+    "related": [
+      "P2023",
+      "P2029"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2025": {
+    "description": "A variable or field carries a legacy inline type contract.",
+    "explanation": "Contracts belong to named type declarations. A variable/field type reference cannot privately create a different constrained type by appending contract clauses. Rules: rules/foundations/grammar.md §§17,116–117.",
+    "common_causes": [
+      "Writing range or another type contract directly on a field/variable declaration."
+    ],
+    "valid_alternatives": [
+      "Declare a named constrained type and use its identity at the variable or field."
+    ],
+    "example": "Fragment: use type Age int range 0..130, then use Age as the field type.",
+    "related": [
+      "P2023",
+      "S1063"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2026": {
+    "description": "An array/sequence type uses the invalid prefix form.",
+    "explanation": "Sec array forms are postfix: T[N] and T[]. Prefix [N]T and []T were never canonical Sec syntax. Rules: rules/foundations/grammar.md §§104–106.",
+    "common_causes": [
+      "Copying a prefix array spelling from another language."
+    ],
+    "valid_alternatives": [
+      "Write the corresponding postfix array or dynamic-array type, retaining explicit borrowing when required."
+    ],
+    "example": "Fragment: [4]int becomes int[4]; []byte becomes byte[].",
+    "related": [
+      "P2008",
+      "P2018"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2027": {
+    "description": "A standalone struct declaration uses future-version syntax.",
+    "explanation": "The current declaration form starts with type Name struct. Recognizing struct Name for recovery does not enable its future-language meaning. Rules: rules/foundations/grammar.md §§19–20,117.",
+    "common_causes": [
+      "Writing struct Name { ... } in current source."
+    ],
+    "valid_alternatives": [
+      "Use type Name struct { ... } for the current declaration grammar."
+    ],
+    "example": "Fragment: struct Point {} becomes type Point struct {}.",
+    "related": [
+      "P2005",
+      "P2023"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2028": {
+    "description": "An enum initializer uses a legacy colon.",
+    "explanation": "Explicit enum value initialization uses =. A colon has other grammar roles and must not be silently accepted as a value assignment. Rules: rules/foundations/grammar.md §22(3); rules/declarations/enums.md — Value initialization.",
+    "common_causes": [
+      "Writing Member: expression inside an enum body."
+    ],
+    "valid_alternatives": [
+      "Replace the initializer colon with = after confirming it is an enum value entry."
+    ],
+    "example": "Fragment: enum Color { Red: 1 } uses legacy initialization; write Red = 1.",
+    "related": [
+      "P2018",
+      "P2024"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2029": {
+    "description": "A type declaration attempts to declare multiple names.",
+    "explanation": "One type declaration introduces one nominal identity. Comma-grouped variable syntax does not generalize to named types. Rules: rules/foundations/grammar.md §14.",
+    "common_causes": [
+      "Writing type A, B int."
+    ],
+    "valid_alternatives": [
+      "Declare each named type separately with its own underlying type and contracts."
+    ],
+    "example": "Fragment: type A int followed by type B int replaces type A, B int.",
+    "related": [
+      "P2023",
+      "P2024"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2030": {
+    "description": "Assert is written as a function call instead of its statement form.",
+    "explanation": "assert is a statement keyword with a condition and optional comma-separated literal message. A call-shaped argument list is not the canonical assert grammar. Rules: rules/errors/panic.md §15; rules/foundations/grammar.md — Assert statement.",
+    "common_causes": [
+      "Writing assert(condition, message)."
+    ],
+    "valid_alternatives": [
+      "Use assert condition, \"message\" with the defined statement syntax."
+    ],
+    "example": "Fragment: assert count > 0, \"count must be positive\".",
+    "related": [
+      "P2031",
+      "P2033"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2031": {
+    "description": "The assert message is not an allowed string literal.",
+    "explanation": "The optional message is a literal diagnostic annotation, not an arbitrary runtime expression or fallible string materialization. Rules: rules/errors/panic.md §15; rules/foundations/grammar.md — Assert statement.",
+    "common_causes": [
+      "Using a variable, call or interpolation as the assertion message where a literal is required."
+    ],
+    "valid_alternatives": [
+      "Use a literal message and keep any required runtime computation separate."
+    ],
+    "example": "Scenario: assert condition, BuildMessage() supplies a computed message instead of a string literal.",
+    "related": [
+      "P2030",
+      "P2032"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2032": {
+    "description": "An assert message lacks its required comma separator.",
+    "explanation": "A message literal follows the condition with a comma. Adjacent literal text must not be guessed as a message from whitespace alone. Rules: rules/foundations/grammar.md — Assert statement.",
+    "common_causes": [
+      "Writing a message directly after an assertion condition."
+    ],
+    "valid_alternatives": [
+      "Separate the optional literal message from the condition with a comma."
+    ],
+    "example": "Fragment: assert ready \"not ready\" needs assert ready, \"not ready\".",
+    "related": [
+      "P2031",
+      "P2033"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2033": {
+    "description": "Assert has no condition expression.",
+    "explanation": "The assertion must evaluate an explicit boolean condition. A message, newline or block boundary does not supply an implicit true/false condition. Rules: rules/foundations/grammar.md — Assert statement.",
+    "common_causes": [
+      "Writing bare assert or giving only a message separator."
+    ],
+    "valid_alternatives": [
+      "Supply the intended boolean condition before any optional message."
+    ],
+    "example": "Scenario: assert is immediately followed by EOF with no expression.",
+    "related": [
+      "P2007",
+      "S1102"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2034": {
+    "description": "Try handlers use an obsolete nested match wrapper.",
+    "explanation": "Handler patterns belong directly in the try handler block. An extra match-style wrapper is recognized for migration, not retained as another valid handler model. Rules: rules/foundations/grammar.md §117; rules/errors/errorhandling.md — Try handlers.",
+    "common_causes": [
+      "Wrapping Ok/Err handlers in a legacy nested match form."
+    ],
+    "valid_alternatives": [
+      "Write the defined handler arms directly in the try block and preserve their guards/order."
+    ],
+    "example": "Scenario: an obsolete try-handler block nests a separate match wrapper around Err arms.",
+    "related": [
+      "P2009",
+      "P2018"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2035": {
+    "description": "The removed uppercase foreign qualifier is used.",
+    "explanation": "The canonical foreign namespace spelling is lower-case c::. Uppercase legacy forms are not a second binding environment or a case-insensitive alias. Rules: rules/foundations/grammar.md — Foreign type grammar; rules/platform/ffi.md — C namespace.",
+    "common_causes": [
+      "Writing the old uppercase C foreign prefix."
+    ],
+    "valid_alternatives": [
+      "Use the canonical lower-case c:: qualification and the actual binding name."
+    ],
+    "example": "Fragment: use c::int instead of the removed uppercase qualifier form.",
+    "related": [
+      "P2021",
+      "P2018"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2036": {
+    "description": "A hardware metadata declaration has malformed schema syntax.",
+    "explanation": "This explains an existing registered parser identity for the later Sec 0.5 hardware surface. It does not enable hardware support in Sec 0.1.1 or bypass target/schema validation. Rules: rules/foundations/grammar.md — Hardware metadata declarations (Sec 0.5).",
+    "common_causes": [
+      "A recognized hardware declaration lacks its required member or body syntax."
+    ],
+    "valid_alternatives": [
+      "For a supported hardware-version workflow, follow its owning declaration schema; do not treat recovery as current-version support."
+    ],
+    "example": "Scenario: a later-version hardware metadata declaration has an incomplete member entry.",
+    "related": [
+      "P2005",
+      "S1186"
+    ],
+    "since": "Sec 0.1.1 diagnostic recognition; hardware declarations belong to Sec 0.5"
+  },
+  "P2037": {
+    "description": "An impl method uses the interface-only mut fn receiver marker.",
+    "explanation": "Concrete method receiver authority is inferred from its body. The interface contract marker is not a concrete impl declaration modifier. Rules: rules/declarations/functions.md §22; rules/declarations/interfaces.md §3.",
+    "common_causes": [
+      "Writing mut fn inside an ordinary impl body."
+    ],
+    "valid_alternatives": [
+      "Remove the receiver marker in the impl and preserve the body's actual mutable-access checks."
+    ],
+    "example": "Scenario: impl Device contains mut fn Update() instead of an ordinary fn declaration.",
+    "related": [
+      "S1189",
+      "P2039"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2038": {
+    "description": "An interface conformance list is placed outside the primary impl.",
+    "explanation": "The type declaration specifies representation; the primary impl owns implements. An extension fragment contributes members without redeclaring conformance. Rules: rules/declarations/interfaces.md §§4,11.",
+    "common_causes": [
+      "Putting implements on a type declaration or impl extends."
+    ],
+    "valid_alternatives": [
+      "Move the conformance list to the primary impl, retaining the members in their permitted fragments."
+    ],
+    "example": "Scenario: type Device struct implements Reader puts conformance on the representation declaration.",
+    "related": [
+      "S1190",
+      "P2005"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2039": {
+    "description": "An interface method uses an unsupported consuming receiver form.",
+    "explanation": "The defined interface receiver contracts express read or mutable access. A consuming receiver is not a hidden third capability recognized by this syntax. Rules: rules/declarations/interfaces.md §3.",
+    "common_causes": [
+      "Writing a consuming self receiver in an interface requirement."
+    ],
+    "valid_alternatives": [
+      "Use a supported receiver capability and express any separate owned transfer with the permitted parameter syntax."
+    ],
+    "example": "Scenario: an interface header attempts to mark the whole implicit receiver as consuming.",
+    "related": [
+      "S1211",
+      "S1189"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2040": {
+    "description": "A callable require clause contains an unsupported entry.",
+    "explanation": "Sec 0.1.1 supports exactly task, thread and cancellable entries. They are contextual names here, not arbitrary expressions, attributes or parameterized predicates. Rules: rules/foundations/grammar.md §101A(4).",
+    "common_causes": [
+      "Using allocator, isr, a literal or another unsupported requirement entry."
+    ],
+    "valid_alternatives": [
+      "Use a supported entry or omit an inapplicable clause; do not invent a new requirement keyword."
+    ],
+    "example": "Fragment: require(allocator) is unsupported; require(task) is a defined form.",
+    "related": [
+      "P2041",
+      "P2044"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2041": {
+    "description": "A callable require clause has no entries.",
+    "explanation": "An explicit clause is a nonempty comma-separated set of supported requirements. require() is not an explicit empty-contract declaration. Rules: rules/foundations/grammar.md §101A(3).",
+    "common_causes": [
+      "Writing an empty require()."
+    ],
+    "valid_alternatives": [
+      "List the intended supported requirement or omit the clause and follow ordinary inference rules."
+    ],
+    "example": "Fragment: require() lacks task, thread or cancellable.",
+    "related": [
+      "P2040",
+      "P2044"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2042": {
+    "description": "A require clause repeats the same entry.",
+    "explanation": "Entries are order-independent and cannot repeat. Listing task and cancellable together is permitted implication redundancy, distinct from repeating task itself. Rules: rules/foundations/grammar.md §101A(3).",
+    "common_causes": [
+      "Writing the same contextual requirement more than once."
+    ],
+    "valid_alternatives": [
+      "Keep each entry once without changing the intended normalized contract."
+    ],
+    "example": "Fragment: require(task, task) repeats task.",
+    "related": [
+      "P2043",
+      "P2041"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2043": {
+    "description": "One callable signature has more than one require clause.",
+    "explanation": "Each callable node has at most one suffix clause. Nested callable return types use their own syntactic boundaries; a second suffix cannot bypass this limit. Rules: rules/foundations/grammar.md §101A(3),(5).",
+    "common_causes": [
+      "Appending a second require(...) to the same callable."
+    ],
+    "valid_alternatives": [
+      "Combine entries into one clause, or parenthesize a nested callable type to express the intended separate owner."
+    ],
+    "example": "Fragment: require(task) require(thread) repeats the suffix on one signature.",
+    "related": [
+      "P2042",
+      "P2044"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2044": {
+    "description": "The execution-requirement clause is malformed.",
+    "explanation": "The clause needs parentheses, supported name entries and commas; it is not a boolean expression language. It attaches after the complete callable return type. Rules: rules/foundations/grammar.md §101A(1)–(5).",
+    "common_causes": [
+      "Missing a comma/closer or writing expression syntax in require."
+    ],
+    "valid_alternatives": [
+      "Repair the name list and its exact callable attachment."
+    ],
+    "example": "Fragment: require(task thread) needs a comma between entries.",
+    "related": [
+      "P2040",
+      "P2043"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "P2045": {
+    "description": "A set literal has a missing, empty or doubled element separator.",
+    "explanation": "Set elements use the canonical comma-separated literal grammar. Recovery retains damaged entries without accepting empty elements or inventing a value. Rules: rules/foundations/grammar.md §72A(2).",
+    "common_causes": [
+      "Adjacent elements without a comma or consecutive commas in a set literal."
+    ],
+    "valid_alternatives": [
+      "Use one separator between actual elements and only a permitted trailing comma."
+    ],
+    "example": "Scenario: set[int] { 1,, 2 } contains an empty element between separators.",
+    "related": [
+      "P2010",
+      "S1277"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

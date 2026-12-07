@@ -1,0 +1,11 @@
+module main
+
+@noCopy
+type Session struct { Value: int }
+type Pair struct { First: Session }
+
+fn Example() void {
+    let mut pair := Pair { First: Session { Value: 1 } }
+    let alias := ref mut pair
+    let first :<- alias.First
+}

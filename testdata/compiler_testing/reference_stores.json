@@ -1,0 +1,43 @@
+{
+  "schema": "sec.compiler-tests/v1",
+  "cases": [
+    {
+      "id": "sema.reference-stores.valid",
+      "fixture": "sema/reference_stores/valid.sec",
+      "contract": "rules/memory/lifetime_analysis.md §§12–15,29",
+      "expect": { "mode": "exactly", "required": [], "forbidden": [] },
+      "matrix": {
+        "requirements": [
+          { "id": "mandatory-lifetime-safety-at-all-depths", "intent": "execute", "dimensions": { "analysis-depth": ["interactive", "standard", "deep"] } }
+        ]
+      }
+    },
+    {
+      "id": "sema.reference-stores.invalid",
+      "fixture": "sema/reference_stores/invalid.sec",
+      "contract": "rules/memory/lifetime_analysis.md §§12–15,29",
+      "expect": {
+        "mode": "exactly",
+        "required": [
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"},
+          {"kind":"diagnostic", "value":"S1129"}
+        ],
+        "forbidden": []
+      },
+      "matrix": {
+        "requirements": [
+          { "id": "mandatory-lifetime-safety-at-all-depths", "intent": "execute", "dimensions": { "analysis-depth": ["interactive", "standard", "deep"] } }
+        ]
+      }
+    }
+  ]
+}

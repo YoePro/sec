@@ -76,7 +76,7 @@ integrations:
     status: partial
     integrated: true
     audited: true
-    revised: "2026-11-27"
+    revised: "2026-12-07"
     document_revision: "2.3"
     repository_baseline: main-reviewed-2026-09-30
     summary: >-
@@ -221,6 +221,19 @@ integrations:
       - cmd/lsp/diagnostic_types.go
       - cmd/lsp/decimal_scale_actions.go
       - internal/diagnostics/definition_model.go
+      - internal/diagnostics/explanations.go
+      - internal/diagnostics/explanation_catalog.go
+      - internal/diagnostics/explanationdata/control_flow_errors.json
+      - internal/diagnostics/explanationdata/types_values.json
+      - internal/diagnostics/explanationdata/platform_toolchain.json
+      - internal/diagnostics/explanationdata/ownership_memory.json
+      - internal/diagnostics/explanationdata/declarations_names.json
+      - internal/diagnostics/explanationdata/lexer_parser.json
+      - internal/diagnostics/explanationdata/concurrency.json
+      - internal/diagnostics/fixes.go
+      - internal/sema/ownership_diagnostics.go
+      - cmd/compiler/diagnostic_fix_catalog.go
+      - cmd/lsp/diagnostic_fix_actions.go
     tests:
       - internal/sema/operator_diagnostics_test.go
       - internal/sema/match_value_diagnostic_test.go
@@ -240,6 +253,13 @@ integrations:
       - internal/diagnostics/definition_model_test.go
       - internal/diagnostics/default_identity_test.go
       - cmd/compiler/diagnostic_catalog_test.go
+      - internal/diagnostics/explanations_test.go
+      - internal/diagnostics/explanation_coverage_test.go
+      - internal/diagnostics/fixes_test.go
+      - internal/sema/diagnostic_fixes_test.go
+      - cmd/compiler/diagnostic_fixes_test.go
+      - cmd/lsp/diagnostic_fix_actions_test.go
+      - testdata/diagnostics/explicit_move_fix_invalid.sec
     implemented:
       - "C diagnostics for MD-044 stack configuration (2026-12-03; diagnostics.md §§ 5(14)-5(15), 9(6A); configuration-diagnostics-C-namespace-integration §§ 4, 5(1) items 6, 7, 10): the registry had no B or other identity for manifest stack rules (and none for general unknown/duplicate manifest keys, which the TOML parser reports without an ID), so four new mandatory C identities were allocated in internal/diagnostics/configuration.go (registered by init with a reuse guard): C1001 configuration.stack.unknown-key, C1002 configuration.stack.invalid-byte-count, C1003 configuration.stack.invalid-measurement, C1004 configuration.stack.invalid-table. No platform-limit identity is needed because MD-044 combines a looser project ceiling with the platform capacity by minimum (SB-A(7)); the selected-Variant unsupported-domain identity is allocated with the stack-analysis activation that detects it. S1121-S1123 are unchanged. ManifestError carries the ID and prints it. Tests: TestStackBudgetConfigurationDiagnostics (registered mandatory C IDs with lines; invalid configuration publishes no manifest), TestDiagnosticCatalogConfigurationNamespace (sec diagnostics --json and the detail view keep namespace C and the symbolic names)."
       - "C configuration namespace registry support (2026-12-03; diagnostics.md §§ 5(3), 5(14)-5(15), 9(6A); rules/corrections/applied/configuration-diagnostics-C-namespace-integration-2026-12-03-20261203.md §§ 3, 5(1) items 1-5): NamespaceConfiguration (\"C\") joins the closed namespace constants and the validation switch of internal/diagnostics/definition_model.go (unknown letters stay rejected, the ID/namespace agreement check and the ID[:1] inference are unchanged); the audit of closed inventories found only cmd/yamlstatus/diagnostic_audit.go, whose ID patterns now include C (no false C mentions in governance or rules); cmd/compiler catalog export, localization keys and structured output pass the namespace through without a closed list, and the occurrence source mapping in cmd/compiler/diagnostic_output.go leaves C on the default source like B and F. Duplicate IDs are compile errors of the registry map, retired IDs stay registered keys and duplicate names fail Validate. Tests: TestConfigurationNamespace (explicit and inferred C, both mismatch directions, malformed and unknown IDs rejected, a registered mandatory C diagnostic keeps its identity through Lookup/All and cannot be disabled or demoted by policy, existing namespaces unchanged), TestDiagnosticAuditConfigurationNamespace."
@@ -621,35 +641,6 @@ integrations:
           Mandatory and Retired. Revision 2.0 also requires explicit namespace,
           optional policy category, argument schema, message keys and related-ID
           metadata in the canonical logical definition model.
-    partial:
-      - id: diagnostics.occurrence-unification
-        description: >-
-          Parser and semantic diagnostics still use different host structures.
-          They are migration adapters and do not yet expose one complete
-          canonical occurrence surface.
-      - id: diagnostics.id-migration
-        description: >-
-          Many diagnostics are registered, but raw/unmigrated parser, semantic,
-          compiler and build diagnostics remain.
-      - id: diagnostics.catalog-coverage
-        description: >-
-          Catalog output explicitly reports incomplete coverage while raw
-          diagnostics remain unmigrated.
-      - id: diagnostics.mentor-analysis
-        description: >-
-          A2001 exists, but richer evidence-driven mentor analysis remains
-          incomplete.
-    remaining:
-      - id: diagnostics.extended-explanations-ownership-memory
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          ownership, borrowing, escape, destruction, cleanup, variables,
-          initialization, stack, arena, allocation.
       - id: diagnostics.extended-explanations-types-values
         description: >-
           Split 2026-12-06 from diagnostics.extended-explanations (owner
@@ -670,16 +661,6 @@ integrations:
           since) and a registry test asserts complete coverage of the families:
           control-flow, flow-control, for, errors, error-handling, panic,
           suspicious, performance (S3001 already done).
-      - id: diagnostics.extended-explanations-declarations-names
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          names, modules, projects, declarations, struct, union, interfaces,
-          members, properties, functions, calls, generics, static, attribute.
       - id: diagnostics.extended-explanations-platform-toolchain
         description: >-
           Split 2026-12-06 from diagnostics.extended-explanations (owner
@@ -690,6 +671,26 @@ integrations:
           since) and a registry test asserts complete coverage of the families:
           ffi, unsafe, asm, linking, backend, pipeline, compiler-capability,
           compiler-resource, testing.
+      - id: diagnostics.extended-explanations-ownership-memory
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          ownership, borrowing, escape, destruction, cleanup, variables,
+          initialization, stack, arena, allocation.
+      - id: diagnostics.extended-explanations-declarations-names
+        description: >-
+          Split 2026-12-06 from diagnostics.extended-explanations (owner
+          decision). The § 13(6) explanation registry and its CLI/JSON rendering
+          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
+          Done when every registered ID of these families has an explanation
+          (description, details, causes, alternatives, example, related IDs,
+          since) and a registry test asserts complete coverage of the families:
+          names, modules, projects, declarations, struct, union, interfaces,
+          members, properties, functions, calls, generics, static, attribute.
       - id: diagnostics.extended-explanations-lexer-parser
         description: >-
           Split 2026-12-06 from diagnostics.extended-explanations (owner
@@ -709,6 +710,29 @@ integrations:
           since) and a registry test asserts complete coverage of the families:
           concurrency, task, atomic, blocking, thread, thread-local (thread
           families follow their rulebooks' phase).
+      - id: diagnostics.complete-fix-schema
+        description: >-
+          Canonical Automatic/ExplicitSafe/Suggestion fixes with ordered
+          TextEdit payloads are not implemented end-to-end.
+    partial:
+      - id: diagnostics.occurrence-unification
+        description: >-
+          Parser and semantic diagnostics still use different host structures.
+          They are migration adapters and do not yet expose one complete
+          canonical occurrence surface.
+      - id: diagnostics.id-migration
+        description: >-
+          Many diagnostics are registered, but raw/unmigrated parser, semantic,
+          compiler and build diagnostics remain.
+      - id: diagnostics.catalog-coverage
+        description: >-
+          Catalog output explicitly reports incomplete coverage while raw
+          diagnostics remain unmigrated.
+      - id: diagnostics.mentor-analysis
+        description: >-
+          A2001 exists, but richer evidence-driven mentor analysis remains
+          incomplete.
+    remaining:
       - id: diagnostics.extended-explanations-hardware
         description: >-
           Split 2026-12-06 from diagnostics.extended-explanations (owner
@@ -735,10 +759,6 @@ integrations:
       - id: diagnostics.complete-unused-analysis
         description: >-
           S3101-S3107 complete semantic unused analysis is not implemented.
-      - id: diagnostics.complete-fix-schema
-        description: >-
-          Canonical Automatic/ExplicitSafe/Suggestion fixes with ordered
-          TextEdit payloads are not implemented end-to-end.
     required_tests:
       - Registry rejects duplicate active IDs.
       - Registry preserves and rejects reuse of retired IDs.
@@ -769,6 +789,36 @@ integrations:
       - Attempts to disable or demote mandatory diagnostics are rejected.
       - No Sec 0.1 source syntax suppresses advisory or mandatory diagnostics.
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -run 'TestOwnershipCodeActionsRequireProof|TestDecimalScaleFixEquivalence|TestProofDiagnosticWireData' -count=1 -timeout=120s; go test -p 4 ./internal/traceability -count=1; go vet -p 4 ./internal/diagnostics ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-07: existing LSP ownership/decimal/proof regression selection 31.475s; traceability 0.249s, vet clean. The same broader LSP selection under race reached its 120s wall budget in TestOwnershipCodeActionsRequireProof without an assertion failure; that broader race run is not claimed passing. Focused new fix race tests separately passed. errors_diagnostics.yaml Remaining 6 -> 5, Implemented 77 -> 78, Partial unchanged. Concurrent testing.yaml progress belongs to Claude."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/lsp -run TestCanonicalFix -count=1 -timeout=90s
+        result: Passed 2026-12-07 (25.411s). Real source -> diagnostic JSON data -> fresh overlay-backed code action retains compiler applicability. Forged Automatic client data cannot upgrade the compiler Suggestion; stale or resolved diagnostics cannot offer fixes. UTF-16 projection, ordered edits, exact resulting text, bounds rejection and no-edit/cross-file review behavior pass. Cross-document payloads remain intact in canonical data but generic execution is disabled pending document review; this schema completion does not certify new transformations or implement a fix-all engine.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run 'TestDiagnosticFix|TestExplicitMoveFixCLI' -count=1 -timeout=90s
+        result: Passed 2026-12-07 (7.794s). Real sema CLI JSON includes the producer Suggestion; every applicability and ordered multi-file edit payload survives JSON transport. Catalog exports nested fix/edit fields and the exact applicability vocabulary. Existing catalog/export/provenance regression selection also passed under race (7.700s).
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/diagnostics ./internal/sema -run 'TestDiagnosticFixSchema|TestExplicitMoveSuggestionProducer|TestOwnershipDiagnosticsHaveRegisteredIDsAndHelp' -count=1 -timeout=90s
+        result: Passed 2026-12-07 (1.014s/1.239s). Real invalid Sec fixture emits an intent-only S1288 Suggestion with no invented edits; analysis results and warning/error cloning preserve detached fix payloads. Language validity, ownership and mandatory severity are unchanged.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/diagnostics -count=1 -timeout=60s
+        result: Passed 2026-12-07 (2.252s). Canonical DiagnosticFix, TextEdit, SourceSpan and structured title types define Automatic/ExplicitSafe/Suggestion. Admission rejects unknown applicability, invalid spans, empty titles and proven-safe classes without edits; Suggestion may omit edits. Ordered edits and title arguments are detached. Shape checks do not certify semantics.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run 'TestDiagnosticCatalog|TestDiagnosticDefinitionV2Export' -count=1 -timeout=90s
+        result: Passed 2026-12-07 (1.520s). Real human-detail and JSON renderers agree for all 365 documented IDs across seven complete groups, including the 23 additional concurrency identities. errors_diagnostics.yaml Remaining 7 -> 6, Implemented 76 -> 77, Partial unchanged. Ledger check 0 problems/47 fragments, canonical YAML, all 63 owner paths exist; pre-existing integrated/audited boolean hazards unchanged.
+      - command: go test -p 4 ./internal/traceability -count=1; go vet -p 4 ./internal/diagnostics ./cmd/compiler
+        result: "Passed 2026-12-07: traceability 0.595s and vet clean. Current atomics.md order validation is documented explicitly: CompareExchange success/failure orders are independent, with no failure-weaker-than-success rule. Unsupported capability, unverified evidence, incomplete layout and unavailable compiler lowering remain distinct. No implementation from blocking.md, concurrency_runtime_model.md or events.md; Claude testing.yaml work remains separate."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/diagnostics -count=1 -timeout=60s
+        result: "Passed 2026-12-07 (2.297s). Closed the whole concurrency explanation group: all 23 registered IDs in concurrency/task/atomic/blocking/thread/thread-local have complete authored details, causes, alternatives, examples, related identities and version context. Exact registry coverage, detached data, embedded schema validation, concurrent reads and cold-start checks pass. No runtime, lexer/parser/Sema or sec/ changes."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run 'TestDiagnosticCatalog|TestDiagnosticDefinitionV2Export' -count=1 -timeout=90s
+        result: "Passed 2026-12-07 (1.389s): all 342 documented identities across the six complete groups preserve identical canonical text in real CLI detail and JSON catalog output. Optional explanation omission is tested for every currently undocumented ID without freezing any real identity as permanently undocumented. errors_diagnostics.yaml Remaining 10 -> 7, Implemented 73 -> 76, Partial unchanged; snapshot shows only this owner changed."
+      - command: go test -p 4 ./internal/traceability -count=1; go vet -p 4 ./internal/diagnostics ./cmd/compiler
+        result: "Passed 2026-12-07: traceability 0.341s, vet clean. Documentation/rendering coverage only; no lexer/parser/Sema semantics, sec/, manual/ or native lowering changes. Historical S1026/S1152 stay retired. P2036 documents existing recognition with an explicit Sec 0.5 boundary; it does not enable hardware."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/diagnostics -count=1 -timeout=60s
+        result: "Passed 2026-12-07 (2.126s). Complete three additional explanation groups: ownership/memory 74, declarations/names 67, lexer/parser 66; all 207 registered IDs have authored descriptions, details, causes, alternatives, examples, related IDs and version information. Full diagnostics race covers cold-start/concurrent reads, detached snapshots, strict embedded data and actual registry family coverage."
+      - command: go vet -p 4 ./internal/diagnostics ./cmd/compiler
+        result: PASS. Extended documentation only; no diagnostic severity, emission, Sema semantics or sec/ changes; no full compiler/native-suite claim.
+      - command: go test -p 4 ./internal/traceability -count=1
+        result: "PASS: semantic helper rule references remain valid; baseline unchanged."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run 'TestDiagnosticCatalog|TestDiagnosticDefinitionV2Export' -count=1 -timeout=90s
+        result: "PASS: all 135 identities expose complete matching human and JSON explanations; existing catalog and definition exports pass."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/diagnostics -count=1 -timeout=60s
+        result: "PASS: all diagnostics tests including cold-start, concurrency, strict embedded JSON admission and whole-family coverage; 24 control-flow/errors, 63 types/values, 48 platform/toolchain identities. 134 new explanations plus existing S3001; retired identities remain historical."
       - command: go test -race -p 4 ./internal/diagnostics ./cmd/compiler -run 'DefinitionModel|DiagnosticCatalog|DiagnosticDefinitionV2Export|DecimalScaleDiagnosticJSON' -count=1 -timeout=90s; go vet ./internal/diagnostics ./cmd/compiler
         result: "Passed 2026-11-27 (1.020s/1.131s), vet clean. Ordered schema/relations and returned metadata remain detached; detail/JSON/text and emitted short-message keys agree with the canonical registry. The existing semantic occurrence catalog now also includes the producer Arguments field introduced with A2012. One existing partial requirement closed: errors_diagnostics Partial 5 to 4, Remaining 0 unchanged."
       - command: go test -p 4 ./... -run '^$' -timeout=120s

@@ -339,6 +339,10 @@ func (p *Parser) isTargetDirectiveStart() bool {
 //   - rules/compiler/parser_recovery.md — "Interaction with Sema"
 //
 // Rules: rules/foundations/grammar.md — parseStatement; rules/tooling/formatter.md — §5.
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseStatementCore() ast.Statement {
 	if statement, handled := p.parseUnsupportedVolatileAsm(); handled {
 		return statement
@@ -795,6 +799,11 @@ func (p *Parser) parseUnattachedAttributeSet() ast.Statement {
 //   - rules/foundations/attributes.md — "Closed attribute set"
 //   - rules/foundations/attributes.md — "Attribute attachment"
 //   - rules/foundations/attributes.md — "Diagnostics", attribute.unknown
+//
+// Recovery audit: Failure propagates to the enclosing statement recovery, which
+// records the complete directive/attribute/asm source as invalid. Invalid
+// syntax is never committed as target selection or executable assembly.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseUnknownAttribute() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextAttribute)()
 	attributeToken := p.curToken
@@ -1336,24 +1345,6 @@ func (p *Parser) parseDeferStatement() ast.Statement {
 	return stmt
 }
 
-func (p *Parser) parseCompilerDirective() ast.Statement {
-	defer p.withRecoveryContext(RecoveryContextDirective)()
-	if p.peekToken.Type != lexer.IDENT {
-		p.addError("expected compiler directive name after '#' at %d:%d", p.curToken.Line, p.curToken.Column)
-		return nil
-	}
-
-	hashToken := p.curToken
-	p.nextToken()
-	switch p.curToken.Lexeme {
-	case contextualTarget:
-		return p.parseTargetDirective(hashToken)
-	default:
-		p.addError("unknown compiler directive #%s at %d:%d", p.curToken.Lexeme, p.curToken.Line, p.curToken.Column)
-		return nil
-	}
-}
-
 func (p *Parser) parseMatchStatement() ast.Statement {
 	// A match statement that ends a value-producing block is that block's
 	// contextual value, so its arms keep the result position.
@@ -1383,9 +1374,17 @@ func (p *Parser) currentTokenClosesGroup(open lexer.Token) bool {
 		p.lastGroupClose.ByteStart == p.curToken.ByteStart
 }
 
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseIfStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextIf)()
 	stmt := &ast.IfStatement{Token: p.curToken}
+	if p.peekToken.Line > stmt.Token.Line && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type) {
+		p.addError("missing if condition before %q at %d:%d", p.peekToken.Lexeme, p.peekToken.Line, p.peekToken.Column)
+		return nil
+	}
 
 	if p.peekToken.Type == lexer.LBRACE {
 		missing := p.peekToken
@@ -2383,6 +2382,10 @@ func (p *Parser) skipSwitchClause() RecoveryEvent {
 	return p.recordSkippedRecovery(start, end, skipped, RecoveryProbable)
 }
 
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseUnsafeStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextUnsafe)()
 	stmt := &ast.UnsafeStatement{Token: p.curToken}
@@ -2485,140 +2488,6 @@ func (p *Parser) parseUnexpectedElseStatement() ast.Statement {
 	return stmt
 }
 
-func (p *Parser) parseModuleStatement() ast.Statement {
-	defer p.withRecoveryContext(RecoveryContextModule)()
-	stmt := &ast.ModuleStatement{
-		Token: p.curToken,
-	}
-
-	if !isPathSegmentToken(p.peekToken.Type) {
-		p.addError("module declaration missing name at %d:%d", p.curToken.Line, p.curToken.Column)
-		return nil
-	}
-	p.nextToken()
-
-	nameToken := p.curToken
-	stmt.NameToken = nameToken
-	stmt.Path = p.parseDottedPath()
-	if strings.Contains(stmt.Path, ".") {
-		p.addError("module declaration must contain one identifier, got %q at %d:%d", stmt.Path, nameToken.Line, nameToken.Column)
-	}
-
-	return stmt
-}
-
-func (p *Parser) parseTargetDirective(hashToken lexer.Token) ast.Statement {
-	defer p.withRecoveryContext(RecoveryContextDirective)()
-	stmt := &ast.TargetDirective{Token: hashToken}
-
-	if !p.expectPeek(lexer.LPAREN) {
-		return nil
-	}
-
-	seen := map[string]bool{}
-	for p.peekToken.Type != lexer.RPAREN && p.peekToken.Type != lexer.EOF {
-		if !p.expectPeek(lexer.IDENT) {
-			p.skipCompilerDirective()
-			return nil
-		}
-		name := p.curToken.Lexeme
-		if name != "os" && name != "arch" {
-			p.addError("unknown #target argument %q at %d:%d", name, p.curToken.Line, p.curToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-		if seen[name] {
-			p.addError("duplicate #target argument %q at %d:%d", name, p.curToken.Line, p.curToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-		seen[name] = true
-
-		if !p.expectPeek(lexer.COLON) {
-			p.skipCompilerDirective()
-			return nil
-		}
-		if p.peekToken.Type != lexer.STRING {
-			p.addError("#target arguments must be compile-time string literals at %d:%d", p.peekToken.Line, p.peekToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-		p.nextToken()
-
-		value := trimStringQuotes(p.curToken.Lexeme)
-		switch name {
-		case "os":
-			stmt.OS = value
-		case "arch":
-			stmt.Arch = value
-		}
-
-		switch p.peekToken.Type {
-		case lexer.COMMA:
-			p.nextToken()
-		case lexer.RPAREN:
-		default:
-			p.addError("expected ',' or ')' in #target directive at %d:%d", p.peekToken.Line, p.peekToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-	}
-
-	if !p.expectPeek(lexer.RPAREN) {
-		return nil
-	}
-	if stmt.OS == "" || stmt.Arch == "" {
-		p.addError("#target requires os and arch arguments at %d:%d", hashToken.Line, hashToken.Column)
-		return nil
-	}
-
-	// `arch: "any"` in the compatibility form places no arch restriction.
-	stmt.Selectors = []ast.TargetSelector{{Token: hashToken, Name: "os", Value: stmt.OS}}
-	if stmt.Arch != "any" {
-		stmt.Selectors = append(stmt.Selectors, ast.TargetSelector{Token: hashToken, Name: "arch", Value: stmt.Arch})
-	}
-	p.fileTarget = stmt
-	return stmt
-}
-
-func (p *Parser) skipCompilerDirective() RecoveryEvent {
-	start, end, skipped := p.curToken, p.curToken, 1
-	delimiters := newDelimiterStack(lexer.RPAREN)
-	for p.peekToken.Type != lexer.EOF && !delimiters.empty() {
-		if !delimiters.canConsume(p.peekToken.Type) {
-			break
-		}
-		p.nextToken()
-		end = p.curToken
-		skipped++
-		delimiters.consume(p.curToken.Type)
-	}
-	return p.recordSkippedRecovery(start, end, skipped, RecoveryProbable)
-}
-
-func (p *Parser) parseImportStatement() ast.Statement {
-	defer p.withRecoveryContext(RecoveryContextImport)()
-	stmt := &ast.ImportStatement{
-		Token: p.curToken,
-	}
-
-	if p.peekToken.Type == lexer.IDENT {
-		p.nextToken()
-		stmt.AliasToken = p.curToken
-		stmt.Alias = p.curToken.Lexeme
-	}
-
-	if !p.expectPeek(lexer.STRING) {
-		return nil
-	}
-
-	stmt.PathToken = p.curToken
-	stmt.Path = trimStringQuotes(p.curToken.Lexeme)
-	p.validateImportPath(stmt.Path, p.curToken)
-
-	return stmt
-}
-
 func (p *Parser) parseImportGroup() []ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextImport)()
 	importToken := p.curToken
@@ -2669,6 +2538,11 @@ func (p *Parser) parseCommentStatement() ast.Statement {
 	}
 }
 
+// Recovery audit: A failed name, generic list, base/contract/default or structural body cannot
+// publish a valid type declaration. ParseProgram or the impl member loop records an
+// InvalidDeclaration/InvalidMember with its recovery event; recognized invalid type positions
+// are retained by their existing owners.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseTypeDeclStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextTypeDeclaration)()
 	stmt := &ast.TypeDeclStatement{
@@ -2796,6 +2670,9 @@ func (p *Parser) parseTypeDeclStatement() ast.Statement {
 			p.rejectTypeImplementsClause(stmt.Name.Value)
 		}
 		stmt.StructType = p.parseStructType()
+		if stmt.StructType == nil {
+			return nil
+		}
 		return stmt
 	}
 
@@ -2887,6 +2764,9 @@ func (p *Parser) reversedTypeDeclarationKind() bool {
 	return p.peekToken.Type == lexer.IDENT && p.peekToken.Lexeme == contextualRegister
 }
 
+// Recovery audit: Only a missing name returns nil. The enclosing program/impl loop retains the
+// invalid declaration/member. A recognized unit and its invalid base type stay represented.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseUnitDeclStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextUnit)()
 	stmt := &ast.UnitDeclStatement{Token: p.curToken}
@@ -2933,230 +2813,6 @@ func isUnitCategoryName(name string) bool {
 	default:
 		return false
 	}
-}
-
-func (p *Parser) parseInterfaceDeclaration() ast.Statement {
-	defer p.withRecoveryContext(RecoveryContextInterface)()
-	stmt := &ast.InterfaceDeclaration{Token: p.curToken}
-
-	if !p.expectPeek(lexer.IDENT) {
-		return nil
-	}
-	stmt.Name = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-
-	if p.isAttachedGenericListStart(stmt.Name) {
-		p.nextToken()
-		stmt.GenericParameters = p.parseGenericParameters(false)
-		if stmt.GenericParameters == nil {
-			return nil
-		}
-	}
-
-	if p.peekToken.Type == lexer.IMPLEMENTS {
-		p.nextToken()
-		stmt.Implements = p.parseImplementsList()
-		if stmt.Implements == nil {
-			return nil
-		}
-	}
-
-	if !p.expectPeek(lexer.LBRACE) {
-		return nil
-	}
-	previousContext := p.recoveryContext
-	p.recoveryContext = RecoveryContextMember
-	defer func() { p.recoveryContext = previousContext }()
-
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
-		p.endRecoveryEpisode()
-		p.nextToken()
-		var documentation []lexer.Token
-		if p.curToken.Type == lexer.COMMENT {
-			documentation = p.collectLeadingDocumentation()
-			if p.curToken.Type == lexer.COMMENT && (p.peekToken.Type == lexer.RBRACE || p.peekToken.Type == lexer.EOF) {
-				break
-			}
-			if p.curToken.Type == lexer.RBRACE || p.curToken.Type == lexer.EOF {
-				break
-			}
-		}
-		switch p.curToken.Type {
-		case lexer.FN:
-			fn := p.parseFunctionSignature(true)
-			if fn == nil {
-				return nil
-			}
-			stmt.Methods = append(stmt.Methods, fn)
-			p.attachDocumentation(documentation, fn)
-		case lexer.MUT:
-			if !p.expectPeek(lexer.FN) {
-				return nil
-			}
-			fn := p.parseFunctionSignature(true)
-			if fn == nil {
-				return nil
-			}
-			fn.ReceiverCapability = ast.ReceiverMutable
-			stmt.Methods = append(stmt.Methods, fn)
-			p.attachDocumentation(documentation, fn)
-		case lexer.AT:
-			attributes, attached := p.parseAttributeSet()
-			if !attached {
-				return nil
-			}
-			if !p.parseAttributedInterfaceMethod(stmt, attributes, documentation) {
-				return nil
-			}
-		case lexer.CONSUME_ARROW:
-			invalid := p.parseConsumingInterfaceReceiver()
-			if invalid != nil {
-				stmt.InvalidMembers = append(stmt.InvalidMembers, invalid)
-			}
-		case lexer.STATIC:
-			// rules/declarations/static.md, sections 11-12; properties.md,
-			// section 10. Interfaces preserve the static/instance category.
-			if p.peekToken.Type == lexer.FN {
-				p.nextToken()
-				fn := p.parseFunctionSignature(true)
-				if fn == nil {
-					return nil
-				}
-				fn.Static = true
-				stmt.Methods = append(stmt.Methods, fn)
-				p.attachDocumentation(documentation, fn)
-				break
-			}
-			if p.peekToken.Type == lexer.PROPERTY {
-				p.nextToken()
-				property := p.parseInterfaceProperty()
-				if property == nil {
-					return nil
-				}
-				property.Static = true
-				stmt.Properties = append(stmt.Properties, property)
-				p.attachDocumentation(documentation, property)
-				break
-			}
-			p.addError("static inside interface must modify fn or property at %d:%d", p.curToken.Line, p.curToken.Column)
-			return nil
-		case lexer.PROPERTY:
-			property := p.parseInterfaceProperty()
-			if property == nil {
-				return nil
-			}
-			stmt.Properties = append(stmt.Properties, property)
-			p.attachDocumentation(documentation, property)
-		case lexer.IDENT:
-			if p.curToken.Lexeme != contextualEvent {
-				if p.peekToken.Type == lexer.COLON {
-					p.addError("interfaces cannot require stored field %q; use a property or method at %d:%d", p.curToken.Lexeme, p.curToken.Line, p.curToken.Column)
-					line := p.curToken.Line
-					for p.peekToken.Type != lexer.EOF && p.peekToken.Type != lexer.RBRACE && p.peekToken.Line == line {
-						p.nextToken()
-					}
-					continue
-				} else {
-					p.addError("interface block may only contain method, property, event, and permitted associated requirements at %d:%d", p.curToken.Line, p.curToken.Column)
-				}
-				p.skipCurrentBlock()
-				return nil
-			}
-			event := p.parseInterfaceEvent()
-			if event == nil {
-				return nil
-			}
-			stmt.Events = append(stmt.Events, event)
-			p.attachDocumentation(documentation, event)
-		default:
-			p.addError("interface block may only contain fn, property, and event requirements at %d:%d", p.curToken.Line, p.curToken.Column)
-			p.skipCurrentBlock()
-			return nil
-		}
-	}
-
-	if !p.expectPeek(lexer.RBRACE) {
-		return stmt
-	}
-
-	return stmt
-}
-
-// parseAttributedInterfaceMethod attaches an attribute set to the following
-// shared, mutable or static interface method requirement. Only the verified
-// effect guarantees are accepted there; a set before any other member is
-// reported and that member is then parsed by the ordinary member loop. It
-// returns false when the method signature itself cannot be parsed.
-//
-// Rules:
-//   - rules/foundations/grammar.md — § 27 InterfaceMethod, § 27(7) (MD-053)
-//   - rules/foundations/attributes.md — § 68(7)
-//   - rules/declarations/interfaces.md — § 2 Amendment MD-053
-func (p *Parser) parseAttributedInterfaceMethod(stmt *ast.InterfaceDeclaration, attributes []*ast.Attribute, documentation []lexer.Token) bool {
-	receiver := ast.ReceiverShared
-	static := false
-	switch {
-	case p.peekToken.Type == lexer.FN:
-	case p.peekToken.Type == lexer.MUT && p.tokenAfterPeek() == lexer.FN:
-		p.nextToken()
-		receiver = ast.ReceiverMutable
-	case p.peekToken.Type == lexer.STATIC && p.tokenAfterPeek() == lexer.FN:
-		p.nextToken()
-		static = true
-	default:
-		for _, attribute := range attributes {
-			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
-				"@%s may only precede an interface method requirement inside an interface, not a property, event or the interface itself at %d:%d",
-				attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
-		}
-		return true
-	}
-	p.nextToken()
-	start := p.curToken
-	fn := p.parseFunctionSignature(true)
-	if fn == nil {
-		return false
-	}
-	if receiver == ast.ReceiverMutable {
-		fn.ReceiverCapability = ast.ReceiverMutable
-	}
-	fn.Static = static
-	fn.Attributes = p.acceptAttributes(attributes, attributeOnInterfaceMethod, start)
-	stmt.Methods = append(stmt.Methods, fn)
-	p.attachDocumentation(documentation, fn)
-	return true
-}
-
-// parseInterfaceEvent parses an interface event requirement and retains an
-// invalid payload TypeReference when the committed bracketed payload is empty
-// or malformed, preserving later interface members.
-//
-// Rules:
-//   - rules/foundations/grammar.md — "Interface declaration", InterfaceEvent production
-//   - rules/compiler/parser_recovery.md — "Interface recovery"
-//   - rules/compiler/parser_recovery.md — "Invalid AST nodes"
-func (p *Parser) parseInterfaceEvent() *ast.InterfaceEvent {
-	defer p.withRecoveryContext(RecoveryContextInterface)()
-	event := &ast.InterfaceEvent{Token: p.curToken}
-	if p.peekToken.Type != lexer.IDENT {
-		p.nextToken()
-		p.addError("event requirement missing name at %d:%d", p.curToken.Line, p.curToken.Column)
-		return nil
-	}
-	p.nextToken()
-	event.Name = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-	if !p.expectPeek(lexer.LBRACKET) {
-		return event
-	}
-	if !p.expectPeekTypeStart() {
-		event.Payload = p.invalidTypeReference(p.peekToken, "")
-		p.recoverInterfaceEventPayload()
-		return event
-	}
-	event.Payload = p.parseTypeReference()
-	if !p.expectPeek(lexer.RBRACKET) {
-		return event
-	}
-	return event
 }
 
 // recoverInterfaceEventPayload skips an invalid single payload to its owned
@@ -3229,6 +2885,9 @@ func (p *Parser) recoverImplementsTypeReference() bool {
 	delimiters := newDelimiterStack()
 	for p.peekToken.Type != lexer.EOF {
 		if delimiters.empty() {
+			if p.peekStartsEnclosingDeclaration(p.curToken) {
+				return false
+			}
 			switch p.peekToken.Type {
 			case lexer.COMMA:
 				p.nextToken()
@@ -3249,163 +2908,17 @@ func (p *Parser) recoverImplementsTypeReference() bool {
 	return false
 }
 
-// parseInterfaceProperty parses an interface property requirement and retains
-// the committed property with an invalid type when its declared type is
-// missing or malformed, preserving its accessors and later interface members.
-//
-// Rules:
-//   - rules/foundations/grammar.md — "Interface declaration", InterfaceProperty production
-//   - rules/declarations/properties.md — "Interface property requirements"
-//   - rules/compiler/parser_recovery.md — "Interface recovery", "Property recovery"
-func (p *Parser) parseInterfaceProperty() *ast.InterfaceProperty {
-	defer p.withRecoveryContext(RecoveryContextInterface)()
-	property := &ast.InterfaceProperty{Token: p.curToken}
-	if !p.expectPeek(lexer.IDENT) {
-		return nil
-	}
-	property.Name = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-
-	if !p.expectPeek(lexer.COLON) {
-		return nil
-	}
-	if !p.expectPeekTypeStart() {
-		property.Type = p.invalidTypeReference(p.peekToken, "")
-		if !p.recoverInterfacePropertyBodyStart() {
-			return property
-		}
-	} else {
-		property.Type = p.parseTypeReference()
-	}
-
-	if !p.expectPeek(lexer.LBRACE) {
-		return property
-	}
-	previousContext := p.recoveryContext
-	p.recoveryContext = RecoveryContextMember
-	defer func() { p.recoveryContext = previousContext }()
-
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
-		p.endRecoveryEpisode()
-		p.nextToken()
-		switch p.curToken.Type {
-		case lexer.GET:
-			if property.RequiresGet {
-				p.addError("duplicate get in interface property %q", property.Name.Value)
-				return nil
-			}
-			property.RequiresGet = true
-		case lexer.IDENT:
-			if p.curToken.Lexeme != contextualSet {
-				p.addError("unexpected token %q in interface property %s at %d:%d", p.curToken.Lexeme, property.Name.Value, p.curToken.Line, p.curToken.Column)
-				return nil
-			}
-			if !p.parseInterfacePropertySetter(property, false) {
-				continue
-			}
-		case lexer.TRY:
-			if !p.expectPeekContextualSet() {
-				return nil
-			}
-			if !p.parseInterfacePropertySetter(property, true) {
-				continue
-			}
-		case lexer.COMMENT:
-			continue
-		default:
-			p.addError("unexpected token %q in interface property %s at %d:%d", p.curToken.Lexeme, property.Name.Value, p.curToken.Line, p.curToken.Column)
-			return nil
-		}
-	}
-
-	if !property.RequiresGet && !property.RequiresSet {
-		p.addError("interface property %q must require get or set", property.Name.Value)
-		return nil
-	}
-
-	if !p.expectPeek(lexer.RBRACE) {
-		return property
-	}
-	return property
-}
-
-// recoverInterfacePropertyBodyStart skips a malformed declared-type tail up
-// to the property's body brace without consuming a later interface member or
-// the interface's own closing brace.
-//
-// Rules:
-//   - rules/compiler/parser_recovery.md — "Interface recovery", "Property recovery"
-func (p *Parser) recoverInterfacePropertyBodyStart() bool {
-	if p.peekToken.Type == lexer.LBRACE {
-		return true
-	}
-	start, end, skipped := p.peekToken, p.peekToken, 0
-	delimiters := newDelimiterStack()
-	record := func() {
-		if skipped > 0 {
-			p.recordSkippedRecovery(start, end, skipped, RecoveryProbable)
-		}
-	}
-	for p.peekToken.Type != lexer.EOF {
-		if delimiters.empty() {
-			if p.peekToken.Type == lexer.LBRACE {
-				record()
-				return true
-			}
-			if p.peekToken.Type == lexer.RBRACE || (p.peekToken.Line > start.Line && p.isInterfaceMemberStart(p.peekToken)) {
-				record()
-				return false
-			}
-		}
-		if !delimiters.canConsume(p.peekToken.Type) {
-			record()
-			return false
-		}
-		p.nextToken()
-		end = p.curToken
-		skipped++
-		delimiters.consume(p.curToken.Type)
-	}
-	record()
-	return false
-}
-
-func (p *Parser) parseInterfacePropertySetter(property *ast.InterfaceProperty, fallible bool) bool {
-	defer p.withRecoveryContext(RecoveryContextInterface)()
-	if property.RequiresSet {
-		p.addError("duplicate set in interface property %q", property.Name.Value)
-		if p.peekToken.Type == lexer.IDENT {
-			p.nextToken()
-		}
-		return false
-	}
-	property.RequiresSet = true
-	property.SetterFallible = fallible
-	property.SetToken = p.curToken
-	if p.peekToken.Type != lexer.IDENT {
-		p.addError(
-			"setter for %s must declare value parameter at %d:%d",
-			property.Name.Value,
-			property.SetToken.Line,
-			property.SetToken.Column,
-		)
-		return false
-	}
-	p.nextToken()
-	property.SetterParameter = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-	// rules/errors/errorhandling.md — §24.1: `try set value ErrorType`.
-	if fallible && p.peekToken.Line == p.curToken.Line && p.isTypeNameToken(p.peekToken.Type) {
-		p.nextToken()
-		property.SetterErrorType = p.parseTypeReference()
-	}
-	return true
-}
-
 // parseEnumDeclaration preserves generic enum parameters for ordinary generic
 // registration and concrete nominal instantiation in Sema.
 //
 // Rules:
 //   - rules/declarations/generics.md — "Generic enums"
 //   - rules/foundations/grammar.md — "Generic enums"
+//
+// Recovery audit: Missing name/generic header or an unrecoverable representation propagates
+// failure to the enclosing program/impl owner, which records an invalid declaration/member and
+// recovery event.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseEnumDeclaration() *ast.EnumDeclaration {
 	defer p.withRecoveryContext(RecoveryContextEnum)()
 	enum := &ast.EnumDeclaration{Token: p.curToken}
@@ -3508,6 +3021,9 @@ func (p *Parser) recoverEnumBodyStart() bool {
 	startLine := p.peekToken.Line
 	for p.peekToken.Type != lexer.EOF {
 		if delimiters.empty() {
+			if p.peekStartsEnclosingDeclaration(p.curToken) {
+				return false
+			}
 			if p.peekToken.Type == lexer.LBRACE {
 				return true
 			}
@@ -3545,6 +3061,12 @@ func (p *Parser) parseOptionalEnumErrorMarker(enum *ast.EnumDeclaration) {
 //   - rules/declarations/enums.md — "Enum members"
 //   - rules/concurrency/atomics.md — §6(1–4), canonical associated-value core enum
 //   - rules/compiler/parser_recovery.md — "Enum recovery", "Missing value name"
+//
+// Recovery audit: Missing body opener or an unsupported/malformed associated-value member
+// invalidates the enclosing enum declaration; the program/impl owner records its source as
+// invalid. Ordinary bad members retain invalid EnumValue nodes. No partial payload is published
+// as valid.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseEnumBody(enum *ast.EnumDeclaration) *ast.EnumDeclaration {
 	defer p.withRecoveryContext(RecoveryContextEnum)()
 	if !p.expectPeek(lexer.LBRACE) {
@@ -3711,6 +3233,10 @@ func (p *Parser) invalidEnumValue(start lexer.Token, diagnosticStart int, recove
 }
 
 // Rules: rules/foundations/grammar.md — parseFunctionDeclaration; rules/tooling/formatter.md — §5.
+// Recovery audit: Missing name/generic/parameter header or body failure propagates to the
+// enclosing program/impl owner, which records an invalid declaration/member. A missing return
+// type or ordinary body is retained with diagnostics.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseFunctionDeclarationCore() *ast.FunctionDeclaration {
 	defer p.withRecoveryContext(RecoveryContextFunction)()
 	fn := &ast.FunctionDeclaration{Token: p.curToken}
@@ -3775,6 +3301,10 @@ func (p *Parser) reportUnimplementedFunction(fn *ast.FunctionDeclaration) {
 	p.errors[len(p.errors)-1] += "\nhelp: " + help
 }
 
+// Recovery audit: An absent ABI, fn signature or recognized body propagates failure to the
+// enclosing declaration owner. The function is not silently inserted with an invented
+// ABI/signature.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseExternFunctionDeclaration() *ast.FunctionDeclaration {
 	defer p.withRecoveryContext(RecoveryContextFunction)()
 	externToken := p.curToken
@@ -3808,6 +3338,10 @@ func (p *Parser) parseExternFunctionDeclaration() *ast.FunctionDeclaration {
 	return fn
 }
 
+// Recovery audit: A malformed name/generic/parameter header propagates through the callable or
+// interface requirement owner to an invalid declaration/member. Missing return types retain
+// explicit invalid TypeReference nodes.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseFunctionSignature(allowVariadic bool) *ast.FunctionDeclaration {
 	defer p.withRecoveryContext(RecoveryContextFunction)()
 	fn := &ast.FunctionDeclaration{Token: p.curToken}
@@ -3926,6 +3460,9 @@ func (p *Parser) skipGenericParameterList() RecoveryEvent {
 	delimiters := newDelimiterStack(lexer.RBRACKET)
 	for p.peekToken.Type != lexer.EOF && !delimiters.empty() {
 		if delimiters.depth() == 1 {
+			if p.peekStartsEnclosingDeclaration(p.curToken) {
+				break
+			}
 			switch p.peekToken.Type {
 			case lexer.COMMA:
 				p.nextToken()
@@ -3954,6 +3491,11 @@ func (p *Parser) skipGenericParameterList() RecoveryEvent {
 // only to ordinary Sec function/method declarations under
 // rules/declarations/functions.md sections 28, 36, and 41; initializers and
 // lambdas intentionally pass false until their own rulebooks permit them.
+// Recovery audit: Nil is an explicit failed-list sentinel, distinct from a valid empty list.
+// Callable/signature/init/lambda callers reject that incomplete header and their enclosing
+// statement/member/expression owner retains invalid syntax with a recovery event. Recoverable
+// missing parameter types are retained individually.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseParameters(allowVariadic bool) []*ast.Parameter {
 	defer p.withRecoveryContext(RecoveryContextParameters)()
 	parameters := []*ast.Parameter{}
@@ -4165,6 +3707,10 @@ func (p *Parser) parseParameters(allowVariadic bool) []*ast.Parameter {
 	}
 }
 
+// Recovery audit: Missing body opener is propagated to the callable declaration owner,
+// whose enclosing program/member parser retains an invalid declaration/member.
+// There is no independent body to publish before the opener is recognized.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseFunctionBlockStatement() *ast.BlockStatement {
 	if !p.expectPeek(lexer.LBRACE) {
 		return nil
@@ -4340,6 +3886,9 @@ func (p *Parser) isReturnTerminatorToken(token lexer.Token) bool {
 		(token.Type == lexer.IDENT && token.Lexeme == contextualUnreachable)
 }
 
+// Recovery audit: Missing name/body opener propagates to the enclosing declaration owner, which
+// retains invalid source. A recognized body and its invalid fields survive a missing closer.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseStructStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextStruct)()
 	stmt := &ast.StructStatement{
@@ -4369,6 +3918,10 @@ func (p *Parser) parseStructStatement() ast.Statement {
 	return stmt
 }
 
+// Recovery audit: Before an opening brace, no struct body has been recognized. Its
+// declaration owner retains an invalid declaration. After the opener, the
+// partial struct and fields survive a missing closer instead of returning nil.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseStructType() *ast.StructType {
 	defer p.withRecoveryContext(RecoveryContextStruct)()
 	structType := &ast.StructType{Token: p.curToken}
@@ -4954,238 +4507,6 @@ func (p *Parser) parseStructTag(token lexer.Token) ([]ast.StructTag, bool) {
 	}
 }
 
-func (p *Parser) parseImplStatement() ast.Statement {
-	defer p.withRecoveryContext(RecoveryContextImpl)()
-	stmt := &ast.ImplStatement{Token: p.curToken}
-
-	if p.peekToken.Type == lexer.EXTENDS {
-		p.nextToken()
-		stmt.Extends = true
-	}
-	if !p.expectPeekTypeStart() {
-		return nil
-	}
-	stmt.Target = p.parseTypeReference()
-	if stmt.Target != nil && stmt.Target.UnitOnly && stmt.Target.UnitExpression != nil && stmt.Target.UnitExpression.Kind == ast.UnitExpressionName {
-		// MD-040: `impl <Unit>` names the unit; Name carries its spelling.
-		stmt.Target.Name = stmt.Target.Unit
-	}
-	if p.peekToken.Type == lexer.IMPLEMENTS {
-		p.nextToken()
-		implementsToken := p.curToken
-		stmt.Implements = p.parseImplementsList()
-		if stmt.Implements == nil {
-			return nil
-		}
-		if stmt.Extends {
-			p.addInterfacePlacementDiagnostic(implementsToken, "impl extends %s cannot declare interface conformance; place implements on the primary impl at %d:%d", stmt.Target.Name, implementsToken.Line, implementsToken.Column)
-			stmt.ConformanceRecovery = &ast.RecoveryInfo{Reported: true, DiagnosticID: compilerdiagnostics.ParserInterfaceConformancePlacement, Start: implementsToken, End: p.curToken}
-		}
-	}
-
-	if p.peekToken.Type == lexer.FOR {
-		p.nextToken()
-		invalid := &ast.InvalidStatement{
-			Token:   p.curToken,
-			Message: "separate impl Interface for Type syntax is not supported; use impl Type implements Interface",
-		}
-		p.addInterfacePlacementDiagnostic(p.curToken, "%s at %d:%d", invalid.Message, p.curToken.Line, p.curToken.Column)
-		invalid.Recovery = &ast.RecoveryInfo{Reported: true, DiagnosticID: compilerdiagnostics.ParserInterfaceConformancePlacement, Start: p.curToken, Message: invalid.Message}
-		p.skipUntilBlockStart()
-		p.skipCurrentBlock()
-		return invalid
-	}
-
-	if !p.expectPeek(lexer.LBRACE) {
-		return nil
-	}
-	previousContext := p.recoveryContext
-	p.recoveryContext = RecoveryContextMember
-	defer func() { p.recoveryContext = previousContext }()
-
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
-		p.endRecoveryEpisode()
-		p.nextToken()
-		var documentation []lexer.Token
-		if p.curToken.Type == lexer.COMMENT {
-			documentation = p.collectLeadingDocumentation()
-			if p.curToken.Type == lexer.COMMENT && (p.peekToken.Type == lexer.RBRACE || p.peekToken.Type == lexer.EOF) {
-				break
-			}
-			if p.curToken.Type == lexer.RBRACE || p.curToken.Type == lexer.EOF {
-				break
-			}
-		}
-
-		if p.curToken.Type == lexer.MUT && p.peekToken.Type == lexer.FN {
-			p.reportMutFnInImpl()
-			p.nextToken()
-		}
-		switch p.curToken.Type {
-		case lexer.TYPE:
-			parsed := p.parseTypeDeclStatement()
-			typeDecl, ok := parsed.(*ast.TypeDeclStatement)
-			if !ok {
-				continue
-			}
-			p.appendImplMember(stmt, documentation, typeDecl)
-		case lexer.UNIT:
-			parsed := p.parseUnitDeclStatement()
-			unitDecl, ok := parsed.(*ast.UnitDeclStatement)
-			if !ok {
-				continue
-			}
-			p.appendImplMember(stmt, documentation, unitDecl)
-		case lexer.ENUM:
-			enum := p.parseEnumDeclaration()
-			if enum == nil {
-				continue
-			}
-			p.appendImplMember(stmt, documentation, enum)
-		case lexer.UNSAFE:
-			if member := p.parseUnsafeImplMethod(); member != nil {
-				p.appendImplMember(stmt, documentation, member)
-			}
-		case lexer.FN:
-			fn := p.parseFunctionDeclaration()
-			if fn == nil {
-				continue
-			}
-			p.appendImplMember(stmt, documentation, fn)
-		case lexer.AT:
-			if member := p.parseAttributedImplMember(); member != nil {
-				p.appendImplMember(stmt, documentation, member)
-			}
-		case lexer.IDENT:
-			if p.curToken.Lexeme == contextualInit && p.peekToken.Type == lexer.LPAREN {
-				initializer := p.parseInitDeclaration()
-				if initializer != nil {
-					p.appendImplMember(stmt, documentation, initializer)
-				}
-				continue
-			}
-			if p.curToken.Lexeme == contextualEvent {
-				event := p.parseEventDeclaration()
-				if event == nil {
-					continue
-				}
-				p.appendImplMember(stmt, documentation, event)
-				continue
-			}
-			message := "impl block may only contain type, unit, enum, property, event, init, and fn declarations"
-			if p.peekToken.Type == lexer.COLON {
-				if p.isUnitMetadataName(p.curToken.Lexeme) {
-					p.appendImplMember(stmt, documentation, p.parseUnitMetadataDeclaration())
-					continue
-				}
-				message = unitImplFieldMessage(stmt.Target, p.curToken.Lexeme)
-			} else if p.isAssignmentOperator(p.peekToken.Type) {
-				message = "executable statements are not allowed inside impl"
-			}
-			start, diagnosticStart := p.curToken, len(p.diagnostics)
-			recovery := p.skipInvalidImplMember()
-			p.appendImplMember(stmt, documentation, p.invalidMember(start, diagnosticStart, recovery, message))
-		case lexer.STATIC:
-			if p.peekToken.Type == lexer.FN {
-				p.nextToken()
-				fn := p.parseFunctionDeclaration()
-				if fn == nil {
-					continue
-				}
-				fn.Static = true
-				p.appendImplMember(stmt, documentation, fn)
-				continue
-			}
-			if p.peekToken.Type == lexer.LET {
-				parsed := p.parseStaticStatement()
-				if let, ok := parsed.(*ast.LetStatement); ok {
-					p.appendImplMember(stmt, documentation, let)
-				}
-				continue
-			}
-			if p.peekToken.Type == lexer.PROPERTY {
-				// rules/declarations/static.md, sections 11-12. A static
-				// property is an impl member with no implicit receiver.
-				p.nextToken()
-				property := p.parsePropertyDeclaration()
-				if property == nil {
-					continue
-				}
-				property.Static = true
-				p.appendImplMember(stmt, documentation, property)
-				continue
-			}
-			start, diagnosticStart := p.curToken, len(p.diagnostics)
-			message := "static inside impl must modify fn, let, or property"
-			recovery := p.skipInvalidImplMember()
-			p.appendImplMember(stmt, documentation, p.invalidMember(start, diagnosticStart, recovery, message))
-		case lexer.FREE:
-			// rules/declarations/impl.md §19 and grammar.md FreeDeclaration:
-			// `free` Block, with no parameters, return type, or name.
-			if p.peekToken.Type == lexer.LBRACE {
-				free := &ast.FreeDeclaration{Token: p.curToken}
-				free.Body = p.parseFunctionBlockStatement()
-				if free.Body != nil {
-					p.appendImplMember(stmt, documentation, free)
-				}
-				continue
-			}
-			start, diagnosticStart := p.curToken, len(p.diagnostics)
-			message := "free declarations take no parameters or return type; write free { ... }"
-			recovery := p.skipInvalidImplMember()
-			p.appendImplMember(stmt, documentation, p.invalidMember(start, diagnosticStart, recovery, message))
-		case lexer.PROPERTY:
-			property := p.parsePropertyDeclaration()
-			if property == nil {
-				continue
-			}
-			p.appendImplMember(stmt, documentation, property)
-		case lexer.STRUCT:
-			start, diagnosticStart := p.curToken, len(p.diagnostics)
-			message := "struct declarations inside impl must use type Name struct"
-			recovery := p.skipInvalidImplMember()
-			p.appendImplMember(stmt, documentation, p.invalidMember(start, diagnosticStart, recovery, message))
-		case lexer.LET:
-			// rules/declarations/static.md section 6 and
-			// rules/declarations/impl.md section 13 make a direct immutable let
-			// the canonical associated-value spelling. Sema retains let mut so
-			// it can issue the dedicated mutable-storage diagnostic.
-			parsed := p.parseLetStatement()
-			switch declaration := parsed.(type) {
-			case *ast.LetStatement:
-				p.appendImplMember(stmt, documentation, declaration)
-			case *ast.LetGroupStatement:
-				for index, member := range declaration.Lets {
-					if index > 0 {
-						documentation = nil
-					}
-					p.appendImplMember(stmt, documentation, member)
-				}
-			}
-		default:
-			message := "impl block may only contain type, unit, enum, property, event, and fn declarations"
-			if p.curToken.Type == lexer.IDENT && p.peekToken.Type == lexer.COLON {
-				if p.isUnitMetadataName(p.curToken.Lexeme) {
-					p.appendImplMember(stmt, documentation, p.parseUnitMetadataDeclaration())
-					continue
-				}
-				message = unitImplFieldMessage(stmt.Target, p.curToken.Lexeme)
-			} else if p.curToken.Type == lexer.IDENT && p.isAssignmentOperator(p.peekToken.Type) {
-				message = "executable statements are not allowed inside impl"
-			}
-			start, diagnosticStart := p.curToken, len(p.diagnostics)
-			recovery := p.skipInvalidImplMember()
-			p.appendImplMember(stmt, documentation, p.invalidMember(start, diagnosticStart, recovery, message))
-		}
-	}
-
-	if !p.expectPeek(lexer.RBRACE) {
-		return stmt
-	}
-
-	return stmt
-}
-
 // reportMutFnInImpl rejects `mut fn` on an impl method at the current `mut`.
 // Only an interface, which has no body to derive from, states receiver
 // capability; a concrete method derives it. Parsing continues with the method
@@ -5295,28 +4616,34 @@ func (p *Parser) skipCurrentBlockRecovery(start lexer.Token) RecoveryEvent {
 	return p.skipBalancedBlockFrom(start, false)
 }
 
+// Recovery audit: Only a missing name returns nil to the impl loop, which records InvalidMember.
+// Missing storage retains the named event and its diagnostic without consuming a later member.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseEventDeclaration() *ast.EventDeclaration {
 	defer p.withRecoveryContext(RecoveryContextEvent)()
 	event := &ast.EventDeclaration{Token: p.curToken}
 	if p.peekToken.Type != lexer.IDENT {
-		p.nextToken()
+		if !p.nextStartsIndependentStatement(p.curToken) && !p.isImplMemberStart(p.peekToken) {
+			p.nextToken()
+		}
 		p.addError("event declaration missing name at %d:%d", p.curToken.Line, p.curToken.Column)
-		p.skipInvalidImplMember()
 		return nil
 	}
 	p.nextToken()
 	event.Name = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
 	if p.peekToken.Type != lexer.IDENT || p.peekToken.Lexeme != contextualUsing {
-		p.nextToken()
+		if !p.nextStartsIndependentStatement(p.curToken) && !p.isImplMemberStart(p.peekToken) {
+			p.nextToken()
+		}
 		p.addError("event %s must specify storage with using at %d:%d", event.Name.Value, p.curToken.Line, p.curToken.Column)
-		p.skipInvalidImplMember()
 		return event
 	}
 	p.nextToken()
 	if p.peekToken.Type != lexer.IDENT {
-		p.nextToken()
+		if !p.nextStartsIndependentStatement(p.curToken) && !p.isImplMemberStart(p.peekToken) {
+			p.nextToken()
+		}
 		p.addError("event %s using missing storage field at %d:%d", event.Name.Value, p.curToken.Line, p.curToken.Column)
-		p.skipInvalidImplMember()
 		return event
 	}
 	p.nextToken()
@@ -5331,237 +4658,6 @@ func (p *Parser) parseEventDeclaration() *ast.EventDeclaration {
 		p.skipCurrentBlock()
 	}
 	return event
-}
-
-func (p *Parser) parsePropertyDeclaration() *ast.PropertyDeclaration {
-	defer p.withRecoveryContext(RecoveryContextProperty)()
-	property := &ast.PropertyDeclaration{Token: p.curToken}
-
-	if p.peekToken.Type != lexer.IDENT {
-		p.nextToken()
-		if p.curToken.Type == lexer.NEW {
-			p.reportNewKeywordName(p.curToken, "a property name")
-		} else {
-			p.addError("property declaration missing name at %d:%d", p.curToken.Line, p.curToken.Column)
-		}
-		if p.curToken.Type == lexer.LBRACE {
-			p.skipCurrentBlock()
-		}
-		return nil
-	}
-	p.nextToken()
-	property.Name = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-
-	if p.peekToken.Type != lexer.COLON {
-		p.nextToken()
-		p.addError(
-			"expected ':' after property name %s at %d:%d",
-			property.Name.Value,
-			p.curToken.Line,
-			p.curToken.Column,
-		)
-		if p.curToken.Type == lexer.LBRACE {
-			p.skipCurrentBlock()
-		} else if p.peekToken.Type == lexer.LBRACE {
-			p.nextToken()
-			p.skipCurrentBlock()
-		}
-		return nil
-	}
-	p.nextToken()
-
-	if !isTypeStart(p.peekToken.Type) {
-		unexpected := p.peekToken
-		p.addDiagnostic(
-			compilerdiagnostics.ParserInvalidTypeReference,
-			unexpected,
-			nil,
-			&unexpected,
-			"property %s missing type after ':' at %d:%d",
-			property.Name.Value,
-			unexpected.Line,
-			unexpected.Column,
-		)
-		property.Type = p.invalidTypeReference(unexpected, "")
-	} else {
-		p.nextToken()
-		property.Type = p.parseTypeReference()
-	}
-
-	if !p.expectPeek(lexer.LBRACE) {
-		return property
-	}
-
-	// pending is an attachment set written before the next accessor
-	// (MD-030); it annotates exactly that get, set or try set.
-	var pending []*ast.Attribute
-	attachPending := func(token lexer.Token) []*ast.Attribute {
-		accepted := p.acceptAttributes(pending, attributeOnAccessor, token)
-		pending = nil
-		return accepted
-	}
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
-		p.nextToken()
-		switch p.curToken.Type {
-		case lexer.AT:
-			attributes, attached := p.parseAttributeSet()
-			if !attached {
-				return property
-			}
-			pending = append(pending, attributes...)
-			continue
-		case lexer.GET:
-			if property.Getter != nil {
-				p.addError("duplicate get in property %q", property.Name.Value)
-				if p.peekToken.Type == lexer.LBRACE {
-					p.nextToken()
-					p.skipCurrentBlock()
-				}
-				p.skipPropertyRemainder()
-				return nil
-			}
-			if !p.expectPeek(lexer.LBRACE) {
-				p.skipPropertyRemainder()
-				return nil
-			}
-			getterToken := p.curToken
-			property.Getter = p.parseStatementBlock("property getter")
-			if property.Getter == nil {
-				p.skipPropertyRemainder()
-				return nil
-			}
-			property.GetterAttributes = attachPending(getterToken)
-		case lexer.IDENT:
-			if p.curToken.Lexeme != contextualSet {
-				p.addError("unexpected token %q in property %s at %d:%d", p.curToken.Lexeme, property.Name.Value, p.curToken.Line, p.curToken.Column)
-				p.skipPropertyRemainder()
-				return nil
-			}
-			if property.Setter != nil {
-				p.addError("duplicate set in property %q", property.Name.Value)
-				if p.peekToken.Type == lexer.IDENT {
-					p.nextToken()
-				}
-				if p.peekToken.Type == lexer.LBRACE {
-					p.nextToken()
-					p.skipCurrentBlock()
-				}
-				p.skipPropertyRemainder()
-				return nil
-			}
-			property.Setter = p.parsePropertySetter(property.Name.Value, false)
-			if property.Setter == nil {
-				p.skipPropertyRemainder()
-				return nil
-			}
-			property.Setter.Attributes = attachPending(property.Setter.Token)
-		case lexer.TRY:
-			if !p.expectPeekContextualSet() {
-				p.skipPropertyRemainder()
-				return nil
-			}
-			if property.Setter != nil {
-				p.addError("duplicate set in property %q", property.Name.Value)
-				if p.peekToken.Type == lexer.IDENT {
-					p.nextToken()
-				}
-				if p.peekToken.Type == lexer.LBRACE {
-					p.nextToken()
-					p.skipCurrentBlock()
-				}
-				p.skipPropertyRemainder()
-				return nil
-			}
-			property.Setter = p.parsePropertySetter(property.Name.Value, true)
-			if property.Setter == nil {
-				p.skipPropertyRemainder()
-				return nil
-			}
-			property.Setter.Attributes = attachPending(property.Setter.Token)
-		case lexer.COMMENT:
-			continue
-		default:
-			p.addError("unexpected token %q in property block at %d:%d", p.curToken.Lexeme, p.curToken.Line, p.curToken.Column)
-			p.skipPropertyRemainder()
-			return nil
-		}
-	}
-
-	for _, attribute := range pending {
-		p.addDiagnostic(compilerdiagnostics.UnattachedAttribute, attribute.Name.Token, nil, nil,
-			"attribute @%s is not attached to a get, set or try set accessor at %d:%d", attribute.Name.Value, attribute.Name.Token.Line, attribute.Name.Token.Column)
-	}
-	if property.Getter == nil && property.Setter == nil {
-		if property.Type != nil && property.Type.Invalid {
-			if p.peekToken.Type == lexer.RBRACE {
-				p.nextToken()
-			}
-			return property
-		}
-		p.addError("property %q must have get or set", property.Name.Value)
-		if p.peekToken.Type == lexer.RBRACE {
-			p.nextToken()
-		}
-		return nil
-	}
-
-	if !p.expectPeek(lexer.RBRACE) {
-		return property
-	}
-
-	return property
-}
-
-func (p *Parser) parsePropertySetter(propertyName string, fallible bool) *ast.PropertySetter {
-	defer p.withRecoveryContext(RecoveryContextProperty)()
-	setter := &ast.PropertySetter{Token: p.curToken, Fallible: fallible}
-
-	if p.peekToken.Type != lexer.IDENT {
-		unexpected := p.peekToken
-		message := fmt.Sprintf(
-			"setter for %s must declare value parameter at %d:%d",
-			propertyName,
-			unexpected.Line,
-			unexpected.Column,
-		)
-		p.addDiagnostic(
-			compilerdiagnostics.ParserUnexpectedToken,
-			unexpected,
-			[]lexer.TokenType{lexer.IDENT},
-			&unexpected,
-			"%s",
-			message,
-		)
-		setter.Invalid = true
-		setter.Recovery = &ast.RecoveryInfo{
-			DiagnosticID: compilerdiagnostics.ParserUnexpectedToken,
-			Message:      message,
-			Start:        unexpected,
-			End:          unexpected,
-		}
-		if p.peekToken.Type == lexer.LBRACE {
-			p.nextToken()
-			setter.Body = p.parseStatementBlock("property setter")
-		}
-		return setter
-	}
-	p.nextToken()
-	setter.Parameter = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-	// rules/errors/errorhandling.md — §24: `try set value ErrorType { ... }`.
-	if fallible && p.peekToken.Type != lexer.LBRACE && p.isTypeNameToken(p.peekToken.Type) {
-		p.nextToken()
-		setter.ErrorType = p.parseTypeReference()
-	}
-
-	if !p.expectPeek(lexer.LBRACE) {
-		return nil
-	}
-	setter.Body = p.parseStatementBlock("property setter")
-	if setter.Body == nil {
-		return nil
-	}
-
-	return setter
 }
 
 func (p *Parser) skipCurrentBlock() RecoveryEvent {
@@ -6192,58 +5288,6 @@ func (p *Parser) parsePrefixSequenceTypeReference() *ast.TypeReference {
 	return ref
 }
 
-func (p *Parser) parseUnit() (string, *ast.UnitExpression) {
-	defer p.withRecoveryContext(RecoveryContextUnit)()
-	if p.curToken.Type != lexer.LT {
-		p.addError("expected unit to start with '<', got %q", p.curToken.Lexeme)
-		return "", nil
-	}
-
-	p.nextToken()
-
-	// A builder keeps this linear when a speculative scan runs far ahead.
-	var spelling strings.Builder
-	tokens := []lexer.Token{}
-
-	// A unit expression never contains a block or statement delimiter, so
-	// the scan stops there instead of reaching a later `>` (BUG-000032): a
-	// speculative unit conversion then falls back to a comparison. A unit
-	// expression is written on one line, so a line change ends it as well.
-	line := p.curToken.Line
-	for p.curToken.Type != lexer.GT && p.curToken.Type != lexer.EOF && !isUnitScanBoundary(p.curToken.Type) && p.curToken.Line == line {
-		spelling.WriteString(p.curToken.Lexeme)
-		tokens = append(tokens, p.curToken)
-		p.nextToken()
-	}
-	unit := spelling.String()
-
-	if p.curToken.Type != lexer.GT {
-		p.addError("unterminated unit type")
-		return "", nil
-	}
-
-	expression, err := parseUnitExpressionTokens(tokens)
-	if err != nil {
-		p.addError("invalid unit expression %s: %s", unit, err)
-		return unit, nil
-	}
-	expression.Source = unit
-	return unit, expression
-}
-
-// isUnitScanBoundary reports tokens that end a statement, block, arm or
-// list, or are comparison/logical operators, and therefore cannot occur
-// inside a unit expression.
-// Rules: rules/types/units.md — "Structural unit expressions"; rules/foundations/grammar.md — "Unit conversion expression".
-func isUnitScanBoundary(tokenType lexer.TokenType) bool {
-	switch tokenType {
-	case lexer.LBRACE, lexer.RBRACE, lexer.SEMICOLON, lexer.COMMA, lexer.ASSIGN, lexer.ARROW, lexer.RETURN,
-		lexer.EQ, lexer.NEQ, lexer.LT, lexer.LTE, lexer.GTE, lexer.AND, lexer.OR, lexer.NOT:
-		return true
-	}
-	return false
-}
-
 // unitSyntaxParser implements the structural grammar in
 // rules/types/units.md, "Structural unit expressions". It constructs a
 // first-class AST while the outer parser keeps the exact compact source
@@ -6429,160 +5473,8 @@ func (p *Parser) recoverGenericTypeArgument() bool {
 	return false
 }
 
-func (p *Parser) parseContractSequence() ast.Contract {
-	defer p.withRecoveryContext(RecoveryContextContract)()
-	contracts := []ast.Contract{}
-	var firstToken lexer.Token
-	for p.isContractStart(p.peekToken) {
-		p.nextToken()
-		if len(contracts) == 0 {
-			firstToken = p.curToken
-		}
-		contract := p.parseCurrentContract()
-		if contract == nil {
-			return nil
-		}
-		contracts = append(contracts, contract)
-	}
-	if len(contracts) == 0 {
-		return nil
-	}
-	if len(contracts) == 1 {
-		return contracts[0]
-	}
-	return &ast.ContractList{Token: firstToken, Contracts: contracts}
-}
-
-func (p *Parser) parseCurrentContract() ast.Contract {
-	defer p.withRecoveryContext(RecoveryContextContract)()
-	switch {
-	case p.curToken.Type == lexer.RANGE_KW:
-		return p.parseRangeContract()
-	case p.curToken.Type == lexer.IN:
-		return p.parseMembershipContract()
-	case p.curToken.Type == lexer.IDENT:
-		switch lexer.ContractWordRoleOf(p.curToken.Lexeme) {
-		case lexer.ValueContractWord:
-			return p.parseValueContract(p.curToken.Lexeme)
-		case lexer.MarkerContractWord:
-			return &ast.MarkerContract{Token: p.curToken, Name: p.curToken.Lexeme}
-		case lexer.PatternContractWord:
-			return p.parseRegexContract()
-		case lexer.ScaleContractWord:
-			return p.parseScaleContract()
-		}
-	}
-	p.addError("unknown contract %q at %d:%d", p.curToken.Lexeme, p.curToken.Line, p.curToken.Column)
-	return nil
-}
-
-// parseRegexContract parses `regex Pattern`, retaining the pattern as an
-// ordinary constant expression. Whether it is a compile-time string is a Sema
-// decision; the parser does not interpret the regular-expression syntax.
-//
-// Rules:
-//   - rules/types/contracts.md — "String and collection contracts"
-//   - rules/foundations/grammar.md — "Type contracts" (sequential contracts)
-//
-// A pattern missing at the end of the type declaration (end of file, a new
-// line, or a following statement start) is retained as an invalid expression
-// so the declaration and its later siblings survive. A following contract
-// word or `default` is a synchronization point, never a pattern.
-//
-// Recovery: rules/compiler/parser_recovery.md — "Type-contract recovery", "Bounded damage"
-func (p *Parser) parseRegexContract() ast.Contract {
-	defer p.withRecoveryContext(RecoveryContextContract)()
-	contract := &ast.RegexContract{Token: p.curToken}
-	if p.isAtTypeDeclEnd() || p.peekToken.Line > p.curToken.Line || p.isContractStart(p.peekToken) || !p.isExpressionStart(p.peekToken.Type) {
-		unexpected := p.peekToken
-		message := fmt.Sprintf("missing regex contract pattern at %d:%d", unexpected.Line, unexpected.Column)
-		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, unexpected, nil, &unexpected, "%s", message)
-		contract.Pattern = p.invalidExpression(unexpected, message, compilerdiagnostics.ParserInvalidExpression)
-		return contract
-	}
-	p.nextToken()
-	contract.Pattern = p.parseExpression(LOWEST)
-	if contract.Pattern == nil {
-		return nil
-	}
-	return contract
-}
-
-// parseMembershipContract retains the complete ordered membership syntax,
-// including an empty list, so Sema can issue the canonical type diagnostic
-// instead of collapsing the declaration into a generic parser failure.
-//
-// Rules:
-//   - rules/foundations/grammar.md — "Type contracts", MembershipContract
-//   - rules/types/contracts.md — "Ordered membership"
-//   - rules/types/default_values.md — "Empty in [...] list"
-func (p *Parser) parseMembershipContract() ast.Contract {
-	defer p.withRecoveryContext(RecoveryContextContract)()
-	contract := &ast.MembershipContract{Token: p.curToken}
-	if !p.expectPeek(lexer.LBRACKET) {
-		return nil
-	}
-	for p.peekToken.Type != lexer.RBRACKET && p.peekToken.Type != lexer.EOF {
-		if !p.expectPeekExpressionStart() {
-			return nil
-		}
-		value := p.parseExpression(LOWEST)
-		if value == nil {
-			return nil
-		}
-		contract.Values = append(contract.Values, value)
-		if p.peekToken.Type == lexer.COMMA {
-			p.nextToken()
-			continue
-		}
-	}
-	if !p.expectPeek(lexer.RBRACKET) {
-		return nil
-	}
-	return contract
-}
-
-// parseScaleContract parses `scale Expression` (MD-049). A missing argument
-// is kept as an invalid expression without consuming a following `range`,
-// `default` or other contract, so the declaration survives recovery.
-//
-// Rules:
-//   - rules/foundations/grammar.md — § 17(10)
-//   - rules/foundations/lexical_structure.md — § 7.3.1
-func (p *Parser) parseScaleContract() ast.Contract {
-	defer p.withRecoveryContext(RecoveryContextContract)()
-	contract := &ast.MarkerContract{Token: p.curToken, Name: p.curToken.Lexeme}
-	if p.isAtTypeDeclEnd() || p.peekToken.Line > p.curToken.Line || p.peekToken.Type == lexer.DEFAULT ||
-		p.peekToken.Type == lexer.RANGE_KW || p.isContractStart(p.peekToken) || !p.isExpressionStart(p.peekToken.Type) {
-		unexpected := p.peekToken
-		message := fmt.Sprintf("missing scale contract argument at %d:%d", unexpected.Line, unexpected.Column)
-		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, unexpected, nil, &unexpected, "%s", message)
-		contract.Value = p.invalidExpression(unexpected, message, compilerdiagnostics.ParserInvalidExpression)
-		return contract
-	}
-	p.nextToken()
-	contract.Value = p.parseExpression(LOWEST)
-	if contract.Value == nil {
-		return nil
-	}
-	return contract
-}
-
-func (p *Parser) parseValueContract(name string) ast.Contract {
-	defer p.withRecoveryContext(RecoveryContextContract)()
-	contract := &ast.MarkerContract{Token: p.curToken, Name: name}
-	if !p.expectPeekExpressionStart() {
-		return nil
-	}
-	contract.Value = p.parseExpression(LOWEST)
-	if contract.Value == nil {
-		return nil
-	}
-	return contract
-}
-
 func (p *Parser) expectPeekExpressionStart() bool {
-	if p.isExpressionStart(p.peekToken.Type) {
+	if p.isExpressionStart(p.peekToken.Type) && !p.nextStartsIndependentStatement(p.curToken) {
 		p.nextToken()
 		return true
 	}
@@ -6600,73 +5492,10 @@ func (p *Parser) expectPeekExpressionStart() bool {
 	return false
 }
 
-// parseRangeContract parses `range [Expression] RangeOperator [Expression]`.
-// Each bound is an ordinary expression; the owning semantic rule evaluates it
-// in a SemanticCompileTimeRequiredContext. Expression parsing stops at the
-// range operator because ranges are not infix operators, so
-// `MinimumPort..MaximumPort` yields two bounds. An upper bound must start on
-// the operator's line and cannot be `default` or a following contract word,
-// which keeps an open-ended range (`range 1..`) unambiguous.
-//
-// Rules:
-//   - rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md — §§ 3.11–3.14, 3.40
-//   - rules/foundations/grammar.md — "Type contracts", RangeContract
-//   - rules/compiler/parser_recovery.md — "Type-contract recovery", "Range contract"
-func (p *Parser) parseRangeContract() ast.Contract {
-	defer p.withRecoveryContext(RecoveryContextContract)()
-	contract := &ast.RangeContract{
-		Token: p.curToken,
-	}
-
-	if p.isRangeContractBoundStart(p.peekToken) {
-		p.nextToken()
-		contract.Min = p.parseExpression(LOWEST)
-		if contract.Min == nil {
-			return nil
-		}
-		// `1...` is a misspelled range operator, not a spread bound.
-		if spread, ok := contract.Min.(*ast.SpreadExpression); ok {
-			p.addError("expected range operator ('..' or '..<'), got %q at %d:%d", spread.Token.Lexeme, spread.Token.Line, spread.Token.Column)
-			return nil
-		}
-	}
-
-	if !p.expectPeekRangeOperator() {
-		return nil
-	}
-
-	contract.Exclusive = p.curToken.Type == lexer.RANGE_EXCLUSIVE
-
-	if !p.isAtTypeDeclEnd() && p.peekToken.Line == p.curToken.Line && p.isRangeContractBoundStart(p.peekToken) {
-		p.nextToken()
-		contract.Max = p.parseExpression(LOWEST)
-		if contract.Max == nil {
-			return nil
-		}
-	}
-
-	if !p.requireRangeBound(contract) {
-		return nil
-	}
-
-	return contract
-}
-
-// isRangeContractBoundStart reports whether token starts a range bound
-// expression rather than the range operator, `default`, or another contract.
-func (p *Parser) isRangeContractBoundStart(token lexer.Token) bool {
-	// MD-049 § 14(4): an identifier spelled `scale` that can be a bound
-	// expression is one (`range 0..scale`); write `scale N range 0..` for an
-	// open bound with a scale contract.
-	if token.Type == lexer.IDENT && lexer.ContractWordRoleOf(token.Lexeme) == lexer.ScaleContractWord {
-		return true
-	}
-	if token.Type == lexer.RANGE || token.Type == lexer.RANGE_EXCLUSIVE || token.Type == lexer.DEFAULT || p.isContractStart(token) {
-		return false
-	}
-	return p.isExpressionStart(token.Type)
-}
-
+// Recovery audit: This compatibility helper is not used by active Pratt dispatch;
+// active integer/float parsing uses parseIntegerLiteral/parseFloatLiteral.
+// Its nil results signal invalid numeric text, never an omitted source node.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseNumberLiteral() ast.Expression {
 	switch p.curToken.Type {
 	case lexer.INT:
@@ -6772,7 +5601,7 @@ func (p *Parser) expectPeek(t lexer.TokenType) bool {
 func (p *Parser) expectPeekTypeStart() bool {
 	// `unsafe` in a type position is diagnosed by parseTypeReference: Sec 0.1
 	// has no unsafe function type (MD-059).
-	if isTypeStart(p.peekToken.Type) || p.peekToken.Type == lexer.UNSAFE {
+	if (isTypeStart(p.peekToken.Type) || p.peekToken.Type == lexer.UNSAFE) && !p.peekStartsEnclosingDeclaration(p.curToken) && !(p.peekToken.Type == lexer.FN && p.tokenAfterPeek() == lexer.IDENT && p.peekToken.Line > p.curToken.Line) {
 		p.nextToken()
 		return true
 	}
@@ -7238,6 +6067,10 @@ func (p *Parser) isAtTypeDeclEnd() bool {
 	return p.peekToken.Type == lexer.EOF || p.isStatementStart(p.peekToken.Type)
 }
 
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseAssignmentStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextAssignment)()
 	stmt := &ast.AssignmentStatement{Token: p.curToken, Ownership: ast.OwnershipCopy}
@@ -7271,6 +6104,11 @@ func (p *Parser) parseAssignmentStatement() ast.Statement {
 //   - rules/foundations/grammar.md — TryAssignmentStatement
 //   - rules/errors/errorhandling.md — §23 "Fallible assignment"
 //   - rules/tooling/formatter.md — §§5,19(2–6) real handler-list provenance
+//
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseTryAssignmentStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextTry)()
 	stmt := &ast.TryAssignmentStatement{Token: p.curToken}
@@ -7375,7 +6213,8 @@ func (p *Parser) parseExpressionOrAssignmentStatement() ast.Statement {
 //   - rules/compiler/parser_recovery.md — "Expression recovery"
 func (p *Parser) parseAssignmentValue(operator lexer.Token, stopBeforeBrace bool) ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextAssignment)()
-	if isMissingOperandBoundary(p.peekToken.Type) {
+	if isMissingOperandBoundary(p.peekToken.Type) ||
+		p.peekToken.Line > operator.Line && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type) {
 		return p.missingOperandExpression(operator, p.peekToken)
 	}
 	p.nextToken()
@@ -7497,6 +6336,11 @@ func (p *Parser) expectPeekAssignmentOperator() bool {
 //	       Identifier
 //	       [ ":" TypeReference ]
 //	       [ ":=" Expression | ":<-" Expression | "<-" Expression ]
+//
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseLetStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextBinding)()
 	token := p.curToken
@@ -7570,6 +6414,10 @@ func (p *Parser) letDeclaratorMayOmitInitializer(stmt *ast.LetStatement) bool {
 	return stmt.Type != nil
 }
 
+// Recovery audit: The no-colon alternative may be an uncommitted declaration probe.
+// Committed failures propagate to the statement owner, which retains the
+// source as invalid; no declaration is synthesized from an expression.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseTypedVariableDeclaration() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextBinding)()
 	token := p.curToken
@@ -7641,6 +6489,10 @@ func (p *Parser) parseTypedVariableDeclaration() ast.Statement {
 	return &ast.LetGroupStatement{Token: token, Lets: lets}
 }
 
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseTypedVariableGroupDeclaration(token lexer.Token, typ *ast.TypeReference, contract ast.Contract) ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextBinding)()
 	if !p.expectPeek(lexer.LPAREN) {
@@ -7805,6 +6657,10 @@ func (p *Parser) recoverMissingLetInitializer(stmt *ast.LetStatement) bool {
 	return true
 }
 
+// Recovery audit: A failed declarator invalidates its enclosing binding/group, not a
+// second standalone statement. The statement owner retains that entire source
+// envelope as invalid; no usable binding name or initializer is invented.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseLetDeclarator(token lexer.Token, mutable bool, inheritedType *ast.TypeReference, inheritedContract ast.Contract) *ast.LetStatement {
 	defer p.withRecoveryContext(RecoveryContextBinding)()
 	if p.peekToken.Type != lexer.IDENT && isKeywordSpelling(p.peekToken) {
@@ -7955,6 +6811,10 @@ func (p *Parser) rejectLegacyWordMoveInitializer(stmt *ast.LetStatement) bool {
 	return true
 }
 
+// Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
+// parseStatementBlockCore creates an InvalidDeclaration/InvalidStatement and
+// records the skipped source, rather than publishing an absent statement.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseStaticStatement() ast.Statement {
 	token := p.curToken
 	if p.peekToken.Type == lexer.FN {

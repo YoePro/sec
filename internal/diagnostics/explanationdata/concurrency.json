@@ -1,0 +1,370 @@
+{
+  "S1116": {
+    "description": "A reachable operation cannot satisfy an explicit no-blocking guarantee.",
+    "explanation": "The guarantee covers the body, reachable calls, specializations and cleanup. Unknown blocking behavior cannot certify noBlock; being allocation-free, asynchronous-looking or called from unsafe does not supply that proof. Rules: rules/foundations/attributes.md §§64–67.",
+    "common_causes": [
+      "A noBlock callable reaches a blocking operation or an unresolved blocking effect."
+    ],
+    "valid_alternatives": [
+      "Use a proven nonblocking operation or revise the guarantee where the API contract permits; handle independent execution-context requirements separately."
+    ],
+    "example": "Scenario: a noBlock function calls a helper whose blocking behavior cannot be established.",
+    "related": [
+      "S1108",
+      "S1270"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1170": {
+    "description": "An explicit atomic memory-order argument is not compile-time known.",
+    "explanation": "Every explicit order is a typed SemanticCompileTimeRequiredContext with expected type MemoryOrder. An immutable local is sufficient only if its value is actually established; omitted object-operation orders remain SeqCst and Fence requires an explicit order. Unimplemented CTE execution remains a distinct implementation-capability failure rather than a proven invalid memory order. Rules: rules/concurrency/atomics.md §24(4)–(6).",
+    "common_causes": [
+      "An order depends on a runtime parameter, mutable state or a volatile read."
+    ],
+    "valid_alternatives": [
+      "Use a valid compile-time-known MemoryOrder expression, or omit the order on an operation whose documented default is intended."
+    ],
+    "example": "Scenario: Atomic.Load receives a runtime MemoryOrder parameter instead of a compile-time-known order.",
+    "related": [
+      "S1171",
+      "S1223"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1171": {
+    "description": "The chosen memory order is invalid for this atomic operation.",
+    "explanation": "Load permits Relaxed/Acquire/SeqCst; Store permits Relaxed/Release/SeqCst; Fence excludes Relaxed. CompareExchange failure excludes Release/AcqRel. Success and failure are validated independently: failure need not be weaker than success, so Release success with Acquire failure is semantically valid when supported by the target. Rules: rules/concurrency/atomics.md §§18–24,26.",
+    "common_causes": [
+      "Using Release for Load, Acquire for Store, Relaxed for Fence, or Release/AcqRel as a CompareExchange failure order."
+    ],
+    "valid_alternatives": [
+      "Choose an order permitted for the exact operation and each compare-exchange outcome independently, preserving the intended synchronization proof."
+    ],
+    "example": "Scenario: Atomic.Load(MemoryOrder.Release) uses a store-style order for a load.",
+    "related": [
+      "S1170",
+      "S1261"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1208": {
+    "description": "A portable ThreadLocal key is declared in automatic storage.",
+    "explanation": "The key must have static storage identity for all physical threads that may access it. Static key construction owns initialization metadata; it does not eagerly construct every per-thread value. Rules: rules/concurrency/thread_local.md §§4,20–21.",
+    "common_causes": [
+      "Creating a local automatic ThreadLocal key inside a function."
+    ],
+    "valid_alternatives": [
+      "Declare the key in permitted static storage and obtain per-thread borrowed access through its defined API."
+    ],
+    "example": "Scenario: a function-local ordinary let constructs a ThreadLocal key whose identity would disappear on return.",
+    "related": [
+      "S1209",
+      "S1144"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1209": {
+    "description": "The ThreadLocal initial-value constructor requires a copyable payload.",
+    "explanation": "The initial-value form owns a template that can initialize each thread's slot through permitted implicit copying. A move-only payload needs the separate factory constructor, not duplicated ownership of one resource. Rules: rules/concurrency/thread_local.md §§7–8.",
+    "common_causes": [
+      "Passing a non-copyable resource as the shared initialization template."
+    ],
+    "valid_alternatives": [
+      "Use the documented factory form to construct a fresh value per physical thread, with valid capture lifetimes and effects."
+    ],
+    "example": "Scenario: the template constructor receives a move-only handle instead of a factory that creates independent handles.",
+    "related": [
+      "S1208",
+      "S1007"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1213": {
+    "description": "This operation requires a current logical task context.",
+    "explanation": "Task.Current and dependent call contracts need a real logical task identity. A physical thread, cancellable context or process alone does not establish one, and the compiler cannot invent a root task for ordinary main. Rules: rules/concurrency/cancellation.md §§23,24A.",
+    "common_causes": [
+      "Invoking a task-dependent callable at a boundary without a logical task."
+    ],
+    "valid_alternatives": [
+      "Invoke from a valid task or expose and satisfy require(task) on a native callable; avoid task-only operations at context-free roots."
+    ],
+    "example": "Scenario: a context-free entry directly calls Task.Current().",
+    "related": [
+      "S1270",
+      "S1273"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1214": {
+    "description": "The CpuSet literal does not satisfy its canonical CPU-index contract.",
+    "explanation": "CpuSet is a compiler-known immutable set of logical CPU indices, not an alias for set[uint]. Indices must satisfy the literal/type rules and target validity when statically knowable; duplicate spelling never denotes multiple CPU instances. Rules: rules/concurrency/threads.md §§7,14.",
+    "common_causes": [
+      "An affinity literal contains invalid index expressions or statically impossible target indices."
+    ],
+    "valid_alternatives": [
+      "Use valid canonical logical indices for the selected target and retain Required versus Preferred semantics when applying affinity."
+    ],
+    "example": "Scenario: a CpuSet literal contains a negative index rather than a valid logical CPU index.",
+    "related": [
+      "S1254",
+      "S1114"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1215": {
+    "description": "ThreadStorage has no valid compile-time capacity.",
+    "explanation": "The constructor's uint capacity is compile-time required and describes compiler/target-managed aligned backing. It is not a value-generic type or a request for arbitrary runtime heap allocation. Rules: rules/concurrency/threads.md §§8–9,14.",
+    "common_causes": [
+      "Supplying a runtime-dependent, negative or otherwise invalid capacity."
+    ],
+    "valid_alternatives": [
+      "Use a valid compile-time capacity and satisfy the selected target's explicit-storage requirements."
+    ],
+    "example": "Scenario: ThreadStorage receives a runtime function parameter as its capacity.",
+    "related": [
+      "S1214",
+      "S1170"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1227": {
+    "description": "A fabricated portable hard-termination operation is requested.",
+    "explanation": "Portable Thread and ThreadObserver do not expose universal hard-kill authority. Cooperative cancellation, contained panic and observed abnormal termination remain distinct; an observer cannot acquire control authority by naming Terminate. Rules: rules/concurrency/threads.md §§40(6),52–53,76.",
+    "common_causes": [
+      "Calling Terminate on a portable owning thread or observer."
+    ],
+    "valid_alternatives": [
+      "Use the defined cooperative/lifecycle APIs, or an explicitly supported platform-specific termination boundary with all of its obligations."
+    ],
+    "example": "Scenario: worker.Terminate() is requested as if it were a portable Thread member.",
+    "related": [
+      "S1279",
+      "S1254"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1234": {
+    "description": "Task creation, execution termination and callable result domains are confused.",
+    "explanation": "TaskSpawnError describes creation failure; TaskOutcome[T] describes an already-created task's terminal outcome. The callable's complete T remains inside Completed, including Result[V,E]; an ordinary Err return is normal task completion, not execution failure. Rules: rules/concurrency/tasks.md §§11–15,30.",
+    "common_causes": [
+      "Flattening nested Result outcomes or handling creation and execution errors as one channel."
+    ],
+    "valid_alternatives": [
+      "Handle creation first, then inspect the task outcome, then handle the callable's own Result if T is fallible."
+    ],
+    "example": "Scenario: Task[Result[int, AppError]] completes with Completed(Err(AppError)); that is not TaskOutcome.Failed.",
+    "related": [
+      "S1247",
+      "S1005"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1253": {
+    "description": "The selected target/profile cannot satisfy the mutex operation's required contract.",
+    "explanation": "Mutex support and relevant progress/context restrictions belong to the immutable selected plan. The compiler host, a different overload or unsafe does not supply missing target authorization. Rules: rules/concurrency/mutex.md — Target-profile requirements; rules/platform/platform_model.md — CompilationPlan.",
+    "common_causes": [
+      "Requesting a mutex operation unavailable or incompatible under the target/profile facts."
+    ],
+    "valid_alternatives": [
+      "Select a compatible target/provider or use an independently valid synchronization design; preserve ownership and required effect proofs."
+    ],
+    "example": "Scenario: a mutex operation is requested under a plan that denies the required lock capability.",
+    "related": [
+      "S1116",
+      "S1254"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1254": {
+    "description": "A required physical-thread context is unavailable under the selected plan.",
+    "explanation": "Thread.Current needs target/profile and execution-environment proof of a physical/native thread identity. A logical task or the compiler's host thread is not that proof. Rules: rules/concurrency/cancellation.md §24; rules/concurrency/threads.md §§47–49,66.",
+    "common_causes": [
+      "Using a physical-thread-dependent operation where the plan does not establish the capability."
+    ],
+    "valid_alternatives": [
+      "Use a compatible target/execution context or remove the physical-thread requirement; keep task and cancellable requirements distinct."
+    ],
+    "example": "Scenario: Thread.Current() is requested on a plan without an established physical-thread context.",
+    "related": [
+      "S1213",
+      "S1270"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1255": {
+    "description": "A task or thread observer is used as an invented wait primitive.",
+    "explanation": "TaskObserver and ThreadObserver expose observation without a defined public Wait operation in their current portable contract. ProcessObserver.Wait is a separate explicitly defined API and does not generalize to them. Rules: rules/concurrency/tasks.md §21(6); rules/concurrency/threads.md §43.",
+    "common_causes": [
+      "Calling Wait on a task/thread observer or treating it as selectable completion."
+    ],
+    "valid_alternatives": [
+      "Use the owning handle's documented completion operation; use observer metadata only where its public contract permits."
+    ],
+    "example": "Scenario: threadObserver.Wait() attempts to wait through a metadata-only observer.",
+    "related": [
+      "S1256",
+      "S1279"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1256": {
+    "description": "The select arm is not a defined selectable operation.",
+    "explanation": "Select uses a closed set of compiler-recognized operation categories with their owning commit rules. An ordinary bool property, try-polling call or similarly named library operation does not become selectable by convention. Rules: rules/concurrency/select.md §§11–12,51.",
+    "common_causes": [
+      "Using a nonselectable member or ordinary expression as a select operation."
+    ],
+    "valid_alternatives": [
+      "Use a canonical selectable operation supported by the selected target, or perform the ordinary operation outside select."
+    ],
+    "example": "Scenario: CancelRequested, an ordinary observation, is placed in select as though it were a completion wait.",
+    "related": [
+      "S1255",
+      "S1272"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1257": {
+    "description": "A ProcessObserver operation violates its opaque non-owning contract.",
+    "explanation": "Observers come from established owning Process or Command handles. Their representation cannot be fabricated with constructors, literals or casts; Wait takes no value/type arguments and returns ProcessStatus without consuming lifecycle ownership. Rules: rules/concurrency/processes.md §§5.14,21.",
+    "common_causes": [
+      "Forging an observer or passing arguments/type arguments to Wait."
+    ],
+    "valid_alternatives": [
+      "Obtain it through the documented Observe operation and use its exact supported observation surface."
+    ],
+    "example": "Scenario: observer.Wait[int](timeout) tries to add an overload absent from ProcessObserver.",
+    "related": [
+      "S1255",
+      "S1279"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1261": {
+    "description": "The selected CompilationPlan proves this concrete atomic request unsupported.",
+    "explanation": "The request includes carrier, operation/orders, atomic storage layout and context properties. Proven unsupported capability is different from missing proof, incomplete layout or compiler lowering not yet implemented. Volatile is not an atomic replacement. Rules: rules/concurrency/atomics.md §§37A(11),48(4).",
+    "common_causes": [
+      "A verified target fact rejects the requested operation, width, address space or required context property."
+    ],
+    "valid_alternatives": [
+      "Use a genuinely supported request/design or compatible plan without weakening required synchronization semantics."
+    ],
+    "example": "Scenario: the selected target explicitly rejects CompareExchange for the concrete carrier and context.",
+    "related": [
+      "S1265",
+      "S1266"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1265": {
+    "description": "Required atomic capability evidence is still unverified at executable emission.",
+    "explanation": "Unknown is not Unsupported or Supported. Analysis can preserve an outstanding proof, but an executable boundary must discharge it from canonical plan/layout authorities; emitting a machine instruction is not proof of progress or interrupt safety. Rules: rules/concurrency/atomics.md §§37A(12)–(14),48(4).",
+    "common_causes": [
+      "A required atomic capability entry or context guarantee remains unknown."
+    ],
+    "valid_alternatives": [
+      "Provide authoritative compatible target facts or use an operation with complete verified evidence; do not substitute host capabilities."
+    ],
+    "example": "Scenario: the plan has no established nonblocking capability fact for an atomic operation required to be nonblocking.",
+    "related": [
+      "S1261",
+      "S1266"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1266": {
+    "description": "The concrete atomic storage layout remains incomplete at executable emission.",
+    "explanation": "Required extent, alignment, address-space and representation facts must come from the selected target's canonical layout authority. Knowing the semantic payload type alone does not establish legal atomic placement. Rules: rules/concurrency/atomics.md §§37A,48(4); rules/memory/layout.md §47.6.",
+    "common_causes": [
+      "The required atomic alignment or storage representation has not been resolved."
+    ],
+    "valid_alternatives": [
+      "Resolve the concrete target layout before executable emission; retain missing facts rather than guessing host alignment."
+    ],
+    "example": "Scenario: an Atomic payload carrier is known but its required target atomic alignment is unresolved.",
+    "related": [
+      "S1265",
+      "S1261"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1270": {
+    "description": "A callable's declared execution contract does not cover its body requirements.",
+    "explanation": "Every environment satisfying the declaration must satisfy all inferred reachable body requirements. Current callers cannot excuse an insufficient public declaration; task implies cancellable, while the other requirements have no such implication. Rules: rules/concurrency/cancellation.md §24A(4)–(6).",
+    "common_causes": [
+      "Declaring require(cancellable) on a callable whose body requires a logical task."
+    ],
+    "valid_alternatives": [
+      "Declare a sufficient supported contract or remove the stronger body dependency; do not rely on one fortunate caller environment."
+    ],
+    "example": "Scenario: fn Inspect() void require(cancellable) calls Task.Current(), which requires task.",
+    "related": [
+      "S1213",
+      "S1272"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1271": {
+    "description": "A callable conversion would erase an execution requirement.",
+    "explanation": "For source requirements S and destination requirements D, compatibility requires D to imply S. Callable transport does not invoke it, but its destination contract must preserve obligations for all later callers. Rules: rules/concurrency/cancellation.md §24A(7)–(9).",
+    "common_causes": [
+      "Assigning a task-dependent callable to a context-free function type."
+    ],
+    "valid_alternatives": [
+      "Use a destination callable type with sufficient require entries, or supply a genuinely context-free implementation."
+    ],
+    "example": "Scenario: a fn() void require(task) value is assigned to fn() void, losing its task requirement.",
+    "related": [
+      "S1270",
+      "S1273"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1272": {
+    "description": "The operation needs an eligible current cancellable execution context.",
+    "explanation": "Physical-thread identity alone does not establish cancellation eligibility. A real logical task implies cancellable, but a clause creates no identity, cancellation request or runtime context. Rules: rules/concurrency/cancellation.md §§14,24A.",
+    "common_causes": [
+      "Using bare cancel or a cancellable-dependent call at a context-free root."
+    ],
+    "valid_alternatives": [
+      "Invoke within an eligible context or expose a sufficient require(cancellable) contract on a callable whose callers can satisfy it."
+    ],
+    "example": "Scenario: ordinary main issues cancel without an eligible current cancellable identity.",
+    "related": [
+      "S1213",
+      "S1270"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1273": {
+    "description": "The spawned child's established context cannot satisfy its callable requirements.",
+    "explanation": "Creator-side argument/capture evaluation and child invocation are separate. A task child supplies logical task/cancellable context; a thread child supplies its defined thread/cancellable context but no task identity. Additional physical-thread or process-bootstrap requirements need their own plan proof. Rules: rules/concurrency/cancellation.md §24A(10); rules/concurrency/spawn.md §§8(6),16(6),25(3).",
+    "common_causes": [
+      "Spawning a task-requiring callable as a plain thread child or assuming creator context transfers automatically."
+    ],
+    "valid_alternatives": [
+      "Choose a spawn kind and verified target whose child satisfies the contract, while independently satisfying creator-side requirements."
+    ],
+    "example": "Scenario: spawn thread targets a callable requiring a logical task context.",
+    "related": [
+      "S1213",
+      "S1270"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1279": {
+    "description": "A ThreadObserver is used outside its metadata-only observation surface.",
+    "explanation": "Observe creates a non-owning observer of identity/status and allowed immutable platform metadata. It grants no result/panic/termination payload, Start, RequestCancel, join, detach or hard-termination authority and cannot be fabricated from user storage. Rules: rules/concurrency/threads.md §§40–43,76.",
+    "common_causes": [
+      "Accessing a join-only payload, invoking a lifecycle method or forging an observer."
+    ],
+    "valid_alternatives": [
+      "Use the owning Thread handle for permitted lifecycle operations and the observer only for its documented metadata."
+    ],
+    "example": "Scenario: threadObserver.Value attempts to read a result reserved for successful owning join.",
+    "related": [
+      "S1227",
+      "S1255"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

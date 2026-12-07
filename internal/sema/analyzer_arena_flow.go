@@ -5,6 +5,13 @@
 // rules/corrections/applied/correction25-20260823.md — Parts I–II.
 package sema
 
+import (
+	"sort"
+
+	"sec/internal/ast"
+	"sec/internal/lexer"
+)
+
 // copyArenaGenerations detaches per-domain epoch flow state so speculative
 // branches and loop replays cannot mutate their entry snapshots.
 // Rules: rules/memory/arena.md — §4.5;
@@ -97,4 +104,81 @@ func mergeArenaGenerationMaxInto(merged, next map[string]int) {
 			merged[name] = generation
 		}
 	}
+}
+
+// visibleArenaDomains lists, sorted, the ArenaDomains of the Arena owners and
+// Arena references visible where a defer registers; an owner that has no
+// domain yet receives it here, in the registering scope.
+// Rules: rules/memory/arena.md — §§ 4.2, 7.
+func (a *Analyzer) visibleArenaDomains() []string {
+	seen := map[string]bool{}
+	var names []string
+	for name, symbol := range a.symbols.all() {
+		arena := symbol.Type.Kind != ReferenceType && symbol.Type.Name == "Arena"
+		reference := symbol.Type.Kind == ReferenceType && symbol.Type.Element != nil && symbol.Type.Element.Name == "Arena"
+		if (arena || reference) && symbol.Local {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	var domains []string
+	for _, name := range names {
+		symbol, _ := a.symbols.lookup(name)
+		if domain, ok := a.arenaReceiverDomain(&ast.Identifier{Token: symbol.Token, Value: name}); ok && !seen[domain] {
+			seen[domain] = true
+			domains = append(domains, domain)
+		}
+	}
+	sort.Strings(domains)
+	return domains
+}
+
+// deferArenaEntry relates the epoch of an ArenaDomain where a defer
+// registered to the symbolic cleanup-time epoch its body starts from.
+type deferArenaEntry struct {
+	registration, entry int
+}
+
+// enterDeferArenaEpochs gives every represented ArenaDomain a symbolic
+// cleanup-time epoch for the defer body at token: the body runs at cleanup,
+// after operations the function performs later, so an operation in it must
+// not claim the epoch transition of the registration point (and two Resets
+// never claim the same transition). The epoch is distinct from every
+// generation of the function body and deterministic per defer site.
+// Rules: rules/control-flow/defer.md — § 24; rules/memory/arena.md — § 38;
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 139–140.
+func (a *Analyzer) enterDeferArenaEpochs(token lexer.Token, domains []string) {
+	if len(domains) == 0 {
+		return
+	}
+	entries := make(map[string]deferArenaEntry, len(domains))
+	for domain, entry := range a.deferArenaEntries {
+		entries[domain] = entry
+	}
+	base := -(token.Line*1_000_000 + token.Column*1_000)
+	for _, domain := range domains {
+		generation := a.arenaGenerations[domain]
+		registration := generation
+		if outer, nested := entries[domain]; nested && outer.entry == generation {
+			registration = outer.registration
+		}
+		entries[domain] = deferArenaEntry{registration: registration, entry: base}
+		a.arenaGenerations[domain] = base
+	}
+	a.deferArenaEntries = entries
+}
+
+// arenaGenerationCurrent reports whether a reference of generation still
+// sees the current epoch of domain. In a defer body a reference of the
+// registration epoch is current while the body has not advanced the domain:
+// a registered deferred use keeps every later Reset or Release of its Arena
+// in the function body rejected, so that epoch is still the epoch at cleanup.
+// Rules: rules/memory/arena.md — §§ 38(1)–(4), 44(1); rules/control-flow/defer.md — §§ 9–11, 24.
+func (a *Analyzer) arenaGenerationCurrent(domain string, generation int) bool {
+	current := a.arenaGenerations[domain]
+	if generation == current {
+		return true
+	}
+	entry, deferred := a.deferArenaEntries[domain]
+	return deferred && a.inDeferBlock && current == entry.entry && generation == entry.registration
 }

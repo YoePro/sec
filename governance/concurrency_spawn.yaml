@@ -37,6 +37,10 @@ integrations:
       - internal/sema/types.go
       - internal/parser/expression.go
       - internal/sema/analyzer_inference.go
+      - internal/sema/spawn_borrows.go
+      - internal/sema/arena_spawn_retention.go
+      - internal/sema/match_arm_bindings.go
+      - internal/sema/thread_join.go
     tests:
       - internal/sema/concurrency_test.go
       - internal/parser/parser_test.go
@@ -49,7 +53,10 @@ integrations:
       - testdata/formatter/spawn_forms.expected.sec
       - testdata/parser/spawn_missing_operand_invalid.sec
       - testdata/sema/spawn_blocks_invalid.sec
+      - internal/sema/spawn_borrows_test.go
+      - internal/sema/arena_spawn_retention_test.go
     implemented:
+      - "Spawn borrowed-argument tracking closed 2026-12-07 (spawn.md §§ 10(8), 12(1)-(3), 13(1)-(3), 13(5)): a spawned task or thread keeps its borrowed inputs (ref/ref mut arguments, reference arguments as copied borrows, borrowed values in aggregate arguments, a borrowing method receiver, capture(ref ...)) as ordinary borrow records on a synthetic spawn holder that `let h := [try] spawn ...` or a `match spawn ... { Ok(h) => ... }` arm hands to the handle; owner writes, moves and conflicting borrows are rejected until a definite await or join ends them, and the Err arm of a matched spawn releases them (MD-128 failed creation). A borrowing handle moved or returned out of its binding, or a borrowing spawn whose handle is neither let-bound nor matched (returned, passed on), is rejected (BorrowEscape) because the child could outlive the borrowed storage. Arena-backed inputs keep the P19 § 141 retention as well. Tests: TestSpawnBorrowedArgumentsLiveUntilCompletion (16 cases), TestArenaDependencyRetainedBySpawnedExecution."
       - >-
         The parser and AST represent spawn constructs and distinguish task,
         thread, and process execution-kind modifiers.

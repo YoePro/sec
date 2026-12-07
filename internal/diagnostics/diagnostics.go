@@ -265,6 +265,10 @@ const (
 	// ResourceOpenAtScopeExit rejects an owned close-tracked resource that is
 	// neither closed nor transferred at scope exit (destruction.md § 6).
 	ResourceOpenAtScopeExit = "S1291"
+	// InvalidTestingRunArguments rejects a testing.Run call whose name is not
+	// a string or whose body is not a parameterless void callable
+	// (testing.md §§ 22.2-22.3).
+	InvalidTestingRunArguments = "S1292"
 	// AssignmentInCondition rejects `=` written where a boolean condition is
 	// required: if, else if, while, assert and match guards (diagnostics.md
 	// § 23; parser_recovery.md § 7.3).
@@ -1205,6 +1209,9 @@ var registry = map[string]Definition{
 	},
 	InvalidTestingTerminationArguments: {
 		ID: InvalidTestingTerminationArguments, Name: "testing.invalid-termination-arguments", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,
+	},
+	InvalidTestingRunArguments: {
+		ID: InvalidTestingRunArguments, Name: "testing.invalid-run-arguments", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,
 	},
 	UnreachableTryHandler: {
 		ID: UnreachableTryHandler, Name: "error-handling.unreachable-try-handler", Family: "error-handling", DefaultSeverity: SeverityError, Mandatory: true,

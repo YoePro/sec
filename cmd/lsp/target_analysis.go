@@ -141,6 +141,14 @@ func analysisForTargetContext(ctx context.Context, uri, text string, overlay sou
 	if program == nil {
 		return targetAnalysisSnapshot{}, fmt.Errorf("cannot parse target source")
 	}
+	// The active plan shares the exact document analysis used by hover and
+	// completion. Other plans still require the detached target service below.
+	analysisCache.Lock()
+	shared := analysisCache.enabled
+	analysisCache.Unlock()
+	if shared && target == lspActiveTarget(program, path, overlay) {
+		return sharedDocumentTargetAnalysis(ctx, uri, text, program, overlay, target)
+	}
 	lspserver.AssembleModuleForTarget(program, path, overlay.Sources, target)
 	resolveCoreSources(program, path, overlay)
 	imports := resolveSourceImportsForTarget(program, map[string]bool{}, path, target, overlay)

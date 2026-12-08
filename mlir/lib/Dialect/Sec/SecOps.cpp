@@ -1769,22 +1769,29 @@ LogicalResult TestEventOp::verify() {
       kind == "unexpected-error" || kind == "subtest-finished" ? 1 : 0;
   // An equality failure may carry its expected and actual values: two
   // scalars of one type (testing.md §§ 18.6, 19.1-19.3).
-  bool equality = (kind == "expect-failed" || kind == "require-failed") &&
-                  getValue().size() == 2;
-  if (equality) {
-    Type compared = getValue()[0].getType();
-    Type scalar = compared;
+  auto isScalar = [](Type type) {
     for (;;) {
-      if (auto named = dyn_cast<NamedType>(scalar))
-        scalar = named.getBase();
-      else if (auto distinct = dyn_cast<DistinctType>(scalar))
-        scalar = distinct.getBase();
+      if (auto named = dyn_cast<NamedType>(type))
+        type = named.getBase();
+      else if (auto distinct = dyn_cast<DistinctType>(type))
+        type = distinct.getBase();
       else
         break;
     }
-    if (getValue()[1].getType() != compared ||
-        !isa<IntegerType, mlir::FloatType, CharType, RuneType, EnumType, IntType, UIntType>(scalar))
+    return isa<IntegerType, mlir::FloatType, CharType, RuneType, EnumType, IntType, UIntType>(type);
+  };
+  bool equality = (kind == "expect-failed" || kind == "require-failed") &&
+                  getValue().size() == 2;
+  if (equality) {
+    if (getValue()[1].getType() != getValue()[0].getType() || !isScalar(getValue()[0].getType()))
       return emitOpError("equality values must be two scalars of one type");
+    operands = 2;
+  }
+  // A union error reports its variant index and, for a scalar payload, that
+  // payload (testing.md §§ 10.3, 19.1-19.3).
+  if (kind == "unexpected-error" && getValue().size() == 2) {
+    if (!isa<IntegerType>(getValue()[0].getType()) || !isScalar(getValue()[1].getType()))
+      return emitOpError("an unexpected-error payload follows an integer identity and is a scalar");
     operands = 2;
   }
   if (getValue().size() != operands)

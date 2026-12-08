@@ -261,53 +261,66 @@ func (p *Parser) ParseProgram() *ast.Program {
 		program.Comments = buildCommentAttachments(p.sourceTokens, program)
 	}()
 	for p.curToken.Type != lexer.EOF {
-		p.endRecoveryEpisode()
-		documentation := p.collectLeadingDocumentation()
-
-		if p.curToken.Type == lexer.EOF || p.curToken.Type == lexer.COMMENT && p.peekToken.Type == lexer.EOF {
+		if !p.parseTopLevelItem(program, len(program.Statements) > 0, sourceStatementCount(program.Statements) == 0) {
 			break
-		}
-
-		if p.isTargetDirectiveStart() && len(program.Statements) > 0 {
-			p.addError("#target directive must appear before any code or declarations at %d:%d", p.curToken.Line, p.curToken.Column)
-		}
-
-		if p.curToken.Type == lexer.IMPORT && p.peekToken.Type == lexer.LPAREN {
-			groupStart, groupDiagnostics := p.curToken, len(p.diagnostics)
-			imports := p.parseImportGroup()
-			for _, item := range imports {
-				p.recordSyntaxRange(item, groupStart, p.curToken, groupDiagnostics)
-			}
-			program.Statements = append(program.Statements, imports...)
-			if len(imports) > 0 {
-				p.attachDocumentation(documentation, imports[0])
-			}
-			p.nextToken()
-			continue
-		}
-
-		start := p.curToken
-		diagnosticStart := len(p.diagnostics)
-		p.atFileStart = sourceStatementCount(program.Statements) == 0
-		stmt := p.parseStatement()
-		p.atFileStart = false
-
-		if parsedStatementPresent(stmt) {
-			program.Statements = append(program.Statements, stmt)
-			p.attachDocumentation(documentation, stmt)
-			p.endRecoveryEpisode()
-			p.nextToken()
-			continue
-		}
-
-		recovery := p.skipStatement()
-		if isDeclarationStart(start.Type) {
-			program.Statements = append(program.Statements, p.invalidDeclaration(start, diagnosticStart, recovery))
-		} else {
-			program.Statements = append(program.Statements, p.invalidStatement(start, diagnosticStart, recovery))
 		}
 	}
 	return program
+}
+
+// parseTopLevelItem parses the next top-level item of a file into program:
+// its leading comments, then one statement, an import group, or an invalid
+// statement over the skipped source. hasStatements and atFileStart give the
+// file context: whether any statement precedes the item, and whether no
+// source-bearing statement does. It reports false at the end of the file.
+// Rules: rules/foundations/grammar.md — CompilationUnit; rules/compiler/parser_recovery.md §§7,11,14.
+func (p *Parser) parseTopLevelItem(program *ast.Program, hasStatements, atFileStart bool) bool {
+	p.endRecoveryEpisode()
+	documentation := p.collectLeadingDocumentation()
+
+	if p.curToken.Type == lexer.EOF || p.curToken.Type == lexer.COMMENT && p.peekToken.Type == lexer.EOF {
+		return false
+	}
+
+	if p.isTargetDirectiveStart() && hasStatements {
+		p.addError("#target directive must appear before any code or declarations at %d:%d", p.curToken.Line, p.curToken.Column)
+	}
+
+	if p.curToken.Type == lexer.IMPORT && p.peekToken.Type == lexer.LPAREN {
+		groupStart, groupDiagnostics := p.curToken, len(p.diagnostics)
+		imports := p.parseImportGroup()
+		for _, item := range imports {
+			p.recordSyntaxRange(item, groupStart, p.curToken, groupDiagnostics)
+		}
+		program.Statements = append(program.Statements, imports...)
+		if len(imports) > 0 {
+			p.attachDocumentation(documentation, imports[0])
+		}
+		p.nextToken()
+		return true
+	}
+
+	start := p.curToken
+	diagnosticStart := len(p.diagnostics)
+	p.atFileStart = atFileStart
+	stmt := p.parseStatement()
+	p.atFileStart = false
+
+	if parsedStatementPresent(stmt) {
+		program.Statements = append(program.Statements, stmt)
+		p.attachDocumentation(documentation, stmt)
+		p.endRecoveryEpisode()
+		p.nextToken()
+		return true
+	}
+
+	recovery := p.skipStatement()
+	if isDeclarationStart(start.Type) {
+		program.Statements = append(program.Statements, p.invalidDeclaration(start, diagnosticStart, recovery))
+	} else {
+		program.Statements = append(program.Statements, p.invalidStatement(start, diagnosticStart, recovery))
+	}
+	return true
 }
 
 func parsedStatementPresent(stmt ast.Statement) bool {

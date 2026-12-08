@@ -2,15 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"hash/fnv"
-	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
-	"sync"
 
-	"sec/internal/ast"
+	"sec/internal/compiler/workspace"
 	lspserver "sec/internal/lsp/server"
 )
 
@@ -57,30 +53,27 @@ type symbolInformation struct {
 // workspaceSymbolEntry is one declaration of a cached per-file summary.
 type workspaceSymbolEntry struct {
 	name         string
-	accessPrefix string // impl headers use the strongest target-name visibility
+	accessPrefix string // compiler-owned source visibility, including impl targets
 	kind         int
 	container    string
 	rng          lspRange
 }
 
 type workspaceSymbolFile struct {
-	key         string
 	fingerprint string
 	module      string
 	entries     []workspaceSymbolEntry
 }
 
-// workspaceSymbolIndex caches per-file declaration summaries keyed by the
-// file's on-disk identity (size and modification time) or by the hash of the
-// open-document snapshot, so a workspace/symbol request only re-parses files
-// that changed since the previous request.
+// workspaceSymbolIndex adapts the shared compiler declaration index to LSP.
+// Declaration extraction and cache ownership stay in internal/compiler/workspace.
+// Rules: rules/tooling/lsp.md — "Shared compiler workspace", §5.1(1).
 type workspaceSymbolIndex struct {
-	mu    sync.Mutex
-	files map[string]workspaceSymbolFile
+	declarations *workspace.DeclarationIndex
 }
 
 func newWorkspaceSymbolIndex() *workspaceSymbolIndex {
-	return &workspaceSymbolIndex{files: map[string]workspaceSymbolFile{}}
+	return &workspaceSymbolIndex{declarations: &workspace.DeclarationIndex{}}
 }
 
 // maxWorkspaceSymbols bounds one answer; clients refine with a longer query.
@@ -224,104 +217,31 @@ func workspaceSymbolMatchScore(name string, query string) (int, bool) {
 	return 3, len(remaining) == 0
 }
 
-// summary returns the cached declaration summary of path, rebuilding it when
-// the open snapshot or the on-disk file changed.
+// summary reads the selected source snapshot and projects shared compiler facts.
+// Content identity, rather than stat metadata, also detects equal-size/timestamp
+// edits. Workspace membership and target selection remain their owners' concern.
+// Rules: rules/tooling/lsp.md — "Workspace symbols", "Document snapshots".
 func (index *workspaceSymbolIndex) summary(path string, overlay sourceOverlay) (workspaceSymbolFile, bool) {
-	var key string
-	var text string
-	if snapshot, open := overlay.Sources[path]; open {
-		hash := fnv.New64a()
-		_, _ = hash.Write([]byte(snapshot))
-		key = "open:" + strconv.FormatUint(hash.Sum64(), 16)
-		text = snapshot
-	} else {
-		info, err := os.Stat(path)
-		if err != nil {
-			return workspaceSymbolFile{}, false
-		}
-		key = "disk:" + strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
+	text, err := lspserver.ReadSource(path, overlay.Sources)
+	if err != nil {
+		index.declarations.Forget(path, "")
+		return workspaceSymbolFile{}, false
 	}
-	index.mu.Lock()
-	cached, ok := index.files[path]
-	index.mu.Unlock()
-	if ok && cached.key == key {
-		return cached, true
-	}
-	if text == "" {
-		data, err := lspserver.ReadSource(path, overlay.Sources)
-		if err != nil {
-			return workspaceSymbolFile{}, false
-		}
-		text = string(data)
-	}
-	summary := workspaceSymbolSummary(uriFromPath(path), text)
-	summary.key = key
-	index.mu.Lock()
-	index.files[path] = summary
-	index.mu.Unlock()
-	return summary, true
+	return projectWorkspaceSummary(index.declarations.Summarize(path, string(text))), true
 }
 
-// workspaceSymbolSummary flattens the document-symbol outline of one source
-// into named declarations with their container: the module for top-level
-// declarations, and the owning type for members, fields, and variants. Impl
-// blocks contribute their members under the implemented type; extensions also
-// retain a searchable header entry. Module headers, let groups, init and free
-// are not symbols of their own.
-// Rules: rules/tooling/lsp.md — "Workspace symbols";
-// rules/declarations/impl.md — §§4–5.
-func workspaceSymbolSummary(uri string, text string) workspaceSymbolFile {
-	summary := workspaceSymbolFile{fingerprint: sourceContentFingerprint(text)}
-	program := parseProgramForLSP(uri, text)
-	if program == nil {
-		return summary
-	}
-	summary.module = programModulePath(program)
-	add := func(symbol documentSymbol, container string) {
-		summary.entries = append(summary.entries, workspaceSymbolEntry{
-			name:      symbol.Name,
-			kind:      symbol.Kind,
-			container: container,
-			rng:       symbol.SelectionRange,
+// projectWorkspaceSummary converts token coordinates and categories only. No
+// declaration walk, name lookup or access classification lives in this adapter.
+// Rules: rules/tooling/lsp.md — "Workspace symbols", "Protocol transport and types".
+func projectWorkspaceSummary(summary workspace.Summary) workspaceSymbolFile {
+	result := workspaceSymbolFile{fingerprint: summary.Fingerprint, module: summary.Module}
+	for _, entry := range summary.Entries {
+		result.entries = append(result.entries, workspaceSymbolEntry{
+			name: entry.Name, kind: declarationSymbolKind(entry.Kind), container: entry.Container,
+			accessPrefix: entry.Visibility, rng: tokenRange(summary.Source, entry.Selection),
 		})
 	}
-	var addMembers func(children []documentSymbol, container string)
-	addMembers = func(children []documentSymbol, container string) {
-		for _, child := range children {
-			if child.Name == "init" || child.Name == "free" {
-				continue
-			}
-			add(child, container)
-			addMembers(child.Children, child.Name)
-		}
-	}
-	for _, stmt := range program.Statements {
-		switch stmt := stmt.(type) {
-		case *ast.ModuleStatement:
-			continue
-		case *ast.ImplStatement:
-			if stmt == nil || stmt.Target == nil {
-				continue
-			}
-			if symbol, ok := documentSymbolForStatement(text, stmt); ok {
-				if stmt.Extends {
-					summary.entries = append(summary.entries, workspaceImplExtensionEntry(symbol, stmt.Target.Name, summary.module))
-				}
-				addMembers(symbol.Children, stmt.Target.Name)
-			}
-			continue
-		case *ast.LetGroupStatement:
-			if symbol, ok := documentSymbolForStatement(text, stmt); ok {
-				addMembers(symbol.Children, summary.module)
-			}
-			continue
-		}
-		if symbol, ok := documentSymbolForStatement(text, stmt); ok {
-			add(symbol, summary.module)
-			addMembers(symbol.Children, symbol.Name)
-		}
-	}
-	return summary
+	return result
 }
 
 // workspaceRootsFromInitialize reads the workspace folders, falling back to

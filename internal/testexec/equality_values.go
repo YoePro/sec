@@ -18,15 +18,24 @@ type ValueFormat struct {
 	EnumNames map[uint64]string
 }
 
-// pendingValues collects the value records that precede one equality
-// failure record: expected low/high, then actual low/high.
+// pendingValues collects the value records that precede one failure record:
+// expected low/high, then actual low/high, of an equality failure, or the
+// low/high halves of an unexpected union error's payload.
 type pendingValues struct {
 	test, assertion uint32
 	halves          []uint32
+	// kinds is errorPayloadKinds for the records of an error payload.
+	kinds string
 }
 
-// valueRecordOrder is the only order the harness writes value records in.
-var valueRecordOrder = []EventKind{EventExpectedValue, EventExpectedValueHigh, EventActualValue, EventActualValueHigh}
+const errorPayloadKinds = "error-payload"
+
+// valueRecordOrder is the only order the harness writes the value records of
+// an equality failure in; errorPayloadOrder that of an error payload.
+var (
+	valueRecordOrder  = []EventKind{EventExpectedValue, EventExpectedValueHigh, EventActualValue, EventActualValueHigh}
+	errorPayloadOrder = []EventKind{EventErrorPayload, EventErrorPayloadHigh}
+)
 
 // acceptValue records one value half of the next equality failure of the
 // innermost running invocation.
@@ -39,13 +48,21 @@ func (c *eventCollector) acceptValue(event Event) error {
 		c.pending = &pendingValues{test: event.Test, assertion: event.Assertion}
 	}
 	next := len(c.pending.halves)
-	if c.pending.test != event.Test || c.pending.assertion != event.Assertion || next >= len(valueRecordOrder) || valueRecordOrder[next] != event.Kind {
+	order := valueRecordOrder
+	if event.Kind >= EventErrorPayload {
+		order = errorPayloadOrder
+	}
+	if c.pending.test != event.Test || c.pending.assertion != event.Assertion || next >= len(order) || order[next] != event.Kind {
 		return fmt.Errorf("value record %d for AssertionId %d of TestId %d out of order", event.Kind, event.Assertion, event.Test)
 	}
-	if assertion := c.assertion(event); assertion == nil || assertion.Values == nil {
+	assertion := c.assertion(event)
+	if assertion == nil || order[0] == EventExpectedValue && assertion.Values == nil || order[0] == EventErrorPayload && len(assertion.ErrorPayloads) == 0 {
 		return fmt.Errorf("value record for AssertionId %d of TestId %d, which carries no values", event.Assertion, event.Test)
 	}
 	c.pending.halves = append(c.pending.halves, event.Payload)
+	if order[0] == EventErrorPayload {
+		c.pending.kinds = errorPayloadKinds
+	}
 	return nil
 }
 
@@ -60,12 +77,36 @@ func (c *eventCollector) takeValues(event Event, assertion *Assertion) (expected
 		}
 		return "", "", nil
 	}
-	if pending == nil || pending.assertion != event.Assertion || len(pending.halves) != len(valueRecordOrder) {
+	if pending == nil || pending.assertion != event.Assertion || len(pending.halves) != len(valueRecordOrder) || pending.errorPayload() {
 		return "", "", fmt.Errorf("equality failure AssertionId %d of TestId %d without its values", event.Assertion, event.Test)
 	}
 	expectedBits := uint64(pending.halves[1])<<32 | uint64(pending.halves[0])
 	actualBits := uint64(pending.halves[3])<<32 | uint64(pending.halves[2])
 	return assertion.Values.Render(expectedBits), assertion.Values.Render(actualBits), nil
+}
+
+// errorPayload reports whether the collected halves are an error payload.
+func (p *pendingValues) errorPayload() bool {
+	return len(p.halves) == len(errorPayloadOrder) && p.kinds == errorPayloadKinds
+}
+
+// takeErrorPayload returns the rendered scalar payload of an unexpected
+// union error; the variant (by its identity) decides whether one is carried.
+// Rules: rules/tooling/testing.md — §§ 10.3, 36.1.
+func (c *eventCollector) takeErrorPayload(event Event, assertion *Assertion) (string, error) {
+	pending := c.pending
+	c.pending = nil
+	format := assertion.ErrorPayloads[event.Payload]
+	if format == nil {
+		if pending != nil {
+			return "", fmt.Errorf("payload records before AssertionId %d of TestId %d, whose error carries none", event.Assertion, event.Test)
+		}
+		return "", nil
+	}
+	if pending == nil || pending.assertion != event.Assertion || !pending.errorPayload() {
+		return "", fmt.Errorf("unexpected-error AssertionId %d of TestId %d without its payload", event.Assertion, event.Test)
+	}
+	return format.Render(uint64(pending.halves[1])<<32 | uint64(pending.halves[0])), nil
 }
 
 // Render formats one transported value: bits is its zero-extended pattern.

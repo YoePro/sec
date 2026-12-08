@@ -25,6 +25,7 @@ type ArenaCreationFact struct {
 // analyzed path) at that point, the domain's creation when it is visible in
 // this analysis, and the selected allocation profile.
 type ResolvedArenaFact struct {
+	Source   lexer.Token
 	Name     string
 	Domain   string
 	Epoch    int
@@ -35,6 +36,7 @@ type ResolvedArenaFact struct {
 }
 
 type arenaUseFact struct {
+	source lexer.Token
 	name   string
 	domain string
 	epoch  int
@@ -76,7 +78,7 @@ func (a *Analyzer) noteArenaUse(token lexer.Token, name, domain string) {
 	if a.arenaUses == nil {
 		a.arenaUses = map[sourceTokenKey]arenaUseFact{}
 	}
-	a.arenaUses[sourceTokenLocation(token)] = arenaUseFact{name: name, domain: domain, epoch: a.arenaGenerations[domain]}
+	a.arenaUses[sourceTokenLocation(token)] = arenaUseFact{source: token, name: name, domain: domain, epoch: a.arenaGenerations[domain]}
 }
 
 // ResolvedArenaAt returns the Arena fact of the binding declared or used as
@@ -90,7 +92,7 @@ func (a *Analyzer) ResolvedArenaAt(file string, line, column int) (ResolvedArena
 	if !ok {
 		return ResolvedArenaFact{}, false
 	}
-	fact := ResolvedArenaFact{Name: use.name, Domain: use.domain, Epoch: use.epoch, Profile: a.targetProfile}
+	fact := ResolvedArenaFact{Source: use.source, Name: use.name, Domain: use.domain, Epoch: use.epoch, Profile: a.targetProfile}
 	if creation, created := a.arenaCreations[use.domain]; created {
 		fact.Creation = &creation
 	}

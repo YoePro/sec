@@ -430,7 +430,7 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 						"includeText": false,
 					},
 				},
-				"experimental":                    map[string]any{"targetSelection": true, "targetStatus": true, "testDiscovery": map[string]any{"method": "sec/tests", "scopes": []string{"file", "module"}, "actionMetadata": []string{"run", "debug"}, "executionAvailable": false, "debugAvailable": false}},
+				"experimental":                    map[string]any{"targetSelection": true, "targetStatus": true, "testDiscovery": map[string]any{"method": "sec/tests", "scopes": []string{"file", "module"}, "actionMetadata": []string{"run", "debug"}, "executionAvailable": true, "executionCommand": "sec test --json", "debugAvailable": false}},
 				"documentFormattingProvider":      true,
 				"documentRangeFormattingProvider": true,
 				"documentOnTypeFormattingProvider": map[string]any{
@@ -689,7 +689,10 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 		if !ok {
 			return s.respondAnalysis(ctx, message.ID, []documentSymbol{})
 		}
-		return s.respondAnalysis(ctx, message.ID, documentSymbolsForSource(params.TextDocument.URI, snapshot.Text))
+		if s.workspaceSymbols == nil {
+			s.workspaceSymbols = newWorkspaceSymbolIndex()
+		}
+		return s.respondAnalysis(ctx, message.ID, documentSymbolsFromIndex(s.workspaceSymbols.declarations, params.TextDocument.URI, snapshot.Text))
 	case "textDocument/semanticTokens/full":
 		var params semanticTokensParams
 		if err := json.Unmarshal(message.Params, &params); err != nil {
@@ -1014,75 +1017,6 @@ func definitionsForSource(uri string, text string, pos position, overlays ...sou
 		seen[key] = true
 		locations = append(locations, location{URI: definitionURI, Range: rng})
 	}
-	return locations
-}
-
-func referencesForSource(uri string, text string, pos position, includeDeclaration bool, overlays ...sourceOverlay) (locations []location) {
-	defer func() {
-		if recover() != nil {
-			locations = []location{}
-		}
-	}()
-
-	program := parseProgramForLSP(uri, text)
-	if program == nil {
-		return []location{}
-	}
-	path := pathFromURI(uri)
-	overlay := firstSourceOverlay(overlays)
-	program, analyzer, release := cachedLSPAnalysis(uri, text, program, firstSourceOverlay(overlays))
-	defer release()
-
-	use, ok := sourceTokenAtPosition(uri, text, pos)
-	if !ok {
-		return []location{}
-	}
-	definitions := uniqueDefinitionTokens(analyzer.DefinitionsAt(use.File, use.Line, use.Column))
-	if len(definitions) != 1 {
-		return []location{}
-	}
-	definition := definitions[0]
-
-	files := map[string]bool{}
-	if path != "" {
-		files[normalizedSourcePath(path)] = true
-	}
-	for _, statement := range program.Statements {
-		token, found := lspStatementTokenForSource(statement)
-		if found && token.File != "" {
-			files[normalizedSourcePath(token.File)] = true
-		}
-	}
-	seen := map[string]bool{}
-	for file := range files {
-		data, err := lspserver.ReadSource(file, overlay.Sources)
-		if err != nil {
-			continue
-		}
-		fileURI := uriFromPath(file)
-		for _, token := range sourceTokens(fileURI, string(data)) {
-			bound := uniqueDefinitionTokens(analyzer.DefinitionsAt(token.File, token.Line, token.Column))
-			if len(bound) != 1 || !sameSourceToken(bound[0], definition) {
-				continue
-			}
-			if !includeDeclaration && sameSourceToken(token, definition) {
-				continue
-			}
-			rng := tokenRange(string(data), token)
-			key := fmt.Sprintf("%s:%d:%d", fileURI, rng.Start.Line, rng.Start.Character)
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			locations = append(locations, location{URI: fileURI, Range: rng})
-		}
-	}
-	sort.Slice(locations, func(i, j int) bool {
-		if locations[i].URI != locations[j].URI {
-			return locations[i].URI < locations[j].URI
-		}
-		return comparePosition(locations[i].Range.Start, locations[j].Range.Start) < 0
-	})
 	return locations
 }
 
@@ -2301,42 +2235,6 @@ func positionInRange(pos position, rng lspRange) bool {
 	return true
 }
 
-func typeReferenceName(ref *ast.TypeReference) string {
-	if ref == nil {
-		return ""
-	}
-	name := ref.Name
-	if name == "" && ref.Unit != "" {
-		name = ref.Unit
-	}
-	if name == "" && ref.ElementType != nil {
-		name = typeReferenceName(ref.ElementType)
-	}
-	if ref.Ref {
-		if ref.MutableRef {
-			name = "ref mut " + name
-		} else {
-			name = "ref " + name
-		}
-	}
-	if ref.Slice {
-		name += "[]"
-	}
-	if ref.ArrayLengthExpression != nil {
-		name += "[" + ref.ArrayLengthExpression.String() + "]"
-	} else if ref.ArrayLength > 0 {
-		name += fmt.Sprintf("[%d]", ref.ArrayLength)
-	}
-	if len(ref.TypeArgs) > 0 {
-		args := make([]string, 0, len(ref.TypeArgs))
-		for _, arg := range ref.TypeArgs {
-			args = append(args, typeReferenceName(arg))
-		}
-		name += "[" + strings.Join(args, ", ") + "]"
-	}
-	return name
-}
-
 type completionContext struct {
 	SourceFile       string
 	Prefix           string
@@ -3134,71 +3032,6 @@ func textPositionOffset(text string, line int, column int) int {
 		index += size
 	}
 	return len(text)
-}
-
-func analyze(uri string, text string, overlays ...sourceOverlay) []diagnostic {
-	path := pathFromURI(uri)
-	if isProjectManifest(path) {
-		return analyzeProjectManifest(uri, text, firstSourceOverlay(overlays))
-	}
-	l := lexer.NewWithFile(text, path)
-	p := parser.New(l)
-	parseResult := p.Parse()
-	program := parseResult.Program
-
-	diagnostics := []diagnostic{}
-	for _, parserError := range parseResult.Diagnostics {
-		diagnostics = append(diagnostics, structuredParserDiagnostic(parserError, text))
-	}
-	if parseResult.Fatal {
-		return diagnostics
-	}
-	importErrors := prepareProgramForLSP(program, path, firstSourceOverlay(overlays))
-	for _, err := range importErrors {
-		if diagnosticBelongsToSource(err, path) {
-			diagnostics = append(diagnostics, semaDiagnosticWithSources(err, 1, uri, text, firstSourceOverlay(overlays)))
-		}
-	}
-	if len(importErrors) != 0 {
-		return diagnostics
-	}
-
-	analyzer := newLSPAnalyzerWithOverlay(uri, program, firstSourceOverlay(overlays))
-	for _, err := range analyzeCompilerSnapshot(analyzer, program, firstSourceOverlay(overlays)) {
-		if diagnosticBelongsToSource(err, path) && !semanticDiagnosticComesFromRecovery(err, parseResult.Recovery, text) {
-			diagnostics = append(diagnostics, semaDiagnosticWithSources(err, 1, uri, text, firstSourceOverlay(overlays)))
-		}
-	}
-	for _, warning := range analyzer.Warnings() {
-		if diagnosticBelongsToSource(warning, path) {
-			diagnostics = append(diagnostics, semaDiagnosticWithSources(warning, 2, uri, text, firstSourceOverlay(overlays)))
-		}
-	}
-	for _, advisory := range analyzer.UnsafeAdvisories() {
-		if diagnosticBelongsToSource(advisory, path) {
-			diagnostics = append(diagnostics, semaDiagnosticWithSources(advisory, 3, uri, text, firstSourceOverlay(overlays)))
-		}
-	}
-	diagnostics = append(diagnostics, pitfallDiagnostics(analyzer, uri, text, firstSourceOverlay(overlays), pitfallDiagnosticSettings{})...)
-	return diagnostics
-}
-
-func semanticDiagnosticComesFromRecovery(err sema.Error, recovery []parser.RecoveryEvent, text string) bool {
-	if err.Line <= 0 || err.Column <= 0 {
-		return false
-	}
-	location := diagnosticTokenStart(text, lexer.Token{Line: err.Line, Column: err.Column})
-	for _, event := range recovery {
-		if event.Start.Line <= 0 || event.Start.Column <= 0 || event.End.Line <= 0 || event.End.Column <= 0 {
-			continue
-		}
-		start := diagnosticTokenStart(text, event.Start)
-		end := diagnosticTokenRange(event.End, text).End
-		if comparePosition(location, start) >= 0 && comparePosition(location, end) < 0 {
-			return true
-		}
-	}
-	return false
 }
 
 func firstSourceOverlay(overlays []sourceOverlay) sourceOverlay {

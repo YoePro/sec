@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-12-01 (§§ 2, 5, 6, 7 verified effect guarantees on method requirements, MD-053); 2026-11-01 (§§ 7.1, 9 error-constrained generic interfaces, MD-120); 2026-10-30 (`mut fn` is interface-only, P2037); 2026-10-18 (MD-057 borrowed interface views)
+- **Last updated:** 2026-12-08 (§§ 2, 5, 6, 7 stack and reentry guarantees on method requirements); 2026-12-01 (§§ 2, 5, 6, 7 verified effect guarantees on method requirements, MD-053); 2026-11-01 (§§ 7.1, 9 error-constrained generic interfaces, MD-120); 2026-10-30 (`mut fn` is interface-only, P2037); 2026-10-18 (MD-057 borrowed interface views)
 - **Document revision:** 2.3
 - **Replaces:** `rules/declarations/interfaces.txt`
 - **Sec language version:** 0.1
@@ -47,6 +47,18 @@ interface Counter {
 The guarantees keep their meanings from `rules/foundations/attributes.md` §§ 55–67. They are behavioral obligations of conformance (§ 6) and facts available to callers through the member contract (§ 7). The attribute list is normalized under the existing attribute rules: order does not change the declared set and duplicate validation applies. No other attribute is authorized on a method requirement, and these attributes may not be attached to a whole interface, properties, accessors, events, generic parameters or function types (`rules/foundations/attributes.md` § 68(7)). The permission legalizes no otherwise invalid method category or ownership form.
 
 If a contract requires readable or writable state, express that requirement through a property or method.
+
+A method requirement may also declare the callable guarantees `@stackBound`
+and `@noReentry` (`rules/foundations/attributes.md` §§ 96–98). They are a
+requirement on every conforming implementation, not a proof of a body:
+
+```sec
+interface Calculator {
+    @stackBound(bytes: 1024, measurement: "machine")
+    @noReentry
+    fn Calculate(value: int) int
+}
+```
 
 ## 3. Receiver capability
 
@@ -186,6 +198,10 @@ Duplicate or conflicting inherited requirements are compile-time errors unless t
 
 **Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` § 4).** Inherited method requirements keep their declared effect guarantees; a derived interface neither removes nor adds guarantees to them. The normalized guarantee set is part of semantic requirement identity: otherwise identical inherited requirements with different sets are conflicting and rejected; equal sets in a different attribute order are identical. The compiler never synthesizes a union or intersection of effect sets. A concrete method implementing requirements of several interfaces must satisfy every applicable obligation, but the public contracts are not merged: a call through one interface sees only that interface's resolved member contract. Effect guarantees never distinguish overloads or select an otherwise ambiguous member (`rules/declarations/generics.md` §§ 11–14).
 
+Inherited method requirements keep their stack and reentry guarantees in the
+same way: an inherited requirement cannot be weakened or silently dropped, and
+the normalized guarantee set takes part in requirement identity.
+
 ## 6. Conformance requirements
 
 A concrete type conforms to an interface only when all required members are present and compatible.
@@ -206,6 +222,14 @@ Conformance checks include, where applicable:
 - execution requirements (**Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` § 7(4)**): a native interface method signature may end with `require(...)` (`rules/foundations/grammar.md` § 27(6), § 101A); an omitted clause means no requirement. The conforming method's effective contract must be compatible with the member's declared contract (`D implies S`, `rules/concurrency/cancellation.md` § 24A(7)), and interface dispatch and generic-constraint calls use the declared member contract. For `fn Work() void require(task)`, a method requiring a task, only a cancellable context or nothing conforms; one requiring a physical thread in addition does not. Effect guarantees on interface members are specified by MD-053 below; they are compatible independently of this `require(...)` check.
 
 - verified effect guarantees (**Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` § 3)**): let `G` be the guarantees declared on the resolved requirement and `P` the guarantees the compiler can establish for the concrete implementation under the applicable semantic context and CompilationPlan; conformance requires `G ⊆ P`. Each member of `G` is verified with the same transitive proof obligations as the corresponding explicit attribute on a concrete callable body, covering reachable operations, calls, compiler-generated behavior and cleanup. Declaring an attribute is not proof; unknown effect facts prove nothing; unsafe regions, FFI and generic specialization do not permit an excluded effect. A failed proof invalidates the conformance even when no caller uses it. The implementation may provide stronger guarantees and need not repeat the attribute; its own declared guarantees remain independently verified. Guarantees on a generic requirement or generic implementing method hold for every valid substitution, proven from the template's contracts only. Guarantees are postconditions, not caller requirements: they neither compensate for nor are compensated by `require(...)` compatibility or any other part of the member contract.
+- stack and reentry guarantees: for every applicable specialization and
+  CompilationPlan, the implementation must prove each `@stackBound` of the
+  requirement at the same measurement level with a maximum no greater than the
+  required one, and must prove `@noReentry` where it is required. Repeating the
+  attributes on the implementation is not required when conformance proves
+  them. A stronger proved guarantee is permitted (for the same level a lower
+  maximum is stronger); a bound at another measurement level never satisfies a
+  requirement.
 
 Return type is not an overload discriminator.
 
@@ -316,6 +340,11 @@ that depend on a statically known concrete `Self`, including static
 constructors, keep their existing rules.
 
 A view of a generic interface names its complete instantiation (MD-120): `ref mut FormatSink[IOError]`, or `ref mut FormatSink[E]` in a generic body with `E` fixed per specialization. A bare `ref mut FormatSink` is invalid; there is no default argument and no erasure to `error`. MD-057 dispatch is unchanged, and no owned interface value, boxing or heap allocation is implied.
+
+A call through a resolved method requirement may use exactly the stack and
+reentry guarantees that requirement declares, under its canonical callable
+contract identity; a currently known implementation does not close the open
+set of permitted implementations (`rules/analysis/call_graph.md` § 49).
 
 ## 8. Properties instead of required fields
 

@@ -167,6 +167,10 @@ type Analyzer struct {
 	// runtime string materializations and the try that protects each (MD-004).
 	stringMaterializationSites      map[ast.Expression]stringMaterializationSite
 	protectedStringMaterializations map[ast.Expression]bool
+	// stringMaterializerSites tracks compiler-known operations that
+	// materialize a string in the ambient context (MD-109 § 2.6,
+	// compiler_known_members.md §§ 62, 88).
+	stringMaterializerSites map[*ast.CallExpression]stringMaterializerSite
 	// setLiteralSites and protectedSetLiterals track nonempty set literal
 	// constructions and those protected by try (collections.md §15.1A, MD-137).
 	setLiteralSites      map[*ast.SetLiteral]setLiteralSite
@@ -330,6 +334,7 @@ type Analyzer struct {
 	spawnBlockReturnTypes map[*ast.LambdaExpression]Type
 	spawnReturnProbe      *spawnReturnProbe
 	spawnResults          map[sourceTokenKey]ResolvedSpawnResult
+	spawnTransfers        map[sourceTokenKey]SpawnTransferFact
 	currentLambdaNode     *ast.LambdaExpression
 	// firstIterationConsts and firstIterationDepth hold the pre-loop values
 	// of loop-assigned bindings for first-iteration overflow warnings, and
@@ -1078,6 +1083,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.runeArrayMaterializations = nil
 	a.dynamicArrayFills = nil
 	a.coreArrayMaterializationSites = nil
+	a.stringMaterializerSites = nil
 	a.unitConversionPlans = map[ast.Expression]UnitConversionPlan{}
 	a.durationConversions = map[ast.Expression]DurationConversionPlan{}
 	a.roundedConversions = map[ast.Expression]RoundedConversionPlan{}
@@ -1132,6 +1138,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.spawnBlockReturnTypes = map[*ast.LambdaExpression]Type{}
 	a.spawnReturnProbe = nil
 	a.spawnResults = map[sourceTokenKey]ResolvedSpawnResult{}
+	a.spawnTransfers = map[sourceTokenKey]SpawnTransferFact{}
 	a.resolvedCallableIdentities = map[ast.Expression]ResolvedCallableIdentity{}
 	a.resolvedCallableTargets = map[ast.Expression]resolvedCallableTargets{}
 	a.resolvedClosureCreations = map[*ast.LambdaExpression]ClosureCreationSummary{}
@@ -7561,6 +7568,11 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		a.invalidateAssignmentProofFacts(stmt)
 		if len(a.errors) == errorsBefore {
 			a.recordAssignedVariant(stmt)
+			// lambda-functions.md § 25: storing a closure into a place that
+			// outlives the frame is an escape that may allocate.
+			if (stmt.Operator == "=" || stmt.Operator == "<-") && a.placeOutlivesFrame(stmt.Target) {
+				a.recordCallableEnvironmentEscape(stmt.Value, stmt.Token)
+			}
 		}
 	}()
 	a.recordReferenceWriteUse(stmt.Target)

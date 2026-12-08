@@ -407,7 +407,8 @@ func testArtifactMetadata(module *semantic.Module, selected []sema.ResolvedTestM
 				ID: assertion.ID, Kind: string(assertion.Kind), Message: assertion.Message,
 				Source:    sema.TestSourceLocation{File: assertion.Location.File, Line: assertion.Location.Line, Column: assertion.Location.Column},
 				ErrorType: assertion.ErrorType, ErrorValues: errorIdentityNames(module, assertion),
-				Equality: assertion.Equality, ComparedType: assertion.ComparedType,
+				ErrorPayloads: errorPayloadFormats(module, assertion, pointerBits),
+				Equality:      assertion.Equality, ComparedType: assertion.ComparedType,
 				Values: equalityValueFormat(module, assertion, pointerBits),
 			})
 		}
@@ -430,13 +431,42 @@ func equalityValueFormat(module *semantic.Module, assertion semantic.TestAsserti
 	if assertion.Values == nil {
 		return nil
 	}
-	format := &testexec.ValueFormat{Kind: string(assertion.Values.Kind), Bits: assertion.Values.Bits, TypeName: assertion.ComparedType}
-	if assertion.Values.TargetSize {
+	return hostValueFormat(module, *assertion.Values, assertion.ComparedType, pointerBits)
+}
+
+// errorPayloadFormats gives the host the rendering of the scalar payload an
+// unexpected union error of each payloaded variant carries (testing.md
+// § 10.3), keyed by the variant's error identity.
+func errorPayloadFormats(module *semantic.Module, assertion semantic.TestAssertion, pointerBits uint16) map[uint32]*testexec.ValueFormat {
+	if len(assertion.ErrorPayloads) == 0 {
+		return nil
+	}
+	formats := map[uint32]*testexec.ValueFormat{}
+	for identity, values := range assertion.ErrorPayloads {
+		typeName := ""
+		if values.Kind == semantic.TestValueEnum {
+			for _, enum := range module.Enums {
+				if enum.TypeID == values.Enum {
+					typeName = enum.Name
+				}
+			}
+		}
+		formats[identity] = hostValueFormat(module, values, typeName, pointerBits)
+	}
+	return formats
+}
+
+// hostValueFormat is the host rendering of one transported value format: a
+// target-sized integer has the artifact's pointer width and an enum value
+// renders as Type.Case (testing.md §§ 19.1-19.3).
+func hostValueFormat(module *semantic.Module, values semantic.TestValueFormat, typeName string, pointerBits uint16) *testexec.ValueFormat {
+	format := &testexec.ValueFormat{Kind: string(values.Kind), Bits: values.Bits, TypeName: typeName}
+	if values.TargetSize {
 		format.Bits = pointerBits
 	}
-	if assertion.Values.Kind == semantic.TestValueEnum {
+	if values.Kind == semantic.TestValueEnum {
 		for _, enum := range module.Enums {
-			if enum.TypeID != assertion.Values.Enum {
+			if enum.TypeID != values.Enum {
 				continue
 			}
 			format.EnumNames = map[uint64]string{}
@@ -450,7 +480,7 @@ func equalityValueFormat(module *semantic.Module, assertion semantic.TestAsserti
 					bits.Add(bits, new(big.Int).Lsh(big.NewInt(1), uint(format.Bits)))
 				}
 				if bits.IsUint64() {
-					format.EnumNames[bits.Uint64()] = assertion.ComparedType + "." + enumCase.Name
+					format.EnumNames[bits.Uint64()] = typeName + "." + enumCase.Name
 				}
 			}
 		}

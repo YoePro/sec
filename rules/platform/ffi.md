@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-16
-- **Last updated:** 2026-10-27 (MD-117 native type packs are not C varargs, § 26)
+- **Last updated:** 2026-12-08 (§ 42, § 57 foreign stack and reentry contracts); 2026-10-27 (MD-117 native type packs are not C varargs, § 26)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/platform/ffi.md`
@@ -1255,6 +1255,8 @@ Unknown foreign effects are treated conservatively.
 
 An unsafe callback or trusted ABI boundary does not waive borrow checking, ownership, object lifetime, nullability, pointer extent and alignment, synchronization, target validation or effect constraints, and a trusted effect claim is not proof of unrelated pointer or lifetime conditions (MD-059 §§ 7, 9(4)).
 
+Stack and reentry guarantees on extern declarations (`@stackBound`, `@noReentry`) follow § 57.
+
 ## 43. Foreign symbol names
 
 When the foreign symbol differs from the Sec declaration name, use:
@@ -1638,3 +1640,232 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environme
 **§ 56(5)** Binding declarations are collected in a declaration-only pre-freeze phase that runs no user code and cannot change target identity; ordinary Sema consumes the frozen binding surface.
 
 **§ 56(6)** Diagnostics: an `@cAlias` outside a file of the selected binding surface is S1248 `ffi.c-alias-outside-binding-module`; a name that is not `c::` followed by at least two identifier segments is S1249 `ffi.c-alias-invalid-name`; two definitions of one name on one layer are S1250 `ffi.c-alias-duplicate`; a circular chain is S1251 `ffi.c-alias-cycle`; a target that cannot cross a C ABI boundary in any foreign position is S1252 `ffi.c-alias-illegal-target`. A use of an alias that failed reports no further error; a `c::namespace::name` no selected alias defines remains S1078.
+
+## 57. Foreign stack and reentry contracts
+
+### 57.1 Source declaration
+
+An otherwise legal extern function declaration may carry `@stackBound` and
+`@noReentry` (`rules/foundations/attributes.md` §§ 96–98):
+
+```sec
+@stackBound(bytes: 2048, measurement: "machine")
+@noReentry
+unsafe extern "C" fn ProcessData() void
+```
+
+The same spelling as for Sec code is used; no foreign-specific attribute
+exists. `unsafe` keeps its caller-obligation meaning: it is not proof, not
+authorization and not a prerequisite for such claims on an otherwise legal
+ordinary extern declaration.
+
+The source declaration is the authoritative statement of the claimed
+guarantees. A matching metadata record attests to that exact normalized
+declaration and binds it to the native implementation, versions, target, ABI
+and provenance; metadata never adds, replaces or strengthens a source
+guarantee. Both must match before the fact is published to analysis. A
+textual annotation alone, a selected C binding environment or a native
+library import does not authorize a stack or reentry claim.
+
+These claims supply no callback lifetime, argument-validity, retention,
+affinity or ownership facts (§ 25), and they never permit unwinding across the
+boundary (§ 41).
+
+### 57.2 Runtime and platform operations
+
+A compiler-generated runtime operation or platform operation without a Sec
+declaration may have its complete stack and reentry claims supplied by its
+owning runtime or platform definition under a unique canonical operation
+identity. A runtime or platform helper with a source declaration uses that
+declaration as the authoritative claim and binds metadata to it; there are
+never competing numeric authorities. A project may choose an eligible custom
+runtime under the platform rules but never overrides its analysis facts
+through `[analysis.stack]` or other project policy.
+
+### 57.3 Provenance
+
+Each fact is classified as `Verified` (derived by compiler verification),
+`CompilerTrusted` (from an explicitly trusted compiler, runtime or platform
+definition) or `ExternalTrusted` (from an explicitly authorized external
+contract source). These describe evidence origin, not severity, visibility or
+ownership; a result may carry several origins through its dependencies.
+External metadata cannot declare itself `Verified` or `CompilerTrusted`, and
+compiler distribution or platform selection alone does not elevate a
+user-provided package to compiler trust. Trust is established by the owning
+resolver and the compiler trust configuration, never by an input string.
+
+### 57.4 Implementation coverage
+
+An external contract is valid only for a canonical linked implementation and
+for every implementation that can be selected at execution. The binding
+package version is distinct from the native library or runtime version. An
+explicitly attested version interval may cover several native versions only
+when the provider warrants the claims for every permitted version and
+relevant implementation in that interval; version compatibility alone is not
+evidence that a specific build, vendor fork, interposed symbol or replacement
+implementation satisfies the claim. Exact identity or an attested
+implementation family must be established.
+
+A hard proof that uses a dynamically linked guarantee requires an established
+constraint on every implementation that can actually be loaded, including
+symbol resolution and substitution, under the execution or deployment
+contract; checking the currently installed library at compile time is not
+enough. When permitted replacement, interposition or deployment behavior is
+not covered, the guarantee is unavailable and no hard budget or declared bound
+may rely on it. Static linking or an independently established deployment
+constraint may supply the fact. Sec defines no runtime loader enforcement, and
+a guarantee is never extended automatically to later versions.
+
+### 57.5 Contract metadata, schema 1
+
+A contract package has one authoritative `analysis-contracts.toml` at its
+package root. The active binding, runtime, platform or package resolver finds
+eligible descriptors through explicitly selected dependencies or registered
+definition sources, never by searching host directories; import or discovery
+is not authorization. The resolved package instance is identified by its
+canonical package ID, exact version and normalized content fingerprint. No
+package fetching, dependency solving or package-manager behavior follows from
+this schema (`rules/projects/projects.md` § 46).
+
+A foreign-source attestation (angle-bracket values are illustrative
+placeholders generated by compiler tooling, not valid identities):
+
+```toml
+schema_version = 1
+
+[package]
+id = "vendor.crypto-bindings"
+version = "1.2.0"
+
+[[contracts]]
+kind = "foreign"
+id = "<compiler-generated-contract-id>"
+library = "libcrypto"
+library_versions = ">=3.0, <4.0"
+os = "linux"
+arch = "amd64"
+abi = "gnu"
+contract_fingerprint = "<compiler-generated-declaration-contract-fingerprint>"
+provenance = "vendor-verified-stack-analysis"
+```
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version` | TOML integer; exactly `1`. |
+| `package.id` | Canonical nonempty, case-sensitive package identity from the owning resolver. |
+| `package.version` | Exact package version `MAJOR.MINOR.PATCH`. |
+| `contracts` | Zero or more array-of-table records; an empty package supplies no facts. |
+| `contracts[].kind` | `"foreign"`, `"runtime"` or `"platform"`; selects the owner and identity namespace. |
+| `contracts[].id` | Canonical compiler-generated identity, not a display name or a raw address. |
+| `contracts[].library` | Canonical native library or runtime/platform implementation-component identity; must resolve to the covered implementation. |
+| `contracts[].library_versions` | Required nonempty native version constraint using the exact (`=`) or comparator-conjunction grammar and numeric `MAJOR.MINOR[.PATCH]` normalization of `rules/projects/projects.md` § 19(16); no implicit `latest`, wildcard, unbounded-by-omission or host fallback. |
+| `contracts[].os`, `.arch`, `.abi` | Required canonical resolved platform selectors, compared after target normalization; freestanding values use the target registry's canonical identities. |
+| `contracts[].contract_fingerprint` | Required on source-backed records: canonical fingerprint of the exact normalized declaration and guarantee set. Forbidden on records without a source declaration. |
+| `contracts[].provenance` | Nonempty evidence reference to the provider's attestation or report or to the owning verified definition; not an authorization token or self-asserted trust classification. |
+
+A record for an operation without a source declaration supplies its claims:
+
+```toml
+[[contracts]]
+kind = "runtime"
+id = "<compiler-generated-runtime-operation-id>"
+library = "sec.runtime"
+library_versions = "=1.2.0"
+os = "linux"
+arch = "amd64"
+abi = "gnu"
+provenance = "runtime-frame-verification-report"
+no_reentry = true
+
+[contracts.stack]
+semantic = 128
+machine = 256
+```
+
+`no_reentry` is an optional Boolean; omission or `false` supplies no exclusion.
+`stack` is an optional table with at most `semantic` and `machine`, each a
+nonnegative TOML integer byte count; zero is finite. A claim-producing record
+needs at least one affirmative guarantee. A source-backed record must not
+contain `no_reentry` or `stack`. A record without a declaration is permitted
+only for a canonical runtime or platform operation owned by the selected
+definition, never as an alternative FFI declaration mechanism. Values outside
+the serialized TOML integer domain are rejected, never truncated; the
+compiler's internal byte model is nonnegative and arbitrary precision.
+
+### 57.6 Identity and selection
+
+The resolver distinguishes source-backed records from source-less runtime and
+platform records by their canonical registry declarations, never by the
+presence of a field. A source-backed record resolves to a declared guarantee
+set; a source-less record resolves to a defined canonical operation and its
+actual implementation. The foreign contract ID binds the module, the full
+normalized signature (including generic specialization), the foreign symbol,
+the ABI, the native library identity and the contract-package identity;
+runtime and platform IDs bind the owner, the operation and the implementation
+identity. The declaration fingerprint additionally binds the normalized
+guarantee values and relevant declaration semantics. Users never assemble
+these IDs, and a changed declaration, symbol, ABI or implementation cannot
+reuse a prior attestation.
+
+Selection validates the canonical identity, the source fingerprint where
+applicable, the actual library or component, the attested version coverage,
+the target selectors, runtime and ABI facts and relevant plan dependencies.
+Exact `os`/`arch`/`abi` agreement is necessary but not sufficient: every other
+dependency that affects a claim (backend, runtime configuration, link
+resolution, target capabilities) must be covered by the attestation and by
+independently resolved compatibility evidence. An absent dependency fact is
+not a wildcard, an attestation that covers a narrower configuration is
+unusable outside it, and applicability is never inferred from the
+`provenance` text. Schema 1 establishes these dependencies from canonical
+owning-definition and resolver facts, with no implicit selectors or executable
+validation hooks. On publication every normalized fact carries the frozen
+CompilationPlan identity and the relevant dependency fingerprints (package
+version and fingerprint, library or runtime identity and verified version
+coverage, declaration fingerprint or operation identity, transitive evidence
+dependencies); a package author never writes a CompilationPlan hash. When the
+resolver cannot establish the required coverage, no fact is published.
+
+Unknown schema versions, unknown semantic fields, invalid types, malformed or
+unsupported version constraints, invalid identities, duplicate records with an
+identical selector identity, conflicting declarations and ambiguous compatible
+records are rejected. Several records for one contract may describe distinct,
+non-overlapping implementation or target scopes; when more than one eligible
+record matches the selected implementation and plan, selection fails closed,
+with no ordering, highest-version, last-wins or stronger-bound choice. A
+record for another platform or native version simply does not apply, a missing
+compatible record yields no trusted guarantee, and invalid selected input is
+never treated as an empty package.
+
+The canonical semantic fingerprint covers every normalized field that affects
+claim meaning, identity, scope, provenance and compatibility, plus the bound
+source claim or source-less operation facts. It excludes TOML table order,
+whitespace, comments, display-only paths and file timestamps. The import
+schema version and applicable compiler model versions take part in
+compatibility; file-byte digests for safe editing are separate. A change
+invalidates dependent trust and proof facts, and a frozen plan is never
+retargeted to a changed package.
+
+### 57.7 Authorization and tooling
+
+External contract packages are usable only when authorized by the project
+(`rules/projects/projects.md` § 54). The `sec contracts generate` and
+`sec contracts validate` commands (`rules/tooling/cli.md` § 11) produce and
+check this metadata; generation never fabricates proof or grants trust.
+
+### 57.8 Required tests
+
+Required test intentions include: `unsafe extern` and ordinary extern
+declarations with the same attestation obligations; a foreign annotation
+without compatible metadata; metadata that tries to override a source
+guarantee; a valid source-less runtime or platform record; a runtime record
+never supplying an opaque callee body bound; ID, signature, symbol or
+fingerprint mismatch; ABI, architecture or runtime incompatibility; package
+versus native version checked independently; an attested version interval
+with an established load constraint; a replaceable or interposed
+implementation; a native version outside the attested range; unestablished
+implementation identity or dependencies; self-declared `Verified` or compiler
+trust; unknown fields, malformed versions and duplicate or ambiguous records;
+a record for another plan; a source-less record for a source-backed
+declaration; site, caller and target mismatches; semantic-fingerprint
+stability under TOML reordering; a callback stack guarantee that establishes no
+callback safety facts.

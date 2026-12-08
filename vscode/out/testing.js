@@ -35,14 +35,21 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerTesting = registerTesting;
 const vscode = __importStar(require("vscode"));
+const child_process_1 = require("child_process");
+const path = __importStar(require("path"));
+const url_1 = require("url");
 const testingProtocol_1 = require("./testingProtocol");
-// Display compiler-owned discoveries in the native Test Explorer. Discovery is
-// deliberately separate from execution: no run/debug profile or TestRun exists
-// until the canonical sec test path exposes an execution adapter.
-// Rules: rules/tooling/testing.md §§35.3,39.1–39.8,46.3.
-function registerTesting(context, getClient) {
+// Display compiler-owned discoveries in the native Test Explorer and run them
+// through the canonical sec test --json path when the server advertises it:
+// the Run profile executes the Run commands the compiler published, never a
+// second runner, and maps the structured report onto the editor test run.
+// Debug stays unavailable (LT-K).
+// Rules: rules/tooling/testing.md §§29–31,35.3,39.1–39.8,46.3.
+function registerTesting(context, getClient, compilerPath = () => "sec") {
     const controller = vscode.tests.createTestController("sec.tests", "SEC Tests");
     const output = vscode.window.createOutputChannel("SEC Tests");
+    const known = new Map();
+    let profile;
     let generation = 0;
     let disposed = false;
     let timer;
@@ -55,6 +62,7 @@ function registerTesting(context, getClient) {
     const invalidate = () => {
         ++generation;
         pending?.cancel();
+        known.clear();
         if (!disposed) {
             controller.items.replace([]);
         }
@@ -74,6 +82,10 @@ function registerTesting(context, getClient) {
         if (!(0, testingProtocol_1.supportsTestDiscovery)(client.initializeResult?.capabilities)) {
             output.appendLine("Compiler test discovery is unavailable. Use an LSP server advertising sec/tests module discovery.");
             return;
+        }
+        const executable = (0, testingProtocol_1.supportsTestExecution)(client.initializeResult?.capabilities);
+        if (executable && !profile) {
+            profile = controller.createRunProfile("Run", vscode.TestRunProfileKind.Run, (request, token) => runTests(request, token), true);
         }
         const request = new vscode.CancellationTokenSource();
         pending = request;
@@ -120,7 +132,7 @@ function registerTesting(context, getClient) {
                 let file = files.get(test.location.uri);
                 if (!file) {
                     file = controller.createTestItem(JSON.stringify(["file", test.location.uri]), vscode.workspace.asRelativePath(uri, true), uri);
-                    file.description = "Run/Debug unavailable";
+                    file.description = availability(test);
                     files.set(test.location.uri, file);
                 }
                 const item = controller.createTestItem(id, test.name, uri);
@@ -128,15 +140,16 @@ function registerTesting(context, getClient) {
                 item.range = new vscode.Range(start.line, start.character, end.line, end.character);
                 const plan = test.actions[0].selection;
                 const target = plan.logicalTarget ? `${plan.logicalTarget}/${plan.variant ?? "?"} (${plan.targetOS}/${plan.targetArch})` : `${plan.targetOS || "?"}/${plan.targetArch || "?"}`;
-                item.description = `${test.category} · ${test.module} · ${target} · Run/Debug unavailable`;
+                item.description = `${test.category} · ${test.module} · ${target} · ${availability(test)}`;
                 item.sortText = `${start.line.toString().padStart(12, "0")}:${start.character.toString().padStart(12, "0")}`;
                 file.children.add(item);
+                known.set(id, test);
             }
             controller.items.replace([...files.values()]);
             for (const reason of reasons) {
                 output.appendLine(reason);
             }
-            if (discovered.size) {
+            if (discovered.size && !executable) {
                 output.appendLine("Execution/debugging are not connected in this extension. No tests were run or assigned an outcome.");
             }
         }
@@ -152,6 +165,131 @@ function registerTesting(context, getClient) {
             if (pending === request) {
                 pending = undefined;
             }
+        }
+    };
+    // runTests executes the requested tests through sec test --json, one
+    // invocation per test compilation (directory and target), after saving
+    // their edited sources: sec test compiles the files on disk.
+    // Rules: rules/tooling/testing.md §§28.6–28.7,29–31,39.5–39.7.
+    const runTests = async (request, token) => {
+        const excluded = new Set((request.exclude ?? []).map(item => item.id));
+        const selected = [];
+        const visit = (item) => {
+            if (excluded.has(item.id)) {
+                return;
+            }
+            const test = known.get(item.id);
+            if (test) {
+                selected.push({ item, test });
+                return;
+            }
+            item.children.forEach(visit);
+        };
+        if (request.include) {
+            request.include.forEach(visit);
+        }
+        else {
+            controller.items.forEach(visit);
+        }
+        const run = controller.createTestRun(request);
+        const items = new Map(selected.map(({ item, test }) => [(0, testingProtocol_1.discoveredResultKey)(test), item]));
+        try {
+            const plan = (0, testingProtocol_1.planTestRuns)(selected.map(({ test }) => test));
+            for (const { test, reason } of plan.unavailable) {
+                const item = items.get((0, testingProtocol_1.discoveredResultKey)(test));
+                if (item) {
+                    run.errored(item, new vscode.TestMessage(reason));
+                    items.delete((0, testingProtocol_1.discoveredResultKey)(test));
+                }
+            }
+            for (const planned of plan.runs) {
+                if (token.isCancellationRequested) {
+                    break;
+                }
+                const files = new Set(planned.tests.flatMap(test => test.actions.find(action => action.kind === "run").selection.files.map(file => path.resolve(file))));
+                for (const document of vscode.workspace.textDocuments) {
+                    if (document.isDirty && document.uri.scheme === "file" && files.has(path.resolve(document.uri.fsPath ?? (0, url_1.fileURLToPath)(document.uri.toString())))) {
+                        await document.save();
+                    }
+                }
+                for (const test of planned.tests) {
+                    const item = items.get((0, testingProtocol_1.discoveredResultKey)(test));
+                    if (item) {
+                        run.started(item);
+                    }
+                }
+                const outcome = await execute(compilerPath(), planned.args, path.dirname(planned.args[planned.args.length - 1]), token, text => run.appendOutput(text.replace(/\r?\n/g, "\r\n")));
+                const reported = new Set();
+                if (outcome.stdout) {
+                    try {
+                        const report = (0, testingProtocol_1.decodeSecTestReport)(JSON.parse(outcome.stdout));
+                        for (const module of report.modules) {
+                            for (const record of module.tests) {
+                                const key = (0, testingProtocol_1.resultKey)(record.file, record.module, record.identity);
+                                const item = items.get(key);
+                                if (!item) {
+                                    continue;
+                                }
+                                reported.add(key);
+                                apply(run, item, record);
+                            }
+                        }
+                    }
+                    catch (error) {
+                        outcome.error = `sec test returned no readable result: ${error instanceof Error ? error.message : String(error)}`;
+                    }
+                }
+                for (const test of planned.tests) {
+                    const key = (0, testingProtocol_1.discoveredResultKey)(test);
+                    const item = items.get(key);
+                    if (!item || reported.has(key)) {
+                        continue;
+                    }
+                    run.errored(item, new vscode.TestMessage(token.isCancellationRequested ? "the test run was cancelled" :
+                        outcome.error ?? "sec test reported no result for this test; its test module did not compile (see the test output and Problems)"));
+                }
+            }
+        }
+        finally {
+            run.end();
+        }
+    };
+    // apply maps one sec test result record (and its subtests) onto the run.
+    const apply = (run, item, record) => {
+        for (const log of record.logs ?? []) {
+            run.appendOutput(`log: ${log}\r\n`, undefined, item);
+        }
+        const location = (file, line, column) => file && line ? new vscode.Location(vscode.Uri.file(file), new vscode.Position(line - 1, Math.max(0, (column ?? 1) - 1))) : undefined;
+        switch (record.status) {
+            case "passed":
+                run.passed(item);
+                break;
+            case "skipped":
+                run.skipped(item);
+                if (record.message) {
+                    run.appendOutput(`skipped: ${record.message}\r\n`, undefined, item);
+                }
+                break;
+            case "not-run":
+                run.skipped(item);
+                run.appendOutput(`${record.message ?? "not run"}\r\n`, undefined, item);
+                break;
+            case "failed":
+                run.failed(item, (record.failures ?? []).map(failure => {
+                    const message = failure.notEqual && failure.expected !== undefined && failure.actual !== undefined
+                        ? vscode.TestMessage.diff((0, testingProtocol_1.failureText)(failure), failure.expected, failure.actual) : new vscode.TestMessage((0, testingProtocol_1.failureText)(failure));
+                    message.location = location(failure.file, failure.line, failure.column);
+                    return message;
+                }));
+                break;
+            default: run.errored(item, new vscode.TestMessage(`${record.status}${record.message ? `: ${record.message}` : ""}`));
+        }
+        // Subtests are discovered during execution (testing.md § 27.5).
+        for (const subtest of record.subtests ?? []) {
+            const id = JSON.stringify([item.id, ...subtest.identity]);
+            const child = controller.createTestItem(id, subtest.name, item.uri);
+            item.children.add(child);
+            apply(run, child, subtest);
         }
     };
     const schedule = () => {
@@ -179,5 +317,21 @@ function registerTesting(context, getClient) {
         context.subscriptions.push(client.onDidChangeState(schedule));
     }
     void refresh();
+}
+function availability(test) {
+    return test.actions.some(action => action.kind === "run" && action.available) ? "Run via sec test · Debug unavailable" : "Run/Debug unavailable";
+}
+// execute runs sec directly (no shell) and collects its JSON report; the test
+// output receives its diagnostics. Cancellation terminates the process.
+function execute(command, args, cwd, token, log) {
+    return new Promise(resolve => {
+        let stdout = "";
+        const child = (0, child_process_1.spawn)(command, args, { cwd, shell: false });
+        const cancel = token.onCancellationRequested(() => child.kill());
+        child.stdout?.on("data", chunk => { stdout += chunk.toString(); });
+        child.stderr?.on("data", chunk => log(chunk.toString()));
+        child.on("error", error => { cancel.dispose(); resolve({ stdout: "", error: `cannot start ${command}: ${error.message}` }); });
+        child.on("close", () => { cancel.dispose(); resolve({ stdout: stdout.trim() }); });
+    });
 }
 //# sourceMappingURL=testing.js.map

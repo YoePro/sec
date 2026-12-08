@@ -187,6 +187,11 @@
           "default": "",
           "markdownDescription": "Absolute path to the SEC language server. Leave empty to use `bin/lsp-sec` or `bin/lsp-sec.exe` inside the extension. Windows example: `C:\\\\Users\\\\Accountname\\\\.vscode\\\\extensions\\\\sec-lang.sec-syntax\\\\bin\\\\lsp-sec.exe`."
         },
+        "sec.compiler.path": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Absolute path to the `sec` compiler that runs tests from the Test Explorer (`sec test --json`). Leave empty to use `bin/sec` or `bin/sec.exe` inside the extension or the repository, else `sec` on `PATH`."
+        },
         "sec.analysis.parameters.hover": {
           "type": "string",
           "enum": ["off", "concise", "detailed"],

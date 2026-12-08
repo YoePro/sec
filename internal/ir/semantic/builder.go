@@ -471,7 +471,7 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	}
 	fn := &Function{ID: functionID(resolved, b.module.Types), Name: resolved.Name, LinkName: resolved.LinkName, ReturnType: returnType, Unsafe: decl.Unsafe, Extern: resolved.Extern, ABI: resolved.ABI, Location: location(decl.Token)}
 	if decl.Name != nil {
-		fn.MayAllocate = b.allocationKnowledgeOf(decl.Name.Token)
+		fn.MayAllocate = b.allocationKnowledgeOf(callableDeclarationToken(decl, resolved))
 	}
 	if b.maxPackage >= arenaLoweringPackage {
 		fn.ArenaDemand = arenaDemandFactsOf(b.analyzer.ArenaDemandSummariesOf(decl.Body))

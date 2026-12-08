@@ -1,5 +1,5 @@
 schema_version: 1
-updated: "2026-12-07"
+updated: "2026-12-08"
 last_id: MD-161
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
@@ -105,36 +105,6 @@ decisions:
       contract-violation handling.
     classification: constraining
     status: open
-  - id: MD-045
-    area: callable-and-external-stack-contract-producers
-    rulebooks:
-      - rules/analysis/stack_analysis.md
-      - rules/analysis/call_graph.md
-      - rules/analysis/closure_analysis.md
-      - rules/platform/ffi.md
-    description: >-
-      stack_analysis.md headings "Open callable contracts" and "Reentry
-      through callable and foreign boundaries" define consumption of verified
-      stack bounds and NoReentry-equivalent guarantees but explicitly leave
-      source/metadata syntax outside that rulebook. call_graph.md headings
-      "Callable contract", "Open callable contract" and "Reentry contracts"
-      define the canonical identity and guarantee model without a declaration
-      or import spelling for these optional properties. The ordinary source
-      and imported-contract producer needs syntax or a metadata schema for
-      stack bytes, measurement level, CompilationPlan compatibility and
-      no-reentry guarantees, binding to CallableContractID, verification
-      obligations and trusted provenance. The stack rulebook heading
-      "Foreign, runtime, and platform calls" likewise leaves FFI tooling and
-      metadata import outside its scope. External producers need a defined
-      metadata schema and trust/verification obligations for whole-call
-      contributions (including ABI, cleanup and panic), no-reentry proof and
-      canonical call-site/target or runtime-effect binding at an exact level
-      and CompilationPlan. Canonical callable and external compiler fact
-      consumers and conservative Unknown fallback are implemented independently;
-      they do not create new attributes, import keys or trust rules.
-    classification: localized
-    status: open
-
   - id: MD-052
     area: privileged-core-low-level-function-bodies
     rulebooks:
@@ -206,8 +176,8 @@ decisions:
       registration, how they are validated per target/ABI, or how they
       invalidate when the binding changes. Decide that binding-language
       encoding (or that none exists in Sec 0.1, so unsafe callables are never
-      adaptable). Related: MD-045 (external callable/stack contract
-      producers).
+      adaptable). Related: the callable stack and reentry contracts
+      (rules/platform/ffi.md § 57) supply none of these callback facts.
     classification: localized
     status: open
   - id: MD-101
@@ -762,35 +732,11 @@ decisions:
       path>`. Also decide whether a selector distinguishes a white-box module
       from its tests/ integration module of the same short name (§ 28.5) and
       whether a selector naming a dependency outside the project (stdlib,
-      platform) may select that dependency's own tests (§ 28.4). Governance
-      owner: tooling.language-testing (LT-F2).
-    classification: localized
-    status: open
-  - id: MD-161
-    area: testing-termination-inside-defer
-    rulebooks:
-      - rules/tooling/testing.md
-      - rules/control-flow/defer.md
-    description: >-
-      Open decision (2026-12-07, raised by Claude while splitting LT-B3 of
-      tooling.language-testing). testing.md §§ 12-14 and 17 make
-      testing.Pass, testing.Fail, testing.Skip and a failing
-      testing.Require/RequireEqual end the current invocation, and defer.md
-      § 34 runs every registered defer when an invocation terminates; but
-      neither rulebook says whether such a termination may be written inside a
-      defer body that runs while the invocation is already exiting. defer.md
-      § 16 rejects a return that targets the enclosing invocation from a defer
-      body and § 15 keeps a try from propagating out of one; Sema accepts the
-      testing terminations there today, while Semantic IR rejects them
-      explicitly. Options: (A) reject Pass/Fail/Skip/Require/RequireEqual
-      inside a defer body with a Sema diagnostic, as for return (§ 16), while
-      Expect/ExpectEqual/Log stay legal and record into the exiting
-      invocation; (B) allow them: Fail and a failing Require record a failure
-      and end the defer body, Skip and Pass only record their request, and
-      the already chosen exit continues with the remaining cleanup; (C) allow
-      only Fail and Require (failure recording) and reject Pass/Skip, which
-      could otherwise change an exit already in progress. Also decide whether
-      a subtest body's own defers follow the same rule (§ 22). Governance
-      owner: tooling.language-testing (LT-B3c).
+      platform) may select that dependency's own tests (§ 28.4). The same
+      decision fixes how sec test receives a selected logical Target/Variant
+      (§ 26.4; projects.md § 20 has `sec build <target> --variant v`), which
+      editor Run needs when a Target is selected in the editor (added
+      2026-12-08 with LT-J). Governance owner: tooling.language-testing
+      (LT-F2, LT-J2).
     classification: localized
     status: open

@@ -148,3 +148,14 @@ module {
     return %o : ui8
   }
 }
+
+// -----
+
+module {
+  func.func @t(%id: ui32, %s: !sec.string) -> ui8 attributes {sec.test_entry = {id = 1 : i32, module = "m", name = "t"}} {
+    // expected-error@+1 {{an unexpected-error payload follows an integer identity and is a scalar}}
+    "sec.test.event"(%id, %s) <{assertion = 1 : i32, kind = "unexpected-error"}> : (ui32, !sec.string) -> ()
+    %o = "sec.const.int"() <{value = "0"}> : () -> ui8
+    return %o : ui8
+  }
+}

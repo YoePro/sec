@@ -115,6 +115,9 @@ type TestAssertion struct {
 	// order; the event of such a site carries the variant index as its
 	// identity instead of the payload-carrying value (§§ 10.2-10.3).
 	ErrorVariants []string
+	// ErrorPayloads is the transport format of the scalar payload of each
+	// variant (by index) whose event also carries that payload (§ 10.3).
+	ErrorPayloads map[uint32]TestValueFormat
 	// Equality marks the failure of ExpectEqual/RequireEqual: the values
 	// were not equal; ComparedType names their type (testing.md § 19.4).
 	Equality     bool
@@ -570,6 +573,10 @@ func verifyTestEvent(fn *Function, op Operation) error {
 	if op.TestEvent != nil && (op.TestEvent.Kind == TestEventExpectFailed || op.TestEvent.Kind == TestEventRequireFailed) && len(op.Operands) == 2 {
 		operands = 2
 	}
+	// A union error's identity may be followed by its variant's scalar payload.
+	if op.TestEvent != nil && op.TestEvent.Kind == TestEventUnexpectedError && len(op.Operands) == 2 {
+		operands = 2
+	}
 	if op.TestEvent == nil || !validTestEventKind(op.TestEvent.Kind) && !isSubtestEvent(op.TestEvent.Kind) || len(op.Operands) != operands || len(op.Results) != 0 || len(op.Successors) != 0 {
 		return fmt.Errorf("invalid test.event")
 	}
@@ -628,18 +635,24 @@ func (fb *functionBuilder) failAtTestBoundary(errorValue builtValue, ret Operati
 	}
 	entry := fb.test.entry
 	assertion := TestAssertion{ID: uint32(len(entry.Assertions) + 1), Kind: TestEventUnexpectedError, Location: loc, ErrorType: sema.TypeDisplayName(errorType), ErrorTypeID: errorValue.typ}
-	identity := errorValue
 	if definition, ok := unionDefinitionOf(fb.owner.module, errorValue.typ); ok && len(definition.Variants) > 0 {
-		var err error
-		if identity, err = fb.unionErrorIdentity(errorValue, definition, loc); err != nil {
-			return err
-		}
 		for _, variant := range definition.Variants {
 			assertion.ErrorVariants = append(assertion.ErrorVariants, variant.Name)
+			if format, scalar := unionErrorPayloadFormat(fb.owner.module, variant); scalar {
+				if assertion.ErrorPayloads == nil {
+					assertion.ErrorPayloads = map[uint32]TestValueFormat{}
+				}
+				assertion.ErrorPayloads[uint32(variant.Index)] = format
+			}
 		}
+		entry.Assertions = append(entry.Assertions, assertion)
+		if err := fb.reportUnionError(errorValue, definition, assertion, loc); err != nil {
+			return err
+		}
+	} else {
+		entry.Assertions = append(entry.Assertions, assertion)
+		fb.emit(Operation{Kind: OpTestEvent, Operands: []ValueID{errorValue.id}, TestEvent: &TestEventFacts{Kind: TestEventUnexpectedError, Assertion: assertion.ID}, Location: loc})
 	}
-	entry.Assertions = append(entry.Assertions, assertion)
-	fb.emit(Operation{Kind: OpTestEvent, Operands: []ValueID{identity.id}, TestEvent: &TestEventFacts{Kind: TestEventUnexpectedError, Assertion: assertion.ID}, Location: loc})
 	if !fb.owner.triviallyDestructible(errorType) {
 		if err := fb.destroyFreshSubject(errorValue, errorType, token); err != nil {
 			return err
@@ -652,34 +665,60 @@ func (fb *functionBuilder) failAtTestBoundary(errorValue builtValue, ret Operati
 	return nil
 }
 
-// unionErrorIdentity selects the variant index of a union error by observing
-// its tag with one union.is-variant test per variant; the last variant is the
-// remaining case. The value itself is neither consumed nor copied, so its
-// ordinary cleanup still follows.
-// Rules: rules/tooling/testing.md — §§ 10.2-10.3, 36.1; rules/errors/errorhandling.md — § 41.
-func (fb *functionBuilder) unionErrorIdentity(errorValue builtValue, definition UnionDefinition, loc Location) (builtValue, error) {
+// unionErrorPayloadFormat reports the transport format of a variant's
+// single scalar payload; other variants report their identity only.
+// Rules: rules/tooling/testing.md — §§ 10.3, 19.1-19.3.
+func unionErrorPayloadFormat(module *Module, variant UnionVariantDefinition) (TestValueFormat, bool) {
+	if variant.Kind != UnionVariantSingle || variant.Payload == 0 {
+		return TestValueFormat{}, false
+	}
+	return testValueFormat(module, variant.Payload)
+}
+
+// reportUnionError reports a union error reaching the test boundary by its
+// variant: one union.is-variant test per variant guards a report block whose
+// unexpected-error event carries the variant index and, for a scalar
+// payload, that payload copied out of the guarded variant. The value itself
+// is observed, never consumed, so its ordinary cleanup follows in the join
+// block that becomes current.
+// Rules: rules/tooling/testing.md — §§ 10.2-10.3, 19.1-19.3, 36.1; rules/errors/errorhandling.md — § 41.
+func (fb *functionBuilder) reportUnionError(errorValue builtValue, definition UnionDefinition, assertion TestAssertion, loc Location) error {
 	identityType, err := fb.owner.internType(sema.Type{Name: "uint32", Kind: sema.UintType})
 	if err != nil {
-		return builtValue{}, err
+		return err
 	}
-	constant := func(index int) builtValue {
-		return fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(int64(index)), Location: loc}, identityType)
+	join := fb.newBlock()
+	report := func(index int, payloaded bool) {
+		identity := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(int64(index)), Location: loc}, identityType)
+		operands := []ValueID{identity.id}
+		if payloaded {
+			variant := definition.Variants[index]
+			payload := fb.result(Operation{Kind: OpUnionUnwrapPayload, Operands: []ValueID{errorValue.id}, UnionVariant: variant.Index,
+				PayloadActions: []UnionPayloadAction{UnionPayloadCopyTrivial}, Location: loc}, variant.Payload)
+			operands = append(operands, payload.id)
+		}
+		fb.emit(Operation{Kind: OpTestEvent, Operands: operands, TestEvent: &TestEventFacts{Kind: TestEventUnexpectedError, Assertion: assertion.ID}, Location: loc})
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID}}, Location: loc})
 	}
-	exit := fb.newBlock()
-	parameter := fb.newValue(identityType, OwnershipImmediate, loc)
-	exit.Parameters = []Value{parameter}
 	last := len(definition.Variants) - 1
-	for index := 0; index < last; index++ {
-		value := constant(index)
+	for index := range definition.Variants {
+		_, payloaded := assertion.ErrorPayloads[uint32(index)]
+		if index == last && !payloaded {
+			report(index, false)
+			break
+		}
+		// A projected payload needs its own guarded path; the last variant's
+		// unmatched edge cannot be taken and reports its identity only.
 		matches := fb.result(Operation{Kind: OpUnionIsVariant, Operands: []ValueID{errorValue.id}, UnionVariant: UnionVariantIndex(index), Location: loc}, fb.test.boolType)
-		next := fb.newBlock()
-		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{matches.id}, Successors: []BranchTarget{
-			{Block: exit.ID, Arguments: []ValueID{value.id}}, {Block: next.ID},
-		}, Location: loc})
+		guarded, next := fb.newBlock(), fb.newBlock()
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{matches.id}, Successors: []BranchTarget{{Block: guarded.ID}, {Block: next.ID}}, Location: loc})
+		fb.current = guarded
+		report(index, payloaded)
 		fb.current = next
+		if index == last {
+			report(index, false)
+		}
 	}
-	value := constant(last)
-	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: exit.ID, Arguments: []ValueID{value.id}}}, Location: loc})
-	fb.current = exit
-	return builtValue{id: parameter.ID, typ: identityType}, nil
+	fb.current = join
+	return nil
 }

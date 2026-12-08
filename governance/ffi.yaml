@@ -134,6 +134,27 @@ integrations:
       - resolve libraries, objects, frameworks, import libraries, and search paths through package/build CompilationPlan metadata
       - preserve foreign data kind, ABI identity, bitfield/flex metadata, function pointers, callback adaptation, varargs, effects, and dependencies in Semantic IR and Sec MLIR
       - add the complete parser, Sema, borrow, lifetime, ownership, effects, layout, formatter, LSP, target, Semantic IR, MLIR, LLVM, and diagnostic regression matrix required by ffi.md
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) foreign declarations: accept @stackBound/@noReentry on unsafe and ordinary legal extern declarations with identical obligations; the source declaration is authoritative and a trusted fact is published only when matching attested metadata binds it; metadata can never add, replace or strengthen a source claim; no callback safety facts or unwind permission follow (ffi.md §§ 42, 57.1; tests T38-T40, T43, T68)"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) analysis-contracts.toml schema 1: parse and validate the envelope and record fields, source-backed vs source-less records, claim tables, integer domain, unknown/duplicate/ambiguous/conflicting records failing closed, canonical semantic fingerprint independent of TOML order and comments (ffi.md §§ 57.5-57.6; tests T56, T58, T63)"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) contract selection and coverage: compiler-generated foreign/runtime/platform IDs and declaration fingerprints, package vs native version checks, attested version intervals, implementation identity and load-constraint coverage for dynamic linking, target/ABI/runtime selectors and dependency coverage; no fact when coverage is not established (ffi.md §§ 57.4, 57.6; tests T43-T49, T57)"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) provenance: classify facts as Verified, CompilerTrusted or ExternalTrusted, carry multiple origins through dependencies and reject self-asserted elevation from metadata (ffi.md § 57.3, effect_analysis.md § 66(5); tests T50, T70)"
+    required_tests:
+      - "MD-045 T38: unsafe extern and ordinary legal extern with matching attributes -> Same attestation/trust obligations; unsafe status unchanged."
+      - "MD-045 T39: Foreign annotation without compatible metadata -> No accepted trusted guarantee."
+      - "MD-045 T40: Metadata tries to override source bound or no-reentry -> Invalid schema/authority; no published fact."
+      - "MD-045 T43: Foreign ID, signature, symbol or declaration fingerprint mismatch -> Reject or no applicable record, never retarget."
+      - "MD-045 T44: ABI/architecture/runtime incompatibility -> No usable fact for selected plan."
+      - "MD-045 T45: Different package version vs native version -> Both checked independently."
+      - "MD-045 T46: Known permitted native version interval with established load constraint -> Trusted claim available if other checks pass."
+      - "MD-045 T47: Runtime may load unverified replacement/interposed implementation -> Hard proof unavailable."
+      - "MD-045 T48: New native version outside attested range -> No implicit guarantee extension."
+      - "MD-045 T49: Matching version but unestablished implementation identity/dependencies -> Claim unavailable."
+      - "MD-045 T50: External package claims its own Verified or compiler trust -> No elevation; invalid unsupported field."
+      - "MD-045 T56: Unknown schema/field, malformed version, duplicate or ambiguous eligible record -> Fail closed; deterministic diagnostic."
+      - "MD-045 T57: Unselected compatible-looking record for another plan -> No claim transfer."
+      - "MD-045 T58: Source-less record for source-backed or foreign declaration -> Rejected; one authority only."
+      - "MD-045 T63: Reorder TOML/comments without semantic changes -> Same semantic fingerprint."
+      - "MD-045 T68: Stack guarantee on FFI callback boundary -> Does not establish MD-078 safety facts or permit forbidden unwind."
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler ./cmd/lsp -run "^Test(RawAccessOwnership(CLI|LSP)|RawNonNullFact(Analysis|Hover))$" -count=1 -timeout=90s
         result: "Passed 2026-11-28: all new CLI race cases 38.992s and LSP race cases 32.951s. Covers mandatory direct/generic raw-access ownership rejection before IR, canonical non-null inspection/hover, and unsaved-source proof withdrawal. This focused pass does not claim the broader LSP registry/navigation race suite; its separately recorded 120s timeout remains visible. Vet passed; traceability exemption list shrank by conditionProvesNull only."

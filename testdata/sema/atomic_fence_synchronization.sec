@@ -1,7 +1,7 @@
 module main
 
 type FencePair struct {
-    left: Atomic[int],
+    left:  Atomic[int],
     right: Atomic[int],
 }
 

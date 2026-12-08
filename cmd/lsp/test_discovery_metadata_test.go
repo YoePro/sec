@@ -17,7 +17,8 @@ import (
 )
 
 // TestLSPTestDiscoveryMetadata checks file/module discovery with unsaved siblings,
-// compiler-owned categories/identities and explicit unavailable Run/Debug data.
+// compiler-owned categories/identities, the sec test command of an available
+// Run action and the explicitly unavailable Debug action.
 // Rules: rules/tooling/testing.md §§25–26,39.1–39.7,43.6.
 func TestLSPTestDiscoveryMetadata(t *testing.T) {
 	directory := t.TempDir()
@@ -54,8 +55,18 @@ func TestLSPTestDiscoveryMetadata(t *testing.T) {
 			t.Fatal(metadata)
 		}
 		for _, action := range metadata.Actions {
-			if action.Available || action.Reason == "" || action.Selection.Scope != "test" || !reflect.DeepEqual(action.Selection.Identity, metadata.Identity) || action.Selection.Module != metadata.Module || action.Selection.TargetOS == "" || action.Selection.TargetArch == "" {
+			if action.Selection.Scope != "test" || !reflect.DeepEqual(action.Selection.Identity, metadata.Identity) || action.Selection.Module != metadata.Module || action.Selection.TargetOS == "" || action.Selection.TargetArch == "" {
 				t.Fatal(action)
+			}
+			// Run is the canonical sec test --json invocation of exactly this
+			// test; Debug stays unavailable with its reason (LT-J, LT-K).
+			wantRun := []string{"test", "--json", "--target", action.Selection.TargetOS + "-" + action.Selection.TargetArch, "--run", action.Selection.Run, active}
+			if metadata.Name == "overlay 𐐀" {
+				wantRun[len(wantRun)-1] = sibling
+			}
+			if action.Kind == "run" && (!action.Available || action.Reason != "" || !reflect.DeepEqual(action.Command, wantRun)) ||
+				action.Kind == "debug" && (action.Available || action.Reason == "" || action.Command != nil) {
+				t.Fatalf("%s action = %+v", action.Kind, action)
 			}
 			filter, err := regexp.Compile(action.Selection.Run)
 			if err != nil || !filter.MatchString(metadata.Name) || filter.MatchString(metadata.Name+"suffix") || filter.MatchString("prefix"+metadata.Name) {
@@ -72,8 +83,11 @@ func TestLSPTestDiscoveryMetadata(t *testing.T) {
 		t.Fatal(names)
 	}
 	for _, action := range module.Actions {
-		if action.Available || action.Selection.Scope != "module" || !reflect.DeepEqual(action.Selection.Files, []string{active, sibling}) {
+		if action.Selection.Scope != "module" || !reflect.DeepEqual(action.Selection.Files, []string{active, sibling}) || action.Available != (action.Kind == "run") {
 			t.Fatal(action)
+		}
+		if action.Kind == "run" && !reflect.DeepEqual(action.Command[len(action.Command)-2:], []string{active, sibling}) {
+			t.Fatalf("module run command = %v", action.Command)
 		}
 	}
 	// Action storage is detached from both the sibling action and public identity.
@@ -160,7 +174,7 @@ func TestLSPIntegrationTestDiscovery(t *testing.T) {
 	server := &server{out: &out, documentSnapshots: lspserver.NewDocuments()}
 	initialized := lspTestDecode[map[string]any](t, lspTestRequest(t, server, "initialize", map[string]any{}))
 	advertised := initialized["capabilities"].(map[string]any)["experimental"].(map[string]any)["testDiscovery"].(map[string]any)
-	if advertised["method"] != "sec/tests" || advertised["executionAvailable"] != false || advertised["debugAvailable"] != false {
+	if advertised["method"] != "sec/tests" || advertised["executionAvailable"] != true || advertised["executionCommand"] != "sec test --json" || advertised["debugAvailable"] != false {
 		t.Fatal(advertised)
 	}
 	server.documentSnapshots.Open(uri, 2, "module example\ntest \"unsaved\" {}\n")
@@ -219,5 +233,25 @@ func TestLSPTestDiscoveryTargetContext(t *testing.T) {
 	selection = directed.Tests[0].Actions[0].Selection
 	if selection.LogicalTarget != "" || selection.Variant != "" || selection.TargetOS != "linux" || selection.TargetArch != "amd64" {
 		t.Fatal("source directive attributed to manifest variant", selection)
+	}
+}
+
+// TestLSPTestRunActionNeedsCanonicalPlan keeps Run unavailable, with its
+// reason and without a command, when the editor selected a logical
+// Target/Variant sec test cannot select, or no target is known; it never
+// substitutes another plan (testing.md §§ 26.4, 39.5-39.7).
+func TestLSPTestRunActionNeedsCanonicalPlan(t *testing.T) {
+	base := testDiscoverySelection{Scope: "test", Module: "m", Identity: []string{"t"}, Files: []string{"/p/m_test.sec"}, Run: "^(?:t)$", TargetOS: "linux", TargetArch: "amd64"}
+	for name, selection := range map[string]testDiscoverySelection{
+		"logical target": func() testDiscoverySelection { s := base; s.LogicalTarget, s.Variant = "app", "native"; return s }(),
+		"no target":      func() testDiscoverySelection { s := base; s.TargetOS = ""; return s }(),
+	} {
+		run := testActions(selection)[0]
+		if run.Kind != "run" || run.Available || run.Reason == "" || run.Command != nil {
+			t.Fatalf("%s: %+v", name, run)
+		}
+	}
+	if run := testActions(base)[0]; !run.Available || !reflect.DeepEqual(run.Command, []string{"test", "--json", "--target", "linux-amd64", "--run", "^(?:t)$", "/p/m_test.sec"}) {
+		t.Fatalf("canonical run = %+v", run)
 	}
 }

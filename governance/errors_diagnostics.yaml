@@ -759,6 +759,7 @@ integrations:
       - id: diagnostics.complete-unused-analysis
         description: >-
           S3101-S3107 complete semantic unused analysis is not implemented.
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) registry allocation: allocate stable S IDs for invalid callable-guarantee attributes, unsatisfied @stackBound obligations (excess / insufficient proof / unbounded), invalid conformance or conversion and failed @noReentry proofs, and C IDs for invalid analysis-contracts metadata/schema, malformed trust lists, unresolved or ambiguous authorized providers, after checking active and retired IDs; S1121-S1123 unchanged (diagnostics.md § 5(16); test T65)"
     required_tests:
       - Registry rejects duplicate active IDs.
       - Registry preserves and rejects reuse of retired IDs.

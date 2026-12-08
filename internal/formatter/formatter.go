@@ -119,7 +119,7 @@ type Result struct {
 //   - rules/tooling/formatter.md — Appendix A.5 "Build lossless syntax and trivia support"
 //   - rules/memory/ownership.md — §34 "Formatter and LSP requirements"
 func Format(source Source, options Options) Result {
-	original := parseSnapshot(source.Text)
+	original := documentSnapshot(source.Text)
 	preserve := func() Result {
 		return Result{Text: source.Text, Comments: append([]ast.CommentAttachment(nil), original.Program.Comments...), Malformed: true}
 	}

@@ -808,6 +808,7 @@ impl Handle { free {
 type Failure union error {
   Held(Handle)
   Plain
+  Code(int)
 }
 
 fn Open(flag: bool) Result[int, Failure] {
@@ -827,31 +828,58 @@ test "owned" {
 		t.Fatalf("verify: %v\n%s", err, Format(module))
 	}
 	fn := testEntryNamed(t, module, "owned")
+	// One guarded report per variant: the event carries the u32 variant
+	// index, plus the copied payload for the scalar Code(int) only (LT-D3,
+	// LT-D3b); every report joins one block that destroys the union value once.
+	var events []Operation
+	joins := map[BlockID]bool{}
 	for _, block := range fn.Blocks {
 		for index, op := range block.Operations {
 			if op.Kind != OpTestEvent || op.TestEvent.Kind != TestEventUnexpectedError {
 				continue
 			}
-			if index+1 >= len(block.Operations) || block.Operations[index+1].Kind != OpOwnDestroyValue {
-				t.Fatalf("owned error not destroyed after its report\n%s", Format(module))
-			}
-			// The event carries the variant index, not the payload-carrying
-			// value; the value itself is what is destroyed (LT-D3).
-			destroyed := block.Operations[index+1].Operands[0]
+			events = append(events, op)
 			if typ, ok := module.Types.Lookup(valueType(fn, op.Operands[0])); !ok || typ.Kind != TypeUint || typ.BitWidth != 32 {
 				t.Fatalf("unexpected-error identity is not a u32 variant index\n%s", Format(module))
 			}
-			if destroyed == op.Operands[0] || !unionTyped(module, valueType(fn, destroyed)) {
-				t.Fatalf("destroyed value is not the union error\n%s", Format(module))
+			next := block.Operations[index+1]
+			if next.Kind != OpBranch {
+				t.Fatalf("report does not join\n%s", Format(module))
 			}
-			assertion := fn.Test.Assertions[op.TestEvent.Assertion-1]
-			if !slices.Equal(assertion.ErrorVariants, []string{"Held", "Plain"}) || assertion.ErrorType != "Failure" {
-				t.Fatalf("assertion = %+v", assertion)
-			}
-			return
+			joins[next.Successors[0].Block] = true
 		}
 	}
-	t.Fatalf("no unexpected-error event\n%s", Format(module))
+	payloaded := 0
+	for _, event := range events {
+		if len(event.Operands) == 2 {
+			payloaded++
+			if typ, ok := module.Types.Lookup(valueType(fn, event.Operands[1])); !ok || typ.Kind != TypeInt {
+				t.Fatalf("payload is not the int of Code\n%s", Format(module))
+			}
+		}
+	}
+	if len(events) < 3 || payloaded == 0 || len(joins) != 1 {
+		t.Fatalf("%d reports, %d with payload, %d joins\n%s", len(events), payloaded, len(joins), Format(module))
+	}
+	for join := range joins {
+		var block *Block
+		for _, candidate := range fn.Blocks {
+			if candidate.ID == join {
+				block = candidate
+			}
+		}
+		if block == nil || block.Operations[0].Kind != OpOwnDestroyValue || !unionTyped(module, valueType(fn, block.Operations[0].Operands[0])) {
+			t.Fatalf("join does not destroy the union error first\n%s", Format(module))
+		}
+	}
+	if countOps(fn, OpOwnDestroyValue) != 1 {
+		t.Fatalf("union error destroyed %d times\n%s", countOps(fn, OpOwnDestroyValue), Format(module))
+	}
+	assertion := fn.Test.Assertions[events[0].TestEvent.Assertion-1]
+	if !slices.Equal(assertion.ErrorVariants, []string{"Held", "Plain", "Code"}) || assertion.ErrorType != "Failure" ||
+		len(assertion.ErrorPayloads) != 1 || assertion.ErrorPayloads[2].Kind != TestValueSigned {
+		t.Fatalf("assertion = %+v", assertion)
+	}
 }
 
 // TestTestBoundaryFailureSet checks a try over several failure points of

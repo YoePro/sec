@@ -352,6 +352,22 @@
     ],
     "since": "Sec 0.1.1"
   },
+  "S1293": {
+    "description": "Collection growth or an escaping closure environment lacks a positively established allocation context.",
+    "explanation": "Growing a dynamic collection (T[].Append, list Append/Insert, set Add, nonzero WithCapacity or Reserve), materializing a string into a byte, char or rune array, building a nonempty set literal, or letting a capturing closure escape its frame (lambda-functions.md § 25) acquires storage through the active allocation context. A target profile that provides none, or whose allocation capabilities are unresolved, rejects the program at compile time; no global allocator is selected and CollectionError.AllocationFailed is only the runtime failure inside a valid context. Rules: rules/memory/allocation.md §§ 3(2a), 22; rules/collections/collections.md §§ 13.12, 14.8, 15.5.",
+    "common_causes": [
+      "Appending to a dynamic array or list, or reserving capacity, in code built for a no-allocation or freestanding target."
+    ],
+    "valid_alternatives": [
+      "Use fixed or bounded storage (T[N], bounded collections), a caller-provided buffer, or select a target profile with an allocation context."
+    ],
+    "example": "Scenario: try values.Append(1) on an int[] in a function built for baremetal-cortex-m3.",
+    "related": [
+      "S1098",
+      "S1108"
+    ],
+    "since": "Sec 0.1.1"
+  },
   "S1098": {
     "description": "String materialization lacks a positively established allocation context.",
     "explanation": "A fallible string result still requires a provider and policy compatible with the CompilationPlan. Unknown provider availability is not proof of permission, and try alone supplies no allocator. Rules: rules/memory/allocation.md §§22,28A.",
@@ -364,7 +380,8 @@
     "example": "Scenario: runtime concatenation is protected by try but the selected plan has no established allocation provider.",
     "related": [
       "S1108",
-      "S1097"
+      "S1097",
+      "S1293"
     ],
     "since": "Sec 0.1.1"
   },

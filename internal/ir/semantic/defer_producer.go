@@ -15,7 +15,7 @@ import (
 // observes the value when it runs. Each execution registers one instance, and
 // cleanup.run-function runs them in reverse order at the function's exits.
 // Rules: rules/control-flow/defer.md — §§9–11; rules/mlir/lowering-versions/sec_mlir_lowering_v13.md — §§13–14;
-// rules/mlir/packages/sec-mlir-dialect_package17.md — §§41–44,74,77.
+// rules/mlir/packages/sec-mlir-dialect_package17.md — §§41–44,74,77; rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 58 (allocation context input).
 func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	plan, ok := fb.owner.analyzer.ResolvedDeferPlanOf(stmt)
 	if !ok || fb.owner.maxPackage < ownershipLoweringPackage {
@@ -108,10 +108,21 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 		saved[capture.Binding] = bound
 		fb.bindings[capture.Binding] = binding{typ: bound.typ, capture: parameter.ID, mutable: bound.storage != 0}
 	}
+	// A body requiring ambient allocation context receives the active one as
+	// its first, hidden region input, as a synchronous callee would
+	// (P19 §§ 56, 58).
+	outerContext := fb.allocationContext
+	if outerContext != nil && fb.owner.analyzer.RequiresAllocationContextAt(stmt.Token) {
+		parameter := fb.newValue(fb.owner.module.Types.InternAllocationContext(), OwnershipCompilerTemporary, loc)
+		operands = append([]ValueID{outerContext.Value}, operands...)
+		parameters = append([]Value{parameter}, parameters...)
+		fb.allocationContext = &AllocationContextFacts{Value: parameter.ID, Origin: ContextPropagated}
+	}
 	restore := func() {
 		for id, bound := range saved {
 			fb.bindings[id] = bound
 		}
+		fb.allocationContext = outerContext
 	}
 	storagesBefore := map[StorageID]bool{}
 	for _, storage := range fb.fn.Storages {

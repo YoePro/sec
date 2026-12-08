@@ -427,6 +427,7 @@ integrations:
     remaining:
       - "MD-137 version attribution (grammar.md § 3(2); correction § 2(6); MD137 T65): attribute set literals and the protected-literal try exception to Sec 0.1.1 in version-aware tooling; needs a language-version mode, which the parser and Sema do not have yet"
       - "Block expressions, Semantic IR: unsafe and effect provenance verification (B59; correction § 8(4); split 2026-12-02; placement 0.1.1 vs 0.5 asked in MD-159 (k)): the verifier rejects a lowered unsafe block expression whose body operations lost their lexical unsafe authorization or whose effects lost provenance; lowering already keeps the unsafe scope location and the BlockExpressionRecord.Unsafe flag, but nothing verifies them against the body region"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) grammar: NamedCallableTypeDeclaration with preceding guarantee attributes (grammar.md § 14(12)), @stackBound(...)/@noReentry in InterfaceEffectGuarantee (§ 27(8)) and rejection of attributed inline function types (§ 101(5)) in parser, recovery and CST roles (tests T09, T11)"
     document_baseline:
       review_date: "2026-08-01"
       note: >-

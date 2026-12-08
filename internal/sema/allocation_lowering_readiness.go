@@ -97,11 +97,17 @@ func (a *Analyzer) ValidateAllocationLoweringReadinessPreserving(program *ast.Pr
 			continue
 		}
 		switch fact.Kind {
-		case ArenaEffectAllocate, ArenaEffectCollectionGrowth, ArenaEffectStringMaterialization, ArenaEffectCreateOwned, ArenaEffectCreateGrowable:
+		case ArenaEffectAllocate, ArenaEffectCollectionGrowth, ArenaEffectStringMaterialization, ArenaEffectCreateOwned, ArenaEffectCreateGrowable, ArenaEffectClosureEnvironment:
 		default:
 			continue
 		}
 		if fact.ContextKnown && preserved != nil && preserved(fact) {
+			continue
+		}
+		// Semantic IR stops string.FromByteArray / FromRuneArray and every
+		// compiler-known ToString at its named P23 string-lowering boundary,
+		// at any package level, so that boundary, not this gate, reports it.
+		if a.isP23StringMaterializerSite(fact.Source) {
 			continue
 		}
 		// P18 §§ 72–73: Semantic IR lowers a planned core materialization or

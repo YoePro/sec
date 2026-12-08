@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-02
-- **Last updated:** 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/foundations/grammar.md`
@@ -491,6 +491,27 @@ type B int
 unknown type.
 
 **§ 14(11)** (MD-002; `rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md` § 4.)
+
+**§ 14(12)** A `NamedTypeDeclaration` whose `TypeReference` is a `FunctionType` (§ 101) may be
+preceded by an attribute set whose members are only `@noAlloc`, `@noPanic`,
+`@noBlock`, `@stackBound` and `@noReentry`, each on its own line
+(`rules/foundations/attributes.md` § 68(8)):
+
+```text
+NamedCallableTypeDeclaration
+    ::= { CallableTypeGuarantee } NamedTypeDeclaration
+
+CallableTypeGuarantee
+    ::= "@" "noAlloc"
+      | "@" "noPanic"
+      | "@" "noBlock"
+      | "@" "noReentry"
+      | "@" "stackBound" AttributeArguments
+```
+
+The parser may parse the general attribute syntax and validate the permitted
+set and the function-type target in Sema, provided source acceptance and
+diagnostics are the same.
 
 ---
 
@@ -1255,6 +1276,23 @@ property forms. Sec does not provide an implicit setter-value binding.
 **§ 27(6)** **Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` §§ 3(3), 7(4)).** The tail of a native interface `MethodSignature`, after its return `TypeReference`, takes the optional `ExecutionRequirementClause` of § 101A. An omitted clause on a bodyless interface method means no requirement from that family. Receiver-capability and static-member restrictions are unchanged; this legalizes no consuming interface receiver and no other previously invalid declaration.
 
 **§ 27(7)** **Amendment MD-053 (2026-12-01, Sec 0.1, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` § 2(3)).** `InterfaceEffectGuarantee` describes existing attribute tokens; it changes no lexical tokenization. A parser may parse the general attribute syntax before an interface member and validate the permitted attachment in Sema, provided source acceptance and diagnostics are the same. `MethodSignature` and its execution-requirement clause (§ 27(6)) are unchanged. Semantics: `rules/declarations/interfaces.md` §§ 2, 5–7; permitted targets: `rules/foundations/attributes.md` § 68(7).
+
+**§ 27(8)** `@stackBound(...)` and `@noReentry` may also precede an interface method
+requirement:
+
+```text
+InterfaceEffectGuarantee
+    ::= "@" "noAlloc"
+      | "@" "noPanic"
+      | "@" "noBlock"
+      | "@" "noReentry"
+      | "@" "stackBound" AttributeArguments
+```
+
+`AttributeArguments` is the general attribute argument syntax
+(`rules/foundations/attributes.md` § 6). Semantics:
+`rules/foundations/attributes.md` §§ 96–98 and
+`rules/declarations/interfaces.md` § 6.
 
 ---
 
@@ -3677,6 +3715,11 @@ FunctionType
 ```
 
 `CallableCapability` and `CallableParameterType` are unchanged. A missing clause on an explicitly written function type means no execution requirement.
+
+**§ 101(5)** A `FunctionType` carries no attributes. Callable guarantees for a function type
+are written only on a named function-type declaration (§ 14(12)); an
+attributed inline function type, parameter type or field type is invalid. The
+`ExecutionRequirementClause` of § 101A is unchanged.
 
 ---
 

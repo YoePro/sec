@@ -1,14 +1,21 @@
 import * as vscode from "vscode";
+import { spawn } from "child_process";
+import * as path from "path";
+import { fileURLToPath } from "url";
 import type { LanguageClient } from "vscode-languageclient/node";
-import { CompilerTest, compilerTestID, decodeTestDiscovery, supportsTestDiscovery } from "./testingProtocol";
+import { CompilerTest, SecTestRecord, compilerTestID, decodeSecTestReport, decodeTestDiscovery, discoveredResultKey, failureText, planTestRuns, resultKey, supportsTestDiscovery, supportsTestExecution } from "./testingProtocol";
 
-// Display compiler-owned discoveries in the native Test Explorer. Discovery is
-// deliberately separate from execution: no run/debug profile or TestRun exists
-// until the canonical sec test path exposes an execution adapter.
-// Rules: rules/tooling/testing.md §§35.3,39.1–39.8,46.3.
-export function registerTesting(context: vscode.ExtensionContext, getClient: () => LanguageClient | undefined) {
+// Display compiler-owned discoveries in the native Test Explorer and run them
+// through the canonical sec test --json path when the server advertises it:
+// the Run profile executes the Run commands the compiler published, never a
+// second runner, and maps the structured report onto the editor test run.
+// Debug stays unavailable (LT-K).
+// Rules: rules/tooling/testing.md §§29–31,35.3,39.1–39.8,46.3.
+export function registerTesting(context: vscode.ExtensionContext, getClient: () => LanguageClient | undefined, compilerPath: () => string = () => "sec") {
   const controller = vscode.tests.createTestController("sec.tests", "SEC Tests");
   const output = vscode.window.createOutputChannel("SEC Tests");
+  const known = new Map<string, CompilerTest>();
+  let profile: vscode.TestRunProfile | undefined;
   let generation = 0;
   let disposed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,6 +25,7 @@ export function registerTesting(context: vscode.ExtensionContext, getClient: () 
   const invalidate = () => {
     ++generation;
     pending?.cancel();
+    known.clear();
     if (!disposed) { controller.items.replace([]); }
   };
   const refresh = async (token?: vscode.CancellationToken) => {
@@ -31,6 +39,10 @@ export function registerTesting(context: vscode.ExtensionContext, getClient: () 
     if (!supportsTestDiscovery(client.initializeResult?.capabilities)) {
       output.appendLine("Compiler test discovery is unavailable. Use an LSP server advertising sec/tests module discovery.");
       return;
+    }
+    const executable = supportsTestExecution(client.initializeResult?.capabilities);
+    if (executable && !profile) {
+      profile = controller.createRunProfile("Run", vscode.TestRunProfileKind.Run, (request, token) => runTests(request, token), true);
     }
     const request = new vscode.CancellationTokenSource();
     pending = request;
@@ -65,7 +77,7 @@ export function registerTesting(context: vscode.ExtensionContext, getClient: () 
         let file = files.get(test.location.uri);
         if (!file) {
           file = controller.createTestItem(JSON.stringify(["file", test.location.uri]), vscode.workspace.asRelativePath(uri, true), uri);
-          file.description = "Run/Debug unavailable";
+          file.description = availability(test);
           files.set(test.location.uri, file);
         }
         const item = controller.createTestItem(id, test.name, uri);
@@ -73,13 +85,14 @@ export function registerTesting(context: vscode.ExtensionContext, getClient: () 
         item.range = new vscode.Range(start.line, start.character, end.line, end.character);
         const plan = test.actions[0].selection;
         const target = plan.logicalTarget ? `${plan.logicalTarget}/${plan.variant ?? "?"} (${plan.targetOS}/${plan.targetArch})` : `${plan.targetOS || "?"}/${plan.targetArch || "?"}`;
-        item.description = `${test.category} · ${test.module} · ${target} · Run/Debug unavailable`;
+        item.description = `${test.category} · ${test.module} · ${target} · ${availability(test)}`;
         item.sortText = `${start.line.toString().padStart(12, "0")}:${start.character.toString().padStart(12, "0")}`;
         file.children.add(item);
+        known.set(id, test);
       }
       controller.items.replace([...files.values()]);
       for (const reason of reasons) { output.appendLine(reason); }
-      if (discovered.size) { output.appendLine("Execution/debugging are not connected in this extension. No tests were run or assigned an outcome."); }
+      if (discovered.size && !executable) { output.appendLine("Execution/debugging are not connected in this extension. No tests were run or assigned an outcome."); }
     } catch (error) {
       if (!obsolete()) {
         controller.items.replace([]);
@@ -89,6 +102,90 @@ export function registerTesting(context: vscode.ExtensionContext, getClient: () 
       cancellation?.dispose();
       request.dispose();
       if (pending === request) { pending = undefined; }
+    }
+  };
+  // runTests executes the requested tests through sec test --json, one
+  // invocation per test compilation (directory and target), after saving
+  // their edited sources: sec test compiles the files on disk.
+  // Rules: rules/tooling/testing.md §§28.6–28.7,29–31,39.5–39.7.
+  const runTests = async (request: vscode.TestRunRequest, token: vscode.CancellationToken) => {
+    const excluded = new Set((request.exclude ?? []).map(item => item.id));
+    const selected: { item: vscode.TestItem; test: CompilerTest }[] = [];
+    const visit = (item: vscode.TestItem) => {
+      if (excluded.has(item.id)) { return; }
+      const test = known.get(item.id);
+      if (test) { selected.push({ item, test }); return; }
+      item.children.forEach(visit);
+    };
+    if (request.include) { request.include.forEach(visit); } else { controller.items.forEach(visit); }
+    const run = controller.createTestRun(request);
+    const items = new Map(selected.map(({ item, test }) => [discoveredResultKey(test), item]));
+    try {
+      const plan = planTestRuns(selected.map(({ test }) => test));
+      for (const { test, reason } of plan.unavailable) {
+        const item = items.get(discoveredResultKey(test));
+        if (item) { run.errored(item, new vscode.TestMessage(reason)); items.delete(discoveredResultKey(test)); }
+      }
+      for (const planned of plan.runs) {
+        if (token.isCancellationRequested) { break; }
+        const files = new Set(planned.tests.flatMap(test => test.actions.find(action => action.kind === "run")!.selection.files.map(file => path.resolve(file))));
+        for (const document of vscode.workspace.textDocuments) {
+          if (document.isDirty && document.uri.scheme === "file" && files.has(path.resolve(document.uri.fsPath ?? fileURLToPath(document.uri.toString())))) { await document.save(); }
+        }
+        for (const test of planned.tests) { const item = items.get(discoveredResultKey(test)); if (item) { run.started(item); } }
+        const outcome = await execute(compilerPath(), planned.args, path.dirname(planned.args[planned.args.length - 1]), token, text => run.appendOutput(text.replace(/\r?\n/g, "\r\n")));
+        const reported = new Set<string>();
+        if (outcome.stdout) {
+          try {
+            const report = decodeSecTestReport(JSON.parse(outcome.stdout));
+            for (const module of report.modules) {
+              for (const record of module.tests) {
+                const key = resultKey(record.file, record.module, record.identity);
+                const item = items.get(key);
+                if (!item) { continue; }
+                reported.add(key);
+                apply(run, item, record);
+              }
+            }
+          } catch (error) {
+            outcome.error = `sec test returned no readable result: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        }
+        for (const test of planned.tests) {
+          const key = discoveredResultKey(test);
+          const item = items.get(key);
+          if (!item || reported.has(key)) { continue; }
+          run.errored(item, new vscode.TestMessage(token.isCancellationRequested ? "the test run was cancelled" :
+            outcome.error ?? "sec test reported no result for this test; its test module did not compile (see the test output and Problems)"));
+        }
+      }
+    } finally {
+      run.end();
+    }
+  };
+  // apply maps one sec test result record (and its subtests) onto the run.
+  const apply = (run: vscode.TestRun, item: vscode.TestItem, record: SecTestRecord) => {
+    for (const log of record.logs ?? []) { run.appendOutput(`log: ${log}\r\n`, undefined, item); }
+    const location = (file: string | undefined, line: number | undefined, column: number | undefined) =>
+      file && line ? new vscode.Location(vscode.Uri.file(file), new vscode.Position(line - 1, Math.max(0, (column ?? 1) - 1))) : undefined;
+    switch (record.status) {
+    case "passed": run.passed(item); break;
+    case "skipped": run.skipped(item); if (record.message) { run.appendOutput(`skipped: ${record.message}\r\n`, undefined, item); } break;
+    case "not-run": run.skipped(item); run.appendOutput(`${record.message ?? "not run"}\r\n`, undefined, item); break;
+    case "failed": run.failed(item, (record.failures ?? []).map(failure => {
+      const message = failure.notEqual && failure.expected !== undefined && failure.actual !== undefined
+        ? vscode.TestMessage.diff(failureText(failure), failure.expected, failure.actual) : new vscode.TestMessage(failureText(failure));
+      message.location = location(failure.file, failure.line, failure.column);
+      return message;
+    })); break;
+    default: run.errored(item, new vscode.TestMessage(`${record.status}${record.message ? `: ${record.message}` : ""}`));
+    }
+    // Subtests are discovered during execution (testing.md § 27.5).
+    for (const subtest of record.subtests ?? []) {
+      const id = JSON.stringify([item.id, ...subtest.identity]);
+      const child = controller.createTestItem(id, subtest.name, item.uri);
+      item.children.add(child);
+      apply(run, child, subtest);
     }
   };
   const schedule = () => {
@@ -113,4 +210,22 @@ export function registerTesting(context: vscode.ExtensionContext, getClient: () 
   const client = getClient();
   if (client) { context.subscriptions.push(client.onDidChangeState(schedule)); }
   void refresh();
+}
+
+function availability(test: CompilerTest): string {
+  return test.actions.some(action => action.kind === "run" && action.available) ? "Run via sec test · Debug unavailable" : "Run/Debug unavailable";
+}
+
+// execute runs sec directly (no shell) and collects its JSON report; the test
+// output receives its diagnostics. Cancellation terminates the process.
+function execute(command: string, args: string[], cwd: string, token: vscode.CancellationToken, log: (text: string) => void): Promise<{ stdout: string; error?: string }> {
+  return new Promise(resolve => {
+    let stdout = "";
+    const child = spawn(command, args, { cwd, shell: false });
+    const cancel = token.onCancellationRequested(() => child.kill());
+    child.stdout?.on("data", chunk => { stdout += chunk.toString(); });
+    child.stderr?.on("data", chunk => log(chunk.toString()));
+    child.on("error", error => { cancel.dispose(); resolve({ stdout: "", error: `cannot start ${command}: ${error.message}` }); });
+    child.on("close", () => { cancel.dispose(); resolve({ stdout: stdout.trim() }); });
+  });
 }

@@ -48,6 +48,10 @@ type testDiscoveryAction struct {
 	Available bool                   `json:"available"`
 	Reason    string                 `json:"reason"`
 	Selection testDiscoverySelection `json:"selection"`
+	// Command is the canonical sec test invocation of an available Run
+	// action: the arguments after the sec executable, reporting through
+	// --json (testing.md §§ 31.5, 39.5-39.7, 46.3).
+	Command []string `json:"command,omitempty"`
 }
 
 // testDiscoverySnapshotError requests rediscovery when a source disappeared
@@ -133,7 +137,7 @@ func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverla
 		end := diagnosticTokenStart(sourceText, lexer.Token{Line: metadata.Source.EndLine, Column: metadata.Source.EndColumn})
 		result.Tests = append(result.Tests, discoveredTest{Module: metadata.Identity.Module,
 			Identity: append([]string(nil), metadata.Identity.Path...), Name: metadata.Name,
-			Location: location{URI: sourceURI, Range: lspRange{Start: point, End: end}}, Category: metadata.Category, Actions: unavailableTestActions(selection)})
+			Location: location{URI: sourceURI, Range: lspRange{Start: point, End: end}}, Category: metadata.Category, Actions: testActions(selection)})
 	}
 	if len(result.Tests) > 0 {
 		paths := make([]string, 0, len(files))
@@ -141,28 +145,50 @@ func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverla
 			paths = append(paths, file)
 		}
 		sort.Strings(paths)
-		result.Actions = unavailableTestActions(testDiscoverySelection{Scope: scope, Module: module, Files: paths, Run: pattern, TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant})
+		result.Actions = testActions(testDiscoverySelection{Scope: scope, Module: module, Files: paths, Run: pattern, TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant})
 	}
 	return result, nil
 }
 
-// unavailableTestActions describes Run/Debug selection without inventing a
-// second runner or advertising commands the canonical sec test path cannot run.
-// Each returned action owns its selection slices independently.
-// Rules: rules/tooling/testing.md §§35.3,39.5–39.7,46.3.
-func unavailableTestActions(selection testDiscoverySelection) []testDiscoveryAction {
+// testActions describes the Run/Debug actions of a selection. Run is the
+// canonical sec test --json invocation of exactly that selection (no second
+// runner): the selected files, the anchored name filter and the selected
+// target. sec test cannot select a logical Target/Variant yet, so with one
+// selected in the editor Run stays unavailable instead of substituting
+// another plan. Debug needs the debugger integration of LT-K. Each returned
+// action owns its selection slices independently.
+// Rules: rules/tooling/testing.md §§26.4,31.5,35.3,39.5–39.7,46.3.
+func testActions(selection testDiscoverySelection) []testDiscoveryAction {
 	actions := make([]testDiscoveryAction, 0, 2)
 	for _, kind := range []string{"run", "debug"} {
 		copy := selection
 		copy.Identity = append([]string(nil), selection.Identity...)
 		copy.Files = append([]string(nil), selection.Files...)
-		reason := "running tests from the editor through the sec test execution path is not implemented"
-		if kind == "debug" {
-			reason += "; test debugger integration is not implemented"
+		action := testDiscoveryAction{Kind: kind, Selection: copy}
+		switch {
+		case kind == "debug":
+			action.Reason = "test debugger integration is not implemented"
+		case selection.LogicalTarget != "" || selection.Variant != "":
+			action.Reason = "sec test cannot select a logical Target/Variant yet; clear the editor's target selection to run through sec test"
+		case selection.TargetOS == "" || selection.TargetArch == "":
+			action.Reason = "the test compilation has no selected target"
+		default:
+			action.Available = true
+			action.Command = secTestCommand(copy)
 		}
-		actions = append(actions, testDiscoveryAction{Kind: kind, Available: false, Reason: reason, Selection: copy})
+		actions = append(actions, action)
 	}
 	return actions
+}
+
+// secTestCommand is the sec test argument list of a selection.
+// Rules: rules/tooling/testing.md §§28.1,28.6,31.5,39.5–39.6.
+func secTestCommand(selection testDiscoverySelection) []string {
+	command := []string{"test", "--json", "--target", selection.TargetOS + "-" + selection.TargetArch}
+	if selection.Run != "" {
+		command = append(command, "--run", selection.Run)
+	}
+	return append(command, selection.Files...)
 }
 
 // handleTestDiscovery serves snapshot discovery/selection to thin clients.

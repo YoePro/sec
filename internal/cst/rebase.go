@@ -31,17 +31,24 @@ import (
 // Rules:
 //   - rules/tooling/formatter.md — § 5(1)–(5), § 25(1)–(2), § 29(1)
 func (p ParsedDocument) Rebase(source string) (ParsedDocument, bool) {
+	rebased, _, ok := p.rebaseLexed(Build(source, p.Document.EOF.File))
+	return rebased, ok
+}
+
+// rebaseLexed is Rebase against lexed, a Build of the new source that it
+// takes over. It also returns, for every old element index, the new element
+// index (-1 for whitespace with no counterpart).
+func (p ParsedDocument) rebaseLexed(lexed Document) (ParsedDocument, []int, bool) {
 	old := p.Document
 	if p.Malformed || p.Parse.HasErrors || p.Program == nil || len(old.Recovery) > 0 || len(old.Protected) > 0 || len(old.UnmatchedClosers) > 0 {
-		return ParsedDocument{}, false
+		return ParsedDocument{}, nil, false
 	}
-	lexed := Build(source, old.EOF.File)
 	if len(lexed.Diagnostics) > 0 || len(lexed.UnmatchedClosers) > 0 {
-		return ParsedDocument{}, false
+		return ParsedDocument{}, nil, false
 	}
 	index, inserted, ok := rebaseIndexes(old, lexed.Elements)
 	if !ok {
-		return ParsedDocument{}, false
+		return ParsedDocument{}, nil, false
 	}
 	at := func(i int) (int, bool) {
 		switch {
@@ -90,7 +97,7 @@ func (p ParsedDocument) Rebase(source string) (ParsedDocument, bool) {
 		group.Open, openOK = at(group.Open)
 		group.Close, closeOK = at(group.Close)
 		if !spanOK || !openOK || !closeOK {
-			return ParsedDocument{}, false
+			return ParsedDocument{}, nil, false
 		}
 	}
 	document.Syntax = append([]SyntaxNode(nil), old.Syntax...)
@@ -100,7 +107,7 @@ func (p ParsedDocument) Rebase(source string) (ParsedDocument, bool) {
 		// The compilation unit ends at EOF, not at the final token.
 		atEOF := node.Parent < 0 && node.Span.End == old.EOF.ByteStart
 		if node.Span, spanOK = mapSpan(node.Span); !spanOK {
-			return ParsedDocument{}, false
+			return ParsedDocument{}, nil, false
 		}
 		if atEOF {
 			node.Span.End = lexed.EOF.ByteStart
@@ -121,11 +128,11 @@ func (p ParsedDocument) Rebase(source string) (ParsedDocument, bool) {
 		for j, member := range attachment.Elements {
 			var memberOK bool
 			if members[j], memberOK = at(member); !memberOK {
-				return ParsedDocument{}, false
+				return ParsedDocument{}, nil, false
 			}
 		}
 		if !anchorOK {
-			return ParsedDocument{}, false
+			return ParsedDocument{}, nil, false
 		}
 		attachment.Elements = members
 		document.Trivia[i] = attachment
@@ -144,10 +151,10 @@ func (p ParsedDocument) Rebase(source string) (ParsedDocument, bool) {
 		return result, true
 	}
 	if document.continuationAnchors, ok = remapExtents(old.continuationAnchors); !ok {
-		return ParsedDocument{}, false
+		return ParsedDocument{}, nil, false
 	}
 	if document.bindingExtents, ok = remapExtents(old.bindingExtents); !ok {
-		return ParsedDocument{}, false
+		return ParsedDocument{}, nil, false
 	}
 	// A trailing comment anchors to the last token before it, which an
 	// inserted trailing comma now is.
@@ -182,7 +189,7 @@ func (p ParsedDocument) Rebase(source string) (ParsedDocument, bool) {
 	}
 	document.applyLineFacts()
 	p.Document = document
-	return p, true
+	return p, index, true
 }
 
 // rebaseIndexes maps every old element index to its new index: non-whitespace
@@ -220,7 +227,7 @@ func rebaseIndexes(document Document, next []Element) ([]int, []bool, bool) {
 		if j >= len(next) || next[j].Kind != element.Kind || next[j].Token.Type != element.Token.Type {
 			return nil, nil, false
 		}
-		if next[j].Text != element.Text && (element.Kind != Comment || commentClass(next[j].Text) != commentClass(element.Text)) {
+		if next[j].Text != element.Text && (element.Kind != Comment || CommentClass(next[j].Text) != CommentClass(element.Text)) {
 			return nil, nil, false
 		}
 		index[i] = j
@@ -232,12 +239,12 @@ func rebaseIndexes(document Document, next []Element) ([]int, []bool, bool) {
 	return index, inserted, j == len(next)
 }
 
-// commentClass is the part of a comment that decides how the parser treats
+// CommentClass is the part of a comment that decides how the parser treats
 // it: a line comment (`//`, including `///`, which Sec 0.1 gives no
 // documentation meaning), a documentation block comment (`/**`) or another
 // block comment (`/*`). Comment text after it never affects the parse.
 // Rules: rules/foundations/lexical_structure.md — §5.4.
-func commentClass(text string) string {
+func CommentClass(text string) string {
 	switch {
 	case strings.HasPrefix(text, "//"):
 		return "//"
@@ -247,10 +254,12 @@ func commentClass(text string) string {
 	return "/*"
 }
 
-// listCloses returns the closing delimiters of the comma-separated lists: a
-// group with a comma directly inside it, a parameter, attribute-argument,
-// execution-requirement or other comma list whose grammar permits a trailing
-// comma, or a struct, union or enum body.
+// listCloses returns the closing delimiters of the comma-separated lists
+// whose grammar permits a trailing comma, as the parser marked them: a
+// parameter, attribute-argument, execution-requirement or other comma list,
+// or a struct, union or enum body. A group is never taken for a list only
+// because a comma appears directly inside it: type arguments, switch case
+// labels and multi-binding statements hold commas but no trailing one.
 func listCloses(document Document) map[int]bool {
 	closes := map[int]bool{}
 	for _, group := range document.Groups {
@@ -260,24 +269,6 @@ func listCloses(document Document) map[int]bool {
 		open := document.Elements[group.Open]
 		if open.HasRole(CallableParameterListOpen) || open.HasRole(AttributeArgumentListOpen) || open.HasRole(ExecutionRequirementListOpen) || open.HasRole(CommaListOpen) || open.HasRole(commaBodyOpen) {
 			closes[group.Close] = true
-			continue
-		}
-		depth := 0
-		for i := group.Open + 1; i < group.Close && !closes[group.Close]; i++ {
-			element := document.Elements[i]
-			if element.Kind != Token {
-				continue
-			}
-			switch element.Token.Type {
-			case lexer.LPAREN, lexer.LBRACE, lexer.LBRACKET:
-				depth++
-			case lexer.RPAREN, lexer.RBRACE, lexer.RBRACKET:
-				depth--
-			case lexer.COMMA:
-				if depth == 0 {
-					closes[group.Close] = true
-				}
-			}
 		}
 	}
 	return closes

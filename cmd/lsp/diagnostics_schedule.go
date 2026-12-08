@@ -97,6 +97,12 @@ func (s *server) publishModuleDiagnostics(uri string) error {
 // facts before applying watched source/project configuration changes.
 // Rules: rules/memory/allocation.md — §29(5); rules/tooling/lsp.md — "Configuration", "Snapshots".
 func (s *server) republishOpenDiagnostics() error {
+	// A changed Target/Variant or configuration invalidates the dependency
+	// universe too. Until replacement facts commit, source edits must use the
+	// conservative unknown-closure refresh instead of the previous plan's graph.
+	s.timerMu.Lock()
+	s.diagnosticDependencies = nil
+	s.timerMu.Unlock()
 	representatives := map[string]string{}
 	for _, snapshot := range s.documentSnapshots.Snapshots() {
 		representatives[normalizedSourcePath(filepath.Dir(pathFromURI(snapshot.URI)))] = snapshot.URI

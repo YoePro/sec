@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-11-28 (§ 23(6A) Arena reset headroom proof, MD-153); 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-08 (§§ 12(6), 65(5), 66(5) named callable-type effects and trusted provenance); 2026-11-28 (§ 23(6A) Arena reset headroom proof, MD-153); 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/effect_analysis.md`
@@ -377,6 +377,8 @@ declared public guarantee.
 ```
 
 **§ 12(5)** They remain semantically distinct.
+
+**§ 12(6)** A named function type may declare `@noAlloc`, `@noPanic` and `@noBlock` (`rules/foundations/attributes.md` § 68(8)). They are part of the public contract for invocation through that type; every value introduced into the type must prove them, and an inferred implementation summary does not become a declared guarantee of the type.
 
 ---
 
@@ -1673,6 +1675,8 @@ as proof.
 
 **§ 65(4)** Foreign effect declarations require an explicit unsafe trust model.
 
+**§ 65(5)** The stack and reentry claims of a foreign declaration (`rules/platform/ffi.md` § 57) follow their own attestation and authorization model. The `unsafe` marker keeps its caller-obligation meaning and is neither proof nor authorization of such a claim.
+
 ---
 
 ## § 66 Trusted foreign summaries
@@ -1692,6 +1696,8 @@ ISR safety depends on trusted foreign declaration `ReadStatusRegister`
 ```
 
 **§ 66(4)** The compiler must not report the fact as proven from Sec source.
+
+**§ 66(5)** Trusted facts carry their evidence origin: `Verified` (derived by compiler verification), `CompilerTrusted` (from an explicitly trusted compiler, runtime or platform definition) or `ExternalTrusted` (from an explicitly authorized external contract source). A result may carry several origins through its dependencies, and every origin stays visible.
 
 ---
 

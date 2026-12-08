@@ -2,7 +2,7 @@
 
 ## Status
 
-Normative tooling rulebook, revision 1.6 (2026-11-26; § 10 `sec platform target`).
+Normative tooling rulebook, revision 1.7 (2026-12-08; § 11 `sec contracts`); revision 1.6 (2026-11-26; § 10 `sec platform target`).
 
 Created by the MD-017 correction
 (`rules/corrections/applied/md017-sec-analyse-cli-and-help-correction-20261017.md`),
@@ -396,3 +396,11 @@ error. `--json` emits the same facts as one JSON document.
 § 10(4) Success exits 0; an unknown subcommand or argument, an unregistered
 target or a target without a valid resolved plan exits 1.
 
+
+# § 11. `sec contracts` (analysis-contract metadata)
+
+§ 11(1) `sec contracts generate` and `sec contracts validate` produce and check the analysis-contract metadata of `rules/platform/ffi.md` § 57.5 (`analysis-contracts.toml`). Both are registered in the command registry (§ 3) and documented by `sec help`, use the canonical option spelling of § 2 and the structured diagnostic and reporting conventions of `rules/tooling/diagnostics.md`, and accept `--json` for one machine-readable document.
+
+§ 11(2) `generate` derives the canonical contract and operation identities and declaration fingerprints from the resolved declarations or runtime/platform operation identities of an explicitly selected plan. The author supplies the library and version coverage, the attestation details and, where applicable, source-less claims. An incomplete generated file is a draft and never usable evidence. Generation never fabricates proof, never grants trust and never edits project authorization (`rules/projects/projects.md` § 54).
+
+§ 11(3) `validate` checks schema, identities, compatibility and trust against an explicitly selected plan without executing foreign code. It reports configuration (`C`) diagnostics for invalid metadata and never writes.

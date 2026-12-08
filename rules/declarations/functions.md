@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-11-30 (§ 3 MD-133 amendment qualified for block expressions); 2026-11-30 (§ 38A(8) Amendment MD-123, pack element return); 2026-10-30 (§ 38A(8)(6) pack-carried reference access, MD-119); 2026-10-28 (§ 20 `Some(value)` payload in overload elimination, MD-102); 2026-10-27 (MD-117 heterogeneous variadic type packs, § 38A; § 33 example)
+- **Last updated:** 2026-12-08 (§§ 24–25 callable stack and reentry guarantees); 2026-11-30 (§ 3 MD-133 amendment qualified for block expressions); 2026-11-30 (§ 38A(8) Amendment MD-123, pack element return); 2026-10-30 (§ 38A(8)(6) pack-carried reference access, MD-119); 2026-10-28 (§ 20 `Some(value)` payload in overload elimination, MD-102); 2026-10-27 (MD-117 heterogeneous variadic type packs, § 38A; § 33 example)
 - **Document revision:** 2.1
 - **Language version:** Sec 0.1.1
 - **Replaces:** `rules/declarations/functions.txt`
@@ -759,6 +759,12 @@ The complete interface rules are defined by `interfaces.md`.
 
 **Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` § 7(4)).** An interface method signature may carry a `require(...)` clause; the conforming method's effective contract must be compatible with it (`interfaces.md`, `rules/concurrency/cancellation.md` § 24A(9)).
 
+An interface method requirement may also declare `@stackBound` and
+`@noReentry` (`rules/foundations/attributes.md` §§ 96–98). Like the verified
+effect guarantees, these are requirements on every conforming implementation;
+repeating them on the implementation is not required when conformance proves
+them (`interfaces.md` § 6).
+
 ## 25. Function values
 
 A named function may be used as a function value only after one concrete callable has been resolved.
@@ -807,6 +813,33 @@ Generic functions must be concretely specialized before becoming runtime callabl
 Closure capture semantics and lambda-created callable values are defined by the lambda rulebook.
 
 Machine-level function pointer representation and foreign callback ABI are defined by ABI/FFI rules.
+
+A named function type may declare callable guarantees (`@noAlloc`, `@noPanic`,
+`@noBlock`, `@stackBound`, `@noReentry`; `rules/foundations/attributes.md`
+§ 68(8)). They describe invocation through the type, not construction,
+copying, moving, storing or independent destruction of the function value.
+
+The guarantees of a named function type are enforced at every otherwise legal
+value introduction or conversion into that type, including function values,
+closures, assignments, arguments, returns, generic substitutions and imported
+values. The actual callable must satisfy every required guarantee as well as
+the type, capability, ownership and ABI rules above. A cast, an `unsafe`
+context, an inferred name or a declaration without proof cannot establish the
+target contract. The invocation cost of a capturing closure includes its
+attributable invocation and environment-access costs; allocation at
+construction and destruction outside invocation do not belong to the
+guarantee.
+
+Callable-contract strength is compared componentwise: each required finite
+stack bound must be proved at the same measurement level with a maximum no
+greater than the required one, and each required no-reentry and effect
+guarantee must hold. An otherwise permitted conversion to a weaker contract
+may forget guarantees, but no conversion strengthens a contract without
+evidence. A plain function type carries no declared guarantee merely because
+a particular target is known; local analysis may still use a sound
+closed-target summary (`rules/analysis/closure_analysis.md` § 20). Nominal
+named-type compatibility is unchanged: this adds a behavioral check, not a
+conversion rule.
 
 ## 26. Result and `try` boundary
 

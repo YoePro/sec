@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 )
 
@@ -15,7 +16,7 @@ import (
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 51-64, 107-109.
 func (fb *functionBuilder) declareAllocationContext(decl *ast.FunctionDeclaration, resolved sema.Function) (string, error) {
 	b := fb.owner
-	if b.maxPackage < arenaLoweringPackage || decl.Name == nil || resolved.Extern || !b.analyzer.RequiresAllocationContextAt(decl.Name.Token) {
+	if b.maxPackage < arenaLoweringPackage || decl.Name == nil || resolved.Extern || !b.analyzer.RequiresAllocationContextOf(resolved) {
 		return "", nil
 	}
 	token := decl.Name.Token
@@ -52,16 +53,28 @@ func (fb *functionBuilder) produceTargetAllocationContext(profile string, decl *
 	fb.allocationContext = facts
 }
 
+// callableDeclarationToken is the token Sema's call graph declares the
+// callable at: the resolved function's own token, which for a property
+// accessor is its accessor body rather than the shared property name.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — § 77; rules/compiler/semantic_ir.md — § 26.
+func callableDeclarationToken(decl *ast.FunctionDeclaration, resolved sema.Function) lexer.Token {
+	if resolved.Token.Line != 0 {
+		return resolved.Token
+	}
+	return decl.Name.Token
+}
+
 // forwardAllocationContext passes the active context as the first operand
 // of a direct call to a function that requires one; other calls get none.
+// Method, property-accessor and ordinary calls share it.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 58, 108.
-func (fb *functionBuilder) forwardAllocationContext(op *Operation, resolved sema.ResolvedCall, call *ast.CallExpression) error {
-	if fb.owner.maxPackage < arenaLoweringPackage || op.Kind != OpDirectCall || resolved.Function.Extern ||
-		!fb.owner.analyzer.RequiresAllocationContextAt(resolved.Function.Token) {
+func (fb *functionBuilder) forwardAllocationContext(op *Operation, callee sema.Function, token lexer.Token) error {
+	if fb.owner.maxPackage < arenaLoweringPackage || op.Kind != OpDirectCall || callee.Extern ||
+		!fb.owner.analyzer.RequiresAllocationContextOf(callee) {
 		return nil
 	}
 	if fb.allocationContext == nil {
-		return fb.unsupported("call to a function requiring an allocation context from a caller without one", call.Token)
+		return fb.unsupported("call to a function requiring an allocation context from a caller without one", token)
 	}
 	facts := *fb.allocationContext
 	op.Operands = append([]ValueID{facts.Value}, op.Operands...)

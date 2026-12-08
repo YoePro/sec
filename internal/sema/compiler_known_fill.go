@@ -76,6 +76,11 @@ func (a *Analyzer) inferCompilerKnownFill(expr *ast.CallExpression, expected Typ
 		if _, countOK := a.fillCountArgument(expr.Arguments[1]); !countOK {
 			return Type{Kind: InvalidType}, result, true
 		}
+		// § 50(2): the string form materializes count repetitions; a zero
+		// count is the empty string.
+		if count, constant := a.integerConstantValue(expr.Arguments[1]); !constant || count.Sign() != 0 {
+			a.recordStringMaterializer(expr, false)
+		}
 		return compilerKnownResult(expected, a.types["CollectionError"]), result, true
 	}
 	a.addErrorAtToken(expr.Token, "fill target must be a fixed array, owning dynamic array, or string, got %s", typeDisplayName(expected))
@@ -196,6 +201,11 @@ func (a *Analyzer) recordDynamicArrayFill(call *ast.CallExpression, target, resu
 		a.dynamicArrayFills = map[*ast.CallExpression]ResolvedDynamicArrayFillPlan{}
 	}
 	a.dynamicArrayFills[call] = ResolvedDynamicArrayFillPlan{Owner: owner, Allocation: plan, ResultType: semanticSnapshotType(resultType), ConstantCount: constantCount}
+	// § 50(2): the owning form allocates count elements; a zero count
+	// allocates nothing.
+	if count, constant := a.integerConstantValue(call.Arguments[1]); !constant || count.Sign() != 0 {
+		a.recordArenaEffect(ArenaEffectCollectionGrowth, "", "", site, true)
+	}
 }
 
 // ResolvedDynamicArrayFillOf reads the plan of a dynamic-array fill call; it

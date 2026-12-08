@@ -247,6 +247,29 @@ func (a *Analyzer) reportStringMaterializations() {
 		resolved.Plan.Failure = a.reportStringMaterialization(a.stringAppendSites[value], resolved.Plan, a.protectedStringAppends[value])
 		a.stringAppends[value] = resolved
 	}
+	// Compiler-known string materializers (string.FromByteArray /
+	// FromRuneArray, ToString, StringView.ToString, string fill) report
+	// allocation failure through their Result, so they never panic; they
+	// allocate and need a context like any runtime materialization (MD-109
+	// § 2.6, compiler_known_members.md §§ 62, 88).
+	calls := make([]*ast.CallExpression, 0, len(a.stringMaterializerSites))
+	for call := range a.stringMaterializerSites {
+		calls = append(calls, call)
+	}
+	sort.SliceStable(calls, func(left, right int) bool {
+		l, r := a.stringMaterializerSites[calls[left]].site.token, a.stringMaterializerSites[calls[right]].site.token
+		if l.File != r.File {
+			return l.File < r.File
+		}
+		if l.Line != r.Line {
+			return l.Line < r.Line
+		}
+		return l.Column < r.Column
+	})
+	for _, call := range calls {
+		materializer := a.stringMaterializerSites[call]
+		a.reportStringMaterialization(materializer.site, StringConcatPlan{Runtime: true, Allocation: StringMaterializationAllocation{Context: materializer.context, FailureType: a.types["StringError"]}}, true)
+	}
 }
 
 // stringPlanRequiresTry reports a plan that has no ordinary panic mode.
@@ -302,8 +325,15 @@ func (a *Analyzer) reportStringMaterialization(site stringMaterializationSite, p
 // must not fail that build. Its allocation and panic effects stay published for
 // the callers that do reach it (rules/memory/allocation.md § 17(9)).
 func (a *Analyzer) stringSiteDemanded(site stringMaterializationSite) bool {
-	seen := map[CallableID]bool{site.callable: true}
-	pending := []CallableID{site.callable}
+	return a.callableDemandedByProgram(site.callable)
+}
+
+// callableDemandedByProgram reports that callable is program code or a core
+// body some program module reaches.
+// Rules: rules/memory/allocation.md — § 17(9), § 22.
+func (a *Analyzer) callableDemandedByProgram(callable CallableID) bool {
+	seen := map[CallableID]bool{callable: true}
+	pending := []CallableID{callable}
 	for len(pending) > 0 {
 		id := pending[0]
 		pending = pending[1:]

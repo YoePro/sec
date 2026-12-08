@@ -183,7 +183,7 @@ func (a *Analyzer) recordFunctionValueCall(call *ast.CallExpression, calleeType 
 			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: call.Token})
 			// rules/memory/allocation.md § 24(6): its allocation behavior is
 			// unknown as well.
-			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: call.Token, UnknownAllocation: true})
+			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: call.Token, UnknownAllocation: true, OpenDispatch: true})
 			// rules/concurrency/blocking.md "Call graph analysis": and its
 			// blocking behavior.
 			a.recordUnknownBlockingCallee(call.Token)

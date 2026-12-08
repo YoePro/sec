@@ -2,6 +2,7 @@ package lexer
 
 import (
 	"fmt"
+	"sort"
 	"unicode/utf8"
 
 	"sec/internal/debuginfo"
@@ -186,6 +187,20 @@ func decodeSource(input string, file string) ([]rune, []int, []Diagnostic) {
 // or byte-boundary data.
 func (l *Lexer) Snapshot() State {
 	return State{Pos: l.pos, Line: l.line, Column: l.column, Diagnostics: len(l.diagnostics)}
+}
+
+// Seek moves the lexer to the scalar that starts at byte offset, which the
+// caller knows to be at line and column (the end of a token it lexed from the
+// same source, for example). It reports false when offset is not a scalar
+// boundary of the source. Lexical diagnostics already collected stay.
+// Rules: rules/foundations/lexical_structure.md — §§1.1, 1.3.
+func (l *Lexer) Seek(offset, line, column int) bool {
+	index := sort.SearchInts(l.byteOffsets, offset)
+	if index >= len(l.byteOffsets) || l.byteOffsets[index] != offset || line < 1 || column < 1 {
+		return false
+	}
+	l.pos, l.line, l.column = index, line, column
+	return true
 }
 
 // Restore rewinds token position and diagnostics to a prior snapshot.

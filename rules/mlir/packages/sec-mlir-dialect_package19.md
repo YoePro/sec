@@ -1636,6 +1636,12 @@ according to the target/profile rule.
 
 Full concurrency-aware capacity analysis is deferred.
 
+**Owner decision (2026-12-08).** For `RequiresAllocationContext` (§ 77), an
+open indirect, interface or constrained-generic dispatch into Sec code is
+conservatively `required` (`allocation.md` § 6(4a)). A concrete
+specialization's summary is its own; the template's open constraint calls do
+not reach it.
+
 ---
 
 # 82. Strict profile validation

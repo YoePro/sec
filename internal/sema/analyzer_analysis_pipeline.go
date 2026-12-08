@@ -35,6 +35,7 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 			run: once(func() {
 				a.reportStringMaterializations()
 				a.reportSetLiteralConstructions()
+				a.reportCollectionGrowthWithoutContext()
 				a.reportCheckedConversions()
 				a.validateArenaGenericRequirements()
 				a.validateRawAccessGenericRequirements()

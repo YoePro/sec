@@ -35,13 +35,18 @@ type workspaceSymbolResolveData struct {
 // Rules: rules/tooling/lsp.md — "Workspace symbols", "Document snapshots".
 func (index *workspaceSymbolIndex) unresolvedSymbols(symbols []symbolInformation) []workspaceSymbol {
 	result := make([]workspaceSymbol, 0, len(symbols))
-	index.mu.Lock()
-	defer index.mu.Unlock()
+	summaries := make(map[string]workspaceSymbolFile)
 	for _, symbol := range symbols {
 		rng := symbol.Location.Range
 		item := workspaceSymbol{Name: symbol.Name, Kind: symbol.Kind, ContainerName: symbol.ContainerName,
 			Location: workspaceSymbolLocation{URI: symbol.Location.URI, Range: &rng}}
-		summary := index.files[normalizedSourcePath(pathFromURI(symbol.Location.URI))]
+		path := normalizedSourcePath(pathFromURI(symbol.Location.URI))
+		summary, found := summaries[path]
+		if !found {
+			facts, _ := index.declarations.Lookup(path)
+			summary = projectWorkspaceSummary(facts)
+			summaries[path] = summary
+		}
 		for i, entry := range summary.entries {
 			if entry.name == symbol.Name && entry.kind == symbol.Kind && entry.rng == rng {
 				item.Location.Range = nil
@@ -68,9 +73,7 @@ func (index *workspaceSymbolIndex) resolveWorkspaceSymbol(symbol workspaceSymbol
 	if path == "" || uriFromPath(path) != symbol.Location.URI || !workspaceSymbolSourceInScope(path, roots, overlay) {
 		return symbol, -32602, "workspace symbol is outside the current workspace"
 	}
-	index.mu.Lock()
-	_, known := index.files[path]
-	index.mu.Unlock()
+	_, known := index.declarations.Lookup(path)
 	if !known {
 		return symbol, -32602, "workspace symbol has no declaration summary"
 	}
@@ -79,14 +82,10 @@ func (index *workspaceSymbolIndex) resolveWorkspaceSymbol(symbol workspaceSymbol
 		return symbol, -32801, "workspace symbol source changed; repeat workspace/symbol"
 	}
 	// Resolution reads only the selected source. Content validation also catches
-	// edits which preserve the disk summary cache's size and modification time.
+	// concurrent edits after the summary was obtained.
 	text, err := lspserver.ReadSource(path, overlay.Sources)
 	if err != nil || sourceContentFingerprint(string(text)) != data.Key {
-		index.mu.Lock()
-		if cached, exists := index.files[path]; exists && cached.key == summary.key {
-			delete(index.files, path)
-		}
-		index.mu.Unlock()
+		index.declarations.Forget(path, summary.fingerprint)
 		return symbol, -32801, "workspace symbol source changed; repeat workspace/symbol"
 	}
 	if data.Entry >= len(summary.entries) {

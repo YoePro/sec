@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-11-24 (§§ 9, 14, 21 atomic capability producers and optional Unknown evidence, MD-095); 2026-09-28
+- **Last updated:** 2026-12-08 (§ 23 analysis-contract trust and attestation facts); 2026-11-24 (§§ 9, 14, 21 atomic capability producers and optional Unknown evidence, MD-095); 2026-09-28
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/platform/platform_model.md`
@@ -1082,6 +1082,18 @@ incremental invalidation can be selective.
 
 Conservative over-invalidation is permitted. Reuse of a stale plan-dependent result is
 not.
+
+The frozen plan also fixes, through the owning project and platform resolution,
+the normalized effective set of authorized external analysis-contract packages
+(`rules/projects/projects.md` § 54), the selected package identities, exact
+versions and fingerprints and their compatibility facts
+(`rules/platform/ffi.md` § 57). These trust facts are available before any
+dependent analysis proof is published. When declaration normalization needs
+Sema, its verified fingerprint is bound in a plan-qualified analysis snapshot
+without mutating the frozen plan. A trust-policy change invalidates every
+dependent proof and summary; unaffected independent analysis is reused only
+under the ordinary compatibility rules, and provenance survives scope merging
+for diagnostics and inspection.
 
 ---
 

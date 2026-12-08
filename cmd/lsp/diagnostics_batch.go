@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"sec/internal/sema"
 	"sort"
@@ -14,7 +13,7 @@ import (
 )
 
 // analyzeDiagnosticBatch runs Sema once for each represented directory/module
-// and effective target, and routes diagnostics back to their source documents. Parser diagnostics and
+// and compiler plan, routing diagnostics back to their source documents. Parser diagnostics and
 // recovery suppression remain local to the document that produced them.
 // Rules: rules/tooling/lsp.md — "Responsiveness model", "Recovery nodes";
 // rules/projects/modules.md — "Source directory and module membership";
@@ -76,12 +75,12 @@ func analyzeDiagnosticBatchContext(ctx context.Context, snapshots []lspserver.Sn
 			continue
 		}
 		module := programModulePath(parsed.Program)
-		// One Sema run serves every document of the same directory, module,
-		// and effective target. The module is assembled for the first
-		// document's target, so platform files for different targets (two
-		// `#target` files of one module) must not share a run: the second
-		// would be excluded from the assembly and receive no diagnostics.
-		key := normalizedSourcePath(filepath.Dir(path)) + "\x00" + module + "\x00" + lspActiveTarget(parsed.Program, path, overlay).String()
+		// A batch shares compiler facts only for one complete represented
+		// plan, including production/test view and project Target identity.
+		key, err := diagnosticPlanKey(snapshot.URI, parsed.Program, overlay)
+		if err != nil {
+			return nil, err
+		}
 		if module == "" {
 			key = snapshot.URI
 		}
@@ -222,6 +221,7 @@ func (s *server) publishDiagnosticBatch(dir string, generation uint64) error {
 		}
 		s.timerMu.Unlock()
 	}()
+	epoch := diagnosticAnalysisEpoch()
 	all := s.documentSnapshots.Snapshots()
 	selected := []lspserver.Snapshot{}
 	overlay := s.sourceOverlay()
@@ -235,92 +235,14 @@ func (s *server) publishDiagnosticBatch(dir string, generation uint64) error {
 	if len(selected) == 0 {
 		return nil
 	}
+	inputKey, err := diagnosticPublicationKey(selected, overlay)
+	if err != nil {
+		return err
+	}
 	dependencies := map[string]map[string]bool{}
 	results, err := analyzeDiagnosticBatchContext(ctx, selected, overlay, s.pitfallSettingsSnapshot(), dependencies)
 	if err != nil {
 		return nil
 	} // Cancelled work publishes neither facts nor diagnostics.
-	s.timerMu.Lock()
-	defer s.timerMu.Unlock()
-	if !current() {
-		return nil
-	}
-	latest := s.documentSnapshots.Snapshots()
-	if len(latest) != len(all) {
-		s.scheduleDiagnosticJobLocked(dir)
-		return nil
-	}
-	for _, snapshot := range all {
-		now, ok := s.documentSnapshots.Snapshot(snapshot.URI)
-		if !ok || now != snapshot {
-			s.scheduleDiagnosticJobLocked(dir)
-			return nil
-		}
-	}
-	if s.diagnosticDependencies == nil {
-		s.diagnosticDependencies = map[string]map[string]bool{}
-	}
-	files := map[string]bool{}
-	complete := true
-	for _, snapshot := range selected {
-		if dependencies[snapshot.URI] == nil {
-			complete = false
-		}
-		for file := range dependencies[snapshot.URI] {
-			files[file] = true
-		}
-	}
-	if complete {
-		s.diagnosticDependencies[dir] = files
-	} else {
-		delete(s.diagnosticDependencies, dir)
-	}
-	for _, snapshot := range selected {
-		published := results[snapshot.URI]
-		if crossTarget, ok := s.crossTargetResultFor(snapshot.URI, snapshot.Text); ok {
-			published = mergeCrossTargetDiagnostics(published, crossTarget)
-		}
-		published = parameterInsightDiagnostics(published, s.parameterInsight)
-		if err := s.notify("textDocument/publishDiagnostics", map[string]any{
-			"uri": snapshot.URI, "version": snapshot.Version, "diagnostics": published,
-		}); err != nil {
-			return err
-		}
-		if isProjectManifest(pathFromURI(snapshot.URI)) {
-			if s.publishedProjectManifests == nil {
-				s.publishedProjectManifests = map[string]bool{}
-			}
-			s.publishedProjectManifests[snapshot.URI] = len(published) > 0
-		}
-	}
-	if s.publishedProjectManifests == nil {
-		s.publishedProjectManifests = map[string]bool{}
-	}
-	// Deleted manifests no longer have a source snapshot to diagnose. Clear
-	// their retained errors; an unsaved overlay still wins over disk deletion.
-	for uri, published := range s.publishedProjectManifests {
-		if _, current := results[uri]; published && !current {
-			if _, err := lspserver.ReadSource(pathFromURI(uri), overlay.Sources); os.IsNotExist(err) {
-				results[uri] = []diagnostic{}
-			}
-		}
-	}
-	selectedURIs := map[string]bool{}
-	for _, snapshot := range selected {
-		selectedURIs[snapshot.URI] = true
-	}
-	manifestURIs := []string{}
-	for uri, items := range results {
-		if !selectedURIs[uri] && isProjectManifest(pathFromURI(uri)) && (len(items) > 0 || s.publishedProjectManifests[uri]) {
-			manifestURIs = append(manifestURIs, uri)
-		}
-	}
-	sort.Strings(manifestURIs)
-	for _, uri := range manifestURIs {
-		if err := s.notify("textDocument/publishDiagnostics", map[string]any{"uri": uri, "diagnostics": results[uri]}); err != nil {
-			return err
-		}
-		s.publishedProjectManifests[uri] = len(results[uri]) > 0
-	}
-	return nil
+	return s.commitDiagnosticBatch(dir, generation, diagnosticBatchInputs{all, selected, overlay, epoch, inputKey}, results, dependencies)
 }

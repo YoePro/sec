@@ -28,7 +28,7 @@ func (a *Analyzer) recordInterfaceInvocationEffects(caller CallableID, declared 
 		a.callGraph.addEffect(caller, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: source})
 	}
 	if !noAlloc {
-		a.callGraph.addArenaEffect(caller, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: source, UnknownAllocation: true})
+		a.callGraph.addArenaEffect(caller, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: source, UnknownAllocation: true, OpenDispatch: true})
 	}
 	if !noBlock {
 		a.callGraph.addBlockEffect(caller, BlockEffectSite{Kind: BlockEffectUnknownCallee, Source: source})

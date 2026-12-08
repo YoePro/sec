@@ -190,7 +190,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	fb.pendingArgumentCancels = fb.pendingArgumentCancels[:pendingCancels]
 	op := Operation{Kind: kind, Callee: callee, Operands: args, ArgumentActions: actions, Location: location(call.Token)}
-	if err := fb.forwardAllocationContext(&op, resolved, call); err != nil {
+	if err := fb.forwardAllocationContext(&op, resolved.Function, call.Token); err != nil {
 		return builtValue{}, err
 	}
 	if call.HasUnsafePrefix() {

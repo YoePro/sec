@@ -248,7 +248,9 @@ func (a *Analyzer) reportSetLiteralConstructions() {
 			if profile == "" {
 				profile = "unresolved"
 			}
-			a.addErrorAtToken(site.token, "set literal construction needs an allocation context, but target profile %q provides none; use an empty set or a target profile with an allocation context", profile)
+			a.addErrorAtTokenWithMetadata(site.token, diagnostics.CollectionGrowthWithoutAllocationContext,
+				"Use an empty set, a bounded set filled at run time, or a target profile with an allocation context.",
+				"set literal construction needs an allocation context, but target profile %q provides none; use an empty set or a target profile with an allocation context", profile)
 			continue
 		}
 		if !plan.Protected && site.reachable {

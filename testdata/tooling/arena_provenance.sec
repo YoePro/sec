@@ -1,0 +1,26 @@
+module main
+
+fn Owned() Result[void, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64u)
+    let first := try arena.New[byte]()
+    discard first
+    arena.Reset()
+    let mut moved :<- arena
+    let second := try moved.New[byte]()
+    discard second
+    return Ok()
+}
+
+fn Borrowed() Result[void, AllocationError] {
+    let mut buffer: byte[4] := [1, 2, 3, 4]
+    let mut scratch := Arena.FromBuffer(buffer)
+    let value := try scratch.New[byte]()
+    discard value
+    return Ok()
+}
+
+fn Fill(pool: ref mut Arena) Result[void, AllocationError] {
+    let value := try pool.New[byte]()
+    discard value
+    return Ok()
+}

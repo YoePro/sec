@@ -60,6 +60,10 @@ enum TestEventCode : int32_t {
   ExpectedValueHigh = 23,
   ActualValue = 24,
   ActualValueHigh = 25,
+  // The scalar payload of an unexpected union error precedes its record the
+  // same way (testing.md § 10.3).
+  ErrorPayload = 26,
+  ErrorPayloadHigh = 27,
 };
 
 constexpr int32_t kEventChannel = 3;
@@ -323,9 +327,14 @@ struct LowerTestHarnessPass
     for (func::CallOp call : calls) {
       builder.setInsertionPoint(call);
       Value payload;
-      if (call.getNumOperands() == 4)
+      auto code = call.getOperand(0).getDefiningOp<arith::ConstantOp>();
+      bool unexpected = code && cast<IntegerAttr>(code.getValue()).getInt() == UnexpectedError;
+      if (call.getNumOperands() == 4 || unexpected)
         payload = payloadOf(builder, call.getLoc(), call.getOperand(3));
-      if (call.getNumOperands() == 5) {
+      if (call.getNumOperands() == 5 && unexpected) {
+        emitValueRecords(builder, call.getLoc(), call.getOperand(1), call.getOperand(2),
+                         call.getOperand(4), ErrorPayload, ErrorPayloadHigh);
+      } else if (call.getNumOperands() == 5) {
         emitValueRecords(builder, call.getLoc(), call.getOperand(1), call.getOperand(2),
                          call.getOperand(3), ExpectedValue, ExpectedValueHigh);
         emitValueRecords(builder, call.getLoc(), call.getOperand(1), call.getOperand(2),

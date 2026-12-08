@@ -39,7 +39,7 @@ function metadata(name = "one / 𐐀", file = "file:///workspace/case_test.sec",
   return { module, identity: [name], name, category: "white-box", location: { uri: file, range: { start: { line: 1, character: 5 }, end: { line: 1, character: 17 } } }, actions: ["run", "debug"].map(kind => ({ kind, available: false, reason: "canonical test execution is unavailable", selection: { scope: "test", module, identity: [name], files: [file], run: "^literal$", targetOS: "linux", targetArch: "amd64", logicalTarget: "app", variant: "native" } })) };
 }
 function response(tests = [metadata()]) { return { compilationMode: "test", scope: "module", compilationValid: true, tests, actions: [] }; }
-function harness(t, docs = [document()], initialCapabilities = capabilities) {
+function harness(t, docs = [document()], initialCapabilities = capabilities, childProcess = undefined) {
   const events = Object.fromEntries(["open", "change", "close", "folders", "configuration", "state"].map(name => [name, event()]));
   const watchers = [];
   const pending = [];
@@ -47,20 +47,39 @@ function harness(t, docs = [document()], initialCapabilities = capabilities) {
   const log = [];
   const collection = () => {
     const entries = new Map();
-    return { entries, replace(items) { entries.clear(); for (const item of items) { entries.set(item.id, item); } }, add(item) { assert.ok(!entries.has(item.id), "duplicate native test ID"); entries.set(item.id, item); } };
+    return { entries, replace(items) { entries.clear(); for (const item of items) { entries.set(item.id, item); } }, add(item) { assert.ok(!entries.has(item.id), "duplicate native test ID"); entries.set(item.id, item); }, forEach(fn) { [...entries.values()].forEach(fn); } };
   };
+  const runs = [];
   const controller = {
     items: collection(),
     createTestItem(id, label, source) { return { id, label, uri: source, children: collection(), description: undefined, range: undefined }; },
-    createRunProfile() { assert.fail("unavailable execution must not expose an enabled profile"); },
-    createTestRun() { assert.fail("discovery must never fabricate a test run or outcome"); },
+    profiles: [],
+    createRunProfile(label, kind, handler, isDefault) {
+      assert.equal(client.initializeResult.capabilities.experimental?.testDiscovery?.executionAvailable, true, "unavailable execution must not expose an enabled profile");
+      const profile = { label, kind, handler, isDefault, dispose() {} };
+      this.profiles.push(profile);
+      return profile;
+    },
+    createTestRun(request) {
+      assert.ok(this.profiles.length, "discovery must never fabricate a test run or outcome");
+      const run = { request, events: [], output: [], ended: false };
+      for (const name of ["started", "passed", "failed", "skipped", "errored"]) { run[name] = (item, message) => run.events.push([name, item.id, message]); }
+      run.appendOutput = (text, _location, item) => run.output.push([text, item?.id]);
+      run.end = () => { run.ended = true; };
+      runs.push(run);
+      return run;
+    },
     dispose() {}
   };
   const vscode = {
     tests: { createTestController(id, label) { assert.equal(id, "sec.tests"); assert.equal(label, "SEC Tests"); return controller; } },
     CancellationTokenSource: Cancellation,
-    Uri: { parse: uri },
+    Uri: { parse: uri, file: file => uri(require("node:url").pathToFileURL(file).toString()) },
     Range: class { constructor(...values) { this.values = values; } },
+    Position: class { constructor(line, character) { this.line = line; this.character = character; } },
+    Location: class { constructor(source, position) { this.uri = source; this.position = position; } },
+    TestRunProfileKind: { Run: 1, Debug: 2 },
+    TestMessage: class { constructor(message) { this.message = message; } static diff(message, expected, actual) { return Object.assign(new this(message), { expectedOutput: expected, actualOutput: actual }); } },
     window: { createOutputChannel() { return { appendLine: line => log.push(line), dispose() {} }; } },
     commands: { registerCommand(name, fn) { commands.set(name, fn); return disposable(() => commands.delete(name)); } },
     workspace: {
@@ -90,15 +109,15 @@ function harness(t, docs = [document()], initialCapabilities = capabilities) {
   const original = Module._load;
   let register;
   try {
-    Module._load = function(name, ...args) { return name === "vscode" ? vscode : original.call(this, name, ...args); };
+    Module._load = function(name, ...args) { return name === "vscode" ? vscode : name === "child_process" && childProcess ? childProcess : original.call(this, name, ...args); };
     delete require.cache[require.resolve(path.join(output, "testing.js"))];
     register = require(path.join(output, "testing.js")).registerTesting;
   } finally { Module._load = original; }
   const context = { subscriptions: [] };
-  register(context, () => client);
+  register(context, () => client, () => childProcess?.compiler ?? "sec");
   const dispose = () => { for (const item of context.subscriptions.splice(0)) { item.dispose(); } };
   t.after(dispose);
-  return { controller, pending, commands, events, watchers, client, docs, log, dispose, vscode,
+  return { controller, pending, commands, events, watchers, client, docs, log, dispose, vscode, runs,
     roots: () => [...controller.items.entries.values()],
     leaves: () => [...controller.items.entries.values()].flatMap(file => [...file.children.entries.values()]) };
 }
@@ -257,12 +276,8 @@ test("canonical target selection refreshes native tests before old plan facts ca
   assert.match(h.leaves()[0].description, /app\/board \(linux\/armv7\)/);
 });
 
-// A real stdio server supplies the schema/identity/range data used by the UI;
-// the editor API is headless, while source discovery is the actual Go compiler.
-test("native test items accept actual sec/tests responses from the stdio LSP", { timeout: 90000 }, async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-testing-lsp-"));
-  let cleanupProcess = async () => {};
-  t.after(async () => { await cleanupProcess(); fs.rmSync(directory, { recursive: true, force: true }); });
+// startLSP builds and starts the real stdio language server.
+async function startLSP(directory) {
   const binary = path.join(directory, process.platform === "win32" ? "lsp.exe" : "lsp");
   execFileSync("go", ["build", "-trimpath", "-o", binary, "./cmd/lsp"], { cwd: path.join(root, ".."), timeout: 60000 });
   const child = spawn(binary, [], { cwd: path.join(root, ".."), stdio: ["pipe", "pipe", "pipe"] });
@@ -290,11 +305,23 @@ test("native test items accept actual sec/tests responses from the stdio LSP", {
       if (pending) { clearTimeout(pending.timeout); requests.delete(message.id); message.error ? pending.reject(new Error(message.error.message)) : pending.resolve(message.result); }
     }
   });
-  cleanupProcess = async () => {
+  const stop = async () => {
     for (const pending of requests.values()) { clearTimeout(pending.timeout); pending.reject(new Error("test ended")); }
     if (child.exitCode === null) { child.kill(); }
     await exited;
   };
+  return { request, send, stop };
+}
+
+// A real stdio server supplies the schema/identity/range data used by the UI;
+// the editor API is headless, while source discovery is the actual Go compiler.
+test("native test items accept actual sec/tests responses from the stdio LSP", { timeout: 90000 }, async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-testing-lsp-"));
+  let cleanupProcess = async () => {};
+  t.after(async () => { await cleanupProcess(); fs.rmSync(directory, { recursive: true, force: true }); });
+  const lsp = await startLSP(directory);
+  cleanupProcess = lsp.stop;
+  const { request, send } = lsp;
   const initialized = await request("initialize", { capabilities: {} });
   send({ jsonrpc: "2.0", method: "initialized", params: {} });
   const source = path.join(directory, "case_test.sec");
@@ -311,5 +338,119 @@ test("native test items accept actual sec/tests responses from the stdio LSP", {
   const actual = result.tests[0];
   assert.equal(h.leaves()[0].id, JSON.stringify([actual.location.uri, actual.module, actual.identity]));
   assert.deepEqual(h.leaves()[0].range.values, [actual.location.range.start.line, actual.location.range.start.character, actual.location.range.end.line, actual.location.range.end.character]);
-  assert.ok(actual.actions.every(action => !action.available));
+  const [run, debug] = actual.actions;
+  assert.equal(run.kind, "run");
+  assert.equal(run.available, true);
+  assert.deepEqual(run.command, ["test", "--json", "--target", `${run.selection.targetOS}-${run.selection.targetArch}`, "--run", run.selection.run, source]);
+  assert.equal(debug.available, false);
+  assert.equal(h.controller.profiles.length, 1, "the advertised execution path exposes one Run profile");
+});
+
+// Runs the advertised sec test command for the selected tests: one merged
+// invocation per test compilation, edited sources saved first, and every
+// sec test status mapped onto the native run (no second runner).
+test("Run executes the published sec test command and maps the structured report", async t => {
+  const { EventEmitter } = require("node:events");
+  const calls = [];
+  const report = { modules: [
+    { module: "sample", files: ["/workspace/case_test.sec"], compiled: true, diagnostics: 0, tests: [
+      { module: "sample", name: "passes", identity: ["passes"], file: "/workspace/case_test.sec", line: 2, column: 6, status: "passed", logs: ["note"] },
+      { module: "sample", name: "fails", identity: ["fails"], file: "/workspace/case_test.sec", line: 3, column: 6, status: "failed",
+        failures: [{ kind: "expect-failed", file: "/workspace/case_test.sec", line: 4, column: 5, notEqual: true, type: "int", expected: "3", actual: "2", message: "sum" }],
+        subtests: [{ module: "sample", name: "child", identity: ["fails", "child"], file: "/workspace/case_test.sec", line: 5, column: 9, status: "failed", failures: [{ kind: "unexpected-error", unexpectedError: "ParseError.InvalidHeader(7)" }] }] },
+      { module: "sample", name: "skips", identity: ["skips"], file: "/workspace/case_test.sec", line: 6, column: 6, status: "skipped", message: "later" },
+      { module: "sample", name: "unavailable", identity: ["unavailable"], file: "/workspace/case_test.sec", line: 7, column: 6, status: "execution-unavailable", message: "no execution provider" }
+    ] }
+  ] };
+  const childProcess = {
+    compiler: "/tools/sec",
+    spawn(command, args, options) {
+      calls.push({ command, args, options });
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+      child.kill = () => {};
+      setImmediate(() => { child.stderr.emit("data", Buffer.from("diagnostic\n")); child.stdout.emit("data", Buffer.from(JSON.stringify(report))); child.emit("close", 1); });
+      return child;
+    }
+  };
+  const executable = { experimental: { testDiscovery: { ...capabilities.experimental.testDiscovery, executionAvailable: true } } };
+  const docs = [document("file:///workspace/case_test.sec")];
+  let saved = 0;
+  docs[0].isDirty = true; docs[0].save = async () => { saved++; return true; };
+  const h = harness(t, docs, executable, childProcess);
+  const runnable = (name, file = "file:///workspace/case_test.sec") => {
+    const value = metadata(name, file);
+    value.actions[0].available = true; value.actions[0].reason = "";
+    value.actions[0].selection.run = `^(?:${name})$`;
+    delete value.actions[0].selection.logicalTarget; delete value.actions[0].selection.variant;
+    delete value.actions[1].selection.logicalTarget; delete value.actions[1].selection.variant;
+    for (const action of value.actions) { action.selection.files = ["/workspace/case_test.sec"]; }
+    value.actions[0].command = ["test", "--json", "--target", "linux-amd64", "--run", `^(?:${name})$`, "/workspace/case_test.sec"];
+    return value;
+  };
+  const tests = ["passes", "fails", "skips", "unavailable", "dropped"].map(name => runnable(name));
+  const blocked = metadata("blocked");
+  tests.push(blocked);
+  h.pending.shift().resolve(response(tests)); await settle();
+  assert.equal(h.controller.profiles.length, 1);
+  assert.match(h.leaves().find(item => item.label === "passes").description, /Run via sec test/);
+  assert.match(h.leaves().find(item => item.label === "blocked").description, /Run\/Debug unavailable/);
+  await h.controller.profiles[0].handler({ include: undefined, exclude: [] }, new Cancellation().token);
+  assert.equal(calls.length, 1, "one test compilation is one sec test invocation");
+  assert.equal(calls[0].command, "/tools/sec");
+  assert.deepEqual(calls[0].args, ["test", "--json", "--target", "linux-amd64", "--run", "(?:^(?:dropped)$)|(?:^(?:fails)$)|(?:^(?:passes)$)|(?:^(?:skips)$)|(?:^(?:unavailable)$)", "/workspace/case_test.sec"]);
+  assert.equal(calls[0].options.shell, false);
+  assert.equal(saved, 1, "edited sources are saved before sec test reads them");
+  const run = h.runs[0];
+  assert.ok(run.ended);
+  const byName = name => run.events.find(([kind, id]) => kind !== "started" && id === JSON.stringify(["file:///workspace/case_test.sec", "sample", [name]]));
+  assert.equal(byName("passes")[0], "passed");
+  const failed = byName("fails");
+  assert.equal(failed[0], "failed");
+  assert.equal(failed[2][0].message, "expected 3, actual 2 (type int): sum");
+  assert.equal(failed[2][0].expectedOutput, "3");
+  assert.deepEqual([failed[2][0].location.position.line, failed[2][0].location.position.character], [3, 4]);
+  assert.equal(byName("skips")[0], "skipped");
+  assert.match(byName("unavailable")[2].message, /execution-unavailable: no execution provider/);
+  assert.match(byName("dropped")[2].message, /did not compile/);
+  assert.match(byName("blocked")[2].message, /canonical test execution is unavailable/);
+  const child = run.events.find(([kind, id]) => kind === "failed" && id.includes("child"));
+  assert.equal(child[2][0].message, "unexpected error: ParseError.InvalidHeader(7)");
+  assert.ok(run.output.some(([text]) => text.includes("diagnostic")));
+  assert.ok(run.output.some(([text]) => text === "log: note\r\n"));
+});
+
+// End to end: the real LSP publishes the Run command, the Run profile
+// executes it with the real sec compiler on the native track, and the
+// outcomes reach the native run. Needs the Sec MLIR tools (SEC_MLIR_BIN)
+// and clang on a linux/amd64 host.
+test("Run executes real tests through sec test --json from real LSP metadata", { timeout: 300000 }, async t => {
+  if (!process.env.SEC_MLIR_BIN || process.platform !== "linux" || process.arch !== "x64") { t.skip("needs SEC_MLIR_BIN on linux/amd64"); return; }
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-testing-run-"));
+  let stopLSP = async () => {};
+  t.after(async () => { await stopLSP(); fs.rmSync(directory, { recursive: true, force: true }); });
+  const compiler = path.join(directory, "sec");
+  execFileSync("go", ["build", "-trimpath", "-o", compiler, "./cmd/compiler"], { cwd: path.join(root, ".."), timeout: 120000 });
+  const lsp = await startLSP(directory);
+  stopLSP = lsp.stop;
+  const initialized = await lsp.request("initialize", { capabilities: {} });
+  lsp.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+  fs.mkdirSync(path.join(directory, "calc"));
+  fs.writeFileSync(path.join(directory, "calc", "calc.sec"), "module calc\n\nfn Add(a: int, b: int) int {\n    return a + b\n}\n");
+  const source = path.join(directory, "calc", "calc_test.sec");
+  const text = 'module calc\n\ntest "adds" {\n    testing.Expect(Add(1, 2) == 3)\n}\n\ntest "fails" {\n    testing.ExpectEqual(3, Add(1, 1), "sum")\n}\n\ntest "skips" {\n    testing.Skip("later")\n}\n';
+  fs.writeFileSync(source, text);
+  const sourceURI = require("node:url").pathToFileURL(source).toString();
+  lsp.send({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri: sourceURI, languageId: "sec", version: 1, text } } });
+  const h = harness(t, [document(sourceURI)], initialized.capabilities, { ...require("node:child_process"), compiler });
+  const waiting = h.pending.shift();
+  waiting.resolve(await lsp.request("sec/tests", waiting.params)); await settle();
+  assert.equal(h.leaves().length, 3);
+  await h.controller.profiles[0].handler({ include: undefined, exclude: [] }, new Cancellation().token);
+  const outcomes = Object.fromEntries(h.runs[0].events.filter(([kind]) => kind !== "started").map(([kind, id, messages]) => [JSON.parse(id)[2][0], { kind, messages }]));
+  assert.equal(outcomes.adds?.kind, "passed", JSON.stringify(h.runs[0]));
+  assert.equal(outcomes.fails?.kind, "failed");
+  assert.equal(outcomes.fails.messages[0].message, "expected 3, actual 2 (type int): sum");
+  assert.equal(outcomes.fails.messages[0].location.position.line, 7);
+  assert.equal(outcomes.skips?.kind, "skipped");
 });

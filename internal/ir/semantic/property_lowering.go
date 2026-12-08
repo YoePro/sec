@@ -205,6 +205,9 @@ func (fb *functionBuilder) callAccessor(kind PropertyAccessKind, access sema.Res
 		owner = *owner.Element
 	}
 	op := Operation{Kind: OpDirectCall, Callee: callee, Operands: operands, ArgumentActions: actions, Property: &PropertyFacts{Kind: kind, Owner: canonicalSemaType(owner), Name: access.Name, Static: access.Static}, Location: location(token)}
+	if err := fb.forwardAllocationContext(&op, accessor, token); err != nil {
+		return builtValue{}, err
+	}
 	ret, err := fb.owner.internSignatureType(accessor.ReturnType)
 	if err != nil {
 		return builtValue{}, err

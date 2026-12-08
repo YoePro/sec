@@ -101,3 +101,60 @@ func TestEventCollectorAttachesEqualityValues(t *testing.T) {
 		t.Fatalf("value record not decoded: %v", err)
 	}
 }
+
+// TestEventCollectorAttachesErrorPayloads attaches the payload halves that
+// precede an unexpected union error to that failure as Type.Variant(value),
+// keeps a variant without payload to its identity, and rejects payload records
+// for a variant without one, an incomplete payload, and a payloaded variant
+// whose records are missing.
+// Rules: rules/tooling/testing.md — §§ 10.3, 19.1-19.3, 36.1.
+func TestEventCollectorAttachesErrorPayloads(t *testing.T) {
+	request := nativeRequest(t)
+	unexpected := &request.Artifact.Tests[0].Assertions[3]
+	unexpected.ErrorType = "ParseError"
+	unexpected.ErrorValues = map[uint32]string{0: "ParseError.InvalidHeader", 1: "ParseError.Truncated"}
+	unexpected.ErrorPayloads = map[uint32]*ValueFormat{0: {Kind: "signed", Bits: 64}}
+	count := uint32(len(request.Artifact.Tests))
+	payload := func(kind EventKind, value uint32) Event {
+		return Event{Kind: kind, Test: 1, Assertion: 4, Payload: value}
+	}
+	failure := func(identity uint32) Event {
+		return Event{Kind: EventUnexpectedError, Test: 1, Assertion: 4, Payload: identity}
+	}
+	run := func(events ...Event) (Report, error) {
+		stream := append([]Event{{Kind: EventRunStarted, Payload: count}, {Kind: EventTestStarted, Test: 1}}, events...)
+		stream = append(stream, Event{Kind: EventTestFinished, Test: 1, Payload: 1})
+		for id := uint32(2); id <= count; id++ {
+			stream = append(stream, Event{Kind: EventTestStarted, Test: id}, Event{Kind: EventTestFinished, Test: id})
+		}
+		stream = append(stream, Event{Kind: EventRunFinished, Payload: count})
+		collector := newEventCollector(request)
+		for _, event := range stream {
+			if _, err := collector.accept(event); err != nil {
+				return Report{}, err
+			}
+		}
+		return collector.finalReport(), nil
+	}
+	report, err := run(payload(EventErrorPayload, 0xfffffff9), payload(EventErrorPayloadHigh, 0xffffffff), failure(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := report.Invocations[0].Failures[0].UnexpectedError; got != "ParseError.InvalidHeader(-7)" {
+		t.Fatalf("payloaded variant = %q", got)
+	}
+	if report, err = run(failure(1)); err != nil || report.Invocations[0].Failures[0].UnexpectedError != "ParseError.Truncated" {
+		t.Fatalf("unit variant = %+v, %v", report.Invocations, err)
+	}
+	for name, events := range map[string][]Event{
+		"payload for unit variant": {payload(EventErrorPayload, 1), payload(EventErrorPayloadHigh, 0), failure(1)},
+		"incomplete payload":       {payload(EventErrorPayload, 1), failure(0)},
+		"missing payload":          {failure(0)},
+		"high half first":          {payload(EventErrorPayloadHigh, 0)},
+		"payload then equality":    {payload(EventErrorPayload, 1), payload(EventErrorPayloadHigh, 0), {Kind: EventExpectFailed, Test: 1, Assertion: 1}},
+	} {
+		if _, err := run(events...); err == nil {
+			t.Fatalf("%s: stream accepted", name)
+		}
+	}
+}

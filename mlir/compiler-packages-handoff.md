@@ -760,7 +760,11 @@ errors: IR selects the variant index via union.is-variant into a uint32 event op
 TestAssertion.ErrorVariants -> host renders Type.Variant). LT-D4 done (one harness per sec test
 run: BuildOptions.TestIDBase, sec-lower-test-harness runner=/runners=/test-count=, a generated
 sec.test.harness main module; all test-plan objects export their symbols; test entries have no
-inputs - IR verifier + harness invariant). Open: LT-D3b (union payload values), LT-B3b (defer Expect/Log;
+inputs - IR verifier + harness invariant). LT-D3b done (union error scalar payloads: guarded
+report block per variant, unexpected-error event with identity + payload, harness records 26/27,
+host renders Type.Variant(value)). LT-J done (editor Run: LSP Run actions carry the exact
+sec test --json command; VS Code Run profile executes it, maps the report; new setting
+sec.compiler.path). Open: LT-J2 (Run with a selected logical Target/Variant, MD-160), LT-B3b (defer Expect/Log;
 outcome after cleanup vs run-function-before-return), LT-B3c (MD-161).
 Note for Codex/owner: at 14:01-14:12 an in-progress internal/parser edit broke slice-range
 parsing (`source[start..<end]`, sec/core/number_parse.sec 57:27), failing many secmlir/IR slice
@@ -775,28 +779,106 @@ recovery falls back to the index when that parses cleanly, else keeps the recove
 Regression: internal/parser TestTryHandlerAfterIndexedOperand; parser+cst suites pass.
 (end Claude claim)
 
-## Codex release — compiler plan isolation (2026-12-07)
+## Claude release — formatting.yaml incremental snapshots (2026-12-08)
 
-Closed testing.compiler-verification-v1.plan-isolation intact: testing.yaml
-Remaining 15 -> 14; owner 6 -> 5; Partial unchanged. New compiler regression suite
-and testdata/compiler_testing/plan_isolation fixtures; oracle docs updated.
-No compiler production, source-language testing, sec/, manual/, Sema/IR/lowering
-changes. Claude's parseBracketExpression fix and active test-runtime claim read
-and left untouched. All working sets released; previous own completed release
-removed (durable generated/metamorphic and parser evidence remains in governance).
+Closed tooling.cst-lexical-foundation incremental-snapshot-whitespace-rebase intact; split
+incremental-snapshot-declaration-reparse into declaration-reparse-parser-fragment,
+-snapshot-splice and -formatter-wiring (open). New internal/cst/rebase_exact.go
+(ParsedDocument.RebaseExact: exact AST/parser-result positions after indentation, in-line
+spacing and comment-text edits); formatter documentSnapshot (snapshot.go) serves Format's first
+pass and formattingRegions. Note for Codex: cst.listCloses no longer treats any group with a
+comma inside as a trailing-comma list (it accepted malformed `let a := 1, b := 2,`, `T[int, 4,]`,
+switch bodies); only parser-marked lists qualify. commentClass is exported as cst.CommentClass.
+testdata/sema/atomic_fence_synchronization.sec line 4 aligned (TestAtomicSourceFormatting failed
+at HEAD).
+Also closed tooling.formatter-v2 formatter-register-surface (owner 2026-12-08: software registers
+without a hardware address are Sec 0.1; the formatter may handle registers): tests only, new
+internal/formatter/register_surface_test.go; formatter-v2 status is now implemented.
+Also closed declaration-reparse-parser-fragment: new internal/parser/fragment.go
+(ParseTopLevelFragment) and lexer.Lexer.Seek. Note for Codex: ParseProgram's loop body moved
+unchanged into parser.parseTopLevelItem (internal/parser/parser.go); the whole parser suite passes.
+Also closed declaration-reparse-snapshot-splice: new internal/cst/reparse.go (ParsedDocument.Reparse,
+CST/AST splice of reparsed top-level items); rebase_test.go rebaseDifference reports the first
+differing syntax node, group, trivia and owner.
+Also closed declaration-reparse-formatter-wiring (internal/formatter/snapshot.go documentSnapshot ->
+Reparse). formatting.yaml now has no remaining items; cst-lexical-foundation and formatter-v2 are implemented.
 
-One shared real layout cache alternates four actual target plans (64/32-bit,
-LP64/LLP64) and revisits earlier ones; cold answers and independent width/ABI/
-profile facts check misses and genuine exact-plan warm hits. Same-process Sema
-reanalysis keeps ABI-dependent diagnostics stable. Real multi-Variant project
-builds execute build 11 in both outputs, keep distinct artifact identities, and
-rebuild as version 12 after intervening ARM64/AMD64 LLVM emissions with exact
-triples. Cross emissions and unsupported ARM64 link failure preserve siblings;
-failed linking publishes no host/fallback executable. Existing required-path test
-also observes real sec-mlir-opt and rejects fallback after mandatory-driver failure.
 
-Validation: configured native/path normal 7.725s; final race 46.304s; full layout
-0.029s, testsupport 0.332s, traceability 0.403s; vet clean. Cross artifacts inspected,
-not run on the host. Missing optional native prerequisites skip explicitly and
-cannot certify conformance. No persistent compiled-artifact cache or whole-target
-conformance claim. Durable commands/results in testing.yaml. No action for Claude.
+## Claude claim — allocation.yaml (2026-12-08)
+
+Owner 2026-12-08: Claude picks one governance file and works it down; chosen allocation.yaml
+(P19 home: allocation context, Arena, allocation effects). Working set: governance/allocation.yaml
+and the code its items need (internal/sema allocation_*/analyzer_noalloc/arena facts, Semantic IR
+allocation operations, lowering where an item requires it). Blocked points (MD-152) are not taken.
+
+Progress: MD-039 step 4 closed (new md039_conformance_test.go, cmd/lsp string_materialization_parity_test.go);
+string.FromByteArray/FromRuneArray now publish a string-materialization allocation site
+(string_materialization_calls.go, allocation_context_facts.go; the readiness gate leaves them to
+Semantic IR's P23 boundary). Note for parser owners: TestImplInvalidFixture and
+TestUnitMetadataDeclarationsAreUnique fail with the HEAD parser too (extra P2017 impl diagnostics).
+New diagnostic S1293 allocation.collection-growth-without-context (internal/diagnostics, explanation in
+ownership_memory.json): collection growth on targets with unresolved allocation capabilities; set-literal
+context error now carries it. noalloc stays on the root-graph policy (S1108).
+Compiler-known allocation audit: set algebra, map upsert, fill (array and string), materializing ToString and
+StringView.ToString now publish allocation (compiler_known_calls.go, compiler_known_fill.go, map_index_plans.go,
+string_view_members.go, collection_allocation.go). Note for the lifetime/tooling work in flight:
+TestReturnedReferenceSummaryHover and TestHoverReportsCallableOutsideActiveRootReachability fail with or
+without these changes (verified with go -overlay).
+Closure environments (owner decision 2026-12-08: escaping capturing closures may allocate, effect at the
+escape point): new ArenaEffectClosureEnvironment kind (closure_environment_escape.go) recorded at return,
+assignment into an outliving place and collection insertion through a non-local reference; hooks in
+analyzer.go (assignment defer), return_ownership.go and collection_allocation.go. Rules amended:
+lambda-functions.md § 25, allocation.md § 18(2a), closure_analysis.md § 15(5a).
+Context propagation (owner decision 2026-12-08: open dispatch conservatively requires context): new
+ArenaEffectSite.OpenDispatch flag (function-value, interface, constraint, ToString and unproven-cleanup sites)
+counted by AllocationContextRequirements; new Analyzer.RequiresAllocationContextOf(Function) answers per
+specialization. Semantic IR: declareAllocationContext/forwardAllocationContext use the exact callable
+(accessors were missed), accessor calls forward the context (property_lowering.go, property_ops.go verifier),
+defer bodies take it as first hidden region input (defer_producer.go, cleanup_ops.go, allocation_context.go).
+Rules: allocation.md § 6(4a), P19 § 81 note.
+
+
+
+
+## Codex release — Arena provenance presentation (2026-12-08)
+
+Closed tooling.semantic-ir-v2's last original Arena domain/epoch/allocation-context
+point. This ID 1 -> 0, status implemented; tooling.yaml Remaining 12 -> 11.
+ArenaFacts enumerates detached, source-qualified existing observations; shared
+DisplayLines feeds Arena hover and the verbose analyse arenas section. Full
+canonical domain identities now remain visible, including across owner moves.
+Allocation-context selection/origin descriptions reuse existing services.
+No allocation inference, runtime, Semantic IR/MLIR or sec/ changes.
+
+Released: internal/sema/arena_facts_at.go + new arena_tooling.go/test;
+cmd/compiler/analyse.go + new analyse_arenas.go/test; cmd/lsp/arena_hover.go +
+new arena_provenance_test.go; testdata/tooling/arena_provenance.sec;
+governance/tooling.yaml. Previous own finished release removed; its evidence
+remains in governance. All working sets released; no action required from Claude.
+
+Normal Sema/CLI/LSP 0.110s/5.062s/29.225s (includes existing allocation-context
+origins and Arena hover); race 1.229s/11.301s/61.488s. Tests cover every depth,
+query isolation/reset, epoch after Reset, moves, borrowed/caller backing,
+shared text, deterministic filtered reports and unsaved source replacement.
+Vet and traceability pass; governance 0 problems, canonical, 59 valid paths.
+No full-suite acceptance claim. Broader tooling.arena physical/dependency/mentor
+items remain open under their own integration; this closes presentation only.
+
+## Claude release — MD-161 and MD-045 rulebook sync (2026-12-08)
+
+Integrated both corrections; moved to rules/corrections/applied/ (…-20261208.md)
+and removed MD-045 and MD-161 from missing-decisions.yaml. Rulebook text only,
+no compiler code. Rulebooks: testing.md § 21.5 (+ §§ 12–14, 17, 18.3, 22.4, 22.7,
+43), defer.md § 34; attributes.md §§ 96–98 (+ §§ 3, 5.3, 7, 68(8)–(9), 72(6),
+84, 85, 93), grammar.md §§ 14(12), 27(8), 101(5), functions.md §§ 24–25,
+interfaces.md §§ 2, 5–7, stack_analysis.md § 95 (+ §§ 30, 32, 33, 85),
+call_graph.md §§ 47(5), 49(4), 80(6)–(9), closure_analysis.md §§ 20(8),
+52(8), effect_analysis.md §§ 12(6), 65(5), 66(5), ffi.md §§ 42, 57,
+platform_model.md § 23, projects.md §§ 46(5), 54, incremental_compilation.md
+§ 13(4), diagnostics.md § 5(16), cli.md § 11 (`sec contracts generate|validate`).
+Governance (remaining, added − closed): analysis +6 (two old MD-045-blocked
+stack items replaced by split items), attributes +3, ffi +4, declarations +2,
+platform +2, compiler +1, errors_diagnostics +1, formatting +1, parser +1,
+tooling +1, tooling_projects +1, testing 0 (LT-B3b/LT-B3c rewritten). Plus 70
+MD-045 and 25 MD-161 required_tests. No action required from Codex; Remove at
+next cleanup.

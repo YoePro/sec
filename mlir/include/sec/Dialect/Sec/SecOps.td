@@ -765,7 +765,10 @@ def Sec_TestEventOp : Sec_Op<"test.event"> {
     the subtest's compact site id within its test; `subtest-finished` carries
     the child's 8-bit outcome (testing.md §§ 22, 36). An `expect-failed` or
     `require-failed` event of an equality expectation may carry the expected
-    and actual values, two scalars of one type (testing.md §§ 18.6, 19).
+    and actual values, two scalars of one type (testing.md §§ 18.6, 19). An
+    `unexpected-error` event carries the error identity (an integer value or
+    a union error's variant index), optionally followed by that variant's
+    scalar payload (testing.md § 10.3).
   }];
   let arguments = (ins StrAttr:$kind, I32Attr:$assertion, Variadic<AnyType>:$value);
   let hasVerifier = 1;

@@ -269,6 +269,11 @@ const (
 	// a string or whose body is not a parameterless void callable
 	// (testing.md §§ 22.2-22.3).
 	InvalidTestingRunArguments = "S1292"
+	// CollectionGrowthWithoutAllocationContext rejects a reachable collection
+	// growth or core array materialization, a nonempty set literal, or an
+	// escaping closure environment, on a target profile that provides no
+	// allocation context (allocation.md §§ 3(2a), 18(2a), 22).
+	CollectionGrowthWithoutAllocationContext = "S1293"
 	// AssignmentInCondition rejects `=` written where a boolean condition is
 	// required: if, else if, while, assert and match guards (diagnostics.md
 	// § 23; parser_recovery.md § 7.3).
@@ -1209,6 +1214,9 @@ var registry = map[string]Definition{
 	},
 	InvalidTestingTerminationArguments: {
 		ID: InvalidTestingTerminationArguments, Name: "testing.invalid-termination-arguments", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,
+	},
+	CollectionGrowthWithoutAllocationContext: {
+		ID: CollectionGrowthWithoutAllocationContext, Name: "allocation.collection-growth-without-context", Family: "allocation", DefaultSeverity: SeverityError, Mandatory: true,
 	},
 	InvalidTestingRunArguments: {
 		ID: InvalidTestingRunArguments, Name: "testing.invalid-run-arguments", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-08 (§§ 47(5), 49(4), 80(6)–(9) callable stack and reentry guarantees); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/call_graph.md`
@@ -1323,6 +1323,8 @@ rulebooks.
 
 **§ 47(4)** The semantic model is fixed here.
 
+**§ 47(5)** The stack bound and reentry properties are written as `@stackBound` and `@noReentry` (`rules/foundations/attributes.md` §§ 96–98). Each normalized guarantee is attached to the canonical `CallableContractID` of its callable contract, per measurement level and CompilationPlan, with its proof classification and trust provenance. Verified facts and trusted assumptions stay distinguishable.
+
 ---
 
 ## § 48 Closed target set
@@ -1367,6 +1369,8 @@ open-world provenance.
 ```
 
 **§ 49(3)** Analysis uses the contract as the public upper bound.
+
+**§ 49(4)** An open callable contract publishes only the guarantees valid for every target it permits. Known targets do not close the set; every implementation admitted to an exported contract must satisfy it.
 
 ---
 
@@ -1961,6 +1965,14 @@ ClosedTargetSet.
 
 **§ 80(5)** When recursion is permitted, unknown reentry may produce information or warning
 according to profile policy.
+
+**§ 80(6)** The source spelling of `NoReentry` is `@noReentry` (`rules/foundations/attributes.md` § 97). It excludes reentrant execution across the covered callable or foreign boundary into the already active caller-side frame chain, including callbacks and other indirect routes that can reactivate such frames. The guarantee covers every permitted reachable path, including failure and cleanup paths. A missing fact about an open callback or foreign boundary is not proof of exclusion.
+
+**§ 80(7)** `@noReentry` is not a general prohibition of recursion. Ordinary recursion that stays within the analyzed invocation, including a fully analyzed recursive SCC, is permitted where the recursion policy permits it and any finite stack obligation is proved. A path that can reenter the pre-existing caller-side chain is never relabeled as ordinary recursion to satisfy the guarantee, and the exclusion is used only for the boundary and caller relationship its proof actually covers.
+
+**§ 80(8)** A Sec implementation proves the exclusion from the canonical call graph, including permitted target sets, callback contracts and transitive reentry facts. A foreign, runtime or platform claim requires the trust and compatibility rules of `rules/platform/ffi.md` § 57. Closed, completely modeled reentry edges take part in ordinary recursion analysis; `@noReentry` excludes only edges that the verified or authorized contract genuinely excludes (`rules/analysis/stack_analysis.md` § 32).
+
+**§ 80(9)** A failed required no-reentry proof is a mandatory analysis diagnostic that identifies the relevant boundary or the unknown reentry path.
 
 ---
 

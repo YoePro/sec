@@ -36,5 +36,10 @@ func spawnResultHover(analyzer *sema.Analyzer, token lexer.Token) string {
 		"- creation result: `" + lspTypeName(result.Raw) + "`",
 		"- successful handle: `" + lspTypeName(result.Handle) + "`",
 	}
+	for _, fact := range analyzer.SpawnTransfers() {
+		if fact.Source.File == token.File && fact.Source.Line == token.Line && fact.Source.Column == token.Column {
+			lines = append(lines, "", "**Transfer provenance**", "", fact.Display())
+		}
+	}
 	return strings.Join(lines, "\n")
 }

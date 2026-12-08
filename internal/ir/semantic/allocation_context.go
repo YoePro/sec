@@ -140,6 +140,14 @@ func verifyAllocationContexts(module *Module, fn *Function, functions map[Functi
 				if !typeHasKind(module.Types, values[operand].Type, TypeAllocationContext) {
 					continue
 				}
+				// A defer body receives the active context as its first,
+				// hidden input; its region is verified as that callee.
+				if op.Kind == OpCleanupDeferRegister && index == 0 {
+					if _, known := origins[operand]; !known {
+						return fmt.Errorf("cleanup.defer-register passes an allocation context without an origin")
+					}
+					continue
+				}
 				if (!callNeedsContext && !allocating) || index != 0 || op.AllocationContext == nil || op.AllocationContext.Value != operand {
 					return fmt.Errorf("allocation context escapes through %s", op.Kind)
 				}

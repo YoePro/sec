@@ -2,8 +2,8 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-02
-- **Last updated:** 2026-11-09 (§ 9.7 test execution context, owner decision)
-- **Document revision:** 1.1
+- **Last updated:** 2026-12-08 (§ 21.5 testing operations during deferred cleanup); 2026-11-09 (§ 9.7 test execution context, owner decision)
+- **Document revision:** 1.2
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `814a584`
 - **Canonical path:** `rules/tooling/testing.md`
@@ -852,6 +852,8 @@ Sema must treat following code in the same reachable path according to the canon
 
 Controlled termination through `testing.Pass()` performs ordinary cleanup before leaving the invocation.
 
+`testing.Pass()` is not permitted inside a deferred block of the invocation it would terminate (§ 21.5).
+
 ### 12.4 Existing failure
 
 If a failure has already been recorded in the current invocation, `testing.Pass()` terminates the invocation but does not erase the failure.
@@ -887,6 +889,8 @@ terminates the current invocation
 performs ordinary controlled cleanup
 ```
 
+`testing.Fail` is not permitted inside a deferred block of the invocation it would terminate (§ 21.5).
+
 ### 13.3 No argument-free form
 
 Sec 0.1 does not define:
@@ -919,6 +923,8 @@ records the reason
 terminates the current invocation
 performs ordinary controlled cleanup
 ```
+
+`testing.Skip` is not permitted inside a deferred block of the invocation it would terminate (§ 21.5).
 
 ### 14.3 Runtime conditions
 
@@ -1041,6 +1047,8 @@ the current invocation terminates
 ordinary cleanup executes
 ```
 
+`testing.Require` is not permitted inside a deferred block of the invocation it would terminate, whatever its condition (§ 21.5).
+
 ### 17.2 Optional message
 
 The overload:
@@ -1085,6 +1093,8 @@ testing.RequireEqual(expected, actual)
 ```
 
 records a failure and terminates the current invocation when the values are not equal.
+
+`testing.RequireEqual` is not permitted inside a deferred block of the invocation it would terminate, whatever its operands (§ 21.5).
 
 ### 18.4 Optional message
 
@@ -1243,6 +1253,76 @@ restore global state
 
 unless such cleanup follows from ordinary owned values, explicit `defer`, or execution-provider isolation.
 
+### 21.5 Testing operations during deferred cleanup
+
+(1) Controlled test termination is invocation-level control flow, not a local exit from a deferred cleanup block. The restrictions on escaping an executing defer (`rules/control-flow/defer.md` §§ 15–17) apply to testing operations as they apply to `return` and error propagation.
+
+(2) A deferred block must not contain a testing operation that can perform controlled termination of the invocation to which the executing defer belongs. The following compiler-known operations are forbidden at that boundary, including every supported overload:
+
+```text
+testing.Pass
+testing.Fail
+testing.Skip
+testing.Require
+testing.RequireEqual
+```
+
+(3) The restriction is based on the resolved operation and its invocation target, not on its spelling, its arguments or the result of a condition. A statically true condition or an equal pair of operands does not make `testing.Require` or `testing.RequireEqual` legal in such a defer. The ordinary semantic validation rules for active source apply; there is no exception for a branch proven unreachable at runtime.
+
+(4) Nested ordinary statement blocks, branches, loops and block expressions inside the deferred block do not create an exemption from (2). A local result continuation in a block expression does not change the test invocation targeted by a terminal testing operation.
+
+(5) A separately established legal invocation boundary is not the enclosing defer's invocation. A valid `testing.Run` child body, where otherwise permitted, targets its own test invocation (§ 22.4); a termination in the ordinary body of that child is not forbidden merely because an ancestor invocation is executing a defer. The child's own defers obey (2)–(4) with respect to the child. This paragraph does not authorize subtest creation during cleanup, testing operations in ordinary helper functions or lambdas, or any otherwise forbidden invocation form.
+
+(6) Invalid, independently of native execution support:
+
+```sec
+test "terminal operations in cleanup" {
+    defer {
+        testing.Pass()
+    }
+}
+```
+
+```sec
+test "fatal requirement in cleanup" {
+    defer {
+        testing.Require(true)
+    }
+}
+```
+
+(7) `testing.Expect`, `testing.ExpectEqual` and `testing.Log` remain legal in a defer belonging to a valid test or subtest context, subject to all their ordinary argument, equality and semantic rules.
+
+(8) These operations record into the test invocation whose defer is executing. A failed expectation records a failure and does not terminate the defer or change its cleanup continuation. Logging does not change the outcome.
+
+(9) Failure is monotonic (§§ 9.5–9.6). A failure recorded during controlled cleanup makes the final invocation outcome `Failed` even when the body completed normally or requested `testing.Pass` or `testing.Skip`. A recorded failure cannot be erased by a later successful expectation or a log record. The handling of abnormal execution faults and unavailable execution is unchanged.
+
+(10) The final controlled outcome of an invocation accounts for all ordinary deferred cleanup before it is published. A provisional success or skip is not published as a final result while an applicable defer can still record a failure. Ordinary source-ordered cleanup and exact-once destruction are preserved; panic semantics, cleanup scheduling and non-local error propagation are unchanged.
+
+(11) A child invocation's final outcome is determined after its own cleanup. Failure propagation to the parent (§ 22.7) and the meaning of a child skip (§ 22.8) then apply.
+
+(12) Legal:
+
+```sec
+test "cleanup expectation" {
+    defer {
+        testing.ExpectEqual(1, 2)
+        testing.Log("Cleanup continued")
+    }
+    testing.Pass()
+}
+```
+
+The controlled outcome is `Failed`; the log is recorded and the remaining ordinary cleanup executes.
+
+(13) Sema rejects each forbidden operation occurrence with a mandatory semantic diagnostic that names the operation and its defer boundary, for example:
+
+```text
+testing.Require cannot terminate a test invocation from its defer body
+```
+
+A related location may identify the enclosing defer, and the help should point to a non-terminal expectation where one can record a cleanup failure instead. The check is part of semantic analysis, independent of Semantic IR construction, native execution availability and the selected testing provider; `sec check` and the LSP report it in every applicable test compilation context. Semantic IR defensively rejects a terminal testing operation in a deferred block and never lowers it as a non-terminal record, synthesizes a replacement result or re-enters cleanup.
+
 ---
 
 ## 22. Subtests
@@ -1285,6 +1365,8 @@ unexpected Err propagation
 
 terminate the current subtest invocation rather than the parent invocation.
 
+The child's own deferred blocks follow § 21.5 with respect to the child invocation.
+
 ### 22.5 Synchronous execution
 
 `testing.Run` is synchronous.
@@ -1317,7 +1399,7 @@ Ignoring the returned value is legal.
 
 ### 22.7 Failure propagation to parent
 
-If any child invocation fails, the parent invocation is marked failed.
+If any child invocation fails, the parent invocation is marked failed. A failure recorded by the child's own deferred cleanup counts as a child failure (§ 21.5(11)).
 
 The parent body may continue after `testing.Run` returns.
 
@@ -2362,6 +2444,19 @@ ExpectEqual
 RequireEqual
 failure monotonicity
 cleanup on every controlled terminal path
+Pass, Fail, Skip, Require and RequireEqual (every overload) directly inside a test defer are rejected
+Require(true) and RequireEqual with equal operands inside a defer are rejected
+a terminal operation nested in a conditional, loop or block expression inside a defer is rejected
+a terminal operation in a runtime-unreachable active branch of a defer is rejected
+the defer rejection is reported with native execution unavailable
+Expect, ExpectEqual and Log inside a test defer are accepted
+equality validation still applies to cleanup expectations
+a function or lambda called from a defer keeps its own return semantics
+terminal operations outside a defer keep their termination, cleanup and outcome semantics
+a failed cleanup expectation after normal completion, Pass or Skip gives Failed
+a failed cleanup expectation is followed by its log and the remaining cleanup, each once in order
+later successful cleanup expectations and logs keep an earlier failure
+side-effecting equality operands in a cleanup expectation are evaluated exactly once
 ```
 
 ### 43.3 Subtest tests
@@ -2379,6 +2474,9 @@ duplicate runtime sibling name
 empty runtime name
 cleanup before Run returns
 Pass/Fail/Skip apply to current child
+each terminal operation in a subtest's own defer is rejected
+a legal termination in a separately established child invocation is not rejected as an enclosing-defer termination
+a child failing only through its own deferred expectation fails and propagates failure to the parent
 ```
 
 ### 43.4 Discovery tests

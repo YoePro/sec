@@ -153,6 +153,8 @@ return value
 
 § 6(4) Imported, indirect, interface, generic, recursive, and bodyless callables must carry sufficient allocation-effect metadata or be handled conservatively.
 
+§ 6(4a) **Owner decision (2026-12-08).** An open dispatch into Sec code — a call through a function value whose target is not known, an interface dispatch, a constrained-generic call in a template, or an unproven generic cleanup — conservatively requires the ambient allocation context, because its target may. Closed target sets (flow-proven callable identities, concrete specializations, known direct targets) are used first; a concrete specialization answers for itself, not for its template. Runtime-contract and foreign boundaries never require a Sec context (P19 § 64).
+
 § 6(5) A caller may provide an allocation context to a callee without exposing that context in ordinary source syntax when the callable contract permits implicit propagation.
 
 § 6(6) Explicit context selection overrides the implicit context only for the operation/API contract that accepts it.
@@ -408,6 +410,8 @@ reference or slice
 § 18(1) Closure creation must not allocate merely to repair an illegal captured-reference lifetime.
 
 § 18(2) If a closure representation is canonically allocation-capable, that allocation must be explicit in its semantic effect and must not change capture ownership rules.
+
+§ 18(2a) **Owner decision (2026-12-08).** A callable value that may carry a capturing environment is allocation-capable where it escapes its environment's frame (return, storage into a place that outlives the frame, insertion into such a collection). The may-allocate effect sits at that escape point and uses the active allocation context; values proven to carry no environment never allocate (`lambda-functions.md` § 25).
 
 § 18(3) Allocation may intentionally create storage whose lifetime covers later execution only through an operation whose contract explicitly creates such owned storage.
 

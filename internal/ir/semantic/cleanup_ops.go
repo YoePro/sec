@@ -120,7 +120,12 @@ func verifyCleanupOperation(module *Module, op Operation, values map[ValueID]Val
 		if op.Region == nil {
 			return fmt.Errorf("cleanup.defer-register has no body region")
 		}
-		for _, operand := range op.Operands {
+		for index, operand := range op.Operands {
+			// The active allocation context is the one non-Place input,
+			// first (P19 §§ 56, 58); verifyAllocationContexts checks it.
+			if index == 0 && typeHasKind(module.Types, values[operand].Type, TypeAllocationContext) {
+				continue
+			}
 			if _, ok := placeType(module.Types, values[operand].Type); !ok {
 				return fmt.Errorf("cleanup.defer-register captures %%%d, which is not a Place", operand)
 			}
@@ -279,7 +284,14 @@ func verifyDeferRegion(module *Module, fn *Function, op Operation, functions map
 	for _, block := range region.Blocks {
 		copied := *block
 		if block.ID == region.Entry {
-			for _, parameter := range block.Parameters {
+			for index, parameter := range block.Parameters {
+				// A first context input is the body's hidden allocation
+				// context, received like a synchronous callee's (P19 § 58).
+				if index == 0 && typeHasKind(module.Types, parameter.Type, TypeAllocationContext) {
+					body.Parameters = append(body.Parameters, Parameter{Name: "$context", Value: parameter, HiddenAllocationContext: true})
+					body.RequiresAllocationContext = true
+					continue
+				}
 				body.Parameters = append(body.Parameters, Parameter{Name: fmt.Sprintf("capture%d", parameter.ID), Value: parameter})
 			}
 			copied.Parameters = nil

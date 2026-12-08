@@ -34,6 +34,10 @@ const (
 	EventExpectedValueHigh EventKind = 23
 	EventActualValue       EventKind = 24
 	EventActualValueHigh   EventKind = 25
+	// The scalar payload of an unexpected union error precedes its
+	// UnexpectedError record the same way (testing.md § 10.3).
+	EventErrorPayload     EventKind = 26
+	EventErrorPayloadHigh EventKind = 27
 )
 
 // EventRecordSize is the fixed size of one hosted record: four
@@ -85,7 +89,8 @@ func validEventKind(kind EventKind) bool {
 	case EventRunStarted, EventTestStarted, EventTestFinished, EventRunFinished,
 		EventSubtestStarted, EventSubtestFinished,
 		EventExpectFailed, EventRequireFailed, EventFail, EventSkip, EventLog, EventUnexpectedError,
-		EventExpectedValue, EventExpectedValueHigh, EventActualValue, EventActualValueHigh:
+		EventExpectedValue, EventExpectedValueHigh, EventActualValue, EventActualValueHigh,
+		EventErrorPayload, EventErrorPayloadHigh:
 		return true
 	}
 	return false

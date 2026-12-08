@@ -9,6 +9,7 @@ import "sec/internal/ast"
 // rules/memory/transferability.md — §§15,17–18.
 func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type, value expressionValue) {
 	errorsBefore := len(a.errors)
+	child := expr.Value
 	defer func() {
 		// Only successful semantic creation typing can explain a child handle.
 		// This applies uniformly when another creation kind is implemented.
@@ -17,9 +18,11 @@ func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type,
 			a.recordSpawnResult(expr, result)
 			a.recordSpawnArenaRetention(expr)
 			a.recordSpawnBorrows(expr)
+			if len(a.errors) == errorsBefore {
+				a.recordSpawnTransferFacts(expr, child)
+			}
 		}
 	}()
-	child := expr.Value
 	if expr.Body != nil {
 		taskOrThread := expr.Kind == "" || expr.Kind == "task" || expr.Kind == "thread"
 		if !spawnBlockHasValueReturn(expr.Body) && taskOrThread {

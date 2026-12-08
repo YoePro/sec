@@ -89,6 +89,9 @@ integrations:
         restrictions, vector uniqueness, and lowering
       - classify join, sleep, timer waits, process/IPC waits, and Context-based Lock as blocking once Sema represents them, and treat a Sender or Receiver reached through a reference (`ref Sender[T]`) as the same compiler-known operation
       - "LSP for selection and target binding once they exist: excluded-source display with target and configuration exclusion reasons and the active compilation plan (needs @target/@when selection), config.<name> completion (needs compile-time parameters), cpu, device, and board selector values and interrupt-vector and peripheral-address completion and hover (need target knowledge packs)"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) attribute validation: parse and validate @stackBound (required named plan-time integer bytes, optional measurement \"machine\"|\"semantic\" defaulting to machine, zero finite, no positional/extra/duplicate arguments, no negative, nonintegral or truncated values) and @noReentry (no arguments); one @stackBound per measurement level and no repeated @noReentry; accept only on named functions, methods, interface method requirements, named function types and legal extern functions, reject interface/impl/property/accessor/generic-parameter/binding/field/inline-type/lambda placements (attributes.md §§ 68(9), 72(6), 96-97; tests T01-T08, T11, T12)"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) named function-type effects: accept @noAlloc/@noPanic/@noBlock/@stackBound/@noReentry on a named function-type declaration as invocation guarantees and enforce the effect guarantees on every value introduced into the type; reject @isr/@interrupt/@interruptSafe and other attributes there (attributes.md § 68(8), effect_analysis.md § 12(6); tests T09, T10, T12, T69)"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) contract normalization: record @stackBound per level and @noReentry in the callable contract of the resolved declaration or specialization under its CallableContractID with proof classification and provenance; order-insensitive, not an overload discriminator, independent of require(...) execution requirements (attributes.md §§ 96(6), 98; call_graph.md § 47(5); tests T13, T14, T69)"
     required_tests:
       - unknown compiler attribute rejected
       - unattached attribute at EOF rejected
@@ -107,6 +110,21 @@ integrations:
       - unknown foreign effects violate verified guarantees unless an explicit trusted foreign contract supplies the required fact
       - formatter preserves explicit redundant attributes and source order
       - LSP offers only compiler-known attributes valid at the current attachment location
+      - "MD-045 T01: @stackBound(bytes: 1024) on named function -> Machine obligation."
+      - "MD-045 T02: Explicit semantic and machine attributes -> Both independently active."
+      - "MD-045 T03: Omitted measurement plus explicit machine attribute -> Duplicate level rejected."
+      - "MD-045 T04: Negative, floating, missing, or invalid bytes -> Rejected; no truncated bound."
+      - "MD-045 T05: bytes: 0 -> Finite zero; no absent-limit interpretation."
+      - "MD-045 T06: Invalid measurement or extra/duplicate named argument -> Rejected."
+      - "MD-045 T07: @noReentry alone -> Reentry obligation; no fabricated finite bound."
+      - "MD-045 T08: Duplicate @noReentry or an argument -> Rejected."
+      - "MD-045 T09: Named function type with preceding guarantee attributes -> Accepted syntax; invocation obligations."
+      - "MD-045 T10: Named function type with preceding @noAlloc, @noPanic, @noBlock -> Existing effects enforced on invocation."
+      - "MD-045 T11: Inline type attribute, whole-interface/impl, or field placement -> Rejected."
+      - "MD-045 T12: Unsupported attribute on named callable type -> Rejected."
+      - "MD-045 T13: Otherwise legal method/interface requirement with both attributes -> Contract normalized."
+      - "MD-045 T14: Contract differs only by bound or attribute order -> Not a new overload discriminator; equivalent normalization for order."
+      - "MD-045 T69: Named callable type also has Sec 0.1.1 require(...) -> Both contract classes preserved and checked independently."
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -run "^TestTargetSelection" -count=1 -timeout=90s
         result: "Passed 2026-11-23 in 11.428s: existing target-selection protocol and variant/feature tests continue to pass with the compilation-unit file-directive accessor."

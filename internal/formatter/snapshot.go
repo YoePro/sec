@@ -1,6 +1,7 @@
 package formatter
 
 import (
+	"strings"
 	"sync"
 
 	"sec/internal/cst"
@@ -28,6 +29,9 @@ type snapshotCacheEntry struct {
 	// its concrete document is exact, but its AST keeps the positions of the
 	// source it was parsed from.
 	layoutOnly bool
+	// signature is lexicalSignature of an exact snapshot's document, so a
+	// new document version can find a parse to carry forward.
+	signature string
 }
 
 // parseSnapshot returns the one lossless CST snapshot (token tape, delimiter
@@ -43,8 +47,115 @@ func parseSnapshot(text string) cst.ParsedDocument {
 		return parsed
 	}
 	parsed := cst.Parse(text, "")
-	storeSnapshot(snapshotCacheEntry{text: text, parsed: parsed})
+	storeSnapshot(snapshotCacheEntry{text: text, parsed: parsed, signature: lexicalSignature(parsed.Document)})
 	return parsed
+}
+
+// documentSnapshot returns the exact snapshot of a document version as it
+// enters the formatter (Format's first pass, range formatting). When a
+// recent exact snapshot has the same tokens, comment classes and commas,
+// differing only in whitespace and comment text, it is carried forward with
+// cst.ParsedDocument.RebaseExact. Otherwise the recent exact snapshot that
+// shares most unchanged text gives a reparse of only the touched top-level
+// declarations (cst.ParsedDocument.Reparse). Both have the AST positions of
+// text, so every pass may read them; when neither applies, text is parsed.
+//
+// Rules:
+//   - rules/tooling/formatter.md — § 5(1)–(5), § 25(1)–(2), § 29(1)
+func documentSnapshot(text string) cst.ParsedDocument {
+	if parsed, ok := cachedSnapshot(text, false); ok {
+		return parsed
+	}
+	lexed := cst.Build(text, "")
+	signature := lexicalSignature(lexed)
+	if previous, ok := snapshotWithSignature(signature); ok {
+		if parsed, ok := previous.RebaseExact(lexed); ok {
+			if observeDocumentRebase != nil {
+				observeDocumentRebase(text, parsed)
+			}
+			storeSnapshot(snapshotCacheEntry{text: text, parsed: parsed, signature: signature})
+			return parsed
+		}
+	}
+	if previous, ok := reparseCandidate(text); ok {
+		if parsed, ok := previous.Reparse(text); ok {
+			if observeDocumentReparse != nil {
+				observeDocumentReparse(text, parsed)
+			}
+			storeSnapshot(snapshotCacheEntry{text: text, parsed: parsed, signature: lexicalSignature(parsed.Document)})
+			return parsed
+		}
+	}
+	return parseSnapshot(text)
+}
+
+// observeDocumentReparse, when set by a test, sees every document version
+// built by documentSnapshot from a reparse of the touched declarations.
+var observeDocumentReparse func(text string, parsed cst.ParsedDocument)
+
+// reparseCandidate finds the cached exact snapshot whose text shares the
+// longest unchanged prefix and suffix with text, provided at least half of
+// text is unchanged; an unrelated or largely rewritten document is parsed,
+// since splicing it would reparse most of it anyway.
+func reparseCandidate(text string) (cst.ParsedDocument, bool) {
+	snapshotCache.Lock()
+	defer snapshotCache.Unlock()
+	best, kept := -1, 0
+	for i, entry := range snapshotCache.entries {
+		if entry.layoutOnly || entry.parsed.Malformed {
+			continue
+		}
+		prefix := 0
+		for prefix < len(entry.text) && prefix < len(text) && entry.text[prefix] == text[prefix] {
+			prefix++
+		}
+		suffix := 0
+		for suffix < len(entry.text)-prefix && suffix < len(text)-prefix && entry.text[len(entry.text)-1-suffix] == text[len(text)-1-suffix] {
+			suffix++
+		}
+		if prefix+suffix > kept {
+			best, kept = i, prefix+suffix
+		}
+	}
+	if best < 0 || 2*kept < len(text) {
+		return cst.ParsedDocument{}, false
+	}
+	return snapshotCache.entries[best].parsed, true
+}
+
+// observeDocumentRebase, when set by a test, sees every document version
+// carried forward by documentSnapshot.
+var observeDocumentRebase func(text string, parsed cst.ParsedDocument)
+
+// lexicalSignature is what RebaseExact needs unchanged: every token's text
+// and every comment's class, in order. Whitespace and comment text are left
+// out.
+func lexicalSignature(document cst.Document) string {
+	var signature strings.Builder
+	for _, element := range document.Elements {
+		switch element.Kind {
+		case cst.Whitespace:
+		case cst.Comment:
+			signature.WriteString("\x01")
+			signature.WriteString(cst.CommentClass(element.Text))
+		default:
+			signature.WriteString("\x00")
+			signature.WriteString(element.Text)
+		}
+	}
+	return signature.String()
+}
+
+// snapshotWithSignature finds the most recent exact snapshot with signature.
+func snapshotWithSignature(signature string) (cst.ParsedDocument, bool) {
+	snapshotCache.Lock()
+	defer snapshotCache.Unlock()
+	for _, entry := range snapshotCache.entries {
+		if !entry.layoutOnly && !entry.parsed.Malformed && entry.signature == signature {
+			return entry.parsed, true
+		}
+	}
+	return cst.ParsedDocument{}, false
 }
 
 // layoutSnapshot returns a snapshot for a layout pass: a parse of text, or a

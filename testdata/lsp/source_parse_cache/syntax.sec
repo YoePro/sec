@@ -1,0 +1,15 @@
+module cached
+
+/** A generic value with Unicode documentation: räksmörgås. */
+type Box[T] struct {
+    Value: T,
+}
+
+// Keep this comment attached to the function.
+fn Identity[T](value: T) T {
+    return value // trailing comment
+}
+
+fn Large() uint128 {
+    return 340282366920938463463374607431768211455
+}

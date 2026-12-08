@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -115,7 +114,18 @@ func TestPanicDependencyInvalidation(t *testing.T) {
 		}
 		current, _ := s.documentSnapshots.Snapshot(mainURI)
 		cold := analyze(mainURI, current.Text, s.sourceOverlay())
-		if published.URI != mainURI || !reflect.DeepEqual(published.Diagnostics, cold) {
+		// Compare the protocol payload, not nil versus empty maps omitted by
+		// JSON (diagnosticData.Arguments, for example). Both paths must retain
+		// identical observable diagnostic IDs, text, positions and metadata.
+		publishedJSON, err := json.Marshal(published.Diagnostics)
+		if err != nil {
+			t.Fatal(err)
+		}
+		coldJSON, err := json.Marshal(cold)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if published.URI != mainURI || !bytes.Equal(publishedJSON, coldJSON) {
 			t.Fatalf("incremental diagnostics differ from cold analysis: %+v / %+v", published, cold)
 		}
 		wantCount := 0

@@ -1,0 +1,11 @@
+module app
+
+fn TestHelper() int {
+    let value := 1
+    value = 2
+    return value
+}
+
+test "compilation view" {
+    testing.Expect(true)
+}

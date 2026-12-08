@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-12-03 (§ 59(8), Amendment stack budgets, MD-044); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-08 (§ 95 callable stack and reentry guarantees; §§ 30, 32, 33, 85); 2026-12-03 (§ 59(8), Amendment stack budgets, MD-044); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/stack_analysis.md`
@@ -795,6 +795,8 @@ targets.
 **§ 30(5)** The exact source or metadata syntax of such a contract is outside this
 rulebook.
 
+**§ 30(6)** Source contracts are written with `@stackBound` on interface method requirements and named function types (`rules/foundations/attributes.md` §§ 96–98); their verification and use follow § 95.
+
 ---
 
 ## § 31 Open calls without stack contracts
@@ -831,6 +833,8 @@ path.
 
 **§ 32(6)** This rulebook defines consumption of such facts, not their source syntax.
 
+**§ 32(7)** The source spelling is `@noReentry` (`rules/foundations/attributes.md` § 97); its meaning and proof are defined by `rules/analysis/call_graph.md` § 80(6)–(9).
+
 ---
 
 ## § 33 Foreign, runtime, and platform calls
@@ -848,6 +852,8 @@ contribution is `Unknown` rather than zero.
 that knowledge is explicit and trustworthy.
 
 **§ 33(5)** FFI tooling and metadata import are outside this rulebook.
+
+**§ 33(6)** Foreign, runtime and platform stack and reentry claims, their authorization and their metadata are defined by `rules/platform/ffi.md` § 57; their use by this analysis follows § 95.
 
 ---
 
@@ -1992,6 +1998,9 @@ compiler-known runtime stack summary
 foreign reentry
 callback into the caller SCC
 CompilationPlan-specific foreign stack summary
+foreign claim without compatible attested metadata
+source-less runtime/platform claim bound to its canonical operation
+runtime panic-path claim never used as an opaque callee body bound
 ```
 
 **§ 85(2)** Foreign metadata import itself is tested by the FFI/tooling subsystem rather
@@ -2240,3 +2249,158 @@ Integrated from `rules/corrections/applied/MD-044-stack-budget-project-contracts
 **SB-A(10) Pipeline.** Required active-budget validation runs even when optional stack reporting is disabled. A machine contract is checked against final frame facts before a successful artifact is published; a check-only operation lacking final machine facts claims no machine-budget compliance, and no successful build is published while an applicable mandatory finite proof is missing or invalid.
 
 **SB-A(11) Required tests (extends § 89).** The 48 conformance cases T01–T48 of the integrated correction § 8 (scope inheritance and overrides, measurement defaults and pairs, zero and invalid values, unknown keys and spellings, duplicate declarations, selector applicability for selected and unselected Variants, per-domain validation of threads, tasks and interrupts, unknown mapping, platform-cap minimum, independent semantic and machine checks, the S1121–S1123 outcomes, missing final machine facts, disabled reporting, edit invalidation, registry-backed `C` diagnostics and `S` for valid-but-violated budgets) are required test intentions exercising the canonical configuration producer or the selected-plan validation boundary.
+
+---
+
+## § 95 Callable stack and reentry guarantees
+
+**§ 95(1)** `@stackBound` (`rules/foundations/attributes.md` § 96) limits the transitive
+maximum of simultaneously live storage attributable to an invocation on its
+physical stack (§§ 5, 10–12). The bound includes the callable's own
+materialized frame, reachable synchronous callees and recursive frames,
+materialized temporaries, applicable return storage, cleanup and destruction,
+`defer`, error and panic paths, and at machine level every attributable final
+ABI, backend and runtime frame cost.
+
+**§ 95(2)** Canonical frame ownership decides which invocation owns each contribution.
+Caller-owned outgoing argument areas, return areas and live caller frames are
+counted in the caller and never charged a second time to a callee's
+guarantee. Independently allocated physical stacks are analyzed separately
+under their execution model; a task or interrupt that shares the current
+physical stack is not treated as independent (§§ 15–16). Sequential or
+mutually exclusive paths compose by maximum and simultaneously active frames
+by the sound composition rules of §§ 11–12. A declared limit never authorizes
+an unsound simplification of physical stack composition.
+
+**§ 95(3)** Semantic and machine guarantees are independent. Each declared level is proved
+against the corresponding canonical requirement with compatible plan facts
+(§§ 5, 8, 61). No semantic result, even an exact one, proves a machine
+guarantee, and an excessive semantic upper bound is not conclusive evidence
+against one. Machine verification includes final frame construction; an
+operation that lacks final machine facts does not claim that a machine
+obligation is discharged.
+
+**§ 95(4)** A finite exact requirement or a sound finite upper bound not greater than the
+declared bound satisfies it. An exact excess is a violation; an excessive
+upper bound or `Unknown` fails to establish the required proof without
+proving overflow; `Unbounded` cannot satisfy a finite bound (§ 6). A successful
+artifact is not published while an applicable guarantee is undischarged, and
+optional reporting settings do not disable the required verification.
+
+**§ 95(5)** Every active declaration or specialization meets its guarantee for the selected
+CompilationPlan. Source declarations may vary only through target selection
+(`rules/foundations/attributes.md` §§ 14–31); there is no implicit
+platform-specific relaxation. A change of architecture, ABI, optimization,
+selected runtime, linked implementation, relevant compiler schema or another
+relevant plan dependency requires revalidation unless the proof-compatibility
+rules of § 65 establish safe reuse.
+
+**§ 95(6)** A Sec function's declaration never justifies its own proof, directly or
+transitively. A recursive SCC is solved by canonical recursion and stack
+analysis with sound depth and frame evidence (§§ 19–25); substituting the
+promised limit for an unknown recursive demand is invalid. Mutually dependent
+declarations are obligations, not mutually supporting axioms. The same holds
+for conformance and for exported or imported callable contracts.
+
+**§ 95(7)** A bound and a no-reentry fact are recorded independently; a
+no-reentry-only declaration never yields a zero-byte bound, and a finite bound
+alone neither closes an open target set nor excludes reentry. Open and
+external stack composition (§§ 30–33) uses a contribution only when both a
+usable finite bound and a usable no-reentry fact exist, and keeps its
+conservative `Unknown` result where reentry is not otherwise fully modeled and
+proved. A missing guarantee is not an error in a context that requires
+neither guarantee, subject to the recursion and safety policy.
+
+**§ 95(8)** Calls through interfaces, generic interface constraints, named function types
+and other open callable contracts use the normalized guarantees attached to
+the canonical `CallableContractID`. A closed target set may use the actual
+verified summaries of its targets; an open set must also cover every
+additional target its contract permits, and known targets do not close it
+(§ 30). Missing or unusable facts stay conservative, and known-target evidence
+is kept for explanations.
+
+**§ 95(9)** For an open callable, only guarantees valid for every permitted target are
+published, under the canonical `CallableContractID`, measurement level and
+CompilationPlan. For an external invocation the site fact is derived from the
+validated declaration or operation contract and bound to the canonical
+`CallSiteID`, the caller `CallableID`, the resolved target `CallableID`, the
+call kind and the plan. An explicit runtime effect binds to the canonical
+caller, the concrete effect or operation identity, the site and the plan. A
+runtime panic-path guarantee is never used as the body bound of an opaque
+callback or unknown callee.
+
+**§ 95(10)** An external invocation contract covers the whole boundary contribution on the
+caller's physical stack at the stated level, including attributable ABI and
+call overhead, cleanup and panic behavior. Where a source claim does not
+include a site-specific boundary overhead, that cost is established and
+composed before the whole-call fact is published; when it is unavailable the
+whole-call bound is unavailable. Independently scheduled physical stack
+domains remain distinct.
+
+**§ 95(11)** Exported Sec metadata carries the normalized public declaration, the proof
+result and classification, the measurement level, the callable and
+specialization identity, the plan, model and dependency fingerprints and the
+complete transitive trust provenance. The importer establishes compatibility
+independently from current expected identities and fingerprints; an
+incompatible, incomplete, untrusted or stale record is not a valid proof. An
+inferred implementation summary is not automatically a stable public
+guarantee (`rules/analysis/effect_analysis.md` § 12). The owning versioned
+compiler-metadata and stack-summary schemas carry these records (§§ 67–69).
+
+**§ 95(12)** A verified result that depends on authorized foreign or compiler-trusted
+facts keeps every such dependency: it is conditional on those assumptions and
+is never reported as an unconditional source proof. A cyclic proof dependency
+is accepted only after independent discharge by the canonical analysis;
+changing the representation of an imported summary does not break an
+unresolved proof cycle. Incremental and separate compilation stay equivalent
+to a sound cold build under the same plan and trust policy.
+
+**§ 95(13)** A normalized claim has a canonical subject identity, zero or more finite
+level-specific bounds, an independent reentry fact, the exact plan identity,
+a proof classification, evidence and provenance, and dependency fingerprints.
+Source obligations and trusted attestations stay separate from accepted
+facts. Claims reuse the canonical callable-contract and stack-bound
+representations; no parallel call-graph, frame-layout or recursion model
+exists.
+
+**§ 95(14)** Before publication every identity, scope, proof and trust dependency and
+classification is validated. Recording a value is not independent
+verification. Conflicting facts are resolved by their owning authority or
+rejected, never by insertion order, and unavailable or incompatible records
+never supply a fabricated zero, an unbounded-as-finite or any stronger fact.
+
+**§ 95(15)** Independent per-level bounds and no-reentry evidence are preserved through
+Semantic IR, lowering, metadata and reporting. Machine guarantees are
+revalidated against final backend frames and linked and runtime facts.
+Optimizations, wrappers, specialization, ABI adaptation and generated cleanup
+do not invalidate an exported guarantee without revalidation, and a pipeline
+that lacks the required producers or final verification does not publish a
+successful artifact that claims compliance.
+
+**§ 95(16)** Diagnostics for a callable guarantee identify the callable obligation and
+distinguish exact excess, insufficient proof (including an excessive upper
+bound) and proven unbounded demand, separately from the physical-domain
+budget outcomes of § 76. They name the declaration or operation, the
+measurement level, the bound, the observed proof classification, the plan
+and Variant, the relevant call path or uncertainty boundary and the evidence
+source; trusted assumptions are distinguishable from compiler verification,
+including transitive ones. `Unknown` or an excessive upper bound never yields
+a claim of actual overflow, and an invalid upstream source or configuration
+fact produces no redundant secondary failure.
+
+**§ 95(17)** LSP and inspection tooling may show declared, inferred, verified and trusted
+guarantees separately and explain an absent proof fact. Optional tooling depth
+never waives a mandatory compilation obligation, and tooling does not present
+an unimplemented metadata producer or machine verification as supported.
+
+**§ 95(18)** Required test intentions include: machine default and independent semantic
+and machine bounds; invalid, zero and duplicate-level arguments; no-reentry
+without a fabricated bound; exact, upper-bound, `Unknown` and `Unbounded`
+outcomes; semantic proof never satisfying a machine obligation and final
+frames invalidating an earlier machine estimate; sequential versus nested
+composition; cleanup, panic, `defer` and destruction contributions;
+caller-owned areas counted once; shared versus independent stacks; bounded
+internal recursion with no-reentry; rejection of circular self-justification;
+callback reentry into the caller chain; open and known-target composition;
+imported proofs with trusted dependencies and stale imports; disabled
+reporting; check-only operation without final frames.

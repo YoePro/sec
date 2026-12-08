@@ -114,6 +114,7 @@ func (a *Analyzer) ResolvedLifetimeAt(file string, line, column int) (ResolvedLi
 	}
 	fact.ReturnedFrom = append([]string(nil), fact.ReturnedFrom...)
 	fact.Facts = cloneReferenceFacts(fact.Facts)
+	fact.Facts.OriginPlaces = closureSnapshotPlaces(fact.Facts.OriginPlaces)
 	fact.Invalidations = nil
 	for _, invalidation := range a.arenaInvalidations[fact.ArenaDomain] {
 		if tokenBefore(fact.HolderToken, invalidation.Source) {
@@ -125,7 +126,7 @@ func (a *Analyzer) ResolvedLifetimeAt(file string, line, column int) (ResolvedLi
 	fact.Ends = nil
 	for _, end := range a.referenceLifetimeEnds {
 		if end.Holder == fact.Holder && (binding == 0 || end.Binding == binding) {
-			end.Place = clonePlace(end.Place)
+			end.Place = closureSnapshotPlace(end.Place)
 			fact.Ends = append(fact.Ends, end)
 		}
 	}

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-12-03 (§ 6(2A), Amendment stack budgets, MD-044); 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
+- **Last updated:** 2026-12-08 (§ 54 analysis-contract trust; § 46(5)); 2026-12-03 (§ 6(2A), Amendment stack budgets, MD-044); 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/projects/projects.md`
@@ -1866,6 +1866,8 @@ inside an existing Project.
 
 § 46(4) This rulebook must not be interpreted as permission for an implementation to invent package-manager semantics.
 
+§ 46(5) Analysis-contract packages (`rules/platform/ffi.md` § 57) are selected by the existing resolver; their authorization is § 54. Neither introduces package fetching, dependency solving or package-manager behavior.
+
 ---
 
 ## § 47. Architecture recommendations
@@ -2170,6 +2172,37 @@ main = 2048
 **SB(5) Validation.** Manifest loading validates the typed schema and keeps source provenance. Invalid keys, values and measurements, and the inapplicable explicit Variant declarations of `stack_analysis.md` (Amendment stack budgets) SB-A(4), are mandatory configuration errors in the `C` namespace with the offending TOML span and scope or Variant when available; registry allocation follows `diagnostics.md` § 5(8) and reuses an equivalent existing identity. Unselected Variants must still have valid syntax. An invalid configuration cannot activate an invented or partial budget or publish a valid CompilationPlan; plan construction resolves the selected scope declarations and hands the validated, immutable budgets to stack analysis.
 
 **SB(6) Identity and reuse.** Budget facts and proof reuse are compatible only with the selected CompilationPlan, canonical domain mapping, measurement level, platform/runtime identity and dependency fingerprints. A configuration edit invalidates the affected policy and validation results; a changed budget needs a fresh comparison, while an independent requirement proof may be reused under its existing compatibility rules.
+
+## § 54. Analysis-contract trust
+
+§ 54(1) Authorization of external analysis-contract packages (`rules/platform/ffi.md` § 57) is explicit and non-transitive. The default authorized set is empty. The manifest expresses it in these tables, in increasing precedence (§ 25):
+
+```toml
+[analysis.trust]
+external_contracts = ["vendor.crypto-bindings"]
+
+[profile.release.trust]
+external_contracts = ["vendor.crypto-bindings"]
+
+[variant.board-m4.trust]
+external_contracts = ["vendor.hardware-bindings"]
+
+[target.controller.trust]
+external_contracts = ["vendor.hardware-bindings"]
+
+[target.controller.variant.board-m4.trust]
+external_contracts = []
+```
+
+`[profile.<name>.trust]` belongs to the selected build-option profile (§ 22), not to a target-profile family. The last example authorizes no external package for that Target and Variant.
+
+§ 54(2) Schema 1 permits only `external_contracts` in these tables. Its value is an array of unique nonempty canonical package ID strings, never filenames, URLs, paths, wildcards, versions or policy expressions. An omitted field inherits the previous list; a present list replaces it completely, including an empty list. There is no implicit union and no transitive grant. The selected scope and source locations are retained. The list names trusted providers; the resolver independently selects the exact compatible version and fingerprint, and a newly resolved package version requires fresh validation and proof compatibility even when its provider stays authorized.
+
+§ 54(3) A selected scope must refer to declared, valid project identities. All table syntax and value domains are always checked; only selected scopes activate authorization and compatibility checks. An authorized ID must resolve unambiguously to an eligible package in the selected plan; an absent or ambiguous selected package is a configuration error. A package may contain records irrelevant to the current plan, and authorization alone neither activates nor proves them. Definitions trusted by the compiler's own trust model (`CompilerTrusted`) need no project entry.
+
+§ 54(4) An ordinary import, a transitive dependency, a library version match, an `unsafe` context or a declaration attribute never grants authority. An unauthorized external guarantee is unavailable to proof consumers. An unauthorized optional descriptor does not invalidate an otherwise valid program; a required proof that depends on it fails with an explanation. Invalid explicit trust configuration is a configuration (`C`) diagnostic, independent of proof satisfaction. No command-line override or environment-variable authorization exists.
+
+§ 54(5) The normalized effective authorization set, the selected package identities, exact versions and fingerprints and the compatibility facts are frozen in or against the immutable CompilationPlan (`rules/platform/platform_model.md` § 23) and are available before dependent analysis proofs are published.
 
 ## References
 

@@ -2,8 +2,8 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-16
-- **Last updated:** 2026-08-16
-- **Document revision:** 2.0
+- **Last updated:** 2026-12-08 (§ 34 testing operations inside a deferred block)
+- **Document revision:** 2.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/control-flow/defer.md`
 - **Replaces:** `rules/control-flow/defer.txt`
@@ -684,6 +684,10 @@ value is not definitely initialized when defer is registered
 error propagation cannot leave a deferred cleanup block
 ```
 
+```text
+testing.Require cannot terminate a test invocation from its defer body
+```
+
 Diagnostics should point both to the conflicting operation and to the defer registration/use when practical.
 
 ## 32. Best practice
@@ -742,3 +746,22 @@ the ordinary source-ordered cleanup model.
 A subtest has its own invocation cleanup boundary. Test termination is not
 panic and must not bypass deterministic cleanup. Testing outcome semantics are
 defined by `rules/tooling/testing.md`.
+
+Like `return` (§ 16), controlled test termination cannot leave an executing
+deferred block. A deferred block must not contain `testing.Pass`,
+`testing.Fail`, `testing.Skip`, `testing.Require` or `testing.RequireEqual`
+(any overload) targeting the invocation to which the defer belongs, whatever
+their arguments or conditions and however deeply they are nested in ordinary
+statements, branches, loops or block expressions inside the deferred block.
+Sema rejects every such occurrence. A separately established `testing.Run`
+child invocation targets its own invocation, and its own defers follow the
+same rule with respect to the child.
+
+`testing.Expect`, `testing.ExpectEqual` and `testing.Log` remain legal in a
+deferred block of a test or subtest. They record into the invocation whose
+defer is executing; a failed expectation records a failure without
+terminating the deferred block or changing its cleanup continuation, and the
+final outcome is published only after all ordinary deferred cleanup has run.
+A function or lambda called from a deferred block still returns normally from
+its own invocation (§ 16), and the error-propagation rules of § 15 are
+unchanged. The complete rules are `rules/tooling/testing.md` § 21.5.

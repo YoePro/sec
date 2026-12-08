@@ -41,7 +41,8 @@ func formatPropertyFacts(facts *PropertyFacts) string {
 // verifyPropertyFacts checks a property-annotated call against its accessor:
 // a read or compound read calls a getter returning a value, a write or
 // compound write a void setter, a fallible write a setter returning its
-// Result, and an instance accessor receives its receiver reference first.
+// Result, and an instance accessor receives its receiver reference first
+// (after the hidden allocation context, when the accessor requires one).
 func verifyPropertyFacts(module *Module, op Operation, callee *Function) error {
 	facts := op.Property
 	if facts == nil {
@@ -67,13 +68,18 @@ func verifyPropertyFacts(module *Module, op Operation, callee *Function) error {
 	if !strings.HasSuffix(callee.Name, facts.Name+suffix) {
 		return fmt.Errorf("property %s %s calls %s, not its %s accessor", facts.Kind, facts.Name, callee.Name, strings.TrimPrefix(suffix, "."))
 	}
-	values := len(callee.Parameters)
+	// A hidden allocation context (P19 § 57) precedes the source inputs.
+	parameters := callee.Parameters
+	if len(parameters) > 0 && parameters[0].HiddenAllocationContext {
+		parameters = parameters[1:]
+	}
+	values := len(parameters)
 	if !facts.Static {
 		values--
-		if len(callee.Parameters) == 0 {
+		if len(parameters) == 0 {
 			return fmt.Errorf("instance property %s accessor has no receiver", facts.Name)
 		}
-		if _, ok := referenceType(module.Types, callee.Parameters[0].Value.Type); !ok {
+		if _, ok := referenceType(module.Types, parameters[0].Value.Type); !ok {
 			return fmt.Errorf("instance property %s accessor does not take its receiver by reference", facts.Name)
 		}
 	}

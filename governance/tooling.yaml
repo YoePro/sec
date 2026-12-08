@@ -31,6 +31,9 @@ integrations:
       - "Explicit ISR prerequisite inspection (2026-11-11): sec analyse isr runs ordinary mandatory compilation checks and presents existing canonical panic/allocation summaries and cause/call paths with --verbose, scoped through the shared callable resolver. Unknown allocation remains distinct from absent allocation evidence. Human output always explains missing ISR profile/proof requirements; JSON v1 reports incomplete with executed/complete:false and a limitation note; the selected analysis exits 1 even for effect-free code, while rejected source still exits 3 with canonical diagnostics. Default/all retain their existing unavailable-family treatment; this is not an ISR safety proof or completion of sema.isr-analysis."
     remaining:
       - "known hole (verified 2026-11-11): complete ISR root/profile binding and its required blocking, stack, race, deadlock, runtime and foreign-safety proof producers before explicit isr can return successful verification; the selector now inspects canonical panic/allocation prerequisites with visible incomplete status and exit 1. Implement separately selectable deadlocks and data-races using their canonical analysis producers; same-resource reacquisition remains a mandatory compilation check and supporting resource/overlap facts do not constitute these complete analyses."
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) sec contracts generate and sec contracts validate: register both in the command registry and help, generate identities and declaration fingerprints from a selected plan as a draft without proof or trust, validate schema, identity, compatibility and trust without executing foreign code, --json output (cli.md § 11; test T64)"
+    required_tests:
+      - "MD-045 T64: Generated metadata draft -> IDs generated, but no invented evidence or automatic trust."
     verification:
       - command: go test -race -p 4 ./cmd/compiler -run ^TestAnalyseISRPrerequisiteInspection$ -count=1 -timeout=90s
         result: passed 2026-11-11 (71.361s); explicit ISR inspection retains incomplete/failure status at every depth, canonical panic/allocation paths, unknown allocation, focus isolation and mandatory semantic source rejection.
@@ -426,27 +429,51 @@ integrations:
     area: diagnostics-lsp-analysis-tooling
     status: partial
     integrated: "2026-08-29"
-    revised: "2026-11-20"
+    revised: "2026-12-08"
     document_revision: "2.0"
     repository_baseline: fafd8cb
+    summary: Lifetime inspection is integrated with Interactive, Standard and Deep using one detached, deterministically ordered Sema LifetimeFacts snapshot. sec analyse --verbose and LSP holder hover share origin, returned-reference source, Arena epoch/invalidation and retained-borrow end descriptions. Mandatory returned-local and use-after-invalidation diagnostics retain Error severity at every depth, including CLI JSON and unsaved project configuration changes. Inspection neither adds proof nor changes allocation, hardware or lifetime semantics; proof-backed code actions and the separately tracked mapping-owner work remain open.
     rules:
       - rules/memory/lifetime_analysis.md
       - rules/tooling/lsp.md
       - rules/tooling/diagnostics.md
+      - rules/compiler/compiler_analysis.md
+      - rules/compiler/semantic_ir.md
+      - rules/tooling/cli.md
+    code:
+      - internal/sema/lifetime_tooling.go
+      - internal/sema/lifetime_facts_at.go
+      - cmd/compiler/analyse_lifetimes.go
+      - cmd/compiler/analyse.go
+      - cmd/lsp/lifetime_hover.go
+      - cmd/lsp/borrow_hover.go
+    tests:
+      - internal/sema/lifetime_tooling_test.go
+      - cmd/compiler/analyse_lifetimes_test.go
+      - cmd/lsp/lifetime_depth_test.go
+      - testdata/tooling/lifetime_depth.sec
+      - testdata/tooling/lifetime_depth_invalid.sec
     implemented:
       - "2026-11-11: shared lifetime facts (no second LSP engine). recordLifetimeBinding retains, for every accepted `let` reference holder, its origin and storage, the call whose returned-reference summary was instantiated over the actual arguments (ResolvedCallReferenceOf) with the resulting origin Places, and the Arena domain/epoch it depends on; recordArenaEffect retains each domain's Reset/Release sites. ResolvedLifetimeAt (internal/sema/lifetime_facts_at.go) joins them with the holder's resolved ReferenceLifetimeEnds. The LSP **Lifetime** hover (cmd/lsp/lifetime_hover.go) shows returned-reference source, origin, Arena generation, the later invalidating Reset/Release sites and the retained-borrow end, from these facts only (TestLifetimeHover)."
       - "2026-11-11: lifetime mentor diagnostics. The stale Arena reference use was an unregistered raw error naming only the allocation; it is now S1222 arena.use-after-invalidation (ProofInvalid) with the rejected use as primary span, the allocation origin labelled with its epoch, the Reset/Release that ended the epoch on the analyzed path as a related location (or help stating that a callee invalidated it, never an invented site), and restructurings: read/copy before the operation, allocate after it, or keep an owned value. Returned-local references (S1128) already name the local origin, the formation site and the returned dependency with owned/caller-backed alternatives; defer retention diagnostics name the delayed use. CLI JSON and LSP carry the second related location (TestArenaUseAfterInvalidationMentor, TestArenaMultiOriginCLI, TestDeferredArenaContinuationCLI and their LSP counterparts)."
+      - integrate lifetime findings with existing Interactive/Standard/Deep analysis surfaces while mandatory safety proof always runs
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): hover/navigation of the mapping owner of a reference into runtime-mapped storage: mapping views are Sec 0.5 hardware (platform rulebooks); returned-reference source, generation/epoch and retained-borrow dependency hover are implemented"
     remaining:
       - code actions are offered only when semantically proven and never invent hidden allocation or weaken hardware/volatile behavior
-      - integrate lifetime findings with existing Interactive/Standard/Deep analysis surfaces while mandatory safety proof always runs
     required_tests:
       - returned-local-reference diagnostic explains stack/local lifetime and suggests owned or caller-backed alternative
       - arena reset diagnostic identifies invalidating reset
       - mapping/view diagnostic identifies mapping owner
       - defer diagnostic identifies delayed use
       - LSP and compiler report the same lifetime cause chain
+    verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/tooling.yaml; go run ./cmd/yamlstatus -paths -id tooling.lifetime-analysis
+        result: Passed on 2026-12-08; vet clean, traceability 0.702s without baseline additions, 0 ledger problems/47 fragments, canonical YAML and 30 valid owner paths. One original checklist point moved intact. No lifetime inference, allocation policy, Sec library or runtime changes; proof-backed code actions and mapping-owner partial stay open.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestLifetimeFactsAtEveryDepth|TestAnalyseLifetime|TestLifetimePresentationAtEveryDepth|^TestLifetimeHover$|BorrowHover" -count=1 -timeout=180s
+        result: "Passed on 2026-12-08 (1.443s/117.595s/117.800s), including existing borrow/lifetime hover regressions and all CLI depth/presentation combinations. Final strengthened serialized-baseline snapshot mutation test also passed separately under race (1.133s): nested type fields, origin Places, storage identities, invalidations and retained-end Places cannot alter cached facts. Enumeration is deterministic and reanalysis clears old holders."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestLifetimeFactsAtEveryDepth|TestAnalyseLifetime|TestLifetimePresentationAtEveryDepth|^TestLifetimeHover$|BorrowHover" -count=1 -timeout=180s
+        result: Passed on 2026-12-08 (0.308s/26.060s/26.758s). Interactive/Standard/Deep expose the same accepted holder origins, returned-reference source, Arena epoch and invalidations, and retained-borrow ends. Verbose analyse and hover share one description. Every depth rejects returned-local and stale-Arena access with the same mandatory errors; CLI text/JSON and LSP severity are checked. Manifest overlay changes replace cached depth snapshots. No new JSON inspection fields or analysis selectors introduced.
     evidence:
       code:
         - internal/sema/lifetime_facts_at.go
@@ -466,23 +493,49 @@ integrations:
 
   - id: tooling.semantic-ir-v2
     area: semantic-ir-debugging-lsp-diagnostics
-    status: partial
-    revised: "2026-11-04"
+    status: implemented
+    revised: "2026-12-08"
     repository_baseline: 998d8d1
+    summary: "Compiler-owned debug and editor facts are shared by sec analyse and LSP: iterator and interface resolution, collection metadata, ownership and reference origins, effect and panic causes, task/thread transfer provenance, and Arena domains, represented epochs and allocation contexts. Arena observations are detached and source ordered; one shared display feeds verbose CLI and hover, preserving the complete domain identity across moves. Allocation-context evidence reuses the existing canonical selection and origin descriptions. Unsaved source replacement refreshes epoch and origin facts. No editor inference, physical allocation proof or runtime creation-success guarantee is introduced. All remaining points for this integration are implemented."
     rules:
       - rules/compiler/semantic_ir.md
       - rules/compiler/compiler_pipeline.md
       - rules/tooling/cli.md
+      - rules/concurrency/spawn.md
+      - rules/concurrency/threads.md
+      - rules/memory/arena.md
+      - rules/memory/allocation.md
     code:
       - internal/ir/semantic/serialization.go
       - internal/ir/semantic/static_place_identities.go
       - cmd/compiler/emit_ir.go
       - cmd/compiler/main.go
       - cmd/compiler/cli_help.go
+      - internal/sema/spawn_tooling.go
+      - internal/sema/spawn_inference.go
+      - cmd/compiler/analyse_spawn_transfers.go
+      - cmd/compiler/analyse.go
+      - cmd/lsp/spawn_hover.go
+      - internal/sema/arena_tooling.go
+      - internal/sema/arena_facts_at.go
+      - internal/sema/allocation_context_facts.go
+      - cmd/compiler/analyse_arenas.go
+      - cmd/compiler/analyse_allocation.go
+      - cmd/lsp/arena_hover.go
     tests:
       - internal/ir/semantic/serialization_test.go
       - cmd/compiler/emit_ir_json_test.go
       - cmd/compiler/emit_ir_test.go
+      - internal/sema/spawn_tooling_test.go
+      - cmd/compiler/analyse_spawn_transfers_test.go
+      - cmd/lsp/spawn_transfer_hover_test.go
+      - testdata/tooling/spawn_transfer_provenance.sec
+      - internal/sema/arena_tooling_test.go
+      - cmd/compiler/analyse_arenas_test.go
+      - cmd/lsp/arena_provenance_test.go
+      - testdata/tooling/arena_provenance.sec
+      - cmd/compiler/allocation_context_origins_test.go
+      - cmd/lsp/allocation_context_origins_test.go
     implemented:
       - textual Semantic IR printer exists
       - existing compiler/LSP paths consume several shared compiler-known and semantic facts
@@ -493,9 +546,9 @@ integrations:
       - "Versioned Semantic IR JSON transport (2026-11-04; semantic_ir.md §§97,106–107): Serialize verifies and emits a deterministic sec.semantic-ir envelope; Deserialize rejects incompatible transport/operation versions, unknown or duplicate fields, malformed input and duplicate type records, reconstructs the canonical type interning index without changing IDs, and verifies before returning a detached module. Full exported module/operation facts, exact constants, source locations, target widths, aggregate definitions, reference/ownership/cleanup metadata are retained. sec emit-ir --json publishes the same verified module as text output and feeds existing Sec MLIR lowering; errors publish no partial artifact. The format is documented in internal/ir/semantic/serialization.md. BUG-000022 fixes null-block rejection in the shared static Place identity walk. Cache source/plan freshness policy and long-term external compatibility are not introduced."
       - "2026-11-17: effect and panic/check cause chains (semantic_ir.md § 109(1)-(3); lsp.md § 24.4(2)). Panic and check causes were already exposed from the canonical call graph with registered reasons, introducing sites and call-site paths (LSP panic hover, @noPanic hover, sec analyse). Non-panic effects now get the same chains from one shared query, CallGraph.EffectCauses: for every reachable memory, volatile, atomic-fence, nondeterministic-input or later registered kind, the shortest synchronous path and the introducing source site. LSP callable hover shows 'Effect <kind>: here at L:C' or 'via A -> B (introduced at file:L:C)', and sec analyse reports the same chain (internal/sema/effect_cause_paths.go, cmd/lsp/call_graph_hover.go, cmd/compiler/analyse.go; testdata/tooling/effect_cause_chains.sec; TestEffectCauseChainHover, TestAnalyseEffectCauseChains)."
       - "2026-11-17: ownership/availability/Place provenance (semantic_ir.md § 109(1)-(3)). LSP already presented the resolved transfer at a source expression (copy classification, trivial/semantic copy or move, owning destination and parameter, source state after; ownership_operation_hover.go) and the availability at an accepted read (the move that last initialized the root, unavailable parts of the owner with where they moved, loop repetition and later uses; place_use_hover.go). sec analyse now reports the same facts in an ownership section: every accepted move with source Place, destination and post-move state, and every read under partial aggregate state with the moved parts and their sites (Analyzer.ResolvedPartialPlaceUses; cmd/compiler/analyse_ownership.go; testdata/tooling/ownership_transitions.sec; TestAnalyseOwnershipTransitions)."
-    remaining:
-      - expose Arena domain/epoch/allocation context (maybe. Make this the last point to implement)
       - expose task/thread transfer provenance
+      - expose Arena domain/epoch/allocation context (maybe. Make this the last point to implement)
+    remaining: []
     required_tests:
       - compiler and LSP show same Iterator conformance/Next target
       - IR printer deterministic
@@ -504,6 +557,20 @@ integrations:
       - source locations survive lowering
       - collection hover consumes deterministic detached Sema metadata for dynamic and bounded list/set/map and reference receivers, including logical capacity units, runtime length, iteration order and exact registry reservation/result/mutation facts
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestArenaProvenance|TestAnalyseArenaProvenance|^TestArenaHover$" -count=1 -timeout=120s
+        result: Passed on 2026-12-08 (1.229s/11.301s/61.488s), including detached facts at every depth, moved domain identity and reset epoch, actual CLI, shared hover descriptions and unsaved snapshot replacement.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1
+        result: Passed on 2026-12-08; vet clean, traceability 0.350s without baseline additions. Governance check reports zero problems in 47 fragments, canonical formatting and all 59 owner path references valid. No full-suite acceptance claim.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestArenaProvenance|TestAnalyseArenaProvenance|^TestArenaHover$|TestAllocationContextOrigins" -count=1 -timeout=120s
+        result: Passed on 2026-12-08 (0.110s/5.062s/29.225s). Detached source-ordered domain observations retain epochs and constructor backing through moves, unknown caller backing stays absent, and full domain identities are preserved in one shared CLI/hover description. Reports filter sources deterministically. Actual verbose CLI and unsaved editor replacement verify domain/epoch/allocation-context presentation parity. Existing allocation-origin and Arena hover regressions pass. Tooling Remaining 12 to 11; this ID 1 to 0 and status implemented. No allocation inference or physical-lowering claim.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema -count=1 -timeout=180s
+        result: "Broader run on 2026-12-08 finished in 49.983s with the two failures already noted in the Claude handoff: TestImplInvalidFixture sees newer impl parser diagnostics and TestUnitMetadataDeclarationsAreUnique sees the implicit unit Name parser rejection. The new transfer tests pass. No full-suite acceptance claimed; these unrelated parser expectations were left unchanged."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1
+        result: Passed on 2026-12-08; vet clean and traceability 0.476s, no baseline additions. No sec/ sources, runtime scheduling, transferability policy, allocation implementation or MLIR modified.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestSpawnTransfer|TestAnalyseSpawnTransfers" -count=1 -timeout=120s
+        result: Passed on 2026-12-08 (1.536s/13.730s/25.744s); snapshot publication, shared report/editor descriptions, real analyse command and edited overlay replacement. Final normal rerun also passes after retaining the exact canonical source type when one is already present.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestSpawnTransfer|TestAnalyseSpawnTransfers|TestSpawnResultQueries|TestSpawnCallHoverShowsDeclaredResult|TestNamedThreadConfiguration" -count=1 -timeout=90s
+        result: Passed on 2026-12-08 (0.115s/5.635s/10.250s). One shared SpawnTransfers snapshot and Display supplies CLI and LSP provenance for task/thread argument copies/moves, explicit and existing-holder references with canonical origins/authority, borrowed and consuming receivers, all capture modes, ThreadConfig moves, empty-input blocks and nested synchronous preparation. Deterministic source ordering, filtered reports, CLI execution, detached nested slices, analyzer reuse and invalid/unsaved input replacement are covered. Creation success and unrepresented transfer facts are never inferred.
       - command: GOCACHE=/tmp/sec-go-cache go test -race ./internal/ir/semantic ./cmd/compiler -run 'TestSemanticIRSerialization|TestSemanticIRJSON|TestEmitIRJSON|TestParseEmitIR|TestFrontendRetainsAnalyzerForSemanticIR|TestCLIHelpForms' -count=1 -timeout=180s
         result: passed on 2026-11-04; serialization and CLI round trips, null-block regression, text/JSON parity, stdout/file equality, diagnostic stream separation, failure publication, target-width retention, existing Sec MLIR lowering and CLI help (3.271s and 28.327s).
       - command: GOCACHE=/tmp/sec-go-cache go vet ./internal/ir/semantic ./cmd/compiler

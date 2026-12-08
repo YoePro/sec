@@ -183,7 +183,7 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		// (MD-122), so no @noPanic or @noAlloc proof may rely on this call.
 		if kind := dereferenceType(lookupType).Kind; (kind == GenericType || kind == InterfaceType) && !a.summaryPass && a.callGraphPathReachable {
 			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: expr.Token})
-			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: expr.Token, UnknownAllocation: true})
+			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: expr.Token, UnknownAllocation: true, OpenDispatch: true})
 		}
 		maxArguments := 0
 		if isNumericType(lookupType) {
@@ -198,6 +198,9 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 				a.addErrorAtToken(expressionToken(expr.Arguments[0]), "ToString format must be string, got %s", typeDisplayName(formatType))
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 			}
+		}
+		if kind := dereferenceType(lookupType).Kind; kind != GenericType && kind != InterfaceType && toStringMaterializes(member.ID, lookupType) {
+			a.recordStringMaterializer(expr, true)
 		}
 		return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true
 	case "ToByteArray", "ToCharArray", "ToRuneArray", "Clear", "Reverse", "Sort", "RequestCancel", "Observe", "Start":
@@ -376,4 +379,22 @@ func (a *Analyzer) rejectCompilerKnownPropertyWrite(objectType Type, member *ast
 	}
 	a.addErrorAtToken(member.Property.Token, "compiler-known property %s of %s is read-only", known.Name, typeDisplayName(receiver))
 	return true
+}
+
+// toStringMaterializes reports that a compiler-known ToString materializes
+// runtime text through the allocation context. string.ToString is identity
+// (§ 54), bool and the dynamic byte[] summary are static text (§§ 55,
+// 59(6)); scalar, numeric, char/rune sequence, fixed byte array and view, and
+// the value fallback forms materialize text from the runtime value (§§ 56-62).
+// The value fallback is classified conservatively: it may allocate.
+// Rules: rules/compiler/compiler_known_members.md — §§ 52.1, 53-62, 88.
+func toStringMaterializes(id string, receiver Type) bool {
+	switch id {
+	case "CKM-TOSTRING-STRING", "CKM-TOSTRING-BOOL":
+		return false
+	case "CKM-TOSTRING-BYTE-SEQUENCE":
+		_, dynamic := ResolveDynamicArrayPlan(dereferenceType(receiver))
+		return !dynamic
+	}
+	return strings.HasPrefix(id, "CKM-TOSTRING")
 }

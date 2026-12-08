@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-09
-- **Last updated:** 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-08 (§§ 20(8), 52(8) named callable-type guarantees); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/closure_analysis.md`
@@ -753,6 +753,8 @@ allocate environment on heap
 
 **§ 15(5)** No implicit heap promotion is permitted.
 
+**§ 15(5a)** Owner decision 2026-12-08 (`lambda-functions.md` § 25, `allocation.md` § 18(2a)): a valid escape of a callable value that may carry a capturing environment is a source-visible may-allocate effect at the escape point. It is an allocation-capability upper bound of a legal escape, not a physical heap decision and not a repair of an invalid lifetime; the storage strategy remains compiler-selected.
+
 **§ 15(6)** No hidden allocation may be introduced merely to repair an otherwise invalid
 closure lifetime.
 
@@ -953,6 +955,8 @@ unknown.
 
 **§ 20(7)** It does not redefine the effect, retention, stack, or reentry semantics stored
 inside the contract.
+
+**§ 20(8)** A named function type may declare callable guarantees (`rules/foundations/attributes.md` § 68(8)). Closure analysis propagates such a checked contract to every value introduced into that type; a plain function type carries no declared guarantee, and no guarantee is inferred from it merely because a particular target is known. Local use of a sound closed-target summary remains permitted.
 
 ---
 
@@ -1848,6 +1852,8 @@ UnknownConcreteTarget + UnknownContract
 **§ 52(7)** Where a consumer requires guarantees such as non-retention, non-blocking,
 non-allocation, non-panic behavior, or stack bounds, a missing contract must be
 handled conservatively and may make the program invalid for that context.
+
+**§ 52(8)** A stack or reentry guarantee is available through an open callable only from its checked callable contract (`rules/analysis/stack_analysis.md` § 95(8)); a capturing closure assigned to a named function type supplies it only through proof of its invocation, including attributable environment-access costs.
 
 ---
 

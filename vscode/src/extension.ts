@@ -66,7 +66,7 @@ export function activate(context: vscode.ExtensionContext) {
   registerShowLocations(context);
   registerTargetSelection(context, () => client);
   registerTargetStatus(context, () => client);
-  registerTesting(context, () => client);
+  registerTesting(context, () => client, () => resolveCompilerPath(context));
   client.start().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
     output?.appendLine(`Failed to start SEC language server: ${message}`);
@@ -133,6 +133,24 @@ function resolveLanguageServerPath(context: vscode.ExtensionContext, exe: string
     }
   }
 
+  return exe;
+}
+
+// resolveCompilerPath finds the sec executable test runs invoke: the
+// sec.compiler.path setting, else sec beside the bundled or repository
+// language server (bin/), else sec on PATH.
+// Rules: rules/tooling/testing.md §§28.1,39.5–39.6.
+function resolveCompilerPath(context: vscode.ExtensionContext): string {
+  const configured = vscode.workspace.getConfiguration("sec.compiler").get<string>("path");
+  if (configured && configured.trim() !== "") {
+    return configured;
+  }
+  const exe = process.platform === "win32" ? "sec.exe" : "sec";
+  for (const candidate of [context.asAbsolutePath(path.join("bin", exe)), context.asAbsolutePath(path.join("..", "bin", exe))]) {
+    if (fileExists(candidate)) {
+      return candidate;
+    }
+  }
   return exe;
 }
 

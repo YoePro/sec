@@ -622,8 +622,11 @@ func validWorkspaceGraph(graph *CallGraph, deps []CallGraphDependency) bool {
 // flags cannot erase an allocating/unknown operation in a restored graph.
 // Rules: rules/memory/allocation.md — §24(2),(5)-(6).
 func validPersistedAllocationEffect(site ArenaEffectSite) bool {
+	if site.OpenDispatch && site.Kind != ArenaEffectUnknownCallee {
+		return false
+	}
 	switch site.Kind {
-	case ArenaEffectAllocate, ArenaEffectCollectionGrowth, ArenaEffectStringMaterialization, ArenaEffectCreateOwned, ArenaEffectCreateGrowable:
+	case ArenaEffectAllocate, ArenaEffectCollectionGrowth, ArenaEffectStringMaterialization, ArenaEffectCreateOwned, ArenaEffectCreateGrowable, ArenaEffectClosureEnvironment:
 		return site.MayAllocate && !site.UnknownAllocation
 	case ArenaEffectCreateBorrowed, ArenaEffectReset, ArenaEffectRelease:
 		return !site.MayAllocate && !site.UnknownAllocation

@@ -29,7 +29,7 @@ fn Use(counter: ref Counter, other: ref Other) int {
         other.Global + other.Limit + Local
 }
 
-fn Handle(value: int) void {}
+fn Handle(value: ref int) void {}
 fn Watch(counter: ref Counter) void {
     match counter.Changed.Subscribe(Handle) {
         Subscribed(subscription) => { subscription.Close() }

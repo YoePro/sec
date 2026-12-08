@@ -7,7 +7,6 @@ import (
 	"sec/internal/ast"
 	"sec/internal/lexer"
 	lspserver "sec/internal/lsp/server"
-	"sec/internal/sema"
 )
 
 type renameParams struct {
@@ -26,8 +25,6 @@ type prepareRenameResult struct {
 type renameTarget struct {
 	use        lexer.Token
 	definition lexer.Token
-	analyzer   *sema.Analyzer
-	program    *ast.Program
 }
 
 // resolveRenameTarget resolves the symbol under pos semantically and rejects
@@ -47,9 +44,8 @@ func resolveRenameTarget(uri string, text string, pos position, overlay sourceOv
 		return renameTarget{}, fmt.Errorf("the document cannot be parsed")
 	}
 	path := pathFromURI(uri)
-	prepareProgramForLSP(program, path, overlay)
-	analyzer := newLSPAnalyzerWithOverlay(uri, program, overlay)
-	analyzeCompilerSnapshot(analyzer, program, overlay)
+	program, analyzer, release := cachedLSPAnalysis(uri, text, program, overlay)
+	defer release()
 	if analyzer.IsUnitMetadataSymbolAt(use.File, use.Line, use.Column) {
 		return renameTarget{}, fmt.Errorf("%s is a fixed unit metadata member and cannot be renamed", use.Lexeme)
 	}
@@ -65,7 +61,7 @@ func resolveRenameTarget(uri string, text string, pos position, overlay sourceOv
 		program.SourceProvenance[definition.File] == ast.SourceCore {
 		return renameTarget{}, fmt.Errorf("%s is declared in read-only trusted core source", use.Lexeme)
 	}
-	return renameTarget{use: use, definition: definition, analyzer: analyzer, program: program}, nil
+	return renameTarget{use: use, definition: definition}, nil
 }
 
 // prepareRenameForSource answers textDocument/prepareRename with the exact
@@ -106,7 +102,6 @@ func renameForSource(uri string, text string, pos position, newName string, over
 	if path := pathFromURI(uri); path != "" {
 		current.Sources[normalizedSourcePath(path)] = text
 	}
-	overlay = current
 	locations := referencesForSource(uri, text, pos, true, overlay)
 	if len(locations) == 0 {
 		return workspaceEdit{}, fmt.Errorf("no references of %s were found", target.use.Lexeme)
@@ -118,7 +113,7 @@ func renameForSource(uri string, text string, pos position, newName string, over
 
 	// Semantic safety: the renamed program must not gain errors.
 	renamedOverlay := sourceOverlay{Sources: map[string]string{}, Targets: overlay.Targets, workContext: overlay.workContext}
-	for key, value := range overlay.Sources {
+	for key, value := range current.Sources {
 		renamedOverlay.Sources[key] = value
 	}
 	renamedText := text

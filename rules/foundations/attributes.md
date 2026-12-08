@@ -2,8 +2,8 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
-- **Document revision:** 1.1
+- **Last updated:** 2026-12-08 (§§ 96–98 callable stack and reentry guarantees; §§ 3, 5.3, 7, 68, 72, 84, 85, 93); 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
+- **Document revision:** 1.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/foundations/attributes.md`
 - **Replaces:** Earlier unversioned revision at the same canonical path
@@ -91,6 +91,8 @@ the compiler-known set with complete semantics.
 @noAlloc
 @noPanic
 @noBlock
+@stackBound(bytes: ..., measurement: ...)
+@noReentry
 @link_name("foreign-symbol")
 ```
 
@@ -191,11 +193,15 @@ duplicated `alias` are invalid. `alias` is not a separate `@alias` attribute
 @noAlloc
 @noPanic
 @noBlock
+@stackBound
+@noReentry
 ```
 
 **§ 5.3(1)** The compiler must verify the declared guarantee.
 
 **§ 5.3(2)** They are not unchecked programmer promises for ordinary Sec code.
+
+**§ 5.3(3)** `@stackBound` and `@noReentry` are callable guarantees (§§ 96–98). On an ordinary Sec implementation they are proof obligations; on an interface method requirement or a named function type they are requirements that every permitted implementation must prove; on an authorized foreign, runtime or platform declaration they are trusted claims (`rules/platform/ffi.md` § 57). A declaration alone is never a compiler-produced proof.
 
 ### § 5.4 Nominal policy attributes
 
@@ -293,7 +299,11 @@ either
 @noAlloc
 @noPanic
 @noBlock
+@noReentry
     no arguments
+
+@stackBound(bytes: value, measurement: value)
+    required named `bytes`, optional named `measurement`
 ```
 
 **§ 7(3)** Using the wrong argument form is a compile error.
@@ -1912,14 +1922,48 @@ bodies listed in "Callable-body attachment (MD-030)" below.
 
 **§ 68(3)** `@interrupt` and `@isr` have additional target-specific signature rules.
 
-**§ 68(4)** Attributes on lambda expressions and function types are otherwise deferred
-until function-effect type syntax is finalized.
+**§ 68(4)** Attributes on lambda expressions and inline function types are otherwise
+deferred until function-effect type syntax is finalized. Named function-type
+declarations follow § 68(8).
 
 **§ 68(5)** Attributes on complete `impl` blocks are not part of the initial subset.
 
 **§ 68(6)** Each method must declare or derive its own guarantee.
 
-**§ 68(7)** **Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` §§ 1–2, 7(1)).** `@noAlloc`, `@noPanic` and `@noBlock` may also precede an individual interface method requirement (`rules/foundations/grammar.md` § 27(7)). There they are a behavioral obligation every conformance must prove (`G ⊆ P`, `rules/declarations/interfaces.md` § 6) and a fact callers may use through that member contract (`interfaces.md` § 7). §§ 55–67 define their meaning unchanged; no new effect category, runtime check or spelling is introduced. They are not permitted on a complete interface, interface properties or accessors, events, generic parameters or function types; other interface attribute placements need separate authorization. Body-bearing placements, including § 69 (MD-030), are unchanged.
+**§ 68(7)** **Amendment MD-053 (2026-12-01, `rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md` §§ 1–2, 7(1)).** `@noAlloc`, `@noPanic` and `@noBlock` may also precede an individual interface method requirement (`rules/foundations/grammar.md` § 27(7)). There they are a behavioral obligation every conformance must prove (`G ⊆ P`, `rules/declarations/interfaces.md` § 6) and a fact callers may use through that member contract (`interfaces.md` § 7). §§ 55–67 define their meaning unchanged; no new effect category, runtime check or spelling is introduced. They are not permitted on a complete interface, interface properties or accessors, events, generic parameters or inline function types (named function-type declarations follow § 68(8)); `@stackBound` and `@noReentry` follow § 68(9); other interface attribute placements need separate authorization. Body-bearing placements, including § 69 (MD-030), are unchanged.
+
+**§ 68(8)** `@noAlloc`, `@noPanic`, `@noBlock`, `@stackBound` and `@noReentry` may precede a
+named function-type declaration, each on its own preceding line. There they
+describe invoking a value through that type, not constructing, copying,
+moving, storing or independently destroying the function value:
+
+```sec
+@stackBound(bytes: 1024)
+@noReentry
+type Calculator fn(int) int
+
+@noAlloc
+@noPanic
+@noBlock
+type Callback fn() void
+```
+
+No inline placement exists: `type Calculator @noReentry fn(int) int` and an
+attributed anonymous parameter or field type are invalid. `@isr`,
+`@interrupt`, `@interruptSafe` and every other attribute remain invalid on a
+function type.
+
+**§ 68(9)** `@stackBound` and `@noReentry` may attach to ordinary named functions, named
+methods, individual interface method requirements, named function-type
+declarations (§ 68(8)) and otherwise legal extern function declarations. Each
+attribute occupies its own preceding line and attaches to exactly the
+following declaration; target selection and activity (§§ 13–31) apply before
+the guarantee becomes an active obligation. They are not permitted on a
+complete interface, an `impl`, a property, an accessor, a generic parameter, a
+binding, a field or an inline anonymous function type, and there is no direct
+lambda-expression placement. A closure satisfies a named function-type
+contract through proof of its invocation (`rules/declarations/functions.md`
+§ 25). Other attribute placements are unchanged.
 
 ---
 
@@ -2083,6 +2127,14 @@ fn Open() void {
 fn Open() void {
 }
 ```
+
+**§ 72(6)** `@stackBound` explicitly permits repetition by measurement level: one
+attachment set may contain at most one `@stackBound` per normalized
+measurement level (§ 96(3)). One `"semantic"` and one `"machine"` bound are
+valid together; `@stackBound(bytes: 100)` with
+`@stackBound(bytes: 200, measurement: "machine")` is invalid because both are
+machine bounds. A repeated `@noReentry` is invalid. The order of these
+attributes has no semantic meaning.
 
 ---
 
@@ -2405,6 +2457,11 @@ attribute.no-alloc-violation
 attribute.no-panic-violation
 attribute.no-block-violation
 attribute.foreign-effect-unproven
+attribute.stack-bound-argument
+attribute.stack-bound-duplicate-level
+attribute.callable-type-attribute-not-allowed
+attribute.stack-bound-unproven
+attribute.no-reentry-unproven
 ```
 
 **§ 84(2)** Final stable IDs belong to the diagnostics registry.
@@ -2442,6 +2499,12 @@ no_panic_valid.sec
 no_panic_invalid.sec
 no_block_valid.sec
 no_block_invalid.sec
+stack_bound_valid.sec
+stack_bound_invalid.sec
+no_reentry_valid.sec
+no_reentry_invalid.sec
+callable_type_attributes_valid.sec
+callable_type_attributes_invalid.sec
 ```
 
 ---
@@ -2633,6 +2696,8 @@ language-rulebook-status.md
 | `@noAlloc` | verified | function or method | none | forbid reachable allocation |
 | `@noPanic` | verified | function or method | none | forbid reachable panic |
 | `@noBlock` | verified | function or method | none | forbid reachable blocking |
+| `@stackBound` | verified callable guarantee | function, method, interface method requirement, named function type, extern function | `bytes`, optional `measurement` | finite transitive stack bound per measurement level |
+| `@noReentry` | verified callable guarantee | function, method, interface method requirement, named function type, extern function | none | exclude reentry into the active caller-side chain |
 
 ---
 
@@ -2702,3 +2767,91 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environme
 **§ 95(1)** `@cAlias` is compiler-known and valid only as a standalone module-scope declaration in a compiler-authorized C binding module. `name` is a compile-time qualified `c::...` spelling; `target` is a TypeReference (`rules/foundations/grammar.md` § 126).
 
 **§ 95(2)** It introduces no `alias` keyword and does not change nominal `type` semantics. `@target` keeps its canonical syntax and need not encode C-runtime choices; module membership comes from the selected binding environment.
+
+---
+
+## § 96 `@stackBound`
+
+**§ 96(1)** A stack requirement is a fact about execution; a stack budget is an
+independently imposed resource limit (`rules/analysis/stack_analysis.md`
+§§ 59–62); a callable stack guarantee is a declared upper bound on the
+requirement of one invocation. None of them allocates, reserves, switches or
+provisions physical stack storage.
+
+**§ 96(2)** `@stackBound` uses the named-argument attribute syntax (§§ 6–8):
+
+```sec
+@stackBound(bytes: 512, measurement: "semantic")
+@stackBound(bytes: 1024, measurement: "machine")
+@noReentry
+fn Calculate(value: int) int {
+    return value
+}
+```
+
+**§ 96(3)** The required named argument `bytes` is a plan-time compile-time integer
+expression that evaluates to an exact nonnegative number of bytes. The
+optional named argument `measurement` is a plan-time compile-time string
+expression whose value is exactly `"machine"` or `"semantic"`; omission means
+`"machine"`. Positional arguments, a missing `bytes`, extra arguments,
+duplicate argument names, negative or nonintegral values and any other
+measurement string are rejected. No implicit conversion, rounding, saturation
+or host-width truncation applies.
+
+**§ 96(4)** `bytes: 0` is a finite zero-byte guarantee, not an absent limit.
+
+**§ 96(5)** The guarantee limits the transitive maximum of simultaneously live storage
+attributable to the invocation on its physical stack at the stated level, as
+defined by `rules/analysis/stack_analysis.md` § 95; it is not an own-frame
+bound. No `@stackFrameBound` attribute exists. `@stackBound` does not imply
+`@noReentry`.
+
+**§ 96(6)** The guarantee belongs to the callable contract of the resolved declaration or
+specialization. It is not an overload discriminator, does not change nominal
+type identity, does not create a new callable representation and does not
+authorize an otherwise invalid assignment, coercion, receiver mode, ABI or
+invocation. Execution requirements written with `require(...)` stay
+independent: no stack or effect guarantee satisfies or erases them.
+
+---
+
+## § 97 `@noReentry`
+
+**§ 97(1)** `@noReentry` takes no arguments. It guarantees that no execution reenters,
+across the covered invocation or foreign boundary, a frame chain of the caller
+that is already active, including through callbacks or other indirect routes.
+Its meaning, proof and use are defined by `rules/analysis/call_graph.md`
+§ 80(6)–(9).
+
+**§ 97(2)** The absence of `@noReentry` guarantees neither reentry nor its absence.
+`@noReentry` imposes no numeric stack limit and never implies a zero-byte
+`@stackBound`.
+
+**§ 97(3)** `@noReentry` is not a general prohibition of recursion: ordinary recursion that
+stays within the analyzed invocation remains subject only to the applicable
+recursion policy and any finite stack obligation.
+
+---
+
+## § 98 Callable-contract guarantees
+
+**§ 98(1)** `@stackBound` and `@noReentry` extend callable contracts
+(`rules/analysis/call_graph.md` §§ 47–49, 80); they do not replace signature,
+ownership, borrow, ABI, safety, effect or execution-requirement contracts.
+
+**§ 98(2)** On a Sec implementation the declaration is a proof obligation; on an abstract
+callable (an interface method requirement or a named function type) it is a
+requirement every permitted implementation must prove
+(`rules/declarations/interfaces.md` § 6, `rules/declarations/functions.md`
+§ 25); on an authorized foreign, runtime or platform declaration it is an
+explicitly trusted claim (`rules/platform/ffi.md` § 57). Verified facts and
+trusted assumptions remain distinguishable through analysis, metadata export,
+lowering and tooling.
+
+**§ 98(3)** A guarantee applies only to its canonical callable, physical execution
+relationship, measurement level and compatible CompilationPlan. No guarantee
+is inferred from a missing annotation, a library name, a target architecture
+or an `unsafe` marker.
+
+**§ 98(4)** The formatter keeps each of these attributes on its own line before its
+declaration and never moves one into a type expression.

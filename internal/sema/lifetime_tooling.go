@@ -1,0 +1,121 @@
+package sema
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// LifetimeFacts enumerates accepted holder facts in deterministic source order.
+// Safety facts are produced at every depth; this read-only query adds no proof,
+// budget exemption or new lifetime inference.
+// Rules: rules/memory/lifetime_analysis.md — §§1(2),32.3,33.1–33.2;
+// rules/compiler/compiler_analysis.md — §§55,60,62.
+func (a *Analyzer) LifetimeFacts() []ResolvedLifetimeFact {
+	if a == nil {
+		return nil
+	}
+	facts := make([]ResolvedLifetimeFact, 0, len(a.lifetimeFacts))
+	for key := range a.lifetimeFacts {
+		if fact, ok := a.ResolvedLifetimeAt(key.File, key.Line, key.Column); ok {
+			facts = append(facts, fact)
+		}
+	}
+	sort.Slice(facts, func(i, j int) bool {
+		x, y := facts[i].HolderToken, facts[j].HolderToken
+		if x.File != y.File {
+			return x.File < y.File
+		}
+		if x.Line != y.Line {
+			return x.Line < y.Line
+		}
+		return x.Column < y.Column
+	})
+	return facts
+}
+
+// DisplayLines presents canonical holder origins and validity dependencies for
+// CLI and editor at every analysis depth, without exposing internal region IDs.
+// Rules: rules/memory/lifetime_analysis.md — §§33.1–33.2;
+// rules/compiler/semantic_ir.md — §109(1–4).
+func (fact ResolvedLifetimeFact) DisplayLines() []string {
+	lines := []string{}
+	if fact.ReturnedBy != "" {
+		source := "an origin the callee summary leaves unknown"
+		if len(fact.ReturnedFrom) > 0 {
+			source = "`" + strings.Join(fact.ReturnedFrom, "` or `") + "`"
+		}
+		lines = append(lines, fmt.Sprintf("- returned reference: `%s` returns a reference into %s", fact.ReturnedBy, source))
+	}
+	if fact.Origin != "" && !strings.HasPrefix(fact.Origin, "$") {
+		origin := fmt.Sprintf("- origin: `%s`", fact.Origin)
+		if fact.OriginToken.Line > 0 {
+			origin += fmt.Sprintf(" (%d:%d)", fact.OriginToken.Line, fact.OriginToken.Column)
+		}
+		if fact.Storage != "" {
+			origin += fmt.Sprintf(", %s storage", fact.Storage)
+		}
+		lines = append(lines, origin)
+	}
+	if fact.ArenaDomain != "" {
+		lines = append(lines, fmt.Sprintf("- generation: valid in Arena epoch %d of its domain", fact.Generation))
+		if len(fact.Invalidations) == 0 {
+			lines = append(lines, "- invalidation: no later Reset or Release of that Arena in this analysis")
+		} else {
+			sites := []string{}
+			for _, invalidation := range fact.Invalidations {
+				sites = append(sites, fmt.Sprintf("%s at %d:%d", invalidation.Kind, invalidation.Source.Line, invalidation.Source.Column))
+			}
+			lines = append(lines, "- invalidation: ends the reference's validity at "+strings.Join(sites, ", ")+"; a later use is rejected")
+		}
+	}
+	lines = append(lines, fmt.Sprintf("- retained by: `%s`; %s", fact.Holder, lifetimeDependencyEndSpelling(fact.Ends)))
+	return lines
+}
+
+// lifetimeDependencyEndSpelling labels the canonical borrow-end presentation.
+// Rules: rules/memory/lifetime_analysis.md — §§9.1,33.2.
+func lifetimeDependencyEndSpelling(ends []ReferenceLifetimeEnd) string {
+	text := ReferenceLifetimeEndDescription(ends)
+	if text == "when the holder goes out of scope" {
+		return "the dependency ends when the holder goes out of scope"
+	}
+	return "the dependency ends " + text
+}
+
+// ReferenceLifetimeEndDescription describes resolved end sites, preferring the
+// last-required-use end over a redundant scope-exit end of the same holder.
+// Rules: rules/memory/borrowing.md — non-lexical lifetimes;
+// rules/corrections/applied/md065-path-exact-borrow-end-correction-20261021.md — §8.1(9).
+func ReferenceLifetimeEndDescription(ends []ReferenceLifetimeEnd) string {
+	if len(ends) == 0 {
+		return "when the holder goes out of scope"
+	}
+	// A last-required-use end drops the borrow (MD-065), so a later
+	// scope-exit end of the same holder is not a second live-range end.
+	parts := []string{}
+	seen := map[string]bool{}
+	for _, end := range ends {
+		if end.Before.Line > 0 {
+			part := fmt.Sprintf("after its last required use, before %d:%d", end.Before.Line, end.Before.Column)
+			if !seen[part] {
+				seen[part] = true
+				parts = append(parts, part)
+			}
+		}
+	}
+	if len(parts) > 0 {
+		return strings.Join(parts, "; ")
+	}
+	for _, end := range ends {
+		part := "at scope exit"
+		if end.Source.Line > 0 {
+			part = fmt.Sprintf("at scope exit or rebinding, %d:%d", end.Source.Line, end.Source.Column)
+		}
+		if !seen[part] {
+			seen[part] = true
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, "; ")
+}

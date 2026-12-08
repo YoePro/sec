@@ -466,7 +466,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 				// (linkGenericSpecializations).
 				a.recordGenericConstraintCall(iterableType, next, stmt.Token, CallExecutionSynchronous)
 				a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: stmt.Token})
-				a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: stmt.Token, UnknownAllocation: true})
+				a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: stmt.Token, UnknownAllocation: true, OpenDispatch: true})
 				a.recordUnknownBlockingCallee(stmt.Token)
 			}
 			if next.Token.Line > 0 {

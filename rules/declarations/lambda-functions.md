@@ -711,6 +711,8 @@ Escaping closure support does not promise heap allocation.
 
 If dynamic storage or another resource-bearing representation is required, that fact must remain visible to the relevant effect, escape, resource, and optimization analyses.
 
+**Owner decision (2026-12-08, Sec 0.1.1, closure environment allocation).** A callable value whose environment may hold captures *may allocate* where it escapes the frame that holds its environment. Escape points are: returning it (directly or inside a returned aggregate), storing it into a place that outlives the frame (a field or element reached through a reference, a static, or a non-local holder), and inserting it into a collection reached that way. The allocation effect sits at the escape point, in the callable that performs it, not at the lambda's creation site: `fn Store(f: fn() int, h: ref mut H) void { h.F = f }` allocates in `Store`. It is an upper bound in the active allocation context: `@noAlloc` rejects it, a target without an allocation context rejects it, and optimization may still eliminate the storage. A value proven to carry no environment (a named function, a lambda without captures) never allocates; a local use, a direct call and storage in a local holder do not escape. This is not escape repair: a closure whose borrowed captures cannot outlive the escape is still rejected (§ 24).
+
 The source language does not expose a hidden environment pointer as a field.
 
 ## 26. Closure environment ownership

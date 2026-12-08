@@ -565,9 +565,9 @@ func equalStatuses(got, want []testStatus) bool {
 
 // TestSecTestReportsUnionErrorIdentity runs tests whose unexpected errors are
 // payload-carrying union errors: each report names the concrete variant with
-// its static error type instead of an opaque identity, and the owned payload
-// is still destroyed by the failing invocation.
-// Rules: rules/tooling/testing.md — §§ 10.2-10.3, 31.3, 36.1; rules/errors/errorhandling.md — § 41.
+// its static error type instead of an opaque identity, and a variant's scalar
+// payload is shown with it (ParseError.InvalidHeader(7)).
+// Rules: rules/tooling/testing.md — §§ 10.2-10.3, 19.1-19.3, 31.3, 36.1; rules/errors/errorhandling.md — § 41.
 func TestSecTestReportsUnionErrorIdentity(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
@@ -592,7 +592,7 @@ fn Parse(kind: int) Result[int, ParseError] {
         return Err(ParseError.Truncated)
     }
     if kind == 2 {
-        return Err(ParseError.Unsupported(3))
+        return Err(ParseError.Unsupported(-3))
     }
     return Ok(kind)
 }
@@ -622,9 +622,9 @@ test "parses" {
 		t.Fatalf("status = %d\n%s", status, out.String())
 	}
 	for _, want := range []string{
-		"calc_test.sec:23:18: unexpected-error: ParseError.InvalidHeader",
-		"calc_test.sec:28:18: unexpected-error: ParseError.Truncated",
-		"calc_test.sec:33:18: unexpected-error: ParseError.Unsupported",
+		"calc_test.sec:23:18: unexpected-error: ParseError.InvalidHeader(7)\n",
+		"calc_test.sec:28:18: unexpected-error: ParseError.Truncated\n",
+		"calc_test.sec:33:18: unexpected-error: ParseError.Unsupported(-3)\n",
 		`PASS          calc "parses"`,
 		"4 selected: 1 passed, 3 failed",
 	} {

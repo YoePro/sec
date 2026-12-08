@@ -1,0 +1,13 @@
+module main
+
+fn Escapes() ref int {
+    let value := 1
+    return ref value
+}
+fn Stale() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64u)
+    let slot := try arena.New[int]()
+    *slot = 4
+    arena.Reset()
+    return Ok(*slot)
+}

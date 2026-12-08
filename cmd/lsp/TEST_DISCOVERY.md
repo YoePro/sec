@@ -2,9 +2,11 @@
 
 The server advertises `capabilities.experimental.testDiscovery` during
 initialization. It identifies the `sec/tests` request, supported discovery
-scopes (`file`, `module`), Run/Debug action metadata, and the current absence of
-execution/debug support. This extension supplies discovery metadata; it does
-not implement the VS Code test UI or a second test runner.
+scopes (`file`, `module`), Run/Debug action metadata, that execution is
+available through `sec test --json` (`executionAvailable: true`,
+`executionCommand`) and that debugging is not (`debugAvailable: false`). The
+server supplies discovery metadata and the canonical command; it never runs
+tests itself and there is no second test runner.
 
 Request an open document's current test compilation view:
 
@@ -49,13 +51,26 @@ string, treat the name filter as a module selector or substitute a host build.
 The selection is metadata, not a new CLI argument grammar or a transportable
 proof that the compiled artifact exists.
 
-Both actions currently report `available: false`, with the outstanding
-editor-to-`sec test` execution wiring stated in `reason`. Debug also names
-its missing debugger integration. Do not construct debug flags, launch another
-runner or display an enabled execution control from this metadata. `sec test`
-now builds the compiler-generated static harness and runs it through the
-hosted execution provider; editor execution must use that canonical
-compilation/result path (`sec test --json`), never a second runner.
+A Run action is `available: true` and carries `command`: the arguments of the
+canonical `sec test` invocation of exactly its selection, after the `sec`
+executable —
+
+```json
+["test", "--json", "--target", "linux-amd64", "--run", "^(?:addition)$", "/project/calc/calc_test.sec"]
+```
+
+The client runs that command (no shell), saving edited sources first because
+`sec test` compiles the files on disk, and maps the `--json` report's
+`passed`, `failed` (with failure records), `skipped`, `not-run`,
+`execution-unavailable`, `execution-failed` and missing records of a module
+that did not compile onto its test run. A client may merge the selections of
+one test compilation (same target and directory) into one invocation whose
+`--run` filter is the union of their exact filters. Run is unavailable, with
+its `reason` and without `command`, when a logical Target/Variant is selected
+in the editor (sec test cannot select one yet, so running would substitute
+another plan) or no target is known. Debug always reports `available: false`
+with its reason until debugger integration exists; do not construct debug
+flags or launch another runner from this metadata.
 
 The request owns a private analyzer in `CompilationTest` mode. Other editor
 queries over test-only documents also select that mode through the shared

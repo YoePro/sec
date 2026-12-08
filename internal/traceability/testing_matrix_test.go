@@ -43,7 +43,7 @@ var testingMatrix = []testingMatrixRow{
 	{"43.2", "testing namespace only in test context", []string{"internal/sema.TestTestingOperationDiagnostics", "internal/sema.TestTestingTerminationOperationDiagnostics", "internal/sema.TestTestingRunRejectsInvalidSubtests"}, nil},
 	{"43.2", "bare return", []string{"internal/sema.TestDistinctTestNamesAreAccepted", "internal/sema.TestTestingTerminationIsTerminalControlFlow"}, nil},
 	{"43.2", "return value rejection", []string{"internal/sema.TestTestDeclarationIdentityValidation"}, nil},
-	{"43.2", "unexpected Err to test failure", []string{"internal/sema.TestBodylessTryPropagatesToTheTestBoundary", "internal/ir/semantic.TestTestBoundaryTryFailsTheInvocation", "internal/ir/semantic.TestTestBoundaryFailureSet", "internal/ir/semantic.TestTestBoundaryEndsOwnedError", "cmd/compiler.TestSecTestReportsUnionErrorIdentity"}, []string{"LT-D3b"}},
+	{"43.2", "unexpected Err to test failure", []string{"internal/sema.TestBodylessTryPropagatesToTheTestBoundary", "internal/ir/semantic.TestTestBoundaryTryFailsTheInvocation", "internal/ir/semantic.TestTestBoundaryFailureSet", "internal/ir/semantic.TestTestBoundaryEndsOwnedError", "cmd/compiler.TestSecTestReportsUnionErrorIdentity", "internal/testexec.TestEventCollectorAttachesErrorPayloads"}, nil},
 	{"43.2", "expected Err handling", []string{"internal/sema.TestStatementTryHandlersAndTestBoundaryResidual", "internal/sema.TestTestBoundaryDoesNotExtendBeyondTheTestBody"}, nil},
 	{"43.2", "Pass", []string{"internal/sema.TestTestingTerminationOperations", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, nil},
 	{"43.2", "Fail", []string{"internal/sema.TestTestingTerminationOperations", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, nil},
@@ -93,7 +93,7 @@ var testingMatrix = []testingMatrixRow{
 	// metadata comes from the test-discovery request.
 	{"43.6", "test discovery from compiler workspace", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata"}, nil},
 	{"43.6", "test CodeLens metadata where supported", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestDiscoveryTargetContext"}, nil},
-	{"43.6", "Run Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestSelectionMatchesCLI"}, []string{"LT-J"}},
+	{"43.6", "Run Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestSelectionMatchesCLI", "cmd/lsp.TestLSPTestRunActionNeedsCanonicalPlan"}, []string{"LT-J2"}},
 	{"43.6", "Debug Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata"}, []string{"LT-K"}},
 	{"43.6", "same-module test diagnostics", []string{"cmd/lsp.TestTestPlanBoundaryLSP", "cmd/lsp.TestTestSourceHelperVisibilityLSP"}, nil},
 	{"43.6", "integration-test diagnostics", []string{"cmd/lsp.TestLSPProjectTestsTreeImports", "cmd/lsp.TestLSPIntegrationTestDiscovery"}, nil},

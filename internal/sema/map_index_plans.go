@@ -110,6 +110,10 @@ func (a *Analyzer) recordMapUpsert(stmt *ast.AssignmentStatement, index *ast.Ind
 	plan.UpsertErrorType = builtinType("CollectionError")
 	plan.UpsertProtected = allowFallible
 	a.storeMapIndexPlan(index, plan)
+	// collections.md § 14.7: inserting a missing key may grow a dynamic map.
+	if dynamicCollection(dereferenceType(plan.MapType)) {
+		a.recordArenaEffect(ArenaEffectCollectionGrowth, "", "", expressionToken(index), true)
+	}
 	if !allowFallible {
 		a.addErrorAtTokenWithMetadata(stmt.Token, "",
 			fmt.Sprintf("Inserting a missing key may need to grow the map, which can fail with CollectionError. Write `try %s = ...` and propagate or handle the error.", index.String()),

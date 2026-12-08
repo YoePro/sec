@@ -1,0 +1,5 @@
+module app
+
+fn Production() int {
+    return 1
+}

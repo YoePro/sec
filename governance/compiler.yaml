@@ -396,6 +396,7 @@ integrations:
           persistent-restart, race, stateful fuzz/property, and mutation-test
           evidence using the shared testing.compiler-verification-v1
           infrastructure.
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) dependencies: callable stack and reentry facts depend on authorization set, contract-package versions and fingerprints, declaration fingerprints, attested coverage and transitive proof dependencies; changes to them, the call graph or the linked library invalidate dependent facts and stale imports are not reused (incremental_compilation.md § 13(4); tests T61, T62)"
     existing_foundations:
       - id: compiler.incremental-compilation-v1.foundation.pipeline-cache-boundaries
         description: >-

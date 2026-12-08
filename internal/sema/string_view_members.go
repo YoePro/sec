@@ -30,7 +30,7 @@ func stringViewMembers() []CompilerKnownMember {
 		members[i].Rule = "rules/library/core-library.md §5.8"
 		members[i].AllocationBehavior = AllocationFree
 		if members[i].Name == "ToString" {
-			members[i].AllocationBehavior = AllocationUnknown
+			members[i].AllocationBehavior = AllocationMayAllocate
 		}
 	}
 	return members
@@ -56,9 +56,12 @@ func (a *Analyzer) inferStringViewCall(expr *ast.CallExpression, member Compiler
 		for _, effect := range member.Effects {
 			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: effect, Source: expr.Token})
 		}
-		if member.Name == "ToString" {
-			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: expr.Token, UnknownAllocation: true})
-		}
+	}
+	if member.Name == "ToString" {
+		// core-library.md § 5.8: ToString copies the view's text into an
+		// independently valid string, allocating unless shared storage is
+		// proven to outlive the result.
+		a.recordStringMaterializer(expr, false)
 	}
 	return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true
 }

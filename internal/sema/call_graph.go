@@ -103,8 +103,12 @@ const (
 	// String materialization uses ambient allocation authority, unlike an
 	// allocation into an explicitly selected Arena (allocation.md §17).
 	ArenaEffectStringMaterialization ArenaEffectKind = "string-materialization"
-	ArenaEffectReset                 ArenaEffectKind = "reset"
-	ArenaEffectRelease               ArenaEffectKind = "release"
+	// ClosureEnvironment is the escape of a callable value that may carry a
+	// capturing environment, at the escape point, in the ambient context
+	// (lambda-functions.md § 25, owner decision 2026-12-08).
+	ArenaEffectClosureEnvironment ArenaEffectKind = "closure-environment"
+	ArenaEffectReset              ArenaEffectKind = "reset"
+	ArenaEffectRelease            ArenaEffectKind = "release"
 	// ArenaEffectUnknownCallee is a call whose target is not known here (a
 	// function value, an interface method, or a constrained generic method),
 	// so its allocation behavior is unknown.
@@ -128,6 +132,12 @@ type ArenaEffectSite struct {
 	// it is not proof of allocation, but never proof of allocation freedom
 	// (rules/memory/allocation.md § 24(6)).
 	UnknownAllocation bool
+	// OpenDispatch marks an unknown site that is a call into Sec code whose
+	// target set is open (a function value, interface or constrained-generic
+	// dispatch, an unproven cleanup). Its target may require the ambient
+	// allocation context, so the caller conservatively requires it (owner
+	// decision 2026-12-08); runtime and foreign boundaries never do.
+	OpenDispatch bool
 }
 
 type ArenaCallableSummary struct {

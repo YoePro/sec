@@ -1,0 +1,49 @@
+module main
+
+type Box struct { value: int32 }
+impl Box {
+    fn Read() int32 { return self.value }
+}
+fn Child(-> owned: Box, copied: int32, shared: ref Box, exclusive: ref mut Box) int32 {
+    return owned.value + copied + shared.value + exclusive.value
+}
+fn CallInputs() void {
+    let owned := Box { value: 1 }
+    let copied: int32 := 2
+    let shared := Box { value: 3 }
+    let mut exclusive := Box { value: 4 }
+    let work := try spawn Child(<-owned, copied, ref shared, ref mut exclusive) { Err(_) => { return } }
+    discard await work
+    let next := Box { value: 5 }
+    let alias := ref shared
+    let worker := try spawn thread Child(<-next, copied, alias, ref mut exclusive) { Err(_) => { return } }
+    join worker
+}
+fn CaptureInputs() void {
+    let owned := Box { value: 1 }
+    let copied: int32 := 2
+    let shared := Box { value: 3 }
+    let mut exclusive := Box { value: 4 }
+    let work := try spawn capture(<-owned, copied, ref shared, ref mut exclusive) fn() int32 {
+        return owned.value + copied + shared.value + exclusive.value
+    } { Err(_) => { return } }
+    discard await work
+}
+fn ReceiverInputs() void {
+    let box := Box { value: 1 }
+    let work := try spawn box.Read() { Err(_) => { return } }
+    discard await work
+    let next: Result[int32, ArithmeticError] := Ok(2)
+    let worker := try spawn thread next.Ok() { Err(_) => { return } }
+    join worker
+}
+
+fn Plain(value: int32) int32 { return value }
+fn PreparedInputs() void {
+    let value: int32 := 1
+    let work := try spawn Plain(Plain(value)) { Err(_) => { return } }
+    discard await work
+}
+fn BlockInput() Result[Task[int32], TaskSpawnError] {
+    return spawn { return int32(7) }
+}

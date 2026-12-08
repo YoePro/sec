@@ -71,6 +71,17 @@ func (a *Analyzer) AllocationContextFacts() []AllocationContextFact {
 			contexts[key] = plan.Plan.Allocation.Context
 		}
 	}
+	// A compiler-known string materializer uses the ambient context (MD-109
+	// § 2.6, compiler_known_members.md § 88).
+	for _, materializer := range a.stringMaterializerSites {
+		if materializer.site.reachable {
+			key := sourceTokenLocation(materializer.site.token)
+			if previous, exists := contexts[key]; exists && previous != materializer.context {
+				ambiguousContexts[key] = true
+			}
+			contexts[key] = materializer.context
+		}
+	}
 	// A dynamic-array allocation plan names the context its growth consumes
 	// (package18 §§ 56–57).
 	for _, plan := range a.allocationOperationPlans {

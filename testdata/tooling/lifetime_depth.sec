@@ -1,0 +1,20 @@
+module main
+
+type Pair struct { a: int, b: int }
+fn First(pair: ref Pair) ref int { return ref pair.a }
+fn Identity(pair: ref Pair) ref Pair { return pair }
+fn Read() int {
+    let pair := Pair { a: 1, b: 2 }
+    let whole := Identity(ref pair)
+    let first := First(ref pair)
+    let value := *first + whole.b
+    return value
+}
+fn Scratch() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64u)
+    let slot := try arena.New[int]()
+    *slot = 4
+    let value := *slot
+    arena.Reset()
+    return Ok(value)
+}

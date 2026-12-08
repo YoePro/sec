@@ -23,6 +23,26 @@ func rebaseDifference(rebased, fresh Document) string {
 			return fmt.Sprintf("element %d: %+v, fresh parse %+v", i, x, y)
 		}
 	}
+	for i := range min(len(rebased.Syntax), len(fresh.Syntax)) {
+		if !reflect.DeepEqual(rebased.Syntax[i], fresh.Syntax[i]) {
+			return fmt.Sprintf("syntax node %d: %+v, fresh parse %+v", i, rebased.Syntax[i], fresh.Syntax[i])
+		}
+	}
+	for i := range min(len(rebased.Groups), len(fresh.Groups)) {
+		if rebased.Groups[i] != fresh.Groups[i] {
+			return fmt.Sprintf("group %d: %+v, fresh parse %+v", i, rebased.Groups[i], fresh.Groups[i])
+		}
+	}
+	for i := range min(len(rebased.Trivia), len(fresh.Trivia)) {
+		if !reflect.DeepEqual(rebased.Trivia[i], fresh.Trivia[i]) {
+			return fmt.Sprintf("trivia %d: %+v, fresh parse %+v", i, rebased.Trivia[i], fresh.Trivia[i])
+		}
+	}
+	for i := range min(len(rebased.TriviaOwners), len(fresh.TriviaOwners)) {
+		if rebased.TriviaOwners[i] != fresh.TriviaOwners[i] {
+			return fmt.Sprintf("trivia owner of element %d: %d, fresh parse %d", i, rebased.TriviaOwners[i], fresh.TriviaOwners[i])
+		}
+	}
 	for name, pair := range map[string][2]any{
 		"groups": {rebased.Groups, fresh.Groups}, "syntax": {rebased.Syntax, fresh.Syntax},
 		"trivia": {rebased.Trivia, fresh.Trivia}, "trivia owners": {rebased.TriviaOwners, fresh.TriviaOwners},

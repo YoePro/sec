@@ -208,7 +208,7 @@ func OnTypeEdit(source Source, options Options, cursor int, trigger string) (Edi
 func formattingRegions(text string) (*ast.Program, []cst.Span) {
 	// cst.Parse projects the parser's syntax ranges; any failed projection
 	// or parse error marks the snapshot Malformed.
-	parsed := parseSnapshot(text)
+	parsed := documentSnapshot(text)
 	document, program := parsed.Document, parsed.Program
 	if parsed.Malformed {
 		return nil, nil

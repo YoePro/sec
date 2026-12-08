@@ -19,6 +19,9 @@ type Assertion struct {
 	// ErrorValues renders its integer error identities, when known.
 	ErrorType   string
 	ErrorValues map[uint32]string
+	// ErrorPayloads renders, by error identity, the scalar payload an
+	// unexpected union error of that variant carries (testing.md § 10.3).
+	ErrorPayloads map[uint32]*ValueFormat
 	// Values renders the expected and actual values the failure of an
 	// equality site carries; nil when it carries none (§ 19.4 fallback).
 	Values *ValueFormat
@@ -122,9 +125,9 @@ func (c *eventCollector) accept(event Event) (stop bool, err error) {
 	if !c.started && event.Kind != EventRunStarted {
 		return false, fmt.Errorf("test event %d before RunStarted", event.Kind)
 	}
-	isValue := event.Kind >= EventExpectedValue && event.Kind <= EventActualValueHigh
-	if c.pending != nil && !isValue && event.Kind != EventExpectFailed && event.Kind != EventRequireFailed {
-		return false, fmt.Errorf("value records of AssertionId %d without their equality failure", c.pending.assertion)
+	isValue := event.Kind >= EventExpectedValue && event.Kind <= EventErrorPayloadHigh
+	if c.pending != nil && !isValue && event.Kind != EventExpectFailed && event.Kind != EventRequireFailed && event.Kind != EventUnexpectedError {
+		return false, fmt.Errorf("value records of AssertionId %d without their failure", c.pending.assertion)
 	}
 	if isValue {
 		return false, c.acceptValue(event)
@@ -273,6 +276,13 @@ func (c *eventCollector) acceptAssertion(event Event) error {
 		rendered, ok := assertion.ErrorValues[event.Payload]
 		if !ok {
 			rendered = fmt.Sprintf("%s (error identity %d)", assertion.ErrorType, event.Payload)
+		}
+		payload, err := c.takeErrorPayload(event, assertion)
+		if err != nil {
+			return err
+		}
+		if payload != "" {
+			rendered += "(" + payload + ")"
 		}
 		current.Failures = append(current.Failures, Failure{Source: assertion.Source, Kind: kind, UnexpectedError: rendered})
 	default:

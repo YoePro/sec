@@ -79,37 +79,10 @@ func borrowFactLines(fact sema.ResolvedBorrowFact) string {
 	return strings.Join(lines, "\n")
 }
 
+// borrowEndSpelling delegates lifetime-end presentation to the compiler.
+// Rules: rules/memory/lifetime_analysis.md — §33.1.
 func borrowEndSpelling(ends []sema.ReferenceLifetimeEnd) string {
-	if len(ends) == 0 {
-		return "when the holder goes out of scope"
-	}
-	// A last-required-use end drops the borrow (MD-065), so a later
-	// scope-exit end of the same holder is not a second live-range end.
-	parts := []string{}
-	seen := map[string]bool{}
-	for _, end := range ends {
-		if end.Before.Line > 0 {
-			part := fmt.Sprintf("after its last required use, before %d:%d", end.Before.Line, end.Before.Column)
-			if !seen[part] {
-				seen[part] = true
-				parts = append(parts, part)
-			}
-		}
-	}
-	if len(parts) > 0 {
-		return strings.Join(parts, "; ")
-	}
-	for _, end := range ends {
-		part := "at scope exit"
-		if end.Source.Line > 0 {
-			part = fmt.Sprintf("at scope exit or rebinding, %d:%d", end.Source.Line, end.Source.Column)
-		}
-		if !seen[part] {
-			seen[part] = true
-			parts = append(parts, part)
-		}
-	}
-	return strings.Join(parts, "; ")
+	return sema.ReferenceLifetimeEndDescription(ends)
 }
 
 func borrowValiditySpelling(facts sema.ReferenceFacts) string {

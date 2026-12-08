@@ -74,6 +74,9 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	// owner.md §4(2): checked after the value's inference on every return
 	// path (including Result returns), against the declared result type.
 	defer a.rejectOwnerCarrierEscape(stmt.Value, returnType, "the returned value", nil, stmt.Token)
+	// lambda-functions.md § 25: returning a closure escapes its environment's
+	// frame, after the value's inference on every return path.
+	defer a.recordCallableEnvironmentEscape(stmt.Value, stmt.Token)
 
 	if returnType.Kind == ResultType {
 		a.analyzeResultReturnStatement(functionName, returnType, stmt)

@@ -18,12 +18,13 @@ const (
 
 // ambientAllocationEffect reports the allocation effects that take the
 // ambient context: collection/backing growth (T[] Append, core array
-// materialization), string materialization and owned Arena creation. Arena New/Alloc allocate in the
+// materialization), string materialization, escaping closure environments
+// and owned Arena creation. Arena New/Alloc allocate in the
 // explicitly selected Arena; FromBuffer, Reset and Release allocate nothing.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 52-54, 59.
 func ambientAllocationEffect(kind ArenaEffectKind) bool {
 	switch kind {
-	case ArenaEffectCollectionGrowth, ArenaEffectCreateOwned, ArenaEffectCreateGrowable, ArenaEffectStringMaterialization:
+	case ArenaEffectCollectionGrowth, ArenaEffectCreateOwned, ArenaEffectCreateGrowable, ArenaEffectStringMaterialization, ArenaEffectClosureEnvironment:
 		return true
 	}
 	return false
@@ -39,10 +40,12 @@ func propagatesAllocationContext(site CallSite) bool {
 
 // AllocationContextRequirements computes the § 77 summary for every callable
 // of the last analysis as a detached map: a callable requires ambient context when it contains
-// an ambient allocation site or synchronously calls a callable that
+// an ambient allocation site, makes an open Sec dispatch (conservatively,
+// owner decision 2026-12-08), or synchronously calls a callable that
 // requires it (a least fixed point over the call graph). Foreign callees
 // never require a Sec context (§ 64).
-// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 52-58, 63-64, 77.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 52-58, 63-64, 77, 81;
+// rules/memory/allocation.md — §§ 6(4), 6(4a).
 func (a *Analyzer) AllocationContextRequirements() map[CallableID]AllocationContextRequirement {
 	if a == nil || a.callGraph == nil {
 		return nil
@@ -56,7 +59,7 @@ func (a *Analyzer) AllocationContextRequirements() map[CallableID]AllocationCont
 			continue
 		}
 		for _, site := range a.callGraph.arenaEffects[node.ID] {
-			if (site.MayAllocate || site.UnknownAllocation) && ambientAllocationEffect(site.Kind) {
+			if (site.MayAllocate || site.UnknownAllocation) && ambientAllocationEffect(site.Kind) || site.OpenDispatch {
 				required[node.ID] = true
 				break
 			}
@@ -106,6 +109,23 @@ func (a *Analyzer) RequiresAllocationContextAt(declaration lexer.Token) bool {
 		}
 	}
 	return false
+}
+
+// RequiresAllocationContextOf reports the summary of exactly the callable
+// function denotes: a concrete specialization answers for itself, so an open
+// constraint dispatch in its generic template (which never executes) does not
+// make it require context. A callable without its own node falls back to
+// RequiresAllocationContextAt.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 77, 81; rules/compiler/monomorphization.md — §§ 5.4, 12.5.
+func (a *Analyzer) RequiresAllocationContextOf(function Function) bool {
+	if a == nil || a.callGraph == nil {
+		return false
+	}
+	id := callableID(function)
+	if _, exists := a.callGraph.Node(id); exists {
+		return a.AllocationContextRequirements()[id] == AllocationContextRequired
+	}
+	return a.RequiresAllocationContextAt(function.Token)
 }
 
 // CallRootKindAt reports the entry-root kind of the callable declared at

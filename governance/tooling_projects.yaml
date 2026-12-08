@@ -426,6 +426,13 @@ integrations:
       - complete manifest parsing and validation of Targets, Variants, profiles, and the Test Target boundary (§ 17–§ 22)
       - compile-time project parameters (§ 24) and configuration precedence (§ 25)
       - build output layout and build/cache identity (§ 26, § 34)
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) manifest trust tables [analysis.trust], [profile.<name>.trust], [variant.<name>.trust], [target.<name>.trust], [target.<name>.variant.<variant>.trust] with only external_contracts: unique canonical package IDs, inherit on omission, replace on presence (empty list revokes), non-transitive, selected-scope activation, configuration errors for invalid entries and unresolved or ambiguous authorized packages, retained provenance (projects.md § 54; tests T51-T55)"
+    required_tests:
+      - "MD-045 T51: Ordinary imported package not explicitly authorized -> No usable external guarantee."
+      - "MD-045 T52: Authorized package depends on another unlisted provider -> No transitive authorization."
+      - "MD-045 T53: More specific trust list replaces inherited list -> Only selected list authorized."
+      - "MD-045 T54: Explicit empty list vs omitted list -> Revoke external authority vs inherit."
+      - "MD-045 T55: Duplicate/invalid trust entry or unresolved explicit authorization -> Mandatory configuration diagnostic."
 
   - id: tooling.sec-init
     area: tooling-projects

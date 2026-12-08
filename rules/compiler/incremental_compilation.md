@@ -1,7 +1,7 @@
 # Incremental Compilation
 - **Status:** Normative
 - **Created:** 2026-09-27
-- **Last updated:** 2026-09-27
+- **Last updated:** 2026-12-08 (§ 13 trust and attestation dependencies); 2026-09-27
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/compiler/incremental_compilation.md`
@@ -153,6 +153,8 @@
 § 13(2) An absence result such as `no matching declaration` or `no matching implementation` is dependency-bearing state. It must not remain valid merely because none of the entities that existed during the earlier query changed.
 
 § 13(3) Set-result identity or an equivalent sound invalidation domain therefore participates in reuse.
+
+§ 13(4) Callable stack and reentry facts depend on the effective analysis-contract authorization set, the selected contract-package versions and fingerprints, the declaration fingerprints, the attested implementation coverage and the transitive proof dependencies (`rules/platform/ffi.md` § 57, `rules/analysis/stack_analysis.md` § 95). A change to any of them, to the underlying call graph or to the linked library invalidates every dependent fact; an imported proof is reused only when its trust and attestation dependencies are compatible.
 
 ---
 ## § 14. Observed control inputs are dependencies

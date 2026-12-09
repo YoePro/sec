@@ -17,7 +17,7 @@ fn FreshOption(id: int) Option[Handle] {
     return Some(Make(id))
 }
 
-fn Log(number: int) void {
+fn Log(number: int) void { discard number
 }
 
 fn T() void {

@@ -29,6 +29,7 @@ fn Stored(state: State, option: Option[int], ready: bool) bool {
         Use()
     }
     if option is Some(value) {
+        discard value
         Use()
     }
     while state is not Running && ready {
@@ -91,7 +92,7 @@ type State union {
     Running,
 }
 
-fn Use(state: State) void {
+fn Use(state: State) void { discard state
 }
 
 fn Refine(ready: bool) void {

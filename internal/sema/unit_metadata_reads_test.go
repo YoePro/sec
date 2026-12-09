@@ -87,31 +87,57 @@ func TestUnitMetadataReadsHaveExactTypes(t *testing.T) {
 	source := unitMetadataReadsSource + `
 fn Use() void {
     let name: string := <Item>.Name
+    discard name
     let category: UnitCategory := <Item>.Category
+    discard category
     let longName: string := <m>.LongName
+    discard longName
     let symbol: string := <m>.Symbol
+    discard symbol
     let base: bool := <m>.BaseUnit
+    discard base
     let defaultBase: bool := <Item>.BaseUnit
+    discard defaultBase
     let status: UnitStatus := <m>.Status
+    discard status
     let defaultStatus: UnitStatus := <Item>.Status
+    discard defaultStatus
     let kind: UnitKind := <m>.Kind
+    discard kind
     let legacyKind: UnitKind := <aln>.Kind
+    discard legacyKind
     let defaultKind: UnitKind := <Item>.Kind
+    discard defaultKind
     let custom: LaboratoryKind := <Flux>.Kind
+    discard custom
     let system: UnitSystem := <aln>.System
+    discard system
     let defaultSystem: UnitSystem := <Item>.System
+    discard defaultSystem
     let origin: UnitOrigin := <Item>.Origin
+    discard origin
     let transform: UnitTransform := <dB>.Transform
+    discard transform
     let scale: decimal := <aln>.Scale
+    discard scale
     let defaultScale: decimal := <Item>.Scale
+    discard defaultScale
     let offset: decimal := <Item>.Offset
+    discard offset
     let logBase: decimal := <dB>.LogBase
+    discard logBase
     let logFactor: decimal := <dBm>.LogFactor
+    discard logFactor
     let reference: decimal := <dB>.Reference
+    discard reference
     let power: decimal<W> := <dBm>.Reference
+    discard power
     let active := <aln>.Status == UnitStatus.Active
+    discard active
     let historical := <aln>.System == UnitSystem.Historical
+    discard historical
     let sameKind := <Flux>.Kind == LaboratoryKind.ParticleFlux
+    discard sameKind
 }
 `
 	analyzer, errors := analyzeSourceWithAnalyzer(t, source)

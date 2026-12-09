@@ -104,7 +104,7 @@ fn CaseStaleCondition(left: ref list[int], right: ref mut list[int]) void {
     }
 }
 
-fn CaseSame(left: ref list[int], right: ref mut list[int]) void {
+fn CaseSame(left: ref list[int], right: ref mut list[int]) void { discard right
 
     for i in 0u..left.Len {
         if i < left.Len { discard left[i] }
@@ -155,7 +155,7 @@ fn CaseStepMutation(left: ref list[int], right: ref mut list[int]) void {
     for i in 0u..left.Len step 2u { discard right[i] }
 }
 
-fn CaseStepRuntime(left: ref list[int], right: ref mut list[int], delta: uint) void {
+fn CaseStepRuntime(left: ref list[int], right: ref mut list[int], delta: uint) void { defer { discard delta }
     assert right.Len > left.Len
     for i in 0u..left.Len step delta { discard right[i] }
 }

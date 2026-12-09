@@ -20,6 +20,7 @@ type Pair struct { Value: int, Enabled: bool, Limit: uint }
 fn Build(base: Pair) int {
   let merged := Pair { base..., Enabled: true }
   let defaults := Pair { Value: 4 }
+  discard defaults
   return merged.Value
 }`
 	p := parser.New(lexer.NewWithFile(source, "package13.sec"))
@@ -231,7 +232,7 @@ impl Vehicle {
   type Engine struct { MaxPower: int }
   property Power: int { get { return self.Stored } }
 }
-fn Read(empty: Empty, outer: Outer) int128 { return outer.Payload.Value.Signed128 }
+fn Read(empty: Empty, outer: Outer) int128 { discard empty return outer.Payload.Value.Signed128 }
 fn Power(vehicle: Vehicle) int { return vehicle.Stored }`
 	p := parser.New(lexer.NewWithFile(source, "package13-types.sec"))
 	parsed := p.Parse()
@@ -429,6 +430,7 @@ type Outer struct { Inner: Inner, Enabled: bool }
 fn Next() int { return 7 }
 fn Update() int {
   let mut defaulted: Outer
+  discard defaulted
   let mut item := Outer { Inner: Inner { Value: 1 }, Enabled: true }
   item.Inner.Value = Next()
   return item.Inner.Value
@@ -611,7 +613,10 @@ fn Keep(value: Buffer) Buffer { return value }`,
 			name: "shared field borrow",
 			source: `module main
 type Pair struct { First: int, Second: int }
-fn Borrow(value: Pair) void { let field := ref value.First }`,
+fn Borrow(value: Pair) void {
+    let field := ref value.First
+    discard field
+}`,
 			stage: buildStage, wantDetail: "type ref int",
 		},
 		{
@@ -621,6 +626,7 @@ type Pair struct { First: int, Second: int }
 fn Borrow(value: Pair) void {
   let mut local := value
   let field := ref mut local.First
+  discard field
 }`,
 			stage: buildStage, wantDetail: "type ref mut int",
 		},
@@ -688,7 +694,12 @@ fn Read(value: Point) int { return value.Value() }`,
 			name: "custom free lifecycle",
 			source: `module main
 type Resource struct { Handle: int }
-impl Resource { free { let handle := self.Handle } }`,
+impl Resource {
+    free {
+        let handle := self.Handle
+        discard handle
+    }
+}`,
 			stage: buildStage, wantDetail: "custom free lifecycle destruction",
 		},
 		{

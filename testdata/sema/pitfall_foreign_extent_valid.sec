@@ -16,7 +16,7 @@ fn Calls(first: RawPtr[byte], second: RawPtr[byte], count: uint64, small: uint32
 
 fn Nested(pointer: RawPtr[byte], count: uint64, enabled: bool) void {
     if enabled { Transfer(pointer, count) }
-    for i in uint(0)..<uint(2) { Transfer(pointer, count) }
+    for _ in uint(0)..<uint(2) { Transfer(pointer, count) }
 }
 
 fn Indirect(operation: fn(RawPtr[byte], uint64) void, pointer: RawPtr[byte], count: uint64) void {

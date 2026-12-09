@@ -19,14 +19,14 @@ fn Forward[E: error](-> result: Result[int, E]) Result[int, E] {
 }
 fn Recover[E: error](-> result: Result[int, E], -> fallback: E) E {
     match Pass(<-result) {
-        Ok(value) => return <-fallback
+        Ok(_) => return <-fallback
         Err(cause) => return <-cause
     }
 }
-fn Inspect[E: error](cause: ref E) bool { return true }
+fn Inspect[E: error](cause: ref E) bool { discard cause return true }
 fn Guarded[E: error](-> result: Result[int, E], -> fallback: E) E {
     match Pass(<-result) {
-        Ok(value) => return <-fallback
+        Ok(_) => return <-fallback
         Err(cause) where Inspect(cause) => return <-cause
         Err(cause) => return <-cause
     }

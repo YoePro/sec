@@ -74,7 +74,7 @@ func TestCallableRequirementCompatibility(t *testing.T) {
     Work: fn() void require(task),
 }
 
-fn Accept(work: fn() void require(task)) void {
+fn Accept(work: fn() void require(task)) void { defer { discard work }
 }
 
 fn Valid() void require(task) {

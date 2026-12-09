@@ -109,6 +109,16 @@ fn Use(count: int) void {
     let velocity := 100<m> / 5<s>
     let tight := 5<6
     let spaced := count < 6
+    discard seconds
+    discard milliseconds
+    discard microseconds
+    discard nanoseconds
+    discard negative
+    discard fractional
+    discard typed
+    discard velocity
+    discard tight
+    discard spaced
 }
 `)
 	if len(errors) != 0 {
@@ -146,7 +156,7 @@ fn Use(count: int) void {
 //   - rules/types/temporal.md — "Conversion of time quantities to duration"
 func TestDurationConversionsAreExact(t *testing.T) {
 	analyzer, program, errors := analyzeDuration(t, `
-fn Wait(d: duration) void {
+fn Wait(d: duration) void { discard d
 }
 
 fn Use(count: int16<ms>, dynamic: decimal<ms>) void {
@@ -168,6 +178,20 @@ fn Use(count: int16<ms>, dynamic: decimal<ms>) void {
     let checked := try duration(dynamic) {
         Err(_) => return
     }
+    discard fiveSeconds
+    discard halfSecond
+    discard microsecond
+    discard nanosecond
+    discard negative
+    discard zero
+    discard declared
+    discard fromBinding
+    discard ceil
+    discard floor
+    discard upper
+    discard lower
+    discard bounded
+    discard checked
 }
 `)
 	if len(errors) != 0 {
@@ -202,7 +226,7 @@ fn Use(count: int16<ms>, dynamic: decimal<ms>) void {
 // unprotected dynamic explicit conversion requires try.
 func TestInvalidDurationConversionsAreRejected(t *testing.T) {
 	_, _, errors := analyzeDuration(t, `
-fn Wait(d: duration) void {
+fn Wait(d: duration) void { discard d
 }
 
 fn Bad(dynamic: decimal<ms>, wide: int64<s>) void {
@@ -267,6 +291,7 @@ func TestDurationRoundingModes(t *testing.T) {
 			index++
 			names[name] = [2]string{value, cases[value][position]}
 			body.WriteString("    let " + name + " := duration(" + value + ", RoundingMode." + mode + ")\n")
+			body.WriteString("    discard " + name + "\n")
 		}
 	}
 	body.WriteString("}\n")
@@ -292,7 +317,7 @@ func TestDurationRoundingModes(t *testing.T) {
 //   - rules/types/temporal.md — § 5.5
 func TestTypedQuantitiesNeedAWrittenDurationConversion(t *testing.T) {
 	_, _, errors := analyzeDuration(t, `
-fn Wait(d: duration) void {
+fn Wait(d: duration) void { discard d
 }
 
 fn Use() void {

@@ -19,23 +19,30 @@ const collectionGrowthContextSource = `module main
 fn Grow(values: ref mut list[int], users: ref mut map[int, int], names: ref mut set[int], text: string) Result[void, CollectionError] {
     try values.Append(1) // S1293
     let inserted := try values.Insert(0, 2) // S1293
+    discard inserted
     let added := try names.Add(1) // S1293
+    discard added
     let mut array: int[] := []
     try array.Append(3) // S1293
     try users.Reserve(4) // S1293
     let made := try map[int, int].WithCapacity(8) // S1293
+    discard made
     let bytes := try text.ToByteArray() // S1293
+    discard bytes
     let literal := {1, 2} // S1293
+    discard literal
     return Ok()
 }
 
 fn Free(values: ref mut list[int], bounded: ref mut list[int, 4]) Result[void, CollectionError] {
     try values.Reserve(0)
     let empty := try set[int].WithCapacity(0)
+    discard empty
     try bounded.Append(1)
     let mut array: int[] := []
     try array.Append(1..<1)
     let none: set[int] := {}
+    discard none
     return Ok()
 }
 

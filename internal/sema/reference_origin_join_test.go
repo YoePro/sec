@@ -98,7 +98,14 @@ func TestArenaHolderOriginJoinKeepsValidPrograms(t *testing.T) {
     discard holder
     mem.Reset()`,
 	} {
-		source := "module main\n\nfn Use(flag: bool, count: int) Result[void, AllocationError] {\n" + arenaHolderPrelude + body + "\n    return Ok()\n}\n"
+		// Parameters a body does not use are discarded (S3103, diagnostics.md § 22(5a)).
+		unused := ""
+		for _, parameter := range []string{"flag", "count"} {
+			if !strings.Contains(body, parameter) {
+				unused += " discard " + parameter
+			}
+		}
+		source := "module main\n\nfn Use(flag: bool, count: int) Result[void, AllocationError] {" + unused + "\n" + arenaHolderPrelude + body + "\n    return Ok()\n}\n"
 		if errors := analyzeSourceRaw(t, source); len(errors) != 0 {
 			t.Errorf("%s: errors = %v", name, errors)
 		}

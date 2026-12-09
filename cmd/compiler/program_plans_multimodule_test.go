@@ -37,7 +37,7 @@ func TestProgramPlansIgnoreImportAndFileOrder(t *testing.T) {
 		for _, path := range imports {
 			source.WriteString("import \"" + path + "\"\n")
 		}
-		source.WriteString("\nlet Local: int := 1\n\nfn main() int {\n    match alpha.Start() {\n        Ok(_) => return alpha.Get() + beta.Value() - 42 - Local + 1\n        Err(error) => return 1\n    }\n}\n")
+		source.WriteString("\nlet Local: int := 1\n\nfn main() int {\n    match alpha.Start() {\n        Ok(_) => return alpha.Get() + beta.Value() - 42 - Local + 1\n        Err(_) => return 1\n    }\n}\n")
 		mainFile := filepath.Join(dir, "main.sec")
 		if err := os.WriteFile(mainFile, []byte(source.String()), 0644); err != nil {
 			t.Fatal(err)

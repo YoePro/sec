@@ -29,7 +29,7 @@ func TestUnitPolymorphicParametersReserved(t *testing.T) {
 			}
 		})
 	}
-	errors := analyzeSourceRaw(t, "module main\nunit U physical\nfn F[U](value: decimal<U>, other: U) void {}\n")
+	errors := analyzeSourceRaw(t, "module main\nunit U physical\nfn F[U](value: decimal<U>, other: U) void { discard value}\n")
 	if len(errors) != 0 {
 		t.Fatal(errors)
 	}

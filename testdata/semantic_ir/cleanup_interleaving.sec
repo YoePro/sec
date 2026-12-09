@@ -27,7 +27,7 @@ fn TryMake(id: int) Result[Handle, IndexError] {
 fn Sink(->handle: Handle) void {
 }
 
-fn Log(number: int) void {
+fn Log(number: int) void { discard number
 }
 
 fn Interleaved() void {

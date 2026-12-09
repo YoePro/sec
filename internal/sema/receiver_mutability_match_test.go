@@ -31,7 +31,7 @@ type Counter struct {
 impl Counter {
     fn InArm() void {
         match flag {
-            On(point) => {
+            On(_) => {
                 count = 1
             }
             Off => {
@@ -41,6 +41,7 @@ impl Counter {
 
     fn MutRef() void {
         let p := ref mut count
+        discard p
     }
 
     fn PayloadMut() void {

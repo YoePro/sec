@@ -399,7 +399,6 @@ internal/ir/semantic:semanticStructAction
 internal/ir/semantic:shiftKindSigned
 internal/ir/semantic:smallestUnsignedCarrier
 internal/ir/semantic:statementLocation
-internal/ir/semantic:statementToken
 internal/ir/semantic:staticMethodLowerable
 internal/ir/semantic:staticOf
 internal/ir/semantic:staticVariantPayload
@@ -523,7 +522,6 @@ internal/lowering/secmlir:(*emitter).emitFunction
 internal/lowering/secmlir:(*emitter).emitLocation
 internal/lowering/secmlir:(*emitter).emitModule
 internal/lowering/secmlir:(*emitter).emitOperandTypes
-internal/lowering/secmlir:(*emitter).emitOperation
 internal/lowering/secmlir:(*emitter).emitOptionalResult
 internal/lowering/secmlir:(*emitter).emitPlaceReference
 internal/lowering/secmlir:(*emitter).emitResult
@@ -698,11 +696,9 @@ internal/parser:(*delimiterStack).empty
 internal/parser:(*unitSyntaxParser).parseAtom
 internal/parser:(*unitSyntaxParser).parseFactor
 internal/parser:(*unitSyntaxParser).parseProduct
-internal/parser:(AttributeInfo).AllowedOn
 internal/parser:CompilerKnownAttribute
 internal/parser:New
 internal/parser:allDocumentationComments
-internal/parser:attributeTargetOf
 internal/parser:collectionShapedTypeArgumentCount
 internal/parser:commentTargetsByStart
 internal/parser:conditionStartToken
@@ -887,8 +883,6 @@ internal/sema:(*Analyzer).analyzeMatchStatement
 internal/sema:(*Analyzer).analyzeMemberAssignmentStatement
 internal/sema:(*Analyzer).analyzeModuleStatement
 internal/sema:(*Analyzer).analyzeNestedUnitDeclaration
-internal/sema:(*Analyzer).analyzeSelectBranchBody
-internal/sema:(*Analyzer).analyzeSelectStatement
 internal/sema:(*Analyzer).analyzeShadowKnowledge
 internal/sema:(*Analyzer).analyzeStatement
 internal/sema:(*Analyzer).analyzeSwitchCaseItem
@@ -958,7 +952,6 @@ internal/sema:(*Analyzer).commitFallibleMapIndex
 internal/sema:(*Analyzer).commitTryFailurePoints
 internal/sema:(*Analyzer).compileTimeExpressionExecutes
 internal/sema:(*Analyzer).compilerKnownCountArgument
-internal/sema:(*Analyzer).compilerKnownReceiverType
 internal/sema:(*Analyzer).compilerKnownUintArgument
 internal/sema:(*Analyzer).concreteConstraintMethod
 internal/sema:(*Analyzer).conditionBounds
@@ -1036,7 +1029,6 @@ internal/sema:(*Analyzer).inferAwaitExpression
 internal/sema:(*Analyzer).inferBitExtractionExpression
 internal/sema:(*Analyzer).inferCallAsConversion
 internal/sema:(*Analyzer).inferCallExpressionWithExpected
-internal/sema:(*Analyzer).inferChannelCall
 internal/sema:(*Analyzer).inferCollectionWithCapacity
 internal/sema:(*Analyzer).inferConversionExpression
 internal/sema:(*Analyzer).inferDecimalCoreCall
@@ -1061,7 +1053,6 @@ internal/sema:(*Analyzer).inferRoundedConversion
 internal/sema:(*Analyzer).inferRuneArrayToStringCall
 internal/sema:(*Analyzer).inferRuntimeCallExpression
 internal/sema:(*Analyzer).inferScalarOperatorType
-internal/sema:(*Analyzer).inferSenderCall
 internal/sema:(*Analyzer).inferStandaloneSome
 internal/sema:(*Analyzer).inferStringPointerIndex
 internal/sema:(*Analyzer).inferSubscriptionCall
@@ -1261,9 +1252,6 @@ internal/sema:(*Analyzer).runtimeStringMaterialization
 internal/sema:(*Analyzer).scalarBoundConstant
 internal/sema:(*Analyzer).scalarValueInterval
 internal/sema:(*Analyzer).scopeModuleVariables
-internal/sema:(*Analyzer).selectBranchResultType
-internal/sema:(*Analyzer).selectExclusiveResource
-internal/sema:(*Analyzer).selectMovedMessageResource
 internal/sema:(*Analyzer).semanticCompileTimeExact
 internal/sema:(*Analyzer).semanticCompileTimeInteger
 internal/sema:(*Analyzer).setConstInt
@@ -2136,8 +2124,6 @@ internal/sema:scalarIntegerDomain
 internal/sema:scalarUnitSemantics
 internal/sema:scaleDimension
 internal/sema:scaleUnitFactors
-internal/sema:selectDefinitelyReturns
-internal/sema:selectHasDefault
 internal/sema:selectionError
 internal/sema:selectionIdentity
 internal/sema:selectionStatementToken

@@ -15,6 +15,7 @@ enum StructuredFieldError error {
 
 fn Parse(value: HeaderValue) Result[Priority, StructuredFieldError] {
     let bytes: uint := value.SizeOf
+    discard bytes
     let n := value.IndexOf("=")
     if n is None {
         return Err(StructuredFieldError.AllocationFailed)

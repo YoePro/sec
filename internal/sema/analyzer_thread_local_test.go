@@ -53,8 +53,11 @@ module main
 
 fn Access(local: ThreadLocal[int]) void {
     let shared: ref int := local.Borrow()
+    discard shared
     let exclusive: ref mut int := local.BorrowMut()
+    discard exclusive
     let previous: int := local.Replace(42)
+    discard previous
 }
 `
 	assertSemaErrors(t, analyzeSourceRaw(t, input), nil)

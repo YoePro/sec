@@ -30,7 +30,7 @@ func TestWhileLoopCleanupEdgesEndToEnd(t *testing.T) {
 			[]string{"cleanup.track-owned", "exit=error-propagation", "exit=fallthrough", "edge=back"}},
 		{"defer-break", "module main\n\nfn G() void {\n}\n\nfn F(n: uint) void {\n    let mut i: uint := 0\n    while i < n {\n        defer {\n            G()\n        }\n        if i == 3 {\n            break\n        }\n        i = i + 1\n    }\n}\n",
 			[]string{"cleanup.defer-register", "edge=break", "edge=back"}},
-		{"loop-carried-move", "module main\n\nfn Consume(values: int[]) void {\n}\n\nfn F(n: uint) Result[uint, CollectionError] {\n    let mut values: int[]\n    try values.Append(1)\n    let mut i: uint := 0\n    while i < n {\n        if i == 2 {\n            Consume(<-values)\n            break\n        }\n        i = i + 1\n    }\n    return Ok(i)\n}\n",
+		{"loop-carried-move", "module main\n\nfn Consume(values: int[]) void { discard values\n}\n\nfn F(n: uint) Result[uint, CollectionError] {\n    let mut values: int[]\n    try values.Append(1)\n    let mut i: uint := 0\n    while i < n {\n        if i == 2 {\n            Consume(<-values)\n            break\n        }\n        i = i + 1\n    }\n    return Ok(i)\n}\n",
 			[]string{"cleanup.cancel", "reason=transferred", "edge=break"}},
 		{"for-nesting", "module main\n\nfn F(n: int) void {\n    for i in 0..n {\n        let mut j: int := 0\n        while j < i {\n            j = j + 1\n        }\n    }\n}\n",
 			[]string{"loop=@1", "loop=@2"}},

@@ -59,7 +59,7 @@ fn ValuedRead(kind: int) int {
         Err(.Denied) => 3
         Ok(value) => value
         Err(IOError.NotFound) => 2
-        Err(error) => 1
+        Err(_) => 1
     }
 }
 

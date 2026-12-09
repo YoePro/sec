@@ -32,7 +32,7 @@ type Node struct {
 }
 
 impl Node {
-    fn Relate(other: Node) void {
+    fn Relate(other: Node) void { defer { discard other }
     }
 
     fn Invalid() void {
@@ -99,8 +99,8 @@ func TestPitfallAnalysisRequiresNonEmptyProofForFinalElement(t *testing.T) {
 		{name: "IsEmpty exit guard", guard: "if values.IsEmpty { return 0 }", access: "values[values.Len - 1]", wantState: PitfallStateSuppressed, wantResult: true},
 		{name: "wrong collection guard", guard: "if other.Len == 0 { return 0 }", access: "values[values.Len - 1]", wantState: PitfallStateFinding, wantResult: true},
 		{name: "wrong IsEmpty collection", guard: "if other.IsEmpty { return 0 }", access: "values[values.Len - 1]", wantState: PitfallStateFinding, wantResult: true},
-		{name: "non exiting check", guard: "if values.Len == 0 { let empty := true }", access: "values[values.Len - 1]", wantState: PitfallStateFinding, wantResult: true},
-		{name: "non exiting IsEmpty check", guard: "if values.IsEmpty { let empty := true }", access: "values[values.Len - 1]", wantState: PitfallStateFinding, wantResult: true},
+		{name: "non exiting check", guard: "if values.Len == 0 {\n        let empty := true\n        discard empty\n    }", access: "values[values.Len - 1]", wantState: PitfallStateFinding, wantResult: true},
+		{name: "non exiting IsEmpty check", guard: "if values.IsEmpty {\n        let empty := true\n        discard empty\n    }", access: "values[values.Len - 1]", wantState: PitfallStateFinding, wantResult: true},
 		{name: "different indexed collection", access: "other[values.Len - 1]"},
 		{name: "different offset", access: "values[values.Len - 2]"},
 		{name: "len missing proof", access: "values[len(values) - 1]", wantState: PitfallStateFinding, wantResult: true},
@@ -110,7 +110,7 @@ func TestPitfallAnalysisRequiresNonEmptyProofForFinalElement(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			analyzer, errors := analyzeSourceWithAnalyzer(t, fmt.Sprintf(`module main
-fn Last(values: ref int[], other: ref int[]) int {
+fn Last(values: ref int[], other: ref int[]) int { defer { discard other }
     %s
     return %s
 }
@@ -200,13 +200,13 @@ func TestPitfallAnalysisConsumesBranchLocalNonEmptyProof(t *testing.T) {
 		{name: "negated IsEmpty", condition: "!values.IsEmpty", body: "return values[values.Len - 1]", wantState: PitfallStateSuppressed},
 		{name: "empty branch remains unsafe", condition: "values.IsEmpty", body: "return values[values.Len - 1]", wantState: PitfallStateFinding},
 		{name: "wrong collection", condition: "other.Len > 0", body: "return values[values.Len - 1]", wantState: PitfallStateFinding},
-		{name: "proof survives length-preserving statement", condition: "values.Len > 0", body: "let observed := values.Len\n        return values[values.Len - 1]", wantState: PitfallStateSuppressed},
+		{name: "proof survives length-preserving statement", condition: "values.Len > 0", body: "let observed := values.Len\n        discard observed\n        return values[values.Len - 1]", wantState: PitfallStateSuppressed},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			analyzer, errors := analyzeSourceWithAnalyzer(t, fmt.Sprintf(`module main
-fn Last(values: ref int[], other: ref int[]) int {
+fn Last(values: ref int[], other: ref int[]) int { defer { discard other }
     if %s {
         %s
     }
@@ -266,7 +266,7 @@ func TestPitfallAnalysisFindsIneffectiveLengthGuards(t *testing.T) {
 				body = fmt.Sprintf("if %s { return 0 }\n    return %s", test.condition, test.access)
 			}
 			analyzer, errors := analyzeSourceWithAnalyzer(t, fmt.Sprintf(`module main
-fn Access(values: ref int[], other: ref int[], index: uint, otherIndex: uint) int {
+fn Access(values: ref int[], other: ref int[], index: uint, otherIndex: uint) int { defer { discard other discard otherIndex }
     %s
 }
 `, body))
@@ -308,20 +308,20 @@ func TestPitfallAnalysisFindsUnsafeNeighborIndexes(t *testing.T) {
 		body  string
 		rule  PitfallRuleID
 	}{
-		{name: "upper neighbor", start: "uint(0)", end: "values.Len", body: "let neighbor := values[i + 1]", rule: PitfallUpperNeighborIndex},
-		{name: "reversed upper neighbor", start: "uint(0)", end: "values.Len", body: "let neighbor := values[1 + i]", rule: PitfallUpperNeighborIndex},
-		{name: "lower neighbor", start: "uint(0)", end: "values.Len", body: "let neighbor := values[i - 1]", rule: PitfallLowerNeighborIndex},
-		{name: "shortened upper domain", start: "uint(0)", end: "values.Len - 1", body: "let neighbor := values[i + 1]"},
-		{name: "predecessor starts at one", start: "uint(1)", end: "values.Len", body: "let neighbor := values[i - 1]"},
-		{name: "different collection", start: "uint(0)", end: "values.Len", body: "let neighbor := other[i + 1]"},
-		{name: "different binding", start: "uint(0)", end: "values.Len", body: "let neighbor := values[otherIndex + 1]"},
-		{name: "guarded upper neighbor", start: "uint(0)", end: "values.Len", body: "if i + 1 < values.Len { let neighbor := values[i + 1] }"},
+		{name: "upper neighbor", start: "uint(0)", end: "values.Len", body: "let neighbor := values[i + 1]\n        discard neighbor", rule: PitfallUpperNeighborIndex},
+		{name: "reversed upper neighbor", start: "uint(0)", end: "values.Len", body: "let neighbor := values[1 + i]\n        discard neighbor", rule: PitfallUpperNeighborIndex},
+		{name: "lower neighbor", start: "uint(0)", end: "values.Len", body: "let neighbor := values[i - 1]\n        discard neighbor", rule: PitfallLowerNeighborIndex},
+		{name: "shortened upper domain", start: "uint(0)", end: "values.Len - 1", body: "let neighbor := values[i + 1]\n        discard neighbor"},
+		{name: "predecessor starts at one", start: "uint(1)", end: "values.Len", body: "let neighbor := values[i - 1]\n        discard neighbor"},
+		{name: "different collection", start: "uint(0)", end: "values.Len", body: "let neighbor := other[i + 1]\n        discard neighbor"},
+		{name: "different binding", start: "uint(0)", end: "values.Len", body: "let neighbor := values[otherIndex + 1]\n        discard neighbor\n        discard i"},
+		{name: "guarded upper neighbor", start: "uint(0)", end: "values.Len", body: "if i + 1 < values.Len {\n            let neighbor := values[i + 1]\n            discard neighbor\n        }"},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			analyzer, errors := analyzeSourceWithAnalyzer(t, fmt.Sprintf(`module main
-fn Visit(values: ref int[], other: ref int[], otherIndex: uint) void {
+fn Visit(values: ref int[], other: ref int[], otherIndex: uint) void { defer { discard other discard otherIndex }
     for i in %s..<%s {
         %s
     }
@@ -354,6 +354,7 @@ func TestPitfallAnalysisFindsInclusiveLengthTraversal(t *testing.T) {
 fn Visit(values: ref int[]) void {
     for i in uint(0)..values.Len {
         let current := values[i]
+        discard current
     }
 }
 `)
@@ -376,9 +377,11 @@ func TestPitfallAnalysisUsesSemanticCollectionAndBindingIdentity(t *testing.T) {
 fn Visit(left: ref int[], right: ref int[]) void {
     for i in uint(0)..<left.Len {
         let leftValue := left[i]
+        discard leftValue
     }
     for i in uint(0)..left.Len {
         let rightValue := right[i]
+        discard rightValue
     }
 }
 `)
@@ -406,6 +409,7 @@ fn Visit(values: ref int[]) void {
             break
         }
         let current := values[i]
+        discard current
     }
 }
 `)
@@ -450,12 +454,13 @@ func TestPitfallAnalysisRecognizesOrderedEndpointExitGuards(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := fmt.Sprintf(`module main
-fn Visit(values: ref int[], other: ref int[]) void {
+fn Visit(values: ref int[], other: ref int[]) void { defer { discard other }
     for i in uint(0)..values.Len {
         if %s {
             break
         }
         let current := values[i]
+        discard current
     }
 }
 `, test.condition)
@@ -497,13 +502,14 @@ func TestPitfallAnalysisRecognizesElseEndpointExitGuards(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := fmt.Sprintf(`module main
-fn Visit(values: ref int[], other: ref int[], stop: bool) void {
+fn Visit(values: ref int[], other: ref int[], stop: bool) void { defer { discard other discard stop }
     for i in uint(0)..values.Len {
         if %s {
         } else {
             %s
         }
         let current := values[i]
+        discard current
     }
 }
 `, test.condition, test.exit)
@@ -545,10 +551,11 @@ func TestPitfallAnalysisRecognizesEndpointContinueGuards(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := fmt.Sprintf(`module main
-fn Visit(values: ref int[], stop: bool) void {
+fn Visit(values: ref int[], stop: bool) void { defer { discard stop }
     for i in uint(0)..values.Len {
         %s
         let current := values[i]
+        discard current
     }
 }
 `, test.guard)
@@ -594,6 +601,7 @@ fn Visit(values: ref int[]) void {
             continue
         }
         let current := values[i]
+        discard current
     }
 }
 `)
@@ -613,6 +621,7 @@ fn Visit(values: ref int[]) void {
             break
         }
         let current := values[i]
+        discard current
     }
 }
 `)
@@ -718,7 +727,7 @@ fn Check(value: bool) bool {
 func TestPitfallAnalysisDoesNotSuppressConditionalEndpointBreak(t *testing.T) {
 	analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
 
-fn Visit(values: ref int[], stop: bool) void {
+fn Visit(values: ref int[], stop: bool) void { defer { discard stop }
     for i in uint(0)..values.Len {
         if i == values.Len {
             if stop {
@@ -726,6 +735,7 @@ fn Visit(values: ref int[], stop: bool) void {
             }
         }
         let current := values[i]
+        discard current
     }
 }
 `)

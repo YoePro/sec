@@ -19,7 +19,7 @@ fn Make(id: int) Handle {
     return Handle { id: id }
 }
 
-fn Log(n: int) void {
+fn Log(n: int) void { discard n
 }
 
 fn ArmLocal(option: Option[int]) int {

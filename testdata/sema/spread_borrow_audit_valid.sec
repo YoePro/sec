@@ -1,8 +1,8 @@
 module main
 
-fn Read(owner: ref int[2], first: int, second: int) int { return first + second }
-fn Last(first: int, second: int, owner: ref mut int[2]) int { return first + second }
-fn Exclusive(owner: ref mut int[2], first: int, second: int) int { return first + second }
+fn Read(owner: ref int[2], first: int, second: int) int { discard owner return first + second }
+fn Last(first: int, second: int, owner: ref mut int[2]) int { discard owner return first + second }
+fn Exclusive(owner: ref mut int[2], first: int, second: int) int { discard owner return first + second }
 fn Shared(values: ref int[2]) int { return Read(values, values...) }
 fn PreparedBeforeBorrow(values: ref mut int[2]) int { return Last(values..., values) }
 fn Separate(values: ref mut int[2], other: int[2]) int { return Exclusive(values, other...) }
@@ -23,8 +23,8 @@ fn Expected(values: int[2]) int {
     return result + values[0]
 }
 
-fn SnapshotEmpty(values: ref int[2]) int[0] { return [] }
+fn SnapshotEmpty(values: ref int[2]) int[0] { discard values return [] }
 fn EmptyBeforeBorrow(values: ref mut int[2]) void {
     ExclusiveOnly(SnapshotEmpty(values)..., values)
 }
-fn ExclusiveOnly(owner: ref mut int[2]) void {}
+fn ExclusiveOnly(owner: ref mut int[2]) void { discard owner}

@@ -3,9 +3,9 @@ module main
 type Signed int8
 type Unsigned uint8
 
-fn Choose(first: Signed, second: Unsigned) int { return 11 }
-fn Choose(first: Unsigned, second: Signed) int { return 22 }
-fn Choose(first: int8, second: uint8) int { return 33 }
+fn Choose(first: Signed, second: Unsigned) int { discard second discard first return 11 }
+fn Choose(first: Unsigned, second: Signed) int { discard second discard first return 22 }
+fn Choose(first: int8, second: uint8) int { discard second discard first return 33 }
 fn Nested(value: Signed) int { return Choose(value, Unsigned(1)) }
 
 fn main() int {

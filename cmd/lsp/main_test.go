@@ -391,7 +391,7 @@ func TestHoverShowsResolvedTypeDefault(t *testing.T) {
 
 type Port int range 1..65535 default 8080
 
-fn Use(value: Port) void {
+fn Use(value: Port) void { discard value
 }
 `
 	offset := strings.LastIndex(source, "Port")
@@ -414,7 +414,7 @@ impl <m> {
     Scale: 1 / 1000
 }
 
-fn Use(distance: <m>) void {
+fn Use(distance: <m>) void { discard distance
 }
 `
 	offset := strings.LastIndex(source, "distance")
@@ -582,7 +582,9 @@ type Flags register[4] { Ready: bit read-only, _: bit[3] }
 
 fn Inspect(value: ref Outer, raw: uint16) void {
     let ready := value.Flags.Ready
+    discard ready
     let checked := Outer(raw)
+    discard checked
 }
 `
 	readyOffset := strings.LastIndex(source, "Ready")
@@ -743,6 +745,7 @@ func TestAnalyzeUsesCoreStringSplitIteratorInForLoop(t *testing.T) {
 fn VisitParts(value: string) void {
 	for part in value.Split(";") {
 		let typed: string := part
+		discard typed
 	}
 }
 `
@@ -2090,7 +2093,7 @@ fn Use() void {
 }
 
 func TestSemanticTokensDoNotMarkOrdinaryCommentOrRawStringAsDeclarationMetadata(t *testing.T) {
-	source := "/* ordinary */\nfn Use() void {\n    let value := `raw`\n}\n"
+	source := "/* ordinary */\nfn Use() void {\n    let value := `raw`\n    discard value\n}\n"
 	tokens := decodeSemanticTokens(semanticTokensForSource("", source))
 	assertSemanticTokenWithoutModifier(t, tokens, 0, 0, len("/* ordinary */"), "comment", "documentation")
 	assertSemanticTokenWithoutModifier(t, tokens, 2, 17, len("`raw`"), "string", "declaration")
@@ -2170,7 +2173,7 @@ impl HeaderName {
 func TestSemanticTokensUseFunctionParameterBindingMutability(t *testing.T) {
 	source := `module main
 
-fn Normalize(value: int, shared: ref int, exclusive: ref mut int) int {
+fn Normalize(value: int, shared: ref int, exclusive: ref mut int) int { discard exclusive discard shared
     value = 0
     return value
 }
@@ -2187,7 +2190,7 @@ fn Normalize(value: int, shared: ref int, exclusive: ref mut int) int {
 func TestFunctionHoverShowsConsumingParameter(t *testing.T) {
 	source := `module main
 
-fn Consume(-> value: int) void {}
+fn Consume(-> value: int) void { discard value}
 
 fn Use() void {
     Consume(1)
@@ -3651,7 +3654,7 @@ func TestThreadLocalV2CompletionAndHover(t *testing.T) {
 		}
 	}
 
-	hoverSource := "module main\n\nfn Use(local: ThreadLocal[int]) void {\n\tlet value: ref mut int := local.BorrowMut()\n}\n"
+	hoverSource := "module main\n\nfn Use(local: ThreadLocal[int]) void {\n\tlet value: ref mut int := local.BorrowMut()\n\tdiscard value\n}\n"
 	hoverOffset := strings.Index(hoverSource, "BorrowMut") + 2
 	hover, ok := hoverForSource("", hoverSource, offsetPosition(hoverSource, hoverOffset))
 	if !ok || !strings.Contains(hover.Contents.Value, "fn BorrowMut() ref mut int") ||
@@ -4729,7 +4732,7 @@ func TestHoverShowsResolvedContracts(t *testing.T) {
 //   - rules/foundations/names_scopes_visibility.md — underscore visibility prefixes
 //   - rules/tooling/lsp.md — "Semantic tokens"
 func TestSemanticTokensDistinguishBuiltinTypesAndVisibilityPrefixes(t *testing.T) {
-	source := "module main\n\ntype Point struct {\n    x: int,\n}\n\nfn Work(_hidden: int, __secret: int, plain: set[int], point: Point) void {}\n"
+	source := "module main\n\ntype Point struct {\n    x: int,\n}\n\nfn Work(_hidden: int, __secret: int, plain: set[int], point: Point) void { discard point discard plain discard __secret discard _hidden}\n"
 	tokens := decodeSemanticTokens(semanticTokensForSource("", source))
 	line := 6
 	text := strings.Split(source, "\n")[line]
@@ -4928,7 +4931,7 @@ impl <s> {
     Scale: 1
 }
 
-fn Use(acceleration: decimal<km/s^2>) void {
+fn Use(acceleration: decimal<km/s^2>) void { discard acceleration
 }
 `
 	offset := strings.LastIndex(source, "acceleration")

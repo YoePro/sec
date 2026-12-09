@@ -49,7 +49,7 @@ func TestInterruptEntryCalls(t *testing.T) {
 							if diagnostic.PreviousFile != fixture.name || diagnostic.PreviousLine == 0 || diagnostic.PreviousColumn == 0 || diagnostic.Line == 0 || diagnostic.Column == 0 || !strings.Contains(diagnostic.Help, "ordinary helper") {
 								t.Fatalf("missing diagnostic provenance/help: %+v", diagnostic)
 							}
-						} else if diagnostic.ID != diagnostics.CompilerCapabilityUnavailable && diagnostic.ID != diagnostics.UnreachableStatement {
+						} else if diagnostic.ID != diagnostics.CompilerCapabilityUnavailable && diagnostic.ID != diagnostics.UnreachableBranch {
 							t.Errorf("unexpected diagnostic: %+v", diagnostic)
 						}
 					}

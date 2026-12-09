@@ -18,7 +18,7 @@ fn Scalar(pointer: RawPtr[Word], value: Word) Word {
 type Device struct {}
 impl Device {
     fn VolatileRead() Pair { return Pair {} }
-    fn VolatileWrite(value: Pair) void {}
+    fn VolatileWrite(value: Pair) void { discard value}
 }
 fn OrdinaryMethods(device: Device, value: Pair) Pair {
     device.VolatileWrite(value)

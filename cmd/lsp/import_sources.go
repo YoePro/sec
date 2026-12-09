@@ -85,7 +85,8 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 			if seen[sourcePath] {
 				if imported, parsed := parseSourceInclude(sourcePath, overlay); parsed {
 					resolved = true
-					rewriteImportQualifier(program, importQualifier(importStmt), programModulePath(imported))
+					importStmt.ResolvedQualifier = programModulePath(imported)
+					rewriteImportQualifier(program, importQualifier(importStmt), importStmt.ResolvedQualifier)
 				}
 				continue
 			}
@@ -130,6 +131,7 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 		if module == "" || len(importedStatements) == 0 {
 			continue
 		}
+		importStmt.ResolvedQualifier = module
 		rewriteImportQualifier(program, importQualifier(importStmt), module)
 		imported := &ast.Program{Statements: importedStatements}
 		qualifyImportedModule(imported, module)

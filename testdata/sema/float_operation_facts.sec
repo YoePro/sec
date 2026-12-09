@@ -2,19 +2,33 @@ module main
 
 fn F32(a: float32, b: float32) bool {
     let positive := +a
+    discard positive
     let negative := -a
+    discard negative
     let add := a + b
+    discard add
     let sub := a - b
+    discard sub
     let mul := a * b
+    discard mul
     let div := a / b
+    discard div
     let rem := a % b
+    discard rem
     let eq := a == b
+    discard eq
     let ne := a != b
+    discard ne
     let lt := a < b
+    discard lt
     let le := a <= b
+    discard le
     let gt := a > b
+    discard gt
     let ge := a >= b
+    discard ge
     let mut accumulator: float32 := a
+    discard accumulator
     accumulator += b
     accumulator -= b
     accumulator *= b
@@ -25,19 +39,33 @@ fn F32(a: float32, b: float32) bool {
 
 fn F64(a: float64, b: float64) bool {
     let positive := +a
+    discard positive
     let negative := -a
+    discard negative
     let add := a + b
+    discard add
     let sub := a - b
+    discard sub
     let mul := a * b
+    discard mul
     let div := a / b
+    discard div
     let rem := a % b
+    discard rem
     let eq := a == b
+    discard eq
     let ne := a != b
+    discard ne
     let lt := a < b
+    discard lt
     let le := a <= b
+    discard le
     let gt := a > b
+    discard gt
     let ge := a >= b
+    discard ge
     let mut accumulator: float64 := a
+    discard accumulator
     accumulator += b
     accumulator -= b
     accumulator *= b
@@ -48,19 +76,33 @@ fn F64(a: float64, b: float64) bool {
 
 fn Platform(a: float, b: float) bool {
     let positive := +a
+    discard positive
     let negative := -a
+    discard negative
     let add := a + b
+    discard add
     let sub := a - b
+    discard sub
     let mul := a * b
+    discard mul
     let div := a / b
+    discard div
     let rem := a % b
+    discard rem
     let eq := a == b
+    discard eq
     let ne := a != b
+    discard ne
     let lt := a < b
+    discard lt
     let le := a <= b
+    discard le
     let gt := a > b
+    discard gt
     let ge := a >= b
+    discard ge
     let mut accumulator: float := a
+    discard accumulator
     accumulator += b
     accumulator -= b
     accumulator *= b

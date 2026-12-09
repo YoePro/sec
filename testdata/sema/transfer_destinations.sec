@@ -8,7 +8,7 @@ fn Transfer(-> value: Handle) Handle {
     return <-value
 }
 
-fn Observe(value: int) void {}
+fn Observe(value: int) void { discard value}
 
 fn Use() void {
     let source := Handle { id: 1 }
@@ -29,4 +29,5 @@ fn Use() void {
     let aggregate := Pair { left: <-constructionSource, right: Handle { id: 6 } }
     let captureSource := Handle { id: 7 }
     let closure := capture(<-captureSource) fn() int { return captureSource.id }
+    discard closure
 }

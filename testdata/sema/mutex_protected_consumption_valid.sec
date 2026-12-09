@@ -8,5 +8,5 @@ impl State {
 fn TakeGuard(-> guard: MutexGuard[State]) void {}
 fn MoveGuard(value: MutexGuard[State]) void { TakeGuard(<-value) }
 fn CopyField(value: MutexGuard[State]) int { return value.Count }
-fn TakeState(-> value: State) void {}
+fn TakeState(-> value: State) void { discard value}
 fn MoveState(value: State) void { TakeState(<-value) }

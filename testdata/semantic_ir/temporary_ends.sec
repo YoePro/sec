@@ -28,7 +28,7 @@ fn TryMake(id: int) Result[Handle, IndexError] {
     return Ok(Make(id))
 }
 
-fn Bump(handle: ref mut Handle) void {
+fn Bump(handle: ref mut Handle) void { discard handle
 }
 
 fn DiscardTry() Result[int, IndexError] {

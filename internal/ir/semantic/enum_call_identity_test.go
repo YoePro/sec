@@ -13,13 +13,15 @@ func TestEnumConversionFactsPreserveOrdinaryCalls(t *testing.T) {
 	module, err := analyzedModule(t, `module main
 enum State { Idle = 17, Ready = 29 }
 enum Failure error { Bad }
-fn Read(value: State) int { return 42 }
-fn Make(value: int) State { return State.Ready }
-fn Checked(value: State) Result[int, Failure] { return Ok(42) }
+fn Read(value: State) int { discard value return 42 }
+fn Make(value: int) State { discard value return State.Ready }
+fn Checked(value: State) Result[int, Failure] { discard value return Ok(42) }
 fn Use() int {
     let state := Make(1)
     let checked := Checked(state)
+    discard checked
     let explicit := int(state)
+    discard explicit
     let constructed := State(17)
     return Read(constructed)
 }

@@ -150,6 +150,8 @@ fn Test() Position {
     let mut count: int
     let mut amount: PositiveAmount
     let mut values: int[]
+    discard amount
+    discard values
     return Position { line: count }
 }
 `
@@ -185,7 +187,7 @@ fn Test() Position {
 	if dynamicLet.Value == nil || dynamicLet.Value.String() != "[]" || !dynamicLet.SynthesizedDefault {
 		t.Fatalf("mutable dynamic array default = %v", dynamicLet.Value)
 	}
-	ret := fn.Body.Statements[3].(*ast.ReturnStatement)
+	ret := fn.Body.Statements[5].(*ast.ReturnStatement)
 	literal := ret.Value.(*ast.StructLiteral)
 	if len(literal.Fields) != 4 {
 		t.Fatalf("materialized fields = %d, want 4", len(literal.Fields))
@@ -302,7 +304,9 @@ enum ConnectionState int {
 
 fn Defaults() void {
 	let mut status: Status
+	discard status
 	let mut connection: ConnectionState
+	discard connection
 }
 `)
 	if len(errors) != 0 {

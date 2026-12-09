@@ -6,16 +6,16 @@ impl Label implements Named { fn Name() string { return "label" } }
 
 type Host[T] struct { Value: T }
 impl Host[T] {
-    fn Select[U](tag: int, value: U) U { return value }
-    fn Select[U](tag: bool, value: U) U { return value }
-    static fn SelectStatic[U](tag: int, value: U) U { return value }
-    static fn SelectStatic[U](tag: bool, value: U) U { return value }
-    fn Filter[U: Named](value: U, tag: int) int { return 1 }
-    fn Filter(value: int, tag: int) int { return 2 }
+    fn Select[U](tag: int, value: U) U { discard tag return value }
+    fn Select[U](tag: bool, value: U) U { discard tag return value }
+    static fn SelectStatic[U](tag: int, value: U) U { discard tag return value }
+    static fn SelectStatic[U](tag: bool, value: U) U { discard tag return value }
+    fn Filter[U: Named](value: U, tag: int) int { discard tag return 1 }
+    fn Filter(value: int, tag: int) int { discard value discard tag return 2 }
     fn Preference[U](value: U) uint { return 1u }
     fn Preference[U](values: ...U) uint { return values.Len }
     fn ResultChoice[U, V](value: U) Option[V] { return None }
-    fn ResultChoice[U, V](value: ref U) Option[V] { return None }
+    fn ResultChoice[U, V](value: ref U) Option[V] { discard value return None }
 }
 
 fn IntegerTag(host: Host[int]) bool { return host.Select(1, true) }

@@ -24,10 +24,12 @@ fn ForwardWrite(pair: ref mut Pair, value: int) void {
 impl Pair {
     static fn Scalar(value: int) void {
         let field := value
+        discard field
     }
 
     fn Read() void {
         let field := self.first
+        discard field
     }
 }
 
@@ -41,6 +43,7 @@ fn ForwardStatic(value: int) void {
 
 fn Indexed(values: ref int[], index: uint) void {
     let value := values[index]
+    discard value
 }
 
 fn ForwardIndexed(values: ref int[], index: uint) void {

@@ -68,7 +68,7 @@ fn MovedPayload(flag: bool) int {
     return value
 }
 
-fn IsBusy(error: ref LoadError) bool {
+fn IsBusy(error: ref LoadError) bool { discard error
     return true
 }
 
@@ -76,6 +76,7 @@ fn BorrowedBinding(flag: bool) int {
     let value := try Load(flag) {
         Err(e) => {
             let busy := IsBusy(ref e)
+            discard busy
             1
         }
     }

@@ -657,6 +657,7 @@ fn Valid() Result[void, AllocationError] {
 	let storage := try mem.Alloc[byte](16)
 	defer { mem.Reset() }
 	let length := storage.Len
+	discard length
 	return Ok()
 }
 `)
@@ -696,6 +697,7 @@ fn Valid(condition: bool) Result[void, AllocationError] {
         return Ok()
     }
     let length := storage.Len
+    discard length
     return Ok()
 }
 `

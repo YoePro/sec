@@ -84,6 +84,7 @@ fn Twice(value: int) int {
 fn Compute(values: ref int[4], value: int) int {
 	let copied := value
 	let view := ref values
+	discard view
 	return Twice(copied)
 }`},
 		{name: "allocation only in an uncalled function", source: `

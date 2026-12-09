@@ -61,12 +61,16 @@ interface PressSource {
 
 fn HandleButtonPress(data: ref ButtonPressData) void {
     let id := data.buttonID
+    discard id
     let force := data.pressure
+    discard force
 }
 
 fn HandleTemperatureChange(data: ref TemperatureChanged) void {
     let from := data.oldValue
+    discard from
     let to := data.newValue
+    discard to
 }
 
 fn SubscribeAndClose(button: ref Button) void {
@@ -87,6 +91,7 @@ fn SubscribeWithLambda(button: ref Button) void {
     let handler := capture(threshold) fn(data: ref ButtonPressData) void {
         if data.pressure > threshold {
             let strongPress := data.buttonID
+            discard strongPress
         }
     }
 
@@ -193,6 +198,7 @@ fn SequentialSubscriptions(button: ref Button) void {
 fn SubscribeStatelessLambda(button: ref Button) void {
     match button.ButtonPressed.Subscribe(fn(data: ref ButtonPressData) void {
         let id := data.buttonID
+        discard id
     }) {
         Subscribed(subscription) => subscription.Close()
         Full => {}
@@ -209,5 +215,6 @@ impl extends Button {
         let data := ButtonPressData { buttonID: 3, pressure: 9 }
         ButtonPressed.Publish(data)
         let again := data.buttonID
+        discard again
     }
 }

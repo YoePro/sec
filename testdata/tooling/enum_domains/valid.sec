@@ -40,7 +40,7 @@ fn Unnamed() Open { return Open(255) }
 fn Known() int8 { return int8(Closed.Zero) }
 fn KnownText() Text { return Text("one") }
 fn ToText(value: Text) string { return string(value) }
-fn Selected(value: int) Closed { return Closed.Zero }
+fn Selected(value: int) Closed { discard value return Closed.Zero }
 fn OrdinaryCall() Closed { return Selected(0) }
 
 fn ClosedMatch(value: Closed) int {

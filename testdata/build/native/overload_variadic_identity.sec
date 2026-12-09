@@ -1,6 +1,6 @@
 module main
 
-fn Pick(tag: int8, value: bool) uint { return 11 }
+fn Pick(tag: int8, value: bool) uint { discard value discard tag return 11 }
 
 fn Pick[...Types](tag: int8, values: ...Types) uint {
     if tag < 0 { return 100 + values.Len }

@@ -17,9 +17,11 @@ type Session struct {
 fn TransferSessionID() void {
     let first := SessionID { value: 42 }
     let second :<- first
+    discard second
 }
 
 fn TransferGenericBox() void {
     let first := Box[int] { value: 42 }
     let second :<- first
+    discard second
 }

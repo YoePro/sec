@@ -10,8 +10,8 @@ import (
 func lengthEndpointResult(t *testing.T, body string, rule PitfallRuleID) *PitfallFinding {
 	t.Helper()
 	analyzer, errors := analyzeSourceWithAnalyzerAtDepth(t, `module main
-fn Consume(value: int) void {}
-fn Compare(left: int, right: int) void {}
+fn Consume(value: int) void { discard value}
+fn Compare(left: int, right: int) void { discard left discard right}
 fn Walk(values: ref int[]) void {
     `+body+`
 }
@@ -41,7 +41,7 @@ func TestPitfallAnalysisFindsOmittedLastElement(t *testing.T) {
 		{name: "pairwise neighbor traversal", body: "for i in uint(0)..<values.Len - 1 {\n        Compare(values[i], values[i + 1])\n    }", wantState: PitfallStateSuppressed, want: true},
 		{name: "final element handled separately", body: "for i in uint(0)..<values.Len - 1 {\n        Consume(values[i])\n    }\n    Consume(values[values.Len - 1])", wantState: PitfallStateSuppressed, want: true},
 		{name: "complete traversal", body: "for i in uint(0)..<values.Len {\n        Consume(values[i])\n    }"},
-		{name: "no indexing", body: "for i in uint(0)..<values.Len - 1 {\n        Consume(1)\n    }"},
+		{name: "no indexing", body: "for i in uint(0)..<values.Len - 1 {\n        Consume(1)\n        discard i\n    }"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

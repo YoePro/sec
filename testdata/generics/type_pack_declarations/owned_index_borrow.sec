@@ -3,7 +3,7 @@ module main
 @noCopy
 type Handle struct { Id: int }
 
-fn Touch[T](value: ref T) void {}
+fn Touch[T](value: ref T) void { discard value}
 
 fn Borrow[...Types](values: ...Types) void {
     Touch(values[0])

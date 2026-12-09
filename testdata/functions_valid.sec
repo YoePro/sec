@@ -196,7 +196,7 @@ fn IsOdd(value: int) bool {
 // Overloads selected by parameter signature
 // =============================================================================
 
-fn Describe(value: int) string {
+fn Describe(value: int) string { discard value
     return "int"
 }
 
@@ -228,47 +228,59 @@ fn Width(value: int64) int64 {
     return value
 }
 
-fn Kind(value: int) int {
+fn Kind(value: int) int { discard value
     return 0
 }
 
-fn Kind(value: Percent) int {
+fn Kind(value: Percent) int { discard value
     return 1
 }
 
-fn Kind(value: Age) int {
+fn Kind(value: Age) int { discard value
     return 2
 }
 
-fn Convert(value: int) string {
+fn Convert(value: int) string { discard value
     return "number"
 }
 
-fn Convert(value: string) int {
+fn Convert(value: string) int { discard value
     return 1
 }
 
 fn TestOverloadCalls() void {
     let intDescription: string := Describe(10)
+    discard intDescription
     let stringDescription: string := Describe("value")
+    discard stringDescription
     let boolDescription: string := Describe(true)
+    discard boolDescription
 
     let oneCount: int := Count(5)
+    discard oneCount
     let twoCount: int := Count(5, 7)
+    discard twoCount
 
     let narrow: int := 12
     let wide: int64 := 12
     let narrowWidth: int := Width(narrow)
+    discard narrowWidth
     let wideWidth: int64 := Width(wide)
+    discard wideWidth
 
     let percent: Percent := 50
     let age: Age := 40
     let plainKind: int := Kind(50)
+    discard plainKind
     let percentKind: int := Kind(percent)
+    discard percentKind
     let ageKind: int := Kind(age)
+    discard ageKind
 
     let convertedString: string := Convert(10)
+    discard convertedString
     let convertedInteger: int := Convert("10")
+    discard convertedInteger
 
     return
 }
@@ -347,8 +359,11 @@ fn TestNamedTypes() void {
     let percent: Percent := 25
     let age: Age := 30
     let keptPercent: Percent := KeepPercent(percent)
+    discard keptPercent
     let madePercent: Percent := MakePercent(10)
+    discard madePercent
     let keptAge: Age := KeepAge(age)
+    discard keptAge
     return
 }
 

@@ -3,6 +3,8 @@ package sema
 import (
 	"os"
 	"testing"
+
+	"sec/internal/diagnostics"
 )
 
 // TestPropertyEffects checks inferred accessor effects and the exact operations
@@ -94,7 +96,7 @@ func TestPropertyEffectsUnreachable(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, errors := analyzeSourceWithAnalyzerRaw(t, string(data))
-	if len(errors) != 1 || errors[0].ID != "S3001" {
+	if len(errors) != 1 || errors[0].ID != diagnostics.UnreachableBranch {
 		t.Fatal(errors)
 	}
 	g := a.CallGraph()

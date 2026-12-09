@@ -14,12 +14,14 @@ type Box struct { v: int, }
 impl Box {
     fn Make(c: char) int {
         let t := "a" + c
+        discard t
         return 1
     }
     property Made: int {
         get {
             let t := "a" + "b"
             let u := t + t
+            discard u
             return 2
         }
     }
@@ -27,17 +29,21 @@ impl Box {
 
 fn Direct(c: char) int {
     let t := "a" + c
+    discard t
     return 3
 }
 
 fn ViaMethod(b: Box, c: char) int { return b.Make(c) }
 fn ViaProperty(b: Box) int { return b.Made }
-fn ViaDefer(c: char) int {
-    defer { let x := Direct('a') }
+fn ViaDefer(c: char) int { discard c
+    defer { discard Direct('a') }
     return 0
 }
 fn NoContext(c: char) int {
-    defer { let x := c }
+    defer {
+        let x := c
+        discard x
+    }
     return 0
 }
 `

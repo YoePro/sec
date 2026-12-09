@@ -640,8 +640,39 @@ const (
 	// that is inexact without a rounding mode, out of the int64 nanosecond
 	// range, not a linear time difference, or unprovable in a context.
 	// Rules: rules/types/temporal.md — "Conversion of time quantities to duration".
-	DurationConversionInvalid    = "S1153"
-	UnreachableStatement         = "S3001"
+	DurationConversionInvalid = "S1153"
+	UnreachableStatement      = "S3001"
+	// UnreachableBranch marks an if/else-if branch or while body whose
+	// condition constant, relational or known-state analysis proves never
+	// true on entry (mandatory, diagnostics.md §§21(2a),24(1);
+	// flowcontrol_if.md §20). An empty branch is not reported.
+	UnreachableBranch = "S3002"
+	// UnreachableArm marks a match arm, switch case or select branch excluded
+	// by source coverage, earlier path conditions or constant default/timeout
+	// priority, so no execution
+	// can select it (mandatory, diagnostics.md §§21(6),24(1); select.md §34).
+	// A valid arm excluded only by a proven subject state is A2008 instead.
+	UnreachableArm = "S3003"
+	// UnusedLocalVariable and UnusedLocalConstant are a `let mut` and an
+	// immutable `let` local whose value is never used (owner decisions
+	// 2026-12-09: mandatory, diagnostics.md § 22(5a)).
+	UnusedLocalVariable = "S3101"
+	UnusedLocalConstant = "S3102"
+	// UnusedCapture is a capture(...) entry the lambda body never uses
+	// (owner decision 2026-12-09: mandatory, diagnostics.md § 22(5a)).
+	UnusedCapture = "S3105"
+	// UnusedGenericParameter is a generic parameter of a function or method
+	// that occurs nowhere in its declaration (diagnostics.md § 22(5a)).
+	UnusedGenericParameter = "S3106"
+	// UnusedImport is an import whose qualifier the importing source file never
+	// uses, in any target or variant selection (diagnostics.md § 22).
+	UnusedImport = "S3104"
+	// UnusedParameter is a parameter of an ordinary function, method or
+	// lambda that no contract fixes and no use reaches (diagnostics.md § 22).
+	UnusedParameter = "S3103"
+	// UnusedPrivateSymbol is a module-internal or source-file-private
+	// module-scope declaration nothing references (diagnostics.md § 22).
+	UnusedPrivateSymbol          = "S3107"
 	UseAfterDiscard              = "S4001"
 	LargeValueParameter          = "A2001"
 	RedundantStateTestComparison = "A2002"
@@ -976,6 +1007,15 @@ var registry = map[string]Definition{
 	ArrayRangeSegmentInvalid:                      {ID: ArrayRangeSegmentInvalid, Name: "collections.range-segment-invalid", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
 	UseAfterDiscard:                               {ID: UseAfterDiscard, Name: "ownership.use-after-discard", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	UnreachableStatement:                          {ID: UnreachableStatement, Name: "control-flow.unreachable-statement", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
+	UnreachableBranch:                             {ID: UnreachableBranch, Name: "control-flow.unreachable-branch", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
+	UnreachableArm:                                {ID: UnreachableArm, Name: "control-flow.unreachable-arm", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
+	UnusedLocalVariable:                           {ID: UnusedLocalVariable, Name: "declarations.unused-local-variable", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
+	UnusedLocalConstant:                           {ID: UnusedLocalConstant, Name: "declarations.unused-local-constant", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
+	UnusedCapture:                                 {ID: UnusedCapture, Name: "lambdas.unused-capture", Family: "lambdas", DefaultSeverity: SeverityError, Mandatory: true},
+	UnusedGenericParameter:                        {ID: UnusedGenericParameter, Name: "generics.unused-parameter", Family: "generics", DefaultSeverity: SeverityError, Mandatory: true},
+	UnusedImport:                                  {ID: UnusedImport, Name: "modules.unused-import", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	UnusedParameter:                               {ID: UnusedParameter, Name: "declarations.unused-parameter", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
+	UnusedPrivateSymbol:                           {ID: UnusedPrivateSymbol, Name: "declarations.unused-private-symbol", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
 	ReservedDeclarationName:                       {ID: ReservedDeclarationName, Name: "names.reserved-declaration-name", Family: "names", DefaultSeverity: SeverityError, Mandatory: true},
 	LexerUnknownEscape:                            {ID: LexerUnknownEscape, Name: "lexer.unknown-escape", Family: "lexer", DefaultSeverity: SeverityError, Mandatory: true},
 	LexerMalformedEscape:                          {ID: LexerMalformedEscape, Name: "lexer.malformed-escape", Family: "lexer", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1308,4 +1348,12 @@ func Validate() error {
 		}
 	}
 	return nil
+}
+
+// IsNonUseProof reports a diagnostic that proves a declaration is never used.
+// Such a proof needs syntactically valid source: a parse error can drop the
+// use, so tools publish it only for a document without parser diagnostics.
+// Rules: rules/tooling/diagnostics.md — §§ 22(5), 22(5a).
+func IsNonUseProof(id string) bool {
+	return id == UnusedLocalVariable || id == UnusedLocalConstant || id == UnusedCapture || id == UnusedGenericParameter || id == UnusedImport || id == UnusedParameter || id == UnusedPrivateSymbol
 }

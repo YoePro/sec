@@ -1,0 +1,24 @@
+module main
+
+type Pair struct {
+    left: Receiver[int],
+    right: Receiver[int],
+}
+
+@noBlock
+fn Fields(pair: ref mut Pair) void {
+    select {
+        left := pair.left.Receive() => { discard left }
+        right := pair.right.Receive() => { discard right }
+        default => {}
+    }
+}
+
+@noBlock
+fn Indexed(pair: ref mut Receiver[int][2]) void {
+    select {
+        left := pair[0].Receive() => { discard left }
+        right := pair[1].Receive() => { discard right }
+        default => {}
+    }
+}

@@ -78,6 +78,8 @@ func TestPackage15ModulesHaveNoPhysicalVocabulary(t *testing.T) {
 		OpReferenceDerefPlace, OpPlaceRead, OpPlaceWrite, OpReferenceBorrowShared, OpReferenceBorrowMutable, OpReferenceCopyShared,
 		OpReferenceMove, OpReferenceReborrowShared, OpReferenceReborrowMutable, OpReferenceIsValid, OpReferenceGenerationFailure,
 		OpReferenceEndBorrow, OpReferenceCompare,
+		// An explicit discard is the semantic terminal ownership action (§ 22(5a) migration).
+		OpDiscardValue,
 	} {
 		allowed[kind] = true
 	}
@@ -167,7 +169,7 @@ impl Handle {
     }
 }
 
-fn Release(id: int) void {
+fn Release(id: int) void { discard id
 }
 
 type Holder struct {
@@ -180,17 +182,19 @@ type Holder struct {
 fn Use() int {
     let values := [1, 2, 3]
     let view := ref values[..]
+    discard view
     return 0
 }
 `, "borrow of reference"},
 		"slice reference parameter": {`
-fn Sum(values: ref int[]) int {
+fn Sum(values: ref int[]) int { discard values
     return 0
 }
 `, "type int[]"},
 		"dynamic array element": {`
 fn First(values: int[]) int {
     let first := ref values[0]
+    discard first
     return 0
 }
 `, "type int[]"},
@@ -213,6 +217,7 @@ let label: string := "fixed"
 
 fn Use() int {
     let fixed := ref label
+    discard fixed
     return 0
 }
 `, "has no resolved compile-time value"},

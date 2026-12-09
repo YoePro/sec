@@ -48,10 +48,10 @@ impl Gauge {
     }
     fn Inside() int {
         try Level += 1 {
-            Err(error) => return 1
+            Err(_) => return 1
         }
         try self._value -= 1 {
-            Err(error) => return 2
+            Err(_) => return 2
         }
         return 0
     }
@@ -60,7 +60,7 @@ impl Gauge {
 `
 	valid := prelude + `fn Field(g: ref mut Gauge) int {
     try g._value += 10 {
-        Err(error) => return 1
+        Err(_) => return 1
     }
     return 0
 }
@@ -72,7 +72,7 @@ fn Property(g: ref mut Gauge) Result[void, ContractError] {
 
 fn Converted(g: ref mut Gauge, n: int) int {
     try g._value = Percent(n) {
-        Err(error) => return 1
+        Err(_) => return 1
     }
     return 0
 }
@@ -172,7 +172,7 @@ fn Tried(r: ref mut Percent) Result[int, ContractError] {
     try levels[2] += 5
     try *r += 1
     try *r = Percent(GetInt()) {
-        Err(error) => return Ok(1)
+        Err(_) => return Ok(1)
     }
     return Ok(0)
 }

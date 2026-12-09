@@ -20,11 +20,17 @@ func TestEmptySetDefaults(t *testing.T) {
  @noBlock
  fn Defaults[T]() void {
    let mut dynamic: set[T]
+   discard dynamic
    let mut bounded: set[T, 3]
+   discard bounded
    let mut holder: Holder[T]
+   discard holder
    let omitted := Holder[T] {}
+   discard omitted
    let explicit := set[T] {}
+   discard explicit
    let contextual: set[T, 3] := {}
+   discard contextual
  }
  fn Use() void { Defaults[fn() void]() }
  `

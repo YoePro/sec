@@ -21,11 +21,16 @@ fn FloatCategories() float32 {
     let nan := float64.NaN
     let a := float32(infinity)
     let b := float32(negative)
+    discard b
     let c := float32(nan)
+    discard c
     let d := bool(nan)
+    discard d
     let e := bool(float64.NegativeInfinity)
+    discard e
     let zero: float64 := -0.0
     let f := bool(zero)
+    discard f
     return a
 }
 

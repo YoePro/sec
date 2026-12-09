@@ -34,7 +34,7 @@ fn Nested(pointer: RawPtr[RawPtr[byte]]) RawPtr[RawPtr[byte]] {
     return pointer
 }
 
-fn Reference(pointer: ref RawPtr[byte]) void {
+fn Reference(pointer: ref RawPtr[byte]) void { discard pointer
 }
 
 fn Aggregate(pointer: RawPtr[byte]) RawPtr[byte] {

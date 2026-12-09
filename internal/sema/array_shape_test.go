@@ -15,10 +15,10 @@ import (
 func TestCanonicalArrayShapeAndTargetLengthMatrix(t *testing.T) {
 	const source = `module main
 
-fn Zero(value: int[0]) void {}
-fn Expr(value: int[2 + 3]) void {}
-fn Wide(value: int[9223372036854775808]) void {}
-fn Max64(value: int[18446744073709551615]) void {}
+fn Zero(value: int[0]) void { discard value}
+fn Expr(value: int[2 + 3]) void { discard value}
+fn Wide(value: int[9223372036854775808]) void { discard value}
+fn Max64(value: int[18446744073709551615]) void { discard value}
 `
 
 	analyzer64, errors64 := analyzeArraySourceWithWidth(t, source, 64)
@@ -70,8 +70,8 @@ fn TooWide(value: int[18446744073709551616]) void {}
 
 func TestCanonicalArrayLengthUint32BoundaryAndExpressionErrors(t *testing.T) {
 	const boundary = `module main
-fn Max32(value: int[4294967295]) void {}
-fn Above32(value: int[4294967296]) void {}
+fn Max32(value: int[4294967295]) void { discard value}
+fn Above32(value: int[4294967296]) void { discard value}
 `
 	_, errors32 := analyzeArraySourceWithWidth(t, boundary, 32)
 	if got := joinedSemaErrors(errors32); strings.Contains(got, "4294967295 overflows") ||

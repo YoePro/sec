@@ -19,7 +19,7 @@ fn Find() Option[int] {
     return None
 }
 
-fn Use(value: int) void {
+fn Use(value: int) void { discard value
 }
 
 fn OptionDefault() int {
@@ -75,6 +75,6 @@ fn ConcreteChannelVariantThenFallback() int {
     return match ReadIO() {
         Ok(value) => value
         Err(IOError.NotFound) => 0
-        Err(error) => 1
+        Err(_) => 1
     }
 }

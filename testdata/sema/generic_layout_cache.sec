@@ -8,4 +8,4 @@ type Box[T] struct {
 
 type Meter int32
 
-fn Shapes(word: Box[int], bytes: Box[byte], nominal: Box[Meter]) void {}
+fn Shapes(word: Box[int], bytes: Box[byte], nominal: Box[Meter]) void { discard nominal discard bytes discard word}

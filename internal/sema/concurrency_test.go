@@ -15,6 +15,7 @@ fn Calculate() int {
 fn Run() void {
     let work := try spawn Calculate() { Err(_) => { return } }
     let outcome := await work
+    discard outcome
 }
 `
 
@@ -46,6 +47,7 @@ fn Load() Result[int, IOError] {
 fn Run() void {
     let work := try spawn Load() { Err(_) => { return } }
     let outcome: TaskOutcome[Result[int, IOError]] := await work
+    discard outcome
     return
 }
 `
@@ -98,6 +100,7 @@ fn Work() void {
 fn Run() void {
     let work := try spawn Work() { Err(_) => { return } }
     let outcome: TaskOutcome[void] := await work
+    discard outcome
 }
 `
 
@@ -394,6 +397,7 @@ module main
 fn Use(worker: Thread[int], local: ThreadLocal[string], context: ThreadContext) void {
     join worker
     let status: ThreadStatus := ThreadStatus.Running
+    discard status
     discard local
     discard context
 }

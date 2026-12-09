@@ -13,9 +13,10 @@ enum Wide uint256 { huge = 340282366920938463463374607431768211456, }
 type State union { idle count(int128) point { x: int, y: int } }
 type Maybe[T] union { Some(T) None }
 fn Identity(value: Status) Status { return value }
-fn EnumValue(value: int) bool {
+fn EnumValue(value: int) bool { discard value
   let restored := Status(10)
   let numeric := int(restored)
+  discard numeric
   return Identity(Status.aliasActive) == Status.active
 }
 fn Different(value: Status) bool { return value != Status.unknown }
@@ -115,7 +116,7 @@ fn Source(value: int) Result[int, Failure] { return Ok(value) }
 fn Handle(value: int) int {
   return try Source(value) {
     Err(Failure.failed) => 0
-    Err(error) => 1
+    Err(_) => 1
   }
 }
 `, 11)

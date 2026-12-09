@@ -308,7 +308,7 @@ func TestSemanticCTEStaticInitializers(t *testing.T) {
 
 fn BufferSize() uint {
     let mut size: uint := 1
-    for i in 0..11 {
+    for _ in 0..11 {
         size = size * 2
     }
     return size
@@ -332,6 +332,7 @@ type Bounded uint range 0..HalfSize
 fn Main() int {
     static let local: int := Twice(21)
     let fits: Bounded := 2048
+    discard fits
     return local
 }
 `

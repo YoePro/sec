@@ -12,15 +12,15 @@ func TestSomePayloadSelectsOverloadAndInfersGenerics(t *testing.T) {
 	errs := analyzeSourceRaw(t, `
 module main
 
-fn Store(value: Option[int]) int {
+fn Store(value: Option[int]) int { discard value
     return 1
 }
 
-fn Store(value: Option[string]) int {
+fn Store(value: Option[string]) int { discard value
     return 2
 }
 
-fn Process[T](value: Option[T]) void {
+fn Process[T](value: Option[T]) void { discard value
 }
 
 fn Unwrap[T](value: Option[T], fallback: T) T {

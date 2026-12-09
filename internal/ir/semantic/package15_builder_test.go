@@ -78,8 +78,10 @@ func TestPackage15LowersLocalRootBorrows(t *testing.T) {
 fn Use() int {
     let value := 1
     let shared := ref value
+    discard shared
     let mut counter := 2
     let exclusive := ref mut counter
+    discard exclusive
     return value
 }
 `, 15)
@@ -118,6 +120,7 @@ let label: string := "fixed"
 
 fn Use() int {
     let fixed := ref label
+    discard fixed
     return 0
 }
 `, 15)
@@ -151,8 +154,10 @@ type Outer struct {
 fn Use() int {
     let outer := Outer { inner: Inner { count: 1, limit: 2 }, flag: true }
     let count := ref outer.inner.count
+    discard count
     let mut state := Outer { inner: Inner { count: 3, limit: 4 }, flag: false }
     let limit := ref mut state.inner.limit
+    discard limit
     return 0
 }
 `, 15)
@@ -193,8 +198,10 @@ func TestPackage15LowersFixedArrayElementBorrows(t *testing.T) {
 
 fn Use(values: int[3], at: int) int {
     let first := ref values[1]
+    discard first
     let mut grid := [4, 5, 6]
     let picked := ref mut grid[at]
+    discard picked
     return 0
 }
 `, 15)

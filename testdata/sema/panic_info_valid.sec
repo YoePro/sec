@@ -2,8 +2,12 @@ module main
 
 fn Reason(info: PanicInfo) PanicID {
     let file: string := info.File
+    discard file
     let line: uint := info.Line
+    discard line
     let column: uint := info.Column
+    discard column
     let function: string := info.Function
+    discard function
     return info.ID
 }

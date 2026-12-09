@@ -11,7 +11,7 @@ fn Make(id: int) Handle {
     return Handle { id: id }
 }
 
-fn Observe(value: ref Handle) void {
+fn Observe(value: ref Handle) void { discard value
 }
 
 fn Fallible(flag: bool) Result[Handle, Failure] {

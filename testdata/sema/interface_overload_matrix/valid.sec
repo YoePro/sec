@@ -22,11 +22,14 @@ impl Converter implements Diamond {
 
 fn ThroughView(value: ref Diamond) int {
     let flag := value.Convert(true)
+    discard flag
     let text := value.Convert("hello")
+    discard text
     return value.Convert(7)
 }
 fn ThroughConstraint[T: Diamond](value: ref T) int {
     let flag := value.Convert(true)
+    discard flag
     return value.Convert(7)
 }
 fn Use(value: ref Converter) int { return ThroughView(value) + ThroughConstraint(value) }

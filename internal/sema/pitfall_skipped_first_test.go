@@ -33,9 +33,9 @@ func TestPitfallAnalysisFindsAndSuppressesSkippedFirstElement(t *testing.T) {
 				start = "uint(0)"
 			}
 			analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
-fn Consume(value: int) void {}
-fn Compare(left: int, right: int) void {}
-fn Walk(values: ref int[], other: ref int[], enabled: bool) void {
+fn Consume(value: int) void { discard value}
+fn Compare(left: int, right: int) void { discard left discard right}
+fn Walk(values: ref int[], other: ref int[], enabled: bool) void { defer { discard enabled discard other }
     `+test.before+`
     for i in `+start+`..<values.Len {
         `+test.body+`

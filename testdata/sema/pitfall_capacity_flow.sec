@@ -133,70 +133,70 @@ fn CaseReplacement(values: list[int], other: list[int], flag: bool) void {
     if flag { discard values[values.Capacity - 1] }
 }
 
-fn CaseDirectAnd(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectAnd(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard values.Len == values.Capacity && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectOr(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectOr(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard values.Len != values.Capacity || values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectReverse(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectReverse(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard values.Capacity == values.Len && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectNegation(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectNegation(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard !(values.Len != values.Capacity) && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectNested(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectNested(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     discard values.Len == values.Capacity && (flag || values[values.Capacity - 1] > 0)
 }
 
-fn CaseDirectChain(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectChain(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     discard (values.Len != values.Capacity || flag) || values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectReestablished(values: ref mut list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectReestablished(values: ref mut list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard (Change(values) && values.Len == values.Capacity) && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectWrongBranch(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectWrongBranch(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard values.Len == values.Capacity || values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectWrongCollection(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectWrongCollection(values: ref list[int], other: ref list[int], flag: bool) void { discard flag
     discard other.Len == other.Capacity && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectCrossCollection(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectCrossCollection(values: ref list[int], other: ref list[int], flag: bool) void { discard flag
     discard values.Len == other.Capacity && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectLateCheck(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectLateCheck(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard values[values.Capacity - 1] > 0 && values.Len == values.Capacity
 }
 
-fn CaseDirectMutation(values: ref mut list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectMutation(values: ref mut list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard values.Len == values.Capacity && (Change(values) && values[values.Capacity - 1] > 0)
 }
 
-fn CaseDirectExpired(values: ref mut list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectExpired(values: ref mut list[int], other: ref list[int], flag: bool) void { discard flag discard other
     discard (values.Len == values.Capacity && Change(values)) && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectSibling(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectSibling(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     discard values.Len == values.Capacity && flag
     discard flag && values[values.Capacity - 1] > 0
 }
 
-fn CaseDirectClosure(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectClosure(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     discard values.Len == values.Capacity && flag
     let action := capture(values) fn() bool { return values[values.Capacity - 1] > 0 }
     discard action
 }
 
-fn CaseDirectDeferred(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseDirectDeferred(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     discard values.Len == values.Capacity && flag
     defer { discard values[values.Capacity - 1] > 0 }
 }

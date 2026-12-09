@@ -48,7 +48,7 @@ fn FieldMoveReinitBoth() void {
     SinkPair(<-pair)
 }
 
-fn LoopFieldMove(flag: bool) void {
+fn LoopFieldMove(flag: bool) void { discard flag
     let mut pair := Pair { left: Make(1), right: Make(2) }
     let mut i    := 0
     while i < 2 {

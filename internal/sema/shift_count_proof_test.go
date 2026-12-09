@@ -35,7 +35,9 @@ fn Encode(current: byte, signed: int) Result[void, EncodeError] {
         Err(error) => return Err(EncodeError.Allocation(error))
     }
     let shifted := signed >> 2
+    discard shifted
     let mut flags := current
+    discard flags
     flags >>= 1
     return Ok()
 }

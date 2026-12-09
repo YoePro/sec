@@ -470,27 +470,39 @@ impl <SEKPerItem> {
 
 fn ExplicitLengthConversions(value: <m>) void {
     let millimetres: <mm> := <mm>(value)
+    discard millimetres
     let centimetres: <cm> := <cm>(value)
+    discard centimetres
     let kilometres: <km> := <km>(value)
+    discard kilometres
     let inches: <inch> := <inch>(value)
+    discard inches
     let feet: <ft> := <ft>(value)
+    discard feet
 }
 
 fn ExplicitMassAndTimeConversions(mass: <kg>, elapsed: <s>) void {
     let grams: <g> := <g>(mass)
+    discard grams
     let minutes: <min> := <min>(elapsed)
+    discard minutes
     let hours: <h> := <h>(elapsed)
+    discard hours
 }
 
 fn ExplicitSpeedConversions(speed: <mps>) void {
     let metric: <kph> := <kph>(speed)
     let imperial: <mph> := <mph>(speed)
+    discard imperial
     let restored: <mps> := <mps>(metric)
+    discard restored
 }
 
 fn ExplicitFrequencyConversions(frequency: <Hz>, rotation: <rpm>) void {
     let rotational: <rpm> := <rpm>(frequency)
+    discard rotational
     let cycles: <Hz> := <Hz>(rotation)
+    discard cycles
 }
 
 // =============================================================================
@@ -715,4 +727,5 @@ fn AnonymousInverseTime(elapsed: <s>) void {
     // anonymous instead of selecting one named unit arbitrarily.
     let inverseTime := 1 / elapsed
     let identity: decimal := inverseTime * elapsed
+    discard identity
 }

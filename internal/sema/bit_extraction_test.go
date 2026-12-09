@@ -56,6 +56,22 @@ fn Valid(sensor: Sensor, w8: uint8, w16: uint16, w32: int32, w64: int64, w128: u
     let fromChar := bit[8](c)
     let fromInt := bit[64](n)
     let narrow := uint8(bit[8](w16))
+    discard a1
+    discard a8
+    discard a9
+    discard a16
+    discard a17
+    discard a32
+    discard a33
+    discard a64
+    discard a65
+    discard a128
+    discard a129
+    discard a256
+    discard fromByte
+    discard fromChar
+    discard fromInt
+    discard narrow
     sensor.Reading = bit[12](w16)
 }
 `, 64)
@@ -98,6 +114,8 @@ module main
 fn Constants() void {
     let negative := bit[8](-1)
     let wrapped := bit[4](300)
+    discard negative
+    discard wrapped
 }
 `, 64)
 	assertSemaErrors(t, errors, nil)

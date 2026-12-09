@@ -2,5 +2,6 @@ module main
 
 fn Borrow(values: int[2]) void {
     let view := ref values[..]
+    discard view
     return
 }

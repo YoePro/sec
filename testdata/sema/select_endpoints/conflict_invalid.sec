@@ -1,0 +1,14 @@
+module main
+
+type Pair struct {
+    left: Receiver[int],
+    right: Receiver[int],
+}
+
+fn Probe(pair: ref mut Pair) void {
+    select {
+        first := pair.left.Receive() => { discard first }
+        second := pair.left.Receive() => { discard second }
+        default => {}
+    }
+}

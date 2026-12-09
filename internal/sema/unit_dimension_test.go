@@ -74,13 +74,20 @@ fn Use() void {
     let length: UnitDimension := <m>.Dimension
     let copy := length
     let same: bool := length == <km>.Dimension
+    discard same
     let ordered: bool := <mps>.Dimension == <pace>.Dimension
+    discard ordered
     let differ: bool := <m>.Dimension != <mps>.Dimension
+    discard differ
     let count: uint := <mps>.Dimension.AxisCount
+    discard count
     let empty: bool := <dB>.Dimension.IsDimensionless
+    discard empty
     let energy: bool := SameDimension(<J>.Dimension, <Nm>.Dimension)
+    discard energy
     let measured := Measured{ dimension: <m>.Dimension }
     let stored := measured.dimension == copy
+    discard stored
 }
 `)
 	assertSemaErrors(t, errors, nil)

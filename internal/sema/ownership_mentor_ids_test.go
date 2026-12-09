@@ -26,9 +26,9 @@ type Holder struct {
     inner: Res,
 }
 
-fn Take(r: Res) void {}
+fn Take(r: Res) void { discard r}
 
-fn Both(a: ref mut int, b: ref mut int) void {}
+fn Both(a: ref mut int, b: ref mut int) void { discard b discard a}
 `
 	tests := []struct {
 		name, body, id, help string

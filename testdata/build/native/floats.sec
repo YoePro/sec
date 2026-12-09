@@ -16,7 +16,7 @@ fn Half(value: float32) float32 {
 fn Sum(limit: int) float {
     let mut total: float := 0.0
     let mut step: float := 0.5
-    for i in 0..<limit {
+    for _ in 0..<limit {
         total += step
         step = step * 2.0
     }

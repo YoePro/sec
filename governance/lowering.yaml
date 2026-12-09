@@ -3204,9 +3204,9 @@ integrations:
 
   - id: lowering.abi-model
     area: platform-and-lowering
-    status: planned
+    status: partial
     integrated: "2026-08-16"
-    revised: "2026-10-28"
+    revised: "2026-12-09"
     document_revision: "1"
     summary: >-
       Adds the canonical Sec ABI model selected by each CompilationPlan,
@@ -3237,14 +3237,28 @@ integrations:
       - rules/projects/modules.md
       - rules/compiler/semantic_ir.md
       - rules/mlir/sec_mlir.md
+    code:
+      - internal/abi/native_identity.go
+      - internal/abi/convention_identity.go
+      - internal/abi/convention_resolution.go
+      - internal/abi/identity_component.go
+      - internal/abi/argument.go
+    tests:
+      - internal/abi/native_identity_test.go
+      - internal/abi/convention_identity_test.go
+      - internal/abi/convention_resolution_test.go
+      - internal/abi/argument_test.go
+    implemented:
+      - introduce a native Sec ABI schema and version identity without promising binary compatibility across arbitrary Sec 0.1 compiler revisions
+      - keep native Sec ABI schema identity distinct from selected C and system ABI identity
+      - resolve Sec, C, and system calling-convention families independently and allow system to reuse C only where the active CompilationPlan explicitly declares physical equivalence
+      - define canonical target-neutral ABIArgInfo and ABIValuePart representations for direct, indirect, ignored, split, alignment-sensitive, extension, and transport-attribute classification
     remaining:
       - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-10 § 64: a generated wrapper or Sec-aware callable ABI for exported functions requiring an allocation context (today a named Semantic IR boundary); the hidden context argument crosses the export boundary only through the P25 CallABIPlan."
       - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-36 foreign export row (P19 § 64, § 154): hidden-context rejection for a source export of a Sec body is tested in the Semantic IR verifier only; the source export arrives with the P25 callable ABI."
       - "MD-117 P25-27a: classify fully concrete heterogeneous native pack parameter/call sequences through CallABIPlan with canonical specialization and CompilationPlan compatibility; no universal erased pack ABI, implicit heap storage or C-vararg promotions. Keep native packs distinct from unsafe foreign varargs and retain P24/P25 readiness gates (package25-todo.md P25-27a; correction §§9,11)."
       - "SEC-MLIR-P25 (callable ABI classification and foreign representation boundary, schema/lowering v21) installed 2026-10-16, not implemented: one immutable ABIModel per CompilationPlan, CallABIPlan, Semantic IR callable/foreign ABI intent and v21 sec.abi.* dialect/lowering (rules/mlir/packages/sec-mlir-dialect_package25.md, sec_callable_abi_sync_package25.md, sec_semantic_ir_callable_abi_package25.md, sec_mlir_dialect_v21.md, sec_mlir_lowering_v21.md); depends on P24 resolved layouts; no new P25 decision; gated by MD-019, MD-021, MD-045 and MD-052; applied MD-020, MD-023 and MD-024 are to be implemented, not reopened"
       - add canonical ABIIdentity and ABIModel selection to CompilationPlan and make downstream consumers use that resolved model instead of inferring ABI behavior from OS, architecture, target triple, host, or backend defaults
-      - resolve Sec, C, and system calling-convention families independently and allow system to reuse C only where the active CompilationPlan explicitly declares physical equivalence
-      - define canonical target-neutral ABIArgInfo and ABIValuePart representations for direct, indirect, ignored, split, alignment-sensitive, extension, and transport-attribute classification
       - separate semantic type identity, resolved physical representation, ABI transport representation, ABI signature identity, and final linker symbol identity throughout frontend and lowering metadata
       - implement position-sensitive ABI classification for parameters, returns, and foreign variadic arguments
       - implement scalar transport rules including sign and zero extension and target-dependent machine classes without treating ABI extension as a Sec numeric conversion
@@ -3271,8 +3285,6 @@ integrations:
       - implement semantic ABI compatibility checks distinct from Sec type and callable compatibility and permit fingerprint equality only as an implementation optimization for canonical contract comparison
       - persist sufficient semantic declaration identity, semantic signature identity, ABI signature, ABI fingerprint, ABI schema and model identity, and CompilationPlan ABI identity for separate compilation
       - reject stale or incompatible native Sec artifacts before or during linking when persisted ABI metadata proves caller and callee physical contracts are incompatible
-      - introduce a native Sec ABI schema and version identity without promising binary compatibility across arbitrary Sec 0.1 compiler revisions
-      - keep native Sec ABI schema identity distinct from selected C and system ABI identity
       - invalidate ABI-dependent lowering and artifacts when layout, parameter or result signature, calling convention, reference representation, ABI model or schema, hidden parameters, target, or other ABI-relevant CompilationPlan facts change
       - avoid downstream ABI invalidation solely for implementation-body edits that preserve the complete canonical ABI contract where dependency tracking can prove equivalence
       - preserve semantic-to-physical parameter and result correspondence for diagnostics and debug-information generation even when ABI lowering introduces hidden storage, widened transports, split parts, or machine-only temporaries
@@ -3280,6 +3292,15 @@ integrations:
       - add cross-compilation tests proving ABI selection and classification come from the CompilationPlan rather than the compiler host
       - add determinism tests proving identical ABI classification, CallABIPlan, ABISignature, ABIFingerprint, and diagnostics independent of map order, source traversal, and compiler worker scheduling
       - update implementation-status verification commands when the first canonical ABI-model vertical slice is integrated
+    verification:
+      - command: go test -race ./internal/abi; go vet ./internal/abi; go test ./internal/traceability -count=1
+        result: "Passed 2026-12-09: immutable target-neutral ABIArgInfo/ABIValuePart records represent direct/split, indirect and ignored transport, explicit call position, bit offsets/widths, byte alignment, abstract machine classes, sign/zero extension, coercion identity, field correspondence and model-owned attributes. Structural validation rejects mixed/unresolved forms and bad ranges/alignments; input and snapshot mutation cannot alter stored records. Target classification, layout compatibility, CallABIPlan construction/verification and physical lowering remain separate Remaining points."
+      - command: go test -race ./internal/abi; go vet ./internal/abi; go test ./internal/traceability -count=1
+        result: "Passed 2026-12-09: immutable plan-qualified independent Sec/C/system resolution, all six input permutations, missing/duplicate/invalid selections rejected without partial publication, equal model spellings never imply reuse. Explicit system/C reuse requires exact plan plus both selected models and retained provenance; source-facing system identity stays separate. Cross-plan/stale declarations fail and caller mutations cannot change frozen selections. This is the family-resolution service; canonical CompilationPlan ABIModel wiring, physical model qualification, transport classification and backend consumption remain their separate Remaining points."
+      - command: go test -race ./internal/abi; go vet ./internal/abi
+        result: "Passed 2026-12-09: native Sec, C and system selections have family-qualified, deterministic identities even for identical model names. Native selections require schema/compiler generation; foreign selections reject native-schema metadata. Unknown families, unresolved models and malformed identity text fail closed. No physical ABI/default resolution or C/system equivalence is inferred; those remain separate Remaining points. No new semantic decision is needed for the closed identity-separation contract (abi.md sections 3-5)."
+      - command: go test -race ./internal/abi; go vet ./internal/abi
+        result: "Passed 2026-12-09: exact native Sec schema plus ABI-relevant compiler-version identities, deterministic unambiguous generation keys, absent/invalid/UTF-8-invalid identity rejection, independent schema/compiler mismatch with retained diagnostic provenance. The identity API deliberately selects no active physical ABI schema, promises no cross-version compatibility, and cannot replace full ABISignature/CompilationPlan compatibility. Physical classification, persisted artifact transport and linker rejection remain their separate Remaining points."
     excluded:
       - source ownership, borrow, copy, move, and destruction semantics
       - FFI source-position legality and foreign resource ownership

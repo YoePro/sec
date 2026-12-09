@@ -21,7 +21,7 @@ enum Problem error { First, Second }
 fn Work() void {}
 fn Fail() Result[void, Problem] { return Err(Problem.First) }
 fn Maybe() Option[int] { return None }
-fn Test(flag: bool) void {
+fn Test(flag: bool) void { defer { discard flag }
     let handle := try spawn %s Work() { Err(_) => { return } }
 `, kind)
 			cases := []struct{ name, body, want string }{
@@ -29,7 +29,7 @@ fn Test(flag: bool) void {
 				{"nested return", "try Fail() { Err(_) => { if flag { join handle\nreturn } else { join handle\nreturn } } }\njoin handle", ""},
 				{"terminate", "try Fail() { Err(_) => { join handle\npanic \"failure\" } }\njoin handle", ""},
 				{"separate arms", "try Fail() { Err(Problem.First) => { join handle\nreturn }\nErr(Problem.Second) => { join handle\nreturn } }\njoin handle", ""},
-				{"option", "let value := try Maybe() { None => { join handle\nreturn } }\njoin handle", ""},
+				{"option", "let value := try Maybe() { None => { join handle\nreturn } }\ndiscard value\njoin handle", ""},
 				{"continuing handler", "try Fail() { Err(_) => { join handle } }\njoin handle", "was already joined"},
 				{"double join inside handler", "try Fail() { Err(_) => { join handle\njoin handle\nreturn } }\njoin handle", "was already joined"},
 				{"already joined before handler", "join handle\ntry Fail() { Err(_) => { return } }\njoin handle", "was already joined"},
@@ -82,7 +82,7 @@ enum Problem error { First }
 fn Work() void {}
 fn Fail() Result[void, Problem] { return Err(Problem.First) }
 fn Maybe() Option[int] { return None }
-fn Test(flag: bool) void {
+fn Test(flag: bool) void { defer { discard flag }
     let handle := try spawn %s Work() { Err(_) => { return } }
 `, kind)
 			for name, body := range map[string]string{
@@ -109,7 +109,7 @@ fn Test(flag: bool) void {
 			if kind == "thread" {
 				owner = "Thread"
 			}
-			valid = fmt.Sprintf("module main\nfn Forward(handle: %s[void]) %s[void] { return handle }\nfn Borrow(handle: ref %s[void]) void { return }\n", owner, owner, owner)
+			valid = fmt.Sprintf("module main\nfn Forward(handle: %s[void]) %s[void] { return handle }\nfn Borrow(handle: ref %s[void]) void { discard handle return }\n", owner, owner, owner)
 			if errors := analyzeSourceRaw(t, valid); len(errors) != 0 {
 				t.Fatal(errors)
 			}

@@ -14,7 +14,7 @@ fn ReadSpeed() Result[Speed, IOError] {
 fn UseFallback() Speed {
 	let speed := try ReadSpeed() {
 		Err(IOError.InvalidValue) => Speed(0)
-		Err(error) => Speed(1)
+		Err(_) => Speed(1)
 	}
 	return speed
 }

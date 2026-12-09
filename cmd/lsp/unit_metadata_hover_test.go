@@ -42,6 +42,11 @@ func TestUnitMetadataHover(t *testing.T) {
     let dimension := <m>.Dimension
     let scale := <third>.Scale
     let name := <m>.LongName
+    discard custom
+    discard unknown
+    discard dimension
+    discard scale
+    discard name
 }
 `
 	for _, tc := range []struct{ marker, want string }{

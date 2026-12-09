@@ -23,7 +23,7 @@ const spreadTargets = `module main
 fn Take[...T](values: ...T) uint { return values.Len }
 fn Read[...T](values: ...ref T) uint { return values.Len }
 fn Write[...T](values: ...ref mut T) uint { return values.Len }
-fn Two(a: int, b: string) int { return a }
+fn Two(a: int, b: string) int { discard b return a }
 fn Sum(values: ...int) int { return 0 }
 fn Scan[...T](values: ...T) uint {
     let mut count: uint := 0
@@ -144,16 +144,16 @@ impl Counter {
         self.Total += values.Len
         return self.Total
     }
-    fn Two(a: int, b: bool) uint { return 2 }
+    fn Two(a: int, b: bool) uint { discard b discard a return 2 }
     static fn Make[...T](values: ...T) uint { return values.Len }
     fn Inner[...T](values: ...ref T) uint { return Count(values...) }
 }
-fn Pick(a: int) int { return 1 }
-fn Pick(a: bool) int { return 2 }
-fn Pick(a: int, b: int) int { return 3 }
-fn Ambiguous(a: int) int { return 1 }
+fn Pick(a: int) int { discard a return 1 }
+fn Pick(a: bool) int { discard a return 2 }
+fn Pick(a: int, b: int) int { discard b discard a return 3 }
+fn Ambiguous(a: int) int { discard a return 1 }
 fn Ambiguous[T](a: T) int { return 2 }
-fn Variadic(a: int) int { return 1 }
+fn Variadic(a: int) int { discard a return 1 }
 fn Variadic(values: ...int) int { return 2 }
 `
 
@@ -191,9 +191,9 @@ func TestTypePackForwardMethodsAndOverloads(t *testing.T) {
 }
 
 const spreadReturns = `module main
-fn Pick(a: ref int, b: ref bool) ref int { return a }
-fn PickMut(a: ref mut int, b: ref mut bool) ref mut int { return a }
-fn Second(a: ref bool, b: ref int) ref int { return b }
+fn Pick(a: ref int, b: ref bool) ref int { discard b return a }
+fn PickMut(a: ref mut int, b: ref mut bool) ref mut int { discard b return a }
+fn Second(a: ref bool, b: ref int) ref int { discard a return b }
 fn F[...T](values: ...ref T) ref int { return Pick(values...) }
 fn W[...T](values: ...ref mut T) ref mut int { return PickMut(values...) }
 fn Late[...T](values: ...ref T) ref int { return Second(values...) }

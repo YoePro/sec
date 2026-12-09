@@ -7,8 +7,12 @@ type UniqueEmpty int[0] unique
 type UniqueSingleton int[1] unique
 fn Check(value: int) void {
     let rows: Rows := [[1, 1], [2, 2]]
+    discard rows
     // Unknown direct values receive no fabricated compile-time equality proof.
     let numbers: UniqueNumbers := [value, value]
+    discard numbers
     let empty: UniqueEmpty := []
+    discard empty
     let singleton: UniqueSingleton := [1]
+    discard singleton
 }

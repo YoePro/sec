@@ -1,10 +1,10 @@
 module main
 
-fn Pick(a: ref int, b: ref bool) ref int {
+fn Pick(a: ref int, b: ref bool) ref int { discard b
     return a
 }
 
-fn PickMutable(a: ref mut int, b: ref mut bool) ref mut int {
+fn PickMutable(a: ref mut int, b: ref mut bool) ref mut int { discard b
     return a
 }
 

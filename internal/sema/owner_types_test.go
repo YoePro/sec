@@ -19,7 +19,7 @@ func TestOwnerTypes(t *testing.T) {
  type Ready Box[Borrowed]
  fn Pass[T](-> value: Owner[T]) Owner[T] { return <-value }
  fn Reserve[T](-> value: PreparedOwner[T]) PreparedOwner[T] { return <-value }
- fn Read(value: ref Owner[int]) void {}
+ fn Read(value: ref Owner[int]) void { discard value}
  fn Use(-> value: Owner[int]) Owner[int] { return Pass[int](<-value) }
  `)
 	if len(errors) != 0 {

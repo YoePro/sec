@@ -19,11 +19,17 @@ func TestEmptySetDefaultsCLI(t *testing.T) {
  @noBlock
  fn Defaults() void {
    let mut dynamic: set[fn() void]
+   discard dynamic
    let mut bounded: set[fn() void, 3]
+   discard bounded
    let mut holder: Holder
+   discard holder
    let omitted := Holder {}
+   discard omitted
    let explicit := set[int] {}
+   discard explicit
    let contextual: set[int] := {}
+   discard contextual
  }
  `
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {

@@ -73,6 +73,9 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 			bindingToken = arm.Token
 		}
 		if a.defineSymbol(info.BindingName, info.BindingType, false, bindingToken) {
+			if info.PayloadToken.Line > 0 {
+				a.patternBindings = append(a.patternBindings, bindingToken)
+			}
 			a.bindMutexPayloadAcquisition(info.BindingName, info.PayloadPlace.Root)
 			if info.PayloadToken.Line > 0 && info.PayloadToken.Column > 0 {
 				a.bindDefinition(info.PayloadToken, bindingToken)

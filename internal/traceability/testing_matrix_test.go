@@ -54,6 +54,19 @@ var testingMatrix = []testingMatrixRow{
 	{"43.2", "RequireEqual", []string{"internal/sema.TestTestingEqualityOperations", "internal/sema.TestTestingEqualityOperationDiagnostics", "internal/ir/semantic.TestTestEntryEqualityExpectations", "cmd/compiler.TestSecTestRunsEqualityExpectations", "internal/testexec.TestEventCollectorAttachesEqualityValues", "internal/testexec.TestValueFormatRender"}, []string{"LT-D2"}},
 	{"43.2", "failure monotonicity", []string{"internal/ir/semantic.TestTestEntryFailureStateAndTerminations", "internal/testexec.TestProviderRejectsInvalidReports", "internal/testexec.TestEventCollectorReportsDuplicateSiblings"}, nil},
 	{"43.2", "cleanup on every controlled terminal path", []string{"internal/sema.TestTestingTerminationIsTerminalControlFlow", "internal/ir/semantic.TestTestEntryTerminationRunsCleanup", "internal/ir/semantic.TestTestBoundaryEndsOwnedError", "internal/ir/semantic.TestTestEntryTerminationLeavesBlockExpressions", "cmd/compiler.TestSecTestTerminatesFromBlockExpressions"}, []string{"LT-B3b"}},
+	{"43.2", "Pass, Fail, Skip, Require and RequireEqual (every overload) directly inside a test defer are rejected", []string{"internal/sema.TestTestingTerminationOperationDiagnostics"}, []string{"LT-B3c"}},
+	{"43.2", "Require(true) and RequireEqual with equal operands inside a defer are rejected", []string{"internal/sema.TestTestingTerminationOperationDiagnostics"}, []string{"LT-B3c"}},
+	{"43.2", "a terminal operation nested in a conditional, loop or block expression inside a defer is rejected", []string{"internal/sema.TestTestingTerminationOperationDiagnostics"}, []string{"LT-B3c"}},
+	{"43.2", "a terminal operation in a runtime-unreachable active branch of a defer is rejected", []string{"internal/sema.TestTestingTerminationOperationDiagnostics"}, []string{"LT-B3c"}},
+	{"43.2", "the defer rejection is reported with native execution unavailable", []string{"internal/sema.TestTestingTerminationOperationDiagnostics"}, []string{"LT-B3c"}},
+	{"43.2", "Expect, ExpectEqual and Log inside a test defer are accepted", []string{"internal/sema.TestTestingOperationsResolveInTestContext"}, []string{"LT-B3b"}},
+	{"43.2", "equality validation still applies to cleanup expectations", []string{"internal/sema.TestTestingEqualityOperationDiagnostics"}, []string{"LT-B3b"}},
+	{"43.2", "a function or lambda called from a defer keeps its own return semantics", []string{"internal/sema.TestTestingTerminationIsTerminalControlFlow"}, []string{"LT-B3c"}},
+	{"43.2", "terminal operations outside a defer keep their termination, cleanup and outcome semantics", []string{"internal/sema.TestTestingTerminationIsTerminalControlFlow", "internal/ir/semantic.TestTestEntryTerminationRunsCleanup"}, nil},
+	{"43.2", "a failed cleanup expectation after normal completion, Pass or Skip gives Failed", []string{"internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, []string{"LT-B3b"}},
+	{"43.2", "a failed cleanup expectation is followed by its log and the remaining cleanup, each once in order", []string{"internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, []string{"LT-B3b"}},
+	{"43.2", "later successful cleanup expectations and logs keep an earlier failure", []string{"internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, []string{"LT-B3b"}},
+	{"43.2", "side-effecting equality operands in a cleanup expectation are evaluated exactly once", []string{"internal/sema.TestTestingEqualityOperations"}, []string{"LT-B3b"}},
 
 	// § 43.3 Subtest tests
 	{"43.3", "synchronous Run", []string{"internal/sema.TestTestingRunCreatesNestedInvocations", "internal/testexec.TestStaticHarnessReportsSubtests"}, nil},
@@ -66,6 +79,9 @@ var testingMatrix = []testingMatrixRow{
 	{"43.3", "empty runtime name", []string{"internal/ir/semantic.TestTestEntryUnsupportedBoundaries"}, []string{"LT-G3b"}},
 	{"43.3", "cleanup before Run returns", []string{"internal/ir/semantic.TestSubtestMoveCapturesTransferOwnership"}, nil},
 	{"43.3", "Pass/Fail/Skip apply to current child", []string{"internal/sema.TestTestingRunCreatesNestedInvocations", "internal/testexec.TestStaticHarnessReportsSubtests"}, nil},
+	{"43.3", "each terminal operation in a subtest's own defer is rejected", []string{"internal/sema.TestTestingRunCreatesNestedInvocations"}, []string{"LT-B3c"}},
+	{"43.3", "a legal termination in a separately established child invocation is not rejected as an enclosing-defer termination", []string{"internal/sema.TestTestingRunCreatesNestedInvocations"}, []string{"LT-B3c"}},
+	{"43.3", "a child failing only through its own deferred expectation fails and propagates failure to the parent", []string{"internal/testexec.TestStaticHarnessReportsSubtests"}, []string{"LT-B3b"}},
 
 	// § 43.4 Discovery tests
 	{"43.4", "*_test.sec excluded from production", []string{"internal/sema.TestTestDeclarationRequiresTestPlan", "cmd/compiler.TestSecTestDependencyScope"}, nil},

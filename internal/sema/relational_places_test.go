@@ -113,7 +113,7 @@ fn Borrowed(seed: int) int {
 }
 `)
 	assertSemaErrors(t, errors, []string{
-		"unreachable statement at 22:13",
-		"unreachable statement at 32:13",
+		"unreachable branch at 22:13",
+		"unreachable branch at 32:13",
 	})
 }

@@ -719,7 +719,8 @@ func addValue(types *TypeTable, values map[ValueID]Value, v Value) error {
 
 // verifyOperation enforces typed operation contracts and rejects contradictory
 // slice value provenance before downstream representation consumes it.
-// Rules: rules/compiler/semantic_ir.md — §§20,126.2–4,126.6–20.
+// Rules: rules/compiler/semantic_ir.md — §§20,80(11–13),126.2–4,126.6–20;
+// rules/concurrency/select.md — §55(3–4).
 func verifyOperation(module *Module, fn *Function, op Operation, values map[ValueID]Value, storages map[StorageID]Storage, functions map[FunctionID]*Function, blocks map[BlockID]*Block) error {
 
 	if op.Arena != nil && !isArenaOperation(op.Kind) {
@@ -876,6 +877,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	case OpUnreachable:
 		if len(op.Operands) != 0 || len(op.Results) != 0 || len(op.Successors) != 0 || !op.Synthesized || op.Reason == "" {
 			return fmt.Errorf("invalid synthesized unreachable")
+		}
+	case OpSelectZeroTimeoutCommit:
+		if err := VerifySelectZeroTimeoutCommit(op); err != nil {
+			return err
+		}
+	case OpSelectDefaultCommit:
+		if err := VerifySelectDefaultCommit(op); err != nil {
+			return err
 		}
 	case OpStorageDeclare:
 		if op.Storage == 0 || storages[op.Storage].ID == 0 {

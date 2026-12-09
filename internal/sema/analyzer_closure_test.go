@@ -24,7 +24,10 @@ type Resource struct { value: int, }
 fn Test(view: ref int) void {
 	let number := 1
 	let resource := Resource { value: 2 }
-	let copied := capture(number, view) fn() int { return number }
+	let copied := capture(number, view) fn() int {
+		discard view
+		return number
+	}
 	let moved := capture(<-resource) fn() int { return resource.value }
 	discard copied
 	discard moved
@@ -82,7 +85,7 @@ func TestLambdaCapturePreservesNestedReferentDependencies(t *testing.T) {
 type Holder struct { view: ref int, }
 fn Test(input: ref int) void {
 	let holder := Holder { view: input }
-	let callback := capture(holder) fn() void {}
+	let callback := capture(holder) fn() void { discard holder }
 	discard callback
 }
 `

@@ -34,14 +34,14 @@ fn Wide(value: float<FloatSource>) float<FloatTarget> {
 fn Take(value: float32<FloatTarget>) float32<FloatTarget> {
  return value
 }
-fn Array(value: float32<FloatSource>, other: float32<FloatTarget>) float32<FloatTarget> {
+fn Array(value: float32<FloatSource>, other: float32<FloatTarget>) float32<FloatTarget> { discard other
  if value > -1g && 1g >= value {
   let values: float32<FloatTarget>[1] := [value]
   return values[0]
  }
  return 0
 }
-fn Argument(value: float32<FloatSource>, other: float32<FloatTarget>) float32<FloatTarget> {
+fn Argument(value: float32<FloatSource>, other: float32<FloatTarget>) float32<FloatTarget> { discard other
  if value > -1g && 1g >= value {
   return Take(value)
  }
@@ -61,7 +61,7 @@ fn Comparison(value: float32<FloatSource>, other: float32<FloatTarget>) float32<
  }
  return 0
 }
-fn Assignment(value: float32<FloatSource>, other: float32<FloatTarget>) float32<FloatTarget> {
+fn Assignment(value: float32<FloatSource>, other: float32<FloatTarget>) float32<FloatTarget> { discard other
  if value > -1g && 1g >= value {
   let mut stored: float32<FloatTarget> := 0
   stored = value

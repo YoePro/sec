@@ -46,6 +46,7 @@ fn MutableIndex(values: int[4], index: int, replacement: int) int {
 fn OutsideBranch(values: int[4], index: int) int {
     if index >= 0 && index < 4 {
         let marker := true
+        discard marker
     }
     return values[index]
 }

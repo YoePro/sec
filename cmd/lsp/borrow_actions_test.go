@@ -29,7 +29,7 @@ func TestBorrowCodeActionsRequireProof(t *testing.T) {
 		want         int
 	}{
 		{"shared_write", borrowActionSource, 1},
-		{"mutable_read", strings.ReplaceAll(strings.ReplaceAll(borrowActionSource, "ref value", "ref mut value"), "value = 2", "let copy := value"), 1},
+		{"mutable_read", strings.ReplaceAll(strings.ReplaceAll(borrowActionSource, "ref value", "ref mut value"), "value = 2", "let copy := value\n    discard copy"), 1},
 		{"unicode_holder", strings.ReplaceAll(borrowActionSource, "holder", "lån"), 1},
 		{"crlf", strings.ReplaceAll(borrowActionSource, "\n", "\r\n"), 1},
 		{"later_use", strings.Replace(borrowActionSource, "    discard holder", "    let copy := holder\n    discard holder", 1), 0},

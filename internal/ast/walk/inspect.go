@@ -15,6 +15,13 @@ func Inspect(root any, inspect func(any) error) error {
 	return traverse(root, inspect, nil)
 }
 
+// Tokens visits every parser token reachable from root in field/source
+// order (synthesized zero tokens included; callers filter by position).
+// Rules: rules/tooling/diagnostics.md — § 22(2) (source occurrences).
+func Tokens(root any, visit func(lexer.Token)) {
+	_ = traverse(root, func(any) error { return nil }, visit)
+}
+
 // Span returns the exact parser-token envelope before synthesized values are added.
 // Rules: rules/tooling/lsp.md — "Snapshots", "Safe fixes".
 func Span(root any) (int, int, bool) {

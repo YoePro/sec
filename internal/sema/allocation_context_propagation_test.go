@@ -45,7 +45,7 @@ fn ViaNamedValue(s: string) string {
     return f(s)
 }
 fn ViaDefer(s: string) void {
-    defer { let x := Join(s) }
+    defer { discard Join(s) }
 }
 fn ViaOpenValue(f: fn(string) string, s: string) string { return f(s) }
 fn ViaOpenInterface(n: ref Open) string { return n.Name() }

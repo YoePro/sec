@@ -5,6 +5,7 @@ fn Before( ) int { return  1 }
 /** Focus documentation. */
 fn Focus( ) int {
 let label := "😀"
+discard label
 return 1+2
 }
 

@@ -1,0 +1,8 @@
+module main
+
+@stackBound(bytes: -1)
+fn Negative() void {}
+
+@stackBound(bytes: 1)
+@stackBound(bytes: 2, measurement: "machine")
+fn Duplicate() void {}

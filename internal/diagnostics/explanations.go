@@ -33,24 +33,22 @@ var explanations = map[string]Explanation{
 		Description: "A statement can never execute because control flow proven by the compiler cannot reach it.",
 		Details: "Sec rejects code that no valid execution can reach (rules/tooling/diagnostics.md § 21). " +
 			"S3001 is reported on the first unreachable statement only: statements after a return, break, continue, panic or other " +
-			"terminating statement in the same block; the first statement of an if branch, while body or switch clause whose condition " +
-			"is decided by a literal, a folded constant or the facts of dominating conditions on the same path; and code after a loop " +
-			"that never exits. The proof covers only facts the compiler can establish soundly; anything it cannot prove stays reachable " +
-			"and gets no diagnostic. A switch clause entered by fallthrough is reachable even when its own items are impossible.",
+			"terminating statement in the same block, after an else-if chain whose branches all terminate, and code after a loop " +
+			"that never exits. An if branch or while body whose condition is decided by a literal, a folded constant, a known union " +
+			"state or the facts of dominating conditions is S3002 instead, and a switch clause those facts exclude is S3003. " +
+			"The proof covers only facts the compiler can establish soundly; anything it cannot prove stays reachable and gets no diagnostic.",
 		Causes: []string{
 			"a statement written after return, break, continue or panic in the same block",
-			"a branch guarded by a condition that an earlier condition on the same path already decided",
+			"a statement after an if/else-if chain in which every branch terminates",
 			"a while true loop without a reachable break followed by more statements",
-			"a switch clause whose values or ranges dominating facts exclude",
 		},
 		Alternatives: []string{
 			"remove the unreachable statement",
 			"move it before the terminating statement",
-			"change the condition or control flow so the path can actually execute",
-			"delete the branch whose condition is already decided by an enclosing check",
+			"change the control flow so the path can actually execute",
 		},
 		Example: "fn F() int {\n    return 1\n    let x := 2   // S3001\n}",
-		Related: []string{UnreachableTryHandler, InactiveMatchArm},
+		Related: []string{UnreachableBranch, UnreachableArm, UnreachableTryHandler, InactiveMatchArm},
 		Since:   "Sec 0.1",
 	},
 }

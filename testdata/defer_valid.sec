@@ -10,10 +10,10 @@ type Resource struct {
     id: int
 }
 
-fn Record(value: int) void {
+fn Record(value: int) void { discard value
 }
 
-fn Use(value: int) void {
+fn Use(value: int) void { discard value
 }
 
 fn OpenResource(id: int) Resource {

@@ -9,9 +9,14 @@ type Measurement float finite
 
 fn main() void {
     int mut: a, b, c
+    discard a
+    discard b
+    discard c
 
     let age: Age := 25
+    discard age
     let mut percent: Percent := 99
+    discard percent
 
     for i in 0..10 {
         try percent += Percent(i) {

@@ -104,6 +104,7 @@ fn Count() uint {
     let mut count: uint := 0
     count += 1
     let mut small: uint8 := 0
+    discard small
     small += 2
     return count
 }

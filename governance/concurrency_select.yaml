@@ -7,7 +7,7 @@ integrations:
     feature: select-readiness-commit
     status: partial
     reviewed: "2026-09-24"
-    revised: "2026-11-22"
+    revised: "2026-12-09"
     document_revision: "2.0"
     repository_baseline: main-reviewed-2026-09-23
     summary: >-
@@ -32,6 +32,7 @@ integrations:
       - rules/platform/target_profiles.md
       - rules/tooling/lsp.md
       - language-rulebook-status.md
+      - rules/types/temporal.md
     code:
       - internal/sema/process_observer.go
       - internal/sema/select_operations.go
@@ -42,6 +43,31 @@ integrations:
       - internal/sema/analyzer_inference.go
       - internal/sema/types.go
       - internal/diagnostics/diagnostics.go
+      - internal/sema/select_tooling.go
+      - internal/sema/channel_member_contracts.go
+      - cmd/lsp/select_completion.go
+      - cmd/lsp/select_hover.go
+      - cmd/lsp/completion.go
+      - cmd/lsp/hover.go
+      - cmd/lsp/main.go
+      - cmd/lsp/compiler_known_hover.go
+      - internal/sema/analyzer_noblock.go
+      - internal/sema/select_preparation.go
+      - internal/sema/thread_join.go
+      - internal/sema/select_plan.go
+      - internal/ir/semantic/select_readiness.go
+      - internal/ir/semantic/builder.go
+      - internal/ir/semantic/select_default.go
+      - internal/ir/semantic/verifier.go
+      - internal/lowering/secmlir/emitter.go
+      - internal/sema/analyzer_select.go
+      - internal/ir/semantic/select_zero.go
+      - internal/sema/select_reachability.go
+      - internal/diagnostics/explanationdata/control_flow_errors.json
+      - internal/sema/compiler_known_receiver.go
+      - internal/sema/select_resources.go
+      - internal/parser/expression.go
+      - internal/sema/union_construction_inference.go
     tests:
       - internal/sema/select_observer_test.go
       - cmd/compiler/select_observer_test.go
@@ -50,6 +76,37 @@ integrations:
       - testdata/sema/select_observer/invalid.sec
       - testdata/sema/select_observer/platform_invalid.sec
       - testdata/sema/select_observer/replacement_invalid.sec
+      - internal/sema/select_tooling_test.go
+      - internal/sema/analyzer_test.go
+      - cmd/lsp/select_tooling_test.go
+      - internal/sema/select_preparation_test.go
+      - internal/sema/select_plan_test.go
+      - internal/ir/semantic/select_readiness_test.go
+      - cmd/compiler/select_readiness_test.go
+      - internal/ir/semantic/select_default_test.go
+      - internal/lowering/secmlir/select_default_test.go
+      - cmd/compiler/select_default_native_test.go
+      - internal/sema/select_zero_test.go
+      - internal/ir/semantic/select_zero_test.go
+      - cmd/compiler/select_zero_native_test.go
+      - internal/sema/select_duration_test.go
+      - cmd/compiler/select_duration_test.go
+      - cmd/lsp/select_duration_test.go
+      - testdata/sema/select_duration/units.sec
+      - testdata/sema/select_duration/invalid.sec
+      - internal/sema/select_reachability_test.go
+      - cmd/compiler/select_reachability_test.go
+      - cmd/lsp/select_reachability_test.go
+      - testdata/sema/select_duration/unreachable_invalid.sec
+      - internal/sema/select_bounded_reachability_test.go
+      - internal/sema/select_resource_places_test.go
+      - cmd/compiler/select_endpoint_places_test.go
+      - cmd/lsp/select_endpoint_places_test.go
+      - internal/parser/method_generic_calls_test.go
+      - testdata/parser/method_receiver_alternatives.sec
+      - testdata/sema/select_endpoints/valid.sec
+      - testdata/sema/select_endpoints/conflict_invalid.sec
+      - internal/sema/channel_revoke_types_test.go
     implemented:
       - TrySend/TryReceive are not recognized as selectable operations (select.md § 54(3); TestSelectRejectsNonWaitingOperations) (2026-11-09)
       - "MessageTicket.Revoke and other non-waiting channel methods are rejected as selectable: only Receive, Send and SendRevocable on compiler-known Receiver/Sender, await and join are recognized (2026-11-09)"
@@ -64,16 +121,17 @@ integrations:
       - legacy select source-order priority and non-selected no-effect model are documented
       - select revision 2.0 and its channel, await, task, thread, cancellation, Semantic IR, target-profile, and LSP cross-rulebook corrections are synchronized
       - "Observer select boundary completed 2026-11-22 (select.md §§25–26,51,54; processes.md §§5.14,21): the intrinsic copyable non-owning ProcessObserver has exact Wait() ProcessStatus resolution, repeated ordinary/selected waits and shared-reference access. Selected branch bindings retain ProcessStatus without a lifecycle-owner or generic select wrapper; copies and non-selected candidates do not consume join/detach authority. Same-spelled user/task observer methods and metadata remain non-selectable, and canonical ThreadObserver still has no Wait or hidden selectable completion operation. S1255/S1256/S1257 provide registered observer-wait, non-selectable-operation and invalid observer-call/construction diagnostics. Ordinary Wait contributes a blocking effect; candidate preparation does not, and a default select remains nonblocking. Shared compiler member facts drive Wait hover/completion/synthetic navigation. ProcessObserver stays opaque/nondefaultable; fabrication is rejected, ProcessPlatform access names its missing selected-target declaration, and CLI emit-ir preserves the existing unsupported type boundary without output. Full process/core declarations, physical waiting/readiness and owner runtime/lowering remain with their own open points."
+      - update LSP hover/completion/navigation to exact selectable set
+    partial:
+      - implement exact one-time branch preparation and conditional ownership representation
     remaining:
       - ensure process/Command join remains aligned with process lifecycle semantics
-      - implement exact one-time branch preparation and conditional ownership representation
       - implement source-order ready selection independently of native notification order
       - implement atomic cancellation-versus-branch-commit race
       - implement non-selected withdrawal/rollback without operation side effects
       - complete Semantic IR facts for source order, preparation, readiness, conditional ownership, commit, rollback, timeout, default, and cancellation
       - complete lowering/runtime wait-set integration across supported mixed operation kinds
       - validate no hidden unbounded allocation in target select registration
-      - update LSP hover/completion/navigation to exact selectable set
     required_tests:
       - source-order selects the first ready branch
       - a continuously ready earlier branch may starve a later branch
@@ -103,6 +161,44 @@ integrations:
       - native notification order cannot override source-order priority
       - LSP completion excludes non-selectable Try*/CancelRequested
     verification:
+      - command: go test ./internal/parser -count=1 -timeout=90s; go test ./internal/parser ./internal/sema ./cmd/compiler ./cmd/lsp -run "Test.*(Select|Channel|MessageTicket|MethodGeneric|GenericMethod|ImmediateMethod|GenericOwner|UnionVariant)" -count=1 -timeout=120s; go test ./internal/traceability -run TestRulebookTraceability -update -count=1
+        result: "2026-12-09 broader checks not clean: full parser timed out at 90s in TestParserRecoveryOnMutatedFixtures; broad LSP selection timed out at 120s during TestSelectOrdinaryOperationHoverAndNavigation, while parser/Sema/compiler in that group passed (compiler 90.130s). Focused projected endpoint tests passed separately. Traceability baseline shrank by three newly documented extracted helpers, but the same nine external uncited helpers remain failures, listed in handoff. No new baseline exceptions, fuzz work or full repository/native suite claim."
+      - command: go test -race ./internal/sema -run "Test.*(Select|Channel|Generic|Union|StaticReceiver)" -count=1 -timeout=120s; go test ./cmd/compiler ./cmd/lsp -run "^TestSelectEndpointPlaces" -count=1 -timeout=90s; go test ./internal/parser -run "Test.*(MethodGeneric|GenericMethod|ImmediateMethod|GenericOwner)" -count=1 -timeout=60s; go vet ./internal/parser ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-09: Sema race regression group 16.198s, projected endpoint CLI 5.761s/LSP 5.177s, focused parser 0.005s, vet passed. Select accepts independent Receiver/Sender fields and constant array indexes using already inferred compiler-owned receiver types and canonical endpoint Places; the same endpoint, known aliases, and potentially overlapping dynamic indexes are rejected with related source. Ordinary nested operand moves are inferred once. Immediate indexed method calls retain the existing generic-owner alternative, with union construction lookup preserving generic source constructors. CLI retains the named unsupported physical endpoint lowering boundary without output. No runtime wait-set or new checklist closure claimed; file/ID remain 14 implemented, 7 remaining, 1 partial."
+      - command: go test -race ./internal/sema ./internal/diagnostics -run "Test.*(Select|UnreachableArm|Explanation)" -count=1 -timeout=120s; go test ./cmd/compiler ./cmd/lsp -run "TestSelect(DefaultReachability|DurationCLI|DurationLSP|PreparationCLILoweringBoundary)" -count=1 -timeout=120s; go test ./internal/ir/semantic -run "Test.*Select" -count=1 -timeout=90s; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-09: Sema/diagnostic races 2.189s/2.116s; compiler 5.833s and LSP 7.672s; vet passed. Canonical bounded-domain duration conversion facts now prove strictly positive or exact-zero timeout results for default reachability, without treating zero-inclusive/mixed-sign intervals as positive. Exact-zero bounds make the select non-waiting but do not set the pure-constant ZeroDuration erasure fact. Tests retain ordinary blocking calls in preparation; IR rejects bounded runtime evaluation at the named capability boundary without partial IR. The shared CLI/LSP fixture now includes a positive bounded runtime quantity; JSON source roles/help and unsaved repairs pass. No runtime conversion or waiting lowering is enabled. File/ID counts unchanged: 14 implemented, 7 remaining and 1 partial."
+      - command: go test ./internal/traceability -count=1
+        result: Failed 2026-12-09 only on the same nine external uncited helpers recorded in handoff. New select helpers cite their rules; no baseline changes. Full repository/Sema/native suites were not repeated; focused Sema, diagnostic catalog, CLI, LSP and vet passed independently.
+      - command: go test -race ./internal/sema ./internal/diagnostics -run "Test.*(Select|UnreachableArm|Explanation)" -count=1 -timeout=120s; go test ./cmd/compiler ./cmd/lsp -run "TestSelect(DefaultReachability|DurationCLI|DurationLSP|PreparationCLILoweringBoundary)" -count=1 -timeout=120s; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-09: Sema/diagnostics races 2.123s/2.107s; compiler 6.091s and LSP 7.956s; vet passed. Canonical constant duration facts now diagnose positive after before final default, and final default shadowed by zero after (select §34(3–5)). Existing mandatory S3003 includes help and role-specific related source locations; its explanation catalog covers select. Unknown duration parameters/calls remain valid, failed selects publish no lowering facts, malformed placement retains its own diagnostics, and repeated zero branches produce one default diagnostic. CLI check/emit-ir JSON retains registered errors without partial IR; unsaved LSP repairs clear them. This completes the default-reachability rule, not the broad runtime/source-order checklist points. File/ID counts unchanged: 14 implemented, 7 remaining and 1 partial."
+      - command: go test ./internal/traceability -run TestRulebookTraceability -update -count=1
+        result: "Failed 2026-12-09 on nine external uncited helpers: captureUsedInBody, capturedDestructionIsObservable, reportUnusedGenericsOf, addQualifierCandidate, collectQualifierCandidates, functionValueNames, lastQualifiedSegment, privateDeclarationNames and unloadedModuleIdentifiers. Select functions cite their rulebooks; no baseline additions or removals this turn. No full repository/Sema/IR/emitter suite repeated; focused select races, native execution, LSP and vet passed independently."
+      - command: go test -race ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run "Test.*(Select|Cleanup|ScopeExits)" -count=1 -timeout=120s; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler ./cmd/lsp -run "TestSelect(DefaultRunsNatively|ZeroRunsNatively|DurationCLI|DurationLSP|PreparationCLILoweringBoundary|ProcessObserverCLI)" -count=1 -timeout=120s; go vet ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-09: focused races Sema 3.142s, IR 1.621s, Sec MLIR 1.032s; compiler/native 18.250s and LSP 6.400s; vet passed. Corrected after to the canonical duration initialization contract: duration values and exact contextual time literals are accepted; bare numbers, other dimensions, inexact/overflowing literals and implicit typed-quantity conversion are rejected with existing S1153 and help. Invalid timeout/conversion emits one primary diagnostic without a selectable-operation cascade. CLI JSON and LSP ID/range/help plus unsaved repairs are tested. ZeroDuration now derives only from the canonical constant conversion plan, including explicit duration(...), and prepared operand type is canonical duration. Native zero-timeout test uses duration(0<selectstep>) with ordinary time metadata; the previous bare-number fixture was invalid according to select §30 and is superseded. No numeric time unit is invented. File/ID remain 14 implemented, 7 remaining and 1 partial; no whole-point completion claimed."
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=120s; go test ./internal/traceability -run TestRulebookTraceability -update -count=1
+        result: "Failed 2026-12-09 outside select: full IR 14.401s reached unused-parameter errors in cleanup_producers, package13, package15_acceptance and register_values fixtures; full Sec MLIR 27.805s failed TestPackage19AllocationContextMatrix/missing-freestanding on unresolved allocation capabilities. Traceability shrank two documented select entries but lists seven external uncited helpers, reported in handoff. Focused select and native checks pass separately. No full repository or full Sema suite rerun."
+      - command: go test -race ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run Test.*\(Select\|Cleanup\|ScopeExits\) -count=1 -timeout=120s; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler -run TestSelect\(DefaultRunsNatively\|ZeroRunsNatively\|PreparationCLILoweringBoundary\|ProcessObserverCLI\) -count=1 -timeout=120s
+        result: "Passed 2026-12-09: focused Sema/IR/Sec MLIR races 2.779s/1.539s/1.031s; native/compiler group 14.597s; vet passed. The sole pure numeric zero-timeout form now produces select.zero-timeout-commit and executes through the canonical native track without timers, registration or cancellation effects. Source proof excludes calls, mutable/dynamic values and unit conversions. Selected bodies retain ordinary blocking effects; @noBlock accepts pure zero. Returning selected branches require no default because pre-commit cancellation cannot continue. Select analysis extracted to analyzer_select.go. Default execution and positive/dynamic/multiple-candidate capability boundaries remain tested. File/ID counts unchanged: 14 implemented, 7 remaining, 1 partial; no whole-point completion claimed."
+      - command: go test ./internal/traceability -run TestRulebookTraceability -update -count=1
+        result: "Failed 2026-12-09 only on the same five concurrent uncited functions: captureUsedInBody, capturedDestructionIsObservable, reportUnusedGenericsOf, addQualifierCandidate and collectQualifierCandidates. Documenting emitOperation removed one baseline entry; no additions. Full repository/Sema suites were not repeated; focused select/cleanup races, real native execution and vet passed separately. Shared handoff records the failures and native-defer limitation."
+      - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler -run "TestSelectDefaultRunsNatively|TestSelectPreparationCLILoweringBoundary|TestSelectProcessObserverCLI" -count=1 -timeout=120s; go test -race ./internal/ir/semantic ./internal/lowering/secmlir -run "Test.*(Select|Cleanup|ScopeExits)" -count=1 -timeout=120s; go vet ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler
+        result: "Passed 2026-12-09: native/compiler 9.930s; final IR/Sec MLIR race suites 1.534s/1.034s; vet passed. The sole-default select now produces explicit select.default-commit and ordinary scoped body CFG. Native execution verifies exactly-once body behavior, return, nested select, branch locals, fallthrough and enclosing-loop continue. Cleanup/defer in the selected body and select inside a defer verify at IR package 17; native defer remains rejected at the existing package-14 Places/ownership-cleanup boundary and is not claimed supported. The closed empty-commit verifier rejects operands, results, successors and all non-provenance payload; emission revalidates before no-effect erasure, with byte-identical MLIR to the same body without the marker. Timer/candidate selects retain their named unsupported boundary with source provenance and nil output. This completes the default-only execution form, not a whole remaining item; counts stay 7 remaining, 1 partial and 14 implemented."
+      - command: go test ./internal/traceability -run TestRulebookTraceability -update -count=1
+        result: "Failed 2026-12-09 on the same five concurrent uncited functions: captureUsedInBody, capturedDestructionIsObservable, reportUnusedGenericsOf, addQualifierCandidate and collectQualifierCandidates. Own documented statementToken removed one baseline entry, with no additions. New select functions all cite their rulebooks. Full Sema/repository suites were not repeated this turn; prior full Sema failures remain separately recorded. Reported in shared handoff."
+      - command: go test -race ./internal/sema ./internal/ir/semantic -run "Test.*(Select|NoBlock|Channel|ThreadJoin|MutexJoin)" -count=1 -timeout=120s; go test ./cmd/compiler -run "TestSelectPreparationCLILoweringBoundary|TestSelectProcessObserverCLI" -count=1 -timeout=120s; go vet ./internal/sema ./internal/ir/semantic
+        result: "Passed 2026-12-09: Sema race 4.127s, Semantic IR race 1.296s, compiler 6.021s and vet. ResolvedSelectOf publishes only validated, source-ordered candidates with exact ordinary results, Sema-recorded operand types/roles and primitive conditional ownership actions. Repeated observer candidates stay ordered; contextual rune, copy-vs-move messages, task/thread join, await, after and default are covered. Query clones protect nested types and slice data; invalid statements, another AST and reused analysis do not obtain stale plans. IR dispatch consumes these preparation facts only to name its unsupported-lowering boundary with source provenance and nil output, preserving the existing intrinsic ProcessObserver type boundary. This is Sema preparation evidence, not staged SSA values or a complete select IR/runtime implementation; the existing preparation point remains partial with no checklist-count change."
+      - command: go test -race ./internal/sema -run "Test.*(Select|Channel|MessageTicket|ThreadJoin|MutexJoin|NoBlock)" -count=1 -timeout=120s
+        result: Passed final rerun 2026-12-09 in 4.031s, including source-ordered ordinary transfers, definite consumption visible in earlier/default bodies, candidate availability validation, conditional Send/SendRevocable/await, nested select context restoration and ordinary nested await consumption. No runtime execution claim.
+      - command: go test ./internal/sema -count=1 -timeout=180s; go test ./internal/traceability -run TestRulebookTraceability -update -count=1
+        result: "Not a clean broad result, 2026-12-09. Full Sema finished in 57.860s with TestImplInvalidFixture (unexpected impl parser diagnostics), TestParameterUsageCompleteOperations (user ToString fallback demand), TestUnitMetadataDeclarationsAreUnique (implicit unit Name parser rejection). These inputs contain no changed select path and were not edited by Codex. Traceability shrank by one for documented analyzeSelectStatement but fails on five concurrent functions lacking rulebook references: captureUsedInBody, capturedDestructionIsObservable, reportUnusedGenericsOf, addQualifierCandidate and collectQualifierCandidates. Exact failures reported in shared handoff; no baseline additions."
+      - command: go test ./internal/sema -run "TestSelect(Preparation|CandidateMove)" -count=1; go test ./cmd/compiler ./cmd/lsp -run "Test.*(Select|Channel|ThreadJoin|MutexJoin|NoBlock)" -count=1 -timeout=180s; go vet ./internal/sema
+        result: "Passed 2026-12-09: final preparation/conditional-ownership tests 0.041s; compiler 83.698s and LSP 166.565s focused suites; vet passed. Sema now prepares every candidate in source order before selected bodies, shares ordinary preparation effects across branches, and applies typed deferred move/await/join ownership actions only on selected paths. No operand re-inference at commit; nested preparation contexts restore correctly. Ordinary argument moves and await are definite on every continuing branch; direct Send/SendRevocable/await remain conditional. Existing preparation point stays partial: Semantic IR operand/value staging, native readiness/commit/rollback and complete conditional-resource realization still remain; no full point or runtime execution claim."
+      - command: go test -race ./internal/sema -run "Test.*(Select|NoBlock|Channel|MessageTicket|MutexJoin)" -count=1 -timeout=120s; go test ./cmd/compiler -run "Test.*(Select|NoBlock)" -count=1 -timeout=120s; go vet ./internal/sema
+        result: "Passed 2026-12-09: final Sema race run 4.174s, compiler 52.409s, vet passed. Exact candidate wait sites alone defer blocking effects. Ordinary nested Receive/Wait/await, send lifetime arguments, timeout expressions and selected bodies retain their effects; TryReceive remains nonblocking. Preparation point moved intact to partial: exact-once operand staging and explicit conditional ownership still need Semantic IR and runtime prepare/commit/rollback integration. No runtime execution or full point completion claimed. Full traceability failed on concurrent helpers captureUsedInBody, capturedDestructionIsObservable and reportUnusedGenericsOf lacking rulebook citations; reported to Claude in handoff. Own branch-body documentation shrank the traceability baseline by one. A transient missing reportUnusedGenericParameters during concurrent writing was resolved before the final passing rerun."
+      - command: go test -race ./internal/sema ./cmd/lsp -run 'TestSelect(MemberContracts|BranchToolingSnapshots|CandidateCompletion|OrdinaryOperationHoverAndNavigation|NonWaitingHover|KeywordHoverAndRuleNavigation)' -count=1; go vet ./internal/sema ./cmd/lsp; go test ./internal/traceability -count=1
+        result: Passed 2026-12-09. Detached branch facts reset per analysis; keyword navigation reuses virtual ordinary keyword-rule documentation. Endpoint registry presentation does not bypass channel argument/move checks or add unconditional blocking during select preparation. Additional race checks cover the unfinished selector and SendRevocable after the endpoint-dispatch refinement. No full repository or select runtime execution claim.
+      - command: go test ./internal/sema ./cmd/compiler ./cmd/lsp -run 'Test.*(Select|Channel|MessageTicket|ThreadJoin|MutexJoin|CompilerKnown)' -count=1
+        result: "Passed 2026-12-09: Sema, compiler and LSP regressions; candidate-only completion excludes Try*/CancelRequested and user lookalikes, preserves ordinary body/argument completion and supports unfinished selectors. Registry-backed ordinary signatures and navigation cover Receive, Send, SendRevocable and ProcessObserver.Wait; accepted join/await keyword facts preserve ordinary result/handle contracts. SendRevocable typing corrected to the already-defined ChannelRevocableSendResult Accepted(ticket)|Closed(T); runtime ownership realization remains with channels. Select runtime/wait-set lowering remains open."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=120s
         result: "Passed 2026-11-22: full Semantic IR 9.719s and Sec MLIR emitter/integration 24.554s. Existing intrinsic unsupported-type behavior keeps ProcessObserver physical lowering unavailable; source recognition does not create an empty native representation."
       - command: go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run 'TestSelect(ProcessObserver|Observer)|TestProcessObserverBoundaries|TestThreadMetadataBoundaries|TestSelectJoinBranch' -count=1 -timeout=120s

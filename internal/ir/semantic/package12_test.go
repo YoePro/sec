@@ -115,13 +115,13 @@ fn Read(result: Result[int, Failure], enabled: bool) int {
   return match result {
     Ok(value) where enabled => value
     Ok(value) => value
-    Err(error) => 0
+    Err(error) => { discard error 0 }
   }
 }
 fn Ignore(result: Result[int, Failure]) int {
   return match result {
     Ok(_) => 1
-    Err(error) => 0
+    Err(error) => { discard error 0 }
   }
 }`, 12)
 	if err != nil {

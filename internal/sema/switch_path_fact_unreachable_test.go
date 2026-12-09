@@ -3,7 +3,7 @@ package sema
 import "testing"
 
 // A switch clause whose every alternative is proven false by dominating path
-// facts is reported with the canonical S3001 unreachable-statement diagnostic,
+// facts is reported with the S3003 unreachable-arm diagnostic,
 // as for if conditions: value, range and relational alternatives of a subject
 // switch and subjectless boolean alternatives. A clause entered by
 // fallthrough, a still-possible alternative and a descending range that
@@ -73,8 +73,8 @@ fn Fallthrough(x: int) int {
 }
 `)
 	assertSemaErrors(t, errors, []string{
-		"unreachable statement at 8:13",
-		"unreachable statement at 22:13",
-		"unreachable statement at 38:13",
+		"unreachable case at 8:13",
+		"unreachable case at 22:13",
+		"unreachable case at 38:13",
 	})
 }

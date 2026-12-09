@@ -208,7 +208,7 @@ fn Twice(flag: bool) void {
 
 fn Looped() void {
     let mut s: Slot
-    for i in 0..3 {
+    for _ in 0..3 {
         s = Slot.Held(Make())
     }
 }

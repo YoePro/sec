@@ -34,7 +34,7 @@ func TestSharedConstantConditionLSP(t *testing.T) {
 		}
 		for i, line := range []int{5, 8} {
 			d := items[i]
-			if d.Code != diagnostics.UnreachableStatement || d.Severity != 1 || d.Range.Start.Line != line-1 || !strings.Contains(d.Message, "help:") {
+			if d.Code != diagnostics.UnreachableBranch || d.Severity != 1 || d.Range.Start.Line != line-1 || !strings.Contains(d.Message, "help:") {
 				t.Fatal(d)
 			}
 		}

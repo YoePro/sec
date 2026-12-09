@@ -542,9 +542,7 @@ func (a *Analyzer) inferAwaitExpression(expr *ast.AwaitExpression) (Type, expres
 		a.addErrorAtToken(expressionToken(expr.Value), "await requires Task[T], got %s", typeDisplayName(valueType))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
-	a.noteSpawnCompletion(expr.Value)
-	a.markMoveSource(expr.Value)
-	a.endSpawnHandleBorrows(expr.Value)
+	a.completeConcurrentOwnership(expr, selectCommitAwait, expr.Value, expr.Token)
 	// rules/concurrency/await.md §§2, 5, and 17: await consumes Task[T] but
 	// never erases cancellation, panic, or task-execution failure. The complete
 	// task return T remains nested in TaskOutcome[T]. Runtime commit/cancellation
@@ -2357,6 +2355,9 @@ func (a *Analyzer) inferSubscriptionCall(expr *ast.CallExpression) (Type, expres
 	return Type{Name: "void", Kind: VoidType}, expressionValue{Display: expr.String()}, true
 }
 
+// inferChannelCall validates endpoint ownership/arguments and publishes the
+// shared ordinary member contract without changing conditional select effects.
+// Rules: rules/concurrency/channels.md — §§16–17,24–25; rules/concurrency/select.md — §§54,58–59.
 func (a *Analyzer) inferChannelCall(expr *ast.CallExpression) (Type, expressionValue, bool) {
 	member, ok := expr.Callee.(*ast.MemberExpression)
 	if !ok || member.Property == nil {
@@ -2370,6 +2371,9 @@ func (a *Analyzer) inferChannelCall(expr *ast.CallExpression) (Type, expressionV
 	// members; only Close consumes the endpoint and needs an owned one.
 	throughReference := receiverType.Kind == ReferenceType
 	receiverType = dereferenceType(receiverType)
+	if contract, found := compilerKnownMember(receiverType, member.Property.Value, false); found {
+		a.compilerKnownMemberFacts[sourceTokenLocation(member.Property.Token)] = contract
+	}
 	if throughReference && member.Property.Value == "Close" && (isSenderType(receiverType) || isReceiverType(receiverType)) {
 		a.addErrorAtTokenWithMetadata(member.Property.Token, "",
 			"Close consumes the channel endpoint, which a reference does not own; close the owning binding.",
@@ -2385,6 +2389,9 @@ func (a *Analyzer) inferChannelCall(expr *ast.CallExpression) (Type, expressionV
 	return Type{}, expressionValue{}, false
 }
 
+// inferSenderCall preserves send-result families, message transfer and optional
+// lifetime checks; a revocable send yields Accepted(ticket) or Closed(message).
+// Rules: rules/concurrency/channels.md — §§9–10,12,16,24; rules/concurrency/select.md — §58.
 func (a *Analyzer) inferSenderCall(expr *ast.CallExpression, member *ast.MemberExpression, receiverType Type) (Type, expressionValue, bool) {
 	messageType := receiverType.TypeArgs[0]
 	switch member.Property.Value {
@@ -2415,7 +2422,7 @@ func (a *Analyzer) inferSenderCall(expr *ast.CallExpression, member *ast.MemberE
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 			}
 		}
-		a.markMoveSource(expr.Arguments[0])
+		a.completeConcurrentOwnership(expr, selectCommitMove, expr.Arguments[0], member.Property.Token)
 		return a.intrinsicGenericType("ChannelSendResult", messageType), expressionValue{Display: expr.String()}, true
 	case "SendRevocable":
 		if !a.checkCompilerKnownCallArity(expr, "Sender.SendRevocable", 1, 2) {
@@ -2437,8 +2444,8 @@ func (a *Analyzer) inferSenderCall(expr *ast.CallExpression, member *ast.MemberE
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 			}
 		}
-		a.markMoveSource(expr.Arguments[0])
-		return messageTicketType(messageType), expressionValue{Display: expr.String()}, true
+		a.completeConcurrentOwnership(expr, selectCommitMove, expr.Arguments[0], member.Property.Token)
+		return a.intrinsicGenericType("ChannelRevocableSendResult", messageType), expressionValue{Display: expr.String()}, true
 	case "TrySend":
 		if !a.checkCompilerKnownCallArity(expr, "Sender.TrySend", 1, 1) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true

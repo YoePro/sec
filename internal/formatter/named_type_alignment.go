@@ -77,12 +77,20 @@ func previousTokenIndex(document cst.Document, index int) int {
 	return -1
 }
 
+// namedTypeAnchorsAreContiguous excludes comment, blank-line and attribute
+// boundaries from simple type alignment. Attribute breaks already scheduled
+// by the spacing pass count even when the input still puts them on one line.
+// Rules: rules/tooling/formatter.md — §§7(6),9(8),16(14–17);
+// rules/foundations/attributes.md — §98(4).
 func namedTypeAnchorsAreContiguous(document cst.Document, previous, current namedTypeAlignmentAnchor) bool {
 	if current.line != previous.line+1 {
 		return false
 	}
 	for index := previous.baseStart + 1; index < current.nameEnd; index++ {
 		element := document.Elements[index]
+		if element.HasRole(cst.AttachedAttributeEnd) || element.HasRole(cst.AttributedDeclarationStart) {
+			return false
+		}
 		if element.Kind == cst.Comment {
 			return false
 		}

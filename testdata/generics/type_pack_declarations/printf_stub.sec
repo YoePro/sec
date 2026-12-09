@@ -1,7 +1,7 @@
 module main
 
 enum WriteFormatError error { Failed }
-fn Printf[...Types](format: string, values: ...ref Types) Result[uint, WriteFormatError] {
+fn Printf[...Types](format: string, values: ...ref Types) Result[uint, WriteFormatError] { discard format
     return Ok(0)
 }
 fn Use() Result[uint, WriteFormatError] {

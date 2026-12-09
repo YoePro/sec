@@ -5,12 +5,13 @@ import "testing"
 func guardResults(t *testing.T, body string) []PitfallFinding {
 	t.Helper()
 	analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
-fn Process(value: int) void {}
-fn Log(message: string) void {}
-fn Reset(index: ref mut uint) void {}
-fn Check(left: ref int[], right: ref int[], leftIndex: uint, rightIndex: uint, enabled: bool) void {
+fn Process(value: int) void { discard value}
+fn Log(message: string) void { discard message}
+fn Reset(index: ref mut uint) void { discard index}
+fn Check(left: ref int[], right: ref int[], leftIndex: uint, rightIndex: uint, enabled: bool) void { defer { discard enabled discard right discard rightIndex }
     let mut index: uint := leftIndex
     `+body+`
+    discard index
 }
 `)
 	if len(errors) != 0 {

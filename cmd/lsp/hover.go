@@ -211,6 +211,9 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		if hover, ok := ownerToolingHover(text, program, analyzer, token); ok {
 			return hover, true
 		}
+		if member, ok := selectKeywordMember(program, analyzer, token); ok {
+			return compilerKnownMemberHover(tokenRange(text, token), member), true
+		}
 		if hover, ok := tryExpressionHover(text, program, analyzer, token); ok {
 			return hover, true
 		}

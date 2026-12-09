@@ -140,7 +140,7 @@ func (a *Analyzer) checkSwitchValueCoverage(expr ast.Expression, tracker *switch
 	}
 	for _, previous := range tracker.ranges {
 		if previous.contains(value) {
-			a.reportSwitchCoverage(expressionToken(expr), previous.token, diagnostics.UnreachableStatement, "switch case value %s is already covered by previous case", display)
+			a.reportSwitchCoverage(expressionToken(expr), previous.token, diagnostics.UnreachableArm, "switch case value %s is already covered by previous case", display)
 			return
 		}
 	}
@@ -255,7 +255,7 @@ func (a *Analyzer) checkSwitchRangeCoverage(expr *ast.RangeExpression, tracker *
 	}
 	for _, previous := range tracker.ranges {
 		if current.coveredBy(previous) {
-			a.reportSwitchCoverage(expr.Token, previous.token, diagnostics.UnreachableStatement, "unreachable switch case; previous case already covers this condition")
+			a.reportSwitchCoverage(expr.Token, previous.token, diagnostics.UnreachableArm, "unreachable switch case; previous case already covers this condition")
 			return
 		}
 		if !previous.relational && current.overlaps(previous) {
@@ -268,7 +268,7 @@ func (a *Analyzer) checkSwitchRangeCoverage(expr *ast.RangeExpression, tracker *
 		if ok && current.contains(value) {
 			singleton := switchConstRange{min: value, max: value}
 			if current.coveredBy(singleton) {
-				a.reportSwitchCoverage(expr.Token, previous, diagnostics.UnreachableStatement, "unreachable switch case; previous case already covers this condition")
+				a.reportSwitchCoverage(expr.Token, previous, diagnostics.UnreachableArm, "unreachable switch case; previous case already covers this condition")
 			} else {
 				a.addErrorAtToken(expr.Token, "switch case range overlaps previous case")
 			}
@@ -291,7 +291,7 @@ func (a *Analyzer) checkSwitchRelationalCoverage(item *ast.SwitchRelationalCase,
 	}
 	for _, previous := range tracker.ranges {
 		if current.coveredBy(previous) {
-			a.reportSwitchCoverage(item.Token, previous.token, diagnostics.UnreachableStatement, "unreachable switch case; previous case already covers this condition")
+			a.reportSwitchCoverage(item.Token, previous.token, diagnostics.UnreachableArm, "unreachable switch case; previous case already covers this condition")
 			return
 		}
 	}

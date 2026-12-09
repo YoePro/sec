@@ -221,11 +221,13 @@ fn MoveMutableSlice(values: ref mut int[]) int {
 
 fn SharedSliceElementBorrow(values: ref int[]) void {
     let element: ref int := ref values[1]
+    discard element
     return
 }
 
 fn MutableSliceElementBorrow(values: ref mut int[]) void {
     let element: ref mut int := ref mut values[1]
+    discard element
     return
 }
 

@@ -6,8 +6,8 @@ type Helper struct {}
 impl Helper {
     static fn Keep[U](value: U) U { return value }
     static fn Borrow[U](value: ref U) ref U { return value }
-    static fn Choose[U](value: U, tag: int) U { return value }
-    static fn Choose[U](value: U, tag: bool) U { return value }
+    static fn Choose[U](value: U, tag: int) U { discard tag return value }
+    static fn Choose[U](value: U, tag: bool) U { discard tag return value }
 }
 fn Owned(value: Handle) Handle { return Helper.Keep(<-value) }
 fn Borrowed(value: ref int) ref int { return Helper.Borrow[int](value) }

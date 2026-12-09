@@ -74,6 +74,7 @@ fn Helper() int {
 
 test "first case" {
     let value := Helper()
+    discard value
 }
 
 test "returns early" {
@@ -954,6 +955,7 @@ test "property setter" {
 test "string append" {
     let mut text := "a"
     try text += Part()
+    discard text
     testing.Log("done")
 }
 `)

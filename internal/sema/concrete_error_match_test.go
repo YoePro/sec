@@ -29,7 +29,7 @@ fn Covered() int {
         Ok(value) => value
         Err(Failure.Closed) => 1
         Err(Failure.Busy) => 2
-        Err(failure) => 3
+        Err(_) => 3
     }
 }
 

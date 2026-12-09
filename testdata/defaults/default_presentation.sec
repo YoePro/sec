@@ -135,7 +135,7 @@ fn Show(
     value60: DefaultExplicitFloat,
     value61: DefaultExplicitDecimal,
     value62: DefaultExplicitWide,
-) void {
+) void { discard value62 discard value61 discard value60 discard value59 discard value58 discard value57 discard value56 discard value55 discard value54 discard value53 discard value52 discard value51 discard value50 discard value49 discard value48 discard value47 discard value46 discard value45 discard value44 discard value43 discard value42 discard value41 discard value40 discard value39 discard value38 discard value37 discard value36 discard value35 discard value34 discard value33 discard value32 discard value31 discard value30 discard value29 discard value28 discard value27 discard value26 discard value25 discard value24 discard value23 discard value22 discard value21 discard value20 discard value19 discard value18 discard value17 discard value16 discard value15 discard value14 discard value13 discard value12 discard value11 discard value10 discard value9 discard value8 discard value7 discard value6 discard value5 discard value4 discard value3 discard value2 discard value1 discard value0
     let mut namedList: DefaultList
     let mut inheritedList: DefaultInheritedList
     discard namedList

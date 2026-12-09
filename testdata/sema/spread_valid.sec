@@ -23,11 +23,11 @@ fn Four(a: int, b: int, c: int, d: int) int {
     return a + b + c + d
 }
 
-fn Pick(a: int, b: int) int {
+fn Pick(a: int, b: int) int { discard b
     return a
 }
 
-fn Pick(a: int, b: int, c: int) int {
+fn Pick(a: int, b: int, c: int) int { discard c discard a
     return b
 }
 

@@ -26,7 +26,9 @@ fn BorrowChild(source: ref ContextSource) ref Context {
 
 fn Observe(context: ref Context) bool {
     let error: Option[ContextError] := context.Error
+    discard error
     let deadline: Option[Instant] := context.Deadline
+    discard deadline
     return context.IsCancelled
 }
 
@@ -40,6 +42,7 @@ fn Owned() void {
     let source := root.WithCancel()
     source.Cancel()
     let cancelled := source.Context.IsCancelled
+    discard cancelled
     Consume(<-source)
 }
 

@@ -1,6 +1,6 @@
 module main
 
-fn Read(value: ref int) void { return }
+fn Read(value: ref int) void { discard value return }
 fn Main(value: ref int) void {
     Read(value)
     return

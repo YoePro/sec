@@ -7,8 +7,11 @@ fn Empty(values: ref mut list[int], users: ref mut map[int, int], names: ref mut
     try users.Reserve(0)
     try names.Reserve(0)
     let emptyList := try list[int].WithCapacity(0)
+    discard emptyList
     let emptyMap := try map[int, int].WithCapacity(0)
+    discard emptyMap
     let emptySet := try set[int].WithCapacity(0)
+    discard emptySet
     try array.Append(1..<1)
     return Ok()
 }
@@ -17,14 +20,16 @@ fn Empty(values: ref mut list[int], users: ref mut map[int, int], names: ref mut
 fn Bounded(values: ref mut list[int, 4], names: ref mut set[int, 4]) Result[void, CollectionError] {
     try values.Append(1)
     let inserted := try values.Insert(0, 2)
+    discard inserted
     let added := try names.Add(1)
+    discard added
     return Ok()
 }
 
 type Lookalike struct { Value: int }
 impl Lookalike {
-    fn Append(value: int) void { }
-    fn Reserve(value: uint) void { }
+    fn Append(value: int) void { discard value }
+    fn Reserve(value: uint) void { discard value }
 }
 
 @noAlloc

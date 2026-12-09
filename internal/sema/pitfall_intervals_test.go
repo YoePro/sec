@@ -28,7 +28,7 @@ impl Reading {
 	}
 }
 
-fn Check(value: int, count: uint, reading: Reading, ratio: float64, letter: char, scalar: rune, percent: Percent, flag: bool) bool {
+fn Check(value: int, count: uint, reading: Reading, ratio: float64, letter: char, scalar: rune, percent: Percent, flag: bool) bool { defer { discard count discard flag discard letter discard percent discard ratio discard reading discard scalar discard value }
 	` + body + `
 }
 `
@@ -299,7 +299,7 @@ func TestPitfallIntervalDomainBoundsAreRejectedBySema(t *testing.T) {
 		"percent <= 100 || percent >= 150",
 		"percent > -1 && percent < -5",
 	} {
-		source := "module main\n\ntype Percent int range 0..100\n\nfn Check(percent: Percent) bool {\n\treturn " + condition + "\n}\n"
+		source := "module main\n\ntype Percent int range 0..100\n\nfn Check(percent: Percent) bool { defer { discard percent }\n\treturn " + condition + "\n}\n"
 		p := parser.New(lexer.New(source))
 		program := p.ParseProgram()
 		if len(p.Errors()) > 0 {

@@ -4,7 +4,7 @@ import "testing"
 
 // The unmatched path of a switch keeps the negation of every earlier pure
 // alternative as a path fact, so a later case that dynamic operands already
-// cover is proven unreachable (S3001) for subject and subjectless switches.
+// cover is proven unreachable (S3003) for subject and subjectless switches.
 // A case entered by fallthrough from a matched clause, a still-possible case
 // and impure alternatives stay reachable.
 //
@@ -77,8 +77,8 @@ fn Impure(x: int) int {
 }
 `)
 	assertSemaErrors(t, errors, []string{
-		"unreachable statement at 13:9",
-		"unreachable statement at 24:9",
-		"unreachable statement at 37:9",
+		"unreachable case at 13:9",
+		"unreachable case at 24:9",
+		"unreachable case at 37:9",
 	})
 }

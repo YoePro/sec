@@ -65,18 +65,22 @@ func TestDynamicArrayLiteralsKeepEmptyAndFixedForms(t *testing.T) {
 	_, errors := analyzeSourceWithAnalyzer(t, `module main
 type NoDefault int range 1..9
 type Box struct { values: int[] }
-fn Take(values: int[]) void {}
+fn Take(values: int[]) void { discard values}
 fn Empty() int[] { return [] }
 fn F() Result[void, CollectionError] {
     let mut values: int[]
     values = []
     try values.Append(1)
     let empty: NoDefault[] := []
+    discard empty
     Take([])
     let box := Box { values: [] }
+    discard box
     let fixed: int[3] := [1..3]
+    discard fixed
     let inferred := [1, 2]
     let spread: int[2] := [inferred...]
+    discard spread
     return Ok()
 }
 `)

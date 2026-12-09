@@ -1,3 +1,4 @@
 fn main() void {
     let value := 1
+    discard value
 }

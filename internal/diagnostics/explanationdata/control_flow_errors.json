@@ -345,6 +345,53 @@
     ],
     "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
   },
+  "S3002": {
+    "description": "An if/else-if branch or while body can never be entered because its condition is proven constant by constant evaluation, earlier path conditions or a known union state.",
+    "explanation": "An if/else-if branch or while body can never be entered because its condition is proven constant by constant evaluation, earlier path conditions or a known union state. rules/tooling/diagnostics.md §§ 21(2a), 24(1); rules/control-flow/flowcontrol_if.md § 20; rules/control-flow/flowcontrol_while.md § 19. Proven dead branches are mandatory errors. The error is reported at the first statement of the impossible branch; an empty branch contains no unreachable statement and is accepted. Without a proof (mutable or runtime-dependent conditions) nothing is reported, and source excluded by target or variant selection is never dead.",
+    "common_causes": [
+      "A branch tests a compile-time constant such as `if false` or `while DEBUG` with DEBUG false.",
+      "An else branch follows `if true`.",
+      "An earlier condition on the same path already decides this condition.",
+      "An `is` test whose active variant or initialization is already known."
+    ],
+    "valid_alternatives": [
+      "Remove the impossible branch or loop.",
+      "Remove the redundant condition and keep only the branch that runs.",
+      "Make the condition depend on runtime input if both paths are intended.",
+      "Select platform- or variant-specific code with target selection instead of a constant condition."
+    ],
+    "example": "Scenario: `if x > 10 { if x < 5 { log() } }`; the inner branch is impossible because x > 10 already holds.",
+    "related": [
+      "S3001",
+      "S3003"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 24(1)."
+  },
+  "S3003": {
+    "description": "A match arm, switch case or select branch can never be selected because source coverage, earlier path conditions or default/timeout priority exclude it.",
+    "explanation": "A match arm, switch case or select branch can never be selected because source coverage, earlier path conditions or default/timeout priority exclude it. rules/tooling/diagnostics.md §§ 21(6), 24(1); rules/control-flow/flowcontrol_match.md. Arms and cases are tried in order, so a later arm whose values an earlier arm completely covers is unreachable and rejected. For select, rules/concurrency/select.md §34 rejects an after whose duration is provably positive before final default, and a final default after an immediately ready zero-duration after. Canonical constant or bounded-domain conversion facts may prove positive or exact-zero duration; zero-inclusive or mixed-sign intervals are not rejected by this rule. A valid arm that only a proven subject state excludes is not this error but the A2008 inactive-arm advisory.",
+    "common_causes": [
+      "Two enum cases share an underlying value and both have arms.",
+      "An Err(...) arm repeats an error variant an earlier arm already handles.",
+      "A switch case value lies inside an earlier range case.",
+      "Earlier conditions on the path already exclude every value of a switch case.",
+      "A provably positive timeout is followed by final default, which never waits.",
+      "A zero-duration after is immediately ready before final default."
+    ],
+    "valid_alternatives": [
+      "Remove the unreachable arm, case or select branch.",
+      "Merge its body into the earlier arm or case that covers it.",
+      "Narrow the earlier range or pattern so the later one selects values of its own.",
+      "Remove default when select should wait for a positive timeout."
+    ],
+    "example": "Scenario: `case 1..10 => ...` followed by `case 5 => ...`; 5 is already covered by the range.",
+    "related": [
+      "S3001",
+      "S3002",
+      "A2008"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 24(1)."
+  },
   "S3201": {
     "description": "An assignment was used where a condition was required.",
     "explanation": "An assignment was used where a condition was required. rules/foundations/operators.md — assignment and conditions. A condition contains assignment syntax instead of a boolean test.",

@@ -103,7 +103,7 @@ func TestArenaResetHeadroomGuardsProveReset(t *testing.T) {
 		"conjunction":           "    let ready := true\n    if ready && arena.HasResetHeadroom {\n        arena.Reset()\n    }\n",
 		"fresh guard per reset": "    if arena.HasResetHeadroom {\n        arena.Reset()\n    }\n    if arena.HasResetHeadroom {\n        arena.Reset()\n    }\n",
 		"guard inside loop":     "    let mut i: uint := 0\n    while i < 3 {\n        if arena.HasResetHeadroom {\n            arena.Reset()\n        }\n        i = i + 1\n    }\n",
-		"allocation between":    "    if arena.HasResetHeadroom {\n        let value := arena.New[int]()\n        arena.Reset()\n    }\n",
+		"allocation between":    "    if arena.HasResetHeadroom {\n        let value := arena.New[int]()\n        discard value\n        arena.Reset()\n    }\n",
 		"guard inside defer":    "    defer {\n        if arena.HasResetHeadroom {\n            arena.Reset()\n        }\n    }\n",
 	} {
 		t.Run(name, func(t *testing.T) {

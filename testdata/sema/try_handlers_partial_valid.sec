@@ -16,10 +16,10 @@ fn Clear() Result[void, IOError] {
     return Ok()
 }
 
-fn Log(message: string) void {
+fn Log(message: string) void { discard message
 }
 
-fn Use(value: int) void {
+fn Use(value: int) void { discard value
 }
 
 fn Partial() Result[int, IOError] {

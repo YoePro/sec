@@ -65,6 +65,5 @@ func (a *Analyzer) analyzeJoinCommit(stmt *ast.JoinStatement, mayWait bool) {
 		}
 		a.recordBlockingOperation(operation, stmt.Token)
 	}
-	a.closedResources[identifier.Value] = stmt.Token
-	a.endSpawnHandleBorrows(identifier)
+	a.completeConcurrentOwnership(stmt.Value, selectCommitJoin, identifier, stmt.Token)
 }

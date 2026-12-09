@@ -883,6 +883,8 @@ not proven
     no dead-code diagnostic
 ```
 
+§ 21(2a) **Owner decision (2026-12-09).** A proven unreachable branch (`S3002`), dead store (`S3004`) or unused pure result (`S3005`) is a mandatory `Error`, also where no other language rule requires reachability. The proof obligations of §§ 21(1), 21(7)–(10) are unchanged: without the required proof no dead-code diagnostic is emitted.
+
 § 21(3) Statements after an unconditional transfer in the same reachable block are invalid when execution cannot reach them.
 
 § 21(4) `S3001` is permanently allocated as:
@@ -950,6 +952,8 @@ S3107  declarations.unused-private-symbol
 ```
 
 § 22(5) The owning analyses must not emit those diagnostics until the required semantic proof is available.
+
+§ 22(5a) **Owner decision (2026-12-09).** `S3101`–`S3107` are mandatory `Error` diagnostics (Go style): a proven unused local variable or constant, parameter, import, capture, generic parameter or private symbol stops compilation. `discard name` documents intentional non-use of a local (`rules/control-flow/discard.md` § 28(2)). The exemptions of §§ 22(3), 22(7) and 22(9) apply unchanged, and a write alone is not a use. Compiler-owned core and standard-library bodies are diagnosed by their owners, not reported to a program that imports them.
 
 § 22(6) An unused parameter in an ordinary function or lambda may be invalid when no contract requires the parameter to exist.
 

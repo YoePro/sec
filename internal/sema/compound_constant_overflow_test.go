@@ -35,7 +35,7 @@ fn Wide() int {
     return a
 }
 
-fn Countdown(exponent: uint) uint {
+fn Countdown(exponent: uint) uint { discard exponent
     let mut remaining: uint := 0
     while remaining > 0 {
         remaining -= 1
@@ -54,7 +54,7 @@ fn AfterBranch(flag: bool) uint {
 
 fn AfterLoop(n: uint) uint {
     let mut exponent: uint := 0
-    for i in 0u..<n {
+    for _ in 0u..<n {
         exponent = exponent * 10 + 1
     }
     let mut remaining := exponent
@@ -174,7 +174,7 @@ fn JoinDiffer(c: bool) uint {
 
 fn ForFirst(values: int[]) uint {
     let mut n: uint := 0
-    for v in values {
+    for _ in values {
         n -= 1
     }
     return n
@@ -225,7 +225,7 @@ type Choice union {
 fn MatchSame(c: Choice) uint {
     let mut n: uint := 1
     match c {
-        Yes(v) => {
+        Yes(_) => {
             n = 0
         }
         No => {
@@ -239,7 +239,7 @@ fn MatchSame(c: Choice) uint {
 fn MatchDiffer(c: Choice) uint {
     let mut n: uint := 1
     match c {
-        Yes(v) => {
+        Yes(_) => {
             n = 0
         }
         No => {
@@ -347,8 +347,10 @@ fn Unchanged(c: bool) uint {
     let mut n: uint := 0
     if c {
         let x := 1
+        discard x
     } else {
         let y := 2
+        discard y
     }
     n -= 1
     return n
@@ -362,7 +364,7 @@ type Choice union {
 fn ArmSees(c: Choice) uint {
     let mut n: uint := 0
     match c {
-        Yes(v) => {
+        Yes(_) => {
             n = 5
         }
         No => {
@@ -410,7 +412,7 @@ fn Fallthrough(k: int) uint {
 			lines[warning.Line] = true
 		}
 	}
-	if len(lines) != 4 || !lines[8] || !lines[31] || !lines[47] || !lines[59] {
-		t.Fatalf("S1023 lines = %v, want 8 (else), 31 (unchanged join), 47 (match arm) and 59 (switch clause)", lines)
+	if len(lines) != 4 || !lines[8] || !lines[33] || !lines[49] || !lines[61] {
+		t.Fatalf("S1023 lines = %v, want 8 (else), 33 (unchanged join), 49 (match arm) and 61 (switch clause)", lines)
 	}
 }

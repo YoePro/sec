@@ -3,29 +3,34 @@ module main
 fn BasicRange() void {
     for i in 0..<10 {
         let value: int := i
+        discard value
     }
 }
 
 fn InclusiveRange() void {
     for i in 1..10 {
         let value: int := i
+        discard value
     }
 }
 
 fn VariableBounds(start: int, end: int) void {
     for i in start..<end {
         let value: int := i
+        discard value
     }
 }
 
 fn EmptyRange() void {
     for i in 10..<10 {
         let value: int := i
+        discard value
     }
 }
 fn NegativeRange() void {
     for i in 10..0 {
         let value: int := i
+        discard value
     }
 }
 
@@ -33,6 +38,7 @@ fn NestedRange() void {
     for row in 0..<10 {
         for column in 0..<10 {
             let position: int := row * 10 + column
+            discard position
         }
     }
 }
@@ -84,44 +90,53 @@ fn InfiniteLoopWithReturn() int {
 fn ArrayLoop(values: int[3]) void {
     for value in values {
         let copy: int := value
+        discard copy
     }
 }
 
 fn SliceLoop(values: ref int[]) void {
     for value in values {
         let copy: int := value
+        discard copy
     }
 }
 
 fn StringLoop(text: string) void {
     for character in text {
         let copy: rune := character
+        discard copy
     }
 }
 
 fn BytesLoop(data: ref byte[]) void {
     for value in data {
         let copy: byte := value
+        discard copy
     }
 }
 
 fn IntBound(low: int, high: int) void {
     for i in low..high {
         let c: int := i
+        discard c
     }
 }
 
 fn SliceIndexValue(values: ref int[]) void {
     for index, value in values {
         let copyIndex: int := index
+        discard copyIndex
         let copyValue: int := value
+        discard copyValue
     }
 }
 
 fn StringIndexValue(text: string) void {
     for index, value in text {
         let copyIndex: int := index
+        discard copyIndex
         let copyValue: rune := value
+        discard copyValue
     }
 }
 
@@ -132,6 +147,7 @@ fn AscendingDecimalStep() void {
 
     for value in start..end step increment {
         let copy: decimal := value
+        discard copy
     }
 }
 
@@ -142,6 +158,7 @@ fn DescendingDecimalStep() void {
 
     for value in start..end step increment {
         let copy: decimal := value
+        discard copy
     }
 }
 
@@ -152,19 +169,21 @@ fn FloatStep() void {
 
     for value in start..<end step increment {
         let copy: float := value
+        discard copy
     }
 }
 
 fn IntegerExplicitStep() void {
     for value in 0..100 step 10 {
         let copy: int := value
+        discard copy
     }
 }
 
 fn RangeWithExpression() void {
     let a := 1, b := 2, c := 3, d := 4
 
-    for v in (a + b)..(c*d) {
+    for _ in (a + b)..(c*d) {
     }
 }
 
@@ -172,18 +191,22 @@ fn RangeWithExpression() void {
 fn VectorLoop(values: list[int]) void {
     for value in values {
         let copy: int := value
+        discard copy
     }
 }
 
 fn SetLoop(values: set[string]) void {
     for value in values {
         let copy: string := value
+        discard copy
     }
 }
 
 fn MapLoop(values: map[string, int]) void {
     for key, value in values {
         let copyKey: string := key
+        discard copyKey
         let copyValue: int := value
+        discard copyValue
     }
 }

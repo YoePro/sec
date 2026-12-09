@@ -12,4 +12,4 @@ fn ForwardSink(frame: Frame) void { Sink(<-frame) }
 fn Small(value: int) int { return value + 1 }
 fn Borrowed(frame: ref Frame) int { return frame.a }
 fn First(values: int[100]) int { return values[0] }
-fn Unused(frame: Frame) void {}
+fn Unused(frame: Frame) void { discard frame}

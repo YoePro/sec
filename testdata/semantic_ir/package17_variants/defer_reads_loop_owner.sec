@@ -13,7 +13,7 @@ fn Make(id: int) Handle {
     return Handle { id: id }
 }
 
-fn Log(value: int) void {
+fn Log(value: int) void { discard value
 }
 
 fn T() void {

@@ -22,6 +22,7 @@ fn F(a: float64, b: float32) bool {
     let mut total: float64 := 3.25
     total += 1.5
     let negative := -a
+    discard negative
     return a + 2.0 > total && b % 2.0 != 0.5 && -1.0e10 < a
 }
 `)

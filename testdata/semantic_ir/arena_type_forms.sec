@@ -1,9 +1,9 @@
 module main
 
-fn Observe(arena: ref Arena) void {
+fn Observe(arena: ref Arena) void { discard arena
 }
 
-fn Mutate(arena: ref mut Arena) void {
+fn Mutate(arena: ref mut Arena) void { discard arena
 }
 
 fn Owned(arena: Arena) void {

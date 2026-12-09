@@ -523,6 +523,7 @@ fn RunLambdaTests(value: int) Result[int, LambdaError] {
     let multiply := capture(factor) fn(value: int) int {
         return value * factor
     }
+    discard multiply
 
     return Err(LambdaError.InvalidValue)
 }

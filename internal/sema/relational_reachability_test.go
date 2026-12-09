@@ -9,7 +9,7 @@ import (
 )
 
 // A branch whose integer condition the dominating facts of its path decide is
-// proven unreachable and reported as S3001: an enclosing branch, an else
+// proven unreachable and reported as S3002: an enclosing branch, an else
 // branch, the code after an exiting branch, and else-if exhaustion. Bindings
 // that a loop, an assignment, a mutable borrow, or a lambda may change, and
 // member reads, never produce such a proof.
@@ -100,7 +100,7 @@ fn F(value: int) int {
     return 2
 }`},
 		{name: "mutable borrow changes the binding", body: `
-fn Bump(target: ref mut int) void {}
+fn Bump(target: ref mut int) void { discard target}
 
 fn F(value: int) int {
     let mut current := value
@@ -139,14 +139,16 @@ fn F(values: ref list[int]) int {
 			errors := analyzer.Analyze(program)
 			unreachable := 0
 			for _, err := range errors {
-				if err.ID == diagnostics.UnreachableStatement {
+				// Branches are S3002; a statement after an exhausted
+				// else-if chain is S3001.
+				if err.ID == diagnostics.UnreachableBranch || err.ID == diagnostics.UnreachableStatement {
 					unreachable++
 					continue
 				}
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if unreachable != test.want {
-				t.Fatalf("S3001 count = %d, want %d: %v", unreachable, test.want, errors)
+				t.Fatalf("unreachable count = %d, want %d: %v", unreachable, test.want, errors)
 			}
 		})
 	}
@@ -183,7 +185,7 @@ fn FirstIterationValue(n: int) int {
     return i
 }
 
-fn WhileConditionHolds(n: int) int {
+fn WhileConditionHolds(n: int) int { discard n
     let limit := 10
     let mut i := 0
     while i < limit {

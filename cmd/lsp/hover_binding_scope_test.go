@@ -17,7 +17,7 @@ import (
 //   - rules/tooling/lsp.md — "Hover"
 func TestHoverPresentsTheBindingAtThePositionNotASameNamedSibling(t *testing.T) {
 	dir := t.TempDir()
-	sibling := "module text\n\ntype Builder struct {\n    size: uint,\n}\n\nimpl Builder {\n    fn Put(value: string) uint {\n        return 0\n    }\n    fn Put(value: rune) uint {\n        return 1\n    }\n}\n"
+	sibling := "module text\n\ntype Builder struct {\n    size: uint,\n}\n\nimpl Builder {\n    fn Put(value: string) uint { discard value\n        return 0\n    }\n    fn Put(value: rune) uint { discard value\n        return 1\n    }\n}\n"
 	source := "module text\n\nfn Count(value: string) int {\n    let mut count := 0\n    for character in value {\n        discard character\n        count += 1\n    }\n    return count\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "z.sec"), []byte(sibling), 0o644); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestHoverPresentsTheBindingAtThePositionNotASameNamedSibling(t *testing.T) 
 //   - rules/tooling/lsp.md — "Completion"
 func TestCompletionOffersTheVisibleBindingNotASameNamedSibling(t *testing.T) {
 	dir := t.TempDir()
-	sibling := "module text\n\ntype Builder struct {\n    size: uint,\n}\n\nimpl Builder {\n    fn Put(value: string) uint {\n        return 0\n    }\n    fn Put(value: rune) uint {\n        return 1\n    }\n}\n"
+	sibling := "module text\n\ntype Builder struct {\n    size: uint,\n}\n\nimpl Builder {\n    fn Put(value: string) uint { discard value\n        return 0\n    }\n    fn Put(value: rune) uint { discard value\n        return 1\n    }\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "z.sec"), []byte(sibling), 0o644); err != nil {
 		t.Fatal(err)
 	}

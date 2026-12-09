@@ -39,6 +39,7 @@ fn Typed() Result[int64, AllocationError] {
     let second := try arena.New[Cell]()
     let none := try arena.Alloc[int64](0u)
     let empty := try arena.New[Empty]()
+    discard empty
     let many := try arena.Alloc[int64](4u)
     first.value = 1
     second.value = 2

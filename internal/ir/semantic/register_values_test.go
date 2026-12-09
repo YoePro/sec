@@ -121,7 +121,7 @@ fn main() int {
 // register.value.to-bits with the target's signedness.
 func TestRegisterBitPatternConversions(t *testing.T) {
 	module, err := buildPackage15Source(t, registerValueSource+`
-fn Build(raw: uint32, small: int16, wide: uint64) Header {
+fn Build(raw: uint32, small: int16, wide: uint64) Header { discard raw
     let a := Header(-1)
     let b := Header(small)
     let c := Header(bit[32](wide))

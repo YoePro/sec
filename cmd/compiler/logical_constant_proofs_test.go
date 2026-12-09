@@ -23,7 +23,7 @@ func TestSharedConstantConditionCLI(t *testing.T) {
 	}
 	for i, line := range []int{5, 8} {
 		d := document.Occurrences[i]
-		if d.ID == nil || *d.ID != diagnostics.UnreachableStatement || d.Unregistered || d.Severity != diagnostics.SeverityError || d.Primary == nil || d.Primary.Span.Start.Line != line || d.Primary.Span.File != fixture || len(d.Help) != 1 {
+		if d.ID == nil || *d.ID != diagnostics.UnreachableBranch || d.Unregistered || d.Severity != diagnostics.SeverityError || d.Primary == nil || d.Primary.Span.Start.Line != line || d.Primary.Span.File != fixture || len(d.Help) != 1 {
 			t.Fatal(d)
 		}
 	}

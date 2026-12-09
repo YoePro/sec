@@ -28,7 +28,7 @@ fn Caps() set[ChannelCapability] {
 
 func analyzeChannelConfiguration(t *testing.T, body string) (*Analyzer, *ast.Program, []Error) {
 	t.Helper()
-	p := parser.New(lexer.New(channelConfigurationPrelude + "fn Make(runtimeSenders: uint, capacity: uint) Result[void, AllocationError] {\n" + body + "\n    return Ok()\n}\n\nfn main() int {\n    return 0\n}\n"))
+	p := parser.New(lexer.New(channelConfigurationPrelude + "fn Make(runtimeSenders: uint, capacity: uint) Result[void, AllocationError] { defer { discard runtimeSenders }\n" + body + "\n    return Ok()\n}\n\nfn main() int {\n    return 0\n}\n"))
 	program := p.ParseProgram()
 	if len(p.Errors()) != 0 {
 		t.Fatalf("parser errors: %v", p.Errors())

@@ -51,7 +51,7 @@ func TestShadowingOfVisibleDeclarationsIsRejected(t *testing.T) {
 func TestShadowingIgnoresQualifiedOnlyAndContextualNames(t *testing.T) {
 	tests := map[string]string{
 		"lowercase compiler-known type as binding": "fn F(error: int) int {\n    let total := error\n    return total\n}",
-		"disjoint sibling scopes":                  "fn F(flag: bool) void {\n    if flag {\n        let result := 1\n    } else {\n        let result := 2\n    }\n}",
+		"disjoint sibling scopes":                  "fn F(flag: bool) void {\n    if flag {\n        let result := 1\n        discard result\n    } else {\n        let result := 2\n        discard result\n    }\n}",
 	}
 	for name, source := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -993,6 +993,9 @@ func definitionsForSource(uri string, text string, pos position, overlays ...sou
 	if !ok {
 		return nil
 	}
+	if member, ok := selectKeywordMember(program, analyzer, use); ok {
+		return []location{compilerKnownDefinitionLocation(member)}
+	}
 	definitions := analyzer.DefinitionsAt(use.File, use.Line, use.Column)
 	if read, metadata := analyzer.UnitMetadataReadAt(use.File, use.Line, use.Column); metadata && read.Declaration.Line > 0 {
 		definitions = []lexer.Token{read.Declaration}

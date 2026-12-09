@@ -1,6 +1,9 @@
 package sema
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A comparison whose result the operand's type range already decides is
 // optional Deep information; comparisons the type range leaves open, constant
@@ -31,9 +34,9 @@ func TestPitfallAnalysisFindsMeaninglessComparisons(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			source := `module main
 type Percent int range 0..100
-fn Check(values: ref list[int], count: uint, small: uint8, percent: Percent, signed: int) bool {
+fn Check(values: ref list[int], count: uint, small: uint8, percent: Percent, signed: int) bool { defer { discard count discard percent discard signed discard small discard values }
     let limit := 5
-    return ` + test.condition + `
+` + discardUnusedLimit(test.condition) + `    return ` + test.condition + `
 }
 `
 			analyzer, errors := analyzeSourceWithAnalyzerAtDepth(t, source, AnalysisDeep)
@@ -77,4 +80,13 @@ func literalOf(condition string) string {
 		}
 	}
 	return ""
+}
+
+// discardUnusedLimit documents that a condition which does not read the
+// shared `limit` binding leaves it intentionally unused (S3102).
+func discardUnusedLimit(condition string) string {
+	if strings.Contains(condition, "limit") {
+		return ""
+	}
+	return "    discard limit\n"
 }

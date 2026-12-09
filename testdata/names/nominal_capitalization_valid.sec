@@ -25,3 +25,10 @@ impl Owned {
 
 unit dBm physical
 type Dbm int<dBm>
+
+fn UseStates() void {
+    let shared := _ModuleState {}
+    discard shared
+    let file := __PrivateState {}
+    discard file
+}

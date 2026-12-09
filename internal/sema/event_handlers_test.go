@@ -26,10 +26,10 @@ impl Button {
     }
 }
 
-fn OnPressed(data: ref Data) void {
+fn OnPressed(data: ref Data) void { discard data
 }
 
-fn ByValue(data: Data) void {
+fn ByValue(data: Data) void { discard data
 }
 `
 	for _, test := range []struct {
@@ -37,7 +37,7 @@ fn ByValue(data: Data) void {
 	}{
 		{"named function", "match button.Pressed.Subscribe(OnPressed) { Subscribed(s) => s.Close()\n Full => {} }", ""},
 		{"capture-free lambda", "match button.Pressed.Subscribe(fn(data: ref Data) void {}) { Subscribed(s) => s.Close()\n Full => {} }", ""},
-		{"capturing through ref", "let limit := 3\n let handler := capture(limit) fn(data: ref Data) void { let over := data.id > limit }\n match button.Pressed.Subscribe(ref handler) { Subscribed(s) => s.Close()\n Full => {} }", ""},
+		{"capturing through ref", "let limit := 3\n let handler := capture(limit) fn(data: ref Data) void { discard data.id > limit }\n match button.Pressed.Subscribe(ref handler) { Subscribed(s) => s.Close()\n Full => {} }", ""},
 		{"mutating through ref mut", "let mut count := 0\n let mut handler := capture(ref mut count) fn(data: ref Data) void { *count += 1 }\n match button.Pressed.Subscribe(ref mut handler) { Subscribed(s) => s.Close()\n Full => {} }", ""},
 		{"by-value handler", "match button.Pressed.Subscribe(ByValue) { Subscribed(s) => s.Close()\n Full => {} }", "handler must be fn(ref Data) void"},
 		{"inline capturing lambda", "let limit := 3\n match button.Pressed.Subscribe(capture(limit) fn(data: ref Data) void { let over := data.id > limit }) { Subscribed(s) => s.Close()\n Full => {} }", "cannot retain this handler by value"},

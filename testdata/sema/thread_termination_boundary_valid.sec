@@ -13,7 +13,7 @@ impl OtherWorker {
     fn Terminate() void {}
 }
 
-unsafe fn NativeTerminate(control: ref NativeControl) void {}
+unsafe fn NativeTerminate(control: ref NativeControl) void { discard control}
 
 fn Explicit(control: NativeControl, worker: OtherWorker) void {
     control.Terminate()

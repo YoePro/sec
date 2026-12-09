@@ -4,18 +4,29 @@ type Score int
 
 fn Use(n: int, b: byte, f: float, d: decimal, s: Score, text: string, values: int[]) Result[int, StringError] {
     let count: uint := len(values)
+    discard count
     let same: bool := len(values) == values.Len
+    discard same
     let scalars: uint := len(text)
+    discard scalars
     let view: uint := len(ref values)
+    discard view
 
     let preferred := try n.ToString()
+    discard preferred
     let explicit := try string(n)
+    discard explicit
     let fromFloat: Result[string, StringError] := string(f)
+    discard fromFloat
     let fromDecimal := try string(d)
+    discard fromDecimal
     let fromNamed := try string(s)
+    discard fromNamed
     // byte is the uint8 family member: string(b) equals b.ToString().
     let fromByte: Result[string, StringError] := string(b)
+    discard fromByte
     let byteText := try b.ToString()
+    discard byteText
     return Ok(0)
 }
 

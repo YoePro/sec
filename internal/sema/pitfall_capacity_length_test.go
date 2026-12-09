@@ -24,7 +24,7 @@ func TestPitfallAnalysisFindsCapacityUsedAsLiveLength(t *testing.T) {
 		{name: "mutation after the proof", before: "assert values.Len == values.Capacity\n    values.Clear()", body: "Consume(values[i])", wantState: PitfallStateFinding, want: true},
 		{name: "mutation inside the loop", before: "assert values.Len == values.Capacity", body: "Consume(values[i])\n        discard values.RemoveAt(0)", wantState: PitfallStateFinding, want: true},
 		{name: "other collection indexed", body: "Consume(other[i])"},
-		{name: "capacity without indexing", body: "Consume(1)"},
+		{name: "capacity without indexing", body: "Consume(1)\n        discard i"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -33,8 +33,8 @@ func TestPitfallAnalysisFindsCapacityUsedAsLiveLength(t *testing.T) {
 				loop = "if values.Len == values.Capacity {\n        for i in uint(0)..<values.Capacity {\n            " + test.body + "\n        }\n    }"
 			}
 			analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
-fn Consume(value: int) void {}
-fn Walk(values: ref mut list[int], other: ref list[int]) void {
+fn Consume(value: int) void { discard value}
+fn Walk(values: ref mut list[int], other: ref list[int]) void { defer { discard other }
     `+test.before+`
     `+loop+`
 }
@@ -94,8 +94,8 @@ func TestPitfallAnalysisFindsDirectCapacityIndex(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
-fn Consume(value: int) void {}
-fn Walk(values: ref mut list[int], other: ref list[int]) void {
+fn Consume(value: int) void { discard value}
+fn Walk(values: ref mut list[int], other: ref list[int]) void { defer { discard other }
     `+test.before+`
     Consume(`+test.access+`)
 }

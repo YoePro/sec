@@ -26,6 +26,7 @@ const (
 	attributeOnLambdaLet
 	// MD-053: an individual interface method requirement.
 	attributeOnInterfaceMethod
+	attributeOnCallableType
 )
 
 // noPanicTargetText names every MD-030 placement of @noPanic.
@@ -73,9 +74,11 @@ var compilerKnownAttributes = map[string]attributeSpec{
 	"isr":            {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares and verifies an interrupt service routine without binding a vector; implies @noPanic, @noAlloc, and @noBlock."},
 	"interruptSafe":  {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares that the function may be called from ISR code; implies @noPanic, @noAlloc, and @noBlock."},
 	"noCopy":         {targets: attributeOnNominalType, targetText: "a nominal type declaration", shape: attributeNoArguments, summary: "Makes the nominal type non-copyable: values move or are borrowed, never implicitly copied."},
-	"noAlloc":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path allocates; a trusted foreign contract on an extern declaration."},
-	"noPanic":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnInit | attributeOnFree | attributeOnAccessor | attributeOnLambdaLet, targetText: noPanicTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path panics; a trusted foreign contract on an extern declaration."},
-	"noBlock":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path waits or parks the current execution; a trusted foreign contract on an extern declaration."},
+	"noAlloc":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path allocates; a trusted foreign contract on an extern declaration."},
+	"noPanic":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType | attributeOnInit | attributeOnFree | attributeOnAccessor | attributeOnLambdaLet, targetText: noPanicTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path panics; a trusted foreign contract on an extern declaration."},
+	"noBlock":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path waits or parks the current execution; a trusted foreign contract on an extern declaration."},
+	"stackBound":     {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: "a function, method, interface method requirement, extern declaration or named function type", shape: attributeNamedArguments, named: []string{"bytes", "measurement"}, required: []string{"bytes"}, summary: "Declares a transitive stack-bound obligation; a declaration is not a compiler proof."},
+	"noReentry":      {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: "a function, method, interface method requirement, extern declaration or named function type", shape: attributeNoArguments, summary: "Declares a callable non-reentry obligation; a declaration is not a compiler proof."},
 	cAliasAttribute:  {targetText: "a standalone module-scope declaration in a C binding module", shape: attributeNamedArguments, named: []string{"name", "target"}, required: []string{"name", "target"}, summary: "Declares a transparent c:: alias of a TypeReference in a compiler-authorized C binding module (MD-021)."},
 	"link_name":      {targets: attributeOnExtern, targetText: "an extern declaration", shape: attributeOneStringLiteral, summary: "Sets the foreign link symbol of an extern declaration without changing its Sec name, ABI, or effects."},
 }
@@ -162,7 +165,10 @@ func (p *Parser) parseAttributeSet() ([]*ast.Attribute, bool) {
 		attribute, known := p.parseAttribute()
 		if attribute != nil && known {
 			name := attribute.Name.Value
-			if previous, duplicate := first[name]; duplicate {
+			// §72(6): stack bounds may repeat by evaluated measurement level.
+			// Retain every claim for semantic normalization, including nonliteral
+			// plan-time expressions; the parser cannot compare their values.
+			if previous, duplicate := first[name]; duplicate && name != "stackBound" {
 				if conflicting, rule := attributesConflict(previous, attribute); conflicting {
 					p.addDiagnostic(compilerdiagnostics.AttributeConflict, attribute.Token, nil, nil,
 						"conflicting @%s attributes at %d:%d and %d:%d; %s",
@@ -469,6 +475,7 @@ func (p *Parser) validateAttributeArguments(attribute *ast.Attribute, spec attri
 //
 // Rules:
 //   - rules/foundations/attributes.md — "Attribute attachment", "Allowed targets for verified effects", "Parser representation"
+//   - rules/foundations/attributes.md — §68(8) closed named callable guarantee set
 func (p *Parser) attachAttributes(statement ast.Statement, attributes []*ast.Attribute, member bool, declaration lexer.Token) {
 	defer p.withRecoveryContext(RecoveryContextAttribute)()
 	if len(attributes) == 0 {
@@ -478,6 +485,14 @@ func (p *Parser) attachAttributes(statement ast.Statement, attributes []*ast.Att
 	accepted := []*ast.Attribute{}
 	for _, attribute := range attributes {
 		spec := compilerKnownAttributes[attribute.Name.Value]
+		// §68(8) is a closed guarantee set: general top-level selection
+		// permission does not authorize an attribute on a named callable type.
+		if kind == attributeOnCallableType && spec.targets&kind == 0 {
+			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
+				"@%s cannot annotate a named function type; only @noAlloc, @noPanic, @noBlock, @stackBound and @noReentry are allowed at %d:%d",
+				attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
+			continue
+		}
 		if spec.targets&kind == 0 && spec.targets&attributeOnAnyTopLevel == 0 {
 			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
 				"@%s may only annotate %s at %d:%d", attribute.Name.Value, spec.targetText, declaration.Line, declaration.Column)
@@ -545,6 +560,7 @@ func (p *Parser) attachAttributes(statement ast.Statement, attributes []*ast.Att
 }
 
 // attributeTargetOf classifies the declaration an attribute set attaches to.
+// Rules: rules/foundations/attributes.md — §§68(8–9),98.
 func attributeTargetOf(statement ast.Statement, member bool) attributeTargets {
 	switch statement := statement.(type) {
 	case *ast.FunctionDeclaration:
@@ -556,7 +572,14 @@ func attributeTargetOf(statement ast.Statement, member bool) attributeTargets {
 		default:
 			return attributeOnFunction
 		}
-	case *ast.TypeDeclStatement, *ast.EnumDeclaration:
+	case *ast.TypeDeclStatement:
+		// rules/foundations/attributes.md §68(8): the direct function type
+		// carries invocation guarantees, unlike other nominal declarations.
+		if statement.BaseType != nil && !statement.BaseType.Ref && statement.BaseType.FunctionReturnType != nil {
+			return attributeOnCallableType
+		}
+		return attributeOnNominalType
+	case *ast.EnumDeclaration:
 		return attributeOnNominalType
 	case *ast.LetStatement, *ast.LetGroupStatement:
 		return attributeOnLet
@@ -679,11 +702,12 @@ func (p *Parser) checkTargetAgainstFile(target *ast.Attribute) {
 type AttributeTarget string
 
 const (
-	AttributeTargetFunction AttributeTarget = "function"
-	AttributeTargetMethod   AttributeTarget = "method"
-	AttributeTargetExtern   AttributeTarget = "extern"
-	AttributeTargetType     AttributeTarget = "type"
-	AttributeTargetLet      AttributeTarget = "let"
+	AttributeTargetFunction     AttributeTarget = "function"
+	AttributeTargetMethod       AttributeTarget = "method"
+	AttributeTargetExtern       AttributeTarget = "extern"
+	AttributeTargetType         AttributeTarget = "type"
+	AttributeTargetCallableType AttributeTarget = "callable-type"
+	AttributeTargetLet          AttributeTarget = "let"
 	// The MD-030 callable-body targets: init, free, a property get/set/try
 	// set accessor, and a let that directly initializes a lambda.
 	AttributeTargetInit      AttributeTarget = "init"
@@ -708,7 +732,11 @@ type AttributeInfo struct {
 
 // AllowedOn reports whether the attribute may modify the given declaration
 // kind.
+// Rules: rules/foundations/attributes.md — §§68(8–9),98.
 func (info AttributeInfo) AllowedOn(target AttributeTarget) bool {
+	if target == AttributeTargetCallableType {
+		return info.spec.targets&attributeOnCallableType != 0
+	}
 	if target == AttributeTargetInterfaceMethod {
 		// Only the MD-053 guarantees; source selection does not apply to an
 		// individual interface member (attributes.md § 68(7)).
@@ -743,7 +771,7 @@ func (info AttributeInfo) AllowedOn(target AttributeTarget) bool {
 }
 
 // attributeOrder is the rulebook order of the initial attribute set.
-var attributeOrder = []string{contextualTarget, "when", "address", "interrupt", "isr", "interruptSafe", "noCopy", "noAlloc", "noPanic", "noBlock", "link_name"}
+var attributeOrder = []string{contextualTarget, "when", "address", "interrupt", "isr", "interruptSafe", "noCopy", "noAlloc", "noPanic", "noBlock", "stackBound", "noReentry", "link_name"}
 
 // CompilerKnownAttributes lists the closed attribute set in rulebook order.
 //

@@ -100,10 +100,15 @@ fn main() int {
 fn FromFloat(x: float64) Result[int8, ConversionError] {
     let a := try int8(x, RoundingMode.NearestEven)
     let b := try int8(x, RoundingMode.NearestAwayFromZero)
+    discard b
     let c := try int8(x, RoundingMode.TowardZero)
+    discard c
     let d := try int8(x, RoundingMode.AwayFromZero)
+    discard d
     let e := try int8(x, RoundingMode.Ceil)
+    discard e
     let f := try int8(x, RoundingMode.Floor)
+    discard f
     return Ok(a)
 }
 

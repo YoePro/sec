@@ -8,7 +8,9 @@ type Failure enum error { Broken }
 fn Inferred() void {
     let owned := Handle { id: 1 }
     let borrowed := ref owned
+    discard borrowed
     let scalar := 1
+    discard scalar
 }
 
 fn Typed() void {
@@ -42,4 +44,5 @@ fn Moved() void {
 
 fn Dynamic(values: byte[]) void {
     let owned :<- values
+    discard owned
 }

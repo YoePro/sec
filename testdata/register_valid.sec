@@ -187,20 +187,28 @@ let decimalAddressStatus: StatusRegister
 
 fn ReadStatusFields() void {
     let ready: bool := readOnlyStatus.IsReady()
+    discard ready
     let hasError: bool := readOnlyStatus.HasError()
+    discard hasError
     let inferredReady := readOnlyStatus.IsReady()
+    discard inferredReady
 }
 
 fn ReadUnitFields() void {
     let speed: uint8<rpm> := readOnlyMotor.CurrentSpeed
+    discard speed
     let voltage: uint16<volt> := readOnlyPower.CurrentVoltage
+    discard voltage
     let inferredSpeed := readOnlyMotor.CurrentSpeed
+    discard inferredSpeed
 }
 
 // Every addressed read remains a separate volatile access.
 fn ReadSameFieldTwice() void {
     let first := readOnlyStatus.IsReady()
+    discard first
     let second := readOnlyStatus.IsReady()
+    discard second
 }
 
 // =============================================================================
@@ -228,7 +236,9 @@ fn WriteUnitFields(speed: uint16<rpm>) void {
 
 fn UseRegisterMethods() void {
     let ready := readOnlyStatus.IsReady()
+    discard ready
     let healthy := readOnlyStatus.Healthy
+    discard healthy
 
     writableStatus.ClearError()
 }

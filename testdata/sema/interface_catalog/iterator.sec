@@ -17,5 +17,8 @@ fn Require[T: Iterator[int]](value: T) void { discard value }
 fn Loop() void {
     let mut counter := Counter{}
     Require(counter)
-    for value in counter { let typed: int := value }
+    for value in counter {
+        let typed: int := value
+        discard typed
+    }
 }

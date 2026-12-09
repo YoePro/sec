@@ -179,6 +179,7 @@ fn Use(flag: bool) int {
 fn Use() int {
     let result := Load()
     if result.OkRef is Some(value) {
+        discard value
         discard result.Ok()
     }
     return 0

@@ -78,7 +78,7 @@ func TestUnionStateTestDiagnostics(t *testing.T) {
 		id      string
 		message string
 	}{
-		{12, diagnostics.UnreachableStatement, "unreachable statement"},
+		{12, diagnostics.UnreachableBranch, "unreachable branch"},
 		{17, "", "State has no variant Stopped"},
 		{23, "", "is test qualifier Option does not match subject type State"},
 		{29, "", "is Idle requires a union value, got int"},

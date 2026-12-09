@@ -4,9 +4,11 @@ fn Both(choose: bool) int {
     let view := ref values[..]
     if choose {
         let first := view[0]
+        discard first
         values[0] = 7
     } else {
         let last := view[1]
+        discard last
         values[1] = 8
     }
     values[0] = 9
@@ -17,9 +19,11 @@ fn Mixed(choose: bool) int {
     let view := ref values[..]
     if choose {
         let first := view[0]
+        discard first
         values[0] = 7
     } else {
         let last := view[1]
+        discard last
     }
     values[0] = 9
     return values[0]
@@ -67,13 +71,16 @@ fn Nested(choose: bool, again: bool) int {
     if choose {
         if again {
             let first := view[0]
+            discard first
             values[0] = 7
         } else {
             let second := view[1]
+            discard second
             values[1] = 8
         }
     } else {
         let last := view[2]
+        discard last
         values[2] = 9
     }
     values[0] = 10
@@ -101,6 +108,7 @@ fn NestedEarly(choose: bool, again: bool) int {
             return first
         }
         let second := view[1]
+        discard second
     }
     let last := view[2]
     values[2] = 8
@@ -135,12 +143,15 @@ fn Transparent(choose: bool, again: bool) int {
     if choose {
         if again {
             let first := view[0]
+            discard first
             values[0] = 7
         } else {
             let second := view[1]
+            discard second
         }
     } else {
         let last := view[2]
+        discard last
         values[2] = 8
     }
     values[0] = 9
@@ -153,16 +164,20 @@ fn DeepTransparent(choose: bool, again: bool, third: bool) int {
         if again {
             if third {
                 let first := view[0]
+                discard first
                 values[0] = 7
             } else {
                 let second := view[1]
+                discard second
             }
         } else {
             let middle := view[1]
+            discard middle
             values[1] = 8
         }
     } else {
         let last := view[2]
+        discard last
         values[2] = 9
     }
     values[0] = 10

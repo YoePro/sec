@@ -28,8 +28,11 @@ fn SourceB() Result[int, NetError] {
 }
 fn main() int {
     let a := Forward(SourceA())
+    discard a
     let b := Forward(SourceB())
+    discard b
     let c := Id(Color.Red)
+    discard c
     return 0
 }
 `, "")
@@ -60,6 +63,7 @@ fn Make(e: IOError) Result[int, W[IOError]] {
 }
 fn main() int {
     let r := Make(IOError.Closed)
+    discard r
     return 0
 }
 `, "")
@@ -81,6 +85,7 @@ fn Id[T](x: T) T {
 }
 fn main() int {
     let m := Id(Mode.On)
+    discard m
     return 0
 }
 `, "")

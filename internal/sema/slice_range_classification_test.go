@@ -71,7 +71,7 @@ func TestConstantSliceRangeDiagnosticsFollowPrecedence(t *testing.T) {
 			}
 		})
 	}
-	if errors := analyzeSourceRaw(t, "module main\n\nfn Use(fixed: ref int[4]) void {\n    let view := ref fixed[1..<4]\n    let empty := ref fixed[4..<4]\n}\n"); len(errors) != 0 {
+	if errors := analyzeSourceRaw(t, "module main\n\nfn Use(fixed: ref int[4]) void {\n    let view := ref fixed[1..<4]\n    let empty := ref fixed[4..<4]\n    discard view\n    discard empty\n}\n"); len(errors) != 0 {
 		t.Fatalf("valid ranges rejected: %v", errors)
 	}
 }

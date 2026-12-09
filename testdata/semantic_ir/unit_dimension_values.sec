@@ -38,6 +38,7 @@ fn Use() bool {
     let length := <m>.Dimension
     let same := SameDimension(length, <km>.Dimension)
     let speed := Count(<mps>.Dimension)
+    discard speed
     return same && Plain(<ratio>.Dimension)
 }
 

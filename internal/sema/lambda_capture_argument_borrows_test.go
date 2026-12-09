@@ -23,7 +23,7 @@ fn Read(v: int, f: fn() int) int {
     return f() + v
 }
 
-fn Bump(r: ref mut int, f: fn() int) int {
+fn Bump(r: ref mut int, f: fn() int) int { discard r
     return f()
 }
 

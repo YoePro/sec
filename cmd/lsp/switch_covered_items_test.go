@@ -23,7 +23,7 @@ func TestCoveredSwitchItemsLSP(t *testing.T) {
 			continue
 		}
 		count++
-		if (d.Code != diagnostics.UnreachableStatement && d.Code != diagnostics.DuplicateSwitchCase) || len(d.RelatedInformation) != 1 || d.Range.End.Character <= d.Range.Start.Character || d.RelatedInformation[0].Message == "" {
+		if (d.Code != diagnostics.UnreachableArm && d.Code != diagnostics.DuplicateSwitchCase) || len(d.RelatedInformation) != 1 || d.Range.End.Character <= d.Range.Start.Character || d.RelatedInformation[0].Message == "" {
 			t.Errorf("incomplete covered-case diagnostic: %+v", d)
 		}
 	}

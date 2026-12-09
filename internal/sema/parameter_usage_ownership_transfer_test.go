@@ -18,10 +18,10 @@ type Buffer struct {
     data: int[64],
 }
 
-fn Sink(-> value: Buffer) void {
+fn Sink(-> value: Buffer) void { discard value
 }
 
-fn Inspect(value: ref Buffer) void {
+fn Inspect(value: ref Buffer) void { discard value
 }
 
 fn Forward(-> value: Buffer) void {

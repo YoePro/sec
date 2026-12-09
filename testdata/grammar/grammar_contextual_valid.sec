@@ -56,7 +56,7 @@ type Figure union {
     Circle(int)
 }
 
-fn Roles(limit: int, members: set[int], figure: Figure) int {
+fn Roles(limit: int, members: set[int], figure: Figure) int { discard members
     let mut total := 0
     for index in 0..<limit step 2 {
         total += index

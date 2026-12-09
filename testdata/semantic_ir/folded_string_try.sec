@@ -15,7 +15,7 @@ fn main() int {
 
 fn Handled() string {
     let s := try "C" + "D" {
-        Err(e) => "fallback"
+        Err(_) => "fallback"
     }
     return s
 }

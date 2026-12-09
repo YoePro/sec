@@ -7,7 +7,7 @@ type State union {
     Running
 }
 
-fn Use(s: State) void {
+fn Use(s: State) void { discard s
 }
 
 fn Name(flag: bool) string {

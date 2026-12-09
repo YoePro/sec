@@ -13,8 +13,8 @@ fn ReturnShared(value: ref mut int) ref int {
     return Keep(value)
 }
 
-fn Select(value: ref int) int { return 1 }
-fn Select(value: ref mut int) int { return 2 }
+fn Select(value: ref int) int { discard value return 1 }
+fn Select(value: ref mut int) int { discard value return 2 }
 fn SelectExact(value: ref mut int) int { return Select(value) }
 
 fn main() int {

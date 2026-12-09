@@ -29,7 +29,7 @@ fn main() int {
     await job
     match Alloc() {
         Ok(_) => return 0
-        Err(error) => return 1
+        Err(_) => return 1
     }
 }
 `
@@ -208,7 +208,7 @@ func TestProgramPlanFingerprintTracksTheContract(t *testing.T) {
 		t.Fatalf("fingerprint = %q", base)
 	}
 	preserving := strings.Replace(planRuntimeSource, "Ok(_) => return 0", "Ok(_) => return 2 - 2", 1)
-	preserving = strings.Replace(preserving, "fn Work() void {\n}\n", "\n\nfn Work() void {\n    let unused := 1\n}\n", 1)
+	preserving = strings.Replace(preserving, "fn Work() void {\n}\n", "\n\nfn Work() void {\n    let unused := 1\n    discard unused\n}\n", 1)
 	if got := fingerprint(preserving, ProgramTargetCommand, nil); got != base {
 		t.Error("a contract-preserving edit changed the fingerprint")
 	}
@@ -306,6 +306,7 @@ impl Session {
 
 fn Flush() void {
     let entries := Journal.id
+    discard entries
 }
 
 type Other struct {
@@ -329,7 +330,7 @@ fn main() int {
 	if strings.Join(shutdown.StaticDestructionOrder, ",") != "main.Active,main.Journal,main.Zed" {
 		t.Errorf("order = %v (requirements %v)", shutdown.StaticDestructionOrder, shutdown.StaticDestructionRequirements)
 	}
-	cyclic := strings.Replace(source, "impl Log {\n    free {\n    }", "impl Log {\n    free {\n        let back := Active.id\n    }", 1)
+	cyclic := strings.Replace(source, "impl Log {\n    free {\n    }", "impl Log {\n    free {\n        let back := Active.id\n        discard back\n    }", 1)
 	analyzer := analyzePlanSource(t, cyclic, nil)
 	_, _, errors := analyzer.ProgramPlans(ProgramTargetCommand, "main", lexer.Token{})
 	if len(errors) != 1 || errors[0].ID != diagnostics.ProgramShutdownCycle ||

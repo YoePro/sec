@@ -7,8 +7,11 @@ fn main() int {
 
     // Bas-tester: hex, oktal och binär representation
     let hex_val := 0x1A      // 26 i decimalt
+    discard hex_val
     let oct_val := 0o32      // 26 i decimalt
+    discard oct_val
     let bin_val := 0b11010   // 26 i decimalt
+    discard bin_val
 
     // Test 1: Kombination av &&, || och !=
     if (x != 5 && y > 15) || x == 0 {

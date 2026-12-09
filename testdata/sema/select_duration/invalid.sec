@@ -1,0 +1,4 @@
+module main
+fn Probe() void {
+    select { after 0 => {} }
+}

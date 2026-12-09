@@ -13,7 +13,7 @@ fn WhileBreak(condition: bool) Result[void, AllocationError] {
 fn ForBreak() Result[void, AllocationError] {
     let mut mem: Arena := Arena {}
     let storage := try mem.Alloc[byte](1u)
-    for index in 0..4 {
+    for _ in 0..4 {
         discard storage.Len
         mem.Reset()
         break
@@ -32,7 +32,7 @@ fn WhileFresh(condition: bool) Result[void, AllocationError] {
 }
 fn ForFresh() Result[void, AllocationError] {
     let mut mem: Arena := Arena {}
-    for index in 0..4 {
+    for _ in 0..4 {
         let storage := try mem.Alloc[byte](1u)
         discard storage.Len
         mem.Reset()

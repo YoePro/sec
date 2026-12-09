@@ -79,7 +79,7 @@ func TestParameterUsageExactExtentExcludesUnreachableReturn(t *testing.T) {
 		t.Fatal(err)
 	}
 	analyzer, errors := analyzeSourceWithAnalyzerRaw(t, string(source))
-	if len(errors) != 1 || !strings.Contains(errors[0].Message, "unreachable statement") {
+	if len(errors) != 1 || !strings.Contains(errors[0].Message, "unreachable branch") {
 		t.Fatalf("expected unreachable return diagnostic: %v", errors)
 	}
 	demand := parameterUsageSummaryNamed(t, analyzer.ParameterUsageAnalysis(), "DeadReturn").Parameters[0].Demand

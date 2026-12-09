@@ -31,6 +31,11 @@ func (a *Analyzer) validateAttributeSemantics(program *ast.Program) {
 			if attribute == nil || attribute.Name == nil {
 				continue
 			}
+			if attribute.Name.Value == "stackBound" || attribute.Name.Value == "noReentry" {
+				// Validate these after module constants have been collected;
+				// their proof capability gate is applied by that same pass.
+				continue
+			}
 			a.validateAttributeArgumentValues(attribute)
 			// Source selection applies @target and @when when the plan
 			// supplies its selection facts (source_selection.go).

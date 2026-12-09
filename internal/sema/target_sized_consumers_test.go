@@ -28,7 +28,7 @@ func TestTargetSizedBoundsReachEveryIntegerConsumer(t *testing.T) {
 		"explicit-default": "type Big int default 3000000000",
 		"membership":       "type Big int in [1, 3000000000]",
 		"multipleOf":       "type Big int multipleOf 3000000000",
-		"call-argument":    "fn G(v: int) void {}\nfn F() void {\n G(3000000000)\n}",
+		"call-argument":    "fn G(v: int) void { discard v}\nfn F() void {\n G(3000000000)\n}",
 		"return":           "fn F() int {\n return 3000000000\n}",
 		"struct-field":     "type S struct {\n v: int,\n}\nfn F() void {\n let s := S { v: 3000000000 }\n discard s\n}",
 		"generic-field":    "type Box[T] struct {\n v: T,\n}\nfn F() void {\n let b := Box[int] { v: 3000000000 }\n discard b\n}",
@@ -68,7 +68,7 @@ func TestUntypedLiteralsAreShapedAtCallReturnAndElementBoundaries(t *testing.T) 
 
 type P int range 0..10
 
-fn G(v: int8) void {}
+fn G(v: int8) void { discard v}
 
 fn R() int8 {
     return 300

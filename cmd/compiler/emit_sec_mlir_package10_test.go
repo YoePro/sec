@@ -21,13 +21,13 @@ fn Source(value: int) Result[int, ArithmeticError] { return Ok(value) }
 fn Handle(value: int) int {
   return try Source(value) {
     Err(ArithmeticError.DivisionByZero) => 0
-    Err(error) => 1
+    Err(_) => 1
   }
 }
 fn Divide(left: int, right: int) int {
   return try left / right {
     Err(ArithmeticError.DivisionByZero) => 0
-    Err(error) => 1
+    Err(_) => 1
   }
 }
 fn Forward(value: int) Result[int, ArithmeticError] {
@@ -108,7 +108,7 @@ func TestSecMLIREmitsGuardedAndPartialTryHandlers(t *testing.T) {
 		"guarded": `module main
 fn Add(left: int, right: int) int {
   return try left + right {
-    Err(error) where left > 0 => 1
+    Err(_) where left > 0 => 1
     Err(_) => 0
   }
 }

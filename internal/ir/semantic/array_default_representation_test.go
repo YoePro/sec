@@ -39,6 +39,7 @@ type Plain struct {
 fn F() int {
     let mut small: Small[3]
     let mut states: State[2]
+    discard states
     let mut pairs: Pair[2]
     let mut ints: int[4]
     let mut plain: Plain[2]

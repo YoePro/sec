@@ -24,7 +24,7 @@ fn ShareMutable[...Types](values: ...ref mut Types) uint {
     return Read(values...)
 }
 
-fn FixedReferences(a: ref int, b: ref bool) uint {
+fn FixedReferences(a: ref int, b: ref bool) uint { discard b discard a
     return 2
 }
 

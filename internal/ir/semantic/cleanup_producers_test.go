@@ -355,7 +355,7 @@ fn Forward(h: Handle) Handle {
     return h
 }
 
-fn Two(h: Handle, n: int32) int {
+fn Two(h: Handle, n: int32) int { discard n
     return h.id
 }
 
@@ -633,7 +633,7 @@ fn main() int {
 // rules/mlir/packages/sec-mlir-dialect_package17.md §§41–44,74,77.
 func TestDeferRegistersIsolatedBody(t *testing.T) {
 	module, err := analyzedModule(t, ownedLocalSource+`
-fn Observe(value: int) void {
+fn Observe(value: int) void { discard value
 }
 
 fn Use(flag: bool) int {
@@ -740,7 +740,7 @@ fn main() int {
 	}
 	// Passing the holder itself on never copies a `ref mut` into the region:
 	// the body reborrows the referent Place it captured (P17-41).
-	passed, err := analyzedModule(t, ownedLocalSource+"type Acc struct {\n    v: int,\n}\n\nfn Touch(acc: ref mut Acc) void {\n}\n\nfn Use(acc: ref mut Acc) void {\n    defer {\n        Touch(acc)\n    }\n}\n\nfn main() int {\n    return 0\n}\n", 17)
+	passed, err := analyzedModule(t, ownedLocalSource+"type Acc struct {\n    v: int,\n}\n\nfn Touch(acc: ref mut Acc) void { discard acc\n}\n\nfn Use(acc: ref mut Acc) void {\n    defer {\n        Touch(acc)\n    }\n}\n\nfn main() int {\n    return 0\n}\n", 17)
 	if err != nil {
 		t.Fatal(err)
 	}

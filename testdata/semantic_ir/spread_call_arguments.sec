@@ -23,8 +23,8 @@ fn Four(a: int, b: int, c: int, d: int) int {
 
 fn One(value: int) int { return value }
 fn Consume(-> first: int, -> second: int) int { return first + second }
-fn Pick(first: int, second: int) int { return second }
-fn Pick(first: int, second: int, third: int) int { return third }
+fn Pick(first: int, second: int) int { discard first return second }
+fn Pick(first: int, second: int, third: int) int { discard second discard first return third }
 fn Generic[T](first: T, second: T) T { return first }
 
 fn main() int {

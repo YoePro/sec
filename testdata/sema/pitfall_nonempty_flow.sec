@@ -54,6 +54,7 @@ fn CaseAsserted(values: ref list[int]) int {
 fn CaseNested(values: ref list[int], flag: bool) int {
     if values.Len > 0 {
         let observed := values.Len
+        discard observed
         if flag { return values[values.Len - 1] }
     }
     return 0
@@ -67,6 +68,7 @@ fn CaseConjunction(values: ref list[int], flag: bool) int {
 fn CaseOtherCollection(values: ref list[int], other: ref list[int]) int {
     if other.IsEmpty { return 0 }
     let observed := values.Len
+    discard observed
     return values[values.Len - 1]
 }
 

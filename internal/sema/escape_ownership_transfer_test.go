@@ -34,11 +34,11 @@ fn CopyThroughBorrow(value: ref Buffer) int {
     return value.data[0]
 }
 
-fn Inspect(value: ref Buffer) int {
+fn Inspect(value: ref Buffer) int { discard value
     return 0
 }
 
-fn Modify(value: ref mut Buffer) void {
+fn Modify(value: ref mut Buffer) void { discard value
 }
 
 fn Caller(-> owned: Buffer) void {

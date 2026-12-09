@@ -24,15 +24,15 @@ impl Counter {
     }
 }
 
-fn Pick(a: int) int {
+fn Pick(a: int) int { discard a
     return 1
 }
 
-fn Pick(a: bool) int {
+fn Pick(a: bool) int { discard a
     return 2
 }
 
-fn Pick(a: int, b: int) int {
+fn Pick(a: int, b: int) int { discard b discard a
     return 3
 }
 
@@ -62,5 +62,6 @@ fn Use() uint {
     let number  := 1
     let flag    := true
     let chosen  := Choose(1) + Choose(true) + Choose(1, 2) + Trailing(3)
+    discard chosen
     return ThroughMethod(counter, number, flag) + ThroughGeneric(box, true) + counter.Inner(number)
 }

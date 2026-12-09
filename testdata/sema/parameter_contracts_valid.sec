@@ -2,7 +2,7 @@ module main
 
 type Frame struct { a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int }
 impl Frame { free { Release(self.a) } }
-fn Release(value: int) void {}
+fn Release(value: int) void { discard value}
 type Holder struct { value: Frame }
 type BorrowedHolder struct { value: ref Frame, a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int }
 @noCopy

@@ -237,6 +237,7 @@ type Token struct { value: int }
 
 fn Rejected() void {
     let mut values: Token[0]
+    discard values
 }
 `, "package14-nontrivial-storage.sec"))
 	parsed := p.Parse()

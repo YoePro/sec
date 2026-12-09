@@ -105,10 +105,10 @@ fn Propagate(c: ref mut Car, v: int) Result[void, SpeedError] {
 fn Handled(v: int) int {
     let mut c := Car { speed: 0 }
     try c.Speed = v {
-        Err(e) => return -1
+        Err(_) => return -1
     }
     try c.Speed -= 1 {
-        Err(e) => return -2
+        Err(_) => return -2
     }
     return c.Speed
 }
@@ -129,5 +129,6 @@ fn main() int {
     let f := c.Fresh
     let mut car := Car { speed: 0 }
     let r := Propagate(ref mut car, 3)
+    discard r
     return c.Read() + f.value + c.Count + Counter.Limit + Handled(4) + Generic()
 }

@@ -18,7 +18,7 @@ fn CoreF32(one: float32, two: float32) int {
     let epsilon := float32.Epsilon
     let mut smallest: float32 := one
     let mut smallestNormal: float32 := one
-    for i in 0..<1100 {
+    for _ in 0..<1100 {
         let next := smallest / two
         if next.IsNormal { smallestNormal = next }
         if next == zero { break }
@@ -109,7 +109,7 @@ fn CoreF64(one: float64, two: float64) int {
     let epsilon := float64.Epsilon
     let mut smallest: float64 := one
     let mut smallestNormal: float64 := one
-    for i in 0..<1100 {
+    for _ in 0..<1100 {
         let next := smallest / two
         if next.IsNormal { smallestNormal = next }
         if next == zero { break }
@@ -200,7 +200,7 @@ fn CorePlatform(one: float, two: float) int {
     let epsilon := float.Epsilon
     let mut smallest: float := one
     let mut smallestNormal: float := one
-    for i in 0..<1100 {
+    for _ in 0..<1100 {
         let next := smallest / two
         if next.IsNormal { smallestNormal = next }
         if next == zero { break }

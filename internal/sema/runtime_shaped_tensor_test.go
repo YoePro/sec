@@ -16,7 +16,7 @@ func TestRuntimeShapedOwningTensorIdentityAndRank(t *testing.T) {
 	input := `
 module main
 
-fn Inspect(value: tensor[float32, Shape[3]], view: tensor_view[float32, 3]) uint {
+fn Inspect(value: tensor[float32, Shape[3]], view: tensor_view[float32, 3]) uint { discard view
 	return value.Rank
 }
 `

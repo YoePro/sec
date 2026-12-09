@@ -113,8 +113,10 @@ module main
 fn Use(buffer: ref mut byte[]) void {
 	let mut arena := Arena.FromBuffer(buffer)
 	let one := arena.New[int]()
+	discard one
 	arena.Reset()
 	let many := arena.Alloc[byte](4u)
+	discard many
 	arena.Release()
 }
 `)

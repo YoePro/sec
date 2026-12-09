@@ -40,25 +40,46 @@ unit plain other
 
 fn Read() void {
     let name := <plain>.Name
+    discard name
     let category := <plain>.Category
+    discard category
     let longName := <flow>.LongName
+    discard longName
     let symbol := <flow>.Symbol
+    discard symbol
     let base := <flow>.BaseUnit
+    discard base
     let status := <flow>.Status
+    discard status
     let dimension := <flow>.Dimension
     let kind := <flow>.Kind
+    discard kind
     let scale := <flow>.Scale
+    discard scale
     let system := <flow>.System
+    discard system
     let origin := <flow>.Origin
+    discard origin
     let transform := <flow>.Transform
+    discard transform
     let offset := <point>.Offset
+    discard offset
     let logBase := <logarithm>.LogBase
+    discard logBase
     let logFactor := <logarithm>.LogFactor
+    discard logFactor
     let reference := <logarithm>.Reference
+    discard reference
     let defaultKind := <plain>.Kind
+    discard defaultKind
     let defaultScale := <plain>.Scale
+    discard defaultScale
     let defaultDimension := <plain>.Dimension
+    discard defaultDimension
     let axisCount := dimension.AxisCount
+    discard axisCount
     let dimensionless := dimension.IsDimensionless
+    discard dimensionless
     let kindAgain := <flow>.Kind
+    discard kindAgain
 }

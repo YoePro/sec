@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
 	"sec/internal/sema"
@@ -41,7 +42,7 @@ func analyze(uri string, text string, overlays ...sourceOverlay) []diagnostic {
 
 	analyzer := result.analyzer
 	for _, err := range result.semanticErrors {
-		if diagnosticBelongsToSource(err, path) && !semanticDiagnosticComesFromRecovery(err, parseResult.Recovery, text) {
+		if diagnosticBelongsToSource(err, path) && !semanticDiagnosticComesFromRecovery(err, parseResult.Recovery, text) && !nonUseProofNeedsValidSyntax(err, len(parseResult.Diagnostics) != 0) {
 			diagnostics = append(diagnostics, semaDiagnosticWithSources(err, 1, uri, text, firstSourceOverlay(overlays)))
 		}
 	}
@@ -57,6 +58,13 @@ func analyze(uri string, text string, overlays ...sourceOverlay) []diagnostic {
 	}
 	diagnostics = append(diagnostics, pitfallDiagnostics(analyzer, uri, text, firstSourceOverlay(overlays), pitfallDiagnosticSettings{})...)
 	return diagnostics
+}
+
+// nonUseProofNeedsValidSyntax drops an unused-declaration proof from a
+// document with parser diagnostics: the malformed region may hold the use.
+// Rules: rules/tooling/diagnostics.md — §§ 22(5), 22(5a).
+func nonUseProofNeedsValidSyntax(err sema.Error, syntaxInvalid bool) bool {
+	return syntaxInvalid && diagnostics.IsNonUseProof(err.ID)
 }
 
 func semanticDiagnosticComesFromRecovery(err sema.Error, recovery []parser.RecoveryEvent, text string) bool {

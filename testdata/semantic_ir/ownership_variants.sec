@@ -329,6 +329,7 @@ fn BorrowInLoop() void {
         index = index + 1
         match option {
             Some(ref handle) => {
+                discard handle
             }
             None => {
             }
@@ -409,7 +410,7 @@ fn GuardCopyFresh() int {
         Ok(number) where number > 0 => {
             return number
         }
-        Ok(number) => {
+        Ok(_) => {
             return 0
         }
         Err(failure) => {
@@ -438,6 +439,7 @@ fn GuardFieldsAndPayload() int {
             return head
         }
         Packet.Full { head } => {
+            discard head
             return 0
         }
         Packet.Spare(handle) => {
@@ -657,6 +659,7 @@ fn FieldSubjects() void {
             Sink(<-handle)
         }
         Some(ref handle) => {
+            discard handle
         }
         None => {
         }
@@ -730,7 +733,7 @@ fn Look(handle: ref Handle) int {
     return handle.id
 }
 
-fn Log(number: int) void {
+fn Log(number: int) void { discard number
 }
 
 fn Temporaries() int {
@@ -1057,8 +1060,11 @@ fn WideKinds() uint256 {
     let handle := Make(1)
     let unsigned: uint256 := 115792089237316195423570985008687907853269984665640564039457584007913129639935
     let small: uint128 := 3
+    discard small
     let signed: int256 := -4
+    discard signed
     let fraction: decimal128 := 1.5
+    discard fraction
     return unsigned
 }
 

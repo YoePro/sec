@@ -37,7 +37,7 @@ fn Reinitialized() void {
 
 fn Loop() void {
     let value := 1
-    for i in 0..<3 { discard value }
+    for _ in 0..<3 { discard value }
 }
 
 fn main() void {}

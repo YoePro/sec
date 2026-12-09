@@ -20,6 +20,7 @@ fn Use() int {
     let l := p.left
     let q := ref pair
     let same := p == q
+    discard same
     let mut state := Pair { left: 3, right: 4 }
     let w := ref mut state
     w.right = l + 1
@@ -154,7 +155,7 @@ func TestPackage15DynamicReferenceUseValidatesOnce(t *testing.T) {
 func TestPackage15LowersExplicitReborrows(t *testing.T) {
 	module, err := analyzedModule(t, `module main
 
-fn Read(v: ref int) int {
+fn Read(v: ref int) int { discard v
     return 0
 }
 
@@ -164,6 +165,7 @@ fn Use() int {
     let again := ref first
     let n := Read(again)
     let child := ref mut first
+    discard child
     return n
 }
 `, 15)

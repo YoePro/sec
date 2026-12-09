@@ -134,7 +134,7 @@ func TestInterfaceViewCallerEffectsRemain(t *testing.T) {
 	for _, tc := range []struct{ name, source, id string }{
 		{"argument panic", `interface Reader { @noPanic fn Read(value: int) int }
 @noPanic
-fn Caller(value: ref Reader, divisor: int) int { return value.Read(100 / divisor) }
+fn Caller(value: ref Reader, divisor: int) int { defer { discard divisor } return value.Read(100 / divisor) }
 `, diagnostics.NoPanicViolation},
 		{"argument allocation", `interface Reader { @noAlloc fn Read(value: string) int }
 @noAlloc
@@ -149,7 +149,7 @@ fn Caller(value: ref Reader) int32 { return value.Read(unsafe Blocking()) }
 type Guard struct { divisor: int, }
 impl Guard { free { discard 100 / self.divisor } }
 @noPanic
-fn Caller(value: ref Reader, divisor: int) int {
+fn Caller(value: ref Reader, divisor: int) int { defer { discard divisor }
     let guard := Guard { divisor: divisor }
     return value.Read(guard.divisor)
 }
@@ -236,14 +236,14 @@ impl Guard { free { discard 100 / self.divisor } }
 type Holder struct { guard: Guard, }
 type Phantom[T] struct { value: int, }
 @noPanic
-fn Caller(value: ref Reader, borrowed: ref Guard, divisor: int) int {
+fn Caller(value: ref Reader, borrowed: ref Guard, divisor: int) int { defer { discard borrowed discard divisor }
 `
 	for _, tc := range []struct {
 		name, body string
 		panic      bool
 	}{
 		{"borrowed", "let copied := borrowed.divisor\n discard copied", false},
-		{"phantom", "let phantom := Phantom[Guard] { value: 1 }", false},
+		{"phantom", "let phantom := Phantom[Guard] { value: 1 }\n discard phantom", false},
 		{"zero extent", "let empty: Guard[0] := []", false},
 		{"array", "let guards := [Guard { divisor: divisor }]", true},
 		{"field", "let holder := Holder { guard: Guard { divisor: divisor } }", true},

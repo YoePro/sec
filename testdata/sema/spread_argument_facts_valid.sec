@@ -1,7 +1,7 @@
 module main
 
 fn Pair(a: int, b: int) int { return a + b }
-fn Consume(-> first: int, -> second: int) void {}
+fn Consume(-> first: int, -> second: int) void { discard second discard first}
 fn Mixed(head: int, values: ...int) int { return head }
 fn Sum(values: ...int) int { return 0 }
 fn Empty() int { return 0 }

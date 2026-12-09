@@ -2,6 +2,7 @@ package sema
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"sec/internal/diagnostics"
@@ -20,7 +21,11 @@ fn First(pair: ref Pair, fallback: int) int {
     return pair.first
 }
 `)
-	assertSemaErrors(t, errors, nil)
+	// The unused fallback is the mandatory S3103 (diagnostics.md § 22(5a));
+	// its demand stays exactly unused.
+	if len(errors) != 1 || errors[0].ID != diagnostics.UnusedParameter || !strings.Contains(errors[0].Message, "fallback") {
+		t.Fatalf("errors = %v, want one S3103 for fallback", errors)
+	}
 
 	summary := parameterUsageSummaryNamed(t, analyzer.ParameterUsageAnalysis(), "First")
 	pair := parameterUsageParameterNamed(t, summary, "pair")

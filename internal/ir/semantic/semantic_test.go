@@ -343,7 +343,7 @@ fn Source(value: int) Result[int, ArithmeticError] { return Ok(value) }
 fn Handle(value: int) int {
   return try Source(value) {
     Err(ArithmeticError.DivisionByZero) => 0
-    Err(error) => 1
+    Err(_) => 1
   }
 }
 fn Forward(value: int) Result[int, ArithmeticError] {
@@ -392,7 +392,7 @@ func TestPackage10BuildsLocalArithmeticHandlersWithoutTemporaryResult(t *testing
 fn Divide(left: int, right: int) int {
   return try left / right {
     Err(ArithmeticError.DivisionByZero) => 0
-    Err(error) => 1
+    Err(_) => 1
   }
 }
 `, 10)
@@ -433,7 +433,7 @@ func TestPackage7ReportsUnsupportedOperatorBoundaries(t *testing.T) {
 enum Failure error { failed, }
 fn Use() int {
     return try Calculate() {
-        Err(error) => 0
+        Err(_) => 0
     } + 1
 }
 fn Calculate() Result[int, Failure] { return Ok(1) }

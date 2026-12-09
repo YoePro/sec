@@ -16,8 +16,11 @@ func TestBitExtractionLowersToIntBitExtract(t *testing.T) {
 
 fn Low(word: uint32, negative: int64, b: byte) uint64 {
     let low12 := bit[12](word)
+    discard low12
     let low8 := bit[8](negative)
+    discard low8
     let fromByte := bit[3](b)
+    discard fromByte
     return bit[64](negative)
 }
 `, 14)

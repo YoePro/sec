@@ -4,8 +4,8 @@ fn Take(-> value: int) void { discard value }
 fn Count(head: int, values: ...int) uint { return values.Len }
 fn Carry[T](value: T) T { return value }
 fn CarryConsumer[T](value: fn(-> T) void) fn(-> T) void { return value }
-fn Choose(value: fn(int) void) int { return 1 }
-fn Choose(value: fn(-> int) void) int { return 2 }
+fn Choose(value: fn(int) void) int { discard value return 1 }
+fn Choose(value: fn(-> int) void) int { discard value return 2 }
 fn Keep(value: int) void { discard value }
 fn Forward(accept: fn(-> int) void, -> value: int) void {
     accept(<-value)

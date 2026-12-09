@@ -33,13 +33,13 @@ fn Open(flag: bool) Result[int, FileError] {
     return Ok(1)
 }
 
-fn OpenAny(flag: bool) Result[int, error] {
+fn OpenAny(flag: bool) Result[int, error] { discard flag
     return Ok(1)
 }
 
 fn ViaMatch(flag: bool) uint {
     match Open(flag) {
-        Ok(value) => return 0
+        Ok(_) => return 0
         Err(FileError.NotFound { Code: code }) where code > 0 => return 1
         Err(.NotFound {}) => return 2
         Err(.PermissionDenied) => return 3
@@ -49,7 +49,7 @@ fn ViaMatch(flag: bool) uint {
 
 fn ViaTry(flag: bool) int {
     let value := try Open(flag) {
-        Err(.NotFound { Path: path, Code }) => Code
+        Err(.NotFound { Path: path, Code }) => { discard path Code }
         Err(FileError.InvalidEncoding(_)) => 2
         Err(.PermissionDenied) => 3
     }
@@ -68,8 +68,8 @@ fn Borrowed(flag: bool) int {
     let result := Open(flag)
     match result {
         Ok(value) => return value
-        Err(.NotFound { Code: code, Path: ref path }) => return code
-        Err(.InvalidEncoding(ref position)) => return 1
+        Err(.NotFound { Code: code, Path: ref path }) => { discard path return code }
+        Err(.InvalidEncoding(ref position)) => { discard position return 1 }
         Err(_) => return 0
     }
 }

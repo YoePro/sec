@@ -368,7 +368,7 @@ integrations:
     area: frontend-parser-ast-sema-and-recovery
     status: partial
     audited: "2026-08-19"
-    revised: "2026-11-20"
+    revised: "2026-12-09"
     document_revision: inferred 1.x / pre-v2 consolidated grammar; no explicit revision metadata
     repository_baseline: c515862
     summary: >-
@@ -389,10 +389,13 @@ integrations:
       - internal/ast/ast.go
       - internal/sema/analyzer.go
       - internal/formatter
+      - internal/parser/attributes.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/test_declaration_test.go
+      - internal/parser/callable_guarantee_syntax_test.go
+      - internal/cst/callable_guarantee_roles_test.go
     implemented:
       - "Block expressions, Sema/IR: precise ownership, borrows and cleanup (2026-12-03; grammar.md § 67A(6); correction § 6; B35-B39, B41, B42): a reference result keeps its origin and authority: each return registers the borrows its value carries (a `ref`/`ref mut` of surrounding storage, a copied reference holder including one local to the block, an aggregate with references) under a synthetic block-result holder that survives the block's binding cleanup, joins the referent Places of all returns, and is taken over by the consuming binding (bindBorrowHoldersFromExpression); a result nobody binds ends its borrows when the evaluating statement completes. So moving or conflictingly borrowing the referent while the binding is live is rejected and temporary uses end. Exact-once cleanup: the result edge runs the block scope cleanup after the moved result's cancellation, owned locals still owned on other paths are cleaned per path by the scope exits, and a defer in a block is function-scoped like in any statement block (run-scope never runs defers; dialect v13 § 20), matching the existing order. The shadow-precise join part is moot: Sec rejects redeclaring an outer name inside a nested scope ('already declared') (internal/sema/block_expressions.go recordBlockResultBorrows, analyzer.go statement-end hook; TestBlockExpressionReferenceProvenance, TestBlockExpressionDeferOrdering, TestBlockExpressionOwnedResults)."
       - "Block expressions, Semantic IR: owned results (2026-12-03; grammar.md § 67A(6); correction § 6(2), § 8(4)): a move-only or nontrivially destructible block result lowers through an owned merge parameter. Sema records a returned whole owned Place as a TransferSiteBranch move (validateBlockResultTransfer; an explicit `<-x` is relabelled), so IR lowers `return tok` to own.move + cleanup.cancel before the block's scope cleanup and the result edge, never destroying the moved result; fresh results (construction, call) branch directly; the owned merge parameter is then owned by the binding (cleanup.track-owned), moved into a call (a block expression is a fresh argument) or explicitly discarded (discardFreshOwned accepts a block result). The verifier's B58 check also rejects own.discard of the result before its edge. Field reads on an owned block temporary stay behind the existing P17-40 temporary boundary (internal/sema/block_expressions.go; internal/ir/semantic/block_expressions.go, cleanup_producers.go, discard.go; TestBlockExpressionOwnedResults, TestBlockExpressionSemantics)."
@@ -424,10 +427,15 @@ integrations:
       - "recovery tests stay distinct from canonical tests: the grammar fixture suite keeps valid and invalid fixtures in separate files and rejects any diagnostic in a valid fixture"
       - "the fixtures confirm that lexical_structure.md § 7 governs reserved spellings: require (§ 7.1), task/thread/process (§ 7.2), and the contract words (§ 7.3) are rejected as declaration names although grammar.md \"Contextual spellings\" still lists several of them as contextual"
       - "BUG-000032 fixed (2026-11-22): the speculative unit scan in parseUnit stops at block/statement/list delimiters, comparison and logical operators and a line change, so `a < b { ... c > (x) }` is a comparison followed by a block and real unit conversions such as `float<km>(x)` still parse. Test: internal/parser/unit_scan_boundary_test.go"
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) grammar: NamedCallableTypeDeclaration with preceding guarantee attributes (grammar.md § 14(12)), @stackBound(...)/@noReentry in InterfaceEffectGuarantee (§ 27(8)) and rejection of attributed inline function types (§ 101(5)) in parser, recovery and CST roles (tests T09, T11)"
     remaining:
       - "MD-137 version attribution (grammar.md § 3(2); correction § 2(6); MD137 T65): attribute set literals and the protected-literal try exception to Sec 0.1.1 in version-aware tooling; needs a language-version mode, which the parser and Sema do not have yet"
       - "Block expressions, Semantic IR: unsafe and effect provenance verification (B59; correction § 8(4); split 2026-12-02; placement 0.1.1 vs 0.5 asked in MD-159 (k)): the verifier rejects a lowered unsafe block expression whose body operations lost their lexical unsafe authorization or whose effects lost provenance; lowering already keeps the unsafe scope location and the BlockExpressionRecord.Unsafe flag, but nothing verifies them against the body region"
-      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) grammar: NamedCallableTypeDeclaration with preceding guarantee attributes (grammar.md § 14(12)), @stackBound(...)/@noReentry in InterfaceEffectGuarantee (§ 27(8)) and rejection of attributed inline function types (§ 101(5)) in parser, recovery and CST roles (tests T09, T11)"
+    verification:
+      - command: go test ./internal/parser ./internal/cst ./internal/formatter -count=1
+        result: "Passed 2026-12-09: full parser 177.511s, CST 20.869s, formatter 33.414s. Focused race, vet and rulebook traceability also pass. Full traceability has the separate unchanged TestTestingRegressionMatrix mismatch (90 rulebook rows, 74 matrix rows); testing is outside this task."
+      - command: go test ./internal/parser ./internal/cst ./internal/formatter -run Test.*CallableGuarantee -count=1; go test -race ./internal/parser ./internal/cst ./internal/formatter -run Test.*CallableGuarantee -count=1; go vet ./internal/parser ./internal/cst ./internal/formatter; go test ./internal/traceability -run TestRulebookTraceability -count=1
+        result: "Passed 2026-12-09: MD-045 syntax, receiver/callable capabilities, documentation, independent require(thread), invalid inline/field/ref-wrapped/noncallable targets, malformed-argument recovery retaining following members/declarations and exact lossless CST attribute roles. Closed the entire grammar remaining point; semantic attribute-value normalization, invocation effects and proof checks remain with attributes.yaml."
     document_baseline:
       review_date: "2026-08-01"
       note: >-

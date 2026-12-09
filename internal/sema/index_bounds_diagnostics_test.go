@@ -103,7 +103,7 @@ func TestIndexBoundsUnreachable(t *testing.T) {
 		t.Fatal(errs)
 	}
 	for _, e := range errs {
-		if e.ID == diagnostics.IndexOutOfBounds || !strings.Contains(e.Message, "unreachable statement") {
+		if e.ID == diagnostics.IndexOutOfBounds || !strings.Contains(e.Message, "unreachable branch") && !strings.Contains(e.Message, "unreachable statement") {
 			t.Fatal(e)
 		}
 	}

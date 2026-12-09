@@ -30,7 +30,7 @@ impl Other {
     init(flag: bool) {}
 }
 
-fn Call(first: int, second: int) int {
+fn Call(first: int, second: int) int { discard second
     return first
 }
 

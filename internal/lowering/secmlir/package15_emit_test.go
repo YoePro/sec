@@ -178,6 +178,7 @@ fn Failure(value: Result[Point, Problem]) int {
             return 1
         }
         Err(ref problem) => {
+            discard problem
             return 0
         }
     }
@@ -216,6 +217,7 @@ fn Use() int {
     let p := ref pair
     let b := Peek(p)
     let same := p == ref pair
+    discard same
     let mut state := Pair { left: 1, right: 2 }
     Bump(state)
     let w := ref mut state

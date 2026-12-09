@@ -167,21 +167,19 @@ func (a *Analyzer) recordPathConditionFact(condition ast.Expression, holds bool)
 	a.activeConditionFacts = append(a.activeConditionFacts, a.activeProofFact(ResolvedConditionFact{Kind: ConditionFactBranchTrue, Condition: condition}))
 }
 
-// diagnoseRelationallyUnreachableBlock reports the first statement of a
-// branch whose condition earlier conditions on the path decide.
+// diagnoseRelationallyUnreachableBlock reports a branch or loop body (S3002)
+// or a switch case (S3003) whose condition earlier conditions on the path
+// decide.
 //
 // Rules:
-//   - rules/tooling/diagnostics.md — § 21(5) S3001 explains the control-flow fact
+//   - rules/tooling/diagnostics.md — §§ 21(2a), 21(6), 24(1)
 func (a *Analyzer) diagnoseRelationallyUnreachableBlock(block *ast.BlockStatement, conditionValue bool, region string) {
-	if block == nil || len(block.Statements) == 0 {
-		return
+	code := diagnostics.UnreachableBranch
+	if region == "case" {
+		code = diagnostics.UnreachableArm
 	}
-	a.addErrorAtTokenWithMetadata(
-		statementToken(block.Statements[0]),
-		diagnostics.UnreachableStatement,
-		fmt.Sprintf("Earlier conditions on this path prove the condition always %t, so this %s is impossible. Remove it or change the condition.", conditionValue, region),
-		"unreachable statement",
-	)
+	a.diagnoseUnreachableBlock(block, code,
+		fmt.Sprintf("Earlier conditions on this path prove the condition always %t, so this %s is impossible. Remove it or change the condition.", conditionValue, region))
 }
 
 // enterLoopBodyFacts invalidates every comparison fact established before a

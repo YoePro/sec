@@ -20,7 +20,7 @@ fn BorrowAsShared(values: ref mut int[]) ref int[] {
     return Identity(values)
 }
 
-fn Select(values: ref int[]) int {
+fn Select(values: ref int[]) int { discard values
     return 1
 }
 

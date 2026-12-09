@@ -55,5 +55,6 @@ impl <dBJ> {
 
 fn Preserve(energy: int) string {
     let base_unit := energy
+    discard base_unit
     return "Kind: energy; Scale:1/60; IsBaseunit"
 }

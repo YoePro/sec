@@ -14,7 +14,7 @@ import (
 // accepted.
 func TestProvenNullRawPointerDereferenceIsRejected(t *testing.T) {
 	wrap := func(body string) string {
-		return "module main\n\nfn Use(raw: RawPtr[int], other: RawPtr[int]) void {\n" + indentLines(body) + "\n}\n"
+		return "module main\n\nfn Use(raw: RawPtr[int], other: RawPtr[int]) void { defer { discard other }\n" + indentLines(body) + "\n}\n"
 	}
 	for _, body := range []string{
 		"unsafe {\n    let empty: RawPtr[int] := null\n    discard empty.Read()\n}",

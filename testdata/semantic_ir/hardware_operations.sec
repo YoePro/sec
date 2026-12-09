@@ -57,5 +57,6 @@ fn main() int {
         return 1
     }
     let snap := control.Snapshot()
+    discard snap
     return 0
 }

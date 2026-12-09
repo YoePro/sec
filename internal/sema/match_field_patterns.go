@@ -196,6 +196,7 @@ func (a *Analyzer) defineMatchFieldBindings(info matchPatternInfo) {
 		if !a.defineSymbol(field.Name, field.Type, false, token) {
 			continue
 		}
+		a.patternBindings = append(a.patternBindings, token)
 		a.bindDefinition(token, token)
 		a.assigned[field.Name] = true
 		a.clearRootPlaceState(field.Name)

@@ -91,12 +91,12 @@ fn WideForward(value: int128) Result[int128, Failure] {
 }
 fn HugeSource(value: uint256) Result[uint256, Failure] { return Ok(value) }
 fn HugeHandle(value: uint256) uint256 {
-  return try HugeSource(value) { Err(error) => 0 }
+  return try HugeSource(value) { Err(_) => 0 }
 }
 fn Specific(value: int) int {
   return try SmallSource(value) {
     Err(Failure.invalid) => 0
-    Err(error) => 1
+    Err(_) => 1
   }
 }
 fn Exhaustive(value: int) int {
@@ -109,7 +109,7 @@ fn SmallSource(value: int) Result[int, Failure] { return Ok(value) }
 fn Divide(left: int128, right: int128) int128 {
   return try left / right {
     Err(ArithmeticError.DivisionByZero) => 0
-    Err(error) => 1
+    Err(_) => 1
   }
 }
 `

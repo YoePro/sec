@@ -25,7 +25,7 @@ func TestExtendedExplanationFamilyCoverage(t *testing.T) {
 		"types-values":        {"types", "units", "literal", "operators", "bounds", "compile-time", "temporal", "collections"},
 		"platform-toolchain":  {"ffi", "unsafe", "asm", "linking", "backend", "pipeline", "compiler-capability", "compiler-resource", "testing"},
 		"ownership-memory":    {"ownership", "borrowing", "escape", "destruction", "cleanup", "variables", "initialization", "stack", "arena", "allocation"},
-		"declarations-names":  {"names", "modules", "projects", "declarations", "struct", "union", "interfaces", "members", "properties", "functions", "calls", "generics", "static", "attribute"},
+		"declarations-names":  {"names", "modules", "projects", "declarations", "struct", "union", "interfaces", "members", "properties", "functions", "calls", "generics", "static", "attribute", "lambdas"},
 		"lexer-parser":        {"lexer", "parser"},
 		"concurrency":         {"concurrency", "task", "atomic", "blocking", "thread", "thread-local"},
 	}

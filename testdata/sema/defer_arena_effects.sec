@@ -24,5 +24,6 @@ fn NestedCallable() void {
             let mut local: Arena := Arena {}
             local.Reset()
         }
+        discard worker
     }
 }

@@ -50,7 +50,9 @@ fn Main() int {
     let copied := n
     let pt := Point { x: 1 }
     let pt2 := pt
+    discard pt2
     let seen := Look(pt)
+    discard seen
     let moved :<- r
     let x := Consume(<-moved)
     let p := Pair { a: Res { id: 2 }, b: Res { id: 3 } }
@@ -58,6 +60,7 @@ fn Main() int {
     let take := capture(<-first) fn() Res {
         return first
     }
+    discard take
     return k + x + copied
 }
 `

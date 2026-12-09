@@ -21,23 +21,40 @@ module main
 
 fn Test(text: string, runes: rune[2], ptr: RawPtr[int], amount: decimal) void {
 	let canonicalLength: uint := text.Len
+	discard canonicalLength
 	let migrationLength: uint := text.len
+	discard migrationLength
 	let valueSize: uint := text.SizeOf
+	discard valueSize
 	let typeSize: uint := int32.SizeOf
+	discard typeSize
 	let minimum: int32 := int32.Min
+	discard minimum
 	let maximum: int32 := int32.Max
+	discard maximum
 	let bits: uint := int32.Bits
+	discard bits
 	let decimalScale: int32 := amount.Scale
+	discard decimalScale
 	let formatted: Result[string, StringError] := true.ToString()
+	discard formatted
 	let encoded: Result[byte[], CollectionError] := text.ToByteArray()
+	discard encoded
 	let mut bytes: byte[]
+	discard bytes
 	let chars: Result[char[], CollectionError] := text.ToCharArray()
+	discard chars
 	let decoded: Result[rune[], CollectionError] := text.ToRuneArray()
+	discard decoded
 	let joined: Result[string, StringError] := runes.ToString()
+	discard joined
 	let fromRunes: Result[string, StringError] := string.FromRuneArray(runes)
+	discard fromRunes
 	unsafe {
 		let address: RawPtr[byte] := text.Ptr
+		discard address
 		let migrationAddress: RawPtr[byte] := text.ptr
+		discard migrationAddress
 		let value: int := ptr.Read()
 		ptr.Write(value)
 	}
@@ -311,21 +328,32 @@ module main
 
 fn Test(values: int[], view: ref mut int[], users: list[int], entries: map[int, string], members: set[int]) Result[void, CollectionError] {
 	let arrayLength: uint := values.Len
+	discard arrayLength
 	let empty: bool := values.IsEmpty
+	discard empty
 	let bytes: uint := view.SizeOf
+	discard bytes
 	let listLength: uint := users.Len
+	discard listLength
 	let mapLength: uint := entries.Len
+	discard mapLength
 	let setLength: uint := members.Len
+	discard setLength
 	let listCount: uint := len(users)
+	discard listCount
 	let mapCount: uint := len(entries)
+	discard mapCount
 	let setCount: uint := len(members)
+	discard setCount
 	view.Fill(3)
 	view.Reverse()
 	try values.Append(4)
 	let removed: Option[int] := values.RemoveAt(0)
+	discard removed
 	values.Clear()
 	unsafe {
 		let data: RawPtr[int] := values.Ptr
+		discard data
 	}
 	return Ok()
 }
@@ -346,21 +374,37 @@ module main
 
 fn Inspect(v: vector[int, 4], m: matrix[int, 3, 4], t: tensor[int, 2, 3, 4], view: ref tensor_view[int, 3]) void {
 	let vectorRank: uint := v.Rank
+	discard vectorRank
 	let vectorShape: Shape[1] := v.Shape
+	discard vectorShape
 	let vectorStrides: Strides[1] := v.Strides
+	discard vectorStrides
 	let vectorContiguous: bool := v.IsContiguous
+	discard vectorContiguous
 	let vectorLen: uint := v.Len
+	discard vectorLen
 	let matrixRank: uint := m.Rank
+	discard matrixRank
 	let matrixShape: Shape[2] := m.Shape
+	discard matrixShape
 	let matrixStrides: Strides[2] := m.Strides
+	discard matrixStrides
 	let matrixContiguous: bool := m.IsContiguous
+	discard matrixContiguous
 	let matrixLen: uint := m.Len
+	discard matrixLen
 	let tensorRank: uint := t.Rank
+	discard tensorRank
 	let tensorShape: Shape[3] := t.Shape
+	discard tensorShape
 	let tensorStrides: Strides[3] := t.Strides
+	discard tensorStrides
 	let tensorContiguous: bool := t.IsContiguous
+	discard tensorContiguous
 	let tensorLen: uint := t.Len
+	discard tensorLen
 	let viewRank: uint := view.Rank
+	discard viewRank
 }
 `
 	assertSemaErrors(t, analyzeSourceRaw(t, input), nil)
@@ -537,7 +581,9 @@ module main
 fn Test(buffer: ref mut byte[]) void {
 	let mut borrowed := Arena.FromBuffer(buffer)
 	let one := borrowed.New[int]()
+	discard one
 	let many := borrowed.Alloc[int](2u)
+	discard many
 	borrowed.Reset()
 	borrowed.Release()
 

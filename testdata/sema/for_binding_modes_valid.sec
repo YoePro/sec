@@ -12,18 +12,20 @@ type Counter struct {
     count: int,
 }
 
-fn Inspect(handle: ref Handle) void {
+fn Inspect(handle: ref Handle) void { discard handle
 }
 
 fn Sequential(handles: ref Handle[], counters: ref mut Counter[]) void {
     let mut values: Counter[3] := [Counter{count: 0}, Counter{count: 1}, Counter{count: 2}]
     for ref value in values {
         let current: int := value.count
+        discard current
     }
     for index, ref mut value in values {
         value.count = index
     }
     for _, ref value in values {
+        discard value
     }
     for ref handle in handles {
         Inspect(handle)
@@ -35,9 +37,13 @@ fn Sequential(handles: ref Handle[], counters: ref mut Counter[]) void {
 
 fn Collections(s: ref set[int], m: ref mut map[string, int]) void {
     for ref value in s {
+        discard value
     }
     for ref key, ref mut value in m {
+        discard key
+        discard value
     }
     for _, ref value in m {
+        discard value
     }
 }

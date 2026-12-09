@@ -14,7 +14,7 @@ func analyzeWithCABIModel(t *testing.T, model layout.CABIModel, body string) []E
 	t.Helper()
 	p := parser.New(lexer.New(`module main
 extern "C" fn GetVersion(flags: c::uint) c::int
-fn Use(wide: int64, flag: bool, small: int32) void {
+fn Use(wide: int64, flag: bool, small: int32) void { defer { discard flag discard small discard wide }
 ` + body + `
 }
 `))

@@ -1,6 +1,6 @@
 module contextual_test
 
-fn test(value: string) void {
+fn test(value: string) void { discard value
 }
 
 fn CallTest() void {

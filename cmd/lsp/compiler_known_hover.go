@@ -54,6 +54,9 @@ func compilerKnownMemberHover(sourceRange lspRange, member sema.CompilerKnownMem
 	if member.TargetRestriction != "" {
 		contents += "\n\nAvailability: " + member.TargetRestriction + "."
 	}
+	if member.Selectable {
+		contents += "\n\nSelectable primitive wait: returns its ordinary result type. Only the selected branch commits; non-selected branches do not perform the operation."
+	}
 	contents += compilerKnownCallerObligations(member)
 	return hoverResult{Contents: markupContent{Kind: "markdown", Value: sema.CompilerKnownDisplayProse(contents)}, Range: sourceRange}
 }

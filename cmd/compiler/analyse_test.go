@@ -10,8 +10,8 @@ import (
 )
 
 const analyseFixture = `module main
-fn Consume(value: int) void {}
-fn Walk(values: ref int[], unused: int) void {
+fn Consume(value: int) void { discard value }
+fn Walk(values: ref int[], unused: int) void { discard unused
     for i in RANGE {
         Consume(values[i])
     }
@@ -74,7 +74,9 @@ func TestAnalyseCLI(t *testing.T) {
 				"main -> Walk [direct, synchronous]",
 				"effects:", "escape:",
 				"Walk(values ref int[]): access read, mutation no-mutation, ownership borrow-sufficient",
-				"Walk(unused int): access unused",
+				// An unused parameter is the mandatory S3103; the fixture discards
+				// it, which the demand reports as a whole-value read.
+				"Walk(unused int): access read",
 				"advisory pitfall.bounds.skipped-zero at " + advisory + ":5:",
 				"suggested-edit: start complete traversal at index 0",
 				"results: 0 errors, 0 unproven, 0 warnings, 1 advisory",

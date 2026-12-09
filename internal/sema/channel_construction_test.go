@@ -19,7 +19,7 @@ import (
 func TestChannelConstructionIsFallibleAndValidatesOptions(t *testing.T) {
 	analyze := func(body string) []Error {
 		t.Helper()
-		source := "module main\n\nfn F(capacity: uint, n: uint, options: ChannelOptions) Result[void, AllocationError] {\n" + body + "\n    return Ok()\n}\n"
+		source := "module main\n\nfn F(capacity: uint, n: uint, options: ChannelOptions) Result[void, AllocationError] { defer { discard capacity discard n discard options }\n" + body + "\n    return Ok()\n}\n"
 		parsed := parser.New(lexer.NewWithFile(source, "channel.sec")).Parse()
 		if parsed.HasErrors {
 			t.Fatal(parsed.Diagnostics)

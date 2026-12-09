@@ -28,7 +28,7 @@ func TestSetDefaultSource(t *testing.T) {
 		if tc.typ.Named {
 			typeName = tc.typ.Name
 		}
-		p := parser.New(lexer.New("module main\ntype Tags set[int, 3]\nfn Use() void { let value: " + typeName + " := " + got + " }"))
+		p := parser.New(lexer.New("module main\ntype Tags set[int, 3]\nfn Use() void {\n    let value: " + typeName + " := " + got + "\n    discard value\n}"))
 		a := sema.NewAnalyzer()
 		errors := a.Analyze(p.ParseProgram())
 		if len(p.Errors()) != 0 || len(errors) != 0 {

@@ -41,6 +41,7 @@ fn WideFields() int {
     let wide := ref mut outer.wide
     wide.large = 9
     let small := wide.small
+    discard small
     return 0
 }
 

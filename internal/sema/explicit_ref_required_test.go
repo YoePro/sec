@@ -67,7 +67,7 @@ fn Get(p: ref int) ref int {
 }
 `, diagnostics.EscapeLocalStorage},
 		"call argument borrows implicitly": {`module main
-fn Read(p: ref int) int { return 0 }
+fn Read(p: ref int) int { discard p return 0 }
 fn Use() int {
     let x := 1
     return Read(x)
@@ -110,7 +110,7 @@ func TestExplicitRefRequiredCanonicalHelp(t *testing.T) {
 	if want := "ref mut int is required here, got owned int; write `ref mut count`"; errors[0].Message != want {
 		t.Fatalf("message %q, want %q", errors[0].Message, want)
 	}
-	if errors := analyzeSourceRaw(t, "module main\nfn Use() int {\n    let count: int := 10\n    let countView: ref int := ref count\n    return 0\n}\n"); len(errors) != 0 {
+	if errors := analyzeSourceRaw(t, "module main\nfn Use() int {\n    let count: int := 10\n    let countView: ref int := ref count\n    discard countView\n    return 0\n}\n"); len(errors) != 0 {
 		t.Fatalf("explicit reference rejected: %v", errors)
 	}
 }

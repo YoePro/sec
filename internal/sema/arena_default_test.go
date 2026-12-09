@@ -44,6 +44,7 @@ fn Empty() int {
 fn Zero() Result[int64, AllocationError] {
     let mut second := Arena {}
     let none := try second.Alloc[int32](0)
+    discard none
     return Ok(0)
 }
 

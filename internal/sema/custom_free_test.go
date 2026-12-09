@@ -47,7 +47,7 @@ type Holder struct {
     pair: ResourcePair,
 }
 
-fn Release(raw: int) void {
+fn Release(raw: int) void { discard raw
 }
 `
 
@@ -81,7 +81,7 @@ impl extends Handle {
     }
 }
 
-fn Release(raw: int) void {
+fn Release(raw: int) void { discard raw
 }
 
 fn Use(handle: Handle) int {

@@ -15,13 +15,13 @@ import (
 // rules/control-flow/flowcontrol_for.md — §13A; rules/memory/references.md — §3.4(10).
 func TestTypePackIterationTemplate(t *testing.T) {
 	valid := `module main
-fn Touch[T](value: ref T) void {
+fn Touch[T](value: ref T) void { discard value
 }
-fn TouchMut[T](value: ref mut T) void {
+fn TouchMut[T](value: ref mut T) void { discard value
 }
 fn Shared[...Types](values: ...ref Types) uint {
     let mut n: uint := 0
-    for index, value in values {
+    for _, value in values {
         Touch(value)
         if n > 3 { break }
         n = n + 1
@@ -47,6 +47,7 @@ fn main() int {
     let mut a := 1
     let mut b := true
     let shared := Shared(ref a, ref b)
+    discard shared
     Exclusive(ref mut a, ref mut b)
     Owned(1, true)
     return 0
@@ -107,7 +108,7 @@ fn main() int {
 // may be copied is decided per selected call.
 // Rules: rules/declarations/functions.md — §38A(5)(2),(5),(7)(4),(3)(5).
 func TestTypePackIndexing(t *testing.T) {
-	prelude := "module main\nfn Touch[T](value: ref T) void {\n}\nfn TouchMut[T](value: ref mut T) void {\n}\nfn Same[T](x: ref T, y: ref T) void {\n}\n@noCopy\ntype Handle struct { Id: int }\n"
+	prelude := "module main\nfn Touch[T](value: ref T) void { discard value\n}\nfn TouchMut[T](value: ref mut T) void { discard value\n}\nfn Same[T](x: ref T, y: ref T) void { discard y discard x\n}\n@noCopy\ntype Handle struct { Id: int }\n"
 	assertSemaErrors(t, analyzeSourceRaw(t, prelude+`fn S[...Types](values: ...ref Types) void {
     Touch(values[1])
     Same(values[0], values[0])
@@ -115,14 +116,19 @@ func TestTypePackIndexing(t *testing.T) {
     Touch(values[k])
     let held := values[0]
     let again := ref values[0]
+    discard held
+    discard again
 }
 fn M[...Types](values: ...ref mut Types) void {
     TouchMut(values[0])
     let r := ref mut values[0]
+    discard r
 }
 fn O[...Types](values: ...Types) void {
     let first := values[0]
     let view := ref values[0]
+    discard first
+    discard view
 }
 fn main() int {
     let a := 1
@@ -161,7 +167,7 @@ fn main() int {
 		})
 	}
 	// An explicit borrow of a move-only element needs no copy.
-	assertSemaErrors(t, analyzeSourceRaw(t, prelude+"fn F[...Types](values: ...Types) void {\n    let view := ref values[0]\n}\nfn main() int {\n    let h := Handle { Id: 1 }\n    F(<-h)\n    return 0\n}\n"), nil)
+	assertSemaErrors(t, analyzeSourceRaw(t, prelude+"fn F[...Types](values: ...Types) void {\n    let view := ref values[0]\n    discard view\n}\nfn main() int {\n    let h := Handle { Id: 1 }\n    F(<-h)\n    return 0\n}\n"), nil)
 }
 
 // ToString() exists on every parameter, pack element and interface value and

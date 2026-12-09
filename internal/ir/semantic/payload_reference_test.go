@@ -145,6 +145,7 @@ fn ResultOk(value: Result[Point, Problem]) int {
             return point.x
         }
         Err(ref problem) => {
+            discard problem
             return 0
         }
     }
@@ -369,6 +370,7 @@ type Pair struct {
 fn Read(pair: Pair) int {
     match pair.left {
         Dot(ref value) => {
+            discard value
             return 1
         }
         Empty => {
@@ -565,6 +567,7 @@ fn Failure(value: Result[Point, Problem]) int {
             return 1
         }
         Err(ref problem) => {
+            discard problem
             return 0
         }
     }

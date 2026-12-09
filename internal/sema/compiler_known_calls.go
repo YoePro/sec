@@ -71,6 +71,13 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	lookupType := dereferenceType(receiverType)
+	// Endpoint validation and conditional select preparation stay with the
+	// channel producer; registry presentation must not add unconditional effects.
+	// Rules: rules/concurrency/channels.md — §§16–17; rules/concurrency/select.md — §54.
+	if isSenderType(lookupType) || isReceiverType(lookupType) {
+		return Type{}, expressionValue{}, false
+	}
+
 	if a.rejectRetiredStringSlice(lookupType, memberExpr.Property.Value, memberExpr.Property.Token) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}

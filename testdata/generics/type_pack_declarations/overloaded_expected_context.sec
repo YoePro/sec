@@ -1,4 +1,4 @@
 module main
-fn Context[T, ...Types](tag: bool, values: ...ref Types) Option[T] { return None }
-fn Context(tag: int) bool { return false }
+fn Context[T, ...Types](tag: bool, values: ...ref Types) Option[T] { discard tag return None }
+fn Context(tag: int) bool { discard tag return false }
 fn Use() Option[int] { return Context(true) }

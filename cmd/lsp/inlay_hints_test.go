@@ -24,9 +24,13 @@ fn Scale(value: int) int {
 fn main() void {
     let width := 3
     let area := Area(width, 4)
+    discard area
     let scaled := Scale(2)
+    discard scaled
     let point := Point{ x: 1, y: 2 }
+    discard point
     let label: string := "x"
+    discard label
 }
 `
 
@@ -97,11 +101,11 @@ type Figure union {
     Empty,
 }
 
-fn Inspect(value: ref string) int {
+fn Inspect(value: ref string) int { discard value
     return 1
 }
 
-fn Grow(values: ref mut list[int]) void {
+fn Grow(values: ref mut list[int]) void { discard values
 }
 
 fn Take(figure: Figure) int {

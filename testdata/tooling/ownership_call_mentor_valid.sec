@@ -5,9 +5,9 @@ type Packet struct { Value: Resource }
 type Choice union { Owned(Resource), Named { Value: Resource } }
 type Failure enum error { Failed }
 fn Consume(->value: Resource) void { discard value }
-fn ConsumeInt(->value: int) void {}
-fn InspectInt(value: int) void {}
-fn Use(value: ref Resource) void {}
+fn ConsumeInt(->value: int) void { discard value}
+fn InspectInt(value: int) void { discard value}
+fn Use(value: ref Resource) void { discard value}
 fn Valid() void {
     let resource := Resource { Raw: 1 }
     Consume(<-resource)

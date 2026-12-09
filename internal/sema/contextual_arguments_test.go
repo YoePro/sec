@@ -196,7 +196,7 @@ type Box struct {
 }
 
 impl Box {
-    fn Has(probe: Option[int]) bool {
+    fn Has(probe: Option[int]) bool { defer { discard probe }
         return true
     }
 }
@@ -208,7 +208,7 @@ fn Pick(value: Option[int]) int {
     }
 }
 
-fn Middle(a: int, value: Option[rune], b: int) int {
+fn Middle(a: int, value: Option[rune], b: int) int { discard value
     return a + b
 }
 

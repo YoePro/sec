@@ -17,7 +17,7 @@ fn Get() RawPtr[Device] {
         return null
     }
 }
-fn F(raw: RawPtr[Device], count: int) void {
+fn F(raw: RawPtr[Device], count: int) void { defer { discard count discard raw }
     `+body+`
 }
 `)

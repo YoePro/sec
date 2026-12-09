@@ -374,6 +374,7 @@ func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Ty
 			bindingToken = bindingIdentifier.Token
 			a.recordDefinition(bindingToken)
 			a.recordBinding(bindingToken, BindingLocal, bindingName, errorType, false)
+			a.patternBindings = append(a.patternBindings, bindingToken)
 		}
 		// The binding is a local of the handler, like a match payload binding.
 		a.symbols.set(bindingName, Symbol{Name: bindingName, Type: errorType, Mutable: false, Token: bindingToken, Storage: StorageOriginAutomatic, Local: a.inFunctionBody, ScopeDepth: a.scopeDepth})

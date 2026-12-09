@@ -1,6 +1,6 @@
 module main
 
-unsafe fn _rawSyscall3(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
+unsafe fn RawSyscall3(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
 	unsafe {
 		asm {
 			"syscall"

@@ -22,7 +22,9 @@ fn Sequential() Result[int64, AllocationError] {
     let mut buffer: byte[256]
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     let a := try arena.New[int64]()
+    discard a
     let b := try arena.New[int64]()
+    discard b
     return Ok(0)
 }
 
@@ -30,6 +32,7 @@ fn Padding() Result[int64, AllocationError] {
     let mut buffer: byte[256]
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     let values := try arena.Alloc[int32](4)
+    discard values
     return Ok(0)
 }
 
@@ -38,18 +41,22 @@ fn Branch(flag: bool) Result[int64, AllocationError] {
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     if flag {
         let a := try arena.New[int64]()
+        discard a
     } else {
         let b := try arena.Alloc[byte](40)
+        discard b
     }
     let c := try arena.New[int64]()
+    discard c
     return Ok(0)
 }
 
 fn Loop() Result[int64, AllocationError] {
     let mut buffer: byte[256]
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
-    for i in 0..<4 {
+    for _ in 0..<4 {
         let a := try arena.New[int64]()
+        discard a
     }
     return Ok(0)
 }
@@ -59,6 +66,7 @@ fn Bounded(count: uint) Result[int64, AllocationError] {
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     if count < 9 {
         let values := try arena.Alloc[byte](count)
+        discard values
     }
     return Ok(0)
 }
@@ -67,9 +75,12 @@ fn Window() Result[int64, AllocationError] {
     let mut buffer: byte[256]
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     let a := try arena.New[int64]()
+    discard a
     let b := try arena.New[int64]()
+    discard b
     arena.Reset()
     let c := try arena.Alloc[byte](10)
+    discard c
     return Ok(0)
 }
 
@@ -77,6 +88,7 @@ fn Zero() Result[int64, AllocationError] {
     let mut buffer: byte[256]
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     let values := try arena.Alloc[int32](0)
+    discard values
     return Ok(0)
 }
 
@@ -85,6 +97,7 @@ fn Open(flag: bool) Result[int64, AllocationError] {
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     while flag {
         let a := try arena.New[int64]()
+        discard a
     }
     return Ok(0)
 }
@@ -152,6 +165,7 @@ func TestArenaDemandInterproceduralBoundary(t *testing.T) {
 	helpers := arenaParameterEffectHelpers + `fn Deep(arena: ref mut Arena, again: bool) Result[void, AllocationError] {
     if again {
         let values := try arena.Alloc[byte](4u)
+        discard values
         try Deep(arena, false)
     }
     return Ok()
@@ -159,12 +173,12 @@ func TestArenaDemandInterproceduralBoundary(t *testing.T) {
 
 `
 	for name, test := range map[string]struct{ body, kind, expression string }{
-		"closed-no-allocation":    {"    Fill(mem)\n    let a := try mem.New[int64]()\n", "constant", "constant(15)"},
-		"recursive-no-allocation": {"    Ping(mem, 3)\n    let a := try mem.New[int64]()\n", "constant", "constant(15)"},
-		"allocating-callee":       {"    let a := try mem.New[int64]()\n    let more := try Allocate(mem)\n", "unknown", "sum(constant(15),unknown(Arena passed to Allocate))"},
-		"unbounded-recursion":     {"    let a := try mem.New[int64]()\n    try Deep(mem, true)\n", "unbounded", "sum(constant(15),unbounded(recursion through Deep))"},
+		"closed-no-allocation":    {"    Fill(mem)\n    let a := try mem.New[int64]()\n    discard a\n", "constant", "constant(15)"},
+		"recursive-no-allocation": {"    Ping(mem, 3)\n    let a := try mem.New[int64]()\n    discard a\n", "constant", "constant(15)"},
+		"allocating-callee":       {"    let a := try mem.New[int64]()\n    discard a\n    let more := try Allocate(mem)\n    discard more\n", "unknown", "sum(constant(15),unknown(Arena passed to Allocate))"},
+		"unbounded-recursion":     {"    let a := try mem.New[int64]()\n    discard a\n    try Deep(mem, true)\n", "unbounded", "sum(constant(15),unbounded(recursion through Deep))"},
 		"open-callable":           {"    let f := Fill\n    f(mem)\n", "unknown", "unknown(open callable receiving the Arena)"},
-		"reference-alias":         {"    let alias := ref mut mem\n    let more := try Allocate(alias)\n", "unknown", "unknown(Arena passed to Allocate)"},
+		"reference-alias":         {"    let alias := ref mut mem\n    let more := try Allocate(alias)\n    discard more\n", "unknown", "unknown(Arena passed to Allocate)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			source := helpers + "fn Use() Result[void, AllocationError] {\n    let mut buffer: byte[256]\n    let mut mem := Arena.FromBuffer(ref mut buffer[..])\n" + test.body + "    return Ok()\n}\n\nfn main() int {\n    return 0\n}\n"

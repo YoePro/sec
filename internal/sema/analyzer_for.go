@@ -148,6 +148,7 @@ func (a *Analyzer) analyzeForIterable(stmt *ast.ForStatement) {
 		}
 		if a.defineSymbol(binding.Name, bindingTypes[i], false, binding.Token) {
 			a.assigned[binding.Name] = true
+			a.patternBindings = append(a.patternBindings, binding.Token)
 		}
 	}
 	if len(a.errors) == errorsBefore {

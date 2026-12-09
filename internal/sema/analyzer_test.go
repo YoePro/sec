@@ -359,7 +359,7 @@ fn main() void {
 	live()
 }
 `)
-	assertSemaErrors(t, errors, []string{"unreachable statement at 10:3"})
+	assertSemaErrors(t, errors, []string{"unreachable branch at 10:3"})
 
 	graph := analyzer.CallGraph()
 	roots := graph.Roots()
@@ -434,7 +434,7 @@ fn Build() int {
 	return 1
 }
 
-fn TaskWork(value: int) void {}
+fn TaskWork(value: int) void { discard value}
 
 fn ThreadWork() void {}
 
@@ -1062,9 +1062,9 @@ func TestDecimalLiteralsAreExactAndWidthChecked(t *testing.T) {
 		body  string
 		valid bool
 	}{
-		"decimal fits":             {"let x: decimal := 9223372036854775807", true},
+		"decimal fits":             {"let x: decimal := 9223372036854775807\n    discard x", true},
 		"decimal overflows":        {"let x: decimal := 9223372036854775808", false},
-		"decimal128 wide":          {"let x: decimal128 := 123456789012345678901234567890.5", true},
+		"decimal128 wide":          {"let x: decimal128 := 123456789012345678901234567890.5\n    discard x", true},
 		"decimal128 overflows":     {"let x: decimal128 := 170141183460469231731687303715884105728", false},
 		"ascending fraction":       {"for x in 1.5..2.0 step 0.1 { discard x }", true},
 		"ascending mixed scale":    {"for x in 9.95..10.0 step 0.01 { discard x }", true},
@@ -1495,7 +1495,7 @@ fn Use(
 	strides: Strides[3],
 	layout: TensorLayout[3],
 	space: MemorySpace,
-) void {
+) void { discard space discard layout discard strides discard shape discard view discard image discard transform discard position discard flags discard lookup discard values
     return
 }
 `
@@ -2792,7 +2792,9 @@ let value: TimerValue
 fn Test() void {
 	config.Start(ClockSource.PLL_CLK)
 	let active := config.IsRunning
+	discard active
 	let count: uint32<ticks> := value.Count
+	discard count
 }
 
 hardware region RegisterSpace {
@@ -2883,10 +2885,14 @@ func TestExplicitCharRuneIntegerConversions(t *testing.T) {
 	input := `
 fn Scalars(value: char, scalar: rune) void {
 	let encoded: byte := byte(value)
+	discard encoded
 	let code: int := int(value)
 	let runeCode: int := int(scalar)
+	discard runeCode
 	let restored: char := char(code | 0x20)
+	discard restored
 	let widened: rune := rune(value)
+	discard widened
 }
 `
 	if errors := analyzeSource(t, input); len(errors) != 0 {
@@ -3120,7 +3126,7 @@ func TestUnitsV2CurrencyDerivationWarnsAndFactorConversionValidates(t *testing.T
 	input := `
 unit EUR currency
 unit SEK currency
-fn Convert(value: <SEK>, factor: decimal<EUR/SEK>) <EUR> { return <EUR>(value, factor) }
+fn Convert(value: <SEK>, factor: decimal<EUR/SEK>) <EUR> { defer { discard value } return <EUR>(value, factor) }
 fn Rate(value: <EUR>, seconds: decimal) decimal<EUR> { return value / seconds }
 `
 	analyzer, errors := analyzeSourceWithAnalyzer(t, input)
@@ -4987,7 +4993,7 @@ enum ClockSource: bit[2] {
 	External,
 }
 
-fn Convert(value: int) ClockSource {
+fn Convert(value: int) ClockSource { defer { discard value }
 	return ClockSource(value)
 }
 `
@@ -5642,7 +5648,7 @@ impl Vehicle {
 	}
 }
 
-fn Log(error: IOError) void {
+fn Log(error: IOError) void { defer { discard error }
 	return
 }
 
@@ -5683,7 +5689,7 @@ impl Vehicle {
 	}
 }
 
-fn Log(error: IOError) void {
+fn Log(error: IOError) void { defer { discard error }
 	return
 }
 
@@ -5988,7 +5994,7 @@ impl Counter {
 	property Mirror: int {
 		set next {
 			try Checked = next {
-				Err(error) => {
+				Err(_) => {
 					value = 0
 				}
 			}
@@ -6185,7 +6191,7 @@ func TestDiscardConvergesAfterConsumingCopyableArgument(t *testing.T) {
 	input := `
 module main
 
-fn Consume(-> value: int) void {}
+fn Consume(-> value: int) void { discard value}
 
 fn Use() void {
 	let value := 1
@@ -6270,11 +6276,11 @@ impl <W> {
 	system: SI
 }
 
-fn Convert(value: decimal<V>) decimal<V> {
+fn Convert(value: decimal<V>) decimal<V> { defer { discard value }
 	return value
 }
 
-fn Convert(value: decimal<W>) decimal<W> {
+fn Convert(value: decimal<W>) decimal<W> { defer { discard value }
 	return value
 }
 `
@@ -6307,11 +6313,11 @@ impl <Hz> {
 	system: SI
 }
 
-fn Convert(value: decimal<s>) decimal<Hz> {
+fn Convert(value: decimal<s>) decimal<Hz> { defer { discard value }
 	return decimal<Hz>(1.0)
 }
 
-fn Convert(value: float<s>) float<Hz> {
+fn Convert(value: float<s>) float<Hz> { defer { discard value }
 	return float<Hz>(1.0g)
 }
 `
@@ -6919,14 +6925,14 @@ fn ParseSpeed() Result[Speed, ParseError] {
 
 fn UseFallback() Speed {
 	let speed := try ParseSpeed() {
-		Err(error) => Speed(0)
+		Err(_) => Speed(0)
 	}
 	return speed
 }
 
 fn ConvertError() Result[Speed, IOError] {
 	let speed := try ParseSpeed() {
-		Err(error) => return Err(IOError.InvalidValue)
+		Err(_) => return Err(IOError.InvalidValue)
 	}
 	return Ok(speed)
 }
@@ -7015,6 +7021,7 @@ fn Cleanup() void {
 
 fn Test() void {
 	let mut value := 1
+	discard value
 	defer {
 		value = 2
 		Cleanup()
@@ -7113,7 +7120,7 @@ type Handle struct {
 	view: ref mut int,
 }
 
-fn Consume(handle: Handle) void {
+fn Consume(handle: Handle) void { discard handle
 }
 
 fn Valid() void {
@@ -7297,7 +7304,7 @@ fn Identity[T](value: T) T {
 	return value
 }
 
-fn Use(value: Stack[int], pair: Pair[string, int]) void {
+fn Use(value: Stack[int], pair: Pair[string, int]) void { defer { discard pair discard value }
 }
 
 fn Read(value: Stack[int]) int {
@@ -7628,6 +7635,7 @@ fn UseBool() bool {
 
 fn UseExpectedResult() void {
 	let value: Result[int, IOError] := Fail[string]("marker")
+	discard value
 }
 `
 
@@ -7696,7 +7704,7 @@ type Box[T] struct {
 	value: T,
 }
 
-fn TakeBoxes(first: Box[int], second: Box[int], third: Box[string]) void {
+fn TakeBoxes(first: Box[int], second: Box[int], third: Box[string]) void { discard third discard second discard first
 }
 
 fn Identity[T](value: T) T {
@@ -7705,9 +7713,13 @@ fn Identity[T](value: T) T {
 
 fn Use() void {
 	let a := Identity(1)
+	discard a
 	let b := Identity(2)
+	discard b
 	let c := Identity("hello")
+	discard c
 	let d := Identity[int](3)
+	discard d
 }
 `
 
@@ -7730,7 +7742,7 @@ type Node[T] struct {
 	next: Node[T],
 }
 
-fn Use(value: Node[int]) void {
+fn Use(value: Node[int]) void { defer { discard value }
 }
 `
 
@@ -7749,7 +7761,7 @@ type Node[T] struct {
 	children: Node[T][2],
 }
 
-fn Use(value: Node[int]) void {
+fn Use(value: Node[int]) void { defer { discard value }
 }
 `
 
@@ -7768,7 +7780,7 @@ type Infinite[T] struct {
 	next: Infinite[T[]],
 }
 
-fn Use(value: Infinite[int]) void {
+fn Use(value: Infinite[int]) void { defer { discard value }
 }
 `
 
@@ -7787,7 +7799,7 @@ type Node[T] struct {
 	children: ref Node[T][],
 }
 
-fn Use(value: Node[int]) void {
+fn Use(value: Node[int]) void { discard value
 }
 `
 
@@ -7863,10 +7875,12 @@ fn Fail[T]() Result[T, IOError] {
 
 fn UseLet() void {
 	let value: Result[int, IOError] := Fail()
+	discard value
 }
 
 fn UseAssignment() void {
 	let mut value: Result[string, IOError] := Err(IOError.failed)
+	discard value
 	value = Fail()
 }
 `
@@ -8066,7 +8080,7 @@ fn Accept[T: Named](value: T) void {
 	discard value
 }
 
-fn Use(value: Broken) void {
+fn Use(value: Broken) void { defer { discard value }
 	Accept(value)
 }
 `
@@ -8291,13 +8305,20 @@ fn NoError() Option[IOError] {
 }
 
 func TestLinuxPlatformErrorFile(t *testing.T) {
-	input, err := os.ReadFile("../../sec/platform/linux/error.sec")
+	path := "../../sec/platform/linux/error.sec"
+	input, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
 	}
-
-	errors := analyzeSourceRaw(t, string(input))
-	assertSemaErrors(t, errors, nil)
+	// Platform sources are diagnosed by their owner, not as user code
+	// (diagnostics.md § 22(5a)).
+	p := parser.New(lexer.NewWithFile(string(input), path))
+	program := p.ParseProgram()
+	if len(p.Errors()) != 0 {
+		t.Fatalf("parser errors: %v", p.Errors())
+	}
+	program.SourceProvenance = map[string]ast.SourceProvenance{path: ast.SourcePlatform}
+	assertSemaErrors(t, NewAnalyzer().Analyze(program), nil)
 }
 
 func TestGenericUnionPayloadConstructorErrors(t *testing.T) {
@@ -8845,7 +8866,7 @@ fn Read() Result[int, IOError] {
 fn Test() int {
 	match Read() {
 		Ok(value) => return value
-		Err(error) => return 0
+		Err(_) => return 0
 	}
 }
 `
@@ -8986,7 +9007,7 @@ fn ResultReturningArmAssigns(result: Result[int, IOError]) int {
 		Ok(number) => {
 			value = number
 		}
-		Err(error) => {
+		Err(_) => {
 			return 0
 		}
 	}
@@ -10442,10 +10463,15 @@ fn Use() void {
 	let channel := try Channel[Message](1) { Err(_) => { return } }
 	let tx :<- channel.Tx
 	let sent := tx.Send(Message{ value: 1 })
-	let ticket := tx.SendRevocable(Message{ value: 2 })
-	let revoke := ticket.Revoke()
-	discard sent
-	discard revoke
+	let revocable := tx.SendRevocable(Message{ value: 2 })
+    match revocable {
+        Accepted(ticket) => {
+            let revoke := ticket.Revoke()
+            discard revoke
+        }
+        Closed(message) => { discard message }
+    }
+    discard sent
 }
 `
 
@@ -10458,7 +10484,7 @@ fn Use() void {
 	}
 	ticket := analyzer.completionSymbols.get("ticket").Type
 	if typeDisplayName(ticket) != "MessageTicket[Message]" {
-		t.Fatalf("wrong SendRevocable result type: %+v display=%s", ticket, typeDisplayName(ticket))
+		t.Fatalf("wrong accepted-ticket payload type: %+v display=%s", ticket, typeDisplayName(ticket))
 	}
 	revoke := analyzer.completionSymbols.get("revoke").Type
 	if typeDisplayName(revoke) != "ChannelRevokeResult[Message]" {
@@ -10592,7 +10618,7 @@ type Message struct {
 	value: int,
 }
 
-fn Use(work: Task[int]) void {
+fn Use(work: Task[int], timeout: duration) void {
 	let channel := try Channel[Message](1) { Err(_) => { join work
         return } }
 	let tx :<- channel.Tx
@@ -10608,7 +10634,7 @@ fn Use(work: Task[int]) void {
 		result := await work => {
 			discard result
 		}
-		after 10 => {
+		after timeout => {
 		}
 		default => {
 		}
@@ -10624,11 +10650,11 @@ func TestSelectDefaultPlacementErrors(t *testing.T) {
 	input := `
 module main
 
-fn Use() void {
+fn Use(timeout: duration) void {
 	select {
 		default => {
 		}
-		after 1 => {
+		after timeout => {
 		}
 		default => {
 		}
@@ -10875,7 +10901,7 @@ func TestInlineAsmBlockCanReturnInt64(t *testing.T) {
 	input := `
 module main
 
-fn _sysWrite(fd: int64, ptr: RawPtr[byte], len: uint) int64 {
+fn SysWrite(fd: int64, ptr: RawPtr[byte], len: uint) int64 {
 	unsafe {
 		asm {
 			"syscall"
@@ -11088,7 +11114,7 @@ type Handle struct {
 	view: ref mut int,
 }
 
-fn Consume(handle: Handle) void {
+fn Consume(handle: Handle) void { discard handle
 }
 
 fn Valid() void {
@@ -11096,6 +11122,7 @@ fn Valid() void {
 	let handle := Handle{ view: ref mut value }
 	Consume(<-handle)
 	let copy := value
+	discard copy
 }
 `
 
@@ -11320,7 +11347,7 @@ fn Invalid() void {
 func TestCallSpreadIntoConsumingParametersKeepsArrayAvailable(t *testing.T) {
 	errors := analyzeSourceRaw(t, `
 module main
-fn Take(-> first: int, -> second: int) void {}
+fn Take(-> first: int, -> second: int) void { discard second discard first}
 fn Valid() int {
 	let values: int[2] := [1, 2]
 	Take(values...)
@@ -11387,6 +11414,7 @@ module main
 
 fn Invalid(first: int[9223372036854775807], second: int[1]) void {
 	let values := [first..., second...]
+	discard values
 }
 `
 
@@ -11428,6 +11456,7 @@ module main
 fn Test() void {
 	for i in 0..<10 {
 		let x := i
+		discard x
 	}
 
 	return
@@ -11440,6 +11469,7 @@ fn DecimalRange() void {
 
 	for value in start..<end step increment {
 		let copy: decimal := value
+		discard copy
 	}
 }
 
@@ -11450,6 +11480,7 @@ fn FloatRange() void {
 
 	for value in start..<end step increment {
 		let copy: float := value
+		discard copy
 	}
 }
 `
@@ -11465,26 +11496,32 @@ module main
 fn ArrayLoop(values: int[3]) void {
 	for value in values {
 		let copy: int := value
+		discard copy
 	}
 }
 
 fn SliceLoop(values: ref int[]) void {
 	for value in values {
 		let copy: int := value
+		discard copy
 	}
 }
 
 fn SliceIndexValueLoop(values: ref int[]) void {
 	for index, value in values {
 		let i: int := index
+		discard i
 		let copy: int := value
+		discard copy
 	}
 }
 
 fn StringIndexValueLoop(values: string) void {
 	for index, value in values {
 		let i: int := index
+		discard i
 		let r: rune := value
+		discard r
 	}
 }
 `
@@ -11516,12 +11553,14 @@ fn FromMutableStorage() void {
 	let mut counter := Counter { current: 0 }
 	for value in counter {
 		let typed: int := value
+		discard typed
 	}
 }
 
 fn FromOwnedTemporary() void {
 	for value in MakeCounter() {
 		let typed: int := value
+		discard typed
 	}
 }
 `
@@ -11726,7 +11765,7 @@ fn Test() int {
 `
 
 	errors := analyzeSourceRaw(t, input)
-	assertSemaErrors(t, errors, []string{"unreachable statement at 7:4"})
+	assertSemaErrors(t, errors, []string{"unreachable branch at 7:4"})
 }
 
 func TestWhileTrueWithBreakRequiresReturnAfterLoop(t *testing.T) {
@@ -12040,7 +12079,7 @@ fn Test() int {
 `
 
 	errors := analyzeSourceRaw(t, input)
-	assertSemaErrors(t, errors, []string{"unreachable statement at 7:4"})
+	assertSemaErrors(t, errors, []string{"unreachable branch at 7:4"})
 }
 
 func TestInfiniteForWithContinueMakesFollowingReturnUnreachable(t *testing.T) {
@@ -12281,7 +12320,7 @@ module main
 @noCopy
 type Session struct { id: int, }
 type Holder struct { session: Session, }
-fn Use(value: ref Session) void {}
+fn Use(value: ref Session) void { discard value}
 fn Test() void {
 	let session := Session { id: 1 }
 	discard Holder { session: <-session }
@@ -12340,13 +12379,15 @@ func TestLogicalShortCircuitDoesNotCommitImpossibleMove(t *testing.T) {
 module main
 @noCopy
 type Token struct { id: int, }
-fn Consume(-> token: Token) bool { return true }
-fn Use(value: ref Token) void {}
+fn Consume(-> token: Token) bool { discard token return true }
+fn Use(value: ref Token) void { discard value}
 fn Test() void {
 	let first := Token { id: 1 }
 	let second := Token { id: 2 }
 	let a := false && Consume(<-first)
+	discard a
 	let b := true || Consume(<-second)
+	discard b
 	Use(ref first)
 	Use(ref second)
 }
@@ -12358,11 +12399,11 @@ func TestOverloadedNamedFunctionValueUsesExplicitTargetType(t *testing.T) {
 	input := `
 module main
 
-fn Convert(value: int) string {
+fn Convert(value: int) string { defer { discard value }
 	return "int"
 }
 
-fn Convert(value: string) int {
+fn Convert(value: string) int { defer { discard value }
 	return 1
 }
 
@@ -12559,9 +12600,13 @@ module main
 
 fn Test(number: int, fraction: float64, character: char, codepoint: rune, text: string) void {
 	let numeric := number < fraction
+	discard numeric
 	let characters := character <= 'z'
+	discard characters
 	let codepoints := codepoint > 'a'
+	discard codepoints
 	let strings := text >= "prefix"
+	discard strings
 }
 `
 	assertSemaErrors(t, analyzeSourceRaw(t, valid), nil)
@@ -12729,13 +12774,21 @@ fn Test(
 	secondRef: ref int,
 ) void {
 	let bools := flag == false
+	discard bools
 	let enums := state != State.ready
+	discard enums
 	let structs := left == right
+	discard structs
 	let unions := choice != choice
+	discard unions
 	let arrays := values == values
+	discard arrays
 	let shapedLiteral := percent == 50
+	discard shapedLiteral
 	let pointers := first != second
+	discard pointers
 	let references := firstRef == secondRef
+	discard references
 }
 `
 	assertSemaErrors(t, analyzeSourceRaw(t, valid), nil)
@@ -12800,16 +12853,26 @@ fn Test(text: string, character: char, codepoint: rune) Result[int, StringError]
 	// the fully compile-time-folded form needs no try.
 	let stringString: string := try text + " suffix"
 	let stringChar: string := try text + character
+	discard stringChar
 	let charString: string := try character + text
+	discard charString
 	let stringRune: string := try text + codepoint
+	discard stringRune
 	let runeString: string := try codepoint + text
+	discard runeString
 	let charChar: string := try character + 'x'
+	discard charChar
 	let runeRune: string := try codepoint + 10r
+	discard runeRune
 	let charRune: string := try character + codepoint
+	discard charRune
 	let runeChar: string := try codepoint + character
+	discard runeChar
 	let folded: string := "SEC " + "language" + " compiler"
+	discard folded
 
 	let mut appended: string := stringString
+	discard appended
 	appended += character
 	appended += codepoint
 	appended += text

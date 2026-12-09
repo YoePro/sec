@@ -95,7 +95,7 @@ func TestPitfallEndpointFlowOmitsSemaProvenDeadAccess(t *testing.T) {
 	}
 	found := false
 	for _, diagnostic := range errors {
-		found = found || diagnostic.ID == diagnostics.UnreachableStatement
+		found = found || diagnostic.ID == diagnostics.UnreachableBranch
 	}
 	if !found {
 		t.Fatalf("missing owning reachability error: %v", errors)

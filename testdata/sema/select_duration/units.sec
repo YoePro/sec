@@ -1,0 +1,19 @@
+// Ordinary resolved metadata; no built-in unit spelling is assumed by select.
+unit selecttick physical
+impl <selecttick> {
+    Kind: time
+    Dimension: [time^1]
+    Scale: 1 / 1000000000
+}
+unit selectstep physical
+impl <selectstep> {
+    Kind: time
+    Dimension: [time^1]
+    Scale: 1 / 1000000000
+}
+unit selectlength physical
+impl <selectlength> {
+    Kind: length
+    Dimension: [length^1]
+    Scale: 1
+}

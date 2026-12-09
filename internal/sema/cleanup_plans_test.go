@@ -246,7 +246,7 @@ fn Plain() Result[int, IndexError] {
     return Ok(1)
 }
 
-fn Look(result: ref Result[Handle, IndexError]) void {
+fn Look(result: ref Result[Handle, IndexError]) void { discard result
 }
 
 type Holder struct {
@@ -313,7 +313,7 @@ fn Fresh() Option[Handle] {
 fn Sink(->handle: Handle) void {
 }
 
-fn Look(option: ref Option[Handle]) void {
+fn Look(option: ref Option[Handle]) void { discard option
 }
 `
 	const moved = `

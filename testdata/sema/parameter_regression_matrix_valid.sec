@@ -29,7 +29,7 @@ fn Beta(node: ref Node, again: bool) int {
     if again { return Alpha(node.next, false) }
     return node.value
 }
-fn NestedParameter(frame: Frame) void {
+fn NestedParameter(frame: Frame) void { discard frame
     let operation := fn(frame: Frame) int { return frame.a }
     discard operation
 }
@@ -41,10 +41,10 @@ fn ForeignBuffer(values: int32[100]) int32 {
 }
 fn ForeignCallback(operation: fn(int32) int32, value: int32) int32 { return operation(value) }
 fn CopyCapture(frame: Frame) void {
-    let operation := capture(frame) fn() int { return 0 }
+    let operation := capture(frame) fn() int { return frame.a }
     discard operation
 }
 fn MoveCapture(frame: Frame) void {
-    let operation := capture(<-frame) fn() int { return 0 }
+    let operation := capture(<-frame) fn() int { return frame.a }
     discard operation
 }

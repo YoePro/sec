@@ -6,7 +6,7 @@ fn Constant() uint8 { return uint8(Wide.Small) }
 fn Domain(value: Fits) int8 { return int8(value) }
 fn Fallible(value: Wide) uint8 { return try uint8(value) { Err(_) => 0 } }
 fn Concrete() uint8 { return uint8(Generic[int].Small) }
-fn Read(value: Wide) uint8 { return 1 }
+fn Read(value: Wide) uint8 { discard value return 1 }
 fn Ordinary(value: Wide) uint8 { return Read(value) }
 fn Nested() uint8 { return uint8(Generic[Wide].Small) }
 type Box[T] struct { Value: T }

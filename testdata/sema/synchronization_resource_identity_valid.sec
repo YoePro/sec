@@ -7,13 +7,16 @@ type State struct {
 
 fn Observe(first: ref Mutex[int], second: ref Mutex[int]) void {
     let firstAlias := first
+    discard firstAlias
     let secondAlias := second
+    discard secondAlias
 }
 
 fn Stored() void {
     let state := State { First: Mutex(1), Second: Mutex(2) }
     let first := ref state.First
     let alias := ref state.First
+    discard alias
     let second := ref state.Second
     Observe(first, second)
 }

@@ -10,9 +10,11 @@ fn Pause() void {
 
 fn TaskWork() void {
     let current := Task.Current()
+    discard current
     Task.Yield()
     let observe := Observe
     let observed := observe()
+    discard observed
     defer {
         Pause()
     }
@@ -20,11 +22,13 @@ fn TaskWork() void {
 
 fn ThreadWork() void {
     let physical := Thread.Current()
+    discard physical
     Thread.Yield()
 }
 
 fn main() void {
     let physical := Thread.Current()
+    discard physical
     Thread.Yield()
     let work := try spawn TaskWork() { Err(_) => { return } }
     await work

@@ -187,7 +187,7 @@ func TestParameterizedAndAggregateMatrix(t *testing.T) {
 						action = "Accept(value)"
 					}
 					if conversion {
-						action = "unsafe { let converted := CastTarget(value) }"
+						action = "unsafe { discard CastTarget(value) }"
 						allowed = c.convert
 					}
 					text := strings.NewReplacer("ACTION", action, "TARGET", c.target, "SOURCE", c.source).Replace(string(data))

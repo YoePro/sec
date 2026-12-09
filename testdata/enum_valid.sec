@@ -81,7 +81,7 @@ impl Vehicle {
     }
 }
 
-fn AcceptColor(value: Color) void {
+fn AcceptColor(value: Color) void { discard value
 }
 
 fn ReturnColor() Color {
@@ -146,7 +146,7 @@ fn ExplicitConversionBetweenEnums() bool {
     let color: Color := Color.red
     let numeric: int := int(color)
     let other: OtherColor := try OtherColor(numeric) {
-        Err(error) => OtherColor.red
+        Err(_) => OtherColor.red
     }
 
     return int(other) == numeric

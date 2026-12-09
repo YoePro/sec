@@ -39,6 +39,21 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude claim — governance/errors_diagnostics.yaml unused/dead analyses (2026-12-09)
+
+Working the remaining errors_diagnostics items (S3103/S3104/S3107, S3002/S3004/S3005).
+Heads-up for Codex: now mandatory errors in every valid source and test literal —
+S3101 (unused `let mut` **and unused pattern bindings**: for/match/`is`/try-handler/select),
+S3102 (unused `let`), S3103 (unused parameter of a function, inherent method or
+directly called local lambda), S3104 (import whose qualifier the file never names), S3105
+(unused capture), S3106 (unused generic parameter of a function/inherent method),
+S3107 (unreferenced `_name`/`__name` module-scope declaration).
+Use `_` (where the pattern allows it) or `discard name`; remove unused imports.
+S3002 landed: if/else-if branches and while bodies decided by constant, relational or known-state
+proofs now report S3002 (was S3001); path-fact-impossible switch cases report S3003. S3001 stays for
+statements after terminators/exhausted chains/non-exiting loops. Tests asserting S3001 for such
+branches must expect diagnostics.UnreachableBranch / "unreachable branch".
+
 ## Claude release — decided MD cleanup (2026-12-04)
 
 Owner decision: a decided MD leaves missing-decisions.yaml once its rulebook
@@ -804,7 +819,31 @@ Also closed declaration-reparse-formatter-wiring (internal/formatter/snapshot.go
 Reparse). formatting.yaml now has no remaining items; cst-lexical-foundation and formatter-v2 are implemented.
 
 
-## Claude claim — allocation.yaml (2026-12-08)
+## Claude claim — errors_diagnostics.yaml unused/dead analyses (2026-12-09)
+
+Owner 2026-12-09: S3101-S3107 and S3002/S3004/S3005 are mandatory errors (diagnostics.md §§ 21(2a), 22(5a)),
+and every fixture is migrated (no helper filtering). Split the two broad items into eleven sub-points. Done:
+S3003 unreachable-arm registered; switch covered cases moved S3001 -> S3003 (sema/CLI/LSP tests updated),
+raw match-arm errors migrated. Also added the 16 MD-161 rows of testing.md § 43 to
+internal/traceability/testing_matrix_test.go (open LT-B3b/LT-B3c).
+S3101/S3102 landed (internal/sema/unused_locals.go): an unused local `let mut`/`let` is now a mandatory
+error. **Heads-up for Codex:** new Sec test sources must use or `discard` every local; all existing
+tests/testdata were migrated (~850 `discard` lines, placed directly after the `let`). Also touched:
+internal/ir/semantic/builder.go statementToken now keys *ast.DiscardStatement (Sema lifetime ends before a
+discard were dropped); package15 acceptance allows OpDiscardValue; cmd/lsp source_diagnostics.go and
+diagnostics_batch.go drop non-use proofs (diagnostics.IsNonUseProof) for documents with parser diagnostics.
+Seen failing from your in-flight select/compiler-known work (not touched): TestAttributeCompletion,
+TestParameterUsageCompleteOperations, TestInterfaceRequirementToolingFacts. Claim continues for the
+remaining errors_diagnostics.yaml items.
+
+## Claude note — MD-045 frontend left to Codex (2026-12-09)
+
+Saw the Codex claim on MD-045 formatter guarantees (parser registry prerequisite) after briefly claiming the
+same area; withdrew without editing any file. Removed my own probe files internal/formatter/zz_probe_test.go
+and zz_probe2_test.go (thanks for preserving them). The dependent attributes.yaml items (value validation,
+named function-type effects, contract normalization) stay open for whoever takes them after the registry lands.
+
+## Claude release — allocation.yaml (2026-12-09; worked 2026-12-08)
 
 Owner 2026-12-08: Claude picks one governance file and works it down; chosen allocation.yaml
 (P19 home: allocation context, Arena, allocation effects). Working set: governance/allocation.yaml
@@ -882,3 +921,902 @@ platform +2, compiler +1, errors_diagnostics +1, formatting +1, parser +1,
 tooling +1, tooling_projects +1, testing 0 (LT-B3b/LT-B3c rewritten). Plus 70
 MD-045 and 25 MD-161 required_tests. No action required from Codex; Remove at
 next cleanup.
+
+## Codex claim — MD-045 formatter guarantees (2026-12-09)
+
+Taking tooling.formatter-v2's last Remaining point. Scope: parser attribute
+registry/attachment syntax prerequisite, formatter conformance tests and owning
+governance evidence. No allocation inference or callable guarantee proof work.
+Preserving the existing untracked internal/formatter/zz_probe_test.go.
+
+## Codex release — MD-045 formatter guarantees (2026-12-09)
+
+Closed the complete last tooling.formatter-v2 Remaining point; formatting.yaml
+Remaining 1 -> 0, implemented 211 -> 212. Global compiler Remaining 1898 -> 1897
+against /tmp/sec-format-before-20261209.json. No testing.yaml or MCP changes.
+
+Files: internal/parser/attributes.go adds stackBound/noReentry argument shapes,
+callable-type attachment/registry target and retains repeated stack bounds for
+later semantic measurement normalization. Existing Sema capability rejection of
+unimplemented guarantees is retained. internal/formatter/named_type_alignment.go
+breaks simple-type alignment groups at parser-confirmed attribute boundaries,
+including inline input, preventing a first/second-pass layout mismatch.
+Tests: internal/formatter/callable_guarantees_test.go and
+internal/parser/callable_guarantee_syntax_test.go. The formatter uses the shared
+parser/CST path; no separate formatter grammar. Updated formatting governance and
+removed two now-documented functions from the traceability baseline.
+
+Validation: full formatter, parser and CST suites passed separately; focused
+parser/formatter race tests, rulebook traceability and vet passed. CLI/LSP corpus
+parity passed. Full traceability fails TestTestingRegressionMatrix (testing.md
+§43: 90 rows, matrix 74); outside this request. Semantic attribute-value checks,
+measurement-level duplicates, named callable invocation effects and guarantee
+proof/normalization remain open in attributes.yaml; this closes formatting only.
+Parser MD-045 governance point is not claimed complete: its full recovery/CST
+acceptance remains with that owner. Claude's probe files were removed by Claude.
+All Codex working sets released; no commit.
+
+## Codex claim — MD-045 parser conformance (2026-12-09)
+
+Taking frontend.grammar-conformance's complete MD-045 Remaining point:
+named callable declaration attributes, interface guarantee syntax, invalid
+inline attributes, recovery and parser-owned CST roles. Scope internal/parser,
+internal/cst tests/necessary fixes and governance/parser.yaml. No Sema analysis,
+attribute value/proof validation or diagnostics-rulebook edits; Claude's current
+analyzer_analysis_pipeline.go/zz_unused_probe.go work is left alone.
+
+MD-045 parser claim progress: attributes.go now treats §68(8)'s callable
+attribute set as closed even against attributeOnAnyTopLevel (@when/@target),
+and excludes ref-wrapped function types from the direct callable target.
+AttributeInfo.AllowedOn uses the same closed-set behavior. Focused recovery
+and CST-role tests cover accepted/rejected forms; no Sema files changed.
+
+## Codex release — MD-045 complete parser point (2026-12-09)
+
+Closed frontend.grammar-conformance's complete MD-045 grammar/recovery/CST
+point, moving its original text intact: parser.yaml Remaining 7 -> 6,
+current ID Remaining 3 -> 2. Syntax support from the formatter release is now
+covered by interface receiver modes, callable capabilities, documentation,
+independent require(thread), invalid inline/field/noncallable/ref-wrapped
+placements, malformed argument recovery preserving later members/declarations,
+and exact lossless CST-role tests.
+
+Changed this turn: internal/parser/attributes.go rejects general top-level
+selection attributes on named callable types (closed guarantee set §68(8)),
+keeps AttributeInfo.AllowedOn consistent, and excludes ref-wrapped function
+types. internal/parser/interface_declarations.go documents MD-045 support.
+Extended internal/parser/callable_guarantee_syntax_test.go; added
+internal/cst/callable_guarantee_roles_test.go; synchronized governance/parser.yaml.
+No Sema/proof/value-normalization implementation is claimed; attributes.yaml
+retains those remaining points. No testing.yaml or MCP changes.
+
+Full parser/CST/formatter suites pass (177.511s/20.869s/33.414s); focused race,
+vet and rulebook traceability pass. Full traceability still fails the separate
+TestTestingRegressionMatrix mismatch (90 rulebook rows, 74 matrix rows).
+Governance check/format/paths and diff whitespace pass. Snapshot comparison
+also observes Claude's nine new errors_diagnostics Remaining items; Codex's
+contribution is parser -1, not the combined global increase of +8.
+Re-read latest handoff before release; all Codex working sets released. No commit.
+
+## Codex claim — native Sec ABI generation identity (2026-12-09)
+
+Taking lowering.abi-model's complete point "introduce a native Sec ABI schema
+and version identity without promising binary compatibility across arbitrary
+Sec 0.1 compiler revisions". Scope new internal/abi identity contract/tests and
+governance/lowering.yaml. No invented active physical ABI, no calling-convention
+classification, artifact compatibility or linker acceptance claim; those retain
+their separate Remaining owners. No overlap with Claude's diagnostics work.
+
+## Codex release — native Sec ABI generation identity (2026-12-09)
+
+Closed the whole lowering.abi-model schema/version-identity point (original
+text moved intact). lowering.yaml Remaining 97 -> 96; this ID 42 -> 41,
+planned -> partial. Files: internal/abi/native_identity.go and
+native_identity_test.go, governance/lowering.yaml. No existing ABI producer or
+active schema is invented: selected native schema plus ABI-relevant compiler
+version are explicit opaque identities. CanonicalKey is an exact deterministic
+generation key only; CheckSameGeneration rejects unknown/missing/malformed
+identities and either schema or compiler-version mismatch, retaining both
+identities in a typed diagnostic. Equality never proves full physical ABI
+compatibility. CallABIPlan/classification, persisted metadata transport and
+linker acceptance remain their own open points. No compiler-host defaults,
+C/system ABI coercion or new source syntax.
+
+Normal/race ABI tests and vet pass; governance check/format/path validation
+and git diff --check pass. Full traceability currently fails on Claude's
+internal/sema:localWritesAreObservable lacking a rulebook doc reference;
+please add that reference before release. The earlier testing matrix mismatch
+no longer appears. No Sema, diagnostics, MCP or testing.yaml edits by Codex.
+Latest handoff read before release; all Codex working sets released; no commit.
+
+## Codex claim — lowering.yaml ABI identity families (2026-12-09)
+
+Owner requests staying with one governance file: continuing governance/lowering.yaml,
+lowering.abi-model's complete native-versus-C/system ABI identity point. Scope
+internal/abi family-qualified identities and tests, same lowering fragment.
+No physical convention defaults/equivalence, no changes to Claude's tests/Sema
+or diagnostics. ABI rulebook §§3–5 defines the identity separation; no missing
+semantic decision is needed for this point.
+
+## Codex release — lowering.yaml ABI identity families (2026-12-09)
+
+Staying with governance/lowering.yaml per owner direction. Closed the entire
+lowering.abi-model identity-separation point: fragment Remaining 96 -> 95;
+ID Remaining 41 -> 40, implemented 1 -> 2. Original point moved intact.
+
+New files internal/abi/convention_identity.go and convention_identity_test.go:
+canonical Sec/C/system family identities, explicit selected model identities,
+mandatory native schema/compiler generation only for Sec, foreign-family
+rejection of native metadata, family-qualified deterministic keys. C/system
+stay distinct even with the same model spelling. No physical ABI/defaults,
+argument classification, C/system equivalence or artifact compatibility is
+asserted. These remain their separate Remaining owners. No new MD: abi.md
+§§3–5 already settles this identity distinction; producer absence is an
+implementation dependency, not an undefined semantic decision.
+
+Normal/race ABI tests and vet pass; governance check/format/path validation
+and git diff --check pass. Full traceability still reports the concurrent
+internal/sema:localWritesAreObservable doc-reference issue; no Sema edits by
+Codex. Only lowering.yaml changed among governance files. No sec/MCP/testing
+changes. Latest handoff checked before release; all Codex working sets released.
+
+## Codex claim — lowering.yaml ABI family resolution (2026-12-09)
+
+Continuing lowering.abi-model's complete independent Sec/C/system family
+resolution point. Scope internal/abi plan-qualified immutable resolution and
+explicit plan-scoped system/C equivalence, tests and governance/lowering.yaml.
+No physical ABI classification/defaults, Sema or LLVM convention changes.
+
+## Codex release — lowering.yaml ABI family resolution (2026-12-09)
+
+Closed independent Sec/C/system family resolution point in lowering.abi-model:
+fragment Remaining 95 -> 94; ID Remaining 40 -> 39. Original text moved intact.
+New internal/abi/convention_resolution.go/test.go freezes complete explicit
+family selections for one plan, rejects missing/duplicate/invalid selections,
+and permits physical system->C reuse only with an explicit declaration matching
+that plan and both selected models, retaining declaration provenance. Identity
+queries preserve system as system; physical queries apply only authorized reuse.
+Equal model names alone never authorize reuse. Input order and caller mutations
+do not affect the frozen result. Shared identity text validation moved into
+identity_component.go and reused by native_identity.go/convention_identity.go.
+
+This completes the family-resolution service, not active CompilationPlan
+ABIModel wiring, target-model qualification, ABI transport classification or
+LLVM convention emission. Those retain their separate Remaining points.
+No missing semantic decision: ABI §§3–4 define this contract. No new MD.
+
+Normal/race ABI tests, vet and FULL traceability pass now (Claude's earlier
+localWritesAreObservable issue is fixed). Governance check/format/27 paths and
+git diff --check pass. Only lowering.yaml changed among governance files.
+Latest handoff read; no Sema/MCP/sec/testing edits, no commit; all Codex working
+sets released.
+
+## Codex claim — lowering.yaml canonical ABI argument records (2026-12-09)
+
+Continuing lowering.abi-model's complete ABIArgInfo/ABIValuePart representation
+point (remaining 6). Scope internal/abi immutable classification records,
+validation, tests and governance/lowering.yaml. ABI §§8–14 and P25 §§12,33
+define the record contract. No target classifier, MLIR encoding or physical
+register assignment; no overlap with Claude's diagnostics work.
+
+## Codex release — lowering.yaml canonical ABI argument records (2026-12-09)
+
+Closed the full ABIArgInfo/ABIValuePart representation point in lowering.abi-model:
+fragment Remaining 94 -> 93; ID Remaining 39 -> 38. Original text moved intact.
+Only governance/lowering.yaml changed among governance files.
+
+New internal/abi/argument.go and argument_test.go define immutable argument and
+value-part records for direct/split, indirect and ignored transport, explicit
+parameter/return/foreign-vararg source position, bit offsets/widths, byte
+alignment, abstract machine classes/refinements, sign/zero extension, coercion
+identity, semantic field correspondence, transport attributes and classification
+provenance. Indirect storage roles/copy-in/out are compiler ABI machinery, not
+Sec ownership actions. Constructors reject unresolved/mixed forms, invalid
+position/storage combinations, overflowing ranges, bad alignments and ambiguous
+attributes; all nested mutable input/snapshot data is detached. No target size
+heuristics, register names or invented LLVM types. The validator intentionally
+does not impose field disjointness or offset alignment on representation pieces.
+
+Normal/race ABI tests, vet and full traceability pass. ABI package coverage 97.5%.
+Governance check/format/29 paths and git diff --check pass. This closes record
+representation only: position/model-specific classification, layout checking,
+CallABIPlan construction/verification and physical lowering remain their own
+Remaining points. ABI §§8–14/P25 §§12,33 provide the decision basis; no new MD.
+Latest handoff read; no Sema/MCP/sec/testing edits, no commit; working sets released.
+
+## Codex claim — concurrency_select.yaml LSP exact selectable operations (2026-12-09)
+
+Owner requests a focused fragment with <20 remaining: choosing
+concurrency_select.yaml (9 Remaining), complete LSP hover/completion/navigation
+point. Scope shared Sema selectable-member facts, cmd/lsp select presentation
+and tests, this one governance fragment. No diagnostic registry/policy work.
+No runtime/select wait-set implementation claim.
+
+Select LSP claim progress: missing channel endpoint member registry was the
+cause of absent Receiver/Sender completion/hover. Added channel_member_contracts.go
+(shared signatures, nonblocking Try exclusions, ordinary navigation); existing
+inferChannelCall remains the arity/move/lifetime/effect authority. Generic member
+inference explicitly leaves endpoints to that producer, preventing unconditional
+blocking effects during select preparation. Also found/fixed the old
+SendRevocable -> MessageTicket typing: channels.md §12 and select.md §58 already
+require ChannelRevocableSendResult = Accepted(MessageTicket[T]) | Closed(T).
+Added that builtin result and updated only TestChannelSendAndRevokeTypes' source
+to match the accepted/closed result before using a ticket (other concurrent test
+edits preserved). Additional small changes in types.go/analyzer_inference.go,
+compiler_known_calls.go and analyzer.go (branch fact map/reset/query retention).
+No new MD; the result rule is already decided. Do not retain the old ticket-only
+fixture. Runtime pre-commit Closed(T) ownership remains with channel lowering.
+
+## Codex release — concurrency_select.yaml exact LSP surface (2026-12-09)
+
+Closed the whole LSP hover/completion/navigation point in the focused (<20)
+fragment concurrency_select.yaml: Remaining 9 -> 8, implemented 13 -> 14; ID
+concurrency.select-v2 has the same counts. Original point moved intact. Other
+concurrent -1 is Claude's errors_diagnostics work, not claimed by Codex.
+
+New files: internal/sema/select_tooling.go/test.go (accepted detached branch
+facts and reset), channel_member_contracts.go (ordinary endpoint registry and
+canonical revocable-send result); cmd/lsp/select_completion.go, select_hover.go,
+select_tooling_test.go. Existing files touched: select_operations.go,
+compiler_known_members.go, compiler_known_calls.go, analyzer.go (map/reset and
+branch publication), analyzer_inference.go (endpoint facts/result), types.go,
+analyzer_test.go (only the channel send/revoke fixture), cmd/lsp/completion.go,
+hover.go, main.go, compiler_known_hover.go and the traceability baseline (shrink).
+Concurrent Sema/diagnostic changes were preserved.
+
+Select candidates use shared Sema receiver contracts, never names alone:
+Receive, Send, SendRevocable and ProcessObserver.Wait; Try*, CancelRequested,
+ordinary methods and unavailable surfaces are not invented as primitive waits.
+Only candidate-position member completion is filtered; nested arguments, branch
+bodies and ordinary selectors retain ordinary completion. Incomplete rx. works.
+Ordinary operation signatures/results/navigation are retained; accepted join and
+await keywords show ordinary result/lifecycle rules and navigate virtual keyword
+rule docs, not select-only functions. Registry metadata does not add unconditional
+blocking during select preparation; inferChannelCall retains validation/effects.
+
+Prerequisite old compiler bug fixed under settled channels.md §12/select.md §58:
+SendRevocable returns ChannelRevocableSendResult[T] = Accepted(MessageTicket[T])
+| Closed(T), not MessageTicket[T] directly. Updated the obsolete test to inspect
+Accepted before Revoke. No new MD: this is decided behavior. Runtime pre-commit
+ownership realization and full channel/core declarations remain their owners;
+no other governance file was edited by Codex this turn.
+
+Broad focused Sema/compiler/LSP select/channel/member suites passed
+(1.017s/76.594s/191.477s); focused race Sema/LSP passed (1.051s/156.414s).
+After the endpoint-dispatch refinement, Sema select/channel/NoBlock passed again,
+plus targeted LSP race for unfinished rx. and SendRevocable (19.438s). Vet, full
+traceability, governance check/format/42 paths and git diff --check pass. No full
+repository suite or runtime/select native execution claim. Runtime wait-set and
+readiness/commit lowering remain open. No MCP/sec/testing edits, no commit.
+Latest handoff read; all Codex working sets released.
+
+## Codex claim — select preparation blocking boundary (2026-12-09)
+
+Working set: concurrency_select.yaml; Sema select context and blocking inference;
+new focused Sema preparation tests. Fix candidate-only blocking suppression: nested
+operand operations and after expressions retain ordinary blocking effects.
+No MCP, sec/, diagnostics or Claude-owned unused-analysis changes. This is work
+on the existing one-time preparation point; runtime/IR completion is not claimed.
+
+Codex validation note for Claude (2026-12-09): full traceability currently
+fails on new unused_captures.go helpers captureUsedInBody and
+capturedDestructionIsObservable: missing rulebook citations. This is outside
+my select preparation working set; please add their normative references.
+
+Traceability recheck also names unused_generics.go:reportUnusedGenericsOf.
+A focused rerun briefly hit missing reportUnusedGenericParameters while the new
+file was being written; the definition is now present and rerun is in progress.
+
+## Codex release — select preparation blocking boundary (2026-12-09)
+
+Fixed inherited select-context suppression hiding ordinary nested wait effects.
+selectOperation is the exact AST candidate; selectDefersBlockingOperation matches
+only its eligible primitive wait source site. No broad expression-tree flag:
+contextually typed nested calls, message/lifetime operands, timeout evaluation,
+branch bodies and operations after select retain ordinary blocking effects.
+Direct Receive/Send/SendRevocable/Wait candidates with default remain nonblocking;
+await/join candidate waits belong to the enclosing select, not an extra wait.
+
+Changed this turn: internal/sema/analyzer.go (context and branch-body docs),
+select_operations.go, analyzer_noblock.go; new select_preparation_test.go;
+traceability/testdata/baseline.txt (one removed entry); concurrency_select.yaml;
+this handoff. No net analyzer_inference.go change this turn; its existing edits
+are earlier work. No MCP/sec/testing changes and no commit.
+
+Final focused Sema race suite passed 4.174s (all Select/NoBlock/Channel/
+MessageTicket/MutexJoin tests, including the final await/join cases); compiler
+Select/NoBlock suite passed 52.409s; vet passed. Governance check/format/44 paths
+and whitespace checks pass. Full traceability remains blocked by three new
+Claude helpers without citations as reported above, not by select functions.
+No full repo suite or native select execution was run.
+
+Accounting: concurrency.select-v2 and its file remain 14 implemented; remaining
+8 -> 7, partial 0 -> 1. This is NOT a completed point: all 8 open items remain
+open across the two states. Original preparation item moved intact to partial;
+exact-once staging and conditional ownership IR/runtime integration are still
+needed. No new MD: select.md §§7–9,42 already settle the semantics. Concurrent
+errors_diagnostics remaining 13 -> 12 is Claude's separate completion.
+Latest handoff read; Codex working set released.
+
+## Codex claim — select Sema preparation/commit separation (2026-12-09)
+
+Continuing the existing partial preparation item in concurrency_select.yaml.
+Working set: select preparation helper/test, analyzer.go select traversal,
+analyzer_inference.go canonical send/await ownership application and thread_join.go.
+All branch operands must be analyzed once in source order before selected bodies;
+only the primitive candidate ownership effects remain branch-conditional.
+No MCP/sec/unused diagnostics files or other governance fragments.
+
+Codex validation update for Claude (2026-12-09): full Sema run finished with
+three failures outside the select paths: TestImplInvalidFixture (unexpected
+P2017/P2038 parser diagnostics), TestParameterUsageCompleteOperations (user
+ToString inherited compiler fallback demand), TestUnitMetadataDeclarationsAreUnique
+(unit implicit Name parser error). No source/fixtures for those tests changed
+in my working set. Select/channel/join/NoBlock race suite passes. Traceability
+also now names addQualifierCandidate and collectQualifierCandidates besides
+the three unused-analysis helpers previously reported.
+
+## Codex release — select Sema preparation/commit separation (2026-12-09)
+
+Implemented the frontend phase separation in the existing partial preparation
+item. analyzeSelectStatement first checks all operands in source order using a
+shared preparation state, then analyzes each selected body from that final
+state. Ordinary calls/moves/await in operands affect every continuation, including
+earlier source bodies and default. Typed local analysis actions defer only the
+primitive candidate move, await completion/consumption or join capability commit.
+Ordinary and selected operations share canonical ownership application; selected
+commit never re-infers operands. A later ordinary move invalidating an owning
+candidate is diagnosed. Nested select contexts restore through try handlers.
+These are Sema actions, not executable IR registrations or runtime operations.
+
+Changed this turn: new internal/sema/select_preparation.go; analyzer.go select
+traversal/context; analyzer_inference.go send/await ownership application;
+thread_join.go join ownership application; select_preparation_test.go new
+ownership/order/nested-context tests; traceability/testdata/baseline.txt shrank
+one more entry (analyzeSelectStatement); concurrency_select.yaml evidence/paths;
+this handoff. No MCP/sec/testing/unused-analysis changes, no commit.
+
+Final focused Sema race run passed 4.031s including all new cases; focused
+compiler/LSP suites passed 83.698s/166.565s. Vet, governance check/format/46 paths
+and whitespace checks pass. Full Sema failed three external-area tests and
+traceability failed five uncited concurrent functions as detailed immediately
+above; neither broad check is claimed passing. No full repo/native select test.
+
+Accounting unchanged: file and concurrency.select-v2 have 14 implemented,
+7 remaining, 1 partial (8 open total). No point closed or new implemented slice.
+The preparation item still needs Semantic IR value staging, full prepared
+resource realization and runtime readiness/commit/rollback. No new MD: current
+rules already define these obligations. Latest handoff read; Codex claim released.
+
+## Codex claim — resolved select preparation snapshot and IR boundary (2026-12-09)
+
+Continuing concurrency_select.yaml partial preparation work. Working set:
+new internal/sema/select_plan.go and tests, analyzer.go publication/reset;
+new internal/ir/semantic/select_readiness.go/test plus a select statement dispatch
+in builder.go. Exact source-ordered operands/results/conditional ownership facts
+are passed to the existing unsupported-lowering boundary; no runtime/MLIR
+select support or complete Semantic IR operation family is claimed. No other
+governance/MCP/sec/unused diagnostics files.
+
+## Codex release — resolved select preparation snapshot and IR boundary (2026-12-09)
+
+Added ResolvedSelectOf with source-ordered typed candidate/operand/ownership
+facts for represented primitives: Receive, Send, SendRevocable, ProcessObserver.Wait,
+await Task, join Task/Thread, after and default. These are Sema-recorded operand
+identities/types, not evaluated SSA values, runtime registrations or target proofs.
+Copyable messages have no conditional ownership action; nested ordinary actions
+are not mislabeled as primitive candidate commits. Facts publish only after valid
+statement analysis; semantic data is detached on publication/query and resets
+with analysis. Branch/expression AST pointers are documented read-only identities.
+
+Semantic IR's select statement dispatch now consumes this snapshot at the
+existing unsupported-lowering boundary: names canonical candidates and missing
+preparation/readiness/commit/rollback/cancellation lowering, retains source
+provenance and emits no partial module. Other intrinsic-type limitations still
+win where signature representation stops earlier (ProcessObserver test passes).
+The existing global readiness guard also rejects fresh ASTs; the select boundary
+independently rejects using another AST's plan. No select operation family,
+state-machine verifier, runtime lowering or native execution support was added.
+
+Changed this turn: new internal/sema/select_plan.go and select_plan_test.go;
+analyzer.go publication/reset; new internal/ir/semantic/select_readiness.go and
+select_readiness_test.go; builder.go select dispatch/source token; new
+cmd/compiler/select_readiness_test.go; traceability/testdata/baseline.txt (one
+removed entry for documented statementToken); concurrency_select.yaml paths/
+verification; this handoff. No MCP/sec/testing/unused-analysis edits, no commit.
+
+Focused race tests passed: Sema 4.127s, Semantic IR 1.296s. Compiler new boundary
+and ProcessObserver tests passed 6.021s; vet passed. Governance check/format/52
+paths and whitespace checks pass. Traceability still fails exactly the five
+uncited concurrent functions recorded previously; no new select failures. Full
+Sema/repository suites were not repeated; their prior failures remain recorded.
+
+Counts unchanged: file and concurrency.select-v2 have 14 implemented,
+7 remaining + 1 partial = 8 open. No completed item or implemented slice added.
+Preparation remains partial pending actual IR values/operations and runtime
+readiness/commit/rollback realization; the separate complete IR-facts item is
+also still remaining. No new MD: this uses decided rules. Latest handoff read;
+Codex working set released.
+
+## Codex claim — default-only select executable IR (2026-12-09)
+
+Working set: existing select IR boundary, new select_default.go/test, IR builder/
+verifier, Sec MLIR emitter, compiler select tests and a native regression.
+Implement only the statically sole default candidate: no operands, ownership
+transfer, readiness registration, wait or cancellation point. Preserve an
+explicit IR commit and ordinary body/control-flow/cleanup, erase only the empty
+commit marker on the existing MLIR track. Dynamic select remains unsupported.
+Same concurrency_select.yaml owner; no MCP/sec/unused diagnostics files.
+
+## Codex release — default-only select executable IR (2026-12-09)
+
+The sole-default form is now executable on the one native track, rather than
+all select being stopped at the generic capability boundary. buildSelectStatement
+requires the Sema plan to prove one default, no operands/conditional ownership,
+no timeout and no wait. It emits select.default-commit and builds the selected
+body with the ordinary lexical-scope/CFG/cleanup producer. The statement list
+continues after a falling-through select; selected returns/loop continue use the
+normal targets. Nested defaults are supported. Any candidate/timer form remains
+unsupported, including zero after (implementation limitation, no semantic change).
+
+VerifySelectDefaultCommit accepts only the kind and source provenance, with
+empty operand/result/successor lists. Every other payload is rejected, including
+ownership/region/allocation/atomic/cancellation-like data. The MLIR emitter checks
+this contract independently before erasing the no-effect commit; it emits the
+ordinary body unchanged, with no new dialect operation, version or runtime call.
+No waiting registrations, memory barrier, allocation or cancellation point is
+invented. No new language decision/MD was needed (select §§33,35; IR §80).
+
+Changed this turn: new internal/ir/semantic/select_default.go and test;
+select_readiness.go builder and select_readiness_test.go (after remains the
+unsupported fixture); builder.go dispatch; verifier.go contract; Sec MLIR
+emitter.go proof-preserving erasure and new select_default_test.go; compiler
+select_readiness_test.go now probes after; new select_default_native_test.go;
+traceability/testdata/baseline.txt shrank one entry for documented emitOperation;
+concurrency_select.yaml paths/evidence and this handoff. No Sema/MCP/sec/testing
+changes, no dialect source changes, no commit.
+
+Native/compiler tests passed 9.930s with configured build/sec-mlir tools and
+clang; the generated binary returns 0 after checking one-time body effects,
+return, nested select, branch locals, fallthrough and enclosing-loop continue.
+Final IR/Sec MLIR select/cleanup races passed 1.534s/1.034s; vet passed. IR tests
+also cover branch-scope defer and select in a defer at package 17. Native defer
+still stops at the existing package-14 Places/ownership cleanup boundary: the
+initial attempted native defer probe exposed that capability limitation, so no
+native defer support is claimed. Final boundary cleanup rerun and governance
+check/format/58 paths/whitespace checks passed. Traceability still fails only
+the same five uncited concurrent functions recorded above; no new exceptions.
+No full Sema/repository suite was repeated.
+
+Ledger counts unchanged: file and concurrency.select-v2 remain 14 implemented,
+7 remaining + 1 partial = 8 open. The default-only execution form is complete;
+this does NOT close the broader preparation/IR/runtime points. No implemented
+slice was added. Latest handoff read; Codex working set released.
+
+## Codex claim — immediate zero-timeout select (2026-12-09)
+
+Continuing concurrency.select-v2 only: prove pure zero-duration operands in
+Sema, retain the immediate readiness fact, and lower the sole-zero-timeout
+form through verified IR and the existing native track. Positive/dynamic
+waits and mixed operation wait sets remain unsupported. Working set:
+internal/sema/select_plan.go and tests, extracted analyzer_select.go and the
+select analysis section of analyzer.go; internal/ir/semantic/select_*.go,
+verifier.go; Sec MLIR emitter/select tests; compiler select tests; owning
+concurrency_select.yaml and this handoff. No MCP, testing.yaml or sec/ changes.
+No whole checklist closure is claimed for a restricted execution form.
+
+### Codex validation observation — concurrent non-use diagnostics (2026-12-09)
+
+Native default+zero-timeout select and named unsupported-boundary tests pass
+(14.597s). A broader IR/Sec MLIR suite now reaches new Sema failures outside
+select: TestOwnedParametersAndArgumentMoves (unused n),
+TestDeferRegistersIsolatedBody (value), TestDeferCapturesReferenceHolders (acc),
+TestPackage13BuildsEmptyAndConcreteGenericWideStructs (empty),
+TestPackage15RejectsOutOfScopeReferencesWithoutPartialModule (values/id), and
+TestRegisterBitPatternConversions (raw). These are fixture/non-use interaction
+failures; Codex has not changed those fixtures or unused-parameter policy.
+Traceability now lists seven uncited external helpers: the previously reported
+five plus functionValueNames and lastQualifiedSegment. Own extraction docs
+removed selectHasDefault/selectDefinitelyReturns from the baseline (two entries).
+
+## Codex release — pure zero-timeout select native execution (2026-12-09)
+
+Implemented the sole `select { after 0 => { ... } }` form through Sema,
+Semantic IR verification, Sec MLIR and actual native execution. Sema snapshots
+ZeroDuration only for pure exact numeric zero without unit conversion; calls,
+mutable/dynamic operands and converted/unit-bearing durations stay outside this
+reduction. MayWait is false for proved zero, while operand/body blocking effects
+remain ordinary. No timer/provider, registration, memory barrier, ownership
+transfer or current-execution cancellation point is fabricated.
+
+New IR text form: `select.zero-timeout-commit` with source location only, no
+operands/results/successors/effect payload. Both the module verifier and emitter
+independently enforce its closed no-effect contract before erasing the marker.
+The selected body remains ordinary CFG/scopes/cleanup. Existing default marker
+meaning and schema numbers are unchanged (compatible extension, no dialect op).
+Positive/dynamic and multiple-candidate selects still produce the named
+unsupported-lowering boundary without partial IR. New regression includes a
+function returning zero that must NOT be treated as a pure constant operand.
+
+Fixed selectDefinitelyReturns: a select whose every selected branch returns
+needs no default; waiting/cancellation adds no fallthrough path. Actual selected
+body fallthrough is still rejected. Extracted analyzeSelectStatement,
+selectHasDefault and selectDefinitelyReturns into analyzer_select.go rather
+than growing analyzer.go. No change to ordinary cancellation/runtime APIs.
+
+Changed files this turn:
+- internal/sema/analyzer.go, new analyzer_select.go; select_plan.go,
+  select_plan_test.go, select_preparation_test.go, new select_zero_test.go.
+- internal/ir/semantic/select_readiness.go, select_readiness_test.go,
+  select_default.go, new select_zero.go/select_zero_test.go, verifier.go.
+- internal/lowering/secmlir/emitter.go, select_default_test.go.
+- cmd/compiler/select_readiness_test.go, select_default_native_test.go,
+  new select_zero_native_test.go.
+- internal/traceability/testdata/baseline.txt (two entries removed),
+  governance/concurrency_select.yaml and this handoff.
+No MCP, sec/, testing.yaml, other governance or dialect source changes by Codex
+this turn; no commit. Existing concurrent edits preserved.
+
+Validation: focused Sema/IR/Sec MLIR select/cleanup races passed
+2.779s/1.539s/1.031s. Native/compiler group passed 14.597s with configured
+SEC_MLIR_BIN and clang; generated programs actually executed. Final select IR
+boundary rerun passed 0.059s, including dynamic-zero-call rejection. Vet passed.
+Broader suites failed outside select as recorded above; Sec MLIR also failed
+TestPackage19AllocationContextMatrix/missing-freestanding on unresolved
+allocation capabilities (27.805s). Traceability still reports seven external
+uncited helpers; own extraction shrank the baseline by two, no additions.
+No full Sema/repository suite run. Native defer remains the existing unsupported
+Places/ownership cleanup boundary; IR cleanup cases pass separately.
+
+Governance check: 0 problems, canonical owner, 63 valid paths, diff --check clean.
+File and concurrency.select-v2 counts unchanged: 14 implemented, 7 remaining,
+1 partial = 8 open. No broad checklist item was relabeled complete or split into
+new implemented slices. No new normative decision needed. Latest handoff read;
+Codex working set released.
+
+## Codex claim — canonical select timeout validation (2026-12-09)
+
+Staying in concurrency.select-v2. Inspection found a real normative mismatch:
+selectBranchResultType accepts numeric operands and rejects actual duration.
+The previous zero-timeout native fixture exercised that erroneous numeric path.
+Correcting it against select §§30–32 and temporal §5: canonical duration values,
+contextual time literals and exact conversion evidence; reject bare numerics,
+wrong dimensions and invalid implicit conversions using existing S1153.
+No new diagnostic ID or diagnostics.go edits; no invented numeric time unit.
+Working set: analyzer_select.go and the selectBranchResultType extraction in
+analyzer.go, select_plan.go, select tests/fixtures in Sema, IR, compiler, LSP,
+concurrency_select.yaml and this handoff. No MCP/sec/testing.yaml changes.
+
+## Codex release — canonical select timeout contract (2026-12-09)
+
+Corrected a real implementation violation of select §30(2–3), temporal §5 and
+the already corrected grammar example (BUG-000011): `after 0` and other bare
+numbers are NOT duration expressions. Previous Codex numeric-zero acceptance
+and its native fixture were wrong and are superseded by this change.
+
+The shared Sema path now infers the timeout once with expected core duration and
+uses canonical canInitialize/contextual conversion. It accepts actual duration
+values and exact time literals, including custom units resolved from metadata.
+It rejects bare numerics, wrong dimensions, inexact/overflowing conversions and
+implicit conversion of already typed quantities. Existing S1153 carries the
+precise rejection reason and help; a failed timeout/conversion does not produce
+a second 'operation is not selectable' diagnostic or usable select facts.
+No diagnostic registry edit or new ID was needed.
+
+ZeroDuration is now taken only from the canonical constant DurationConversionPlan
+whose exact nanosecond result is zero. This also supports explicit
+`duration(0<selectstep>)`; arbitrary calls returning zero/duration, mutable values
+and runtime duration parameters are not statically erased. Prepared converted
+operands retain canonical duration type. The sole-zero form continues through
+the same verified IR marker and native track with no fabricated timer/runtime
+API. Positive/dynamic/mixed waits retain their existing lowering boundary.
+
+Changed files this turn:
+- internal/sema/analyzer.go (extract selectBranchResultType), analyzer_select.go
+  (canonical timeout validation), select_plan.go (conversion-based zero proof).
+- internal/sema/analyzer_test.go (only the two legacy select numeric fixtures),
+  select_plan_test.go, select_preparation_test.go, select_zero_test.go,
+  new select_duration_test.go.
+- internal/ir/semantic/select_default_test.go, select_zero_test.go,
+  select_readiness_test.go (canonical time unit fixtures/boundaries).
+- cmd/compiler/select_default_native_test.go, select_zero_native_test.go,
+  select_readiness_test.go, new select_duration_test.go.
+- new cmd/lsp/select_duration_test.go and
+  testdata/sema/select_duration/{units.sec,invalid.sec}.
+- governance/concurrency_select.yaml and this handoff.
+No sec/, MCP, testing.yaml, other governance or dialect source changes by Codex
+this turn; no commit. Existing concurrent edits were preserved.
+
+Validation: focused select/cleanup races passed Sema 3.142s, IR 1.621s,
+Sec MLIR 1.032s. Compiler/native group passed 18.250s (both generated binaries
+actually ran); LSP passed 6.400s with stable S1153, operand range/help and unsaved
+repairs to literal/explicit/runtime duration. Vet passed for Sema/IR/emitter/
+compiler/LSP. Final Sema select rerun including primary conversion-error recovery
+passed 0.210s. Unit fixtures use unique names because CLI/LSP load real core
+units; Sema/IR isolated fixtures use those same metadata-defined units.
+
+Traceability still fails on nine external helpers: captureUsedInBody,
+capturedDestructionIsObservable, reportUnusedGenericsOf, addQualifierCandidate,
+collectQualifierCandidates, functionValueNames, lastQualifiedSegment,
+privateDeclarationNames, unloadedModuleIdentifiers. Own functions have rule
+citations; no baseline entry added or removed this turn. No full repository,
+Sema, IR or emitter suite repeated; earlier broad failures remain separately
+recorded. No new normative decision/MD was required.
+
+Governance check/format/69 paths and git diff --check pass. File and ID remain
+14 implemented, 7 remaining, 1 partial = 8 open; no broad checklist closure or
+new implemented slice claimed. Latest handoff was checked; Codex working set
+released.
+
+## Codex claim — select default reachability (2026-12-09)
+
+Continuing concurrency.select-v2, select §34(3–5): diagnose constant positive
+`after` before final default, and final default shadowed by a proved zero
+`after`. Use canonical duration conversion facts; unknown/dynamic durations do
+not become compile-time constants. Cover the complete default-reachability
+rule in shared Sema, CLI JSON and LSP diagnostics/unsaved repairs. Working set:
+analyzer_select.go, new focused select reachability helper/tests, compiler/LSP
+select reachability tests, bounded UnreachableArm doc clarification in
+internal/diagnostics/diagnostics.go, concurrency_select.yaml, handoff.
+No runtime/IR API changes, new diagnostic IDs, MCP, sec/ or testing.yaml work.
+
+## Codex release — constant timeout/default reachability (2026-12-09)
+
+Implemented select §34(3–5) diagnostics for canonical constant duration
+conversion proofs: positive `after` before final default reports the timeout;
+a zero `after` reports the later unreachable default. Multiple zero branches
+produce one default diagnostic with the first proving zero as related source.
+Exact explicit conversions and custom units/immutable quantity conversion use
+the existing temporal conversion plan; no operand is inferred/evaluated again.
+Unknown duration parameters and ordinary function results are not assumed
+constant. This is static reachability checking, not readiness/commit execution.
+
+S3003 retains its existing mandatory identity, now with select explanation
+coverage. Both errors have help and role-specific related labels ('default
+branch' / 'earlier zero-duration after'), not a misleading previous-declaration
+label. New checks run only after successful structural/operand validation;
+malformed placement and invalid duration retain their primary errors. Invalid
+select statements publish no usable resolved lowering plan.
+
+Changed files this turn:
+- internal/sema/analyzer_select.go (invoke validation) and new
+  select_reachability.go/select_reachability_test.go.
+- internal/diagnostics/diagnostics.go (UnreachableArm comment only) and
+  explanationdata/control_flow_errors.json (S3003 text only).
+- new cmd/compiler/select_reachability_test.go,
+  cmd/lsp/select_reachability_test.go, and
+  testdata/sema/select_duration/unreachable_invalid.sec.
+- governance/concurrency_select.yaml and this handoff.
+No runtime/IR/MLIR/API, MCP, sec/, testing.yaml, other governance or new ID
+changes by Codex this turn; no commit. Concurrent edits preserved.
+
+Validation: focused Sema/diagnostic explanation races passed 2.123s/2.107s;
+compiler 6.091s and LSP 7.956s. CLI check and emit-ir preserve registered JSON
+errors, related spans and help, with no partial IR. LSP verifies exact primary
+positions/related source roles and clears errors on an unsaved repair. Vet
+passed Sema/diagnostics/compiler/LSP. Traceability still fails only on the same
+nine external uncited helpers recorded above; own new helpers cite rules and
+no baseline edits were made. Full repository/Sema/native suites not repeated.
+
+Governance check/format/75 paths and git diff --check pass. File and ID remain
+14 implemented, 7 remaining, 1 partial = 8 open; no broad checklist closure or
+new implemented slices claimed. No new normative decision/MD needed. Latest
+handoff checked; Codex working set released.
+
+## Codex claim — bounded duration/default reachability (2026-12-09)
+
+Continuing concurrency.select-v2. Extend the existing select §34 diagnostics
+to canonical DurationConversionBoundedDomain facts: a strictly positive result
+interval proves after unreachable before final default; an exact-zero interval
+proves default unreachable. Zero-inclusive or mixed-sign intervals must not be
+misclassified. This is a sign proof, not permission to erase operand evaluation
+or enable runtime conversion/waiting lowering. Working set:
+select_reachability.go/test, compiler/LSP reachability tests and shared invalid
+fixture, S3003 explanation asset, concurrency_select.yaml, handoff.
+No MCP, sec/, testing.yaml, other governance or new diagnostic IDs.
+
+## Codex release — bounded timeout sign proofs (2026-12-09)
+
+Extended select default reachability to canonical bounded-domain duration
+conversion proofs. A strictly positive result interval makes after unreachable
+before final default; an exact-zero interval makes default unreachable.
+Zero-inclusive, mixed-sign and nonpositive intervals are not misclassified as
+strictly positive. No interval is re-derived from syntax or spelling: the helper
+consumes DurationConversionPlan Minimum/Maximum and rejects incomplete or
+inconsistent proof records. S3003 explanation now covers both proof classes.
+
+The shared source plan also recognizes that a bounded exact-zero result cannot
+make select wait. This does NOT set pure-constant ZeroDuration: runtime operand
+preparation may still have effects. @noBlock tests distinguish a zero-valued
+parameter from a zero-valued call that waits on ProcessObserver.Wait; the latter
+retains its ordinary call-graph blocking effect. New Semantic IR regression
+rejects bounded runtime evaluation at the named select capability boundary and
+returns no partial module. No runtime conversion/selection support is invented.
+
+Changed files this turn:
+- internal/sema/select_reachability.go (shared sign-proof helper), select_plan.go
+  (readiness vs erasure), new select_bounded_reachability_test.go.
+- internal/ir/semantic/select_readiness_test.go (runtime-erasure boundary).
+- cmd/compiler/select_reachability_test.go, cmd/lsp/select_reachability_test.go,
+  testdata/sema/select_duration/unreachable_invalid.sec (bounded positive case).
+- internal/diagnostics/explanationdata/control_flow_errors.json (S3003 text).
+- governance/concurrency_select.yaml and this handoff.
+No sec/, MCP, testing.yaml, other governance, new diagnostic IDs, runtime/dialect
+source changes or commits. Concurrent changes preserved.
+
+Validation: full focused select Sema rerun passed 0.251s; Sema/diagnostic
+select/explanation races passed 2.189s/2.116s. Compiler 5.833s and LSP 7.672s
+cover three invalid branches, registered JSON, source-role links/help and
+unsaved repairs. Semantic IR select tests passed 0.060s, including explicit
+no-erasure/no-partial-module regression. Vet passed Sema/diagnostics/compiler/
+LSP. Traceability still fails only on the same nine external helpers recorded
+above; new helper cites rules, no baseline changes. Full repository/native/
+Sema suites were not repeated.
+
+Governance check/format/76 paths and diff --check pass. File and ID remain
+14 implemented, 7 remaining, 1 partial = 8 open; no broad checklist closure or
+new implemented slices claimed. No new normative decision/MD needed. Latest
+handoff checked; Codex working set released.
+
+## Codex claim — projected select endpoint receivers (2026-12-09)
+
+Reproduced valid pair.left.Receive()/pair.right.Receive() being rejected as
+unknown functions before select eligibility. Continue concurrency.select-v2:
+reuse already inferred receiver type facts without evaluating receiver twice;
+compare canonical endpoint Places rather than collapsing distinct fields to
+one root. Preserve rejection of the same receiver and existing root-based task/
+join/message checks. Working set: compilerKnownReceiverType extraction from
+analyzer.go, select resource extraction/analyzer_select.go, select_operations.go,
+focused Sema/CLI/LSP tests/fixtures, concurrency_select.yaml, handoff.
+No runtime/IR support, MCP, sec/, testing.yaml or new diagnostic IDs.
+
+Claim extension: the new unknown-index conflict case exposed the parser
+retaining values[index] as an indexed-owner alternative for .Method[U](...) but
+not .Method(...). Fixing the same existing alternative in the immediate-call
+branch of internal/parser/expression.go, with a focused parser fixture/test,
+is necessary for indexed endpoint receivers. No new syntax or generic/index
+priority is introduced; Sema still resolves the two existing interpretations.
+
+Claim extension: preserving the immediate-call indexed alternative also requires
+union constructor lookup to unwrap the explicitly generic owner, as existing
+static/enum/union-member lookup already does. Updating only that owner lookup in
+internal/sema/union_construction_inference.go and testing channel/generic
+constructors alongside projected select calls.
+
+## Codex release — projected select endpoint receivers (2026-12-09)
+
+Ready for Claude; latest handoff reread before release. Projected receiver calls
+now reuse ordinary inferred compiler-owned type facts. Independent Receiver and
+Sender fields and constant array indexes are accepted; repeated endpoint Places,
+known reference aliases and potentially overlapping dynamic indexes are rejected
+using placesMayOverlap, with the original branch as related source. Preparation
+runs before resource comparison and exactly once; a nested ordinary move test
+protects against evaluating the receiver twice. Task/join and moved-message
+checks keep their existing binding-root scope. No projected message-ownership
+completeness claim, no runtime/IR support, and no new diagnostic IDs or MD.
+
+Immediate values[index].Method() now preserves the same indexed/generic owner
+alternative as the existing generic-method/member path. Generic union constructor
+lookup unwraps that explicit owner like existing static/enum/union-member lookup;
+channel constructors and real core FormatRenderError constructors still resolve.
+
+Files changed in this turn (preserve pre-existing/concurrent edits in shared files):
+- internal/sema/analyzer.go (extract receiver/resource helpers)
+- internal/sema/compiler_known_receiver.go
+- internal/sema/select_resources.go
+- internal/sema/analyzer_select.go
+- internal/sema/select_operations.go
+- internal/sema/union_construction_inference.go
+- internal/parser/expression.go
+- internal/parser/method_generic_calls_test.go
+- internal/sema/select_resource_places_test.go
+- cmd/compiler/select_endpoint_places_test.go
+- cmd/lsp/select_endpoint_places_test.go
+- testdata/parser/method_receiver_alternatives.sec
+- testdata/sema/select_endpoints/valid.sec
+- testdata/sema/select_endpoints/conflict_invalid.sec
+- internal/traceability/testdata/baseline.txt (shrink only, three extracted helpers)
+- governance/concurrency_select.yaml
+- mlir/compiler-packages-handoff.md
+
+Validation: Sema Select/Channel/Generic/Union/StaticReceiver race group passed
+16.198s; added Sender field conflict cases passed separately. Focused endpoint
+CLI/LSP passed 5.761s/5.177s, parser method/owner tests 0.005s, and vet of parser,
+Sema, compiler and LSP passed. The wider parser/Sema/compiler selection passed
+(compiler 90.130s), but its LSP package exhausted its total 120s during
+TestSelectOrdinaryOperationHoverAndNavigation. Full parser exhausted 90s during
+TestParserRecoveryOnMutatedFixtures; not claimed clean and not extended into
+fuzz work. Traceability still fails only on the same nine external helpers:
+captureUsedInBody, capturedDestructionIsObservable, reportUnusedGenericsOf,
+addQualifierCandidate, collectQualifierCandidates, functionValueNames,
+lastQualifiedSegment, privateDeclarationNames, unloadedModuleIdentifiers.
+No exceptions added. Full repo/native suites not repeated.
+
+Governance check/format/88 paths and diff --check pass. File and ID remain
+14 implemented, 7 remaining, 1 partial = 8 open: this repairs endpoint validation
+within the existing select work and does not close a broad runtime checklist
+item or create new implemented slices. No changes to MCP, sec/ or testing.yaml.
+Codex working set released.
+
+## Codex release — MD-045 diagnostic registry allocation (2026-12-09)
+
+Closed one entire errors.diagnostics remaining point (MD-045 registry allocation,
+T65). S1294 exact callable stack-bound excess; S1295 insufficient proof (including
+an excessive conservative upper bound); S1296 proven unbounded callable demand;
+S1297 callable-guarantee conformance/conversion mismatch; S1298 failed no-reentry
+proof. C1005 invalid analysis-contract metadata/schema/identity; C1006 incompatible
+explicit configuration; C1007 malformed trust list; C1008 unresolved authorized
+package; C1009 ambiguous authorized provider. Full programmer-facing explanations
+and related IDs are available through the canonical JSON and human CLI catalog.
+Reuse S1112-S1115 for equivalent invalid attribute rules, existing noAlloc/noPanic/
+noBlock IDs for their existing failures. S1121-S1123 stay physical-domain budgets.
+No IDs were active or retired before this allocation; central init rejects reuse.
+
+Files: internal/diagnostics/callable_contracts.go,
+internal/diagnostics/callable_contracts_test.go,
+internal/diagnostics/explanationdata/callable_contracts.json,
+cmd/compiler/callable_contract_diagnostics_test.go,
+governance/errors_diagnostics.yaml, this handoff. No Sema/parser/proof producer,
+trust activation, MCP or sec/ changes. Those separate MD-045 points stay open.
+Preserved Claude's existing unused/dead changes. Canonical yamlstatus formatting
+wrapped existing folded descriptions; unknown integrated/audited dates stay as
+pre-existing boolean hazards (no invented dates).
+
+Passed: complete diagnostics race suite 2.118s, CLI catalog tests 0.053s, vet of
+diagnostics/compiler, governance check, canonical format, all 77 ID path refs,
+and diff --check. Traceability still fails only on the same nine external helpers
+listed in the previous release; no baseline exceptions added. No broad repository,
+Sema/LSP or native suite claim for registry-only work.
+
+File counts: 88 implemented, 5 remaining, 4 partial (9 open).
+ID errors.diagnostics: 75 implemented, 5 remaining, 4 partial (9 open).
+Compiler remaining 1890 -> 1889; no new checklist slices. Select stays unchanged:
+its next complete items depend on process ownership/runtime waiting infrastructure.
+Latest handoff rechecked. Codex working set released; Claude can consume these IDs.
+
+## Codex release — MD-045 callable guarantee argument validation (2026-12-09)
+
+Closed the entire frontend.attributes-v2 argument/placement validation point
+(T01-T08,T11,T12), remaining 11 -> 10, implemented 18 -> 19, partial stays 4.
+File and ID have 14 open points. Compiler remaining 1889 -> 1888.
+
+New validator runs after module constants are collected. Exact nonnegative
+integers include zero and arbitrary-width values; measurement is an evaluated
+machine/semantic string with machine default. Named constants, restricted
+operators and canonical selected-plan config parameters share the semantic CTE
+operator/binding engine, without user calls (including hidden calls in named
+bindings), casts, truncation or runtime effects. Noninteger numeric suffixes
+reuse canonical literal typing. Duplicate evaluated measurement levels emit
+S1112 plus the first claim; invalid values use existing S1114/S1118 without a
+redundant capability cascade. Interface requirements share the same validator.
+The existing parser registry enforces allowed callable placements, noReentry
+argument shape/duplicates and stackBound named-argument schemas, protected by a
+new invalid-placement/shape matrix and the existing syntax matrix.
+
+IMPORTANT: valid arguments still produce the capability diagnostic. This closes
+validation only, exactly as scoped by that point; contract normalization,
+invocation/effect enforcement, stack/reentry proofs and metadata trust are
+separate open points. AttributeImplemented remains false for these guarantees.
+No normalized contract model or new proof/diagnostic identity introduced.
+
+Files changed this turn:
+- internal/sema/callable_guarantee_arguments.go
+- internal/sema/callable_guarantee_arguments_test.go
+- internal/sema/analyzer.go (one pass hook, preserve concurrent changes)
+- internal/sema/attributes.go (delegate the two attributes to the new pass)
+- internal/parser/callable_guarantee_validation_test.go
+- cmd/compiler/callable_guarantee_arguments_test.go
+- cmd/lsp/callable_guarantee_arguments_test.go
+- testdata/sema/callable_guarantee_arguments_invalid.sec
+- governance/attributes.yaml
+- this handoff
+
+Passed final checks: parser attribute/callable race group 1.070s, Sema
+attribute/callable/BuildInfoPlanTime race group 1.263s, CLI 1.402s and LSP 2.540s
+(shared diagnostic fixture, related location, unsaved repair), vet of parser,
+Sema, compiler and LSP. Governance check/format/48 paths and diff --check pass.
+Traceability still reports the same nine external helpers named in the prior
+release; all three new helpers cite rules, no baseline exceptions added.
+Full parser/Sema/LSP/repository/native suites not repeated. No MCP, testing.yaml,
+sec/ or Claude unused-analysis changes. No missing normative decision found.
+Latest handoff rechecked; Codex working set released.

@@ -5,6 +5,7 @@ extern "Sec" fn Trusted() void
 fn Free(value: int) int {
     let copy := value
     let view := ref copy
+    discard view
     return copy
 }
 fn FreeForward(value: int) int { return Free(value) }
@@ -31,4 +32,5 @@ fn Open(operation: fn(int) int, value: int) int { return operation(value) }
 fn main() void { discard FreeForward(1) }
 fn Creator() void {
     let operation := fn(arena: Arena) void { }
+    discard operation
 }

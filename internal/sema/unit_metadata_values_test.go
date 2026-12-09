@@ -69,9 +69,13 @@ impl <third> {
 }
 fn Read() void {
     let category := <plain>.Category
+    discard category
     let kind := <plain>.Kind
+    discard kind
     let scale := <third>.Scale
+    discard scale
     let offset := <third>.Offset
+    discard offset
 }
 `)
 	assertSemaErrors(t, errors, nil)

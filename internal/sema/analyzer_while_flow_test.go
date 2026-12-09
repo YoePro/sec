@@ -133,8 +133,8 @@ fn IgnoresImpossibleBreak() int {
 	}
 }
 `)
-	if len(errors) != 1 || errors[0].ID != diagnostics.UnreachableStatement || strings.Contains(errors[0].Message, "must return") {
-		t.Fatalf("impossible-break diagnostics = %+v, want only S3001", errors)
+	if len(errors) != 1 || errors[0].ID != diagnostics.UnreachableBranch || strings.Contains(errors[0].Message, "must return") {
+		t.Fatalf("impossible-break diagnostics = %+v, want only S3002", errors)
 	}
 }
 
@@ -159,8 +159,8 @@ fn Never() void {
 	}
 }
 `)
-	if len(errors) != 1 || errors[0].ID != diagnostics.UnreachableStatement {
-		t.Fatalf("diagnostics = %+v, want only folded-false S3001", errors)
+	if len(errors) != 1 || errors[0].ID != diagnostics.UnreachableBranch {
+		t.Fatalf("diagnostics = %+v, want only folded-false S3002", errors)
 	}
 
 	graph := analyzer.CallGraph()
@@ -217,11 +217,11 @@ fn ArenaState() Result[void, AllocationError] {
 }
 `)
 	if len(errors) != 2 {
-		t.Fatalf("diagnostics = %+v, want only two folded-false S3001 diagnostics", errors)
+		t.Fatalf("diagnostics = %+v, want only two folded-false S3002 diagnostics", errors)
 	}
 	for _, err := range errors {
-		if err.ID != diagnostics.UnreachableStatement {
-			t.Fatalf("diagnostic = %+v, want only S3001", err)
+		if err.ID != diagnostics.UnreachableBranch {
+			t.Fatalf("diagnostic = %+v, want only S3002", err)
 		}
 	}
 }

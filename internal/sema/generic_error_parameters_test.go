@@ -30,11 +30,11 @@ fn Ready[E: error]() Result[int, E] { return Ok(10) }
 // rules/errors/errorhandling.md — §§ 3.5, 4, 12.1, 17; rules/declarations/interfaces.md — §§ 7.1, 9.
 func TestGenericErrorParameters(t *testing.T) {
 	for name, source := range map[string]string{
-		"explicit view":         "fn U() void {\n    let mut s := S { N: 1 }\n    let r := Forward[IOError](ref mut s, 1)\n}\n",
-		"conformance inference": "fn U() void {\n    let mut s := S { N: 1 }\n    let r := Forward(ref mut s, 1)\n}\n",
-		"infer from argument":   "fn W[E: error](cause: E) Result[void, E] { return Err(<-cause) }\nfn U() void { let r := W(IOError.Closed) }\n",
-		"expected result":       "fn U() void { let r: Result[int, IOError] := Ready() }\n",
-		"explicit argument":     "fn U() void { let r := Ready[IOError]() }\n",
+		"explicit view":         "fn U() void {\n    let mut s := S { N: 1 }\n    let r := Forward[IOError](ref mut s, 1)\n    discard r\n}\n",
+		"conformance inference": "fn U() void {\n    let mut s := S { N: 1 }\n    let r := Forward(ref mut s, 1)\n    discard r\n}\n",
+		"infer from argument":   "fn W[E: error](cause: E) Result[void, E] { return Err(<-cause) }\nfn U() void {\n    let r := W(IOError.Closed)\n    discard r\n}\n",
+		"expected result":       "fn U() void {\n    let r: Result[int, IOError] := Ready()\n    discard r\n}\n",
+		"explicit argument":     "fn U() void {\n    let r := Ready[IOError]()\n    discard r\n}\n",
 		"expected error root":   "fn U() void { let r: Result[int, error] := Ready() }\n",
 		"explicit error root":   "fn U() void { let r := Ready[error]() }\n",
 		"same channel try":      "fn A[E: error](c: Result[int, E]) Result[int, E] {\n    let v := try c\n    return Ok(v)\n}\n",

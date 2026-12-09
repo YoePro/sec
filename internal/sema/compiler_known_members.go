@@ -23,6 +23,9 @@ const (
 type CompilerKnownMember struct {
 	// BoundReceiver identifies the receiver instance for presentation only;
 	// ID retains the stable semantic operation identity.
+	// Selectable is the canonical primitive-wait eligibility shared with select analysis.
+	// Rules: rules/concurrency/select.md — §§51,54,58–59.
+	Selectable    bool
 	BoundReceiver string
 	ID            string
 	Name          string
@@ -235,6 +238,7 @@ func CompilerKnownMembersForType(typ Type, static bool) []CompilerKnownMember {
 		members = compilerKnownStaticMembers(typ)
 	}
 	for index := range members {
+		members[index].Selectable = !static && IsSelectableMember(typ, members[index].Name)
 		members[index].AllocationBehavior = collectionGrowthContract(typ, members[index])
 		members[index] = withSyntheticMetadata(classifyCompilerKnownMember(members[index]))
 		members[index] = instantiateCompilerKnownPresentation(members[index], typ)
@@ -260,6 +264,7 @@ func compilerKnownValueMembers(typ Type) []CompilerKnownMember {
 	boolType := builtinType("bool")
 
 	members = append(members, compilerKnownShapedFactMembers(typ, false)...)
+	members = append(members, channelMemberContracts(typ)...)
 	members = append(members, threadStorageMembers(typ)...)
 	members = append(members, threadAttachmentMembers(typ, false)...)
 	members = append(members, cancellationContextMembers(typ, false)...)

@@ -47,7 +47,7 @@ fn RecoverOpen(kind: int) int {
 fn RecoverPayload(kind: int) int {
   let result := try Open(kind) {
     Err(.Encoding(position)) => position
-    Err(other) => 0
+    Err(_) => 0
   }
   return result
 }`
@@ -164,7 +164,7 @@ fn Inspect() int {
   let result := Open()
   match result {
     Ok(value) => return value
-    Err(FileError.Encoding(ref position)) => return 1
+    Err(FileError.Encoding(ref position)) => { discard position return 1 }
     Err(.Denied) => return 2
   }
 }`, "borrowed concrete error variant payload"},

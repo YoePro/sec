@@ -126,14 +126,14 @@ fn Handled(x: float64) int32 {
     let y := try int32(x) {
         Err(ConversionError.NonFinite) => -1
         Err(ConversionError.OutOfRange) => -2
-        Err(e) => -3
+        Err(_) => -3
     }
     return y
 }
 
 fn CatchAll(x: float64) float32 {
     let y := try float32(x) {
-        Err(e) => 0.25
+        Err(_) => 0.25
     }
     return y
 }

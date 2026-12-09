@@ -1,8 +1,8 @@
 module main
 
-fn Select(value: int8) int { return 11 }
-fn Select(value: uint8) int { return 22 }
-fn Select(value: int16) int { return 33 }
+fn Select(value: int8) int { discard value return 11 }
+fn Select(value: uint8) int { discard value return 22 }
+fn Select(value: int16) int { discard value return 33 }
 
 fn main() int {
     let signed: int8 := 1

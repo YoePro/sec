@@ -42,10 +42,10 @@ func TestArenaTypeRestrictionMatrix(t *testing.T) {
 		body, want  string
 		size, align int64
 	}{
-		"int128 accepted":     {"    let a := try arena.New[int128]()\n", "", 16, 16},
-		"uint256 accepted":    {"    let a := try arena.Alloc[uint256](0)\n", "", 32, 0},
-		"decimal128 accepted": {"    let a := try arena.Alloc[decimal128](0)\n", "", 32, 16},
-		"fitting allocation":  {"    let a := try arena.Alloc[int64](2)\n", "", 8, 8},
+		"int128 accepted":     {"    let a := try arena.New[int128]()\n    discard a\n", "", 16, 16},
+		"uint256 accepted":    {"    let a := try arena.Alloc[uint256](0)\n    discard a\n", "", 32, 0},
+		"decimal128 accepted": {"    let a := try arena.Alloc[decimal128](0)\n    discard a\n", "", 32, 16},
+		"fitting allocation":  {"    let a := try arena.Alloc[int64](2)\n    discard a\n", "", 8, 8},
 		"count * size overflow": {"    let a := try arena.Alloc[int64](9223372036854775807)\n",
 			"can never succeed: 9223372036854775807 elements of int64 need 73786976294838206456 bytes, more than the target's maximum object size", 0, 0},
 		"payload beyond buffer": {"    let a := try arena.Alloc[int64](4)\n", "can never succeed: 32 bytes of int64 exceed the 16-byte buffer", 0, 0},

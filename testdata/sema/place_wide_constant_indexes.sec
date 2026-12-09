@@ -2,5 +2,7 @@ module main
 
 fn BorrowDistinctWideElements(values: ref mut int[9223372036854775810]) void {
     let first := ref mut values[uint256(9223372036854775808)]
+    discard first
     let second := ref mut values[uint256(9223372036854775809)]
+    discard second
 }

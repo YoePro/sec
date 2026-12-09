@@ -26,7 +26,7 @@ impl Box[T] {
     fn Read() int { return Current }
     static fn From(other: ref Box[T]) int { return other.Current + other.Read() }
 }
-fn Use(counter: ref Counter, box: ref Box[int]) int {
+fn Use(counter: ref Counter, box: ref Box[int]) int { discard box
     let made := Counter.Create(3)
     return Counter.From(counter) + Counter.From(made) + Counter.Extended(counter)
 }

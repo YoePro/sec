@@ -7,6 +7,7 @@ fn ReleaseEndsDependency() Result[void, AllocationError] {
     child.Reset()
     child.Release()
     let observed := buffer[0]
+    discard observed
     parent.Reset()
     parent.Release()
     return Ok()
@@ -18,6 +19,7 @@ fn TemporaryAndMovedOwners() Result[void, AllocationError] {
     let mut owner :<- child
     let mut movedParent :<- parent
     let other := try movedParent.Alloc[byte](8u)
+    discard other
     owner.Release()
     movedParent.Reset()
     return Ok()
@@ -38,7 +40,7 @@ fn ScopeAndGrandchildren(flag: bool) Result[void, AllocationError] {
 
 fn IterationScope(flag: bool) Result[void, AllocationError] {
     let mut parent := try Arena.WithCapacity(128u)
-    for index in 0..<2 {
+    for _ in 0..<2 {
         let child := Arena.FromBuffer(try parent.Alloc[byte](16u))
         if flag { continue }
         break

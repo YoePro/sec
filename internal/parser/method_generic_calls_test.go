@@ -69,3 +69,32 @@ func TestMalformedGenericOwnerCallRecovery(t *testing.T) {
 		t.Fatal("member recovery lost following declaration")
 	}
 }
+
+// TestImmediateMethodCallPreservesIndexedAlternative retains both parses for
+// a bracketed owner even when the member has no own generic argument list.
+// Rules: rules/foundations/grammar.md — member access and indexing;
+// rules/declarations/generics.md — §§9,18,20.
+func TestImmediateMethodCallPreservesIndexedAlternative(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/parser/method_receiver_alternatives.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := New(lexer.NewWithFile(string(data), "method_receiver_alternatives.sec"))
+	program := p.ParseProgram()
+	if errors := p.Errors(); len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	function := program.Statements[1].(*ast.FunctionDeclaration)
+	for i, stmt := range function.Body.Statements {
+		call := stmt.(*ast.ExpressionStatement).Expression.(*ast.CallExpression)
+		member := call.Callee.(*ast.MemberExpression)
+		indexed, ok := member.Object.(*ast.IndexExpression)
+		if !ok || len(member.OwnerGenericArguments) != 1 || len(call.GenericArguments) != 0 {
+			t.Fatalf("lost owner alternative: %+v", member)
+		}
+		want := []string{"values[index]", "Box[int]"}[i]
+		if indexed.String() != want {
+			t.Fatalf("owner=%s want=%s", indexed.String(), want)
+		}
+	}
+}

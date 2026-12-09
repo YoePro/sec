@@ -14,11 +14,11 @@ type State union {
     Busy
 }
 
-fn Check(r: Res) bool {
+fn Check(r: Res) bool { discard r
     return true
 }
 
-fn Use(r: Res) void {}
+fn Use(r: Res) void { discard r}
 `
 
 // Switch flow regression matrix: lazy source-order case tests, short-circuit

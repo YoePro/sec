@@ -17,7 +17,7 @@ func TestStaticReferenceInitializerIsExplicitBoundary(t *testing.T) {
 let Configuration: int := 42
 let ConfigurationRef := ref Configuration
 
-fn Take(value: ref int) int {
+fn Take(value: ref int) int { discard value
     return 0
 }
 
@@ -33,7 +33,7 @@ fn Use() int {
 
 let Configuration: int := 42
 
-fn Take(value: ref int) int {
+fn Take(value: ref int) int { discard value
     return 0
 }
 

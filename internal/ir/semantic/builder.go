@@ -1033,6 +1033,10 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 			return err
 		}
 		switch stmt := statement.(type) {
+		case *ast.SelectStatement:
+			if err := fb.buildSelectStatement(stmt); err != nil {
+				return err
+			}
 		case *ast.LetStatement:
 			if err := fb.buildLet(stmt); err != nil {
 				return err
@@ -4578,8 +4582,15 @@ func singleScalarValue(value string) (rune, bool) {
 	}
 	return runes[0], true
 }
+
+// statementToken preserves a statement's own source anchor at CFG/lifetime and
+// unsupported-lowering boundaries, including select preparation boundaries.
+// Rules: rules/compiler/semantic_ir.md — §§6,80(11);
+// rules/compiler/compiler_pipeline.md — §§32–34.
 func statementToken(s ast.Statement) lexer.Token {
 	switch x := s.(type) {
+	case *ast.SelectStatement:
+		return x.Token
 	case *ast.LetStatement:
 		return x.Token
 	case *ast.AssignmentStatement:
@@ -4595,6 +4606,10 @@ func statementToken(s ast.Statement) lexer.Token {
 	case *ast.UnsafeStatement:
 		return x.Token
 	case *ast.TryAssignmentStatement:
+		return x.Token
+	case *ast.DiscardStatement:
+		// Sema keys a lifetime end that precedes an explicit discard by the
+		// discard token (rules/tooling/diagnostics.md — § 22(5a)).
 		return x.Token
 	}
 	return lexer.Token{}

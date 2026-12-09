@@ -1,4 +1,7 @@
 module main
 
-fn Work() void { let value := 8g }
+fn Work() void {
+    let value := 8g
+    discard value
+}
 fn main() int { return 0 }

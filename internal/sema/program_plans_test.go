@@ -119,7 +119,7 @@ fn main() int {
     detach worker
     match Alloc() {
         Ok(_) => return 0
-        Err(error) => return 1
+        Err(_) => return 1
     }
 }
 `
@@ -172,7 +172,7 @@ fn Alloc() Result[void, AllocationError] {
 fn main() int {
     match Alloc() {
         Ok(_) => return 0
-        Err(error) => return 1
+        Err(_) => return 1
     }
 }
 `
@@ -275,7 +275,7 @@ func TestProgramInitializationPlanFollowsCompilationPlan(t *testing.T) {
 
 fn Large() uint {
     let mut value: uint := 1u
-    for i in 0..39 {
+    for _ in 0..39 {
         value = value * 2u
     }
     return value
@@ -291,7 +291,7 @@ let Big: uint := Large()
 fn main() int {
     match Alloc() {
         Ok(_) => return 0
-        Err(error) => return 1
+        Err(_) => return 1
     }
 }
 `
@@ -330,7 +330,7 @@ func TestProgramPlansAreDeterministic(t *testing.T) {
 		"let Zeta: int := 26\n",
 		"let Alpha: int := 1\n",
 		"let mut Middle: bool\n",
-		"fn main() int {\n    let worker := try spawn thread Work() { Err(_) => { return 1 } }\n    detach worker\n    let job := try spawn task Work() { Err(_) => { return 1 } }\n    await job\n    match Alloc() {\n        Ok(_) => return 0\n        Err(error) => return 1\n    }\n}\n",
+		"fn main() int {\n    let worker := try spawn thread Work() { Err(_) => { return 1 } }\n    detach worker\n    let job := try spawn task Work() { Err(_) => { return 1 } }\n    await job\n    match Alloc() {\n        Ok(_) => return 0\n        Err(_) => return 1\n    }\n}\n",
 	}
 	render := func(order []int) string {
 		var source strings.Builder

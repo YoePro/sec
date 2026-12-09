@@ -8,10 +8,10 @@ import (
 func TestPackage10BuildsWideIntegerHandlers(t *testing.T) {
 	module, err := analyzedModule(t, `module main
 fn Wide(left: int128, right: int128) int128 {
-  return try left + right { Err(error) => 0 }
+  return try left + right { Err(_) => 0 }
 }
 fn Huge(left: uint256, right: uint256) uint256 {
-  return try left - right { Err(error) => 0 }
+  return try left - right { Err(_) => 0 }
 }
 `, 10)
 	if err != nil {

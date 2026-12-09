@@ -67,14 +67,15 @@ func (g *CallGraph) BlockSummary(id CallableID) BlockCallableSummary {
 	return summary
 }
 
-// recordBlockingOperation records a represented waiting operation. Inside a
-// select branch the operation only registers readiness; the select itself is
-// recorded instead.
+// recordBlockingOperation records a represented waiting operation. A select
+// candidate defers its own wait; the select itself is recorded instead.
+// Operand and timeout evaluation retain ordinary effects.
 //
 // Rules:
 //   - rules/concurrency/blocking.md — "Potentially blocking operations", "Nonblocking operations", "Select"
+//   - rules/concurrency/select.md — §§7,42
 func (a *Analyzer) recordBlockingOperation(operation string, source lexer.Token) {
-	if a.summaryPass || !a.callGraphPathReachable || a.inSelectOperation {
+	if a.summaryPass || !a.callGraphPathReachable || a.selectDefersBlockingOperation(source) {
 		return
 	}
 	a.callGraph.addBlockEffect(a.currentCallable, BlockEffectSite{Kind: BlockEffectOperation, Operation: operation, Source: source})

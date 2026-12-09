@@ -3,6 +3,7 @@ module main
 fn Walk(values: ref int[]) void {
     for index in uint(1)..<values.Len {
         let value := values[index]
+        discard value
     }
 }
 
@@ -13,6 +14,7 @@ fn Helper(values: ref int[]) void {
 fn Unrelated(values: ref int[]) void {
     for index in uint(1)..<values.Len {
         let value := values[index]
+        discard value
     }
 }
 
@@ -20,7 +22,7 @@ fn Read(value: int) int {
     return value
 }
 
-fn Read(value: bool) int {
+fn Read(value: bool) int { discard value
     return 0
 }
 

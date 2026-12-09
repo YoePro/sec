@@ -86,7 +86,9 @@ let mut untouched: int := 1
 
 fn Borrow() int {
     let r := ref shared
+    discard r
     let w := ref mut counter
+    discard w
     return 0
 }
 
@@ -96,6 +98,7 @@ fn Fixed() ref int {
 
 fn Use() int {
     let fixed := Fixed()
+    discard fixed
     return untouched
 }
 `, 15)
@@ -175,6 +178,7 @@ let mut counter: int := 0
 fn Use() int {
     counter = limit
     let w := ref mut counter
+    discard w
     return limit
 }
 `, 15)

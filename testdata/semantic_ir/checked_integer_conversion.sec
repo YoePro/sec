@@ -7,7 +7,7 @@ fn Narrow(x: int32) Result[int8, ConversionError] {
 
 fn Recover(x: int64) uint16 {
     let v := try uint16(x) {
-        Err(e) => 9
+        Err(_) => 9
     }
     return v
 }

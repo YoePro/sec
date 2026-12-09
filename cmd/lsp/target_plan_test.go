@@ -47,7 +47,7 @@ variants = [
 	if got := analyzer.Types()["float"].FloatBits; got != 32 {
 		t.Fatalf("LSP float width = %d, want project-selected 32", got)
 	}
-	reported := analyze(uriFromPath(sourcePath), "module main\n\nfn Value() void {\n    let value: int := 3000000000\n}\n")
+	reported := analyze(uriFromPath(sourcePath), "module main\n\nfn Value() void {\n    let value: int := 3000000000\n    discard value\n}\n")
 	assertDiagnosticMessage(t, reported, "overflows int")
 }
 

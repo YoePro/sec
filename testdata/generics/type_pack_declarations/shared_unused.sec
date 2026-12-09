@@ -1,6 +1,6 @@
 module main
 
-fn Printf[...Types](format: string, values: ...ref Types) int { return 0 }
+fn Printf[...Types](format: string, values: ...ref Types) int { discard format return 0 }
 fn Select[T, ...Types](head: T, values: ...ref Types) T { return head }
 fn Use() int {
     let mutable := 42

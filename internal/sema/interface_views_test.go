@@ -104,19 +104,19 @@ fn Compose[E: error, ...Types](sink: ref mut Sink[E], values: ...ref Types) Resu
     return sink.Put()
 }
 
-fn Take(sink: ref Sink[Failure]) Result[void, Failure] {
+fn Take(sink: ref Sink[Failure]) Result[void, Failure] { discard sink
     return Ok()
 }
 
-fn TakeMut(sink: ref mut Sink[Failure]) Result[void, Failure] {
+fn TakeMut(sink: ref mut Sink[Failure]) Result[void, Failure] { discard sink
     return Ok()
 }
 
-fn Exact(sink: ref Sink[Failure]) int {
+fn Exact(sink: ref Sink[Failure]) int { discard sink
     return 0
 }
 
-fn Exact(sink: ref Buffer) int {
+fn Exact(sink: ref Buffer) int { discard sink
     return 1
 }
 `

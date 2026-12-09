@@ -68,12 +68,13 @@ fn IdentityStatus(value: Status) Status {
     return value
 }
 
-fn EnumValues(value: int) bool {
+fn EnumValues(value: int) bool { discard value
     let declared := IdentityStatus(Status.aliasActive)
     // Package 11 lowers integer-to-enum conversions only after Sema proves
     // them infallible. Dynamic checked conversion remains a later package.
     let converted := Status(10)
     let numeric := int(converted)
+    discard numeric
     return declared == Status.active
 }
 

@@ -36,8 +36,8 @@ func TestPitfallAnalysisClassifiesStructuralMutationDuringIndexedIteration(t *te
 				binding = test.loop
 			}
 			analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
-fn Consume(value: int) void {}
-fn Walk(values: ref mut list[int], other: ref mut list[int], flag: bool) Result[void, CollectionError] {
+fn Consume(value: int) void { discard value}
+fn Walk(values: ref mut list[int], other: ref mut list[int], flag: bool) Result[void, CollectionError] { defer { discard flag discard other }
     for `+binding+` in uint(0)..<values.Len {
         `+test.body+`
     }

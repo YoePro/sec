@@ -81,6 +81,7 @@ fn Check(condition: bool) void {
     discard value
     value = 7
     let again := value
+    discard again
 }`)
 	if len(errors) != 0 {
 		t.Fatal(errors)

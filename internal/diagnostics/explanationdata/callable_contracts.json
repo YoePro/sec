@@ -1,0 +1,171 @@
+{
+  "S1294": {
+    "description": "The exact stack demand exceeds a callable stack guarantee.",
+    "explanation": "This is a callable @stackBound obligation, not a physical-domain budget. The diagnostic identifies the callable, measurement level, declared byte bound, exact demand and proof provenance. An upper bound larger than the guarantee is insufficient proof (S1295), not proof of exact excess. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "A compatible exact analysis proves more simultaneously live bytes than the callable promises."
+    ],
+    "valid_alternatives": [
+      "Reduce the proven demand or declare a sufficient bound at the same measurement level."
+    ],
+    "example": "Scenario: a callable promises 64 semantic bytes; an exact compatible proof establishes 80.",
+    "related": [
+      "S1295",
+      "S1296",
+      "S1121"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1295": {
+    "description": "There is insufficient evidence to prove a callable stack guarantee.",
+    "explanation": "Unknown demand and a conservative upper bound above the callable limit do not establish exact excess or unbounded demand. The diagnostic identifies the callable obligation, measurement level and missing or insufficient proof. Valid configuration with missing evidence is a semantic analysis failure, never a configuration error. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "A stack summary is unknown, lacks compatible trusted evidence, or has an upper bound too large to prove the guarantee."
+    ],
+    "valid_alternatives": [
+      "Supply compatible authorized evidence, improve the analysis proof, or adjust the callable guarantee without fabricating a bound."
+    ],
+    "example": "Scenario: @stackBound(bytes: 64) is active, but the only sound upper bound is 80 and the exact demand is unknown.",
+    "related": [
+      "S1294",
+      "S1296",
+      "C1005",
+      "S1122"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1296": {
+    "description": "A callable stack guarantee has proven unbounded demand.",
+    "explanation": "The analysis must prove unbounded demand for the specified callable and measurement level. Unknown recursion depth or an unavailable summary alone is insufficient proof (S1295). This identity is independent of the physical-domain unbounded-budget diagnostic S1123. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "A compatible analysis proves unbounded simultaneously live storage along a path reachable from the callable."
+    ],
+    "valid_alternatives": [
+      "Bound or remove the unbounded demand, or remove the callable guarantee where the surrounding contract permits it."
+    ],
+    "example": "Scenario: a required finite callable bound conflicts with a proven unbounded stack-demand path.",
+    "related": [
+      "S1294",
+      "S1295",
+      "S1123"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1297": {
+    "description": "A callable cannot satisfy the guarantees required by a conformance or conversion.",
+    "explanation": "Callable guarantees are invocation obligations, independent of require(...) execution requirements. A destination guarantee needs compatible evidence from the source callable; a cast, interface implementation or function-value conversion cannot invent or erase that obligation. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "An implementation or converted callable lacks a required effect, stack-bound or no-reentry guarantee."
+    ],
+    "valid_alternatives": [
+      "Use a callable whose verified guarantees satisfy the destination, or change the declared contract where permitted."
+    ],
+    "example": "Scenario: a function value lacking a proven finite bound is introduced into a named callable type requiring that bound.",
+    "related": [
+      "S1295",
+      "S1298",
+      "S1115"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1298": {
+    "description": "The required no-reentry guarantee cannot be proved.",
+    "explanation": "The diagnostic identifies the callable obligation and the relevant boundary or unknown reentry path. Absence of proof does not assert that reentry actually occurs. Stack bounds and execution requirements do not imply @noReentry. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "A synchronous callback or unknown foreign boundary may reenter the callable before its invocation completes."
+    ],
+    "valid_alternatives": [
+      "Remove the reentry path, provide compatible authorized evidence, or remove the guarantee if no destination requires it."
+    ],
+    "example": "Scenario: a callable promises @noReentry but invokes a boundary with unknown callback/reentry behavior.",
+    "related": [
+      "S1297",
+      "C1005"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1005": {
+    "description": "Analysis-contract metadata does not satisfy its required schema or identity rules.",
+    "explanation": "Unknown schema versions or fields, malformed versions, invalid declaration identities and duplicate or ambiguous eligible records are configuration errors. Reject the metadata without accepting its claims or emitting redundant guarantee failures caused only by that invalid input. A draft envelope is never proof or authorization. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "A metadata file is malformed or contains duplicate eligible records for the selected operation."
+    ],
+    "valid_alternatives": [
+      "Correct the envelope schema and identities, then validate against the explicitly selected plan without executing foreign code."
+    ],
+    "example": "Configuration scenario: an analysis-contract envelope contains an unknown field or two eligible records for one operation.",
+    "related": [
+      "C1006",
+      "C1009",
+      "S1295"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1006": {
+    "description": "Explicitly selected analysis-contract configuration is incompatible.",
+    "explanation": "The selected contract coverage must be compatible with the exact selected package version, declaration fingerprint and applicable CompilationPlan facts. An incompatible explicitly selected configuration is distinct from a valid configuration that provides insufficient proof of a source obligation. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "An explicitly selected envelope covers another declaration fingerprint, version or target configuration."
+    ],
+    "valid_alternatives": [
+      "Select compatible metadata or correct the explicit configuration; never silently use incompatible claims."
+    ],
+    "example": "Configuration scenario: the selected envelope covers a different declaration fingerprint from the resolved declaration.",
+    "related": [
+      "C1005",
+      "S1295"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1007": {
+    "description": "An external-contract trust list contains an invalid authorization entry.",
+    "explanation": "Authorization entries must be unique canonical package identities. An explicit empty list revokes inherited authorization; omission inherits it. Trust is non-transitive and metadata cannot authorize itself. This identity concerns malformed configuration, not an unproved source guarantee. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "A trust list has duplicate entries, non-string entries or noncanonical package identities."
+    ],
+    "valid_alternatives": [
+      "Use unique canonical package identities in the selected trust scope, or an explicit empty list to revoke authorization."
+    ],
+    "example": "Configuration scenario: analysis.trust.external_contracts contains the same package identity twice.",
+    "related": [
+      "C1008",
+      "C1009",
+      "S1295"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1008": {
+    "description": "An explicitly authorized analysis-contract package cannot be resolved.",
+    "explanation": "Resolve explicit authorization through the canonical selected-plan package resolver. A package not resolved by that plan cannot be treated as authorized evidence; neither a spelling match nor another dependency grants transitive trust. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "The trust list explicitly names a package absent from the selected plan."
+    ],
+    "valid_alternatives": [
+      "Correct the canonical package identity or explicitly select the intended dependency and compatible plan."
+    ],
+    "example": "Configuration scenario: an external_contracts authorization names a package the selected target-variant does not resolve.",
+    "related": [
+      "C1007",
+      "C1009",
+      "S1295"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1009": {
+    "description": "An explicitly authorized analysis-contract package has ambiguous providers.",
+    "explanation": "Authorization must identify one canonical resolved package provider in the selected plan. Resolve ambiguity as a configuration error rather than choosing a provider by input order. Ambiguous records inside one metadata envelope use C1005. Rules: rules/tooling/diagnostics.md §5(16); rules/foundations/attributes.md §§96-98; rules/projects/projects.md §54.",
+    "common_causes": [
+      "Several eligible package providers satisfy an explicit authorization identity."
+    ],
+    "valid_alternatives": [
+      "Make the selected package/provider resolution unambiguous through canonical project configuration."
+    ],
+    "example": "Configuration scenario: two eligible providers resolve the same explicitly authorized package identity.",
+    "related": [
+      "C1005",
+      "C1007",
+      "C1008"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

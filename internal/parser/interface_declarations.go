@@ -173,13 +173,13 @@ func (p *Parser) parseInterfaceRequirement(stmt *ast.InterfaceDeclaration, docum
 
 // parseAttributedInterfaceMethod attaches an attribute set to the following
 // shared, mutable or static interface method requirement. Only the verified
-// effect guarantees are accepted there; a set before any other member is
+// effect, stack-bound and reentry guarantees are accepted there; a set before any other member is
 // reported and that member is then parsed by the ordinary member loop. It
 // returns false when the method signature itself cannot be parsed.
 //
 // Rules:
-//   - rules/foundations/grammar.md — § 27 InterfaceMethod, § 27(7) (MD-053)
-//   - rules/foundations/attributes.md — § 68(7)
+//   - rules/foundations/grammar.md — § 27 InterfaceMethod, § 27(7–8) (MD-053, MD-045)
+//   - rules/foundations/attributes.md — § 68(7–9)
 //   - rules/declarations/interfaces.md — § 2 Amendment MD-053
 func (p *Parser) parseAttributedInterfaceMethod(stmt *ast.InterfaceDeclaration, attributes []*ast.Attribute, documentation []lexer.Token) bool {
 	receiver := ast.ReceiverShared

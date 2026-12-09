@@ -42,6 +42,8 @@ type Box[T] union {
 	valid := analyzeSourceRaw(t, prelude+`fn Qualified() int {
     let o := Option[int].Some(10)
     let b := Box[int].Full(3)
+    discard o
+    discard b
     return 0
 }
 
@@ -76,6 +78,7 @@ fn MutateField(f: ref mut Figure) void {
             r.id = 3
         }
         Pair { left } => {
+            discard left
         }
         Empty => {
         }

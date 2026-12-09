@@ -1,0 +1,5 @@
+module main
+fn Probe() void {
+    values[index].Receive()
+    Box[int].Create()
+}

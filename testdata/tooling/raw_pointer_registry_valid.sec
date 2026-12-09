@@ -9,8 +9,11 @@ fn Bytes(bytes: RawPtr[byte], other: RawPtr[byte]) void {
         let observed := bytes.VolatileRead()
         bytes.VolatileWrite(observed)
         let offset := bytes.Offset(1)
+        discard offset
         let address := bytes.AddBytes(1)
+        discard address
         let distance := bytes.Difference(other)
+        discard distance
     }
 }
 
@@ -21,7 +24,9 @@ fn Integers(ints: RawPtr[int], other: RawPtr[int]) void {
         let observed := ints.VolatileRead()
         ints.VolatileWrite(observed)
         let offset := ints.Offset(1)
+        discard offset
         let distance := ints.Difference(other)
+        discard distance
     }
 }
 
@@ -32,15 +37,20 @@ fn Nominal(readings: RawPtr[Reading], other: RawPtr[Reading]) void {
         let observed := readings.VolatileRead()
         readings.VolatileWrite(observed)
         let offset := readings.Offset(1)
+        discard offset
         let distance := readings.Difference(other)
+        discard distance
     }
 }
 
 fn Shared(shared: ref RawPtr[byte]) void {
     unsafe {
         let value := shared.Read()
+        discard value
         let shifted := shared.Offset(1)
+        discard shifted
         let address := shared.AddBytes(1)
+        discard address
     }
 }
 
@@ -48,6 +58,8 @@ fn Mutable(mutable: ref mut RawPtr[byte]) void {
     unsafe {
         mutable.Write(1u)
         let shifted := mutable.Offset(1)
+        discard shifted
         let address := mutable.AddBytes(1)
+        discard address
     }
 }

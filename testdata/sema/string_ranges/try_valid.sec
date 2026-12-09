@@ -1,5 +1,5 @@
 module main
-fn UseRune(value: rune) void {}
+fn UseRune(value: rune) void { discard value}
 @noPanic
 @noAlloc
 fn TryFor(text: ref string, a: uint, b: uint) Result[void, RangeError] {

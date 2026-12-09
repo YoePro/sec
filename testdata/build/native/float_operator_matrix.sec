@@ -13,7 +13,7 @@ fn CheckF32(one: float32, two: float32, a: float32) int {
     let overflow := largest * two
     let negativeOverflow := -largest * two
     let mut smallest: float32 := 1.0
-    for i in 0..<1100 {
+    for _ in 0..<1100 {
         if smallest / two == zero {
             break
         }
@@ -83,7 +83,7 @@ fn CheckF64(one: float64, two: float64, a: float64) int {
     let overflow := largest * two
     let negativeOverflow := -largest * two
     let mut smallest: float64 := 1.0
-    for i in 0..<1100 {
+    for _ in 0..<1100 {
         if smallest / two == zero {
             break
         }
@@ -153,7 +153,7 @@ fn CheckPlatform(one: float, two: float, a: float) int {
     let overflow := largest * two
     let negativeOverflow := -largest * two
     let mut smallest: float := 1.0
-    for i in 0..<1100 {
+    for _ in 0..<1100 {
         if smallest / two == zero {
             break
         }

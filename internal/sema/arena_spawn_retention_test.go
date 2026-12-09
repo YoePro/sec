@@ -12,7 +12,7 @@ fn UseArena(arena: ref mut Arena) void { arena.Reset() }
 fn Hold(-> worker: Task[int32]) void { discard await worker }
 fn Plain(value: int32) int32 { return value }
 
-fn F(flag: bool) Result[void, AllocationError] {
+fn F(flag: bool) Result[void, AllocationError] { defer { discard flag }
     let mut buffer: byte[64]
     let mut arena := Arena.FromBuffer(ref mut buffer[..])
     let x := try arena.Alloc[int32](1u)
@@ -37,7 +37,7 @@ func TestArenaDependencyRetainedBySpawnedExecution(t *testing.T) {
 		"await on one path":   {"    let worker := try spawn Read(x) { Err(_) => { return Ok() } }\n    if flag {\n        discard await worker\n    } else {\n        Hold(<-worker)\n    }\n    arena.Reset()\n", live},
 		"handle moved away":   {"    let worker := try spawn Read(x) { Err(_) => { return Ok() } }\n    Hold(<-worker)\n    arena.Reset()\n", live},
 		"arena by reference":  {"    let worker := try spawn UseArena(ref mut arena) { Err(_) => { return Ok() } }\n    arena.Reset()\n    discard await worker\n", "while it is mutably borrowed"},
-		"no Arena input":      {"    let worker := try spawn Plain(1) { Err(_) => { return Ok() } }\n    arena.Reset()\n    discard await worker\n", ""},
+		"no Arena input":      {"    discard x\n    let worker := try spawn Plain(1) { Err(_) => { return Ok() } }\n    arena.Reset()\n    discard await worker\n", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, errs := analyzeSourceWithAnalyzerRaw(t, spawnArenaPrefix+tc.body+"    return Ok()\n}\n")

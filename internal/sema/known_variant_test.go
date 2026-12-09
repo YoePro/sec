@@ -11,7 +11,7 @@ import (
 
 // A variant test on an immutable binding whose active variant is proven — by
 // construction from a variant constructor or by a dominating test of the
-// path — is decided, and the excluded branch is S3001. Mutable bindings are
+// path — is decided, and the excluded branch is S3002. Mutable bindings are
 // never decided.
 //
 // Rules:
@@ -121,7 +121,7 @@ fn F(flag: bool) int {
 			errors := analyzer.Analyze(program)
 			unreachable := 0
 			for _, err := range errors {
-				if err.ID != diagnostics.UnreachableStatement {
+				if err.ID != diagnostics.UnreachableBranch {
 					t.Fatalf("unexpected error: %v", err)
 				}
 				unreachable++
@@ -130,7 +130,7 @@ fn F(flag: bool) int {
 				}
 			}
 			if unreachable != test.want {
-				t.Fatalf("S3001 count = %d, want %d: %v", unreachable, test.want, errors)
+				t.Fatalf("S3002 count = %d, want %d: %v", unreachable, test.want, errors)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ fn Convert_s() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<s> := reverseSource
     discard restored
+    discard seconds
     return <s>.Kind == UnitKind.Time
 }
 
@@ -16,6 +17,7 @@ fn Convert_min() bool {
     let reverseSource: uint128<s> := 60
     let restored: uint128<min> := reverseSource
     discard restored
+    discard seconds
     return <min>.Kind == UnitKind.Time
 }
 
@@ -25,6 +27,7 @@ fn Convert_h() bool {
     let reverseSource: uint128<s> := 3600
     let restored: uint128<h> := reverseSource
     discard restored
+    discard seconds
     return <h>.Kind == UnitKind.Time
 }
 
@@ -34,6 +37,7 @@ fn Convert_day() bool {
     let reverseSource: uint128<s> := 86400
     let restored: uint128<day> := reverseSource
     discard restored
+    discard seconds
     return <day>.Kind == UnitKind.Time
 }
 
@@ -43,6 +47,7 @@ fn Convert_week() bool {
     let reverseSource: uint128<s> := 604800
     let restored: uint128<week> := reverseSource
     discard restored
+    discard seconds
     return <week>.Kind == UnitKind.Time
 }
 
@@ -52,6 +57,7 @@ fn Convert_ms() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<ms> := reverseSource
     discard restored
+    discard seconds
     return <ms>.Kind == UnitKind.Time
 }
 
@@ -61,6 +67,7 @@ fn Convert_us() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<us> := reverseSource
     discard restored
+    discard seconds
     return <us>.Kind == UnitKind.Time
 }
 
@@ -70,6 +77,7 @@ fn Convert_ns() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<ns> := reverseSource
     discard restored
+    discard seconds
     return <ns>.Kind == UnitKind.Time
 }
 
@@ -79,6 +87,7 @@ fn Convert_ps() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<ps> := reverseSource
     discard restored
+    discard seconds
     return <ps>.Kind == UnitKind.Time
 }
 
@@ -88,6 +97,7 @@ fn Convert_fs() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<fs> := reverseSource
     discard restored
+    discard seconds
     return <fs>.Kind == UnitKind.Time
 }
 
@@ -97,6 +107,7 @@ fn Convert_as() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<as> := reverseSource
     discard restored
+    discard seconds
     return <as>.Kind == UnitKind.Time
 }
 
@@ -106,6 +117,7 @@ fn Convert_zs() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<zs> := reverseSource
     discard restored
+    discard seconds
     return <zs>.Kind == UnitKind.Time
 }
 
@@ -115,6 +127,7 @@ fn Convert_ys() bool {
     let reverseSource: uint128<s> := 1
     let restored: uint128<ys> := reverseSource
     discard restored
+    discard seconds
     return <ys>.Kind == UnitKind.Time
 }
 
@@ -124,6 +137,7 @@ fn Convert_mo() bool {
     let reverseSource: uint128<s> := 2628000
     let restored: uint128<mo> := reverseSource
     discard restored
+    discard seconds
     return <mo>.Kind == UnitKind.Time
 }
 
@@ -133,6 +147,7 @@ fn Convert_yr() bool {
     let reverseSource: uint128<s> := 31540000
     let restored: uint128<yr> := reverseSource
     discard restored
+    discard seconds
     return <yr>.Kind == UnitKind.Time
 }
 
@@ -142,6 +157,7 @@ fn Convert_decade() bool {
     let reverseSource: uint128<s> := 315400000
     let restored: uint128<decade> := reverseSource
     discard restored
+    discard seconds
     return <decade>.Kind == UnitKind.Time
 }
 
@@ -151,6 +167,7 @@ fn Convert_century() bool {
     let reverseSource: uint128<s> := 3154000000
     let restored: uint128<century> := reverseSource
     discard restored
+    discard seconds
     return <century>.Kind == UnitKind.Time
 }
 
@@ -160,5 +177,6 @@ fn Convert_millennia() bool {
     let reverseSource: uint128<s> := 31540000000
     let restored: uint128<millennia> := reverseSource
     discard restored
+    discard seconds
     return <millennia>.Kind == UnitKind.Time
 }

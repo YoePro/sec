@@ -7,4 +7,5 @@ type Token struct {
 
 fn DeferredNonTrivialDefault() void {
     let mut values: Token[1]
+    discard values
 }

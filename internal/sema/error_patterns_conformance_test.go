@@ -169,7 +169,7 @@ fn Shared() int {
     match result {
         Ok(v) => return v
         Err(.Busy(ref handle)) where Inspect(handle) => return handle.id
-        Err(.Bad { Code: ref code, Text: ref text }) => return 2
+        Err(.Bad { Code: ref code, Text: ref text }) => { discard code discard text return 2 }
         Err(_) => return 0
     }
 }
@@ -182,7 +182,7 @@ fn Exclusive() int {
             handle.id = 3
             return handle.id
         }
-        Err(.Bad { Text: ref mut text }) => return 4
+        Err(.Bad { Text: ref mut text }) => { discard text return 4 }
         Err(_) => return 0
     }
 }
@@ -265,11 +265,15 @@ fn Open() Result[int, error] {
 	for _, spelling := range names {
 		patterns := spellings[spelling]
 		for subset := 0; subset < 1<<len(domain); subset++ {
-			arms := []string{"Ok(v) => {}"}
+			arms := []string{"Ok(_) => {}"}
 			var missing []string
 			for index, variant := range domain {
 				if subset&(1<<index) != 0 {
-					arms = append(arms, patterns[index]+" => {}")
+					body := "{}"
+					if strings.Contains(patterns[index], "value") {
+						body = "{ discard value }"
+					}
+					arms = append(arms, patterns[index]+" => "+body)
 				} else {
 					missing = append(missing, "Err(E."+variant+")")
 				}
@@ -295,7 +299,7 @@ fn Open() Result[int, error] {
 	}
 
 	for subset := 0; subset < 1<<6; subset++ {
-		arms := []string{"Ok(v) => {}"}
+		arms := []string{"Ok(_) => {}"}
 		for index, pattern := range []string{"Err(E.A)", "Err(E.B(_))", "Err(E.C {})", "Err(F.A)", "Err(F.B)", "Err(F.C)"} {
 			if subset&(1<<index) != 0 {
 				arms = append(arms, pattern+" => {}")

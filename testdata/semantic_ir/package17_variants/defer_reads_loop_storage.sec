@@ -1,6 +1,6 @@
 module main
 
-fn Log(value: int) void {
+fn Log(value: int) void { discard value
 }
 
 fn T() void {

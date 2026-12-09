@@ -155,7 +155,7 @@ fn ProcessIncomingFrame(ipHeader: ref mut Ipv4Header, tcpHeader: ref TcpHeader, 
             return
         }
 
-        Err(error) => {
+        Err(_) => {
             return
         }
     }
@@ -169,7 +169,7 @@ fn ProcessIncomingFrame(ipHeader: ref mut Ipv4Header, tcpHeader: ref TcpHeader, 
             return
         }
 
-        Err(error) => {
+        Err(_) => {
             return
         }
     }

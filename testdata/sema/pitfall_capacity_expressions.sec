@@ -14,7 +14,7 @@ fn ChangeIndex(index: ref mut Counter) bool {
     return true
 }
 
-fn CaseAnd(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseAnd(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard i < values.Len && values[i] > 0
@@ -22,7 +22,7 @@ fn CaseAnd(values: ref list[int], other: ref list[int], flag: bool, j: uint) voi
     }
 }
 
-fn CaseOr(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseOr(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard i >= values.Len || values[i] > 0
@@ -30,7 +30,7 @@ fn CaseOr(values: ref list[int], other: ref list[int], flag: bool, j: uint) void
     }
 }
 
-fn CaseReverse(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseReverse(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len > i && values[i] > 0
@@ -38,7 +38,7 @@ fn CaseReverse(values: ref list[int], other: ref list[int], flag: bool, j: uint)
     }
 }
 
-fn CaseNegated(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseNegated(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard !(i >= values.Len) && values[i] > 0
@@ -46,7 +46,7 @@ fn CaseNegated(values: ref list[int], other: ref list[int], flag: bool, j: uint)
     }
 }
 
-fn CaseNestedOuter(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseNestedOuter(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard other
     let mut i := 0u
     while i < values.Capacity {
         discard i < values.Len && (flag || values[i] > 0)
@@ -54,7 +54,7 @@ fn CaseNestedOuter(values: ref list[int], other: ref list[int], flag: bool, j: u
     }
 }
 
-fn CaseNestedLeft(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseNestedLeft(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard other
     let mut i := 0u
     while i < values.Capacity {
         discard (i < values.Len && flag) && values[i] > 0
@@ -62,7 +62,7 @@ fn CaseNestedLeft(values: ref list[int], other: ref list[int], flag: bool, j: ui
     }
 }
 
-fn CaseOrChain(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseOrChain(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard other
     let mut i := 0u
     while i < values.Capacity {
         discard (i >= values.Len || flag) || values[i] > 0
@@ -70,7 +70,7 @@ fn CaseOrChain(values: ref list[int], other: ref list[int], flag: bool, j: uint)
     }
 }
 
-fn CaseInclusive(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseInclusive(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i <= values.Capacity {
         discard i < values.Len && values[i] > 0
@@ -78,7 +78,7 @@ fn CaseInclusive(values: ref list[int], other: ref list[int], flag: bool, j: uin
     }
 }
 
-fn CaseLateCheck(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseLateCheck(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values[i] > 0 && i < values.Len
@@ -86,7 +86,7 @@ fn CaseLateCheck(values: ref list[int], other: ref list[int], flag: bool, j: uin
     }
 }
 
-fn CaseBoundaryAnd(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseBoundaryAnd(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard i <= values.Len && values[i] > 0
@@ -94,7 +94,7 @@ fn CaseBoundaryAnd(values: ref list[int], other: ref list[int], flag: bool, j: u
     }
 }
 
-fn CaseBoundaryOr(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseBoundaryOr(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard i > values.Len || values[i] > 0
@@ -102,7 +102,7 @@ fn CaseBoundaryOr(values: ref list[int], other: ref list[int], flag: bool, j: ui
     }
 }
 
-fn CaseWrongCollection(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseWrongCollection(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag
     let mut i := 0u
     while i < values.Capacity {
         discard i < other.Len && values[i] > 0
@@ -110,7 +110,7 @@ fn CaseWrongCollection(values: ref list[int], other: ref list[int], flag: bool, 
     }
 }
 
-fn CaseWrongIndex(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseWrongIndex(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard j < values.Len && values[i] > 0
@@ -118,7 +118,7 @@ fn CaseWrongIndex(values: ref list[int], other: ref list[int], flag: bool, j: ui
     }
 }
 
-fn CaseMutateCollection(values: ref mut list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseMutateCollection(values: ref mut list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard i < values.Len && (Change(values) && values[i] > 0)
@@ -126,7 +126,7 @@ fn CaseMutateCollection(values: ref mut list[int], other: ref list[int], flag: b
     }
 }
 
-fn CaseMutateIndex(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseMutateIndex(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard flag discard other
     let mut index := Counter { value: 0u }
     while index.value < values.Capacity {
         discard index.value < values.Len && (ChangeIndex(index) && values[index.value] > 0)
@@ -134,7 +134,7 @@ fn CaseMutateIndex(values: ref list[int], other: ref list[int], flag: bool, j: u
     }
 }
 
-fn CaseUnknownFlag(values: ref list[int], other: ref list[int], flag: bool, j: uint) void {
+fn CaseUnknownFlag(values: ref list[int], other: ref list[int], flag: bool, j: uint) void { discard j discard other
     let mut i := 0u
     while i < values.Capacity {
         discard flag && values[i] > 0
@@ -168,7 +168,7 @@ fn CaseDeferred(values: ref list[int]) void {
     }
 }
 
-fn CaseEqualAnd(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualAnd(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len == values.Capacity && values[i] > 0
@@ -176,7 +176,7 @@ fn CaseEqualAnd(values: ref list[int], other: ref list[int], flag: bool) void {
     }
 }
 
-fn CaseEqualOr(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualOr(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len != values.Capacity || values[i] > 0
@@ -184,7 +184,7 @@ fn CaseEqualOr(values: ref list[int], other: ref list[int], flag: bool) void {
     }
 }
 
-fn CaseEqualReverse(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualReverse(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Capacity == values.Len && values[i] > 0
@@ -192,7 +192,7 @@ fn CaseEqualReverse(values: ref list[int], other: ref list[int], flag: bool) voi
     }
 }
 
-fn CaseEqualNegated(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualNegated(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard !(values.Len != values.Capacity) && values[i] > 0
@@ -200,7 +200,7 @@ fn CaseEqualNegated(values: ref list[int], other: ref list[int], flag: bool) voi
     }
 }
 
-fn CaseEqualNestedOuter(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualNestedOuter(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len == values.Capacity && (flag || values[i] > 0)
@@ -208,7 +208,7 @@ fn CaseEqualNestedOuter(values: ref list[int], other: ref list[int], flag: bool)
     }
 }
 
-fn CaseEqualNestedLeft(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualNestedLeft(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     let mut i := 0u
     while i < values.Capacity {
         discard (values.Len == values.Capacity && flag) && values[i] > 0
@@ -216,7 +216,7 @@ fn CaseEqualNestedLeft(values: ref list[int], other: ref list[int], flag: bool) 
     }
 }
 
-fn CaseEqualOrChain(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualOrChain(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     let mut i := 0u
     while i < values.Capacity {
         discard (values.Len != values.Capacity || flag) || values[i] > 0
@@ -224,7 +224,7 @@ fn CaseEqualOrChain(values: ref list[int], other: ref list[int], flag: bool) voi
     }
 }
 
-fn CaseEqualInclusive(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualInclusive(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i <= values.Capacity {
         discard values.Len == values.Capacity && values[i] > 0
@@ -232,7 +232,7 @@ fn CaseEqualInclusive(values: ref list[int], other: ref list[int], flag: bool) v
     }
 }
 
-fn CaseEqualWrongCollection(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualWrongCollection(values: ref list[int], other: ref list[int], flag: bool) void { discard flag
     let mut i := 0u
     while i < values.Capacity {
         discard other.Len == other.Capacity && values[i] > 0
@@ -240,7 +240,7 @@ fn CaseEqualWrongCollection(values: ref list[int], other: ref list[int], flag: b
     }
 }
 
-fn CaseEqualCrossCollection(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualCrossCollection(values: ref list[int], other: ref list[int], flag: bool) void { discard flag
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len == other.Capacity && values[i] > 0
@@ -248,7 +248,7 @@ fn CaseEqualCrossCollection(values: ref list[int], other: ref list[int], flag: b
     }
 }
 
-fn CaseEqualWrongBranch(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualWrongBranch(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len == values.Capacity || values[i] > 0
@@ -256,7 +256,7 @@ fn CaseEqualWrongBranch(values: ref list[int], other: ref list[int], flag: bool)
     }
 }
 
-fn CaseEqualMutation(values: ref mut list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualMutation(values: ref mut list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len == values.Capacity && (Change(values) && values[i] > 0)
@@ -264,7 +264,7 @@ fn CaseEqualMutation(values: ref mut list[int], other: ref list[int], flag: bool
     }
 }
 
-fn CaseEqualLateCheck(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualLateCheck(values: ref list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values[i] > 0 && values.Len == values.Capacity
@@ -272,7 +272,7 @@ fn CaseEqualLateCheck(values: ref list[int], other: ref list[int], flag: bool) v
     }
 }
 
-fn CaseEqualUnrelated(values: ref list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualUnrelated(values: ref list[int], other: ref list[int], flag: bool) void { discard other
     let mut i := 0u
     while i < values.Capacity {
         discard values.Len == values.Capacity && flag
@@ -281,7 +281,7 @@ fn CaseEqualUnrelated(values: ref list[int], other: ref list[int], flag: bool) v
     }
 }
 
-fn CaseEqualExpired(values: ref mut list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualExpired(values: ref mut list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard (values.Len == values.Capacity && Change(values)) && values[i] > 0
@@ -289,7 +289,7 @@ fn CaseEqualExpired(values: ref mut list[int], other: ref list[int], flag: bool)
     }
 }
 
-fn CaseEqualReestablished(values: ref mut list[int], other: ref list[int], flag: bool) void {
+fn CaseEqualReestablished(values: ref mut list[int], other: ref list[int], flag: bool) void { discard flag discard other
     let mut i := 0u
     while i < values.Capacity {
         discard (Change(values) && values.Len == values.Capacity) && values[i] > 0

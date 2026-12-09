@@ -16,11 +16,11 @@ import (
 //   - rules/declarations/generics.md — §14 "Constraint satisfaction", §29 "Overload resolution"
 func TestForwardedConstraintsAndNonGenericOverloadFallback(t *testing.T) {
 	source := genericIteratorPrelude + `
-fn Join[I: Iterator[string]](values: I, separator: string) int {
+fn Join[I: Iterator[string]](values: I, separator: string) int { discard values discard separator
     return 1
 }
 
-fn Join(values: ref string[], separator: string) int {
+fn Join(values: ref string[], separator: string) int { defer { discard separator discard values }
     return 2
 }
 

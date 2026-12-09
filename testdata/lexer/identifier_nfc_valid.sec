@@ -4,6 +4,8 @@ module main
 fn main() int {
     let café := 1
     let text := "K café"
+    discard text
     let character := 'K'
+    discard character
     return café
 }

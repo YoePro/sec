@@ -39,15 +39,26 @@ fn TestLetDeclarations() void {
     mutableFirst += 1
     mutableSecond -= 2
     mutableThird *= 3
+    discard mutableFirst
+    discard mutableSecond
+    discard mutableThird
 
     let _integerCopy: int := explicitInteger
+    discard _integerCopy
     let _decimalCopy: decimal := explicitDecimal
+    discard _decimalCopy
     let _booleanCopy: bool := explicitBoolean
+    discard _booleanCopy
     let _stringCopy: string := explicitString
+    discard _stringCopy
     let _characterCopy: char := explicitCharacter
+    discard _characterCopy
     let _firstCopy: int := first
+    discard _firstCopy
     let _secondCopy: string := second
+    discard _secondCopy
     let _thirdCopy: bool := third
+    discard _thirdCopy
 }
 
 fn TestTypedDeclarations() void {
@@ -60,9 +71,13 @@ fn TestTypedDeclarations() void {
     decimal128: precise := 1234567890.123456789
 
     let _sum: int := first + second + third
+    discard _sum
     let _ratio: float := ratio
+    discard _ratio
     let _weight: float := weight
+    discard _weight
     let _precise: decimal128 := precise
+    discard _precise
 }
 
 fn TestMutableDeclarationsWithoutInitializers() void {
@@ -79,10 +94,15 @@ fn TestMutableDeclarationsWithoutInitializers() void {
     flagValue = true
 
     let _signedCopy: int128 := signedValue
+    discard _signedCopy
     let _unsignedCopy: uint256 := unsignedValue
+    discard _unsignedCopy
     let _exactCopy: decimal128 := exactValue
+    discard _exactCopy
     let _textCopy: string := textValue
+    discard _textCopy
     let _flagCopy: bool := flagValue
+    discard _flagCopy
 }
 
 // =============================================================================
@@ -141,17 +161,29 @@ fn TestSignedIntegerBoundaries() void {
     let int256Maximum: int256 := 57896044618658097711785492504343953926634992332820282019728792003956564819967
 
     let _int8Minimum: int8 := int8Minimum
+    discard _int8Minimum
     let _int8Maximum: int8 := int8Maximum
+    discard _int8Maximum
     let _int16Minimum: int16 := int16Minimum
+    discard _int16Minimum
     let _int16Maximum: int16 := int16Maximum
+    discard _int16Maximum
     let _int32Minimum: int32 := int32Minimum
+    discard _int32Minimum
     let _int32Maximum: int32 := int32Maximum
+    discard _int32Maximum
     let _int64Minimum: int64 := int64Minimum
+    discard _int64Minimum
     let _int64Maximum: int64 := int64Maximum
+    discard _int64Maximum
     let _int128Minimum: int128 := int128Minimum
+    discard _int128Minimum
     let _int128Maximum: int128 := int128Maximum
+    discard _int128Maximum
     let _int256Minimum: int256 := int256Minimum
+    discard _int256Minimum
     let _int256Maximum: int256 := int256Maximum
+    discard _int256Maximum
 }
 
 // =============================================================================
@@ -181,19 +213,33 @@ fn TestUnsignedIntegerBoundaries() void {
     let uint256Maximum: uint256 := 115792089237316195423570985008687907853269984665640564039457584007913129639935
 
     let _byteMinimum: byte := byteMinimum
+    discard _byteMinimum
     let _byteMaximum: byte := byteMaximum
+    discard _byteMaximum
     let _uint8Minimum: uint8 := uint8Minimum
+    discard _uint8Minimum
     let _uint8Maximum: uint8 := uint8Maximum
+    discard _uint8Maximum
     let _uint16Minimum: uint16 := uint16Minimum
+    discard _uint16Minimum
     let _uint16Maximum: uint16 := uint16Maximum
+    discard _uint16Maximum
     let _uint32Minimum: uint32 := uint32Minimum
+    discard _uint32Minimum
     let _uint32Maximum: uint32 := uint32Maximum
+    discard _uint32Maximum
     let _uint64Minimum: uint64 := uint64Minimum
+    discard _uint64Minimum
     let _uint64Maximum: uint64 := uint64Maximum
+    discard _uint64Maximum
     let _uint128Minimum: uint128 := uint128Minimum
+    discard _uint128Minimum
     let _uint128Maximum: uint128 := uint128Maximum
+    discard _uint128Maximum
     let _uint256Minimum: uint256 := uint256Minimum
+    discard _uint256Minimum
     let _uint256Maximum: uint256 := uint256Maximum
+    discard _uint256Maximum
 }
 
 fn TestByteHexLiterals() void {
@@ -202,8 +248,11 @@ fn TestByteHexLiterals() void {
     let maximum: byte := 0xFF
 
     let _zero: byte := zero
+    discard _zero
     let _highBit: byte := highBit
+    discard _highBit
     let _maximum: byte := maximum
+    discard _maximum
 }
 
 // =============================================================================
@@ -392,8 +441,11 @@ fn TestFloatLiteralContext() void {
     let precise: float64 := 59.3293
 
     let _general: float := general
+    discard _general
     let _compact: float32 := compact
+    discard _compact
     let _precise: float64 := precise
+    discard _precise
 }
 
 fn ConvertFloatWidths(value: float32) float64 {
@@ -428,10 +480,15 @@ fn TestDecimalLiteralContext() void {
     let manyDigits: decimal128 := 12345678901234567890.12345678901234
 
     let _normal: decimal := normal
+    discard _normal
     let _extended: decimal128 := extended
+    discard _extended
     let _wholeNormal: decimal := wholeNormal
+    discard _wholeNormal
     let _wholeExtended: decimal128 := wholeExtended
+    discard _wholeExtended
     let _manyDigits: decimal128 := manyDigits
+    discard _manyDigits
 }
 
 fn ConvertDecimalToDecimal128(value: decimal) decimal128 {
@@ -530,9 +587,13 @@ fn TestStrings() void {
     let escaped: string := "line one\nline two"
 
     let _empty: string := empty
+    discard _empty
     let _word: string := word
+    discard _word
     let _sentence: string := sentence
+    discard _sentence
     let _escaped: string := escaped
+    discard _escaped
 }
 
 // =============================================================================
@@ -573,6 +634,9 @@ fn TestExactCallTypes() void {
     let exact: decimal128 := IdentityDecimal128(789.125)
 
     let _signed: int128 := signed
+    discard _signed
     let _unsigned: uint256 := unsigned
+    discard _unsigned
     let _exact: decimal128 := exact
+    discard _exact
 }

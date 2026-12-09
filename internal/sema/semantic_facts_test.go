@@ -652,6 +652,7 @@ type Settings struct { Count: int ` + "`wire:\"signed\\\"little\" json:\"count v
 fn Build(base: Settings) int {
   let merged := Settings { base..., Enabled: true }
   let defaults := Settings { Count: 4 }
+  discard defaults
   return merged.Count
 }`
 	p := parser.New(lexer.NewWithFile(source, "struct-plan.sec"))
@@ -666,7 +667,7 @@ fn Build(base: Settings) int {
 	function := result.Program.Statements[2].(*ast.FunctionDeclaration)
 	merged := function.Body.Statements[0].(*ast.LetStatement).Value.(*ast.StructLiteral)
 	defaults := function.Body.Statements[1].(*ast.LetStatement).Value.(*ast.StructLiteral)
-	member := function.Body.Statements[2].(*ast.ReturnStatement).Value.(*ast.MemberExpression)
+	member := function.Body.Statements[3].(*ast.ReturnStatement).Value.(*ast.MemberExpression)
 
 	plan, ok := a.ResolvedStructLiteralPlanOf(merged)
 	if !ok || !plan.FullyInitialized || len(plan.Entries) != 2 || len(plan.FinalFields) != 3 {
@@ -723,6 +724,7 @@ type Inner struct { Value: Port }
 type Config struct { Inner: Inner, Enabled: bool, Port: Port, Positive: Positive }
 fn Build() Config {
   let all := Config {}
+  discard all
   return Config { Enabled: true }
 }`
 	p := parser.New(lexer.NewWithFile(source, "struct-default-matrix.sec"))
@@ -737,7 +739,7 @@ fn Build() Config {
 	}
 	function := result.Program.Statements[5].(*ast.FunctionDeclaration)
 	all := function.Body.Statements[0].(*ast.LetStatement).Value.(*ast.StructLiteral)
-	partial := function.Body.Statements[1].(*ast.ReturnStatement).Value.(*ast.StructLiteral)
+	partial := function.Body.Statements[2].(*ast.ReturnStatement).Value.(*ast.StructLiteral)
 	allPlan, allOK := a.ResolvedStructLiteralPlanOf(all)
 	partialPlan, partialOK := a.ResolvedStructLiteralPlanOf(partial)
 	if !allOK || !partialOK || len(allPlan.Entries) != 0 || len(allPlan.FinalFields) != 4 {
@@ -851,6 +853,7 @@ fn Update(counter: Counter) void {
     Err(error) => { discard error }
   }
   counter.Value += 4
+  discard read
 }`
 	p := parser.New(lexer.NewWithFile(source, "property-access-facts.sec"))
 	result := p.Parse()
@@ -938,6 +941,7 @@ fn Consume() void {
   let mut counter := Counter { current: 0 }
   for value in counter {
     let typed: int := value
+    discard typed
   }
 }`
 	p := parser.New(lexer.NewWithFile(source, "iterator-plan.sec"))

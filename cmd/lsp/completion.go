@@ -105,6 +105,7 @@ func completeSource(uri string, text string, offset int, overlays ...sourceOverl
 			return []completionItem{}
 		}
 		items := memberCompletionItems(exprType, analyzer, context.Prefix, false, activeModule, expected)
+		items = selectMemberCompletionItems(fileAST, parseText, context.DotOffset, exprType, items)
 		// Returning the property itself from its own getter would recurse.
 		if receiver, onIdentifier := targetExpr.(*ast.Identifier); expected != nil && onIdentifier && receiver.Value == "self" && context.EnclosingGetter != "" {
 			filtered := items[:0]

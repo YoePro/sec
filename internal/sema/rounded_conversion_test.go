@@ -94,6 +94,7 @@ func TestRoundingModesFollowTheirMathematicalDefinitions(t *testing.T) {
 			name := "v" + mode + string(rune('A'+index))
 			want[name] = results[index]
 			body.WriteString("    let " + name + " := int8(" + value + ", RoundingMode." + mode + ")\n")
+			body.WriteString("    discard " + name + "\n")
 		}
 	}
 	body.WriteString("}\n")

@@ -6,7 +6,7 @@ let mut percentage: Percent := 50
 fn Work() Result[int, CleanupError] { return Ok(1) }
 fn Maybe() Option[int] { return Some(1) }
 fn Value() int { return 7 }
-fn Use(value: int) void {}
+fn Use(value: int) void { discard value}
 
 fn LocalHandlers() void {
     defer {

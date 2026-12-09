@@ -6,11 +6,15 @@ fn Access(pointer: RawPtr[int], bytes: RawPtr[byte], other: RawPtr[int]) void {
     let observed := unsafe pointer.VolatileRead()
     unsafe pointer.VolatileWrite(observed)
     let offset := unsafe pointer.Offset(1)
+    discard offset
     let address := unsafe bytes.AddBytes(1)
+    discard address
     let distance := unsafe pointer.Difference(other)
+    discard distance
     unsafe {
         if pointer is not null {
             let view := pointer.AsRef
+            discard view
         }
     }
 }

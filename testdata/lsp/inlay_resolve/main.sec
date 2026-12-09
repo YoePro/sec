@@ -2,7 +2,7 @@ module main
 
 type Item struct { Value: int, }
 fn Make() Item { return Item { Value: 7 } }
-fn Count(amount: int, enabled: bool) int { return amount }
+fn Count(amount: int, enabled: bool) int { discard enabled return amount }
 fn Read(value: ref Item) int { return value.Value }
 
 fn Main() void {

@@ -41,6 +41,7 @@ fn Reborrow() int {
 fn Unused() int {
     let mut values := [1, 2, 3, 4]
     let view := ref mut values[..]
+    discard view
     values[0] = 5
     return values[0]
 }

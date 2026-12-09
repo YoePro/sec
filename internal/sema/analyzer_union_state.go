@@ -276,17 +276,10 @@ func negatedVariantStateTest(condition ast.Expression) (ast.Expression, bool) {
 //
 // Rules:
 //   - rules/declarations/unions.md — §8.4 "Impossible state tests"
-//   - rules/tooling/diagnostics.md — § 21(5) S3001 explains the control-flow fact
+//   - rules/tooling/diagnostics.md — §§ 21(2a), 24(1) S3002
 func (a *Analyzer) diagnoseKnownVariantBlock(block *ast.BlockStatement, fact ResolvedStateTest) {
-	if block == nil || len(block.Statements) == 0 {
-		return
-	}
-	a.addErrorAtTokenWithMetadata(
-		statementToken(block.Statements[0]),
-		diagnostics.UnreachableStatement,
-		fmt.Sprintf("The active variant of %s is already known here, so the test is always %t and this branch is impossible. Remove the test or the branch.", fact.Binding, fact.Value),
-		"unreachable statement",
-	)
+	a.diagnoseUnreachableBlock(block, diagnostics.UnreachableBranch,
+		fmt.Sprintf("The active variant of %s is already known here, so the test is always %t and this branch is impossible. Remove the test or the branch.", fact.Binding, fact.Value))
 }
 
 // recordStateTest publishes a state-test fact. A loop condition is analyzed
@@ -348,22 +341,14 @@ func stateTestRefinement(fact ResolvedStateTest, trueBranch bool) (string, bool)
 }
 
 // diagnoseImpossibleStateTestBlock reports the first statement of a branch
-// that a proven-false state test can never enter through the canonical
-// unreachable-code diagnostic.
+// that a proven-false state test can never enter as S3002.
 //
 // Rules:
 //   - rules/declarations/unions.md — §8.4 "Impossible state tests"
-//   - rules/tooling/diagnostics.md — § 21 "Proven unreachable and dead code"
+//   - rules/tooling/diagnostics.md — §§ 21(2a), 24(1) S3002
 func (a *Analyzer) diagnoseImpossibleStateTestBlock(block *ast.BlockStatement, binding string) {
-	if block == nil || len(block.Statements) == 0 {
-		return
-	}
-	a.addErrorAtTokenWithMetadata(
-		statementToken(block.Statements[0]),
-		diagnostics.UnreachableStatement,
-		"The binding "+binding+" is always initialized here, so the is empty test is never true. Remove the test.",
-		"unreachable statement",
-	)
+	a.diagnoseUnreachableBlock(block, diagnostics.UnreachableBranch,
+		"The binding "+binding+" is always initialized here, so the is empty test is never true. Remove the test.")
 }
 
 // analyzeStateTestBranch analyzes one if branch with the initialization

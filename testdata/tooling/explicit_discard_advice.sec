@@ -16,7 +16,7 @@ fn Check() void {
     discard value
     discard Produce()
     discard new DisposableNumber()
-    for i in 0..<3 {
+    for _ in 0..<3 {
         discard 5 // useless
         discard Nothing() // void
     }

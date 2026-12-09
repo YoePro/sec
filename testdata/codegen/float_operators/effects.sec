@@ -9,19 +9,33 @@ extern "C" fn Check() int32
 fn main() int {
     unsafe {
         let value32_0 := Left32() == Right32()
+        discard value32_0
         let value32_1 := Left32() != Right32()
+        discard value32_1
         let value32_2 := Left32() < Right32()
+        discard value32_2
         let value32_3 := Left32() <= Right32()
+        discard value32_3
         let value32_4 := Left32() > Right32()
+        discard value32_4
         let value32_5 := Left32() >= Right32()
+        discard value32_5
         let value32_6 := Left32() % Right32()
+        discard value32_6
         let value64_0 := Left64() == Right64()
+        discard value64_0
         let value64_1 := Left64() != Right64()
+        discard value64_1
         let value64_2 := Left64() < Right64()
+        discard value64_2
         let value64_3 := Left64() <= Right64()
+        discard value64_3
         let value64_4 := Left64() > Right64()
+        discard value64_4
         let value64_5 := Left64() >= Right64()
+        discard value64_5
         let value64_6 := Left64() % Right64()
+        discard value64_6
         let mut compound32: float32 := Left32()
         compound32 %= Right32()
         if compound32 != 1.5 { return 2 }

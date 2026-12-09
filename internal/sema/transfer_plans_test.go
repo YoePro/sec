@@ -45,6 +45,7 @@ fn Give() Handle {
 fn Use() void {
     let count := 3
     let copy := count
+    discard copy
     let first := Make()
     let second :<- first
     let mut target := Make()

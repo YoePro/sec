@@ -73,10 +73,10 @@ func TestSharedConstantUnreachablePolicy(t *testing.T) {
 	}
 	errs := analyzeSourceRaw(t, string(source))
 	if len(errs) != 2 {
-		t.Fatalf("want two unreachable statements: %v", errs)
+		t.Fatalf("want two unreachable branches: %v", errs)
 	}
 	for i, line := range []int{5, 8} {
-		if errs[i].ID != diagnostics.UnreachableStatement || errs[i].Line != line || errs[i].Help == "" {
+		if errs[i].ID != diagnostics.UnreachableBranch || errs[i].Line != line || errs[i].Help == "" {
 			t.Fatal(errs[i])
 		}
 	}

@@ -1,3 +1,7 @@
 module client
 
 import "services/internal/store"
+
+fn Read() int {
+    return store.Value()
+}

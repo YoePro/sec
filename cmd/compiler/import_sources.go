@@ -91,6 +91,7 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 			imported.Statements = append(imported.Statements, sourceProgram.Statements...)
 		}
 		if len(imported.Statements) == 0 {
+			importStmt.ResolvedQualifier = module
 			rewriteImportQualifier(program, importQualifier(importStmt), module)
 			continue
 		}
@@ -103,6 +104,7 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 		if module == "" {
 			module = programModulePath(imported)
 		}
+		importStmt.ResolvedQualifier = module
 		rewriteImportQualifier(program, importQualifier(importStmt), module)
 		qualifyImportedModule(imported, module)
 		program.Statements = append(program.Statements, imported.Statements...)

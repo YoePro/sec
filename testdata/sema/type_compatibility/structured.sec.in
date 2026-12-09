@@ -22,5 +22,5 @@ type OtherFailure enum error { Failed }
 type RegisterA register[8] { Value: bit[8] }
 type RegisterB register[8] { Value: bit[8] }
 type CastTarget TARGET
-fn Accept(value: TARGET) void {}
+fn Accept(value: TARGET) void { discard value }
 fn Check(value: SOURCE) void { ACTION }

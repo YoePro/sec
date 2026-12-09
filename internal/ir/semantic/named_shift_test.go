@@ -19,6 +19,7 @@ fn Shift(count: Count, by: Count, plain: uint8) Count {
     let other := count >> 7
     let named := other << by
     let mixed := plain >> by
+    discard mixed
     let mut total: Count := named
     total >>= 7
     total <<= by

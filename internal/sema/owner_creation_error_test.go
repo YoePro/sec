@@ -16,7 +16,10 @@ func TestOwnerCreationErrorTypes(t *testing.T) {
  type B OwnerCreationError[AllocationError]
  type C OwnerCreationError[OwnerCreationError[InitError]]
  type Open OwnerCreationError[error]
- fn Inferred() void { let inferred := OwnerCreationError.Initialization(InitError.Invalid) }
+ fn Inferred() void {
+   let inferred := OwnerCreationError.Initialization(InitError.Invalid)
+   discard inferred
+ }
  fn Storage() OwnerCreationError[InitError] {
    return OwnerCreationError[InitError].Allocation(AllocationError.OutOfMemory)
  }

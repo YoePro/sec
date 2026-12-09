@@ -6,7 +6,7 @@ impl Box {
 }
 
 fn Echo(value: byte) byte { return value }
-fn Count(data: uint[2], text: string) int { return 0 }
+fn Count(data: uint[2], text: string) int { discard text discard data return 0 }
 
 fn Nested(pointer: RawPtr[byte], other: RawPtr[byte]) void {
     unsafe {

@@ -306,7 +306,21 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 	return nil
 }
 
+// emitOperation lowers a semantic operation on the single MLIR track. The
+// immediate select commit is verified again before its no-effect erasure;
+// the selected body retains ordinary CFG and cleanup lowering.
+// Rules: rules/compiler/semantic_ir.md — §§20,80(11–13);
+// rules/concurrency/select.md — §§31–33,35,56.
 func (e *emitter) emitOperation(function *semantic.Function, operation semantic.Operation, values map[semantic.ValueID]semantic.Value, storages map[semantic.StorageID]semantic.Storage) error {
+	if operation.Kind == semantic.OpSelectZeroTimeoutCommit {
+		return semantic.VerifySelectZeroTimeoutCommit(operation)
+	}
+	if operation.Kind == semantic.OpSelectDefaultCommit {
+		// select.md §§33,35 and semantic_ir.md §80(13): the sole default
+		// commits immediately without registration, waiting or synchronization.
+		// Its body is already ordinary CFG; the verified empty commit needs no MLIR op.
+		return semantic.VerifySelectDefaultCommit(operation)
+	}
 	e.out.WriteString("    ")
 	if facts := operation.FloatSemantics; facts.SourceType != 0 {
 		// The fact names the float family; a named (possibly chained) float

@@ -5,12 +5,16 @@ fn NullFacts(input: RawPtr[int]) void {
         let empty: RawPtr[int] := null
         let copied := empty
         let known := copied
+        discard known
         if input is null {
             let branch := input
+            discard branch
         }
         let outside := input
+        discard outside
         let mut mutable: RawPtr[int] := null
         let unknown := mutable
+        discard unknown
     }
 }
 
@@ -22,7 +26,9 @@ fn OriginFacts() void {
         let pointer := session.Ptr
         let alias := pointer
         let before := alias
+        discard before
         discard session
         let invalidated := alias
+        discard invalidated
     }
 }

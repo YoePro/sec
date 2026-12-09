@@ -205,7 +205,7 @@ fn ComputeHash(block: ref Sha256Block) void {
             /* Handle error */
             return
         }
-        Err(error) => {
+        Err(_) => {
             /* Handle catch-all error */
             return
         }

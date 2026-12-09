@@ -30,7 +30,7 @@ func TestHomogeneousVariadicCallBoundary(t *testing.T) {
 // rules/compiler/semantic_ir.md §61; rules/platform/ffi.md §26.
 func TestHomogeneousVariadicFixedPreference(t *testing.T) {
 	module, err := analyzedModule(t, `module main
-fn Pick(value: int) int { return 11 }
+fn Pick(value: int) int { discard value return 11 }
 fn Pick(values: ...int) int { return 22 }
 fn main() int { return Pick(1) }
 `, 17)

@@ -1,14 +1,14 @@
 module main
 
 type Bytes int[]
-fn Shared(data: ref Bytes) void {}
-fn Mutable(data: ref mut Bytes) void {}
-fn Generic[T](data: ref T) void {}
-fn Overloaded(data: ref Bytes, flag: bool) void {}
-fn Overloaded(data: ref string, flag: int) void {}
-fn Consume(->data: Bytes) void {}
+fn Shared(data: ref Bytes) void { discard data}
+fn Mutable(data: ref mut Bytes) void { discard data}
+fn Generic[T](data: ref T) void { discard data}
+fn Overloaded(data: ref Bytes, flag: bool) void { discard flag discard data}
+fn Overloaded(data: ref string, flag: int) void { discard flag discard data}
+fn Consume(->data: Bytes) void { discard data}
 type Reader struct { value: int }
-impl Reader { fn Read(data: ref Bytes) void {} }
+impl Reader { fn Read(data: ref Bytes) void { discard data} }
 fn Calls(values: Bytes, reader: Reader) void {
     Shared(values)
     Mutable(values)

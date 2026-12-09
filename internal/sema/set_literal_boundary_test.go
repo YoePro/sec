@@ -19,7 +19,9 @@ func TestSetLiteralCapabilityBoundary(t *testing.T) {
 
 fn main() int {
 	let a := { 1, 2 }
+	discard a
 	let b := set[int] {}
+	discard b
 	return 0
 }
 `)

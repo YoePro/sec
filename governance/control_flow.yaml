@@ -648,7 +648,7 @@ integrations:
         result: passed
       - command: go test ./internal/sema -run 'ResolvedIfFlow|IfBranchesCanSatisfyFunctionReturn|IfConditionMustBeBool' -count=1
         result: passed on 2026-09-26; immutable path execution and continuation facts, implicit false paths, and constant-condition return validation are covered
-      - command: go test ./internal/sema -run 'Test(FoldedBooleanConditionsReportCanonicalUnreachableStatement|ResolvedIfFlowRetainsPathExecutionAndTermination)' -count=1
+      - command: go test ./internal/sema -run 'Test(FoldedBooleanConditionsReportUnreachableBranch|ResolvedIfFlowRetainsPathExecutionAndTermination)' -count=1
         result: passed on 2026-10-01; folded integer and boolean conditions drive S3001, exact if-path facts, and non-void return validation while runtime-dependent comparisons remain conditional
       - command: go test ./internal/sema -run 'TestConditionsOverValuesDerivedFromMutableBindingsStayRuntime' -count=1
         result: passed on 2026-10-03; immutable values derived from mutable loop state no longer produce false S3001 branches, while immutable constant chains still do
@@ -818,7 +818,7 @@ integrations:
         result: passed with no matching focused tests; formatter coverage remains in the required matrix
       - command: go test ./internal/parser ./cmd/lsp -run 'TestParseDoWhileReportsFocusedErrorAndPreservesDoIdentifierCalls|TestParseWhileElseReportsFocusedErrorAndRecovers|TestParseLabeledLoopControlReportsFocusedErrors|TestParseWhileDeclarationHeadersReportFocusedErrorsAndRecover|TestAnalyzeReportsFocusedDoWhileDiagnostic|TestAnalyzeReportsFocusedWhileElseDiagnostic|TestAnalyzeReportsFocusedLabeledLoopControlDiagnostics|TestAnalyzeReportsFocusedWhileDeclarationHeaderDiagnostic' -count=1
         result: passed on 2026-09-03
-      - command: go test ./internal/sema -run 'TestConstantFalseWhileReportsCanonicalUnreachableStatement' -count=1
+      - command: go test ./internal/sema -run 'TestConstantFalseWhileReportsUnreachableBranch' -count=1
         result: passed on 2026-09-22 with non-empty and empty literal-false body coverage
       - command: go test ./internal/sema -run 'Test(FoldedFalseWhileBodyDoesNotCommitRuntimeState|FoldedFalseWhileBodyDoesNotContributeReachableCallsOrEffects|FoldedTrueWhileControlsReturnAndReachability|ResolvedWhileFlowRetainsFoldedConditionAndExitFacts)' -count=1
         result: passed on 2026-10-01; folded loop conditions drive stable flow facts, continuation, S3001, dead-body call/effect exclusion, and exact zero-iteration state preservation for moves and Arena generations
@@ -1732,7 +1732,7 @@ integrations:
         result: "passed 2026-10-29: full IR/emission/toolchain suites (3.5s/15.6s/1.0s), native/publication/inspection regressions (20.5s) and vet. Two whole governance points closed: logical flow 3 to 2 and lowering pipeline 5 to 4."
       - command: go test ./internal/sema -run 'TestResolvedLogicalFlowRecordsSelectedRHSEdge|TestLogicalShortCircuitDoesNotCommitImpossibleMove|TestLogicalOperatorsRequireBool' -count=1
         result: passed on 2026-09-24
-      - command: go test ./internal/sema -run 'Test(FoldedBooleanConditionsReportCanonicalUnreachableStatement|FoldedFalseWhileBodyDoesNotContributeReachableCallsOrEffects)' -count=1
+      - command: go test ./internal/sema -run 'Test(FoldedBooleanConditionsReportUnreachableBranch|FoldedFalseWhileBodyDoesNotContributeReachableCallsOrEffects)' -count=1
         result: passed on 2026-10-01; compiler-folded if and while paths feed canonical reachability without suppressing static checking
       - command: go test ./internal/sema -run 'Test(ResolvedLogicalFlowRecordsSelectedRHSEdge|FoldedLogicalShortCircuitDoesNotCommitRuntimeStateOrEffects|LogicalShortCircuitDoesNotCommitImpossibleMove)' -count=1
         result: passed on 2026-10-01; literal and folded left operands publish exact RHS execution facts while skipped moves, calls, and panic effects remain outside the continuing path

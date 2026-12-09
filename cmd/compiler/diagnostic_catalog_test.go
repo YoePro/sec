@@ -188,7 +188,7 @@ func TestDiagnosticCatalogDetailIncludesExtendedExplanation(t *testing.T) {
 	if err := runDiagnosticCatalogCommand([]string{diagnostics.UnreachableStatement}, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"DESCRIPTION\n", "EXPLANATION\n", "COMMON CAUSES\n", "VALID ALTERNATIVES\n", "EXAMPLE\n", "let x := 2   // S3001", "RELATED\nS1045, A2008", "SINCE\nSec 0.1"} {
+	for _, want := range []string{"DESCRIPTION\n", "EXPLANATION\n", "COMMON CAUSES\n", "VALID ALTERNATIVES\n", "EXAMPLE\n", "let x := 2   // S3001", "RELATED\nS3002, S3003, S1045, A2008", "SINCE\nSec 0.1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("S3001 detail lacks %q:\n%s", want, out.String())
 		}

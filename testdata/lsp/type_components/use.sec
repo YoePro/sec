@@ -18,5 +18,5 @@ fn Components(
     tensorValue: tensor[catalog.Number, 2],
     view: tensor_view[catalog.Number, 2],
     nested: Option[list[catalog.Box[catalog.Item]]],
-) void {
+) void { discard generic discard result discard option discard reference discard mutable discard array discard dynamic discard slice discard listValue discard mapValue discard setValue discard vectorValue discard matrixValue discard tensorValue discard view discard nested
 }

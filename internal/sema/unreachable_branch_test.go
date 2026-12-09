@@ -7,14 +7,14 @@ import (
 	"sec/internal/diagnostics"
 )
 
-// Literal boolean conditions prove the excluded branch unreachable. Its first
-// statement must use the same mandatory S3001 diagnostic as code following a
-// terminating statement; an empty excluded branch has no statement to report.
+// Literal boolean conditions prove the excluded branch unreachable. It is the
+// mandatory S3002 unreachable-branch diagnostic at its first statement; an
+// empty excluded branch has no statement to report.
 //
 // Rules:
-//   - rules/tooling/diagnostics.md — §21 "Proven unreachable and dead code"
+//   - rules/tooling/diagnostics.md — §21 "Proven unreachable and dead code", §21(2a)
 //   - rules/control-flow/flowcontrol_if.md — §20 "Constant conditions and unreachable code"
-func TestConstantIfBranchesReportCanonicalUnreachableStatement(t *testing.T) {
+func TestConstantIfBranchesReportUnreachableBranch(t *testing.T) {
 	errors := analyzeSource(t, `
 fn Check() void {
 	if false {
@@ -33,24 +33,24 @@ fn Check() void {
 		t.Fatalf("errors = %v, want two unreachable-branch diagnostics", errors)
 	}
 	for _, diagnostic := range errors {
-		if diagnostic.ID != diagnostics.UnreachableStatement ||
+		if diagnostic.ID != diagnostics.UnreachableBranch ||
 			diagnostic.Severity != diagnostics.SeverityError ||
-			!strings.Contains(diagnostic.Message, "unreachable statement") ||
+			!strings.Contains(diagnostic.Message, "unreachable branch") ||
 			!strings.Contains(diagnostic.Help, "constant condition") {
-			t.Fatalf("incomplete S3001 diagnostic: %+v", diagnostic)
+			t.Fatalf("incomplete S3002 diagnostic: %+v", diagnostic)
 		}
 	}
 }
 
 // Folded integer comparisons and boolean operators are compile-time boolean
-// conditions too. They must drive the same S3001 path proof as literal
+// conditions too. They must drive the same S3002 path proof as literal
 // conditions, while a runtime-dependent comparison remains conditional.
 //
 // Rules:
 //   - rules/tooling/diagnostics.md — §21 "Proven unreachable and dead code"
 //   - rules/control-flow/flowcontrol_if.md — §20 "Constant conditions and unreachable code"
 //   - rules/control-flow/flowcontrol_while.md — §19 "Constant conditions"
-func TestFoldedBooleanConditionsReportCanonicalUnreachableStatement(t *testing.T) {
+func TestFoldedBooleanConditionsReportUnreachableBranch(t *testing.T) {
 	errors := analyzeSource(t, `
 fn Check(flag: bool, value: int) void {
 	if 1 + 1 == 2 {
@@ -88,22 +88,22 @@ fn Check(flag: bool, value: int) void {
 		t.Fatalf("errors = %v, want seven folded-condition unreachable diagnostics", errors)
 	}
 	for _, diagnostic := range errors {
-		if diagnostic.ID != diagnostics.UnreachableStatement ||
+		if diagnostic.ID != diagnostics.UnreachableBranch ||
 			diagnostic.Severity != diagnostics.SeverityError ||
 			!strings.Contains(diagnostic.Help, "constant condition") {
-			t.Fatalf("incomplete folded-condition S3001 diagnostic: %+v", diagnostic)
+			t.Fatalf("incomplete folded-condition S3002 diagnostic: %+v", diagnostic)
 		}
 	}
 }
 
 // A literal-false while body is a proven-unreachable block. Its first
-// statement uses S3001, while the explicitly permitted empty form remains
+// statement carries S3002, while the explicitly permitted empty form remains
 // diagnostic-free.
 //
 // Rules:
 //   - rules/tooling/diagnostics.md — §21 "Proven unreachable and dead code"
 //   - rules/control-flow/flowcontrol_while.md — §19 "Constant conditions"
-func TestConstantFalseWhileReportsCanonicalUnreachableStatement(t *testing.T) {
+func TestConstantFalseWhileReportsUnreachableBranch(t *testing.T) {
 	errors := analyzeSource(t, `
 fn Check() void {
 	while false {
@@ -117,11 +117,11 @@ fn Check() void {
 		t.Fatalf("errors = %v, want one unreachable-loop-body diagnostic", errors)
 	}
 	diagnostic := errors[0]
-	if diagnostic.ID != diagnostics.UnreachableStatement ||
+	if diagnostic.ID != diagnostics.UnreachableBranch ||
 		diagnostic.Severity != diagnostics.SeverityError ||
-		!strings.Contains(diagnostic.Message, "unreachable statement") ||
+		!strings.Contains(diagnostic.Message, "unreachable branch") ||
 		!strings.Contains(diagnostic.Help, "loop body") {
-		t.Fatalf("incomplete S3001 diagnostic: %+v", diagnostic)
+		t.Fatalf("incomplete S3002 diagnostic: %+v", diagnostic)
 	}
 }
 
@@ -167,7 +167,7 @@ fn Check() void {
 	}
 }
 `)
-	if len(errors) != 1 || errors[0].ID != diagnostics.UnreachableStatement {
-		t.Fatalf("errors = %v, want one S3001 for the constant chain", errors)
+	if len(errors) != 1 || errors[0].ID != diagnostics.UnreachableBranch {
+		t.Fatalf("errors = %v, want one S3002 for the constant chain", errors)
 	}
 }

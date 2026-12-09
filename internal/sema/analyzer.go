@@ -268,9 +268,10 @@ type Analyzer struct {
 	// binding) resolved in the operand's own scope, so later analyses never
 	// look constants up by name outside that scope.
 	comparisonConstantOperands map[ast.Expression]*big.Int
-	// inSelectOperation is set while a select branch operation is analyzed:
-	// the branch only registers readiness, so the select records blocking.
-	inSelectOperation   bool
+	// Only the candidate itself defers its waiting effect. Its operands and
+	// timeout expressions execute normally during preparation (select.md §42).
+	selectOperation     ast.Expression
+	selectPreparation   *preparedSelectBranch
 	resolvedSwitchFlows map[*ast.SwitchStatement]ResolvedSwitchFlow
 	// resolvedEnumCaseOwners retains actual case selection, including compiler-provided enums.
 	resolvedEnumCaseOwners  map[*ast.MemberExpression]Type
@@ -409,6 +410,9 @@ type Analyzer struct {
 	resolvedPropertyAccesses    map[ast.Expression]ResolvedPropertyAccess
 	nextBindingID               BindingID
 	definitionTokens            map[sourceTokenKey][]lexer.Token
+	// patternBindings are the local bindings introduced by for, match,
+	// select and try-handler patterns, for the S3101 non-use proof.
+	patternBindings []lexer.Token
 	// moduleVariables records module-level bindings per declaring module
 	// (module_variables.go).
 	moduleVariables map[string]map[string]Symbol
@@ -624,9 +628,13 @@ type Analyzer struct {
 	scopeDepth                 int
 	allocationContext          AllocationContext
 	trustedCoreSources         map[string]bool
-	errors                     []Error
-	errorKeys                  map[string]bool
-	warnings                   []Error
+	// sourceProvenance is the loader provenance of each analyzed file; only
+	// user (and unprovenanced) sources receive program-style diagnostics
+	// such as unused locals (diagnostics.md § 22(5a)).
+	sourceProvenance map[string]ast.SourceProvenance
+	errors           []Error
+	errorKeys        map[string]bool
+	warnings         []Error
 	// resolvedTransferPlans holds the P17 ownership transfer plan of each
 	// validated source expression (transfer_plans.go).
 	resolvedTransferPlans map[ast.Expression]ResolvedTransferPlan
@@ -732,6 +740,10 @@ type Analyzer struct {
 	sizeOfTypeSubjects map[sourceTokenKey]Type
 	// fileTargets are the canonical file-level selections by file.
 	fileTargets map[string][]ast.TargetSelector
+	// selectBranchFacts contains accepted ordinary branch contracts, never
+	// runtime readiness/commit proofs (select.md §§54,58–59).
+	selectBranchFacts   map[*ast.SelectBranch]SelectBranchInfo
+	resolvedSelectPlans map[*ast.SelectStatement]ResolvedSelectPlan
 	// compileTimeContexts classify every compile-time-required position
 	// (cte_contexts.go).
 	compileTimeContexts map[ast.Expression]CompileTimeContext
@@ -928,6 +940,8 @@ func (a *Analyzer) AnalysisBudget() AnalysisBudget { return a.analysisBudget }
 func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	// attributes.md § 13: source selection precedes ordinary Sema; excluded
 	// declarations stay parsed but never enter this analysis.
+	a.selectBranchFacts = nil
+	a.resolvedSelectPlans = nil
 	a.classifyCompileTimeContexts(program)
 	program, selectionErrors := a.selectActiveSource(program)
 	a.activeProgram = program
@@ -1000,8 +1014,10 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.ownerPayloadRequirements = map[sourceTokenKey][]ownerPayloadRequirement{}
 	a.analysisSchedule = nil
 	a.trustedCoreSources = map[string]bool{}
+	a.sourceProvenance = map[string]ast.SourceProvenance{}
 	if program != nil {
 		for file, provenance := range program.SourceProvenance {
+			a.sourceProvenance[filepath.Clean(file)] = provenance
 			if provenance == ast.SourceCore {
 				a.trustedCoreSources[filepath.Clean(file)] = true
 			}
@@ -1286,6 +1302,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.collectCAliasDeclarations(program)
 	a.registerCustomFreeDeclarations(program)
 	a.collectCompileTimeIntegerBindings(program)
+	a.validateCallableGuaranteeArguments(program)
 	a.registerImplTypeDeclarations(program)
 	a.recordImplNavigation(program)
 	a.analyzeInterfaceDeclarations(program)
@@ -1326,6 +1343,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.checkFloatTargetCapabilities()
 	a.freezeStaticScalarInitializers()
 	a.reportUnusedUnsafePrefixes()
+	a.reportUnusedDeclarations(program)
 	a.explainUnavailableVariants()
 	// Holder and contained reads take their borrow identities after every
 	// other identity, so they never renumber existing facts.
@@ -3355,205 +3373,17 @@ func mergeContinuingLocalRefContainers(before map[string]localReferenceOrigin, b
 	return mergeReferenceOriginStates(states...)
 }
 
-func (a *Analyzer) analyzeSelectStatement(stmt *ast.SelectStatement) {
-	beforeAssigned := copyAssigned(a.assigned)
-	beforeMoved := copyMoved(a.moved)
-	beforeMoveReasons := copyAvailabilityStates(a.availabilityStates)
-	beforeClosedResources := copyMoved(a.closedResources)
-	beforeBorrows := copyBorrows(a.borrows)
-	beforeLocalRefContainers := copyLocalRefContainers(a.localRefContainers)
-	beforeArenaGenerations := copyArenaGenerations(a.arenaGenerations)
 
-	if len(stmt.Branches) == 0 {
-		a.addErrorAtToken(stmt.Token, "select requires at least one branch")
-		return
-	}
-	if stmt.DefaultNotFinalToken.Type != "" {
-		a.addErrorAtToken(stmt.DefaultNotFinalToken, "default branch must be last in select")
-	}
-	for _, token := range stmt.DuplicateDefaultTokens {
-		a.addErrorAtToken(token, "select may contain only one default branch")
-	}
-	if stmt.UnreachableTimeoutToken.Type != "" {
-		a.addErrorAtToken(stmt.UnreachableTimeoutToken, "timeout branch is unreachable because default executes immediately")
-	}
-	a.checkMutexGuardsAcrossSelect(stmt.Token)
-	// rules/concurrency/blocking.md — "Select": a default branch makes
-	// select nonblocking; otherwise it waits for a ready branch.
-	if !selectHasDefault(stmt) {
-		a.recordBlockingOperation("select without default", stmt.Token)
-	}
 
-	seenExclusive := map[string]selectResource{}
-	seenMovedMessages := map[string]selectResource{}
-	branches := make([]branchAnalysis, 0, len(stmt.Branches)+1)
-	for _, branch := range stmt.Branches {
-		if branch == nil {
-			continue
-		}
-		if resource, ok := a.selectExclusiveResource(branch); ok {
-			if previous, exists := seenExclusive[resource.Root]; exists {
-				kind := resource.Kind
-				if previous.Kind == kind {
-					a.addErrorAtTokenWithPrevious(branch.Token, previous.Token, "%s %s is used by more than one branch in the same select", kind, resource.Root)
-				} else {
-					a.addErrorAtTokenWithPrevious(branch.Token, previous.Token, "resource %s is used by more than one branch in the same select as %s and %s", resource.Root, previous.Kind, kind)
-				}
-			} else {
-				seenExclusive[resource.Root] = resource
-			}
-		}
-		if resource, ok := a.selectMovedMessageResource(branch); ok {
-			if previous, exists := seenMovedMessages[resource.Root]; exists {
-				a.addErrorAtTokenWithPrevious(branch.Token, previous.Token, "message value %s is moved by multiple select branches", resource.Root)
-			} else {
-				seenMovedMessages[resource.Root] = resource
-			}
-		}
-		branches = append(branches, a.analyzeSelectBranchBody(branch))
-	}
-	// select.md §§ 4(4), 35; cancellation.md §§ 14, 26: a select without
-	// default continues only through a committed branch; cancellation that
-	// wins first terminates the current execution and reaches no statement
-	// after the select. Every branch already models its own path.
-	a.assigned = mergeContinuingAssigned(beforeAssigned, branches...)
-	a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, branches...)
-	a.closedResources = mergeContinuingClosedResources(beforeClosedResources, branches...)
-	a.borrows = mergeContinuingBorrows(beforeBorrows, branches...)
-	a.localRefContainers = mergeContinuingLocalRefContainers(beforeLocalRefContainers, branches...)
-	a.arenaGenerations = mergeContinuingArenaGenerations(beforeArenaGenerations, branches...)
-	a.mergeContinuingReferenceOrigins(branches...)
-}
 
-func selectHasDefault(stmt *ast.SelectStatement) bool {
-	for _, branch := range stmt.Branches {
-		if branch != nil && branch.Kind == ast.SelectDefaultBranch {
-			return true
-		}
-	}
-	return false
-}
 
-func (a *Analyzer) selectBranchResultType(branch *ast.SelectBranch) (Type, bool) {
-	switch branch.Kind {
-	case ast.SelectDefaultBranch:
-		return Type{Name: "void", Kind: VoidType}, true
-	case ast.SelectTimeoutBranch:
-		if branch.Value == nil {
-			return Type{Kind: InvalidType}, false
-		}
-		durationType, _ := a.inferExpression(branch.Value)
-		if durationType.Kind != InvalidType && !isNumericType(durationType) {
-			a.addErrorAtToken(expressionToken(branch.Value), "after duration must be duration-compatible numeric value, got %s", typeDisplayName(durationType))
-			return Type{Kind: InvalidType}, false
-		}
-		return Type{Name: "void", Kind: VoidType}, true
-	case ast.SelectOperationBranch:
-		return a.selectableOperationType(branch.Value)
-	case ast.SelectJoinBranch:
-		// threads.md § 35, tasks.md § 17(13)–(16): a selected join commits
-		// exactly the ordinary join in this branch's state; a non-selected
-		// one changes nothing.
-		if branch.Value == nil {
-			return Type{Kind: InvalidType}, false
-		}
-		errorsBefore := len(a.errors)
-		a.analyzeJoinCommit(&ast.JoinStatement{Token: branch.Token, Value: branch.Value}, false)
-		if len(a.errors) != errorsBefore {
-			return Type{Kind: InvalidType}, true
-		}
-		return Type{Name: "void", Kind: VoidType}, true
-	default:
-		return Type{Kind: InvalidType}, false
-	}
-}
-
-type selectResource struct {
-	Root  string
-	Kind  string
-	Token lexer.Token
-}
-
-func (a *Analyzer) selectExclusiveResource(branch *ast.SelectBranch) (selectResource, bool) {
-	if branch != nil && branch.Value != nil && branch.Kind == ast.SelectJoinBranch {
-		root, ok := borrowRootName(branch.Value)
-		if !ok {
-			return selectResource{}, false
-		}
-		kind := "thread"
-		if typ, typed := a.expressionTypes[branch.Value]; typed && isTaskType(typ) || a.symbolIsTask(root) {
-			kind = "task"
-		}
-		return selectResource{Root: root, Kind: kind, Token: branch.Token}, true
-	}
-	if branch == nil || branch.Value == nil || branch.Kind != ast.SelectOperationBranch {
-		return selectResource{}, false
-	}
-	switch expr := branch.Value.(type) {
-	case *ast.AwaitExpression:
-		root, ok := borrowRootName(expr.Value)
-		if !ok {
-			return selectResource{}, false
-		}
-		return selectResource{Root: root, Kind: "task", Token: branch.Token}, true
-	case *ast.CallExpression:
-		member, ok := expr.Callee.(*ast.MemberExpression)
-		if !ok {
-			return selectResource{}, false
-		}
-		receiverType, ok := a.compilerKnownReceiverType(member.Object)
-		receiverType = dereferenceType(receiverType)
-		if !ok {
-			return selectResource{}, false
-		}
-		root, ok := borrowRootName(member.Object)
-		if !ok {
-			return selectResource{}, false
-		}
-		if isReceiverType(receiverType) {
-			return selectResource{Root: root, Kind: "receiver", Token: branch.Token}, true
-		}
-		if isSenderType(receiverType) {
-			return selectResource{Root: root, Kind: "sender", Token: branch.Token}, true
-		}
-	}
-	return selectResource{}, false
-}
-
-func (a *Analyzer) selectMovedMessageResource(branch *ast.SelectBranch) (selectResource, bool) {
-	if branch == nil || branch.Value == nil || branch.Kind != ast.SelectOperationBranch {
-		return selectResource{}, false
-	}
-	call, ok := branch.Value.(*ast.CallExpression)
-	if !ok || len(call.Arguments) == 0 {
-		return selectResource{}, false
-	}
-	member, ok := call.Callee.(*ast.MemberExpression)
-	if !ok || member.Property == nil {
-		return selectResource{}, false
-	}
-	receiverType, ok := a.compilerKnownReceiverType(member.Object)
-	receiverType = dereferenceType(receiverType)
-	if !ok || !isSenderType(receiverType) {
-		return selectResource{}, false
-	}
-	switch member.Property.Value {
-	case "Send", "TrySend", "SendRevocable":
-	default:
-		return selectResource{}, false
-	}
-	root, ok := borrowRootName(call.Arguments[0])
-	if !ok {
-		return selectResource{}, false
-	}
-	symbol, ok := a.symbols.lookup(root)
-	if !ok || !requiresOwnershipTransfer(symbol.Type) {
-		return selectResource{}, false
-	}
-	return selectResource{Root: root, Kind: "message", Token: branch.Token}, true
-}
-
-func (a *Analyzer) analyzeSelectBranchBody(branch *ast.SelectBranch) branchAnalysis {
+// analyzeSelectBranchBody applies the already-prepared candidate's ownership
+// commit and checks its body in a separate control-flow state. Operand evaluation
+// is shared preparation and never repeated inside this selected path.
+// Rules: rules/concurrency/select.md — §§7,38–42;
+// rules/concurrency/blocking.md — §§3(3),7.
+func (a *Analyzer) analyzeSelectBranchBody(prepared *preparedSelectBranch) branchAnalysis {
+	branch := prepared.branch
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
@@ -3584,16 +3414,17 @@ func (a *Analyzer) analyzeSelectBranchBody(branch *ast.SelectBranch) branchAnaly
 		a.arenaGenerations = previousArenaGenerations
 	}()
 
-	previousSelectOperation := a.inSelectOperation
-	a.inSelectOperation = true
-	resultType, selectable := a.selectBranchResultType(branch)
-	a.inSelectOperation = previousSelectOperation
+	resultType, selectable := prepared.result, prepared.selectable
+	for _, commit := range prepared.commits {
+		a.applyConcurrentOwnership(commit)
+	}
 	if branch.Kind != ast.SelectDefaultBranch && !selectable {
 		a.addErrorAtTokenWithMetadata(branch.Token, diagnostics.SelectOperationNotSelectable, "Use a compiler-defined waiting operation: ProcessObserver.Wait(), an eligible channel operation, await or join. Ordinary methods, metadata properties and Try operations do not define select readiness.", "operation is not selectable")
 	}
 	if branch.Binding != nil && resultType.Kind != InvalidType && resultType.Kind != VoidType {
 		if a.defineSymbol(branch.Binding.Value, resultType, false, branch.Binding.Token) {
 			a.assigned[branch.Binding.Value] = true
+			a.patternBindings = append(a.patternBindings, branch.Binding.Token)
 		}
 	} else if branch.Binding != nil && resultType.Kind == VoidType {
 		a.addErrorAtToken(branch.Binding.Token, "select branch binding requires non-void operation result")
@@ -4590,17 +4421,6 @@ func switchDefinitelyReturns(stmt *ast.SwitchStatement) bool {
 	return true
 }
 
-func selectDefinitelyReturns(stmt *ast.SelectStatement) bool {
-	if stmt == nil || len(stmt.Branches) == 0 || !selectHasDefault(stmt) {
-		return false
-	}
-	for _, branch := range stmt.Branches {
-		if branch == nil || !blockDefinitelyReturns(branch.Body) {
-			return false
-		}
-	}
-	return true
-}
 
 func blockEndsWithFallthrough(block *ast.BlockStatement) bool {
 	if block == nil {
@@ -8447,6 +8267,7 @@ func (a *Analyzer) validateCompilerKnownGenericType(token lexer.Token, typ *Type
 		"ChannelSendResult",
 		"ChannelTrySendResult",
 		"ChannelTryReceiveResult",
+		"ChannelRevocableSendResult",
 		"ChannelRevokeResult":
 		if len(typ.TypeArgs) != 1 {
 			return false
@@ -9628,17 +9449,6 @@ func (a *Analyzer) checkCompilerKnownCallArity(expr *ast.CallExpression, name st
 	return true
 }
 
-func (a *Analyzer) compilerKnownReceiverType(expr ast.Expression) (Type, bool) {
-	ident, ok := expr.(*ast.Identifier)
-	if !ok {
-		return Type{}, false
-	}
-	symbol, ok := a.symbols.lookup(ident.Value)
-	if !ok {
-		return Type{}, false
-	}
-	return symbol.Type, true
-}
 
 // callArgumentTypes expands statically sized spreads. A runtime-sized array or
 // parameter pack is accepted only when the candidate set has a native
@@ -10976,7 +10786,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 			if info.EnumValueKey != "" {
 				key := info.EnumValueKey
 				if previous, exists := seenEnumValues[key]; exists {
-					a.addErrorAtToken(arm.Token, "unreachable enum match arm; underlying value is already covered by %s", previous)
+					a.addErrorAtTokenWithMetadata(arm.Token, diagnostics.UnreachableArm, "An earlier arm already matches every value of this one. Remove this arm or merge its body into the earlier one.", "unreachable enum match arm; underlying value is already covered by %s", previous)
 					continue
 				}
 				seenEnumValues[key] = info.EnumCaseName
@@ -10987,7 +10797,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 						continue
 					}
 					if strings.HasPrefix(info.Variant, concreteErrorVariantPrefix) {
-						a.addErrorAtToken(arm.Token, "unreachable match arm; Err(%s) is already covered by an earlier arm", info.EnumCaseName)
+						a.addErrorAtTokenWithMetadata(arm.Token, diagnostics.UnreachableArm, "An earlier arm already matches every value of this one. Remove this arm or merge its body into the earlier one.", "unreachable match arm; Err(%s) is already covered by an earlier arm", info.EnumCaseName)
 						continue
 					}
 					a.addErrorAtToken(arm.Token, "duplicate match arm for %s.%s", typeDisplayName(subjectType), info.Variant)

@@ -50,6 +50,9 @@ fn Use() int {
     let current: decimal<A> := 2.5m
     let temperature: decimal<K> := 300m
     let total: decimal<A> := current + current
+    discard a
+    discard temperature
+    discard total
     return k.Double()
 }
 `
@@ -141,6 +144,12 @@ impl Volt {
     let half := <Volt>.Half(value)
     let ordinary := Volt(raw)
     let bytes := Volt.SizeOf
+    discard converted
+    discard fromMillivolts
+    discard symbol
+    discard name
+    discard half
+    discard bytes
     return ordinary.IsZero()
 }
 `

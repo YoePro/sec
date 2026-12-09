@@ -51,6 +51,8 @@ func analyzeDiagnosticBatchContext(ctx context.Context, snapshots []lspserver.Sn
 		snapshot lspserver.Snapshot
 		program  *ast.Program
 		recovery []parser.RecoveryEvent
+		// syntaxInvalid marks a document with parser diagnostics.
+		syntaxInvalid bool
 	}
 	groups := map[string][]document{}
 	for _, snapshot := range snapshots {
@@ -84,7 +86,7 @@ func analyzeDiagnosticBatchContext(ctx context.Context, snapshots []lspserver.Sn
 		if module == "" {
 			key = snapshot.URI
 		}
-		groups[key] = append(groups[key], document{snapshot, parsed.Program, parsed.Recovery})
+		groups[key] = append(groups[key], document{snapshot, parsed.Program, parsed.Recovery, len(parsed.Diagnostics) != 0})
 	}
 	// Collect after version snapshots, which initialize manifest result entries.
 	boundaryChecked := map[string]bool{}
@@ -159,7 +161,7 @@ func analyzeDiagnosticBatchContext(ctx context.Context, snapshots []lspserver.Sn
 		for _, doc := range docs {
 			path := pathFromURI(doc.snapshot.URI)
 			for _, err := range errors {
-				if diagnosticBelongsToSource(err, path) && !semanticDiagnosticComesFromRecovery(err, doc.recovery, doc.snapshot.Text) {
+				if diagnosticBelongsToSource(err, path) && !semanticDiagnosticComesFromRecovery(err, doc.recovery, doc.snapshot.Text) && !nonUseProofNeedsValidSyntax(err, doc.syntaxInvalid) {
 					results[doc.snapshot.URI] = append(results[doc.snapshot.URI], semaDiagnosticWithSources(err, 1, doc.snapshot.URI, doc.snapshot.Text, overlay))
 				}
 			}

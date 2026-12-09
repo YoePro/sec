@@ -1,12 +1,21 @@
 module main
 fn main() void {
     let ascii := 'A'
+    discard ascii
     let unicode := 'Ω'
+    discard unicode
     let astral := '😀'
+    discard astral
     let newline := '\n'
+    discard newline
     let zero := '\0'
+    discard zero
     let hex := '\xFF'
+    discard hex
     let scalar := '\u{10FFFF}'
+    discard scalar
     let quote := '\''
+    discard quote
     let slash := '\\'
+    discard slash
 }

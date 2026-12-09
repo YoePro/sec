@@ -36,7 +36,7 @@ impl Box {
     }
 }
 
-fn Use(b: ref Box) void {
+fn Use(b: ref Box) void { discard b
 }
 
 fn Take(b: Box) void {
@@ -75,7 +75,7 @@ fn Moved() void {
 
 fn Looping() void {
     defer {
-        for i in 0..3 {
+        for _ in 0..3 {
             let each := Make()
             Use(ref each)
         }
@@ -162,10 +162,10 @@ type Box struct {
     value: int,
 }
 
-fn Use(b: ref Box) void {
+fn Use(b: ref Box) void { discard b
 }
 
-fn Bump(b: ref mut Box) void {
+fn Bump(b: ref mut Box) void { discard b
 }
 
 fn Pass(b: ref Box, m: ref mut Box) void {
@@ -228,7 +228,7 @@ impl Box {
     }
 }
 
-fn Use(b: ref Box) void {
+fn Use(b: ref Box) void { discard b
 }
 
 fn Make() Box {
@@ -236,7 +236,7 @@ fn Make() Box {
 }
 
 fn Owned() void {
-    for i in 0..3 {
+    for _ in 0..3 {
         let b := Make()
         defer {
             Use(ref b)

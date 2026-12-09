@@ -11,6 +11,7 @@ fn RecommendOther(values: int[100]) int {
 fn Walk(values: ref int[]) void {
     for index in uint(1)..<values.Len {
         let value := values[index]
+        discard value
     }
 }
 

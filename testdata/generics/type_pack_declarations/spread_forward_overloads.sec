@@ -1,14 +1,14 @@
 module main
 
-fn Pick(a: int) int {
+fn Pick(a: int) int { discard a
     return 1
 }
 
-fn Pick(a: bool) int {
+fn Pick(a: bool) int { discard a
     return 2
 }
 
-fn Pick(a: int, b: int) int {
+fn Pick(a: int, b: int) int { discard b discard a
     return 3
 }
 

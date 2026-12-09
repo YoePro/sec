@@ -20,12 +20,19 @@ type Wide struct { a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: in
 fn Build() void {
     let empty := Settings {} // empty
     let explicit := Settings { port: Port(9000), enabled: true } // explicit
+    discard explicit
     let spread := Settings { empty... } // spread
+    discard spread
     let nested := Settings {
         inner: Inner {} // inner
     } // outer
     /* 🙂 { } */ let comments := Settings { /* unmatched } */ name: "}" } // comments
+    discard nested
+    discard comments
     let large := Large {} // large
+    discard large
     let none := NoFields {} // none
+    discard none
     let wide := Wide {} // wide
+    discard wide
 }

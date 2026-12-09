@@ -47,15 +47,17 @@ integrations:
       - the canonical sec diagnostics S3001 detail command exposes S3001 identity, family, default severity, mandatory/configurable state, and active status from the central registry
       - "Extended explanation and machine-readable output (2026-11-11; diagnostics.md §§ 13(4)-(6), 14): `sec diagnostics S3001` renders the registry-owned description, extended explanation of the proof basis, common causes, valid alternatives, example, related IDs (S1045, A2008) and language version from internal/diagnostics/explanations.go, and `sec diagnostics --json` carries the same optional explanation per definition. Emitted S3001 occurrences were already machine-readable through `--diagnostic-format json` (diagnostics.emitted-occurrence-json). TestDiagnosticCatalogDetailIncludesExtendedExplanation, TestExplanationsReferenceRegisteredDiagnostics"
     verification:
+      - command: GOTMPDIR=$HOME/.cache/gotmp go test -p 4 ./internal/sema/... ./internal/ir/... ./internal/diagnostics/... ./internal/traceability/... ./internal/lsp/... ./internal/parser ./internal/formatter ./internal/lexer ./internal/cst; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 4 ./internal/lowering/...; cmd/compiler and cmd/lsp — every test in a file with Sec `let` sources plus the fixture users (valid fixtures, fmt check, core time units, UTF-8 positions, named strings); compiler `check` sweep over all 1250 non-invalid testdata/examples .sec files
+        result: "Passed 2026-12-09 for S3101/S3102: no S3101/S3102 remains in any test or fixture. Remaining failures are not from this change: at HEAD TestImplInvalidFixture, TestUnitMetadataDeclarationsAreUnique, typecompatibility Task[int], nominal Task/Thread audit, Package19 missing-freestanding, LSP TestReturnedReferenceSummaryHover, fmt-package imports, semantic-token contexts, dead-callable hover, TestValidFixturesPassCheck fixtures (basic_types/numeric_unit/syntax_nodes/arena_terminal/raw_nonnull); stdlib S1091 in two compiler io tests; Codex in-flight work (concurrency_select claim): TestAttributeCompletion, TestParameterUsageCompleteOperations, TestInterfaceRequirementToolingFacts. errors_diagnostics.yaml Remaining 14 -> 13, Implemented 79 -> 80."
       - command: go test ./internal/sema ./internal/diagnostics ./cmd/compiler -run 'Test(UnreachableStatementsInsideWhileBody|SwitchCaseReportsUnreachableAfterReturn|InfiniteForWithContinueMakesFollowingReturnUnreachable|CancelOutsideCancellableContext|AssertFalseRejectsFollowingCodeButUnprovenAssertFallsThrough|PrintSemaErrorIncludesStableIDAndDescription|RegistryIsValid|KnownDiagnosticSeverities)' -count=1
         result: passed
       - command: go test ./internal/sema ./internal/diagnostics ./cmd/lsp -count=1
         result: passed, including S3001 LSP code and help
-      - command: go test ./internal/sema -run 'TestConstantIfBranchesReportCanonicalUnreachableStatement' -count=1
+      - command: go test ./internal/sema -run 'TestConstantIfBranchesReportUnreachableBranch' -count=1
         result: passed on 2026-09-22 with literal-false, literal-true else, and empty-branch coverage
-      - command: go test ./internal/sema -run 'TestConstantFalseWhileReportsCanonicalUnreachableStatement' -count=1
+      - command: go test ./internal/sema -run 'TestConstantFalseWhileReportsUnreachableBranch' -count=1
         result: passed on 2026-09-22
-      - command: go test ./internal/sema -run 'Test(FoldedBooleanConditionsReportCanonicalUnreachableStatement|ResolvedIfFlowRetainsPathExecutionAndTermination)' -count=1
+      - command: go test ./internal/sema -run 'Test(FoldedBooleanConditionsReportUnreachableBranch|ResolvedIfFlowRetainsPathExecutionAndTermination)' -count=1
         result: passed on 2026-10-01 with integer arithmetic/comparison folding, boolean negation and short-circuit proof, known integer bindings, while-body diagnostics, runtime-condition conservatism, and resolved path facts
       - command: go test ./internal/sema -run 'Test(ResolvedWhileFlowRetainsFoldedConditionAndExitFacts|FoldedTrueWhileControlsReturnAndReachability)' -count=1
         result: passed on 2026-10-01 with folded loop-condition facts, post-loop S3001, missing-return separation for reachable breaks, and impossible-break exclusion
@@ -76,7 +78,7 @@ integrations:
     status: partial
     integrated: true
     audited: true
-    revised: "2026-12-07"
+    revised: "2026-12-09"
     document_revision: "2.3"
     repository_baseline: main-reviewed-2026-09-30
     summary: >-
@@ -234,7 +236,10 @@ integrations:
       - internal/sema/ownership_diagnostics.go
       - cmd/compiler/diagnostic_fix_catalog.go
       - cmd/lsp/diagnostic_fix_actions.go
+      - internal/diagnostics/callable_contracts.go
+      - internal/diagnostics/explanationdata/callable_contracts.json
     tests:
+      - internal/sema/unreachable_arms_test.go
       - internal/sema/operator_diagnostics_test.go
       - internal/sema/match_value_diagnostic_test.go
       - internal/sema/implicit_member_mutation_test.go
@@ -260,6 +265,8 @@ integrations:
       - cmd/compiler/diagnostic_fixes_test.go
       - cmd/lsp/diagnostic_fix_actions_test.go
       - testdata/diagnostics/explicit_move_fix_invalid.sec
+      - internal/diagnostics/callable_contracts_test.go
+      - cmd/compiler/callable_contract_diagnostics_test.go
     implemented:
       - "C diagnostics for MD-044 stack configuration (2026-12-03; diagnostics.md §§ 5(14)-5(15), 9(6A); configuration-diagnostics-C-namespace-integration §§ 4, 5(1) items 6, 7, 10): the registry had no B or other identity for manifest stack rules (and none for general unknown/duplicate manifest keys, which the TOML parser reports without an ID), so four new mandatory C identities were allocated in internal/diagnostics/configuration.go (registered by init with a reuse guard): C1001 configuration.stack.unknown-key, C1002 configuration.stack.invalid-byte-count, C1003 configuration.stack.invalid-measurement, C1004 configuration.stack.invalid-table. No platform-limit identity is needed because MD-044 combines a looser project ceiling with the platform capacity by minimum (SB-A(7)); the selected-Variant unsupported-domain identity is allocated with the stack-analysis activation that detects it. S1121-S1123 are unchanged. ManifestError carries the ID and prints it. Tests: TestStackBudgetConfigurationDiagnostics (registered mandatory C IDs with lines; invalid configuration publishes no manifest), TestDiagnosticCatalogConfigurationNamespace (sec diagnostics --json and the detail view keep namespace C and the symbolic names)."
       - "C configuration namespace registry support (2026-12-03; diagnostics.md §§ 5(3), 5(14)-5(15), 9(6A); rules/corrections/applied/configuration-diagnostics-C-namespace-integration-2026-12-03-20261203.md §§ 3, 5(1) items 1-5): NamespaceConfiguration (\"C\") joins the closed namespace constants and the validation switch of internal/diagnostics/definition_model.go (unknown letters stay rejected, the ID/namespace agreement check and the ID[:1] inference are unchanged); the audit of closed inventories found only cmd/yamlstatus/diagnostic_audit.go, whose ID patterns now include C (no false C mentions in governance or rules); cmd/compiler catalog export, localization keys and structured output pass the namespace through without a closed list, and the occurrence source mapping in cmd/compiler/diagnostic_output.go leaves C on the default source like B and F. Duplicate IDs are compile errors of the registry map, retired IDs stay registered keys and duplicate names fail Validate. Tests: TestConfigurationNamespace (explicit and inferred C, both mismatch directions, malformed and unknown IDs rejected, a registered mandatory C diagnostic keeps its identity through Lookup/All and cannot be disabled or demoted by policy, existing namespaces unchanged), TestDiagnosticAuditConfigurationNamespace."
@@ -714,6 +721,184 @@ integrations:
         description: >-
           Canonical Automatic/ExplicitSafe/Suggestion fixes with ordered
           TextEdit payloads are not implemented end-to-end.
+      - id: diagnostics.unreachable-arm
+        description: >-
+          S3003 control-flow.unreachable-arm (2026-12-09; diagnostics.md §§
+          21(6), 24(1); flowcontrol_match.md § 25A(3); flowcontrol_switch.md §
+          34): registered as a mandatory control-flow Error with a catalog
+          explanation; the enum match arm whose underlying value an earlier arm
+          covers, the repeated concrete Err(...) arm (previously raw,
+          unregistered errors) and every switch case or case item an earlier
+          case covers (previously S3001) now carry it with help and the earlier
+          covering case as related location in CLI JSON and LSP; proven-inactive
+          arms remain A2008 and constant-condition branches keep S3001 (their
+          S3001/S3002 boundary belongs to diagnostics.unreachable-branch).
+          TestUnreachableArmIsS3003,
+          TestCoveredSwitchItemsKeepCanonicalProofDiagnostics,
+          TestCoveredSwitchItemsCLI, TestCoveredSwitchItemsLSP.
+      - id: diagnostics.unused-local-binding
+        description: >-
+          S3101 declarations.unused-local-variable and S3102
+          declarations.unused-local-constant (2026-12-09; diagnostics.md §§
+          22(1)-(3), 22(5), 22(5a)): registered as mandatory declaration Errors
+          with catalog explanations; internal/sema/unused_locals.go reports a
+          local `let mut` (S3101) or `let` (S3102) in every body (functions,
+          methods, accessors, init/free, lambdas, defer, tests, nested blocks)
+          whose value no read, move, borrow, member write, capture or `discard`
+          reaches; a whole-binding write alone is not a use unless it writes
+          through a reference/slice/view; owners with observable destruction
+          (custom free, resource, prepared owner, unresolved plan) and closures
+          owning such a capture are exempt; core/stdlib/platform provenance is
+          not reported, and the proof is silent while any other error exists or
+          (LSP, both single-document and batch paths) the document has parser
+          diagnostics. Every repository test source and testdata fixture was
+          migrated to valid Sec (about 850 `discard` insertions via the real
+          analysis plus hand fixes, no filtering); Semantic IR statementToken
+          now keys DiscardStatement so Sema lifetime ends before a discard are
+          emitted. TestUnusedLocalBindingsAreMandatoryErrors,
+          TestUnusedLocalBindingsReachEveryBody,
+          TestUnusedLocalObservableDestructionIsExempt,
+          TestUnusedLocalSuppressedByOtherErrors,
+          TestUnusedLocalNotReportedForLibrarySources.
+      - id: diagnostics.unused-capture
+        description: >-
+          S3105 lambdas.unused-capture (2026-12-09; diagnostics.md §§
+          22(2)-(5a); lambda-functions.md § 15): registered as a mandatory Error
+          with a catalog explanation (lambdas family added to the
+          declarations-names explanation coverage group);
+          internal/sema/unused_captures.go reports a capture(...) entry whose
+          name no occurrence in the lambda body (including a nested lambda's
+          capture) resolves to, counting unresolved occurrences as uses; a move
+          capture of an owner with observable destruction is exempt (§ 22(3));
+          user sources only, under the shared reportUnusedDeclarations guard
+          (silent while any other error exists; LSP drops it for documents with
+          parser diagnostics). Fixtures migrated
+          (parameter_regression_matrix_valid.sec, closure fact tests).
+          TestUnusedCaptureIsMandatoryError.
+      - id: diagnostics.unused-generic-parameter
+        description: >-
+          S3106 generics.unused-parameter (2026-12-09; diagnostics.md §§ 22(2),
+          22(5a), 22(7)): registered as a mandatory Error with a catalog
+          explanation; internal/sema/unused_generics.go reports a generic
+          parameter of a top-level function or inherent-impl method with a body
+          that occurs in no other token of the declaration (parameter/result
+          types, constraints, body); nominal type parameters (phantoms carry
+          identity), methods of impls with an implements list, extern
+          declarations and a generic main are exempt; user sources only, under
+          the shared reportUnusedDeclarations guard. New walk.Tokens helper in
+          internal/ast/walk. Fixture sweep over testdata/examples generic
+          declarations and targeted cmd/compiler + cmd/lsp generic tests clean.
+          TestUnusedGenericParameterIsMandatoryError.
+      - id: diagnostics.unused-pattern-binding
+        description: >-
+          S3101 for pattern bindings (2026-12-09; diagnostics.md §§ 22(1)-(3),
+          22(5a)): for-loop, match payload and named-field, `is`, select-branch
+          and try-handler bindings are recorded at definition
+          (Analyzer.patternBindings); internal/sema/unused_patterns.go reports
+          one no occurrence resolves to as "pattern binding X is declared but
+          its value is never used" (S3101, mandatory Error), exempting owners
+          with observable destruction (§ 22(3)); user sources only, under the
+          shared reportUnusedDeclarations guard. Migration: 120 bindings
+          rewritten to `_` by a re-verifying tool (kept only when no new
+          diagnostic appeared), remaining ref-mode, field-shorthand, `is` and
+          IR-shape cases use `discard name`; parser tests untouched.
+          Valid-fixture sweep (1250 files) clean; sema, IR, internal/lsp,
+          lowering and targeted cmd/compiler + cmd/lsp tests green apart from
+          known pre-existing failures. TestUnusedPatternBindingIsMandatoryError.
+      - id: diagnostics.unused-import
+        description: >-
+          S3104 modules.unused-import (2026-12-09; diagnostics.md §§ 21(10),
+          22(2), 22(5a); modules.md §§ 10-12): registered as a mandatory Error
+          with a catalog explanation; internal/sema/unused_imports.go reports an
+          active import of a user source file whose qualifier (alias or final
+          path segment, or the module path the CLI/LSP loader rewrote it to,
+          recorded in the new ast.ImportStatement.ResolvedQualifier) no name,
+          type spelling or token of that same file names; declarations excluded
+          by target/variant selection still count, import bindings are
+          file-local; under the shared reportUnusedDeclarations guard and LSP
+          syntax-error suppression. Migrated
+          testdata/projects/source_layout/internal_import.sec and the
+          test-only-import case of
+          TestSecTestValidatesProductionGraphWithoutTestSource. Fixture sweep
+          (35 importing fixtures) clean; sema, IR, internal/lsp and 369
+          cmd/compiler + 395 cmd/lsp import-bearing tests run, remaining
+          failures pre-existing or unrelated. TestUnusedImportIsMandatoryError.
+      - id: diagnostics.unused-parameter
+        description: >-
+          S3103 declarations.unused-parameter (2026-12-09; diagnostics.md §§
+          22(2)-(3), 22(5a), 22(6)-(8)): registered as a mandatory Error with a
+          catalog explanation; internal/sema/unused_parameters.go reports a
+          parameter of a top-level function, inherent-impl method or directly
+          called untyped local lambda only when both proofs agree (the
+          parameter-usage summary records no use and no occurrence resolves to
+          it); exempt are methods of impls with an implements list,
+          extern/ABI/link-named definitions,
+          @isr/@interrupt/@link/@section/@export functions, main, callables
+          referenced as values (callback/function-type conversion), lambdas
+          passed as values, and owners with observable destruction (§ 22(3)); no
+          underscore suppression (§ 22(8)); under the shared
+          reportUnusedDeclarations guard. Migration: 536 parameters got `discard
+          name` by a re-verifying tool, template stubs got `defer { discard … }`
+          or conditional discards, IR sources plain discards; parameter-usage
+          tests now assert the S3103 error beside the unused demand
+          (TestParameterUsageDistinguishesUnusedAndFieldRead) or that a lambda's
+          read is not attributed to the enclosing parameter; TestAnalyseCLI
+          expects the discarded parameter's read demand. Known residue: the
+          pre-existing Task[int] row of TestParameterizedAndAggregateMatrix now
+          also reports the template's discard of an unresolved task.
+          Valid-fixture sweep clean; sema, IR, internal/lsp, lowering and
+          targeted cmd/compiler (33) + cmd/lsp (43) tests green apart from known
+          pre-existing failures. TestUnusedParameterIsMandatoryError.
+      - id: diagnostics.unused-private-symbol
+        description: >-
+          S3107 declarations.unused-private-symbol (2026-12-09; diagnostics.md
+          §§ 21(10), 22(2), 22(5a), 22(9); modules.md § 6): registered as a
+          mandatory Error with a catalog explanation;
+          internal/sema/unused_private.go reports a module-internal (`_name`) or
+          source-file-private (`__name`) module-scope function, type, constant
+          or static of a user source that no other top-level statement (active
+          or excluded by target/variant selection) spells and that no token of
+          an unloaded `.sec` file in the same module directory (test sources,
+          other-target files) names; public declarations, overloads,
+          extern/link-named and @isr/@interrupt/@link/@section/@export functions
+          are exempt; self-recursion alone is not a use; under the shared
+          reportUnusedDeclarations guard. Migrated
+          testdata/tooling/unsafe_function_asm_valid.sec,
+          testdata/codegen/unsafe_named_asm_output.sec,
+          testdata/lsp/workspace_symbols/declarations.sec, the nominal
+          capitalization fixture and an inline asm test;
+          TestLinuxPlatformErrorFile now analyzes the platform file with
+          platform provenance (owner-diagnosed, § 22(5a)). Valid-fixture sweep
+          clean; sema, IR, internal/lsp, lowering and targeted cmd/compiler +
+          cmd/lsp tests green apart from known pre-existing failures.
+          TestUnusedPrivateSymbolIsMandatoryError.
+      - id: diagnostics.unreachable-branch
+        description: >-
+          S3002 control-flow.unreachable-branch (2026-12-09; diagnostics.md §§
+          21(2a), 24(1); flowcontrol_if.md § 20; flowcontrol_while.md § 19):
+          registered as a mandatory control-flow Error with a catalog
+          explanation; an if/else-if branch or while body whose condition
+          constant evaluation, dominating path conditions (relational
+          reachability) or a known union/initialization state decides is now
+          reported as S3002 "unreachable branch" at the branch's first statement
+          (shared diagnoseUnreachableBlock); an empty branch has no unreachable
+          statement and stays valid (flowcontrol_if.md § 20); a switch case
+          those path facts exclude is S3003 "unreachable case" (explanation
+          extended); S3001 keeps statements after a terminating statement, after
+          an exhausted else-if chain and after a non-exiting loop, and its
+          explanation now names the S3001/S3002/S3003 boundary.
+          Target/variant-excluded source never reaches Sema analysis, so it is
+          never reported (§ 21(10)). Sema, CLI and LSP tests migrated (no
+          fixture filtering; valid fixtures were unaffected because the proofs
+          already rejected them under S3001).
+          TestConstantIfBranchesReportUnreachableBranch,
+          TestFoldedBooleanConditionsReportUnreachableBranch,
+          TestConstantFalseWhileReportsUnreachableBranch,
+          TestDominatingRelationsProveBranchesUnreachable,
+          TestKnownActiveVariantDecidesStateTests,
+          TestSwitchClausesDecidedByPathFactsAreUnreachable,
+          TestSharedConstantConditionCLI, TestSharedConstantConditionLSP.
+      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) registry allocation: allocate stable S IDs for invalid callable-guarantee attributes, unsatisfied @stackBound obligations (excess / insufficient proof / unbounded), invalid conformance or conversion and failed @noReentry proofs, and C IDs for invalid analysis-contracts metadata/schema, malformed trust lists, unresolved or ambiguous authorized providers, after checking active and retired IDs; S1121-S1123 unchanged (diagnostics.md § 5(16); test T65)"
     partial:
       - id: diagnostics.occurrence-unification
         description: >-
@@ -752,14 +937,19 @@ integrations:
           Complete rule/category/preset policy with target, target-variant and
           CLI precedence is not implemented; project-level rule-specific policy
           is (diagnostics.rule-policy-project-level, 2026-10-15).
-      - id: diagnostics.complete-dead-analysis
+      - id: diagnostics.dead-store
         description: >-
-          S3002-S3005 and the full proof-aware
-          unreachable/dead-store/pure-result analysis are not complete.
-      - id: diagnostics.complete-unused-analysis
+          Split 2026-12-09 from diagnostics.complete-dead-analysis: S3004
+          data-flow.dead-store for a store whose removal provably changes no
+          evaluation effect, property behavior, ownership, borrowing,
+          destruction, volatile or target-visible effect; volatile writes never
+          (§§ 21(7)-(8), 21(2a)); fixtures migrated with it.
+      - id: diagnostics.unused-pure-result
         description: >-
-          S3101-S3107 complete semantic unused analysis is not implemented.
-      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) registry allocation: allocate stable S IDs for invalid callable-guarantee attributes, unsatisfied @stackBound obligations (excess / insufficient proof / unbounded), invalid conformance or conversion and failed @noReentry proofs, and C IDs for invalid analysis-contracts metadata/schema, malformed trust lists, unresolved or ambiguous authorized providers, after checking active and retired IDs; S1121-S1123 unchanged (diagnostics.md § 5(16); test T65)"
+          Split 2026-12-09 from diagnostics.complete-dead-analysis: S3005
+          expressions.unused-pure-result for a discarded result of an expression
+          or call that effect analysis proves pure; no call is assumed pure
+          without that proof (§§ 21(9), 21(2a)); fixtures migrated with it.
     required_tests:
       - Registry rejects duplicate active IDs.
       - Registry preserves and rejects reuse of retired IDs.
@@ -790,6 +980,12 @@ integrations:
       - Attempts to disable or demote mandatory diagnostics are rejected.
       - No Sec 0.1 source syntax suppresses advisory or mandatory diagnostics.
     verification:
+      - command: go test ./internal/traceability -count=1; go run ./cmd/yamlstatus fmt -check governance/errors_diagnostics.yaml
+        result: "2026-12-09: new registry init cites its rulebooks. Traceability still fails on nine previously reported external unused-analysis helpers (captureUsedInBody, capturedDestructionIsObservable, reportUnusedGenericsOf, addQualifierCandidate, collectQualifierCandidates, functionValueNames, lastQualifiedSegment, privateDeclarationNames, unloadedModuleIdentifiers). No baseline exceptions added. Governance is canonical after wrapping pre-existing folded descriptions; two pre-existing metadata hazards remain: integrated and audited are booleans rather than dates. Unknown historical dates were not invented. Full repository, Sema, LSP and native suites were not run for this registry-only point."
+      - command: go test -race ./internal/diagnostics -count=1 -timeout=90s; go test ./cmd/compiler -run "Test.*(DiagnosticCatalog|CallableContractDiagnostic)" -count=1 -timeout=90s; go vet ./internal/diagnostics ./cmd/compiler
+        result: "Passed 2026-12-09: complete diagnostic registry/explanation tests with race detection (2.118s), CLI catalog/detail JSON and text tests (0.053s), and vet. MD-045 registry allocation T65 is complete: S1294 exact callable bound excess, S1295 insufficient proof (including excessive conservative upper bound), S1296 proven unbounded callable demand, S1297 callable guarantee conformance/conversion mismatch, S1298 failed no-reentry proof; C1005 malformed metadata/schema/identity, C1006 incompatible explicitly selected configuration, C1007 malformed trust list, C1008 unresolved authorized package, C1009 ambiguous authorized provider. Existing S1112-S1115 cover duplicate/invalid/incorrectly attached attributes; existing effect violation IDs and physical-domain S1121-S1123 retain their meanings. New identities have mandatory error severity, namespace classification, full public explanations and related IDs in the central registry. No active/retired identity reused. This closes only the registry allocation point, not the separate parser/Sema/proof/metadata/trust implementation points. File remaining 6 to 5; no new checklist slices."
+      - command: GOTMPDIR=$HOME/.cache/gotmp go test -p 4 ./internal/sema ./internal/diagnostics/... ./internal/traceability -count=1; go test ./cmd/compiler -run 'Switch|Unreachable|Catalog|DiagnosticCatalog|Explain|Match'; go test ./cmd/lsp -run 'Switch|Unreachable|Match|Explain'
+        result: "Passed 2026-12-09 after S3003 unreachable-arm (diagnostics, traceability, compiler subset 16.769s, LSP subset 40.976s); Sema passes except the two HEAD parser failures TestImplInvalidFixture and TestUnitMetadataDeclarationsAreUnique. The traceability testing matrix gained the 16 MD-161 rows of testing.md § 43 (open parts LT-B3b/LT-B3c). errors_diagnostics.yaml: two broad dead/unused items split into eleven owner-decided sub-points (diagnostics.md §§ 21(2a), 22(5a)); unreachable-arm closed."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -run 'TestOwnershipCodeActionsRequireProof|TestDecimalScaleFixEquivalence|TestProofDiagnosticWireData' -count=1 -timeout=120s; go test -p 4 ./internal/traceability -count=1; go vet -p 4 ./internal/diagnostics ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-12-07: existing LSP ownership/decimal/proof regression selection 31.475s; traceability 0.249s, vet clean. The same broader LSP selection under race reached its 120s wall budget in TestOwnershipCodeActionsRequireProof without an assertion failure; that broader race run is not claimed passing. Focused new fix race tests separately passed. errors_diagnostics.yaml Remaining 6 -> 5, Implemented 77 -> 78, Partial unchanged. Concurrent testing.yaml progress belongs to Claude."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/lsp -run TestCanonicalFix -count=1 -timeout=90s

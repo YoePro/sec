@@ -60,7 +60,9 @@ func TestPitfallConstantFixes(t *testing.T) {
 				if fn.Name.Value != test.name {
 					continue
 				}
-				expr := fn.Body.Statements[0].(*ast.ReturnStatement).Value
+				// The final statement is the return; a leading defer discards
+				// the parameters the fix may leave unused (S3103).
+				expr := fn.Body.Statements[len(fn.Body.Statements)-1].(*ast.ReturnStatement).Value
 				replacement := parseFixBoolean(t, action.Replacement)
 				for value := -20; value <= 20; value++ {
 					for _, flag := range []bool{false, true} {

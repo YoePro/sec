@@ -11,7 +11,7 @@ impl Editable[T, E] implements Writable[T, E] {
     property Slot: T { try set next E { return } }
 }
 
-fn RequireWritable[X: Writable[int, WriteError]](value: ref X) void {}
+fn RequireWritable[X: Writable[int, WriteError]](value: ref X) void { discard value}
 fn UseWritable(value: ref Editable[int, WriteError]) void { RequireWritable(value) }
 
 enum SecondError error { Failed }
@@ -20,5 +20,5 @@ type Inherited[E: error, T] struct {}
 impl Inherited[E, T] implements Child[E, T] {
     property Slot: T { try set next E { return } }
 }
-fn RequireChild[X: Child[SecondError, bool]](value: ref X) void {}
+fn RequireChild[X: Child[SecondError, bool]](value: ref X) void { discard value}
 fn UseChild(value: ref Inherited[SecondError, bool]) void { RequireChild(value) }

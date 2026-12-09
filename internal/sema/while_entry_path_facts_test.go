@@ -4,7 +4,7 @@ import "testing"
 
 // A while condition that dominating path facts or first-entry constants decide
 // at entry routes through the canonical unreachable-code policy: proven false,
-// the body is unreachable (S3001) and the loop runs zero times; proven true
+// the body is unreachable (S3002) and the loop runs zero times; proven true
 // with a body that never reaches the next test or a break, the code after the
 // loop is unreachable and satisfies return analysis. Bodies that fall
 // through, continue or break, and undecided conditions keep the ordinary exit.
@@ -84,7 +84,7 @@ fn Undecided(x: int) int {
 }
 `)
 	assertSemaErrors(t, errors, []string{
-		"unreachable statement at 7:13",
+		"unreachable branch at 7:13",
 		"unreachable statement at 18:9",
 		"unreachable statement at 37:5",
 	})

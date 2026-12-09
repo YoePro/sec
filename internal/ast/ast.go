@@ -992,6 +992,10 @@ type ImportStatement struct {
 	PathToken  lexer.Token
 	Alias      string
 	Path       string
+	// ResolvedQualifier is the module path the loader rewrote this import's
+	// qualifier to in the importing program (empty when it was not
+	// rewritten); the unused-import proof accepts either spelling.
+	ResolvedQualifier string
 }
 
 func (is *ImportStatement) statementNode() {}

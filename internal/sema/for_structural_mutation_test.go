@@ -49,11 +49,11 @@ func TestNonStructuralMutationDuringIterationRemainsValid(t *testing.T) {
 		"for ref mut row in grid {\n        try row.Append(1)\n    }",
 		// grid[0] is itself a protected bounds check under try, so the handler
 		// covers both IndexError and CollectionError (errorhandling.md §11).
-		"for ref row in grid {\n        try grid[0].Append(1) {\n            Err(_) => {}\n        }\n    }",
-		"for item in store.items {\n        store.count += 1\n    }",
+		"for ref row in grid {\n        discard row\n        try grid[0].Append(1) {\n            Err(_) => {}\n        }\n    }",
+		"for _ in store.items {\n        store.count += 1\n    }",
 		"for item in items {\n        try other.Append(item)\n    }",
 		"for item in items {\n        discard item\n    }\n    try items.Append(1)",
-		"for i in uint(0)..<items.Len {\n        try items.Append(1)\n    }",
+		"for _ in uint(0)..<items.Len {\n        try items.Append(1)\n    }",
 	} {
 		if errors := analyzeStructuralMutationFixture(t, body); len(errors) != 0 {
 			t.Fatalf("body %q errors = %v, want none", body, errors)
@@ -68,12 +68,16 @@ type Store struct {
     items: int[],
     count: int
 }
-fn Use(lookup: ref mut map[int, int], seen: ref mut set[int], holder: ref mut Store) Result[void, CollectionError] {
+fn Use(lookup: ref mut map[int, int], seen: ref mut set[int], holder: ref mut Store) Result[void, CollectionError] { defer { discard holder discard lookup discard seen }
     let mut items: int[]
     let mut other: int[]
     let mut grid: int[][]
     let mut store := Store {}
     `+body+`
+    discard items
+    discard other
+    discard grid
+    discard store
     return Ok()
 }
 `)

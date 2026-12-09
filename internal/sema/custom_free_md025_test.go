@@ -21,7 +21,7 @@ impl Handle {
     }
 }
 
-fn Release(id: int) void {
+fn Release(id: int) void { discard id
 }
 
 fn OpenHandle() Handle {

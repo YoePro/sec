@@ -165,26 +165,37 @@ impl StatusRegister {
 
 fn ReadVehicleProperties(vehicle: ref Vehicle) void {
     let current: Speed := vehicle.CurrentSpeed
+    discard current
     let maximum: Speed := vehicle.MaximumSpeed
+    discard maximum
     let effective: Speed := vehicle.EffectiveLimit
+    discard effective
     let configured: Speed := vehicle.ConfiguredLimit
+    discard configured
     let defaultValue: Speed := vehicle.DefaultSpeed
+    discard defaultValue
     let name: string := vehicle.Name
+    discard name
     let enabled: bool := vehicle.Enabled
+    discard enabled
 
     // Property type inference uses the declared property type.
     let inferredSpeed := vehicle.CurrentSpeed
+    discard inferredSpeed
     let inferredName := vehicle.Name
+    discard inferredName
 }
 
 fn ReadGenericProperties(box: ref Box[int]) int {
     let current: int := box.Value
     let readOnly: int := box.ReadOnlyValue
+    discard readOnly
     return current
 }
 
 fn ReadRegisterProperties(status: ref StatusRegister) bool {
     let ready: bool := status.ReadyState
+    discard ready
     let healthy: bool := status.IsHealthy
     return healthy
 }

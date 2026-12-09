@@ -186,8 +186,12 @@ func TestParameterRegressionForeignUncertainty(t *testing.T) {
 func TestParameterRegressionNestedBindingIdentity(t *testing.T) {
 	analyzer := parameterRegressionAnalyzer(t, AnalysisDeep)
 	frame := parameterUsageSummaryNamed(t, analyzer.ParameterUsageAnalysis(), "NestedParameter").Parameters[0]
-	if frame.Demand.Access != ParameterAccessUnused || len(frame.Uses) != 0 {
-		t.Fatalf("lambda parameter attributed to enclosing frame: %+v", frame.Demand)
+	// The enclosing frame is only discarded (S3103 forbids leaving it
+	// unused); the lambda's own frame.a read must not be attributed to it.
+	for _, use := range frame.Uses {
+		if use.Place.String() == "frame.a" {
+			t.Fatalf("lambda parameter attributed to enclosing frame: %+v", frame.Uses)
+		}
 	}
 	for _, name := range []string{"CopyCapture", "MoveCapture"} {
 		captured := parameterUsageSummaryNamed(t, analyzer.ParameterUsageAnalysis(), name).Parameters[0]

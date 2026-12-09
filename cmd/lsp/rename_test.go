@@ -126,7 +126,7 @@ func TestRenameConsumesSemaNamespaceRules(t *testing.T) {
 		{"module main\n\nfn F(outer: int) int {\n    if outer > 0 {\n        let inner := 1\n        return inner\n    }\n    return outer\n}\n", "inner", "outer", `variable "outer" already declared`},
 		{"module main\n\nfn A(v: int) int {\n    return v\n}\n\nfn B(v: int) int {\n    return v\n}\n\nfn Use() int {\n    return A(1) + B(2)\n}\n", "B(v", "A", `duplicate function "A" with same signature`},
 		{"module main\n\ntype Point struct {\n    x: int,\n}\n\nfn Use(p: Point) int {\n    return p.x\n}\n", "Point struct", "point", "must begin with an uppercase letter"},
-		{"module main\n\nfn A(v: int) int {\n    return v\n}\n\nfn B(v: string) int {\n    return 1\n}\n\nfn Use() int {\n    return A(1) + B(\"x\")\n}\n", "B(v", "A", ""},
+		{"module main\n\nfn A(v: int) int {\n    return v\n}\n\nfn B(v: string) int { discard v\n    return 1\n}\n\nfn Use() int {\n    return A(1) + B(\"x\")\n}\n", "B(v", "A", ""},
 	} {
 		_, err := renameAt(t, uri, test.text, test.needle, 0, test.newName, sourceOverlay{})
 		if test.reason == "" {

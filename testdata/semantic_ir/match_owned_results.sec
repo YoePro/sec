@@ -17,7 +17,7 @@ fn Local(value: Option[int]) Handle {
 
 fn Explicit(value: Option[int], owned: Handle) int {
     let result := match value {
-        Some(n) => <-owned
+        Some(_) => <-owned
         None => Make(0)
     }
     return result.id

@@ -20,7 +20,7 @@ fn Check(flag: bool) void {
     let counter := Counter { Value: 2 }
     counter.Read() // advisory
     Maybe() // advisory
-    for i in 0..<3 {
+    for _ in 0..<3 {
         Number() // advisory
     }
     if flag {

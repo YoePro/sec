@@ -12,12 +12,12 @@ type Token struct { id: int }
 fn Take(-> token: Token) bool { discard token
     return true
 }
-fn Tautology(value: int) bool { return value >= FLOOR || value <= LIMIT }
-fn Impossible(value: int) bool { return value > LIMIT && value < FLOOR }
-fn Chain(value: int, flag: bool) bool { return value > LIMIT && flag && value < FLOOR }
-fn Unsigned(count: uint) bool { return count >= 0 }
-fn Mirrored(count: uint) bool { return 0 > count }
-fn Stored(reading: Reading) bool { return reading.value >= 0 }
+fn Tautology(value: int) bool { defer { discard value } return value >= FLOOR || value <= LIMIT }
+fn Impossible(value: int) bool { defer { discard value } return value > LIMIT && value < FLOOR }
+fn Chain(value: int, flag: bool) bool { defer { discard value discard flag } return value > LIMIT && flag && value < FLOOR }
+fn Unsigned(count: uint) bool { defer { discard count } return count >= 0 }
+fn Mirrored(count: uint) bool { defer { discard count } return 0 > count }
+fn Stored(reading: Reading) bool { defer { discard reading } return reading.value >= 0 }
 fn Getter(reading: Reading) bool { return reading.Level >= 0 }
 fn Call() bool { return Next() >= 0 }
 fn Effect(value: int) bool { return value >= FLOOR || Observe() || value <= LIMIT }

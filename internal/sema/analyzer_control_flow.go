@@ -140,23 +140,33 @@ func (a *Analyzer) constantBooleanValue(expression ast.Expression) (bool, bool) 
 	return false, false
 }
 
-// diagnoseConstantConditionUnreachableBlock reports the first statement in a
-// block excluded by a proven compile-time boolean condition. Empty blocks
-// remain valid, and ordinary block analysis still runs for independent source
-// diagnostics.
+// diagnoseConstantConditionUnreachableBlock reports a branch or loop body
+// excluded by a proven compile-time boolean condition as S3002 at its first
+// statement. Empty blocks remain valid, and ordinary block analysis still runs
+// for independent source diagnostics.
 //
 // Rules:
-//   - rules/tooling/diagnostics.md — §21 "Proven unreachable and dead code"
+//   - rules/tooling/diagnostics.md — §21 "Proven unreachable and dead code", §21(2a)
 //   - rules/control-flow/flowcontrol_if.md — §20 "Constant conditions and unreachable code"
 //   - rules/control-flow/flowcontrol_while.md — §19 "Constant conditions"
 func (a *Analyzer) diagnoseConstantConditionUnreachableBlock(block *ast.BlockStatement, region string) {
+	a.diagnoseUnreachableBlock(block, diagnostics.UnreachableBranch,
+		fmt.Sprintf("The constant condition makes this %s impossible. Remove it or change the condition.", region))
+}
+
+// diagnoseUnreachableBlock reports the first statement of a proven
+// unreachable branch, loop body or case under code. An empty block has no
+// unreachable statement and is not reported (flowcontrol_if.md §20).
+//
+// Rules:
+//   - rules/tooling/diagnostics.md — §§21(2a), 21(6), 24(1)
+func (a *Analyzer) diagnoseUnreachableBlock(block *ast.BlockStatement, code string, help string) {
 	if block == nil || len(block.Statements) == 0 {
 		return
 	}
-	a.addErrorAtTokenWithMetadata(
-		statementToken(block.Statements[0]),
-		diagnostics.UnreachableStatement,
-		fmt.Sprintf("The constant condition makes this %s impossible. Remove it or change the condition.", region),
-		"unreachable statement",
-	)
+	label := "unreachable branch"
+	if code == diagnostics.UnreachableArm {
+		label = "unreachable case"
+	}
+	a.addErrorAtTokenWithMetadata(statementToken(block.Statements[0]), code, help, "%s", label)
 }

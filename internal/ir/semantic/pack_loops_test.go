@@ -10,7 +10,7 @@ import (
 // continue/break edges, and an empty pack that never enters the body.
 func TestPackLoopBuildsPerPositionBodies(t *testing.T) {
 	module, err := buildPackage15Source(t, `module main
-fn Size[T](value: ref T) uint {
+fn Size[T](value: ref T) uint { discard value
     return 1
 }
 fn Count[...Types](values: ...ref Types) uint {
@@ -26,6 +26,7 @@ fn Count[...Types](values: ...ref Types) uint {
 fn Empty[...Types](values: ...ref Types) uint {
     let mut n: uint := 0
     for ref value in values {
+        discard value
         n = n + 1
     }
     return n
@@ -34,7 +35,9 @@ fn main() int {
     let a := 1
     let b := true
     let c := Count(ref a, ref b)
+    discard c
     let d := Empty()
+    discard d
     return 0
 }
 `, "")
@@ -67,9 +70,9 @@ fn main() int {
 // Rules: rules/declarations/functions.md §38A(5)(4)-(6); rules/compiler/semantic_ir.md §27A(5).
 func TestPackLoopBindingModes(t *testing.T) {
 	module, err := buildPackage15Source(t, `module main
-fn Touch[T](value: ref T) void {
+fn Touch[T](value: ref T) void { discard value
 }
-fn TouchMut[T](value: ref mut T) void {
+fn TouchMut[T](value: ref mut T) void { discard value
 }
 fn All[...Types](values: ...ref mut Types) void {
     for ref mut value in values {
@@ -109,9 +112,9 @@ fn main() int {
 // through a holder pass, a reborrow, a value copy or a value-root borrow.
 func TestPackIndexSelectsPosition(t *testing.T) {
 	module, err := buildPackage15Source(t, `module main
-fn Touch[T](value: ref T) void {
+fn Touch[T](value: ref T) void { discard value
 }
-fn TouchMut[T](value: ref mut T) void {
+fn TouchMut[T](value: ref mut T) void { discard value
 }
 fn Keep[T](value: T) void {
 }
@@ -139,6 +142,7 @@ fn main() int {
     Shared(ref a, ref b)
     Exclusive(ref mut b)
     let n := Owned(1, true)
+    discard n
     return 0
 }
 `, "")
@@ -160,7 +164,7 @@ fn main() int {
 // the inner position's type; switch, try and panic keep their ordinary edges.
 func TestPackLoopBodyControlFlow(t *testing.T) {
 	module, err := buildPackage15Source(t, `module main
-fn Size[T](value: ref T) uint {
+fn Size[T](value: ref T) uint { discard value
     return 1
 }
 fn Fail() Result[int, StringError] {
@@ -178,6 +182,7 @@ fn Pairs[...Types](values: ...ref Types) uint {
 fn Body[...Types](values: ...ref Types) Result[int, StringError] {
     let mut n := 0
     for ref value in values {
+        discard value
         n = try Fail()
         switch n {
             case 2: continue
@@ -197,7 +202,9 @@ fn main() int {
     let a := 1
     let b := true
     let c := Pairs(ref a, ref b)
+    discard c
     let d := Body(ref a, ref b)
+    discard d
     return 0
 }
 `, "")

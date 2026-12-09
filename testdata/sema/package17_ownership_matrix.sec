@@ -34,22 +34,26 @@ fn SharedReference() void {
     let value := Handle { id: 1 }
     let view := ref value
     let alias := view
+    discard alias
 }
 
 fn MutableReference() void {
     let mut value := 1
     let view := ref mut value
     let moved :<- view
+    discard moved
 }
 
 fn SharedSlice() void {
     let values: Handle[2] := [Handle { id: 1 }, Handle { id: 2 }]
     let view := ref values[..]
     let alias := view
+    discard alias
 }
 
 fn MutableSlice() void {
     let mut values: int[2] := [1, 2]
     let view := ref mut values[..]
     let moved :<- view
+    discard moved
 }

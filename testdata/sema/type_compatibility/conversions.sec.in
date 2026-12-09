@@ -13,4 +13,4 @@ type Letter char
 type LetterOther char
 type Scalar rune
 type ScalarOther rune
-fn Convert(value: SOURCE) void { let converted := TARGET(value) }
+fn Convert(value: SOURCE) void { discard TARGET(value) }

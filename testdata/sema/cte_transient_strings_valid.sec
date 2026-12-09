@@ -2,7 +2,7 @@ module main
 
 fn Grow(count: int) string {
     let mut text := "x"
-    for index in 0..<count {
+    for _ in 0..<count {
         text = try text + text { Err(_) => "fallback" }
     }
     return text

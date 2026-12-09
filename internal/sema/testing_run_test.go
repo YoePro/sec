@@ -61,6 +61,7 @@ test "table" {
         })
         return
     })
+    discard kept
     testing.Log("after")
 }
 `)

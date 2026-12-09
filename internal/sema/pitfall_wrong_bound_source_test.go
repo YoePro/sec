@@ -38,8 +38,8 @@ func TestPitfallAnalysisFindsWrongBoundSource(t *testing.T) {
 				loop = "if " + test.wrap + " {\n        for i in uint(0)..<left.Len {\n            " + test.body + "\n        }\n    }"
 			}
 			analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
-fn Consume(value: int) void {}
-fn Walk(left: ref list[int], right: ref mut list[int]) void {
+fn Consume(value: int) void { discard value}
+fn Walk(left: ref list[int], right: ref mut list[int]) void { defer { discard right }
     `+test.before+`
     `+loop+`
 }

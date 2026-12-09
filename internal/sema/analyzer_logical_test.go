@@ -21,6 +21,14 @@ fn Evaluate(left: bool, right: bool) void {
 	let foldedSkippedOr := 1 + 1 == 2 || right
 	let foldedRequiredAnd := 4 > 3 && right
 	let foldedRequiredOr := 5 == 6 || right
+	discard conditional
+	discard skippedAnd
+	discard skippedOr
+	discard required
+	discard foldedSkippedAnd
+	discard foldedSkippedOr
+	discard foldedRequiredAnd
+	discard foldedRequiredOr
 }
 `
 	p := parser.New(lexer.NewWithFile(source, "logical-flow.sec"))
@@ -36,7 +44,9 @@ fn Evaluate(left: bool, right: bool) void {
 	function := result.Program.Statements[1].(*ast.FunctionDeclaration)
 	expressions := make([]*ast.InfixExpression, 0, len(function.Body.Statements))
 	for _, statement := range function.Body.Statements {
-		expressions = append(expressions, statement.(*ast.LetStatement).Value.(*ast.InfixExpression))
+		if let, ok := statement.(*ast.LetStatement); ok {
+			expressions = append(expressions, let.Value.(*ast.InfixExpression))
+		}
 	}
 	want := []LogicalRHSExecution{
 		LogicalRHSConditional,
@@ -84,8 +94,8 @@ module main
 @noCopy
 type Token struct { id: int, }
 
-fn Consume(-> token: Token) bool { return true }
-fn Use(value: ref Token) void {}
+fn Consume(-> token: Token) bool { discard token return true }
+fn Use(value: ref Token) void { discard value}
 fn Dangerous() bool { panic "dead logical RHS" }
 
 fn Ownership() void {

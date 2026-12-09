@@ -1,9 +1,15 @@
 module main
 fn Leaf(values: ref int[]) void {
-    for index in uint(1)..<values.Len { let value := values[index] }
+    for index in uint(1)..<values.Len {
+        let value := values[index]
+        discard value
+    }
 }
 fn Dormant(values: ref int[]) void {
-    for index in uint(1)..<values.Len { let value := values[index] }
+    for index in uint(1)..<values.Len {
+        let value := values[index]
+        discard value
+    }
 }
 fn SelfCycle(values: ref int[], stop: bool) void {
     Leaf(values)

@@ -118,7 +118,7 @@ func TestSecTestSelectionErrors(t *testing.T) {
 // test-only import fails compilation, while a production import keeps the
 // module valid (testing.md §§ 25.1, 25.3, 26.2).
 func TestSecTestValidatesProductionGraphWithoutTestSource(t *testing.T) {
-	testFile := "module calc\n\nimport \"unicode\"\n\nfn Helper(value: int) int {\n    return value\n}\n\ntest \"double\" {\n    testing.ExpectEqual(4, Double(2))\n}\n"
+	testFile := "module calc\n\nimport \"unicode\"\n\nfn Helper(value: int) int {\n    return value\n}\n\ntest \"double\" {\n    testing.ExpectEqual(4, Double(2))\n    testing.ExpectEqual(true, unicode.IsLetter('a'))\n}\n"
 	for name, production := range map[string]string{
 		"test-only helper": "module calc\n\nfn Double(value: int) int {\n    return Helper(value) * 2\n}\n",
 		"test-only import": "module calc\n\nfn Double(value: int) int {\n    return value * 2\n}\n\nfn Letter(value: rune) bool {\n    return unicode.IsLetter(value)\n}\n",

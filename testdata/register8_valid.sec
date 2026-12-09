@@ -486,7 +486,7 @@ fn main() int {
 
     // A finite loop keeps this documentation example simple.
     // Real firmware would normally run the controller continuously.
-    for cycle in 0..<10 {
+    for _ in 0..<10 {
         try RunCycle(controller, bus, fan) {
             Err(_) => {
                 // Fail safe: sensor/control failure -> full fan speed.

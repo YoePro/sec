@@ -8,6 +8,9 @@ fn AfterBorrowEnds() void {
 fn SharedRead() void {
     let mut value := 1
     let holder := ref value
-    if value is available { let copy := value }
+    if value is available {
+        let copy := value
+        discard copy
+    }
     discard holder
 }

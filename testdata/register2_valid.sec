@@ -115,9 +115,11 @@ fn InitializeEsp32Timer() void {
 fn CheckTimerStatus() void {
     // Read custom property from the memory-mapped register
     let active := TMR0_CONFIG.IsRunning
+    discard active
 
     // Read the current elapsed ticks with unit safety verification
     let currentCount: uint32<ticks> := TMR0_VALUE.CurrentTicks
+    discard currentCount
 }
 
 hardware region RegisterSpace {

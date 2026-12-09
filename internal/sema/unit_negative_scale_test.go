@@ -35,7 +35,7 @@ impl <half> {
 //   - rules/types/units.md — "Unit metadata" `Scale`, "Validation of metadata"
 //   - rules/corrections/applied/md062-unit-metadata-value-types-correction-20261027-20261121.md — §§ 9(2), 13(4), 14(4)
 func TestUnitScaleIsNonZero(t *testing.T) {
-	analyzer, errors := analyzeSourceWithAnalyzer(t, negativeScaleUnits+"fn Use() void {\n    let scale: decimal := <down>.Scale\n}\n")
+	analyzer, errors := analyzeSourceWithAnalyzer(t, negativeScaleUnits+"fn Use() void {\n    let scale: decimal := <down>.Scale\n    discard scale\n}\n")
 	assertSemaErrors(t, errors, nil)
 	if scale := analyzer.units["half"].ScaleValue; scale == nil || scale.RatString() != "-1/2" {
 		t.Fatalf("exact negative scale = %v", scale)
@@ -65,17 +65,17 @@ func TestNegativeScaleConversionIntervals(t *testing.T) {
 		name, body string
 		valid      bool
 	}{
-		{"constant fits", "let source: int8<up> := 100\n    let target: int8<down> := source", true},
-		{"constant overflows after negation", "let source: int8<up> := -128\n    let target: int8<down> := source", false},
-		{"reversed interval overflows", "if value <= 0 {\n        let target: int8<down> := value\n    }", false},
-		{"reversed interval fits", "if value >= -127 && value <= 0 {\n        let target: int8<down> := value\n    }", true},
-		{"unsigned negative result", "let source: uint8<up> := 5\n    let target: uint8<down> := source", false},
-		{"unsigned zero", "let source: uint8<up> := 0\n    let target: uint8<down> := source", true},
-		{"fractional single value", "let source: int8<up> := 6\n    let target: int8<half> := source", true},
-		{"decimal", "let source: decimal<up> := 1.5\n    let target: decimal<down> := source", true},
+		{"constant fits", "let source: int8<up> := 100\n    let target: int8<down> := source\n    discard target", true},
+		{"constant overflows after negation", "let source: int8<up> := -128\n    let target: int8<down> := source\n    discard target", false},
+		{"reversed interval overflows", "if value <= 0 {\n        let target: int8<down> := value\n        discard target\n    }", false},
+		{"reversed interval fits", "if value >= -127 && value <= 0 {\n        let target: int8<down> := value\n        discard target\n    }", true},
+		{"unsigned negative result", "let source: uint8<up> := 5\n    let target: uint8<down> := source\n    discard target", false},
+		{"unsigned zero", "let source: uint8<up> := 0\n    let target: uint8<down> := source\n    discard target", true},
+		{"fractional single value", "let source: int8<up> := 6\n    let target: int8<half> := source\n    discard target", true},
+		{"decimal", "let source: decimal<up> := 1.5\n    let target: decimal<down> := source\n    discard target", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			errors := analyzeSource(t, negativeScaleUnits+"fn Use(value: int8<up>) void {\n    "+tc.body+"\n}\n")
+			errors := analyzeSource(t, negativeScaleUnits+"fn Use(value: int8<up>) void { defer { discard value }\n    "+tc.body+"\n}\n")
 			if tc.valid && len(errors) != 0 || !tc.valid && len(errors) == 0 {
 				t.Fatalf("valid=%v, got %+v", tc.valid, errors)
 			}
@@ -106,7 +106,7 @@ func TestFloatAffineIntervalExactWithNegativeFactor(t *testing.T) {
 			t.Errorf("[%s, %s] * %s = %v (mirrored %v), want %v", tc.lower, tc.upper, tc.factor, got, mirrored, tc.want)
 		}
 	}
-	errors := analyzeSource(t, negativeScaleUnits+"fn Use() void {\n    let source: float64<up> := 1.5\n    let target: float64<down> := source\n}\n")
+	errors := analyzeSource(t, negativeScaleUnits+"fn Use() void {\n    let source: float64<up> := 1.5\n    let target: float64<down> := source\n    discard target\n}\n")
 	assertSemaErrors(t, errors, nil)
 }
 
@@ -123,7 +123,7 @@ impl <back> {
     Dimension: [time^1]
     Scale: -1
 }
-fn Use(value: int8<back>) duration {
+fn Use(value: int8<back>) duration { defer { discard value }
     return duration(value)
 }
 `)

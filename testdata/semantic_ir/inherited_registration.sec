@@ -32,7 +32,7 @@ fn MakePair() Pair {
 fn Sink(->handle: Handle) void {
 }
 
-fn Log(number: int) void {
+fn Log(number: int) void { discard number
 }
 
 fn Available() void {

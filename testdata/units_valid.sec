@@ -95,29 +95,51 @@ type RequestRate decimal<request/s>
 
 fn LiteralInitialization() void {
     let distance: Distance := 100
+    discard distance
     let elapsed: Duration := 9.58
+    discard elapsed
     let mass: Mass := 75
+    discard mass
     let speed: Speed := 10.5
+    discard speed
     let area: Area := 25
+    discard area
     let acceleration: Acceleration := 9.81
+    discard acceleration
     let momentum: Momentum := 120
+    discard momentum
     let force: Force := 300
+    discard force
     let frequency: Frequency := 50
+    discard frequency
 
     let price: Money := 49.90
+    discard price
     let euroPrice: EuroMoney := 39.90
+    discard euroPrice
     let items: ItemAmount := 4
+    discard items
     let packets: PacketAmount := 1000
+    discard packets
     let batches: BatchAmount := 8
+    discard batches
     let unitPrice: UnitPrice := 12.50
+    discard unitPrice
     let packetRate: PacketRate := 500
+    discard packetRate
     let itemsPerBatch: ItemsPerBatch := 24
+    discard itemsPerBatch
 
     let signed: <SignedCount> := -12
+    discard signed
     let unsigned: <UnsignedCount> := 12
+    discard unsigned
     let temperature: <FloatingTemperature> := 21.5
+    discard temperature
     let plain: <PlainDecimal> := 3.1415
+    discard plain
     let directComposite: <PacketsPerBatch> := 128
+    discard directComposite
 }
 
 fn ExplicitConstruction() void {
@@ -126,10 +148,14 @@ fn ExplicitConstruction() void {
     let rawUnsigned := 7
 
     let distance: Distance := Distance(rawDistance)
+    discard distance
     let signed: <SignedCount> := <SignedCount>(rawCount)
+    discard signed
     let unsigned: <UnsignedCount> := <UnsignedCount>(rawUnsigned)
+    discard unsigned
 
     let mut updated: Distance := 1
+    discard updated
     updated = Distance(2)
 }
 
@@ -166,16 +192,24 @@ fn AddDomainAmount(first: PacketAmount, second: PacketAmount) PacketAmount {
 
 fn ScaleDistance(distance: Distance) void {
     let doubled: Distance := distance * 2
+    discard doubled
     let tripled: Distance := 3 * distance
+    discard tripled
     let halved: Distance := distance / 2
+    discard halved
     let decimalScale: Distance := distance * 1.5
+    discard decimalScale
     let reverseDecimalScale: Distance := 1.5 * distance
+    discard reverseDecimalScale
 }
 
 fn ScaleMoney(price: Money, quantity: int) void {
     let total: Money := price * quantity
+    discard total
     let reverseTotal: Money := quantity * price
+    discard reverseTotal
     let average: Money := price / quantity
+    discard average
 }
 
 // =============================================================================

@@ -7,10 +7,17 @@ type Letter char
 type Scalar rune
 fn Literals() void {
     let number: IntChild := 4
+    discard number
     let flag: Flag := true
+    discard flag
     let text: Text := "é"
+    discard text
     let letter: Letter := 'é'
+    discard letter
     let scalar: Scalar := 'Ω'
+    discard scalar
     let numericLetter: Letter := 65t
+    discard numericLetter
     let numericScalar: Scalar := 0x3A9r
+    discard numericScalar
 }

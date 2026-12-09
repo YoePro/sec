@@ -1070,5 +1070,142 @@
       "P2005"
     ],
     "since": "Sec 0.1.1"
+  },
+  "S3101": {
+    "description": "A local variable is declared but its value is never used.",
+    "explanation": "A local variable is declared but its value is never used. rules/tooling/diagnostics.md §§ 22(1)-(3), 22(5a); rules/control-flow/discard.md § 28. Sec rejects an unused local (owner decision 2026-12-09): no read, move, borrow, capture or discard ever reaches it. Assigning a new value is not a use. An owner whose destruction has observable effects (a custom free, a resource) is not reported, because keeping it alive until destruction is its purpose.",
+    "common_causes": [
+      "The value was computed for a later step that was removed.",
+      "The binding is only ever assigned, never read.",
+      "A name was misspelled at its use, so the use refers to another binding."
+    ],
+    "valid_alternatives": [
+      "Use the value where it is needed.",
+      "Remove the declaration, keeping a needed call as `discard Compute()` or a plain call.",
+      "Write `discard name` after the declaration to document that the value is intentionally unused."
+    ],
+    "example": "Scenario: `let mut total := Sum(values)` followed by `return 0`; total is never used.",
+    "related": [
+      "S3102",
+      "S4001"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 24(1)."
+  },
+  "S3102": {
+    "description": "A local constant binding is declared but its value is never used.",
+    "explanation": "A local constant binding is declared but its value is never used. rules/tooling/diagnostics.md §§ 22(1)-(3), 22(5a); rules/control-flow/discard.md § 28. Sec rejects an unused local (owner decision 2026-12-09): no read, move, borrow, capture or discard ever reaches it. Assigning a new value is not a use. An owner whose destruction has observable effects (a custom free, a resource) is not reported, because keeping it alive until destruction is its purpose.",
+    "common_causes": [
+      "The value was computed for a later step that was removed.",
+      "The binding is only ever assigned, never read.",
+      "A name was misspelled at its use, so the use refers to another binding."
+    ],
+    "valid_alternatives": [
+      "Use the value where it is needed.",
+      "Remove the declaration, keeping a needed call as `discard Compute()` or a plain call.",
+      "Write `discard name` after the declaration to document that the value is intentionally unused."
+    ],
+    "example": "Scenario: `let total := Sum(values)` followed by `return 0`; total is never used.",
+    "related": [
+      "S3101",
+      "S4001"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 24(1)."
+  },
+  "S3105": {
+    "description": "A capture(...) entry is never used in the lambda body.",
+    "explanation": "A capture(...) entry is never used in the lambda body. rules/tooling/diagnostics.md §§ 22(2), 22(5a); rules/declarations/lambda-functions.md § 15. Sec rejects an unused capture (owner decision 2026-12-09): no occurrence in the body, including a nested lambda's capture, refers to the captured binding. A move capture of an owner whose destruction has observable effects is not reported, because the closure environment keeps that value alive until the closure is destroyed.",
+    "common_causes": [
+      "The body was edited and no longer needs the captured value.",
+      "The capture names a different binding than the body uses.",
+      "A value was captured only to extend its lifetime, but its destruction has no observable effect."
+    ],
+    "valid_alternatives": [
+      "Remove the entry from the capture list.",
+      "Use the captured value in the lambda body."
+    ],
+    "example": "Scenario: `capture(limit) fn() int { return 0 }`; limit is captured but never used.",
+    "related": [
+      "S3101",
+      "S3102"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 22(4)."
+  },
+  "S3106": {
+    "description": "A generic parameter of a function or method is never used.",
+    "explanation": "A generic parameter of a function or method is never used. rules/tooling/diagnostics.md §§ 22(2), 22(5a), 22(7); rules/declarations/generics.md; rules/compiler/monomorphization.md § 4.3. Sec rejects a generic parameter that occurs in no parameter or result type, no constraint and nowhere in the body (owner decision 2026-12-09): callers could only supply it explicitly and it selects nothing. Generic parameters of nominal types are never reported, because they contribute to type identity even as phantoms, and methods whose signature an implemented interface fixes are exempt.",
+    "common_causes": [
+      "The parameter was used by an earlier version of the signature.",
+      "The function was copied from a generic template and the parameter is left over.",
+      "The intended use names a different parameter."
+    ],
+    "valid_alternatives": [
+      "Remove the parameter from the generic parameter list.",
+      "Use the parameter in a parameter, result or constraint where the design needs it."
+    ],
+    "example": "Scenario: `fn Count[T](values: int[]) uint { return values.Len }`; T is never used.",
+    "related": [
+      "S3105",
+      "S3101"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 22(4)."
+  },
+  "S3104": {
+    "description": "An import is never used by the source file that declares it.",
+    "explanation": "An import is never used by the source file that declares it. rules/tooling/diagnostics.md §§ 21(10), 22(2), 22(5a); rules/projects/modules.md §§ 10-12. Import bindings are source-file-local and reached only through their qualifier, so an import whose qualifier the file never names adds a module dependency without purpose. Sec rejects it (owner decision 2026-12-09). Uses inside declarations that the current target or variant selection excludes still count, so an import needed by another CompilationPlan is never reported.",
+    "common_causes": [
+      "The last use of the module was removed or moved to another file.",
+      "The import was copied together with code from another source file.",
+      "A sibling file of the same module imports it; imports are not shared between files."
+    ],
+    "valid_alternatives": [
+      "Remove the import.",
+      "Use the module through its qualifier where the code needs it."
+    ],
+    "example": "Scenario: a file declares `import \"fmt\"` but never writes `fmt.`.",
+    "related": [
+      "S3101",
+      "S3106"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 22(4)."
+  },
+  "S3103": {
+    "description": "A parameter of a function, method or lambda is never used.",
+    "explanation": "A parameter of a function, method or lambda is never used. rules/tooling/diagnostics.md §§ 22(2)-(3), 22(5a), 22(6)-(8). Sec rejects a parameter that no read, write, move, borrow, capture or discard reaches when no contract requires it to exist (owner decision 2026-12-09): every caller must still supply an argument that nothing observes. Parameters fixed by an implemented interface, a callback or function-type conversion, an extern or exported ABI, a placement or interrupt contract, or the program entry point are exempt, and Sec has no underscore spelling that suppresses the error (§ 22(8)).",
+    "common_causes": [
+      "The body stopped needing the value after a refactoring.",
+      "The parameter was added for a future use that never arrived.",
+      "The body reads a different parameter or a global with a similar name."
+    ],
+    "valid_alternatives": [
+      "Remove the parameter and the matching argument at every call.",
+      "Use the parameter where the logic needs it.",
+      "Write `discard name` in the body when the parameter must stay for a documented reason."
+    ],
+    "example": "Scenario: `fn Scale(value: int, factor: int) int { return value * 2 }`; factor is never used.",
+    "related": [
+      "S3101",
+      "S3106"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 22(4)."
+  },
+  "S3107": {
+    "description": "A private module-scope declaration is never used.",
+    "explanation": "A private module-scope declaration is never used. rules/tooling/diagnostics.md §§ 21(10), 22(2), 22(5a), 22(9); rules/projects/modules.md § 6. A module-internal (`_name`) or source-file-private (`__name`) function, type, constant or static cannot be reached from outside its module or file, so when nothing inside references it, it is dead code; Sec rejects it (owner decision 2026-12-09). References in test sources, in files selected for other targets and in declarations excluded by variant selection count. Public declarations are never reported, because importers or other plans may use them.",
+    "common_causes": [
+      "The last caller was removed.",
+      "A helper was written for a planned use that never arrived.",
+      "The declaration should be public because another module needs it."
+    ],
+    "valid_alternatives": [
+      "Remove the declaration.",
+      "Use it where the module needs it.",
+      "Make it public by dropping the leading underscore when importers need it."
+    ],
+    "example": "Scenario: `fn _format(value: int) string { ... }` is declared but never called in its module.",
+    "related": [
+      "S3101",
+      "S3104"
+    ],
+    "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 22(4)."
   }
 }

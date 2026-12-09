@@ -2,7 +2,7 @@ module main
 
 type State union { Idle, Running }
 
-fn Consume(state: State) void { }
+fn Consume(state: State) void { discard state }
 
 fn Both(ready: bool) void {
     let mut state: State

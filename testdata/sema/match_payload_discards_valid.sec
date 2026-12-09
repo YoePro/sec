@@ -47,8 +47,8 @@ fn FieldsEmpty(value: Plain) int {
 
 fn RetainObligations(value: Owned) int {
     return match value {
-        Work(ref work) => 1
-        Fields { Work: ref worker } => 2
+        Work(ref work) => { discard work 1 }
+        Fields { Work: ref worker } => { discard worker 2 }
         Empty => 0
     }
 }

@@ -129,7 +129,7 @@ fn NamedDiscards(flag: bool) void {
     fourth = Make(5)
 }
 
-fn Observe(value: int) void {
+fn Observe(value: int) void { discard value
 }
 
 fn Deferred(flag: bool) int {
@@ -148,7 +148,7 @@ fn Deferred(flag: bool) int {
     if flag {
         return count
     }
-    for index in 0..<2 {
+    for _ in 0..<2 {
         defer {
             Observe(fixed)
         }

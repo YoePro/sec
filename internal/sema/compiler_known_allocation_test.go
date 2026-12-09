@@ -103,6 +103,12 @@ fn Static(flag: bool, text: string, bytes: byte[], a: set[int, 4], b: set[int, 4
     let empty: int[] := try fill(0, 0)
     let nothing: string := try fill("ab", 0)
     let both := try a.Union(b)
+    discard shown
+    discard same
+    discard summary
+    discard empty
+    discard nothing
+    discard both
     try m[1] = 2
     return Ok()
 }

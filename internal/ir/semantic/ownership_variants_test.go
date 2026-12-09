@@ -222,7 +222,7 @@ fn Fresh() Option[int] {
     return Some(1)
 }
 
-fn Use(number: int) void {
+fn Use(number: int) void { discard number
 }
 
 fn T() void {

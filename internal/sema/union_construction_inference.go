@@ -26,7 +26,13 @@ func (a *Analyzer) inferCallAsUnionVariantConstructor(expr *ast.CallExpression, 
 		return Type{}, expressionValue{}, false
 	}
 
-	typeName, ok := typePathFromExpression(member.Object)
+	owner := member.Object
+	if len(member.OwnerGenericArguments) > 0 {
+		if indexed, ok := owner.(*ast.IndexExpression); ok {
+			owner = indexed.Left
+		}
+	}
+	typeName, ok := typePathFromExpression(owner)
 	if !ok {
 		return Type{}, expressionValue{}, false
 	}
@@ -37,7 +43,7 @@ func (a *Analyzer) inferCallAsUnionVariantConstructor(expr *ast.CallExpression, 
 		return Type{}, expressionValue{}, false
 	}
 	if definition, exists := a.typeDefinitionTokens[typeName]; exists {
-		a.bindDefinition(expressionToken(member.Object), definition)
+		a.bindDefinition(expressionToken(owner), definition)
 	}
 
 	variant, ok := lookupUnionVariant(template, member.Property.Value)

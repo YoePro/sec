@@ -9,7 +9,7 @@ import (
 // and a body operation invalid for an element is reported on its source line.
 // Rules: rules/declarations/functions.md §38A(4)(6),(5),(10)(3); rules/control-flow/flowcontrol_for.md §13A.
 func TestPackLoopLSP(t *testing.T) {
-	valid := "module main\nfn F[...Types](values: ...ref Types) uint {\n    let mut n: uint := 0\n    for ref value in values {\n        n = n + 1\n    }\n    return n\n}\n"
+	valid := "module main\nfn F[...Types](values: ...ref Types) uint {\n    let mut n: uint := 0\n    for ref value in values {\n        n = n + 1\n        discard value\n    }\n    return n\n}\n"
 	for _, item := range analyze("file:///tmp/sec-lsp-pack-loop/main.sec", valid) {
 		if item.Severity == 1 {
 			t.Fatalf("valid pack loop: %+v", item)

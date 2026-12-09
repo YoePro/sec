@@ -44,4 +44,4 @@ fn Orders() MemoryOrder {
     return MemoryOrder.SeqCst
 }
 
-fn Wide(a: ref Atomic[int256], b: ref Atomic[uint256], c: ref Atomic[int], d: ref Atomic[uint]) void {}
+fn Wide(a: ref Atomic[int256], b: ref Atomic[uint256], c: ref Atomic[int], d: ref Atomic[uint]) void { discard d discard c discard b discard a}

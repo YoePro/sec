@@ -60,6 +60,7 @@ fn Pick(flag: bool) int {
 
 fn Units() void {
     let meter := 3
+    discard meter
 }
 `
 	if errors := analyzeSourceRaw(t, input); len(errors) != 0 {

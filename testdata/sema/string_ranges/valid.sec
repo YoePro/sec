@@ -1,6 +1,6 @@
 module main
-fn RuneValue(value: rune) void {}
-fn IndexValue(value: int) void {}
+fn RuneValue(value: rune) void { discard value}
+fn IndexValue(value: int) void { discard value}
 @noAlloc
 fn Iterate(text: ref string, a: uint, b: uint) void {
     for ch in text[a..b] { RuneValue(ch) }
@@ -13,8 +13,11 @@ fn Iterate(text: ref string, a: uint, b: uint) void {
     for ch in returned { RuneValue(ch) }
     for ch in nested { RuneValue(ch) }
     let count := view.Len
+    discard count
     let bytes := view.SizeOf
+    discard bytes
     let empty := view.IsEmpty()
+    discard empty
 }
 fn Select(text: ref string, a: uint, b: uint) StringView {
     return text[a..<b]
@@ -33,8 +36,12 @@ fn Unicode() void {
     let text := "Aπ😀b"
     let inclusive := text[1..2]
     let exclusive := text[1..<3]
+    discard exclusive
     let empty := text[4..<4]
+    discard empty
     let tail := text[2..]
+    discard tail
     let all := text[..]
+    discard all
     for ch in inclusive { RuneValue(ch) }
 }

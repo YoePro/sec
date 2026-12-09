@@ -1,0 +1,24 @@
+module main
+
+fn Positive() void {
+    select {
+        after 1<ns> => {}
+        default => {}
+    }
+}
+
+type Delay int8 range 1..10 default 1
+
+fn Bounded(count: Delay<ns>) void {
+    select {
+        after duration(count) => {}
+        default => {}
+    }
+}
+
+fn Zero() void {
+    select {
+        after duration(0<ns>) => {}
+        default => {}
+    }
+}

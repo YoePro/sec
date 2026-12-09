@@ -1024,6 +1024,15 @@ func (p *Parser) parseExplicitGenericCallExpression(left ast.Expression) ast.Exp
 		// Method[U] list belongs to the method (generics.md §§9,18,20).
 		if selected, ok := member.(*ast.MemberExpression); ok {
 			selected.OwnerGenericArguments = typeArgs
+			// Preserve the same indexed-value alternative as the non-call
+			// path above; Sema decides value indexing versus generic owner.
+			if len(typeArgs) == 1 && typeArgs[0] != nil && len(typeArgs[0].TypeArgs) == 0 && typeArgs[0].ElementType == nil {
+				selected.Object = &ast.IndexExpression{
+					Token: bracketToken,
+					Left:  left,
+					Index: &ast.Identifier{Token: typeArgs[0].Token, Value: typeArgs[0].Name},
+				}
+			}
 		}
 		args, ok := p.parseCallArguments()
 		if !ok {

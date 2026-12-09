@@ -18,9 +18,13 @@ fn Plans(a: decimal, b: decimal, wide: decimal128) bool {
     let sum := a + b
     let product := a * b
     let quotient := a / b
+    discard quotient
     let remainder := a % b
+    discard remainder
     let negated := -a
+    discard negated
     let widened := wide * 2
+    discard widened
     return sum == product
 }
 
@@ -28,7 +32,9 @@ fn Constants() decimal {
     let third := 1m / 3m
     let exact := 1m / 8m
     let tooPrecise := third * 3m
+    discard tooPrecise
     let product := 1.5m * 2.50m
+    discard product
     return exact
 }
 

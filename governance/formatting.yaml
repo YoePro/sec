@@ -519,7 +519,7 @@ integrations:
     area: tooling
     status: implemented
     integrated: "2026-09-23"
-    revised: "2026-11-29"
+    revised: "2026-12-09"
     document_revision: "2.1"
     repository_baseline: main-reviewed-2026-09-23
     summary: Tracks conformance of the shared Sec formatter to formatter revision 2.1. The repository has a usable but primarily bespoke, line-oriented CLI/LSP formatter plus a lexical CST foundation that is not yet its primary engine. The formatter must migrate to a CST-driven architecture while preserving existing behavior, then complete the configured, grammar-aware formatting and correction contract.
@@ -569,6 +569,8 @@ integrations:
       - internal/formatter/token_rewrites.go
       - internal/cst/parse.go
       - internal/cst/line_layout.go
+      - internal/parser/attributes.go
+      - internal/formatter/named_type_alignment.go
     tests:
       - internal/formatter/snapshot_test.go
       - internal/formatter/trailing_comment_alignment_test.go
@@ -653,6 +655,8 @@ integrations:
       - testdata/formatter/lossless/sensitive.sec
       - testdata/formatter/lossless/balanced_invalid.sec
       - testdata/formatter/lossless/grouped_calls.sec
+      - internal/formatter/callable_guarantees_test.go
+      - internal/parser/callable_guarantee_syntax_test.go
     implemented:
       - "MD-137 set literal formatting (2026-12-01; grammar.md § 72A): explicit vs contextual spelling and explicit try are preserved, ', ' between elements with one space inside nonempty braces, explicitly typed empty literals stay `set[T] {}`, multiline literals use the canonical comma-list layout with a trailing comma, written trailing commas kept on one line, idempotent (internal/formatter TestSetLiteralFormatting; MD137 T64 formatting part)"
       - MD-037 directory/check/fix command completion is owned and verified by tooling.formatter-check-explicit-files (2026-10-28); the whole corresponding remaining item was removed there. The existing shared formatter/configuration and CLI/LSP canonical layout owners retain broader style, range/on-type and effective-width obligations.
@@ -913,8 +917,8 @@ integrations:
       - "corrections-type-syntax closed 2026-12-06 (split from formatter-language-corrections; formatter.md § 27(9)-(11), § 27(13a), § 26(15)): new fixForeignTypeSyntax rewrites the type in a proven type position (after the colon of a function parameter, struct field, line-initial `let` or `property`, or the return type after a parameter list) when the whole type matches `[]* Name(.Name)* [<Type, ...>] ([]|[N])*`: Go-style prefix slices `[]byte`/`[][]byte` become `byte[]`/`byte[][]` (§ 27(9)), angle-bracket generics including nested `>>` become `[...]` (§ 27(10)). The Rust turbofish `Parser::Parse::<Token>(input)` and `Build::<int, Option<int>>(1)` become `Parser.Parse[Token](input)` and `Build[int, Option[int]](1)` (§ 27(11)). A generic call `Make<int>(1)` whose `<` is not provably a delimiter, a comparison, a fixed-size Go prefix array `[4]byte` and any `c::` chain stay unchanged. Declaration, arrow and type corrections compose in one fixed-point run. Tests: TestForeignTypeSyntaxCorrections."
       - "conformance-correction-pairs closed 2026-12-06 (formatter.md § 30(12), § 26(13)-(14), § 32(11)): TestEveryCorrectionHasPositiveAndNegativeCase reads the correction catalogue that format() runs from formatter.go, requires exactly one audited pair per correction (all 18), and calls each correction directly on a positive input it must change and a nearby negative input it must leave unchanged; a new correction cannot be added without its pair. The per-correction tests (corrections-* entries) keep the fuller positive and negative suites."
       - "formatter-register-surface closed 2026-12-08 (formatter.md § 22(1)-(6), § 9(8)-(10), § 12(5)): owner clarification 2026-12-08 - software registers (register layouts not bound to a hardware address, e.g. a file header) are Sec 0.1 and the formatter may handle register syntax; only the hardware-address side is Sec 0.5. No code change was needed; the formatter already behaved as written. TestRegisterSurface: register blocks reindent and align their fields, reserved `_` included (§ 22(1), (3), (4)); a trailing comment keeps its field in the group and takes the comment column, a blank line or standalone comment ends the group (§ 22(4a)); a file-header software register aligns like any other; at indentation width 2 the § 9(10) padding limit (8) leaves a `_`/`ErrorCode` group unaligned, as for structs; `@address( ports.USB3 )` gets ordinary attribute spacing (§ 22(5)). TestRegisterFieldsGetNoCommasAndAddressesStay: default, Language Corrections, compact/indent 2 and indent 6/width 40 never invent a comma between register fields (§ 22(2)) and keep the symbolic and numeric address spellings (§ 22(6))."
-    remaining:
       - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) formatter: keep @stackBound and @noReentry, and guarantee attributes on named function types, one per line before their declaration, never moved into a type expression (attributes.md § 98(4))"
+    remaining: []
     required_tests:
       - golden canonical formatting
       - second-pass idempotence
@@ -935,6 +939,8 @@ integrations:
       - Language Corrections negative/ambiguous cases
       - CLI/LSP exact-output equivalence
     verification:
+      - command: go test ./internal/formatter ./internal/parser ./internal/cst; go test ./internal/traceability -run TestRulebookTraceability; go vet ./internal/formatter ./internal/parser ./internal/cst
+        result: "2026-12-09 MD-045 formatter: formatter, parser and CST suites pass separately; focused rulebook traceability and vet pass. Full traceability remains blocked by unrelated TestTestingRegressionMatrix: rulebook 90 rows versus matrix 74. Callable attributes retain parser-owned ordering, comments, literals and configurable indentation; adjacent attributed type declarations break alignment groups for idempotence. Semantic value normalization, invocation effects and guarantee proofs remain owned by attributes.yaml."
       - command: GOTMPDIR="$HOME/.cache/gotmp" go test ./internal/formatter -run "TestRegister" -count=1 -v; go test ./internal/traceability -count=1
         result: "Passed 2026-12-08: TestRegisterSurface and TestRegisterFieldsGetNoCommasAndAddressesStay pass; formatter-register-surface closed (formatting remaining -1, implemented +1)."
       - command: GOTMPDIR=$HOME/.cache/gotmp go test ./cmd/compiler -run 'TestFmt' -count=1 -p 4; go test ./cmd/lsp -run 'Format|TestLSPPreferredWidth' -count=1; go test ./internal/traceability -count=1

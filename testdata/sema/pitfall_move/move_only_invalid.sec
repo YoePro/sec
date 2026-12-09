@@ -1,7 +1,7 @@
 module main
 @noCopy
 type Owned struct { Data: int[16] }
-fn Accept(value: Owned) void {}
+fn Accept(value: Owned) void { discard value }
 fn Invalid() void {
     let files := Owned {}
     Accept(files)

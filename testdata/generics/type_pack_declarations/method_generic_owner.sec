@@ -34,8 +34,12 @@ fn Use() int {
     let counter  := Counter { Total: 0 }
     let flag     := true
     let same     := ints.Size(1, true) + bools.Size(1, true) + ints.Size()
+    discard same
     let kept     := bools.Get(1)
+    discard kept
     let text     := ints.Both(flag, 1)
+    discard text
     let explicit := counter.Head[int](1)
+    discard explicit
     return ints.Get(true) + ints.Both(5, true) + counter.Head(9, flag)
 }

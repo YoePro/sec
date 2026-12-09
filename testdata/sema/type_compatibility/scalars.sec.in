@@ -13,11 +13,13 @@ type Letter char
 type LetterOther char
 type Scalar rune
 type ScalarOther rune
-fn Accept(value: TARGET) void {}
+fn Accept(value: TARGET) void { discard value }
 fn Check(value: SOURCE, seed: TARGET) void {
     let local: TARGET := value
+    discard local
     let mut destination := seed
     destination = value
+    discard destination
     Accept(value)
 }
 fn Return(value: SOURCE) TARGET { return value }

@@ -8,6 +8,7 @@ fn Next() int {
 
 fn main() int {
     let a := Next()
+    discard a
     let b := Next()
     return b
 }

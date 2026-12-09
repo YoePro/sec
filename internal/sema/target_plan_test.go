@@ -51,11 +51,17 @@ func TestTargetScalarPlanChecksExplicitIntegerConstantConversions(t *testing.T) 
 
 fn Values() void {
 	let signedMaximum := int(2147483647)
+	discard signedMaximum
 	let signedMinimum := int(-2147483648)
+	discard signedMinimum
 	let unsignedMaximum := uint(4294967295u)
+	discard unsignedMaximum
 	let signedOverflow := int(2147483648)
+	discard signedOverflow
 	let signedUnderflow := int(-2147483649)
+	discard signedUnderflow
 	let unsignedOverflow := uint(4294967296u)
+	discard unsignedOverflow
 }
 `
 

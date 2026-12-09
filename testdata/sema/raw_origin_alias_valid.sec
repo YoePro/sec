@@ -59,6 +59,7 @@ fn StoreAfterMove() RawPtr[Session] {
         let pointer: RawPtr[Session] := owner.Ptr
         let alias := pointer
         let moved :<- owner
+        discard moved
         return alias
     }
 }

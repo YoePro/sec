@@ -1,6 +1,6 @@
 module main
 
-fn Observe(value: int) void {
+fn Observe(value: int) void { discard value
 }
 
 fn First(flag: bool) void {

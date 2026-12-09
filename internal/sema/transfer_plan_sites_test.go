@@ -120,6 +120,7 @@ fn BranchValues(maybe: Option[int], left: int, owned: Handle) Handle {
 
 fn Observe(point: Point) bool {
     let seen := ref point
+    discard seen
     return point.x > 0
 }
 `)

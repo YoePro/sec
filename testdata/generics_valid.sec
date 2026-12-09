@@ -57,7 +57,7 @@ fn ReadCustomerID(box: Box[CustomerID]) CustomerID {
     return box.value
 }
 
-fn UseNested(pair: Pair[Box[int], Box[string]]) void {
+fn UseNested(pair: Pair[Box[int], Box[string]]) void { discard pair
 }
 
 fn Identity[T](value: T) T {
@@ -91,7 +91,9 @@ fn Fail[T]() Result[T, IOError] {
 
 fn UseExpectedResultInference() void {
     let intResult: Result[int, IOError] := Fail()
+    discard intResult
     let mut stringResult: Result[string, IOError] := Err(IOError.failed)
+    discard stringResult
     stringResult = Fail()
 }
 

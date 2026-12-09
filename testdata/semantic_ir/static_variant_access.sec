@@ -32,7 +32,7 @@ fn Copied() int {
     match Rec {
         Record { Point: p, Code: c } => return p.X + c
         Number(n) => return n
-        Text(t) => return 0
+        Text(_) => return 0
         Empty => return 0
     }
 }
@@ -41,7 +41,7 @@ fn FieldBorrow() int {
     match Rec {
         Record { Point: ref p, Code: ref c } => return p.X + *c
         Number(n) => return n
-        Text(t) => return 0
+        Text(_) => return 0
         Empty => return 0
     }
 }
@@ -56,15 +56,15 @@ fn OptionBorrow() int {
 fn ResultBorrow() int {
     match Res {
         Ok(ref p) => return p.X
-        Err(e) => return 0
+        Err(_) => return 0
     }
 }
 
 fn TextPayload() uint {
     match Words {
-        Text(t) => return 1u
-        Number(n) => return 0u
-        Record { Point: p, Code: c } => return 0u
+        Text(_) => return 1u
+        Number(_) => return 0u
+        Record { Point: p, Code: c } => { discard p discard c return 0u }
         Empty => return 0u
     }
 }
@@ -80,8 +80,8 @@ fn ReadState() int {
     }
     match State {
         Number(n) => return n
-        Record { Point: p, Code: c } => return c
-        Text(t) => return 0
+        Record { Point: p, Code: c } => { discard p return c }
+        Text(_) => return 0
         Empty => return 0
     }
 }

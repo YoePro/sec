@@ -141,7 +141,7 @@ func TestStackCompositionUnreachableFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	analyzer, errs := analyzeSourceWithAnalyzerRaw(t, string(source))
-	if len(errs) != 1 || !strings.Contains(errs[0].Message, "unreachable statement") {
+	if len(errs) != 1 || !strings.Contains(errs[0].Message, "unreachable branch") {
 		t.Fatal("owning unreachable error lost", errs)
 	}
 	graph := analyzer.CallGraph()

@@ -115,6 +115,7 @@ type Resource struct { Value: int }
 type Pair struct { First: Resource, Second: int }
 fn Check(pair: Pair) int {
     let first :<- pair.First
+    discard first
     if pair is not available { return pair.Second } else { return 0 }
 }
 `)

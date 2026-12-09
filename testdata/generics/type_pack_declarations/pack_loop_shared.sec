@@ -1,5 +1,5 @@
 module main
-fn Size[T](value: ref T) uint {
+fn Size[T](value: ref T) uint { discard value
     return 1
 }
 fn Count[...Types](values: ...ref Types) uint {

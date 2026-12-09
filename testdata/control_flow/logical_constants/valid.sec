@@ -23,16 +23,28 @@ fn Choices(flag: bool) void {
     while changing < 2 {
         let transient := changing == 0
         let repeated := transient && Runtime()
+        discard repeated
         changing += 1
     }
+    discard text
+    discard bytes
+    discard scalar
+    discard floating
+    discard decimalValue
+    discard alias
+    discard named
+    discard composed
+    discard required
+    discard unknown
+    discard executing
 }
 
 @noPanic
 fn SkippedEffects() bool { return ("a" + "b" == "ab") || Dangerous() }
 @noCopy
 type Token struct { Value: int }
-fn Consume(-> token: Token) bool { return true }
-fn Use(value: ref Token) void {}
+fn Consume(-> token: Token) bool { discard token return true }
+fn Use(value: ref Token) void { discard value}
 fn PreservedOwnership() void {
     let token := Token { Value: 1 }
     let skipped := ("a" == "b") && Consume(<-token)

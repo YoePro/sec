@@ -44,6 +44,7 @@ fn OwnElseVariant() void {
 
 fn UnrelatedOption(first: Option[int], second: Option[int]) void {
     if first is Some(value) {
+        discard value
         match second {
             Some(other) => { discard other }
             None => {}

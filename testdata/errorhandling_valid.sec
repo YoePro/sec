@@ -24,7 +24,7 @@ fn PropagateSpeed() Result[Speed, IOError] {
 
 fn FallbackSpeed() Speed {
     let speed := try FailSpeed() {
-        Err(error) => Speed(0)
+        Err(_) => Speed(0)
     }
 
     return speed
@@ -33,7 +33,7 @@ fn FallbackSpeed() Speed {
 fn ReturnFromHandler() Speed {
     let speed := try FailSpeed() {
         Err(IOError.InvalidValue) => return Speed(0)
-        Err(error) => return Speed(1)
+        Err(_) => return Speed(1)
     }
 
     return speed
@@ -42,7 +42,7 @@ fn ReturnFromHandler() Speed {
 fn MatchResult() Speed {
     let speed := match ReadSpeed() {
         Ok(value) => value
-        Err(error) => Speed(0)
+        Err(_) => Speed(0)
     }
 
     return speed
@@ -72,10 +72,12 @@ fn StatementMatch() void {
     match ReadSpeed() {
         Ok(speed) => {
             let value := speed
+            discard value
         }
 
         Err(error) => {
             let value := error
+            discard value
         }
     }
 

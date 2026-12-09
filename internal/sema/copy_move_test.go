@@ -247,8 +247,8 @@ fn Test() void {
 			source: `
 module main
 @noCopy type Resource struct { value: int }
-fn Inspect(value: Resource) void {}
-fn Consume(-> value: int) void {}
+fn Inspect(value: Resource) void { discard value}
+fn Consume(-> value: int) void { discard value}
 fn Test() void {
     Inspect(Resource { value: 1 })
     Consume(2)
@@ -259,7 +259,7 @@ fn Test() void {
 			name: "discard convergence after explicit ordinary copyable transfer",
 			source: `
 module main
-fn Inspect(value: int) void {}
+fn Inspect(value: int) void { discard value}
 fn Test() void {
     let value := 1
     Inspect(<-value)
@@ -412,6 +412,7 @@ fn Test() void {
     let value := 1
     let first := ref value
     let second := first
+    discard second
 }
 `
 
@@ -504,7 +505,9 @@ type Point struct {
 fn Test() void {
     let first := Point { x: 1, y: 2 }
     let second := first
+    discard second
     let third := first
+    discard third
 }
 `
 
@@ -636,9 +639,10 @@ fn Test() void {
     Take(first)
     first = ref mut value
     let third :<- first
+    discard third
 }
 
-fn Take(value: ref mut int) void {
+fn Take(value: ref mut int) void { discard value
 }
 `
 
@@ -693,7 +697,7 @@ func TestRefParameterDoesNotMoveMoveOnlyLocal(t *testing.T) {
 	input := `
 module main
 
-fn Borrow(value: ref mut int) void {
+fn Borrow(value: ref mut int) void { discard value
 }
 
 fn Test() void {
@@ -701,6 +705,7 @@ fn Test() void {
     let first := ref mut value
     Borrow(first)
     let second :<- first
+    discard second
 }
 `
 
@@ -715,7 +720,9 @@ module main
 fn Test() void {
     let value := 1
     let first := ref value
+    discard first
     let second := ref value
+    discard second
 }
 `
 
@@ -807,7 +814,9 @@ type Pair struct {
 fn Test() void {
 	let mut pair := Pair { left: 1, right: 2 }
 	let left := ref mut pair.left
+	discard left
 	let right := ref mut pair.right
+	discard right
 }
 `
 
@@ -827,6 +836,7 @@ type Pair struct {
 fn Test() void {
 	let mut pair := Pair { left: 1, right: 2 }
 	let left := ref pair.left
+	discard left
 	pair.right = 3
 }
 `
@@ -865,7 +875,9 @@ module main
 fn Test() void {
 	let mut values := [1, 2]
 	let first := ref mut values[0]
+	discard first
 	let second := ref mut values[1]
+	discard second
 }
 `
 
@@ -910,7 +922,9 @@ fn Test() void {
 	let mut pair := Pair { left: 1, right: 2 }
 	let alias := ref mut pair
 	let left := ref mut alias.left
+	discard left
 	let right := ref mut alias.right
+	discard right
 }
 `
 
@@ -1461,7 +1475,7 @@ fn Test() void {
 `
 
 	errors := analyzeSourceRaw(t, input)
-	assertSemaErrors(t, errors, []string{"unreachable statement at 16:3"})
+	assertSemaErrors(t, errors, []string{"unreachable branch at 16:3"})
 }
 
 func TestPlaceLoopMergeKeepsEntryAndBodyMoveState(t *testing.T) {
@@ -2320,7 +2334,9 @@ module main
 fn Test() void {
 	let mut values := [1, 2, 3, 4]
 	let left := ref mut values[0..<2]
+	discard left
 	let right := ref mut values[2..<4]
+	discard right
 }
 `
 
@@ -2394,7 +2410,9 @@ fn Test() void {
 	let mut values := [1, 2, 3, 4]
 	let view := ref mut values[1..<4]
 	let left := ref mut view[0..<1]
+	discard left
 	let right := ref mut view[1..<3]
+	discard right
 }
 `
 
@@ -2409,7 +2427,9 @@ module main
 fn Test() void {
 	let mut values := [1, 2, 3, 4]
 	let left := ref mut values[..1]
+	discard left
 	let right := ref mut values[2..]
+	discard right
 }
 `
 
@@ -2442,7 +2462,9 @@ module main
 fn Test() void {
 	let mut values := [1, 2]
 	let empty := ref mut values[0..<0]
+	discard empty
 	let whole := ref mut values
+	discard whole
 }
 `
 

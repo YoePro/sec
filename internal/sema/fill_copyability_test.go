@@ -42,11 +42,16 @@ func TestFillCopyabilityKeepsCopyableElements(t *testing.T) {
 type Point struct { x: int }
 fn F(points: ref mut Point[]) Result[void, CollectionError] {
     let fixed: Point[2] := fill(Point { x: 7 })
+    discard fixed
     let empty: Point[0] := fill(Point { x: 7 })
+    discard empty
     let owned: Point[] := try fill(Point { x: 7 }, 2u)
+    discard owned
     let emptyOwner: Point[] := try fill(Point { x: 7 }, 0u)
+    discard emptyOwner
     points.Fill(Point { x: 7 })
     let text: string := try fill("=", 4u)
+    discard text
     return Ok()
 }
 `)

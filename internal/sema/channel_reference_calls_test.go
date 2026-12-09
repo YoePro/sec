@@ -14,8 +14,11 @@ func TestChannelCallsThroughReferences(t *testing.T) {
 
 fn Refs(rx: ref mut Receiver[int], tx: ref mut Sender[int]) int {
     let received := rx.Receive()
+    discard received
     let polled := rx.TryReceive()
+    discard polled
     let sent := tx.Send(1)
+    discard sent
     select {
         value := rx.Receive() => {
             discard value

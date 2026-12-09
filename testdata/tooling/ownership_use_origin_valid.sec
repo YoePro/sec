@@ -2,7 +2,7 @@ module main
 @noCopy
 type Resource struct { Raw: int }
 fn Consume(->value: Resource) void { discard value }
-fn Use(value: ref Resource) void {}
+fn Use(value: ref Resource) void { discard value}
 fn Reinitialize() void {
     let mut value := Resource { Raw: 1 }
     Consume(<-value)

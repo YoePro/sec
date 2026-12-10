@@ -1,0 +1,148 @@
+module main
+
+// Rescales value exactly to scale; PrecisionError propagates.
+fn SetScale(value: decimal, scale: int32) Result[decimal, PrecisionError] {
+    let mut result := value
+    try result.Scale = scale
+    return Ok(result)
+}
+
+fn Code(r: Result[decimal, PrecisionError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == PrecisionError.PrecisionLoss {
+                return 1
+            }
+            if error == PrecisionError.PrecisionExhausted {
+                return 2
+            }
+            return 3
+        }
+    }
+}
+
+fn ScaleOf(r: Result[decimal, PrecisionError]) int32 {
+    match r {
+        Ok(value) => {
+            return value.Scale
+        }
+        Err(error) => {
+            discard error
+            return -99
+        }
+    }
+}
+
+fn SetScale128(value: decimal128, scale: int32) Result[decimal128, PrecisionError] {
+    let mut result := value
+    try result.Scale = scale
+    return Ok(result)
+}
+
+fn Code128(r: Result[decimal128, PrecisionError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == PrecisionError.PrecisionLoss {
+                return 1
+            }
+            if error == PrecisionError.PrecisionExhausted {
+                return 2
+            }
+            return 3
+        }
+    }
+}
+
+// The correction § 11(1) form: a local handler keeps the receiver and
+// recovers, other errors would propagate.
+fn Preferred(value: decimal) Result[decimal, PrecisionError] {
+    let mut result := value
+    let mut lost := false
+    try result.Scale = 2 {
+        Err(PrecisionError.PrecisionLoss) => {
+            lost = true
+        }
+    }
+    if lost {
+        if result != value || result.Scale != value.Scale {
+            return Err(PrecisionError.ScaleOverflow)
+        }
+        result = 0.00m
+    }
+    return Ok(result)
+}
+
+fn main() int {
+    if Code(SetScale(12.50m, 2)) != 0 || ScaleOf(SetScale(12.50m, 2)) != 2 {
+        return 1
+    }
+    if Code(SetScale(12.5m, 4)) != 0 || ScaleOf(SetScale(12.5m, 4)) != 4 {
+        return 2
+    }
+    if Code(SetScale(12.53m, 1)) != 1 {
+        return 3
+    }
+    if Code(SetScale(1200m, -2)) != 0 || ScaleOf(SetScale(1200m, -2)) != -2 {
+        return 4
+    }
+    if Code(SetScale(1234m, -2)) != 1 {
+        return 5
+    }
+    if Code(SetScale(9223372036854775807m, 1)) != 2 {
+        return 6
+    }
+    if Code(SetScale(1m, 19)) != 2 || Code(SetScale(1m, 18)) != 0 {
+        return 7
+    }
+    if Code(SetScale(0m, 2147483647)) != 0 || ScaleOf(SetScale(0.0m, -2147483647)) != -2147483647 {
+        return 8
+    }
+    if Code(SetScale(1m, 2147483647)) != 2 || Code(SetScale(1m, -2147483647)) != 1 {
+        return 9
+    }
+    match SetScale(12.50m, 1) {
+        Ok(value) => {
+            if value != 12.5m || value.Scale != 1 {
+                return 10
+            }
+        }
+        Err(error) => {
+            discard error
+            return 11
+        }
+    }
+    if Code128(SetScale128(1m, 38)) != 0 || Code128(SetScale128(1m, 39)) != 2 || Code128(SetScale128(1.5m, 0)) != 1 {
+        return 12
+    }
+    match Preferred(12.534m) {
+        Ok(value) => {
+            if value.Scale != 2 || value != 0m {
+                return 13
+            }
+        }
+        Err(error) => {
+            discard error
+            return 14
+        }
+    }
+    match Preferred(12.5m) {
+        Ok(value) => {
+            if value.Scale != 2 || value != 12.5m {
+                return 15
+            }
+        }
+        Err(error) => {
+            discard error
+            return 16
+        }
+    }
+    return 42
+}

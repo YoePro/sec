@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-08"
-last_id: MD-161
+updated: "2026-12-10"
+last_id: MD-163
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -739,4 +739,80 @@ decisions:
       2026-12-08 with LT-J). Governance owner: tooling.language-testing
       (LT-F2, LT-J2).
     classification: localized
+    status: open
+
+  - id: MD-162
+    area: unused-pure-result-scope
+    rulebooks:
+      - rules/tooling/diagnostics.md
+      - rules/control-flow/discard.md
+    description: >-
+      Open decision (2026-12-10, raised by Claude while working
+      errors_diagnostics.yaml). diagnostics.md § 21(2a) records S3005
+      expressions.unused-pure-result (reserved in § 24(1)) as a mandatory
+      Error, but the owner states that decision rested on an insufficient
+      basis. Already settled by the owner on 2026-12-10 and NOT part of this
+      MD: an implicitly discarded call result (`Square(v)` as a standalone
+      statement, discard.md §§ 4, 10) never yields an information, warning or
+      error diagnostic; `discard` is voluntary (allowed, never required)
+      except for the future linear types; A3001
+      ownership.implicit-discarded-result is retired, including the MD-133
+      spawn-block use (spawn.md § 3A(8)); implementation and tests are
+      recorded in governance/control_flow.yaml frontend.discard-v2
+      (2026-12-10). Open: what,
+      if anything, S3005 covers. The remaining candidate is a statement that
+      is only a value and is not a call, e.g. a line consisting of `v`,
+      `a == b`, `count + 1` or `person.name` (field, not property). Today the
+      compiler accepts such a statement without any diagnostic, while
+      discard.md § 11(4)-(6) says these forms do not become valid through the
+      discard mechanism and leaves their legality to "the ordinary
+      expression-statement and unused-expression rules", which are not
+      written. Options: (A) such a value statement is invalid (S3005 or a
+      parser/grammar rule that only admits call-like expression statements);
+      (B) it is valid and undiagnosed, and S3005 is retired; (C) it is valid
+      but reported only when effect analysis proves it pure, with a decided
+      severity; also decide whether explicit `discard <pure expression>`
+      relates to S3005 at all (discard.md § 37.6 "useless explicit discard"
+      is a configurable advisory today) and whether § 21(2a) is revised.
+      Governance owner: errors_diagnostics.yaml diagnostics.unused-pure-result.
+    classification: constraining
+    status: open
+
+  - id: MD-163
+    area: file-level-target-form
+    rulebooks:
+      - rules/foundations/attributes.md
+      - rules/tooling/formatter.md
+      - rules/tooling/lsp.md
+    description: >-
+      Open decision (2026-12-10, raised by Claude while working
+      attributes.yaml). Owner statement 2026-12-10: "#target gäller hela
+      filen, @target gäller nästkommande statement eller block". The
+      rulebook says otherwise: attributes.md § 15 makes a @target on the
+      first source-bearing line select the whole file, and § 25 treats
+      #target(os:, arch:) as a temporary compatibility form (os and arch
+      only, both required) to be migrated to @target through the normal
+      deprecation process. Implemented today (governance/compiler.yaml,
+      2026-11-12): file-level @target (ast.TargetDirective Canonical),
+      statement-level @target and @when through Sema source selection,
+      #target selected by a separate os/arch check in CLI/LSP assembly
+      (validateProgramTarget, compilerTargetImportSources, LSP plan choice),
+      and an opt-in Language Correction `sec fmt --fix` that rewrites #target
+      into file-level @target. Decide: (1) whether #target is THE canonical
+      file-level form (not compatibility syntax) and a first-line @target
+      then only applies to the next statement, or is rejected/diagnosed;
+      (2) which selectors #target accepts (today os and arch, both required;
+      § 17 has os, arch, cpu, device, board with omitted selectors imposing
+      no restriction) and whether `arch: "any"` stays; (3) what "block"
+      means for @target ("nästkommande statement eller block"): a braced
+      group of top-level declarations, an impl/interface body, a local
+      block statement inside a function, or something else, and its syntax;
+      (4) whether the `sec fmt --fix` #target -> @target migration is
+      removed or reversed; (5) whether #target and @target selection run
+      through one Sema selection engine (excluded files parsed and
+      tool-visible, attributes.md § 31) instead of today's pre-Sema #target
+      file skipping. Governance owner: attributes.yaml frontend.attributes-v2
+      ("migrate '#target' compatibility syntax ..." item, which this
+      decision may rewrite or cancel).
+    classification: constraining
     status: open

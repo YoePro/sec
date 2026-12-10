@@ -274,8 +274,7 @@ func (a *Analyzer) replayPendingBlockTries(frame *blockExpressionFrame) {
 // the join of its return edges and ends what the block's own bindings held.
 // Rules: rules/foundations/grammar.md — § 67A(5)–(6).
 func (a *Analyzer) applyBlockExpressionContinuation(frame *blockExpressionFrame, previousAssigned map[string]bool) {
-	moved := map[string]lexer.Token{}
-	reasons := placeAvailabilityStates{}
+	var ownershipEdges []branchAnalysis
 	closed := []map[string]lexer.Token{}
 	borrows := []map[string][]borrowRecord{}
 	origins := []map[string]localReferenceOrigin{}
@@ -297,13 +296,13 @@ func (a *Analyzer) applyBlockExpressionContinuation(frame *blockExpressionFrame,
 		}
 	}
 	for _, edge := range frame.edges {
-		mergeMoveStateInto(moved, reasons, edge.moved, edge.availabilityStates)
+		ownershipEdges = append(ownershipEdges, branchAnalysis{continues: true, moved: edge.moved, availabilityStates: edge.availabilityStates})
 		closed = append(closed, edge.closedResources)
 		borrows = append(borrows, edge.borrows)
 		origins = append(origins, edge.localRefContainers)
 		mergeArenaGenerationMaxInto(generations, edge.arenaGenerations)
 	}
-	a.moved, a.availabilityStates = moved, reasons
+	a.moved, a.availabilityStates = mergeContinuingMoveState(nil, nil, ownershipEdges...)
 	a.assigned = assigned
 	a.closedResources = intersectTokenStates(closed...)
 	a.borrows = mergeBorrowStates(borrows...)

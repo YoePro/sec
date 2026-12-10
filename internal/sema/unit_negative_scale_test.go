@@ -28,8 +28,8 @@ impl <half> {
 }
 `
 
-// A linear Scale may be negative but never zero; a negative affine Scale
-// waits for MD-048 and is rejected.
+// A linear or affine Scale may be negative but never zero (MD-048 A05;
+// units.md § 21.1(2)).
 //
 // Rules:
 //   - rules/types/units.md — "Unit metadata" `Scale`, "Validation of metadata"
@@ -43,7 +43,7 @@ func TestUnitScaleIsNonZero(t *testing.T) {
 	for _, tc := range []struct{ metadata, want string }{
 		{"Dimension: [length^1]\n    Scale: 0", "invalid scale metadata for unit bad: Scale must be non-zero"},
 		{"Dimension: [length^1]\n    Scale: 1 - 1", "invalid scale metadata for unit bad: Scale must be non-zero"},
-		{"Dimension: [thermodynamic_temperature^1]\n    Transform: UnitTransform.Affine\n    Scale: -1\n    Offset: 273.15\n    Origin: UnitOrigin.AbsoluteZero", "affine unit bad cannot have a negative Scale"},
+		{"Dimension: [thermodynamic_temperature^1]\n    Transform: UnitTransform.Affine\n    Scale: 0\n    Offset: 273.15\n    Origin: UnitOrigin.AbsoluteZero", "invalid scale metadata for unit bad: Scale must be non-zero"},
 	} {
 		errors := analyzeSource(t, "module main\nunit bad physical\nimpl <bad> {\n    "+tc.metadata+"\n}\n")
 		if len(errors) != 1 || !strings.Contains(errors[0].Message, tc.want) {

@@ -121,7 +121,7 @@ fn main() int {
 		"incompatible":          {"fn F(flag: bool) int {\n    let x := {\n        if flag {\n            return 1\n        }\n        return \"a\"\n    }\n    return x\n}\n", "block expression returns string here but int on an earlier path"},
 		"local reference":       {"fn F() int {\n    let r := {\n        let local := 5\n        return ref local\n    }\n    return *r\n}\n", "cannot return a reference to local, which ends with the block"},
 		"outer moved as result": {"fn F() int {\n    let t := Token { id: 1 }\n    let r := {\n        return t\n    }\n    return r.id + t.id\n}\n", "use of moved value t"},
-		"moved on a path":       {"fn F(flag: bool) int {\n    let t := Token { id: 1 }\n    let r := {\n        if flag {\n            Sink(<-t)\n            return 1\n        }\n        return 2\n    }\n    return r + t.id\n}\n", "no longer available"},
+		"moved on a path":       {"fn F(flag: bool) int {\n    let t := Token { id: 1 }\n    let r := {\n        if flag {\n            Sink(<-t)\n            return 1\n        }\n        return 2\n    }\n    return r + t.id\n}\n", "may no longer be available"},
 		"no panic guarantee":    {"@noPanic\nfn F(input: int) int {\n    let x := {\n        return 100 / input\n    }\n    return x\n}\n", "does not satisfy @noPanic"},
 	} {
 		t.Run(name, func(t *testing.T) {

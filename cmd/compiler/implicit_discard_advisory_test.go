@@ -9,8 +9,8 @@ import (
 	"sec/internal/diagnostics"
 )
 
-// TestImplicitDiscardedResultCLI preserves JSON identity/location, the human
-// advisory and project policy; only promotion rejects the otherwise legal source.
+// TestImplicitDiscardedResultCLI verifies silent ordinary result discards in
+// JSON and human output, including a legacy policy that promotes A3001.
 // Rules: rules/control-flow/discard.md — §§12–13,37–38;
 // rules/tooling/diagnostics.md — §§18,24.
 func TestImplicitDiscardedResultCLI(t *testing.T) {
@@ -40,29 +40,12 @@ func TestImplicitDiscardedResultCLI(t *testing.T) {
 		}
 		_, stderr, code := runCLIForDiagnostics(t, "check", file, "--diagnostic-format=json")
 		doc := decodeOccurrenceDocument(t, stderr)
-		wantCode, count := 0, strings.Count(string(source), "// advisory")
-		severity := diagnostics.SeverityInformation
-		if level == "off" {
-			count = 0
-		}
-		if level == "warning" {
-			severity = diagnostics.SeverityWarning
-		}
-		if level == "error" {
-			wantCode = 3
-			severity = diagnostics.SeverityError
-		}
-		if code != wantCode || len(doc.Occurrences) != count {
+		if code != 0 || len(doc.Occurrences) != 0 {
 			t.Fatal(level, code, stderr)
-		}
-		for _, d := range doc.Occurrences {
-			if d.ID == nil || *d.ID != diagnostics.ImplicitDiscardedResult || d.Name == nil || *d.Name != "ownership.implicit-discarded-result" || d.Unregistered || d.Primary == nil || d.Severity != severity || len(d.Help) == 0 {
-				t.Fatal(d)
-			}
 		}
 		if level == "default" {
 			_, human, humanCode := runCLIForDiagnostics(t, "check", file)
-			if humanCode != 0 || !strings.Contains(human, "implicitly discarded") {
+			if humanCode != 0 || strings.Contains(human, "implicitly discarded") {
 				t.Fatal(humanCode, human)
 			}
 		}

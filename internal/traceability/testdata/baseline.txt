@@ -60,7 +60,6 @@ internal/ir/semantic:(*functionBuilder).addHardwareReceiverParameter
 internal/ir/semantic:(*functionBuilder).addReceiverParameter
 internal/ir/semantic:(*functionBuilder).assignOwnedStorageTarget
 internal/ir/semantic:(*functionBuilder).bindHardwareInstance
-internal/ir/semantic:(*functionBuilder).bindMatchArm
 internal/ir/semantic:(*functionBuilder).bindPackLoopIndex
 internal/ir/semantic:(*functionBuilder).bindingRootPlace
 internal/ir/semantic:(*functionBuilder).boolType
@@ -80,8 +79,6 @@ internal/ir/semantic:(*functionBuilder).buildHandledResult
 internal/ir/semantic:(*functionBuilder).buildHardwareRegisterOperation
 internal/ir/semantic:(*functionBuilder).buildIf
 internal/ir/semantic:(*functionBuilder).buildLet
-internal/ir/semantic:(*functionBuilder).buildMatchExpression
-internal/ir/semantic:(*functionBuilder).buildMatchStatement
 internal/ir/semantic:(*functionBuilder).buildPackPosition
 internal/ir/semantic:(*functionBuilder).buildPropertyRead
 internal/ir/semantic:(*functionBuilder).buildReceiverArgument
@@ -89,7 +86,6 @@ internal/ir/semantic:(*functionBuilder).buildRegisterConversion
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldAssignment
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldRead
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldValue
-internal/ir/semantic:(*functionBuilder).buildResolvedMatch
 internal/ir/semantic:(*functionBuilder).buildResultConstructor
 internal/ir/semantic:(*functionBuilder).buildResultPropagation
 internal/ir/semantic:(*functionBuilder).buildReturn
@@ -128,11 +124,9 @@ internal/ir/semantic:(*functionBuilder).emit
 internal/ir/semantic:(*functionBuilder).emitAll
 internal/ir/semantic:(*functionBuilder).emitBorrow
 internal/ir/semantic:(*functionBuilder).emitCheckedOperator
-internal/ir/semantic:(*functionBuilder).emitMatchPattern
 internal/ir/semantic:(*functionBuilder).emitPanic
 internal/ir/semantic:(*functionBuilder).emitPayloadBorrow
 internal/ir/semantic:(*functionBuilder).emitSubplaceReborrow
-internal/ir/semantic:(*functionBuilder).emptyStateStorage
 internal/ir/semantic:(*functionBuilder).endArmTemporaries
 internal/ir/semantic:(*functionBuilder).endBorrowsBefore
 internal/ir/semantic:(*functionBuilder).endedBeforeExit
@@ -171,7 +165,6 @@ internal/ir/semantic:(*functionBuilder).lowerReferenceEquality
 internal/ir/semantic:(*functionBuilder).lowerSliceElementSubplaceBorrow
 internal/ir/semantic:(*functionBuilder).lowerSliceHolderTransfer
 internal/ir/semantic:(*functionBuilder).markDeferReadOwners
-internal/ir/semantic:(*functionBuilder).markMatchArmTerminators
 internal/ir/semantic:(*functionBuilder).markPartialRoots
 internal/ir/semantic:(*functionBuilder).markPathDependentBindings
 internal/ir/semantic:(*functionBuilder).markStorageAddressTaken
@@ -201,7 +194,6 @@ internal/ir/semantic:(*functionBuilder).packLoopElement
 internal/ir/semantic:(*functionBuilder).passReceiver
 internal/ir/semantic:(*functionBuilder).passReference
 internal/ir/semantic:(*functionBuilder).placeResult
-internal/ir/semantic:(*functionBuilder).projectMatchPayload
 internal/ir/semantic:(*functionBuilder).projectPlace
 internal/ir/semantic:(*functionBuilder).propertyAccess
 internal/ir/semantic:(*functionBuilder).propertyReceiver
@@ -209,7 +201,6 @@ internal/ir/semantic:(*functionBuilder).readBindingPlace
 internal/ir/semantic:(*functionBuilder).readCapturedField
 internal/ir/semantic:(*functionBuilder).readOwnedStorage
 internal/ir/semantic:(*functionBuilder).readOwnedStorageField
-internal/ir/semantic:(*functionBuilder).rebindMatchArm
 internal/ir/semantic:(*functionBuilder).reborrowReceiver
 internal/ir/semantic:(*functionBuilder).reborrowWholeSlice
 internal/ir/semantic:(*functionBuilder).receiverFieldPath
@@ -265,14 +256,12 @@ internal/ir/semantic:aggregatePathContainsIndex
 internal/ir/semantic:arrayElementDefaultable
 internal/ir/semantic:bindingOf
 internal/ir/semantic:blockEndsWithTestOf
-internal/ir/semantic:blockIDOrZero
 internal/ir/semantic:blockStartsWithUnwrap
 internal/ir/semantic:boolKey
 internal/ir/semantic:builtinType
 internal/ir/semantic:canonicalArrayLength
 internal/ir/semantic:checkedConversionInteger
 internal/ir/semantic:checkedNumericFailure
-internal/ir/semantic:cloneBigInt
 internal/ir/semantic:clonePlaceMetadata
 internal/ir/semantic:cloneReferenceMetadata
 internal/ir/semantic:containsLocation
@@ -356,7 +345,6 @@ internal/ir/semantic:isStringViewType
 internal/ir/semantic:lifetimeEndKey
 internal/ir/semantic:location
 internal/ir/semantic:locationFromExpression
-internal/ir/semantic:matchArmBindingIdentifier
 internal/ir/semantic:matchArmPayloadReference
 internal/ir/semantic:matchBorrowsPayload
 internal/ir/semantic:memberRoot
@@ -452,10 +440,7 @@ internal/ir/semantic:verifyCleanupOperation
 internal/ir/semantic:verifyDeferRegion
 internal/ir/semantic:verifyDestructionPlanGraph
 internal/ir/semantic:verifyDestructionPlans
-internal/ir/semantic:verifyDiscardValue
 internal/ir/semantic:verifyDynamicArrayType
-internal/ir/semantic:verifyEmptyStateOperation
-internal/ir/semantic:verifyEmptyStorageReads
 internal/ir/semantic:verifyEnumUnionDefinitions
 internal/ir/semantic:verifyFloatClampOperation
 internal/ir/semantic:verifyFloatCoreOperation
@@ -464,7 +449,6 @@ internal/ir/semantic:verifyFunction
 internal/ir/semantic:verifyHolderParameterJoins
 internal/ir/semantic:verifyHolderReads
 internal/ir/semantic:verifyLoopEdge
-internal/ir/semantic:verifyMatchRecords
 internal/ir/semantic:verifyOwnershipFlow
 internal/ir/semantic:verifyPackForwardFacts
 internal/ir/semantic:verifyPanicOperation
@@ -783,7 +767,6 @@ internal/sema:(*Analyzer).ResolvedCompoundGetterReborrowOf
 internal/sema:(*Analyzer).ResolvedConstructionOf
 internal/sema:(*Analyzer).ResolvedContainedReadOf
 internal/sema:(*Analyzer).ResolvedDestructionPlanOf
-internal/sema:(*Analyzer).ResolvedDiscardSourceStateOf
 internal/sema:(*Analyzer).ResolvedDynamicArrayPlanOf
 internal/sema:(*Analyzer).ResolvedForIterationOf
 internal/sema:(*Analyzer).ResolvedForRangeStepOf
@@ -884,7 +867,6 @@ internal/sema:(*Analyzer).analyzeMemberAssignmentStatement
 internal/sema:(*Analyzer).analyzeModuleStatement
 internal/sema:(*Analyzer).analyzeNestedUnitDeclaration
 internal/sema:(*Analyzer).analyzeShadowKnowledge
-internal/sema:(*Analyzer).analyzeStatement
 internal/sema:(*Analyzer).analyzeSwitchCaseItem
 internal/sema:(*Analyzer).analyzeSwitchRangeCase
 internal/sema:(*Analyzer).analyzeTryAssignmentHandlers
@@ -956,7 +938,6 @@ internal/sema:(*Analyzer).compilerKnownUintArgument
 internal/sema:(*Analyzer).concreteConstraintMethod
 internal/sema:(*Analyzer).conditionBounds
 internal/sema:(*Analyzer).confusableSkeleton
-internal/sema:(*Analyzer).constructedVariantOf
 internal/sema:(*Analyzer).constructionOperandAction
 internal/sema:(*Analyzer).contextualArgumentAccepts
 internal/sema:(*Analyzer).contextualArgumentFamily
@@ -1048,7 +1029,6 @@ internal/sema:(*Analyzer).inferOwningConstructionValue
 internal/sema:(*Analyzer).inferPlaceBase
 internal/sema:(*Analyzer).inferPrefixExpression
 internal/sema:(*Analyzer).inferRangeMembershipExpression
-internal/sema:(*Analyzer).inferReceiverCall
 internal/sema:(*Analyzer).inferRoundedConversion
 internal/sema:(*Analyzer).inferRuneArrayToStringCall
 internal/sema:(*Analyzer).inferRuntimeCallExpression
@@ -1102,7 +1082,6 @@ internal/sema:(*Analyzer).markPlaceAvailable
 internal/sema:(*Analyzer).markSoftwareOnlyMember
 internal/sema:(*Analyzer).markSoftwareOnlyMemberKey
 internal/sema:(*Analyzer).markTryChainReceivers
-internal/sema:(*Analyzer).matchArmContinues
 internal/sema:(*Analyzer).matchPatternInfoNoDiagnostics
 internal/sema:(*Analyzer).mentionsAny
 internal/sema:(*Analyzer).mergeBranchExitConstants
@@ -1243,7 +1222,6 @@ internal/sema:(*Analyzer).resolveTypeName
 internal/sema:(*Analyzer).resolveUnitOnlyType
 internal/sema:(*Analyzer).resolvedDecimalInfixOperator
 internal/sema:(*Analyzer).resolvedDecimalNegate
-internal/sema:(*Analyzer).resolvedMatchArmFromAnalysis
 internal/sema:(*Analyzer).rootRegisterOf
 internal/sema:(*Analyzer).rootStorageIdentity
 internal/sema:(*Analyzer).roundingModeArgument
@@ -1653,8 +1631,6 @@ internal/sema:bestOverloadMatches
 internal/sema:binaryFloatAtOrAbove
 internal/sema:binaryFloatAtOrBelow
 internal/sema:bindingStabilityOf
-internal/sema:blockCanFallThrough
-internal/sema:blockDefinitelyReturns
 internal/sema:blockEndsWithFallthrough
 internal/sema:blockReturnsErr
 internal/sema:booleanComparisonOperands
@@ -1978,7 +1954,6 @@ internal/sema:lookupUnionVariant
 internal/sema:loopAssignedNames
 internal/sema:loopBackedgeBorrowState
 internal/sema:loopBackedgeClosedResourceState
-internal/sema:loopBackedgeMoveState
 internal/sema:loopBackedgeReferenceState
 internal/sema:looserHigh
 internal/sema:looserLow
@@ -2001,9 +1976,7 @@ internal/sema:mergeContinuingLocalRefContainers
 internal/sema:mergeLocalReferenceOrigins
 internal/sema:mergeLoopBorrowState
 internal/sema:mergeLoopClosedResourceState
-internal/sema:mergeLoopMoveState
 internal/sema:mergeLoopReferenceState
-internal/sema:mergeMoveStateInto
 internal/sema:mergeReferenceOriginStates
 internal/sema:messageTicketType
 internal/sema:mirroredComparison
@@ -2159,7 +2132,6 @@ internal/sema:splitUnionVariantTypeName
 internal/sema:stableBindingsOf
 internal/sema:stateTestSource
 internal/sema:stateTestVariants
-internal/sema:statementHasReachableBreakToCurrentLoop
 internal/sema:statementMutablyBorrowsReceiver
 internal/sema:statementReturnsErr
 internal/sema:staticUnitConversionPlan
@@ -2175,7 +2147,6 @@ internal/sema:structLayoutStackIndex
 internal/sema:substituteInterfaceSelf
 internal/sema:suppressIndexedStructuralMutation
 internal/sema:switchCoversBoolLiterals
-internal/sema:switchDefinitelyReturns
 internal/sema:switchMayFallThrough
 internal/sema:symbolTableOf
 internal/sema:targetSignedIntegerType

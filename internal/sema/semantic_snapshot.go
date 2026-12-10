@@ -77,6 +77,8 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 		result.FunctionParameterConsuming = slices.Clone(typ.FunctionParameterConsuming)
 		result.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
 		result.FunctionRequirementBody = typ.FunctionRequirementBody
+		result.FunctionGuarantees = typ.FunctionGuarantees
+		result.FunctionEffectGuarantees = slices.Clone(typ.FunctionEffectGuarantees)
 		for _, parameter := range typ.FunctionParameterTypes {
 			result.FunctionParameterTypes = append(result.FunctionParameterTypes, semanticSnapshotTypeSeen(parameter, seen))
 		}

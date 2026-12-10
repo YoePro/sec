@@ -53,7 +53,7 @@ func.func @float(%a: f64, %b: f64) {
   %c = "sec.decimal.cmp"(%a, %b) <{predicate = "lt"}> : (f64, f64) -> i1
   return
 }
-// CHECK: operands must share one primitive decimal type
+// CHECK: operands must share one decimal type
 
 // -----
 

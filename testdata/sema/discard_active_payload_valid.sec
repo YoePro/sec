@@ -1,0 +1,51 @@
+module main
+
+type Choice union { Idle, Number(int), Running(Thread[int]), }
+type Alias Option[Thread[int]]
+type Fields union { Plain { first: int, second: int, } Owned(Thread[int]) }
+
+fn KnownNone(value: Option[Thread[int]]) void {
+    if value is None { discard value }
+}
+fn KnownError(value: Result[Thread[int], ArithmeticError]) Result[Thread[int], ArithmeticError] {
+    if value is Err {
+        discard value
+        return Err(ArithmeticError.Overflow)
+    }
+    return <-value
+}
+fn UnionPayload(value: Choice) void {
+    if value is Choice.Number { discard value }
+}
+fn ExcludedPayload(value: Choice) void {
+    if value is not Choice.Running { discard value }
+}
+fn Constructed() void {
+    let value: Alias := None
+    discard value
+    let result: Result[Thread[int], ArithmeticError] := Err(ArithmeticError.Overflow)
+    discard result
+    let choice := Choice.Idle
+    discard choice
+    discard Fields.Plain { second: 2, first: 1 }
+    let fields := Fields.Plain { first: 1, second: 2 }
+    discard fields
+}
+fn JoinProof(value: Option[Thread[int]], flag: bool) void {
+    if flag {
+        if value is Some { return }
+    } else {
+        if value is Some { return }
+    }
+    discard value
+}
+fn DeferredGuard(value: Option[Thread[int]]) void {
+    defer { if value is None { discard value } }
+}
+fn GenericSafe[E: error](value: Result[int, E]) Result[int, E] {
+    if value is Ok {
+        discard value
+        return Ok(1)
+    }
+    return <-value
+}

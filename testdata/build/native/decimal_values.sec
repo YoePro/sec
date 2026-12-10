@@ -1,0 +1,43 @@
+module main
+
+fn Pick(flag: bool) Result[decimal, ArithmeticError] {
+    if flag {
+        return Ok(2.50m)
+    }
+    return Err(ArithmeticError.Overflow)
+}
+
+fn Wide(a: decimal128, b: decimal128) decimal128 {
+    return a * b + a % b
+}
+
+fn main() int {
+    let r := Pick(true)
+    match r {
+        Ok(value) => {
+            if value != 2.5m {
+                return 1
+            }
+        }
+        Err(error) => {
+            discard error
+            return 2
+        }
+    }
+    let e := Pick(false)
+    if e is Ok {
+        return 3
+    }
+    if Wide(12345678901234567890.5m, 2m) != 24691357802469135781.5m {
+        return 4
+    }
+    let mut total := 0m
+    for i in 0..10 {
+        discard i
+        total = total + 0.1m
+    }
+    if total != 1.1m {
+        return 5
+    }
+    return 42
+}

@@ -172,6 +172,7 @@ def Sec_DecimalBinaryCheckedOp : Sec_Op<"decimal.binary_checked", [Pure]> {
                        StrArrayAttr:$failures, StrAttr:$preferred_scale,
                        StrAttr:$scale_policy, OptionalAttr<StrAttr>:$quotient,
                        OptionalAttr<StrAttr>:$remainder,
+                       OptionalAttr<I32Attr>:$fixed_scale,
                        AnyType:$left, AnyType:$right);
   let results = (outs Variadic<AnyType>:$results);
   let hasVerifier = 1;
@@ -181,7 +182,8 @@ def Sec_DecimalUnaryOp : Sec_Op<"decimal.unary", [Pure]> {
   let summary = "Checked exact Sec decimal negation";
   let arguments = (ins StrAttr:$kind, I32Attr:$coefficient_bits,
                        StrArrayAttr:$failures, StrAttr:$preferred_scale,
-                       StrAttr:$scale_policy, AnyType:$value);
+                       StrAttr:$scale_policy,
+                       OptionalAttr<I32Attr>:$fixed_scale, AnyType:$value);
   let results = (outs Variadic<AnyType>:$results);
   let hasVerifier = 1;
 }
@@ -192,6 +194,26 @@ def Sec_DecimalWidenOp : Sec_Op<"decimal.widen", [Pure]> {
   let summary = "Exact widening of a Sec decimal to decimal128";
   let arguments = (ins AnyType:$value);
   let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
+// core-library.md sections 10.1 and 10.4: the signed int32 representation
+// scale of a decimal or decimal128 value.
+def Sec_DecimalScaleOp : Sec_Op<"decimal.scale", [Pure]> {
+  let summary = "Representation scale of a Sec decimal value";
+  let arguments = (ins AnyType:$value);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
+// core-library.md section 10.1 (MD-066 section 2(4)): the exact rescale of
+// `try value.Scale = s`. Results: the rescaled value, whether the rescale
+// failed, and whether that failure is PrecisionExhausted (otherwise
+// PrecisionLoss). It never rounds.
+def Sec_DecimalRescaleOp : Sec_Op<"decimal.rescale", [Pure]> {
+  let summary = "Exact rescale of a Sec decimal value";
+  let arguments = (ins AnyType:$value, AnyType:$scale);
+  let results = (outs AnyType:$result, I1:$failed, I1:$exhausted);
   let hasVerifier = 1;
 }
 

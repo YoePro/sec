@@ -163,10 +163,9 @@ fn Bad(value: Offset, x: float64) void {
 	}
 	for _, want := range []string{
 		"Offset.Abs on the constrained type Offset needs contract validation",
-		"Offset.Infinity is unavailable: the contracts of Offset exclude it",
-		"Finite.NaN is unavailable: the contracts of Finite exclude it",
+		"Offset.Infinity is unavailable: a range or finite contract excludes non-finite values",
+		"Finite.NaN is unavailable: a range or finite contract excludes non-finite values",
 		"float64.IsNaN is a property and cannot be called",
-		"Offset.Max on the constrained type Offset needs contract-derived validation",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q in:\n%s", want, joined)

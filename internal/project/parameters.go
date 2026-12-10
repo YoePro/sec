@@ -15,15 +15,18 @@ type Parameter struct {
 	Text string
 }
 
-// ParseManifestParameters reads the project `[parameters]` table and the
-// selected Target's `[target.<name>.parameters]` overrides. The project
-// declaration establishes each parameter's type; an override must keep that
-// type and must not introduce a parameter (projects.md § 24(7), (11), (12)).
+// ParseManifestParameters reads the project `[parameters]` table and applies
+// the overrides of the selected plan from least to most specific:
+// `[variant.<V>.parameters]`, `[target.<T>.parameters]` and
+// `[target.<T>.variant.<V>.parameters]` (projects.md § 25(2) order 4-6). The
+// project declaration establishes each parameter's type; an override must
+// keep that type and must not introduce a parameter (§ 24(7), (11), (12)).
 // Arrays, tables and date/time values are not Sec 0.1 parameters (§ 24(6)).
+// An empty target or variant name skips the scopes that need it.
 //
 // Rules:
-//   - rules/projects/projects.md — § 24 "Compile-time parameters"
-func ParseManifestParameters(text string, target string) (map[string]Parameter, []error) {
+//   - rules/projects/projects.md — § 24 "Compile-time parameters", § 25 "Configuration precedence"
+func ParseManifestParameters(text string, target string, variant ...string) (map[string]Parameter, []error) {
 	doc, err := ParseManifestDocument(text)
 	if err != nil {
 		return nil, []error{err}
@@ -41,25 +44,39 @@ func ParseManifestParameters(text string, target string) (map[string]Parameter, 
 			parameters[name] = parameter
 		}
 	}
-	if target == "" {
-		return parameters, problems
+	selectedVariant := ""
+	if len(variant) > 0 {
+		selectedVariant = variant[0]
 	}
-	overrides, err := doc.Table("target", target, "parameters")
-	if err != nil {
-		return parameters, problems
+	scopes := [][]string{}
+	if selectedVariant != "" {
+		scopes = append(scopes, []string{"variant", selectedVariant})
 	}
-	for _, name := range sortedKeys(overrides) {
-		base, known := parameters[name]
-		if !known {
-			problems = append(problems, fmt.Errorf("target %s overrides parameter %s, which [parameters] does not declare", target, name))
+	if target != "" {
+		scopes = append(scopes, []string{"target", target})
+		if selectedVariant != "" {
+			scopes = append(scopes, []string{"target", target, "variant", selectedVariant})
+		}
+	}
+	for _, scope := range scopes {
+		overrides, err := doc.Table(append(append([]string{}, scope...), "parameters")...)
+		if err != nil {
 			continue
 		}
-		parameter, ok := parameterValue(overrides[name])
-		if !ok || parameter.Kind != base.Kind {
-			problems = append(problems, fmt.Errorf("target %s overrides %s parameter %s with a different type", target, base.Kind, name))
-			continue
+		owner := joinScope(scope)
+		for _, name := range sortedKeys(overrides) {
+			base, known := parameters[name]
+			if !known {
+				problems = append(problems, fmt.Errorf("%s overrides parameter %s, which [parameters] does not declare", owner, name))
+				continue
+			}
+			parameter, ok := parameterValue(overrides[name])
+			if !ok || parameter.Kind != base.Kind {
+				problems = append(problems, fmt.Errorf("%s overrides %s parameter %s with a different type", owner, base.Kind, name))
+				continue
+			}
+			parameters[name] = parameter
 		}
-		parameters[name] = parameter
 	}
 	return parameters, problems
 }

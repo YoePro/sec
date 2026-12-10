@@ -1,0 +1,59 @@
+module main
+
+fn Div(a: decimal, b: decimal) decimal {
+    return a / b
+}
+
+fn Rem(a: decimal, b: decimal) decimal {
+    return a % b
+}
+
+fn Div128(a: decimal128, b: decimal128) decimal128 {
+    return a / b
+}
+
+fn main() int {
+    if Div(1m, 3m) != 0.3333333333333333333m {
+        return 1
+    }
+    if Div(2m, 3m) != 0.6666666666666666667m {
+        return 2
+    }
+    if Div(1000000000m, 3m) != 333333333.3333333333m {
+        return 3
+    }
+    if Div(1m, 8m) != 0.125m {
+        return 4
+    }
+    if Div(7.5m, -2.5m) != -3m {
+        return 5
+    }
+    if Div(0m, 7m) != 0m {
+        return 6
+    }
+    if Rem(7.5m, 2m) != 1.5m {
+        return 7
+    }
+    if Rem(-7.5m, 2m) != -1.5m {
+        return 8
+    }
+    if Rem(1m, 0.3m) != 0.1m {
+        return 9
+    }
+    if Rem(5m, 100000000000000000000000000000m) != 5m {
+        return 10
+    }
+    if Rem(100000000000000000000000000000m, 7m) != 5m {
+        return 11
+    }
+    if Div128(1m, 3m) != 0.33333333333333333333333333333333333333m {
+        return 12
+    }
+    if Div(-1m, 6m) != -0.1666666666666666667m {
+        return 13
+    }
+    if Div(1m, 0.000001m) != 1000000m {
+        return 14
+    }
+    return 42
+}

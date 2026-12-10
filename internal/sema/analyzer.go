@@ -23,6 +23,16 @@ import (
 )
 
 type Analyzer struct {
+	matchArmFlows          map[*ast.MatchArm]ResolvedMatchArmFlow
+	resolvedStatementFlows map[ast.Statement]ResolvedStatementFlow
+	// structLayoutModifiers holds the validated MD-019 layout modifiers per
+	// struct declaration identity (struct_layout_modifiers.go).
+	structLayoutModifiers map[string]StructLayoutModifiers
+	// layoutModifierFacts are the hover facts of validated modifiers.
+	layoutModifierFacts map[sourceTokenKey]StructLayoutModifierFact
+	// fixedScaleMemberPlans are the MD-049 § 12(7) plans of T-producing
+	// member calls on fixed-scale decimals (decimal_fixed_scale_members.go).
+	fixedScaleMemberPlans map[*ast.CallExpression]FixedScaleMemberPlan
 	// cteContext belongs to one cancellable compiler-work request, never Sec state.
 	// Rules: rules/compiler/compile_time_evaluation.md §§53(6),57(1–3).
 	cteContext                  context.Context
@@ -108,6 +118,7 @@ type Analyzer struct {
 	shadowedUnitImpls            map[*ast.ImplStatement]bool // impl blocks that target a shadowed unit
 	implementsClauseTokens       map[string]lexer.Token      // type\x00interface -> its implements reference
 	functions                    map[string][]Function
+	declaredCallableGuarantees   map[sourceTokenKey]DeclaredCallableGuarantees
 	externSymbols                map[string]Function
 	implBlocks                   map[string]lexer.Token
 	implBlockModules             map[string]string
@@ -194,15 +205,17 @@ type Analyzer struct {
 	genericConstraintCalls   map[sourceTokenKey][]genericConstraintCall
 	// fallibleConversionRelations holds conversions whose type domains can
 	// fail even when a value proof makes them safe on this target.
-	fallibleConversionRelations  map[ast.Expression]ConversionFailureKind
-	resolvedForIterations        map[*ast.ForStatement]ResolvedForIteration
-	iteratorLoweringRequirements map[*ast.ForStatement]*iteratorLoweringRequirement
-	iteratorLoweringProgram      *ast.Program
-	interfaceConformanceFacts    []InterfaceConformanceFact
-	activeCollectionIterations   []activeCollectionIteration
-	iterationDependencies        map[*ast.ForStatement]ForIterationDependencies
-	activeIterationDependencies  []activeIterationDependency
-	iterationDependencyProbe     bool
+	fallibleConversionRelations    map[ast.Expression]ConversionFailureKind
+	resolvedForIterations          map[*ast.ForStatement]ResolvedForIteration
+	iteratorLoweringRequirements   map[*ast.ForStatement]*iteratorLoweringRequirement
+	iteratorLoweringProgram        *ast.Program
+	interfaceConformanceFacts      []InterfaceConformanceFact
+	namedFunctionTypeIntroductions map[ast.Expression]namedFunctionTypeIntroduction
+	floatContractConstants         map[*ast.MemberExpression]DefaultConstant
+	activeCollectionIterations     []activeCollectionIteration
+	iterationDependencies          map[*ast.ForStatement]ForIterationDependencies
+	activeIterationDependencies    []activeIterationDependency
+	iterationDependencyProbe       bool
 	// cABIModel is the active target's C ABI data model; empty when the
 	// analyzer has no target plan or the target defines no C ABI.
 	cABIModel layout.CABIModel
@@ -574,8 +587,7 @@ type Analyzer struct {
 	// diagnostic is recorded.
 	diagnosticRules           diagnostics.RulePolicy
 	explicitDiscardAdvisories map[*ast.DiscardStatement]Error
-	discardStates             map[*ast.DiscardStatement]DiscardSourceState
-	implicitDiscards          map[ast.Expression]Error
+	discardConvergence        map[*ast.DiscardStatement]ResolvedDiscardConvergence
 	// Conflicting associated storage declarations across the merged impl surface.
 	implStorageConflicts map[*ast.LetStatement]implStorageConflict
 	// placeIdentities allocates the canonical P15 storage, invalidation,
@@ -1027,8 +1039,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.errors = append(a.errors, selectionErrors...)
 	a.warnings = nil
 	a.explicitDiscardAdvisories = map[*ast.DiscardStatement]Error{}
-	a.discardStates = map[*ast.DiscardStatement]DiscardSourceState{}
-	a.implicitDiscards = map[ast.Expression]Error{}
+	a.discardConvergence = map[*ast.DiscardStatement]ResolvedDiscardConvergence{}
 	a.implStorageConflicts = nil
 	a.symbols = newSymbolTable()
 	a.completionSymbols = newSymbolTable()
@@ -1080,6 +1091,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.iteratorLoweringRequirements = map[*ast.ForStatement]*iteratorLoweringRequirement{}
 	a.iteratorLoweringProgram = nil
 	a.interfaceConformanceFacts = nil
+	a.namedFunctionTypeIntroductions = nil
+	a.floatContractConstants = nil
 	a.interfaceSetterErrorRefs = nil
 	a.interfaceSetterErrors = nil
 	a.activeCollectionIterations = nil
@@ -1108,6 +1121,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.synthesizedArenaOrdinals = map[sourceTokenKey]int{}
 	a.comparisonConstantOperands = map[ast.Expression]*big.Int{}
 	a.resolvedSwitchFlows = map[*ast.SwitchStatement]ResolvedSwitchFlow{}
+	a.resolvedStatementFlows = map[ast.Statement]ResolvedStatementFlow{}
 	a.resolvedEnumCaseOwners = map[*ast.MemberExpression]Type{}
 	a.numericUnitOwners = map[*ast.MemberExpression]Type{}
 	a.resolvedEnumConstants = map[ast.Expression]*big.Int{}
@@ -1144,6 +1158,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.staticBindings = map[sourceTokenKey]ResolvedStatic{}
 	a.receiverReborrows = map[ast.Expression]ReferenceFacts{}
 	a.matchTerminationPlans = map[*ast.MatchExpression]ResolvedMatchPlan{}
+	a.matchArmFlows = map[*ast.MatchArm]ResolvedMatchArmFlow{}
 	a.resolvedOptionIfBindings = map[*ast.IfStatement]ResolvedOptionIfBinding{}
 	a.resolvedAvailabilityTests = map[*ast.AvailabilityExpression]ResolvedAvailabilityTest{}
 	a.resolvedStateTests = map[*ast.StateTestExpression]ResolvedStateTest{}
@@ -1252,6 +1267,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.expressionReferenceOrigins = map[ast.Expression]localReferenceOrigin{}
 	a.arenaGenerations = map[string]int{}
 	a.functions = map[string][]Function{}
+	a.declaredCallableGuarantees = map[sourceTokenKey]DeclaredCallableGuarantees{}
 	a.externSymbols = map[string]Function{}
 	a.registerCompilerKnownFunctions()
 	a.registerOwnerBorrowMembers()
@@ -1317,6 +1333,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.applyCustomFreeDeclarations()
 	a.refreshInterfaceSignatureTypes()
 	a.validateStructLayoutCycles(program)
+	a.validateStructLayoutModifiers(program)
 	a.predeclareModuleStaticStorage(program)
 	a.registerImplDeclarations(program)
 	a.registerFunctionDeclarations(program)
@@ -1335,7 +1352,6 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	// Advisory promotion must not change mandatory ownership/effect analysis.
 	// Rules: rules/control-flow/discard.md — §§5,38.
 	a.emitExplicitDiscardAdvisories()
-	a.emitImplicitDiscardAdvisories()
 	a.emitArenaResetHeadroomAdvisories()
 	a.emitUncheckedContractAdvisories()
 	a.executeDeferredStaticInitializers(program)
@@ -2642,7 +2658,15 @@ func (a *Analyzer) withImplTarget(target string, fn func()) {
 	fn()
 }
 
+// analyzeStatement validates one source statement and publishes its completed
+// local continuation fact after nested analysis and lexical state restoration.
+// Rules: rules/control-flow/flowcontrol_match.md — §§23–24;
+// rules/compiler/compiler_analysis.md — immutable shared analysis results.
 func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
+	if !a.summaryPass {
+		delete(a.resolvedStatementFlows, stmt)
+	}
+	defer a.recordStatementFlow(stmt, len(a.errors))
 	a.checkAnalysisCancellation()
 	previousStatementToken := a.currentStatementToken
 	a.currentStatementToken = statementToken(stmt)
@@ -2827,17 +2851,6 @@ func (a *Analyzer) analyzeTestReturnStatement(statement *ast.ReturnStatement) {
 	)
 }
 
-// isCallLikeExpression identifies standalone calls and constructions whose
-// results follow the ordinary implicit-discard/must-use boundary.
-// Rules: rules/control-flow/discard.md — §11.
-func isCallLikeExpression(expr ast.Expression) bool {
-	switch expr.(type) {
-	case *ast.CallExpression, *ast.NewExpression:
-		return true
-	}
-	return false
-}
-
 func isMustUseType(typ Type) bool {
 	return typeRequiresExplicitHandling(typ, map[string]bool{})
 }
@@ -2895,6 +2908,11 @@ func isDiscardableType(typ Type) bool {
 func typeIsDiscardable(typ Type, visiting map[string]bool) bool {
 	if typ.Kind == ReferenceType {
 		return true
+	}
+	// An error constraint does not prove that the substituted owned payload
+	// is discardable, including inside another wrapper (MD-120 §4(4)).
+	if typ.Kind == GenericType && typ.ErrorAssignable {
+		return false
 	}
 	typ = dereferenceType(typ)
 	// The observer's T is identity metadata, not an owned completion payload.
@@ -3373,10 +3391,6 @@ func mergeContinuingLocalRefContainers(before map[string]localReferenceOrigin, b
 	return mergeReferenceOriginStates(states...)
 }
 
-
-
-
-
 // analyzeSelectBranchBody applies the already-prepared candidate's ownership
 // commit and checks its body in a separate control-flow state. Operand evaluation
 // is shared preparation and never repeated inside this selected path.
@@ -3552,6 +3566,7 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 	a.recordDefinition(fn.Name.Token)
 	function := Function{
 		Name:               name,
+		CallableGuarantees: a.declaredCallableGuarantees[sourceTokenLocation(fn.Name.Token)],
 		Module:             a.currentModule,
 		GenericParameters:  genericParameterNameValues(fn.GenericParameters),
 		GenericTypePack:    genericTypePackName(fn.GenericParameters),
@@ -4104,63 +4119,6 @@ func expressionUsesSelf(expr ast.Expression) bool {
 	return false
 }
 
-func blockDefinitelyReturns(block *ast.BlockStatement) bool {
-	if block == nil {
-		return false
-	}
-
-	for _, stmt := range block.Statements {
-		if statementDefinitelyReturns(stmt) {
-			return true
-		}
-	}
-	return false
-}
-
-// statementDefinitelyReturns is the shared no-fallthrough query for return
-// checking and block control flow; its historical name also includes defined
-// non-returning panic paths. A literal-false assertion always panics after
-// evaluating its condition, while an unproven assertion may continue.
-//
-// Rules:
-//   - rules/errors/panic.md — § 15.3(1)–(4) "Meaning"
-//   - rules/errors/panic.md — § 4(1)–(7) "Core panic rule"
-//   - rules/errors/panic.md — § 16(2)–(5) "Checked unreachable"
-func statementDefinitelyReturns(stmt ast.Statement) bool {
-	switch stmt := stmt.(type) {
-	case *ast.ReturnStatement:
-		return true
-	case *ast.PanicStatement:
-		return true
-	case *ast.UnreachableStatement:
-		return true
-	case *ast.AssertStatement:
-		return isBoolLiteral(stmt.Condition, false)
-	case *ast.IfStatement:
-		if stmt.Alternative == nil {
-			return false
-		}
-		return blockDefinitelyReturns(stmt.Consequence) && blockDefinitelyReturns(stmt.Alternative)
-	case *ast.SwitchStatement:
-		return switchDefinitelyReturns(stmt)
-	case *ast.SelectStatement:
-		return selectDefinitelyReturns(stmt)
-	case *ast.ForStatement:
-		return len(stmt.Bindings) == 0 && stmt.Iterable == nil && !blockHasReachableBreakToCurrentLoop(stmt.Body)
-	case *ast.WhileStatement:
-		return isBoolLiteral(stmt.Condition, true) && !blockHasReachableBreakToCurrentLoop(stmt.Body)
-	case *ast.UnsafeStatement:
-		if unsafeAsmReturns(stmt) {
-			return true
-		}
-		return blockDefinitelyReturns(stmt.Body)
-	case *ast.MatchStatement:
-		return false
-	default:
-		return false
-	}
-}
-
 func (a *Analyzer) matchPatternInfoNoDiagnostics(pattern ast.Expression, subjectType Type) (matchPatternInfo, bool) {
 	switch pattern := pattern.(type) {
 	case *ast.OkExpression:
@@ -4237,190 +4195,10 @@ func (a *Analyzer) matchPatternInfoNoDiagnostics(pattern ast.Expression, subject
 	}
 }
 
-// statementTerminatesBlock identifies statements after which the current
-// block cannot continue, including defined checked panic paths.
-//
-// Rules:
-//   - rules/errors/panic.md — § 16(2)–(5) "Checked unreachable"
-//   - rules/tooling/diagnostics.md — §21(3)–(5) (S3001)
-func (a *Analyzer) statementTerminatesBlock(stmt ast.Statement) bool {
-	switch stmt.(type) {
-	case *ast.BreakStatement, *ast.ContinueStatement:
-		return a.loopDepth > 0
-	case *ast.CancelStatement, *ast.PanicStatement, *ast.UnreachableStatement:
-		return true
-	default:
-		return a.statementDefinitelyReturns(stmt)
-	}
-}
-
-func blockCanFallThrough(block *ast.BlockStatement) bool {
-	if block == nil {
-		return true
-	}
-	for _, stmt := range block.Statements {
-		if !statementCanFallThrough(stmt) {
-			return false
-		}
-	}
-	return true
-}
-
-// statementCanFallThrough is the syntax-directed fallback for block flow and
-// treats checked unreachable as a defined non-returning panic statement.
-//
-// Rules:
-//   - rules/errors/panic.md — § 16(2)–(5) "Checked unreachable"
-func statementCanFallThrough(stmt ast.Statement) bool {
-	switch stmt := stmt.(type) {
-	case *ast.ReturnStatement, *ast.PanicStatement, *ast.UnreachableStatement, *ast.BreakStatement, *ast.ContinueStatement, *ast.CancelStatement, *ast.FallthroughStatement:
-		return false
-	case *ast.IfStatement:
-		if isBoolLiteral(stmt.Condition, true) {
-			return blockCanFallThrough(stmt.Consequence)
-		}
-		if isBoolLiteral(stmt.Condition, false) {
-			return blockCanFallThrough(stmt.Alternative)
-		}
-		if stmt.Alternative == nil {
-			return true
-		}
-		return blockCanFallThrough(stmt.Consequence) || blockCanFallThrough(stmt.Alternative)
-	case *ast.SwitchStatement:
-		if stmt.Default == nil {
-			return true
-		}
-		for _, clause := range stmt.Cases {
-			if clause != nil && blockCanFallThrough(clause.Body) {
-				return true
-			}
-		}
-		return blockCanFallThrough(stmt.Default.Body)
-	case *ast.SelectStatement:
-		if len(stmt.Branches) == 0 {
-			return true
-		}
-		for _, branch := range stmt.Branches {
-			if branch != nil && blockCanFallThrough(branch.Body) {
-				return true
-			}
-		}
-		return false
-	case *ast.UnsafeStatement:
-		return blockCanFallThrough(stmt.Body)
-	default:
-		return !statementDefinitelyReturns(stmt)
-	}
-}
-
-// blockHasReachableBreakToCurrentLoop reports whether a reachable break in
-// block targets the loop that owns block. rules/control-flow/flowcontrol_for.md
-// assigns nested loop breaks to the nested loop; correction21.md also requires
-// constant-unreachable branches not to create false outer exits.
-func blockHasReachableBreakToCurrentLoop(block *ast.BlockStatement) bool {
-	if block == nil {
-		return false
-	}
-	for _, stmt := range block.Statements {
-		if statementHasReachableBreakToCurrentLoop(stmt) {
-			return true
-		}
-	}
-	return false
-}
-
-// statementHasReachableBreakToCurrentLoop follows non-loop control-flow
-// containers but does not enter nested loops, as required by
-// flowcontrol_for.md and correction21.md.
-func statementHasReachableBreakToCurrentLoop(stmt ast.Statement) bool {
-	// grammar.md § 67A(5): a break inside a block expression evaluated by
-	// this statement keeps its loop target.
-	for _, body := range statementBlockExpressionBodies(stmt) {
-		if blockHasReachableBreakToCurrentLoop(body) {
-			return true
-		}
-	}
-	switch stmt := stmt.(type) {
-	case *ast.BreakStatement:
-		return true
-	case *ast.IfStatement:
-		if isBoolLiteral(stmt.Condition, true) {
-			return blockHasReachableBreakToCurrentLoop(stmt.Consequence)
-		}
-		if isBoolLiteral(stmt.Condition, false) {
-			return blockHasReachableBreakToCurrentLoop(stmt.Alternative)
-		}
-		return blockHasReachableBreakToCurrentLoop(stmt.Consequence) || blockHasReachableBreakToCurrentLoop(stmt.Alternative)
-	case *ast.ForStatement:
-		return false
-	case *ast.WhileStatement:
-		return false
-	case *ast.SwitchStatement:
-		for _, clause := range stmt.Cases {
-			if blockHasReachableBreakToCurrentLoop(clause.Body) {
-				return true
-			}
-		}
-		return stmt.Default != nil && blockHasReachableBreakToCurrentLoop(stmt.Default.Body)
-	case *ast.SelectStatement:
-		for _, branch := range stmt.Branches {
-			if branch != nil && blockHasReachableBreakToCurrentLoop(branch.Body) {
-				return true
-			}
-		}
-		return false
-	case *ast.UnsafeStatement:
-		return blockHasReachableBreakToCurrentLoop(stmt.Body)
-	case *ast.MatchStatement:
-		// match is not a break target; a break in an arm leaves the
-		// enclosing loop (flowcontrol_match.md § 34(1)–(2)).
-		if stmt.Match == nil {
-			return false
-		}
-		for _, arm := range stmt.Match.Arms {
-			if arm != nil && blockHasReachableBreakToCurrentLoop(arm.BlockBody) {
-				return true
-			}
-		}
-		return false
-	default:
-		return false
-	}
-}
-
 func isBoolLiteral(expr ast.Expression, value bool) bool {
 	lit, ok := expr.(*ast.BooleanLiteral)
 	return ok && lit.Value == value
 }
-
-func switchDefinitelyReturns(stmt *ast.SwitchStatement) bool {
-	if stmt.Default == nil && !switchCoversBoolLiterals(stmt) {
-		return false
-	}
-
-	nextTerminates := false
-	if stmt.Default != nil {
-		nextTerminates = blockDefinitelyReturns(stmt.Default.Body)
-		if !nextTerminates {
-			return false
-		}
-	}
-
-	for i := len(stmt.Cases) - 1; i >= 0; i-- {
-		clause := stmt.Cases[i]
-		if clause == nil {
-			return false
-		}
-		terminates := blockDefinitelyReturns(clause.Body) ||
-			(blockEndsWithFallthrough(clause.Body) && nextTerminates)
-		if !terminates {
-			return false
-		}
-		nextTerminates = terminates
-	}
-	return true
-}
-
 
 func blockEndsWithFallthrough(block *ast.BlockStatement) bool {
 	if block == nil {
@@ -5286,46 +5064,6 @@ func (a *Analyzer) recordLoopContinue() {
 	// correction25.md: every continue edge carries the complete state,
 	// including the Arena epoch.
 	a.loopBreakFrames[top].continues = append(a.loopBreakFrames[top].continues, a.captureLoopEdgeState())
-}
-
-func mergeMoveStateInto(mergedMoved map[string]lexer.Token, mergedReasons placeAvailabilityStates, moved map[string]lexer.Token, reasons placeAvailabilityStates) {
-	for place, token := range moved {
-		if _, exists := mergedMoved[place]; exists {
-			continue
-		}
-		mergedMoved[place] = token
-		if reason, exists := reasons[place]; exists {
-			mergedReasons[place] = reason
-		}
-	}
-}
-
-func mergeLoopMoveState(beforeMoved map[string]lexer.Token, beforeReasons placeAvailabilityStates, loopMoved map[string]lexer.Token, loopReasons placeAvailabilityStates, breaks loopBreakFrame) (map[string]lexer.Token, placeAvailabilityStates) {
-	// Ordinary loops may execute zero times. The post-loop fixed point is thus
-	// the conservative union of entry, back-edge, and every explicit break exit.
-	mergedMoved := map[string]lexer.Token{}
-	mergedReasons := placeAvailabilityStates{}
-	mergeMoveStateInto(mergedMoved, mergedReasons, beforeMoved, beforeReasons)
-	mergeMoveStateInto(mergedMoved, mergedReasons, loopMoved, loopReasons)
-	for _, edge := range breaks.continues {
-		mergeMoveStateInto(mergedMoved, mergedReasons, edge.moved, edge.availabilityStates)
-	}
-	for _, edge := range breaks.breaks {
-		mergeMoveStateInto(mergedMoved, mergedReasons, edge.moved, edge.availabilityStates)
-	}
-	return mergedMoved, mergedReasons
-}
-
-func loopBackedgeMoveState(entryMoved map[string]lexer.Token, entryReasons placeAvailabilityStates, loopMoved map[string]lexer.Token, loopReasons placeAvailabilityStates, frame loopBreakFrame, bodyFallsThrough bool) (map[string]lexer.Token, placeAvailabilityStates) {
-	headerMoved := copyMoved(entryMoved)
-	headerReasons := copyAvailabilityStates(entryReasons)
-	if bodyFallsThrough {
-		mergeMoveStateInto(headerMoved, headerReasons, loopMoved, loopReasons)
-	}
-	for _, edge := range frame.continues {
-		mergeMoveStateInto(headerMoved, headerReasons, edge.moved, edge.availabilityStates)
-	}
-	return headerMoved, headerReasons
 }
 
 func loopBackedgeClosedResourceState(entry, loop map[string]lexer.Token, frame loopBreakFrame, bodyFallsThrough bool) map[string]lexer.Token {
@@ -9211,7 +8949,7 @@ func explicitUnitConversionProven(target, source Type) bool {
 		return false
 	}
 	to, from := effectiveUnitSemantics(target), effectiveUnitSemantics(source)
-	if !target.Dimension.Equal(source.Dimension) || to.Role != from.Role || !unitOriginCompatible(to, from) {
+	if !target.Dimension.Equal(source.Dimension) || !unitRoleCompatible(to, from) || !unitOriginCompatible(to, from) {
 		return false
 	}
 	if (to.Transform == LogarithmicUnitTransform || from.Transform == LogarithmicUnitTransform) && to.Named != from.Named {
@@ -9235,7 +8973,7 @@ func (a *Analyzer) validateExplicitUnitConversion(token lexer.Token, target, sou
 	if !hasUnitSemantics(target) && hasUnitSemantics(source) && target.Dimension.IsZero() {
 		return true
 	}
-	if !target.Dimension.Equal(source.Dimension) || to.Role != from.Role || !unitOriginCompatible(to, from) {
+	if !target.Dimension.Equal(source.Dimension) || !unitRoleCompatible(to, from) || !unitOriginCompatible(to, from) {
 		a.addErrorAtToken(token, "cannot convert incompatible unit quantity %s to %s", typeDisplayName(source), typeDisplayName(target))
 		return false
 	}
@@ -9448,7 +9186,6 @@ func (a *Analyzer) checkCompilerKnownCallArity(expr *ast.CallExpression, name st
 	}
 	return true
 }
-
 
 // callArgumentTypes expands statically sized spreads. A runtime-sized array or
 // parameter pack is accepted only when the candidate set has a native
@@ -9853,6 +9590,7 @@ func functionTypeFromFunction(function Function) Type {
 		FunctionVariadic:           functionHasVariadicParameter(function),
 		FunctionParameterConsuming: modes,
 		DeclarationToken:           function.Token,
+		FunctionGuarantees:         function.CallableGuarantees,
 	}
 	// MD-138 § 6: a declared contract is the value's requirement identity;
 	// an inferred one stays bound to the function body until resolved, and a
@@ -10683,7 +10421,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 			armType, branch := a.analyzeMatchArmBody(arm, matchPatternInfo{})
 			addArmJoin(arm, branch)
 			branches = append(branches, branch)
-			plan.Arms = append(plan.Arms, a.resolvedMatchArmFromAnalysis(subjectType, sourceIndex, arm, matchPatternInfo{}, armType, valueContext))
+			plan.Arms = append(plan.Arms, a.resolvedMatchArmFromAnalysis(subjectType, sourceIndex, arm, matchPatternInfo{}, armType))
 			addArmResult(arm, armType)
 			continue
 		}
@@ -10833,7 +10571,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 		a.activeConditionFacts = a.activeConditionFacts[:armRefinementCount]
 		addArmJoin(arm, branch)
 		branches = append(branches, branch)
-		resolvedArm := a.resolvedMatchArmFromAnalysis(subjectType, sourceIndex, arm, info, armType, valueContext)
+		resolvedArm := a.resolvedMatchArmFromAnalysis(subjectType, sourceIndex, arm, info, armType)
 		// Semantic IR carries reachable-state proofs for declared unions only
 		// (semantic_ir.md § 71(6)); an Option/Result arm stays an ordinary
 		// tested arm and only the diagnostic reports it.
@@ -11275,7 +11013,11 @@ func unionVariantIndex(subjectType Type, name string) uint32 {
 	return 0
 }
 
-func (a *Analyzer) resolvedMatchArmFromAnalysis(subjectType Type, sourceIndex int, arm *ast.MatchArm, info matchPatternInfo, resultType Type, valueContext bool) ResolvedMatchArm {
+// resolvedMatchArmFromAnalysis publishes binding/pattern facts alongside the
+// completed arm flow already consumed by cleanup; it never reclassifies a body.
+// Rules: rules/control-flow/flowcontrol_match.md — §§12–24;
+// rules/compiler/semantic_ir.md — §69.
+func (a *Analyzer) resolvedMatchArmFromAnalysis(subjectType Type, sourceIndex int, arm *ast.MatchArm, info matchPatternInfo, resultType Type) ResolvedMatchArm {
 	resolved := ResolvedMatchArm{
 		SourceIndex:       sourceIndex,
 		EnumCaseName:      info.EnumCaseName,
@@ -11318,22 +11060,8 @@ func (a *Analyzer) resolvedMatchArmFromAnalysis(subjectType Type, sourceIndex in
 	default:
 		resolved.PatternKind = MatchPatternUnionVariant
 	}
-	switch {
-	case arm.ReturnBody != nil:
-		resolved.Flow = MatchArmReturns
-	case arm.BlockBody != nil && !a.blockCanFallThrough(arm.BlockBody):
-		if a.blockDefinitelyReturns(arm.BlockBody) {
-			resolved.Flow = MatchArmReturns
-		} else {
-			resolved.Flow = MatchArmTerminates
-		}
-	case arm.Body != nil && valueContext:
-		resolved.Flow = MatchArmProducesValue
-	case arm.BlockBody != nil && valueContext:
-		// A continuing arm block of a match expression yields its final
-		// expression (flowcontrol_match.md § 21).
-		resolved.Flow = MatchArmProducesValue
-	}
+	resolved.Flow = a.matchArmFlows[arm]
+
 	return resolved
 }
 
@@ -11742,7 +11470,7 @@ func unitArithmeticCarrier(left, right Type, operator string) (Type, bool) {
 func (a *Analyzer) validateUnitComparison(expr *ast.InfixExpression, leftType, rightType Type) bool {
 	left, right := effectiveUnitSemantics(leftType), effectiveUnitSemantics(rightType)
 	if !isNumericType(leftType) || !isNumericType(rightType) || !leftType.Dimension.Equal(rightType.Dimension) ||
-		!unitKindCompatible(left, right) || !unitOriginCompatible(left, right) || left.Role != right.Role {
+		!unitKindCompatible(left, right) || !unitOriginCompatible(left, right) || !unitRoleCompatible(left, right) {
 		if isCoreDurationType(leftType) || isCoreDurationType(rightType) {
 			// temporal.md § 5.5(1)–(2): a comparison operand is not a
 			// contextual duration position, so the quantity needs duration(...).

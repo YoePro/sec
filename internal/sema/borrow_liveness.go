@@ -182,11 +182,11 @@ func (a *Analyzer) holderUsedLater(name string, declaredDepth int) bool {
 			if a.identifierUseOf(later).names[name] {
 				return true
 			}
-			// Only the shared structural no-fallthrough query is safe here:
-			// later statements may not have resolved flow facts yet. It
+			// The canonical statement-flow owner supplies a conservative preview
+			// when a later statement has not been analyzed yet. This query
 			// excludes break/continue, whose loop continuation must remain
 			// accounted for by the enclosing-frame checks above.
-			if statementDefinitelyReturns(later) {
+			if a.statementDefinitelyReturns(later) {
 				return false
 			}
 		}

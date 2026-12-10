@@ -133,18 +133,12 @@ func (a *Analyzer) ResolvedOwnedCleanupHandlerBindingOf(handler *ast.TryHandler)
 	return cloneOwnedCleanupRegistration(registration), true
 }
 
-// matchArmContinues reports an arm body control can fall out of.
+// matchArmContinues consumes the completed arm-flow fact before owned binding
+// cleanup leaves the arm. Missing flow remains conservative during recovery.
+// Rules: rules/control-flow/flowcontrol_match.md — §§18,23;
+// rules/memory/destruction.md — §6.1.
 func (a *Analyzer) matchArmContinues(arm *ast.MatchArm) bool {
-	switch {
-	case arm.ReturnBody != nil:
-		return false
-	case arm.BlockBody != nil:
-		return a.blockCanFallThrough(arm.BlockBody)
-	case arm.Body != nil:
-		typ, ok := a.ResolvedTypeOf(arm.Body)
-		return !ok || typ.Kind != NeverType
-	}
-	return true
+	return a.matchArmFlows[arm].CanContinue()
 }
 
 // ResolvedMatchGuardPlaceOf reads the Place of the binding a guarded arm's guard

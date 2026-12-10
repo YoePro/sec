@@ -40,3 +40,11 @@ func numericLiteralSource(expression ast.Expression) string {
 	}
 	return expression.TokenLiteral()
 }
+
+// literalShapesToContext reports the contexts that record an untyped
+// numeric literal with the context type instead of its default: a float
+// type (types.md "Context shaping"; package20.md § 11) and decimal128,
+// which context may select for a decimal literal (types.md § 12(10)).
+func literalShapesToContext(target Type) bool {
+	return target.Kind == FloatType || target.Kind == DecimalType && decimalCoefficientBits(target) == 128
+}

@@ -1,0 +1,59 @@
+module main
+
+enum Alias { First = 10, Same = 10, Second = 20 }
+
+fn ReturnMatch(value: Option[int]) int {
+    match value {
+        Some(number) => { return number }
+        None => { return 0 }
+    }
+}
+
+fn Mixed(value: Option[int]) int {
+    match value {
+        Some(number) => { return number }
+        None => {}
+    }
+    return 7
+}
+
+fn Aliases(value: Alias) int {
+    match value {
+        Alias.Same => { return 10 }
+        Alias.Second => { return 20 }
+    }
+}
+
+fn Nested(value: Option[int]) int {
+    select { default => {
+        unsafe {
+            match value {
+                Some(number) => { return number }
+                None => { return 0 }
+            }
+        }
+    } }
+}
+
+fn BreakLoop(value: Option[int]) int {
+    for {
+        match value {
+            Some(number) => { return number }
+            None => { break }
+        }
+    }
+    return 4
+}
+
+fn main() int {
+    if ReturnMatch(Some(9)) != 9 { return 1 }
+    if ReturnMatch(None) != 0 { return 2 }
+    if Mixed(Some(6)) != 6 { return 3 }
+    if Mixed(None) != 7 { return 4 }
+    if Aliases(Alias.First) != 10 { return 5 }
+    if Aliases(Alias.Second) != 20 { return 6 }
+    if Nested(Some(8)) != 8 { return 7 }
+    if Nested(None) != 0 { return 8 }
+    if BreakLoop(None) != 4 { return 9 }
+    return 42
+}

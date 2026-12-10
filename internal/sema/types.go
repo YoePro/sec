@@ -190,6 +190,14 @@ type Type struct {
 	// Rules: rules/concurrency/cancellation.md — § 24A(7); rules/types/types.md — § 33(7).
 	FunctionRequirements    []string
 	FunctionRequirementBody CallableBodyID
+	// FunctionGuarantees retains normalized source claims, never proof.
+	// Rules: rules/foundations/attributes.md — §§96-98.
+	FunctionGuarantees DeclaredCallableGuarantees
+	// FunctionEffectGuarantees is the normalized @noAlloc/@noPanic/@noBlock
+	// set declared on a named function type: an invocation contract every
+	// introduced value must prove, never an inferred summary.
+	// Rules: rules/foundations/attributes.md — §68(8); rules/analysis/effect_analysis.md — §12(6).
+	FunctionEffectGuarantees []DeclaredEffectGuarantee
 	// FunctionCapability is the callable environment authority from
 	// rules/declarations/lambda-functions.md. The zero value is normalized to
 	// CallableShared for compatibility with pre-capability semantic facts.
@@ -654,7 +662,18 @@ type UnitDefinition struct {
 	OriginEnum     UnitMetadataEnum
 	ReferenceValue *big.Rat
 	ReferenceUnit  string
-	Declared       map[string]bool
+	// ReferenceCarrier is the numeric carrier of the typed Reference
+	// initializer (decimal for `0.001<W>`, decimal128 for
+	// `decimal128<W>(0.001)`); ReferenceDimension and ReferenceKind are the
+	// linear reference domain, retained apart from the logarithmic
+	// coordinate unit's own (dimensionless) metadata. ReferenceCanonical is
+	// the exact value normalized by the reference unit's linear Scale.
+	// Rules: rules/types/units.md — § 22.2(2)–(5).
+	ReferenceCarrier   string
+	ReferenceCanonical *big.Rat
+	ReferenceDimension Dimension
+	ReferenceKind      string
+	Declared           map[string]bool
 	// MetadataTokens retains accepted declaration provenance for navigation;
 	// implicit/defaulted metadata falls back to the unit declaration Token.
 	// Rules: rules/types/units.md — "LSP requirements"; MD-062 §12(9).
@@ -663,6 +682,9 @@ type UnitDefinition struct {
 }
 
 type Function struct {
+	// CallableGuarantees is immutable normalized declaration metadata.
+	// Rules: rules/analysis/call_graph.md — §47(5).
+	CallableGuarantees DeclaredCallableGuarantees
 	// GenericSubstitution is the concrete (or forwarded) template argument
 	// map of an instantiated generic function; nil for templates and
 	// ordinary functions.

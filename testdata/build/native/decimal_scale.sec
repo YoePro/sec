@@ -1,0 +1,70 @@
+module main
+
+fn Add(a: decimal, b: decimal) decimal {
+    return a + b
+}
+
+fn Sub(a: decimal, b: decimal) decimal {
+    return a - b
+}
+
+fn Mul(a: decimal, b: decimal) decimal {
+    return a * b
+}
+
+fn Div(a: decimal, b: decimal) decimal {
+    return a / b
+}
+
+fn Rem(a: decimal, b: decimal) decimal {
+    return a % b
+}
+
+fn Scale(a: decimal) int32 {
+    return a.Scale
+}
+
+fn Scale128(a: decimal128) int32 {
+    return a.Scale
+}
+
+fn Div128(a: decimal128, b: decimal128) decimal128 {
+    return a / b
+}
+
+fn main() int {
+    if Scale(Add(1.5m, 2.25m)) != 2 {
+        return 1
+    }
+    if Scale(Sub(1.50m, 1.5m)) != 2 {
+        return 2
+    }
+    if Scale(Mul(1.20m, 2.0m)) != 3 {
+        return 3
+    }
+    if Scale(Mul(0.00m, 1.234m)) != 3 || Scale(Mul(0.000m, 0.00m)) != 3 {
+        return 4
+    }
+    if Scale(Div(1m, 3m)) != 19 || Scale(Div(1000000000m, 3m)) != 10 || Scale(Div(1m, 8m)) != 3 {
+        return 5
+    }
+    if Scale(Mul(5000000000m, 4000000000m)) != -1 {
+        return 6
+    }
+    if Scale(Add(1e-2147483647m, 0m)) != 2147483647 {
+        return 7
+    }
+    if Scale(Rem(7.5m, 2m)) != 1 {
+        return 8
+    }
+    if Scale(Div(1e-2147483647m, 10m)) != 2147483647 {
+        return 9
+    }
+    if Scale128(Div128(1m, 3m)) != 38 {
+        return 10
+    }
+    if Scale(Div(10m, 4m)) != 1 {
+        return 11
+    }
+    return 42
+}

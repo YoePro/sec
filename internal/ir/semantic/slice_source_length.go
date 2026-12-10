@@ -45,7 +45,7 @@ func (fb *functionBuilder) lowerSliceLength(expr ast.Expression, plan sema.Resol
 	// temporary after the observation, retaining the independent uint result.
 	// Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§47–49,63.
 	if _, temporary := source.(*ast.RefExpression); temporary {
-		if _, err := fb.discardSliceHolder(value, expressionToken(source)); err != nil {
+		if _, err := fb.discardSliceHolder(value, DiscardCompilerTemporary, expressionToken(source)); err != nil {
 			return builtValue{}, err
 		}
 	}

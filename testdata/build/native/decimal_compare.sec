@@ -1,0 +1,54 @@
+module main
+
+fn Less(a: decimal, b: decimal) bool {
+    return a < b
+}
+
+fn Equal(a: decimal, b: decimal) bool {
+    return a == b
+}
+
+fn Wide(a: decimal128, b: decimal128) bool {
+    return a <= b
+}
+
+fn Differ(a: decimal, b: decimal) bool {
+    return a > b || a < b || a != b || !(a >= b) || !(a <= b)
+}
+
+fn main() int {
+    if !Equal(1.2m, 1.20m) {
+        return 1
+    }
+    if Equal(1.2m, 1.21m) {
+        return 2
+    }
+    if !Less(-0.5m, 0.25m) {
+        return 3
+    }
+    if !Less(0.0000000000000000000000001m, 1m) {
+        return 4
+    }
+    if Less(100000000000000000m, 0.00000000000000000000000000000001m) {
+        return 5
+    }
+    if !Equal(0m, 0.000m) {
+        return 6
+    }
+    let mut total := 3.5m
+    total = 3.50m
+    if !Equal(total, 3.5m) {
+        return 7
+    }
+    let wide: decimal128 := 12345678901234567890123.5m
+    if !Wide(wide, 12345678901234567890123.50m) {
+        return 8
+    }
+    if Wide(wide, 12345678901234567890123.4999m) {
+        return 9
+    }
+    if Differ(2.0m, 2m) {
+        return 10
+    }
+    return 42
+}

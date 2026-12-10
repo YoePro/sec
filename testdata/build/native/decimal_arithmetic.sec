@@ -1,0 +1,51 @@
+module main
+
+fn Add(a: decimal, b: decimal) decimal {
+    return a + b
+}
+
+fn Sub(a: decimal, b: decimal) decimal {
+    return a - b
+}
+
+fn Mul(a: decimal, b: decimal) decimal {
+    return a * b
+}
+
+fn Neg(a: decimal) decimal {
+    return -a
+}
+
+fn main() int {
+    if Add(1.5m, 2.25m) != 3.75m {
+        return 1
+    }
+    if Sub(1.50m, 1.5m) != 0m {
+        return 2
+    }
+    if Mul(1.20m, 2.0m) != 2.4m {
+        return 3
+    }
+    if Mul(0.00m, 1.234m) != 0m {
+        return 4
+    }
+    if Neg(-2.5m) != 2.5m {
+        return 5
+    }
+    if Add(0.0000000000000000000000000001m, 0m) != 0.0000000000000000000000000001m {
+        return 6
+    }
+    if Mul(3000000000m, 3000000000m) != 9000000000000000000m {
+        return 7
+    }
+    if Mul(5000000000m, 4000000000m) != 20000000000000000000m {
+        return 8
+    }
+    if Add(1m, 0.0000000001m) != 1.0000000001m {
+        return 9
+    }
+    if Sub(-9223372036854775807m, 1m) != -9223372036854775808m {
+        return 10
+    }
+    return 42
+}

@@ -32,11 +32,11 @@ func TestAttributeCompletion(t *testing.T) {
 		return completionLabels(items)
 	}
 	for source, want := range map[string]string{
-		"module main\n\n@|\nfn Work() void {}\n":                                 "target,when,interrupt,isr,interruptSafe,noAlloc,noPanic,noBlock",
+		"module main\n\n@|\nfn Work() void {}\n":                                 "target,when,interrupt,isr,interruptSafe,noAlloc,noPanic,noBlock,stackBound,noReentry",
 		"module main\n\n@|\ntype ID int\n":                                       "target,when,noCopy",
 		"module main\n\n@|\nlet mut Device: uint32\n":                            "target,when,address",
-		"module main\n\n@no|\n// comment\n@noPanic\nextern \"C\" fn f() int32\n": "noAlloc,noPanic,noBlock",
-		"module main\n\n@|\nextern \"C\" fn f() int32\n":                         "target,when,noAlloc,noPanic,noBlock,link_name",
+		"module main\n\n@no|\n// comment\n@noPanic\nextern \"C\" fn f() int32\n": "noAlloc,noPanic,noBlock,noReentry",
+		"module main\n\n@|\nextern \"C\" fn f() int32\n":                         "target,when,noAlloc,noPanic,noBlock,stackBound,noReentry,link_name",
 		"module main\n\nimpl Reader {\n    @i|\n    fn Read() void {}\n}\n":      "isr,interrupt,interruptSafe",
 		"module main\n\n@target(|\nfn F() void {}\n":                             "os,arch,cpu,device,board",
 		"module main\n\n@target(os: \"linux\", |\nfn F() void {}\n":              "arch,cpu,device,board",

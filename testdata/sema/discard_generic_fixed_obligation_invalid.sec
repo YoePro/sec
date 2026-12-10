@@ -1,0 +1,6 @@
+module main
+type Sticky[E: error] union error {
+    Running(Thread[int]),
+    Failed(E),
+}
+fn Check(value: error) void { discard value }

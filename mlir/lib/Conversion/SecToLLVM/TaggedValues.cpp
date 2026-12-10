@@ -98,6 +98,10 @@ Type physicalType(Type type) {
     return IntegerType::get(type.getContext(), integer.getWidth());
   if (isa<Float32Type, Float64Type>(type))
     return type;
+  // A decimal payload already carries its {coefficient, scale} struct
+  // (sec-lower-decimals runs first; layout.md § 19).
+  if (isa<LLVM::LLVMStructType>(type))
+    return type;
   if (isa<sec::ResultType, sec::UnionType>(type)) {
     std::optional<TaggedLayout> layout = taggedLayout(type);
     return layout ? Type(layout->structType) : Type();

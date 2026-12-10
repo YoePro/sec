@@ -30,31 +30,7 @@ func (a *Analyzer) blockDefinitelyReturns(block *ast.BlockStatement) bool {
 // rules/control-flow/flowcontrol_while.md — §§19–20;
 // rules/memory/unsafe.md — §4 (lexical block).
 func (a *Analyzer) statementDefinitelyReturns(stmt ast.Statement) bool {
-	switch stmt := stmt.(type) {
-	case *ast.ExpressionStatement:
-		// testing.md § 12.2: Pass, Fail and Skip end the test invocation.
-		if a.isTerminalTestingStatement(stmt) {
-			return true
-		}
-	case *ast.IfStatement:
-		if flow, ok := a.resolvedIfFlows[stmt]; ok {
-			return !flow.TruePathContinues && !flow.FalsePathContinues
-		}
-	case *ast.UnsafeStatement:
-		if unsafeAsmReturns(stmt) {
-			return true
-		}
-		return a.blockDefinitelyReturns(stmt.Body)
-	case *ast.MatchStatement:
-		return a.matchStatementDefinitelyReturns(stmt)
-	case *ast.SwitchStatement:
-		return a.switchStatementDefinitelyReturns(stmt)
-	case *ast.WhileStatement:
-		if flow, ok := a.resolvedWhileFlows[stmt]; ok {
-			return !flow.ContinuesAfterLoop
-		}
-	}
-	return statementDefinitelyReturns(stmt)
+	return a.statementFlow(stmt).DefinitelyReturns
 }
 
 // matchStatementDefinitelyReturns requires exhaustive resolved coverage and
@@ -76,20 +52,6 @@ func (a *Analyzer) matchStatementDefinitelyReturns(stmt *ast.MatchStatement) boo
 		plan, ok = a.matchTerminationPlans[stmt.Match]
 	}
 	return ok && !plan.CanContinue()
-}
-
-// matchArmDefinitelyReturns classifies explicit arm returns and block bodies
-// with the same analyzer-aware flow as the enclosing function.
-//
-// Rules: rules/control-flow/flowcontrol_match.md — §§5,23–24;
-// rules/control-flow/flowcontrol_if.md — §27;
-// rules/control-flow/flowcontrol_while.md — §§19–20;
-// rules/memory/unsafe.md — §4 (lexical block).
-func (a *Analyzer) matchArmDefinitelyReturns(arm *ast.MatchArm) bool {
-	if arm.ReturnBody != nil {
-		return true
-	}
-	return a.blockDefinitelyReturns(arm.BlockBody)
 }
 
 // blockCanFallThrough recognizes nested match and resolved conditional exits
@@ -119,35 +81,15 @@ func (a *Analyzer) blockCanFallThrough(block *ast.BlockStatement) bool {
 // rules/control-flow/flowcontrol_while.md — §§19–20;
 // rules/memory/unsafe.md — §4 (lexical block).
 func (a *Analyzer) statementCanFallThrough(stmt ast.Statement) bool {
-	switch stmt := stmt.(type) {
-	case *ast.MatchStatement:
-		return !a.matchStatementDefinitelyReturns(stmt)
-	case *ast.IfStatement:
-		// The resolved flow already accounts for branches that folded
-		// constants or dominating relations prove impossible.
-		if flow, ok := a.resolvedIfFlows[stmt]; ok {
-			return flow.TruePathContinues || flow.FalsePathContinues
-		}
-		if isBoolLiteral(stmt.Condition, true) {
-			return a.blockCanFallThrough(stmt.Consequence)
-		}
-		if isBoolLiteral(stmt.Condition, false) {
-			return a.blockCanFallThrough(stmt.Alternative)
-		}
-		if stmt.Alternative == nil {
-			return true
-		}
-		return a.blockCanFallThrough(stmt.Consequence) || a.blockCanFallThrough(stmt.Alternative)
-	case *ast.WhileStatement:
-		if flow, ok := a.resolvedWhileFlows[stmt]; ok {
-			return flow.ContinuesAfterLoop
-		}
-		return statementCanFallThrough(stmt)
-	case *ast.UnsafeStatement:
-		return a.blockCanFallThrough(stmt.Body)
-	case *ast.ExpressionStatement:
-		return !a.isTerminalTestingStatement(stmt)
-	default:
-		return statementCanFallThrough(stmt)
-	}
+	return a.statementFlow(stmt).CanFallThrough
+}
+
+// statementTerminatesBlock identifies statements after which the current
+// block cannot continue, including defined checked panic paths.
+//
+// Rules:
+//   - rules/errors/panic.md — § 16(2)–(5) "Checked unreachable"
+//   - rules/tooling/diagnostics.md — §21(3)–(5) (S3001)
+func (a *Analyzer) statementTerminatesBlock(stmt ast.Statement) bool {
+	return a.statementFlow(stmt).TerminatesBlock
 }

@@ -11,7 +11,7 @@ import (
 // inferred from a block's explicit returns with the raw creation result and
 // the successful handle. Editing the final call into an explicit return in
 // the same document changes the handle from Task[void] to Task[int], removes
-// the A3001 advisory and refreshes the dependent return-type diagnostic.
+// any stale diagnostics and refreshes the dependent return-type diagnostic.
 func TestSpawnBlockHoverFollowsReturnEdit(t *testing.T) {
 	enableAnalysisCache()
 	defer disableAnalysisCache()
@@ -31,12 +31,12 @@ func TestSpawnBlockHoverFollowsReturnEdit(t *testing.T) {
 			after := strings.Replace(before, "{ Value() }", "{ return Value() }", 1)
 			for _, step := range []struct {
 				text, child, raw, handle string
-				advisory, mismatch       bool
+				mismatch                 bool
 			}{
-				{before, "void", "Result[" + owner + "[void], " + owner + "SpawnError]", owner + "[void]", true, true},
-				{after, "int", "Result[" + owner + "[int], " + owner + "SpawnError]", owner + "[int]", false, false},
-				{before, "void", "Result[" + owner + "[void], " + owner + "SpawnError]", owner + "[void]", true, true},
-				{after, "int", "Result[" + owner + "[int], " + owner + "SpawnError]", owner + "[int]", false, false},
+				{before, "void", "Result[" + owner + "[void], " + owner + "SpawnError]", owner + "[void]", true},
+				{after, "int", "Result[" + owner + "[int], " + owner + "SpawnError]", owner + "[int]", false},
+				{before, "void", "Result[" + owner + "[void], " + owner + "SpawnError]", owner + "[void]", true},
+				{after, "int", "Result[" + owner + "[int], " + owner + "SpawnError]", owner + "[int]", false},
 			} {
 				hover, ok := hoverForSource(uri, step.text, offsetPosition(step.text, strings.Index(step.text, "spawn")+1))
 				if !ok {
@@ -59,7 +59,7 @@ func TestSpawnBlockHoverFollowsReturnEdit(t *testing.T) {
 						mismatches++
 					}
 				}
-				if (advisories == 1) != step.advisory || advisories > 1 || (mismatches > 0) != step.mismatch || !step.mismatch && errors != 0 {
+				if advisories != 0 || (mismatches > 0) != step.mismatch || !step.mismatch && errors != 0 {
 					t.Fatalf("diagnostics for %q: advisories=%d mismatches=%d errors=%d", step.text, advisories, mismatches, errors)
 				}
 			}

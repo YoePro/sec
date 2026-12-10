@@ -11,9 +11,7 @@ func (plan ResolvedMatchPlan) CanContinue() bool {
 		return true
 	}
 	for _, arm := range plan.Arms {
-		switch arm.Flow {
-		case MatchArmReturns, MatchArmTerminates, MatchArmLoopControl:
-		default:
+		if arm.Flow.CanContinue() {
 			return true
 		}
 	}

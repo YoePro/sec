@@ -186,7 +186,8 @@ var floatPropertyKind = map[string]string{
 // buildNumericTypeProperty lowers a resolved numeric associated property:
 // integer Min/Max/Bits are exact constants of the property's type and float
 // properties are float.property of the receiver type (core-library.md
-// §§ 7.1, 8.1, 9.1).
+// §§ 7.1, 8.1, 9.1); a constrained float's Min/Max is Sema's contract-derived
+// constant (§ 9.4(6)).
 func (fb *functionBuilder) buildNumericTypeProperty(expr *ast.MemberExpression, member sema.CompilerKnownMember, typeID TypeID) (builtValue, bool, error) {
 	loc := location(expr.Property.Token)
 	resolved, ok := fb.owner.analyzer.ResolvedTypeOf(expr)
@@ -219,6 +220,12 @@ func (fb *functionBuilder) buildNumericTypeProperty(expr *ast.MemberExpression, 
 	resultType, err := fb.owner.internType(resolved)
 	if err != nil {
 		return builtValue{}, true, err
+	}
+	// MD-150 § 7(2): Min/Max of a constrained float are the contract-derived
+	// extrema Sema resolved, never the carrier constant.
+	if lexeme, derived := fb.owner.analyzer.FloatAssociatedConstantOf(expr); derived {
+		value, err := fb.buildFloatConstant(lexeme, resultType, loc)
+		return value, true, err
 	}
 	return fb.result(Operation{Kind: OpFloatProperty, FloatCore: kind, Location: loc}, resultType), true, nil
 }

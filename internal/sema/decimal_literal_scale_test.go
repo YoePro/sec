@@ -1,6 +1,10 @@
 package sema
 
-import "testing"
+import (
+	"testing"
+
+	"sec/internal/ast"
+)
 
 // A decimal literal fits its target when some exact legal scale gives a
 // coefficient in the target width: written trailing zeros may move to a
@@ -37,5 +41,32 @@ func TestDecimalLiteralWidthDiagnostic(t *testing.T) {
 	errors := analyzeSourceRaw(t, "module main\nfn Read() decimal {\n    let x: decimal := -12345678901234567890123.5m\n    return x\n}\n")
 	if len(errors) != 1 || errors[0].Message != "decimal literal (-12345678901234567890123.5m) has no exact decimal representation" {
 		t.Fatalf("got %v", errors)
+	}
+}
+
+// A decimal literal initializing or passed as decimal128 is recorded as
+// decimal128, so Semantic IR materializes it with the 128-bit coefficient
+// and the call argument keeps the parameter type (types.md § 12(10)).
+// Rules: rules/types/types.md — §§ 12(10), 12.1(1).
+func TestDecimalLiteralTakesDecimal128Context(t *testing.T) {
+	source := "module main\nfn Wide(a: decimal128) decimal128 {\n    return a\n}\nfn Read() decimal128 {\n    let wide: decimal128 := 12345678901234567890123.5m\n    discard wide\n    return Wide(2.5m)\n}\n"
+	analyzer, errors := analyzeSourceWithAnalyzer(t, source)
+	if len(errors) != 0 {
+		t.Fatalf("errors = %v", errors)
+	}
+	seen := 0
+	for expr := range analyzer.expressionTypes {
+		literal, ok := expr.(*ast.FloatLiteral)
+		if !ok {
+			continue
+		}
+		typ, ok := analyzer.ResolvedTypeOf(literal)
+		if !ok || typ.Name != "decimal128" {
+			t.Errorf("%s resolved as %+v, want decimal128", literal.Token.Lexeme, typ)
+		}
+		seen++
+	}
+	if seen != 2 {
+		t.Fatalf("checked %d literals, want 2", seen)
 	}
 }

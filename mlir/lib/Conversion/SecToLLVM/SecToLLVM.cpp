@@ -120,6 +120,7 @@ bool isScalarTaggedPayload(Type type) {
     return enumType.getRepresentation() == "integer" &&
            isa<IntegerType, sec::IntType, sec::UIntType>(enumType.getUnderlying());
   return isa<sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
+             sec::DecimalType, sec::Decimal128Type,
              sec::RuneType, IntegerType, Float32Type, Float64Type>(type) ||
          isScalarTaggedType(type);
 }
@@ -137,6 +138,11 @@ bool isLoweredSecOperation(Operation *operation) {
                          : operation->getOperand(0).getType();
     auto type = cast<sec::EnumType>(valueType);
     return type.getRepresentation() == "integer";
+  }
+  // try over checked arithmetic (sec-lower-integer-enums maps the reason).
+  if (auto mapping = dyn_cast<sec::ArithmeticErrorFromReasonOp>(operation)) {
+    auto type = dyn_cast<sec::EnumType>(mapping.getResult().getType());
+    return type && type.getRepresentation() == "integer";
   }
   // testing.md § 36: test events become hosted records (sec-lower-test-harness).
   if (isa<sec::TestEventOp>(operation))
@@ -161,6 +167,11 @@ bool isLoweredSecOperation(Operation *operation) {
     if (isa<sec::ResultType, sec::UnionType>(element))
       return isScalarTaggedType(element);
   }
+  // Decimal constants, widening and comparison (sec-lower-decimals).
+  if (isa<sec::ConstDecimalOp, sec::DecimalWidenOp, sec::DecimalCmpOp, sec::DecimalUnaryOp,
+          sec::DecimalBinaryCheckedOp, sec::DecimalScaleOp,
+          sec::DecimalRescaleOp>(operation))
+    return true;
   // UnitDimension values (MD-062 § 7(12); sec-lower-unit-dimensions).
   if (isa<sec::UnitDimensionConstantOp, sec::UnitDimensionCompareOp,
           sec::UnitDimensionAxisCountOp, sec::UnitDimensionIsDimensionlessOp>(
@@ -237,7 +248,7 @@ struct LowerFailureEndpointsPass
     auto checkReasonUses = [&](Value value) {
       for (Operation *user : value.getUsers()) {
         if (isa<sec::SecDialect>(user->getDialect()) &&
-            !isa<sec::FailArithmeticOp>(user)) {
+            !isa<sec::FailArithmeticOp, sec::ArithmeticErrorFromReasonOp>(user)) {
           user->emitError() << "the Sec MLIR -> LLVM track does not "
                                "lower '"
                             << user->getName()
@@ -285,6 +296,57 @@ struct LowerFailureEndpointsPass
         if (isa<sec::ArithmeticFailureReasonType>(result.getType()))
           result.setType(code);
     });
+
+    // try over checked arithmetic: the i8 reason code selects the core
+    // ArithmeticError case of the same name (operators.md § 27.4;
+    // errorhandling.md § 3.4).
+    SmallVector<sec::ArithmeticErrorFromReasonOp> mappings;
+    module.walk([&](sec::ArithmeticErrorFromReasonOp mapping) { mappings.push_back(mapping); });
+    for (sec::ArithmeticErrorFromReasonOp mapping : mappings) {
+      auto cases = mapping->getAttrOfType<DictionaryAttr>("sec.arithmetic_error_cases");
+      auto carrier = dyn_cast<IntegerType>(mapping.getResult().getType());
+      if (!cases || !carrier) {
+        mapping.emitError() << "the Sec MLIR -> LLVM track does not lower "
+                               "'sec.arithmetic_error.from_reason' without an integer "
+                               "core::ArithmeticError carrier";
+        return signalPassFailure();
+      }
+      OpBuilder builder(mapping);
+      Location location = mapping.getLoc();
+      auto caseValue = [&](StringRef name) -> Value {
+        auto text = cases.getAs<StringAttr>(name);
+        if (!text)
+          return Value();
+        auto signless = IntegerType::get(context, carrier.getWidth());
+        Value value = builder.create<arith::ConstantOp>(
+            location, signless,
+            builder.getIntegerAttr(signless, APInt(carrier.getWidth(), text.getValue(), 10)));
+        if (signless == carrier)
+          return value;
+        return builder.create<UnrealizedConversionCastOp>(location, carrier, value).getResult(0);
+      };
+      Value result = caseValue("Overflow");
+      if (!result) {
+        mapping.emitError("core::ArithmeticError lacks its Overflow case");
+        return signalPassFailure();
+      }
+      const std::pair<StringRef, StringRef> names[] = {{"division-by-zero", "DivisionByZero"},
+                                                       {"invalid-shift", "InvalidShift"},
+                                                       {"scale-overflow", "ScaleOverflow"},
+                                                       {"precision-exhausted", "PrecisionExhausted"}};
+      for (auto [reason, name] : names) {
+        Value candidate = caseValue(name);
+        if (!candidate)
+          continue;
+        Value matches = builder.create<arith::CmpIOp>(
+            location, arith::CmpIPredicate::eq, mapping.getReason(),
+            builder.create<arith::ConstantOp>(location, code,
+                                              builder.getIntegerAttr(code, *failureReasonCode(reason))));
+        result = builder.create<arith::SelectOp>(location, matches, candidate, result);
+      }
+      mapping.getResult().replaceAllUsesWith(result);
+      mapping.erase();
+    }
 
     SmallVector<Operation *> endpoints;
     module.walk([&](Operation *operation) {
@@ -570,6 +632,7 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(sec::createSecResolveScalarLayoutPass());
         manager.addPass(sec::createSecLowerIntegerEnums());
         manager.addPass(sec::createSecLowerFloats());
+        manager.addPass(sec::createSecLowerDecimals());
         manager.addPass(sec::createSecLowerTrivialCorePass());
         manager.addPass(sec::createSecLowerCheckedIntegersPass());
         manager.addPass(sec::createSecLowerUnitDimensions());

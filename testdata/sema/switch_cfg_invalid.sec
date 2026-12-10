@@ -1,0 +1,7 @@
+module main
+fn Duplicate(value: int) void {
+    switch value {
+    case 1: discard value
+    case 1: discard value
+    }
+}

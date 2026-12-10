@@ -99,18 +99,30 @@ func (a *Analyzer) assertKnownVariants(set knownVariantSet) {
 // constructedVariantOf returns the variant a value expression directly
 // constructs for a binding of the given type: Ok/Err, Some(...)/None, or a
 // declared union's variant constructor.
+// Rules: rules/control-flow/discard.md — §§16–18;
+// rules/declarations/unions.md — §8.3.
 func (a *Analyzer) constructedVariantOf(value ast.Expression, typ Type) string {
+	if plan, known := a.resolvedUnionConstructions[value]; known && sameConcreteType(plan.UnionType, typ) {
+		return plan.VariantName
+	}
+	// Named wrappers preserve their underlying Option constructors. This is
+	// variant provenance only, never nominal type equivalence.
+	// Rules: rules/control-flow/discard.md — §§17–18.
+	option := isOptionType(typ)
+	for base := typ.NamedBase; typ.Kind == UnionType && base != nil && !option; base = base.NamedBase {
+		option = isOptionType(*base)
+	}
 	switch value := value.(type) {
 	case *ast.OkExpression:
 		return "Ok"
 	case *ast.ErrExpression:
 		return "Err"
 	case *ast.Identifier:
-		if isOptionType(typ) && value != nil && value.Value == "None" {
+		if option && value != nil && value.Value == "None" {
 			return "None"
 		}
 	case *ast.CallExpression:
-		if callee, ok := value.Callee.(*ast.Identifier); ok && isOptionType(typ) && callee != nil && callee.Value == "Some" {
+		if callee, ok := value.Callee.(*ast.Identifier); ok && option && callee != nil && callee.Value == "Some" {
 			return "Some"
 		}
 	}

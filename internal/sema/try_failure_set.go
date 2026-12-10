@@ -92,12 +92,14 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 				} else {
 					points = append(points, TryFailurePoint{Kind: TryFailureArithmetic, ErrorType: a.types["ArithmeticError"], Expression: node, Token: node.Token})
 				}
+				points = a.appendFixedScaleContractPoint(points, node, operator)
 			}
 			points = a.appendStringMaterializationPoint(points, node, node.Token)
 		case *ast.PrefixExpression:
 			visit(node.Right)
 			if operator, ok := a.ResolvedOperatorOf(node); ok && operator.RuntimeCheck {
 				points = append(points, TryFailurePoint{Kind: TryFailureArithmetic, ErrorType: a.types["ArithmeticError"], Expression: node, Token: node.Token})
+				points = a.appendFixedScaleContractPoint(points, node, operator)
 			}
 		case *ast.IndexExpression:
 			visit(node.Left)
@@ -229,6 +231,11 @@ func (a *Analyzer) runtimeContractConversion(call *ast.CallExpression) bool {
 	if _, constant := a.integerConstantValue(call.Arguments[0]); constant {
 		return false
 	}
+	// MD-049 § 15(3): a decimal constant proven on the target's grid and
+	// against its contracts (including a negated literal) is a constant.
+	if _, constant := a.decimalConstantConversions[call]; constant {
+		return false
+	}
 	// rules/types/types.md — "Explicit conversions": the empty list's
 	// complete shape is known, so a proved contract needs no runtime check.
 	if literal, ok := call.Arguments[0].(*ast.CollectionLiteral); ok &&
@@ -286,7 +293,7 @@ func (a *Analyzer) usesExistingTryPath(root ast.Expression, rootIsResult bool, p
 		// The dedicated arithmetic path protects exactly the root operator;
 		// nested checked operands are further failure points of a failure
 		// set (runtime_checks.md "What try converts").
-		return len(points) == 1 && points[0].Expression == root
+		return len(points) == 1 && points[0].Expression == root && points[0].Kind == TryFailureArithmetic
 	}
 	if index, ok := root.(*ast.IndexExpression); ok {
 		if _, fixed := a.resolvedArrayIndexPlans[index]; fixed {
@@ -431,7 +438,13 @@ func (a *Analyzer) commitTryFailurePoints(points []TryFailurePoint) {
 		case TryFailureArithmetic:
 			a.resolveArithmeticFailureEffect(point.Expression)
 		case TryFailureContract:
-			a.resolveContractFailureEffect(point.Expression.(*ast.CallExpression))
+			if call, isCall := point.Expression.(*ast.CallExpression); isCall {
+				a.resolveContractFailureEffect(call)
+			} else if !a.summaryPass {
+				// A fixed-scale T op T: the protected contract check fails
+				// with ConversionError.Contract instead of panicking.
+				a.callGraph.removeEffect(a.currentCallable, EffectMayPanicContract, expressionToken(point.Expression))
+			}
 		case TryFailureSliceRange:
 			a.callGraph.removeEffect(a.currentCallable, EffectMayPanicBounds, point.Token)
 		case TryFailureBounds:
@@ -562,4 +575,20 @@ func (a *Analyzer) commitFallibleIndexPlans(index *ast.IndexExpression, errorTyp
 		plan.ErrorType = errorType
 		a.recordResolvedListIndexPlan(index, plan)
 	}
+}
+
+// appendFixedScaleContractPoint adds the contract failure of a fixed-scale
+// T op T (or -T) whose result type carries value contracts: after the
+// operation's own ArithmeticError point, a range or membership violation of
+// the exact on-grid result is ConversionError.Contract through try (MD-049
+// § 15(4)); intrinsic failures precede it, so one event is never both.
+//
+// Rules:
+//   - rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — §§ 12(4), 15(4)
+//   - rules/types/contracts.md — § 13.1
+func (a *Analyzer) appendFixedScaleContractPoint(points []TryFailurePoint, node ast.Expression, operator ResolvedOperator) []TryFailurePoint {
+	if operator.Decimal == nil || operator.Decimal.FixedScale == nil || !operator.Decimal.ContractChecked {
+		return points
+	}
+	return append(points, TryFailurePoint{Kind: TryFailureContract, ErrorType: a.types["ConversionError"], Expression: node, Token: expressionToken(node)})
 }

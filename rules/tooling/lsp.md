@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
+- **Last updated:** 2026-12-10 (owner decision: retire A3001); 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/lsp.md`
@@ -1700,10 +1700,12 @@ style.merge-compatible-declarations
 style.multiple-primary-types-per-file
 style.type-file-name-mismatch
 maintainability.large-function
-ownership.implicit-discarded-result
+ownership.useless-explicit-discard
 ```
 
 ---
+
+**§ 10.4(4)** Owner decision 2026-12-10: ordinary legally ignored call results have no diagnostic or required discard fix, including final calls in void spawn blocks. A3001 is retired; legacy policy cannot reactivate it. Explicit discard remains voluntary for those results (`discard.md` § 12).
 
 ### § 10.5 Diagnostic preview
 

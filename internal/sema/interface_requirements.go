@@ -8,6 +8,7 @@ import "sec/internal/ast"
 // rules/concurrency/cancellation.md — §24A(9).
 func (a *Analyzer) interfaceMethodRequirement(interfaceName string, fn *ast.FunctionDeclaration) Function {
 	function := Function{
+		CallableGuarantees:    a.declaredCallableGuarantees[sourceTokenLocation(fn.Name.Token)],
 		ExecutionRequirements: normalizedRequirementClause(fn.ExecutionRequirements),
 		Name:                  fn.Name.Value,
 		Module:                a.currentModule,

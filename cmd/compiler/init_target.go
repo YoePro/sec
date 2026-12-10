@@ -46,7 +46,7 @@ func planInitTarget(options initCommandOptions) (*initPlan, string, error) {
 	if !found {
 		return nil, "", fmt.Errorf("sec init %s requires an existing project", options.TargetKind)
 	}
-	manifest, err := project.LoadManifest(path)
+	manifest, err := project.LoadManifestCompletingTarget(path, options.TargetName)
 	if err != nil {
 		return nil, "", err
 	}

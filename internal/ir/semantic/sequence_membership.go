@@ -202,7 +202,7 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 	found := builtValue{id: result.ID, typ: boolean}
 	if slice {
 		if _, temporary := expr.Right.(*ast.RefExpression); temporary {
-			if _, err := fb.discardSliceHolder(source, expressionToken(expr.Right)); err != nil {
+			if _, err := fb.discardSliceHolder(source, DiscardCompilerTemporary, expressionToken(expr.Right)); err != nil {
 				return builtValue{}, true, err
 			}
 		}

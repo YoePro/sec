@@ -1862,7 +1862,7 @@ impl <BadLog> {
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
 		"affine unit BadAffine requires Scale, Offset, and Origin metadata at 5:6",
-		"logarithmic unit BadLog requires LogBase, LogFactor, and Reference metadata at 9:6",
+		"logarithmic unit BadLog requires LogBase and LogFactor metadata at 9:6",
 	})
 }
 

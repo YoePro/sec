@@ -1521,8 +1521,8 @@ fn ReinitializeInLoop(condition: bool) void {
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
 		"place pair.first may be unavailable on a later loop iteration at 20:22, ownership action on a possibly unavailable path at 20:21, source ownership established here at 15:10",
-		"cannot use partially moved value pair; place pair.first is unavailable at 23:16, ownership moved here at 20:21, source ownership established here at 15:10",
-		"cannot use partially moved value pair; place pair.first is unavailable at 35:16, ownership moved here at 31:20, source ownership established here at 27:10",
+		"pair may no longer be available here; sub-place pair.first was moved on one possible execution path at 23:16, ownership action on a possibly unavailable path at 20:21, source ownership established here at 15:10",
+		"pair may no longer be available here; sub-place pair.first was moved on one possible execution path at 35:16, ownership action on a possibly unavailable path at 31:20, source ownership established here at 27:10",
 	})
 }
 
@@ -1615,7 +1615,7 @@ fn Test(looping: bool, exit: bool) void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot use partially moved value pair; place pair.first is unavailable at 23:16, ownership moved here at 17:22, source ownership established here at 14:10",
+		"pair may no longer be available here; sub-place pair.first was moved on one possible execution path at 23:16, ownership action on a possibly unavailable path at 17:22, source ownership established here at 14:10",
 	})
 }
 

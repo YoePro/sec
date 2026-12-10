@@ -7,18 +7,6 @@ func.func @legacy_literal() -> f64 {
   return %v : f64
 }
 // -----
-func.func @decimal_is_not_binary_float() -> !sec.decimal {
-  // expected-error@+1 {{[unsupported-lowering] the Sec MLIR -> LLVM track does not lower 'sec.const.decimal' yet}}
-  %v = "sec.const.decimal"() {coefficient = "125", scale = 2 : i32, lexeme = "1.25"} : () -> !sec.decimal
-  return %v : !sec.decimal
-}
-// -----
-func.func @decimal128_is_not_binary_float() -> !sec.decimal128 {
-  // expected-error@+1 {{[unsupported-lowering] the Sec MLIR -> LLVM track does not lower 'sec.const.decimal' yet}}
-  %v = "sec.const.decimal"() {coefficient = "125", scale = 2 : i32, lexeme = "1.25"} : () -> !sec.decimal128
-  return %v : !sec.decimal128
-}
-// -----
 func.func @checked_float_conversion_not_admitted(%x: f64) -> si32 {
   // expected-error@+1 {{admits only builtin Sec integer operand and candidate types}}
   %v, %failed = "sec.numeric.convert_checked"(%x) {failure = "OutOfRange"} : (f64) -> (si32, i1)

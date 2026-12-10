@@ -1,0 +1,172 @@
+module main
+
+type Cents decimal scale 2
+type Coarse decimal scale -2
+type Wide decimal128 scale 4
+type Amount decimal scale 2 range 0m..1000m
+
+fn Add(a: Cents, b: Cents) Cents {
+    return a + b
+}
+
+fn Sub(a: Cents, b: Cents) Cents {
+    return a - b
+}
+
+fn Neg(a: Cents) Cents {
+    return -a
+}
+
+fn TryMul(a: Cents, b: Cents) Result[Cents, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn TryDiv(a: Cents, b: Cents) Result[Cents, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn TryRem(a: Cents, b: Cents) Result[Cents, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn TryAdd(a: Cents, b: Cents) Result[Cents, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn CoarseMul(a: Coarse, b: Coarse) Result[Coarse, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn CoarseDiv(a: Coarse, b: Coarse) Result[Coarse, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn WideDiv(a: Wide, b: Wide) Result[Wide, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Total(a: Amount, b: Amount) Amount {
+    return a + b
+}
+
+fn Accumulate(start: Cents, step: Cents) Cents {
+    let mut total := start
+    total += step
+    total *= step
+    return total
+}
+
+fn Code(r: Result[Cents, ArithmeticError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == ArithmeticError.PrecisionExhausted {
+                return 1
+            }
+            if error == ArithmeticError.DivisionByZero {
+                return 2
+            }
+            return 3
+        }
+    }
+}
+
+fn Value(r: Result[Cents, ArithmeticError]) Cents {
+    match r {
+        Ok(value) => {
+            return value
+        }
+        Err(error) => {
+            discard error
+            return Cents(-99.99m)
+        }
+    }
+}
+
+fn main() int {
+    let a: Cents := 1.25m
+    let b: Cents := 0.50m
+    let sum := Add(a, b)
+    if sum.Scale != 2 || sum != Cents(1.75m) {
+        return 1
+    }
+    if Sub(b, a) != Cents(-0.75m) || Sub(b, a).Scale != 2 {
+        return 2
+    }
+    if Neg(a) != Cents(-1.25m) {
+        return 3
+    }
+    // 1.25 * 0.50 = 0.625 is not on the grid of two decimals.
+    if Code(TryMul(a, b)) != 1 {
+        return 4
+    }
+    if Value(TryMul(Cents(1.50m), Cents(2.00m))) != Cents(3.00m) || Value(TryMul(Cents(1.50m), Cents(2.00m))).Scale != 2 {
+        return 5
+    }
+    // 1.00 / 3.00 is inexact: never rounded on a fixed grid.
+    if Code(TryDiv(Cents(1.00m), Cents(3.00m))) != 1 {
+        return 6
+    }
+    if Value(TryDiv(Cents(1.00m), Cents(4.00m))) != Cents(0.25m) {
+        return 7
+    }
+    if Code(TryDiv(a, Cents(0.00m))) != 2 || Code(TryRem(a, Cents(0.00m))) != 2 {
+        return 8
+    }
+    if Value(TryRem(Cents(7.50m), Cents(2.00m))) != Cents(1.50m) || Value(TryRem(Cents(-7.50m), Cents(2.00m))) != Cents(-1.50m) {
+        return 9
+    }
+    if Code(TryAdd(Cents(92233720368547758.07m), Cents(0.01m))) != 1 {
+        return 10
+    }
+    match CoarseMul(Coarse(300m), Coarse(200m)) {
+        Ok(value) => {
+            if value != Coarse(60000m) || value.Scale != -2 {
+                return 11
+            }
+        }
+        Err(error) => {
+            discard error
+            return 12
+        }
+    }
+    match CoarseDiv(Coarse(300m), Coarse(200m)) {
+        Ok(value) => {
+            discard value
+            return 13
+        }
+        Err(error) => {
+            if error != ArithmeticError.PrecisionExhausted {
+                return 14
+            }
+        }
+    }
+    match WideDiv(Wide(1.0000m), Wide(8.0000m)) {
+        Ok(value) => {
+            if value != Wide(0.1250m) || value.Scale != 4 {
+                return 15
+            }
+        }
+        Err(error) => {
+            discard error
+            return 16
+        }
+    }
+    let total := Total(Amount(400.00m), Amount(500.00m))
+    if total != Amount(900.00m) || total.Scale != 2 {
+        return 17
+    }
+    // An exactly zero product of T keeps T's scale S (MD-049 § 12(8)).
+    let zero := Value(TryMul(Cents(0.00m), Cents(1.25m)))
+    if zero != Cents(0.00m) || zero.Scale != 2 {
+        return 19
+    }
+    let accumulated := Accumulate(Cents(1.00m), Cents(2.00m))
+    if accumulated != Cents(6.00m) || accumulated.Scale != 2 {
+        return 18
+    }
+    return 42
+}

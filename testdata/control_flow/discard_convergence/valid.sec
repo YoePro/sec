@@ -1,0 +1,95 @@
+module main
+
+type Handle struct { id: int }
+impl Handle { free {} }
+type Pair struct { first: Handle, second: Handle }
+
+fn Make(id: int) Handle { return Handle { id: id } }
+fn Consume(value: Handle) void { discard value }
+fn Read(value: ref Handle) int { return value.id }
+
+fn Stored(flag: bool) void {
+    let mut value := Make(1)
+    if flag { Consume(<-value) }
+    discard value
+    discard value
+    value = Make(2)
+    discard value
+}
+
+fn Immutable(flag: bool) void {
+    let value := Make(1)
+    if flag { Consume(<-value) }
+    discard value
+    discard value
+}
+
+fn Field(flag: bool) int {
+    let pair := Pair { first: Make(1), second: Make(2) }
+    if flag { discard pair.first }
+    discard pair.first
+    discard pair.first
+    return Read(pair.second)
+}
+
+fn AllUnavailable(flag: bool) void {
+    let value := Make(1)
+    if flag { Consume(<-value) } else { discard value }
+    discard value
+}
+
+fn Terminal(flag: bool) void {
+    let value := Make(1)
+    if flag { Consume(<-value) return }
+    discard value
+}
+
+fn Incarnations(flag: bool, other: bool) void {
+    let mut value := Make(1)
+    if flag { Consume(<-value) }
+    discard value
+    value = Make(2)
+    if other { value = Make(3) }
+    discard value
+}
+
+fn Repeated(count: uint) void {
+    let mut value := Make(1)
+    let mut i: uint := 0
+    while i < count {
+        discard value
+        i = i + 1
+    }
+    discard value
+}
+
+fn LoopTerminal(flag: bool) void {
+    let value := Make(1)
+    while flag { Consume(<-value) return }
+    discard value
+}
+
+fn LoopBreak(flag: bool) void {
+    let mut value := Make(1)
+    while true {
+        if flag { Consume(<-value) }
+        break
+    }
+    discard value
+}
+
+fn BlockReturn(flag: bool) void {
+    let mut value := Make(1)
+    let computed := {
+        if flag { Consume(<-value) return 1 }
+        return 0
+    }
+    discard value
+    discard computed
+}
+
+fn ForRepeated(count: uint) void {
+    let mut value := Make(1)
+    for _ in 0u..<count { discard value }
+    discard value
+}

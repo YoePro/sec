@@ -1,0 +1,90 @@
+module main
+
+type Pending union {
+    Idle
+    Running(int)
+}
+
+fn Ordered(initialized: bool, first: bool, second: bool) int {
+    let mut pending: Pending
+    if initialized { pending = Pending.Running(42) }
+    return match pending {
+        empty where first => 10
+        Running(number) where first => number
+        _ where second => 20
+        empty => 30
+        Idle => 0
+        Running(number) => number + 1
+    }
+}
+
+fn CatchAllFirst(initialized: bool, accepted: bool) int {
+    let mut pending: Pending
+    if initialized { pending = Pending.Idle }
+    return match pending {
+        _ where accepted => 11
+        Running(number) => number
+        empty => 12
+        Idle => 13
+    }
+}
+
+fn GuardMustNotRun() bool { panic "selected match arm evaluated a later guard" }
+
+fn Lazy() int {
+    let mut pending: Pending
+    pending = Pending.Idle
+    return match pending {
+        Idle => 42
+        _ where GuardMustNotRun() => 99
+        Running(number) => number
+    }
+}
+
+fn main() int {
+    if Ordered(false, true, true) != 10 { return 1 }
+    if Ordered(false, false, true) != 20 { return 2 }
+    if Ordered(false, false, false) != 30 { return 3 }
+    if Ordered(true, true, false) != 42 { return 4 }
+    if Ordered(true, false, true) != 20 { return 5 }
+    if Ordered(true, false, false) != 43 { return 6 }
+    if CatchAllFirst(false, true) != 11 { return 7 }
+    if CatchAllFirst(false, false) != 12 { return 8 }
+    if CatchAllFirst(true, false) != 13 { return 9 }
+    return Lazy()
+}
+
+type Handle struct { id: int }
+impl Handle { free {} }
+type Slot union { Idle Held(Handle) }
+
+fn Owned(initialized: bool, accepted: bool) int {
+    let mut slot: Slot
+    if initialized { slot = Slot.Held(Handle { id: 7 }) }
+    return match slot {
+        empty where accepted => 1
+        Held(handle) where accepted => handle.id
+        _ where accepted => 2
+        empty => 3
+        Held(handle) => handle.id + 1
+        Idle => 4
+    }
+}
+
+fn StaleObservation() int {
+    let mut pending: Pending
+    let wasEmpty := pending is empty
+    pending = Pending.Running(9)
+    if wasEmpty {
+        return match pending { Idle => 0 Running(number) => number }
+    }
+    return 0
+}
+
+fn EmptyOnly() int {
+    let mut pending: Pending
+    if pending is not empty {
+        return match pending { Idle => 0 Running(number) => number }
+    }
+    return 1
+}

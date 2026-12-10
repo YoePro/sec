@@ -1601,8 +1601,36 @@ type StructField struct {
 	Name     *Identifier
 	Type     *TypeReference
 	Contract Contract
-	TagToken lexer.Token
-	Tags     []StructTag
+	// LayoutModifiers are the inline field layout modifiers written between
+	// the type and the optional tag (`minAlign(N)`, `byteOffset(N)`; MD-019).
+	LayoutModifiers []*LayoutModifier
+	TagToken        lexer.Token
+	Tags            []StructTag
+}
+
+// LayoutModifier is one compiler-known contextual struct layout modifier
+// (MD-019): `pack(N)` or `minAlign(N)` after `struct`, `minAlign(N)` or
+// `byteOffset(N)` on a stored field. The parser keeps every written name,
+// including an unknown one in a modifier position, with its source span;
+// Sema validates the name, attachment and compile-time argument.
+// Rules: rules/foundations/grammar.md — § 19(1); rules/declarations/struct.md — § 15A.
+type LayoutModifier struct {
+	Token    lexer.Token // the modifier name
+	Name     string
+	Argument Expression
+	// EndToken is the closing ')' or the last consumed token on recovery.
+	EndToken lexer.Token
+}
+
+func (m *LayoutModifier) TokenLiteral() string { return m.Token.Lexeme }
+
+// String renders the canonical spelling: no space before '('.
+func (m *LayoutModifier) String() string {
+	argument := ""
+	if m.Argument != nil {
+		argument = m.Argument.String()
+	}
+	return m.Name + "(" + argument + ")"
 }
 
 func (sf *StructField) TokenLiteral() string {
@@ -1615,8 +1643,11 @@ type StructTag struct {
 }
 
 type StructType struct {
-	Token  lexer.Token
-	Fields []*StructField
+	Token lexer.Token
+	// LayoutModifiers are the type-level modifiers after `struct`
+	// (`pack(N)`, `minAlign(N)`; MD-019).
+	LayoutModifiers []*LayoutModifier
+	Fields          []*StructField
 }
 
 func (st *StructType) TokenLiteral() string {

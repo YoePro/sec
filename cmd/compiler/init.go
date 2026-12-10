@@ -210,8 +210,9 @@ func initProject(options initCommandOptions) error {
 		return err
 	}
 	targetName := sanitizeOutputName(options.ProjectName)
-	if targetName == "" {
-		return fmt.Errorf("project name %q cannot be used as target name", options.ProjectName)
+	// The derived root Target name is a ProjectKey (projects.md §§ 6(4), 17(2)).
+	if targetName == "" || !project.ValidProjectKey(targetName) {
+		return fmt.Errorf("project name %q cannot be used as target name; use --name with a name that starts with a letter", options.ProjectName)
 	}
 	layout := projectInitLayout(projectDir, targetName, options.Minimal)
 	uuid, err := newProjectUUID()

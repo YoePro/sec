@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
+- **Last updated:** 2026-12-10 (owner decision: retire A3001); 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/tooling/diagnostics.md`
@@ -1091,7 +1091,7 @@ reserved in the registry and must not be emitted for new source. See
 § 25(1) Semantic discard conditions are owned by `rules/control-flow/discard.md`.
 
 § 25(2) The central registry provides stable identities for:
-- implicit discard of ordinary discardable call results when advisory policy requests a finding;
+- ordinary legally ignored call results are undiagnosed (§ 25(8));
 - unhandled must-use values;
 - non-discardable values;
 - use after explicit discard;
@@ -1109,22 +1109,7 @@ reserved in the registry and must not be emitted for new source. See
 
 § 25(7) Must-use, ownership, borrow and lifecycle-safety errors are mandatory when their owning rulebook defines the operation as invalid.
 
-§ 25(8) `A3001` / `ownership.implicit-discarded-result` (family `ownership`,
-default `Information`, configurable under § 18) identifies an ordinary non-`void`
-call result implicitly discarded at statement end (`discard.md` §§ 10–13).
-It names the call and resolved result type, points to the call, supplies the
-selected callable declaration as a related location where available, and offers
-using the result or writing an explicit `discard`. An explicit discard, a `void`
-call, a result consumed by another expression, and a failed call do not receive
-this advisory. Repeated semantic visits to a loop/deferred body produce only one
-occurrence per source statement. Promotion to `Error` is applied after mandatory
-analysis and does not change ownership or must-use semantics. Mandatory
-must-use failures retain their own diagnostic even when `A3001` is disabled.
-CLI, JSON and LSP preserve this identity, severity, source range and help.
-
-**Amendment MD-133 (2026-11-24, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-133-spawn-block-return-type-correction-2026-11-24-20261124.md` § 4).** In an otherwise valid void spawn block ending with such a call, `A3001` adds the explanation that the missing explicit `return` leaves the successful handle as `Task[void]`, `Thread[void]` or `Process[void]` (`rules/concurrency/spawn.md` § 3A(8)). Identity, severity, policy and per-statement deduplication are unchanged, no second advisory is emitted, and the help never becomes an automatic rewrite.
-
-
+§ 25(8) `A3001` / `ownership.implicit-discarded-result` is **retired** by the owner decision of 2026-12-10. Its ID and symbolic name remain reserved for historical diagnostics, not emission or reassignment. An ordinary legally ignored call result is undiagnosed in CLI, JSON and LSP at every policy severity; explicit `discard` is voluntary for such a result (`discard.md` § 12). The MD-133 final-call advisory in a void spawn block is retired as well: child result inference still requires explicit returns and ordinary final calls do not become returns (`spawn.md` § 3A). Separately defined must-use, ownership, borrow and lifecycle errors retain their own identities. The scope of S3005 remains undecided in MD-162; retirement of A3001 does not answer it.
 
 § 25(9) `A3002` / `ownership.useless-explicit-discard` and `A3003` /
 `ownership.redundant-void-discard` (family `ownership`, default `Information`)

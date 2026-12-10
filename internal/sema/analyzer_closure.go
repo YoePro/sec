@@ -177,6 +177,13 @@ func (a *Analyzer) recordFunctionValueCall(call *ast.CallExpression, calleeType 
 			return
 		}
 		a.callGraph.addTargetSetCall(a.currentCallable, a.openFunctionValueTargets(call.Callee, contract), call.Token, CallDispatchFunctionValue, execution)
+		// rules/foundations/attributes.md § 68(8): a named function type's
+		// declared effect guarantees describe invocation through it; every
+		// introduced value proved them (validateNamedFunctionTypeIntroductions).
+		if sameStackExecution(execution) && len(calleeType.FunctionEffectGuarantees) > 0 {
+			a.recordInterfaceInvocationEffects(a.currentCallable, calleeType.FunctionEffectGuarantees, call.Token)
+			return
+		}
 		// rules/errors/panic.md § 21(3)–(4): an unknown target's panic
 		// behavior is unknown, which is never positive @noPanic proof.
 		if sameStackExecution(execution) {

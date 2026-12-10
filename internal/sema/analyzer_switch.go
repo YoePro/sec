@@ -21,6 +21,7 @@ import (
 //   - rules/control-flow/flowcontrol_switch.md — §36 "Sema requirements for subject switch", §37 "Sema requirements for subjectless switch"
 //   - rules/corrections/applied/correction24-20260823.md — "Architectural correction"
 func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
+	errorsBefore := len(a.errors)
 	before := copyAssigned(a.assigned)
 	beforeMoved := copyMoved(a.moved)
 	beforeMoveReasons := copyAvailabilityStates(a.availabilityStates)
@@ -104,7 +105,7 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 		a.activeConditionFacts = append(a.activeConditionFacts[:factsBefore], unmatchedFacts...)
 		testsReachable := a.callGraphPathReachable
 		itemErrors := len(a.errors)
-		itemMatches, alwaysMatches := a.analyzeSwitchCaseItems(clause, hasSubject, subjectType, tracker)
+		itemMatches, alwaysMatches, tests := a.analyzeSwitchCaseItems(clause, hasSubject, subjectType, tracker)
 		// A clause whose alternatives already carry a coverage or type
 		// diagnostic is not reported a second time as path-impossible.
 		itemsDiagnosed := len(a.errors) > itemErrors
@@ -158,6 +159,8 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 		}
 		clauseFlows = append(clauseFlows, ResolvedSwitchClauseFlow{
 			SourceIndex:  i,
+			Source:       clause.Token,
+			Tests:        tests,
 			Default:      clause.Default,
 			ItemCount:    len(clause.Items),
 			FallsThrough: branch.fallsThrough,
@@ -181,8 +184,8 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 		a.warnIncompleteEnumSwitch(stmt, tracker)
 	}
 
-	exhaustive := stmt.Default != nil || tracker.isExhaustive()
-	a.recordResolvedSwitchFlow(stmt, subjectType, hasSubject, exhaustive, clauseFlows)
+	exhaustive := stmt.Default != nil || tracker.isExhaustive() || !unmatchedReachable
+	a.recordResolvedSwitchFlow(stmt, subjectType, hasSubject, exhaustive, clauseFlows, len(a.errors) == errorsBefore)
 	if !exhaustive {
 		joinConstants = append(joinConstants, copyConstInts(a.constInts))
 		joinVariants = append(joinVariants, a.currentKnownVariants())
@@ -232,17 +235,19 @@ func (a *Analyzer) applySwitchEntryMerge(direct branchAnalysis, others ...branch
 //   - rules/control-flow/flowcontrol_switch.md — §6 "Value cases", §8 "Range cases", §10 "Relational cases"
 //   - rules/control-flow/flowcontrol_switch.md — §12 "Subjectless switch", §28 "No pattern matching"
 //   - rules/control-flow/flowcontrol_switch.md — §36 "Sema requirements for subject switch", §37 "Sema requirements for subjectless switch", §40 "Required diagnostics"
-func (a *Analyzer) analyzeSwitchCaseItems(clause *ast.SwitchCase, hasSubject bool, subjectType Type, tracker *switchCoverageTracker) ([]branchAnalysis, bool) {
+func (a *Analyzer) analyzeSwitchCaseItems(clause *ast.SwitchCase, hasSubject bool, subjectType Type, tracker *switchCoverageTracker) ([]branchAnalysis, bool, []ResolvedSwitchTest) {
 	if clause.Default {
-		return nil, false
+		return nil, false, nil
 	}
 	always := false
 
 	// matches holds the analysis state right after each alternative: the
 	// state in which the body is entered when that alternative matches.
 	var matches []branchAnalysis
+	var tests []ResolvedSwitchTest
 	for _, item := range clause.Items {
 		a.analyzeSwitchCaseItem(item, hasSubject, subjectType, tracker)
+		tests = append(tests, a.resolvedSwitchTest(item, hasSubject))
 		if len(clause.Items) > 1 {
 			matches = append(matches, a.currentBranchAnalysisState())
 		}
@@ -255,7 +260,7 @@ func (a *Analyzer) analyzeSwitchCaseItems(clause *ast.SwitchCase, hasSubject boo
 			}
 		}
 	}
-	return matches, always
+	return matches, always, tests
 }
 
 // analyzeSwitchCaseItem validates one case alternative.

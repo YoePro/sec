@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-26
-- **Last updated:** 2026-11-24 (amendments MD-128 transactional creation ownership, MD-129 parent cancellation and detach, MD-133 spawn-block result type and MD-138 execution requirements; see the corresponding files in `rules/corrections/applied/`). Previously 2026-11-09 (modernization: execution-kind-specific semantics; see `rules/corrections/applied/spawn-normative-fix-20261109-20261109.md`)
+- **Last updated:** 2026-12-10 (owner decision: retire A3001); 2026-11-24 (amendments MD-128 transactional creation ownership, MD-129 parent cancellation and detach, MD-133 spawn-block result type and MD-138 execution requirements; see the corresponding files in `rules/corrections/applied/`). Previously 2026-11-09 (modernization: execution-kind-specific semantics; see `rules/corrections/applied/spawn-normative-fix-20261109-20261109.md`)
 - **Document revision:** 2.1
 - **Sec language version:** 0.1 (MD-138 execution requirements: 0.1.1)
 - **Canonical path:** `rules/concurrency/spawn.md`
@@ -216,7 +216,7 @@ let processWorker := try spawn process {     // Process[int], if process result 
 
 **§ 3A(7)** The only intentional asymmetry with ordinary named functions and lambdas is this return-type inference of the existing block form. Ordinary functions and lambdas keep their explicit return type and explicit value-bearing `return`; spawn blocks create no general block expressions or inferred-return lambdas.
 
-**§ 3A(8)** When an otherwise valid void spawn block ends with an ordinary standalone call whose non-void result is implicitly discarded, the existing advisory `A3001` / `ownership.implicit-discarded-result` (`diagnostics.md` § 25(8)) explains that the missing explicit `return` leaves the successful handle as `Task[void]`, `Thread[void]` or `Process[void]`; it keeps its identity, default `Information` severity, policy and deduplication, and no second advisory is emitted. The handle type it names is distinct from the raw creation result `Result[Task[void], TaskSpawnError]` (or its thread/process form). It is not emitted for a void call, an explicit discard, a consumed result, an explicit return, an unresolved or invalid call or a non-void block; a block with earlier value-bearing returns and reachable fallthrough gets its mandatory return-path diagnostic instead. Must-use and non-discardable rules take precedence: an unused `Result` or owning handle is not legalized by being last, and disabling `A3001` legalizes no discard. Inserting `return` is programmer-directed help that may change the handle type, lifecycle and process-transfer requirements, is not offered where the return would violate the kind's requirements, and is never applied by the formatter or a fix-all.
+**§ 3A(8)** Owner decision 2026-12-10 supersedes the MD-133 discarded-final-call advisory. An ordinary legally ignored final call in an otherwise valid void spawn block receives no diagnostic, including no A3001 or replacement advisory; explicit `discard` is voluntary. A final call still does not implicitly return its result: absent explicit value returns, the successful child handle remains `Task[void]`, `Thread[void]` or `Process[void]` where that creation kind is supported. A non-void block with reachable fallthrough retains its mandatory return-path diagnostic. Separately defined must-use and lifecycle rules remain in force.
 
 ```text
 The result of Calculate() (int) is discarded. This spawn block has no
@@ -783,7 +783,7 @@ unbounded recursive task creation detected: Bomb -> spawn Bomb
 
 **§ 27(4)** Where failure-path ownership is involved, diagnostics must identify the reusable source Place, the required explicit `<-`, the selected execution kind and any proven borrow, lifetime or transferability restriction. Diagnostics must not claim an automatic transfer/rollback rule that is not established by the relevant owner.
 
-**§ 27(5)** **Amendment MD-133 (2026-11-24, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-133-spawn-block-return-type-correction-2026-11-24-20261124.md` § 4).** The spawn-block discarded-final-call explanation is part of `A3001` as defined in § 3A(8); a non-void block's missing return path, conflicting return types and an underconstrained return type are mandatory diagnostics.
+**§ 27(5)** Ordinary legally ignored final calls are undiagnosed (§ 3A(8), owner decision 2026-12-10). A non-void block's missing return path, conflicting return types and underconstrained return type remain mandatory diagnostics.
 
 ## § 28 Restrictions
 

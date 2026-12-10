@@ -214,6 +214,7 @@ func formatFunction(out *strings.Builder, fn *Function) {
 		}
 		out.WriteString("    }\n")
 	}
+	formatMatchInitializationFacts(out, fn.Matches)
 	for _, b := range fn.Blocks {
 		fmt.Fprintf(out, "    ^%d", b.ID)
 		if len(b.Parameters) > 0 {
@@ -448,8 +449,10 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerBinary, op.Operands[0], op.Operands[1])
 	case OpDecimalCompare:
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
-	case OpDecimalWiden:
+	case OpDecimalWiden, OpDecimalScale:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
+	case OpDecimalRescale:
+		fmt.Fprintf(out, " %%%d, %%%d", op.Operands[0], op.Operands[1])
 	case OpDecimalNegChecked, OpDecimalBinaryChecked:
 		formatDecimalOperation(out, op)
 	case OpIntBitwise:
@@ -608,6 +611,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 			fmt.Fprintf(out, " edge=%s", op.LoopEdge)
 		}
 		out.WriteByte(']')
+	}
+	if origin, ok := op.TerminalDiscardProvenance(); ok && op.Kind != OpDiscardValue && op.Kind != OpOwnDiscard {
+		fmt.Fprintf(out, " discard-provenance=%s", origin)
 	}
 	formatAllocationContext(out, op.AllocationContext)
 	out.WriteString(formatUnitMetadata(op.UnitMetadata))

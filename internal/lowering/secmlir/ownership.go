@@ -50,7 +50,9 @@ func (e *emitter) emitOwnership(function *semantic.Function, op semantic.Operati
 			return err
 		}
 	}
-	fmt.Fprintf(&e.out, " : (%s) -> ", strings.Join(types, ", "))
+	e.out.WriteByte(' ')
+	e.emitOperationAttributes(op, false)
+	fmt.Fprintf(&e.out, ": (%s) -> ", strings.Join(types, ", "))
 	if len(op.Results) == 0 {
 		e.out.WriteString("()")
 	} else {

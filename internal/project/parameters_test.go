@@ -45,3 +45,49 @@ extra = true
 		t.Errorf("project-level value = %+v", base)
 	}
 }
+
+// Variant, Target and Target-and-Variant parameter overrides apply from
+// least to most specific; each keeps the declared type and cannot introduce
+// a parameter, and an unselected scope is ignored.
+// Rules: rules/projects/projects.md — § 24(8)-(12), § 25(2).
+func TestParseManifestParametersVariantPrecedence(t *testing.T) {
+	manifest := `[parameters]
+service = "plain"
+level = 1
+native = false
+
+[variant.windows-amd64.parameters]
+service = "variant"
+native = true
+
+[target.shop.parameters]
+service = "target"
+level = 2
+
+[target.shop.variant.windows-amd64.parameters]
+service = "both"
+extra = 1
+
+[target.shop.variant.linux-amd64.parameters]
+level = "wrong"
+`
+	parameters, problems := ParseManifestParameters(manifest, "shop", "windows-amd64")
+	if parameters["service"].Text != "both" || parameters["level"].Text != "2" || !parameters["native"].Bool {
+		t.Fatalf("parameters = %+v", parameters)
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "target.shop.variant.windows-amd64 overrides parameter extra") {
+		t.Fatalf("problems = %v", problems)
+	}
+	variantOnly, problems := ParseManifestParameters(manifest, "", "windows-amd64")
+	if len(problems) != 0 || variantOnly["service"].Text != "variant" || variantOnly["level"].Text != "1" {
+		t.Fatalf("variant-only parameters = %+v %v", variantOnly, problems)
+	}
+	targetOnly, problems := ParseManifestParameters(manifest, "shop")
+	if len(problems) != 0 || targetOnly["service"].Text != "target" || targetOnly["native"].Bool {
+		t.Fatalf("target-only parameters = %+v %v", targetOnly, problems)
+	}
+	_, problems = ParseManifestParameters(manifest, "shop", "linux-amd64")
+	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "target.shop.variant.linux-amd64 overrides integer parameter level with a different type") {
+		t.Fatalf("linux problems = %v", problems)
+	}
+}

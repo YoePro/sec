@@ -217,3 +217,48 @@ fn main() int {
 		t.Fatal("no active program")
 	}
 }
+
+// Mutually exclusive variants promise callers the same declared effects:
+// a guarantee present on one variant only changes the public shape, while
+// the same guarantees in another order keep it (attributes.md § 23(2),
+// "compatible declared effects"; § 76 attribute order is not semantic).
+// Rules: rules/foundations/attributes.md — §§ 23(2), 23(5), 76.
+func TestSourceSelectionVariantShapeIncludesDeclaredEffects(t *testing.T) {
+	source := `module main
+
+@target(os: "linux")
+@noPanic
+fn Tick() int {
+    return 1
+}
+
+@target(os: "windows")
+fn Tick() int {
+    return 2
+}
+
+@target(os: "linux")
+@noAlloc
+@noPanic
+fn Quiet() int {
+    return 3
+}
+
+@target(os: "windows")
+@noPanic
+@noAlloc
+fn Quiet() int {
+    return 4
+}
+
+fn main() void {
+    discard Tick()
+    discard Quiet()
+}
+`
+	_, errors := analyzeSelected(t, map[string]string{"main.sec": source}, linuxAmd64(nil))
+	if len(errors) != 1 || errors[0].ID != diagnostics.IncompatibleVariantShape ||
+		!strings.Contains(errors[0].Message, "target variant of `Tick` has public shape fn[0]() int, but the variant at 5:4 has fn[0]() int @noPanic") {
+		t.Fatalf("errors = %v, want one S1235 for Tick only", errors)
+	}
+}

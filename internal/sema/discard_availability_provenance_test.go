@@ -27,8 +27,8 @@ func TestDiscardAvailabilityProvenance(t *testing.T) {
 		t.Fatal(d)
 	}
 	counts := map[DiscardSourceState]int{}
-	for _, state := range a.discardStates {
-		counts[state]++
+	for _, plan := range a.discardConvergence {
+		counts[plan.Before]++
 	}
 	if counts[DiscardSourceAvailable] != 1 || counts[DiscardSourceConditional] != 1 || counts[DiscardSourceUnavailable] != 1 {
 		t.Fatal(counts)

@@ -12,6 +12,9 @@ import (
 // invokes fallback inference or mutates the published analyzer.
 // Rules: rules/tooling/lsp.md — "Completion" and "Recovery nodes".
 func completeSource(uri string, text string, offset int, overlays ...sourceOverlay) []completionItem {
+	if items, recognized := whenConfigCompletionItems(uri, text, offset, firstSourceOverlay(overlays)); recognized {
+		return items
+	}
 	if items, recognized := requireClauseCompletionItems(text, offset); recognized {
 		return items
 	}

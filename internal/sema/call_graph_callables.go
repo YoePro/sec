@@ -26,6 +26,10 @@ type CallableParameterContract struct {
 // Rules: rules/analysis/call_graph.md — "Callable contract", "Open callable
 // contract", "Conservative unknown facts"; rules/declarations/interfaces.md.
 type OpenCallableContract struct {
+	// Guarantees are declaration claims with provenance, never producer proof.
+	// Identity is computed from their semantic set, excluding source coordinates.
+	// Rules: rules/analysis/call_graph.md — §47(5).
+	Guarantees      DeclaredCallableGuarantees `json:"guarantees,omitzero"`
 	Operation       string
 	ID              CallableContractID
 	Parameters      []CallableParameterContract
@@ -52,6 +56,7 @@ func functionTypeGraphContract(typ Type) *OpenCallableContract {
 		return nil
 	}
 	contract := &OpenCallableContract{ReturnType: graphTypeIdentity(*typ.FunctionReturnType),
+		Guarantees: typ.FunctionGuarantees,
 		Capability: normalizedCallableCapability(typ.FunctionCapability), ABI: "Sec", Provenance: "validated-function-type",
 		ExecutionRequirements: slices.Clone(typ.FunctionRequirements), RequirementBody: typ.FunctionRequirementBody}
 	for i, parameter := range typ.FunctionParameterTypes {
@@ -76,7 +81,12 @@ func (contract *OpenCallableContract) setIdentity() {
 		contract.ExecutionRequirements = []string{}
 	}
 	contract.ID = ""
-	key, _ := json.Marshal(contract)
+	identity := *contract
+	identity.Guarantees = DeclaredCallableGuarantees{}
+	key, _ := json.Marshal(identity)
+	if !contract.Guarantees.empty() {
+		key, _ = json.Marshal([]any{json.RawMessage(key), contract.Guarantees.identityKey()})
+	}
 	contract.ID = CallableContractID("callable-contract|" + graphIdentityDigest(key))
 }
 
@@ -179,16 +189,25 @@ func (a *Analyzer) recordInterfaceGraphCall(receiver Type, required Function, so
 // Rules: rules/analysis/call_graph.md — "Unknown callable contract", "One graph per `CompilationPlan`";
 // rules/compiler/incremental_compilation.md — cache compatibility.
 func validGraphCallableContract(contract *OpenCallableContract, scope CallGraphScope) bool {
-	if contract == nil || contract.ReturnType == "" || contract.ABI != "Sec" {
+	if contract == nil || contract.ReturnType == "" {
+		return false
+	}
+	if !contract.Guarantees.valid(scope) {
 		return false
 	}
 	switch contract.Provenance {
 	case "validated-function-type":
-		if contract.Receiver != "" || contract.Operation != "" || (contract.Capability != CallableShared && contract.Capability != CallableMutable && contract.Capability != CallableConsuming) {
+		if contract.ABI != "Sec" || contract.Receiver != "" || contract.Operation != "" || (contract.Capability != CallableShared && contract.Capability != CallableMutable && contract.Capability != CallableConsuming) {
 			return false
 		}
 	case "validated-interface-declaration":
-		if contract.Receiver == "" || contract.Operation == "" {
+		if contract.ABI != "Sec" || contract.Receiver == "" || contract.Operation == "" {
+			return false
+		}
+	case "validated-callable-declaration":
+		if contract.Operation == "" || !isSupportedExternABI(contract.ABI) ||
+			(contract.ReceiverMutable && contract.Receiver == "") ||
+			(contract.Capability != CallableShared && contract.Capability != CallableMutable && contract.Capability != CallableConsuming) {
 			return false
 		}
 	default:
@@ -229,6 +248,7 @@ func validGraphCallableContract(contract *OpenCallableContract, scope CallGraphS
 func interfaceInvocationContract(receiver Type, required Function) *OpenCallableContract {
 	iface := dereferenceType(receiver)
 	contract := &OpenCallableContract{Operation: required.Name, ReturnType: graphTypeIdentity(required.ReturnType), Receiver: graphTypeIdentity(iface),
+		Guarantees:      required.CallableGuarantees,
 		ReceiverMutable: required.ReceiverMutable,
 		ABI:             "Sec", Unsafe: required.Unsafe, Provenance: "validated-interface-declaration",
 		ExecutionRequirements: slices.Clone(required.ExecutionRequirements)}

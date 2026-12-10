@@ -50,7 +50,7 @@ func sameUnitCoordinates(candidate, unitType Type) bool {
 		return false
 	}
 	to, from := effectiveUnitSemantics(candidate), effectiveUnitSemantics(unitType)
-	if !unitKindCompatible(to, from) || to.Role != from.Role {
+	if !unitKindCompatible(to, from) || !unitRoleCompatible(to, from) {
 		return false
 	}
 	factor, offset, ok := unitConversionCoordinates(from, to)

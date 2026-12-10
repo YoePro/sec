@@ -1,0 +1,20 @@
+module main
+
+@noPanic
+fn RegistrationGuard(value: int) void {
+    let mut current := value
+    if current > 0 {
+        defer { assert current > 0 }
+        current = 0
+    }
+}
+
+fn Safe() void {}
+fn Boom() void { panic "boom" }
+
+@noPanic
+fn FutureCallable() void {
+    let mut callback: fn() void := Safe
+    defer { callback() }
+    callback = Boom
+}

@@ -2,10 +2,8 @@ package sema
 
 import (
 	"os"
-	"reflect"
 	"sec/internal/lexer"
 	"sec/internal/parser"
-	"strings"
 	"testing"
 
 	"sec/internal/diagnostics"
@@ -43,8 +41,8 @@ func TestStatementMatchResultsRequireHandling(t *testing.T) {
 }
 
 // TestStatementMatchResultsShareDiscardPolicy verifies that loop/backedge
-// visits retain one advisory per source expression and that advisory policy
-// does not change value/return arms or explicit acknowledgement.
+// visits never diagnose ordinary ignored calls, even with a legacy error
+// policy. Value/return arms and voluntary discard retain their semantics.
 // Rules: rules/control-flow/flowcontrol_match.md §19(2)-(6);
 // rules/control-flow/discard.md §§10-13,38.
 func TestStatementMatchResultsShareDiscardPolicy(t *testing.T) {
@@ -65,37 +63,13 @@ func TestStatementMatchResultsShareDiscardPolicy(t *testing.T) {
 				if level != "default" {
 					a.SetDiagnosticRules(diagnostics.RulePolicy{"ownership.implicit-discarded-result": level})
 				}
-				var previous []Error
 				for repeat := 0; repeat < 2; repeat++ {
-					errors := a.Analyze(program)
-					facts := a.Warnings()
-					severity := diagnostics.SeverityInformation
-					if level == "error" {
-						facts = errors
-						severity = diagnostics.SeverityError
-					} else if len(errors) != 0 {
+					if errors := a.Analyze(program); len(errors) != 0 {
 						t.Fatal(errors)
 					}
-					if level == "warning" {
-						severity = diagnostics.SeverityWarning
+					if facts := a.Warnings(); len(facts) != 0 {
+						t.Fatalf("ordinary match-arm call diagnosed: %+v", facts)
 					}
-					want := 3
-					if level == "off" {
-						want = 0
-					}
-					if len(facts) != want {
-						t.Fatalf("want %d advisories, got %+v", want, facts)
-					}
-					lines := strings.Split(source, "\n")
-					for _, fact := range facts {
-						if fact.ID != diagnostics.ImplicitDiscardedResult || fact.Severity != severity || !strings.Contains(lines[fact.Line-1], "// advisory") || fact.PreviousLine == 0 {
-							t.Errorf("incorrect arm-result advisory: %+v", fact)
-						}
-					}
-					if repeat > 0 && !reflect.DeepEqual(previous, facts) {
-						t.Fatal("unstable repeated analysis")
-					}
-					previous = facts
 				}
 			})
 		}

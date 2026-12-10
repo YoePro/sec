@@ -28,6 +28,9 @@ const (
 	// OpDecimalWiden converts a decimal exactly to decimal128: the 64-bit
 	// coefficient sign-extends and the scale is kept (operators.md § 17(7)).
 	OpDecimalWiden OpKind = "decimal.widen"
+	// OpDecimalScale reads the signed int32 representation scale of a
+	// decimal or decimal128 value (core-library.md §§ 10.1, 10.4).
+	OpDecimalScale OpKind = "decimal.scale"
 )
 
 // DecimalBinaryKind is the arithmetic of decimal.binary-checked.
@@ -56,6 +59,10 @@ type DecimalOperationFacts struct {
 	TruncatingRemainder bool
 	// Failures are the ArithmeticError reasons the operation can produce.
 	Failures []ArithmeticFailureReason
+	// FixedScale is the grid S of a fixed-scale named result type T
+	// (MD-049 § 12(4)): the operands are on S and the exact result is
+	// placed on S without rounding, or fails with PrecisionExhausted.
+	FixedScale *int32
 }
 
 var decimalBinaryKinds = map[sema.ResolvedOperatorKind]DecimalBinaryKind{
@@ -94,6 +101,10 @@ func decimalOperatorKind(resolved sema.ResolvedOperator, op *Operation) bool {
 		PreferredScale:        string(resolved.Decimal.PreferredScale),
 		RoundsInexactQuotient: resolved.Decimal.RoundsInexactQuotient,
 		TruncatingRemainder:   resolved.Decimal.TruncatingRemainder,
+	}
+	if resolved.Decimal.FixedScale != nil {
+		scale := *resolved.Decimal.FixedScale
+		facts.FixedScale = &scale
 	}
 	for _, variant := range resolved.Decimal.PossibleFailures {
 		reason, ok := decimalFailureReasons[variant]
@@ -164,6 +175,9 @@ func formatDecimalOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %%%d", operand)
 	}
 	fmt.Fprintf(out, " {coefficient-bits=%d, preferred-scale=%s", facts.CoefficientBits, facts.PreferredScale)
+	if facts.FixedScale != nil {
+		fmt.Fprintf(out, ", fixed-scale=%d", *facts.FixedScale)
+	}
 	if facts.RoundsInexactQuotient {
 		out.WriteString(", quotient=nearest-even")
 	}
@@ -242,21 +256,27 @@ func verifyDecimalOperation(types *TypeTable, op Operation, values map[ValueID]V
 	if facts.PreferredScale != wantScale {
 		return fmt.Errorf("%s preferred scale %q, want %q", op.Kind, facts.PreferredScale, wantScale)
 	}
-	if facts.RoundsInexactQuotient != (facts.Kind == DecimalBinaryDivide) || facts.TruncatingRemainder != (facts.Kind == DecimalBinaryRemainder) {
+	// A fixed-scale quotient is exact on S or fails (MD-049 § 12(4)).
+	rounds := facts.Kind == DecimalBinaryDivide && facts.FixedScale == nil
+	if facts.RoundsInexactQuotient != rounds || facts.TruncatingRemainder != (facts.Kind == DecimalBinaryRemainder) {
 		return fmt.Errorf("%s rounding/remainder policy does not match kind %q", op.Kind, facts.Kind)
 	}
 	divides := facts.Kind == DecimalBinaryDivide || facts.Kind == DecimalBinaryRemainder
 	seenZero := false
 	for _, reason := range facts.Failures {
 		switch reason {
-		case ArithmeticFailureScaleOverflow, ArithmeticFailurePrecisionExhausted:
+		case ArithmeticFailurePrecisionExhausted:
+		case ArithmeticFailureScaleOverflow:
+			if facts.FixedScale != nil {
+				return fmt.Errorf("%s on a fixed scale cannot overflow the scale", op.Kind)
+			}
 		case ArithmeticFailureDivisionByZero:
 			seenZero = true
 			if !divides {
 				return fmt.Errorf("%s cannot divide by zero", op.Kind)
 			}
 		case ArithmeticFailureReasonOverflow:
-			if facts.Kind != DecimalBinaryDivide {
+			if facts.Kind != DecimalBinaryDivide || facts.FixedScale != nil {
 				return fmt.Errorf("%s: only division reports generic Overflow", op.Kind)
 			}
 		default:
@@ -276,6 +296,26 @@ func verifyDecimalWiden(types *TypeTable, op Operation, values map[ValueID]Value
 		return fmt.Errorf("decimal.widen converts one decimal to decimal128")
 	}
 	return nil
+}
+
+// verifyDecimalScale checks a Scale read: one decimal-family operand and
+// an integer result.
+// Rules: rules/library/core-library.md — §§ 10.1, 10.4.
+func verifyDecimalScale(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(types, values[op.Operands[0]].Type, TypeDecimal, TypeDecimal128) || !isIntegerCarrierType(types, op.Results[0].Type) {
+		return fmt.Errorf("decimal.scale reads the int32 scale of one decimal value")
+	}
+	return nil
+}
+
+// buildDecimalScale reads value.Scale of a decimal or decimal128 value.
+// Rules: rules/library/core-library.md — §§ 10.1, 10.4; rules/types/types.md — § 12.1(1).
+func (fb *functionBuilder) buildDecimalScale(expr *ast.MemberExpression, typeID TypeID) (builtValue, error) {
+	source, err := fb.buildExpr(expr.Object, 0)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.result(Operation{Kind: OpDecimalScale, Operands: []ValueID{source.id}, Location: location(expr.Property.Token)}, typeID), nil
 }
 
 // widenOperand converts value exactly to the wider operand type of a

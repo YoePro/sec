@@ -83,8 +83,18 @@ func lspSourceSelection(analyzer *sema.Analyzer, sourcePath string, overlay sour
 	if targetArch != "" {
 		selection.Target["arch"] = targetArch
 	}
+	selection.Parameters = lspManifestParameters(sourcePath, overlay)
+	return selection
+}
+
+// lspManifestParameters reads the typed compile-time parameters of the
+// manifest governing sourcePath (unsaved manifest first), with the Variant,
+// Target and Target-and-Variant overrides of the editor's plan applied
+// (projects.md §§ 24, 25(2); attributes.md § 27).
+func lspManifestParameters(sourcePath string, overlay sourceOverlay) map[string]sema.CompileTimeParameter {
+	result := map[string]sema.CompileTimeParameter{}
 	if sourcePath == "" {
-		return selection
+		return result
 	}
 	root := findProjectRoot(sourcePath)
 	manifestPath := filepath.Join(root, ".sec", "sec.toml")
@@ -92,19 +102,27 @@ func lspSourceSelection(analyzer *sema.Analyzer, sourcePath string, overlay sour
 	if !ok {
 		data, err := os.ReadFile(manifestPath)
 		if err != nil {
-			return selection
+			return result
 		}
 		manifest = string(data)
 	}
-	targetName := ""
+	targetName, variantName := "", ""
 	if owner, found := project.TargetForSource(project.ParseManifestTargets(manifest), root, sourcePath); found {
 		targetName = owner.Name
 	}
-	parameters, _ := project.ParseManifestParameters(manifest, targetName)
-	for name, parameter := range parameters {
-		selection.Parameters[name] = sema.CompileTimeParameter{Kind: parameter.Kind, Bool: parameter.Bool, Text: parameter.Text}
+	// The editor's explicit Target/Variant selection is the plan whose
+	// Variant and Target-and-Variant overrides apply (projects.md § 25(2)).
+	if selected, ok := overlay.Targets[normalizedSourcePath(root)]; ok {
+		if selected.LogicalTarget != "" {
+			targetName = selected.LogicalTarget
+		}
+		variantName = selected.Variant
 	}
-	return selection
+	parameters, _ := project.ParseManifestParameters(manifest, targetName, variantName)
+	for name, parameter := range parameters {
+		result[name] = sema.CompileTimeParameter{Kind: parameter.Kind, Bool: parameter.Bool, Text: parameter.Text}
+	}
+	return result
 }
 
 // lspDiagnosticRules reads the governing project's `[diagnostics.rules]`

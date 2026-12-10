@@ -650,6 +650,10 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.decimal.cmp", "predicate", string(operation.IntegerCompare), values)
 	case semantic.OpDecimalWiden:
 		return e.emitSemanticIntegerOperation(operation, "sec.decimal.widen", "", "", values)
+	case semantic.OpDecimalScale:
+		return e.emitSemanticIntegerOperation(operation, "sec.decimal.scale", "", "", values)
+	case semantic.OpDecimalRescale:
+		return e.emitSemanticIntegerOperation(operation, "sec.decimal.rescale", "", "", values)
 	case semantic.OpIntBitwise:
 		return e.emitSemanticIntegerOperation(operation, "sec.int.bitwise", "kind", string(operation.IntegerBitwise), values)
 	case semantic.OpIntShiftChecked:

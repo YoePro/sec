@@ -108,7 +108,7 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	a.mergeLoopExitReferenceOrigins(loopSymbols, breakFrame)
 	a.restoreConstInts(previousConstInts)
 	a.assigned = previousAssigned
-	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame)
+	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame, true, true, bodyFallsThrough)
 	a.closedResources = mergeLoopClosedResourceState(previousClosedResources, loopClosedResources, breakFrame, bodyFallsThrough, false)
 	a.borrows = mergeLoopBorrowState(previousBorrows, loopBorrows, breakFrame)
 	a.localRefContainers = mergeLoopReferenceState(previousLocalRefContainers, loopLocalRefContainers, breakFrame)

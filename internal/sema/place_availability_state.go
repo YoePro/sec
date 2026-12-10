@@ -16,6 +16,7 @@ type placeAvailability uint8
 const (
 	availabilityUnavailable placeAvailability = iota
 	availabilityConditional
+	availabilityAvailable
 )
 
 type unavailablePlaceState struct {
@@ -24,6 +25,17 @@ type unavailablePlaceState struct {
 }
 
 type placeAvailabilityStates map[string]unavailablePlaceState
+
+// joinPlaceAvailability is the continuing-path availability lattice: agreeing
+// predecessors preserve certainty; Available and Unavailable join to Conditional,
+// which also absorbs any further predecessor. Diagnostic causes stay separate.
+// Rules: rules/memory/ownership.md §§5–6,20–21; destruction.md §11.1.
+func joinPlaceAvailability(left, right placeAvailability) placeAvailability {
+	if left == right {
+		return left
+	}
+	return availabilityConditional
+}
 
 // unavailableState records a definite ownership end independently of its cause.
 // Rules: rules/memory/ownership.md §§5.5,6.
@@ -56,7 +68,7 @@ func mergeContinuingMoveState(beforeMoved map[string]lexer.Token, beforeStates p
 	states := placeAvailabilityStates{}
 	present := map[string]int{}
 	reasons := map[string][]string{}
-	conditional := map[string]bool{}
+	joined := map[string]placeAvailability{}
 	paths := 0
 	for _, branch := range branches {
 		if !branch.continues {
@@ -67,7 +79,11 @@ func mergeContinuingMoveState(beforeMoved map[string]lexer.Token, beforeStates p
 			present[place]++
 			state := branch.availabilityStates[place]
 			reasons[place] = append(reasons[place], state.Reasons)
-			conditional[place] = conditional[place] || isConditionallyUnavailable(state)
+			if present[place] == 1 {
+				joined[place] = state.Availability
+			} else {
+				joined[place] = joinPlaceAvailability(joined[place], state.Availability)
+			}
 			if _, exists := moved[place]; !exists {
 				moved[place] = token
 			}
@@ -78,8 +94,9 @@ func mergeContinuingMoveState(beforeMoved map[string]lexer.Token, beforeStates p
 	}
 	for place := range moved {
 		state := unavailableState(joinAvailabilityReasons(reasons[place]))
-		if present[place] < paths || conditional[place] {
-			state.Availability = availabilityConditional
+		state.Availability = joined[place]
+		if present[place] < paths {
+			state.Availability = joinPlaceAvailability(state.Availability, availabilityAvailable)
 		}
 		states[place] = state
 	}

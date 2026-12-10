@@ -11,7 +11,8 @@ import (
 // Rules: rules/control-flow/flowcontrol_match.md — Payload bindings, Guards;
 // rules/control-flow/flowcontrol_match.md — §19(2)-(6);
 // rules/memory/borrowing.md — §§8,33(3); rules/concurrency/atomics.md — §44(4–5).
-func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo) (Type, branchAnalysis) {
+func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo) (result Type, branch branchAnalysis) {
+	delete(a.matchArmFlows, arm)
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
@@ -127,6 +128,11 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		a.borrows = previousBorrows
 		a.localRefContainers = previousLocalRefContainers
 		a.arenaGenerations = previousArenaGenerations
+	}()
+	valueContext := a.matchArmValueContext
+	defer func() {
+		a.recordMatchArmFlow(arm, valueContext)
+		branch.continues = a.matchArmFlows[arm].CanContinue()
 	}()
 
 	if arm.Guard != nil {

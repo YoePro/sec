@@ -548,15 +548,19 @@ type LoopRecord struct {
 }
 
 type MatchRecord struct {
-	ID           MatchID
-	Subject      ValueID
-	SubjectType  TypeID
-	ResultType   TypeID
-	ValueContext bool
-	Exhaustive   bool
-	Arms         []MatchArmRecord
-	MergeBlock   BlockID
-	Location     Location
+	// SubjectStorage names the single possibly-empty subject Place. Subject is
+	// absent in this form; initialized views belong to individual variant arms.
+	// Rules: rules/control-flow/flowcontrol_match.md §§3,11; semantic_ir.md §69.
+	SubjectStorage StorageID
+	ID             MatchID
+	Subject        ValueID
+	SubjectType    TypeID
+	ResultType     TypeID
+	ValueContext   bool
+	Exhaustive     bool
+	Arms           []MatchArmRecord
+	MergeBlock     BlockID
+	Location       Location
 	// ProvenActive is Sema's soundly proven reachable subset of a union
 	// subject (MD-042), distinct from the declared variant domain and from
 	// source-order arm coverage; nil without a proof (semantic_ir.md § 71(6)).
@@ -574,16 +578,20 @@ type MatchVariantProof struct {
 }
 
 type MatchArmRecord struct {
-	SourceIndex  int
-	PatternKind  string
-	PatternBlock BlockID
-	GuardBlock   BlockID
-	BodyBlock    BlockID
-	VariantIndex UnionVariantIndex
-	EnumValue    *big.Int
-	Guarded      bool
-	Flow         string
-	Location     Location
+	// Initialization proves the source Place initialized before Subject is read.
+	// Subject is absent on empty/catch-all arms, which do not inspect a value.
+	Initialization *MatchInitializationCFG
+	Subject        ValueID
+	SourceIndex    int
+	PatternKind    string
+	PatternBlock   BlockID
+	GuardBlock     BlockID
+	BodyBlock      BlockID
+	VariantIndex   UnionVariantIndex
+	EnumValue      *big.Int
+	Guarded        bool
+	Flow           string
+	Location       Location
 	// ProvenInactive marks a legal arm excluded by the match's ProvenActive
 	// proof; it keeps its lowered body and ownership facts.
 	ProvenInactive bool
@@ -726,6 +734,7 @@ type DiscardProvenance string
 const (
 	DiscardExplicit           DiscardProvenance = "explicit"
 	DiscardImplicitCallResult DiscardProvenance = "implicit-call-result"
+	DiscardCompilerTemporary  DiscardProvenance = "compiler-temporary"
 )
 
 type IntegerCheckedBinaryKind string
@@ -1057,8 +1066,10 @@ type Operation struct {
 	// PanicReasonID and PanicReason identify the registered panic reason of
 	// an OpPanic; PanicMessage is its static literal message when
 	// PanicHasMessage is set.
-	// DiscardProvenance and DiscardTrivial describe an OpDiscardValue: its
-	// source and whether the consumed value is trivially destructible.
+	// DiscardProvenance records an explicit origin on terminal value, Place or
+	// borrow-holder actions; specialized ownership operations also expose their
+	// existing origin/cause through TerminalDiscardProvenance. DiscardTrivial
+	// classifies the consumed value of OpDiscardValue (discard.md §36).
 	DiscardProvenance DiscardProvenance
 	DiscardTrivial    bool
 	PanicReasonID     uint16

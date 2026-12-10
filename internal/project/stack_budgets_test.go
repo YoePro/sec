@@ -169,7 +169,7 @@ func TestStackBudgetConfigurationDiagnostics(t *testing.T) {
 		}
 	}
 
-	manifest := manifestFixture(t) + "\n[variant.other.stack]\nmain = -5\n"
+	manifest := manifestFixture(t) + "\n[variant.linux-amd64.stack]\nmain = -5\n"
 	published, problems := ParseManifest(filepath.Join(t.TempDir(), ".sec", "sec.toml"), manifest)
 	if published != nil || len(problems) != 1 || problems[0].ID != diagnostics.ConfigurationStackInvalidByteCount || !strings.Contains(problems[0].Error(), "C1002") {
 		t.Fatalf("manifest with an invalid stack table = %v, %v", published, problems)

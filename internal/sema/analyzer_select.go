@@ -115,12 +115,12 @@ func selectHasDefault(stmt *ast.SelectStatement) bool {
 // no no-branch continuation: pre-commit cancellation terminates execution.
 // Rules: rules/concurrency/select.md — §§4(4),35;
 // rules/concurrency/cancellation.md — §§14,26.
-func selectDefinitelyReturns(stmt *ast.SelectStatement) bool {
+func (a *Analyzer) selectDefinitelyReturns(stmt *ast.SelectStatement) bool {
 	if stmt == nil || len(stmt.Branches) == 0 {
 		return false
 	}
 	for _, branch := range stmt.Branches {
-		if branch == nil || !blockDefinitelyReturns(branch.Body) {
+		if branch == nil || !a.blockDefinitelyReturns(branch.Body) {
 			return false
 		}
 	}

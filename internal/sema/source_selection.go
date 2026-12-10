@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"sec/internal/ast"
+	"sec/internal/ast/walk"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
@@ -409,7 +410,21 @@ func declarationShape(statement ast.Statement) string {
 		if statement.ReturnType != nil {
 			result = typeReferenceDisplayName(statement.ReturnType)
 		}
-		return fmt.Sprintf("fn[%d](%s) %s", len(statement.GenericParameters), strings.Join(parameters, ", "), result)
+		shape := fmt.Sprintf("fn[%d](%s) %s", len(statement.GenericParameters), strings.Join(parameters, ", "), result)
+		if statement.Unsafe {
+			shape = "unsafe " + shape
+		}
+		if statement.Extern {
+			abi := statement.ABI
+			if abi == "" {
+				abi = "default"
+			}
+			shape = "extern(" + abi + ") " + shape
+		}
+		if effects := declaredEffectShape(statement.Attributes); effects != "" {
+			shape += " " + effects
+		}
+		return shape
 	case *ast.LetStatement:
 		declared := "inferred"
 		if statement.Type != nil {
@@ -422,6 +437,48 @@ func declarationShape(statement ast.Statement) string {
 		return "let " + mutable + declared
 	}
 	return fmt.Sprintf("%T", statement)
+}
+
+// variantEffectAttributes are the declared effect and callable guarantees
+// that belong to a function variant's public shape (attributes.md § 23(2)
+// "compatible declared effects"); selection attributes and target-binding
+// details such as @address or @interrupt vectors may differ (§ 23(5)).
+var variantEffectAttributes = map[string]bool{
+	"noAlloc": true, "noPanic": true, "noBlock": true, "isr": true,
+	"interruptSafe": true, "stackBound": true, "noReentry": true,
+}
+
+// declaredEffectShape renders the declared guarantees of a variant in a
+// canonical order, with their arguments, so variants that promise different
+// effects to callers have different public shapes.
+//
+// Rules: rules/foundations/attributes.md — § 23(2), § 76 "Attribute order".
+func declaredEffectShape(attributes []*ast.Attribute) string {
+	effects := []string{}
+	for _, attribute := range attributes {
+		if attribute == nil || attribute.Name == nil || !variantEffectAttributes[attribute.Name.Value] {
+			continue
+		}
+		arguments := []string{}
+		for _, argument := range attribute.Arguments {
+			if argument == nil || argument.Value == nil {
+				continue
+			}
+			text := argument.Value.String()
+			if argument.Name != nil {
+				text = argument.Name.Value + ": " + text
+			}
+			arguments = append(arguments, text)
+		}
+		sort.Strings(arguments)
+		effect := "@" + attribute.Name.Value
+		if len(arguments) > 0 {
+			effect += "(" + strings.Join(arguments, ", ") + ")"
+		}
+		effects = append(effects, effect)
+	}
+	sort.Strings(effects)
+	return strings.Join(effects, " ")
 }
 
 func attachPrevious(e *Error, previous lexer.Token) {
@@ -501,6 +558,15 @@ func (a *Analyzer) explainUnavailableVariants() {
 // variantCondition renders the selection that excluded a declaration: its
 // file-level target, its @target selectors and its @when condition.
 func (a *Analyzer) variantCondition(statement ast.Statement) string {
+	parts := a.variantConditionParts(statement)
+	if len(parts) == 0 {
+		return "unconditional"
+	}
+	return strings.Join(parts, ", ")
+}
+
+// variantConditionParts lists the selection conditions of one declaration.
+func (a *Analyzer) variantConditionParts(statement ast.Statement) []string {
 	parts := []string{}
 	file := selectionStatementToken(statement).File
 	for _, candidate := range a.fileTargets[file] {
@@ -521,8 +587,140 @@ func (a *Analyzer) variantCondition(statement ast.Statement) string {
 			}
 		}
 	}
-	if len(parts) == 0 {
-		return "unconditional"
+	return parts
+}
+
+// SourceExclusion explains why source selection left a top-level statement
+// out of the current compilation plan (attributes.md §§ 31, 81): Requires
+// renders its file-level @target, @target selectors and @when conditions,
+// Current the plan's target identity and the values of the compile-time
+// parameters its @when conditions read.
+type SourceExclusion struct {
+	Statement ast.Statement
+	Requires  []string
+	Current   []string
+}
+
+// SourceExclusionAt returns the exclusion of the excluded top-level
+// statement whose parser-token span contains byte offset in file.
+//
+// Rules: rules/foundations/attributes.md — §§ 31, 81; rules/tooling/lsp.md — "Hover".
+func (a *Analyzer) SourceExclusionAt(file string, offset int) (SourceExclusion, bool) {
+	if a == nil || a.sourceSelection == nil {
+		return SourceExclusion{}, false
 	}
-	return strings.Join(parts, ", ")
+	for _, statement := range a.excludedStatements {
+		if selectionStatementToken(statement).File != file {
+			continue
+		}
+		start, end, ok := walk.Span(statement)
+		if !ok || offset < start || offset >= end {
+			continue
+		}
+		return SourceExclusion{Statement: statement, Requires: a.variantConditionParts(statement), Current: a.currentSelectionFacts(statement)}, true
+	}
+	return SourceExclusion{}, false
+}
+
+// ActivePlanSelection renders the plan's target identity in selector order
+// (attributes.md § 81(1) "active compilation plan").
+func (a *Analyzer) ActivePlanSelection() []string {
+	if a == nil || a.sourceSelection == nil {
+		return nil
+	}
+	plan := []string{}
+	for _, name := range []string{"os", "arch", "cpu", "device", "board"} {
+		if value, ok := a.sourceSelection.Target[name]; ok {
+			plan = append(plan, name+" = "+strconv.Quote(value))
+		}
+	}
+	return plan
+}
+
+// currentSelectionFacts lists the plan facts a statement's selection reads:
+// the target identity and every config.<name> its @when conditions name.
+func (a *Analyzer) currentSelectionFacts(statement ast.Statement) []string {
+	current := a.ActivePlanSelection()
+	seen := map[string]bool{}
+	for _, attribute := range ast.StatementAttributes(statement) {
+		if attribute == nil || attribute.Name == nil || attribute.Name.Value != "when" {
+			continue
+		}
+		walk.Inspect(attribute, func(node any) error {
+			member, ok := node.(*ast.MemberExpression)
+			if !ok || member.Property == nil {
+				return nil
+			}
+			if object, ok := member.Object.(*ast.Identifier); !ok || object.Value != "config" || seen[member.Property.Value] {
+				return nil
+			}
+			seen[member.Property.Value] = true
+			parameter, defined := a.sourceSelection.Parameters[member.Property.Value]
+			switch {
+			case !defined:
+				current = append(current, "config."+member.Property.Value+" is not declared")
+			case parameter.Kind == "bool":
+				current = append(current, fmt.Sprintf("config.%s = %t", member.Property.Value, parameter.Bool))
+			case parameter.Kind == "string":
+				current = append(current, "config."+member.Property.Value+" = "+strconv.Quote(parameter.Text))
+			default:
+				current = append(current, "config."+member.Property.Value+" = "+parameter.Text)
+			}
+			return nil
+		})
+	}
+	return current
+}
+
+// CompileTimeParameterUse is one `config.<name>` read by an `@when`
+// condition, with the typed value the active plan gives it. Declared is
+// false when the plan's manifest defines no such parameter.
+type CompileTimeParameterUse struct {
+	Name      string
+	Parameter CompileTimeParameter
+	Declared  bool
+	Token     lexer.Token
+}
+
+// CompileTimeParameterAt returns the `config.<name>` reference of an `@when`
+// condition at a byte offset of file, in active or excluded source, resolved
+// against the plan's typed compile-time parameters.
+// Rules: rules/foundations/attributes.md — §§ 27, 28, 81; rules/projects/projects.md — §§ 24, 25.
+func (a *Analyzer) CompileTimeParameterAt(file string, offset int) (CompileTimeParameterUse, bool) {
+	if a == nil || a.sourceSelection == nil {
+		return CompileTimeParameterUse{}, false
+	}
+	statements := append([]ast.Statement(nil), a.excludedStatements...)
+	if a.activeProgram != nil {
+		statements = append(statements, a.activeProgram.Statements...)
+	}
+	var found CompileTimeParameterUse
+	ok := false
+	for _, statement := range statements {
+		if ok {
+			break
+		}
+		walk.Inspect(statement, func(node any) error {
+			attribute, isAttribute := node.(*ast.Attribute)
+			if ok || !isAttribute || attribute == nil || attribute.Name == nil || attribute.Name.Value != "when" || attribute.Token.File != file {
+				return nil
+			}
+			walk.Inspect(attribute, func(node any) error {
+				member, isMember := node.(*ast.MemberExpression)
+				if ok || !isMember || member.Property == nil {
+					return nil
+				}
+				object, isIdentifier := member.Object.(*ast.Identifier)
+				if !isIdentifier || object.Value != "config" || offset < object.Token.ByteStart || offset >= member.Property.Token.ByteEnd {
+					return nil
+				}
+				parameter, declared := a.sourceSelection.Parameters[member.Property.Value]
+				found = CompileTimeParameterUse{Name: member.Property.Value, Parameter: parameter, Declared: declared, Token: member.Property.Token}
+				ok = true
+				return nil
+			})
+			return nil
+		})
+	}
+	return found, ok
 }

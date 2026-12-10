@@ -125,7 +125,6 @@ fn Safe() int {
     case Boom():
         return 2
     }
-    return 0
 }
 `), nil)
 	})

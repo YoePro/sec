@@ -310,7 +310,7 @@ func (p *Parser) parseAttribute() (*ast.Attribute, bool) {
 	spec, known := compilerKnownAttributes[nameToken.Lexeme]
 	if !known {
 		p.addDiagnostic(compilerdiagnostics.UnknownAttribute, attributeToken, nil, &nameToken,
-			"unknown attribute @%s at %d:%d", nameToken.Lexeme, attributeToken.Line, attributeToken.Column)
+			"unknown attribute @%s at %d:%d%s", nameToken.Lexeme, attributeToken.Line, attributeToken.Column, layoutModifierAttributeHint(nameToken.Lexeme))
 		if p.peekToken.Type == lexer.LPAREN {
 			p.consumeAttributeArguments()
 		}

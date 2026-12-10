@@ -101,6 +101,34 @@ public:
 
 // Retain storage/call/CFG metadata while substituting only the resolved
 // enum representation (lowering v7 sections 1–3; layout.md § 14).
+// try over checked arithmetic maps the failure reason to core
+// ArithmeticError (errorhandling.md § 3.4; operators.md § 27.4). The mapping
+// stays in place for the checked-guard verification of
+// sec-lower-checked-integers; here its result takes the enum's integer
+// carrier and keeps each case value by name, which
+// sec-lower-failure-endpoints selects from the reason code.
+class ArithmeticErrorFromReasonLowering
+    : public OpConversionPattern<sec::ArithmeticErrorFromReasonOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArithmeticErrorFromReasonOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = dyn_cast<sec::EnumType>(op.getResult().getType());
+    if (!type || !isOrdinaryIntegerEnum(type))
+      return rewriter.notifyMatchFailure(op, "requires an integer core::ArithmeticError");
+    SmallVector<NamedAttribute> cases;
+    for (Attribute attribute : type.getCases()) {
+      auto member = cast<sec::EnumCaseAttr>(attribute);
+      cases.push_back(rewriter.getNamedAttr(member.getName(), member.getValue()));
+    }
+    auto replacement = rewriter.create<sec::ArithmeticErrorFromReasonOp>(
+        op.getLoc(), type.getUnderlying(), adaptor.getReason());
+    replacement->setAttr("sec.arithmetic_error_cases", rewriter.getDictionaryAttr(cases));
+    rewriter.replaceOp(op, replacement.getResult());
+    return success();
+  }
+};
+
 class EnumTransportLowering : public ConversionPattern {
 public:
   EnumTransportLowering(TypeConverter &converter, MLIRContext *context,
@@ -205,7 +233,7 @@ struct LowerIntegerEnumsPass
       return signalPassFailure();
     RewritePatternSet patterns(context);
     patterns.add<EnumConstantLowering, EnumCompareLowering, EnumFunctionLowering,
-                 EnumToIntegerLowering>(converter, context);
+                 EnumToIntegerLowering, ArithmeticErrorFromReasonLowering>(converter, context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
     for (StringRef name : {sec::StorageDeclareOp::getOperationName(),

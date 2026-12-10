@@ -45,7 +45,12 @@ func (e *emitter) emitDecimalOperation(operation semantic.Operation, values map[
 	if facts.TruncatingRemainder {
 		e.out.WriteString(`, remainder = "truncating"`)
 	}
-	e.out.WriteString(`, scale_policy = "nearest-exact"}>`)
+	if facts.FixedScale != nil {
+		// MD-049 § 12(4): the exact result is placed on the type's grid S.
+		fmt.Fprintf(&e.out, `, fixed_scale = %d : i32, scale_policy = "fixed-scale"}>`, *facts.FixedScale)
+	} else {
+		e.out.WriteString(`, scale_policy = "nearest-exact"}>`)
+	}
 	if operation.TryHandlerKind != "" || operation.MatchID != 0 {
 		e.out.WriteByte(' ')
 		e.emitOperationAttributes(operation, false)

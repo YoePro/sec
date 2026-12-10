@@ -20,7 +20,6 @@ func (a *Analyzer) analyzeExpressionStatement(stmt *ast.ExpressionStatement) Typ
 		}
 		a.statementTries[tryExpr] = true
 	}
-	errorsBefore := len(a.errors)
 	exprType, _ := a.inferExpression(stmt.Expression)
 	if _, ok := stmt.Expression.(*ast.SpawnExpression); ok && exprType.Kind != InvalidType {
 		a.addErrorAtTokenWithMetadata(stmt.Token, diagnostics.UnhandledMustUseResult,
@@ -43,9 +42,6 @@ func (a *Analyzer) analyzeExpressionStatement(stmt *ast.ExpressionStatement) Typ
 				"Bind the result and resolve its lifecycle obligation instead of ignoring it.",
 				"result of %s has type %s and cannot be implicitly discarded", expressionStatementDisplayName(stmt.Expression), typeDisplayName(exprType))
 			return exprType
-		}
-		if isCallLikeExpression(stmt.Expression) && len(a.errors) == errorsBefore {
-			a.recordImplicitDiscard(stmt, exprType)
 		}
 		a.endTemporaryArenaBacking(stmt.Expression)
 		return exprType

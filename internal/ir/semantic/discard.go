@@ -19,6 +19,9 @@ import (
 //   - rules/control-flow/discard.md — §§ 3, 5, 9, 36
 func (fb *functionBuilder) buildDiscard(stmt *ast.DiscardStatement) error {
 	loc := location(stmt.Token)
+	if plan, resolved := fb.owner.analyzer.ResolvedDiscardConvergenceOf(stmt); resolved && plan.Consumption == sema.DiscardConsumeNever {
+		return nil
+	}
 	if stmt.Name != nil {
 		fact, ok := fb.owner.analyzer.ResolvedBindingOf(stmt.Name)
 		if !ok {
@@ -32,7 +35,7 @@ func (fb *functionBuilder) buildDiscard(stmt *ast.DiscardStatement) error {
 			return fb.unsupported("discard of a binding without semantic storage", stmt.Token)
 		}
 		if bind.storage == 0 {
-			if handled, err := fb.discardSliceHolder(builtValue{id: bind.value, typ: bind.typ}, stmt.Token); handled {
+			if handled, err := fb.discardSliceHolder(builtValue{id: bind.value, typ: bind.typ}, DiscardExplicit, stmt.Token); handled {
 				return err
 			}
 		}
@@ -63,7 +66,7 @@ func (fb *functionBuilder) buildDiscard(stmt *ast.DiscardStatement) error {
 // the ended field, as after a field move (discard.md §§ 26, 35; destruction.md § 12).
 func (fb *functionBuilder) discardOwnedField(stmt *ast.DiscardStatement, member *ast.MemberExpression, loc Location) (bool, error) {
 	typ, typed := fb.owner.analyzer.ResolvedTypeOf(member)
-	state, resolved := fb.owner.analyzer.ResolvedDiscardSourceStateOf(stmt)
+	convergence, resolved := fb.owner.analyzer.ResolvedDiscardConvergenceOf(stmt)
 	if !typed || !resolved || fb.owner.triviallyDestructible(typ) || fb.owner.maxPackage < ownershipLoweringPackage {
 		return false, nil
 	}
@@ -75,7 +78,7 @@ func (fb *functionBuilder) discardOwnedField(stmt *ast.DiscardStatement, member 
 	if !stored {
 		return true, fb.unsupported("P17 discard of a field of an owner without storage", member.Token)
 	}
-	if state == sema.DiscardSourceUnavailable {
+	if convergence.Consumption == sema.DiscardConsumeNever {
 		return true, nil
 	}
 	planID, err := fb.owner.importDestructionPlans(sema.ResolveDestructionPlans(typ), typ)
@@ -86,8 +89,8 @@ func (fb *functionBuilder) discardOwnedField(stmt *ast.DiscardStatement, member 
 	if err != nil {
 		return true, err
 	}
-	if state == sema.DiscardSourceConditional {
-		fb.emit(Operation{Kind: OpOwnDestroyPlace, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: true}, Location: loc})
+	if convergence.Consumption == sema.DiscardConsumeIfAvailable {
+		fb.emit(Operation{Kind: OpOwnDestroyPlace, DiscardProvenance: DiscardExplicit, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: true}, Location: loc})
 		return true, nil
 	}
 	element, _ := fb.owner.module.Types.Lookup(place.typ)
@@ -112,7 +115,7 @@ func (fb *functionBuilder) discardExpression(expr ast.Expression, provenance Dis
 	if err != nil {
 		return err
 	}
-	if handled, err := fb.discardSliceHolder(value, token); handled {
+	if handled, err := fb.discardSliceHolder(value, provenance, token); handled {
 		return err
 	}
 	fb.emit(Operation{Kind: OpDiscardValue, Operands: []ValueID{value.id}, DiscardProvenance: provenance, DiscardTrivial: true, Location: location(token)})
@@ -127,15 +130,18 @@ func (fb *functionBuilder) discardOwnedBinding(stmt *ast.DiscardStatement, fact 
 	if fb.owner.maxPackage < ownershipLoweringPackage {
 		return fb.unsupported("discard of a binding that needs destruction", stmt.Token)
 	}
-	state, _ := fb.owner.analyzer.ResolvedDiscardSourceStateOf(stmt)
-	switch state {
-	case sema.DiscardSourceUnavailable:
+	convergence, resolved := fb.owner.analyzer.ResolvedDiscardConvergenceOf(stmt)
+	if !resolved || convergence.After != sema.DiscardSourceUnavailable {
+		return fb.unsupported("discard without validated convergence facts", stmt.Token)
+	}
+	switch convergence.Consumption {
+	case sema.DiscardConsumeNever:
 		return nil
-	case sema.DiscardSourceAvailable, sema.DiscardSourceConditional:
+	case sema.DiscardConsumeAlways, sema.DiscardConsumeIfAvailable:
 	default:
 		return fb.unsupported("discard of an unresolved source state", stmt.Token)
 	}
-	conditional := state == sema.DiscardSourceConditional
+	conditional := convergence.Consumption == sema.DiscardConsumeIfAvailable
 	action, tracked := fb.trackedActions[fact.ID]
 	if !tracked {
 		return fb.unsupported("discard of an owned value without a tracked registration", stmt.Token)
@@ -148,7 +154,7 @@ func (fb *functionBuilder) discardOwnedBinding(stmt *ast.DiscardStatement, fact 
 	if owned, stored := fb.ownedStorages[fact.ID]; stored && conditional {
 		// Nothing can move out of a Place that may hold nothing, so it ends in place.
 		place := fb.ownedStoragePlace(owned, stmt.Token)
-		fb.emit(Operation{Kind: OpOwnDestroyPlace, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: true}, Location: loc})
+		fb.emit(Operation{Kind: OpOwnDestroyPlace, DiscardProvenance: DiscardExplicit, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: true}, Location: loc})
 		fb.emitAll(fb.ownedCancels(fact.ID, action, "discarded", true, loc))
 		return nil
 	} else if stored {
@@ -187,10 +193,7 @@ func (fb *functionBuilder) discardFreshOwned(expr ast.Expression, typ sema.Type,
 	if err != nil {
 		return err
 	}
-	origin := "explicit"
-	if provenance == DiscardImplicitCallResult {
-		origin = "implicit-call-result"
-	}
+	origin := string(provenance)
 	fb.emit(Operation{Kind: OpOwnDiscard, Operands: []ValueID{value.id}, Ownership: &OwnershipFacts{DiscardOrigin: origin, DestructionPlan: planID}, Location: location(token)})
 	return nil
 }
@@ -199,7 +202,7 @@ func (fb *functionBuilder) discardFreshOwned(expr ast.Expression, typ sema.Type,
 // marker. It does not copy/destroy elements or discard the backing storage.
 // Rules: rules/compiler/semantic_ir.md — §126.5,21;
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§42,63.
-func (fb *functionBuilder) discardSliceHolder(value builtValue, token lexer.Token) (bool, error) {
+func (fb *functionBuilder) discardSliceHolder(value builtValue, provenance DiscardProvenance, token lexer.Token) (bool, error) {
 	typ, _ := fb.owner.module.Types.Lookup(value.typ)
 	if !boundedView(typ.Kind) {
 		return false, nil
@@ -216,13 +219,19 @@ func (fb *functionBuilder) discardSliceHolder(value builtValue, token lexer.Toke
 			return true, nil
 		}
 	}
-	fb.emit(Operation{Kind: OpReferenceEndBorrow, Operands: []ValueID{value.id}, Reference: cloneReferenceMetadata(facts), Location: location(token)})
+	fb.emit(Operation{Kind: OpReferenceEndBorrow, DiscardProvenance: provenance, Operands: []ValueID{value.id}, Reference: cloneReferenceMetadata(facts), Location: location(token)})
 	return true, nil
 }
 
+// verifyDiscardValue validates the terminal operand shape, provenance and trivial
+// classification; non-trivial destruction uses the specialized own.* operations.
+// Rules: rules/control-flow/discard.md §36; rules/compiler/semantic_ir.md §39.
 func verifyDiscardValue(op Operation, storages map[StorageID]Storage) error {
-	if op.DiscardProvenance != DiscardExplicit && op.DiscardProvenance != DiscardImplicitCallResult {
+	if !op.DiscardProvenance.Valid() {
 		return fmt.Errorf("invalid discard provenance %q", op.DiscardProvenance)
+	}
+	if !op.DiscardTrivial {
+		return fmt.Errorf("discard.value requires trivial destruction; use a resolved ownership destruction plan")
 	}
 	if len(op.Results) != 0 || len(op.Successors) != 0 {
 		return fmt.Errorf("discard.value has no results or successors")

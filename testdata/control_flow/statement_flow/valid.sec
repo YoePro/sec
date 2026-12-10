@@ -1,0 +1,53 @@
+module main
+
+enum Alias { First = 10, Same = 10, Second = 20 }
+
+fn Selected(value: Option[int]) int {
+    select {
+        default => {
+            match value {
+                Some(number) => { return number }
+                None => { return 0 }
+            }
+        }
+    }
+}
+
+fn SelectedAlias(value: Alias) int {
+    select {
+        default => {
+            unsafe {
+                match value {
+                    Alias.Same => { return 10 }
+                    Alias.Second => { return 20 }
+                }
+            }
+        }
+    }
+}
+
+fn Continuing(value: Option[int]) int {
+    select {
+        default => {
+            match value {
+                Some(number) => { return number }
+                None => {}
+            }
+        }
+    }
+    return 3
+}
+
+fn BreakLoop(value: Option[int]) int {
+    for {
+        match value {
+            Some(number) => { return number }
+            None => { break }
+        }
+    }
+    return 4
+}
+
+fn Endless() int {
+    for {}
+}

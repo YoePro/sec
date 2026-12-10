@@ -1,0 +1,48 @@
+module main
+enum Direction { North, South }
+fn Read(value: int) int { return value }
+fn Ordered(value: int) int {
+    switch Read(value) {
+    case 1:
+        fallthrough
+    case Read(2), Read(3):
+        return 1
+    default:
+        return 0
+    }
+}
+fn Conditions(first: bool, second: bool) int {
+    switch {
+    case first, second:
+        return 1
+    default:
+        return 0
+    }
+}
+fn Folded(flag: bool) int {
+    switch {
+    case false, flag: return 1
+    default: return 0
+    }
+}
+fn Always() int {
+    switch {
+    case true:
+        return 1
+    }
+}
+fn Predicates(value: int) void {
+    switch value {
+    case 1..<4:
+        discard value
+    case > 10:
+        discard value
+    }
+}
+fn Covered(value: Direction) int {
+    switch value {
+    case Direction.North: return 1
+    case Direction.South: return 2
+    }
+}
+fn Empty(value: int) void { switch value {} }

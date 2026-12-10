@@ -638,16 +638,28 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	return verifyReturnOrigins(module, fn)
 }
 
+// verifyMatchRecords validates canonical match coverage, arm provenance and
+// continuation evidence before downstream CFG lowering.
+// Rules: rules/compiler/semantic_ir.md — §§69–70;
+// rules/control-flow/flowcontrol_match.md — §23.
 func verifyMatchRecords(types *TypeTable, fn *Function, blocks map[BlockID]*Block, values map[ValueID]Value) error {
+	if err := verifyFunctionMatchFlow(fn); err != nil {
+		return err
+	}
+	if err := verifyFunctionMatchInitialization(types, fn, blocks, values); err != nil {
+		return err
+	}
 	seen := map[MatchID]bool{}
 	for _, match := range fn.Matches {
 		if match.ID == 0 || seen[match.ID] || !match.Exhaustive || len(match.Arms) == 0 {
 			return fmt.Errorf("invalid match record %d", match.ID)
 		}
 		seen[match.ID] = true
-		subject, ok := values[match.Subject]
-		if !ok || subject.Type != match.SubjectType {
-			return fmt.Errorf("invalid match %d subject", match.ID)
+		if match.SubjectStorage == 0 {
+			subject, ok := values[match.Subject]
+			if !ok || subject.Type != match.SubjectType {
+				return fmt.Errorf("invalid match %d subject", match.ID)
+			}
 		}
 		if match.ValueContext {
 			merge := blocks[match.MergeBlock]
@@ -722,6 +734,9 @@ func addValue(types *TypeTable, values map[ValueID]Value, v Value) error {
 // Rules: rules/compiler/semantic_ir.md — §§20,80(11–13),126.2–4,126.6–20;
 // rules/concurrency/select.md — §55(3–4).
 func verifyOperation(module *Module, fn *Function, op Operation, values map[ValueID]Value, storages map[StorageID]Storage, functions map[FunctionID]*Function, blocks map[BlockID]*Block) error {
+	if err := verifyDiscardProvenance(op); err != nil {
+		return err
+	}
 
 	if op.Arena != nil && !isArenaOperation(op.Kind) {
 		return fmt.Errorf("Arena facts on non-Arena operation %s", op.Kind)
@@ -866,6 +881,13 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyDiscardValue(op, storages); err != nil {
 			return err
 		}
+		consumedType := storages[op.Storage].Type
+		if len(op.Operands) == 1 {
+			consumedType = values[op.Operands[0]].Type
+		}
+		if !trivialDestruction(module, consumedType) {
+			return fmt.Errorf("discard.value cannot classify a value needing destruction as trivial")
+		}
 		// Slice destruction ends the holder through the canonical P15 marker;
 		// generic value discard cannot omit its borrow/lifetime facts.
 		// Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §63.
@@ -999,8 +1021,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return fmt.Errorf("invalid float.to-bool")
 		}
 	case OpNamedConvert:
-		// The carrier is a built-in integer or, since P22, a binary float.
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat) ||
+		// The carrier is a built-in integer or, since P22, a binary float;
+		// a fixed-scale decimal type reads and publishes its decimal carrier
+		// (MD-049 § 12(4)).
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
 			return fmt.Errorf("invalid named.convert")
@@ -1019,6 +1043,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpDecimalWiden:
 		if err := verifyDecimalWiden(module.Types, op, values); err != nil {
+			return err
+		}
+	case OpDecimalScale:
+		if err := verifyDecimalScale(module.Types, op, values); err != nil {
+			return err
+		}
+	case OpDecimalRescale:
+		if err := verifyDecimalRescale(module.Types, op, values); err != nil {
 			return err
 		}
 	case OpIntBinaryChecked:

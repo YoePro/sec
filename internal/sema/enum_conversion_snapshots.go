@@ -43,6 +43,8 @@ func enumConversionTypeSnapshot(t Type) Type {
 		FunctionCapability: t.FunctionCapability, FunctionVariadic: t.FunctionVariadic,
 		FunctionParameterConsuming: slices.Clone(t.FunctionParameterConsuming),
 		FunctionRequirements:       slices.Clone(t.FunctionRequirements), FunctionRequirementBody: t.FunctionRequirementBody,
+		FunctionGuarantees:          t.FunctionGuarantees,
+		FunctionEffectGuarantees:    slices.Clone(t.FunctionEffectGuarantees),
 		FunctionEnvironmentMoveOnly: t.FunctionEnvironmentMoveOnly,
 	}
 	if t.MinInt != nil {

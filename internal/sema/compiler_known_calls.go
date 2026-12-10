@@ -161,14 +161,15 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 	if floatCoreReceiver(lookupType) && strings.HasPrefix(member.ID, "CKM-FLOAT-") {
 		return a.inferFloatCoreCall(expr, lookupType, member)
 	}
-	// MD-049 § 12(6): a fixed-scale named receiver calls the carrier's
-	// method and receives the carrier result, never an unchecked T.
+	// MD-049 §§ 12(6)–12(7): a fixed-scale named receiver calls the
+	// carrier's method; Normalize/Rescale/RoundTo keep the carrier result and
+	// the T-producing members return T under a recorded check plan.
 	decimalReceiver := lookupType
 	if carrier, fixed := fixedScaleDecimalCarrier(lookupType); fixed {
 		decimalReceiver = carrier
 	}
 	if decimalCoreReceiver(decimalReceiver) && strings.HasPrefix(member.ID, "CKM-DECIMAL") {
-		if result, value, handled := a.inferDecimalCoreCall(expr, decimalReceiver, member); handled {
+		if result, value, handled := a.inferDecimalCoreCall(expr, decimalReceiver, lookupType, member); handled {
 			return result, value, true
 		}
 	}

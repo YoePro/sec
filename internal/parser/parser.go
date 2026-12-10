@@ -830,10 +830,11 @@ func (p *Parser) parseUnknownAttribute() ast.Statement {
 		attributeToken,
 		nil,
 		&nameToken,
-		"%s at %d:%d",
+		"%s at %d:%d%s",
 		message,
 		attributeToken.Line,
 		attributeToken.Column,
+		layoutModifierAttributeHint(nameToken.Lexeme),
 	)
 	end := nameToken
 	if p.peekToken.Type == lexer.LPAREN {
@@ -3938,6 +3939,7 @@ func (p *Parser) parseStructStatement() ast.Statement {
 func (p *Parser) parseStructType() *ast.StructType {
 	defer p.withRecoveryContext(RecoveryContextStruct)()
 	structType := &ast.StructType{Token: p.curToken}
+	structType.LayoutModifiers = p.parseStructLayoutModifiers()
 
 	if !p.expectPeek(lexer.LBRACE) {
 		return nil
@@ -4363,6 +4365,7 @@ func (p *Parser) parseStructFields() []*ast.StructField {
 			}
 			p.reportLegacyInlineContract(contractStart, owner)
 		}
+		field.LayoutModifiers = p.parseStructFieldLayoutModifiers()
 		p.attachDocumentation(documentation, field)
 		if p.peekToken.Type == lexer.RAW_STRING {
 			p.nextToken()

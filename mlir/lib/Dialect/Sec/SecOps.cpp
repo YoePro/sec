@@ -461,7 +461,7 @@ LogicalResult verifyDecimalPlan(Operation *operation, Type operand,
                                 StringRef kind, uint32_t bits,
                                 ArrayAttr failures, StringRef preferred,
                                 StringRef policy, bool rounds,
-                                bool truncates) {
+                                bool truncates, bool fixedScale) {
   if (!isPrimitiveDecimal(operand))
     return operation->emitOpError("operands must be !sec.decimal or !sec.decimal128");
   // New in P21: always the (candidate, failed, reason) tuple, never the
@@ -482,10 +482,13 @@ LogicalResult verifyDecimalPlan(Operation *operation, Type operand,
                                         : "max-operand-scale";
   if (preferred != wantScale)
     return operation->emitOpError() << "preferred_scale must be " << wantScale;
-  if (policy != "nearest-exact")
-    return operation->emitOpError("scale_policy must be nearest-exact");
-  if (rounds != (kind == "div"))
-    return operation->emitOpError("only div rounds its quotient (nearest-even)");
+  // MD-049 section 12(4): a fixed-scale operation places its exact result on
+  // the grid fixed_scale and never rounds or overflows the scale.
+  if (policy != (fixedScale ? "fixed-scale" : "nearest-exact"))
+    return operation->emitOpError(fixedScale ? "scale_policy must be fixed-scale with fixed_scale"
+                                             : "scale_policy must be nearest-exact");
+  if (rounds != (kind == "div" && !fixedScale))
+    return operation->emitOpError("only div rounds its quotient (nearest-even), never on a fixed scale");
   if (truncates != (kind == "rem"))
     return operation->emitOpError("only rem is a truncating remainder");
   bool divides = kind == "div" || kind == "rem";
@@ -496,6 +499,8 @@ LogicalResult verifyDecimalPlan(Operation *operation, Type operand,
       if (!divides)
         return operation->emitOpError("only div and rem divide by zero");
       zero = true;
+    } else if (fixedScale && reason != "precision-exhausted") {
+      return operation->emitOpError() << "a fixed-scale operation cannot report " << reason;
     } else if (reason == "overflow") {
       if (kind != "div")
         return operation->emitOpError("only div reports generic overflow");
@@ -522,7 +527,7 @@ LogicalResult DecimalBinaryCheckedOp::verify() {
                            getCoefficientBits(), getFailures(),
                            getPreferredScale(), getScalePolicy(),
                            getQuotient().has_value(),
-                           getRemainder().has_value());
+                           getRemainder().has_value(), getFixedScale().has_value());
 }
 
 LogicalResult DecimalUnaryOp::verify() {
@@ -531,15 +536,17 @@ LogicalResult DecimalUnaryOp::verify() {
   return verifyDecimalPlan(*this, getValue().getType(), getKind(),
                            getCoefficientBits(), getFailures(),
                            getPreferredScale(), getScalePolicy(), false,
-                           false);
+                           false, getFixedScale().has_value());
 }
 
 LogicalResult DecimalCmpOp::verify() {
   if (!isOneOf(getPredicate(), {"eq", "ne", "lt", "le", "gt", "ge"}))
     return emitOpError("predicate must be eq, ne, lt, le, gt, or ge");
-  if (!isPrimitiveDecimal(getLeft().getType()) ||
+  // A named decimal (a fixed-scale type T) compares by its carrier's
+  // mathematical value (layout.md section 18).
+  if (!isPrimitiveDecimal(namedIntegerCarrier(getLeft().getType())) ||
       getLeft().getType() != getRight().getType())
-    return emitOpError("operands must share one primitive decimal type");
+    return emitOpError("operands must share one decimal type");
   return success();
 }
 
@@ -547,6 +554,32 @@ LogicalResult DecimalCmpOp::verify() {
 LogicalResult DecimalWidenOp::verify() {
   if (!isa<DecimalType>(getValue().getType()) || !isa<Decimal128Type>(getResult().getType()))
     return emitOpError("widens !sec.decimal to !sec.decimal128");
+  return success();
+}
+
+// DecimalScaleOp::verify: one decimal-family value (possibly named), an
+// int32 result (core-library.md sections 10.1, 10.4).
+LogicalResult DecimalScaleOp::verify() {
+  Type value = getValue().getType();
+  while (auto named = dyn_cast<NamedType>(value))
+    value = named.getBase();
+  if (!isa<DecimalType, Decimal128Type>(value))
+    return emitOpError("reads the scale of a !sec.decimal or !sec.decimal128 value");
+  auto result = dyn_cast<IntegerType>(getResult().getType());
+  if (!result || result.getWidth() != 32 || !result.isSigned())
+    return emitOpError("result must be the signed 32-bit scale");
+  return success();
+}
+
+// DecimalRescaleOp::verify: a plain decimal value and its own type as the
+// result, rescaled to a signed 32-bit scale (core-library.md section 10.1).
+LogicalResult DecimalRescaleOp::verify() {
+  Type value = getValue().getType();
+  if (!isa<DecimalType, Decimal128Type>(namedIntegerCarrier(value)) || getResult().getType() != value)
+    return emitOpError("rescales a decimal value to its own type");
+  auto scale = dyn_cast<IntegerType>(getScale().getType());
+  if (!scale || scale.getWidth() != 32 || !scale.isSigned())
+    return emitOpError("requested scale must be the signed 32-bit scale");
   return success();
 }
 
@@ -568,9 +601,12 @@ LogicalResult NamedConvertOp::verify() {
   Type result = getResult().getType();
   if (source == result || (!isa<NamedType>(source) && !isa<NamedType>(result)))
     return emitOpError("must change the nominal identity of its operand");
-  // The carrier is a builtin integer or, since P22, a binary float.
+  // The carrier is a builtin integer or, since P22, a binary float; a
+  // fixed-scale decimal type reads and publishes its decimal carrier (MD-049
+  // section 12(4)).
   Type carrier = namedIntegerCarrier(source);
-  if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier)) ||
+  if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier) ||
+        isa<DecimalType, Decimal128Type>(carrier)) ||
       carrier != namedIntegerCarrier(result))
     return emitOpError("operand and result must share one builtin Sec integer or float carrier");
   return success();
@@ -707,6 +743,11 @@ LogicalResult ArithmeticErrorFromReasonOp::verify() {
     arithmeticError = legacy.getIdentity().getValue() == "core::ArithmeticError";
   if (auto enumType = dyn_cast<EnumType>(getResult().getType()))
     arithmeticError = enumType.getIdentity().getValue() == "core::ArithmeticError";
+  // After sec-lower-integer-enums the result is the enum's integer carrier
+  // and the case values travel by name until the reason code is selected.
+  if (isa<IntegerType>(getResult().getType()) &&
+      (*this)->getAttrOfType<DictionaryAttr>("sec.arithmetic_error_cases"))
+    arithmeticError = true;
   if (!arithmeticError)
     return emitOpError(
         "result must be the canonical core::ArithmeticError semantic type");

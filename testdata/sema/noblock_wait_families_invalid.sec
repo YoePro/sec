@@ -1,0 +1,81 @@
+module main
+
+@noBlock
+fn BorrowedSend(tx: ref Sender[int]) void { discard tx.Send(1) }
+
+@noBlock
+fn MutableSend(tx: ref mut Sender[int]) void { discard tx.SendRevocable(1) }
+
+@noBlock
+fn BorrowedReceive(rx: ref Receiver[int]) void { discard rx.Receive() }
+
+@noBlock
+fn MutableReceive(rx: ref mut Receiver[int]) void { discard rx.Receive() }
+
+@noBlock
+fn BorrowedPoll(tx: ref Sender[int], rx: ref Receiver[int]) void {
+    discard tx.TrySend(1)
+    discard rx.TryReceive()
+}
+
+@noBlock
+fn ThreadJoin(worker: Thread[int]) void { join worker }
+
+@noBlock
+fn TaskJoin(worker: Task[int]) void { join worker }
+
+@noBlock
+fn ObserverWait(observer: ref ProcessObserver) void { discard observer.Wait() }
+
+@noBlock
+fn ContextLock(value: ref Mutex[int], context: ref Context) void {
+    discard value.Lock(context)
+}
+
+@noBlock
+fn TimedLock(value: ref Mutex[int], timeout: duration) void {
+    discard value.Lock(timeout)
+}
+
+@noBlock
+fn ProbeLock(value: ref Mutex[int]) void { discard value.TryLock() }
+
+@noBlock
+fn TimerWait(timeout: duration) void {
+    select { after timeout => {} }
+}
+
+@noBlock
+fn ReadySelect(rx: ref Receiver[int], observer: ref ProcessObserver) void {
+    select {
+        value := rx.Receive() => { discard value }
+        status := observer.Wait() => { discard status }
+        default => {}
+    }
+}
+
+fn HiddenWait(observer: ref ProcessObserver) void { discard observer.Wait() }
+
+@noBlock
+fn SelectedBody(observer: ref ProcessObserver) void {
+    select {
+        status := observer.Wait() => { discard status
+            HiddenWait(observer) }
+        default => {}
+    }
+}
+
+extern "C" fn native_sleep() void
+
+@noBlock
+fn ForeignSleep() void { native_sleep() }
+
+type Local struct { value: int }
+impl Local {
+    fn Sleep() void { discard self.value }
+    fn Wait() void { discard self.value }
+}
+
+@noBlock
+fn OrdinaryNames(value: Local) void { value.Sleep()
+    value.Wait() }

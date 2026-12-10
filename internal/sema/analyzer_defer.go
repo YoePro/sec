@@ -67,6 +67,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
 	a.enterDeferArenaEpochs(stmt.Token, deferDomains)
 	a.inDeferBlock = true
+	restoreDeferredFlow := a.isolateDeferredFlowState()
 	previousBlockFrameBase := a.blockFrameBase
 	a.blockFrameBase = len(a.blockExpressionFrames)
 	a.deferOuterSymbols = previousSymbols
@@ -81,6 +82,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 			capture := a.deferCaptures[key]
 			previousBorrows[capture.Root] = append(previousBorrows[capture.Root], capture)
 		}
+		restoreDeferredFlow()
 		a.currentCallable = previousCallable
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts

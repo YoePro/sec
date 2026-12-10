@@ -52,7 +52,7 @@ fn main() int {
     if narrow + 1.0 != narrow || !(narrow.IsNormal) {
         return 8
     }
-    if Measurement.Max.IsInfinite || !(Measurement.Infinity.IsInfinite) {
+    if Scale(Measurement.Max, 1.0).IsInfinite || !(Scale(Measurement.Infinity, 1.0).IsInfinite) {
         return 9
     }
     return 42

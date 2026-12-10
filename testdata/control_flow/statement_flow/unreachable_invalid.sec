@@ -1,0 +1,13 @@
+module main
+
+fn Selected(value: Option[int]) int {
+    select {
+        default => {
+            match value {
+                Some(number) => { return number }
+                None => { return 0 }
+            }
+        }
+    }
+    return 5
+}

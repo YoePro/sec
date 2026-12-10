@@ -2,6 +2,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   SecToLLVM.cpp
   IntegerEnums.cpp
   Floats.cpp
+  Decimals.cpp
   FloatRemainder.cpp
   TaggedValues.cpp
   UnitDimensions.cpp

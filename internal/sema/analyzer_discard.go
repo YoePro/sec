@@ -20,10 +20,11 @@ const (
 )
 
 // ResolvedDiscardSourceStateOf returns the state of a discarded whole binding
-// or stored field.
+// or stored field, projected from the canonical convergence plan.
+// Rules: rules/control-flow/discard.md §§5,35–36; destruction.md §12.
 func (a *Analyzer) ResolvedDiscardSourceStateOf(stmt *ast.DiscardStatement) (DiscardSourceState, bool) {
-	state, ok := a.discardStates[stmt]
-	return state, ok
+	plan, ok := a.ResolvedDiscardConvergenceOf(stmt)
+	return plan.Before, ok
 }
 
 // analyzeDiscardStatement validates and commits explicit terminal ownership.
@@ -33,6 +34,12 @@ func (a *Analyzer) ResolvedDiscardSourceStateOf(stmt *ast.DiscardStatement) (Dis
 //   - rules/memory/ownership.md — §23
 //   - rules/memory/destruction.md — §6.1(3), §12 (cleanup cancellation)
 func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
+	errorsAtEntry := len(a.errors)
+	defer func() {
+		if !a.summaryPass && len(a.errors) != errorsAtEntry {
+			delete(a.discardConvergence, stmt)
+		}
+	}()
 	if stmt.Value == nil {
 		a.reportDiscardWithoutValue(stmt.Token, "discard requires expression")
 		return
@@ -69,7 +76,7 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 		// A moved active payload was all a union held, so a union whose payload
 		// moved on some path is conditional as a whole (destruction.md § 12.3).
 		if endedAt, movedKey, partial, unavailable := a.unavailablePlace(place); unavailable && (!partial || strings.HasPrefix(movedKey, place.String()+".<")) {
-			if !a.validateExplicitDiscardType(place.Type, expressionToken(stmt.Value)) {
+			if !a.validateExplicitDiscardValue(stmt.Value, place.Type, expressionToken(stmt.Value)) {
 				return
 			}
 			if a.checkBorrowedMovePlaceForAction(place, expressionToken(stmt.Value), "discard") {
@@ -93,17 +100,17 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 				// is still a discard action only on the remaining owned paths.
 				a.availabilityStates[place.String()] = unavailableState(joinAvailabilityReasons([]string{priorReasons, "discarded"}))
 			}
-			a.discardStates[stmt] = state
+			a.recordDiscardConvergence(stmt, place, state)
 			return
 		}
 	}
 
 	errorsBefore := len(a.errors)
 	valueType, _ := a.inferExpression(stmt.Value)
-	if valueType.Kind == InvalidType {
+	if valueType.Kind == InvalidType || len(a.errors) != errorsBefore {
 		return
 	}
-	if !a.validateExplicitDiscardType(valueType, expressionToken(stmt.Value)) {
+	if !a.validateExplicitDiscardValue(stmt.Value, valueType, expressionToken(stmt.Value)) {
 		return
 	}
 	if len(a.errors) == errorsBefore {
@@ -125,7 +132,7 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 				return
 			}
 			a.markPlaceUnavailable(place, expressionToken(stmt.Value), "discarded")
-			a.discardStates[stmt] = DiscardSourceAvailable
+			a.recordDiscardConvergence(stmt, place, DiscardSourceAvailable)
 			return
 		}
 	}
@@ -149,11 +156,11 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 	if placeOK && a.checkBorrowedMovePlaceForAction(place, ident.Token, "discard") {
 		return
 	}
-	a.discardStates[stmt] = DiscardSourceAvailable
 	a.moved[ident.Value] = ident.Token
 	a.availabilityStates[ident.Value] = unavailableState("discarded")
 	if placeOK {
 		a.recordOwnedCleanupCancellation(place, ident.Token, "discarded")
+		a.recordDiscardConvergence(stmt, place, DiscardSourceAvailable)
 	}
 	delete(a.constInts, ident.Value)
 	a.endBorrowsHeldBy(ident.Value)
@@ -191,17 +198,17 @@ func (a *Analyzer) recordDiscardedPlaceFacts(expr ast.Expression) {
 	}
 }
 
-// validateExplicitDiscardType implements the type-level part of explicit
+// validateExplicitDiscardValue implements the value-sensitive part of explicit
 // discard from rules/control-flow/discard.md section 5 and
 // rules/memory/destruction.md section 12. It keeps discardability independent
 // from current availability: an unavailable lifecycle handle does not become
 // discardable merely because consuming it would perform no second destruction.
-func (a *Analyzer) validateExplicitDiscardType(valueType Type, token lexer.Token) bool {
+func (a *Analyzer) validateExplicitDiscardValue(expr ast.Expression, valueType Type, token lexer.Token) bool {
 	if isTaskType(valueType) || isThreadType(valueType) {
 		a.reportUnresolvedLifecycleDiscard(token, valueType)
 		return false
 	}
-	if a.isDiscardable(valueType) {
+	if a.discardableValue(expr, valueType) {
 		return true
 	}
 	a.addErrorAtTokenWithMetadata(

@@ -71,6 +71,11 @@ func (a *Analyzer) recordArithmeticPanicEffect(resolved ResolvedOperator, source
 	if a.summaryPass || !a.callGraphPathReachable || !resolved.RuntimeCheck || resolved.FailureBehavior != OperatorArithmeticFailure {
 		return
 	}
+	if resolved.Decimal != nil && resolved.Decimal.FixedScale != nil && resolved.Decimal.ContractChecked {
+		// MD-049 § 15(4): without try a contract violation of the exact
+		// fixed-scale result is the ContractFailure panic.
+		a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicContract, Source: source, PanicReasonIDs: []diagnostics.PanicReasonID{diagnostics.PanicReasonContractFailure}})
+	}
 	reasons := arithmeticPanicReasonIDs(resolved)
 	if len(reasons) == 0 {
 		return
@@ -82,7 +87,7 @@ func (a *Analyzer) recordArithmeticPanicEffect(resolved ResolvedOperator, source
 	})
 }
 
-// arithmeticPanicReasonIDs maps one compiler-resolved integer operation to
+// arithmeticPanicReasonIDs maps one compiler-resolved integer or decimal operation to
 // every panic category it can produce. Ordering follows the operation's stable
 // runtime-check precedence, with invalid divisor/count checks before overflow.
 func arithmeticPanicReasonIDs(resolved ResolvedOperator) []diagnostics.PanicReasonID {
@@ -101,6 +106,14 @@ func arithmeticPanicReasonIDs(resolved ResolvedOperator) []diagnostics.PanicReas
 			diagnostics.PanicReasonInvalidShift,
 			diagnostics.PanicReasonArithmeticOverflow,
 		}
+	case ResolvedDecimalNegateChecked, ResolvedDecimalAddChecked,
+		ResolvedDecimalSubtractChecked, ResolvedDecimalMultiplyChecked:
+		// Decimal overflow, PrecisionExhausted and ScaleOverflow share the
+		// overflow failure category of the checked operation (runtime_checks.md
+		// § 4.1(1)); a rounded inexact quotient is a success, not a failure.
+		return []diagnostics.PanicReasonID{diagnostics.PanicReasonArithmeticOverflow}
+	case ResolvedDecimalDivideChecked, ResolvedDecimalRemainderChecked:
+		return []diagnostics.PanicReasonID{diagnostics.PanicReasonDivisionByZero, diagnostics.PanicReasonArithmeticOverflow}
 	case ResolvedIntegerShiftLeftUnsignedChecked,
 		ResolvedIntegerShiftRightUnsignedChecked,
 		ResolvedIntegerShiftRightSignedChecked:

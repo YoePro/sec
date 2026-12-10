@@ -101,7 +101,7 @@ func cstRoleEdits(text string, parsed cst.ParsedDocument, maxPadding int) []form
 			removeHorizontalTrivia(before, start)
 			removeHorizontalTrivia(end, after)
 			continue
-		case element.HasRole(cst.CallableParameterListOpen), element.HasRole(cst.ExecutionRequirementListOpen):
+		case element.HasRole(cst.CallableParameterListOpen), element.HasRole(cst.ExecutionRequirementListOpen), element.HasRole(cst.LayoutModifierArgumentOpen):
 			for start > 0 && isHorizontalFormatterByte(text[start-1]) {
 				start--
 			}

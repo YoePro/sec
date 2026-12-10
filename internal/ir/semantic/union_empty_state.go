@@ -26,6 +26,8 @@ const (
 // matches (flowcontrol_match.md § 11).
 const MatchPatternEmptyState = string(sema.MatchPatternEmptyState)
 
+// verifyEmptyStateOperation validates the storage-only initialization operations.
+// Rules: rules/compiler/semantic_ir.md §23; rules/declarations/unions.md §§7–10.
 func verifyEmptyStateOperation(types *TypeTable, op Operation, storages map[StorageID]Storage) error {
 	storage := storages[op.Storage]
 	if storage.ID == 0 || !storage.Mutable || !typeHasKind(types, storage.Type, TypeUnion) {
@@ -50,21 +52,24 @@ func verifyEmptyStateOperation(types *TypeTable, op Operation, storages map[Stor
 // verifyEmptyStorageReads proves that every value read of storage that began
 // `empty` sees a value on every path: storage.store, storage.init and a Place
 // initialization set the value state; the false edge of a storage.is-empty
-// test refines to the value state and its true edge to empty.
+// test refines to the value state and its true edge to empty. Negation reverses
+// those edges without reading the union.
+// Rules: rules/control-flow/flowcontrol_match.md §11; unions.md §10;
+// rules/compiler/semantic_ir.md §§23,69.
 func verifyEmptyStorageReads(fn *Function) error {
 	const (
 		stateEmpty = 1 << iota
 		stateValue
 	)
 	tracked := map[StorageID]bool{}
-	tests := map[ValueID]StorageID{}
+	definitions := map[ValueID]Operation{}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
 			if op.Kind == OpStorageInitEmpty {
 				tracked[op.Storage] = true
 			}
-			if op.Kind == OpStorageIsEmpty && len(op.Results) == 1 {
-				tests[op.Results[0].ID] = op.Storage
+			for _, result := range op.Results {
+				definitions[result.ID] = op
 			}
 		}
 	}
@@ -129,8 +134,8 @@ func verifyEmptyStorageReads(fn *Function) error {
 		for index, successor := range last.Successors {
 			next := clone(s)
 			if last.Kind == OpCondBranch && len(last.Operands) == 1 {
-				if storage, test := tests[last.Operands[0]]; test {
-					if index == 0 {
+				if storage, emptyOnTrue, testID, test := emptyStoragePredicate(last.Operands[0], definitions); test && freshEmptyStoragePredicate(block, testID) {
+					if (index == 0) == emptyOnTrue {
 						next[storage] = stateEmpty
 					} else {
 						next[storage] = stateValue
@@ -180,6 +185,7 @@ func verifyEmptyStorageReads(fn *Function) error {
 }
 
 // emptyStateStorage is the storage of a union binding that may be `empty`.
+// Rules: rules/control-flow/flowcontrol_match.md §§3,11; semantic_ir.md §23.
 func (fb *functionBuilder) emptyStateStorage(subject ast.Expression) (StorageID, bool) {
 	identifier, ok := subject.(*ast.Identifier)
 	if !ok {

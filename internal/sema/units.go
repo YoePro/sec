@@ -249,6 +249,15 @@ func unitKindCompatible(left, right UnitSemantics) bool {
 	return true
 }
 
+// unitRoleCompatible reports that two quantities share the point/non-point
+// role. An anonymous difference (the result of P - P) and a named unit without
+// Origin are both free differences, so either may stand for the other; a
+// point never matches a non-point.
+// Rules: rules/types/units.md — §§ 23(1), 23.2(3)–(5), 21.1(4).
+func unitRoleCompatible(left, right UnitSemantics) bool {
+	return (left.Role == UnitPointRolePoint) == (right.Role == UnitPointRolePoint)
+}
+
 func unitOriginCompatible(left, right UnitSemantics) bool {
 	if left.Role != UnitPointRolePoint && right.Role != UnitPointRolePoint {
 		return true

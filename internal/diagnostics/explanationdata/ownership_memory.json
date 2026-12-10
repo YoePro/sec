@@ -48,14 +48,13 @@
     "since": "Sec 0.1.1"
   },
   "A3001": {
-    "description": "A legal ordinary call result is implicitly discarded.",
-    "explanation": "The call still executes and its result follows ordinary destruction. This information does not apply permission to discard must-use results or unresolved creation/lifecycle obligations. A final ordinary call in a void spawn block does not implicitly return its result. Rules: rules/control-flow/discard.md §§12,37–38.",
+    "description": "Retired: ordinary implicitly discarded call results are not diagnosed.",
+    "explanation": "Owner decision 2026-12-10 retires this advisory, including the final-call explanation in void spawn blocks. Its ID stays reserved for historical diagnostics. An ordinary legally ignored call result is undiagnosed at every policy severity; explicit discard is voluntary for those results. Mandatory must-use, borrowing and lifecycle checks retain their separate identities. Rules: rules/control-flow/discard.md §§12,37.1,38; rules/concurrency/spawn.md §3A(8).",
     "common_causes": [
-      "A call is used as a statement and its legal result is not retained."
+      "Historical compiler versions emitted this advisory for ordinary ignored call results."
     ],
     "valid_alternatives": [
-      "Keep the statement if intentional, bind the result if needed, or explicitly return it when it is the intended callable result.",
-      "Write an explicit discard for an intentionally ignored, legally discardable result."
+      "Keep the ordinary standalone call or voluntarily write discard when its result is legally discardable."
     ],
     "example": "Scenario: Compute() is a statement; it executes but its ordinary result is not returned from the enclosing body.",
     "related": [
@@ -91,7 +90,6 @@
     ],
     "example": "Scenario: discard LogEvent() where LogEvent returns void; keep LogEvent() itself.",
     "related": [
-      "A3001",
       "A3002"
     ],
     "since": "Sec 0.1.1"
@@ -107,7 +105,6 @@
     ],
     "example": "Scenario: a Result-returning operation with a handling obligation is invoked and neither inspected nor propagated.",
     "related": [
-      "A3001",
       "S1247"
     ],
     "since": "Sec 0.1.1"
@@ -1198,6 +1195,23 @@
     "related": [
       "S1088",
       "S1163"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1304": {
+    "description": "A ref or ref mut names a field whose alignment a packed struct does not guarantee.",
+    "explanation": "A reference T always meets T's alignment. A pack(N) struct may place a field below its natural alignment, so a reference to that field, or to anything inside it, is rejected unless a field or type minAlign proves the required alignment. By-value reads and writes of the field remain allowed and may use unaligned operations supported by the target. Rules: rules/declarations/struct.md § 15A(7); rules/memory/layout.md § 27(3)–(4).",
+    "common_causes": [
+      "Passing ref mut packed.value to a function.",
+      "Borrowing a field of a nested struct stored in a packed struct."
+    ],
+    "valid_alternatives": [
+      "Copy the field into a local, work on the local and write it back.",
+      "Add minAlign(N) to the field so the alignment is guaranteed."
+    ],
+    "example": "Scenario: with type P struct pack(1) { tag: byte, value: uint32 }, ref p.value could point to a misaligned uint32.",
+    "related": [
+      "S1303"
     ],
     "since": "Sec 0.1.1"
   }

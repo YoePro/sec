@@ -400,25 +400,42 @@ func compileTimeFloatComparison(op string, left, right DefaultConstant, bits int
 
 // floatPropertyConstant evaluates the compiler-known float type properties
 // T.Min, T.Max, T.Epsilon, T.Infinity, T.NegativeInfinity and T.NaN of
-// float, float32 and float64 in semantic CTE with their P20 definitions
-// (Min is the most negative finite value; NaN is the canonical quiet NaN).
+// float, float32, float64 and named float types in semantic CTE with their
+// P20 definitions (Min is the most negative finite value; NaN is the
+// canonical quiet NaN); a constrained type uses its contract-derived values.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 28, 68;
-// rules/library/core-library.md — § 9.1.
+// rules/library/core-library.md — §§ 9.1, 9.4(6).
 func (a *Analyzer) floatPropertyConstant(expr ast.Expression) (DefaultConstant, compileTimeOutcome, bool) {
 	member, ok := expr.(*ast.MemberExpression)
 	if !ok || member.Property == nil {
 		return DefaultConstant{}, 0, false
 	}
 	owner, ok := member.Object.(*ast.Identifier)
-	if !ok || owner.Value != "float" && owner.Value != "float32" && owner.Value != "float64" {
+	if !ok {
 		return DefaultConstant{}, 0, false
 	}
 	if _, shadowed := a.symbols.lookup(owner.Value); shadowed {
 		return DefaultConstant{}, 0, false
 	}
-	bits := a.types[owner.Value].FloatBits
+	ownerType, known := a.types[a.resolveTypeName(owner.Value)]
+	if !known || ownerType.Kind != FloatType {
+		return DefaultConstant{}, 0, false
+	}
+	bits := ownerType.FloatBits
 	if bits != 32 && bits != 64 {
 		return DefaultConstant{}, 0, false
+	}
+	// MD-150 § 7: a constrained type's constants come from its contracts;
+	// an unavailable one was diagnosed when the read was typed.
+	if hasContracts(ownerType) {
+		derived, handled := contractDerivedFloatConstant(ownerType, member.Property.Value)
+		if !handled {
+			return DefaultConstant{}, 0, false
+		}
+		if derived.Restriction != "" {
+			return DefaultConstant{}, compileTimeAlreadyInvalid, true
+		}
+		return derived.Value, compileTimeEvaluated, true
 	}
 	maximum := math.MaxFloat64
 	epsilon := math.Ldexp(1, -52)

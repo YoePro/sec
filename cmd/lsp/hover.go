@@ -80,6 +80,13 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 				}
 				result.Contents.Value += suffix
 			}
+			if suffix := structLayoutModifierHover(analyzer, token); suffix != "" {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Struct layout"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += suffix
+			}
 			if suffix := compileTimeValueHover(analyzer, token); suffix != "" {
 				if !found {
 					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Compile-time value"}, Range: tokenRange(text, token)}
@@ -158,6 +165,12 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		}
 	}()
 	if token, found := sourceTokenAtPosition(uri, text, pos); found {
+		if hover, ok := compileTimeParameterHover(text, analyzer, token); ok {
+			return hover, true
+		}
+		if hover, ok := excludedSourceHover(text, analyzer, token); ok {
+			return hover, true
+		}
 		if hover, ok := implicitStoredFieldHover(text, program, analyzer, token); ok {
 			return hover, true
 		}

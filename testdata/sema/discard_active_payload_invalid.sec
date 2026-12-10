@@ -1,0 +1,36 @@
+module main
+
+type Choice union { Idle, Running(Thread[int]), }
+
+fn Unknown(value: Option[Thread[int]]) void { discard value } // reject
+fn Active(value: Option[Thread[int]]) void {
+    if value is Some { discard value } // reject
+}
+fn UnknownResult(value: Result[Thread[int], ArithmeticError]) Result[Thread[int], ArithmeticError] {
+    discard value // reject
+    return <-value
+}
+fn ActiveUnion(value: Choice) void {
+    if value is Choice.Running { discard value } // reject
+}
+fn NestedUnknown(value: Option[Option[Thread[int]]]) void {
+    if value is Some { discard value } // reject
+}
+fn Change(value: ref mut Option[Thread[int]]) void { discard value }
+fn Invalidated(value: Option[Thread[int]]) void {
+    if value is None {
+        Change(value)
+        discard value // reject
+    }
+}
+fn DeferredOldProof(value: Option[Thread[int]]) void {
+    if value is None { defer { discard value } } // reject
+}
+fn GenericUnknown[E: error](value: Result[int, E]) Result[int, E] {
+    discard value // reject
+    return <-value
+}
+fn GenericError[E: error](value: Result[int, E]) Result[int, E] {
+    if value is Err { discard value } // reject
+    return <-value
+}

@@ -10,7 +10,13 @@ import (
 
 // Rules: rules/projects/projects.md — §§43,44,45,50(1).
 func TestInitDryRunCLI(t *testing.T) {
-	root := t.TempDir()
+	// The bare `--dry-run` below derives the Project and Target name from
+	// the directory, so it must be a valid ProjectKey (t.TempDir's numbered
+	// leaf is not).
+	root := filepath.Join(t.TempDir(), "workspace")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for _, minimal := range []bool{false, true} {
 		name := "application"
 		if minimal {

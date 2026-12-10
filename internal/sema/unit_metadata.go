@@ -7,6 +7,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
+	"sec/internal/sema/constant"
 )
 
 // UnitMetadataEnum is the resolved value of an enum-backed unit metadata key:
@@ -106,7 +107,7 @@ func (a *Analyzer) analyzeUnitMetadata(program *ast.Program) {
 		if unit.Transform == "" {
 			unit.Transform = LinearUnitTransform
 		}
-		a.validateUnitTransformMetadata(name, targets[name], unit)
+		a.validateUnitTransformMetadata(name, targets[name], &unit, declared[name])
 		a.units[name] = unit
 		if len(unit.Declared) == 0 {
 			continue
@@ -229,14 +230,21 @@ func (a *Analyzer) applyUnitMetadata(name string, unit *UnitDefinition, key stri
 		unit.LogFactor = tokensDisplay(value)
 		unit.LogFactorValue = logFactor
 	case "reference":
-		reference, referenceUnit, ok := a.parseUnitMetadataReference(value)
+		reference, ok := a.parseUnitMetadataReference(value)
 		if !ok {
-			a.addErrorAtToken(metadata.Token, "invalid Reference metadata for unit %s; expected a compile-time number such as 1 or a quantity such as 0.001<W>", name)
+			a.addErrorAtToken(metadata.Token, "invalid Reference metadata for unit %s; expected a typed compile-time quantity such as 0.001<W> or decimal128<W>(0.001)", name)
+			return false
+		}
+		if reference.value.Sign() <= 0 {
+			a.addErrorAtTokenWithMetadata(metadata.Token, "",
+				"a logarithmic level maps q = R * B^(l / F), which needs a positive finite linear reference; omit Reference for a reference-free logarithmic ratio",
+				"invalid Reference metadata for unit %s: Reference must be positive", name)
 			return false
 		}
 		unit.Reference = tokensDisplay(value)
-		unit.ReferenceValue = reference
-		unit.ReferenceUnit = referenceUnit
+		unit.ReferenceValue = reference.value
+		unit.ReferenceUnit = reference.unit
+		unit.ReferenceCarrier = reference.carrier
 	default:
 		return false
 	}
@@ -317,24 +325,80 @@ func (a *Analyzer) resolveUnitMetadataEnum(name, key string, token lexer.Token, 
 	return UnitMetadataEnum{Type: typeName, Member: member.Lexeme}, true
 }
 
-// parseUnitMetadataReference evaluates a Reference value: an exact
-// dimensionless number, or a number followed by one named unit `<V>`.
-// Rules: rules/types/units.md — "Unit metadata value types" (9).
-func (a *Analyzer) parseUnitMetadataReference(tokens []lexer.Token) (*big.Rat, string, bool) {
-	unit := ""
+// unitMetadataReference is one evaluated typed Reference initializer.
+type unitMetadataReference struct {
+	value   *big.Rat
+	unit    string
+	carrier string
+}
+
+// parseUnitMetadataReference evaluates a Reference initializer as an
+// ordinary typed compile-time quantity: `n`, `n<V>` (the unit's default
+// numeric carrier, normally decimal), `T<V>(n)` or `T(n)` with an explicit
+// numeric carrier T. The initializer carrier selects only how the value is
+// written, never the later conversion result carrier, and the value must be
+// representable in it without hidden rounding.
+// Rules: rules/types/units.md — "Unit metadata value types" (9), § 22.2(1)–(2), (5).
+func (a *Analyzer) parseUnitMetadataReference(tokens []lexer.Token) (unitMetadataReference, bool) {
+	result := unitMetadataReference{carrier: "decimal"}
 	numeric := tokens
-	if count := len(tokens); count >= 4 && tokens[count-1].Type == lexer.GT && tokens[count-3].Type == lexer.LT && tokens[count-2].Type == lexer.IDENT {
-		unit = tokens[count-2].Lexeme
-		if _, known := a.units[unit]; !known {
-			return nil, "", false
+	count := len(tokens)
+	switch {
+	case count >= 6 && tokens[0].Type == lexer.IDENT && tokens[1].Type == lexer.LT && tokens[2].Type == lexer.IDENT &&
+		tokens[3].Type == lexer.GT && tokens[4].Type == lexer.LPAREN && tokens[count-1].Type == lexer.RPAREN:
+		result.carrier, result.unit, numeric = tokens[0].Lexeme, tokens[2].Lexeme, tokens[5:count-1]
+	case count >= 4 && tokens[0].Type == lexer.IDENT && tokens[1].Type == lexer.LPAREN && tokens[count-1].Type == lexer.RPAREN:
+		result.carrier, numeric = tokens[0].Lexeme, tokens[2:count-1]
+	case count >= 4 && tokens[count-1].Type == lexer.GT && tokens[count-3].Type == lexer.LT && tokens[count-2].Type == lexer.IDENT:
+		result.unit, numeric = tokens[count-2].Lexeme, tokens[:count-3]
+	}
+	if result.unit != "" {
+		definition, known := a.units[result.unit]
+		if !known {
+			return unitMetadataReference{}, false
 		}
-		numeric = tokens[:count-3]
+		if count < 6 && definition.DefaultNumeric != "" {
+			result.carrier = definition.DefaultNumeric
+		}
 	}
 	value, ok := exactUnitMetadataValue(numeric)
-	if len(numeric) == 0 || !ok {
-		return nil, "", false
+	if len(numeric) == 0 || !ok || !a.referenceCarrierRepresents(result.carrier, value) {
+		return unitMetadataReference{}, false
 	}
-	return value, unit, true
+	result.value = value
+	return result, true
+}
+
+// referenceCarrierRepresents reports that a compile-time Reference value is
+// exact in its initializer carrier: decimal and decimal128 by their decimal
+// coefficient, integers by range, binary floats only when the value is a
+// lattice point of the selected width. Unknown carriers are rejected.
+// Rules: rules/types/units.md — § 22.2(2), §§ 29–30 (no hidden precision loss).
+func (a *Analyzer) referenceCarrierRepresents(carrier string, value *big.Rat) bool {
+	switch carrier {
+	case "decimal":
+		_, projected, ok := constant.NearestDecimalText(value, 64)
+		return ok && !projected
+	case "decimal128":
+		_, projected, ok := constant.NearestDecimalText(value, 128)
+		return ok && !projected
+	case "float32", "float64":
+		precision := uint(53)
+		if carrier == "float32" {
+			precision = 24
+		}
+		rounded, _ := new(big.Float).SetPrec(precision).SetRat(value).Rat(nil)
+		return rounded != nil && rounded.Cmp(value) == 0
+	}
+	if !value.IsInt() {
+		return false
+	}
+	typ, known := a.types[carrier]
+	if !known || !isIntegerType(typ) {
+		return false
+	}
+	minimum, maximum, bounded := integerTypeInterval(typ)
+	return bounded && value.Num().Cmp(minimum) >= 0 && value.Num().Cmp(maximum) <= 0
 }
 
 // unitMetadataMemberType types the read-only metadata value `<U>.Member` of a
@@ -510,26 +574,67 @@ func parseUnitMetadataBool(tokens []lexer.Token) (bool, bool) {
 }
 
 // validateUnitTransformMetadata checks the metadata each transform requires,
-// whether or not it is read. A negative Scale is defined only for linear
-// units; its affine domain is undecided (MD-048), so it is rejected there.
+// whether or not it is read. An affine Scale is any finite non-zero exact
+// value; a negative one reverses coordinate direction (zero is rejected with
+// every other Scale).
 // Rules: rules/types/units.md — "Validation of metadata", "Unit metadata
-// value types" (10); rules/corrections/applied/md062-unit-metadata-value-types-correction-20261027-20261121.md — § 9(2).
-func (a *Analyzer) validateUnitTransformMetadata(name string, token lexer.Token, unit UnitDefinition) {
+// value types" (10), § 21.1(2); rules/corrections/applied/md062-unit-metadata-value-types-correction-20261027-20261121.md — § 9(2).
+func (a *Analyzer) validateUnitTransformMetadata(name string, token lexer.Token, unit *UnitDefinition, written map[string]lexer.Token) {
+	// A written but invalid value already has its own diagnostic; only an
+	// omitted key (or UnitOrigin.None, which is no origin) is missing here.
+	missing := func(key string) bool {
+		_, present := written[key]
+		return !present
+	}
 	switch unit.Transform {
 	case AffineUnitTransform:
-		if unit.Scale == "" || unit.Offset == "" || unit.Origin == "" {
+		if missing("scale") || missing("offset") || missing("origin") || unit.Declared["origin"] && unit.Origin == "" {
 			a.addErrorAtToken(token, "affine unit %s requires Scale, Offset, and Origin metadata", name)
 		}
-		if unit.ScaleValue != nil && unit.ScaleValue.Sign() < 0 {
-			a.addErrorAtTokenWithMetadata(token, "",
-				"negative Scale is defined for linear units; the domain of a negative affine scale is not decided yet (missing-decisions.yaml MD-048)",
-				"affine unit %s cannot have a negative Scale", name)
-		}
 	case LogarithmicUnitTransform:
-		if unit.LogBase == "" || unit.LogFactor == "" || unit.Reference == "" {
-			a.addErrorAtToken(token, "logarithmic unit %s requires LogBase, LogFactor, and Reference metadata", name)
+		// § 22.1(3): without Reference the unit is a logarithmic ratio
+		// coordinate; omission is valid and never fabricates Reference: 1.
+		if missing("logbase") || missing("logfactor") {
+			a.addErrorAtToken(token, "logarithmic unit %s requires LogBase and LogFactor metadata", name)
 		}
 	}
+	a.resolveUnitReferenceDomain(name, unit)
+}
+
+// resolveUnitReferenceDomain retains the linear reference domain of a typed
+// Reference apart from the coordinate unit and requires an ordinary positive
+// linear quantity: an affine or point unit, or a logarithmic one, is no linear
+// reference. It runs after every unit's metadata is applied, so a reference
+// unit declared later is classified by its complete metadata.
+// Rules: rules/types/units.md — § 22.1(1), § 22.2(3)–(5).
+func (a *Analyzer) resolveUnitReferenceDomain(name string, unit *UnitDefinition) {
+	if unit.ReferenceUnit == "" {
+		if unit.ReferenceValue != nil {
+			unit.ReferenceCanonical = new(big.Rat).Set(unit.ReferenceValue)
+		}
+		return
+	}
+	reference, known := a.units[unit.ReferenceUnit]
+	if !known {
+		return
+	}
+	if reference.Transform != LinearUnitTransform || reference.Origin != "" {
+		token := unit.MetadataTokens["reference"]
+		if token.Line == 0 {
+			token = unit.Token
+		}
+		a.addErrorAtTokenWithMetadata(token, "",
+			"a Reference is an ordinary positive linear quantity; use a linear unit without Origin for the reference domain",
+			"invalid Reference metadata for unit %s: <%s> is not a linear non-point unit", name, unit.ReferenceUnit)
+		return
+	}
+	unit.ReferenceDimension = reference.Dimension
+	unit.ReferenceKind = reference.Kind
+	scale := reference.ScaleValue
+	if scale == nil {
+		scale = big.NewRat(1, 1)
+	}
+	unit.ReferenceCanonical = new(big.Rat).Mul(unit.ReferenceValue, scale)
 }
 
 func tokensDisplay(tokens []lexer.Token) string {

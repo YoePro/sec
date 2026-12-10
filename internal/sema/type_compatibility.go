@@ -173,7 +173,7 @@ func canInitializeUnitQuantity(target Type, value Type, expr ast.Expression) boo
 		return false
 	}
 	to, from := effectiveUnitSemantics(target), effectiveUnitSemantics(value)
-	if !unitKindCompatible(to, from) || !unitOriginCompatible(to, from) || to.Role != from.Role {
+	if !unitKindCompatible(to, from) || !unitOriginCompatible(to, from) || !unitRoleCompatible(to, from) {
 		return false
 	}
 	return exactImplicitUnitConversion(from, to, target.Kind)

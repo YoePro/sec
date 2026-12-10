@@ -12,9 +12,15 @@ import (
 // failing point in evaluation order leaves the protected expression and later
 // points are never evaluated.
 type failureRouter struct {
-	points  map[ast.Expression]sema.TryFailurePoint
-	routed  map[ast.Expression]bool
-	targets []*failureTarget
+	points map[ast.Expression]sema.TryFailurePoint
+	routed map[ast.Expression]bool
+	// contracts are the ConversionError.Contract points of fixed-scale
+	// T op T operators, which share their expression with the operator's
+	// ArithmeticError point (MD-049 § 15(4)); routedContracts marks those
+	// the lowering routed.
+	contracts       map[ast.Expression]sema.TryFailurePoint
+	routedContracts map[ast.Expression]bool
+	targets         []*failureTarget
 	// chain holds the intermediate Result receivers of a protected call chain;
 	// buildExpr routes each one's Err and continues with its Ok value.
 	chain map[ast.Expression]bool
@@ -39,6 +45,31 @@ func (fb *functionBuilder) failurePoint(expr ast.Expression) (sema.TryFailurePoi
 	}
 	point, ok := fb.failures.points[expr]
 	return point, ok
+}
+
+// contractFailurePoint reports the ConversionError.Contract point of a
+// fixed-scale operator expression in the active failure-set try.
+func (fb *functionBuilder) contractFailurePoint(expr ast.Expression) (sema.TryFailurePoint, bool) {
+	if fb.failures == nil || expr == nil {
+		return sema.TryFailurePoint{}, false
+	}
+	point, ok := fb.failures.contracts[expr]
+	return point, ok
+}
+
+// routeContractFailure routes a fixed-scale contract violation of expr to
+// the failure edge of its ConversionError value without marking the
+// operator's own arithmetic point as routed.
+func (fb *functionBuilder) routeContractFailure(expr ast.Expression, errorValue builtValue, loc Location) {
+	router := fb.failures
+	arithmetic, had := router.routed[expr]
+	fb.routeFailure(expr, errorValue, loc)
+	if had {
+		router.routed[expr] = arithmetic
+	} else {
+		delete(router.routed, expr)
+	}
+	router.routedContracts[expr] = true
 }
 
 // routeFailure branches from the current block to the failure edge of the
@@ -113,7 +144,8 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 			return builtValue{}, fb.unsupported("unresolved failure-set try handler plan", expr.Token)
 		}
 	}
-	router := &failureRouter{points: map[ast.Expression]sema.TryFailurePoint{}, routed: map[ast.Expression]bool{}, temporaryBase: len(fb.temporaries)}
+	router := &failureRouter{points: map[ast.Expression]sema.TryFailurePoint{}, routed: map[ast.Expression]bool{},
+		contracts: map[ast.Expression]sema.TryFailurePoint{}, routedContracts: map[ast.Expression]bool{}, temporaryBase: len(fb.temporaries)}
 	var carrier *sema.TryFailurePoint
 	for index, point := range resolved.Failures {
 		switch point.Kind {
@@ -121,8 +153,14 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 			router.points[point.Expression] = point
 		case sema.TryFailureContract:
 			// A checked conversion into a constrained named type routes its
-			// ConversionError.Contract failures (named_contract_conversion.go).
-			router.points[point.Expression] = point
+			// ConversionError.Contract failures (named_contract_conversion.go);
+			// a fixed-scale T op T routes them after its arithmetic point
+			// (decimal_fixed_scale_ops.go).
+			if _, conversion := point.Expression.(*ast.CallExpression); conversion {
+				router.points[point.Expression] = point
+			} else {
+				router.contracts[point.Expression] = point
+			}
 		case sema.TryFailureCarrier:
 			if point.Expression != expr.Expression {
 				// An intermediate Result receiver of a protected chain routes its
@@ -175,11 +213,16 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 			return builtValue{}, fb.unsupported("failure-set try point that the protected expression lowering does not route", expressionToken(point))
 		}
 	}
+	for point := range router.contracts {
+		if !router.routedContracts[point] {
+			return builtValue{}, fb.unsupported("failure-set try contract point that the protected expression lowering does not route", expressionToken(point))
+		}
+	}
 	if fb.current == nil {
 		return builtValue{}, fb.unsupported("failure-set try without a success continuation", expr.Token)
 	}
 
-	if resolved.Kind == sema.ResolvedTryHandledFailureSet && len(router.targets) == 0 && len(router.points) == 0 && carrier == nil {
+	if resolved.Kind == sema.ResolvedTryHandledFailureSet && len(router.targets) == 0 && len(router.points) == 0 && len(router.contracts) == 0 && carrier == nil {
 		// Every protected failure is statically unreachable (a fully folded
 		// concatenation), so no handler can run (operators.md § 29.5(2)).
 		return success, nil

@@ -14,7 +14,6 @@ func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type,
 		// Only successful semantic creation typing can explain a child handle.
 		// This applies uniformly when another creation kind is implemented.
 		if result.Kind == ResultType && len(result.TypeArgs) == 2 && len(result.TypeArgs[0].TypeArgs) == 1 {
-			a.explainVoidSpawnDiscard(expr, result.TypeArgs[0].TypeArgs[0], errorsBefore)
 			a.recordSpawnResult(expr, result)
 			a.recordSpawnArenaRetention(expr)
 			a.recordSpawnBorrows(expr)

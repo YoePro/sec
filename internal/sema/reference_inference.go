@@ -26,6 +26,9 @@ func (a *Analyzer) inferRefExpression(expr *ast.RefExpression) (Type, expression
 	if valueType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	if a.checkMisalignedFieldBorrow(expr.Value, expr.Token) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	if index, ok := expr.Value.(*ast.IndexExpression); ok {
 		use := ArrayIndexBorrow
 		if expr.Mutable {

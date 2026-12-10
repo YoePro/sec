@@ -1,0 +1,19 @@
+module main
+
+fn Div(a: decimal, b: decimal) decimal {
+    return a / b
+}
+
+fn Mul(a: decimal, b: decimal) decimal {
+    return a * b
+}
+
+fn main() int {
+    if Div(1e-2147483647m, 10m) != 0m {
+        return 1
+    }
+    if Mul(1e-2147483647m, 1m) != 1e-2147483647m {
+        return 2
+    }
+    return 42
+}

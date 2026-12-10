@@ -162,7 +162,7 @@ func (fb *functionBuilder) buildSliceFill(call *ast.CallExpression, member *ast.
 	}
 	fb.emit(Operation{Kind: OpSliceFill, Operands: []ValueID{source.id, value.id}, ReferenceGuard: guard, Location: loc})
 	if _, temporary := member.Object.(*ast.RefExpression); temporary {
-		if _, err := fb.discardSliceHolder(source, expressionToken(member.Object)); err != nil {
+		if _, err := fb.discardSliceHolder(source, DiscardCompilerTemporary, expressionToken(member.Object)); err != nil {
 			return builtValue{}, err
 		}
 	}

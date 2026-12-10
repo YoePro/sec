@@ -116,40 +116,33 @@ func (a *Analyzer) floatConstrainedValuePropertyBoundary(expr *ast.MemberExpress
 }
 
 // rejectUnavailableFloatConstant enforces MD-150 § 7 on a constrained float:
-// Infinity, NegativeInfinity and NaN are unavailable under a range or finite
-// contract; the contract-derived Min, Max and Epsilon and constants under
-// other contracts are a named implementation boundary. Never a stripped
-// contract, an Option or a runtime failure.
+// each associated constant is derived from the effective contracts
+// (contractDerivedFloatConstant) and, when the contracts exclude it, is a
+// compile-time diagnostic naming the property and the restriction. Never a
+// stripped contract, an Option or a runtime failure. A Min or Max that
+// differs from the carrier constant is recorded for Semantic IR.
 // Rules: rules/library/core-library.md — § 9.4(6).
 func (a *Analyzer) rejectUnavailableFloatConstant(expr *ast.MemberExpression, owner Type, member CompilerKnownMember) bool {
 	if owner.Kind != FloatType || !hasContracts(owner) {
 		return false
 	}
-	switch member.Name {
-	case "Infinity", "NegativeInfinity", "NaN":
-		excluded := false
-		for _, contract := range owner.Contracts {
-			switch c := contract.(type) {
-			case RangeContract:
-				excluded = true
-			case MarkerContract:
-				excluded = excluded || c.Name == "finite"
-			}
-		}
-		if excluded {
-			a.addErrorAtTokenWithMetadata(expr.Property.Token, "",
-				"A range or finite contract excludes non-finite values, so "+typeDisplayName(owner)+"."+member.Name+" does not exist; use the carrier's constant explicitly if an unconstrained value is intended.",
-				"%s.%s is unavailable: the contracts of %s exclude it", typeDisplayName(owner), member.Name, typeDisplayName(owner))
-			return true
-		}
-	case "Min", "Max", "Epsilon":
-	default:
+	derived, handled := contractDerivedFloatConstant(owner, member.Name)
+	if !handled {
 		return false
 	}
-	a.addErrorAtTokenWithMetadata(expr.Property.Token, "",
-		"Use the carrier's constant explicitly, for example float64."+member.Name+", until contract-derived constants of constrained types are implemented.",
-		"%s.%s on the constrained type %s needs contract-derived validation, which this compiler does not implement yet (MD-150 § 7)", typeDisplayName(owner), member.Name, typeDisplayName(owner))
-	return true
+	if derived.Restriction != "" {
+		a.addErrorAtTokenWithMetadata(expr.Property.Token, "",
+			"Associated constants of a constrained type exist only when its contracts admit them; use the carrier's constant explicitly, for example float64."+member.Name+", if an unconstrained value is intended.",
+			"%s.%s is unavailable: %s", typeDisplayName(owner), member.Name, derived.Restriction)
+		return true
+	}
+	if member.Name == "Min" || member.Name == "Max" {
+		if a.floatContractConstants == nil {
+			a.floatContractConstants = map[*ast.MemberExpression]DefaultConstant{}
+		}
+		a.floatContractConstants[expr] = derived.Value
+	}
+	return false
 }
 
 // StaticMemberOwnerOf returns the type whose associated member `T.Member`

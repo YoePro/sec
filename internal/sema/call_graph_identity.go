@@ -320,6 +320,9 @@ func (g *CallGraph) ForCompilationPlan(scope CallGraphScope) (*CallGraph, error)
 			site.TargetSet.OpenContract = CallableContractID(scopedGraphIdentity(scope, "contract", string(site.TargetSet.OpenContract)))
 			if site.TargetSet.Contract != nil {
 				site.TargetSet.Contract.ID = site.TargetSet.OpenContract
+				if !site.TargetSet.Contract.Guarantees.empty() {
+					site.TargetSet.Contract.Guarantees.CompilationPlan = scope.CompilationPlan
+				}
 			}
 		}
 		result.sites = append(result.sites, site)

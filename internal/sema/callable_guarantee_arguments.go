@@ -17,11 +17,26 @@ func (a *Analyzer) validateCallableGuaranteeArguments(program *ast.Program) {
 	a.withProgramModules(program, func(statement ast.Statement) {
 		ast.Visit(statement, func(node any) bool {
 			var attributes []*ast.Attribute
+			claims := DeclaredCallableGuarantees{Classification: CallableGuaranteeObligation}
 			switch declaration := node.(type) {
 			case *ast.FunctionDeclaration:
 				attributes = declaration.Attributes
+				if declaration.Name == nil {
+					return false
+				}
+				claims.Declaration = declaration.Name.Token
+				if declaration.Extern {
+					claims.Classification = CallableGuaranteeUntrusted
+				} else if declaration.Body == nil {
+					claims.Classification = CallableGuaranteeRequirement
+				}
 			case *ast.TypeDeclStatement:
 				attributes = declaration.Attributes
+				if declaration.Name == nil {
+					return false
+				}
+				claims.Declaration = declaration.Name.Token
+				claims.Classification = CallableGuaranteeRequirement
 			case *ast.ImplStatement, *ast.InterfaceDeclaration:
 				return true
 			default:
@@ -36,7 +51,7 @@ func (a *Analyzer) validateCallableGuaranteeArguments(program *ast.Program) {
 				}
 				switch attribute.Name.Value {
 				case "stackBound":
-					level, ok := a.validateStackBoundArguments(attribute)
+					level, bytes, ok := a.validateStackBoundArguments(attribute)
 					if !ok {
 						continue
 					}
@@ -47,6 +62,12 @@ func (a *Analyzer) validateCallableGuaranteeArguments(program *ast.Program) {
 						continue
 					}
 					levels[level] = attribute
+					bound := DeclaredStackGuarantee{Present: true, Bytes: bytes.String(), Source: attribute.Name.Token}
+					if level == "machine" {
+						claims.Machine = bound
+					} else {
+						claims.Semantic = bound
+					}
 					valid = append(valid, attribute)
 				case "noReentry":
 					if len(attribute.Arguments) != 0 {
@@ -55,14 +76,19 @@ func (a *Analyzer) validateCallableGuaranteeArguments(program *ast.Program) {
 						continue
 					}
 					valid = append(valid, attribute)
+					claims.NoReentry = true
+					claims.NoReentrySource = attribute.Name.Token
 				}
 			}
 			// Do not compound invalid source arguments with an implementation
 			// capability failure for another claim on the same declaration.
 			if len(a.errors) == errorsBefore {
+				if !claims.empty() {
+					a.declaredCallableGuarantees[sourceTokenLocation(claims.Declaration)] = claims
+				}
 				for _, attribute := range valid {
 					if !implementedAttributes[attribute.Name.Value] {
-						a.reportCapabilityUnavailable(attribute.Name.Token, "The argument values are valid; callable contract normalization and proof must be implemented before this guarantee can be accepted.",
+						a.reportCapabilityUnavailable(attribute.Name.Token, "The declaration is normalized; proof and invocation enforcement must be implemented before this guarantee can be accepted.",
 							"attribute @%s is not implemented yet", attribute.Name.Value)
 					}
 				}
@@ -77,10 +103,11 @@ func (a *Analyzer) validateCallableGuaranteeArguments(program *ast.Program) {
 // is performed. A valid zero is retained as a finite bound by later contract
 // normalization, never interpreted here as an absent limit.
 // Rules: rules/foundations/attributes.md — §96(3-4).
-func (a *Analyzer) validateStackBoundArguments(attribute *ast.Attribute) (string, bool) {
+func (a *Analyzer) validateStackBoundArguments(attribute *ast.Attribute) (string, *big.Int, bool) {
 	level := "machine"
 	bytes := false
 	valid := true
+	var count *big.Int
 	for _, argument := range attribute.Arguments {
 		if argument == nil || argument.Name == nil || argument.Value == nil {
 			valid = false // Parser supplies the argument-shape diagnostic.
@@ -104,6 +131,8 @@ func (a *Analyzer) validateStackBoundArguments(attribute *ast.Attribute) (string
 					"Use an exact nonnegative plan-time integer byte count; zero is a finite bound. No conversion or truncation is applied.",
 					"@stackBound bytes must evaluate to an exact nonnegative integer")
 				valid = false
+			} else {
+				count = new(big.Int).Set(value.Integer)
 			}
 		case "measurement":
 			if outcome != compileTimeEvaluated || value.Kind != StringType || value.String != "machine" && value.String != "semantic" {
@@ -116,7 +145,7 @@ func (a *Analyzer) validateStackBoundArguments(attribute *ast.Attribute) (string
 			}
 		}
 	}
-	return level, valid && bytes
+	return level, count, valid && bytes
 }
 
 // callableGuaranteePlanTimeValue shares CTE operators and immutable-binding

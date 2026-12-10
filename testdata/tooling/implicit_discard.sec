@@ -12,25 +12,25 @@ fn Maybe() Option[int] { return Some(1) }
 fn Identity[T](value: T) T { return <-value }
 
 fn Check(flag: bool) void {
-    Number() // advisory
+    Number() // ordinary ignored result
     Nothing()
     discard Number()
     let bound := Number()
     discard bound
     let counter := Counter { Value: 2 }
-    counter.Read() // advisory
-    Maybe() // advisory
+    counter.Read() // ordinary ignored result
+    Maybe() // ordinary ignored result
     for _ in 0..<3 {
-        Number() // advisory
+        Number() // ordinary ignored result
     }
     if flag {
-        Number() // advisory
+        Number() // ordinary ignored result
     }
     defer {
-        Number() // advisory
+        Number() // ordinary ignored result
     }
-    Identity[int](3) // advisory
-    int(4) // advisory
-    new Counter() // advisory
-    new Created(1) // advisory
+    Identity[int](3) // ordinary ignored result
+    int(4) // ordinary ignored result
+    new Counter() // ordinary ignored result
+    new Created(1) // ordinary ignored result
 }

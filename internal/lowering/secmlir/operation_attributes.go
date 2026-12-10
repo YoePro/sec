@@ -14,6 +14,11 @@ import (
 func operationAttributes(operation semantic.Operation, synthesized bool) []string {
 	var attributes []string
 	attribute := func(name, value string) { attributes = append(attributes, name+" = "+value) }
+	// discard.md §36 and semantic_ir.md §39 preserve terminal ownership
+	// provenance even on specialized Place/borrow/temporary cleanup operations.
+	if origin, ok := operation.TerminalDiscardProvenance(); ok {
+		attribute("sec.discard_provenance", mlirString(string(origin)))
+	}
 	// Preserve Sema's exactness contract through the dialect boundary; lower
 	// passes consume it rather than rediscovering enum or integer domains.
 	// Rules: rules/compiler/semantic_ir.md — § 124(2–3).

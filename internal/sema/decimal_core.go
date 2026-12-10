@@ -72,7 +72,7 @@ func decimalCoreReceiver(typ Type) bool {
 
 func compilerKnownDecimalMembers(typ Type) []CompilerKnownMember {
 	if carrier, fixed := fixedScaleDecimalCarrier(typ); fixed {
-		return fixedScaleDecimalMembers(carrier)
+		return fixedScaleDecimalMembers(typ, carrier)
 	}
 	if !decimalCoreReceiver(typ) {
 		return nil
@@ -107,10 +107,17 @@ func decimalCoreErrorType(name string) Type {
 
 // inferDecimalCoreCall checks the arity and argument types of a decimal core
 // method call and returns its result with the loaded core error type.
-func (a *Analyzer) inferDecimalCoreCall(expr *ast.CallExpression, receiver Type, member CompilerKnownMember) (Type, expressionValue, bool) {
+//
+// For a fixed-scale named receiver (nominal) the T-producing members take
+// and return nominal T and record their MD-049 § 12(7) check plan.
+func (a *Analyzer) inferDecimalCoreCall(expr *ast.CallExpression, receiver Type, nominal Type, member CompilerKnownMember) (Type, expressionValue, bool) {
 	method, ok := decimalCoreMethods[member.Name]
 	if !ok {
 		return Type{}, expressionValue{}, false
+	}
+	if _, fixed := fixedScaleDecimalCarrier(nominal); fixed && fixedScaleProducingMembers[member.Name] {
+		receiver = nominal
+		defer a.recordFixedScaleMemberPlan(expr, nominal, member.Name)
 	}
 	display := typeDisplayName(receiver) + "." + member.Name
 	if !a.checkCompilerKnownCallArity(expr, display, len(method.required), len(method.required)+len(method.optional)) {
@@ -170,21 +177,34 @@ func fixedScaleDecimalCarrier(typ Type) (Type, bool) {
 	return builtinType("decimal"), true
 }
 
+// fixedScaleProducingMembers are the inherited members whose result is a
+// fixed-scale T (MD-049 § 12(7)); each call records a FixedScaleMemberPlan.
+var fixedScaleProducingMembers = map[string]bool{
+	"Floor": true, "Ceiling": true, "Truncate": true, "Round": true,
+	"Abs": true, "Min": true, "Max": true, "Clamp": true,
+}
+
 // fixedScaleDecimalMembers are the core methods a fixed-scale named decimal
-// T inherits without constructing a T: Normalize returns the carrier,
-// Rescale/RoundTo keep Result[carrier, PrecisionError] (MD-049 § 12(6)), and
-// the ToInt*/ToFloat* conversions observe the value. Floor, Ceiling,
-// Truncate, Round, Abs, Min, Max and Clamp would construct a T and need the
-// checked exact-grid/contract path of § 12(7); until it exists they are not
-// inherited rather than returning an unchecked T or a silent carrier.
-// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — §§ 12(6)–12(7).
-func fixedScaleDecimalMembers(carrier Type) []CompilerKnownMember {
-	inherited := map[string]bool{"Normalize": true, "Rescale": true, "RoundTo": true}
+// T inherits: Normalize returns the carrier and Rescale/RoundTo keep
+// Result[carrier, PrecisionError] (MD-049 § 12(6)); the ToInt*/ToFloat*
+// conversions observe the value; Floor, Ceiling, Truncate, Round, Min and
+// Max return T, Abs Result[T, OverflowError] and Clamp Result[T, RangeError]
+// under the exact-grid and contract plan of § 12(7)
+// (decimal_fixed_scale_members.go). The member identities stay the
+// carrier's.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — §§ 12(6)–12(7);
+// rules/library/core-library.md — § 10A.
+func fixedScaleDecimalMembers(typ Type, carrier Type) []CompilerKnownMember {
 	var members []CompilerKnownMember
 	for _, member := range compilerKnownDecimalMembers(carrier) {
-		if inherited[member.Name] || strings.HasPrefix(member.Name, "To") {
-			members = append(members, member)
+		if fixedScaleProducingMembers[member.Name] {
+			method := decimalCoreMethods[member.Name]
+			member.Result = typ
+			if method.err != "" {
+				member.Result = compilerKnownResult(typ, decimalCoreErrorType(method.err))
+			}
 		}
+		members = append(members, member)
 	}
 	return members
 }

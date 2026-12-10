@@ -1,0 +1,62 @@
+module main
+
+fn Div(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Mul(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn AddInt(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn ErrorOf(r: Result[decimal, ArithmeticError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == ArithmeticError.DivisionByZero {
+                return 1
+            }
+            if error == ArithmeticError.PrecisionExhausted {
+                return 2
+            }
+            if error == ArithmeticError.ScaleOverflow {
+                return 3
+            }
+            return 4
+        }
+    }
+}
+
+fn main() int {
+    if ErrorOf(Div(1m, 0m)) != 1 {
+        return 1
+    }
+    if ErrorOf(Mul(9223372036854775807m, 3m)) != 2 {
+        return 2
+    }
+    if ErrorOf(Mul(1e-2147483647m, 0.1m)) != 3 {
+        return 3
+    }
+    if ErrorOf(Div(1m, 8m)) != 0 {
+        return 4
+    }
+    let sum := AddInt(9223372036854775807, 1)
+    match sum {
+        Ok(value) => {
+            discard value
+            return 5
+        }
+        Err(error) => {
+            if error != ArithmeticError.Overflow {
+                return 6
+            }
+        }
+    }
+    return 42
+}

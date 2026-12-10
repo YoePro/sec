@@ -1207,5 +1207,85 @@
       "S3104"
     ],
     "since": "Sec 0.1; ID allocated by rules/tooling/diagnostics.md § 22(4)."
+  },
+  "S1299": {
+    "description": "A Target, Variant or build-profile declaration of the Project manifest is invalid.",
+    "explanation": "A Target, Variant or build-profile declaration of the Project manifest is invalid. rules/projects/projects.md §§ 17, 19, 22, 48. Every Target and Variant name is a ProjectKey; a Target declares a known kind (command, library, firmware or test), a source, an optional artifact file name and a non-empty list of distinct Variants that are all declared; a Variant declares its os and arch with canonical names (macos, not darwin); profile names and [build].profile are ProjectKeys. The manifest is rejected before any plan is built, so no Target or Variant silently falls back to a default.",
+    "common_causes": [
+      "A Target kind such as program instead of command.",
+      "A Target lists a Variant that has no [variant.<name>] table, or lists none.",
+      "A Variant omits os or arch, or writes darwin instead of macos.",
+      "An artifact contains a path separator.",
+      "A profile name that is not a ProjectKey."
+    ],
+    "valid_alternatives": [
+      "Use one of the Target kinds command, library, firmware or test.",
+      "Declare every referenced Variant under [variant.<name>] with os and arch.",
+      "Use the canonical operating-system and architecture names.",
+      "Give artifact a plain file name; output directories are derived per Target, Variant and profile.",
+      "Name profiles with lowercase ProjectKeys."
+    ],
+    "example": "Scenario: [target.shop] lists variants = [\"linux-amd64\"] but the manifest has no [variant.linux-amd64] table.",
+    "related": [
+      "S1150",
+      "S1154"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1301": {
+    "description": "A struct layout modifier has a missing or invalid argument.",
+    "explanation": "pack(N) and minAlign(N) take a compile-time integer that is a positive power of two; byteOffset(N) takes a compile-time nonnegative integer. The argument is a compile-time required context: it is evaluated by the compiler for the CompilationPlan and never at run time. Rules: rules/declarations/struct.md § 15A; rules/foundations/grammar.md § 19(1); rules/memory/layout.md §§ 27–29.",
+    "common_causes": [
+      "Writing pack(3) or minAlign(0).",
+      "Using a runtime value or an empty () as the argument.",
+      "Writing a negative byteOffset."
+    ],
+    "valid_alternatives": [
+      "Use a power of two such as pack(1), pack(2) or minAlign(8).",
+      "Use an integer literal or a compile-time constant."
+    ],
+    "example": "Scenario: type Header struct pack(3) { kind: byte } packs to three bytes, which is not a power of two.",
+    "related": [
+      "S1302",
+      "S1303"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1302": {
+    "description": "A struct layout modifier is unknown, repeated or attached to the wrong declaration.",
+    "explanation": "After struct only pack(N) and minAlign(N) may appear; after a stored field type only minAlign(N) and byteOffset(N) may appear, before an optional tag. Each modifier kind occurs at most once on one declaration. The modifiers are contextual and are not @ attributes. Rules: rules/declarations/struct.md § 15A; rules/foundations/grammar.md § 19(1); rules/memory/layout.md §§ 27–29.",
+    "common_causes": [
+      "Writing byteOffset on the struct or pack on a field.",
+      "Repeating minAlign on one field.",
+      "Misspelling a modifier, for example align(8)."
+    ],
+    "valid_alternatives": [
+      "Move the modifier to the declaration that accepts it.",
+      "Write each modifier kind once."
+    ],
+    "example": "Scenario: type R struct { a: int32 pack(1) } puts the type-level pack modifier on a field.",
+    "related": [
+      "S1301",
+      "S1303"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1303": {
+    "description": "Struct layout modifiers request an impossible layout.",
+    "explanation": "byteOffset(N) must satisfy the field's effective alignment: the field type's alignment capped by an enclosing pack, raised by the field's minAlign. Explicit offsets keep declaration order and cannot overlap earlier stored fields; overlap needs a union or overlay contract. Rules: rules/declarations/struct.md § 15A; rules/foundations/grammar.md § 19(1); rules/memory/layout.md §§ 27–29.",
+    "common_causes": [
+      "byteOffset(2) on a field with minAlign(4).",
+      "A later field placed at a smaller offset than an earlier explicitly placed field."
+    ],
+    "valid_alternatives": [
+      "Choose an offset that is a multiple of the field's effective alignment.",
+      "Keep explicit offsets increasing in declaration order."
+    ],
+    "example": "Scenario: type R struct { a: int32 minAlign(4) byteOffset(2) } places a 4-byte-aligned field at offset 2.",
+    "related": [
+      "S1301",
+      "S1302"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

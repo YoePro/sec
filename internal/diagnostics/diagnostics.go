@@ -269,6 +269,29 @@ const (
 	// a string or whose body is not a parameterless void callable
 	// (testing.md §§ 22.2-22.3).
 	InvalidTestingRunArguments = "S1292"
+	// TerminalTestingOperationInDefer rejects testing.Pass, Fail, Skip, Require
+	// or RequireEqual inside a defer body of the invocation it would terminate
+	// (testing.md § 21.5).
+	TerminalTestingOperationInDefer = "S1300"
+	// StructLayoutModifierInvalidArgument rejects a struct layout modifier
+	// whose argument is missing, not a compile-time integer, not a positive
+	// power of two (pack, minAlign) or negative (byteOffset) (MD-019;
+	// struct.md § 15A(2)-(5)).
+	StructLayoutModifierInvalidArgument = "S1301"
+	// StructLayoutModifierInvalidPlacement rejects an unknown name in a
+	// struct layout modifier position, a modifier on the wrong declaration
+	// (pack/byteOffset placement) and a repeated modifier kind (grammar.md
+	// § 19(1); struct.md § 15A(1)).
+	StructLayoutModifierInvalidPlacement = "S1302"
+	// StructLayoutModifierConflict rejects an impossible combination of
+	// layout modifiers: a byteOffset that violates the field's effective
+	// alignment, or explicit offsets that reorder or overlap stored fields
+	// (struct.md § 15A(4)-(5); layout.md § 29(5)).
+	StructLayoutModifierConflict = "S1303"
+	// MisalignedFieldReference rejects ref/ref mut to a field whose address
+	// is not proven to meet the referent type's alignment because a packed
+	// struct placed it (struct.md § 15A(7); layout.md § 27(3)-(4)).
+	MisalignedFieldReference = "S1304"
 	// CollectionGrowthWithoutAllocationContext rejects a reachable collection
 	// growth or core array materialization, a nonempty set literal, or an
 	// escaping closure environment, on a target profile that provides no
@@ -380,6 +403,11 @@ const (
 	// ProjectInvalidBoundary rejects nested project manifests during discovery.
 	// Rules: rules/projects/projects.md — §§4,48(1–3).
 	ProjectInvalidBoundary = "S1154"
+	// ProjectInvalidTargetConfiguration rejects an invalid Target, Variant or
+	// build-profile declaration of the Project manifest: names, kinds,
+	// required fields, Variant references and canonical platform names.
+	// Rules: rules/projects/projects.md — §§17,19,22,48(1–3).
+	ProjectInvalidTargetConfiguration = "S1299"
 	// DynamicArrayLiteralInvalid rejects nonempty literals targeting an owning T[].
 	// Rules: rules/collections/collections.md — §5.6a; rules/types/types.md — contextual empty literals (MD-027).
 	DynamicArrayLiteralInvalid = "S1155"
@@ -717,7 +745,8 @@ const (
 	// (MD-153), identically for every logical epoch width.
 	// Rules: rules/tooling/diagnostics.md — § 31B; rules/memory/arena.md — § 132(9).
 	ArenaResetHeadroomUnproven = "A2013"
-	// ImplicitDiscardedResult explains a legal ordinary call-result discard.
+	// ImplicitDiscardedResult is retired by the owner decision of 2026-12-10.
+	// Its ID remains reserved; ordinary ignored call results are undiagnosed.
 	// Rules: rules/control-flow/discard.md — §§12,37–38.
 	ImplicitDiscardedResult = "A3001"
 	// Optional guidance for proven effect-free discard and discarded void.
@@ -744,7 +773,7 @@ var registry = map[string]Definition{
 	HardwareRegionOverlap:      {ID: HardwareRegionOverlap, Name: "hardware.region-overlap", Family: "hardware", DefaultSeverity: SeverityWarning, Mandatory: false},
 	UselessExplicitDiscard:     {ID: UselessExplicitDiscard, Name: "ownership.useless-explicit-discard", Family: "ownership", DefaultSeverity: SeverityInformation, Mandatory: false},
 	RedundantVoidDiscard:       {ID: RedundantVoidDiscard, Name: "ownership.redundant-void-discard", Family: "ownership", DefaultSeverity: SeverityInformation, Mandatory: false},
-	ImplicitDiscardedResult:    {ID: ImplicitDiscardedResult, Name: "ownership.implicit-discarded-result", Family: "ownership", DefaultSeverity: SeverityInformation, Mandatory: false},
+	ImplicitDiscardedResult:    {ID: ImplicitDiscardedResult, Name: "ownership.implicit-discarded-result", Family: "ownership", DefaultSeverity: SeverityInformation, Mandatory: false, Retired: true},
 	RedundantDiscard:           {ID: RedundantDiscard, Name: "ownership.redundant-discard", Family: "ownership", DefaultSeverity: SeverityInformation, Mandatory: false},
 	OmittedPayloadPattern:      {ID: OmittedPayloadPattern, Name: "union.omitted-payload-pattern", Family: "union", DefaultSeverity: SeverityInformation, Mandatory: false},
 	InactiveMatchArm:           {ID: InactiveMatchArm, Name: "control-flow.inactive-match-arm", Family: "control-flow", DefaultSeverity: SeverityInformation, Mandatory: false},
@@ -762,6 +791,7 @@ var registry = map[string]Definition{
 	DurationConversionInvalid:            {ID: DurationConversionInvalid, Name: "temporal.invalid-duration-conversion", Family: "temporal", DefaultSeverity: SeverityError, Mandatory: true},
 	UnionVariantPayloadRequired:          {ID: UnionVariantPayloadRequired, Name: "union.variant-payload-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true},
 	UnionPatternPayloadBindingRequired:   {ID: UnionPatternPayloadBindingRequired, Name: "union.pattern-payload-binding-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true, Retired: true},
+	ProjectInvalidTargetConfiguration:    {ID: ProjectInvalidTargetConfiguration, Name: "projects.invalid-target-configuration", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
 	ProjectInvalidVersion:                {ID: ProjectInvalidVersion, Name: "projects.invalid-version", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
 	ProjectInvalidBoundary:               {ID: ProjectInvalidBoundary, Name: "projects.invalid-project-boundary", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
 	DynamicArrayLiteralInvalid:           {ID: DynamicArrayLiteralInvalid, Name: "collections.dynamic-array-literal-invalid", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1260,6 +1290,21 @@ var registry = map[string]Definition{
 	},
 	InvalidTestingRunArguments: {
 		ID: InvalidTestingRunArguments, Name: "testing.invalid-run-arguments", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,
+	},
+	TerminalTestingOperationInDefer: {
+		ID: TerminalTestingOperationInDefer, Name: "testing.terminal-operation-in-defer", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true,
+	},
+	StructLayoutModifierInvalidArgument: {
+		ID: StructLayoutModifierInvalidArgument, Name: "struct.layout-modifier-invalid-argument", Family: "struct", DefaultSeverity: SeverityError, Mandatory: true,
+	},
+	StructLayoutModifierInvalidPlacement: {
+		ID: StructLayoutModifierInvalidPlacement, Name: "struct.layout-modifier-invalid-placement", Family: "struct", DefaultSeverity: SeverityError, Mandatory: true,
+	},
+	StructLayoutModifierConflict: {
+		ID: StructLayoutModifierConflict, Name: "struct.layout-modifier-conflict", Family: "struct", DefaultSeverity: SeverityError, Mandatory: true,
+	},
+	MisalignedFieldReference: {
+		ID: MisalignedFieldReference, Name: "borrowing.misaligned-field-reference", Family: "borrowing", DefaultSeverity: SeverityError, Mandatory: true,
 	},
 	UnreachableTryHandler: {
 		ID: UnreachableTryHandler, Name: "error-handling.unreachable-try-handler", Family: "error-handling", DefaultSeverity: SeverityError, Mandatory: true,

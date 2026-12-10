@@ -1,0 +1,42 @@
+module main
+
+fn Safe() void {}
+fn Boom() void { panic "boom" }
+
+@noPanic
+fn DeferredWrite(value: int) void {
+    let mut current := value
+    if current > 0 {
+        defer { current = 0 }
+        assert current > 0
+    }
+}
+
+@noPanic
+fn DeferredCall(value: int) void {
+    if value > 0 {
+        defer { Safe() }
+        assert value > 0
+    }
+}
+
+@noPanic
+fn BodyGuard(value: int) void {
+    defer {
+        if value > 0 { assert value > 0 }
+    }
+}
+
+@noPanic
+fn DeferredCallableWrite() void {
+    let mut callback: fn() void := Safe
+    defer { callback = Boom }
+    callback()
+}
+
+fn FutureValue() int {
+    let mut current := 9223372036854775807
+    defer { current += 1 }
+    current = 0
+    return current
+}

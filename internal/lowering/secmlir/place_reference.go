@@ -303,6 +303,7 @@ func (e *emitter) emitPlaceReference(function *semantic.Function, operation sema
 			return fmt.Errorf("%s requires reference metadata", operation.Kind)
 		}
 		fmt.Fprintf(&e.out, "\"sec.ref.end_borrow\"(%s) <{borrow_id = %d : i32, lifetime_id = %d : i32}> ", valueName(operation.Operands[0]), operation.Reference.Borrow, operation.Reference.Lifetime)
+		e.emitOperationAttributes(operation, false)
 		return e.finishTypedOperation(operation, values)
 	case semantic.OpReferenceGenerationFailure:
 		fmt.Fprintf(&e.out, "\"sec.fail.reference_generation\"() <{reason = %s}> : () -> ()", mlirString(invalidReferenceGenerationReason))

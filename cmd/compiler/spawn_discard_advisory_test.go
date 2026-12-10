@@ -1,13 +1,12 @@
 package main
 
 import (
-	"sec/internal/diagnostics"
 	"strings"
 	"testing"
 )
 
-// CLI JSON and human diagnostics preserve A3001 and its source provenance,
-// while explaining successful child handles separately from raw spawn results.
+// CLI JSON and human diagnostics never advise on ignored final calls in
+// otherwise valid void spawn blocks. Child typing stays with the spawn producer.
 // Rules: rules/tooling/diagnostics.md §25(8); rules/concurrency/spawn.md §3A(8).
 func TestSpawnDiscardAdvisoryCLI(t *testing.T) {
 	file := "../../testdata/sema/spawn_blocks/advice.sec"
@@ -16,23 +15,11 @@ func TestSpawnDiscardAdvisoryCLI(t *testing.T) {
 		t.Fatal(code, output)
 	}
 	doc := decodeOccurrenceDocument(t, output)
-	count := 0
-	for _, d := range doc.Occurrences {
-		if d.ID == nil || *d.ID != diagnostics.ImplicitDiscardedResult {
-			t.Fatal(d)
-		}
-		if d.Severity != diagnostics.SeverityInformation || d.Primary == nil || len(d.Help) == 0 {
-			t.Fatal(d)
-		}
-		if strings.Contains(d.Message.Text, "successful handle") {
-			count++
-		}
-	}
-	if count != 5 || len(doc.Occurrences) != 7 {
+	if len(doc.Occurrences) != 0 {
 		t.Fatal(output)
 	}
 	_, human, code := runCLIForDiagnostics(t, "check", file)
-	if code != 0 || !strings.Contains(human, "successful handle is Task[void]") || !strings.Contains(human, "successful handle is Thread[void]") {
+	if code != 0 || strings.Contains(human, "successful handle is") || strings.Contains(human, "A3001") {
 		t.Fatal(code, human)
 	}
 }

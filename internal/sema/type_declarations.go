@@ -20,6 +20,14 @@ func (a *Analyzer) typeFromDeclaration(stmt *ast.TypeDeclStatement, baseType Typ
 // rules/types/default_values.md — Explicit type defaults.
 func (a *Analyzer) typeFromDeclarationWithName(name string, stmt *ast.TypeDeclStatement, baseType Type) Type {
 	typ := baseType
+	if claims := a.declaredCallableGuarantees[sourceTokenLocation(stmt.Name.Token)]; typ.Kind == FunctionType && !claims.empty() {
+		typ.FunctionGuarantees = claims
+	}
+	if typ.Kind == FunctionType {
+		// §68(8): a named function type replaces, never inherits, an effect
+		// contract; only its own preceding attributes declare it.
+		typ.FunctionEffectGuarantees = declaredEffectGuarantees(stmt.Attributes)
+	}
 	base := baseType
 	typ.NamedBase = &base
 	typ.FixedNamedArguments = len(stmt.GenericParameters) == 0 && (len(baseType.TypeArgs) > 0 || len(baseType.ConstArgs) > 0)

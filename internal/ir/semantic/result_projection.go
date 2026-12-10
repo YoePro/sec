@@ -75,6 +75,8 @@ func (fb *functionBuilder) buildResultProjection(call *ast.CallExpression, membe
 				return builtValue{}, err
 			}
 			fb.emit(Operation{Kind: OpOwnDestroyValue, Operands: []ValueID{inactive.id}, Ownership: &OwnershipFacts{Cause: "compiler-generated", DestructionPlan: planID}, Location: loc})
+		} else {
+			fb.emit(Operation{Kind: OpDiscardValue, Operands: []ValueID{inactive.id}, DiscardProvenance: DiscardCompilerTemporary, DiscardTrivial: true, Location: loc})
 		}
 	}
 	noneValue := fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: none, Location: loc}, optionType)

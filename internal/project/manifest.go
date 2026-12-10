@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // Facts separates stable identity, display name, location and structured version.
@@ -64,9 +65,18 @@ func (manifest *Manifest) TargetVersion(name string) (Version, bool) {
 // rejecting production Targets that select the project-root test-only tree.
 // Invalid input publishes no resolved project. The root comes from the canonical
 // manifest path, independently of display name or UUID; it is absolute and clean.
-// Rules: rules/projects/projects.md — §§5(1),7–11,17–18,28,49(1–3), Amendment stack budgets SB(5);
+// Rules: rules/projects/projects.md — §§5(1),7–11,17–19,22,28,48,49(1–3), Amendment stack budgets SB(5);
 // rules/tooling/testing.md — §8.1.
 func ParseManifest(path, text string) (*Manifest, []ManifestError) {
+	return parseManifest(path, text, "")
+}
+
+// parseManifest is ParseManifest; a non-empty completing names the one
+// Target whose own declaration `sec init` is about to complete, so only
+// that Target's S1299 configuration problems are tolerated. The completed
+// proposal is validated again in full by ParseManifest.
+// Rules: rules/projects/projects.md — §§ 39, 41, 48.
+func parseManifest(path, text, completing string) (*Manifest, []ManifestError) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, []ManifestError{{Message: "cannot resolve manifest path: " + err.Error()}}
@@ -79,6 +89,12 @@ func ParseManifest(path, text string) (*Manifest, []ManifestError) {
 	versions, versionErrors := ParseManifestVersions(text)
 	diagnostics := append(identityErrors, versionErrors...)
 	targets := ParseManifestTargets(text)
+	for _, problem := range ValidateTargetConfiguration(text) {
+		if completing != "" && (strings.HasPrefix(problem.Message, "target."+completing+" ") || strings.HasPrefix(problem.Message, "target."+completing+".")) {
+			continue
+		}
+		diagnostics = append(diagnostics, problem)
+	}
 	for _, issue := range ValidateTargetSourcesSnapshot(text) {
 		diagnostics = append(diagnostics, ManifestError{Line: issue.Line, Message: issue.Message})
 	}
@@ -141,6 +157,22 @@ func LoadManifest(path string) (*Manifest, error) {
 		return nil, err
 	}
 	manifest, diagnostics := ParseManifest(path, string(data))
+	if len(diagnostics) != 0 {
+		return nil, &ManifestErrors{Path: path, Diagnostics: diagnostics}
+	}
+	return manifest, nil
+}
+
+// LoadManifestCompletingTarget is LoadManifest for `sec init <kind> <name>`:
+// an existing partial `[target.<name>]` may still lack the fields init adds
+// (projects.md §§ 39, 41), so only that Target's own S1299 problems are
+// tolerated; every other manifest rule still applies.
+func LoadManifestCompletingTarget(path, target string) (*Manifest, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	manifest, diagnostics := parseManifest(path, string(data), target)
 	if len(diagnostics) != 0 {
 		return nil, &ManifestErrors{Path: path, Diagnostics: diagnostics}
 	}

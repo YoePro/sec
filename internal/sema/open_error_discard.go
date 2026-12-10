@@ -19,6 +19,24 @@ func (a *Analyzer) openErrorObligations() []Type {
 	}
 	names := make([]string, 0, len(a.types))
 	for name, typ := range a.types {
+		// A template's E ranges over the same declared open-error universe;
+		// it is not itself a new concrete lifecycle obligation. Check the
+		// template's fixed shape with that root instead. Unconditional owned
+		// handles still count, even before a specialization is used.
+		// Rules: rules/declarations/generics.md — §15A; MD-120 §4(4).
+		if len(typ.GenericParameters) != 0 {
+			parameters := make(map[string]Type, len(typ.GenericParameters))
+			if len(typ.TypeArgs) == 0 {
+				typ.TypeArgs = make([]Type, len(typ.GenericParameters))
+				for index, parameter := range typ.GenericParameters {
+					typ.TypeArgs[index] = Type{Name: parameter, Kind: GenericType}
+				}
+			}
+			for _, parameter := range typ.GenericParameters {
+				parameters[parameter] = Type{Name: "error", Kind: ErrorRootType}
+			}
+			typ = substituteGenericType(typ, parameters)
+		}
 		if typ.ErrorAssignable && typ.Kind != ErrorRootType && typ.Kind != InvalidType && !isDiscardableType(typ) {
 			names = append(names, name)
 		}

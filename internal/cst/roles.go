@@ -46,6 +46,10 @@ const (
 	// ExecutionRequirementListOpen identifies a parser-owned require list.
 	// Rules: rules/tooling/formatter.md §16(13a), §11.
 	ExecutionRequirementListOpen Role = "execution-requirement-list-open"
+	// LayoutModifierArgumentOpen marks the opening parenthesis of a complete
+	// struct layout modifier, which hugs its name (`pack(1)`).
+	// Rules: rules/foundations/grammar.md § 19(1).
+	LayoutModifierArgumentOpen Role = "layout-modifier-argument-open"
 	// CallableParameterColon marks the declaration colon of a complete callable
 	// parameter, excluding the colon-free shorthand ref self form.
 	CallableParameterColon Role = "callable-parameter-colon"
@@ -351,6 +355,23 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			d.Elements[index].Roles = appendUniqueRole(d.Elements[index].Roles, role)
 		}
 	}
+	// markLayoutModifiers gives each complete MD-019 modifier one space
+	// before its name and a hugging `(`; the brace after a struct's
+	// modifiers keeps one space (rules/foundations/grammar.md § 19(1)).
+	markLayoutModifiers := func(modifiers []*ast.LayoutModifier, bodyBrace bool) {
+		var last *ast.LayoutModifier
+		for _, modifier := range modifiers {
+			if modifier == nil || modifier.EndToken.Type != lexer.RPAREN {
+				return
+			}
+			mark(modifier.Token, SpacedBefore)
+			markIndex(nextTokenAtDepth(modifier.Token, func(typ lexer.TokenType) bool { return typ == lexer.LPAREN }), LayoutModifierArgumentOpen)
+			last = modifier
+		}
+		if bodyBrace && last != nil {
+			markIndex(nextTokenAtDepth(last.EndToken, func(typ lexer.TokenType) bool { return typ == lexer.LBRACE }), SpacedBefore)
+		}
+	}
 	// markDeclarationHeader gives a word-structured declaration header one
 	// canonical space between its words, from the declaration keyword up to the
 	// opening body brace or the end of the line. Bracketed, parenthesized, and
@@ -555,6 +576,9 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			// "Default clause"). Gaps inside contract operands keep their roles.
 			if node.Name == nil {
 				break
+			}
+			if node.StructType != nil {
+				markLayoutModifiers(node.StructType.LayoutModifiers, true)
 			}
 			mark(node.Token, SpacedKeyword)
 			if len(node.GenericParameters) == 0 {
@@ -1060,6 +1084,7 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 				markPreviousToken(node.Type.Token, lexer.COLON, DeclarationColon)
 				markPreviousToken(node.Type.Token, lexer.COLON, StructFieldColon)
 				mark(node.Type.Token, StructFieldTypeStart)
+				markLayoutModifiers(node.LayoutModifiers, false)
 				if node.TagToken.Type == lexer.RAW_STRING {
 					mark(node.TagToken, StructFieldTag)
 				}

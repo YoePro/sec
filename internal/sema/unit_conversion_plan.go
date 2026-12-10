@@ -214,7 +214,7 @@ func (a *Analyzer) implicitUnitConversionPlan(target, value Type, expr ast.Expre
 		return UnitConversionPlan{}, false
 	}
 	to, from := effectiveUnitSemantics(target), effectiveUnitSemantics(value)
-	if !unitKindCompatible(to, from) || !unitOriginCompatible(to, from) || to.Role != from.Role {
+	if !unitKindCompatible(to, from) || !unitOriginCompatible(to, from) || !unitRoleCompatible(to, from) {
 		return UnitConversionPlan{}, false
 	}
 	if plan, ok := staticUnitConversionPlan(from, to, target); ok {
@@ -285,7 +285,7 @@ func (a *Analyzer) recordCallArgumentUnitConversions(function Function, args []a
 		if a.contextualDurationConversion(parameter.Type, argTypes[i], arg, true) {
 			continue
 		}
-		if parameter.Type.Kind == FloatType && isUntypedNumericExpression(arg) {
+		if literalShapesToContext(parameter.Type) && isUntypedNumericExpression(arg) {
 			a.contextualNumericLiteralType(arg, argTypes[i], parameter.Type)
 		}
 		a.recordUnitConversionPlan(parameter.Type, argTypes[i], arg)

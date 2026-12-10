@@ -391,6 +391,19 @@ LogicalResult sec::verifyUnionGuards(func::FuncOp function) {
   return result.wasInterrupted() ? failure() : success();
 }
 
+// Returns the canonical storage Place observed by an empty-aware union match.
+// Rules: rules/control-flow/flowcontrol_match.md sections 3(3), 11;
+// rules/compiler/semantic_ir.md sections 23, 69. Each arm proves initialization
+// before loading; distinct SSA observations may still test the same subject Place.
+static Value matchSubjectStorage(Value subject) {
+  if (auto load = subject.getDefiningOp<sec::StorageLoadOp>())
+    return load.getStorage();
+  if (auto read = subject.getDefiningOp<sec::PlaceReadOp>())
+    if (auto place = read.getPlace().getDefiningOp<sec::PlaceStorageOp>())
+      return place.getStorage();
+  return {};
+}
+
 LogicalResult sec::verifyMatchCFG(func::FuncOp function) {
   struct Group {
     int64_t lastArm = -1;
@@ -473,8 +486,10 @@ LogicalResult sec::verifyMatchCFG(func::FuncOp function) {
                      "enum match comparison must immediately feed cf.cond_br"),
                  WalkResult::interrupt();
       } else if (auto test = dyn_cast<sec::UnionIsVariantOp>(operation)) {
-        if (group.subject && group.subject != test.getValue())
-          return test.emitOpError("match tests must reuse one union subject"),
+        if (group.subject && group.subject != test.getValue() &&
+            (!matchSubjectStorage(group.subject) ||
+             matchSubjectStorage(group.subject) != matchSubjectStorage(test.getValue())))
+          return test.emitOpError("match tests must reuse one union subject value or Place"),
                  WalkResult::interrupt();
         group.subject = test.getValue();
         auto branch = dyn_cast_or_null<cf::CondBranchOp>(operation->getNextNode());

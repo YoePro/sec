@@ -117,7 +117,7 @@ func (a *Analyzer) recordResultConstruction(stmt *ast.LetStatement) {
 		}
 		symbol.ConstructedVariant = symbol.ResultConstruction
 		if symbol.ConstructedVariant == "" {
-			symbol.ConstructedVariant = a.unionConstructorVariant(stmt.Value, symbol.Type)
+			symbol.ConstructedVariant = a.constructedVariantOf(stmt.Value, symbol.Type)
 		}
 	}
 	a.symbols.set(stmt.Name.Value, symbol)

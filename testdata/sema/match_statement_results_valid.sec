@@ -6,7 +6,7 @@ fn Checked() Result[int, ArithmeticError] { return Ok(1) }
 
 fn Statements(choice: Option[int]) void {
     match choice {
-        Some(_) => Number() // advisory
+        Some(_) => Number() // ordinary ignored result
         None => Nothing()
     }
     match choice {
@@ -15,13 +15,13 @@ fn Statements(choice: Option[int]) void {
     }
     for _ in 0..<2 {
         match choice {
-            Some(_) => Number() // advisory
+            Some(_) => Number() // ordinary ignored result
             None => {}
         }
     }
     defer {
         match choice {
-            Some(_) => Number() // advisory
+            Some(_) => Number() // ordinary ignored result
             None => {}
         }
     }

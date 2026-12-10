@@ -30,6 +30,9 @@ func (fb *functionBuilder) buildTryAssignment(stmt *ast.TryAssignmentStatement) 
 	if handled, err := fb.lowerFallibleProperty(stmt, fact); handled {
 		return err
 	}
+	if handled, err := fb.lowerDecimalScaleWrite(stmt, fact); handled {
+		return err
+	}
 	if handled, err := fb.lowerFallibleElementWrite(stmt, fact); handled {
 		return err
 	}
@@ -40,8 +43,6 @@ func (fb *functionBuilder) buildTryAssignment(stmt *ast.TryAssignmentStatement) 
 	step := "constrained-type contract check"
 	if access, isProperty := fb.owner.analyzer.ResolvedPropertyAccessOf(stmt.Assignment.Target); isProperty && access.Kind == sema.PropertyFallibleWrite {
 		step = "fallible property setter " + access.Name
-	} else if fb.owner.analyzer.IsDecimalScaleWrite(stmt.Assignment) {
-		step = "decimal Scale setter (exact rescale, MD-066)"
 	}
 	return fb.unsupported(fmt.Sprintf("try assignment through %s (%s error %s)", step, edge, sema.TypeDisplayName(fact.ErrorType)), stmt.Token)
 }

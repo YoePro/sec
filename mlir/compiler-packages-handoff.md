@@ -39,9 +39,71 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
-### Claude claim — governance/errors_diagnostics.yaml unused/dead analyses (2026-12-09)
+### Claude release — MD-019 struct layout modifiers frontend (2026-12-10)
 
-Working the remaining errors_diagnostics items (S3103/S3104/S3107, S3002/S3004/S3005).
+ast.LayoutModifier on StructType/StructField; parser struct_layout_modifiers.go (+ @pack hint);
+Sema struct_layout_modifiers.go validates and records facts (StructLayoutModifiersOf,
+StructLayoutModifierAt) with S1301-S1304, S1304 hooked in inferRefExpression; cst role
+LayoutModifierArgumentOpen; LSP struct_layout_modifier_hover.go. ResolvedLayout still ignores the
+facts (memory.yaml MD-019 resolver item) — whoever takes that should read StructLayoutModifiersOf.
+
+### Claude release — decimal Scale setter and MD-049 fixed-scale arithmetic (2026-12-10)
+
+`try value.Scale = s`: new Semantic IR op decimal.rescale (decimal_rescale.go) / Sec op
+sec.decimal.rescale (value, failed, exhausted); buildExpr consults a `prebuilt` map so the setter
+stores through the ordinary assignment of its receiver place. Fixed-scale T op T / -T / T op= T
+(decimal_fixed_scale_ops.go): operands read via named.convert (now admitted for decimal carriers in the
+IR and MLIR verifiers; identity in sec-lower-decimals), sec.decimal.binary_checked/unary carry
+`fixed_scale = S` with scale_policy "fixed-scale", contracts checked from
+sema.FixedScaleDecimalChecksOf (new). decimal.cmp/rescale verifiers accept named decimals. buildLet
+passes the declared decimal type to its initializer. Sema: runtimeContractConversion treats a recorded
+decimal constant conversion (e.g. Cents(-1.25m)) as constant. invalid-decimal-ops.mlir CHECK reworded.
+Open: contract-checked T op T inside try (types.yaml remaining item).
+
+### Claude release — native decimal lowering and try mapping (2026-12-10)
+
+New pass sec-lower-decimals (mlir/lib/Conversion/SecToLLVM/Decimals.cpp), run after sec-lower-floats:
+!sec.decimal/decimal128 → !llvm.struct<(i64|i128, i32)>; const, widen, cmp, scale, binary_checked
+(add/sub/mul/div/rem) and unary neg lower exactly in i256/i512. TaggedValues accepts struct payloads;
+isScalarTaggedPayload accepts decimal. sec.arithmetic_error.from_reason now lowers natively for all checked
+arithmetic: sec-lower-integer-enums gives it the integer carrier plus a sec.arithmetic_error_cases
+dictionary (SecOps.cpp verifier accepts that form), sec-lower-failure-endpoints selects the case from the
+i8 code. New Semantic IR op decimal.scale / Sec op sec.decimal.scale. Sema records decimal literals in
+decimal128 context as decimal128 (literalShapesToContext). Removed the obsolete decimal rejection cases
+from check-float-lowering-support.mlir. Observed, not mine: secmlir TestPackage19AllocationContextMatrix
+fails without these changes.
+
+### Claude release — LT-B3c S1300 and @when config hover (2026-12-10)
+
+New mandatory S1300 testing.terminal-operation-in-defer: internal/sema/analyzer_inference.go
+inferTestingOperationCall rejects Pass/Fail/Skip/Require/RequireEqual while inDeferBlock (lambdas and
+testing.Run bodies reset it). Registry + platform_toolchain.json explanation; tests in
+internal/sema/testing_defer_termination_test.go. Also Sema CompileTimeParameterAt + LSP
+compileTimeParameterHover (cmd/lsp/source_selection_tooling.go, hover.go). Observed, not mine:
+TestReturnedReferenceSummaryHover and TestParameterInsightHoverUsesResolvedIdentity fail without these changes.
+
+### Claude release — manifest Target/Variant/profile validation S1299 (2026-12-10)
+
+ParseManifest now rejects invalid target configuration with S1299 (internal/project/target_configuration.go):
+every [target.T] needs kind/source/artifact and a non-empty `variants` list of declared Variants; every [variant.V]
+needs canonical os/arch; Target/Variant/profile names and [build].profile must be ProjectKeys. Test manifests that
+declare a bare `[target.x]` without `variants` now fail to load — add `variants=['linux-amd64']` plus the variant.
+`sec init --target` completes its own partial Target via LoadManifestCompletingTarget; init rejects derived target
+names that are not ProjectKeys. Also: ParseManifestParameters(text, target, variant...) applies variant scopes.
+S1294–S1298 untouched (Codex MD-045).
+
+### Claude release — attributes.yaml selection items (2026-12-10)
+
+Closed stale/implemented @target, @when and variant items plus the @noPanic/@noAlloc partial; LSP excluded-source
+hover and @when config.<name> completion. Files: internal/sema/source_selection.go (variant shape now includes
+unsafe, extern ABI and declared guarantees; SourceExclusionAt, ActivePlanSelection), cmd/lsp/source_selection_tooling.go
+(new), cmd/lsp/completion.go, cmd/lsp/hover.go, cmd/lsp/analysis_configuration.go (lspManifestParameters), tests.
+Not touched: MD-045 items (Codex claim). #target item blocked by MD-163. TestAttributeCompletion still fails from the
+MD-045 attribute registry (stackBound/noReentry offered; test expectations not updated).
+
+### Claude release — governance/errors_diagnostics.yaml unused/dead analyses (2026-12-10)
+
+Released 2026-12-10 at the owner's request (S3004/S3005 not started; S3005 scope open in MD-162).
 Heads-up for Codex: now mandatory errors in every valid source and test literal —
 S3101 (unused `let mut` **and unused pattern bindings**: for/match/`is`/try-handler/select),
 S3102 (unused `let`), S3103 (unused parameter of a function, inherent method or
@@ -1820,3 +1882,515 @@ release; all three new helpers cite rules, no baseline exceptions added.
 Full parser/Sema/LSP/repository/native suites not repeated. No MCP, testing.yaml,
 sec/ or Claude unused-analysis changes. No missing normative decision found.
 Latest handoff rechecked; Codex working set released.
+
+## Codex release — MD-045 callable guarantee normalization (2026-12-10)
+
+Closed the whole frontend.attributes-v2 normalization item (T13,T14,T69).
+attributes.yaml and ID: remaining 7 -> 6, implemented 25 -> 26, partial stays 2;
+compiler snapshot remaining 1885 -> 1884. No replacement checklist slices.
+
+Canonical OpenCallableContract/CallableContractID now retain exact machine and
+semantic bounds, finite zero, noReentry, declaration source and classification
+(obligation, abstract requirement, untrusted foreign claim). Metadata survives
+functions, methods, interface requirements, named callable types, generic
+specializations and snapshots. IDs ignore source/attribute order; nominal types,
+overload identity and require(...) remain independent. Existing graph plan
+qualification binds copied claims. Resolved declaration contracts retain actual
+ABI, unsafe and receiver facts. Source claims never populate verified stack
+proof stores: valid guarantees still emit the capability boundary until their
+separate proof/invocation-enforcement points are implemented. No new MD needed.
+
+Files changed: internal/sema/callable_guarantees.go and _test.go (new),
+callable_guarantee_arguments.go, analyzer.go, types.go, interface_requirements.go,
+type_declarations.go, call_graph_callables.go, call_graph_identity.go,
+semantic_snapshot.go, enum_conversion_snapshots.go; cmd/lsp/attributes_test.go
+(only stale completion expectations flagged by Claude); governance/attributes.yaml;
+this handoff. Claude's source-selection/project/LSP work is preserved.
+
+Passed: final Sema callable/graph/stack/requirement race group 5.195s; CLI/LSP
+attribute groups 1.614s/22.554s; vet Sema/compiler/LSP; governance check (47
+fragments), canonical format, all 56 paths, snapshot diff and diff --check.
+Traceability separately fails on 11 external helpers, all named in governance:
+the prior nine unused-analysis helpers plus currentSelectionFacts and
+variantConditionParts from concurrent selection work. New helpers cite rules;
+no baseline exceptions. Full repository/native suites not run. Latest handoff
+rechecked. Codex working set released; no MCP, sec/ or testing.yaml changes.
+
+## Codex release — attributes represented blocking families (2026-12-10)
+
+Closed the whole existing conditional classification item after verifying the
+canonical producers (not introducing new wait APIs). attributes.yaml / ID
+frontend.attributes-v2: remaining 6 -> 5, implemented 26 -> 27, partial stays 2.
+The parallel testing.yaml decrement in the snapshot diff belongs to Claude.
+
+New actual-source regression checks Task/Thread join, ProcessObserver.Wait,
+Context/duration Mutex.Lock, ref/ref mut channel waits and SendRevocable, timer
+select, nonwaiting Try* and default-select preparation, selected-body transitive
+waits, unknown foreign sleep and user methods with misleading Sleep/Wait names.
+Diagnostics must carry S1116, help and related source. Existing classifications
+already handled every currently represented family. Three channel inference
+functions moved unchanged (apart from a receiver rule comment) out of the large
+analyzer_inference.go into analyzer_channel_calls.go. No new proof or scheduler
+model. Unsupported Process/Command owner join and IPC/Pipe/SharedValue operation
+surfaces remain owned/open in concurrency_process.yaml/concurrency_ipc.yaml;
+no claim of those APIs, runtime or lowering support. No new normative MD needed.
+
+Files: internal/sema/analyzer_channel_calls.go (new), analyzer_inference.go,
+internal/sema/noblock_wait_families_test.go (new),
+testdata/sema/noblock_wait_families_invalid.sec (new), governance/attributes.yaml,
+this handoff. No MCP, sec/, testing.yaml or project/target-selection edits.
+Passed: focused Sema race 1.586s; broader channel/select/wait/noBlock race 4.941s;
+CLI join/noBlock 21.101s; Sema vet; governance check/format, all 68 paths and
+snapshot diff; diff --check. Full repository/native and LSP suites not run.
+Traceability separately fails on the same 11 undocumented helpers from previous
+release, plus testing_matrix_test.go's LT-B3c references: its entries still say
+open though concurrent testing work removed LT-B3c from remaining. Claude should
+sync that test's matrix with the completed point. No baseline exceptions added.
+Latest handoff rechecked; Codex working set released.
+
+## Codex release — control_flow.yaml retire A3001 (2026-12-10)
+
+Closed the whole owner-decision-2026-12-10 point in frontend.discard-v2:
+control_flow.yaml remaining 36 -> 35, implemented 378 -> 379, partial stays 6;
+ID remaining 8 -> 7, implemented 39 -> 40, partial stays 0. No new slices.
+
+A3001 collection/state/emission and the MD-133 final-call enrichment are deleted;
+no replacement advisory. ID/name remain reserved with Retired=true and a retired
+explanation. Ordinary legally ignored calls, constructions and statement-match
+arms are silent under every legacy policy, including error. Spawn final calls
+remain void unless explicitly returned; hover and dependent mismatch diagnostics
+refresh on edits. Mandatory must-use/lifecycle/call errors keep their separate
+contracts. MD-162/S3005 remains open; its text now points to completed retirement.
+Canonical discard/diagnostics/spawn/LSP books and rulebook status synchronized;
+old applied correction files are historical and unchanged. Historical governance
+claims marked superseded; only stale code references/history updated in
+concurrency_task.yaml, no task checklist count changes.
+
+Files: deleted internal/sema/implicit_discard_advisory.go and
+spawn_discard_advisory.go; hooks removed from analyzer.go,
+expression_statements.go and spawn_inference.go (unused call-like helper removed).
+Registry/explanation in internal/diagnostics; new implicit_discard_retired_test.go.
+Migrated Sema implicit/spawn-discard and match-result tests, compiler/LSP
+implicit/spawn-discard tests and LSP spawn_hover_test.go, three existing fixtures.
+Four canonical books, language-rulebook-status.md, control_flow.yaml,
+concurrency_task.yaml stale references, MD-162 paragraph and this handoff.
+Traceability baseline shrunk by exactly inferReceiverCall, now documented in the
+prior channel extraction; no entries added.
+
+Passed: focused Sema/diagnostics 0.382s/0.017s; broader discard/spawn/match and
+registry/explanation race group 4.479s/2.123s; CLI/LSP 24.799s/35.989s; full
+diagnostics 0.024s; vet Sema/diagnostics/compiler/LSP; governance check/format,
+70/87/90 owner paths, snapshot diff and diff --check.
+Full Sema completed 42.425s with three failures: TestImplInvalidFixture (four
+parser diagnostics), TestParameterUsageCompleteOperations (ToString demand,
+previously flagged here), TestUnitMetadataDeclarationsAreUnique (implicit unit
+Name parser rejection). Not repaired or claimed passing. Traceability still
+fails on the prior 11 undocumented helpers and LT-B3c matrix references. No full
+repository/native suite. Latest handoff read including Claude's native decimal
+claim and LT-B3c release; those files preserved. Codex working set released.
+
+## Codex release — control_flow.yaml active-payload discardability (2026-12-10)
+
+Closed the whole frontend.discard-v2 active-payload reasoning point. File:
+remaining 35 -> 34, implemented 379 -> 380, partial stays 6. ID: remaining
+7 -> 6, implemented 40 -> 41, partial stays 0. No new slices. The simultaneous
+types.yaml reduction in the snapshot is Claude's native decimal work, preserved.
+
+Explicit discard now consults canonical valid variant proofs and typed union
+construction preparations: proven None, safe Err/Ok and union variants (including
+named fields/wrappers and exclusion of unsafe alternatives) no longer inherit
+inactive payload obligations. Unknown inner payloads and active lifecycle
+owners stay conservative. Constructor facts now retain Some/None and typed
+named-field construction. Assignment/call/loop validity remains owned by existing
+proof versions. Registration-time condition facts cannot prove deferred cleanup
+values; a fresh guard inside cleanup can. Recursive E:error discardability is
+conservative (MD-120); template checks over the program's open-error universe
+retain fixed handle obligations without treating an unspecialized E as an actual
+runtime error. Sticky[E] with a fixed Thread payload is a regression guard.
+
+Files: new internal/sema/discard_active_payload.go and _test.go;
+analyzer_discard.go, analyzer_union_state.go, result_state_proof.go,
+variant_state_joins.go, open_error_discard.go, analyzer.go (small generic guard).
+New cmd/compiler and cmd/lsp discard_active_payload_test.go plus three fixtures
+in testdata/sema. control_flow.yaml, this handoff, traceability baseline shrunk
+by constructedVariantOf after adding its rule reference (no additions).
+No rulebook change or new MD needed. Separate Semantic IR/destruction/native
+lowering points remain open; no those-stage completion claim.
+
+Passed final expanded Sema race group 11.324s (discard, proof/joins, defer,
+open/generic errors, union/match, Register8, error-pattern and try regressions),
+vet Sema/compiler/LSP; CLI 4.286s and LSP 6.753s with nine exact S1006 rejection
+sites and repeated unsaved repair. Governance check/format, all 81 paths,
+snapshot diff and diff --check pass. Full Sema ran before the final template
+fixed-shape refinement: 47.987s, the same TestImplInvalidFixture,
+TestParameterUsageCompleteOperations and TestUnitMetadataDeclarationsAreUnique
+failures as the prior release. Intermediate template-classification regressions
+were fixed and all affected families pass the final expanded race group.
+Traceability still fails on the previous 11 external undocumented helpers and
+stale LT-B3c matrix entries. Full repository/native/IR suites not run. Latest
+handoff rechecked including Claude's decimal release. Codex working set released.
+
+## Codex release — control_flow.yaml canonical switch dispatch CFG (2026-12-10)
+
+Closed the whole CFG-construction item in frontend.switch-cfg-and-enum-coverage.
+File remaining 34 -> 33, implemented 380 -> 381, partial stays 6; ID remaining
+2 -> 1, implemented 17 -> 18, partial stays 2. Stale partial wording updated,
+no replacement work slices. All-consumer migration is still the separate item.
+
+ResolvedSwitchFlow is the sole canonical store. CFG has one subject entry,
+source-ordered per-alternative typed predicate nodes, separate match/miss paths,
+body boundaries, direct body-to-body fallthrough, continuation and explicit
+unmatched/excluded sinks. Predicate booleans are captured during case analysis;
+coverage comes from Sema, not a second coverage reconstruction. Operand type IDs
+reuse graphTypeIdentity and avoid quadratic full enum/type copying. Reachability
+is linear in nodes/edges. Snapshots detach source/type/graph slices, IDs survive
+reanalysis deterministically, rejected input clears stale facts, and invalid
+switches expose no validated CFG. Body-internal return/break/continue/cleanup
+owners remain unchanged; this is the resolved switch dispatch graph, not their
+replacement. An always-matching subjectless alternative now closes the unmatched
+path for the existing flow owner; its returning function needs no dead fallback.
+Range predicates remain atomic; no MD-103 lowering/serialization decision made.
+
+Files: new internal/sema/switch_cfg.go and _test.go;
+analyzer_switch.go, analyzer_switch_flow.go, switch_flow_matrix_test.go;
+testdata/sema/switch_cfg_valid.sec and _invalid.sec; control_flow.yaml and this
+handoff. No other governance counts, AST/parser/layout, decimal/MLIR, MCP or sec/
+changes. No new normative MD required. Final handoff read includes Claude's
+MD-019 struct-layout claim; those files are untouched.
+
+Passed: broader Sema switch/match-termination/condition race 1.661s; final CFG
+race 1.205s; Semantic IR 0.058s, CLI 12.086s, LSP 10.396s; vet Sema; governance
+check/format, all 22 paths, snapshot diff and diff --check. Final full Sema
+43.745s has only TestImplInvalidFixture, TestParameterUsageCompleteOperations,
+TestUnitMetadataDeclarationsAreUnique failures, identical to the preceding
+release; all new CFG tests pass. Traceability still fails on LT-B3c matrix and
+13 external helpers (previous 11 plus Claude's parser parseLayoutModifier and
+peekFollowedBy). No traceability baseline changes this turn. No full repository
+or native suites run; no IR/native graph-consumer completion claimed. Codex
+working set released.
+
+## Codex release — defer registration flow-domain audit (2026-12-10)
+
+Closed the whole mutable-Sema-flow-domain audit item of
+frontend.defer-cleanup-state-isolation. control_flow.yaml remaining 33 -> 32,
+implemented 381 -> 382, partial stays 6; ID remaining 4 -> 3, implemented
+10 -> 11, partial stays 1. No replacement slices or new MD. The simultaneous
+core.yaml/compiler.compiler-known-surfaces reduction is concurrent work.
+
+Durable inventory: governance/defer-flow-domain-audit.md. Deferred analysis now
+isolates proof versions/barriers, mutable constant/callable evidence, nested
+callable writes, incoming move provenance, first-iteration and active-loop
+contexts and child Arena retention records. Registration observations cannot
+prove future mutable values; body-local guards still work. Source-keyed resolved
+facts, diagnostics, cleanup identities, call/effect and invocation summaries
+remain published. Current resource lifecycle versus future cleanup accounting,
+generalized Sema/IR effects and cleanup-edge execution are still the owner's
+three existing remaining items. Physical cleanup lowering remains with defer-v2.
+
+Files: analyzer_defer.go (two integration lines), new
+defer_flow_isolation.go and _test.go; valid.sec, invalid.sec and body_invalid.sec
+under testdata/control_flow/defer_flow_isolation; control_flow.yaml, audit and
+this handoff. No AST/parser/layout/decimal/MLIR, MCP, sec/ or testing changes.
+Claude's latest shared-file releases and concurrent decimal work preserved.
+
+Passed: final defer/proof/Arena/switch/loop Sema race group 2.449s; vet Sema;
+Semantic IR 0.100s, CLI 9.331s, LSP 14.650s; governance check/format, all 31 paths,
+snapshot diff and diff --check. Overlay disabling only the new isolation
+reproduces three false-positive noPanic errors and incorrectly accepts two
+invalid deferred assertions/calls. Invalid-body recovery also preserves the
+ordinary proof and publishes no defer plan.
+Full Sema 49.285s has only the same three known failures:
+TestImplInvalidFixture, TestParameterUsageCompleteOperations,
+TestUnitMetadataDeclarationsAreUnique. Separate traceability run fails on stale
+LT-B3c matrix references, 26 external undocumented helpers and one now-stale
+baseline entry; none of the new helper/test functions are listed. No baseline
+edits, full repository/native suite or physical cleanup completion claim.
+Working set released after rereading the latest handoff.
+
+## Codex release — canonical Sema statement-flow facts (2026-12-10)
+
+Closed the whole structural-flow replacement item of
+frontend.match-termination-consistency. control_flow.yaml remaining 32 -> 31,
+implemented 382 -> 383, partial stays 6; ID remaining 2 -> 1, implemented
+12 -> 13, partial stays 0. Concurrent types.yaml/types-core reduction is
+Claude's work, not counted as Codex completion.
+
+New ResolvedStatementFlowOf reads completed final-pass local facts without
+inference/reconstruction. analyzeStatement records after nested checking and
+state restoration, resets stale sites and publishes no rejected/summary facts.
+Internal return, continuation, block-termination, select and borrow-liveness
+queries share that owner. Pre-analysis liveness uses an unpublished preview;
+normalized match coverage remains with ResolvedMatchPlan. Seven package-level
+structural helpers removed, including duplicate loop-break traversal. Select
+wrapping exhaustive Option/enum-alias matches now satisfies return checks and
+reports S3001 for a following statement. Function-local historical return-flow
+projection is retained; this does not add interprocedural or cleanup-edge facts.
+The existing all-consumer cleanup/IR/lowering migration item remains open.
+
+Files: new internal/sema/statement_flow_facts.go and _test.go;
+analyzer.go (map/reset/producer hook and removal of structural helpers),
+analyzer_statement_flow.go, analyzer_select.go, borrow_liveness.go;
+cmd/compiler/statement_flow_test.go and cmd/lsp/statement_flow_test.go;
+three fixtures in testdata/control_flow/statement_flow; control_flow.yaml,
+traceability baseline (five removed/documented entries, no additions), handoff.
+No decimal/layout/parser/MLIR/MCP/sec/ changes or new normative MD. Latest Claude
+releases reread; concurrent decimal facts and lowering left untouched.
+
+Passed: broad Sema match/switch/while/loop/borrow/defer/assert race 9.378s;
+final publication/rejection tests 0.050s; vet Sema. Broad Semantic IR 0.172s
+and CLI 95.805s; new shared-fixture CLI 3.235s and LSP 4.268s; narrower LSP
+TestResolvedStatementFlowLSP|TestMatchTerminationLSP 7.450s, including unsaved
+invalid-to-valid repair. Governance check/format, all 33 paths, snapshot diff
+and diff --check pass.
+Full Sema 66.226s retains only TestImplInvalidFixture,
+TestParameterUsageCompleteOperations, TestUnitMetadataDeclarationsAreUnique.
+The broad LSP selection timed out at 120s during TestLSPTestSelectionMatchesCLI;
+it is not passing evidence. Traceability still fails on LT-B3c matrix references,
+28 external undocumented helpers and one now-stale external baseline entry;
+none of the new statement-flow functions are listed. No full repository/native
+suite or cross-layer statement-flow-consumer completion claim. Working set released.
+
+## Codex release — match termination consumer consistency (2026-12-10)
+
+Closed the final point and whole frontend.match-termination-consistency ID:
+remaining 1 -> 0, implemented 13 -> 14, partial 0; status implemented.
+control_flow.yaml remaining 31 -> 30, implemented 383 -> 384, partial stays 6.
+No replacement slices or new MD. General match feature/ownership/native cleanup
+extensions retain their existing frontend.match-v2/P17 owners.
+
+Canonical source-arm flow is recorded before owned-binding cleanup and symbol
+restoration. Named branch results, cleanup and published ResolvedMatchPlan arms
+consume that same fact and its CanContinue interpretation; direct terminal
+expression arms no longer masquerade as continuing void arms. Removed the dead
+structural matchArmDefinitelyReturns helper. Return/unreachable queries consume
+the plan through the previously completed statement-flow owner. IR preserves
+existing flow metadata and merge/body-exit CFG; verifyMatchRecords now rejects
+unknown/context-inconsistent flow, invented/missing merges and contradictory
+body-exit target/arity. The existing VerifyGenericClosure emission gate invokes
+that verifier, so lowering consumes verified CFG rather than reconstructing
+coverage. No schema fields, opcodes or native physical lowering added.
+
+Files: new internal/sema/match_arm_flow.go and match_consumer_flow_test.go;
+match_plan_flow.go, match_arm_bindings.go, cleanup_match_bindings.go,
+analyzer_statement_flow.go and analyzer.go (map/reset and resolved arm publisher).
+New internal/ir/semantic/match_flow_verifier.go, match_flow_consistency_test.go;
+verifier.go. New internal/lowering/secmlir/match_flow_consistency_test.go and
+cmd/compiler/match_flow_consistency_test.go; three fixtures under
+testdata/control_flow/match_consumers. control_flow.yaml and traceability baseline
+(three newly documented entries removed, none added). No decimal/layout/parser,
+MLIR C++, MCP or sec/ changes; latest Claude releases reread and preserved.
+
+Passed: broad match/statement-flow race Sema 2.970s, Semantic IR 2.954s,
+lowering 1.146s; final cleanup/terminal-expression race 1.177s; vet all three
+packages. Full Semantic IR 13.909s. Final focused Sema/IR/lowering 0.040/0.099/
+0.037s; emission checks both 32/64 bits and rejects eight metadata/CFG mutations
+before output. CLI 8.758s, LSP 8.860s. Governance check/format, all 46 paths,
+snapshot diff and diff --check pass. New native source-to-binary regression is
+present but explicitly SKIPPED: SEC_MLIR_BIN is not configured. Native execution
+is unverified, not passing evidence.
+Full Sema 50.601s retains only TestImplInvalidFixture,
+TestParameterUsageCompleteOperations, TestUnitMetadataDeclarationsAreUnique.
+Traceability still fails on LT-B3c matrix references, 28 external undocumented
+helpers and one now-stale external baseline entry; none of this turn's new
+functions are listed. No full repository/native suite claim. Working set released.
+
+
+## Claude release — MD-045 named function-type effects (2026-12-10)
+
+Closed attributes.yaml named function-type effects and declarations.yaml named
+function-type contract enforcement (effect contract); analysis.yaml named
+callable-type item narrowed to stack/reentry. Sema-only: new
+named_function_type_effects.go(+_test), Type.FunctionEffectGuarantees,
+function-value call effects in analyzer_closure.go, shared
+callableEffectGuaranteeFailure, hooks at both conversion sites. No IR/discard
+files touched; the Codex discard-provenance IR build break was not mine.
+Focused Sema race groups and vet pass. Working set released.
+
+## Codex release — canonical terminal discard provenance (2026-12-10)
+
+Closed the whole existing frontend.discard-v2 Semantic IR provenance point:
+remaining 6 -> 5, implemented 41 -> 42, partial 0. control_flow.yaml remaining
+30 -> 29, implemented 384 -> 385, partial 6. Other file/ID work stays open;
+no replacement slices or new MD. Concurrent attributes/declarations reductions
+in the snapshot diff belong to Claude, not this implementation.
+
+Added the canonical CompilerTemporary origin and TerminalDiscardProvenance
+query across existing specialized operations: discard.value, own.discard,
+temporary value/Place destruction, conditional explicit Place destruction and
+borrow-holder endings. Existing temporary-end/compiler-generated destruction
+causes are explicit producer evidence, not inference from unused SSA. Explicit
+conditional Place and holder actions now retain their source origin. Trivial
+inactive Result.Ok()/Err() projection payloads now have an explicit compiler-
+temporary terminal operation. Verifiers reject unknown/contradictory provenance,
+non-terminal operations carrying discard facts and forged trivial destruction.
+IR dumps and emitted generic sec.discard_provenance attributes retain origins;
+no new operation schemas or changes to physical destruction order/ABI.
+
+Files changed: internal/ir/semantic/discard_provenance.go (+_test), discard.go,
+model.go, result_projection.go, verifier.go, printer.go, ownership_ops_test.go;
+sequence_membership.go, slice_length.go, slice_source_length.go (all compiler-
+temporary holder-end call sites). internal/lowering/secmlir/operation_attributes.go,
+ownership.go, place_reference.go, new discard_provenance_test.go. New fixture
+under testdata/control_flow/discard_provenance; governance/control_flow.yaml and
+traceability baseline (verifyDiscardValue removed after documentation; no adds).
+No Sema/parser/decimal/layout/MLIR C++/MCP/sec changes. Claude's latest MD-045
+release reread; its work preserved. The transient discardSliceHolder signature
+build break Claude noted is resolved at every call site.
+
+Passed: focused discard/ownership/owned/Result projection/slice race groups
+(IR 12.451s, emission 1.625s), final focused provenance race 1.108s/1.106s;
+full Semantic IR 11.818s, full emission package 2.819s; vet both packages.
+32/64-bit emission tests cover all origins and reject corrupted temporary
+provenance before output. Native MLIR execution NOT run: SEC_MLIR_BIN unset;
+tool-dependent tests skip, not passing native execution evidence.
+Governance check 0 problems/47 fragments, canonical format, all 100 owning paths
+and diff --check pass. Traceability still fails on stale LT-B3c matrix references,
+28 external undocumented functions and one stale external baseline entry;
+none of this change's new functions are listed. No full repository suite claim.
+Working set released.
+
+
+## Codex release — conditional discard convergence (2026-12-10)
+
+Closed the whole existing frontend.discard-v2 conditional-convergence point:
+remaining 5 -> 4, implemented 42 -> 43, partial 0. control_flow.yaml remaining
+29 -> 28, implemented 385 -> 386, partial 6. No replacement slices or new MD.
+The simultaneous units-v2/types.yaml remaining reduction belongs to Claude.
+Arbitrary Place/complete partial-field extension and full backend matrix remain
+in their existing owners; MD-154's missing dynamic-bookkeeping policy selection
+is untouched and not needed to choose the normal resolved cleanup policy here.
+
+Canonical availability join now preserves available/unavailable/conditional
+certainty separately from reason provenance across branches, loop entry,
+backedges, reachable exits and block-expression return edges. Extracted loop
+availability from analyzer.go; removed the obsolete first-predecessor union
+helper. A constant-true loop exits only through breaks; terminating bodies do
+not contaminate continuing paths. Accepted ResolvedDiscardConvergence is the
+single discard-site store: Before/Unavailable After, always/if-available/never
+consumption and precise Place cleanup ends. Queries detach all nested facts;
+legacy state queries project the plan. Loop reanalysis joins site observations
+instead of replacing first-iteration responsibility with a no-op. Rejected
+validation drops consumable facts and does not mark uninitialized values moved.
+
+IR consumes the resolved policy, emits conditional destruction/cancellation only
+on owned/active paths, and no read/destruction/cancellation for redundant no-ops.
+Reinitialization uses a fresh responsibility without old-value replacement;
+field discard leaves its owner's sibling cleanup registered. Existing MLIR
+if_owned/if_active operations preserve this policy; no schema or ABI change.
+Tests cover SSA/stored owners, direct fields, multiple incarnations, mixed
+reasons, terminal branches, zero/repeated while/for iterations, break and block
+returns. The new invalid fixture keeps S1286 on both the failed discard and the
+later unassigned read, rather than fabricating a use-after-discard diagnostic.
+
+Files: new internal/sema/discard_convergence.go (+_test), loop_availability.go
+(+_test); analyzer.go (map/reset and extraction), analyzer_discard.go,
+place_availability_state.go, analyzer_for.go, analyzer_while_flow.go,
+block_expressions.go; discard_availability_provenance_test.go, copy_move_test.go,
+block_expression_test.go (conditional-certainty expectations). Semantic IR
+discard.go and new discard_convergence_test.go; new lowering/secmlir,
+cmd/compiler and cmd/lsp discard_convergence_test.go files. Two fixtures under
+testdata/control_flow/discard_convergence; control_flow.yaml, traceability
+baseline (three documented/deleted loop helpers removed, no additions), handoff.
+No MCP/testing.yaml/parser/decimal/layout/MLIR C++/sec changes. Latest Claude
+MD-045 release reread and preserved.
+
+Passed final: Sema discard/availability/cleanup/loop/block-expression/PlaceLoop
+race 6.097s; IR/emission race 1.685s/1.505s; full Semantic IR 20.166s, full
+emission 4.900s; CLI 3.919s and LSP 5.198s, including unsaved invalid-to-valid
+repair; vet Sema/IR/emission. 32/64-bit emission checks ten conditional ownership
+ends and rejects a missing destruction plan before output. Native execution and
+full repository suite NOT run. Governance check 0 problems/47 fragments,
+canonical format, all 114 owning paths and diff --check pass.
+
+Full Sema completes 53.555s with four external failures: TestImplInvalidFixture,
+TestParameterUsageCompleteOperations, TestUnitMetadataDeclarationsAreUnique and
+TestUnitMetadataRejectsIncompleteTransforms (expected 'LogBase, LogFactor, and
+Reference'; observed 'LogBase and LogFactor' after concurrent units-v2 changes).
+The three expectations affected by this change's more precise conditional state
+were updated and pass; no discard/loop/block-expression failure remains.
+Traceability still fails on LT-B3c matrix references, 28 external undocumented
+functions and one stale external baseline entry; none of the new functions are
+listed. Earlier intermediate test failures were resolved; final evidence above.
+Working set released.
+
+## Claude release — MD-048 affine plans and typed Reference (2026-12-10)
+
+Closed types.yaml MD-048 affine conversion plans (A01-A05) and MD-048 Reference
+(L03-L08). Sema: unit_metadata.go (signed affine Scale, written-key transform
+checks, typed Reference parse/positivity/domain), unitRoleCompatible in
+units.go and its conversion/comparison/literal call sites, UnitDefinition
+Reference* facts; parser: focused `Reference[T]:` diagnostic in
+impl_declarations.go. Tests: unit_affine_conversion_test.go,
+unit_reference_test.go, parser unit_metadata_type_argument_test.go. No IR or
+lowering files touched. Working set released.
+
+## Claude release — MD-150 contract-derived float constants (2026-12-10)
+
+Closed core.yaml MD-150 contract-derived associated constants. Sema:
+float_contract_constants.go (new), float_core.go rejectUnavailableFloatConstant,
+contract_cte_operators.go floatPropertyConstant (named/constrained floats);
+IR: float_ops.go buildNumericTypeProperty emits Sema's const.float for a
+constrained Min/Max. Fixture testdata/build/native/named_float.sec line 55
+routes the named constants through Scale(...) since they now fold like
+float64.Max. Tests in sema, ir/semantic and cmd/compiler
+float_contract_constants_test.go. Working set released.
+
+
+## Codex release — reachable empty-state match CFG (2026-12-10)
+
+Closed the whole existing frontend.match-v2 empty-state source-order CFG point:
+remaining 6 -> 5, implemented 59 -> 60, partial 1 unchanged. control_flow.yaml
+remaining 28 -> 27, implemented 386 -> 387, partial 6. No replacement slices,
+new MD or physical-lowering/LSP completion claim. Existing partial and complete
+cross-layer execution owners retain the runtime initialization flag/native route.
+
+Sema already supplied EmptyStateReachable. MatchRecord now names the canonical
+SubjectStorage; arm initialization/value blocks and initialized value views
+preserve the one semantic subject Place. Each applicable variant test proves
+initialization before observing it; empty tests state only; catch-all reads no
+subject. Every guard/body is built once, guard failure resumes the next source
+arm, and no fabricated empty union value or duplicate cleanup is introduced.
+The Go verifier indexes definitions/guard edges once per function, validates
+this plan/CFG agreement, and rejects ten metadata/edge forgeries before emission.
+Dumps expose the source Place and state/value blocks. Negated state tests retain
+proof; stale predicates cannot refine a Place after writes.
+
+Native verifier companions were required: VerifyCheckedIntegerGuards.cpp
+recognizes successive observations of the same subject storage Place.
+VerifyOwnership.cpp separates Empty initialization from Gone ownership, refines
+only fresh state predicates, rejects empty queries after moved/destroyed state,
+and preserves negated proofs through bool.not's existing bool-constant/merge
+expansion. The edge cache keys predecessor AND successor index: two edges to
+one bool merge may forward different truth values and ownership states. The
+existing Result join consumer was adapted to this precise cache. No new dialect
+operation/schema or destructor ABI, no physical lowering change.
+
+Files: extracted semantic/match_builder.go and match_patterns.go from builder.go;
+new match_empty_cfg.go, match_initialization_verifier.go,
+match_initialization_printer.go and match_empty_cfg_test.go; model.go, verifier.go,
+printer.go, union_empty_state.go. New lowering/secmlir/match_empty_cfg_test.go,
+updated union_empty_state_test.go (per-arm state tests); new
+cmd/compiler/match_empty_cfg_test.go and fixture under
+testdata/control_flow/match_empty. The two native Analysis verifier files above;
+control_flow.yaml, traceability baseline (14 documented helpers removed, no
+additions), handoff. No Sema/parser/units/float/MCP/sec changes; Claude MD-048
+and MD-150 releases reread and preserved.
+
+Final passing: configured-tool race IR 1.940s, emission 1.597s, compiler
+inspection 20.858s. Trivial and move-only payloads, guarded empty/catch-all,
+source-order fallbacks, known-empty/refined initialization, negation, stale
+observations and moved-owner rejection verify at 32/64 bits. Rebuilt
+sec-mlir-opt; 11 existing native ownership/match RUN fixtures pass FileCheck or
+expected diagnostics. Full Go Semantic IR 11.255s, full emission 2.964s; vet
+IR/emission/compiler. Sema/LSP focused empty tests 0.150s/8.459s. Governance
+0 problems/47 fragments, canonical format, all 101 owning paths, snapshot and
+diff --check pass.
+
+Native EXECUTABLE execution is not claimed: the trial sec build correctly stops
+at the existing package-14/P17 physical empty-storage boundary; emit-ir and
+emit-sec-mlir inspection pass. No route promotion or alternative backend. The
+native tool build retains its pre-existing cleanup-scope narrowing warning.
+Traceability still fails on LT-B3c matrix references, 28 external undocumented
+functions and one stale external baseline entry; no new functions listed.
+Earlier intermediate compile/test failures were corrected; only final results
+above are passing evidence. No full repository suite run. Working set released.

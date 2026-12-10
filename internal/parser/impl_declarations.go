@@ -154,6 +154,9 @@ func (p *Parser) parseImplRequirement(stmt *ast.ImplStatement, documentation []l
 				return
 			}
 			message = unitImplFieldMessage(stmt.Target, p.curToken.Lexeme)
+		} else if p.peekToken.Type == lexer.LBRACKET && p.isUnitMetadataName(p.curToken.Lexeme) {
+			// units.md § 22.2(1): there is no `Reference[T]:` metadata form.
+			message = unitMetadataTypeArgumentMessage(p.curToken.Lexeme)
 		} else if p.isAssignmentOperator(p.peekToken.Type) {
 			message = "executable statements are not allowed inside impl"
 		}
@@ -249,6 +252,8 @@ func (p *Parser) parseImplRequirement(stmt *ast.ImplStatement, documentation []l
 				return
 			}
 			message = unitImplFieldMessage(stmt.Target, p.curToken.Lexeme)
+		} else if p.curToken.Type == lexer.IDENT && p.peekToken.Type == lexer.LBRACKET && p.isUnitMetadataName(p.curToken.Lexeme) {
+			message = unitMetadataTypeArgumentMessage(p.curToken.Lexeme)
 		} else if p.curToken.Type == lexer.IDENT && p.isAssignmentOperator(p.peekToken.Type) {
 			message = "executable statements are not allowed inside impl"
 		}
@@ -257,4 +262,11 @@ func (p *Parser) parseImplRequirement(stmt *ast.ImplStatement, documentation []l
 		recovery := p.skipInvalidImplMember()
 		p.appendImplMember(stmt, documentation, p.invalidMember(start, diagnosticStart, recovery, message))
 	}
+}
+
+// unitMetadataTypeArgumentMessage rejects `Key[T]:` unit metadata: a typed
+// value spells its carrier in the ordinary expression instead.
+// Rules: rules/types/units.md — § 22.2(1)–(2).
+func unitMetadataTypeArgumentMessage(name string) string {
+	return "unit metadata " + name + " takes no [T] type argument; write the carrier in the value, for example Reference: decimal128<W>(0.001)"
 }

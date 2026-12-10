@@ -103,7 +103,7 @@ fn main() int {
 		end := strings.Index(text[start:], "\n  }\n")
 		return text[start : start+end]
 	}
-	for name, want := range map[string]int{"Assigned": 0, "IsEmpty": 1, "IsIdle": 1, "EmptyArm": 1, "CatchAll": 1} {
+	for name, want := range map[string]int{"Assigned": 0, "IsEmpty": 1, "IsIdle": 1, "EmptyArm": 3, "CatchAll": 1} {
 		part := body(name)
 		if !strings.Contains(part, "storage.init-empty") {
 			t.Errorf("%s does not begin empty:\n%s", name, part)

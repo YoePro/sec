@@ -171,7 +171,14 @@ func (a *Analyzer) knownVariantTest(binding string, variant string) (value bool,
 		return symbol.ConstructedVariant == variant, true
 	}
 	excluded := map[string]bool{}
-	for _, active := range a.activeConditionFacts {
+	for index, active := range a.activeConditionFacts {
+		// A registered cleanup reads future values, so registration-time
+		// condition facts cannot prove its active payload. A guard evaluated
+		// inside the cleanup contributes a fresh fact after deferFactBase.
+		// Rules: rules/control-flow/defer.md — §§9–11.
+		if a.inDeferBlock && index < a.deferFactBase {
+			continue
+		}
 		if !a.variantFactUsable(active, symbol) {
 			continue
 		}

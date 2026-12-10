@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-08-26
+- **Last updated:** 2026-12-10 (owner decision: retire A3001); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-08-26
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/control-flow/discard.md`
@@ -240,7 +240,7 @@ discard self.Advance()
 
 **§ 9(6)** The produced temporary is consumed and destroyed before the next statement.
 
-**§ 9(7)** Explicit discard documents programmer intent and does not trigger the implicit-discard advisory for that result.
+**§ 9(7)** Explicit discard documents programmer intent. An ordinary legally ignored call result is undiagnosed whether or not discard is written (§ 12).
 
 ---
 
@@ -309,48 +309,30 @@ person.name
 
 ---
 
-## § 12 Advisory for implicit ordinary results
+## § 12 Ordinary ignored call results
 
-**§ 12(1)** An implicitly discarded ordinary non-`void` call result is eligible for the configurable advisory:
+**§ 12(1)** Owner decision 2026-12-10: an ordinary legally discardable non-`void` call result may be ignored as a standalone statement without an information, warning or error diagnostic.
 
-```text
-ownership.implicit-discarded-result
-```
+**§ 12(2)** There is no default advisory severity for this operation.
 
-**§ 12(2)** Default severity:
+**§ 12(3)** Project diagnostic configuration cannot require explicit `discard` for such a call.
 
-```text
-info
-```
+**§ 12(4)** `A3001` / `ownership.implicit-discarded-result` is retired. Its ID remains reserved for historical diagnostics and must not be emitted or reused.
 
-**§ 12(3)** Allowed policy levels:
+**§ 12(5)** A legacy policy for the retired diagnostic does not promote an ordinary ignored call result to an error or otherwise change its semantics.
 
-```text
-off
-info
-warning
-error
-```
+**§ 12(6)** Explicit `discard` is voluntary for an ordinary legally ignored call result; it may document intent but is not required acknowledgement.
 
-**§ 12(4)** The diagnostic ID is stable regardless of configured severity.
-
-**§ 12(5)** Promoting the advisory to `error` is a project diagnostic policy. It does not change Sec ownership semantics.
-
-**§ 12(6)** A project requiring explicit acknowledgement may therefore require:
-
-```sec
-discard Calculate()
-```
-
-**§ 12(7)** instead of:
+**§ 12(7)** Both forms below execute the call and perform the same applicable result destruction:
 
 ```sec
 Calculate()
+discard Calculate()
 ```
 
-**§ 12(8)** No implicit-discard advisory is emitted for a `void` call.
+**§ 12(8)** A `void` call likewise receives no implicit-discard diagnostic.
 
-**§ 12(9)** A must-use violation is a mandatory semantic error and is not replaced by this advisory.
+**§ 12(9)** Separately defined must-use, borrow, ownership and lifecycle obligations remain governed by their owning rules. This retirement does not legalize an otherwise invalid operation or decide the future linear-type rules.
 
 ---
 
@@ -478,7 +460,7 @@ Result[Thread[int], SpawnError]
 
 **§ 17(1)** `Option[T]` is not automatically must-use merely because it is an option.
 
-**§ 17(2)** A standalone call returning an ordinary discardable `Option[T]` may therefore be implicitly discarded and receive the normal advisory.
+**§ 17(2)** A standalone call returning an ordinary discardable `Option[T]` may therefore be implicitly discarded without a diagnostic (§ 12).
 
 **§ 17(3)** Explicit discard destroys the active `Some` payload according to ordinary destruction rules.
 
@@ -753,7 +735,7 @@ Calculate()
 
 **§ 28(5)** creates no local binding and therefore does not trigger the unused-local rule.
 
-**§ 28(6)** It may trigger the implicit-discard advisory.
+**§ 28(6)** An ordinary legally ignored standalone call receives no implicit-discard diagnostic (§ 12).
 
 ---
 
@@ -930,7 +912,6 @@ DiscardStatement
 - must-use classification;
 - discardability;
 - whether implicit discard is legal;
-- applicable advisory policy;
 - required destruction of the returned temporary;
 - receiver and argument effects.
 
@@ -994,11 +975,7 @@ CompilerTemporary
 
 ### § 37.1 Implicit ordinary result
 
-```text
-ownership.implicit-discarded-result
-```
-
-**§ 37.1(1)** Configurable advisory, default `info`.
+**§ 37.1(1)** No diagnostic is emitted for an ordinary legally ignored call result. `A3001` / `ownership.implicit-discarded-result` is retired and reserved (§ 12).
 
 ### § 37.2 Unhandled must-use result
 
@@ -1040,10 +1017,10 @@ ownership.implicit-discarded-result
 
 ```toml
 [diagnostics.rules]
-"ownership.implicit-discarded-result" = "warning"
+"ownership.useless-explicit-discard" = "warning"
 ```
 
-**§ 38(3)** A project may configure the advisory as:
+**§ 38(3)** A project may configure an active advisory such as useless explicit discard as:
 
 ```text
 off
@@ -1051,6 +1028,8 @@ info
 warning
 error
 ```
+
+**§ 38(3a)** A legacy A3001 policy has no effect; it cannot require explicit discard or diagnose an ordinary ignored call result.
 
 **§ 38(4)** Must-use, ownership-safety, borrow-safety, and lifecycle-obligation errors are mandatory and cannot be configured away.
 
@@ -1083,8 +1062,8 @@ discard expression
 - mutable reinitialization after discard;
 - immutable reinitialization rejection after discard;
 - implicit ordinary non-`void` call-result discard;
-- implicit-discard advisory at `off`, `info`, `warning`, and `error` policy levels;
-- explicit discard suppressing the implicit-discard advisory;
+- no implicit-discard diagnostic at any legacy `off`, `info`, `warning`, or `error` policy level;
+- voluntary explicit discard and an ordinary ignored call both remaining undiagnosed;
 - `void` call as an ordinary statement;
 - redundant explicit discard of `void`;
 - standalone `Result[T, E]` rejection;
@@ -1140,7 +1119,7 @@ rules/tooling/formatter.md
 
 **§ 42(3)** A mutable whole binding may later be reinitialized; an immutable one may not.
 
-**§ 42(4)** An ordinary discardable non-`void` call result may be implicitly discarded when the call is a standalone statement. That implicit loss is advisory-policy-controlled but semantically still a real discard and destruction action.
+**§ 42(4)** An ordinary discardable non-`void` call result may be implicitly discarded when the call is a standalone statement. That implicit loss is undiagnosed but remains a real discard and destruction action; explicit discard is voluntary for this ordinary result.
 
 **§ 42(5)** Must-use values cannot be implicitly discarded.
 

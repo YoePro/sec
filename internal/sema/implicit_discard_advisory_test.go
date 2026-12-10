@@ -2,7 +2,6 @@ package sema
 
 import (
 	"os"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -11,9 +10,9 @@ import (
 	"sec/internal/parser"
 )
 
-// TestImplicitDiscardedResultPolicy checks all depths/severities, repeated
-// analysis and loop/defer probes. Explicit acknowledgement and value consumers
-// remain distinct from standalone ordinary function/method/generic calls.
+// TestImplicitDiscardedResultPolicy checks that ordinary ignored calls and
+// constructions remain undiagnosed at every depth and legacy policy severity,
+// including repeated analysis, loops, defer and optional explicit discard.
 // Rules: rules/control-flow/discard.md — §§10–13,37–38;
 // rules/tooling/diagnostics.md — §18.
 func TestImplicitDiscardedResultPolicy(t *testing.T) {
@@ -32,40 +31,12 @@ func TestImplicitDiscardedResultPolicy(t *testing.T) {
 			if level != "default" {
 				a.SetDiagnosticRules(diagnostics.RulePolicy{"ownership.implicit-discarded-result": level})
 			}
-			var previous []Error
 			for attempt := 0; attempt < 2; attempt++ {
-				errors := a.Analyze(program)
-				facts := a.Warnings()
-				severity := diagnostics.SeverityInformation
-				if level == "error" {
-					facts = errors
-					severity = diagnostics.SeverityError
-				} else if len(errors) != 0 {
-					t.Fatal(errors)
+				if errors := a.Analyze(program); len(errors) != 0 {
+					t.Fatalf("%s/%s: ordinary ignored result rejected: %+v", depth, level, errors)
 				}
-				if level == "warning" {
-					severity = diagnostics.SeverityWarning
-				}
-				want := strings.Count(string(source), "// advisory")
-				if level == "off" {
-					want = 0
-				}
-				if len(facts) != want {
-					t.Fatalf("%s/%s want %d: %v", depth, level, want, facts)
-				}
-				lines := strings.Split(string(source), "\n")
-				for _, fact := range facts {
-					if fact.ID != diagnostics.ImplicitDiscardedResult || fact.Severity != severity || fact.Help == "" || fact.EndColumn <= fact.Column || !strings.Contains(lines[fact.Line-1], "// advisory") {
-						t.Fatalf("incorrect advisory: %+v", fact)
-					}
-					if !strings.Contains(lines[fact.Line-1], "int(4)") && !strings.Contains(lines[fact.Line-1], "new Counter()") && (fact.PreviousLine == 0 || fact.RelatedLabel != "selected callable declaration") {
-						t.Fatalf("missing callable provenance: %+v", fact)
-					}
-				}
-				if attempt == 0 {
-					previous = facts
-				} else if !reflect.DeepEqual(previous, facts) {
-					t.Fatal("unstable repeated analysis")
+				if facts := a.Warnings(); len(facts) != 0 {
+					t.Fatalf("%s/%s: retired advisory emitted: %+v", depth, level, facts)
 				}
 			}
 		}

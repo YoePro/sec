@@ -1,0 +1,12 @@
+module main
+
+type State union {
+    Idle
+    Running
+}
+
+fn Rejected() void {
+    let mut value: State
+    discard value
+    let copied := value
+}

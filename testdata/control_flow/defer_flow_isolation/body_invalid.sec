@@ -1,0 +1,13 @@
+module main
+
+@noPanic
+fn RejectedCleanup(value: int) void {
+    let mut current := value
+    if current > 0 {
+        defer {
+            current = 0
+            unknownCleanup()
+        }
+        assert current > 0
+    }
+}

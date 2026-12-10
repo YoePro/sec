@@ -144,7 +144,7 @@ func TestOwnershipOperationsRejectInvalidUse(t *testing.T) {
 		{"destroy without cause", "unknown cause", func(m *Module) { op(m, 0, 7).Ownership.Cause = "" }},
 		{"unknown plan", "unknown destruction plan", func(m *Module) { op(m, 1, 2).Ownership.DestructionPlan = "destroy:missing" }},
 		{"discard non-trivial without plan", "requires its destruction plan", func(m *Module) { op(m, 1, 1).Ownership.DestructionPlan = "" }},
-		{"discard origin", "own.discard has unknown origin", func(m *Module) { op(m, 1, 1).Ownership.DiscardOrigin = "silent" }},
+		{"discard origin", "invalid discard provenance", func(m *Module) { op(m, 1, 1).Ownership.DiscardOrigin = "silent" }},
 		{"discard reference destroys referent", "must not destroy its referent", func(m *Module) { op(m, 1, 9).Ownership.DestructionPlan = "destroy:main::Text" }},
 		{"destroy reference", "borrow holders end with ref.end-borrow", func(m *Module) {
 			*op(m, 1, 9) = Operation{Kind: OpOwnDestroyValue, Operands: []ValueID{3}, Ownership: &OwnershipFacts{DestructionPlan: "destroy:main::Text", Cause: "cleanup"}}

@@ -782,5 +782,22 @@
       "S1145"
     ],
     "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1300": {
+    "description": "A terminal testing operation appears inside a defer body of the test invocation it would terminate.",
+    "explanation": "testing.Pass, testing.Fail, testing.Skip, testing.Require and testing.RequireEqual end a test invocation. A deferred block runs while that invocation is already exiting, so it cannot terminate it again. The rule applies to every overload, whatever the condition or operands, in nested branches, loops and block expressions, and in branches proven unreachable. A testing.Run child body is its own invocation; only the child's own defers are restricted for the child. Rules: rules/tooling/testing.md § 21.5; rules/control-flow/defer.md §§ 15-17.",
+    "common_causes": [
+      "Calling testing.Require or testing.Fail in a defer to check cleanup results."
+    ],
+    "valid_alternatives": [
+      "Use testing.Expect or testing.ExpectEqual in the defer; a failed cleanup expectation records a failure without ending the cleanup.",
+      "Move the terminal operation into the test body before the defer runs."
+    ],
+    "example": "Scenario: test \"t\" { defer { testing.Require(true) } } requires a condition from cleanup.",
+    "related": [
+      "S1044",
+      "S1292"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

@@ -25,7 +25,8 @@ func (fb *functionBuilder) buildCompoundAssignment(stmt *ast.AssignmentStatement
 	if !ok || fb.owner.maxPackage < 13 {
 		return fb.unsupported("compound assignment "+stmt.Operator, stmt.Token)
 	}
-	if len(resolved.LeftType.Contracts) > 0 {
+	fixedScale := resolved.Decimal != nil && resolved.Decimal.FixedScale != nil
+	if len(resolved.LeftType.Contracts) > 0 && !fixedScale {
 		return fb.unsupported("compound assignment to constrained type "+resolved.LeftType.Name+" without a contract check", stmt.Token)
 	}
 	id, ok := stmt.Target.(*ast.Identifier)
@@ -86,6 +87,19 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 	}
 	if current.typ != leftType || current.typ != resultType {
 		return builtValue{}, fmt.Errorf("compound assignment type does not match its destination")
+	}
+	if resolved.Decimal != nil && resolved.Decimal.FixedScale != nil {
+		// MD-049 § 12(5): T op= T computes the checked T value first; the
+		// caller stores it only on success, so a failure leaves the
+		// destination unchanged.
+		if err := fixedScaleContractBoundary(resolved, false); err != nil {
+			return builtValue{}, fb.unsupported(err.Error(), stmt.Token)
+		}
+		value, err := fb.buildExpr(stmt.Value, rightType)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.emitFixedScaleDecimal(resolved, []builtValue{current, value}, strings.TrimSuffix(stmt.Operator, "="), location(stmt.Token), nil, nil, nil)
 	}
 	if resolved.Decimal != nil && ((rightType != leftType && resolved.OperandType == nil) || !isPlainDecimalType(fb.owner.module.Types, leftType)) {
 		return builtValue{}, fb.unsupported("decimal compound assignment with an integer, mixed-width or named-decimal operand", stmt.Token)

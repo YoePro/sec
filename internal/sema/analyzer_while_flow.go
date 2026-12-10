@@ -197,7 +197,7 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 		assignedExits = append(assignedExits, breakFrame.breakAssigned()...)
 	}
 	a.assigned = intersectExitAssigned(previousAssigned, refinedBinding, assignedExits)
-	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame)
+	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame, !conditionAlwaysTrue && (!firstEntryKnown || !firstEntryHolds), !conditionAlwaysTrue, bodyFallsThrough)
 	a.closedResources = mergeLoopClosedResourceState(previousClosedResources, loopClosedResources, breakFrame, bodyFallsThrough, conditionAlwaysTrue)
 	a.borrows = mergeLoopBorrowState(previousBorrows, loopBorrows, breakFrame)
 	a.localRefContainers = mergeLoopReferenceState(previousLocalRefContainers, loopLocalRefContainers, breakFrame)

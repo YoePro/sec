@@ -118,7 +118,13 @@ type interfaceEffectFailure struct {
 // Rules: rules/declarations/interfaces.md — § 6 Amendment MD-053;
 // rules/foundations/attributes.md — "@noAlloc verification", "@noPanic and proof", "@noBlock verification".
 func (a *Analyzer) interfaceEffectGuaranteeFailure(method Function, guarantee Guarantee) (interfaceEffectFailure, bool) {
-	id := callableID(method)
+	return a.callableEffectGuaranteeFailure(callableID(method), guarantee)
+}
+
+// callableEffectGuaranteeFailure is the shared proof of one effect guarantee
+// from a call-graph node's complete transitive summary; interface conformance
+// and named function-type introduction (§68(8)) both consume it.
+func (a *Analyzer) callableEffectGuaranteeFailure(id CallableID, guarantee Guarantee) (interfaceEffectFailure, bool) {
 	if _, exists := a.callGraph.Node(id); !exists {
 		return interfaceEffectFailure{kind: "unknown effect behavior", unknown: true,
 			help: "The compiler has no effect facts for this implementation, so it cannot prove the guarantee."}, true

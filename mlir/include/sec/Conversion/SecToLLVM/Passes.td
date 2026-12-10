@@ -94,6 +94,20 @@ def SecLowerFloats : Pass<"sec-lower-floats", "mlir::ModuleOp"> {
   let dependentDialects = ["mlir::arith::ArithDialect", "mlir::cf::ControlFlowDialect"];
 }
 
+def SecLowerDecimals : Pass<"sec-lower-decimals", "mlir::ModuleOp"> {
+  let summary = "Lower exact Sec decimals to their {coefficient, scale} carriers";
+  let description = [{
+    !sec.decimal becomes the literal struct {i64, i32} and !sec.decimal128
+    {i128, i32} (layout.md § 19), through signatures, calls, branches, local
+    storage (an entry-block stack slot) and Result/union payloads.
+    sec.const.decimal builds the carrier, sec.decimal.widen sign-extends the
+    coefficient, and sec.decimal.cmp compares mathematical values exactly in
+    twice the coefficient width (operators.md § 27.1(7)).
+  }];
+  let dependentDialects = ["mlir::arith::ArithDialect", "mlir::LLVM::LLVMDialect",
+                           "mlir::cf::ControlFlowDialect"];
+}
+
 def SecLowerFailureEndpoints : Pass<"sec-lower-failure-endpoints", "mlir::ModuleOp"> {
   let summary = "Lower deterministic Sec failures to the minimal panic endpoint";
   let description = [{

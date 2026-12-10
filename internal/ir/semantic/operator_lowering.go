@@ -27,9 +27,8 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 	// check (contracts.md § 12(3)) and stays a named boundary until then.
 	if resolved.Decimal != nil && resolved.Decimal.FixedScale != nil {
 		// MD-049 § 12(4): T op T is placed exactly on T's grid and checked
-		// against T's contracts before publication; Semantic IR has no such
-		// operation yet, so it stays a named boundary instead of a carrier op.
-		return builtValue{}, fb.unsupported("operator result of fixed-scale decimal type "+resolved.ResultType.Name+" (exact-grid placement and contract check, MD-049 § 12(4))", expressionToken(expr))
+		// against T's contracts before publication.
+		return fb.buildFixedScaleDecimalOperator(expr, resolved, arithmeticTry, localTry)
 	}
 	if len(resolved.ResultType.Contracts) > 0 && resolved.ResultType.Kind != sema.BoolType {
 		return builtValue{}, fb.unsupported("operator result of constrained type "+resolved.ResultType.Name+" without a contract check", expressionToken(expr))

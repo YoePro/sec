@@ -1,0 +1,9 @@
+module boundary
+
+test "terminal match arms" {
+    let value: Option[int] := None
+    match value {
+        Some(_) => testing.Pass()
+        None => testing.Skip("none")
+    }
+}

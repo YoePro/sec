@@ -12,7 +12,7 @@ import (
 func TestManifestBuildCounterScopes(t *testing.T) {
 	text := manifestFixture(t) + "\n[target.sec.build_counter]\nenabled = true\n" +
 		"\n[target.library.build_counter]\nenabled = true\nscope = 'project'\n" +
-		"\n[target.other]\nkind='library'\nsource='other'\n" +
+		"\n[target.other]\nkind='library'\nsource='other'\nvariants=['linux-amd64']\n" +
 		"[target.other.version]\nminor=4\n" +
 		"[target.other.build_counter]\nenabled=true\nscope='project'\n"
 	manifest, failures := ParseManifest("/project/.sec/sec.toml", text)

@@ -5,6 +5,7 @@
 // who owns a value, including which subobjects remain.
 #include "DestructionFacts.h"
 #include "ReferenceFlow.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
@@ -30,6 +31,7 @@ enum : uint8_t {
   Gone = 1 << 1,       // Moved, destroyed or not yet initialized.
   Pending = 1 << 2,    // Needs destruction and nothing is responsible for it yet.
   Registered = 1 << 3, // A cleanup registration is responsible for it.
+  Empty = 1 << 4,      // Compiler-known union initialization state, never moved-from.
 };
 
 // A subobject is its root plus a path in the destruction `skipped` spelling; the
@@ -161,6 +163,8 @@ private:
   void collect() {
     for (Block &block : region)
       for (Operation &op : block) {
+        if (auto empty = dyn_cast<sec::StorageInitEmptyOp>(op))
+          managedStorage.insert(empty.getStorage());
         if (Value place = ownedPlaceOperand(op)) {
           Subobject target = resolve(place);
           if (isa<sec::StorageType>(target.root.getType()))
@@ -209,8 +213,8 @@ private:
   }
 
   bool anyGone(const State &state, Value root, const std::string &path) const {
-    bool gone = flagsAt(state, root, path) & Gone;
-    forDescendants(state, root, path, [&](const std::string &, uint8_t flags) { gone |= (flags & Gone) != 0; });
+    bool gone = flagsAt(state, root, path) & (Gone | Empty);
+    forDescendants(state, root, path, [&](const std::string &, uint8_t flags) { gone |= (flags & (Gone | Empty)) != 0; });
     return gone;
   }
 
@@ -337,6 +341,8 @@ private:
         set(state, target.root, target.path, Available | Registered);
       else
         set(state, target.root, target.path, flagsAt(state, target.root, target.path));
+    } else if (auto empty = dyn_cast<sec::StorageInitEmptyOp>(op)) {
+      set(state, empty.getStorage(), "", Empty);
     } else if (auto store = dyn_cast<sec::StorageInitOp>(op)) {
       if (managedStorage.contains(store.getStorage()))
         set(state, store.getStorage(), "", Available);
@@ -384,14 +390,124 @@ private:
       State edge = state;
       if (auto refined = resultTestEdge(block, index))
         edge = *refined;
+      bool impossibleBooleanEdge = false;
+      if (auto refined = booleanTestEdge(block, index, impossibleBooleanEdge))
+        edge = *refined;
+      if (impossibleBooleanEdge)
+        continue;
+      if (!refineEmptyStorageEdge(block, index, edge))
+        continue;
       if (branch)
         for (Value operand : branch.getSuccessorOperands(index).getForwardedOperands())
           if (facts.needsDestruction(operand.getType()))
             set(edge, operand, "", Gone);
-      edges[{&block, terminator->getSuccessor(index)}] = edge;
+      edges[{&block, index}] = edge;
       changed |= merge(terminator->getSuccessor(index), edge);
     }
     return changed;
+  }
+
+  // Logical negation is a CFG diamond forwarding true/false into an i1 block
+  // parameter. Retain the ownership states of only the predecessors that can
+  // forward this successor's truth value, rather than losing initialization
+  // proof at the bool merge. Unknown forwarded values remain on both edges.
+  // Rules: rules/foundations/operators.md logical negation;
+  // rules/control-flow/flowcontrol_match.md section 11; semantic_ir.md section 23.
+  std::optional<State> booleanTestEdge(Block &block, unsigned successor, bool &impossible) {
+    auto branch = dyn_cast<cf::CondBranchOp>(block.getTerminator());
+    auto argument = branch ? dyn_cast<BlockArgument>(branch.getCondition()) : BlockArgument();
+    if (!argument || argument.getOwner() != &block)
+      return std::nullopt;
+    bool wanted = successor == 0;
+    bool sawIncoming = false;
+    std::optional<State> joined;
+    for (Block *predecessor : block.getPredecessors()) {
+      Operation *terminator = predecessor->getTerminator();
+      auto incoming = dyn_cast<BranchOpInterface>(terminator);
+      if (!incoming)
+        continue;
+      for (unsigned index = 0; index != terminator->getNumSuccessors(); ++index) {
+        if (terminator->getSuccessor(index) != &block)
+          continue;
+        auto found = edges.find({predecessor, index});
+        if (found == edges.end())
+          continue;
+        auto forwarded = incoming.getSuccessorOperands(index).getForwardedOperands();
+        if (argument.getArgNumber() >= forwarded.size())
+          continue;
+        sawIncoming = true;
+        Value value = forwarded[argument.getArgNumber()];
+        std::optional<bool> known;
+        if (auto constant = value.getDefiningOp<sec::ConstBoolOp>())
+          known = constant.getValue();
+        else if (auto constant = value.getDefiningOp<arith::ConstantOp>())
+          if (auto integer = dyn_cast<IntegerAttr>(constant.getValue()); integer && integer.getType().isInteger(1))
+            known = integer.getValue().isOne();
+        if (known && *known != wanted)
+          continue;
+        joinIncomingState(joined, found->second);
+      }
+    }
+    if (!joined) {
+      impossible = sawIncoming;
+      return std::nullopt;
+    }
+    enter(block, *joined);
+    for (Operation &op : block)
+      apply(op, *joined);
+    return joined;
+  }
+
+  // Refine a fresh union initialization predicate, including logical negation.
+  // Empty is distinct from Gone: a false is-empty edge never revives a moved
+  // payload/owner. Infeasible initialized/empty edges carry no ownership state.
+  // Rules: rules/control-flow/flowcontrol_match.md sections 3, 11;
+  // rules/compiler/semantic_ir.md sections 23, 69; unions.md section 10.
+  bool refineEmptyStorageEdge(Block &block, unsigned successor, State &state) {
+    auto branch = dyn_cast<cf::CondBranchOp>(block.getTerminator());
+    if (!branch)
+      return true;
+    Value condition = branch.getCondition();
+    bool positive = true;
+    llvm::DenseSet<Value> seen;
+    while (seen.insert(condition).second) {
+      if (auto test = condition.getDefiningOp<sec::StorageIsEmptyOp>()) {
+        if (test->getBlock() != &block)
+          return true;
+        for (Operation *op = test->getNextNode(); op != branch.getOperation(); op = op->getNextNode())
+          if (!op || !isa<arith::ConstantOp, arith::XOrIOp, sec::ConstBoolOp>(op))
+            return true;
+        Value storage = test.getStorage();
+        uint8_t flags = flagsAt(state, storage, "");
+        bool wantEmpty = (successor == 0) == positive;
+        if (wantEmpty) {
+          if (!(flags & Empty))
+            return false;
+          // Invalid Gone states stay invalid; check() diagnoses their test.
+          set(state, storage, "", Empty | (flags & Gone));
+        } else {
+          if (!(flags & ~uint8_t(Empty)))
+            return false;
+          state[{storage.getAsOpaquePointer(), ""}] = flags & ~uint8_t(Empty);
+        }
+        return true;
+      }
+      auto invert = condition.getDefiningOp<arith::XOrIOp>();
+      if (!invert)
+        return true;
+      Value value;
+      for (unsigned side = 0; side != 2; ++side) {
+        auto constant = invert->getOperand(side).getDefiningOp<arith::ConstantOp>();
+        auto integer = constant ? dyn_cast<IntegerAttr>(constant.getValue()) : IntegerAttr();
+        if (integer && integer.getType().isInteger(1) && integer.getValue().isOne())
+          value = invert->getOperand(1 - side);
+      }
+      if (!value)
+        return true;
+      condition = value;
+      positive = !positive;
+    }
+    return true;
   }
 
   // resultTestEdge keeps a Result's provenance across its join (MD-135): a
@@ -414,33 +530,22 @@ private:
     bool wantErr = successor == 0;
     std::optional<State> joined;
     for (Block *predecessor : block.getPredecessors()) {
-      auto found = edges.find({predecessor, &block});
-      if (found == edges.end())
-        continue;
       auto incoming = dyn_cast<BranchOpInterface>(predecessor->getTerminator());
       if (!incoming)
         return std::nullopt;
-      Value forwarded;
-      for (unsigned index = 0; index < predecessor->getTerminator()->getNumSuccessors(); ++index)
-        if (predecessor->getTerminator()->getSuccessor(index) == &block) {
-          auto operands = incoming.getSuccessorOperands(index).getForwardedOperands();
-          if (argument.getArgNumber() < operands.size())
-            forwarded = operands[argument.getArgNumber()];
-        }
-      Operation *definer = forwarded ? forwarded.getDefiningOp() : nullptr;
-      if (wantErr ? isa_and_nonnull<sec::ResultOkOp>(definer) : isa_and_nonnull<sec::ResultErrOp>(definer))
-        continue;
-      if (!joined) {
-        joined = found->second;
-        continue;
+      for (unsigned index = 0; index < predecessor->getTerminator()->getNumSuccessors(); ++index) {
+        if (predecessor->getTerminator()->getSuccessor(index) != &block)
+          continue;
+        auto found = edges.find({predecessor, index});
+        if (found == edges.end())
+          continue;
+        auto operands = incoming.getSuccessorOperands(index).getForwardedOperands();
+        Value forwarded = argument.getArgNumber() < operands.size() ? operands[argument.getArgNumber()] : Value();
+        Operation *definer = forwarded ? forwarded.getDefiningOp() : nullptr;
+        if (wantErr ? isa_and_nonnull<sec::ResultOkOp>(definer) : isa_and_nonnull<sec::ResultErrOp>(definer))
+          continue;
+        joinIncomingState(joined, found->second);
       }
-      State combined;
-      for (const State *side : {&*joined, &found->second})
-        for (auto &[key, unused] : *side) {
-          Value root = Value::getFromOpaquePointer(key.first);
-          combined[key] = flagsAt(*joined, root, key.second) | flagsAt(found->second, root, key.second);
-        }
-      joined = std::move(combined);
     }
     if (!joined)
       return std::nullopt;
@@ -449,6 +554,23 @@ private:
     for (Operation &op : block)
       apply(op, state);
     return state;
+  }
+
+  // Join correlated incoming ownership states without merging edge identities.
+  // Rules: rules/memory/ownership.md sections 20-23; semantic_ir.md section 69.
+  void joinIncomingState(std::optional<State> &joined, const State &incoming) const {
+    if (!joined) {
+      joined = incoming;
+      return;
+    }
+    State combined;
+    const State *sides[] = {&*joined, &incoming};
+    for (const State *side : sides)
+      for (auto &[key, unused] : *side) {
+        Value root = Value::getFromOpaquePointer(key.first);
+        combined[key] = flagsAt(*joined, root, key.second) | flagsAt(incoming, root, key.second);
+      }
+    joined = std::move(combined);
   }
 
   bool merge(Block *block, const State &incoming) {
@@ -548,7 +670,7 @@ private:
   }
 
   LogicalResult checkDestroyPlace(sec::OwnDestroyPlaceOp op, const State &state, const Subobject &target) {
-    if (flagsAt(state, target.root, target.path) & Gone)
+    if (flagsAt(state, target.root, target.path) & (Gone | Empty))
       return op.emitOpError("destroys a value that is moved or uninitialized on some path");
     SmallVector<StringRef> skipped;
     if (auto list = op.getSkipped())
@@ -556,7 +678,7 @@ private:
         skipped.push_back(cast<StringAttr>(attribute).getValue());
     std::string missing;
     forDescendants(state, target.root, target.path, [&](const std::string &path, uint8_t flags) {
-      if ((flags & Gone) && !llvm::is_contained(skipped, relative(path, target.path)))
+      if ((flags & (Gone | Empty)) && !llvm::is_contained(skipped, relative(path, target.path)))
         missing = path;
     });
     if (!missing.empty())
@@ -609,7 +731,7 @@ private:
       Subobject target = resolve(initialize.getPlace());
       if (!target.path.empty()) {
         size_t dot = target.path.rfind('.');
-        if (flagsAt(state, target.root, dot == std::string::npos ? std::string() : target.path.substr(0, dot)) & Gone)
+        if (flagsAt(state, target.root, dot == std::string::npos ? std::string() : target.path.substr(0, dot)) & (Gone | Empty))
           return op.emitOpError("initializes a subobject of an unavailable value");
       }
       if (!allGone(state, target.root, target.path))
@@ -636,8 +758,15 @@ private:
         continue;
       // The empty union state is an initialization state, not a value: setting
       // or testing it reads nothing (default_values.md section 33(5)).
-      if (isa<sec::StorageInitEmptyOp, sec::StorageIsEmptyOp>(op))
+      if (isa<sec::StorageInitEmptyOp>(op))
         continue;
+      if (auto test = dyn_cast<sec::StorageIsEmptyOp>(op)) {
+        bool consumed = flagsAt(state, test.getStorage(), "") & Gone;
+        forDescendants(state, test.getStorage(), "", [&](const std::string &, uint8_t flags) { consumed |= (flags & Gone) != 0; });
+        if (consumed)
+          return op.emitOpError("tests empty initialization state of moved or destroyed storage");
+        continue;
+      }
       if (auto discard = dyn_cast<sec::OwnDiscardOp>(op); discard && discard.getIfOwned())
         continue;
       Subobject target = isa<sec::PlaceType>(operand.getType()) ? resolve(operand) : Subobject{operand, "", false, false};
@@ -686,8 +815,9 @@ private:
   llvm::DenseSet<Value> managedStorage;
   llvm::DenseMap<int32_t, Tracked> registrations;
   llvm::DenseMap<Block *, State> entry;
-  // edges holds the latest state sent along each control-flow edge.
-  std::map<std::pair<Block *, Block *>, State> edges;
+  // edges keys successor index as well as predecessor: true/false may both
+  // target one merge block with different forwarded booleans and owner states.
+  std::map<std::pair<Block *, unsigned>, State> edges;
 };
 
 class VerifyOwnershipPass final : public sec::impl::SecVerifyOwnershipBase<VerifyOwnershipPass> {

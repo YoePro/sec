@@ -54,6 +54,8 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 			run: once(func() { a.validateNoBlockGuarantees(program) })},
 		{id: "interface-effect-guarantees", dependencies: []string{"callable-bodies", "no-panic", "no-alloc", "no-block"}, priority: 70,
 			run: once(a.validateInterfaceEffectGuarantees)},
+		{id: "named-function-type-effects", dependencies: []string{"callable-bodies", "no-panic", "no-alloc", "no-block"}, priority: 70,
+			run: once(a.validateNamedFunctionTypeIntroductions)},
 		{id: "execution-context", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 71,
 			run: once(func() {
 				a.verifyExecutionRequirementContracts(program)

@@ -12,11 +12,12 @@ import (
 // plan: the target identity selectors the plan defines (os and arch; cpu,
 // device and board only when a target definition supplies them) and the
 // typed compile-time parameters of the nearest project manifest, with the
-// owning Target's overrides. Parameter problems are returned for reporting.
+// plan's Variant, Target and Target-and-Variant overrides. Parameter
+// problems are returned for reporting.
 //
 // Rules:
 //   - rules/foundations/attributes.md — §§ 13, 17, 27
-//   - rules/projects/projects.md — § 24
+//   - rules/projects/projects.md — §§ 24, 25(2)
 func cliSourceSelection(target CompilerTarget, sourceFiles []string) (sema.SourceSelection, []error) {
 	selection := sema.SourceSelection{
 		Target:     map[string]string{"os": normalizeTargetOS(target.OS), "arch": normalizeTargetArch(target.Arch)},
@@ -48,7 +49,13 @@ func cliSourceSelection(target CompilerTarget, sourceFiles []string) (sema.Sourc
 	if owner, ok := project.TargetForSource(targets, root, absolute); ok {
 		targetName = owner.Name
 	}
-	parameters, problems := project.ParseManifestParameters(string(data), targetName)
+	if cliPlanTarget != "" {
+		targetName = cliPlanTarget
+	}
+	// The plan's Variant adds the Variant and Target-and-Variant parameter
+	// scopes (projects.md § 24(9)-(10), § 25(2)).
+	_, variantName, _ := cliPlanVariant(sourceFiles, target)
+	parameters, problems := project.ParseManifestParameters(string(data), targetName, variantName)
 	for name, parameter := range parameters {
 		selection.Parameters[name] = sema.CompileTimeParameter{Kind: parameter.Kind, Bool: parameter.Bool, Text: parameter.Text}
 	}

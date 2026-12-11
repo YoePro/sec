@@ -565,24 +565,17 @@ func selectItem(list *yaml.Node, selector, id, key string) (int, error) {
 }
 
 // validateStatus checks a status against status_values in index.yaml when the
-// governance directory has one.
+// governance directory has one. An invalid index is an error rather than a
+// reason to skip the check.
 func validateStatus(dir, status string) error {
-	index, err := loadDocument(filepath.Join(dir, "index.yaml"))
-	if err != nil {
+	index, problems := readIndex(dir)
+	if err := indexError(problems); err != nil {
+		return err
+	}
+	if !index.present || index.statuses == nil || index.statuses[status] {
 		return nil
 	}
-	values := mappingValue(index.Root, "status_values")
-	if values == nil || values.Kind != yaml.MappingNode {
-		return nil
-	}
-	var allowed []string
-	for i := 0; i+1 < len(values.Content); i += 2 {
-		if values.Content[i].Value == status {
-			return nil
-		}
-		allowed = append(allowed, values.Content[i].Value)
-	}
-	return fmt.Errorf("status %q is not one of %s", status, strings.Join(allowed, ", "))
+	return fmt.Errorf("status %q is not one of %s", status, strings.Join(sortedSet(index.statuses), ", "))
 }
 
 // ---------------------------------------------------------------------------

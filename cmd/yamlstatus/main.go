@@ -49,8 +49,11 @@ func main() {
 
 func collectStats(dir string) (Stats, error) {
 	stats := Stats{StatusCounts: make(map[string]int), FieldCounts: make(map[string]int)}
-	index := loadIndex(dir)
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	index, err := loadIndex(dir)
+	if err != nil {
+		return stats, err
+	}
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

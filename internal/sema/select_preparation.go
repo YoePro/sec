@@ -99,7 +99,12 @@ func (a *Analyzer) applyConcurrentOwnership(commit selectOwnershipCommit) {
 		a.endSpawnHandleBorrows(commit.value)
 	case selectCommitJoin:
 		identifier := commit.value.(*ast.Identifier) // Validated by analyzeJoinCommit.
-		a.closedResources[identifier.Value] = commit.source
+		resource := "thread"
+		if symbol, ok := a.symbols.lookup(identifier.Value); ok && isTaskType(symbol.Type) {
+			resource = "task"
+		}
+		a.recordDeferredResourceSite(identifier.Value, "join", resource, commit.source)
+		a.resolveResourceLifecycle(identifier.Value, commit.source)
 		a.endSpawnHandleBorrows(identifier)
 	}
 }

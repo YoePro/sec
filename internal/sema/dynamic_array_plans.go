@@ -170,3 +170,10 @@ func (a *Analyzer) ResolvedDynamicArrayPlanOf(expr ast.Expression) (ResolvedDyna
 func (a *Analyzer) IsDynamicArrayLengthCall(call *ast.CallExpression) bool {
 	return a != nil && a.dynamicArrayLengthCalls[call]
 }
+
+// IsStringLengthCall reports whether a call is the compiler-known len(...)
+// of a builtin string value: the same Unicode scalar count as `.Len`.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — § 5.
+func (a *Analyzer) IsStringLengthCall(call *ast.CallExpression) bool {
+	return a != nil && a.stringLengthCalls[call]
+}

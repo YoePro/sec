@@ -1,0 +1,41 @@
+module io
+
+type File struct { is_closed: bool }
+impl File {
+    fn Close() void { self.is_closed = true }
+}
+fn OpenFile() File { return File { is_closed: false } }
+
+fn Deferred() bool {
+    let mut file := OpenFile()
+    defer { file.Close() }
+    return file.is_closed
+}
+fn EveryBranch(flag: bool) void {
+    let mut file := OpenFile()
+    if flag { defer { file.Close() } } else if true { defer { file.Close() } }
+}
+fn Mixed(flag: bool) void {
+    let mut file := OpenFile()
+    if flag { file.Close() } else if true { defer { file.Close() } }
+}
+fn Early(flag: bool) int {
+    let mut file := OpenFile()
+    defer { file.Close() }
+    if flag { return 1 }
+    return 2
+}
+fn Nested() void {
+    let mut file := OpenFile()
+    if true { defer { file.Close() } }
+}
+fn Loop() void {
+    let mut file := OpenFile()
+    while true { defer { file.Close() } break }
+}
+fn UnrelatedCleanup() void {
+    let mut file := OpenFile()
+    defer { let seen := file.is_closed
+        discard seen }
+    file.Close()
+}

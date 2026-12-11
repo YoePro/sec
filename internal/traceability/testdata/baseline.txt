@@ -228,7 +228,6 @@ internal/ir/semantic:(*functionBuilder).storedMatchPayload
 internal/ir/semantic:(*functionBuilder).storedPayloadPlace
 internal/ir/semantic:(*functionBuilder).storedSubjectExpr
 internal/ir/semantic:(*functionBuilder).storedSubjectPlace
-internal/ir/semantic:(*functionBuilder).switchItemTest
 internal/ir/semantic:(*functionBuilder).switchOperand
 internal/ir/semantic:(*functionBuilder).takePrepared
 internal/ir/semantic:(*functionBuilder).templateFunction
@@ -292,7 +291,6 @@ internal/ir/semantic:fitsUnsignedWidth
 internal/ir/semantic:fmtUint
 internal/ir/semantic:forWideType
 internal/ir/semantic:formatBackingMetadata
-internal/ir/semantic:formatCleanupOperation
 internal/ir/semantic:formatDestructionPlans
 internal/ir/semantic:formatHardwareBindings
 internal/ir/semantic:formatHardwareOperation
@@ -436,7 +434,6 @@ internal/ir/semantic:verifyCheckedConversionOperation
 internal/ir/semantic:verifyCheckedIntegerGuards
 internal/ir/semantic:verifyCheckedNumericConversionOperation
 internal/ir/semantic:verifyCleanupFunction
-internal/ir/semantic:verifyCleanupOperation
 internal/ir/semantic:verifyDeferRegion
 internal/ir/semantic:verifyDestructionPlanGraph
 internal/ir/semantic:verifyDestructionPlans
@@ -868,7 +865,6 @@ internal/sema:(*Analyzer).analyzeModuleStatement
 internal/sema:(*Analyzer).analyzeNestedUnitDeclaration
 internal/sema:(*Analyzer).analyzeShadowKnowledge
 internal/sema:(*Analyzer).analyzeSwitchCaseItem
-internal/sema:(*Analyzer).analyzeSwitchRangeCase
 internal/sema:(*Analyzer).analyzeTryAssignmentHandlers
 internal/sema:(*Analyzer).analyzeTypeDeclaration
 internal/sema:(*Analyzer).analyzeTypeDeclarationBody
@@ -924,7 +920,6 @@ internal/sema:(*Analyzer).checkRegisterReceiverRequirements
 internal/sema:(*Analyzer).checkRetainedEventHandler
 internal/sema:(*Analyzer).checkStaticAxisInvariant
 internal/sema:(*Analyzer).checkTypePackForwardLoans
-internal/sema:(*Analyzer).checkUnclosedResourceAtScopeExit
 internal/sema:(*Analyzer).cleanupScopeChain
 internal/sema:(*Analyzer).clearScopedBindingFromLoopEdges
 internal/sema:(*Analyzer).closeRegisterRequirement
@@ -1076,7 +1071,6 @@ internal/sema:(*Analyzer).localReferenceOriginInExpression
 internal/sema:(*Analyzer).lookupCurrentImplProperty
 internal/sema:(*Analyzer).lookupFunctionByToken
 internal/sema:(*Analyzer).loopAssignedNames
-internal/sema:(*Analyzer).markClosedResourceCall
 internal/sema:(*Analyzer).markConsumedPackSpreads
 internal/sema:(*Analyzer).markPlaceAvailable
 internal/sema:(*Analyzer).markSoftwareOnlyMember
@@ -1285,7 +1279,6 @@ internal/sema:(*Analyzer).typePackForwardTrailing
 internal/sema:(*Analyzer).typePackForwardsByTemplate
 internal/sema:(*Analyzer).typePackInstances
 internal/sema:(*Analyzer).typeWithExpectedDimension
-internal/sema:(*Analyzer).unavailablePlace
 internal/sema:(*Analyzer).uniformReferenceJoin
 internal/sema:(*Analyzer).unionConstructorVariant
 internal/sema:(*Analyzer).unitTypeEntry
@@ -1680,7 +1673,6 @@ internal/sema:cloneReferenceFacts
 internal/sema:cloneResolvedArrayIndexPlan
 internal/sema:cloneResolvedArrayLiteralPlan
 internal/sema:cloneResolvedReferencePlan
-internal/sema:closeTrackedResourceName
 internal/sema:collateralDestructiveField
 internal/sema:combineDimensions
 internal/sema:combineQuantitySemantics
@@ -1852,7 +1844,6 @@ internal/sema:intersectConstInts
 internal/sema:intersectExitAssigned
 internal/sema:intersectKnowledge
 internal/sema:intersectKnownVariants
-internal/sema:intersectTokenStates
 internal/sema:intervalEvidence
 internal/sema:intervalIntersectsSurrogates
 internal/sema:intervalLiteral
@@ -1870,8 +1861,6 @@ internal/sema:isBuiltinIntegerOperatorType
 internal/sema:isByteSequenceType
 internal/sema:isChannelType
 internal/sema:isCharacterConversionScalar
-internal/sema:isCloseTrackedResourceName
-internal/sema:isCloseTrackedResourceType
 internal/sema:isComparisonOperator
 internal/sema:isCompilerKnownCollectionTypeName
 internal/sema:isCompilerKnownFunctionName
@@ -1953,7 +1942,6 @@ internal/sema:lookupStructField
 internal/sema:lookupUnionVariant
 internal/sema:loopAssignedNames
 internal/sema:loopBackedgeBorrowState
-internal/sema:loopBackedgeClosedResourceState
 internal/sema:loopBackedgeReferenceState
 internal/sema:looserHigh
 internal/sema:looserLow
@@ -1971,11 +1959,9 @@ internal/sema:memberPath
 internal/sema:mergeBorrowStates
 internal/sema:mergeContinuingAssigned
 internal/sema:mergeContinuingBorrows
-internal/sema:mergeContinuingClosedResources
 internal/sema:mergeContinuingLocalRefContainers
 internal/sema:mergeLocalReferenceOrigins
 internal/sema:mergeLoopBorrowState
-internal/sema:mergeLoopClosedResourceState
 internal/sema:mergeLoopReferenceState
 internal/sema:mergeReferenceOriginStates
 internal/sema:messageTicketType
@@ -2157,7 +2143,6 @@ internal/sema:tighterLow
 internal/sema:timeQuantityUnit
 internal/sema:tokenBefore
 internal/sema:tokenLocation
-internal/sema:tokenStateKeysEqual
 internal/sema:tokensDisplay
 internal/sema:tokensJoined
 internal/sema:topologicalStartup

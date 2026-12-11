@@ -6,10 +6,10 @@ integrations:
     area: frontend-control-flow-and-lifetime
     status: partial
     audited: "2026-12-10"
-    revised: "2026-12-10"
+    revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: c515862
-    summary: Defer registration isolates current ownership, borrow, proof, callable, loop and child-retention flow state and publishes future direct Arena invalidation sites in detached resolved Sema plans. The mutable-domain audit is complete; general resource effects, Semantic IR propagation and cleanup-edge execution remain incomplete.
+    summary: Defer registration isolates current flow state and publishes future direct Arena invalidation sites. Resource lifecycle snapshots now retain independent executed-resolution and guaranteed-exit-resolution dimensions, qualified by binding identity. Validated cleanup can discharge an ordinary exit obligation without closing a resource, consuming a join, releasing a child retention or advancing an Arena epoch at registration. Joins, branch/block/loop merges and invocation-exit checks consume the appropriate dimension. Queried defer/cleanup plans now include linked callable may/unknown effect summaries and causal call paths. Semantic IR keeps those facts on the explicit defer registration beside its action/scope/ordinal and executable body region; unknown effects remain unknown, and nested callable effects remain separate. Direct owned-root File/Directory.Close and Task/Thread join sites now retain their canonical binding/Place, body and source in Sema and frontend-neutral IR facts. Conditional and repeated sites stay governed by the body CFG; immediate and nested-callable operations are excluded. Deferred plans also carry detached, body-qualified ownership cancellations for moves, discard and release, including exact subobjects. Semantic IR selects writable consumed captures from canonical cleanup registrations and these validated facts instead of searching nested source syntax. Generalized ownership/borrow/write and transitive resource modelling, cleanup-edge application and native execution remain open; the original generalized-effect representation point is partial.
     rules:
       - rules/control-flow/defer.md
       - rules/memory/ownership.md
@@ -18,6 +18,8 @@ integrations:
       - rules/compiler/semantic_ir.md
       - rules/memory/arena.md
       - rules/memory/reference_model.md
+      - rules/analysis/effect_analysis.md
+      - rules/analysis/call_graph.md
     code:
       - internal/sema/analyzer.go
       - internal/sema/semantic_facts.go
@@ -26,6 +28,18 @@ integrations:
       - internal/sema/analyzer_arena.go
       - internal/sema/defer_plans.go
       - internal/sema/defer_arena_effects.go
+      - internal/sema/resource_lifecycle_flow.go
+      - internal/sema/lifecycle_scope.go
+      - internal/sema/thread_join.go
+      - internal/sema/select_preparation.go
+      - internal/sema/arena_spawn_retention.go
+      - internal/sema/deferred_effects.go
+      - internal/sema/cleanup_plans.go
+      - internal/ir/semantic/deferred_effects.go
+      - internal/ir/semantic/defer_producer.go
+      - internal/ir/semantic/cleanup_ops.go
+      - internal/sema/deferred_resource_sites.go
+      - internal/sema/deferred_ownership.go
     tests:
       - internal/sema/analyzer_test.go
       - internal/sema/copy_move_test.go
@@ -44,6 +58,27 @@ integrations:
       - testdata/control_flow/defer_flow_isolation/valid.sec
       - testdata/control_flow/defer_flow_isolation/invalid.sec
       - testdata/control_flow/defer_flow_isolation/body_invalid.sec
+      - internal/sema/defer_lifecycle_test.go
+      - cmd/compiler/defer_lifecycle_test.go
+      - cmd/lsp/defer_lifecycle_test.go
+      - testdata/control_flow/defer_lifecycle/valid.sec
+      - testdata/control_flow/defer_lifecycle/invalid.sec
+      - testdata/control_flow/defer_lifecycle/children.sec
+      - testdata/control_flow/defer_lifecycle/children_invalid.sec
+      - internal/sema/deferred_effects_test.go
+      - internal/ir/semantic/deferred_effects_test.go
+      - testdata/control_flow/deferred_effects/valid.sec
+      - testdata/control_flow/deferred_effects/ir.sec
+      - internal/sema/deferred_resource_sites_test.go
+      - internal/ir/semantic/deferred_resource_sites_test.go
+      - testdata/control_flow/deferred_resources/close.sec
+      - testdata/control_flow/deferred_resources/join.sec
+      - testdata/control_flow/deferred_resources/ir.sec
+      - testdata/control_flow/deferred_resources/body_invalid.sec
+      - internal/sema/deferred_ownership_test.go
+      - internal/ir/semantic/deferred_ownership_test.go
+      - testdata/control_flow/deferred_ownership/valid.sec
+      - testdata/control_flow/deferred_ownership/ir.sec
     implemented:
       - defer body is analyzed in copied symbol state
       - defer body is analyzed in copied definite-assignment state
@@ -56,11 +91,11 @@ integrations:
       - "Deferred Arena continuation regressions completed 2026-10-30: seven valid source cases preserve pre-existing reference use, Arena ownership and allocation after registering deferred Reset/Release, including repeated invalidation, conditional registration and a conditional deferred body. Three immediate Reset/Release cases retain stale-use diagnostics, including an immediate Reset after a registered deferred Reset. Sema, CLI JSON and unsaved-source LSP agree on acceptance and primary/allocation-source locations. A temporary Go overlay that disabled the existing copied generation state made the valid fixture fail with stale-reference errors, confirming regression sensitivity without modifying repository implementation. The duplicate remaining claim that Arena generation isolation was absent is removed: analyzer_defer.go already copies and restores it. Future cleanup-effect representation, ordering and cleanup-edge execution remain open."
       - Validated ResolvedDeferPlan now publishes future direct Arena.Reset/Release sites with canonical receiver Places, source locations and body effect indices under the existing defer registration/action identity. Sites are deterministically ordered and detached on query; enclosing calls and nested lambda bodies are excluded. These sites preserve conditional/loop execution through the body rather than asserting unconditional invalidation, and do not commit registration-time epoch transitions to ordinary continuation. Cleanup-edge execution, transitive resource effects and Semantic IR propagation remain open.
       - audit every mutable Sema flow domain touched by defer-body analysis for registration-time versus cleanup-time semantics
-    partial:
-      - Direct deferred Arena invalidation sites are explicit in resolved Sema plans; general resource and transitive callee effects, Semantic IR propagation and cleanup-edge execution remain incomplete.
-    remaining:
       - separate current resource lifecycle state from registered future cleanup where the present closedResources model conflates them
+    partial:
+      - Direct deferred Arena invalidations and owned-root Close/join sites are explicit, detached Sema facts; callable may/unknown summaries and direct resource sites propagate to Semantic IR. Generalized ownership and precise transitive resource transitions, cleanup-edge application and native execution remain incomplete.
       - preserve deferred cleanup effects explicitly in resolved Sema/Semantic IR facts with registration point and canonical cleanup order
+    remaining:
       - apply arena/resource invalidation only on cleanup edges in later flow analysis and lowering
     required_tests:
       - deferred Arena.Reset does not stale a pre-existing arena reference before cleanup
@@ -70,6 +105,28 @@ integrations:
       - conditional deferred arena invalidation does not leak into ordinary continuation
       - cleanup-time arena invalidation retains canonical LIFO ordering
     verification:
+      - command: go test -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=150s; go vet -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir; go test -p 4 ./internal/traceability -count=1
+        result: "2026-12-11: full Semantic IR 14.219s and emission 3.366s pass; vet passes. Traceability retains external LT-B3c matrix references, 28 undocumented helpers and one stale baseline; none of the new ownership helpers is listed. Full Sema/repository/native not rerun. A temporary Go overlay using the previous AST-scanning consumer also rejects the tested conditional consuming body with the same outer-storage unsupported boundary; it is not claimed newly supported. Sema covers conditional and field ownership ends; direct whole-root consuming defer builds and verifies IR. Broader ownership/borrow/write and cleanup-edge work remains partial."
+      - command: go test -race -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run 'Test.*(Defer|Deferred|Cleanup)' -count=1 -timeout=120s
+        result: "passed 2026-12-11: Sema 3.674s, Semantic IR 1.821s, emission 1.015s. Deferred ownership cancellations retain exact body/binding/Place and source, including branch moves/discards and projected subobjects; immediate and nested callable ends are excluded. Queries detach nested type/projection facts. IR consumes canonical cleanup registrations and ownership ends to select writable captures, with a syntax-free consumer test covering local, foreign-body and foreign-invocation exclusions. No registration-time ownership consumption or checklist closure."
+      - command: go test -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=150s; go vet -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir; go test -p 4 ./internal/traceability -count=1
+        result: "2026-12-11: full Semantic IR 20.742s and emission 5.183s pass, vet passes. Traceability still fails on external LT-B3c matrix references, 28 undocumented helpers and one stale baseline; no function from this resource-site work is listed. Full Sema/repository/native execution not rerun. Original generalized future-effect point stays partial: borrowed-holder and generalized ownership/transitive resource transitions plus cleanup-edge application remain open. No checklist count change."
+      - command: go test -race -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run 'Test.*(Defer|Deferred|Cleanup|CreationLifecycle)' -count=1 -timeout=120s; go test -p 4 ./cmd/compiler ./cmd/lsp -run 'Test.*(Defer|Deferred|CreationLifecycle)' -count=1 -timeout=120s
+        result: "passed 2026-12-11: Sema/IR/emission race 5.414s/2.170s/1.044s; CLI 21.935s, LSP 26.911s. Metadata recording preserves ordinary continuation lifecycle, future cleanup accounting and diagnostic parity."
+      - command: go test -race -p 4 ./internal/sema ./internal/ir/semantic -run 'TestDeferredResource' -count=1 -timeout=90s
+        result: "passed 2026-12-11: Sema 1.142s, Semantic IR 1.067s. Direct owned-root Close/join sites retain canonical binding/root, body identity, resource kind and source. Source coverage includes both conditional arms, loop revisits, body-local resources, same-spelled roots in different invocations, immediate/nested-callable exclusion, rejected double-join bodies and valid/invalid/valid reanalysis. IR conversion/emission preserves exact facts; verifier rejects wrong bodies, missing bindings, unsupported operations and duplicate sites. No execution guarantee is inferred from site presence."
+      - command: go test -p 4 ./internal/sema -count=1 -timeout=150s; go test -p 4 ./internal/traceability -count=1
+        result: "2026-12-11: full Sema 61.094s failed the three previously known ImplInvalidFixture/ParameterUsageCompleteOperations/UnitMetadataDeclarationsAreUnique tests plus eight concurrent empty-union diagnostic expectations. All eight pass on focused rerun after the other working set updated them (0.053s); none is a defer-effect failure. Traceability still fails external LT-B3c matrix references, 28 undocumented helpers and one stale baseline; no new deferred-effect function is listed. Two newly documented cleanup formatting/verification functions were removed from the baseline; no entries added."
+      - command: go test -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=150s; go vet -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir
+        result: "passed 2026-12-11: complete Semantic IR 15.861s and emission 4.448s; vet passes. Executable deferred body regions and cleanup identity/scope/ordinal remain authoritative; exported may/unknown sets are analysis facts, never a body-event schedule or optimization proof of absent effects."
+      - command: go test -race -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run 'Test.*(Defer|Deferred|Cleanup)' -count=1 -timeout=120s
+        result: "passed 2026-12-11: Sema 4.319s, Semantic IR 1.768s, emission 1.016s. Defer and owning cleanup queries carry linked canonical callable may/unknown domains with detached causal call paths. Tests cover two-hop effects, conditional bodies, distinct defer registrations, empty bodies, exclusion of nested lambda bodies, query isolation and verifier rejection of malformed identities/duplicate unknown domains. This is partial representation work: precise future resource/ownership transitions and cleanup-edge application remain open. No native cleanup-execution claim."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema -run "TestDeferredLifecycle|TestDeferResource|TestResourceLifecycle" -count=1 -timeout=90s
+        result: "Passed final strengthened tests on 2026-12-11 in 1.214s: shadow-binding cleanup cannot discharge an outer owner; a registered future join keeps current Arena retention live, whereas an executed join discharges it. Snapshot copying, both lattice dimensions and loop convergence are verified."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -run "Test.*(Defer|Cleanup)" -count=1 -timeout=90s; GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1
+        result: "2026-12-11: full Sema completed 58.506s, with four external failures: TestImplInvalidFixture, TestResolvedNamedContractConversionPlan (concurrent float-In implementation), TestParameterUsageCompleteOperations and TestUnitMetadataDeclarationsAreUnique. No lifecycle/defer failures remain. Cleanup-focused Semantic IR/emission 0.160s/0.003s and vet pass. Traceability fails on existing LT-B3c matrix references, 33 external undocumented helpers and one external stale baseline; none of the new lifecycle functions listed. Ten documented/extracted lifecycle baseline entries removed, none added. No native or full-repository acceptance claim."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestDeferResourceLifecycle|TestResourceLifecycleDimensions|Test.*(Defer|Deferred|ResourceClose|ClosedOrReturned|ThreadJoin|SelectJoin|LoopEdgesCarryEveryDomain)" -count=1 -timeout=120s
+        result: "Passed 2026-12-11: Sema 3.230s, CLI 71.448s, LSP 104.108s. Immediate and registered-future lifecycle dimensions meet independently across branches, loop backedges, breaks, block results and invocation exits. Valid deferred Close/join and mixed immediate/deferred branches satisfy exit obligations; conditional registration, conditional body cleanup, zero-iteration loops, early return before registration and repeated join remain rejected. CLI JSON retains five S1291 errors and the existing loop warning; unsaved LSP invalid/valid replacement agrees. One original whole point closed: control_flow Remaining 27 to 26, this ID 3 to 2. Physical cleanup execution and generalized effects remain open."
       - command: go test ./internal/sema -count=1 -timeout=120s; go test ./internal/ir/semantic ./cmd/compiler ./cmd/lsp -run 'Test.*(Defer|Deferred)' -count=1 -timeout=120s; go test ./internal/traceability -count=1
         result: "2026-12-10: full Sema completed 49.285s with only the same three known failures (TestImplInvalidFixture parser expectations, TestParameterUsageCompleteOperations inherited ToString demand, TestUnitMetadataDeclarationsAreUnique implicit Name rejection). Defer-focused Semantic IR 0.100s, CLI 9.331s and LSP 14.650s pass. Traceability fails separately on stale LT-B3c matrix references, 26 external undocumented helpers and one now-stale baseline entry; no new defer-isolation functions are listed. No full repository/native suite run."
       - command: go test -race ./internal/sema -run 'Test.*(Defer|Deferred|AssertionProof|ArenaHeadroom|SwitchFlowRegression|LoopEdgesCarryEveryDomain)' -count=1 -timeout=120s; go vet ./internal/sema
@@ -151,10 +208,10 @@ integrations:
     area: frontend-ownership-and-lowering
     status: partial
     integrated: "2026-09-04"
-    revised: "2026-12-10"
+    revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: 56be75d
-    summary: Revision-2.0 explicit and implicit discard supports invalidation, reinitialization, borrow-holder release, recursive discardability and Task/Thread safety without retired A3001 advice. Canonical IR retains all three discard origins. Accepted Place convergence plans and a shared continuing-path availability lattice preserve path-specific destruction/cancellation across branches, loop entry/backedges/exits and block-expression returns; IR consumes the resolved policy. Arbitrary Place and complete field-sensitive aggregate support, Process/every spawn-kind lifecycle integration and the complete cross-layer execution matrix remain.
+    summary: Revision-2.0 explicit and implicit discard supports invalidation, reinitialization, borrow-holder release, recursive discardability and Task/Thread safety without retired A3001 advice. Canonical IR retains all three discard origins. Accepted Place convergence plans and a shared continuing-path availability lattice preserve path-specific destruction/cancellation across branches, loop entry/backedges/exits and block-expression returns; IR consumes the resolved policy. Task/Thread creation obligations follow nested Result success payloads, with proven failure payloads discharged and mutable replacement invalidating the proof; child result types stay opaque. Arbitrary Place and complete field-sensitive aggregate support, Process lifecycle integration and the complete cross-layer execution matrix remain.
     rules:
       - rules/control-flow/discard.md
       - rules/types/types.md
@@ -216,6 +273,8 @@ integrations:
       - internal/sema/analyzer_while_flow.go
       - internal/sema/analyzer_for.go
       - internal/sema/block_expressions.go
+      - internal/sema/lifecycle_scope.go
+      - internal/sema/types.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -272,6 +331,11 @@ integrations:
       - cmd/lsp/discard_convergence_test.go
       - testdata/control_flow/discard_convergence/valid.sec
       - testdata/control_flow/discard_convergence/unassigned_invalid.sec
+      - internal/sema/recursive_creation_test.go
+      - cmd/compiler/recursive_creation_test.go
+      - cmd/lsp/recursive_creation_test.go
+      - testdata/control_flow/recursive_creation/valid.sec
+      - testdata/control_flow/recursive_creation/invalid.sec
     implemented:
       - discard is a lexer keyword with parser and AST support for discard expression
       - discard without an operand is rejected by the parser
@@ -316,10 +380,10 @@ integrations:
       - complete path-sensitive active-payload reasoning for wrapper and union discardability without weakening conservative defaults
       - introduce canonical Semantic IR DiscardValue ownership operations with explicit, implicit-call-result, and compiler-temporary provenance
       - complete conditional discard convergence with an explicit availability lattice and path-specific destruction responsibility
+      - complete recursive Result of lifecycle-handle spawn modelling for every supported spawn kind
     remaining:
       - extend explicit discard beyond independently tracked direct struct fields to other supported Places and complete field-sensitive partial state
       - add non-discardable unresolved Process handling when Process becomes a complete compiler-known lifecycle type
-      - complete recursive Result of lifecycle-handle spawn modelling for every supported spawn kind
       - complete parser, Sema, ownership, borrow, destruction, formatter, diagnostics, LSP, Semantic IR, MLIR, and backend regression coverage
     required_tests:
       - explicit discard of trivial local binding
@@ -358,6 +422,14 @@ integrations:
       - Semantic IR records implicit call-result discard provenance
       - backend never infers semantic discard from unused SSA
     verification:
+      - command: go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run '^TestRecursiveCreation' -count=1 -timeout=120s
+        result: "passed 2026-12-11: final six-form and three-layer source matrix; Sema 1.211s, CLI 17.647s, LSP 21.244s."
+      - command: go test -p 4 ./internal/sema -count=1 -timeout=180s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; go test -p 4 ./internal/traceability -count=1
+        result: "2026-12-11: full Sema 58.251s fails only the pre-existing TestImplInvalidFixture, TestParameterUsageCompleteOperations and TestUnitMetadataDeclarationsAreUnique expectations; all recursive-creation tests pass. Vet passes. Traceability still reports external LT-B3c matrix references, 28 undocumented helpers and one stale baseline; none of this point's functions is listed. No native spawn-lowering or full-repository acceptance claim."
+      - command: go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run 'Test(RecursiveCreation|CreationLifecycle|MustUseAndDiscardability|DiscardRejects|SpawnResult|SpawnAwait|TaskSpawn|DeferResourceLifecycle|MatchErrDiscard)' -count=1 -timeout=180s
+        result: "passed 2026-12-11: Sema 1.677s, CLI 80.250s, LSP 96.123s; existing creation, discard, nested outcome, deferred lifecycle and spawn query coverage remains green."
+      - command: go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run '^TestRecursiveCreation' -count=1 -timeout=120s
+        result: "passed 2026-12-11: Sema 0.067s, CLI 5.276s, LSP 6.236s. Nested creation ownership survives parameters, forwarding, try/match and conditional exits; lost owners and unsafe discard are rejected. Default/explicit Task and Thread call/block spawns preserve the child's complete Result independently of creation failure. Known outer/inner failures are accepted, including three Result layers; reassignment restores the lifecycle obligation. LSP invalid/valid/invalid unsaved edits share CLI/Sema IDs."
       - command: go test ./internal/sema -count=1 -timeout=120s; go test ./internal/traceability -count=1; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/control_flow.yaml; go run ./cmd/yamlstatus -paths -id frontend.discard-v2; git diff --check
         result: "2026-12-10 final: Sema discard/availability/cleanup/loop/block-expression race passes 6.097s; IR/emission race passes 1.685s/1.505s; CLI/LSP 3.919s/5.198s. Full IR/emission passes 20.166s/4.900s; vet passes. Full Sema completes 53.555s with four external failures: TestImplInvalidFixture, TestParameterUsageCompleteOperations, TestUnitMetadataDeclarationsAreUnique and the concurrent units-v2 TestUnitMetadataRejectsIncompleteTransforms expected-message mismatch. Three expectations affected by corrected conditional certainty were migrated and pass; no discard/loop/block-expression failure remains. Traceability still fails on LT-B3c matrix references, 28 external undocumented functions and one stale external baseline entry; none of the new functions are listed. Three documented/deleted loop helpers removed from baseline, no additions. Governance check has 0 problems in 47 fragments, canonical format, all 114 owning paths and diff --check pass. Snapshot isolates this contribution: control_flow remaining 29 to 28, discard-v2 remaining 5 to 4; the simultaneous units-v2 reduction belongs to Claude. Native execution and full repository suite not run."
       - command: go test -race ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run 'Discard|Availability|OwnedCleanup|LoopEdgesCarryEveryDomain|BlockExpression|TestPlaceLoop' -count=1 -timeout=120s; go test ./cmd/compiler ./cmd/lsp -run TestDiscardConvergence -count=1 -timeout=90s
@@ -924,10 +996,10 @@ integrations:
     area: frontend-control-flow
     status: partial
     integrated: "2026-08-16"
-    revised: "2026-11-20"
+    revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: 56be75d
-    summary: Tracks revision-2.0 subject and subjectless switch statements. Parser and Sema support ordered value, range, relational, and comma-separated alternatives, default and explicit fallthrough validation, independent case scopes, continuing-path assignment merges, termination analysis, compiler-owned ResolvedSwitchFlow coverage facts, and substantial compile-time duplicate and coverage diagnostics. Semantic IR and the compilation track lower integer, integer-enum, bool and eligible named-integer subject switches and subjectless switches, with lazy alternatives and explicit fallthrough. String subjects, generalized named-type coverage, cleanup edges and the complete regression matrix remain.
+    summary: Tracks revision-2.0 subject and subjectless switch statements. Parser and Sema support ordered value, range, relational, and comma-separated alternatives, default and explicit fallthrough validation, independent case scopes, continuing-path assignment merges, termination analysis, compiler-owned ResolvedSwitchFlow coverage facts, and substantial compile-time duplicate and coverage diagnostics. Semantic IR and the compilation track lower integer, integer-enum, bool, eligible named-integer and primitive binary-float subject switches and subjectless switches, with lazy alternatives and explicit fallthrough. Primitive float cases use strict ordered comparisons for value, relational and range cases; range literals receive the subject scalar context. Source-backed tests verify IR and MLIR emission on 32/64-bit scalar plans. String and decimal subjects, generalized named/unit and mixed-width operands, cleanup edges and the complete regression matrix remain; the new native float execution test requires configured MLIR tools.
     rules:
       - rules/control-flow/flowcontrol_switch.md
       - rules/control-flow/flowcontrol_if.md
@@ -949,6 +1021,9 @@ integrations:
       - internal/formatter/formatter.go
       - internal/diagnostics/diagnostics.go
       - internal/parser/switch_case.go
+      - internal/ir/semantic/switch.go
+      - internal/ir/semantic/switch_float.go
+      - internal/sema/switch_float_bounds.go
     tests:
       - internal/parser/parser_test.go
       - internal/parser/switch_recovery_test.go
@@ -986,6 +1061,10 @@ integrations:
       - testdata/build/native/switch_partial_relations.sec
       - internal/ir/semantic/enum_switch_classes_test.go
       - testdata/build/native/enum_switch_classes.sec
+      - internal/ir/semantic/switch_float_test.go
+      - internal/lowering/secmlir/switch_float_test.go
+      - cmd/compiler/switch_float_test.go
+      - testdata/control_flow/switch_float/valid.sec
     implemented:
       - "Dynamic relational switch coverage (2026-11-11; flowcontrol_switch.md §§ 22–23): the unmatched path keeps the negation of every earlier pure alternative (value, range bounds, relational, subjectless comparison) as a versioned path fact for later tests and directly entered bodies, so a later case already covered by dynamic operands (`case < limit` twice, `< limit` after `<= limit`, repeated `x < y`) is proven unreachable with S3001; fallthrough-entered bodies see none of these facts, impure alternatives add none, and clauses already carrying a coverage diagnostic are not reported twice. TestSwitchUnmatchedPathFactsCoverDynamicCases"
       - "Unit- and named-type-aware switch overlap (2026-11-10; flowcontrol_switch.md §§ 20–21, 26): duplicate, covered and overlapping case values compare in the subject representation — quantity literals with exactly the subject unit and conversions into the subject named semantic type are compile-time coordinates; compatible-but-different units are not compared by raw coefficient and incompatible units stay rejected; messages keep the source spelling (55<m>, Speed(1)). analyzer_switch_coverage.go switchCaseConstant; TestSwitchOverlapIsUnitAndNamedTypeAware"
@@ -1053,6 +1132,8 @@ integrations:
       - definite assignment includes unmatched path when coverage is incomplete
       - terminating switch recognized when every reachable path terminates
     verification:
+      - command: go test -race -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler -run 'Test.*(Switch|FloatOperatorSource)' -count=1 -timeout=150s; go test -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -count=1; go vet -p 4 ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler
+        result: "Passed on 2026-12-11: switch/float race tests (Sema 1.724s, IR 2.903s, emission 3.441s, compiler 38.753s), full IR 15.719s/emission 4.828s and vet. Primitive float subjects lower through verified IR and MLIR with ordered predicates, strict P20 metadata, source ordering and one subject evaluation on 32/64-bit plans. Native fixture covers NaN, infinities, signed zero, range endpoints, lazy cases and fallthrough, but native execution skipped because SEC_MLIR_BIN is unset. Traceability remains blocked by unrelated LT-B3c matrix references, 19 external helpers and one stale baseline. Broad code-generation point stays open: control_flow Remaining 23 to 23, Partial 7 to 7; no checklist points closed."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 4 ./internal/ir/semantic ./cmd/compiler -run 'TestEnumSwitchValueClasses|TestSwitchLowersToOrderedTests|TestNativeTrackBuildsAndRuns/(enum_switch_classes|enums)$' -count=1
         result: "Passed on 2026-11-09: source-backed Semantic IR conformance and actual native execution verify enum value aliases, distinct comma alternatives entering one body, Sema-proven exhaustive residuals without default, default branches, and reached-only dynamic case evaluation. Closes stale remaining item for already implemented integer enum switch lowering; string subjects/P23 and canonical frontend CFG work remain separate."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 4 ./cmd/compiler ./cmd/lsp -run "TestCoveredSwitchItems|TestNativeTrackBuildsAndRuns/switch_partial_relations" -count=1
@@ -1094,10 +1175,10 @@ integrations:
     status: partial
     integrated: "2026-08-17"
     audited: "2026-08-18"
-    revised: "2026-12-10"
+    revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: 56be75d
-    summary: Revision-2.0 structural/variant matching covers source-ordered patterns, guards, payload ownership and coverage. Reachable compiler-known empty state now uses one canonical subject storage Place with per-arm initialization/variant tests, shared guards and ordinary guard-false continuations through verified Semantic IR and Sec MLIR. Remaining work includes the complete binding-action/availability and LSP ownership surfaces, complete cross-layer execution coverage and the separately tracked physical P17 empty-storage route.
+    summary: Revision-2.0 structural/variant matching covers source-ordered patterns, guards, payload ownership and coverage. Continuing ownership joins preserve whole-Place/field coverage, separate certainty from reasons, retain every contributing source witness and ignore terminated arms. Deterministic witness selection and detached Place-use provenance feed shared CLI/LSP diagnostics. Reachable empty state uses one canonical subject storage Place through verified Semantic IR and Sec MLIR. Remaining work includes the complete binding-action and LSP ownership surfaces, complete cross-layer execution coverage and the separately tracked physical P17 empty-storage route.
     rules:
       - rules/control-flow/flowcontrol_match.md
       - rules/foundations/grammar.md
@@ -1153,6 +1234,13 @@ integrations:
       - internal/ir/semantic/union_empty_state.go
       - mlir/lib/Analysis/VerifyCheckedIntegerGuards.cpp
       - mlir/lib/Analysis/VerifyOwnership.cpp
+      - internal/sema/place_availability_state.go
+      - internal/sema/availability_origins.go
+      - internal/sema/availability_lookup.go
+      - internal/sema/ownership_use_diagnostics.go
+      - internal/sema/place_use_facts.go
+      - internal/sema/partial_place_uses.go
+      - internal/sema/analyzer_discard.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -1202,6 +1290,11 @@ integrations:
       - cmd/compiler/match_empty_cfg_test.go
       - testdata/control_flow/match_empty/valid.sec
       - testdata/tooling/union_empty_catch_all.sec
+      - internal/sema/match_ownership_state_test.go
+      - cmd/compiler/match_ownership_state_test.go
+      - cmd/lsp/match_ownership_state_test.go
+      - testdata/control_flow/match_ownership/valid.sec
+      - testdata/control_flow/match_ownership/invalid.sec
     implemented:
       - "guard consumption (2026-10-30, internal/sema/match_arm_bindings.go rejectGuardConsumedBindings): a match guard that consumes its arm's payload or field binding is rejected, as for try-handler guards, so a false guard leaves the subject and payload for later arms (TestErrorPatternGuardOwnership)"
       - "MD-042 IR and tooling (2026-10-30; semantic_ir.md § 71(6), lsp.md \"Error patterns, inactive arms and Some\"): ResolvedMatchPlan.ProvenActive keeps the proven variant with its provenance (immutable binding, basis construction or state-test, source token) and ResolvedMatchArm.ProvenInactive marks the arms the proof excludes; Semantic IR MatchRecord.ProvenActive/MatchArmRecord.ProvenInactive carry the reachable subset separately from the declared domain and arm coverage, the verifier rejects a proof on a non-union subject, an unknown basis or an inactive arm on the proven variant, the inactive arm keeps its lowered body and the residual stays the verbatim exhaustive-match-fallthrough; LSP hover on an inactive arm shows the proof; CLI JSON/human and LSP report the same A2008 identity, Information severity and pattern location (TestReachableStateProofProvenance, TestMatchRecordsCarryReachableStateProof, TestInactiveMatchArmCLI, TestInactiveMatchArmLSP). Semantic IR does not yet lower `is` tests, so state-test proofs reach IR once that operation exists."
@@ -1263,11 +1356,11 @@ integrations:
       - "Move-only match arm results precede both cleanup scopes (2026-11-09; flowcontrol_match.md section 21.2(1)-(3), destruction.md section 6.2, P17 sections 38/40/55/63/111): expression and value-producing block arms share finishMatchExpressionArm. Building the result commits Sema-resolved moves and cancels the source registration before region temporaries, body-local cleanup, the distinct owning payload-binding scope cleanup and the merge branch. Fixed the missing payload-scope fallthrough cleanup that rejected a returned owned payload from a block arm with the P17 cleanup-aware-block boundary. Regression coverage checks source move/cancellation before cleanup and merge for local, explicit expression-arm, payload, guarded and fresh results; schema13 ownership/cleanup/match verification passes on 32/64-bit plans."
       - "BUG-000074 fixed (2026-12-05; return-context-ownership-forwarding correction § 6, flowcontrol_match.md § 20(1)-(3), § 21, errorhandling.md § 5): a value-producing match with an expected Result type (a Result return or typed Result initializer) analyzes every continuing arm result, expression arm or final arm-block value, against that Result, so `return match found { Some(_) => Ok(true) None => Ok(false) }` no longer reports \"Ok can only be returned from Result-returning function\". Payload checks are unchanged (`Ok(1)` for Result[bool, E] is rejected); `Ok` without a Result context stays rejected; other expected types are unaffected. Test: TestMatchArmsConstructExpectedResult."
       - extend explicit source-order CFG with reachable compiler-known empty state once frontend initialization-state facts exist
+      - retain precise Moved, PartiallyAvailable, and ConditionallyAvailable states and provenance across every continuing arm
     partial:
       - "Started (verified 2026-11-20): Semantic IR lowers the empty union state and the `empty` pattern (storage.init-empty, storage.is-empty; union_empty_state.go), and emit-sec-mlir carries them. Remaining: the runtime initialization flag below Sec MLIR so the native track runs it (today a package-14 boundary 'mutable local declaration without initializer (empty union state)'), and empty-state facts in the LSP."
     remaining:
       - complete ownership, destruction, Semantic IR, lowering, and LSP facts for discarded Err payloads beyond the represented frontend subset
-      - retain precise Moved, PartiallyAvailable, and ConditionallyAvailable states and provenance across every continuing arm
       - expose compiler-resolved binding action, prospective guarded move, commit location, post-match availability, and coverage through LSP hover, diagnostics, hints, completion, and refactoring
       - extend ResolvedMatchPlan and CFG binding actions beyond none, discard, and copy-trivial to Move, SharedBorrow, MutableBorrow, TemporaryForward, field bindings, guard-success commit, and ownership merges
       - "complete parser, Sema, ownership, borrowing, formatter, diagnostics, LSP, Semantic IR, MLIR, LLVM, and end-to-end coverage (the 2026-11-09 parser rejection of a final value expression in an expression-match arm block - a move expression, literal or sign - was fixed 2026-11-12 per grammar.md § 56(2)/§ 87(1): internal/parser/expression.go parseMatchArm, TestParseMatchArmBlockFinalValueExpressions, TestParseNestedMatchKeepsArmResultPosition, TestParseMatchArmBlockFinalValueStaysContextual)"
@@ -1327,6 +1420,12 @@ integrations:
       - LSP distinguishes prospective guarded move from committed move
       - LSP publishes compiler use-after-match-move diagnostics with related move arm
     verification:
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestMatchContinuingOwnership|TestMatchAvailabilityWitnesses" -count=1 -timeout=90s
+        result: Final strengthened tests passed 2026-12-11 (1.212s/20.771s/25.862s), including guarded source arms and detached nested origin lists in both Place-use snapshot queries. Governance has zero problems in 47 fragments, canonical formatting, 113 valid owning path references and clean diff --check. No machine-specific paths in new source/tests.
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1
+        result: "2026-12-11: full Sema 56.978s fails only TestImplInvalidFixture, TestParameterUsageCompleteOperations and TestUnitMetadataDeclarationsAreUnique, already reported in handoff. Full Semantic IR 14.865s fails the external TestPackage13RejectsUnsupportedStructValuePathsWithoutPartialIR/struct_equality expectation during concurrent struct-equality implementation; full emission passes 3.844s. Vet passes. Traceability still fails on LT-B3c matrix references, 28 external undocumented helpers and one external stale baseline; no new availability functions listed. Documented unavailablePlace was extracted and its one old baseline entry removed, none added. No full repository/native acceptance claim."
+      - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestMatchContinuingOwnership|TestMatchAvailabilityWitnesses|TestPlaceAvailability|TestDiscardAvailability|TestUnavailablePlaceDiagnostics|TestPartialAggregate" -count=1 -timeout=120s
+        result: "Passed on 2026-12-11 (Sema 1.581s, CLI 40.551s, LSP 45.085s). Continuing branch joins account for ended ancestor Places without losing precise child certainty, preserve moved/discarded reasons independently, exclude terminated arms and retain every source witness. Witness lookup is deterministic and linear; fresh reinitialization clears prior masks. Shared CLI JSON and unsaved LSP diagnostics retain S1088/S1089/S1090 and all contributing locations. Existing availability/discard/refinement tests pass. One original whole point closed: control_flow Remaining 26 to 25; this ID 5 to 4, partial unchanged."
       - command: go test ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=120s; go vet ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler; go test ./internal/traceability -count=1; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/control_flow.yaml; go run ./cmd/yamlstatus -paths -id frontend.match-v2; git diff --check
         result: "2026-12-10 final: full Semantic IR 11.255s and emission 2.964s pass; final configured native-tool race tests pass IR 1.940s, emission 1.597s and compiler inspection 20.858s. sec-mlir-opt was rebuilt successfully; 32/64-bit dialect/ownership/cleanup/place checks, legacy empty-source cases, stale/negated predicates and moved-owner rejection all pass. Eleven native ownership/match RUN fixtures pass their FileCheck or expected diagnostics. Vet passes. Governance has 0 problems in 47 fragments, canonical format, all 101 owning paths and diff --check pass. Traceability retains external LT-B3c matrix errors, 28 undocumented external functions and one stale external baseline entry; none of the new/extracted functions are listed. Removed fourteen newly documented helpers from the baseline, no additions. Snapshot: control_flow remaining 28 to 27; match-v2 remaining 6 to 5, implemented 59 to 60, partial 1 unchanged. Native executable execution and the full repository suite are not passing claims: the existing native track still stops at the P17 physical empty-storage boundary."
       - command: cmake --build build/sec-mlir --target sec-mlir-opt -j2; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -race ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler -run "EmptyMatch|Schema13.*Empty" -count=1 -timeout=120s

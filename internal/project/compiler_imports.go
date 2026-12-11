@@ -3,6 +3,7 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"sec/internal/modules"
@@ -79,4 +80,20 @@ func compilerModuleSources(base string) []string {
 		}
 	}
 	return paths
+}
+
+// ProjectImportSources resolves a project import path under one project
+// root. A file module `<path>.sec` keeps precedence; otherwise the import
+// names a module directory and resolves to all of its production sources in
+// stable order. A directory module is never narrowed to the one file that
+// happens to share its name (`lexer/lexer.sec`): every sibling belongs to
+// the module. Test-only `_test.sec` files are excluded. The bool reports
+// whether the root holds the module.
+// Rules: rules/projects/modules.md — §§3,8–9;
+// rules/tooling/testing.md — §25 (test-only dependency direction).
+func ProjectImportSources(root string, importPath string) ([]string, bool) {
+	base := filepath.Clean(filepath.Join(root, filepath.FromSlash(importPath)))
+	paths := compilerModuleSources(base)
+	sort.Strings(paths)
+	return paths, len(paths) != 0
 }

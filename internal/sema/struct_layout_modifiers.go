@@ -32,12 +32,25 @@ type FieldLayoutModifiers struct {
 }
 
 // StructLayoutModifiersOf returns the validated layout modifiers written on
-// the declaration of typ (generic instances share their declaration's).
+// the declaration of typ. Generic instances share their declaration's unless
+// a modifier depends on a generic parameter: a concrete specialization then
+// has its own evaluated modifiers, and the unspecialized template reports
+// none (its layout is not known before specialization).
+//
+// Rules:
+//   - rules/declarations/struct.md — § 15A
+//   - rules/compiler/compile_time_evaluation.md — § 4(6)
 func (a *Analyzer) StructLayoutModifiersOf(typ Type) (StructLayoutModifiers, bool) {
 	if a == nil || a.structLayoutModifiers == nil {
 		return StructLayoutModifiers{}, false
 	}
 	typ = dereferenceType(typ)
+	if _, dependent := a.genericStructLayouts[typeDeclarationIdentity(typ)]; dependent {
+		if len(typ.TypeArgs) == 0 || typeMentionsGenericParameter(typ) {
+			return StructLayoutModifiers{}, false
+		}
+		return a.specializedStructLayout(typ, nil)
+	}
 	modifiers, ok := a.structLayoutModifiers[typeDeclarationIdentity(typ)]
 	return modifiers, ok
 }
@@ -49,9 +62,13 @@ type StructLayoutModifierFact struct {
 	Spelling string
 	Owner    string
 	Meaning  string
+	// Specializations lists "Type[Args]: value" for a modifier whose
+	// argument depends on a generic parameter (empty otherwise).
+	Specializations []string
 }
 
 // StructLayoutModifierAt returns the fact for a modifier name token.
+// Rules: rules/declarations/struct.md — § 15A; rules/compiler/compile_time_evaluation.md — § 4(6).
 func (a *Analyzer) StructLayoutModifierAt(file string, line, column int) (StructLayoutModifierFact, bool) {
 	if a == nil {
 		return StructLayoutModifierFact{}, false
@@ -60,16 +77,26 @@ func (a *Analyzer) StructLayoutModifierAt(file string, line, column int) (Struct
 	return fact, ok
 }
 
+// Rules: rules/declarations/struct.md — § 15A; rules/compiler/compile_time_evaluation.md — § 4(6).
 func (a *Analyzer) recordLayoutModifierFact(modifier *ast.LayoutModifier, value *big.Int, owner string) {
-	spelling := modifier.Name + "(" + value.String() + ")"
+	text := ""
+	if value != nil {
+		text = value.String()
+	} else if modifier.Argument != nil {
+		text = trimEnclosingParentheses(modifier.Argument.String())
+	}
+	spelling := modifier.Name + "(" + text + ")"
 	meaning := ""
 	switch modifier.Name {
 	case layoutModifierPack:
-		meaning = "caps the ordinary alignment used to place each field at " + value.String() + " byte(s); explicit minAlign still applies, and fields placed below their natural alignment cannot be borrowed"
+		meaning = "caps the ordinary alignment used to place each field at " + text + " byte(s); explicit minAlign still applies, and fields placed below their natural alignment cannot be borrowed"
 	case layoutModifierMinAlign:
-		meaning = "requires at least " + value.String() + "-byte alignment; the physical alignment may be larger"
+		meaning = "requires at least " + text + "-byte alignment; the physical alignment may be larger"
 	case layoutModifierByteOffset:
-		meaning = "places the field exactly " + value.String() + " byte(s) from the start of the object"
+		meaning = "places the field exactly " + text + " byte(s) from the start of the object"
+	}
+	if value == nil {
+		meaning += "; the argument depends on a generic parameter and is evaluated for each concrete specialization"
 	}
 	if a.layoutModifierFacts == nil {
 		a.layoutModifierFacts = map[sourceTokenKey]StructLayoutModifierFact{}
@@ -114,8 +141,10 @@ func (a *Analyzer) validateStructLayoutModifiers(program *ast.Program) {
 			}
 		}
 	})
+	a.finishLayoutSpecializations()
 }
 
+// Rules: rules/declarations/struct.md — § 15A; rules/compiler/compile_time_evaluation.md — § 4(6).
 func (a *Analyzer) validateStructDeclarationLayout(name string, declaration *ast.TypeDeclStatement) {
 	structType := declaration.StructType
 	if structType == nil || declaration.Name == nil || a.invalidTypeDeclaration(declaration.Name.Token) {
@@ -136,12 +165,17 @@ func (a *Analyzer) validateStructDeclarationLayout(name string, declaration *ast
 	}
 	generic := genericParameterNameValues(declaration.GenericParameters)
 	facts := StructLayoutModifiers{Fields: map[string]FieldLayoutModifiers{}}
+	var dependent []dependentLayoutModifier
 	seen := map[string]lexer.Token{}
 	for _, modifier := range structType.LayoutModifiers {
 		if !a.acceptLayoutModifier(modifier, seen, "a struct type", layoutModifierPack, layoutModifierMinAlign) {
 			continue
 		}
-		value, valid := a.layoutModifierArgument(modifier, generic)
+		if a.deferredLayoutModifier(modifier, generic, "struct "+name) {
+			dependent = append(dependent, dependentLayoutModifier{Modifier: modifier})
+			continue
+		}
+		value, valid := a.layoutModifierArgument(modifier, nil)
 		if !valid {
 			continue
 		}
@@ -163,7 +197,11 @@ func (a *Analyzer) validateStructDeclarationLayout(name string, declaration *ast
 			if !a.acceptLayoutModifier(modifier, seenField, "a struct field", layoutModifierMinAlign, layoutModifierByteOffset) {
 				continue
 			}
-			value, valid := a.layoutModifierArgument(modifier, generic)
+			if a.deferredLayoutModifier(modifier, generic, "field "+name+"."+field.Name.Value) {
+				dependent = append(dependent, dependentLayoutModifier{Modifier: modifier, Field: field.Name.Value})
+				continue
+			}
+			value, valid := a.layoutModifierArgument(modifier, nil)
 			if !valid {
 				continue
 			}
@@ -183,11 +221,34 @@ func (a *Analyzer) validateStructDeclarationLayout(name string, declaration *ast
 		a.structLayoutModifiers = map[string]StructLayoutModifiers{}
 	}
 	a.structLayoutModifiers[typeDeclarationIdentity(typ)] = facts
+	start := len(a.errors)
 	a.validateStructFieldPlacements(typ, structType, facts)
+	if len(dependent) > 0 {
+		if a.genericStructLayouts == nil {
+			a.genericStructLayouts = map[string]genericStructLayout{}
+		}
+		a.genericStructLayouts[typeDeclarationIdentity(typ)] = genericStructLayout{
+			Name: name, Declaration: declaration, Base: facts, Dependent: dependent,
+			PlacementInvalid: len(a.errors) > start,
+		}
+	}
+}
+
+// deferredLayoutModifier reports whether a modifier argument names a
+// generic parameter of its struct; such an argument is evaluated per
+// concrete specialization and CompilationPlan (§ 4(6)), never for the
+// template.
+func (a *Analyzer) deferredLayoutModifier(modifier *ast.LayoutModifier, generic []string, owner string) bool {
+	if modifier.Argument == nil || len(generic) == 0 || !expressionMentionsIdentifier(modifier.Argument, generic) {
+		return false
+	}
+	a.recordLayoutModifierFact(modifier, nil, owner)
+	return true
 }
 
 // acceptLayoutModifier checks the modifier name against its attachment and
 // rejects a repeated kind on one declaration.
+// Rules: rules/declarations/struct.md — § 15A; rules/compiler/compile_time_evaluation.md — § 4(6).
 func (a *Analyzer) acceptLayoutModifier(modifier *ast.LayoutModifier, seen map[string]lexer.Token, owner string, allowed ...string) bool {
 	if modifier == nil {
 		return false
@@ -231,20 +292,33 @@ func (a *Analyzer) acceptLayoutModifier(modifier *ast.LayoutModifier, seen map[s
 // Rules:
 //   - rules/declarations/struct.md — § 15A(2), (3), (5)
 //   - rules/compiler/compile_time_evaluation.md — § 4(6)
-func (a *Analyzer) layoutModifierArgument(modifier *ast.LayoutModifier, generic []string) (*big.Int, bool) {
+func (a *Analyzer) layoutModifierArgument(modifier *ast.LayoutModifier, substitution map[string]Type) (*big.Int, bool) {
 	invalid := func(token lexer.Token, format string, args ...any) (*big.Int, bool) {
 		help := "pack(N) and minAlign(N) take a compile-time positive power of two; byteOffset(N) a compile-time nonnegative integer."
-		a.addErrorAtTokenWithMetadata(token, diagnostics.StructLayoutModifierInvalidArgument, help, format, args...)
+		a.reportLayoutError(token, diagnostics.StructLayoutModifierInvalidArgument, help, format, args...)
 		return nil, false
 	}
 	if modifier.Argument == nil {
 		return invalid(modifier.Token, "layout modifier %s requires an argument", modifier.Name)
 	}
 	token := expressionToken(modifier.Argument)
-	if len(generic) > 0 && expressionMentionsIdentifier(modifier.Argument, generic) {
-		return invalid(token, "layout modifier %s(%s) depends on a generic parameter; specialization-time evaluation of layout modifier arguments is not available yet", modifier.Name, modifier.Argument.String())
+	var value *big.Int
+	var outcome compileTimeOutcome
+	if substitution != nil || expressionMentionsSizeOf(modifier.Argument) {
+		// Type-form SizeOf reads the active plan's layout of the named (or,
+		// for a specialization, substituted) type.
+		var constant DefaultConstant
+		constant, outcome = a.semanticCompileTimeConstantResolving(modifier.Argument, map[string]bool{}, Type{}, nil, a.layoutSizeOfResolver(substitution))
+		if outcome == compileTimeEvaluated {
+			if constant.Integer == nil {
+				outcome = compileTimeNotConstant
+			} else {
+				value = new(big.Int).Set(constant.Integer)
+			}
+		}
+	} else {
+		value, outcome = a.semanticCompileTimeInteger(modifier.Argument)
 	}
-	value, outcome := a.semanticCompileTimeInteger(modifier.Argument)
 	if outcome == compileTimeAlreadyInvalid {
 		return nil, false
 	}
@@ -264,6 +338,7 @@ func (a *Analyzer) layoutModifierArgument(modifier *ast.LayoutModifier, generic 
 }
 
 // expressionMentionsIdentifier reports whether expr names one of names.
+// Rules: rules/declarations/struct.md — § 15A; rules/compiler/compile_time_evaluation.md — § 4(6).
 func expressionMentionsIdentifier(expr ast.Expression, names []string) bool {
 	switch expr := expr.(type) {
 	case *ast.Identifier:
@@ -322,15 +397,15 @@ func (a *Analyzer) validateStructFieldPlacements(typ Type, structType *ast.Struc
 			alignment, known := a.effectiveFieldAlignment(typ, astField.Name.Value, fieldType, facts, map[string]bool{})
 			switch {
 			case known && new(big.Int).Rem(offset, alignment).Sign() != 0:
-				a.addErrorAtTokenWithMetadata(fieldFacts.ByteOffsetToken, diagnostics.StructLayoutModifierConflict,
+				a.reportLayoutError(fieldFacts.ByteOffsetToken, diagnostics.StructLayoutModifierConflict,
 					"byteOffset must be a multiple of the field's effective alignment (its type alignment capped by pack, raised by minAlign).",
 					"byteOffset(%s) of field %s violates its required alignment of %s bytes", offset.String(), astField.Name.Value, alignment.String())
 			case !known && fieldFacts.MinAlign != nil && new(big.Int).Rem(offset, fieldFacts.MinAlign).Sign() != 0:
-				a.addErrorAtTokenWithMetadata(fieldFacts.ByteOffsetToken, diagnostics.StructLayoutModifierConflict,
+				a.reportLayoutError(fieldFacts.ByteOffsetToken, diagnostics.StructLayoutModifierConflict,
 					"byteOffset must be a multiple of the field's minAlign.",
 					"byteOffset(%s) of field %s violates its minAlign(%s)", offset.String(), astField.Name.Value, fieldFacts.MinAlign.String())
 			case lowestKnown && offset.Cmp(lowestNext) < 0:
-				a.addErrorAtTokenWithMetadata(fieldFacts.ByteOffsetToken, diagnostics.StructLayoutModifierConflict,
+				a.reportLayoutError(fieldFacts.ByteOffsetToken, diagnostics.StructLayoutModifierConflict,
 					"Explicit offsets keep declaration order and cannot overlap earlier stored fields; overlap needs a union or overlay contract.",
 					"byteOffset(%s) of field %s overlaps or precedes earlier fields that extend to byte %s", offset.String(), astField.Name.Value, lowestNext.String())
 			}
@@ -418,6 +493,7 @@ func (a *Analyzer) effectiveFieldAlignment(owner Type, field string, fieldType T
 	return result, true
 }
 
+// Rules: rules/declarations/struct.md — § 15A; rules/compiler/compile_time_evaluation.md — § 4(6).
 func maxBig(left, right *big.Int) *big.Int {
 	if left.Cmp(right) >= 0 {
 		return new(big.Int).Set(left)
@@ -458,6 +534,7 @@ func (a *Analyzer) checkMisalignedFieldBorrow(expr ast.Expression, token lexer.T
 
 // guaranteedPlaceAlignment computes the alignment guaranteed for the address
 // of a member/index path, and whether the path crosses a packed struct.
+// Rules: rules/declarations/struct.md — § 15A; rules/compiler/compile_time_evaluation.md — § 4(6).
 func (a *Analyzer) guaranteedPlaceAlignment(expr ast.Expression) (*big.Int, bool, bool) {
 	switch expr := expr.(type) {
 	case *ast.MemberExpression:

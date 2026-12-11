@@ -9,26 +9,39 @@ import (
 
 // reportUnassignedUse reports a read, borrow or capture of a variable that has
 // no value on the current path, with the declaration as related location.
-// declaration may be nil; the visible symbol of name is used then.
+// declaration may be nil; the visible symbol of name is used then. A union
+// binding declared empty names its empty initialization state instead.
 // Rules: rules/compiler/compiler_analysis.md — § 32 "Definite initialization";
+// rules/declarations/unions.md — §§ 7.2–7.3, 26;
 // rules/tooling/diagnostics.md — §§ 9, 12.
 func (a *Analyzer) reportUnassignedUse(token lexer.Token, name string, declaration *lexer.Token, format string, args ...any) {
 	help := fmt.Sprintf("Assign %s on every path before this use, or give it a value where it is declared.", name)
-	endLine, endColumn := token.EndPosition()
-	diagnostic := Error{
-		ID: diagnostics.UnassignedUse, Severity: diagnostics.SeverityError,
-		Message: fmt.Sprintf(format, args...), Help: help,
-		File: token.File, Line: token.Line, Column: token.Column,
-		EndLine: endLine, EndColumn: endColumn,
-	}
+	message, label := fmt.Sprintf(format, args...), "declared here without a value"
 	if declaration == nil {
 		if symbol, ok := a.symbols.lookup(name); ok {
 			declaration = &symbol.Token
 		}
 	}
+	if declaration != nil {
+		if fact, ok := a.bindingFacts[sourceTokenLocation(*declaration)]; ok && fact.EmptyInitialization {
+			// unions.md §§ 7.2–7.3, 26: the binding may still hold the
+			// compiler-known empty initialization state, which is no value.
+			union := typeDisplayName(fact.Type)
+			message = fmt.Sprintf("union binding %s may still be empty here; empty is initialization state, not a %s value", name, union)
+			help = fmt.Sprintf("Assign a variant on every path before this use (%s = %s.<Variant>), or handle the empty state first with `if %s is empty { ... }` or an `empty` match arm.", name, union, name)
+			label = "declared here empty, without a union value"
+		}
+	}
+	endLine, endColumn := token.EndPosition()
+	diagnostic := Error{
+		ID: diagnostics.UnassignedUse, Severity: diagnostics.SeverityError,
+		Message: message, Help: help,
+		File: token.File, Line: token.Line, Column: token.Column,
+		EndLine: endLine, EndColumn: endColumn,
+	}
 	if declaration != nil && declaration.Line > 0 {
 		diagnostic.PreviousFile, diagnostic.PreviousLine, diagnostic.PreviousColumn = declaration.File, declaration.Line, declaration.Column
-		diagnostic.RelatedLabel = "declared here without a value"
+		diagnostic.RelatedLabel = label
 	}
 	a.appendError(diagnostic)
 }

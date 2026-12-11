@@ -5,7 +5,7 @@ import "testing"
 // The plan of a runtime conversion into a constrained named type lists the
 // intrinsic carrier conversion and every contract in declaration order with
 // its ContractKind and DeclarationIndex; the try channel is ConversionError;
-// a carrier this plan cannot represent yet is named as unavailable.
+// float membership is an exact bit-pattern predicate.
 // Rules: rules/types/contracts.md — §§ 12, 13.1; rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 9–15.
 func TestResolvedNamedContractConversionPlan(t *testing.T) {
 	analyzer, errors := analyzeSourceWithAnalyzerRaw(t, `module main
@@ -64,7 +64,10 @@ fn ToPick(x: float64) Result[Pick, ConversionError] {
 		ratio.Predicates[0].MaxBits == nil || *ratio.Predicates[0].MaxBits != 0x3FF0000000000000 || !ratio.Predicates[0].MaxStrict {
 		t.Fatalf("Ratio plan = %+v", ratio)
 	}
-	if pick, ok := plans["Pick"]; !ok || pick.Unavailable == "" {
-		t.Fatalf("float membership must be named as unavailable: %+v", pick)
+	// MD-150 § 4: float membership is an exact bit-pattern test; NaN is a
+	// member only when the list names NaN.
+	if pick, ok := plans["Pick"]; !ok || pick.Unavailable != "" || len(pick.Predicates) != 1 || pick.Predicates[0].Kind != "In" ||
+		len(pick.Predicates[0].FloatValues) != 2 || pick.Predicates[0].FloatValues[0] != 0x3FE0000000000000 || pick.Predicates[0].FloatNaN {
+		t.Fatalf("Pick plan = %+v", pick)
 	}
 }

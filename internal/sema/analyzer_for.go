@@ -39,7 +39,7 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	a.assigned = copyAssigned(previousAssigned)
 	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
-	a.closedResources = copyMoved(previousClosedResources)
+	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
 	a.localRefContainers = copyLocalRefContainers(previousLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)

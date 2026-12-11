@@ -1,0 +1,27 @@
+module main
+
+type Detail struct {
+    code: int,
+    retry: bool,
+}
+
+type GateError union error {
+    Failed(Detail)
+}
+
+fn Probe(mode: int) Result[bool, GateError] {
+    if mode == 2 {
+        return Err(GateError.Failed(Detail{code: 7, retry: false}))
+    }
+    return Ok(mode == 1)
+}
+
+fn main() int {
+    let open := try Probe(1) {
+        Err(_) => false
+    }
+    if open {
+        return 0
+    }
+    return 1
+}

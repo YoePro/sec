@@ -16,7 +16,7 @@ func (a *Analyzer) ResolvedPartialPlaceUses() []ResolvedPlaceUse {
 			continue
 		}
 		use.Place = cloneSlicePlanPlace(use.Place)
-		use.UnavailableParts = append([]UnavailablePart(nil), use.UnavailableParts...)
+		use.UnavailableParts = cloneUnavailableParts(use.UnavailableParts)
 		use.Origin, use.LaterUses = nil, nil
 		uses = append(uses, use)
 	}

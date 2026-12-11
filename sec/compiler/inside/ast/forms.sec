@@ -1,0 +1,194 @@
+/*
+ * File:        forms.sec
+ * Purpose:     Specialised expression/statement forms: state tests, units,
+ *              lambdas, conversions, try handlers, unsafe and asm.
+ * Author:      Jonas Engström
+ * Created:     2026-12-11
+ *
+ * Dependencies (not obvious from imports):
+ * - rules/declarations/unions.md §8.1–8.2 (is Variant / is empty)
+ * - rules/control-flow/flowcontrol_if.md §12 (state tests, MD-006 `is not`)
+ * - rules/memory/ownership.md §21 (is available)
+ * - rules/platform/ffi.md §11 (is null, unsafe only)
+ * - rules/types/units.md (quantity literals, unit references; MD-040, MD-046, MD-047)
+ * - rules/declarations/lambda-functions.md §§13–17 (explicit captures)
+ * - rules/foundations/grammar.md §101A (require(...) clause, MD-138)
+ * - internal/ast/ast.go (Go reference compiler)
+ *
+ * Update log:
+ * 2026-12-11  Initial version.
+ */
+module ast
+
+import "sec/compiler/inside/lexer"
+
+// ---------------------------------------------------------------------------
+// State tests: `x is V`, `x is empty`, `x is Some(b)`, `p is available`,
+// `ptr is null`, each optionally negated with `is not`.
+// ---------------------------------------------------------------------------
+
+type StateTestKind union {
+    Variant(list[Identifier]), // optional owner qualifier, then the variant
+    Empty,
+    SomeBinding(Identifier), // only as a complete if condition
+    Available,
+    Null, // unsafe raw-pointer test
+}
+
+type StateTestExpr struct {
+    Subject: ExprId,
+    Test:    StateTestKind,
+    Negated: bool,
+    // Parenthesized records `( ... )` directly around the test, which the
+    // flow-typing rules distinguish from a bare condition.
+    Parenthesized: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Units and quantities
+// ---------------------------------------------------------------------------
+
+type UnitBinary struct {
+    Left:  UnitId,
+    Right: UnitId,
+}
+
+type UnitPower struct {
+    Base:     UnitId,
+    Exponent: string, // integer spelling, sign included
+}
+
+/** Unit algebra inside `< >`: names, `1`, products, quotients, powers. */
+type UnitKind union {
+    Name(list[Identifier]), // possibly module-qualified
+    Identity,               // 1
+    Multiply(UnitBinary),
+    Divide(UnitBinary),
+    Power(UnitPower),
+    Group(UnitId),
+    Invalid(Recovery),
+}
+
+type UnitExpr struct {
+    Kind: UnitKind,
+    Span: lexer.SourceSpan,
+}
+
+/** `9.81<m/s^2>`: Value is the numeric literal expression. */
+type QuantityExpr struct {
+    Value: ExprId,
+    Unit:  UnitId,
+}
+
+/** `T<U>(value)` / `T<U>(value, RoundingMode.M)` and `<U>(value)`. */
+type ConversionExpr struct {
+    Type:     Option[TypeId],
+    Unit:     Option[UnitId],
+    Value:    ExprId,
+    Rounding: Option[ExprId],
+}
+
+/** `bit[N](value)` with optional `<U>` suffix (MD-046). */
+type BitExtractExpr struct {
+    Width: ExprId,
+    Value: ExprId,
+    Unit:  Option[UnitId],
+}
+
+// ---------------------------------------------------------------------------
+// Lambdas
+// ---------------------------------------------------------------------------
+
+enum CaptureMode {
+    Owned,     // capture(x): owned value, outer binding stays valid (§16)
+    Move,      // capture(<-x): consumes the outer binding (§17)
+    Borrow,    // capture(ref x)
+    MutBorrow, // capture(ref mut x)
+}
+
+type Capture struct {
+    Name: Identifier,
+    Mode: CaptureMode,
+}
+
+/** `require(task, ...)` callable execution requirements, as written. */
+type RequirementClause struct {
+    Entries: list[Identifier],
+    Span:    lexer.SourceSpan,
+}
+
+/** `capture(...) fn(params) R require(...) { body }`. */
+type LambdaExpr struct {
+    Captures:     Option[list[Capture]],     // None: no capture clause written
+    Parameters:   list[Parameter],
+    Result:       Option[TypeId],
+    Requirements: Option[RequirementClause],
+    Body:         BlockId,
+}
+
+// ---------------------------------------------------------------------------
+// Other expression forms
+// ---------------------------------------------------------------------------
+
+/** `target[low..high]` / `target[low..<high]`; ends may be omitted. */
+type SliceExpr struct {
+    Target:    ExprId,
+    Low:       Option[ExprId],
+    High:      Option[ExprId],
+    Exclusive: bool,
+}
+
+/** `{ ... }` or `unsafe { ... }` in value position. */
+type BlockExpr struct {
+    Body:   BlockId,
+    Unsafe: bool,
+}
+
+/** Compiler runtime intrinsic call `name(args)` reserved to core sources. */
+type RuntimeCallExpr struct {
+    Name:      string,
+    Arguments: list[ExprId],
+}
+
+// ---------------------------------------------------------------------------
+// Statement forms
+// ---------------------------------------------------------------------------
+
+enum TryHandlerBody {
+    Expression,
+    Return,
+    Block,
+}
+
+/** One `Pattern [if guard] => body` arm of a try handler list. */
+type TryHandler struct {
+    Pattern:  PatternId,
+    Guard:    Option[ExprId],
+    BodyKind: TryHandlerBody,
+    Value:    Option[ExprId],   // Expression body, or the returned value
+    Block:    Option[BlockId],  // Block body
+    Span:     lexer.SourceSpan,
+}
+
+/** `try target = value { handlers }`; handlers empty for bodyless try. */
+type TryAssignStmt struct {
+    Assignment: AssignStmt,
+    Handlers:   list[TryHandler],
+}
+
+type AsmOperand struct {
+    Register: string,
+    Value:    ExprId,
+}
+
+type AsmOutput struct {
+    Register: string,
+    Name:     Identifier,
+}
+
+type AsmStmt struct {
+    Template: string,
+    Inputs:   list[AsmOperand],
+    Outputs:  list[AsmOutput],
+    Clobbers: list[string],
+}

@@ -52,7 +52,7 @@ func TestBuildInvocationCommitAbortAndConflict(t *testing.T) {
 			build := begin()
 			candidate := build.Version().Build
 			for _, variant := range []string{"first", "second"} {
-				if build.Version().Build != candidate || build.ArtifactIdentity(variant) == "" {
+				if build.Version().Build != candidate || build.ArtifactIdentity(variant, "debug", "linux-amd64") == "" {
 					t.Fatal("different candidate")
 				}
 				if read() != original {
@@ -107,12 +107,14 @@ func TestExplicitBuildNumberBypassesAllocation(t *testing.T) {
 		if err != nil || build.Version().Build != number || build.edit != nil || build.lock != nil {
 			t.Fatal(build, err)
 		}
-		identity := build.ArtifactIdentity("native")
+		identity := build.ArtifactIdentity("native", "debug", "linux-amd64")
 		repeated, err := BeginBuildInvocation(context.Background(), path, "sec", &number)
-		if err != nil || repeated.ArtifactIdentity("native") != identity {
+		if err != nil || repeated.ArtifactIdentity("native", "debug", "linux-amd64") != identity {
 			t.Fatal("non-reproducible explicit identity", err)
 		}
-		if repeated.ArtifactIdentity("another") == identity {
+		if repeated.ArtifactIdentity("another", "debug", "linux-amd64") == identity ||
+			repeated.ArtifactIdentity("native", "release", "linux-amd64") == identity ||
+			repeated.ArtifactIdentity("native", "debug", "linux-arm64") == identity {
 			t.Fatal("Variant identity omitted")
 		}
 		_ = repeated.Close()

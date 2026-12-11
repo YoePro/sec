@@ -64,6 +64,26 @@ def Sec_StringViewDecodeNextOp : Sec_Op<"string_view.decode_next"> {
   let hasVerifier = 1;
 }
 
+// P23 §§ 5, 10, 12 (phase A): read-only observations of an immutable string
+// value. The byte count is value.SizeOf (MD-058); sec.string.rune_len also
+// accepts a !sec.string value for string.Len. Equality is ordinal content
+// equality of the valid UTF-8 payload, never descriptor identity. None of
+// them allocates or reads past the payload; the physical form is the plan's
+// string descriptor (layout.md § 20(6)).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 10, 12, 33-35.
+def Sec_StringByteLenOp : Sec_Op<"string.byte_len", [Pure]> {
+  let summary = "UTF-8 payload byte count of a string value (value.SizeOf)";
+  let arguments = (ins AnyType:$source);
+  let results = (outs AnyType:$length);
+  let hasVerifier = 1;
+}
+def Sec_StringEqualsOp : Sec_Op<"string.equals", [Pure]> {
+  let summary = "Ordinal content equality of two string values";
+  let arguments = (ins AnyType:$left, AnyType:$right);
+  let results = (outs I1:$result);
+  let hasVerifier = 1;
+}
+
 // MD-126: UTF-8 byte count within a view (StringView.SizeOf), observe only.
 def Sec_StringViewByteLenOp : Sec_Op<"string_view.byte_len"> {
   let summary = "Observe the UTF-8 byte count of a StringView";

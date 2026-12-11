@@ -358,7 +358,7 @@ func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Ty
 	defer func() { a.tryHandlerDepth-- }()
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
-	previousClosedResources := copyMoved(a.closedResources)
+	previousClosedResources := copyResourceLifecycleStates(a.closedResources)
 	// rules/errors/errorhandling.md section 15: handler bindings are local to
 	// one handler arm. Preserve any shadowed outer Place state and remove every
 	// move/discard marker created for the handler binding when the arm ends.

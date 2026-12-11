@@ -1,0 +1,6 @@
+module main
+fn TaskOwner(worker: Task[int]) void { defer { join worker } }
+fn ThreadOwner(worker: Thread[int]) void { defer { join worker } }
+fn Branches(worker: Task[int], flag: bool) void {
+    defer { if flag { join worker } else { join worker } }
+}

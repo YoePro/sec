@@ -26,6 +26,10 @@ func (a *Analyzer) contextualNumericLiteralType(expr ast.Expression, actual Type
 		// A g literal may already have published a platform-float sign
 		// operator. Refresh it after shaping both operand and result, so
 		// downstream consumers cannot retain the earlier platform width.
+		// A contract-bearing float target has no operator plan of its own
+		// (its literal is checked against the contracts at compile time),
+		// so the stale default-typed fact is dropped rather than kept.
+		delete(a.resolvedOperators, expr)
 		a.recordResolvedOperator(expr, target)
 	}
 	return target, true

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sec/internal/project"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,9 @@ type buildCommandOptions struct {
 	LLVMOutputFile string
 	MLIROutputFile string
 	MLIRBin        string
+	// Profile is the build-option profile selected by --profile; empty
+	// selects the project's [build].profile (projects.md §§ 20(4), 22, 26(1)).
+	Profile string
 }
 
 func parseBuildCommandArgs(args []string) (inputFile string, outputFile string, ok bool) {
@@ -74,6 +78,12 @@ func parseBuildCommandOptions(args []string, defaultTarget CompilerTarget) (buil
 				return buildCommandOptions{}, false
 			}
 			options.BuildNumber = &value
+			i++
+		case "--profile":
+			if i+1 >= len(args) || options.Profile != "" || !project.ValidProjectKey(args[i+1]) {
+				return buildCommandOptions{}, false
+			}
+			options.Profile = args[i+1]
 			i++
 		case "--clang":
 			if i+1 >= len(args) || options.Clang != "clang" {

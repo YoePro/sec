@@ -24,7 +24,7 @@ const checkedFragment = "schema_version: 1\narea: core\npurpose: Core.\nintegrat
 
 func TestCheckAcceptsWellFormedLedger(t *testing.T) {
 	dir := governanceFixture(t, map[string]string{"core.yaml": checkedFragment})
-	writeFixture(t, dir, "index.yaml", "schema_version: 1\nstatus_values:\n  partial: some\n  planned: none\nfragments:\n  - path: core.yaml\n")
+	writeFixture(t, dir, "index.yaml", "schema_version: 1\npurpose: Test registry.\nstatus_values:\n  partial: some\n  planned: none\nfragments:\n  - path: core.yaml\n    owns: core\n")
 	out, err := runCommand(t, "check", "-dir", dir)
 	if err != nil || !strings.Contains(out, "0 problems in 2 fragments") {
 		t.Fatalf("check = %v\n%s", err, out)
@@ -36,7 +36,7 @@ func TestCheckAcceptsWellFormedLedger(t *testing.T) {
 // counted, so their own schema raises no fragment problems.
 func TestCheckSkipsNonLedgerRegisters(t *testing.T) {
 	dir := governanceFixture(t, map[string]string{"core.yaml": checkedFragment})
-	writeFixture(t, dir, "index.yaml", "schema_version: 1\nstatus_values:\n  partial: some\n  planned: none\nfragments:\n  - path: core.yaml\n")
+	writeFixture(t, dir, "index.yaml", "schema_version: 1\npurpose: Test registry.\nstatus_values:\n  partial: some\n  planned: none\nfragments:\n  - path: core.yaml\n    owns: core\n")
 	writeFixture(t, dir, filepath.Join("licensing", "third-party.yaml"), "schema_version: 1\ncomponents:\n  - id: toolchain.go\n")
 	out, err := runCommand(t, "check", "-dir", dir)
 	if err != nil || !strings.Contains(out, "0 problems in 2 fragments") {
@@ -70,7 +70,7 @@ func TestCheckReportsEveryStructuralProblem(t *testing.T) {
 		"extra.yaml": "schema_version: 1\narea: extra\npurpose: Extra.\nintegrations: []\n",
 		"dup.yaml":   "a: 1\na: 2\n",
 	})
-	writeFixture(t, dir, "index.yaml", "schema_version: 1\nstatus_values:\n  partial: some\n  planned: none\nfragments:\n  - path: core.yaml\n  - path: other.yaml\n  - path: gone.yaml\n")
+	writeFixture(t, dir, "index.yaml", "schema_version: 1\npurpose: Test registry.\nstatus_values:\n  partial: some\n  planned: none\nfragments:\n  - path: core.yaml\n    owns: core\n  - path: other.yaml\n    owns: other\n  - path: gone.yaml\n    owns: gone\n")
 	out, err := runCommand(t, "check", "-dir", dir)
 	if err == nil {
 		t.Fatalf("check passed a broken ledger\n%s", out)
@@ -89,7 +89,7 @@ func TestCheckReportsEveryStructuralProblem(t *testing.T) {
 		"core.yaml:17: core.two: integration has no status",
 		"other.yaml:5: core.two: integration ID is also defined at " + filepath.Join(dir, "core.yaml") + ":17",
 		"extra.yaml: (fragment): fragment is not listed in index.yaml",
-		"index.yaml: (fragment): listed fragment gone.yaml does not exist",
+		"index.yaml: fragments: listed fragment gone.yaml does not exist",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)

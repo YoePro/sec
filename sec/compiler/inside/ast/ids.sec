@@ -1,0 +1,49 @@
+/*
+ * File:        ids.sec
+ * Purpose:     Typed node handles for the flat (arena) syntax tree.
+ * Author:      Jonas Engström
+ * Created:     2026-12-11
+ *
+ * Dependencies (not obvious from imports):
+ * - rules/memory/owner.md §7 (the pointer-tree alternative)
+ *
+ * Update log:
+ * 2026-12-11  Initial bootstrap skeleton.
+ * 2026-12-11  UnitId; design note no longer argues from current support.
+ */
+module ast
+
+/*
+ * Design note.
+ *
+ * The bootstrap AST is flat: every node lives in one list per node family
+ * inside SyntaxTree, and nodes refer to each other through these handles.
+ * Owner[T] (owner.md §7) could express a pointer tree, but the flat form is
+ * chosen on its merits: a node has a stable identity that LSP queries,
+ * incremental re-analysis and side tables (types, diagnostics, resolution)
+ * can key on without hashing pointers; traversal in source order is a list
+ * walk; and building a file costs a handful of list growths instead of one
+ * allocation per node. A handle is only meaningful for the tree that issued
+ * it.
+ */
+
+/** Handle of an expression node in SyntaxTree. */
+type ExprId uint
+
+/** Handle of a statement node in SyntaxTree. */
+type StmtId uint
+
+/** Handle of a type-reference node in SyntaxTree. */
+type TypeId uint
+
+/** Handle of a match/let pattern node in SyntaxTree. */
+type PatternId uint
+
+/** Handle of a top-level or member declaration in SyntaxTree. */
+type DeclId uint
+
+/** Handle of a block (braced statement list) in SyntaxTree. */
+type BlockId uint
+
+/** Handle of a unit expression (`<m/s^2>`) in SyntaxTree. */
+type UnitId uint

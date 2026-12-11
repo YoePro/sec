@@ -1067,6 +1067,9 @@ func decimalCoefficientBits(target Type) uint {
 }
 
 type Symbol struct {
+	// ResultDiscardable retains a compiler-proven active payload for an immutable
+	// Result, independent of its type-level discardability (rules/control-flow/discard.md §16(9)).
+	ResultDiscardable bool
 	// Canonical may-target facts are independent from exact environment identity.
 	// Rules: rules/analysis/closure_analysis.md §§18-20.
 	callableTargets    CallableTargetSet

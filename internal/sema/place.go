@@ -885,25 +885,6 @@ func (a *Analyzer) isPlaceBase(expr ast.Expression) bool {
 	return expr != nil && a.placeBaseExpr == expr
 }
 
-func (a *Analyzer) unavailablePlace(place Place) (lexer.Token, string, bool, bool) {
-	key := place.String()
-	if token, ok := a.moved[place.Root]; ok && !a.referentOfMovedHolder(place) {
-		return token, place.Root, false, true
-	}
-	for movedKey, token := range a.moved {
-		if movedKey == place.Root {
-			continue
-		}
-		if movedKey == key || strings.HasPrefix(key, movedKey+".") || strings.HasPrefix(key, movedKey+"[") {
-			return token, movedKey, false, true
-		}
-		if strings.HasPrefix(movedKey, key+".") || strings.HasPrefix(movedKey, key+"[") {
-			return token, movedKey, true, true
-		}
-	}
-	return lexer.Token{}, "", false, false
-}
-
 // referentOfMovedHolder reports a Place reached through another holder whose
 // origin root is itself a reference holder (a reference parameter): moving
 // that holder (`let moved :<- pair`) transfers the borrow, not the referent,

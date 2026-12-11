@@ -36,6 +36,9 @@ var (
 
 // CleanupFacts are the compile-time identities of a cleanup.* operation.
 type CleanupFacts struct {
+	// DeferredEffects retain analysis-owned future may/unknown effects. The
+	// body region remains the executable authority; this is never an event list.
+	DeferredEffects *DeferredEffectFacts
 	// Action identifies a registration (track-owned, defer-register) or the
 	// registration a cancel ends.
 	Action uint32
@@ -79,6 +82,8 @@ type Region struct {
 }
 
 // verifyCleanupOperation checks one cleanup.* operation's local contract.
+// Rules: rules/compiler/semantic_ir.md — §§43–44;
+// rules/mlir/packages/sec-mlir-dialect_package17.md — §§34–47.
 func verifyCleanupOperation(module *Module, op Operation, values map[ValueID]Value) error {
 	facts := op.Cleanup
 	if facts == nil {
@@ -89,6 +94,14 @@ func verifyCleanupOperation(module *Module, op Operation, values map[ValueID]Val
 	}
 	if op.Region != nil && op.Kind != OpCleanupDeferRegister {
 		return fmt.Errorf("%s has no region", op.Kind)
+	}
+	if facts.DeferredEffects != nil {
+		if op.Kind != OpCleanupDeferRegister {
+			return fmt.Errorf("deferred effects require cleanup.defer-register")
+		}
+		if err := verifyDeferredEffectFacts(facts.DeferredEffects); err != nil {
+			return err
+		}
 	}
 	switch op.Kind {
 	case OpCleanupTrackOwned:
@@ -304,6 +317,9 @@ func verifyDeferRegion(module *Module, fn *Function, op Operation, functions map
 	return nil
 }
 
+// formatCleanupOperation prints canonical cleanup identities and future may/unknown
+// summaries without presenting them as an execution order for body events.
+// Rules: rules/compiler/semantic_ir.md — §§43–44; rules/control-flow/defer.md — §30.
 func formatCleanupOperation(out *strings.Builder, op Operation, indent string) {
 	for index, operand := range op.Operands {
 		if index > 0 {
@@ -326,6 +342,9 @@ func formatCleanupOperation(out *strings.Builder, op Operation, indent string) {
 	}
 	if facts.Defer != 0 {
 		fmt.Fprintf(out, " defer=#%d", facts.Defer)
+	}
+	if facts.DeferredEffects != nil {
+		fmt.Fprintf(out, " future-effects=%q unknown-effects=%q", strings.Join(facts.DeferredEffects.May, ","), strings.Join(facts.DeferredEffects.Unknown, ","))
 	}
 	if facts.DestructionPlan != "" {
 		fmt.Fprintf(out, " plan=%q", facts.DestructionPlan)

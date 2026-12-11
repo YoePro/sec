@@ -72,7 +72,7 @@ func (a *Analyzer) analyzeSelectStatement(stmt *ast.SelectStatement) {
 	beforeAssigned := copyAssigned(a.assigned)
 	beforeMoved := copyMoved(a.moved)
 	beforeMoveReasons := copyAvailabilityStates(a.availabilityStates)
-	beforeClosedResources := copyMoved(a.closedResources)
+	beforeClosedResources := copyResourceLifecycleStates(a.closedResources)
 	beforeBorrows := copyBorrows(a.borrows)
 	beforeLocalRefContainers := copyLocalRefContainers(a.localRefContainers)
 	beforeArenaGenerations := copyArenaGenerations(a.arenaGenerations)

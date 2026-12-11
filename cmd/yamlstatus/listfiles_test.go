@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -15,7 +17,7 @@ import (
 func TestListFilesCLI(t *testing.T) {
 	dir := t.TempDir()
 	fixtures := map[string]string{
-		"index.yaml":       "fragments:\n  - path: stdlib.yaml\n    implementation_scope: library\n",
+		"index.yaml":       indexYAML("a.yaml", "z.yaml", "nested/extra.YML", "empty.yaml", "stdlib.yaml=library"),
 		"a.yaml":           "integrations:\n  - id: a\n    status: planned\n    implemented: [a, {id: b, description: done}]\n    remaining: [c]\n    partial: [d]\n",
 		"z.yaml":           "id: z\nimplemented: [a]\n---\n- id: zz\n  partial: [b]\n",
 		"nested/extra.YML": "- id: nested\n  remaining: [a, b, c]\n",
@@ -53,6 +55,33 @@ func TestListFilesCLI(t *testing.T) {
 	if err := runCLI([]string{"-listfiles", dir}, &again, &errOut); err != nil || again.String() != out.String() {
 		t.Fatalf("directory form or output ordering differs: %v\n%s", err, again.String())
 	}
+
+	var structured bytes.Buffer
+	if err := runCLI([]string{"-listfiles", "-json", "-dir", dir}, &structured, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	var report fileChecklistReport
+	if err := json.Unmarshal(structured.Bytes(), &report); err != nil {
+		t.Fatal(err, structured.String())
+	}
+	wantReport := fileChecklistReport{SchemaVersion: 1, LibraryFilesExcludedFromCompilerTotals: true, Files: []fileChecklistJSON{
+		{"a.yaml", "compiler", fileChecklistMetric{2, 50}, fileChecklistMetric{1, 25}, fileChecklistMetric{1, 25}},
+		{"empty.yaml", "compiler", fileChecklistMetric{}, fileChecklistMetric{}, fileChecklistMetric{}},
+		{"index.yaml", "compiler", fileChecklistMetric{}, fileChecklistMetric{}, fileChecklistMetric{}},
+		{"nested/extra.YML", "compiler", fileChecklistMetric{}, fileChecklistMetric{3, 100}, fileChecklistMetric{}},
+		{"stdlib.yaml", "library", fileChecklistMetric{}, fileChecklistMetric{2, float64(2) / 3 * 100}, fileChecklistMetric{1, float64(1) / 3 * 100}},
+		{"z.yaml", "compiler", fileChecklistMetric{1, 50}, fileChecklistMetric{}, fileChecklistMetric{1, 50}},
+	}}
+	if !reflect.DeepEqual(report, wantReport) {
+		t.Fatalf("unexpected JSON: %+v", report)
+	}
+	var positional, plain bytes.Buffer
+	if err := runCLI([]string{"--listfiles", "-json", dir}, &positional, &errOut); err != nil || positional.String() != structured.String() {
+		t.Fatal("JSON ordering or directory form differs", err, positional.String())
+	}
+	if err := runCLI([]string{"--listfiles", "-json=false", dir}, &plain, &errOut); err != nil || plain.String() != out.String() {
+		t.Fatal("text output changed", err, plain.String())
+	}
 	for name, contents := range fixtures {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || string(data) != contents {
@@ -86,7 +115,7 @@ func TestListFilesEmptyAndInvalidInput(t *testing.T) {
 func TestListFilesRejectsConflictingModes(t *testing.T) {
 	for _, options := range [][]string{
 		{"-file", "core.yaml"}, {"-id", "x"}, {"-random"}, {"-point", "1"},
-		{"-json"}, {"-html"}, {"-verbose"}, {"-itemonly"}, {"-paths"}, {"-go"},
+		{"-html"}, {"-verbose"}, {"-itemonly"}, {"-paths"}, {"-go"},
 		{"-exclude", "bootstrap"}, {"-grep", ""}, {"-uses", ""},
 		{"-snapshot", "unused.json"}, {"-diff", "HEAD"},
 	} {
@@ -109,5 +138,42 @@ func TestListFilesOutputFailure(t *testing.T) {
 	err := printFileChecklists(listFilesFailingWriter{want}, []fileChecklistCounts{{File: "a.yaml", Remaining: 1}})
 	if !errors.Is(err, want) {
 		t.Fatalf("output failure lost: %v", err)
+	}
+}
+
+// JSON mode remains a single complete document even without YAML inputs;
+// invalid inputs fail before any report is written, just as in text mode.
+func TestListFilesJSONEmptyAndInvalid(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if err := runCLI([]string{"-listfiles", "-json", dir}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var report fileChecklistReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil || report.Files == nil || len(report.Files) != 0 || report.SchemaVersion != 1 || !report.LibraryFilesExcludedFromCompilerTotals {
+		t.Fatal("invalid empty JSON", err, out.String())
+	}
+	writeFixture(t, dir, "a.yaml", "id: good\nremaining: [x]\n")
+	writeFixture(t, dir, "z.yaml", "integrations: [")
+	out.Reset()
+	if err := runCLI([]string{"-listfiles", "-json", dir}, &out, io.Discard); err == nil || out.Len() != 0 {
+		t.Fatal("partial JSON on malformed input", err, out.String())
+	}
+	if err := runCLI([]string{"-listfiles", "-json", filepath.Join(dir, "missing")}, &out, io.Discard); err == nil || out.Len() != 0 {
+		t.Fatal("JSON on missing directory", err, out.String())
+	}
+	want := errors.New("output unavailable")
+	if err := printFileChecklistsJSON(listFilesFailingWriter{want}, []fileChecklistCounts{{File: "a.yaml", Remaining: 1}}); !errors.Is(err, want) {
+		t.Fatal("JSON writer error lost", err)
+	}
+}
+
+func TestListFilesHelpDocumentsJSON(t *testing.T) {
+	var help bytes.Buffer
+	if err := runCLI([]string{"-help"}, io.Discard, &help); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(help.String(), "With --listfiles, lists per-file checklist counts and percentages (supports -json") {
+		t.Fatal(help.String())
 	}
 }

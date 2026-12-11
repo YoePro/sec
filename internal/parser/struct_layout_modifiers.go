@@ -49,6 +49,7 @@ func (p *Parser) peekFollowedBy(t lexer.TokenType) bool {
 
 // parseLayoutModifier parses `name(Expression)` with curToken on the name.
 // An empty `()` keeps a nil argument for Sema's invalid-argument diagnostic.
+// Rules: rules/foundations/grammar.md — § 19(1); rules/declarations/struct.md — § 15A.
 func (p *Parser) parseLayoutModifier() *ast.LayoutModifier {
 	modifier := &ast.LayoutModifier{Token: p.curToken, Name: p.curToken.Lexeme, EndToken: p.curToken}
 	if p.peekToken.Type != lexer.LPAREN {

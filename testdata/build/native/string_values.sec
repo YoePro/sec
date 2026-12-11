@@ -1,0 +1,62 @@
+// P23 phase A on the hosted descriptor (layout.md § 20(6)): string literals,
+// parameters and results, Len and len(text) (scalars), SizeOf (UTF-8 bytes),
+// == and !=, and identity ToString() as Ok(self) in a Result payload.
+// Each failed check returns its own status.
+module main
+
+fn greeting() string {
+    return "Hej π"
+}
+
+fn sameText(a: string, b: string) bool {
+    return a == b
+}
+
+fn copyOf(text: string) Result[string, StringError] {
+    return text.ToString()
+}
+
+fn copiedEquals(result: Result[string, StringError], text: string) bool {
+    return match result {
+        Ok(copy) => copy == text
+        Err(_) => false
+    }
+}
+
+fn main() int {
+    let text := greeting()
+    if text.Len != 5 {
+        return 1
+    }
+    if text.SizeOf != 6 {
+        return 2
+    }
+    let wide := "éΩ"
+    if wide.Len != 2 || wide.SizeOf != 4 {
+        return 3
+    }
+    let empty := ""
+    if empty.Len != 0 || empty.SizeOf != 0 {
+        return 4
+    }
+    if !sameText(text, "Hej π") {
+        return 5
+    }
+    if sameText(text, "Hej p") || text == wide {
+        return 6
+    }
+    if text != greeting() {
+        return 7
+    }
+    let emoji := "a😀\u{0}b"
+    if emoji.Len != 4 || emoji.SizeOf != 7 {
+        return 8
+    }
+    if len(text) != 5 || len(emoji) != emoji.Len {
+        return 9
+    }
+    if !copiedEquals(copyOf(text), "Hej π") || copiedEquals(copyOf(wide), text) {
+        return 10
+    }
+    return 0
+}

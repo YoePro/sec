@@ -54,7 +54,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	a.assigned = copyAssigned(previousAssigned)
 	a.moved = map[string]lexer.Token{}
 	a.availabilityStates = placeAvailabilityStates{}
-	a.closedResources = map[string]lexer.Token{}
+	a.closedResources = resourceLifecycleStates{}
 	a.spawnArena = &spawnArenaState{bySpawn: map[*ast.SpawnExpression]*spawnArenaRetention{}, completions: map[lexer.Token]bool{}, handles: map[string]bool{}, bound: map[*ast.SpawnExpression]bool{}}
 	a.borrows = a.staticHolderBorrows()
 	a.localRefContainers = map[string]localReferenceOrigin{}

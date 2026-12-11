@@ -79,10 +79,14 @@ func formatType(t Type) string {
 		return fmt.Sprintf("atomic<!%d>", t.Element)
 	}
 	if t.Kind == TypeNamed {
+		text := fmt.Sprintf("named %q base !%d", t.Identity, t.Base)
 		if facts := t.FixedScale; facts != nil {
-			return fmt.Sprintf("named %q base !%d fixed-scale=%d origin=%s", t.Identity, t.Base, facts.Scale, facts.Origin)
+			text += fmt.Sprintf(" fixed-scale=%d origin=%s", facts.Scale, facts.Origin)
 		}
-		return fmt.Sprintf("named %q base !%d", t.Identity, t.Base)
+		if len(t.Contracts) > 0 {
+			text += " " + formatContractFacts(t.Contracts)
+		}
+		return text
 	}
 	if t.Kind == TypeCoreError {
 		return fmt.Sprintf("core-error %q", t.Identity)
@@ -331,7 +335,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 		if op.ReferenceGuard != 0 {
 			fmt.Fprintf(out, " valid=%%%d", op.ReferenceGuard)
 		}
-	case OpSliceLength, OpStringRuneLength, OpStringViewByteLength:
+	case OpStringEquals:
+		fmt.Fprintf(out, " %%%d, %%%d", op.Operands[0], op.Operands[1])
+	case OpSliceLength, OpStringRuneLength, OpStringViewByteLength, OpStringByteLength:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		if op.ReferenceGuard != 0 {
 			fmt.Fprintf(out, " valid=%%%d", op.ReferenceGuard)
@@ -615,6 +621,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 	if origin, ok := op.TerminalDiscardProvenance(); ok && op.Kind != OpDiscardValue && op.Kind != OpOwnDiscard {
 		fmt.Fprintf(out, " discard-provenance=%s", origin)
 	}
+	formatInitializationOrigin(out, op)
 	formatAllocationContext(out, op.AllocationContext)
 	out.WriteString(formatUnitMetadata(op.UnitMetadata))
 	out.WriteString(formatUnitDimension(op.UnitDimension))

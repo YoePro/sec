@@ -79,6 +79,23 @@ def SecLowerTaggedValues : Pass<"sec-lower-tagged-values", "mlir::ModuleOp"> {
   ];
 }
 
+def SecLowerStrings : Pass<"sec-lower-strings", "mlir::ModuleOp"> {
+  let summary = "Select the hosted string descriptor and lower P23 phase-A string values";
+  let description = [{
+    After checked-integer lowering, replace !sec.string values with the
+    hosted descriptor {ptr data, iN byte_count} (layout.md § 20(6)) across
+    literals, calls, returns, branches and signatures. Static literals become
+    private constant byte globals (no NUL, no allocation); string.byte_len
+    reads the byte count, string.rune_len over a value and string.equals call
+    module-private helpers that read only the explicit byte range (P23 § 35).
+    The Place form of string.rune_len (MD-126 views) is outside this slice.
+  }];
+  let dependentDialects = [
+    "mlir::LLVM::LLVMDialect",
+    "mlir::func::FuncDialect"
+  ];
+}
+
 def SecLowerFloats : Pass<"sec-lower-floats", "mlir::ModuleOp"> {
   let summary = "Lower the P20 binary floating subset to standard Arith";
   let description = [{

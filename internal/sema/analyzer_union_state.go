@@ -73,6 +73,7 @@ func (a *Analyzer) inferStateTestExpression(expr *ast.StateTestExpression) (Type
 				subjectType = symbol.Type
 				fact.MaybeEmpty = true
 				a.expressionTypes[expr.Subject] = subjectType
+				a.recordUnionStateUse(identifier.Value, identifier.Token, true)
 			}
 		}
 	}
@@ -390,6 +391,7 @@ func (a *Analyzer) inferMatchSubject(subject ast.Expression) (Type, string) {
 			if symbol, ok := a.symbols.lookup(identifier.Value); ok && symbol.Type.Kind == UnionType && symbol.Type.Name != "Option" {
 				a.bindDefinition(identifier.Token, symbol.Token)
 				a.expressionTypes[subject] = symbol.Type
+				a.recordUnionStateUse(identifier.Value, identifier.Token, true)
 				return symbol.Type, identifier.Value
 			}
 		}
@@ -567,4 +569,23 @@ func (a *Analyzer) variantFactUsable(active activeConditionFact, symbol Symbol) 
 func (a *Analyzer) bindingMayBeEmpty(binding string, symbol Symbol) bool {
 	assigned, tracked := a.assigned[binding]
 	return tracked && !assigned && symbol.Type.Kind == UnionType && symbol.Type.Name != "Option"
+}
+
+// isEmptyStateUnion reports a user union type with the union-specific empty
+// initialization exception: a NonDefaultable union. Option and Result follow
+// their own compiler-known rules and never use `empty` (unions.md § 12).
+// Rules: rules/declarations/unions.md — §§ 7.1, 12.
+func isEmptyStateUnion(typ Type) bool {
+	return typ.Kind == UnionType && typ.Name != "Option" && typ.Name != "Result"
+}
+
+// recordEmptyUnionDeclaration publishes that a binding starts in the
+// compiler-known empty initialization state.
+// Rules: rules/declarations/unions.md — §§ 7.1–7.3.
+func (a *Analyzer) recordEmptyUnionDeclaration(token lexer.Token) {
+	key := sourceTokenLocation(token)
+	if fact, ok := a.bindingFacts[key]; ok {
+		fact.EmptyInitialization = true
+		a.bindingFacts[key] = fact
+	}
 }

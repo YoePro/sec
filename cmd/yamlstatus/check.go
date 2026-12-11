@@ -18,11 +18,17 @@ type Problem struct {
 	File        string
 	Line        int
 	Integration string
-	Message     string
+	// Field names the offending index.yaml field (for example
+	// fragments[3].path) when the problem is not about an integration.
+	Field   string
+	Message string
 }
 
 func (p Problem) String() string {
 	where := p.Integration
+	if where == "" {
+		where = p.Field
+	}
 	if where == "" {
 		where = "(fragment)"
 	}
@@ -67,17 +73,17 @@ func runCheck(args []string, out, errOut io.Writer) error {
 	return nil
 }
 
-// checkWorkspace validates every fragment below dir and the relations between
-// them: unique integration IDs and agreement with the fragment list in
-// index.yaml. A fragment that does not load is reported and skipped, so one
-// broken file does not hide the problems of the others.
+// checkWorkspace validates index.yaml (index.go), every fragment below dir
+// and the relations between them: unique integration IDs and agreement with
+// the fragment list in index.yaml. A fragment that does not load is reported
+// and skipped, so one broken file does not hide the problems of the others.
 func checkWorkspace(dir string) ([]Problem, int, error) {
 	files, err := governanceFiles(dir)
 	if err != nil {
 		return nil, 0, err
 	}
-	index := loadIndex(dir)
-	var problems []Problem
+	index, problems := readIndex(dir)
+	problems = append(problems, registryProblems(dir, files, index)...)
 	firstID := map[string]Problem{}
 	for _, file := range files {
 		document, err := loadDocument(file)
@@ -88,9 +94,6 @@ func checkWorkspace(dir string) ([]Problem, int, error) {
 		}
 		if isIndex(dir, file) {
 			continue
-		}
-		if index.fragments != nil && !index.fragments[relativeFragment(dir, file)] {
-			problems = append(problems, Problem{File: file, Message: "fragment is not listed in index.yaml"})
 		}
 		problems = append(problems, checkDocument(document, index.statuses)...)
 		for _, integration := range document.integrations() {
@@ -105,11 +108,6 @@ func checkWorkspace(dir string) ([]Problem, int, error) {
 				continue
 			}
 			firstID[id] = here
-		}
-	}
-	for _, listed := range sortedSet(index.fragments) {
-		if !containsFragment(dir, files, listed) {
-			problems = append(problems, Problem{File: filepath.Join(dir, "index.yaml"), Message: fmt.Sprintf("listed fragment %s does not exist", listed)})
 		}
 	}
 	return problems, len(files), nil
@@ -130,6 +128,11 @@ func checkDocument(document *Document, statuses map[string]bool) []Problem {
 	for _, key := range fragmentHeader {
 		if mappingValue(root, key) == nil {
 			report(root.Line, "", "fragment header has no %s", key)
+		}
+	}
+	if version := mappingValue(root, "schema_version"); version != nil {
+		if message := schemaVersionProblem(version); message != "" {
+			report(version.Line, "", "schema_version %s", message)
 		}
 	}
 	list := mappingValue(root, "integrations")
@@ -293,45 +296,6 @@ func newProblems(before, after []Problem) []Problem {
 
 // ---------------------------------------------------------------------------
 // index.yaml
-
-type governanceIndex struct {
-	statuses  map[string]bool // nil when index.yaml has no status_values
-	fragments map[string]bool // nil when index.yaml has no fragments list
-	// library names fragments with implementation_scope: library, whose
-	// integrations are not compiler implementation and stay out of the
-	// implementation statistics.
-	library map[string]bool
-}
-
-func loadIndex(dir string) governanceIndex {
-	var index governanceIndex
-	document, err := loadDocument(filepath.Join(dir, "index.yaml"))
-	if err != nil {
-		return index
-	}
-	if values := mappingValue(document.Root, "status_values"); values != nil && values.Kind == yaml.MappingNode {
-		index.statuses = map[string]bool{}
-		for _, key := range mappingKeys(values) {
-			index.statuses[key] = true
-		}
-	}
-	if list := mappingValue(document.Root, "fragments"); list != nil && list.Kind == yaml.SequenceNode {
-		index.fragments = map[string]bool{}
-		for _, entry := range list.Content {
-			if path := mappingValue(entry, "path"); path != nil && path.Kind == yaml.ScalarNode {
-				fragment := filepath.ToSlash(filepath.Clean(path.Value))
-				index.fragments[fragment] = true
-				if scope := mappingValue(entry, "implementation_scope"); scope != nil && scope.Value == "library" {
-					if index.library == nil {
-						index.library = map[string]bool{}
-					}
-					index.library[fragment] = true
-				}
-			}
-		}
-	}
-	return index
-}
 
 func isIndex(dir, file string) bool { return relativeFragment(dir, file) == "index.yaml" }
 

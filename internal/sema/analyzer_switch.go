@@ -25,7 +25,7 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 	before := copyAssigned(a.assigned)
 	beforeMoved := copyMoved(a.moved)
 	beforeMoveReasons := copyAvailabilityStates(a.availabilityStates)
-	beforeClosedResources := copyMoved(a.closedResources)
+	beforeClosedResources := copyResourceLifecycleStates(a.closedResources)
 	beforeBorrows := copyBorrows(a.borrows)
 	beforeLocalRefContainers := copyLocalRefContainers(a.localRefContainers)
 	beforeArenaGenerations := copyArenaGenerations(a.arenaGenerations)
@@ -344,7 +344,7 @@ func (a *Analyzer) analyzeSwitchFallthrough(clause *ast.SwitchCase, isFinal bool
 //   - rules/control-flow/flowcontrol_switch.md — §15 "No implicit fallthrough", §18 "Case scopes", §19 "Fallthrough and scope"
 func (a *Analyzer) analyzeSwitchCaseBody(block *ast.BlockStatement) branchAnalysis {
 	if block == nil {
-		return branchAnalysis{assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyMoved(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true}
+		return branchAnalysis{assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true}
 	}
 
 	previousSymbols := a.symbols
@@ -362,7 +362,7 @@ func (a *Analyzer) analyzeSwitchCaseBody(block *ast.BlockStatement) branchAnalys
 	a.assigned = copyAssigned(previousAssigned)
 	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
-	a.closedResources = copyMoved(previousClosedResources)
+	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
 	a.localRefContainers = copyLocalRefContainers(previousLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
@@ -386,7 +386,7 @@ func (a *Analyzer) analyzeSwitchCaseBody(block *ast.BlockStatement) branchAnalys
 		assigned:           copyAssigned(a.assigned),
 		moved:              copyMoved(a.moved),
 		availabilityStates: copyAvailabilityStates(a.availabilityStates),
-		closedResources:    copyMoved(a.closedResources),
+		closedResources:    copyResourceLifecycleStates(a.closedResources),
 		borrows:            copyBorrows(a.borrows),
 		localRefContainers: copyLocalRefContainers(a.localRefContainers),
 		arenaGenerations:   copyArenaGenerations(a.arenaGenerations),

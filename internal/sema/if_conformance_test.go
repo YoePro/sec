@@ -37,7 +37,7 @@ func TestIfConformanceConditionsAndAssignment(t *testing.T) {
 					t.Fatal(errors)
 				}
 			case "assignment_invalid":
-				if len(errors) != 2 || !strings.Contains(errors[0].Message, "variable state is unassigned") || errors[0].Line != 12 || !strings.Contains(errors[1].Message, "branchOnly") || errors[1].Line != 19 {
+				if len(errors) != 2 || !strings.Contains(errors[0].Message, "union binding state may still be empty here") || errors[0].Line != 12 || !strings.Contains(errors[1].Message, "branchOnly") || errors[1].Line != 19 {
 					t.Fatalf("want missing false-path assignment and inaccessible branch local: %+v", errors)
 				}
 			case "comparison_invalid":

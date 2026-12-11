@@ -46,9 +46,29 @@ func TestIfTryConditionsRunNatively(t *testing.T) {
 	}
 }
 
+// TestIfTryStringPayloadRunsNatively recovers from a Result whose error union
+// carries a string payload: the hosted descriptor is a tagged payload slot
+// (layout.md § 20(6); package23.md § 26).
+// Rules: rules/control-flow/flowcontrol_if.md — §§11,27–28;
+// rules/memory/layout.md — §§ 15, 20(6).
+func TestIfTryStringPayloadRunsNatively(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	program := filepath.Join(t.TempDir(), "if-try-string")
+	_, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/control_flow/if_try/string_payload.sec", "-o", program)
+	if code != 0 {
+		t.Fatal(code, stderr)
+	}
+	if err := exec.Command(program).Run(); err != nil {
+		t.Fatalf("status: %v", err)
+	}
+}
+
 // TestIfTryConditionsUnsupportedResultBoundary verifies the current backend
-// boundary for a Result payload without a native representation, without
-// weakening valid frontend/IR handling or overwriting output.
+// boundary for a Result payload without a native representation (a struct
+// payload), without weakening valid frontend/IR handling or overwriting output.
 // Rules: rules/compiler/compiler_pipeline.md — §§32–34;
 // rules/compiler/semantic_ir.md — unsupported lowerings.
 func TestIfTryConditionsUnsupportedResultBoundary(t *testing.T) {
@@ -58,7 +78,7 @@ func TestIfTryConditionsUnsupportedResultBoundary(t *testing.T) {
 	if err := os.WriteFile(output, previous, 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/control_flow/if_try/unsupported_string_payload.sec", "-o", output)
+	_, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/control_flow/if_try/unsupported_struct_payload.sec", "-o", output)
 	if code != 4 || !strings.Contains(stderr, "[unsupported-lowering]") || !strings.Contains(stderr, "sec.result.") {
 		t.Fatal(code, stderr)
 	}

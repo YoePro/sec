@@ -179,6 +179,7 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	fb.cleanupOrdinal++
 	fb.emit(Operation{Kind: OpCleanupDeferRegister, Operands: operands, Region: region, Cleanup: &CleanupFacts{
 		Action: uint32(plan.Identity.Action), Scope: scope, Ordinal: fb.cleanupOrdinal, Defer: uint32(plan.Identity.Defer),
+		DeferredEffects: deferredEffectFacts(plan),
 	}, Location: loc})
 	return nil
 }
@@ -429,43 +430,38 @@ func (fb *functionBuilder) ownerInStorage(binding sema.BindingID) bool {
 	return fb.partialRoots[binding] || fb.deferConsumed[binding]
 }
 
-// markDeferConsumedOwners finds, before any code is built, the captured
-// owners a defer body consumes (a move, a consuming call or an Arena
-// Release Sema published a cleanup cancellation for). They live in storage,
-// so the body moves them out of a writable capture Place and cancels their
-// pending cleanup when it runs.
-// Rules: rules/control-flow/defer.md — §§ 9–11, 25; rules/memory/destruction.md — §§ 8, 9.1.
-func (fb *functionBuilder) markDeferConsumedOwners(body *ast.BlockStatement) {
-	_ = walk.Inspect(body, func(node any) error {
-		stmt, ok := node.(*ast.DeferStatement)
-		if !ok {
-			return nil
-		}
-		plan, ok := fb.owner.analyzer.ResolvedDeferPlanOf(stmt)
-		if !ok {
-			return nil
+// markDeferConsumedOwners selects captured owners needing writable storage
+// from Sema's validated future ownership ends in this invocation's canonical
+// cleanup registrations. No nested-body syntax search or name inference is used.
+// The end remains inside the executable deferred region; registration consumes
+// nothing. Projected ends require storage for the root without consuming siblings.
+// Rules: rules/control-flow/defer.md — §§9–11,24–25,30;
+// rules/memory/destruction.md — §6.1(3), §§9–12;
+// rules/compiler/semantic_ir.md — §44(2).
+func (fb *functionBuilder) markDeferConsumedOwners(_ *ast.BlockStatement) {
+	cleanup, ok := fb.cleanupPlan()
+	if !ok {
+		return
+	}
+	for _, registration := range cleanup.Registrations {
+		plan := registration.Defer
+		if plan == nil || plan.Invocation != cleanup.Invocation {
+			continue
 		}
 		captured := map[sema.BindingID]bool{}
 		for _, capture := range plan.Captures {
 			captured[capture.Binding] = capture.Binding != 0
 		}
-		return walk.Inspect(stmt.Body, func(inner any) error {
-			expr, ok := inner.(ast.Expression)
-			if !ok || expr == nil {
-				return nil
+		for _, end := range plan.OwnershipEnds {
+			if end.Invocation != plan.Body || !captured[end.Binding] {
+				continue
 			}
-			token := expressionToken(expr)
-			for _, cancellation := range fb.owner.analyzer.ResolvedOwnedCleanupCancellationsAt(token.File, token.Line, token.Column) {
-				if captured[cancellation.Binding] {
-					if fb.deferConsumed == nil {
-						fb.deferConsumed = map[sema.BindingID]bool{}
-					}
-					fb.deferConsumed[cancellation.Binding] = true
-				}
+			if fb.deferConsumed == nil {
+				fb.deferConsumed = map[sema.BindingID]bool{}
 			}
-			return nil
-		})
-	})
+			fb.deferConsumed[end.Binding] = true
+		}
+	}
 }
 
 // readCapturedBinding reads a binding a defer body captured through its

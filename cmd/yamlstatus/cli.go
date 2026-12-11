@@ -54,7 +54,7 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	random := flags.Bool("random", false, "Choose a random matching remaining point")
 	point := flags.Int("point", 0, "Choose a remaining point by its 1-based index (requires -id)")
 	exclude := flags.String("exclude", "", "Exclude points containing this text (case insensitive)")
-	jsonOutput := flags.Bool("json", false, "Print selection, search, path or count-diff reports as JSON")
+	jsonOutput := flags.Bool("json", false, "Print selection, search, path, count-diff or listfiles reports as JSON")
 	grep := flags.String("grep", "", "Find all remaining points containing literal text (case insensitive; supports -file, -id and -json)")
 	md := flags.String("md", "", "List exact MD-NNN references, or possible stale blockers with -md closed (supports -json)")
 	corrections := flags.Bool("corrections", false, "Audit applied correction links, disconnected archive files and pending corrections (supports -json)")
@@ -67,12 +67,12 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	verbose := flags.Bool("verbose", false, "Show all data otherwise just the most relevant.")
 	html := flags.Bool("html", false, "Return the output as HTML.")
 	itemOnly := flags.Bool("itemonly", false, "Only show the status for items")
-	listFiles := flags.Bool("listfiles", false, "List YAML files with Implemented, Remaining and Partial counts and per-file percentages")
+	listFiles := flags.Bool("listfiles", false, "List YAML files with Implemented, Remaining and Partial counts and per-file percentages (supports -json)")
 	flags.Usage = func() {
 		fmt.Fprintln(errOut, "Help: yamlstatus -? | yamlstatus help [command] | yamlstatus COMMAND --help")
 		fmt.Fprintln(errOut, "Usage: yamlstatus [options] [directory]\nWithout selection options, prints implementation statistics.\nWith -file or -id, selects the first matching remaining point; -random randomizes selection.\nWith -uses PATH, lists integrations referencing a file in code/tests/rules.\nWith -paths, checks listed paths for existence; -go restricts to internal/ and cmd/ Go files.")
 		fmt.Fprintln(errOut, "With -snapshot FILE, saves portable counts; -diff FILE|HEAD compares counts by fragment and ID.")
-		fmt.Fprintln(errOut, "With --listfiles, lists per-file checklist counts and percentages (supports -dir or a directory argument).")
+		fmt.Fprintln(errOut, "With --listfiles, lists per-file checklist counts and percentages (supports -json, -dir or a directory argument).")
 		fmt.Fprintln(errOut, "Use books --indir CHECKOUT --outdir DIRECTORY to generate linked HTML rulebooks; books --help lists publication options.")
 		flags.PrintDefaults()
 		fmt.Fprintln(errOut, "\n"+editUsage)
@@ -134,16 +134,19 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	if *listFiles {
 		var incompatible string
 		flags.Visit(func(option *flag.Flag) {
-			if option.Name != "dir" && option.Name != "listfiles" && incompatible == "" {
+			if option.Name != "dir" && option.Name != "listfiles" && option.Name != "json" && incompatible == "" {
 				incompatible = option.Name
 			}
 		})
 		if incompatible != "" {
-			return fmt.Errorf("--listfiles cannot be combined with -%s; use only -dir or a directory argument", incompatible)
+			return fmt.Errorf("--listfiles cannot be combined with -%s; use only -json, -dir or a directory argument", incompatible)
 		}
 		stats, err := collectStats(*dir)
 		if err != nil {
 			return err
+		}
+		if *jsonOutput {
+			return printFileChecklistsJSON(out, stats.FileChecklists)
 		}
 		return printFileChecklists(out, stats.FileChecklists)
 	}

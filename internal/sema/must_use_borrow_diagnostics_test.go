@@ -34,7 +34,7 @@ fn F(flag: bool) void {
     }
     Use(state)
 }
-`, "variable state is unassigned", diagnostics.UnassignedUse, true},
+`, "union binding state may still be empty here", diagnostics.UnassignedUse, true},
 		{"unassigned borrow", `
 module main
 
@@ -44,7 +44,7 @@ fn Check() void {
     let mut resource: Resource
     let borrowed := ref resource
 }
-`, "cannot borrow uninitialized place resource", diagnostics.UnassignedUse, true},
+`, "union binding resource may still be empty here", diagnostics.UnassignedUse, true},
 		{"unassigned capture", `
 module main
 
@@ -59,7 +59,7 @@ fn F() void {
         return state is Idle
     }
 }
-`, "cannot capture unassigned variable state", diagnostics.UnassignedUse, true},
+`, "union binding state may still be empty here", diagnostics.UnassignedUse, true},
 		{"detach without discard", `
 module main
 
@@ -91,7 +91,7 @@ fn Invalid(worker: Thread[int]) void {
 				if err.ID != tc.id || err.Help == "" {
 					t.Fatalf("diagnostic %q: ID %q help %q, want %s with help", err.Message, err.ID, err.Help, tc.id)
 				}
-				if tc.related && (err.PreviousLine == 0 || err.RelatedLabel != "declared here without a value") {
+				if tc.related && (err.PreviousLine == 0 || err.RelatedLabel != "declared here empty, without a union value") {
 					t.Fatalf("diagnostic %q lacks the declaration link: %+v", err.Message, err)
 				}
 			}

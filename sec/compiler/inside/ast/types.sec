@@ -1,0 +1,133 @@
+/*
+ * File:        types.sec
+ * Purpose:     Shared leaf nodes, type references, patterns and attributes.
+ * Author:      Jonas Engström
+ * Created:     2026-12-11
+ *
+ * Dependencies (not obvious from imports):
+ * - rules/foundations/grammar.md (TypeReference, patterns, attributes)
+ * - rules/foundations/attributes.md
+ * - internal/ast/ast.go (Go reference compiler; node shapes mirror it)
+ *
+ * Update log:
+ * 2026-12-11  Initial bootstrap skeleton.
+ */
+module ast
+
+import "sec/compiler/inside/lexer"
+
+/** A name as written, with its exact source span. */
+type Identifier struct {
+    Name: string,
+    Span: lexer.SourceSpan,
+}
+
+/**
+ * Parser recovery record kept on Invalid nodes.
+ * The parser reports the diagnostic once; later phases see Invalid and do
+ * not cascade (lexical_structure.md §20, diagnostics "no cascade" rule).
+ */
+type Recovery struct {
+    DiagnosticID: string,
+    Message:      string,
+    Span:         lexer.SourceSpan,
+    Skipped:      uint,             // tokens skipped while resynchronizing
+}
+
+// ---------------------------------------------------------------------------
+// Type references
+// ---------------------------------------------------------------------------
+
+/** `pkg.Name[Arg, ...]` — a possibly qualified, possibly generic type name. */
+type NamedTypeRef struct {
+    Path:      list[Identifier], // qualifier segments, then the type name
+    Arguments: list[TypeId],
+}
+
+/** `ref T` or `ref mut T`. */
+type ReferenceTypeRef struct {
+    Mutable: bool,
+    Target:  TypeId,
+}
+
+/** `T[]` (dynamic) or `T[N]` (fixed; Length holds N). */
+type ArrayTypeRef struct {
+    Element: TypeId,
+    Length:  Option[ExprId],
+}
+
+/** `fn(A, B) R` — callable signature used as a type. */
+type FunctionTypeRef struct {
+    Parameters: list[TypeId],
+    Result:     Option[TypeId],
+}
+
+type TypeRefKind union {
+    Named(NamedTypeRef),
+    Reference(ReferenceTypeRef),
+    Array(ArrayTypeRef),
+    Function(FunctionTypeRef),
+    Void,
+    Invalid(Recovery),
+}
+
+type TypeRef struct {
+    Kind: TypeRefKind,
+    Span: lexer.SourceSpan,
+}
+
+// ---------------------------------------------------------------------------
+// Patterns (match arms, destructuring)
+// ---------------------------------------------------------------------------
+
+/** `Variant(p1, p2)` or `pkg.Type.Variant(...)`. */
+type VariantPattern struct {
+    Path:     list[Identifier],
+    Payloads: list[PatternId],
+}
+
+type PatternKind union {
+    Wildcard,                // _
+    Binding(Identifier),     // name
+    Literal(ExprId),         // literal or constant expression
+    Variant(VariantPattern),
+    Range(RangePattern),
+    Invalid(Recovery),
+}
+
+/** `lo..hi` or `lo..<hi` in a pattern position. */
+type RangePattern struct {
+    Low:       ExprId,
+    High:      ExprId,
+    Exclusive: bool,
+}
+
+type Pattern struct {
+    Kind: PatternKind,
+    Span: lexer.SourceSpan,
+}
+
+// ---------------------------------------------------------------------------
+// Attributes
+// ---------------------------------------------------------------------------
+
+/** `name: value` or positional `value` inside `@attr(...)`. */
+type AttributeArgument struct {
+    Name:  Option[Identifier],
+    Value: ExprId,
+    Span:  lexer.SourceSpan,
+}
+
+/** `@name` or `@name(args)`; `#name(...)` sets Hash. */
+type Attribute struct {
+    Name:      Identifier,
+    Arguments: list[AttributeArgument],
+    Hash:      bool,
+    Span:      lexer.SourceSpan,
+}
+
+/** Generic parameter `T` or `T implements I`. */
+type GenericParameter struct {
+    Name:        Identifier,
+    Constraints: list[TypeId],
+}

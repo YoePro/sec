@@ -139,7 +139,7 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 			reportToolError("read", "%v", err)
 			exitCLI(1)
 		}
-		if err := os.WriteFile(llvmPath, append([]byte(buildVersionLLVMComment(invocation, variant)), data...), 0644); err != nil {
+		if err := os.WriteFile(llvmPath, append([]byte(buildVersionLLVMComment(invocation, variant, options)), data...), 0644); err != nil {
 			reportToolError("write", "%v", err)
 			exitCLI(1)
 		}
@@ -198,6 +198,6 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 // buildVersionLLVMComment records the invocation's version and artifact identity
 // in retained LLVM IR without introducing Sec build-metadata declarations.
 // Rules: rules/projects/projects.md — §§30(2),31,34(2); §32(4) API ownership.
-func buildVersionLLVMComment(invocation *project.BuildInvocation, variant string) string {
-	return fmt.Sprintf("; Sec build version %q artifact %s\n", invocation.Rendered(), invocation.ArtifactIdentity(variant))
+func buildVersionLLVMComment(invocation *project.BuildInvocation, variant string, options buildCommandOptions) string {
+	return fmt.Sprintf("; Sec build version %q artifact %s\n", invocation.Rendered(), invocation.ArtifactIdentity(variant, options.Profile, options.Target.String()))
 }

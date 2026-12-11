@@ -61,7 +61,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	a.assigned = copyAssigned(previousAssigned)
 	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
-	a.closedResources = copyMoved(previousClosedResources)
+	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
 	a.localRefContainers = copyLocalRefContainers(previousLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
@@ -115,6 +115,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 		if identity.Defer != 0 {
 			a.cleanupDefers[stmt] = identity
 			a.recordResolvedDeferPlan(stmt, identity, previousCallable, a.currentCallable)
+			a.registerDeferredResourceLifecycles(previousClosedResources)
 		}
 	}
 }

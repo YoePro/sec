@@ -90,17 +90,19 @@ func (invocation *BuildInvocation) Version() Version    { return invocation.vers
 func (invocation *BuildInvocation) Rendered() string    { return invocation.rendered }
 func (invocation *BuildInvocation) Manifest() *Manifest { return invocation.manifest }
 
-// ArtifactIdentity includes typed version fields, stable project identity and
-// Target/Variant identity, without ambient time or the human display name.
-// This identity accompanies retained LLVM artifacts; it does not invent a
-// source-language build metadata API or a cache reuse policy.
-// Rules: rules/projects/projects.md — §§30(2),33,34(2–5),49(1–3).
-func (invocation *BuildInvocation) ArtifactIdentity(variant string) string {
+// ArtifactIdentity includes typed version fields, stable project identity,
+// Target/Variant identity, the selected build profile and the resolved
+// platform, without ambient time or the human display name: outputs stay
+// separated by Target, Variant and Profile (§ 26(4)). This identity
+// accompanies retained LLVM artifacts; it does not invent a source-language
+// build metadata API or a cache reuse policy.
+// Rules: rules/projects/projects.md — §§26(4),30(2),33,34(2–5),49(1–3).
+func (invocation *BuildInvocation) ArtifactIdentity(variant, profile, platform string) string {
 	data, _ := json.Marshal(struct {
-		UUID            string
-		Target, Variant string
-		Version         Version
-	}{invocation.manifest.Facts().ProjectUUID.String(), invocation.target, variant, invocation.version})
+		UUID                               string
+		Target, Variant, Profile, Platform string
+		Version                            Version
+	}{invocation.manifest.Facts().ProjectUUID.String(), invocation.target, variant, profile, platform, invocation.version})
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 

@@ -676,13 +676,6 @@ fn Write() void {
 			stage: buildStage, wantDetail: "non-trivial or unresolved struct field assignment",
 		},
 		{
-			name: "struct equality",
-			source: `module main
-type Point struct { X: int }
-fn Equal(left: Point, right: Point) bool { return left == right }`,
-			stage: buildStage, wantDetail: "unresolved or unsupported operator",
-		},
-		{
 			name: "method receiver",
 			source: `module main
 type Point struct { X: int }

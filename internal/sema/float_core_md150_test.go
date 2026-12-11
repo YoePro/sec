@@ -128,7 +128,7 @@ fn Bad(distance: float64<km>, limit: float64<m>, price: Price, cost: Cost, wide:
 }
 
 // Constrained floats: a value-producing getter never yields an unchecked T
-// (named boundary until the checked getter exists), classification stays a
+// (see TestFloatCheckedGetters), classification stays a
 // bool, the explicit carrier conversion is the unconstrained path, and
 // non-finite constants are unavailable under range and finite contracts
 // (§ 9.4(4), (6)); the superseded call spelling is diagnosed (§ 9.3).
@@ -162,7 +162,6 @@ fn Bad(value: Offset, x: float64) void {
 		joined += err.Error() + "\n"
 	}
 	for _, want := range []string{
-		"Offset.Abs on the constrained type Offset needs contract validation",
 		"Offset.Infinity is unavailable: a range or finite contract excludes non-finite values",
 		"Finite.NaN is unavailable: a range or finite contract excludes non-finite values",
 		"float64.IsNaN is a property and cannot be called",

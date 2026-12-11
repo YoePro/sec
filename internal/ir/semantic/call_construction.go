@@ -56,6 +56,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: location(call.Token)}, typeID), nil
 		}
 	}
+	if fb.owner.analyzer.IsStringLengthCall(call) && fb.owner.maxPackage >= stringValuePackage && len(call.Arguments) == 1 {
+		return fb.buildStringValueLength(call.Arguments[0], call.Token, false)
+	}
 	if fb.owner.analyzer.IsDynamicArrayLengthCall(call) && fb.owner.maxPackage >= dynamicArrayLoweringPackage && len(call.Arguments) == 1 {
 		return fb.buildDynamicArrayLength(call.Arguments[0], call.Token)
 	}
@@ -78,6 +81,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			return fb.buildDynamicArrayRemoveAt(call, member)
 		}
 		return fb.buildDynamicArrayClear(call, member)
+	}
+	if member, identity := fb.stringToStringIdentityCall(call); identity {
+		return fb.buildStringToStringIdentity(call, member)
 	}
 	resolved, ok := fb.owner.analyzer.ResolvedCallTarget(call)
 	if !ok {

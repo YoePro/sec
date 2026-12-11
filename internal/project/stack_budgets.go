@@ -78,10 +78,19 @@ type stackTable struct {
 // manifestStackTables lists every stack table in the manifest, selected or
 // not, in precedence order and then by name.
 func manifestStackTables(doc *ManifestDocument) []stackTable {
+	return manifestScopedTables(doc, "stack")
+}
+
+// manifestScopedTables lists every `key` table of the five analysis scopes
+// ([analysis.key], [profile.P.key], [variant.V.key], [target.T.key],
+// [target.T.variant.V.key]), selected or not, in precedence order and then
+// by name.
+// Rules: rules/projects/projects.md — § 25, § 54(1), Amendment stack budgets SB(2).
+func manifestScopedTables(doc *ManifestDocument, key string) []stackTable {
 	var tables []stackTable
 	add := func(path []string, parent map[string]any) {
-		if value, found := parent["stack"]; found {
-			tables = append(tables, stackTable{path: append(append([]string(nil), path...), "stack"), value: value})
+		if value, found := parent[key]; found {
+			tables = append(tables, stackTable{path: append(append([]string(nil), path...), key), value: value})
 		}
 	}
 	if analysis, ok := doc.Values["analysis"].(map[string]any); ok {
@@ -219,20 +228,7 @@ func ResolveStackBudgets(text, profile, target, variant string) (StackBudgetSett
 	if problems := ValidateStackBudgetTables(text); len(problems) != 0 {
 		return settings, problems
 	}
-	scopes := [][]string{{"analysis"}}
-	if profile != "" {
-		scopes = append(scopes, []string{"profile", profile})
-	}
-	if variant != "" {
-		scopes = append(scopes, []string{"variant", variant})
-	}
-	if target != "" {
-		scopes = append(scopes, []string{"target", target})
-		if variant != "" {
-			scopes = append(scopes, []string{"target", target, "variant", variant})
-		}
-	}
-	for _, path := range scopes {
+	for _, path := range selectedAnalysisScopes(profile, target, variant) {
 		parent, err := doc.Table(path...)
 		if err != nil || parent == nil {
 			continue
@@ -254,4 +250,25 @@ func ResolveStackBudgets(text, profile, target, variant string) (StackBudgetSett
 		return settings.SelectedVariant[i].Line < settings.SelectedVariant[j].Line
 	})
 	return settings, nil
+}
+
+// selectedAnalysisScopes lists the manifest scopes of one selected build
+// profile, Target and Variant from least to most specific: analysis,
+// profile, variant, target, target variant. An empty name skips its scopes.
+// Rules: rules/projects/projects.md — § 25(2), § 54(1).
+func selectedAnalysisScopes(profile, target, variant string) [][]string {
+	scopes := [][]string{{"analysis"}}
+	if profile != "" {
+		scopes = append(scopes, []string{"profile", profile})
+	}
+	if variant != "" {
+		scopes = append(scopes, []string{"variant", variant})
+	}
+	if target != "" {
+		scopes = append(scopes, []string{"target", target})
+		if variant != "" {
+			scopes = append(scopes, []string{"target", target, "variant", variant})
+		}
+	}
+	return scopes
 }

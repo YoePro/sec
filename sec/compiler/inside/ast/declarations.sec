@@ -1,0 +1,154 @@
+/*
+* File:        declarations.sec
+* Purpose:     Module header, imports and declaration nodes.
+* Author:      Jonas Engström
+* Created:     2026-12-11
+*
+* Dependencies (not obvious from imports):
+* - rules/foundations/grammar.md (declarations)
+* - rules/declarations/*.md (fn, type, impl, interface, unit)
+* - internal/ast/ast.go (Go reference compiler)
+*
+* Update log:
+* 2026-12-11  Initial bootstrap skeleton.
+* 2026-12-11  Unit declarations; require(...) on functions.
+*/
+module ast
+
+import "sec/compiler/inside/lexer"
+
+/** `import "path"` or `import alias "path"`. */
+type ImportDecl struct {
+    Alias: Option[Identifier],
+    Path:  string,
+    Span:  lexer.SourceSpan,
+}
+
+/** Function parameter; Move marks a consuming `<-` parameter. */
+type Parameter struct {
+    Name:    Identifier,
+    Type:    TypeId,
+    Mutable: bool,
+    Move:    bool,
+    Default: Option[ExprId],
+}
+
+/** `fn Name[T](params) Result { body }`; Body is absent for extern/interface. */
+type FnDecl struct {
+    Name:              Identifier,
+    GenericParameters: list[GenericParameter],
+    Parameters:        list[Parameter],
+    Result:            Option[TypeId],
+    Requirements:      Option[RequirementClause],
+    Body:              Option[BlockId],
+    Mutating:          bool, // `mut fn` (interface members only)
+    Static:            bool,
+    Extern:            bool,
+    Unsafe:            bool,
+}
+
+/** `init(params) { ... }` inside an impl. */
+type InitDecl struct {
+    Parameters: list[Parameter],
+    Body:       BlockId,
+}
+
+/** `property Name: T { get { ... } set { ... } }`. */
+type PropertyDecl struct {
+    Name:   Identifier,
+    Type:   TypeId,
+    Getter: Option[BlockId],
+    Setter: Option[BlockId],
+}
+
+type StructField struct {
+    Name:       Identifier,
+    Type:       TypeId,
+    Default:    Option[ExprId],
+    Attributes: list[Attribute],
+    Span:       lexer.SourceSpan,
+}
+
+type UnionVariant struct {
+    Name:    Identifier,
+    Payload: Option[TypeId],
+    Span:    lexer.SourceSpan,
+}
+
+/**
+ * Right-hand side of a `type` declaration.
+ * Named covers `type Counter int range 0..10 default 5` (contract and
+ * default stay as expressions for Sema).
+ */
+type TypeBody union {
+    Named(NamedTypeBody),
+    Struct(list[StructField]),
+    Union(list[UnionVariant]),
+}
+
+type NamedTypeBody struct {
+    Base:     TypeId,
+    Contract: Option[ExprId],
+    Default:  Option[ExprId],
+}
+
+type TypeDecl struct {
+    Name:              Identifier,
+    GenericParameters: list[GenericParameter],
+    Body:              TypeBody,
+    Implements:        list[TypeId],
+}
+
+/** `enum Name [error] { A, B }`. */
+type EnumDecl struct {
+    Name:     Identifier,
+    Error:    bool,
+    Variants: list[Identifier],
+}
+
+/** `impl Type [implements I, ...] { members }`. */
+type ImplDecl struct {
+    Target:     TypeId,
+    Implements: list[TypeId],
+    Members:    list[DeclId],
+}
+
+/** `interface Name { fn signatures }`. */
+type InterfaceDecl struct {
+    Name:              Identifier,
+    GenericParameters: list[GenericParameter],
+    Extends:           list[TypeId],
+    Members:           list[DeclId],
+}
+
+/** `unit Name [DefaultNumericRepresentation] [Category]` (units.md, e.g. `unit Item uint other`). */
+type UnitDecl struct {
+    Name:     Identifier,
+    Base:     Option[TypeId],
+    Category: Option[Identifier],
+}
+
+/** Module-level `let` / `let mut` binding. */
+type GlobalDecl struct {
+    Binding: StmtId,
+}
+
+type DeclKind union {
+    Fn(FnDecl),
+    Init(InitDecl),
+    Property(PropertyDecl),
+    Type(TypeDecl),
+    Enum(EnumDecl),
+    Impl(ImplDecl),
+    Interface(InterfaceDecl),
+    Global(GlobalDecl),
+    Unit(UnitDecl),
+    Invalid(Recovery),
+}
+
+type Decl struct {
+    Kind:          DeclKind,
+    Attributes:    list[Attribute],
+    Documentation: list[string],     // attached /** */ comments, verbatim
+    Span:          lexer.SourceSpan,
+}

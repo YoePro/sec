@@ -39,6 +39,57 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude release — P23 string values, len(text) and ToString identity on native (2026-12-11)
+
+Hosted string descriptor {ptr, byte_len} (layout.md § 20(6)-(8)). Native now: string literals, params and
+results, .Len/len(text)/value .SizeOf, ==/!= (also as struct fields), and string.ToString() as result.ok over
+the receiver (CKM-TOSTRING-STRING is selected before the core method call). New pass sec-lower-strings
+(mlir/lib/Conversion/SecToLLVM/Strings.cpp) converts strings inside Result/union types; the entry gate in
+SecToLLVM.cpp admits string payloads only on the hosted profile and still rejects sec.storage.* of
+string-carrying values. Codex note: testdata/control_flow/if_try/unsupported_string_payload.sec now builds,
+so it moved to string_payload.sec (positive TestIfTryStringPayloadRunsNatively); the backend-boundary test
+uses the new unsupported_struct_payload.sec. Open P23 points are in governance/types.yaml frontend.types-core.
+
+### Claude release — project directory-module imports (2026-12-11)
+
+internal/project.ProjectImportSources (compiler_imports.go) is now the one project import resolver for CLI
+(projectIncludePathsUnderRoot) and LSP (lspProjectIncludePathsUnderRoot): a directory module resolves to
+all production siblings, no longer only to `<dir>/<name>.sec`. internal/sourceimports/qualify.go
+QualifyRemainingLocalReferences runs at the end of both qualifyImportedModule copies and qualifies
+sibling references in init bodies, `new T()`, switch cases etc. The two ~600-line qualify walkers are
+still duplicated (compiler.yaml frontend.compiler-pipeline "eliminate duplicated ... resolution paths").
+
+### Claude release — build output profile selection and artifact identity (2026-12-11)
+
+sec build <Target> --profile NAME (build_options.go/build_selection.go, help text); BuildInvocation.ArtifactIdentity
+now takes (variant, profile, platform). No compiler build cache added; that stays with
+compiler.incremental-compilation-v1.
+
+### Claude release — MD-045 manifest trust tables (2026-12-11)
+
+internal/project/trust.go (new): ValidateTrustTables/ResolveTrust/TrustAuthorization.Authorizes
+(C1007-C1009, already registered); ParseManifest rejects invalid trust tables; stack_budgets.go now
+shares manifestScopedTables/selectedAnalysisScopes. CLI validateCLIPlanSelection and LSP
+planSelectionDiagnostics activate the selected lists with an empty eligible package set
+(eligibleAnalysisContractPackages) until analysis-contracts.toml discovery (ffi.yaml) supplies
+packages. Whoever implements that discovery or the guarantee producers should feed/consume these.
+
+### Claude release — Y01 strict governance index validation (2026-12-11)
+
+cmd/yamlstatus/index.go (new): readIndex validates index.yaml against a per-schema_version contract
+(only v1); check.go/main.go/edit.go use it; old governanceIndex/loadIndex moved there. Problem has a
+Field. Test fixtures with incomplete indexes now use indexYAML (index_test.go). Y14 listfiles output
+unchanged. Docs: cmd/yamlstatus/README.md "Index validation", governance/README.md. Recorded in
+governance.yamlstatus-tooling. Working set released.
+
+### Claude release — MD-019 generic-dependent layout modifier arguments (2026-12-11)
+
+internal/sema/struct_layout_specialization.go (new): dependent pack/minAlign/byteOffset arguments are
+evaluated per concrete specialization at the type reference (hook in type_references.go after
+instantiateGenericType); StructLayoutModifiersOf returns per-specialization facts and none for the
+unspecialized template. Type-form X.SizeOf now folds in layout arguments. Whoever wires
+ResolvedLayout to the MD-019 facts (memory.yaml) should read StructLayoutModifiersOf with the instance.
+
 ### Claude release — MD-019 struct layout modifiers frontend (2026-12-10)
 
 ast.LayoutModifier on StructType/StructField; parser struct_layout_modifiers.go (+ @pack hint);
@@ -2335,62 +2386,56 @@ routes the named constants through Scale(...) since they now fold like
 float64.Max. Tests in sema, ir/semantic and cmd/compiler
 float_contract_constants_test.go. Working set released.
 
+## Codex release — canonical deferred ownership ends (2026-12-11)
 
-## Codex release — reachable empty-state match CFG (2026-12-10)
+Continued frontend.defer-cleanup-state-isolation's partial future-effect point.
+No checklist movement: control_flow Remaining 23 -> 23, Partial 7 -> 7.
+ResolvedDeferPlan now carries detached direct ownership cancellations filtered
+by exact deferred Body identity, preserving moves/discard/release and subobject
+Places. Source sorting is diagnostic order, not a runtime schedule. Immediate
+and nested-callable ends are excluded. IR's markDeferConsumedOwners now consumes
+canonical cleanup registrations/captures/ends instead of traversing body syntax.
+It selects writable captured storage without consuming anything at registration.
 
-Closed the whole existing frontend.match-v2 empty-state source-order CFG point:
-remaining 6 -> 5, implemented 59 -> 60, partial 1 unchanged. control_flow.yaml
-remaining 28 -> 27, implemented 386 -> 387, partial 6. No replacement slices,
-new MD or physical-lowering/LSP completion claim. Existing partial and complete
-cross-layer execution owners retain the runtime initialization flag/native route.
+Released: new sema/deferred_ownership.go/test; defer_plans.go;
+IR/defer_producer.go, new deferred_ownership_test.go;
+testdata/control_flow/deferred_ownership/{valid,ir}.sec; control_flow.yaml.
+No sec/, testing.yaml, native runtime, MLIR C++ or float/default/union edits.
+Previous own finished release removed; its evidence remains in governance.
+All working sets released.
 
-Sema already supplied EmptyStateReachable. MatchRecord now names the canonical
-SubjectStorage; arm initialization/value blocks and initialized value views
-preserve the one semantic subject Place. Each applicable variant test proves
-initialization before observing it; empty tests state only; catch-all reads no
-subject. Every guard/body is built once, guard failure resumes the next source
-arm, and no fabricated empty union value or duplicate cleanup is introduced.
-The Go verifier indexes definitions/guard edges once per function, validates
-this plan/CFG agreement, and rejects ten metadata/edge forgeries before emission.
-Dumps expose the source Place and state/value blocks. Negated state tests retain
-proof; stale predicates cannot refine a Place after writes.
+Passed broad defer/cleanup race: Sema 3.674s, IR 1.821s, emission 1.015s;
+full IR 14.219s/emission 3.366s; vet. Sema tests include conditional moves and
+discards, field ends, local resources, callable exclusion and detached queries.
+IR tests cover whole-root consuming defer and a syntax-free consumer test that
+rejects local/foreign ownership ends. A temporary Go overlay of the old AST
+consumer reproduces the same unsupported outer-storage error for conditional
+consumption; no new execution support for that case or deferred field discard
+is claimed. Generalized borrow/write and transitive resource modelling plus
+cleanup-edge application remain open. Traceability still reports LT-B3c,
+28 external undocumented helpers and one stale baseline, none from this work.
+Full Sema/repository/native not rerun.
 
-Native verifier companions were required: VerifyCheckedIntegerGuards.cpp
-recognizes successive observations of the same subject storage Place.
-VerifyOwnership.cpp separates Empty initialization from Gone ownership, refines
-only fresh state predicates, rejects empty queries after moved/destroyed state,
-and preserves negated proofs through bool.not's existing bool-constant/merge
-expansion. The edge cache keys predecessor AND successor index: two edges to
-one bool merge may forward different truth values and ownership states. The
-existing Result join consumer was adapted to this precise cache. No new dialect
-operation/schema or destructor ABI, no physical lowering change.
+## Codex release — primitive float switches (2026-12-11)
 
-Files: extracted semantic/match_builder.go and match_patterns.go from builder.go;
-new match_empty_cfg.go, match_initialization_verifier.go,
-match_initialization_printer.go and match_empty_cfg_test.go; model.go, verifier.go,
-printer.go, union_empty_state.go. New lowering/secmlir/match_empty_cfg_test.go,
-updated union_empty_state_test.go (per-arm state tests); new
-cmd/compiler/match_empty_cfg_test.go and fixture under
-testdata/control_flow/match_empty. The two native Analysis verifier files above;
-control_flow.yaml, traceability baseline (14 documented helpers removed, no
-additions), handoff. No Sema/parser/units/float/MCP/sec changes; Claude MD-048
-and MD-150 releases reread and preserved.
+Continued frontend.switch-statements-v2's broad code-generation point. Primitive
+float/float32/float64 subjects now lower to ordered P20 comparisons for value,
+relational and open/closed/half-open range cases. Sema contextualizes primitive
+float range literals (including negative float32 literals); declared identities
+and existing compatibility checks remain authoritative. No new conversion rule.
+Remaining 23 -> 23, Partial 7 -> 7: no whole checklist point closed. String,
+decimal, generalized named/unit/mixed-width cases and the full matrix remain.
 
-Final passing: configured-tool race IR 1.940s, emission 1.597s, compiler
-inspection 20.858s. Trivial and move-only payloads, guarded empty/catch-all,
-source-order fallbacks, known-empty/refined initialization, negation, stale
-observations and moved-owner rejection verify at 32/64 bits. Rebuilt
-sec-mlir-opt; 11 existing native ownership/match RUN fixtures pass FileCheck or
-expected diagnostics. Full Go Semantic IR 11.255s, full emission 2.964s; vet
-IR/emission/compiler. Sema/LSP focused empty tests 0.150s/8.459s. Governance
-0 problems/47 fragments, canonical format, all 101 owning paths, snapshot and
-diff --check pass.
+Released: IR switch.go/new switch_float.go; Sema analyzer_switch_coverage.go/new
+switch_float_bounds.go; focused IR/emission/compiler switch_float_test.go;
+testdata/control_flow/switch_float/valid.sec; control_flow.yaml; two documented
+functions removed from traceability baseline. No sec/, runtime or MLIR C++ edits.
+Previous own finished yamlstatus release removed; evidence remains in governance.
 
-Native EXECUTABLE execution is not claimed: the trial sec build correctly stops
-at the existing package-14/P17 physical empty-storage boundary; emit-ir and
-emit-sec-mlir inspection pass. No route promotion or alternative backend. The
-native tool build retains its pre-existing cleanup-scope narrowing warning.
-Traceability still fails on LT-B3c matrix references, 28 external undocumented
-functions and one stale external baseline entry; no new functions listed.
-Earlier intermediate compile/test failures were corrected; only final results
-above are passing evidence. No full repository suite run. Working set released.
+Passed switch/float race tests: Sema 1.724s, IR 2.903s, emission 3.441s, CLI
+38.753s; full IR 15.719s/emission 4.828s and vet. Verified IR/MLIR cover 32/64-bit
+scalar plans, ordered predicates and single subject evaluation. Native test added
+for NaN, infinities, signed zero, endpoints, lazy cases and fallthrough; skipped
+because SEC_MLIR_BIN is unset, so native execution is not claimed. Traceability
+still reports LT-B3c matrix references, 19 external helpers and one stale baseline,
+none from this working set. All working sets released.

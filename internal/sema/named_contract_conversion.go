@@ -29,6 +29,11 @@ type ResolvedContractPredicate struct {
 	FormatBits       uint16
 	MinBits, MaxBits *uint64
 	MaxStrict        bool
+	// FloatValues are the canonical carrier bits of a float In check's
+	// ordered-equal members; FloatNaN admits NaN by classification, never by
+	// an equality comparison.
+	FloatValues []uint64
+	FloatNaN    bool
 }
 
 // ResolvedNamedContractConversion is Sema's detached plan for a runtime
@@ -184,6 +189,7 @@ func (a *Analyzer) ResolvedNamedContractConversionOf(call *ast.CallExpression) (
 			bits := *predicate.MaxBits
 			copied.MaxBits = &bits
 		}
+		copied.FloatValues = append([]uint64(nil), predicate.FloatValues...)
 		copied.Values = make([]*big.Int, len(predicate.Values))
 		for position, value := range predicate.Values {
 			copied.Values[position] = new(big.Int).Set(value)
@@ -225,6 +231,24 @@ func floatContractPredicate(predicate *ResolvedContractPredicate, contract Contr
 			return ""
 		}
 		return c.Name + " contract on a float carrier"
+	case MembershipContract:
+		predicate.Kind = "In"
+		for _, member := range c.Values {
+			value, ok := floatConstantValue(member)
+			if !ok {
+				return "non-numeric membership value on a float carrier"
+			}
+			if math.IsNaN(value) {
+				predicate.FloatNaN = true
+				continue
+			}
+			bits := math.Float64bits(value)
+			if predicate.FormatBits == 32 {
+				bits = uint64(math.Float32bits(float32(value)))
+			}
+			predicate.FloatValues = append(predicate.FloatValues, bits)
+		}
+		return ""
 	}
 	return "contract family without a runtime float plan"
 }

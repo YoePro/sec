@@ -1,0 +1,318 @@
+/*
+* File:        expressions.sec
+* Purpose:     Expression and statement nodes of the bootstrap syntax tree.
+* Author:      Jonas Engström
+* Created:     2026-12-11
+*
+* Dependencies (not obvious from imports):
+* - rules/foundations/grammar.md (expressions, statements)
+* - rules/foundations/operators.md (operator set and precedence)
+* - rules/control-flow/*.md (if, for, while, match, switch, defer)
+* - internal/ast/ast.go (Go reference compiler)
+*
+* Update log:
+* 2026-12-11  Initial bootstrap skeleton.
+* 2026-12-11  Wired forms.sec variants; try handlers; set literals; let groups.
+*/
+module ast
+
+import "sec/compiler/inside/lexer"
+
+// ---------------------------------------------------------------------------
+// Operators
+// ---------------------------------------------------------------------------
+
+enum UnaryOp {
+    Negate,    // -x
+    Not,       // !x
+    BitNot,    // ~x
+    Reference, // ref x
+    RefMut,    // ref mut x
+}
+
+enum BinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    And,
+    Or,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+}
+
+/** Plain `=` or compound `+=`; Move marks `<-`. */
+enum AssignOp {
+    Assign,
+    Move,
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    BitAnd,
+    BitOr,
+    BitXor,
+    ShiftLeft,
+    ShiftRight,
+}
+
+// ---------------------------------------------------------------------------
+// Expressions
+// ---------------------------------------------------------------------------
+
+/** Literal spelling is kept verbatim; Sema assigns the value and type. */
+enum LiteralKind {
+    Int,
+    Float,
+    String,
+    RawString,
+    Char,
+    True,
+    False,
+    Null,
+}
+
+type LiteralExpr struct {
+    Kind:     LiteralKind,
+    Spelling: string,
+}
+
+/** `"text {expr} more"`: literal pieces interleaved with expressions. */
+type InterpolatedExpr struct {
+    Pieces: list[string],
+    Values: list[ExprId],
+}
+
+type UnaryExpr struct {
+    Op:      UnaryOp,
+    Operand: ExprId,
+}
+
+type BinaryExpr struct {
+    Op:    BinaryOp,
+    Left:  ExprId,
+    Right: ExprId,
+}
+
+/** Call argument; Name is set for `name: value`, Move for `<-value`. */
+type Argument struct {
+    Name:  Option[Identifier],
+    Value: ExprId,
+    Move:  bool,
+}
+
+type CallExpr struct {
+    Callee:           ExprId,
+    GenericArguments: list[TypeId],
+    Arguments:        list[Argument],
+}
+
+type MemberExpr struct {
+    Target: ExprId,
+    Member: Identifier,
+}
+
+type IndexExpr struct {
+    Target: ExprId,
+    Index:  ExprId,
+}
+
+/** `a..b`, `a..<b`; either end may be absent in slicing positions. */
+type RangeExpr struct {
+    Low:       Option[ExprId],
+    High:      Option[ExprId],
+    Exclusive: bool,
+}
+
+type FieldInit struct {
+    Name:  Identifier,
+    Value: ExprId,
+}
+
+enum CompositeForm {
+    Struct,     // Type { Field: value }
+    Collection, // list[T] { a, b } / map[K, V] { k: v }
+    Set,        // set[T] { a, b }
+    Array,      // [a, b, c]
+}
+
+/** Struct, collection, set and array literals. */
+type CompositeExpr struct {
+    Form:     CompositeForm,
+    Type:     Option[TypeId],
+    Fields:   list[FieldInit],
+    Elements: list[ExprId],
+}
+
+/** `try expr` or `try expr { handlers }` (forms.sec TryHandler). */
+type TryExpr struct {
+    Value:    ExprId,
+    Handlers: list[TryHandler],
+}
+
+/** `new Type(args)`. */
+type NewExpr struct {
+    Type:      TypeId,
+    Arguments: list[Argument],
+}
+
+/** `expr as Type`. */
+type CastExpr struct {
+    Value: ExprId,
+    Type:  TypeId,
+}
+
+type MatchArm struct {
+    Pattern: PatternId,
+    Guard:   Option[ExprId],
+    Body:    BlockId,
+    Span:    lexer.SourceSpan,
+}
+
+type MatchExpr struct {
+    Subject: ExprId,
+    Arms:    list[MatchArm],
+}
+
+type ExprKind union {
+    Name(Identifier),
+    SelfValue,
+    Literal(LiteralExpr),
+    Interpolated(InterpolatedExpr),
+    Unary(UnaryExpr),
+    Binary(BinaryExpr),
+    Call(CallExpr),
+    Member(MemberExpr),
+    Index(IndexExpr),
+    Range(RangeExpr),
+    Composite(CompositeExpr),
+    Try(TryExpr),
+    New(NewExpr),
+    Cast(CastExpr),
+    Match(MatchExpr),
+    Paren(ExprId),
+    StateTest(StateTestExpr),
+    Quantity(QuantityExpr),
+    UnitRef(UnitId), // `<U>` as callee or member object (MD-040)
+    Conversion(ConversionExpr),
+    BitExtract(BitExtractExpr),
+    Lambda(LambdaExpr),
+    Slice(SliceExpr),
+    BlockValue(BlockExpr),
+    Spread(ExprId), // ...values
+    RuntimeCall(RuntimeCallExpr),
+    Invalid(Recovery),
+}
+
+type Expr struct {
+    Kind: ExprKind,
+    Span: lexer.SourceSpan,
+}
+
+// ---------------------------------------------------------------------------
+// Statements
+// ---------------------------------------------------------------------------
+
+type Block struct {
+    Statements: list[StmtId],
+    Span:       lexer.SourceSpan,
+}
+
+/** `let name: T := value`, `let mut ...`, `let x :<- value`. */
+type LetStmt struct {
+    Pattern: PatternId,
+    Mutable: bool,
+    Type:    Option[TypeId],
+    Value:   Option[ExprId],
+    Move:    bool,
+}
+
+type AssignStmt struct {
+    Op:     AssignOp,
+    Target: ExprId,
+    Value:  ExprId,
+}
+
+/** `x++` / `x--`. */
+type StepStmt struct {
+    Target:    ExprId,
+    Increment: bool,
+}
+
+type IfStmt struct {
+    Condition: ExprId,
+    Then:      BlockId,
+    Else:      Option[StmtId], // another If or a Block statement
+}
+
+type WhileStmt struct {
+    Condition: ExprId,
+    Body:      BlockId,
+}
+
+/** `for pattern in iterable { ... }`. */
+type ForStmt struct {
+    Pattern:  PatternId,
+    Iterable: ExprId,
+    Body:     BlockId,
+}
+
+type SwitchCase struct {
+    Values: list[ExprId],     // empty for `default`
+    Body:   BlockId,
+    Span:   lexer.SourceSpan,
+}
+
+type SwitchStmt struct {
+    Subject: ExprId,
+    Cases:   list[SwitchCase],
+}
+
+type AssertStmt struct {
+    Condition: ExprId,
+    Message:   Option[string],
+}
+
+type StmtKind union {
+    Let(LetStmt),
+    LetGroup(list[LetStmt]),      // let ( a := 1, b := 2 )
+    Assign(AssignStmt),
+    TryAssign(TryAssignStmt),
+    Step(StepStmt),
+    Expression(ExprId),
+    Block(BlockId),
+    If(IfStmt),
+    While(WhileStmt),
+    For(ForStmt),
+    Switch(SwitchStmt),
+    Return(Option[ExprId]),
+    Break(Option[Identifier]),
+    Continue(Option[Identifier]),
+    Fallthrough,
+    Defer(BlockId),
+    Discard(ExprId),
+    Assert(AssertStmt),
+    Panic(Option[string]),
+    Unreachable,
+    Unsafe(BlockId),
+    Asm(AsmStmt),
+    Declaration(DeclId),          // local type/fn declarations
+    Invalid(Recovery),
+}
+
+type Stmt struct {
+    Kind:       StmtKind,
+    Attributes: list[Attribute],
+    Span:       lexer.SourceSpan,
+}

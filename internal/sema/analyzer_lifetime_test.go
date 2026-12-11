@@ -300,7 +300,7 @@ fn Check() void {
 	let borrowed := ref resource
 }
 `,
-			want: "cannot borrow uninitialized place resource",
+			want: "union binding resource may still be empty here",
 		},
 		"moved": {
 			source: `

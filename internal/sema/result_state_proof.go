@@ -94,10 +94,12 @@ func optionStateTest(condition ast.Expression, name string) (string, bool, bool)
 // initialized directly by Ok(...) or Err(...), and the active variant of an
 // immutable union binding initialized directly by a variant constructor; any
 // other initializer, a mutable binding, or a shadowing declaration leaves the
-// state unknown.
+// state unknown. Immutable Result bindings also retain recursively proven
+// active-payload discardability; mutable bindings retain no such value proof.
 //
 // Rules:
 //   - rules/errors/errorhandling.md — § 6 "Result success/error projections"
+//   - rules/control-flow/discard.md — §§16(9),24 recursive lifecycle payloads
 func (a *Analyzer) recordResultConstruction(stmt *ast.LetStatement) {
 	if stmt == nil || stmt.Name == nil {
 		return
@@ -107,8 +109,12 @@ func (a *Analyzer) recordResultConstruction(stmt *ast.LetStatement) {
 		return
 	}
 	symbol.ResultConstruction = ""
+	symbol.ResultDiscardable = false
 	symbol.ConstructedVariant = ""
 	if !stmt.Mutable {
+		if symbol.Type.Kind == ResultType {
+			symbol.ResultDiscardable = a.discardableValue(stmt.Value, symbol.Type)
+		}
 		switch stmt.Value.(type) {
 		case *ast.OkExpression:
 			symbol.ResultConstruction = "Ok"
@@ -121,12 +127,13 @@ func (a *Analyzer) recordResultConstruction(stmt *ast.LetStatement) {
 		}
 	}
 	a.symbols.set(stmt.Name.Value, symbol)
-	if _, creation := creationOwnerType(symbol.Type); creation && a.constructedVariantOf(stmt.Value, symbol.Type) == "Err" {
-		// A failed creation owns no child, including in mutable storage.
+	if _, creation := creationOwnerType(symbol.Type); creation && a.discardableValue(stmt.Value, symbol.Type) {
+		// A proven discardable active payload owns no unresolved child, even
+		// through nested Ok(Err(...)) wrappers and in mutable storage.
 		// Reinitialization and mutable borrowing invalidate this lifecycle fact.
 		// Rules: rules/concurrency/tasks.md §4(5); threads.md §2;
 		// rules/memory/ownership.md §§20–21.
-		a.closedResources[stmt.Name.Value] = symbol.Token
+		a.resolveResourceLifecycle(stmt.Name.Value, symbol.Token)
 	}
 }
 

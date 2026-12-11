@@ -15,7 +15,7 @@ import (
 // Contract: cmd/yamlstatus/IDEAS.md — §7.
 func TestCountSnapshotDiff(t *testing.T) {
 	dir := t.TempDir()
-	writeFixture(t, dir, "index.yaml", "fragments:\n  - path: work.yaml\n  - path: library.yaml\n    implementation_scope: library\n")
+	writeFixture(t, dir, "index.yaml", indexYAML("work.yaml", "library.yaml=library"))
 	original := "integrations:\n  - id: work.one\n    status: partial\n    implemented: [old]\n    remaining: [first, second]\n    partial: [unfinished]\n  - id: work.removed\n    status: planned\n    remaining: [lost]\n  - id: work.move\n    status: implemented\n    implemented: [done]\n"
 	writeFixture(t, dir, "work.yaml", original)
 	writeFixture(t, dir, "library.yaml", "id: library.one\nstatus: planned\nremaining: [not compiler]\n")

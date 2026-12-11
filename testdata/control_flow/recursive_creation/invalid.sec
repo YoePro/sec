@@ -1,0 +1,35 @@
+module main
+enum OuterError error { Failed }
+fn Work() int { return 7 }
+fn MakeTask() Result[Result[Task[int], TaskSpawnError], OuterError] { return Ok(spawn Work()) }
+fn MakeThread() Result[Result[Thread[int], ThreadSpawnError], OuterError] { return Ok(spawn thread Work()) }
+fn LostTask() void {
+    let lostTask := MakeTask()
+    let observed := lostTask is Ok
+    discard observed
+}
+fn LostThread() void {
+    let lostThread := MakeThread()
+    let observed := lostThread is Ok
+    discard observed
+}
+fn Conditional(flag: bool) void {
+    let creation := MakeTask()
+    if flag {
+        let inner := try creation { Err(_) => { return } }
+        let work := try inner { Err(_) => { return } }
+        join work
+    }
+}
+fn Parameter(nested: Result[Result[Task[int], TaskSpawnError], OuterError]) void {
+    let observed := nested is Ok
+    discard observed
+}
+fn DiscardTask() void { discard MakeTask() }
+fn DiscardThread() void { discard MakeThread() }
+fn ReassignedFailure() void {
+    let mut nested: Result[Result[Task[int], TaskSpawnError], OuterError] := Ok(Err(TaskSpawnError.NativeFailure))
+    nested = MakeTask()
+    let observed := nested is Ok
+    discard observed
+}

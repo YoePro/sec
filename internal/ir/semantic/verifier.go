@@ -544,6 +544,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 			}
 		}
 	}
+	if err := verifyInitializationOrigins(fn); err != nil {
+		return err
+	}
 	if err := verifyStorageDominance(fn, blocks, dom); err != nil {
 		return err
 	}
@@ -737,6 +740,9 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	if err := verifyDiscardProvenance(op); err != nil {
 		return err
 	}
+	if err := verifyNamedConstantContracts(module, op); err != nil {
+		return err
+	}
 
 	if op.Arena != nil && !isArenaOperation(op.Kind) {
 		return fmt.Errorf("Arena facts on non-Arena operation %s", op.Kind)
@@ -805,7 +811,15 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	case OpStringMaterialize:
 		return verifyStringMaterialization(module.Types, op, values)
 	case OpStringRuneLength:
-		if err := verifyStringRuneLength(module.Types, op, values); err != nil {
+		if stringValueOperand(module.Types, op, values) {
+			if err := verifyStringValueOperation(module.Types, op, values); err != nil {
+				return err
+			}
+		} else if err := verifyStringRuneLength(module.Types, op, values); err != nil {
+			return err
+		}
+	case OpStringByteLength, OpStringEquals:
+		if err := verifyStringValueOperation(module.Types, op, values); err != nil {
 			return err
 		}
 	case OpStringViewBorrow:

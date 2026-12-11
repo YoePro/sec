@@ -846,8 +846,8 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 
 	if member, ok := compilerKnownMember(objectType, expr.Property.Value, false); ok && member.Kind == CompilerKnownProperty {
 		a.compilerKnownMemberFacts[sourceTokenLocation(expr.Property.Token)] = member
-		if a.floatConstrainedValuePropertyBoundary(expr, objectType, member) {
-			return Type{Kind: InvalidType}, false
+		if typ, handled := a.inferFloatCheckedGetter(expr, objectType, member); handled {
+			return typ, typ.Kind != InvalidType
 		}
 		if member.ID == arenaHasResetHeadroomID {
 			a.recordArenaHeadroomObservation(expr)

@@ -47,14 +47,18 @@ func (a *Analyzer) analyzeJoinCommit(stmt *ast.JoinStatement, mayWait bool) {
 		a.addErrorAtTokenWithMetadata(identifier.Token, "", "A reference does not own the thread's join capability; join the owning binding.", "join requires an owned thread binding, got %s", typeDisplayName(symbol.Type))
 		return
 	}
-	if previous, joined := a.closedResources[identifier.Value]; joined {
+	if previous := a.closedResources[identifier.Value]; previous.Current {
 		kind := "thread"
 		if isTaskType(valueType) {
 			kind = "task"
 		}
 		a.addErrorAtTokenWithMetadata(identifier.Token, "",
 			"join consumes the one-shot join capability; the handle stays usable for terminal inspection.",
-			"%s %s was already joined at %d:%d", kind, identifier.Value, previous.Line, previous.Column)
+			"%s %s was already joined at %d:%d", kind, identifier.Value, previous.CurrentAt.Line, previous.CurrentAt.Column)
+		return
+	}
+	if future := a.closedResources[identifier.Value]; future.AtExit && !future.Current {
+		a.addErrorAtTokenWithMetadata(identifier.Token, "", "Leave the one-shot join to its registered defer, or remove that cleanup and join explicitly.", "join capability of %s is already required by registered defer at %d:%d", identifier.Value, future.ExitAt.Line, future.ExitAt.Column)
 		return
 	}
 	if mayWait {

@@ -37,7 +37,8 @@ func floatCoreReceiver(typ Type) bool {
 // compilerKnownFloatMembers registers the family for the exact receiver type:
 // value-producing members keep T, classification returns bool, Clamp is
 // Result[T, RangeError]. A constrained receiver's value-producing getter has
-// the checked Result[T, ContractError] shape (§ 9.4(4)).
+// the checked Result[T, ContractError] shape exactly when its type-level
+// contracts admit a violating result (floatGetterCanViolate, § 9.4(4)).
 // Rules: rules/library/core-library.md — §§ 9.3–9.4.
 func compilerKnownFloatMembers(typ Type) []CompilerKnownMember {
 	if !floatCoreReceiver(typ) {
@@ -49,7 +50,7 @@ func compilerKnownFloatMembers(typ Type) []CompilerKnownMember {
 		result := typ
 		if strings.HasPrefix(name, "Is") {
 			result = boolType
-		} else if hasContracts(typ) {
+		} else if hasContracts(typ) && floatGetterCanViolate(typ, name) {
 			result = compilerKnownResult(typ, builtinType("ContractError"))
 		}
 		members = append(members, CompilerKnownMember{ID: "CKM-FLOAT-" + strings.ToUpper(name), Name: name, Kind: CompilerKnownProperty, Result: result,
@@ -99,20 +100,6 @@ func (a *Analyzer) rejectCompilerKnownPropertyCall(expr *ast.CallExpression, mem
 	a.addErrorAtTokenWithMetadata(member.Property.Token, "",
 		"Write "+member.Object.String()+"."+known.Name+" without parentheses; "+known.Name+" is a read-only property.",
 		"%s.%s is a property and cannot be called", typeDisplayName(receiver), known.Name)
-}
-
-// floatConstrainedValuePropertyBoundary names the not yet implemented checked
-// getter of a contract-constrained float (MD-150 § 4): its candidate must be
-// validated before a successful T exists, so no unchecked T is produced.
-// Rules: rules/library/core-library.md — § 9.4(4).
-func (a *Analyzer) floatConstrainedValuePropertyBoundary(expr *ast.MemberExpression, receiver Type, member CompilerKnownMember) bool {
-	if !strings.HasPrefix(member.ID, "CKM-FLOAT-") || !floatCoreValueProperty(member.Name) || !hasContracts(receiver) {
-		return false
-	}
-	a.addErrorAtTokenWithMetadata(expr.Property.Token, "",
-		"Convert to the carrier explicitly for the unconstrained value, for example float64(value)."+member.Name+"; the checked Result-valued getter of a constrained type is not implemented yet.",
-		"%s.%s on the constrained type %s needs contract validation of its result, which this compiler does not implement yet (MD-150 § 4)", typeDisplayName(receiver), member.Name, typeDisplayName(receiver))
-	return true
 }
 
 // rejectUnavailableFloatConstant enforces MD-150 § 7 on a constrained float:

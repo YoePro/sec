@@ -333,12 +333,34 @@ LogicalResult StringViewDecodeNextOp::verify() {
   return success();
 }
 // MD-126: the rune count observes a string Place without reading its value.
-// Rules: rules/compiler/semantic_ir.md 17(9).
+// P23 phase A: it also counts the scalars of a string value (string.Len),
+// which needs no P16 Place and therefore no slice schema.
+// Rules: rules/compiler/semantic_ir.md 17(9);
+// rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 10-11.
 LogicalResult StringRuneLenOp::verify() {
+  if (isa<StringType>(getSource().getType())) {
+    if (!isCountType(*this, getLength().getType()))
+      return emitOpError("rune length of a string value requires a uint count result");
+    return success();
+  }
   if (failed(requireSliceSchema(*this)))
     return failure();
   if (!stringPlace(getSource().getType()) || !isCountType(*this, getLength().getType()))
     return emitOpError("rune length requires a string Place and uint count result");
+  return success();
+}
+// P23 § 5 (MD-058): value.SizeOf counts UTF-8 payload bytes as uint.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — § 10.
+LogicalResult StringByteLenOp::verify() {
+  if (!isa<StringType>(getSource().getType()) || !isCountType(*this, getLength().getType()))
+    return emitOpError("byte length requires a !sec.string value and uint count result");
+  return success();
+}
+// P23 § 12: both operands are string values; the result is i1.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — § 12.
+LogicalResult StringEqualsOp::verify() {
+  if (!isa<StringType>(getLeft().getType()) || !isa<StringType>(getRight().getType()))
+    return emitOpError("string equality requires two !sec.string values");
   return success();
 }
 // The bounds predicate does not read elements or compute physical addresses.

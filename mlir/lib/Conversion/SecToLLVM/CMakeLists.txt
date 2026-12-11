@@ -5,6 +5,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   Decimals.cpp
   FloatRemainder.cpp
   TaggedValues.cpp
+  Strings.cpp
   UnitDimensions.cpp
   StructProjections.cpp
   ProvenBranches.cpp

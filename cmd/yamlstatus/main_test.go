@@ -21,7 +21,7 @@ func writeFixture(t *testing.T, dir, name, content string) {
 
 func TestCollectGovernanceStats(t *testing.T) {
 	dir := t.TempDir()
-	writeFixture(t, dir, "index.yaml", "schema_version: 1\nfragments:\n  - path: core.yaml\n")
+	writeFixture(t, dir, "index.yaml", indexYAML("core.yaml"))
 	writeFixture(t, dir, "core.yaml", `schema_version: 1
 area: core
 integrations:

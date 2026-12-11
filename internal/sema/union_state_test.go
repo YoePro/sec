@@ -55,7 +55,7 @@ fn Unrefined(flag: bool) void {
 }
 `
 	errors := analyzeSourceRaw(t, input)
-	if len(errors) != 1 || !strings.Contains(errors[0].Message, "variable state is unassigned") || errors[0].Line != 20 {
+	if len(errors) != 1 || !strings.Contains(errors[0].Message, "union binding state may still be empty here") || errors[0].Line != 20 {
 		t.Fatalf("errors = %+v, want the false path of is Running to leave state unassigned", errors)
 	}
 }
@@ -155,7 +155,7 @@ func TestUnionEmptyMatchPatternDiagnostics(t *testing.T) {
 		{19, "match on state must handle its possibly empty state; add an empty arm or _"},
 		{27, "unreachable empty match arm; state is always initialized here"},
 		{42, "duplicate empty match arm"},
-		{57, "variable state is unassigned"},
+		{57, "union binding state may still be empty here"},
 	}
 	if len(errors) != len(wants) {
 		t.Fatalf("errors = %+v, want %d", errors, len(wants))
@@ -227,7 +227,7 @@ fn BreakKeepsEmpty(flag: bool) void {
 }
 `
 	analyzer, errors := analyzeSourceWithAnalyzerRaw(t, input)
-	if len(errors) != 1 || errors[0].Line != 49 || !strings.Contains(errors[0].Message, "variable state is unassigned") {
+	if len(errors) != 1 || errors[0].Line != 49 || !strings.Contains(errors[0].Message, "union binding state may still be empty here") {
 		t.Fatalf("errors = %+v, want only the break path to leave state unassigned", errors)
 	}
 	for expr, fact := range analyzer.resolvedStateTests {

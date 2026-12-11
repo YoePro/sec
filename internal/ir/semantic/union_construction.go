@@ -62,6 +62,9 @@ func (fb *functionBuilder) buildUnionConstruction(expr ast.Expression, plan sema
 		var value builtValue
 		if operand.Defaulted {
 			value, err = fb.buildResolvedDefault(operand.Type, *operand.Default, locationFromExpression(operand.Source))
+			if err == nil {
+				fb.markDefaultOrigin(value.id, DefaultContextPayloadField, operand.Default.Kind)
+			}
 		} else {
 			value, err = fb.buildExpr(operand.Source, expected)
 		}

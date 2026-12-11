@@ -27,11 +27,19 @@ func (a *Analyzer) addUnavailableOwnershipDiagnostic(place Place, movedKey strin
 		label = "earlier ownership action on one continuing path"
 		explanation = fmt.Sprintf("Every continuing path leaves %s unavailable after it was %s. The related action is one witness; the paths may end ownership in different ways.", place.String(), availabilityReasonPhrase(reason))
 	}
+	related := []RelatedLocation{ownershipSourceLocation(place)}
+	for _, origin := range a.availabilityStates[movedKey].Origins {
+		if origin.Source.File == movedAt.File && origin.Source.Line == movedAt.Line && origin.Source.Column == movedAt.Column {
+			continue
+		}
+		endLine, endColumn := origin.Source.EndPosition()
+		related = append(related, RelatedLocation{EndLine: endLine, EndColumn: endColumn, File: origin.Source.File, Line: origin.Source.Line, Column: origin.Source.Column, Label: "ownership " + availabilityReasonPhrase(origin.Reason) + " on another continuing path"})
+	}
 	endLine, endColumn := token.EndPosition()
 	a.appendError(Error{
 		ID: id, Message: fmt.Sprintf(format, args...), Help: explanation + " " + help,
 		File: token.File, Line: token.Line, Column: token.Column, EndLine: endLine, EndColumn: endColumn,
 		PreviousFile: movedAt.File, PreviousLine: movedAt.Line, PreviousColumn: movedAt.Column, RelatedLabel: label,
-		Related: []RelatedLocation{ownershipSourceLocation(place)},
+		Related: related,
 	})
 }

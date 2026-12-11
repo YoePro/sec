@@ -335,6 +335,8 @@ integrations:
       - internal/sema/place.go
       - internal/sema/semantic_facts.go
       - internal/sema/analyzer_union_state.go
+      - internal/sema/union_state_facts.go
+      - cmd/lsp/union_state_hover.go
       - internal/cst/roles.go
       - internal/sema/union_empty_advisory.go
       - internal/diagnostics/diagnostics.go
@@ -352,6 +354,8 @@ integrations:
       - testdata/union_invalid.sec
       - internal/parser/control_flow_forms_test.go
       - internal/sema/union_state_test.go
+      - internal/sema/union_state_facts_test.go
+      - cmd/lsp/union_state_hover_test.go
       - internal/formatter/formatter_test.go
       - testdata/sema/union_state_tests_valid.sec
       - testdata/sema/union_state_tests_invalid.sec
@@ -400,13 +404,17 @@ integrations:
       - "variant proofs cross joins (2026-11-08, TestVariantProofsCrossJoins): if branches, while loops (break edges and the condition-false exit, so while-condition variant tests refine the exit) and direct assignments of a variant constructor (`x = Some(1)`, `c = Choice.No`)"
       - "MD-042 reachable-state proofs extended 2026-11-07 (TestReachableStateProofsForMutableBindingsAndOption): mutable bindings and owned by-value parameters use version-tracked path facts invalidated by assignment, any call and loop entry; Option subjects and the parser's `is None` form participate; `is not` facts excluding every other variant prove the remaining one (early exit); Semantic IR proofs stay union-only, so Option/Result plans carry no proof"
       - "recursive union through Owner (unions.md § 18 Amendment Owner; resolves MD-018 decision 2026-12-01): accept `next: Owner[List[T]]` once Owner types and the layout boundary exist, keep a user-declared by-value Box rejected, and restore testdata/union_valid.sec to the canonical § 18 form"
+      - "union empty initialization state formalized (2026-12-11; unions.md §§ 7.1–7.3, 12, 26) — a mutable NonDefaultable union binding declared without an initializer is published as ResolvedBinding.EmptyInitialization (Option and Result excluded, a Defaultable union receives its default), and every read, pass, return, store, borrow or capture of such a binding where a union value is required reports S1286 naming the empty state (\"union binding state may still be empty here; empty is initialization state, not a State value\", related label \"declared here empty, without a union value\", help to assign a variant or handle `is empty`/an `empty` arm) instead of the legacy generic unassigned-variable wording; state tests, refinement, empty match arms and moved-from (S1088) behaviour are unchanged (TestUnionEmptyInitializationState, updated union_state, if/switch/while flow, borrow and must-use diagnostic tests)"
+      - "union state facts in diagnostics and LSP (2026-12-11; unions.md §§ 7.1, 8.1, 8.3, 10.1–10.4, flowcontrol_match.md § 5, lsp.md Hover) — diagnostics name the empty initialization state at every read/pass/return/store/borrow/capture, impossible and inactive state tests, and empty-aware exhaustiveness; Sema records ResolvedUnionState at binding uses (possibly empty with its declaration, proven active variant with construction/state-test provenance, or initialized without a proven variant) and LSP hover presents it as Union state next to the ownership Availability section, while hover on `match` presents the match plan's exhaustiveness verdict, unguarded cases, catch-all, reachable empty state and its arm, and the reachable-state proof"
     remaining:
-      - formalize mutable NonDefaultable union declarations as source-observable empty initialization state rather than only legacy unassigned state
       - record active-variant refinement for later member and payload analyses (beyond match exhaustiveness and impossible state tests), and keep a proof across calls that provably cannot reach the binding (today every call invalidates mutable-binding proofs)
       - provide complete backend layout metadata, equality lowering, construction, match, destruction, and runtime-dependent empty-state lowering
-      - expose empty-state, active-variant, ownership, and exhaustiveness facts through diagnostics and LSP
       - add complete parser recovery, formatter, valid/invalid, dataflow, LSP, Semantic IR, MLIR, and end-to-end coverage
     verification:
+      - command: "go test ./internal/sema; go test ./cmd/lsp -run 'PlaceUse|InactiveArm|UnionState|MatchCoverage|SomeConstructor|CompareExchange|ErrorPattern|Union'"
+        result: "Passed 2026-12-11 (TestResolvedUnionStateAtUses, TestUnionStateAndMatchCoverageHover; Sema 44.6s with only the four known unrelated failures, LSP 101.5s; vet clean; overlay excluded the other agent's in-progress files)"
+      - command: "go test ./internal/sema; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'Union|Empty|Unassigned|NestedMatch|StateTest|Diagnostic'; go test ./cmd/lsp -run 'Union|Empty|Unassigned|NestedMatch'"
+        result: "Passed 2026-12-11 apart from failures shown independent of this change by rerunning them with the change reverted (Sema: TestImplInvalidFixture, TestMatchContinuingOwnership, TestParameterUsageCompleteOperations, TestUnitMetadataDeclarationsAreUnique; CLI: TestBuildDiagnosticCatalogContainsEveryRegisteredDefinition retired-count) (CLI 228.2s, LSP 22.8s, vet clean; overlay excluded the other agent's in-progress cmd/compiler/defer_lifecycle_test.go and internal/sema/ownership_use_diagnostics.go) — closes the whole empty-initialization formalization item."
       - command: go test -race ./internal/sema -run 'OwnerRecursiveUnion|UnionValidFixture|GenericStorage' -count=1 -timeout=90s
         result: Passed 2026-12-01 (1.263s), including concrete substitution and deterministic generic layout regressions. Traceability passed (0.213s); go vet ./internal/sema ./cmd/compiler ./cmd/lsp passed. No full repository/compiler/LSP suite claimed.
       - command: go test ./internal/sema ./cmd/compiler ./cmd/lsp -run 'OwnerRecursiveUnion|UnionValidFixture|GenericStorage' -count=1 -timeout=120s
@@ -2210,6 +2218,7 @@ integrations:
       - rules/memory/ownership.md
       - rules/memory/layout.md
     code:
+      - internal/sema/struct_layout_specialization.go
       - internal/ast/ast.go
       - internal/parser/parser.go
       - internal/parser/expression.go
@@ -2220,6 +2229,7 @@ integrations:
       - internal/sema/analyzer_struct_resolution.go
       - internal/sema/place.go
     tests:
+      - internal/sema/struct_layout_specialization_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/defaults_test.go
@@ -2251,18 +2261,24 @@ integrations:
       - acyclic module-level non-generic struct declarations are resolved in semantic dependency order rather than source order, including multi-hop forward field graphs whose complete nested shapes are consumed by member analysis
       - dependency ordering and S1055 recursive-layout paths traverse non-generic named by-value wrappers around structs, preserving wrapper nominal identity while exposing the complete underlying field shape and rejecting wrapper-mediated infinite-size cycles
       - "MD-019 struct layout modifiers frontend (2026-12-10; grammar.md § 19(1), struct.md § 15A, layout.md §§ 27-29): the parser keeps `pack(N)`/`minAlign(N)` after `struct` and `minAlign(N)`/`byteOffset(N)` after a field type (before its tag) as ast.LayoutModifier nodes with name, argument and closing-paren span; an unknown name in a modifier position is kept for Sema, a name without `(` is a parse error that keeps the body, and a later-line field after a missing comma still recovers; `@pack`/`@minAlign`/`@byteOffset` stay unknown attributes with a hint to the inline spelling. Sema (struct_layout_modifiers.go) validates top-level and impl-nested structs after field resolution: S1301 struct.layout-modifier-invalid-argument (missing/empty, not a compile-time integer, not a positive power of two, negative offset), S1302 struct.layout-modifier-invalid-placement (unknown name, pack/byteOffset on the wrong declaration, repeated kind), S1303 struct.layout-modifier-conflict (byteOffset not a multiple of the effective alignment = type alignment capped by pack and raised by minAlign, offsets that reorder or overlap earlier fields), and S1304 borrowing.misaligned-field-reference for ref/ref mut through a packed struct whose guaranteed alignment is below the referent's or unknown; by-value access stays allowed. Validated facts are exposed through StructLayoutModifiersOf and per-token StructLayoutModifierAt; LSP hover shows value and meaning; the formatter hugs `(` and keeps one space between modifiers and before `{`. Explanations in declarations_names.json and ownership_memory.json. Tests: internal/parser/struct_layout_modifiers_test.go, internal/sema/struct_layout_modifiers_test.go, internal/formatter/struct_layout_modifiers_test.go, cmd/lsp/struct_layout_modifier_hover_test.go. Bodyless foreign structs are not parseable yet and their modifier rejection stays with ffi.yaml MD-019 foreign layout validation; ResolvedLayout use of the facts stays with memory.yaml"
+      - "derived struct equality (2026-12-11; struct.md § 13, operators.md § 51(1)–(5)) — Sema records ResolvedStructCompareEQ/NE with a ResolvedStructEquality plan (stored fields in declaration order, each field's own equality resolved exactly as field == field, nested structs as nested plans, Unavailable naming a field without a runtime equality such as a string field until P23); Semantic IR evaluates both operands once, compares field by field through struct.extract-field with int/char/enum/float (oeq, NaN unequal, -0.0 equal) compare, a typed bool merge and duration nanoseconds, leaves at the first unequal field and negates for !=; the result reaches verified Sec MLIR. Comparisons of constrained named integers and floats now resolve over the carrier (a bool result cannot violate a contract). Physical struct values reach LLVM with SEC-MLIR-P24 (lowering.layout P24-45), so native execution follows that package (TestStructEqualityPlan, TestStructEqualityLowersFieldByField, TestStructEqualityNamesUnloweredFieldEquality, TestStructEqualityEmitsVerifiedSecMLIR)"
+      - "associated declarations in dependency ordering and recursive-layout validation (2026-12-11; struct.md, layout.md, union.md) — the by-value layout graph now collects impl-member type declarations as `Owner.Name` nodes with their owner scope, and field references resolve through the owner's associated types first (walking outward to module scope), so S1055 reports paths such as Tree.root -> Tree.Node.parent -> Tree; mixed struct/union containment, wrapper/array mediation, finite nominal reference cycles, and forward ordering were verified unchanged before every field-dependent analysis"
+      - "MD-019 generic-dependent layout modifier arguments (2026-12-11; compile_time_evaluation.md § 4(6), struct.md § 15A) — a pack/minAlign/byteOffset argument naming a generic parameter of its struct is no longer rejected: the declaration records it as dependent, and every concrete specialization formed by a type reference evaluates it once with the generic arguments substituted under the active plan (type-form X.SizeOf now folds in layout arguments for named and substituted types). The evaluated facts are recorded per specialization (StructLayoutSpecializationOf; StructLayoutModifiersOf returns them for a concrete instance and nothing for the unspecialized template), field placement is revalidated for the specialization, and S1301/S1303 are reported at the instantiating type reference with the modifier as related location; references formed before declaration validation are validated afterwards. LSP hover on a dependent modifier lists each specialization's evaluated value"
     remaining:
-      - "MD-019 generic-dependent layout modifier arguments (split 2026-12-10 from the closed MD-019 frontend item; compile_time_evaluation.md § 4(6)): a `pack`/`minAlign`/`byteOffset` argument that depends on a struct's generic parameter (for example `minAlign(T.AlignOf)`) is evaluated per concrete specialization and CompilationPlan, validated with S1301/S1303 at the instantiation, and recorded per specialization; today it is rejected with S1301 as not yet evaluable"
-      - extend dependency-ordered struct resolution and recursive-layout validation through associated declarations, mixed struct/union containment, and finite nominal reference cycles before every field-dependent analysis
       - lower generic structs across all supported operations
       - extend the implemented schema-9 copy-trivial struct path with later-package move, semantic-copy, borrow, cleanup, and ownership-sensitive spread cases
       - support reference and slice fields consistently across every backend path
       - complete partial-move and partial-initialization masks for nested aggregates
       - represent and lower construction-failure cleanup for already initialized nontrivial fields
-      - complete derived struct equality lowering
       - validate explicit foreign-compatible struct layout contracts
       - synchronize remaining struct diagnostics and valid, invalid, recovery, ownership, cleanup, FFI, and end-to-end tests
     verification:
+      - command: "go test ./internal/sema ./internal/parser; go test ./cmd/compiler ./cmd/lsp -run 'Layout|Generic|Struct'; go test ./cmd/lsp -run LayoutModifierHover"
+        result: "Passed 2026-12-11 (TestGenericDependentLayoutModifiersAreSpecialized, TestGenericDependentLayoutModifierHover; Sema suite except four known unrelated failures, parser ok, CLI 57.7s, LSP 176.6s; traceability: no untraced function of this change; overlay excluded the other agent's in-progress files)"
+      - command: "go test ./internal/sema -run 'Associated|Layout|Struct|Union'; go test ./cmd/compiler ./cmd/lsp -run 'Struct|Layout|Impl|Nested|Recursive|Associated'"
+        result: "Passed 2026-12-11 (TestAssociatedDeclarationsJoinLayoutCycles plus the full Sema suite except four known unrelated failures; CLI 94.8s, LSP 157.0s; vet and traceability clean; overlay excluded the other agent's in-progress files)"
+      - command: "go test ./internal/sema -run 'Struct|Equal|Compar|Operator|Contract|Float|Enum|Duration|Bool|Literal|Named'; go test ./internal/ir/semantic ./internal/lowering/secmlir; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'Struct|Equal|Compar|Operator|Named|Float|Contract|Enum|Duration|Bool'; go test ./cmd/lsp -run 'Struct|Equal|Operator'"
+        result: "Passed 2026-12-11 (Sema 3.0s, IR 15.0s, secmlir 4.4s, CLI 212.6s, LSP 57.4s, vet clean; overlay excluded two in-progress files of the other agent, cmd/compiler/defer_lifecycle_test.go and internal/sema/ownership_use_diagnostics.go) — closes the whole derived struct equality lowering item; the obsolete Package 13 struct-equality boundary case was removed."
       - command: go test ./internal/parser -run Struct -count=1
         result: passed
       - command: go test ./internal/sema -run Struct -count=1

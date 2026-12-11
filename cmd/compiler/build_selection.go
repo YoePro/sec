@@ -22,9 +22,15 @@ type buildSelection struct {
 // selectBuildJobs preserves standalone file builds and selects declared Target
 // Variants for `sec build <TargetName>`. A platform override filters the same
 // logical build, rather than reserving a separate number per Variant.
-// Rules: rules/projects/projects.md — §§17,19,21,26,29(3–5),30(1–2),36.
+// The selected build profile (--profile, else [build].profile) separates the
+// default output bin/<target>/<variant>/<profile>/<artifact>.
+// Rules: rules/projects/projects.md — §§17,19,20(4),21,22,26,29(3–5),30(1–2),36.
 func selectBuildJobs(options buildCommandOptions) (buildSelection, error) {
 	if info, err := os.Stat(options.InputFile); err == nil && !info.IsDir() {
+		if options.Profile != "" {
+			// A source-file build has no Target output layout to separate.
+			return buildSelection{}, fmt.Errorf("--profile selects the build profile of a declared Target; use sec build <TargetName> --profile %s", options.Profile)
+		}
 		if err := validateBuildCounterManifest(options.InputFile); err != nil {
 			return buildSelection{}, err
 		}
@@ -116,6 +122,9 @@ func selectBuildJobs(options buildCommandOptions) (buildSelection, error) {
 	}
 	build, _ := doc.Table("build")
 	profile, _ := build["profile"].(string)
+	if options.Profile != "" {
+		profile = options.Profile
+	}
 	seen := map[string]bool{}
 	for _, value := range variants {
 		name, ok := value.(string)
@@ -137,10 +146,10 @@ func selectBuildJobs(options buildCommandOptions) (buildSelection, error) {
 			continue
 		}
 		job := options
-		job.InputFile, job.Target = input, platform
+		job.InputFile, job.Target, job.Profile = input, platform, profile
 		if !options.OutputSet {
 			if !project.ValidProjectKey(profile) {
-				return buildSelection{}, fmt.Errorf("named Target output requires a configured [build].profile or explicit -o")
+				return buildSelection{}, fmt.Errorf("named Target output requires a configured [build].profile, --profile or explicit -o")
 			}
 			filename := artifact
 			if platform.OS == "windows" && !strings.HasSuffix(filename, ".exe") {

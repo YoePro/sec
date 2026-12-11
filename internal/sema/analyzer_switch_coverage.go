@@ -56,6 +56,12 @@ func (a *Analyzer) reportSwitchCoverage(token, previous lexer.Token, id, format 
 		PreviousFile: previous.File, PreviousLine: previous.Line, PreviousColumn: previous.Column, RelatedLabel: label})
 }
 
+// analyzeSwitchRangeCase validates compatible ordered bounds. Primitive float
+// bounds supply the same contextual scalar type as ordinary switch case values,
+// so negative literals retain float32/target-float identity rather than acquiring
+// the default literal format during their unary operation.
+// Rules: rules/control-flow/flowcontrol_switch.md — §8;
+// rules/types/types.md — numeric literals and contextual typing.
 func (a *Analyzer) analyzeSwitchRangeCase(item *ast.SwitchRangeCase, subjectType Type) {
 	if !isOrderedSwitchType(subjectType) {
 		a.addErrorAtToken(item.Token, "switch range requires ordered subject type")
@@ -65,13 +71,13 @@ func (a *Analyzer) analyzeSwitchRangeCase(item *ast.SwitchRangeCase, subjectType
 		return
 	}
 	if item.Range.Start != nil {
-		startType, _ := a.inferExpression(item.Range.Start)
+		startType, _ := a.inferSwitchRangeBound(item.Range.Start, subjectType)
 		if startType.Kind != InvalidType && !canRangeBoundType(subjectType, startType, item.Range.Start) {
 			a.addErrorAtToken(expressionToken(item.Range.Start), "switch range must be compatible with subject type %s, got %s", typeDisplayName(subjectType), typeDisplayName(startType))
 		}
 	}
 	if item.Range.End != nil {
-		endType, _ := a.inferExpression(item.Range.End)
+		endType, _ := a.inferSwitchRangeBound(item.Range.End, subjectType)
 		if endType.Kind != InvalidType && !canRangeBoundType(subjectType, endType, item.Range.End) {
 			a.addErrorAtToken(expressionToken(item.Range.End), "switch range must be compatible with subject type %s, got %s", typeDisplayName(subjectType), typeDisplayName(endType))
 		}

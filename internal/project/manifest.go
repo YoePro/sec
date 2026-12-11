@@ -103,6 +103,11 @@ func parseManifest(path, text, completing string) (*Manifest, []ManifestError) {
 	for _, issue := range ValidateStackBudgetTables(text) {
 		diagnostics = append(diagnostics, ManifestError{Line: issue.Line, Message: issue.Message, ID: issue.ID})
 	}
+	// MD-045: every analysis-contract trust table, selected or not, must be
+	// valid (projects.md § 54(3)).
+	for _, issue := range ValidateTrustTables(text) {
+		diagnostics = append(diagnostics, ManifestError{Line: issue.Line, Message: issue.Message, ID: issue.ID})
+	}
 	var counters map[string]BuildCounter
 	if len(diagnostics) == 0 {
 		var counterErrors []ManifestError

@@ -186,6 +186,17 @@ func (fb *functionBuilder) contractViolationError(errorType sema.Type, predicate
 		return builtValue{}, fb.unsupported("ConversionError.Contract", token)
 	}
 	contractType := conversion.Variants[contractIndex].Payload
+	payload, err := fb.contractErrorViolation(contractType, predicate, token, loc)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: UnionVariantIndex(contractIndex), Operands: []ValueID{payload.id}, PayloadActions: []UnionPayloadAction{UnionPayloadCopyTrivial}, Location: loc}, conversionType), nil
+}
+
+// contractErrorViolation constructs ContractError.Violation { Kind,
+// DeclarationIndex } for one violated predicate.
+// Rules: rules/types/contracts.md — § 13.1.
+func (fb *functionBuilder) contractErrorViolation(contractType TypeID, predicate sema.ResolvedContractPredicate, token lexer.Token, loc Location) (builtValue, error) {
 	contract, ok := fb.owner.unionDefinition(contractType)
 	if !ok {
 		return builtValue{}, fb.unsupported("ContractError union definition", token)
@@ -219,8 +230,7 @@ func (fb *functionBuilder) contractViolationError(errorType sema.Type, predicate
 		violation.UnionFields = append(violation.UnionFields, field.Name)
 		violation.PayloadActions = append(violation.PayloadActions, UnionPayloadCopyTrivial)
 	}
-	payload := fb.result(violation, contractType)
-	return fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: UnionVariantIndex(contractIndex), Operands: []ValueID{payload.id}, PayloadActions: []UnionPayloadAction{UnionPayloadCopyTrivial}, Location: loc}, conversionType), nil
+	return fb.result(violation, contractType), nil
 }
 
 // unionVariantIndexByName finds a variant by its declared name, or -1.
@@ -267,6 +277,29 @@ func (fb *functionBuilder) buildFloatContractPredicate(predicate sema.ResolvedCo
 		}
 	case "Finite":
 		fails(Operation{Kind: OpFloatClassify, FloatCore: "finite", Operands: []ValueID{value.id}, Location: loc})
+	case "In":
+		// Any ordered-equal member (or NaN by classification) passes; the
+		// chain's fall-through fails unconditionally.
+		passed := fb.newBlock()
+		member := func(holds builtValue) {
+			next := fb.newBlock()
+			fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{holds.id}, Successors: []BranchTarget{{Block: passed.ID}, {Block: next.ID}}, Location: loc})
+			fb.current = next
+		}
+		for _, bits := range predicate.FloatValues {
+			op := Operation{Kind: OpFloatCompare, IntegerCompare: IntegerCompareEQ, Operands: []ValueID{value.id, float(bits).id}, Location: loc}
+			op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, carrierType, op)
+			member(fb.result(op, boolType))
+		}
+		if predicate.FloatNaN {
+			op := Operation{Kind: OpFloatClassify, FloatCore: "nan", Operands: []ValueID{value.id}, Location: loc}
+			op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, carrierType, op)
+			member(fb.result(op, boolType))
+		}
+		always := true
+		failIf(fb.result(Operation{Kind: OpConstBool, Bool: &always, Location: loc}, boolType))
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: passed.ID}}, Location: loc})
+		fb.current = passed
 	default:
 		return fb.unsupported(predicate.Kind+" contract check on a float carrier", token)
 	}

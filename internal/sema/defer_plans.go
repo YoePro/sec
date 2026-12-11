@@ -47,9 +47,19 @@ type ResolvedDeferPlan struct {
 	// ArenaInvalidations are future direct body sites, not effects applied at
 	// registration. Their body CFG still determines whether/how often they run.
 	ArenaInvalidations []DeferredArenaInvalidation
+	// Effects are canonical may/unknown callable effects, populated on query
+	// after callable linking. They are not an execution schedule or proof that
+	// a conditional body site executes on every exit.
+	Effects CallableDomainSummary
+	// ResourceSites retain concrete future direct owned-root Close/join sites.
+	// Their execution and multiplicity remain governed by the body CFG.
+	ResourceSites []ResolvedDeferredResourceSite
+	// OwnershipEnds are direct validated terminal uses in this body, not
+	// registration-time consumption or a guarantee of unconditional execution.
+	OwnershipEnds []ResolvedOwnedCleanupCancellation
 }
 
-// recordResolvedDeferPlan publishes captures and future direct Arena invalidation
+// recordResolvedDeferPlan publishes captures and future direct Arena/resource
 // sites already resolved by the body checker, without inferring types, copying
 // owned values or resolving names again. The borrow checker retains these same
 // dependencies until invocation exit; future sites do not invalidate continuation.
@@ -63,6 +73,8 @@ func (a *Analyzer) recordResolvedDeferPlan(stmt *ast.DeferStatement, identity Re
 	sort.Strings(keys)
 	plan := ResolvedDeferPlan{Identity: identity, Invocation: invocation, Body: body}
 	plan.ArenaInvalidations = a.deferredArenaInvalidations(body)
+	plan.ResourceSites = a.deferredResourceSitesOf(body)
+	plan.OwnershipEnds = a.deferredOwnershipEnds(body)
 	for _, key := range keys {
 		capture := a.deferCaptures[key]
 		kind := DeferCaptureValueUse
@@ -85,6 +97,14 @@ func (a *Analyzer) recordResolvedDeferPlan(stmt *ast.DeferStatement, identity Re
 // the semantic identities needed by cleanup consumers.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package17.md — §§42–43,79.
 func cloneResolvedDeferPlan(plan ResolvedDeferPlan) ResolvedDeferPlan {
+	plan.Effects = cloneDeferredEffectSummary(plan.Effects)
+	plan.OwnershipEnds = cloneDeferredOwnershipEnds(plan.OwnershipEnds)
+	if plan.ResourceSites != nil {
+		plan.ResourceSites = append([]ResolvedDeferredResourceSite(nil), plan.ResourceSites...)
+		for i := range plan.ResourceSites {
+			plan.ResourceSites[i].Place = cloneSlicePlanPlace(plan.ResourceSites[i].Place)
+		}
+	}
 	if plan.ArenaInvalidations != nil {
 		plan.ArenaInvalidations = append([]DeferredArenaInvalidation(nil), plan.ArenaInvalidations...)
 		for index := range plan.ArenaInvalidations {
@@ -103,10 +123,11 @@ func cloneResolvedDeferPlan(plan ResolvedDeferPlan) ResolvedDeferPlan {
 }
 
 // ResolvedDeferPlanOf returns detached validated captures, their required
-// invocation lifetime and future direct Arena sites without inference, identity
-// allocation or flow mutation.
+// invocation lifetime, future direct Arena/resource sites and the completed callable
+// may/unknown summary without inference, identity allocation or flow mutation.
+// Summaries are queried after linking rather than frozen during body visitation.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package17.md — §§42–43,79.
-// rules/memory/arena.md — §52.
+// rules/memory/arena.md — §52; rules/compiler/semantic_ir.md — §44(2).
 func (a *Analyzer) ResolvedDeferPlanOf(stmt *ast.DeferStatement) (ResolvedDeferPlan, bool) {
 	if a == nil || stmt == nil {
 		return ResolvedDeferPlan{}, false
@@ -115,5 +136,7 @@ func (a *Analyzer) ResolvedDeferPlanOf(stmt *ast.DeferStatement) (ResolvedDeferP
 	if !ok {
 		return ResolvedDeferPlan{}, false
 	}
-	return cloneResolvedDeferPlan(plan), true
+	plan = cloneResolvedDeferPlan(plan)
+	plan.Effects = a.callGraph.DomainSummary(plan.Body)
+	return plan, true
 }

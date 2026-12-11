@@ -128,17 +128,28 @@ func (fb *functionBuilder) buildShapedFloatSign(expr ast.Expression) (builtValue
 	if err != nil {
 		return builtValue{}, true, err
 	}
-	operand, err := fb.buildExpr(prefix.Right, typeID)
+	// A contract-bearing type admits the signed value but not necessarily
+	// the unsigned operand (-80.0 of `range -100..50`): the sign is applied
+	// in the carrier and only the Sema-proven result becomes T.
+	operandType := typeID
+	if named, _ := fb.owner.module.Types.Lookup(typeID); named.Kind == TypeNamed && len(named.Contracts) > 0 {
+		operandType = integerCarrierOf(fb.owner.module.Types, typeID)
+	}
+	operand, err := fb.buildExpr(prefix.Right, operandType)
 	if err != nil {
 		return builtValue{}, true, err
 	}
-	if operand.typ != typeID {
+	if operand.typ != operandType {
 		return builtValue{}, true, fmt.Errorf("shaped float sign operand type mismatch")
 	}
-	if prefix.Operator == "+" {
-		return operand, true, nil
+	signed := operand
+	if prefix.Operator == "-" {
+		signed = fb.result(Operation{Kind: OpFloatNeg, Operands: []ValueID{operand.id}, Location: location(prefix.Token)}, operandType)
 	}
-	return fb.result(Operation{Kind: OpFloatNeg, Operands: []ValueID{operand.id}, Location: location(prefix.Token)}, typeID), true, nil
+	if operandType != typeID {
+		signed = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{signed.id}, Location: location(prefix.Token)}, typeID)
+	}
+	return signed, true, nil
 }
 
 // P20 core floating operations (package20.md §§ 28–36, 63, 66–68): total,
@@ -264,6 +275,10 @@ func (fb *functionBuilder) buildFloatCoreCall(call *ast.CallExpression, member *
 // method, keeping the receiver's exact type as the value result.
 // Rules: rules/library/core-library.md — §§ 9.3–9.4; rules/mlir/packages/sec-mlir-dialect_package20.md — Amendment MD-150.
 func (fb *functionBuilder) buildFloatCoreProperty(member *ast.MemberExpression, known sema.CompilerKnownMember) (builtValue, bool, error) {
+	if plan, checked := fb.owner.analyzer.FloatCheckedGetterPlanOf(member); checked {
+		value, err := fb.buildFloatCheckedGetter(member, known, plan)
+		return value, true, err
+	}
 	if known.Kind != sema.CompilerKnownProperty || known.Result.Kind == sema.ResultType {
 		return builtValue{}, false, nil
 	}
@@ -420,4 +435,85 @@ func verifyFloatClampOperation(module *Module, op Operation, values map[ValueID]
 		return fmt.Errorf("invalid float.clamp-checked")
 	}
 	return nil
+}
+
+// buildFloatCheckedGetter lowers a value-producing getter of a constrained
+// float whose result can violate its contracts: the receiver's carrier value,
+// the P20 candidate operation in the carrier, every effective contract in
+// declaration order with a violation constructing
+// Err(ContractError.Violation { Kind, DeclarationIndex }), and Ok(T) only on
+// the path where every check passed. No unchecked T is materialized.
+// Rules: rules/library/core-library.md — § 9.4(4); rules/types/contracts.md — § 13.1.
+func (fb *functionBuilder) buildFloatCheckedGetter(member *ast.MemberExpression, known sema.CompilerKnownMember, plan sema.FloatCheckedGetterPlan) (builtValue, error) {
+	token := member.Property.Token
+	if plan.Unavailable != "" {
+		return builtValue{}, fb.unsupported("checked "+plan.ReceiverType.Name+"."+plan.Member+": "+plan.Unavailable, token)
+	}
+	operation, ok := floatCoreMethodOperations[known.ID]
+	if !ok {
+		return builtValue{}, fb.unsupported("float getter "+known.ID, token)
+	}
+	loc := location(token)
+	receiverType, err := fb.owner.internType(plan.ReceiverType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	carrierType, err := fb.owner.internType(plan.CarrierType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	resultType, err := fb.owner.internType(plan.ResultType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	contractType, err := fb.owner.internType(plan.ResultType.TypeArgs[1])
+	if err != nil {
+		return builtValue{}, err
+	}
+	boolType, err := fb.boolType()
+	if err != nil {
+		return builtValue{}, err
+	}
+	receiver, err := fb.buildExpr(member.Object, receiverType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	read := receiver
+	if receiverType != carrierType {
+		read = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{receiver.id}, Location: loc}, carrierType)
+	}
+	op := Operation{Kind: operation.kind, Operands: []ValueID{read.id}, FloatCore: operation.core, Location: loc}
+	op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, carrierType, op)
+	candidate := fb.result(op, carrierType)
+	join := fb.newBlock()
+	joined := fb.newValue(resultType, OwnershipImmediate, loc)
+	join.Parameters = []Value{joined}
+	for _, predicate := range plan.Predicates {
+		violation := fb.newBlock()
+		failIf := func(condition builtValue) {
+			next := fb.newBlock()
+			fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: next.ID}}, Location: loc})
+			fb.current = next
+		}
+		if err := fb.buildFloatContractPredicate(predicate, candidate, carrierType, boolType, failIf, token, loc); err != nil {
+			return builtValue{}, err
+		}
+		passed := fb.current
+		fb.current = violation
+		failure, err := fb.contractErrorViolation(contractType, predicate, token, loc)
+		if err != nil {
+			return builtValue{}, err
+		}
+		errResult := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{failure.id}, Location: loc}, resultType)
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{errResult.id}}}, Location: loc})
+		fb.current = passed
+	}
+	value := candidate
+	if receiverType != carrierType {
+		value = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{candidate.id}, Location: loc}, receiverType)
+	}
+	okResult := fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{value.id}, Location: loc}, resultType)
+	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{okResult.id}}}, Location: loc})
+	fb.current = join
+	return builtValue{id: joined.ID, typ: resultType}, nil
 }

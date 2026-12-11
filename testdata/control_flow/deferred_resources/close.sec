@@ -1,0 +1,42 @@
+module io
+type File struct { is_closed: bool }
+impl File { fn Close() void { self.is_closed = true } }
+fn OpenFile() File { return File { is_closed: false } }
+fn First(flag: bool) bool {
+    let mut file := OpenFile()
+    defer { if flag { file.Close() } else { file.Close() } }
+    return file.is_closed
+}
+fn Second() bool {
+    let mut file := OpenFile()
+    defer { file.Close() }
+    return file.is_closed
+}
+fn BodyLocal() void {
+    defer {
+        let mut file := OpenFile()
+        file.Close()
+    }
+}
+fn ImmediateOnly() void {
+    let mut file := OpenFile()
+    defer {}
+    file.Close()
+}
+fn Nested() void {
+    defer {
+        let pending := fn() void {
+            let mut file := OpenFile()
+            file.Close()
+        }
+        discard pending
+    }
+}
+fn Loop(flag: bool) void {
+    defer {
+        let mut file := OpenFile()
+        let mut pending := flag
+        while pending { file.Close() pending = false }
+        file.Close()
+    }
+}

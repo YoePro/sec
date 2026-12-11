@@ -12,6 +12,11 @@ func (a *Analyzer) discardableValue(expr ast.Expression, typ Type) bool {
 	if a.isDiscardable(typ) {
 		return true
 	}
+	if identifier, ok := expr.(*ast.Identifier); ok && typ.Kind == ResultType {
+		if symbol, exists := a.symbols.lookup(identifier.Value); exists && !symbol.Mutable && symbol.ResultDiscardable && sameConcreteType(symbol.Type, typ) {
+			return true
+		}
+	}
 	if plan, known := a.resolvedUnionConstructions[expr]; known && sameConcreteType(plan.UnionType, typ) {
 		// Named fields are evaluated in source order but have declaration
 		// indices; use the typed preparation rather than pairing AST arguments.

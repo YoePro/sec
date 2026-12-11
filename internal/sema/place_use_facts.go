@@ -15,6 +15,7 @@ type UnavailablePart struct {
 	At          lexer.Token
 	Conditional bool
 	Reasons     string
+	Origins     []AvailabilityOrigin
 }
 
 // ResolvedPlaceUse is the availability fact Sema established at one accepted
@@ -72,7 +73,7 @@ func (a *Analyzer) recordPlaceUse(place Place, token lexer.Token) {
 		if strings.HasPrefix(key, place.Root+".") || strings.HasPrefix(key, place.Root+"[") {
 			state := a.availabilityStates[key]
 			use.UnavailableParts = append(use.UnavailableParts, UnavailablePart{
-				Place: key, At: at, Conditional: isConditionallyUnavailable(state), Reasons: state.Reasons,
+				Place: key, At: at, Conditional: isConditionallyUnavailable(state), Reasons: state.Reasons, Origins: append([]AvailabilityOrigin(nil), state.Origins...),
 			})
 		}
 	}
@@ -84,6 +85,9 @@ func (a *Analyzer) recordPlaceUse(place Place, token lexer.Token) {
 		}
 	}
 	a.placeUses[sourceTokenLocation(token)] = use
+	if len(place.Projections) == 0 {
+		a.recordUnionStateUse(place.Root, token, false)
+	}
 }
 
 // noteIncomingTransfer retains, per root binding, the accepted transfer that
@@ -122,7 +126,7 @@ func (a *Analyzer) ResolvedPlaceUseAt(file string, line, column int) (ResolvedPl
 		return ResolvedPlaceUse{}, false
 	}
 	use.Place = cloneSlicePlanPlace(use.Place)
-	use.UnavailableParts = append([]UnavailablePart(nil), use.UnavailableParts...)
+	use.UnavailableParts = cloneUnavailableParts(use.UnavailableParts)
 	if use.Origin != nil {
 		origin := cloneTransferPlan(*use.Origin)
 		use.Origin = &origin
@@ -149,4 +153,14 @@ func (a *Analyzer) ResolvedPlaceUseAt(file string, line, column int) (ResolvedPl
 	}
 	sort.Slice(use.LaterUses, func(i, j int) bool { return tokenBefore(use.LaterUses[i], use.LaterUses[j]) })
 	return use, true
+}
+
+// cloneUnavailableParts detaches retained ownership-end sources in tooling snapshots.
+// Rules: rules/compiler/semantic_ir.md — §109(4); rules/memory/ownership.md — §6.
+func cloneUnavailableParts(parts []UnavailablePart) []UnavailablePart {
+	out := append([]UnavailablePart(nil), parts...)
+	for i := range out {
+		out[i].Origins = append([]AvailabilityOrigin(nil), out[i].Origins...)
+	}
+	return out
 }

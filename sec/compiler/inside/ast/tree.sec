@@ -1,0 +1,173 @@
+/*
+ * File:        tree.sec
+ * Purpose:     SyntaxTree: node storage for one source file plus handles.
+ * Author:      Jonas Engström
+ * Created:     2026-12-11
+ *
+ * Dependencies (not obvious from imports):
+ * - rules/collections/collections.md §6.7 (Append is all-or-nothing)
+ * - ids.sec (handle design note)
+ *
+ * Update log:
+ * 2026-12-11  Initial bootstrap skeleton.
+ * 2026-12-11  Unit expressions; file-level attributes.
+ * 2026-12-11  Owned Comment nodes instead of borrowed lexer tokens.
+ */
+module ast
+
+import "sec/compiler/inside/lexer"
+
+/**
+ * A source comment kept for the formatter, documentation and LSP.
+ * Text is owned: the tree must not borrow the source buffer (a lexer Token
+ * holds a StringView into it), so a tree can outlive the scan.
+ */
+type Comment struct {
+    Text:          string,
+    Documentation: bool, // `/** */` doc comment
+    Span:          lexer.SourceSpan,
+}
+
+/**
+ * The parsed form of one source file.
+ *
+ * The parser appends children before parents, so every handle a node
+ * stores is already valid. Adders fail only on storage exhaustion
+ * (CollectionError); a failed Append leaves the tree unchanged, so a
+ * handle is never issued for a node that was not stored.
+ */
+type SyntaxTree struct {
+    File:    string,
+    Module:  Identifier,
+    Imports: list[ImportDecl],
+    // File-level attributes, e.g. a first-line @target/#target selecting the
+    // whole file (attributes.md §15; MD-163 may change the spelling).
+    FileAttributes: list[Attribute],
+    Items:          list[DeclId],      // top-level declarations in source order
+    Comments:       list[Comment],     // retained for formatter / LSP (§5.5)
+    _exprs:         list[Expr],
+    _stmts:         list[Stmt],
+    _types:         list[TypeRef],
+    _patterns:      list[Pattern],
+    _decls:         list[Decl],
+    _blocks:        list[Block],
+    _units:         list[UnitExpr],
+}
+
+impl SyntaxTree {
+    init(inFile: string, inModule: Identifier) {
+        self.File = inFile
+        self.Module = inModule
+        self.Imports = list[ImportDecl] {}
+        self.Items = list[DeclId] {}
+        self.Comments = list[Comment] {}
+        self._exprs = list[Expr] {}
+        self._stmts = list[Stmt] {}
+        self._types = list[TypeRef] {}
+        self._patterns = list[Pattern] {}
+        self._decls = list[Decl] {}
+        self._blocks = list[Block] {}
+        self._units = list[UnitExpr] {}
+        self.FileAttributes = list[Attribute] {}
+    }
+
+    // -- adders ------------------------------------------------------------
+
+    fn AddExpr(node: Expr) Result[ExprId, CollectionError] {
+        let id := ExprId(self._exprs.Len)
+        try self._exprs.Append(node)
+        return Ok(id)
+    }
+
+    fn AddStmt(node: Stmt) Result[StmtId, CollectionError] {
+        let id := StmtId(self._stmts.Len)
+        try self._stmts.Append(node)
+        return Ok(id)
+    }
+
+    fn AddType(node: TypeRef) Result[TypeId, CollectionError] {
+        let id := TypeId(self._types.Len)
+        try self._types.Append(node)
+        return Ok(id)
+    }
+
+    fn AddPattern(node: Pattern) Result[PatternId, CollectionError] {
+        let id := PatternId(self._patterns.Len)
+        try self._patterns.Append(node)
+        return Ok(id)
+    }
+
+    fn AddBlock(node: Block) Result[BlockId, CollectionError] {
+        let id := BlockId(self._blocks.Len)
+        try self._blocks.Append(node)
+        return Ok(id)
+    }
+
+    fn AddUnit(node: UnitExpr) Result[UnitId, CollectionError] {
+        let id := UnitId(self._units.Len)
+        try self._units.Append(node)
+        return Ok(id)
+    }
+
+    /** Stores a declaration; top-level ones are also listed in Items. */
+    fn AddDecl(node: Decl, topLevel: bool) Result[DeclId, CollectionError] {
+        let id := DeclId(self._decls.Len)
+        try self._decls.Append(node)
+        if topLevel {
+            try self.Items.Append(id)
+        }
+        return Ok(id)
+    }
+
+    // -- lookups -----------------------------------------------------------
+    // A handle from this tree is always in range; a foreign handle is a
+    // compiler bug and traps through ordinary bounds checking.
+
+    fn ExprAt(id: ExprId) ref Expr {
+        return ref self._exprs[uint(id)]
+    }
+
+    fn StmtAt(id: StmtId) ref Stmt {
+        return ref self._stmts[uint(id)]
+    }
+
+    fn TypeAt(id: TypeId) ref TypeRef {
+        return ref self._types[uint(id)]
+    }
+
+    fn PatternAt(id: PatternId) ref Pattern {
+        return ref self._patterns[uint(id)]
+    }
+
+    fn BlockAt(id: BlockId) ref Block {
+        return ref self._blocks[uint(id)]
+    }
+
+    fn DeclAt(id: DeclId) ref Decl {
+        return ref self._decls[uint(id)]
+    }
+
+    fn UnitAt(id: UnitId) ref UnitExpr {
+        return ref self._units[uint(id)]
+    }
+
+    // -- counts (tooling, tests) --------------------------------------------
+
+    property ExprCount: uint {
+        get {
+            return self._exprs.Len
+        }
+    }
+
+    property StmtCount: uint {
+        get {
+            return self._stmts.Len
+        }
+    }
+
+    property DeclCount: uint {
+        get {
+            return self._decls.Len
+        }
+    }
+}

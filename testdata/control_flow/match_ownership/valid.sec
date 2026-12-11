@@ -1,0 +1,48 @@
+module main
+enum Path { Left, Right }
+type Pair struct { A: int, B: int }
+
+fn EndedOnEveryPath(path: Path) bool {
+    let pair := Pair { A: 1, B: 2 }
+    match path {
+        Path.Left => { discard pair }
+        Path.Right => { discard pair.A }
+    }
+    return pair.A is available
+}
+fn RemainingSibling(path: Path) int {
+    let pair := Pair { A: 1, B: 2 }
+    match path {
+        Path.Left => { discard pair.A }
+        Path.Right => { let moved :<- pair.A
+            discard moved }
+    }
+    return pair.B
+}
+fn OnlyContinuingPath(path: Path) int {
+    let pair := Pair { A: 1, B: 2 }
+    match path {
+        Path.Left => { discard pair
+            return 0 }
+        Path.Right => { discard pair.A }
+    }
+    return pair.B
+}
+fn Reinitialized(path: Path) int {
+    let mut pair := Pair { A: 1, B: 2 }
+    match path {
+        Path.Left => { discard pair }
+        Path.Right => { discard pair.A }
+    }
+    pair = Pair { A: 3, B: 4 }
+    return pair.A + pair.B
+}
+fn Guarded(path: Path, condition: bool) int {
+    let pair := Pair { A: 1, B: 2 }
+    match path {
+        Path.Left where condition => { discard pair.A }
+        Path.Left => { discard pair.A }
+        Path.Right => { discard pair.A }
+    }
+    return pair.B
+}

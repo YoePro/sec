@@ -119,10 +119,42 @@ bool isScalarTaggedPayload(Type type) {
   if (auto enumType = dyn_cast<sec::EnumType>(type))
     return enumType.getRepresentation() == "integer" &&
            isa<IntegerType, sec::IntType, sec::UIntType>(enumType.getUnderlying());
+  // A string payload is its hosted descriptor (layout.md § 20(6)); string
+  // producers stay gated on the hosted profile.
   return isa<sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
-             sec::DecimalType, sec::Decimal128Type,
+             sec::DecimalType, sec::Decimal128Type, sec::StringType,
              sec::RuneType, IntegerType, Float32Type, Float64Type>(type) ||
          isScalarTaggedType(type);
+}
+
+// Whether a tagged type carries a string payload anywhere, which only the
+// hosted descriptor represents (layout.md § 20(6)-(8)).
+bool taggedCarriesString(Type type) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  if (isa<sec::StringType>(type))
+    return true;
+  if (auto result = dyn_cast<sec::ResultType>(type))
+    return taggedCarriesString(result.getSuccessType()) ||
+           taggedCarriesString(result.getErrorType());
+  auto union_ = dyn_cast<sec::UnionType>(type);
+  if (!union_)
+    return false;
+  for (Attribute attribute : union_.getVariants()) {
+    auto variant = cast<sec::UnionVariantAttr>(attribute);
+    if (Type payload = variant.getPayload(); payload && taggedCarriesString(payload))
+      return true;
+    for (Attribute field : variant.getFields())
+      if (taggedCarriesString(cast<sec::UnionFieldAttr>(field).getType()))
+        return true;
+  }
+  return false;
+}
+
+bool hostedProfile(Operation *operation) {
+  auto module = operation->getParentOfType<ModuleOp>();
+  auto profile = module ? module->getAttrOfType<StringAttr>("sec.target_profile") : StringAttr();
+  return profile && profile.getValue() == "hosted";
 }
 
 // The Sec operations the track lowers today. Adding lowering for a construct
@@ -144,6 +176,17 @@ bool isLoweredSecOperation(Operation *operation) {
     auto type = dyn_cast<sec::EnumType>(mapping.getResult().getType());
     return type && type.getRepresentation() == "integer";
   }
+  // P23 phase-A string values on the hosted descriptor (sec-lower-strings,
+  // layout.md § 20(6)); the MD-126 Place form of rune_len is not lowered.
+  // Only the hosted plan records a string descriptor (layout.md § 20(8)).
+  if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
+          sec::StringRuneLenOp>(operation)) {
+    if (!hostedProfile(operation))
+      return false;
+    if (auto runes = dyn_cast<sec::StringRuneLenOp>(operation))
+      return isa<sec::StringType>(runes.getSource().getType());
+    return true;
+  }
   // testing.md § 36: test events become hosted records (sec-lower-test-harness).
   if (isa<sec::TestEventOp>(operation))
     return true;
@@ -155,7 +198,9 @@ bool isLoweredSecOperation(Operation *operation) {
     Type tagged = isa<sec::ResultOkOp, sec::ResultErrOp, sec::UnionConstructOp>(operation)
                       ? operation->getResult(0).getType()
                       : operation->getOperand(0).getType();
-    return isScalarTaggedType(tagged);
+    // A string payload is its hosted descriptor (P23 § 26 identity ToString).
+    return isScalarTaggedType(tagged) &&
+           (!taggedCarriesString(tagged) || hostedProfile(operation));
   }
   // Storage of a Result or union needs its value representation too.
   if (isa<sec::StorageDeclareOp, sec::StorageInitOp, sec::StorageLoadOp,
@@ -164,8 +209,9 @@ bool isLoweredSecOperation(Operation *operation) {
                         ? operation->getResult(0)
                         : operation->getOperand(0);
     Type element = cast<sec::StorageType>(storage.getType()).getElementType();
+    // Storage of a string-carrying value is not lowered yet (P23 storage).
     if (isa<sec::ResultType, sec::UnionType>(element))
-      return isScalarTaggedType(element);
+      return isScalarTaggedType(element) && !taggedCarriesString(element);
   }
   // Decimal constants, widening and comparison (sec-lower-decimals).
   if (isa<sec::ConstDecimalOp, sec::DecimalWidenOp, sec::DecimalCmpOp, sec::DecimalUnaryOp,
@@ -645,6 +691,7 @@ void sec::registerSecToLLVMPipelines() {
         else if (!options.entry.getValue().empty())
           manager.addPass(sec::createSecLowerCommandEntry(
               sec::SecLowerCommandEntryOptions{options.entry.getValue()}));
+        manager.addPass(sec::createSecLowerStrings());
         manager.addPass(sec::createSecLowerTaggedValues());
         manager.addPass(sec::createSecPruneProvenBranches());
         manager.addPass(sec::createSecFinalizeForLLVM());

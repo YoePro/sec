@@ -63,7 +63,7 @@ func (a *Analyzer) analyzeTestBody(declaration *ast.TestDeclaration) {
 	a.assigned = copyAssigned(previousAssigned)
 	a.moved = map[string]lexer.Token{}
 	a.availabilityStates = placeAvailabilityStates{}
-	a.closedResources = map[string]lexer.Token{}
+	a.closedResources = resourceLifecycleStates{}
 	a.borrows = map[string][]borrowRecord{}
 	a.localRefContainers = map[string]localReferenceOrigin{}
 	a.arenaGenerations = map[string]int{}

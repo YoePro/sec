@@ -50,7 +50,9 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 			}
 			return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(resolution.Value.Integer), Location: loc}, typeID), nil
 		case sema.FloatType:
-			return fb.result(Operation{Kind: OpConstFloat, FloatLexeme: resolution.Value.Lexeme, Location: loc}, typeID), nil
+			// The canonical carrier bits travel with the default so the
+			// verifier can prove it against the type's contracts.
+			return fb.buildFloatConstant(resolution.Value.Lexeme, typeID, loc)
 		case sema.DecimalType:
 			// MD-049 § 13(5): Sema's (coefficient, scale) pair, not the lexeme.
 			decimal, parseErr := fb.decimalFromSemaConstant(resolution.Value, typeID)
@@ -90,6 +92,7 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 			if valueErr != nil {
 				return builtValue{}, valueErr
 			}
+			fb.markDefaultOrigin(value.id, DefaultContextAggregate, resolvedByName[field.Name].Kind)
 			op.Operands = append(op.Operands, value.id)
 			op.StructOrigins = append(op.StructOrigins, StructOriginDefault)
 			op.StructActions = append(op.StructActions, StructActionConstructDirect)
@@ -131,6 +134,7 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 			if err != nil {
 				return builtValue{}, err
 			}
+			fb.markDefaultOrigin(element.id, DefaultContextArrayElement, resolution.ArrayElementDefault.Kind)
 			return fb.result(Operation{Kind: OpArrayFill, Operands: []ValueID{element.id}, ArrayElementType: elementType, ArrayLength: length.String(), Location: loc}, typeID), nil
 		}
 		op := Operation{

@@ -123,16 +123,20 @@ func cliPlanVariant(sourceFiles []string, target CompilerTarget) (string, string
 // the target's frozen profile, so configuration errors are reported before
 // analysis. The resolved profile is not yet a projection source for
 // allocation capabilities: every provider catalog is empty until the owner
-// decides them (platform.target-profiles).
-// Rules: rules/platform/target_profiles.md — § 41; rules/projects/projects.md — § 19(11)-(16);
+// decides them (platform.target-profiles). The selected plan's MD-045
+// external-contracts authorization is activated first (resolveCLIPlanTrust).
+// Rules: rules/platform/target_profiles.md — § 41; rules/projects/projects.md — § 19(11)-(16), § 54;
 // MD-139 correction §§ 2-5.
 func validateCLIPlanSelection(sourceFiles []string, target CompilerTarget, definition platformtarget.Definition) []string {
 	manifest, variant, ok := cliPlanVariant(sourceFiles, target)
-	if !ok || variant == "" && cliPlanTarget == "" {
+	if !ok {
 		return nil
 	}
+	problems := resolveCLIPlanTrust(manifest, cliPlanTarget, variant)
+	if variant == "" && cliPlanTarget == "" {
+		return problems
+	}
 	selection, errs := project.ResolvePlanSelection(manifest, cliPlanTarget, variant)
-	var problems []string
 	for _, err := range errs {
 		problems = append(problems, err.Error())
 	}
@@ -143,4 +147,24 @@ func validateCLIPlanSelection(sourceFiles []string, target CompilerTarget, defin
 		problems = append(problems, fmt.Sprintf("Variant %s: %v", variant, err))
 	}
 	return problems
+}
+
+// eligibleAnalysisContractPackages are the analysis-contract packages the
+// selected plan's resolver discovered. Descriptor discovery
+// (analysis-contracts.toml, ffi.yaml MD-045 schema 1) does not exist yet,
+// so no package is eligible and every selected authorization is unresolved.
+// Rules: rules/projects/projects.md — § 54(3); rules/platform/ffi.md — § 57.
+func eligibleAnalysisContractPackages() []project.TrustPackage { return nil }
+
+// resolveCLIPlanTrust activates the selected Target and Variant's
+// external-contracts authorization (MD-045) before analysis; an unresolved
+// or ambiguous selected package is a configuration error (C1008/C1009).
+// Rules: rules/projects/projects.md — § 54(1)-(5).
+func resolveCLIPlanTrust(manifest, target, variant string) []string {
+	_, problems := project.ResolveTrust(manifest, "", target, variant, eligibleAnalysisContractPackages())
+	messages := make([]string, 0, len(problems))
+	for _, problem := range problems {
+		messages = append(messages, problem.Error())
+	}
+	return messages
 }

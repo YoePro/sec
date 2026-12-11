@@ -30,6 +30,14 @@ type Analyzer struct {
 	structLayoutModifiers map[string]StructLayoutModifiers
 	// layoutModifierFacts are the hover facts of validated modifiers.
 	layoutModifierFacts map[sourceTokenKey]StructLayoutModifierFact
+	// genericStructLayouts are the generic structs with generic-dependent
+	// layout modifiers; structLayoutSpecializations their evaluated concrete
+	// specializations (struct_layout_specialization.go).
+	genericStructLayouts           map[string]genericStructLayout
+	structLayoutSpecializations    map[genericInstanceKey]StructLayoutModifiers
+	structLayoutModifiersValidated bool
+	pendingLayoutSpecializations   []pendingLayoutSpecialization
+	layoutSpecialization           *layoutSpecializationSite
 	// fixedScaleMemberPlans are the MD-049 § 12(7) plans of T-producing
 	// member calls on fixed-scale decimals (decimal_fixed_scale_members.go).
 	fixedScaleMemberPlans map[*ast.CallExpression]FixedScaleMemberPlan
@@ -48,6 +56,7 @@ type Analyzer struct {
 	cleanupDefers               map[*ast.DeferStatement]ResolvedDeferIdentity
 	cleanupFlow                 cleanupFlowState
 	resolvedDeferPlans          map[*ast.DeferStatement]ResolvedDeferPlan
+	deferredResourceSites       map[CallableID]map[deferredResourceSiteKey]ResolvedDeferredResourceSite
 	ownedCleanupInitializations map[*ast.LetStatement]ResolvedOwnedCleanupRegistration
 	ownedCleanupMatchBindings   map[*ast.MatchArm]ResolvedOwnedCleanupRegistration
 	matchArmScopes              map[*ast.MatchArm]*ast.BlockStatement
@@ -212,6 +221,8 @@ type Analyzer struct {
 	interfaceConformanceFacts      []InterfaceConformanceFact
 	namedFunctionTypeIntroductions map[ast.Expression]namedFunctionTypeIntroduction
 	floatContractConstants         map[*ast.MemberExpression]DefaultConstant
+	floatCheckedGetters            map[*ast.MemberExpression]FloatCheckedGetterPlan
+	structEqualities               map[*ast.InfixExpression]ResolvedStructEquality
 	activeCollectionIterations     []activeCollectionIteration
 	iterationDependencies          map[*ast.ForStatement]ForIterationDependencies
 	activeIterationDependencies    []activeIterationDependency
@@ -496,7 +507,7 @@ type Analyzer struct {
 	assigned                   map[string]bool
 	moved                      map[string]lexer.Token
 	availabilityStates         placeAvailabilityStates
-	closedResources            map[string]lexer.Token
+	closedResources            resourceLifecycleStates
 	borrows                    map[string][]borrowRecord
 	localRefContainers         map[string]localReferenceOrigin
 	expressionReferenceOrigins map[ast.Expression]localReferenceOrigin
@@ -669,9 +680,12 @@ type Analyzer struct {
 	// placeUses are the availability facts of accepted local reads,
 	// incomingMoves the move that last initialized each root, and
 	// loopStarts the enclosing loop statements (copy_move.md § 29(2)).
-	placeUses     map[sourceTokenKey]ResolvedPlaceUse
-	incomingMoves map[PlaceRootID]ast.Expression
-	loopStarts    []lexer.Token
+	placeUses map[sourceTokenKey]ResolvedPlaceUse
+	// unionStateUses are the union state facts at binding uses
+	// (unions.md §§ 7.1, 8.1).
+	unionStateUses map[sourceTokenKey]ResolvedUnionState
+	incomingMoves  map[PlaceRootID]ast.Expression
+	loopStarts     []lexer.Token
 	// borrowHolders links borrow creation sites to their holder binding.
 	borrowHolders map[sourceTokenKey]borrowHolderFact
 	// deferredUses are the defer-body uses of outer bindings, keyed by
@@ -745,6 +759,9 @@ type Analyzer struct {
 	// dynamicArrayLengthCalls are the compiler-known len(...) calls whose
 	// argument is an owning dynamic array (P18 § 50).
 	dynamicArrayLengthCalls map[*ast.CallExpression]bool
+	// stringLengthCalls are the compiler-known len(...) calls whose argument
+	// is a builtin string value (P23 § 5).
+	stringLengthCalls map[*ast.CallExpression]bool
 	// fixedArrayFillCalls are the resolved contextual fixed-array fill(value)
 	// calls (compiler_known_members.md "Contextual fill").
 	fixedArrayFillCalls map[*ast.CallExpression]bool
@@ -823,7 +840,7 @@ type loopEdgeState struct {
 	assigned           map[string]bool
 	moved              map[string]lexer.Token
 	availabilityStates placeAvailabilityStates
-	closedResources    map[string]lexer.Token
+	closedResources    resourceLifecycleStates
 	borrows            map[string][]borrowRecord
 	localRefContainers map[string]localReferenceOrigin
 	arenaGenerations   map[string]int
@@ -872,7 +889,7 @@ func (a *Analyzer) captureLoopEdgeState() loopEdgeState {
 		assigned:           copyAssigned(a.assigned),
 		moved:              copyMoved(a.moved),
 		availabilityStates: copyAvailabilityStates(a.availabilityStates),
-		closedResources:    copyMoved(a.closedResources),
+		closedResources:    copyResourceLifecycleStates(a.closedResources),
 		borrows:            copyBorrows(a.borrows),
 		localRefContainers: copyLocalRefContainers(a.localRefContainers),
 		arenaGenerations:   copyArenaGenerations(a.arenaGenerations),
@@ -973,6 +990,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.unsafeSites, a.unsafeSiteIndex, a.unsafeContexts = nil, nil, nil
 	a.unsafePrefixes, a.usedUnsafePrefixes, a.unsafeAdvisories = nil, nil, nil
 	a.dynamicArrayLengthCalls = nil
+	a.stringLengthCalls = nil
 	a.fixedArrayFillCalls = nil
 	a.sizeOfTypeSubjects = nil
 	a.detachSites = nil
@@ -986,6 +1004,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.cleanupDefers = nil
 	a.cleanupFlow = cleanupFlowState{}
 	a.resolvedDeferPlans = nil
+	a.deferredResourceSites = nil
 	a.ownedCleanupInitializations = nil
 	a.ownedCleanupMatchBindings = nil
 	a.ownedCleanupHandlerBindings = nil
@@ -1005,6 +1024,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.ownedCleanupEmptyDeclarations = nil
 	a.ownedCleanupAssignments = nil
 	a.placeUses = nil
+	a.unionStateUses = nil
 	a.incomingMoves = nil
 	a.loopStarts = nil
 	a.borrowHolders = nil
@@ -1093,6 +1113,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.interfaceConformanceFacts = nil
 	a.namedFunctionTypeIntroductions = nil
 	a.floatContractConstants = nil
+	a.floatCheckedGetters = nil
+	a.structEqualities = nil
 	a.interfaceSetterErrorRefs = nil
 	a.interfaceSetterErrors = nil
 	a.activeCollectionIterations = nil
@@ -1261,7 +1283,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.assigned = map[string]bool{}
 	a.moved = map[string]lexer.Token{}
 	a.availabilityStates = placeAvailabilityStates{}
-	a.closedResources = map[string]lexer.Token{}
+	a.closedResources = resourceLifecycleStates{}
 	a.borrows = map[string][]borrowRecord{}
 	a.localRefContainers = map[string]localReferenceOrigin{}
 	a.expressionReferenceOrigins = map[ast.Expression]localReferenceOrigin{}
@@ -2976,61 +2998,6 @@ func expressionStatementDisplayName(expr ast.Expression) string {
 	return expr.String()
 }
 
-func (a *Analyzer) checkUnclosedResourceAtScopeExit(name string) {
-	symbol, ok := a.symbols.lookup(name)
-	if !ok || !isCloseTrackedResourceType(symbol.Type) {
-		return
-	}
-	if _, moved := a.moved[name]; moved {
-		return
-	}
-	if _, closed := a.closedResources[name]; closed {
-		return
-	}
-	resource := closeTrackedResourceName(symbol.Type)
-	a.reportResourceOpenAtScopeExit(symbol.Token, resource, name)
-}
-
-func isCloseTrackedResourceType(typ Type) bool {
-	typ = dereferenceType(typ)
-	if typ.Kind != StructType {
-		return false
-	}
-	baseName := visibilityBaseName(typ.Name)
-	if baseName != "File" && baseName != "Directory" {
-		return false
-	}
-	return typ.Module == "io" || typ.Name == "io."+baseName
-}
-
-func closeTrackedResourceName(typ Type) string {
-	if visibilityBaseName(dereferenceType(typ).Name) == "Directory" {
-		return "directory"
-	}
-	return "file"
-}
-
-func (a *Analyzer) markClosedResourceCall(function Function, receiver methodReceiverInfo, isMethodCall bool, token lexer.Token) {
-	if !isMethodCall || !strings.HasSuffix(function.Name, ".Close") {
-		return
-	}
-	if receiver.Symbol == nil || !isCloseTrackedResourceType(receiver.Symbol.Type) {
-		return
-	}
-	if !isCloseTrackedResourceType(receiver.Type) && !isCloseTrackedResourceName(function.ImplTarget) {
-		return
-	}
-	a.closedResources[receiver.Symbol.Name] = token
-}
-
-func isCloseTrackedResourceName(name string) bool {
-	baseName := visibilityBaseName(name)
-	if baseName != "File" && baseName != "Directory" {
-		return false
-	}
-	return name == baseName || name == "io."+baseName
-}
-
 // analyzeUnreachableStatement records the defined panic effect of a reachable
 // checked unreachable statement. Branch analysis suppresses the effect when
 // the source path has already been proven impossible.
@@ -3203,7 +3170,7 @@ type branchAnalysis struct {
 	assigned           map[string]bool
 	moved              map[string]lexer.Token
 	availabilityStates placeAvailabilityStates
-	closedResources    map[string]lexer.Token
+	closedResources    resourceLifecycleStates
 	borrows            map[string][]borrowRecord
 	localRefContainers map[string]localReferenceOrigin
 	arenaGenerations   map[string]int
@@ -3241,7 +3208,7 @@ func (a *Analyzer) captureLoopIterationAnalysisState() loopIterationAnalysisStat
 
 func (a *Analyzer) analyzeBranchBlock(block *ast.BlockStatement) branchAnalysis {
 	if block == nil {
-		return branchAnalysis{assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyMoved(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true}
+		return branchAnalysis{assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true}
 	}
 
 	previousSymbols := a.symbols
@@ -3258,7 +3225,7 @@ func (a *Analyzer) analyzeBranchBlock(block *ast.BlockStatement) branchAnalysis 
 	a.assigned = copyAssigned(previousAssigned)
 	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
-	a.closedResources = copyMoved(previousClosedResources)
+	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
 	a.localRefContainers = copyLocalRefContainers(previousLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
@@ -3279,7 +3246,7 @@ func (a *Analyzer) analyzeBranchBlock(block *ast.BlockStatement) branchAnalysis 
 		assigned:           copyAssigned(a.assigned),
 		moved:              copyMoved(a.moved),
 		availabilityStates: copyAvailabilityStates(a.availabilityStates),
-		closedResources:    copyMoved(a.closedResources),
+		closedResources:    copyResourceLifecycleStates(a.closedResources),
 		borrows:            copyBorrows(a.borrows),
 		localRefContainers: copyLocalRefContainers(a.localRefContainers),
 		arenaGenerations:   copyArenaGenerations(a.arenaGenerations),
@@ -3308,35 +3275,6 @@ func mergeContinuingAssigned(before map[string]bool, branches ...branchAnalysis)
 		return copyAssigned(before)
 	}
 	return merged
-}
-
-func mergeContinuingClosedResources(before map[string]lexer.Token, branches ...branchAnalysis) map[string]lexer.Token {
-	states := make([]map[string]lexer.Token, 0, len(branches))
-	for _, branch := range branches {
-		if branch.continues {
-			states = append(states, branch.closedResources)
-		}
-	}
-	if len(states) == 0 {
-		return copyMoved(before)
-	}
-	return intersectTokenStates(states...)
-}
-
-func intersectTokenStates(states ...map[string]lexer.Token) map[string]lexer.Token {
-	if len(states) == 0 {
-		return map[string]lexer.Token{}
-	}
-	intersection := copyMoved(states[0])
-	for name := range intersection {
-		for _, state := range states[1:] {
-			if _, exists := state[name]; !exists {
-				delete(intersection, name)
-				break
-			}
-		}
-	}
-	return intersection
 }
 
 func mergeContinuingBorrows(before map[string][]borrowRecord, branches ...branchAnalysis) map[string][]borrowRecord {
@@ -3412,7 +3350,7 @@ func (a *Analyzer) analyzeSelectBranchBody(prepared *preparedSelectBranch) branc
 	a.assigned = copyAssigned(previousAssigned)
 	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
-	a.closedResources = copyMoved(previousClosedResources)
+	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
 	a.localRefContainers = copyLocalRefContainers(previousLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
@@ -3448,7 +3386,7 @@ func (a *Analyzer) analyzeSelectBranchBody(prepared *preparedSelectBranch) branc
 		assigned:           copyAssigned(a.assigned),
 		moved:              copyMoved(a.moved),
 		availabilityStates: copyAvailabilityStates(a.availabilityStates),
-		closedResources:    copyMoved(a.closedResources),
+		closedResources:    copyResourceLifecycleStates(a.closedResources),
 		borrows:            copyBorrows(a.borrows),
 		localRefContainers: copyLocalRefContainers(a.localRefContainers),
 		arenaGenerations:   copyArenaGenerations(a.arenaGenerations),
@@ -5066,39 +5004,6 @@ func (a *Analyzer) recordLoopContinue() {
 	a.loopBreakFrames[top].continues = append(a.loopBreakFrames[top].continues, a.captureLoopEdgeState())
 }
 
-func loopBackedgeClosedResourceState(entry, loop map[string]lexer.Token, frame loopBreakFrame, bodyFallsThrough bool) map[string]lexer.Token {
-	states := []map[string]lexer.Token{entry}
-	if bodyFallsThrough {
-		states = append(states, loop)
-	}
-	for _, edge := range frame.continues {
-		states = append(states, edge.closedResources)
-	}
-	return intersectTokenStates(states...)
-}
-
-func mergeLoopClosedResourceState(entry, loop map[string]lexer.Token, frame loopBreakFrame, bodyFallsThrough, conditionAlwaysTrue bool) map[string]lexer.Token {
-	breaks := make([]map[string]lexer.Token, 0, len(frame.breaks))
-	for _, edge := range frame.breaks {
-		breaks = append(breaks, edge.closedResources)
-	}
-	if conditionAlwaysTrue {
-		if len(breaks) == 0 {
-			return copyMoved(entry)
-		}
-		return intersectTokenStates(breaks...)
-	}
-	states := []map[string]lexer.Token{entry}
-	if bodyFallsThrough {
-		states = append(states, loop)
-	}
-	for _, edge := range frame.continues {
-		states = append(states, edge.closedResources)
-	}
-	states = append(states, breaks...)
-	return intersectTokenStates(states...)
-}
-
 func loopBackedgeBorrowState(entry map[string][]borrowRecord, loop map[string][]borrowRecord, frame loopBreakFrame, bodyFallsThrough bool) map[string][]borrowRecord {
 	states := []map[string][]borrowRecord{entry}
 	if bodyFallsThrough {
@@ -5299,7 +5204,7 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	entry loopIterationAnalysisState,
 	headerMoved map[string]lexer.Token,
 	headerReasons placeAvailabilityStates,
-	headerClosedResources map[string]lexer.Token,
+	headerClosedResources resourceLifecycleStates,
 	headerBorrows map[string][]borrowRecord,
 	headerLocalRefContainers map[string]localReferenceOrigin,
 	headerArenaGenerations map[string]int,
@@ -5314,7 +5219,7 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 			backedgePlaces[place] = true
 		}
 	}
-	if len(backedgePlaces) == 0 && tokenStateKeysEqual(entry.closedResources, headerClosedResources) && borrowStatesEqual(entry.borrows, headerBorrows) && referenceOriginStatesEqual(entry.localRefContainers, headerLocalRefContainers) && arenaGenerationStatesEqual(entry.arenaGenerations, headerArenaGenerations) && len(headerReferenceOrigins) == 0 {
+	if len(backedgePlaces) == 0 && resourceLifecycleStatesEqual(entry.closedResources, headerClosedResources) && borrowStatesEqual(entry.borrows, headerBorrows) && referenceOriginStatesEqual(entry.localRefContainers, headerLocalRefContainers) && arenaGenerationStatesEqual(entry.arenaGenerations, headerArenaGenerations) && len(headerReferenceOrigins) == 0 {
 		return
 	}
 
@@ -5347,7 +5252,7 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	a.assigned = copyAssigned(entry.assigned)
 	a.moved = copyMoved(headerMoved)
 	a.availabilityStates = copyAvailabilityStates(headerReasons)
-	a.closedResources = copyMoved(headerClosedResources)
+	a.closedResources = copyResourceLifecycleStates(headerClosedResources)
 	a.borrows = copyBorrows(headerBorrows)
 	a.localRefContainers = copyLocalRefContainers(headerLocalRefContainers)
 	a.arenaGenerations = copyArenaGenerations(headerArenaGenerations)
@@ -5382,18 +5287,6 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	a.callGraph = previousCallGraph
 	a.callGraphPathReachable = previousCallGraphPathReachable
 	a.warnings = a.warnings[:previousWarningCount]
-}
-
-func tokenStateKeysEqual(left, right map[string]lexer.Token) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for name := range left {
-		if _, ok := right[name]; !ok {
-			return false
-		}
-	}
-	return true
 }
 
 func borrowStatesEqual(left, right map[string][]borrowRecord) bool {
@@ -10327,7 +10220,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 	beforeAssigned := copyAssigned(a.assigned)
 	beforeMoved := copyMoved(a.moved)
 	beforeMoveReasons := copyAvailabilityStates(a.availabilityStates)
-	beforeClosedResources := copyMoved(a.closedResources)
+	beforeClosedResources := copyResourceLifecycleStates(a.closedResources)
 	beforeBorrows := copyBorrows(a.borrows)
 	beforeLocalRefContainers := copyLocalRefContainers(a.localRefContainers)
 	beforeArenaGenerations := copyArenaGenerations(a.arenaGenerations)
@@ -10952,7 +10845,7 @@ func (a *Analyzer) analyzeUnionPayloadMatchPattern(pattern *ast.CallExpression, 
 // rules/concurrency/tasks.md §30; rules/concurrency/threads.md §34.
 func (a *Analyzer) finalizeMatchBranch(info matchPatternInfo, branch branchAnalysis) branchAnalysis {
 	a.recordResolvedCreationLifecycles()
-	branch.closedResources = copyMoved(a.closedResources)
+	branch.closedResources = copyResourceLifecycleStates(a.closedResources)
 	for _, name := range info.matchBindingNames() {
 		// Payload bindings are established before the arm block opens, so
 		// its ordinary local-scope check cannot see their ownership exit.
@@ -11202,7 +11095,7 @@ func (a *Analyzer) currentBranchAnalysisState() branchAnalysis {
 		assigned:           copyAssigned(a.assigned),
 		moved:              copyMoved(a.moved),
 		availabilityStates: copyAvailabilityStates(a.availabilityStates),
-		closedResources:    copyMoved(a.closedResources),
+		closedResources:    copyResourceLifecycleStates(a.closedResources),
 		borrows:            copyBorrows(a.borrows),
 		localRefContainers: copyLocalRefContainers(a.localRefContainers),
 		arenaGenerations:   copyArenaGenerations(a.arenaGenerations),
@@ -11215,7 +11108,7 @@ func (a *Analyzer) applyBranchAnalysisState(state branchAnalysis) {
 	a.assigned = copyAssigned(state.assigned)
 	a.moved = copyMoved(state.moved)
 	a.availabilityStates = copyAvailabilityStates(state.availabilityStates)
-	a.closedResources = copyMoved(state.closedResources)
+	a.closedResources = copyResourceLifecycleStates(state.closedResources)
 	a.borrows = copyBorrows(state.borrows)
 	a.localRefContainers = copyLocalRefContainers(state.localRefContainers)
 	a.arenaGenerations = copyArenaGenerations(state.arenaGenerations)

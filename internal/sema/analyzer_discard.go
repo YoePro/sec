@@ -91,6 +91,10 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 			state := DiscardSourceUnavailable
 			if isConditionallyUnavailable(a.availabilityStates[movedKey]) {
 				priorReasons := a.availabilityStates[movedKey].Reasons
+				priorOrigins := append([]AvailabilityOrigin(nil), a.availabilityStates[movedKey].Origins...)
+				if len(priorOrigins) == 0 {
+					priorOrigins = []AvailabilityOrigin{{Source: endedAt, Reason: priorReasons}}
+				}
 				a.recordOwnedCleanupCancellation(place, expressionToken(stmt.Value), "discarded")
 				state = DiscardSourceConditional
 				// Every outgoing path is now unavailable (destruction.md § 35.5(3)).
@@ -98,7 +102,9 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 				// ownership.md §§5-6: convergence changes certainty, not the
 				// cause on a path that already ended ownership. Cleanup itself
 				// is still a discard action only on the remaining owned paths.
-				a.availabilityStates[place.String()] = unavailableState(joinAvailabilityReasons([]string{priorReasons, "discarded"}))
+				ended := unavailableState(joinAvailabilityReasons([]string{priorReasons, "discarded"}))
+				ended.Origins = canonicalAvailabilityOrigins(append(priorOrigins, AvailabilityOrigin{Source: expressionToken(stmt.Value), Reason: "discarded"}))
+				a.availabilityStates[place.String()] = ended
 			}
 			a.recordDiscardConvergence(stmt, place, state)
 			return

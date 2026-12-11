@@ -1,0 +1,11 @@
+module main
+fn Work() int { return 1 }
+fn Conditional(flag: bool) void {
+    let work := try spawn Work() { Err(_) => { return } }
+    if flag { defer { join work } }
+}
+fn Repeated() void {
+    let work := try spawn Work() { Err(_) => { return } }
+    defer { join work }
+    join work
+}

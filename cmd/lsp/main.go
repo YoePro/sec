@@ -31,6 +31,7 @@ import (
 	"sec/internal/parser"
 	"sec/internal/project"
 	"sec/internal/sema"
+	"sec/internal/sourceimports"
 )
 
 type rpcMessage = protocol.Message
@@ -3311,29 +3312,11 @@ func lspProjectIncludePaths(path string, sourceFile string) []string {
 	return nil
 }
 
+// lspProjectIncludePathsUnderRoot resolves one project import under root through the shared
+// project model, so the CLI and LSP see the same module source set.
+// Rules: rules/projects/modules.md — §§3,8–9.
 func lspProjectIncludePathsUnderRoot(root string, importPath string) ([]string, bool) {
-	// Project imports are resolved separately from stdlib imports. This keeps
-	// ordinary source modules from accidentally becoming permanent library API.
-	candidates := []string{
-		filepath.Join(root, filepath.FromSlash(importPath)+".sec"),
-		filepath.Join(root, filepath.FromSlash(importPath), filepath.Base(importPath)+".sec"),
-	}
-	for _, candidate := range candidates {
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return []string{filepath.Clean(candidate)}, true
-		}
-	}
-
-	dir := filepath.Join(root, filepath.FromSlash(importPath))
-	if info, err := os.Stat(dir); err == nil && info.IsDir() {
-		matches, globErr := filepath.Glob(filepath.Join(dir, "*.sec"))
-		if globErr != nil || len(matches) == 0 {
-			return nil, false
-		}
-		sort.Strings(matches)
-		return matches, true
-	}
-	return nil, false
+	return project.ProjectImportSources(root, importPath)
 }
 
 func lspProjectSourceRoots(sourceFile string) []string {
@@ -3555,6 +3538,7 @@ func qualifyImportedModule(program *ast.Program, module string) {
 			qualifyIdentifierDeclaration(stmt.Name, module)
 		}
 	}
+	sourceimports.QualifyRemainingLocalReferences(program.Statements, module, localFunctions, localTypes)
 }
 
 func qualifyIdentifierDeclaration(ident *ast.Identifier, module string) {

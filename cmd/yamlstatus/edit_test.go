@@ -52,7 +52,11 @@ const canonicalFragment = "schema_version: 1\narea: core\nintegrations:\n" +
 func governanceFixture(t *testing.T, fragments map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	writeFixture(t, dir, "index.yaml", "schema_version: 1\nstatus_values:\n  implemented: done\n  partial: some\n  planned: none\n")
+	names := make([]string, 0, len(fragments))
+	for name := range fragments {
+		names = append(names, name)
+	}
+	writeFixture(t, dir, "index.yaml", indexYAML(names...))
 	for name, content := range fragments {
 		writeFixture(t, dir, name, content)
 	}

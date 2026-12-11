@@ -1,0 +1,9 @@
+module io
+type File struct { is_closed: bool }
+impl File { fn Close() void { self.is_closed = true } }
+fn OpenFile() File { return File { is_closed: false } }
+fn Observe() bool {
+    let mut file := OpenFile()
+    defer { file.Close() }
+    return file.is_closed
+}

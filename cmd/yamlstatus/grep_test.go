@@ -13,7 +13,7 @@ import (
 func remainingSearchFixtures(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	writeFixture(t, dir, "index.yaml", "fragments:\n  - path: work.yaml\n  - path: library.yaml\n    implementation_scope: library\n")
+	writeFixture(t, dir, "index.yaml", indexYAML("work.yaml", "library.yaml=library"))
 	writeFixture(t, dir, "work.yaml", `integrations:
   - id: work.one
     status: partial

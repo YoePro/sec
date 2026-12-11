@@ -1,0 +1,10 @@
+module main
+fn Work() int { return 1 }
+fn DeferredChild() void {
+    let work := try spawn Work() { Err(_) => { return } }
+    defer { join work }
+}
+fn Branches(flag: bool) void {
+    let work := try spawn Work() { Err(_) => { return } }
+    if flag { join work } else { defer { join work } }
+}

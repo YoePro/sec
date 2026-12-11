@@ -30,7 +30,8 @@ type switchCaseBody struct {
 //
 // Enum subjects test each case with same-enum equality and bool subjects with
 // branch-based bool equality; a named integer subject compares like its
-// carrier and keeps its identity. String subjects remain unsupported.
+// carrier and keeps its identity. Primitive binary-float subjects use strict
+// ordered comparisons; string subjects remain unsupported.
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_switch.md — §§ 4–17, 31–32, 39
@@ -53,7 +54,8 @@ func (fb *functionBuilder) buildSwitch(stmt *ast.SwitchStatement) error {
 		// carrier while keeping its identity (semantic_ir.md § 7(4)).
 		namedInteger := subjectType.Named && (subjectType.Kind == sema.IntType || subjectType.Kind == sema.UintType) &&
 			subjectType.Unit == "" && subjectType.Dimension.IsZero() && len(subjectType.Contracts) == 0
-		if !isInteger && !namedInteger && subjectType.Kind != sema.EnumType && subjectType.Kind != sema.BoolType {
+		primitiveFloat := subjectType.Kind == sema.FloatType && !subjectType.Named && subjectType.Unit == "" && subjectType.Dimension.IsZero() && len(subjectType.Contracts) == 0
+		if !isInteger && !namedInteger && !primitiveFloat && subjectType.Kind != sema.EnumType && subjectType.Kind != sema.BoolType {
 			return fb.unsupported("switch over "+typeName(subjectType), stmt.Token)
 		}
 		typeID, err := fb.owner.internType(subjectType)
@@ -142,6 +144,8 @@ func (fb *functionBuilder) buildFallthrough(token lexer.Token) error {
 
 // switchItemTest branches to body when one case alternative matches and to
 // next otherwise.
+// Rules: rules/control-flow/flowcontrol_switch.md — §§5–10,39;
+// rules/compiler/semantic_ir.md — §68(2).
 func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject builtValue, hasSubject bool, boolType TypeID, body, next *Block) error {
 	branch := func(condition builtValue, token lexer.Token, matched, failed *Block) {
 		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: matched.ID}, {Block: failed.ID}}, Location: location(token)})
@@ -180,7 +184,7 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 			branch(equal, item.Token, body, next)
 			return nil
 		}
-		branch(fb.forCompare(IntegerCompareEQ, subject, value, boolType, location(item.Token)), item.Token, body, next)
+		branch(fb.switchCompare(IntegerCompareEQ, subject, value, boolType, location(item.Token)), item.Token, body, next)
 		return nil
 	case *ast.SwitchRelationalCase:
 		predicate, ok := map[string]IntegerComparePredicate{"<": IntegerCompareLT, "<=": IntegerCompareLE, ">": IntegerCompareGT, ">=": IntegerCompareGE}[item.Operator]
@@ -191,7 +195,7 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 		if err != nil {
 			return err
 		}
-		branch(fb.forCompare(predicate, subject, value, boolType, location(item.Token)), item.Token, body, next)
+		branch(fb.switchCompare(predicate, subject, value, boolType, location(item.Token)), item.Token, body, next)
 		return nil
 	case *ast.SwitchRangeCase:
 		if !hasSubject || item.Range == nil || item.Range.Start == nil && item.Range.End == nil || fb.typeHasKind(subject.typ, TypeEnum) || fb.typeHasKind(subject.typ, TypeBool) {
@@ -216,16 +220,16 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 			if item.Range.Exclusive {
 				predicate = IntegerCompareLT
 			}
-			return fb.forCompare(predicate, subject, end, boolType, loc)
+			return fb.switchCompare(predicate, subject, end, boolType, loc)
 		}
 		switch {
 		case item.Range.Start == nil:
 			branch(upper(), item.Token, body, next)
 		case item.Range.End == nil:
-			branch(fb.forCompare(IntegerCompareGE, subject, start, boolType, loc), item.Token, body, next)
+			branch(fb.switchCompare(IntegerCompareGE, subject, start, boolType, loc), item.Token, body, next)
 		default:
 			checkUpper := fb.newBlock()
-			branch(fb.forCompare(IntegerCompareGE, subject, start, boolType, loc), item.Token, checkUpper, next)
+			branch(fb.switchCompare(IntegerCompareGE, subject, start, boolType, loc), item.Token, checkUpper, next)
 			fb.current = checkUpper
 			branch(upper(), item.Token, body, next)
 		}

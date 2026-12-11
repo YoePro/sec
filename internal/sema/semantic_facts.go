@@ -26,6 +26,11 @@ type ResolvedBinding struct {
 	Name    string
 	Type    Type
 	Mutable bool
+	// EmptyInitialization marks a mutable NonDefaultable union binding
+	// declared without an initializer: it starts in the compiler-known
+	// `empty` initialization state, which is not a union value
+	// (unions.md § 7.1–7.3).
+	EmptyInitialization bool
 }
 
 // TestIdentity is the structured semantic identity of a test invocation. A
@@ -315,14 +320,18 @@ const (
 	ResolvedCharacterCompareGE ResolvedOperatorKind = "character-compare-ge"
 	// Duration comparisons order two core durations by their signed int64
 	// nanosecond count (temporal.md § 5.5; owner decision 2026-11-08).
-	ResolvedDurationCompareEQ        ResolvedOperatorKind = "duration-compare-eq"
-	ResolvedDurationCompareNE        ResolvedOperatorKind = "duration-compare-ne"
-	ResolvedDurationCompareLT        ResolvedOperatorKind = "duration-compare-lt"
-	ResolvedDurationCompareLE        ResolvedOperatorKind = "duration-compare-le"
-	ResolvedDurationCompareGT        ResolvedOperatorKind = "duration-compare-gt"
-	ResolvedDurationCompareGE        ResolvedOperatorKind = "duration-compare-ge"
-	ResolvedEnumCompareEQ            ResolvedOperatorKind = "enum-compare-eq"
-	ResolvedEnumCompareNE            ResolvedOperatorKind = "enum-compare-ne"
+	ResolvedDurationCompareEQ ResolvedOperatorKind = "duration-compare-eq"
+	ResolvedDurationCompareNE ResolvedOperatorKind = "duration-compare-ne"
+	ResolvedDurationCompareLT ResolvedOperatorKind = "duration-compare-lt"
+	ResolvedDurationCompareLE ResolvedOperatorKind = "duration-compare-le"
+	ResolvedDurationCompareGT ResolvedOperatorKind = "duration-compare-gt"
+	ResolvedDurationCompareGE ResolvedOperatorKind = "duration-compare-ge"
+	ResolvedEnumCompareEQ     ResolvedOperatorKind = "enum-compare-eq"
+	ResolvedEnumCompareNE     ResolvedOperatorKind = "enum-compare-ne"
+	// Derived struct equality (struct.md § 13; operators.md § 51): the
+	// field-by-field plan is ResolvedStructEqualityOf.
+	ResolvedStructCompareEQ          ResolvedOperatorKind = "struct-compare-eq"
+	ResolvedStructCompareNE          ResolvedOperatorKind = "struct-compare-ne"
 	ResolvedMembershipCompare        ResolvedOperatorKind = "membership-compare"
 	ResolvedBoolNot                  ResolvedOperatorKind = "bool-not"
 	ResolvedNegatedMembershipCompare ResolvedOperatorKind = "negated-membership-compare"
@@ -1825,11 +1834,19 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 			resolved = boolean
 			break
 		}
+		if text, ok := resolvedStringEquality(expression.Operator, left, right, result); ok {
+			resolved = text
+			break
+		}
 		if isCoreDurationType(left) && isCoreDurationType(right) && result.Kind == BoolType {
 			kind, ok := map[string]ResolvedOperatorKind{"==": ResolvedDurationCompareEQ, "!=": ResolvedDurationCompareNE, "<": ResolvedDurationCompareLT, "<=": ResolvedDurationCompareLE, ">": ResolvedDurationCompareGT, ">=": ResolvedDurationCompareGE}[expression.Operator]
 			if !ok {
 				return
 			}
+			resolved.Kind = kind
+			break
+		}
+		if kind, ok := a.recordStructEquality(expression, left, right, result); ok {
 			resolved.Kind = kind
 			break
 		}
@@ -1937,7 +1954,7 @@ func (a *Analyzer) proveShiftCount(resolved ResolvedOperator, left, right ast.Ex
 //   - rules/errors/runtime_checks.md — checked integer arithmetic
 func resolvedIntegerInfixOperator(operator string, left Type, right Type, result Type) (ResolvedOperator, bool) {
 	builtin := isBuiltinIntegerOperatorType(left) && isBuiltinIntegerOperatorType(right)
-	named := isNamedIntegerOperatorType(left) && sameConcreteType(left, right)
+	named := (isNamedIntegerOperatorType(left) || isComparisonOperator(operator) && isNamedIntegerComparableType(left)) && sameConcreteType(left, right)
 	// A shift count is an integer of its own type: it is never shaped to the
 	// left operand, and the result keeps the left operand's type
 	// (operators.md § 37(2)–(3) "Shift operators").
@@ -2045,7 +2062,8 @@ func (a *Analyzer) ResolvedRangeMembershipOf(expr *ast.InfixExpression) (Resolve
 //   - rules/foundations/operators.md — floating arithmetic and comparison
 func resolvedFloatInfixOperator(operator string, left Type, right Type, result Type) (ResolvedOperator, bool) {
 	builtin := isBuiltinFloatOperatorType(left) && isBuiltinFloatOperatorType(right)
-	named := isNamedFloatOperatorType(left) && isNamedFloatOperatorType(right)
+	named := isNamedFloatOperatorType(left) && isNamedFloatOperatorType(right) ||
+		isComparisonOperator(operator) && isNamedFloatComparableType(left) && isNamedFloatComparableType(right)
 	if !builtin && !named || !sameConcreteType(left, right) {
 		return ResolvedOperator{}, false
 	}
@@ -2090,6 +2108,24 @@ func isBuiltinIntegerOperatorType(typ Type) bool {
 // rules/compiler/semantic_ir.md — § 7(4).
 func isNamedIntegerOperatorType(typ Type) bool {
 	return isIntegerType(typ) && typ.Named && typ.Unit == "" && typ.Dimension.IsZero() && len(typ.Contracts) == 0
+}
+
+// isNamedIntegerComparableType admits a named integer with contracts but
+// without units for comparison: a comparison reads two already valid values
+// and yields bool, so no contract check is needed and the carrier semantics
+// apply exactly as for an unconstrained named integer.
+// Rules: rules/foundations/operators.md — "Named types", "Contracts";
+// rules/types/contracts.md — § 13.1.
+func isNamedIntegerComparableType(typ Type) bool {
+	return isIntegerType(typ) && typ.Named && typ.Unit == "" && typ.Dimension.IsZero()
+}
+
+// isNamedFloatComparableType is the float counterpart of
+// isNamedIntegerComparableType (MD-150: a constrained named float compares
+// with the exact semantics of its carrier).
+// Rules: rules/foundations/operators.md — "Contracts"; rules/library/core-library.md — § 9.4(1).
+func isNamedFloatComparableType(typ Type) bool {
+	return typ.Kind == FloatType && typ.Named && typ.Unit == "" && typ.Dimension.IsZero()
 }
 
 func (a *Analyzer) recordBinding(token lexer.Token, kind BindingKind, name string, typ Type, mutable bool) {

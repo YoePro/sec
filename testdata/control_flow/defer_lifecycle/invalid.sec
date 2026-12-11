@@ -1,0 +1,30 @@
+module io
+
+type File struct { is_closed: bool }
+impl File {
+    fn Close() void { self.is_closed = true }
+}
+fn OpenFile() File { return File { is_closed: false } }
+
+fn ConditionalRegistration(flag: bool) void {
+    let mut file := OpenFile()
+    if flag { defer { file.Close() } }
+}
+fn ConditionalCleanup(flag: bool) void {
+    let mut file := OpenFile()
+    defer { if flag { file.Close() } }
+}
+fn Early(flag: bool) void {
+    let mut file := OpenFile()
+    if flag { return }
+    defer { file.Close() }
+}
+fn ZeroIterations(flag: bool) void {
+    let mut file := OpenFile()
+    while flag { defer { file.Close() } break }
+}
+fn UnrelatedCleanup() void {
+    let file := OpenFile()
+    defer { let seen := file.is_closed
+        discard seen }
+}

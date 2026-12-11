@@ -1,0 +1,64 @@
+module main
+enum OuterError error { Failed }
+fn Work() Result[int, OuterError] { return Ok(7) }
+fn MakeTask() Result[Result[Task[Result[int, OuterError]], TaskSpawnError], OuterError] {
+    return Ok(spawn Work())
+}
+fn MakeExplicitTask() Result[Result[Task[Result[int, OuterError]], TaskSpawnError], OuterError] {
+    return Ok(spawn task Work())
+}
+fn MakeTaskBlock() Result[Result[Task[Result[int, OuterError]], TaskSpawnError], OuterError] {
+    return Ok(spawn { return Work() })
+}
+fn MakeExplicitTaskBlock() Result[Result[Task[Result[int, OuterError]], TaskSpawnError], OuterError] {
+    return Ok(spawn task { return Work() })
+}
+fn MakeThread() Result[Result[Thread[Result[int, OuterError]], ThreadSpawnError], OuterError] {
+    return Ok(spawn thread Work())
+}
+fn MakeThreadBlock() Result[Result[Thread[Result[int, OuterError]], ThreadSpawnError], OuterError] {
+    return Ok(spawn thread { return Work() })
+}
+fn Forward() Result[Result[Task[Result[int, OuterError]], TaskSpawnError], OuterError] {
+    let nested := MakeTask()
+    return nested
+}
+fn HandleTask() void {
+    let nested := MakeTask()
+    let creation := try nested { Err(_) => { return } }
+    let work := try creation { Err(_) => { return } }
+    join work
+}
+fn HandleThread() void {
+    let nested := MakeThread()
+    match nested {
+        Ok(creation) => { match creation {
+            Ok(worker) => { join worker }
+            Err(_) => {}
+        } }
+        Err(_) => {}
+    }
+}
+fn OuterFailure() void {
+    let nested: Result[Result[Task[int], TaskSpawnError], OuterError] := Err(OuterError.Failed)
+}
+fn InnerFailure() void {
+    let nested: Result[Result[Task[int], TaskSpawnError], OuterError] := Ok(Err(TaskSpawnError.NativeFailure))
+}
+fn MutableInnerFailure() void {
+    let mut nested: Result[Result[Thread[int], ThreadSpawnError], OuterError] := Ok(Err(ThreadSpawnError.NativeFailure))
+}
+fn DiscardKnownFailure() void {
+    let nested: Result[Result[Task[int], TaskSpawnError], OuterError] := Ok(Err(TaskSpawnError.NativeFailure))
+    discard nested
+}
+fn DeepFailure() void {
+    let nested: Result[Result[Result[Task[int], TaskSpawnError], OuterError], OuterError] := Ok(Ok(Err(TaskSpawnError.NativeFailure)))
+    discard nested
+}
+fn DeepHandle(nested: Result[Result[Result[Task[int], TaskSpawnError], OuterError], OuterError]) void {
+    let outer := try nested { Err(_) => { return } }
+    let inner := try outer { Err(_) => { return } }
+    let work := try inner { Err(_) => { return } }
+    join work
+}

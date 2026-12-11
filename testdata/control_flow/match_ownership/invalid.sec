@@ -1,0 +1,29 @@
+module main
+enum Path { Left, Right }
+type Pair struct { A: int, B: int }
+
+fn Overlap(path: Path) int {
+    let pair := Pair { A: 1, B: 2 }
+    match path {
+        Path.Left => { discard pair }
+        Path.Right => { let moved :<- pair.A
+            discard moved }
+    }
+    return pair.A
+}
+fn Conditional(path: Path) int {
+    let value := 1
+    match path {
+        Path.Left => { discard value }
+        Path.Right => {}
+    }
+    return value
+}
+fn Partial(path: Path) Pair {
+    let pair := Pair { A: 1, B: 2 }
+    match path {
+        Path.Left => { discard pair.A }
+        Path.Right => { discard pair.A }
+    }
+    return pair
+}

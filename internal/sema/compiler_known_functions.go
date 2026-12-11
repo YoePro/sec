@@ -36,6 +36,12 @@ func (a *Analyzer) inferCompilerKnownFunction(expr *ast.CallExpression) (Type, e
 		if dereferenceType(argumentType).Kind == SliceType {
 			a.recordSliceLengthUse(expr, expr.Arguments[0])
 		}
+		if argumentType.Kind == StringType && argumentType.Name == "string" && !a.summaryPass {
+			if a.stringLengthCalls == nil {
+				a.stringLengthCalls = map[*ast.CallExpression]bool{}
+			}
+			a.stringLengthCalls[expr] = true
+		}
 		if _, dynamic := ResolveDynamicArrayPlan(argumentType); dynamic && !a.summaryPass {
 			if a.dynamicArrayLengthCalls == nil {
 				a.dynamicArrayLengthCalls = map[*ast.CallExpression]bool{}

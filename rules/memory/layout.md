@@ -383,6 +383,12 @@ decimal128:
 
 § 20(5) Layout must not assume every string owns heap storage.
 
+§ 20(6) **Hosted string descriptor (owner decision 2026-12-11).** On the hosted plans (`hosted` target profile, any registered OS and pointer width), the string descriptor of § 20(2) is exactly two fields in this order: a data pointer to the first UTF-8 payload byte, then the payload byte count as an unsigned integer of the plan's index (pointer) width. `string.SizeOf` on the type is therefore two pointer-width words under the plan's alignment, and `value.SizeOf` (MD-058) is the second field.
+
+§ 20(7) The hosted descriptor has no capacity, rune-count or ownership field. Static literals, views and materialized strings share this shape; a string never grows in place, copies share their backing (`rules/memory/copy_move.md` § 4.5) and runtime concatenation is one materialization (MD-004), so a capacity would be unusable on a string value. Ownership and lifetime of materialized backing follow the selected allocation context (§ 20(5); `rules/memory/allocation.md`), never a descriptor flag.
+
+§ 20(8) The payload is not NUL-terminated and the data pointer is not a C string (`rules/platform/ffi.md`). An empty string has byte count zero; its data pointer is never read. Static literal payload is immutable, read-only static data with no runtime allocation. Other target profiles keep § 20(2) plan selection until their plan records a descriptor.
+
 ---
 
 ## § 21 Collection descriptors

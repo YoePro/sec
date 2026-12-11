@@ -272,3 +272,62 @@ func TestBuildCLIParallelProcesses(t *testing.T) {
 		t.Fatal("parallel processes did not serialize", seen, version)
 	}
 }
+
+// --profile selects the build-option profile of a named Target build; its
+// outputs land in bin/<target>/<variant>/<profile>/<artifact> beside, never
+// over, another profile's outputs, and the retained artifact identity
+// distinguishes the profile (projects.md §§ 20(4), 26(1), 26(4)-(5)).
+// Rules: rules/projects/projects.md — §§20(4),22,26.
+func TestBuildCLIProfileSeparatesOutputs(t *testing.T) {
+	root, _, tool := buildCLIProject(t)
+	for _, args := range [][]string{{"worker", "--clang", tool, "--keep-llvm"}, {"worker", "--clang", tool, "--keep-llvm", "--profile", "release"}} {
+		if output, err := runBuildCLIInDirectory(t, root, args...); err != nil || !strings.Contains(output, "built worker version") {
+			t.Fatal(args, output, err)
+		}
+	}
+	identity := func(profile, variant string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(root, "bin", "worker", variant, profile, "worker.ll"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		line := strings.SplitN(string(data), "\n", 2)[0]
+		index := strings.Index(line, " artifact ")
+		if index < 0 {
+			t.Fatal(line)
+		}
+		return line[index+len(" artifact "):]
+	}
+	for _, variant := range []string{"first", "second"} {
+		if identity("debug", variant) == identity("release", variant) {
+			t.Fatalf("%s: debug and release share an artifact identity", variant)
+		}
+	}
+	if identity("release", "first") == identity("release", "second") {
+		t.Fatal("Variants share an artifact identity")
+	}
+}
+
+// Rules: rules/projects/projects.md — §§20(4),22(5),26.
+func TestParseBuildProfileOption(t *testing.T) {
+	options, ok := parseBuildCommandOptions([]string{"worker", "--profile", "release"}, hostCompilerTarget())
+	if !ok || options.Profile != "release" {
+		t.Fatal(options, ok)
+	}
+	for _, args := range [][]string{
+		{"worker", "--profile"}, {"worker", "--profile", "Release Build"}, {"worker", "--profile", "../x"},
+		{"worker", "--profile", "debug", "--profile", "release"},
+	} {
+		if _, ok := parseBuildCommandOptions(args, hostCompilerTarget()); ok {
+			t.Fatal(args)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "main.sec")
+	if err := os.WriteFile(file, []byte("module main\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := selectBuildJobs(buildCommandOptions{InputFile: file, Target: hostCompilerTarget(), Profile: "release"}); err == nil ||
+		!strings.Contains(err.Error(), "--profile selects the build profile of a declared Target") {
+		t.Fatalf("source-file build accepted --profile: %v", err)
+	}
+}

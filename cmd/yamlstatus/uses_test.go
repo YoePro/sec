@@ -14,13 +14,7 @@ func usesFixtures(t *testing.T) (string, string) {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "governance")
-	writeFixture(t, dir, "index.yaml", `schema_version: 1
-fragments:
-  - path: core.yaml
-  - path: library.yaml
-    implementation_scope: library
-  - path: docs.yml
-`)
+	writeFixture(t, dir, "index.yaml", indexYAML("core.yaml", "library.yaml=library", "docs.yml"))
 	writeFixture(t, dir, "core.yaml", `integrations:
   - id: core.done
     status: implemented

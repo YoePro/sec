@@ -179,7 +179,7 @@ func (a *Analyzer) spawnArenaRetentionFor(domain string) (*spawnArenaRetention, 
 				continue
 			}
 			if symbol.Token == retention.HolderToken {
-				if _, joined := a.closedResources[retention.Holder]; joined {
+				if a.closedResources[retention.Holder].Current {
 					continue
 				}
 				if _, moved := a.moved[retention.Holder]; moved && !isConditionallyUnavailable(a.availabilityStates[retention.Holder]) {

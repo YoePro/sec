@@ -1,0 +1,10 @@
+module main
+fn Danger(value: int) int { return value + 1 }
+fn Middle(value: int) void { discard Danger(value) }
+fn Later(flag: bool, value: int) int {
+    defer { if flag { Middle(value) } }
+    defer { Middle(value) }
+    return 42
+}
+fn Empty() void { defer {} }
+fn main() int { return 0 }

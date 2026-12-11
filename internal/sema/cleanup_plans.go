@@ -145,7 +145,7 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 		if deferPlan.Invocation != invocation {
 			continue
 		}
-		detached := cloneResolvedDeferPlan(deferPlan)
+		detached, _ := a.ResolvedDeferPlanOf(stmt)
 		plan.Registrations = append(plan.Registrations, ResolvedCleanupRegistrationSite{Kind: CleanupRegisterDefer,
 			Action: detached.Identity.Action, Scope: detached.Identity.Scope, Source: stmt.Token, Defer: &detached})
 	}

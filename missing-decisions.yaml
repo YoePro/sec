@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-10"
-last_id: MD-163
+updated: "2026-12-11"
+last_id: MD-164
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -814,5 +814,38 @@ decisions:
       file skipping. Governance owner: attributes.yaml frontend.attributes-v2
       ("migrate '#target' compatibility syntax ..." item, which this
       decision may rewrite or cancel).
+    classification: constraining
+    status: open
+  - id: MD-164
+    area: project-compiler-options
+    rulebooks:
+      - rules/projects/projects.md
+      - rules/compiler/compiler.md
+    description: >-
+      Open decision (2026-12-11, raised by Claude while working the § 48
+      project-validation item in tooling_projects.yaml). projects.md § 48(1)
+      requires "compiler options are known and valid" and § 22(7) makes
+      unknown compiler options errors, but § 22(6) delegates the exact option
+      set to the compiler rulebooks, and compiler.md § 23(2) gives only
+      examples (optimization, debug information, warnings, LTO, stripping,
+      inspection output, toolchain location, build orchestration). No
+      rulebook lists the keys or their value domains, so the validator
+      cannot tell a known option from an unknown one. Today nothing validates
+      these keys; the compiler reads only [build].profile. Spellings already
+      in use: projects.md § 22(3) [build] backend, profile, warnings,
+      bounds_checks, overflow_checks; § 22(4) [profile.<name>] optimization
+      ("speed", "none"), debug ("line", "full"), strip (bool); `sec init`
+      also writes [build] diagnostics = "default" (not in § 22(3)) and
+      [target.<name>] output = "bin/<target>/<variant>/<profile>/<artifact>",
+      a key § 17 does not define, although § 26(1) derives that layout. Decide:
+      (1) the 0.1 compiler-option keys allowed in [build] and in
+      [profile.<name>] (whether they are the same set, and whether warnings
+      or diagnostics is the spelling); (2) each key's type and value domain;
+      (3) whether any extension mechanism (§ 22(7)) exists in 0.1; (4) whether
+      [target.<name>].output is a manifest key (and then whether it may
+      override § 26(1) and must be checked for collisions, § 48(1) "output
+      paths do not collide") or `sec init` stops writing it. Governance
+      owner: tooling_projects.yaml tooling.project-discovery-and-boundary
+      (§ 48 partial item).
     classification: constraining
     status: open

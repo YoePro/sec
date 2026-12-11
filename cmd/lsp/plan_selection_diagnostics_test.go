@@ -49,3 +49,23 @@ profile = "hosted"
 		t.Fatalf("valid manifest: %+v", extra)
 	}
 }
+
+// The editor reports the same MD-045 activation as the CLI on the
+// authorizing list: every selectable plan resolves its effective
+// external-contracts list, an empty list revokes, and each problem is
+// reported once (projects.md § 54(3)).
+func TestPlanTrustDiagnostics(t *testing.T) {
+	manifest := "[project]\nname = \"demo\"\n\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n\n[target.app]\nkind = \"executable\"\n\n[target.app.trust]\nexternal_contracts = []\n"
+	var trust []diagnostic
+	for _, d := range planSelectionDiagnostics(manifest) {
+		if d.Code == "C1008" {
+			trust = append(trust, d)
+		}
+	}
+	if len(trust) != 1 || trust[0].Range.Start.Line != 4 || !strings.Contains(trust[0].Message, `[analysis.trust].external_contracts authorizes "vendor.crypto-bindings"`) {
+		t.Fatalf("trust diagnostics = %+v", trust)
+	}
+	if extra := planSelectionDiagnostics("[project]\nname = \"demo\"\n\n[analysis.trust]\nexternal_contracts = []\n"); len(extra) != 0 {
+		t.Fatalf("empty authorization reported %+v", extra)
+	}
+}

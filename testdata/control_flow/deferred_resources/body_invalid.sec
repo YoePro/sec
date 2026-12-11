@@ -1,0 +1,2 @@
+module main
+fn Bad(worker: Task[int]) void { defer { join worker join worker } }

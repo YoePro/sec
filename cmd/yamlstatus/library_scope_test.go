@@ -11,14 +11,7 @@ import (
 // every statistic, are reported separately, and remain selectable.
 func TestLibraryFragmentsAreNotCountedAsCompilerImplementation(t *testing.T) {
 	dir := t.TempDir()
-	writeFixture(t, dir, "index.yaml", `schema_version: 1
-fragments:
-  - path: core.yaml
-    owns: core
-  - path: stdlib.yaml
-    owns: library
-    implementation_scope: library
-`)
+	writeFixture(t, dir, "index.yaml", indexYAML("core.yaml", "stdlib.yaml=library"))
 	writeFixture(t, dir, "core.yaml", "integrations:\n  - id: core.one\n    status: partial\n    implemented: [a]\n    remaining: [b]\n")
 	writeFixture(t, dir, "stdlib.yaml", "integrations:\n  - id: stdlib.one\n    status: planned\n    remaining: [c, d, e]\n")
 	stats, err := collectStats(dir)

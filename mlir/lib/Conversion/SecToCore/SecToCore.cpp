@@ -683,7 +683,7 @@ public:
         sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
         sec::ArithmeticErrorFromReasonOp, sec::ResultOkOp, sec::ResultErrOp,
         sec::ResultIsErrOp, sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
-        sec::UnitDimensionAxisCountOp>(
+        sec::UnitDimensionAxisCountOp, sec::StringByteLenOp, sec::StringRuneLenOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
 
     RewritePatternSet patterns(context);
@@ -755,6 +755,9 @@ public:
              sec::ResultUnwrapErrOp::getOperationName(),
              // MD-062 § 7(2): AxisCount yields the plan's uint.
              sec::UnitDimensionAxisCountOp::getOperationName(),
+             // P23 phase A: string counts yield the plan's uint.
+             sec::StringByteLenOp::getOperationName(),
+             sec::StringRuneLenOp::getOperationName(),
              // SEC-MLIR Package 15 section 32: Place and reference operations
              // take part in scalar resolution unchanged apart from types.
              sec::PlaceValueOp::getOperationName(),

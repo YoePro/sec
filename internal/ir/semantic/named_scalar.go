@@ -39,6 +39,11 @@ func (b *builder) internNamedScalar(t sema.Type) (TypeID, error) {
 		}
 	}
 	named := Type{Kind: TypeNamed, Name: t.Name, Module: module, Identity: identity, Base: baseID, TypeArgs: args}
+	contracts, err := namedContractFacts(t)
+	if err != nil {
+		return 0, &UnsupportedFeatureError{Feature: err.Error(), Package: b.maxPackage}
+	}
+	named.Contracts = contracts
 	// MD-049: the frozen fixed scale travels with the nominal type.
 	if scale, fixed := sema.FixedDecimalScaleContractOf(t); fixed {
 		facts := &DecimalScaleFacts{Scale: scale.Value, Origin: "explicit"}

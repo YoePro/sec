@@ -36,7 +36,11 @@ type structLayoutNode struct {
 	kind        layoutDeclarationKind
 	declaration *ast.TypeDeclStatement
 	parameters  map[string]int
-	edges       []structLayoutEdge
+	// scope is the owning type of an associated declaration (impl Tree {
+	// type Node ... } has scope "Tree"); short names inside it resolve to
+	// the owner's associated types first. Empty at module level.
+	scope string
+	edges []structLayoutEdge
 }
 
 // layoutMember is one by-value storage position of a declaration: a struct
@@ -87,9 +91,8 @@ func (a *Analyzer) validateStructLayoutCycles(program *ast.Program) {
 
 	nodes := map[string]*structLayoutNode{}
 	order := []string{}
-	a.withProgramModules(program, func(statement ast.Statement) {
-		declaration, ok := statement.(*ast.TypeDeclStatement)
-		if !ok || declaration.Name == nil || a.invalidTypeDeclaration(declaration.Name.Token) {
+	addNode := func(declaration *ast.TypeDeclStatement, scope string) {
+		if declaration.Name == nil || a.invalidTypeDeclaration(declaration.Name.Token) {
 			return
 		}
 		kind, ok := layoutDeclarationKindOf(declaration)
@@ -97,6 +100,9 @@ func (a *Analyzer) validateStructLayoutCycles(program *ast.Program) {
 			return
 		}
 		name := declaration.Name.Value
+		if scope != "" {
+			name = scope + "." + name
+		}
 		if nodes[name] != nil {
 			return
 		}
@@ -104,8 +110,26 @@ func (a *Analyzer) validateStructLayoutCycles(program *ast.Program) {
 		for index, parameter := range genericParameterNameValues(declaration.GenericParameters) {
 			parameters[parameter] = index
 		}
-		nodes[name] = &structLayoutNode{name: name, token: declaration.Name.Token, kind: kind, declaration: declaration, parameters: parameters}
+		nodes[name] = &structLayoutNode{name: name, token: declaration.Name.Token, kind: kind, declaration: declaration, parameters: parameters, scope: scope}
 		order = append(order, name)
+	}
+	a.withProgramModules(program, func(statement ast.Statement) {
+		switch statement := statement.(type) {
+		case *ast.TypeDeclStatement:
+			addNode(statement, "")
+		case *ast.ImplStatement:
+			// Associated declarations are separate types whose by-value
+			// storage takes part in the same graph (struct.md § 16;
+			// impl.md "Associated declarations").
+			if statement.Target == nil || statement.Target.Name == "" {
+				return
+			}
+			for _, member := range statement.Members {
+				if declaration, ok := member.(*ast.TypeDeclStatement); ok {
+					addNode(declaration, statement.Target.Name)
+				}
+			}
+		}
 	})
 
 	byValueParameters := layoutByValueParameters(nodes, order)
@@ -113,7 +137,7 @@ func (a *Analyzer) validateStructLayoutCycles(program *ast.Program) {
 	for _, name := range order {
 		node := nodes[name]
 		for _, member := range layoutMembers(node) {
-			for _, target := range layoutTargets(member.reference, node.parameters, nodes, byValueParameters, "", parameterPaths) {
+			for _, target := range layoutTargets(member.reference, node.parameters, node.scope, nodes, byValueParameters, "", parameterPaths) {
 				if target.name == "" {
 					continue
 				}
@@ -243,7 +267,7 @@ func layoutByValueParameters(nodes map[string]*structLayoutNode, order []string)
 				continue
 			}
 			for _, member := range layoutMembers(node) {
-				for _, target := range layoutTargets(member.reference, node.parameters, nodes, result, "", nil) {
+				for _, target := range layoutTargets(member.reference, node.parameters, node.scope, nodes, result, "", nil) {
 					if target.name == "" && !result[name][target.parameter] {
 						result[name][target.parameter] = true
 						changed = true
@@ -267,7 +291,7 @@ func layoutByValueParameters(nodes map[string]*structLayoutNode, order []string)
 //
 // Rules:
 //   - rules/memory/layout.md — §13(7), §16(1), §25(1)-(6)
-func layoutTargets(reference *ast.TypeReference, parameters map[string]int, nodes map[string]*structLayoutNode, byValueParameters map[string]map[int]bool, via string, parameterPaths map[string]map[int][]layoutCarrierWitness) []layoutTarget {
+func layoutTargets(reference *ast.TypeReference, parameters map[string]int, scope string, nodes map[string]*structLayoutNode, byValueParameters map[string]map[int]bool, via string, parameterPaths map[string]map[int][]layoutCarrierWitness) []layoutTarget {
 	if reference == nil || reference.Invalid || reference.Ref {
 		return nil
 	}
@@ -275,7 +299,7 @@ func layoutTargets(reference *ast.TypeReference, parameters map[string]int, node
 		if reference.Slice {
 			return nil
 		}
-		return layoutTargets(reference.ElementType, parameters, nodes, byValueParameters, via, parameterPaths)
+		return layoutTargets(reference.ElementType, parameters, scope, nodes, byValueParameters, via, parameterPaths)
 	}
 	if reference.Name == "" || len(reference.ConstArgs) != 0 {
 		return nil
@@ -283,12 +307,13 @@ func layoutTargets(reference *ast.TypeReference, parameters map[string]int, node
 	if index, ok := parameters[reference.Name]; ok && len(reference.TypeArgs) == 0 {
 		return []layoutTarget{{parameter: index, via: via}}
 	}
-	node := nodes[reference.Name]
+	name := layoutResolveName(nodes, scope, reference.Name)
+	node := nodes[name]
 	if len(reference.TypeArgs) == 0 {
 		if node == nil {
 			return nil
 		}
-		return []layoutTarget{{name: reference.Name, via: via}}
+		return []layoutTarget{{name: name, via: via}}
 	}
 	carrier := via
 	if carrier == "" {
@@ -297,11 +322,11 @@ func layoutTargets(reference *ast.TypeReference, parameters map[string]int, node
 	targets := []layoutTarget{}
 	switch {
 	case node != nil:
-		targets = append(targets, layoutTarget{name: reference.Name, via: via})
+		targets = append(targets, layoutTarget{name: name, via: via})
 		for index, argument := range reference.TypeArgs {
-			if byValueParameters[reference.Name][index] {
-				nested := layoutTargets(argument, parameters, nodes, byValueParameters, carrier, parameterPaths)
-				path, complete := parameterPaths[reference.Name][index]
+			if byValueParameters[name][index] {
+				nested := layoutTargets(argument, parameters, scope, nodes, byValueParameters, carrier, parameterPaths)
+				path, complete := parameterPaths[name][index]
 				for i := range nested {
 					nested[i].carriers = append(append([]layoutCarrierWitness(nil), path...), nested[i].carriers...)
 					nested[i].incompleteCarrier = nested[i].incompleteCarrier || parameterPaths != nil && !complete
@@ -311,10 +336,29 @@ func layoutTargets(reference *ast.TypeReference, parameters map[string]int, node
 		}
 	case reference.Name == "Option" || reference.Name == "Result":
 		for _, argument := range reference.TypeArgs {
-			targets = append(targets, layoutTargets(argument, parameters, nodes, byValueParameters, carrier, parameterPaths)...)
+			targets = append(targets, layoutTargets(argument, parameters, scope, nodes, byValueParameters, carrier, parameterPaths)...)
 		}
 	}
 	return targets
+}
+
+// layoutResolveName resolves a type name written inside an associated
+// declaration: the owner's associated types (innermost owner first) take the
+// short name before module-level declarations; a qualified name such as
+// Tree.Node is already a node name.
+// Rules: rules/declarations/impl.md — "Associated declarations"; rules/declarations/struct.md — § 16.
+func layoutResolveName(nodes map[string]*structLayoutNode, scope, name string) string {
+	for owner := scope; owner != ""; {
+		if nodes[owner+"."+name] != nil {
+			return owner + "." + name
+		}
+		dot := strings.LastIndexByte(owner, '.')
+		if dot < 0 {
+			break
+		}
+		owner = owner[:dot]
+	}
+	return name
 }
 
 // layoutCycleDiagnostic selects the owning diagnostic. A cycle through a

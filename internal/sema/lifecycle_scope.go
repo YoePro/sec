@@ -8,12 +8,16 @@ import (
 	"sec/internal/diagnostics"
 )
 
-// creationOwnerType identifies a Result whose success payload owns a child.
-// Rules: rules/concurrency/tasks.md §4; rules/concurrency/threads.md §2.
+// creationOwnerType follows nested Result success payloads to their lifecycle
+// owner. The child result T remains opaque; creation wrappers never flatten T.
+// Rules: rules/concurrency/tasks.md §4; rules/concurrency/threads.md §2;
+// rules/control-flow/discard.md §§15–17,24.
 func creationOwnerType(typ Type) (Type, bool) {
-	if typ.Kind == ResultType && len(typ.TypeArgs) == 2 {
-		owner := typ.TypeArgs[0]
-		return owner, isTaskType(owner) || isThreadType(owner)
+	for typ.Kind == ResultType && len(typ.TypeArgs) == 2 {
+		typ = typ.TypeArgs[0]
+		if isTaskType(typ) || isThreadType(typ) {
+			return typ, true
+		}
 	}
 	return Type{}, false
 }
@@ -27,7 +31,7 @@ func (a *Analyzer) creationLifecycleResolved(name string) bool {
 	if assigned, tracked := a.assigned[name]; tracked && !assigned {
 		return true
 	}
-	if _, resolved := a.closedResources[name]; resolved {
+	if a.closedResources[name].Current {
 		return true
 	}
 	if failure, known := a.knownVariantTest(name, "Err"); known && failure {
@@ -50,25 +54,38 @@ func (a *Analyzer) creationLifecycleResolved(name string) bool {
 func (a *Analyzer) recordResolvedCreationLifecycles() {
 	for name, symbol := range a.symbols.all() {
 		if _, creation := creationOwnerType(symbol.Type); symbol.Local && creation && a.creationLifecycleResolved(name) {
-			a.closedResources[name] = symbol.Token
+			a.resolveResourceLifecycle(name, symbol.Token)
 		}
 	}
 }
 
-// checkChildLifecyclesAtReturn checks every visible child owner on an early exit,
-// after the return expression has transferred any returned owner.
+// checkChildLifecyclesAtReturn checks child owners and close-tracked resources
+// on invocation exit, after return ownership transfer. Registered cleanup
+// discharges only the exit obligation, never current lifecycle state.
 // Rules: rules/memory/ownership.md §17; rules/concurrency/tasks.md §30;
-// rules/concurrency/threads.md §34.
+// rules/concurrency/threads.md §34; rules/control-flow/defer.md §§5–6,9,24–25.
 func (a *Analyzer) checkChildLifecyclesAtReturn() {
 	names := []string{}
 	for name, symbol := range a.symbols.all() {
-		if symbol.Local && a.childLifecyclePending(symbol) {
+		if symbol.Local && a.lifecycleOwnerInCurrentInvocation(symbol) && a.childLifecyclePending(symbol) {
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
 	for _, name := range names {
 		a.checkUnresolvedTaskAtScopeExit(name)
+	}
+	// An early return does not execute registrations appearing later in source.
+	// Rules: rules/control-flow/defer.md — §§5–6; destruction.md — §§4–5.
+	resources := []string{}
+	for name, symbol := range a.symbols.all() {
+		if symbol.Local && a.lifecycleOwnerInCurrentInvocation(symbol) && symbol.Type.Kind != ReferenceType && isCloseTrackedResourceType(symbol.Type) {
+			resources = append(resources, name)
+		}
+	}
+	sort.Strings(resources)
+	for _, name := range resources {
+		a.checkUnclosedResourceAtScopeExit(name)
 	}
 }
 
@@ -78,7 +95,7 @@ func (a *Analyzer) checkChildLifecyclesAtReturn() {
 func (a *Analyzer) pendingChildLifecycles() []Symbol {
 	var pending []Symbol
 	for _, symbol := range a.symbols.all() {
-		if symbol.Local && a.childLifecyclePending(symbol) {
+		if symbol.Local && a.lifecycleOwnerInCurrentInvocation(symbol) && a.childLifecyclePending(symbol) {
 			pending = append(pending, symbol)
 		}
 	}
@@ -123,6 +140,9 @@ func (a *Analyzer) checkUnresolvedTaskAtScopeExit(name string) {
 // Rules: rules/concurrency/tasks.md §§4,7,17,22; rules/concurrency/threads.md §34.
 func (a *Analyzer) childLifecyclePending(symbol Symbol) bool {
 	name := symbol.Name
+	if a.closedResources[name].AtExit {
+		return false
+	}
 	if _, creation := creationOwnerType(symbol.Type); creation {
 		return !a.creationLifecycleResolved(name)
 	}
@@ -133,10 +153,6 @@ func (a *Analyzer) childLifecyclePending(symbol Symbol) bool {
 		return false
 	}
 	if _, moved := a.moved[name]; moved {
-		return false
-	}
-	if _, joined := a.closedResources[name]; joined {
-		// threads.md § 34, tasks.md § 17: a joined handle's lifecycle is resolved.
 		return false
 	}
 	return true
@@ -164,4 +180,18 @@ func (a *Analyzer) reportUnresolvedChildLifecycle(symbol Symbol) {
 	}
 	a.addErrorAtTokenWithMetadata(symbol.Token, diagnostics.UnresolvedChildLifecycle,
 		"Resolve the owning handle on every exit path: join, await, legally detach, or transfer ownership. A join on a different continuation does not resolve this path.", "%s", message)
+}
+
+// lifecycleOwnerInCurrentInvocation excludes captured outer owners when checking
+// a deferred body's own normal exit. Their obligation belongs to the enclosing
+// invocation, whose later registrations and continuation are not analyzed yet.
+// Rules: rules/control-flow/defer.md — §§2,9,24–26.
+func (a *Analyzer) lifecycleOwnerInCurrentInvocation(symbol Symbol) bool {
+	if a.inDeferBlock && a.deferOuterSymbols != nil {
+		outer, ok := a.deferOuterSymbols.lookup(symbol.Name)
+		if ok && outer.Token == symbol.Token {
+			return false
+		}
+	}
+	return true
 }

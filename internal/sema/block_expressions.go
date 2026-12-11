@@ -275,7 +275,7 @@ func (a *Analyzer) replayPendingBlockTries(frame *blockExpressionFrame) {
 // Rules: rules/foundations/grammar.md — § 67A(5)–(6).
 func (a *Analyzer) applyBlockExpressionContinuation(frame *blockExpressionFrame, previousAssigned map[string]bool) {
 	var ownershipEdges []branchAnalysis
-	closed := []map[string]lexer.Token{}
+	closed := []resourceLifecycleStates{}
 	borrows := []map[string][]borrowRecord{}
 	origins := []map[string]localReferenceOrigin{}
 	generations := copyArenaGenerations(a.arenaGenerations)
@@ -304,7 +304,7 @@ func (a *Analyzer) applyBlockExpressionContinuation(frame *blockExpressionFrame,
 	}
 	a.moved, a.availabilityStates = mergeContinuingMoveState(nil, nil, ownershipEdges...)
 	a.assigned = assigned
-	a.closedResources = intersectTokenStates(closed...)
+	a.closedResources = intersectResourceLifecycleStates(closed...)
 	a.borrows = mergeBorrowStates(borrows...)
 	a.localRefContainers = mergeReferenceOriginStates(origins...)
 	a.arenaGenerations = generations

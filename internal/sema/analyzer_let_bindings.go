@@ -115,6 +115,9 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 	}
 	if ok {
 		defined = a.defineOrReuseStaticSymbol(stmt.Name.Value, declaredType, stmt.Mutable, stmt.Name.Token)
+		if defined && stmt.Value == nil && isEmptyStateUnion(declaredType) {
+			a.recordEmptyUnionDeclaration(stmt.Name.Token)
+		}
 		if defined {
 			if stmt.Static {
 				symbol := a.symbols.get(stmt.Name.Value)

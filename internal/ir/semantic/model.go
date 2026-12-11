@@ -85,6 +85,10 @@ type Type struct {
 	// FixedScale is the frozen scale of a fixed-scale named decimal type
 	// (MD-049; semantic_ir.md § 128(2)); nil for every other type.
 	FixedScale *DecimalScaleFacts `json:",omitempty"`
+	// Contracts are the effective contracts of a constrained named type
+	// (contracts.md § 12(1)); the verifier proves every constant of the
+	// type against them. Empty for every other type.
+	Contracts []ContractFact `json:",omitempty"`
 }
 
 // DecimalScaleFacts records a named decimal type's fixed scale and where it
@@ -1004,7 +1008,12 @@ type Operation struct {
 	PayloadActions   []UnionPayloadAction
 	StructField      StructFieldID
 	StructOrigins    []StructFieldOrigin
-	StructActions    []StructFieldAction
+	// DefaultOrigin marks a compiler-synthesized default value and
+	// Initialization a declaration's explicit or default initializer
+	// (initialization_origin.go).
+	DefaultOrigin  *DefaultOrigin
+	Initialization InitializationKind
+	StructActions  []StructFieldAction
 	// RegisterField and RegisterWrite carry a register.value.* field step
 	// and, for an update, the Sema proof that the value fits (MD-077 § 10(1)).
 	RegisterField RegisterFieldID

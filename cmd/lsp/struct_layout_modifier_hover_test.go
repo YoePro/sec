@@ -22,3 +22,19 @@ func TestStructLayoutModifierHover(t *testing.T) {
 		}
 	}
 }
+
+// compile_time_evaluation.md § 4(6): hover on a generic-dependent modifier
+// lists the value evaluated for each concrete specialization.
+func TestGenericDependentLayoutModifierHover(t *testing.T) {
+	text := "module main\n\ntype Box[T] struct minAlign(T.SizeOf * 2) {\n    v: T,\n}\n\nfn main() void {\n    let b: Box[int32] := Box[int32]{v: 1}\n    discard b\n}\n"
+	uri := uriFromPath(filepath.Join(t.TempDir(), "main.sec"))
+	hover, ok := hoverForSource(uri, text, offsetPosition(text, strings.Index(text, "minAlign(")+1))
+	if !ok {
+		t.Fatal("no hover on a generic-dependent modifier")
+	}
+	for _, want := range []string{"`minAlign(T.SizeOf * 2)` on struct Box", "evaluated for each concrete specialization", "- `Box[int32]: "} {
+		if !strings.Contains(hover.Contents.Value, want) {
+			t.Fatalf("hover = %q, want %q", hover.Contents.Value, want)
+		}
+	}
+}

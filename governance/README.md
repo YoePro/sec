@@ -94,6 +94,11 @@ verification commands inside entries may still name the retired file.
 Keep `index.yaml` small: it registers fragment paths and ownership only.  Add
 or rename a fragment through the index in the same change.  Do not put full
 integration entries or copied status text in the index.
+`yamlstatus check` validates the index against its schema version (required
+`schema_version`, `fragments`, and `path`/`owns` per entry; `implementation_scope`
+`compiler` or `library`; unique, canonical paths inside this directory) and
+reports unregistered and missing fragments; see
+[cmd/yamlstatus/README.md](../cmd/yamlstatus/README.md#index-validation).
 
 ## Choosing a fragment
 

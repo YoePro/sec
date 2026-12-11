@@ -1,0 +1,35 @@
+module main
+type Handle struct { id: int }
+impl Handle { free {} }
+type Pair struct { left: Handle, right: Handle }
+fn Make() Handle { return Handle { id: 1 } }
+fn Take(->item: Handle) void { discard item }
+fn Run(flag: bool) void {
+    let item := Make()
+    defer { if flag { Take(<-item) } else { discard item } }
+}
+fn ImmediateOnly() void {
+    let item := Make()
+    defer {}
+    discard item
+}
+fn Nested() void {
+    defer {
+        let pending := fn() void {
+            let item := Make()
+            discard item
+        }
+        discard pending
+    }
+}
+fn BodyLocal() void {
+    defer {
+        let item := Make()
+        discard item
+    }
+}
+fn Fields() void {
+    let pair := Pair { left: Make(), right: Make() }
+    defer { discard pair.left }
+}
+fn main() int { return 0 }

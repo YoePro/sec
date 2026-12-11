@@ -8501,7 +8501,7 @@ fn Use() void {
 }
 `
 	errors := analyzeSourceRaw(t, invalid)
-	if len(errors) != 1 || !strings.Contains(errors[0].Message, "is unassigned") {
+	if len(errors) != 1 || !strings.Contains(errors[0].Message, "union binding state may still be empty here; empty is initialization state, not a State value") {
 		t.Fatalf("wrong empty union use diagnostics: %v", errors)
 	}
 }

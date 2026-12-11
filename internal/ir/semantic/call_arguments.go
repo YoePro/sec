@@ -58,7 +58,9 @@ func (fb *functionBuilder) buildOrdinaryCallArgument(arg ast.Expression, paramet
 		return builtValue{}, "", err
 	}
 	action := ArgumentCopyTrivial
-	if !fb.storageAllowed(v.typ) || !trivialDestruction(fb.owner.module, v.typ) {
+	// P23 § 7: passing an immutable string value is an allocation-free copy;
+	// it needs no storage slot, unlike MD-039 mutable string holders.
+	if !fb.isStringValueType(v.typ) && (!fb.storageAllowed(v.typ) || !trivialDestruction(fb.owner.module, v.typ)) {
 		if !fb.ownedArgumentLowerable(arg) {
 			return builtValue{}, "", fb.unsupported("non-trivial call argument", expressionToken(arg))
 		}

@@ -68,6 +68,7 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"float_operator_matrix", 0, false},
 		{"float_core_matrix", 0, false},
 		{"bit_extract", 0, false},
+		{"string_values", 0, false},
 		{"tagged_values", 0, false},
 		{"error_variant_patterns", 0, false},
 		{"try_handler_forms", 0, false},

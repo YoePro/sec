@@ -101,7 +101,7 @@ fn E2(k: int) State {
     default:
         return State.Idle
     }
-}`, []string{"variable s is unassigned at 26:16, declared here without a value at 20:13"}},
+}`, []string{"union binding s may still be empty here; empty is initialization state, not a State value at 26:16, declared here empty, without a union value at 20:13"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

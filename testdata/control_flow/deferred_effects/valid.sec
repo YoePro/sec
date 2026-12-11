@@ -1,0 +1,16 @@
+module main
+fn Danger(value: int) int { return value + 1 }
+fn Middle(value: int) void { discard Danger(value) }
+fn Later(action: fn() void, flag: bool, value: int) int {
+    defer { if flag { action() } }
+    defer { Middle(value) }
+    return 42
+}
+fn Empty() void { defer {} }
+fn Nested() void {
+    defer {
+        let pending := fn(input: int) int { return input + 1 }
+        discard pending
+    }
+}
+fn main() int { return 0 }

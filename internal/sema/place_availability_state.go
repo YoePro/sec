@@ -3,6 +3,7 @@ package sema
 import (
 	"sec/internal/ast"
 	"sec/internal/lexer"
+	"sort"
 	"strings"
 )
 
@@ -22,6 +23,7 @@ const (
 type unavailablePlaceState struct {
 	Availability placeAvailability
 	Reasons      string
+	Origins      []AvailabilityOrigin
 }
 
 type placeAvailabilityStates map[string]unavailablePlaceState
@@ -49,11 +51,12 @@ func isConditionallyUnavailable(state unavailablePlaceState) bool {
 	return state.Availability == availabilityConditional
 }
 
-// copyAvailabilityStates detaches a flow snapshot; all record fields are values.
+// copyAvailabilityStates detaches a flow snapshot and its ownership origins.
 // Rules: rules/memory/ownership.md §§20–21.
 func copyAvailabilityStates(in placeAvailabilityStates) placeAvailabilityStates {
 	out := make(placeAvailabilityStates, len(in))
 	for place, state := range in {
+		state.Origins = append([]AvailabilityOrigin(nil), state.Origins...)
 		out[place] = state
 	}
 	return out
@@ -66,39 +69,51 @@ func copyAvailabilityStates(in placeAvailabilityStates) placeAvailabilityStates 
 func mergeContinuingMoveState(beforeMoved map[string]lexer.Token, beforeStates placeAvailabilityStates, branches ...branchAnalysis) (map[string]lexer.Token, placeAvailabilityStates) {
 	moved := map[string]lexer.Token{}
 	states := placeAvailabilityStates{}
-	present := map[string]int{}
-	reasons := map[string][]string{}
-	joined := map[string]placeAvailability{}
-	paths := 0
+	keys := map[string]bool{}
+	paths := []branchAnalysis{}
 	for _, branch := range branches {
 		if !branch.continues {
 			continue
 		}
-		paths++
-		for place, token := range branch.moved {
-			present[place]++
-			state := branch.availabilityStates[place]
-			reasons[place] = append(reasons[place], state.Reasons)
-			if present[place] == 1 {
-				joined[place] = state.Availability
-			} else {
-				joined[place] = joinPlaceAvailability(joined[place], state.Availability)
-			}
-			if _, exists := moved[place]; !exists {
-				moved[place] = token
-			}
+		paths = append(paths, branch)
+		for key := range branch.moved {
+			keys[key] = true
 		}
 	}
-	if paths == 0 {
+	if len(paths) == 0 {
 		return copyMoved(beforeMoved), copyAvailabilityStates(beforeStates)
 	}
-	for place := range moved {
-		state := unavailableState(joinAvailabilityReasons(reasons[place]))
-		state.Availability = joined[place]
-		if present[place] < paths {
-			state.Availability = joinPlaceAvailability(state.Availability, availabilityAvailable)
+	ordered := make([]string, 0, len(keys))
+	for key := range keys {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	for _, key := range ordered {
+		var origins []AvailabilityOrigin
+		var reasons []string
+		certainty := availabilityAvailable
+		for i, branch := range paths {
+			state, ends := branchPlaceAvailability(branch, key)
+			if i == 0 {
+				certainty = state
+			} else {
+				certainty = joinPlaceAvailability(certainty, state)
+			}
+			origins = append(origins, ends...)
+			for _, end := range ends {
+				reasons = append(reasons, end.Reason)
+			}
 		}
-		states[place] = state
+		if certainty == availabilityAvailable {
+			continue
+		}
+		origins = canonicalAvailabilityOrigins(origins)
+		token := lexer.Token{}
+		if len(origins) > 0 {
+			token = origins[0].Source
+		}
+		moved[key] = token
+		states[key] = unavailablePlaceState{Availability: certainty, Reasons: joinAvailabilityReasons(reasons), Origins: origins}
 	}
 	return moved, states
 }

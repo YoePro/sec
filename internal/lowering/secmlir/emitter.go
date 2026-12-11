@@ -772,12 +772,19 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitArrayReplace(operation, values)
 	case semantic.OpBoundsFailure:
 		fmt.Fprintf(&e.out, "\"sec.fail.bounds\"() {operation = %s} : () -> ()", mlirString(operation.ArrayOperation))
+	case semantic.OpStringByteLength, semantic.OpStringEquals:
+		return e.emitStringValue(operation, values)
+	case semantic.OpStringRuneLength:
+		if e.isStringValueOperand(operation, values) {
+			return e.emitStringValue(operation, values)
+		}
+		return e.emitSlice(function, operation, values)
 	case semantic.OpSliceRangeNormalize, semantic.OpSliceRangeCheck,
 		semantic.OpSliceBorrowShared, semantic.OpSliceBorrowMutable,
 		semantic.OpSliceReborrowShared, semantic.OpSliceReborrowMutable,
 		semantic.OpSliceCopyShared, semantic.OpSliceMoveMutable,
 		semantic.OpSliceLength, semantic.OpSliceFill, semantic.OpSliceIndexInBounds, semantic.OpSliceElementPlace,
-		semantic.OpStringRuneLength, semantic.OpStringViewBorrow, semantic.OpStringViewDecodeNext, semantic.OpStringViewByteLength:
+		semantic.OpStringViewBorrow, semantic.OpStringViewDecodeNext, semantic.OpStringViewByteLength:
 		return e.emitSlice(function, operation, values)
 	case semantic.OpPlaceValueRoot, semantic.OpPlaceStorageRoot, semantic.OpPlaceStaticRoot, semantic.OpPlaceField,
 		semantic.OpPlaceArrayIndexInBounds, semantic.OpPlaceArrayElement, semantic.OpPlaceUnionPayload,

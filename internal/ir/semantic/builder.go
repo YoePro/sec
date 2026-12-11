@@ -1320,6 +1320,14 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 	if err != nil {
 		return err
 	}
+	// The stored initializer is explicit unless Sema synthesized the
+	// declaration default (default_values.md — "Backend lowering", A.5).
+	initialization := InitializationExplicit
+	if stmt.SynthesizedDefault {
+		fb.markDefaultOrigin(value.id, DefaultContextDeclaration, sema.DefaultValueOf(fact.Type).Kind)
+		initialization = InitializationDefault
+	}
+	defer fb.markDeclarationInitialization(value.id, initialization)
 	if stmt.Mutable {
 		if fb.owner.maxPackage < 3 {
 			return fb.unsupported("mutable local storage", stmt.Token)
@@ -2425,6 +2433,10 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			if resolved && member.ID == "CKM-LEN-ARRAY" {
 				return fb.buildFixedArrayLength(e, typeID)
 			}
+			// P23 phase A: Len counts scalars, value SizeOf counts UTF-8 bytes.
+			if resolved && (member.ID == "CKM-LEN-STRING" || member.ID == "CKM-SIZEOF-VALUE") && fb.receiverIsStringValue(e.Object) {
+				return fb.buildStringValueLength(e.Object, e.Token, member.ID == "CKM-SIZEOF-VALUE")
+			}
 			if resolved && fb.owner.maxPackage >= dynamicArrayLoweringPackage && fb.receiverIsDynamicArray(e.Object) {
 				switch member.ID {
 				case "CKM-ISEMPTY-ARRAY":
@@ -2585,6 +2597,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			return builtValue{}, fb.unsupported("integer operator", expressionToken(expr))
 		}
 		if value, handled, err := fb.buildUnitDimensionEquality(expr, typeID); handled {
+			return value, err
+		}
+		if value, handled, err := fb.buildBuiltinStringEquality(expr); handled {
 			return value, err
 		}
 		if value, handled, err := fb.buildBuiltinBooleanEquality(expr); handled {
@@ -2883,6 +2898,7 @@ func (fb *functionBuilder) buildStructLiteral(expr *ast.StructLiteral, plan sema
 			if err != nil {
 				return builtValue{}, err
 			}
+			fb.markDefaultOrigin(value.id, DefaultContextOmittedField, field.Default.Kind)
 			op.StructOrigins = append(op.StructOrigins, StructOriginDefault)
 		default:
 			return builtValue{}, fmt.Errorf("struct field %d has no resolved source", index)
@@ -3837,6 +3853,12 @@ func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8) (Ownershi
 		}
 	case sema.RawPtrType:
 		return OwnershipRawPointer, nil
+	case sema.StringType:
+		// P23 § 7: an immutable string value is implicitly copyable without
+		// allocation or cleanup (copy_move.md § 4.5).
+		if maxPackage >= stringValuePackage && p.Type.Name == "string" {
+			return OwnershipImmediate, nil
+		}
 	case sema.BoolType, sema.IntType, sema.UintType, sema.FloatType, sema.DecimalType, sema.CharType, sema.RuneType, sema.EnumType:
 		return OwnershipImmediate, nil
 	case sema.RegisterType:

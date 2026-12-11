@@ -78,8 +78,47 @@ func planSelectionDiagnostics(text string) []diagnostic {
 			report(header, "Variant "+p.variant+": "+err.Error())
 		}
 	}
+	// MD-045 (projects.md § 54(3)): each selectable plan activates its
+	// external-contracts authorization; the project default and every
+	// Target alone are selectable as well. Diagnostics sit on the list.
+	trustPlans := append([]pair{{}}, pairs...)
+	for _, name := range sortedTableNames(targets) {
+		trustPlans = append(trustPlans, pair{name, ""})
+	}
+	lines := strings.Split(text, "\n")
+	for _, p := range trustPlans {
+		_, problems := project.ResolveTrust(text, "", p.target, p.variant, eligibleAnalysisContractPackages())
+		for _, problem := range problems {
+			if seen[problem.Error()] {
+				continue
+			}
+			seen[problem.Error()] = true
+			line := problem.Line - 1
+			if line < 0 || line >= len(lines) {
+				line = 0
+			}
+			result = append(result, diagnostic{Range: lspRange{Start: position{Line: line}, End: position{Line: line, Character: len(lines[line])}},
+				Severity: 1, Code: problem.ID, Source: "sec", Message: problem.Message})
+		}
+	}
 	return result
 }
+
+// sortedTableNames lists the keys of a manifest table in order.
+func sortedTableNames(table map[string]any) []string {
+	names := make([]string, 0, len(table))
+	for name := range table {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// eligibleAnalysisContractPackages are the analysis-contract packages the
+// selected plan's resolver discovered, shared with the CLI's empty set until
+// analysis-contracts.toml discovery (ffi.yaml MD-045 schema 1) exists.
+// Rules: rules/projects/projects.md — § 54(3); rules/platform/ffi.md — § 57.
+func eligibleAnalysisContractPackages() []project.TrustPackage { return nil }
 
 // manifestHeaderLine finds the 0-based line of the `[header]` table, or of
 // `[header.allocation]` first for an allocation error, or 0 when the table is

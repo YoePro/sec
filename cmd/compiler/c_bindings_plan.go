@@ -118,35 +118,28 @@ func cliPlanVariant(sourceFiles []string, target CompilerTarget) (string, string
 	return string(manifest), variant, true
 }
 
-// validateCLIPlanSelection reads the MD-139 profile and allocation
-// selections of the plan's Target–Variant pair and resolves them against
-// the target's frozen profile, so configuration errors are reported before
-// analysis. The resolved profile is not yet a projection source for
-// allocation capabilities: every provider catalog is empty until the owner
-// decides them (platform.target-profiles). The selected plan's MD-045
-// external-contracts authorization is activated first (resolveCLIPlanTrust).
-// Rules: rules/platform/target_profiles.md — § 41; rules/projects/projects.md — § 19(11)-(16), § 54;
-// MD-139 correction §§ 2-5.
-func validateCLIPlanSelection(sourceFiles []string, target CompilerTarget, definition platformtarget.Definition) []string {
+// resolveCLIPlanProfile returns the selected immutable profile used by Sema.
+// Rules: rules/platform/target_profiles.md §§41,41B; rules/projects/projects.md §§19,54.
+func resolveCLIPlanProfile(sourceFiles []string, target CompilerTarget, definition platformtarget.Definition) (platformtarget.ResolvedTargetProfile, []string) {
 	manifest, variant, ok := cliPlanVariant(sourceFiles, target)
-	if !ok {
-		return nil
+	selection := project.PlanSelection{}
+	var problems []string
+	if ok {
+		problems = resolveCLIPlanTrust(manifest, cliPlanTarget, variant)
+		var errs []error
+		selection, errs = project.ResolvePlanSelection(manifest, cliPlanTarget, variant)
+		for _, err := range errs {
+			problems = append(problems, err.Error())
+		}
 	}
-	problems := resolveCLIPlanTrust(manifest, cliPlanTarget, variant)
-	if variant == "" && cliPlanTarget == "" {
-		return problems
+	if len(problems) != 0 {
+		return platformtarget.ResolvedTargetProfile{}, problems
 	}
-	selection, errs := project.ResolvePlanSelection(manifest, cliPlanTarget, variant)
-	for _, err := range errs {
-		problems = append(problems, err.Error())
-	}
-	if len(problems) != 0 || selection.Profile == "" && selection.AllocationMode == "" && selection.Provider == "" {
-		return problems
-	}
-	if _, err := platformtarget.ResolveTargetProfile(definition, selection.Profile, string(selection.AllocationMode), selection.Provider); err != nil {
+	profile, err := selection.ResolveTargetProfile(definition)
+	if err != nil {
 		problems = append(problems, fmt.Sprintf("Variant %s: %v", variant, err))
 	}
-	return problems
+	return profile, problems
 }
 
 // eligibleAnalysisContractPackages are the analysis-contract packages the

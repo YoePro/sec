@@ -26,8 +26,7 @@ type Static struct {
 	Type     TypeID
 	Mutable  bool
 	Function string
-	// Initializer is the exact compile-time constant value: Integer for an
-	// integer-family type, Bool for bool.
+	// Initializer is the exact typed compile-time scalar or recursive value.
 	Initializer  StaticInitializer
 	AddressTaken bool
 	Location     Location
@@ -50,6 +49,9 @@ type StaticInitializer struct {
 	// Float is a float value's canonical binary payload in its resolved
 	// format (P20 §§ 74, 76); it is never a lexeme to reparse.
 	Float *FloatConstant
+	// Decimal retains Sema's scale-bearing pair, never a float or reparsed text.
+	// Rules: rules/compiler/semantic_ir.md — §§12,28; MD-049 §13(1).
+	Decimal *DecimalConstant `json:",omitempty"`
 }
 
 // StaticVariantInitializer is the active variant of a static tagged value and
@@ -61,6 +63,9 @@ type StaticVariantInitializer struct {
 	Payload *StaticInitializer
 }
 
+// formatStaticInitializer prints diagnostic representations without reparsing or
+// normalizing exact values, including the scale-bearing decimal pair.
+// Rules: rules/compiler/semantic_ir.md — §§12,28,107; MD-049 §13(1).
 func formatStaticInitializer(initializer StaticInitializer) string {
 	switch {
 	case initializer.Aggregate:
@@ -84,6 +89,8 @@ func formatStaticInitializer(initializer StaticInitializer) string {
 		return strconv.Quote(*initializer.String)
 	case initializer.Float != nil:
 		return fmt.Sprintf("float.bits=0x%x/%d", initializer.Float.Bits, initializer.Float.Format)
+	case initializer.Decimal != nil:
+		return fmt.Sprintf("decimal.coefficient=%s/scale=%d", initializer.Decimal.Coefficient, initializer.Decimal.Scale)
 	}
 	return "?"
 }
@@ -296,6 +303,10 @@ func (b *builder) staticInitializerOf(value sema.ResolvedStaticInitializer, type
 		case TypeString:
 			text := value.Scalar.String
 			return StaticInitializer{String: &text}, true
+		case TypeDecimal, TypeDecimal128:
+			if decimal, ok := b.staticDecimalConstant(*value.Scalar, typeID); ok {
+				return StaticInitializer{Decimal: decimal}, true
+			}
 		case TypeFloat:
 			if float, ok := b.staticFloatConstant(*value.Scalar, typeID); ok {
 				return StaticInitializer{Float: float}, true
@@ -423,7 +434,7 @@ func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticIn
 		return fmt.Errorf("initializer of an unknown type")
 	}
 	set := 0
-	for _, present := range []bool{initializer.Integer != nil, initializer.Bool != nil, initializer.Aggregate, initializer.Variant != nil, initializer.Enum != nil, initializer.String != nil, initializer.Float != nil} {
+	for _, present := range []bool{initializer.Integer != nil, initializer.Bool != nil, initializer.Aggregate, initializer.Variant != nil, initializer.Enum != nil, initializer.String != nil, initializer.Float != nil, initializer.Decimal != nil} {
 		if present {
 			set++
 		}
@@ -460,6 +471,8 @@ func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticIn
 		if typ.Kind != TypeString {
 			return fmt.Errorf("string initializer for a non-string type")
 		}
+	case initializer.Decimal != nil:
+		return verifyStaticDecimalInitializer(module, typeID, initializer.Decimal)
 	case initializer.Float != nil:
 		if typ.Kind != TypeFloat || !initializer.Float.Canonical || initializer.Float.Format != 32 && initializer.Float.Format != 64 ||
 			typ.BitWidth != 0 && uint16(typ.BitWidth) != initializer.Float.Format || initializer.Float.Format == 32 && initializer.Float.Bits>>32 != 0 {

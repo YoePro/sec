@@ -854,6 +854,24 @@ The binding records the target C `size_t`, pointer and address-space facts and t
 
 **§ 41A(10) Test bindings and migration.** Production failure tests use an explicit test-toolchain binding with deterministic allocation failure, the same adapter semantics and a distinct fingerprint; it is not a manifest option, an environment override or permission to claim verified provenance. They cover failing allocation N, every earlier successful allocation and every cleanup edge. When implemented, the provisional projection of the Hosted profile string to Supported is removed: qualified catalog defaults keep ordinary Hosted behavior, unqualified configurations become Unknown with a targeted diagnostic explaining the missing qualification, the compiler host's malloc is never selected silently, and allocation-free or `noalloc` plans need no provider. Formerly provisionally accepted allocating programs may be rejected.
 
+## 41B. Bounded-memory policy (MD-152)
+
+Integrated 2026-12-13 from `rules/corrections/applied/MD-152-strict-bounded-memory-policy-correction-20261213.md` (owner decision 2026-12-13, revision 1). It adds one resolved plan fact. It adds no provider, capacity manifest key, source allocation API or CLI option. MD-034, MD-139 and MD-151 are unchanged.
+
+**§ 41B(1) Independence.** BoundedMemoryPolicy is `Permissive` or `Strict`. It is a property of its own. It does not follow from the profile family (§ 41(1)), from the allocation mode (§ 41(3)) or from the provider identity (§ 41(4)). Neither BareMetal nor `embedded-arena` implies `Strict`. Selecting a provider establishes no capacity guarantee. Build profiles, optimization levels, `@noAlloc` and `unsafe` never change the policy.
+
+**§ 41B(2) Selection and default.** The manifest key is `bounded_memory` in the allocation table (`rules/projects/projects.md` § 19(14a)). When no scope sets it, the policy is `Permissive`, unless the target or platform declares `Strict` mandatory. A mandatory `Strict` is a mandatory constraint (§ 26) with a non-weakenable mutability class (§ 27). A project scope that sets `permissive` against it is a configuration error before freeze (§§ 28, 41(9)). An unknown value is also a configuration error.
+
+**§ 41B(3) Resolution and freeze.** The policy is resolved in the § 41(6) order, after the family baseline and the target/platform mandatory constraints and together with the Variant, Target and Target-specific Variant allocation properties. It is fixed before `CompilationPlan` freezes (§ 23). The frozen plan carries BoundedMemoryPolicy beside the § 41(7) facts, with its provenance (§ 21): default, target/platform mandatory constraint, or the manifest scope that set it. The resolved value and its provenance are part of the profile identity and fingerprint inputs (§ 33) and of incremental compatibility (§ 34). A plan whose policy changes is a different plan.
+
+**§ 41B(4) One resolved value.** Sema, Semantic IR, lowering, compiler diagnostics and LSP consume the frozen policy through the canonical profile queries (§§ 30–32). None of them infers the policy from a target name, a provider name, a family or an optimization level.
+
+**§ 41B(5) No enabling, no waiving.** `Strict` cannot enable a disabled allocation capability, introduce a provider or imply a fallback heap. `Permissive` cannot waive a mandatory platform constraint or an ordinary language safety rule. Allocation activation, provider availability, context selection and `noalloc` (§§ 7, 41, 41A; MD-034, MD-139, MD-151) are unchanged.
+
+**§ 41B(6) Capacity proof, not provider origin.** Under `Strict`, a provider is eligible when the target/platform permits it and its verified contract and backing facts establish the required capacity guarantee (`rules/memory/arena.md` § 114A). Being OS-backed is not by itself a prohibition. Not being OS-backed is not by itself sufficient. The dynamic, unknown capacity of `sec.system-heap.v1` (§ 41A(4)) cannot by itself discharge a positive guaranteed-capacity obligation. A heap budget (§ 17) is capacity evidence only where it is a guaranteed available capacity of the backing actually used.
+
+**§ 41B(7) Program errors.** A strict-proof failure is a program error against a valid frozen plan. It is distinct from a configuration error before freeze (§ 41(9)). Its diagnostics follow `rules/memory/arena.md` § 114A(6)–(8).
+
 ## 42. C binding requirement (MD-021)
 
 **§ 42(1)** Whether a plan needs a C binding environment follows from the selected target/profile and its actual C-binding/FFI requirements. A bare-metal or other target without C bindings is never forced to select a hosted C environment; a plan that needs bindings and has no resolvable environment fails closed (`rules/platform/platform_model.md` § 31).

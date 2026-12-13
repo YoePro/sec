@@ -1,0 +1,36 @@
+module main
+
+type Point struct {
+    x: int
+}
+
+impl Point {
+    fn ToString() Result[string, StringError] {
+        return Ok("point")
+    }
+}
+
+type Frame struct {
+    origin: Point
+}
+
+fn Make() Point { return Point{ x: 1 } }
+
+fn UserFormatted(p: Point) Result[string, StringError] {
+    return Ok(try $"p={p}")
+}
+
+fn FieldFormatted(frame: Frame) Result[string, StringError] {
+    return Ok(try $"origin={frame.origin}")
+}
+
+fn TemporaryFormatted() Result[string, StringError] {
+    return Ok(try $"made={Make()}")
+}
+
+fn LocalFormatted(count: int) string {
+    let p := Point{ x: count }
+    return try $"[{p}|{count}]" {
+        Err(_) => "fallback"
+    }
+}

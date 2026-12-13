@@ -431,6 +431,11 @@ func (a *Analyzer) inferInterpolatedStringLiteral(expr *ast.InterpolatedStringLi
 			continue
 		}
 		plan.Holes = append(plan.Holes, hole)
+		if hole.UserFunction != nil {
+			// The hole is the shared receiver of its ToString call, borrowed
+			// like the object of value.ToString() (operators.md § 29.4(2)).
+			a.recordReceiverReferencePlan(*hole.UserFunction, part.Expression)
+		}
 		if hole.UserFunction != nil && !a.summaryPass && a.callGraphPathReachable {
 			a.callGraph.addCall(a.currentCallable, *hole.UserFunction, part.Token, CallDispatchStaticMethod, CallExecutionSynchronous)
 		}
@@ -2937,6 +2942,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 		pending = a.pendingChildLifecycles()
 	}
 	points := a.collectTryFailurePoints(expr.Expression)
+	a.checkImpossibleArenaTrySuccess(expr.Expression, points)
 	if len(points) == 0 && !rootIsResult && !isOption && protectedCollectionLiteral(expr.Expression) {
 		return a.inferInfallibleLiteralTry(expr, valueType)
 	}

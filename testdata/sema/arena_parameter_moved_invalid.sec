@@ -1,0 +1,9 @@
+module main
+
+fn UseMoved(arena: ref mut Arena) void {
+    let alias :<- arena
+    alias.Reset()
+    arena.Reset()
+}
+
+fn main() int { return 0 }

@@ -29,7 +29,8 @@ func TestCLIPlanActivatesSelectedTrust(t *testing.T) {
 		old := cliPlanTarget
 		cliPlanTarget = target
 		defer func() { cliPlanTarget = old }()
-		return validateCLIPlanSelection([]string{filepath.Join(root, "main.sec")}, linux, definition.Definition)
+		_, problems := resolveCLIPlanProfile([]string{filepath.Join(root, "main.sec")}, linux, definition.Definition)
+		return problems
 	}
 	base := "[project]\nname = \"demo\"\n\n[target.app]\nkind = \"executable\"\nsource = \".\"\n"
 	authorized := base + "\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n"

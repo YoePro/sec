@@ -36,7 +36,7 @@ func (a *Analyzer) inferCompilerKnownFunction(expr *ast.CallExpression) (Type, e
 		if dereferenceType(argumentType).Kind == SliceType {
 			a.recordSliceLengthUse(expr, expr.Arguments[0])
 		}
-		if argumentType.Kind == StringType && argumentType.Name == "string" && !a.summaryPass {
+		if IsStringValueType(argumentType) && !a.summaryPass {
 			if a.stringLengthCalls == nil {
 				a.stringLengthCalls = map[*ast.CallExpression]bool{}
 			}

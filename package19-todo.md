@@ -267,8 +267,27 @@ runtime (§§ 143–148, 162–163).
   Partial 2026-11-23 (Claude): basic Arena demand summary and demand
   semantics (§§ 79–80) for domains a callable creates. Open: the
   interprocedural boundary for Arenas passed as parameters (§ 81), strict
-  profile validation (§ 82, blocked by the open MD-152). Statically impossible
-  allocation (§ 83) done 2026-11-24 for single allocations.
+  profile validation (§ 82 per MD-152, decided 2026-12-13). Statically impossible
+  allocation (§ 83) uses the resolved count and layout. S1306 reports a
+  proven impossible success continuation when try unwraps the allocation,
+  including a protected Result in a member chain. Explicit Result handling
+  retains the checked allocation, subject to independent strict obligations.
+  Update 2026-12-13 (Codex): closed non-generic direct/static helpers now
+  contribute bounds for Arena-reference parameters to caller summaries, using
+  final analyzed bodies, binding/domain identities and existing operation plans.
+  Forwarding, branch maxima and bounded loops compose; distinct Arena parameters
+  stay separate. Callee Reset windows are conservatively charged together, so
+  this grants no caller-side reuse proof. Open/generic/unavailable bodies stay
+  unknown and allocating recursive components stay unbounded. Source order,
+  32/64-bit layouts, three depths, detached queries and Analyzer reuse are tested;
+  verified IR serialization and schema-15 emission preserve the bounds.
+  The MD-152 policy resolves from the selected manifest scope. Sema now
+  reports unproven strict demand or backing for represented Arena domains
+  (S1305), permissive unknown demand during deep analysis (A2014) and
+  permissive unbounded demand with limited backing (A2015). The capacity
+  proof for successful plans and proven-exceedance diagnostics remain open.
+  A reservation upper bound above the backing only establishes unproven fit.
+  Strict emission uses the P19-26 verification gate.
 
 ## C. Add the Semantic IR representation
 
@@ -405,6 +424,18 @@ runtime (§§ 143–148, 162–163).
   creation (fresh domain, zero capacity, no backing, frozen growth policy).
   Its Sema plan, Semantic IR/schema-15 representation, readiness diagnostics
   and tests T01-T11 are governance remaining items of P19.
+  Update 2026-12-13 (Codex): the existing caller-supplied reference-parameter
+  checklist point is complete, including mutable-reference holder moves and
+  shared-holder copies. Sema derives caller-supplied backing from canonical
+  parameter referent origins, not the current holder's local/parameter spelling.
+  New/Alloc/Reset and HasResetHeadroom retain the same domain and borrow authority;
+  the observation consumes Sema's origin fact and uses the canonical bool type.
+  Source, readiness, IR round-trip and schema-15 tests cover armv7/amd64, three
+  analysis depths, repeated moves, mutable holders, separate parameter domains,
+  moved-source and illegal-copy negatives, with actual dialect verification.
+  Only this existing reference-parameter partial is closed. P19-20 as a whole
+  stays partial: explicit/compiler-local context selection remains P19-10,
+  and owned creation/by-value Arena parameters retain their recorded owners.
 - [x] P19-21 — P17 cleanup and defer interaction; task/thread boundary
   scope; FFI retention boundary (§§ 139–142).
   Partial 2026-12-07 (Claude): Arena-backed holders read by a defer lower
@@ -440,12 +471,16 @@ runtime (§§ 143–148, 162–163).
   effects, sec.may_allocate / sec.requires_allocation_context. Byte demand
   summary done 2026-11-23 (Claude): `sec.arena_demand_summary` from Sema's
   ArenaDemandSummariesOf, verified by --sec-verify-arenas
-  (sec_mlir_dialect_v15.md § 10). Open: strict-profile verifier (blocked by
-  the open MD-152, strict bounded-memory policy selection).
+  (sec_mlir_dialect_v15.md § 10). The strict emission gate now accepts closed
+  modules with canonical allocation-free callable effects and no Arena or
+  allocation-context state. It checks call targets, including in deferred
+  bodies, and rejects open effects and foreign or separate-module calls in
+  this zero-demand case. Remaining under MD-152 are proofs for nonzero
+  demand, guaranteed backing including overhead and shared pools.
 - [ ] P19-27 — Profiles: hosted, embedded fixed, bare-metal bounded (with
   MD-034), no-allocation (§§ 132–135). Hosted needs the sec.system-heap.v1 implementation (MD-151 decided 2026-11-24);
   embedded fixed and bare-metal use caller-supplied backing (MD-151 declares no
-  provider for them); their strict bounded requirements wait for MD-152;
+  provider for them); MD-152 (2026-12-13) makes strictness an independent plan policy, checked by the P19-26 verifier;
   no-allocation and freestanding-disabled are not blocked.
 - [x] P19-28 — Effect-analysis and call-graph integration (§§ 136–137).
   Completed 2026-11-30: canonical operation/domain/provider/transition facts,
@@ -488,7 +523,7 @@ runtime (§§ 143–148, 162–163).
 - [x] P19-32 — Type-restriction tests (§ 150).
   Done 2026-11-24 (Claude): TestArenaTypeRestrictionMatrix plus the existing
   TestArenaTypedAllocationRequirementsUseDistinctDiagnostics; § 83 statically
-  impossible allocation is now a compile-time error. The alignment-invalid
+  impossible try success is now a compile-time error. Direct Result handling remains valid. The alignment-invalid
   provider row needs the system-heap qualified alignment, the sec.system-heap.v1 implementation (MD-151 decided 2026-11-24)
   (governance remaining item).
 - [x] P19-33 — Allocation atomicity tests (§ 151).
@@ -529,7 +564,7 @@ runtime (§§ 143–148, 162–163).
   boundary (closed non-allocating callee 0, allocating recursive callee
   unbounded, other allocating or open callee unknown; new kind "unbounded"
   through Sema, IR, MLIR verifier and v15 § 10). Strict-profile rows wait for
-  MD-152 (governance remaining item).
+  the MD-152 strict verifier (decided 2026-12-13; governance remaining item).
 - [x] P19-38 — Semantic IR tests (§ 156).
   Done 2026-11-24 (Claude): existing IR operation/context/nested tests map
   every row; added the per-block Arena effect-site chain check to the
@@ -668,7 +703,7 @@ what remains. Nothing here declares Package 19 complete.
 | noalloc profile behavior implemented | Met | P19-36 |
 | ordered Arena effects represented | Met | P19-11 |
 | basic Arena demand summary implemented | Met | P19-26 demand part, P19-37 |
-| strict profile capacity checks implemented | Open | MD-152 (strict policy selection) |
+| strict profile capacity checks implemented | Open | MD-152 strict verifier (closed zero-demand case implemented, Arena capacity proofs open) |
 | ArenaResource/effect interface implemented | Met | schema15-arena-effects.mlir |
 | !sec.arena implemented | Met | P19-22..25 |
 | !sec.alloc_context implemented | Met | P19-23 |

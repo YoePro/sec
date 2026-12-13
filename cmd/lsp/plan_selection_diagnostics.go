@@ -31,10 +31,24 @@ func planSelectionDiagnostics(text string) []diagnostic {
 	}
 	for target, value := range targets {
 		table, _ := value.(map[string]any)
+		names := make(map[string]bool)
 		if inner, ok := table["variant"].(map[string]any); ok {
 			for name := range inner {
-				pairs = append(pairs, pair{target, name})
+				names[name] = true
 			}
+		}
+		if declared, ok := table["variants"].([]any); ok {
+			for _, value := range declared {
+				if name, ok := value.(string); ok {
+					names[name] = true
+				}
+			}
+		}
+		for name := range names {
+			pairs = append(pairs, pair{target, name})
+		}
+		if len(names) == 0 {
+			pairs = append(pairs, pair{target, ""})
 		}
 	}
 	sort.Slice(pairs, func(i, j int) bool {
@@ -47,20 +61,29 @@ func planSelectionDiagnostics(text string) []diagnostic {
 			return
 		}
 		seen[message] = true
-		line := manifestHeaderLine(text, header, strings.Contains(message, ".allocation"))
+		allocation := strings.Contains(message, ".allocation")
+		if start := strings.Index(message, "["); allocation && start >= 0 {
+			if scope, _, ok := strings.Cut(message[start+1:], "].bounded_memory"); ok {
+				header = strings.TrimSuffix(scope, ".allocation")
+			}
+		}
+		line := manifestHeaderLine(text, header, allocation)
 		result = append(result, diagnostic{Range: lspRange{Start: position{Line: line}, End: position{Line: line, Character: len(strings.Split(text, "\n")[line])}},
 			Severity: 1, Code: "manifest.plan-selection", Source: "sec", Message: message})
 	}
 	for _, p := range pairs {
 		header := "variant." + p.variant
 		if p.target != "" {
-			header = "target." + p.target + ".variant." + p.variant
+			header = "target." + p.target
+			if p.variant != "" {
+				header += ".variant." + p.variant
+			}
 		}
 		selection, errs := project.ResolvePlanSelection(text, p.target, p.variant)
 		for _, err := range errs {
 			report(header, err.Error())
 		}
-		if len(errs) != 0 || selection.Profile == "" && selection.AllocationMode == "" && selection.Provider == "" {
+		if len(errs) != 0 || selection.Profile == "" && selection.AllocationMode == "" && selection.Provider == "" && selection.BoundedMemory.Policy == "" {
 			continue
 		}
 		table, _ := variants[p.variant].(map[string]any)
@@ -74,7 +97,7 @@ func planSelectionDiagnostics(text string) []diagnostic {
 		if !found {
 			continue
 		}
-		if _, err := platformtarget.ResolveTargetProfile(definition, selection.Profile, string(selection.AllocationMode), selection.Provider); err != nil {
+		if _, err := selection.ResolveTargetProfile(definition); err != nil {
 			report(header, "Variant "+p.variant+": "+err.Error())
 		}
 	}

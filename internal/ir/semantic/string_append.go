@@ -19,9 +19,6 @@ func (fb *functionBuilder) buildStringAppend(stmt *ast.AssignmentStatement, prot
 	if !ok || stmt.Operator != "+=" || fb.owner.maxPackage < arenaLoweringPackage {
 		return fb.unsupported("string append before explicit allocation-context IR", stmt.Token)
 	}
-	if rhs, known := fb.owner.analyzer.StringConcatPlanOf(stmt.Value); known && rhs.Runtime && rhs.Interpolated {
-		return fb.unsupported("string append over runtime interpolation", stmt.Token)
-	}
 	var fact sema.ResolvedTryAssignment
 	var router *failureRouter
 	point := sema.TryFailurePoint{Kind: sema.TryFailureAllocation, ErrorType: resolved.Plan.Allocation.FailureType, Expression: stmt.Value, Token: expressionToken(stmt.Value)}

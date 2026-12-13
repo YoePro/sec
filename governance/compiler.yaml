@@ -57,7 +57,7 @@ integrations:
   - id: compiler.backend-architecture
     area: semantic-ir-sec-mlir-backend-orchestration
     status: partial
-    revised: "2026-11-20"
+    revised: "2026-12-13"
     repository_baseline: 998d8d1
     tests:
       - internal/mlir/capability_diagnostics_test.go
@@ -92,6 +92,8 @@ integrations:
         result: passed on 2026-10-18 after extracting the shared proof verifier into ConversionProof.cpp; 32/64 proof transport and tamper rejection plus native binaries and enum emission boundaries
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler ./internal/lowering/secmlir -count=1
         result: passed on 2026-10-17; includes native integer-enum executable (exit 0), all emission boundaries, deferred-operation rejection preserving output and existing compiler/emitter regressions
+    governance_reconciliation:
+      - "P20-37 synchronization (2026-12-13): canonical float rules now reside in types.md §§11/25.3, operators.md §24, core-library.md §9, runtime_checks.md §28 and semantic_ir.md §§58–59/124. Primitive/implemented named float operations, conversions and verifiers retain their existing implementation evidence; MD-150 unit-bearing values/lowering and decimal/unit statics remain with lowering.sec-mlir-package20 and their type owners. Explicit floating/decimal target rounding remains partial in frontend.units-v2. No source/capability implementation is inferred from normative v13–v16 incorporation; this reconciliation closes no additional checklist point."
 
   - id: compiler.debug-information-v1
     area: compiler-debug-information-and-artifact-correlation

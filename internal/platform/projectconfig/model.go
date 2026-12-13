@@ -139,7 +139,7 @@ func Resolve(text string) ([]ResolutionEntry, []Diagnostic) {
 			problems = append(problems, Diagnostic{"manifest.plan-selection", fmt.Sprintf("Variant %s: target is not registered", p.variant)})
 			continue
 		}
-		profile, err := target.ResolveTargetProfile(definition, selection.Profile, string(selection.AllocationMode), selection.Provider)
+		profile, err := selection.ResolveTargetProfile(definition)
 		if err != nil {
 			problems = append(problems, Diagnostic{"manifest.plan-selection", fmt.Sprintf("Target %s Variant %s: %v", p.target, p.variant, err)})
 			continue

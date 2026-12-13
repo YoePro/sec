@@ -44,7 +44,7 @@ Regressions stay green on 2026-11-26:
 - **Corrections integrated during P19:** MD-136 (default construction),
   MD-140 (epoch exhaustion), MD-151 (`sec.system-heap.v1`), MD-095 (atomic
   storage layout touches the shared resolver).
-- **Open decisions:** MD-152 (strict bounded-memory policy), MD-135
+- **Open decisions:** MD-152 (strict bounded-memory policy; decided 2026-12-13, integrated in arena.md § 114A and target_profiles.md § 41B, implementation open), MD-135
   (non-trivial `T[]` Append ownership), MD-053 (constraint-effect contracts),
   MD-153 (Reset headroom query).
 
@@ -185,6 +185,17 @@ Parent dependencies through Sema, IR and verifiers (P19-09, P19-16). Since
 P19-20 (2026-11-30), a nested FromBuffer over a whole reborrow of a parent
 allocation lowers end to end with its transferred parent dependency.
 
+Update 2026-12-13: the caller-supplied reference-parameter checklist point is
+complete, including moved mutable holders and copied shared holders. Sema records
+the backing classification from canonical parameter referent origins; headroom
+lowering consumes that fact and emits the canonical bool result type, including
+when returned directly. New/Alloc/Reset/HasResetHeadroom keep caller domains and
+never create or destroy Arena ownership. TestArenaParameterHolderPlans covers
+32/64-bit layouts, three depths, source unavailability and illegal mutable-ref
+copies; TestPackage19ArenaParameterHolders verifies IR serialization and actual
+schema-15 dialect checking on both targets. Broader P19-20/context/provider work
+keeps its existing owners; no physical Arena execution is claimed.
+
 ## 25. Allocation-context summary
 
 RequiresAllocationContext distinct from MayAllocate
@@ -224,9 +235,22 @@ MemoryEffects on the Arena resource (schema15-arena-effects.mlir).
 `sec.arena_demand_summary` with constant, unknown and unbounded demand and
 the § 81 call boundary (P19-37).
 
+Update 2026-12-13: P19-13 consumes closed non-generic direct/static helper
+bodies to bound demand on Arena-reference parameters. Existing allocation plans
+supply count/layout, branches take maxima and bounded loops multiply; forwarding
+composes by canonical parameter domain. Callee Reset windows are charged together
+as a conservative bound without caller storage-reuse assumptions. Query-local
+memoization avoids repeated DAG expansion; open/generic/unavailable targets and
+allocating recursion retain conservative unknown/unbounded results. Tests:
+TestArenaClosedCalleeDemand (both scalar widths, all depths, reversed declaration
+order, aliasing, independent domains, snapshots and Analyzer reuse) and
+TestPackage19ClosedCalleeDemand (verified IR round-trip and schema-15 emission).
+No physical Arena lowering, provider or strict-profile validation is claimed.
+P19-13 remains partial. MD-152 policy selection is implemented in the shared project and target resolvers. The frozen policy and provenance contribute to profile and plan fingerprints and travel through Sema and Semantic IR. Sec MLIR emission now verifies the zero-demand case for closed allocation-free modules. The verifier consumes canonical callable effects and checks local call targets. Modules requiring an Arena or allocation-context proof retain the named capability boundary. Sema reports S1305 for represented strict proof failures, A2014 for permissive unknown demand at Deep depth and A2015 for permissive unbounded demand with limited backing. A reservation upper bound above that backing remains unproven fit. The full capacity verifier and proven-exceedance diagnostics remain open. For an individual operation, S1306 applies when try unwraps a provably impossible allocation. Direct Result handling remains available and retains a checked schema-15 operation; strict demand obligations remain independent.
+
 ## 33. Strict profile validation
 
-**Open:** waits for MD-152.
+**Partial:** MD-152 demand diagnostics cover represented proof failures. The full strict verifier still needs guaranteed backing, overhead, shared pools and all plan contexts.
 
 ## 34. Schema-v15 types/ops
 
@@ -277,7 +301,7 @@ TestArenaResetEpochAdvance*.
 ## 43. Demand/profile tests
 
 TestArenaDemandSummaries, TestArenaDemandInterproceduralBoundary; strict rows
-wait for MD-152.
+for Arena capacity still wait for the full MD-152 verifier. The zero-demand case is verified by TestStrictBoundedMemoryEmission and TestBoundedMemoryCLI.
 
 ## 44. Unsupported concurrency/FFI/uninitialized tests
 
@@ -316,7 +340,7 @@ context forwarding emit verified schema-15 Sec MLIR on linux amd64 and armv7.
 
 - Owned and growable rows stop at the provider boundary instead of
   inventing a provider ABI.
-- Strict bounded-memory validation is not implemented while MD-152 is open.
+- The implemented strict emission proof covers closed modules with zero allocation demand (MD-152). Finite nonzero demand and guaranteed backing remain open. Represented Sema proof failures have their own diagnostics.
 - The Reset exhaustion check is represented, but its physical test and panic
   edge wait for physical Arena lowering (MD-140 stage 4b).
 
@@ -325,7 +349,7 @@ context forwarding emit verified schema-15 Sec MLIR on linux amd64 and armv7.
 Package 20 (floating-point semantics, § 165) is already in progress with its
 own report. For Package 19, the next steps are the `sec.system-heap.v1`
 provider (unblocking §§ 12, 14, 15, 22), the P19-10 context-selection
-remainder, P19-21 defer interaction and an owner decision on MD-152.
+remainder, P19-21 defer interaction and the MD-152 strict verifier (decided 2026-12-13).
 
 
 ## P19-28 effect and call-graph acceptance (2026-11-30)

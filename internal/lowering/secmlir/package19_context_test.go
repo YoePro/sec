@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"sec/internal/diagnostics"
-	"sec/internal/ir/semantic"
 	"sec/internal/lexer"
 	"sec/internal/parser"
 	"sec/internal/platform/target"
@@ -142,12 +141,13 @@ func TestPackage19AllocationContextMatrix(t *testing.T) {
 				}
 				return
 			}
-			if len(errors) != 0 {
-				t.Fatal(errors)
-			}
-			built, err := semantic.Build(parsed.Program, analyzer, semantic.BuildOptions{RequestedModule: "main", SourceFiles: []string{"source.sec"}, MaxPackage: 19})
-			if built != nil || err == nil || !strings.Contains(err.Error(), "implicit allocation context: unavailable; profile freestanding") {
-				t.Fatalf("an unresolved profile must fail closed before physical lowering: %v", err)
+			// The MD-151 capability migration now diagnoses unresolved
+			// allocation support in Sema, before the old IR readiness gate.
+			// Rules: rules/platform/target_profiles.md — §41A(10);
+			// rules/mlir/packages/sec-mlir-dialect_package19.md — §§61,154.
+			if len(errors) != 1 || errors[0].ID != diagnostics.CollectionGrowthWithoutAllocationContext ||
+				!strings.Contains(errors[0].Message, `target profile "freestanding" are unresolved`) {
+				t.Fatalf("want the targeted compile-time unknown-context diagnostic: %v", errors)
 			}
 		})
 	}

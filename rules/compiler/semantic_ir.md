@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-03
-- Last updated: 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
+- Last updated: 2026-12-13 (P20 float amendment in §§ 58–59, 124); 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
 - Document revision: 2.0
 - Sec language version: 0.1.1
 - Canonical path: `rules/compiler/semantic_ir.md`
@@ -1608,6 +1608,29 @@ reason: ArithmeticFailureReason
 
 ---
 
+§ 58(8) *Binary floating point (P20 amendment §§ 1–4, 10–13).* Float
+constants retain the resolved source scalar identity, selected binary32/binary64
+format, canonical exact bit pattern and source lexeme/provenance. The bits come
+from one direct nearest-even rounding of the exact source value. The lexeme is
+never a replacement for the bits during lowering. `float` uses the selected
+CompilationPlan width (`types.md` § 11), not the historical fixed-binary64
+assumption of the August amendment.
+
+§ 58(9) Floating arithmetic, comparisons and core member operations retain
+`rounding = nearest-even`, `fast-math = none`, `subnormals = preserve` and
+`contraction = forbidden`, plus their operation/member kind. Comparisons are
+ordered except `!=`, which is unordered-or-not-equal; remainder is truncation
+based. Core operations preserve NaN, signed-zero, Clamp failure and classification
+semantics from `operators.md` §§ 24–26, 44 and `core-library.md` § 9. MD-150's
+property forms, named/unit identities and contract obligations remain distinct.
+
+§ 58(10) Constant folding must match these runtime semantics. These scalar
+operations are allocation-free and memory-effect-free and require no allocation
+context. Their verification checks format, canonical bits, operation kind and
+policies; optional optimization may not weaken them.
+
+---
+
 ## § 59 Conversions
 
 § 59(1) Every non-identity semantic conversion is explicit.
@@ -1634,6 +1657,35 @@ address-space conversion
 § 59(5) *Register bit-pattern conversions (MD-110, 2026-10-25).* Explicit `T(integer)` and `IntegerType(register)` for a detached register are the register value operations of § 21(6). Their validation mode is the bit-pattern fit rule, a source-domain or constant proof, or a guarded runtime check with a failure edge. Register-to-integer is total for `W >= N`. Neither is a representation reinterpretation of native memory or bytes.
 
 § 59(6) *Named integer conversions (2026-11-04).* An explicit conversion between a named integer and its carrier, or between two named types over one carrier, is `named.convert`. It keeps the value and changes only the nominal identity, and it has no check. An integer constant shapes into the target's carrier first. A unit-bearing or contract-bearing endpoint, or a carrier change, uses its own conversion. Integer operations on a named integer keep the named type on their operands and result and apply the carrier's semantics (§ 7(4)); the identity is erased only in physical lowering (§ 7(5); Sec MLIR dialect v11.41.7).
+
+---
+
+§ 59(7) *Binary numeric conversion (P20 amendment §§ 5–9).* A resolved
+numeric conversion plan retains source/target semantic types, resolved formats
+and widths, exactness proof or runtime checks, explicit rounding mode when
+present, CompilationPlan compatibility and source provenance. `numeric.convert-exact`
+has a proven exact result and no failure edge. `numeric.convert-checked` retains
+a candidate, failure outcome and reason information; candidate use is success-only.
+
+§ 59(8) The no-mode conversion checks are those of `types.md` § 25.3.
+Float-to-integer must establish finite, range and integrality before a backend
+cast; integer-to-float establishes representability and finite range; finite
+float narrowing establishes range and exactness. Explicit rounding follows
+`units.md` § 30, never an invented default. Float-to-bool preserves false for
+both signed zeros and true for NaN/nonzero/infinity. Decimal has its own plan.
+
+§ 59(9) Internal numeric reasons distinguish success, nonfinite, out-of-range
+and precision loss; success has no failure reason and failure has a non-success
+reason. Public errors are the existing `ConversionError` cases, in priority
+`NonFinite`, `OutOfRange`, `PrecisionLoss`; other conversion and contract failures
+retain their owning rules. The historical `NumericConversionError` proposal is
+superseded by MD-012. Reason flags or typed reason metadata must preserve the
+same outcome and priority. Known failures are compile-time diagnostics.
+
+§ 59(10) Verification rejects a missing/mismatched conversion plan, weakened
+checks/policies, inconsistent reasons and any unguarded candidate use. Folding
+and runtime conversion apply the same rules. Literal shaping (§ 58(8)) does not
+construct a runtime conversion error.
 
 ---
 
@@ -3184,7 +3236,7 @@ atomic.compare-exchange %ref %expected %desired operation=CompareExchange elemen
 
 ## § 124 Exact integer conversion
 
-§ 124(1) A built-in integer-to-integer conversion that Sema has **proved exact** is `numeric.convert-exact` (`NumericConvertExactOp`), lowered to Sec MLIR `sec.numeric.convert_exact`; the P20 name is reused and no second integer-only operation exists. It has one operand, one result and no failure edge. Until P20's float scope is implemented, the dialect verifier admits it only for integer-representation operand and result types (MD-104, 2026-10-18).
+§ 124(1) A built-in integer-to-integer conversion that Sema has **proved exact** is `numeric.convert-exact` (`NumericConvertExactOp`), lowered to Sec MLIR `sec.numeric.convert_exact`; the P20 name is reused and no second integer-only operation exists. It has one operand, one result and no failure edge. The original integer-only admission is MD-104 (2026-10-18); P20 extends this same operation to proved-exact binary numeric conversions under § 59(7)–(10), without weakening the integer proof contract.
 
 § 124(2) The operation may be emitted only from a Sema-resolved, plan-compatible conversion contract (`ResolvedIntegerConversion`, which P20's `ResolvedNumericConversionPlan` may later absorb). The contract retains the source and target semantic types, their integer domains, widths and signedness, the CompilationPlan the proof was made for, the proof basis (compile-time constant or source type domain) and whether exactness is proven. The builder and verifier never rediscover enum domains or target widths from lowered bits, and lowering never weakens the proof (`rules/types/types.md`, "Exact integer conversion proof").
 

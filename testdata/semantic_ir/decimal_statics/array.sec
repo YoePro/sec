@@ -1,0 +1,5 @@
+module main
+
+static let Values: decimal[2] := [1.20m, 1.2m]
+
+fn main() int { return 0 }

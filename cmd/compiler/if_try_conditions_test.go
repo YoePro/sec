@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sec/internal/testsupport"
@@ -66,24 +65,22 @@ func TestIfTryStringPayloadRunsNatively(t *testing.T) {
 	}
 }
 
-// TestIfTryConditionsUnsupportedResultBoundary verifies the current backend
-// boundary for a Result payload without a native representation (a struct
-// payload), without weakening valid frontend/IR handling or overwriting output.
-// Rules: rules/compiler/compiler_pipeline.md — §§32–34;
-// rules/compiler/semantic_ir.md — unsupported lowerings.
-func TestIfTryConditionsUnsupportedResultBoundary(t *testing.T) {
+// TestIfTryStructPayloadRunsNatively recovers from a Result whose error union
+// carries a struct payload: the struct is a literal struct of its fields in
+// a tagged payload slot (layout.md §§ 13, 15).
+// Rules: rules/control-flow/flowcontrol_if.md — §§11,27–28;
+// rules/memory/layout.md — §§ 13, 15.
+func TestIfTryStructPayloadRunsNatively(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
-	output := filepath.Join(t.TempDir(), "if-try")
-	previous := []byte("existing output")
-	if err := os.WriteFile(output, previous, 0600); err != nil {
-		t.Fatal(err)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
 	}
-	_, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/control_flow/if_try/unsupported_struct_payload.sec", "-o", output)
-	if code != 4 || !strings.Contains(stderr, "[unsupported-lowering]") || !strings.Contains(stderr, "sec.result.") {
+	program := filepath.Join(t.TempDir(), "if-try-struct")
+	_, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/control_flow/if_try/struct_payload.sec", "-o", program)
+	if code != 0 {
 		t.Fatal(code, stderr)
 	}
-	current, err := os.ReadFile(output)
-	if err != nil || string(current) != string(previous) {
-		t.Fatalf("failed build changed output: %q, %v", current, err)
+	if err := exec.Command(program).Run(); err != nil {
+		t.Fatalf("status: %v", err)
 	}
 }

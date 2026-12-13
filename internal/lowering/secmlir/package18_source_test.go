@@ -94,23 +94,41 @@ func TestPackage18SourceEndToEnd(t *testing.T) {
 	}
 }
 
-// P18-44 (§ 133): string.ToByteArray and ToRuneArray of a temporary
-// string stop at named P23 boundaries; ToRuneArray of a string Place lowers
-// (TestRuneArrayMaterializationSemanticIR). The § 132 invented-surface rows are
-// TestPackage18UnsupportedSurface in internal/sema.
+// P18-44 (§ 133), moved to P23: string.ToByteArray and ToRuneArray of a
+// temporary string read the receiver as one string value
+// (sec.string.byte_at / sec.string.decode_next) and grow a temporary owner;
+// the emitted schema-14 module passes the dynamic-array, storage-transition,
+// ownership and string verifiers on 32- and 64-bit plans. ToRuneArray of a
+// string Place keeps the StringView plan (TestRuneArrayMaterializationSemanticIR).
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 72–73, 133
-func TestPackage18CoreMaterializationBoundary(t *testing.T) {
-	for _, producer := range []string{"ToByteArray", "ToRuneArray"} {
-		body := "fn F() Result[uint, CollectionError] {\n    let values := try \"abc\"." + producer + "()\n    return Ok(values.Len)\n}"
-		module, err := buildPackage18Source(t, "module main\n\n"+body+"\n", "amd64", 64)
-		want := map[string]string{
-			"ToByteArray": "string.ToByteArray materialization (no Semantic IR operation reads UTF-8 bytes before P23 string lowering)",
-			"ToRuneArray": "string.ToRuneArray of a string that is not a Place",
-		}[producer]
-		if module != nil || err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("%s: want %q, got %v", producer, want, err)
+//   - rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 5, 10-11
+func TestPackage18CoreMaterializationValueReads(t *testing.T) {
+	tool := testsupport.RequireSecMLIROptPath(t)
+	for _, producer := range []struct{ name, op string }{{"ToByteArray", "sec.string.byte_at"}, {"ToRuneArray", "sec.string.decode_next"}} {
+		for _, target := range []struct {
+			arch  string
+			width uint16
+		}{{"armv7", 32}, {"amd64", 64}} {
+			body := "fn F() Result[uint, CollectionError] {\n    let values := try \"aé🌍\"." + producer.name + "()\n    return Ok(values.Len)\n}"
+			module, err := buildPackage18Source(t, "module main\n\n"+body+"\n", target.arch, target.width)
+			if err != nil {
+				t.Fatalf("%s/%d: %v", producer.name, target.width, err)
+			}
+			output, err := EmitWithOptions(module, testPlan(target.width), EmitOptions{DialectVersion: 14})
+			if err != nil {
+				t.Fatalf("%s/%d: %v", producer.name, target.width, err)
+			}
+			if !strings.Contains(string(output), `"`+producer.op+`"`) || strings.Contains(string(output), "string_view") {
+				t.Fatalf("%s/%d: want a %s value read without a view:\n%s", producer.name, target.width, producer.op, output)
+			}
+			verify := exec.Command(tool, "--sec-verify-dynamic-arrays", "--sec-verify-storage-transitions", "--sec-verify-places",
+				"--sec-verify-cleanups", "--sec-verify-destruction-plans", "--sec-verify-ownership", "--sec-verify-strings", "-", "-o", os.DevNull)
+			verify.Stdin = bytes.NewReader(output)
+			if result, err := verify.CombinedOutput(); err != nil {
+				t.Fatalf("%s/%d: %v\n%s", producer.name, target.width, err, result)
+			}
 		}
 	}
 }

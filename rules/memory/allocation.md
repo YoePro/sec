@@ -484,6 +484,8 @@ noalloc
 
 § 22(5) A profile allowing only statically bounded allocation may require capacity proof.
 
+§ 22(5a) (MD-152, owner decision 2026-12-13) The capacity proof of § 22(5) is required exactly when the frozen plan's BoundedMemoryPolicy is `strict` (`rules/platform/target_profiles.md` § 41B). It is not implied by a profile family or by the `embedded-arena` mode. The proof obligations and diagnostics are those of `rules/memory/arena.md` § 114A and cover every allocation domain and context in the active plan, including the compiler-managed ambient context. Allocation activation, provider selection, context selection and failure semantics are unchanged: a strict plan never gains an allocator or loses an `AllocationError`.
+
 § 22(6) Runtime-free bare-metal Sec must remain possible.
 
 § 22(7) MD-034 (owner decision 2026-11-17; `rules/corrections/applied/MD-034-freestanding-allocation-principle-20261117-20261117.md`). `hosted`, `embedded-arena` and `noalloc` are allocation-policy configurations, not aliases for an operating system or an execution-environment identity. A freestanding environment is not evidence that dynamic allocation is physically impossible, and it does not by itself provide an allocator.
@@ -609,6 +611,8 @@ help: use a preallocated buffer or select a build profile that permits allocatio
 § 28A(3) `Arena.FromBuffer`, implicit contexts, failure, escape and destruction rules of this rulebook are unchanged.
 
 § 28A(4) **Amendment MD-151 (2026-11-24, owner accepted revision 1 as written, `rules/corrections/applied/MD-151-system-heap-provider-proposal-20261124-20261124.md`).** The catalog provider `sec.system-heap.v1` is the sole initial eligible default on qualified Hosted targets and serves both ambient owned storage and owned Arena chunks (`rules/platform/target_profiles.md` § 41A). RTOS, QNX, BareMetal and `embedded-arena` get no default from it. Selecting it never enables a disabled baseline or overrides `noalloc`.
+
+§ 28A(5) (MD-152, owner decision 2026-12-13, `rules/corrections/applied/MD-152-strict-bounded-memory-policy-correction-20261213.md`) The same tables carry the optional `bounded_memory` key (`permissive` or `strict`; `rules/projects/projects.md` § 19(14a)). It is independent of `mode`, of `provider` and of the family. Under `strict`, a selected provider is accepted only when its verified backing facts discharge the capacity proof (§ 22(5a)). The dynamic, unknown capacity of `sec.system-heap.v1` cannot discharge it by itself. Under `permissive`, a missing proof never rejects a program.
 
 ## § 29 LSP and analysis tooling
 

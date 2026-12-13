@@ -95,6 +95,7 @@ func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target Compi
 		reportToolError("target", "%v", err)
 		exitCLI(1)
 	}
+	scalarPlan.BoundedMemory = analyzed.Analyzer.BoundedMemoryFacts()
 	options := secmlirlowering.EmitOptions{ExportSymbols: export}
 	if maxPackage >= inspectionMaxPackage {
 		options.DialectVersion = inspectionSchemaVersion

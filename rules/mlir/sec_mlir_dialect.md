@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
+- **Last updated:** 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_dialect.md`
@@ -15,7 +15,7 @@
 
 Normative detailed representation specification.
 
-Current Sec MLIR dialect specification version: `12`
+Current Sec MLIR dialect specification version: `16`
 
 Schema version 7 adds canonical high-level enum and tagged-union semantic value
 representation.
@@ -55,6 +55,10 @@ v9  canonical high-level struct semantic values
 v10 fixed-array semantic values
 v11 places and direct safe references
 v12 borrowed shared/mutable slice semantic values
+v13 ownership, destruction and cleanup
+v14 owning dynamic arrays and storage transitions
+v15 Arena and allocation contexts
+v16 strict binary floating-point operations and numeric conversions
 ```
 
 Version 12 adds high-level borrowed shared/mutable slice values and their
@@ -63,10 +67,11 @@ The complete v12 contract is installed below from
 `rules/mlir/dialect-versions/sec_mlir_dialect_v12.md`; that input remains a
 historical version snapshot, interpreted with the applied corrections.
 
-Specification version and compiler capability are separate. As of 2026-10-19,
-default compiler emission remains schema 11; explicit schema-12 selection and
-partial slice type/local-operation verification exist. Full slice emission and
-package acceptance remain unfinished in `lowering.sec-mlir-package16`.
+Specification version and compiler capability are separate. The v13–v16
+modules are incorporated normatively in the ordered registry at the end of
+this book. Schema-12 sections retain their version-local meaning. Compiler
+schema selection, implemented operation support and physical representation are
+tracked in governance; no document update silently upgrades emitted modules.
 A schema-12 module declares:
 
 ```mlir
@@ -3007,3 +3012,77 @@ Integrated 2026-11-22 from `rules/corrections/applied/MD-049-decimal-range-scale
 **44(1)** `!sec.decimal` and `!sec.decimal128` keep a signed coefficient and a signed `int32` scale; `sec.const.decimal` carries `coefficient`, signed `scale` and `lexeme`, and the lexeme never replaces the typed pair. The historical non-negative scale of schema v2 (`dialect-versions/sec_mlir_dialect_v2.md` § 21) is schema-local: it may still govern reading legacy v2 input but never overrides the current source language or forces a current module into v2.
 
 **44(2)** A fixed-scale nominal value keeps its nominal identity and contract obligation through the existing named-type and contract metadata. Verifiers reject a value whose coefficient/scale violates its resolved contract and contract checks with missing or mismatched provenance, width or reason. A schema or lowering path that cannot verify this fails closed; no standalone fixed-decimal primitive or unchecked nominal cast is introduced.
+
+**44(3) Decimal static initializer transport.** In schema 11 and later, a
+`sec.static.global` with a decimal scalar type uses `initial = "decimal"`
+and `sec.static_initializer = {decimal = {coefficient = "120", scale = 2 : i32}}`.
+The outer dictionary has exactly `decimal`; its pair has exactly `coefficient`
+and `scale`. The coefficient is a canonical signed base-10 integer string
+(no plus sign, leading zeroes or negative zero), in the signed 64- or 128-bit
+carrier range. Scale is a signless `i32` attribute interpreted as a signed
+value over the whole int32 domain. No lexeme, floating conversion, exponent
+expansion, normalization or rescaling substitutes for this pair. The same leaf
+appears recursively in struct, fixed-array and active-variant initializer trees.
+The declared nominal type is retained; source fixed-grid and other contract
+obligations are established before emission, not inferred from the symbol name.
+
+Physical scalar static lowering uses the § 19 layout.md carrier, with ordinary
+target padding/alignment, and a constant LLVM initializer region. Mutable stores
+replace the whole pair; local statics initialize once. Accesses must resolve to
+an existing same-type static, and stores require mutable storage. This transport
+does not authorize address-taken/reference-dependent statics, unit-quantity
+representations or physical aggregate/variant static lowering; unsupported
+physical forms fail closed on the single track.
+
+# Schema versions 13–16 — normative module incorporation
+
+Installed 2026-12-13 for P20-03. The following existing normative modules are
+incorporated into this canonical book in version order. They are maintained as
+separate files to preserve their stable section numbers and version history;
+these are normative inclusions, not optional implementation notes. A reference
+to `vN.§M` refers to § M of the corresponding module. Earlier modules remain
+applicable unless a later module or an applied language correction supersedes
+them. A module's own version header identifies that module, not a second global
+current-version choice.
+
+| Version | Incorporated contract | Responsibility |
+|---|---|---|
+| 13 | [sec_mlir_dialect_v13.md](dialect-versions/sec_mlir_dialect_v13.md) | ownership, destruction and cleanup |
+| 14 | [sec_mlir_dialect_v14.md](dialect-versions/sec_mlir_dialect_v14.md) | owning dynamic arrays and storage transitions |
+| 15 | [sec_mlir_dialect_v15.md](dialect-versions/sec_mlir_dialect_v15.md) | Arena and allocation contexts |
+| 16 | [sec_mlir_dialect_v16.md](dialect-versions/sec_mlir_dialect_v16.md) | binary floats and checked numeric conversions |
+
+## Float synchronization and precedence
+
+The P20 float synchronization and float Semantic IR amendment are installed in
+`rules/types/types.md` §§ 11, 25.3, `rules/foundations/operators.md` §§ 24–26,
+44, `rules/library/core-library.md` § 9, `rules/errors/runtime_checks.md` § 28
+and `rules/compiler/semantic_ir.md` §§ 58–59, 124. Read the incorporated v16
+module with these existing superseding decisions:
+
+1. MD-014: `!sec.float` resolves to binary32 on a 32-bit CompilationPlan and
+   binary64 on a 64-bit plan; explicit float32/float64 identities remain distinct.
+   The August fixed-binary64 plain-float statements are historical.
+2. MD-012: checked conversion uses the existing `ConversionError`; the old
+   proposed `NumericConversionError.NotFinite` maps to `ConversionError.NonFinite`.
+   Other conversion/contract cases and their source order remain authoritative.
+3. MD-047: exact-only checks are the no-mode default. An explicit `RoundingMode`
+   remains in the resolved plan and follows `units.md` § 30. Literal shaping and
+   arithmetic rounding are separate contracts.
+4. MD-101: there is one compilation track. P20's standard-MLIR boundary does
+   not forbid the track's later LLVM stages or create a separate legacy route.
+5. MD-150: the current core instance forms Abs/classification/rounding are
+   properties. Old zero-argument method examples do not create a second API;
+   named/unit/contract identities follow core-library § 9.4.
+
+Canonical literal bits, strict IEEE policies, conversion checks and success-only
+candidate use are mandatory regardless of lowering strategy. A preserving
+implementation may use guarded integer/Arith/CF operations rather than a runtime
+math call; it may not weaken NaNs, signed zero, subnormals, truncation remainder
+or conversion checks. The versioned operation/metadata contracts remain
+version-scoped; documented early admissions or representation deviations are
+recorded in the P20 implementation report and do not imply completion of every
+source form. No numeric-conversion reason is a new public error type.
+
+No specification installation selects physical aggregate/reference/Arena layout,
+an allocator, a new source conversion, schema emission or an executable ABI.

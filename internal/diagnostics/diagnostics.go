@@ -292,6 +292,12 @@ const (
 	// is not proven to meet the referent type's alignment because a packed
 	// struct placed it (struct.md § 15A(7); layout.md § 27(3)-(4)).
 	MisalignedFieldReference = "S1304"
+	// ArenaDemandProofUnavailable rejects a represented Arena demand whose
+	// required strict bound or backing proof is missing (arena.md §114A).
+	ArenaDemandProofUnavailable = "S1305"
+	// ArenaAllocationSuccessImpossible diagnoses a proven impossible try
+	// success continuation (rules/memory/arena.md §89).
+	ArenaAllocationSuccessImpossible = "S1306"
 	// CollectionGrowthWithoutAllocationContext rejects a reachable collection
 	// growth or core array materialization, a nonempty set literal, or an
 	// escaping closure environment, on a target profile that provides no
@@ -745,6 +751,9 @@ const (
 	// (MD-153), identically for every logical epoch width.
 	// Rules: rules/tooling/diagnostics.md — § 31B; rules/memory/arena.md — § 132(9).
 	ArenaResetHeadroomUnproven = "A2013"
+	// Permissive demand diagnostics (rules/memory/arena.md §114A(6)-(7)).
+	ArenaDemandUnknown   = "A2014"
+	ArenaDemandUnbounded = "A2015"
 	// ImplicitDiscardedResult is retired by the owner decision of 2026-12-10.
 	// Its ID remains reserved; ordinary ignored call results are undiagnosed.
 	// Rules: rules/control-flow/discard.md — §§12,37–38.
@@ -756,6 +765,11 @@ const (
 )
 
 var registry = map[string]Definition{
+	ArenaAllocationSuccessImpossible: {ID: ArenaAllocationSuccessImpossible, Name: "arena.allocation-success-impossible", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
+	ArenaDemandProofUnavailable:      {ID: ArenaDemandProofUnavailable, Name: "arena.demand-proof-unavailable", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
+	ArenaDemandUnknown:               {ID: ArenaDemandUnknown, Name: "arena.demand-unknown", Family: "arena", DefaultSeverity: SeverityInformation},
+	ArenaDemandUnbounded:             {ID: ArenaDemandUnbounded, Name: "arena.demand-unbounded", Family: "arena", DefaultSeverity: SeverityWarning},
+
 	LinkToolchainInvocation:    {ID: LinkToolchainInvocation, Name: "linking.toolchain-invocation-failure", Family: "linking", DefaultSeverity: SeverityError, Mandatory: true},
 	LinkResolution:             {ID: LinkResolution, Name: "linking.resolution-failure", Family: "linking", DefaultSeverity: SeverityError, Mandatory: true},
 	LinkArtifactVerification:   {ID: LinkArtifactVerification, Name: "linking.artifact-verification-failure", Family: "linking", DefaultSeverity: SeverityError, Mandatory: true},

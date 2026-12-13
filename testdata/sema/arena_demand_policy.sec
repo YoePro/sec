@@ -1,0 +1,44 @@
+module main
+
+fn Open(flag: bool) Result[void, AllocationError] {
+    let mut buffer: byte[32]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    while flag {
+        let values := try arena.Alloc[byte](1u)
+        discard values
+    }
+    return Ok()
+}
+
+fn Recursive(arena: ref mut Arena, again: bool) Result[void, AllocationError] {
+    if again {
+        let values := try arena.Alloc[byte](1u)
+        discard values
+        try Recursive(arena, false)
+    }
+    return Ok()
+}
+
+fn Limited(again: bool) Result[void, AllocationError] {
+    let mut buffer: byte[32]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Recursive(arena, again)
+    return Ok()
+}
+
+fn Runtime(buffer: ref mut byte[]) Result[void, AllocationError] {
+    let mut arena := Arena.FromBuffer(buffer)
+    let values := try arena.Alloc[byte](1u)
+    discard values
+    return Ok()
+}
+
+fn RuntimeRecursive(buffer: ref mut byte[], again: bool) Result[void, AllocationError] {
+    let mut arena := Arena.FromBuffer(buffer)
+    try Recursive(arena, again)
+    return Ok()
+}
+
+fn main() int {
+    return 0
+}

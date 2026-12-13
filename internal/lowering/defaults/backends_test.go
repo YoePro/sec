@@ -61,8 +61,10 @@ func TestDefaultBackendConformance(t *testing.T) {
 					module, err := semantic.Build(parsed.Program, analyzer, semantic.BuildOptions{RequestedModule: "main"})
 					// Named contract types build since the P22 scalar contract
 					// conversions (2026-11-20); their defaults lower natively.
-					if fixture == "owning" || fixture == "list" || fixture == "string" {
-						want := map[string]string{"owning": "dynamic", "list": "list", "string": "non-trivial"}[fixture]
+					// A string default is the empty string value in copy-trivial
+					// storage since P23 (package23.md § 7).
+					if fixture == "owning" || fixture == "list" {
+						want := map[string]string{"owning": "dynamic", "list": "list"}[fixture]
 						if err == nil || module != nil || !strings.Contains(err.Error(), want) {
 							t.Fatalf("unsupported default built module: %v", err)
 						}

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-12-04 (§§ 3(2), 7(2), 7(6), 46(2) Owner/PreparedOwner recognition per owner.md § 12(2)); 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
+- **Last updated:** 2026-12-13 (P20 binary formats, literals and conversion synchronization); 2026-12-04 (§§ 3(2), 7(2), 7(6), 46(2) Owner/PreparedOwner recognition per owner.md § 12(2)); 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
 - **Document revision:** 2.6
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/types/types.md`
@@ -732,6 +732,19 @@ let hexadecimalValue := 0x10g
 let small: float32 := 1.5g
 let wide: float64 := 1.5g
 ```
+
+---
+
+**§ 11(11)** `float32` has IEEE binary32 semantics and `float64` IEEE binary64
+semantics. The selected width of `float` chooses the corresponding format;
+source type identity remains distinct from format equality (§ 11(3)–(5)).
+
+**§ 11(12)** Binary float literal shaping rounds the exact source numeric value
+once, directly to the selected format, using nearest-even (ties to even).
+Shaping a binary32 literal through a binary64 intermediate is invalid. A finite
+literal outside the target finite range is a compile-time error. Literal shaping
+is not a typed-value conversion and constructs no `ConversionError` (§ 25.3).
+These rules integrate the P20 float synchronization §§ 1–5 with MD-014.
 
 ---
 
@@ -1742,6 +1755,41 @@ string to `Name` is infallible. An inner-only `try` does not protect a separatel
 fallible outer named-type conversion. Existing strings still use `Name(text)`
 with ordinary nominal identity and contract validation. No new `try` grammar,
 conversion API or error family is introduced.
+
+---
+
+### § 25.3 Binary floating-point conversions
+
+**§ 25.3(1)** Without an explicit rounding mode, typed integer-to-float
+conversion requires exact representability; outside the finite target range is
+`ConversionError.OutOfRange`, otherwise precision loss is
+`ConversionError.PrecisionLoss`. A proven exact conversion has no failure edge.
+
+**§ 25.3(2)** Without an explicit rounding mode, float-to-integer conversion
+checks finite, range and integrality,
+in that order. Failures are `ConversionError.NonFinite`, `OutOfRange` and
+`PrecisionLoss`, respectively. Signed N-bit targets require
+`-2^(N-1) <= value < 2^(N-1)`; unsigned require `0 <= value < 2^N`.
+No undefined backend cast may execute before the corresponding checks.
+
+**§ 25.3(3)** Float-to-float conversion preserves semantic NaN/infinity
+categories. Finite narrowing without a mode checks the finite target range,
+then exact representability (including the round-trip exactness condition).
+Out-of-range and inexact values use `OutOfRange` and `PrecisionLoss`. Widening
+binary32 to binary64 is exact. Equal format does not merge source identities.
+
+**§ 25.3(4)** Explicit float-to-bool yields false for either signed zero and
+true for every other value, including NaN and infinity; it is not an implicit
+condition conversion. An explicit `RoundingMode` follows `units.md` § 30 and
+core-library § 10.3, retaining the chosen mode in the conversion plan. It never
+implicitly adopts arithmetic's nearest-even mode. Known invalid conversions
+remain compile-time errors (§ 25(11)); `try` handles runtime-dependent failure.
+
+**§ 25.3(5)** These rules integrate P20 synchronization §§ 11–17 with MD-012,
+MD-014 and MD-047. `NumericConversionError` and `NotFinite` in the old proposals
+name neither a second public type nor an alias: the public identities are
+`ConversionError` and `ConversionError.NonFinite`. Other conversion variants,
+contract ordering and unit compatibility keep their owning rules.
 
 ---
 

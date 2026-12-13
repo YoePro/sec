@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-01
-- **Last updated:** 2026-11-30 (§ 17(7)–(11) MD-156 plan-resolved widening of target-sized operands); 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-13 (P20 strict binary float policy); 2026-11-30 (§ 17(7)–(11) MD-156 plan-resolved widening of target-sized operands); 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/foundations/operators.md`
@@ -1556,6 +1556,15 @@ negative zero
 change observable Sec results.
 
 **§ 24(6)** Any future fast-math mode must be explicit and separately specified.
+
+---
+
+**§ 24(7)** Ordinary binary float arithmetic uses nearest-even, ties-to-even,
+with subnormals preserved, no silent contraction to FMA and no reassociation
+that changes source results. Sec 0.1 exposes no dynamic floating rounding
+environment. This integrates P20 float synchronization §§ 2–3. Literal shaping
+and explicitly selected conversion rounding retain their separate contracts
+(`types.md` §§ 11(12), 25.3; `units.md` § 30).
 
 ---
 

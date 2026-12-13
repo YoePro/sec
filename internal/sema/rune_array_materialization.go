@@ -40,19 +40,39 @@ func (a *Analyzer) recordRuneArrayMaterialization(call *ast.CallExpression, memb
 	if !ok || dereferenceType(source.Type).Kind != StringType {
 		return
 	}
-	resultType := a.refinedCompilerKnownType(contract.Result)
-	if resultType.Kind != ResultType {
-		return
-	}
-	array, dynamic := ResolveDynamicArrayPlan(compilerKnownDynamicArray(builtinType("rune")))
-	if !dynamic {
+	owner, plan, resultType, ok := a.coreArrayMaterializationOwner(call, member, contract, "rune", AllocationStringToRuneArray, "rune-array-materialization")
+	if !ok {
 		return
 	}
 	site := member.Property.Token
-	key := fmt.Sprintf("rune-array-materialization:%s", referenceSiteKey(site))
+	if a.runeArrayMaterializations == nil {
+		a.runeArrayMaterializations = map[*ast.CallExpression]ResolvedRuneArrayMaterializationPlan{}
+	}
+	a.runeArrayMaterializations[call] = ResolvedRuneArrayMaterializationPlan{
+		Source: clonePlace(source), View: a.referenceFactsForPlace(source, false, site),
+		Owner: owner, Allocation: plan, ResultType: resultType,
+	}
+}
+
+// coreArrayMaterializationOwner builds the compiler-internal temporary owner
+// of one core string-to-array materialization and its growth plan through
+// the active allocation context, and publishes that plan for the call.
+// Rules: rules/library/core-library.md — § 5.3;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 20-37, 72-73.
+func (a *Analyzer) coreArrayMaterializationOwner(call *ast.CallExpression, member *ast.MemberExpression, contract CompilerKnownMember, element string, kind AllocationOperationKind, keyPrefix string) (DynamicArrayOwner, ResolvedAllocationOperationPlan, Type, bool) {
+	resultType := a.refinedCompilerKnownType(contract.Result)
+	if resultType.Kind != ResultType {
+		return DynamicArrayOwner{}, ResolvedAllocationOperationPlan{}, Type{}, false
+	}
+	array, dynamic := ResolveDynamicArrayPlan(compilerKnownDynamicArray(builtinType(element)))
+	if !dynamic {
+		return DynamicArrayOwner{}, ResolvedAllocationOperationPlan{}, Type{}, false
+	}
+	site := member.Property.Token
+	key := fmt.Sprintf("%s:%s", keyPrefix, referenceSiteKey(site))
 	owner := DynamicArrayOwner{
 		Place: Place{
-			Root: "ToRuneArray.result", RootToken: site, RootID: a.placeRootID(site), RootKind: PlaceRootLocal,
+			Root: contract.Name + ".result", RootToken: site, RootID: a.placeRootID(site), RootKind: PlaceRootLocal,
 			StorageIdentity: a.placeIdentities.storageIdentity(key), StorageOrigin: StorageOriginAutomatic,
 			AddressSpace: AddressSpaceOrdinary, Type: array.ArrayType, Mutable: true, Addressable: true,
 		},
@@ -62,7 +82,7 @@ func (a *Analyzer) recordRuneArrayMaterialization(call *ast.CallExpression, memb
 	owner.BackingDomain = a.placeIdentities.invalidationDomain("dynamic-array-backing:" + key)
 	context := a.activeAllocationContext()
 	plan := ResolvedAllocationOperationPlan{
-		Operation: AllocationStringToRuneArray, ArrayType: array.ArrayType, ElementType: array.ElementType,
+		Operation: kind, ArrayType: array.ArrayType, ElementType: array.ElementType,
 		MayAllocate: true, Context: context, StorageOrigin: context.Origin,
 		Fallible: true, FailureType: builtinType("CollectionError"), AllocationFailureType: builtinType("AllocationError"),
 		Source: site, Receiver: &owner,
@@ -72,13 +92,7 @@ func (a *Analyzer) recordRuneArrayMaterialization(call *ast.CallExpression, memb
 		a.allocationOperationPlans = map[*ast.CallExpression]ResolvedAllocationOperationPlan{}
 	}
 	a.allocationOperationPlans[call] = plan
-	if a.runeArrayMaterializations == nil {
-		a.runeArrayMaterializations = map[*ast.CallExpression]ResolvedRuneArrayMaterializationPlan{}
-	}
-	a.runeArrayMaterializations[call] = ResolvedRuneArrayMaterializationPlan{
-		Source: clonePlace(source), View: a.referenceFactsForPlace(source, false, site),
-		Owner: owner, Allocation: plan, ResultType: semanticSnapshotType(resultType),
-	}
+	return owner, plan, semanticSnapshotType(resultType), true
 }
 
 // ResolvedRuneArrayMaterializationOf reads the plan of a ToRuneArray call;

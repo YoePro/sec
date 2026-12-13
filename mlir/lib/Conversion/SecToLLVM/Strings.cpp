@@ -1,5 +1,5 @@
-// Select the hosted string descriptor and lower the P23 phase-A string value
-// operations in the final binary track. A !sec.string value becomes the
+// Select the string descriptor of the hosted, freestanding and rtos plans and
+// lower the P23 phase-A string value operations in the final binary track. A !sec.string value becomes the
 // literal struct {ptr data, iN byte_count} with N the plan's index width
 // (layout.md § 20(6)): no capacity, rune count or ownership field, no NUL
 // terminator. Static literals become private constant byte globals with no
@@ -21,6 +21,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Parser/Parser.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "sec/Dialect/Sec/SecDialect.h"
 #include "sec/Dialect/Sec/SecOps.h"
@@ -55,8 +56,20 @@ StringPlan stringPlan(ModuleOp module) {
   return plan;
 }
 
+// Whether a type is builtin string or a named chain over it: nominal
+// identity has no bits, so it is the same descriptor (layout.md § 18).
+bool isStringCarrier(Type type) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  return isa<sec::StringType>(type);
+}
+
 bool isStringOperation(Operation *op) {
-  if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp>(op))
+  if (auto convert = dyn_cast<sec::NamedConvertOp>(op))
+    return isStringCarrier(convert.getValue().getType());
+  if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
+          sec::StringCompareOp, sec::StringStartsWithOp, sec::StringEndsWithOp,
+          sec::StringContainsOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp>(op))
     return true;
   if (auto runes = dyn_cast<sec::StringRuneLenOp>(op))
     return isa<sec::StringType>(runes.getSource().getType());
@@ -199,6 +212,273 @@ public:
     return func;
   }
 
+  // Ordinal order and the core byte-content tests (P23 §§ 12-13), written
+  // in LLVM dialect text over the plan's count type and parsed once.
+  // __sec_string_compare returns -1/0/1 as i32: unsigned byte order of valid
+  // UTF-8 is Unicode scalar order, and a proper prefix orders first
+  // (operators.md § 61). StartsWith/EndsWith reject an empty needle and
+  // Contains accepts it, exactly as sec/core string.sec defines them.
+  // __sec_string_index_of and __sec_string_last_index_of return {rune index,
+  // found}: public positions are rune indexes (types.md § 9.5(10)); a start
+  // beyond the rune count is not found, an empty needle matches at start (at
+  // the rune count for the last match), and a byte match is translated by
+  // counting leading bytes before it (core _RuneIndexAtByte).
+  LLVM::LLVMFuncOp search(StringRef name) {
+    if (auto existing = module.lookupSymbol<LLVM::LLVMFuncOp>(name))
+      return existing;
+    std::string count = "i" + std::to_string(plan.count.getWidth());
+    std::string text = R"mlir(module {
+llvm.func private @__sec_bytes_equal(%a: !llvm.ptr, %b: !llvm.ptr, %n: IN) -> i1 {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  llvm.br ^loop(%zero : IN)
+^loop(%i: IN):
+  %more = llvm.icmp "ult" %i, %n : IN
+  llvm.cond_br %more, ^body, ^same
+^body:
+  %pa = llvm.getelementptr %a[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %pb = llvm.getelementptr %b[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %x = llvm.load %pa : !llvm.ptr -> i8
+  %y = llvm.load %pb : !llvm.ptr -> i8
+  %eq = llvm.icmp "eq" %x, %y : i8
+  %next = llvm.add %i, %one : IN
+  llvm.cond_br %eq, ^loop(%next : IN), ^differ
+^same:
+  %t = llvm.mlir.constant(true) : i1
+  llvm.return %t : i1
+^differ:
+  %f = llvm.mlir.constant(false) : i1
+  llvm.return %f : i1
+}
+llvm.func private @__sec_string_compare(%a: !llvm.ptr, %an: IN, %b: !llvm.ptr, %bn: IN) -> i32 {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %shorter = llvm.icmp "ult" %an, %bn : IN
+  %limit = llvm.select %shorter, %an, %bn : i1, IN
+  llvm.br ^loop(%zero : IN)
+^loop(%i: IN):
+  %more = llvm.icmp "ult" %i, %limit : IN
+  llvm.cond_br %more, ^body, ^tail
+^body:
+  %pa = llvm.getelementptr %a[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %pb = llvm.getelementptr %b[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %x = llvm.load %pa : !llvm.ptr -> i8
+  %y = llvm.load %pb : !llvm.ptr -> i8
+  %lt = llvm.icmp "ult" %x, %y : i8
+  llvm.cond_br %lt, ^less, ^check
+^check:
+  %gt = llvm.icmp "ugt" %x, %y : i8
+  %next = llvm.add %i, %one : IN
+  llvm.cond_br %gt, ^greater, ^loop(%next : IN)
+^tail:
+  %l = llvm.icmp "ult" %an, %bn : IN
+  llvm.cond_br %l, ^less, ^tail2
+^tail2:
+  %g = llvm.icmp "ugt" %an, %bn : IN
+  llvm.cond_br %g, ^greater, ^equal
+^less:
+  %m1 = llvm.mlir.constant(-1 : i32) : i32
+  llvm.return %m1 : i32
+^greater:
+  %p1 = llvm.mlir.constant(1 : i32) : i32
+  llvm.return %p1 : i32
+^equal:
+  %z = llvm.mlir.constant(0 : i32) : i32
+  llvm.return %z : i32
+}
+llvm.func private @__sec_string_starts_with(%a: !llvm.ptr, %an: IN, %b: !llvm.ptr, %bn: IN) -> i1 {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %empty = llvm.icmp "eq" %bn, %zero : IN
+  %long = llvm.icmp "ugt" %bn, %an : IN
+  %no = llvm.or %empty, %long : i1
+  llvm.cond_br %no, ^false, ^check
+^check:
+  %r = llvm.call @__sec_bytes_equal(%a, %b, %bn) : (!llvm.ptr, !llvm.ptr, IN) -> i1
+  llvm.return %r : i1
+^false:
+  %f = llvm.mlir.constant(false) : i1
+  llvm.return %f : i1
+}
+llvm.func private @__sec_string_ends_with(%a: !llvm.ptr, %an: IN, %b: !llvm.ptr, %bn: IN) -> i1 {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %empty = llvm.icmp "eq" %bn, %zero : IN
+  %long = llvm.icmp "ugt" %bn, %an : IN
+  %no = llvm.or %empty, %long : i1
+  llvm.cond_br %no, ^false, ^check
+^check:
+  %offset = llvm.sub %an, %bn : IN
+  %tail = llvm.getelementptr %a[%offset] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %r = llvm.call @__sec_bytes_equal(%tail, %b, %bn) : (!llvm.ptr, !llvm.ptr, IN) -> i1
+  llvm.return %r : i1
+^false:
+  %f = llvm.mlir.constant(false) : i1
+  llvm.return %f : i1
+}
+llvm.func private @__sec_string_contains(%a: !llvm.ptr, %an: IN, %b: !llvm.ptr, %bn: IN) -> i1 {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %empty = llvm.icmp "eq" %bn, %zero : IN
+  llvm.cond_br %empty, ^true, ^nonempty
+^nonempty:
+  %long = llvm.icmp "ugt" %bn, %an : IN
+  llvm.cond_br %long, ^false, ^start
+^start:
+  %last = llvm.sub %an, %bn : IN
+  llvm.br ^loop(%zero : IN)
+^loop(%i: IN):
+  %at = llvm.getelementptr %a[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %m = llvm.call @__sec_bytes_equal(%at, %b, %bn) : (!llvm.ptr, !llvm.ptr, IN) -> i1
+  llvm.cond_br %m, ^true, ^step
+^step:
+  %done = llvm.icmp "eq" %i, %last : IN
+  %next = llvm.add %i, %one : IN
+  llvm.cond_br %done, ^false, ^loop(%next : IN)
+^true:
+  %t = llvm.mlir.constant(true) : i1
+  llvm.return %t : i1
+^false:
+  %f = llvm.mlir.constant(false) : i1
+  llvm.return %f : i1
+}
+llvm.func private @__sec_runes_before(%a: !llvm.ptr, %n: IN) -> IN {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %mask = llvm.mlir.constant(-64 : i8) : i8
+  %tag = llvm.mlir.constant(-128 : i8) : i8
+  llvm.br ^loop(%zero, %zero : IN, IN)
+^loop(%i: IN, %k: IN):
+  %more = llvm.icmp "ult" %i, %n : IN
+  llvm.cond_br %more, ^body, ^done
+^body:
+  %p = llvm.getelementptr %a[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %x = llvm.load %p : !llvm.ptr -> i8
+  %h = llvm.and %x, %mask : i8
+  %lead = llvm.icmp "ne" %h, %tag : i8
+  %inc = llvm.zext %lead : i1 to IN
+  %k2 = llvm.add %k, %inc : IN
+  %i2 = llvm.add %i, %one : IN
+  llvm.br ^loop(%i2, %k2 : IN, IN)
+^done:
+  llvm.return %k : IN
+}
+llvm.func private @__sec_rune_byte_offset(%a: !llvm.ptr, %n: IN, %r: IN) -> IN {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %mask = llvm.mlir.constant(-64 : i8) : i8
+  %tag = llvm.mlir.constant(-128 : i8) : i8
+  llvm.br ^loop(%zero, %zero : IN, IN)
+^loop(%i: IN, %k: IN):
+  %end = llvm.icmp "eq" %i, %n : IN
+  llvm.cond_br %end, ^found(%i : IN), ^body
+^body:
+  %p = llvm.getelementptr %a[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %x = llvm.load %p : !llvm.ptr -> i8
+  %h = llvm.and %x, %mask : i8
+  %lead = llvm.icmp "ne" %h, %tag : i8
+  %hit = llvm.icmp "eq" %k, %r : IN
+  %stop = llvm.and %lead, %hit : i1
+  llvm.cond_br %stop, ^found(%i : IN), ^step
+^step:
+  %inc = llvm.zext %lead : i1 to IN
+  %k2 = llvm.add %k, %inc : IN
+  %i2 = llvm.add %i, %one : IN
+  llvm.br ^loop(%i2, %k2 : IN, IN)
+^found(%o: IN):
+  llvm.return %o : IN
+}
+llvm.func private @__sec_string_index_of(%a: !llvm.ptr, %an: IN, %b: !llvm.ptr, %bn: IN, %start: IN) -> !llvm.struct<(IN, i1)> {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %len = llvm.call @__sec_runes_before(%a, %an) : (!llvm.ptr, IN) -> IN
+  %out = llvm.icmp "ugt" %start, %len : IN
+  llvm.cond_br %out, ^none, ^inrange
+^inrange:
+  %empty = llvm.icmp "eq" %bn, %zero : IN
+  llvm.cond_br %empty, ^some(%start : IN), ^search
+^search:
+  %from = llvm.call @__sec_rune_byte_offset(%a, %an, %start) : (!llvm.ptr, IN, IN) -> IN
+  %room = llvm.sub %an, %from : IN
+  %long = llvm.icmp "ugt" %bn, %room : IN
+  llvm.cond_br %long, ^none, ^scan
+^scan:
+  %last = llvm.sub %an, %bn : IN
+  llvm.br ^loop(%from : IN)
+^loop(%i: IN):
+  %at = llvm.getelementptr %a[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %m = llvm.call @__sec_bytes_equal(%at, %b, %bn) : (!llvm.ptr, !llvm.ptr, IN) -> i1
+  llvm.cond_br %m, ^hit, ^step
+^step:
+  %done = llvm.icmp "eq" %i, %last : IN
+  %next = llvm.add %i, %one : IN
+  llvm.cond_br %done, ^none, ^loop(%next : IN)
+^hit:
+  %runes = llvm.call @__sec_runes_before(%a, %i) : (!llvm.ptr, IN) -> IN
+  llvm.br ^some(%runes : IN)
+^some(%x: IN):
+  %u = llvm.mlir.undef : !llvm.struct<(IN, i1)>
+  %t = llvm.mlir.constant(true) : i1
+  %s0 = llvm.insertvalue %x, %u[0] : !llvm.struct<(IN, i1)>
+  %s1 = llvm.insertvalue %t, %s0[1] : !llvm.struct<(IN, i1)>
+  llvm.return %s1 : !llvm.struct<(IN, i1)>
+^none:
+  %v = llvm.mlir.undef : !llvm.struct<(IN, i1)>
+  %f = llvm.mlir.constant(false) : i1
+  %n0 = llvm.insertvalue %zero, %v[0] : !llvm.struct<(IN, i1)>
+  %n1 = llvm.insertvalue %f, %n0[1] : !llvm.struct<(IN, i1)>
+  llvm.return %n1 : !llvm.struct<(IN, i1)>
+}
+llvm.func private @__sec_string_last_index_of(%a: !llvm.ptr, %an: IN, %b: !llvm.ptr, %bn: IN) -> !llvm.struct<(IN, i1)> {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %empty = llvm.icmp "eq" %bn, %zero : IN
+  llvm.cond_br %empty, ^all, ^nonempty
+^all:
+  %len = llvm.call @__sec_runes_before(%a, %an) : (!llvm.ptr, IN) -> IN
+  llvm.br ^some(%len : IN)
+^nonempty:
+  %long = llvm.icmp "ugt" %bn, %an : IN
+  llvm.cond_br %long, ^none, ^scan
+^scan:
+  %first = llvm.sub %an, %bn : IN
+  llvm.br ^loop(%first : IN)
+^loop(%i: IN):
+  %at = llvm.getelementptr %a[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %m = llvm.call @__sec_bytes_equal(%at, %b, %bn) : (!llvm.ptr, !llvm.ptr, IN) -> i1
+  llvm.cond_br %m, ^hit, ^step
+^step:
+  %done = llvm.icmp "eq" %i, %zero : IN
+  %prev = llvm.sub %i, %one : IN
+  llvm.cond_br %done, ^none, ^loop(%prev : IN)
+^hit:
+  %runes = llvm.call @__sec_runes_before(%a, %i) : (!llvm.ptr, IN) -> IN
+  llvm.br ^some(%runes : IN)
+^some(%x: IN):
+  %u = llvm.mlir.undef : !llvm.struct<(IN, i1)>
+  %t = llvm.mlir.constant(true) : i1
+  %s0 = llvm.insertvalue %x, %u[0] : !llvm.struct<(IN, i1)>
+  %s1 = llvm.insertvalue %t, %s0[1] : !llvm.struct<(IN, i1)>
+  llvm.return %s1 : !llvm.struct<(IN, i1)>
+^none:
+  %v = llvm.mlir.undef : !llvm.struct<(IN, i1)>
+  %f = llvm.mlir.constant(false) : i1
+  %n0 = llvm.insertvalue %zero, %v[0] : !llvm.struct<(IN, i1)>
+  %n1 = llvm.insertvalue %f, %n0[1] : !llvm.struct<(IN, i1)>
+  llvm.return %n1 : !llvm.struct<(IN, i1)>
+}
+})mlir";
+    for (size_t at = text.find("IN"); at != std::string::npos; at = text.find("IN", at + count.size()))
+      text.replace(at, 2, count);
+    OwningOpRef<ModuleOp> parsed = parseSourceString<ModuleOp>(text, ParserConfig(module.getContext()));
+    if (!parsed)
+      return LLVM::LLVMFuncOp();
+    OpBuilder builder(module.getBodyRegion());
+    builder.setInsertionPointToEnd(module.getBody());
+    for (Operation &op : llvm::make_early_inc_range(parsed->getBody()->getOperations()))
+      if (auto func = dyn_cast<LLVM::LLVMFuncOp>(op); func && !module.lookupSymbol(func.getSymName()))
+        builder.clone(op);
+    return module.lookupSymbol<LLVM::LLVMFuncOp>(name);
+  }
+
 private:
   ModuleOp module;
   const StringPlan &plan;
@@ -289,6 +569,98 @@ public:
   }
 };
 
+// Two descriptors passed to a search helper as (ptr, count, ptr, count).
+SmallVector<Value> descriptorPair(OpBuilder &builder, Location loc, Value left, Value right) {
+  auto field = [&](Value value, int64_t index) -> Value {
+    return builder.create<LLVM::ExtractValueOp>(loc, value, ArrayRef<int64_t>{index});
+  };
+  return {field(left, 0), field(left, 1), field(right, 0), field(right, 1)};
+}
+
+class CompareLowering : public StringPattern<sec::StringCompareOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::StringCompareOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto result = dyn_cast<IntegerType>(op.getResult().getType());
+    LLVM::LLVMFuncOp helper = shared.helpers.search("__sec_string_compare");
+    if (!result || !helper)
+      return failure();
+    Location loc = op.getLoc();
+    auto call = rewriter.create<LLVM::CallOp>(
+        loc, helper, descriptorPair(rewriter, loc, adaptor.getLeft(), adaptor.getRight()));
+    auto carrier = IntegerType::get(rewriter.getContext(), result.getWidth());
+    Value sign = call.getResult();
+    if (result.getWidth() > 32)
+      sign = rewriter.create<LLVM::SExtOp>(loc, carrier, sign);
+    else if (result.getWidth() < 32)
+      sign = rewriter.create<LLVM::TruncOp>(loc, carrier, sign);
+    rewriter.replaceOp(op, bridge(rewriter, loc, sign, result));
+    return success();
+  }
+};
+
+template <typename Op>
+class NeedleLowering : public StringPattern<Op> {
+public:
+  NeedleLowering(const TypeConverter &converter, MLIRContext *context, Shared &shared, StringRef helper)
+      : StringPattern<Op>(converter, context, shared), helper(helper.str()) {}
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    LLVM::LLVMFuncOp function = this->shared.helpers.search(helper);
+    if (!function)
+      return failure();
+    Location loc = op.getLoc();
+    auto call = rewriter.create<LLVM::CallOp>(
+        loc, function, descriptorPair(rewriter, loc, adaptor.getSource(), adaptor.getNeedle()));
+    rewriter.replaceOp(op, call.getResult());
+    return success();
+  }
+
+private:
+  std::string helper;
+};
+
+// Rune-position search: the helper's {index, found} pair becomes the op's
+// uint index and i1 found results (P23 §§ 13-14).
+template <typename Op>
+class PositionLowering : public StringPattern<Op> {
+public:
+  PositionLowering(const TypeConverter &converter, MLIRContext *context, Shared &shared, StringRef helper)
+      : StringPattern<Op>(converter, context, shared), helper(helper.str()) {}
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    LLVM::LLVMFuncOp function = this->shared.helpers.search(helper);
+    if (!function)
+      return failure();
+    Location loc = op.getLoc();
+    SmallVector<Value> operands = descriptorPair(rewriter, loc, adaptor.getSource(), adaptor.getNeedle());
+    if constexpr (std::is_same_v<Op, sec::StringIndexOfOp>)
+      operands.push_back(bridge(rewriter, loc, adaptor.getStart(), this->shared.plan.count));
+    auto call = rewriter.create<LLVM::CallOp>(loc, function, operands);
+    Value index = rewriter.create<LLVM::ExtractValueOp>(loc, call.getResult(), ArrayRef<int64_t>{0});
+    Value found = rewriter.create<LLVM::ExtractValueOp>(loc, call.getResult(), ArrayRef<int64_t>{1});
+    rewriter.replaceOp(op, ValueRange{bridge(rewriter, loc, index, op.getIndex().getType()), found});
+    return success();
+  }
+
+private:
+  std::string helper;
+};
+
+// Reading or publishing a named string is the identity on the descriptor.
+class StringNamedConvertLowering : public OpConversionPattern<sec::NamedConvertOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::NamedConvertOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isStringCarrier(op.getValue().getType()))
+      return failure();
+    rewriter.replaceOp(op, adaptor.getValue());
+    return success();
+  }
+};
+
 class StringFunctionLowering : public OpConversionPattern<func::FuncOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
@@ -318,7 +690,12 @@ void foldBridgePairs(ModuleOp module) {
         isa<sec::SecDialect>(cast.getResult(0).getType().getDialect()))
       casts.push_back(cast);
   });
+  // A named string chains bridges (descriptor -> !sec.string -> !sec.named),
+  // so a listed cast may already be erased as an earlier cast's partner.
+  llvm::DenseSet<Operation *> erased;
   for (UnrealizedConversionCastOp cast : casts) {
+    if (erased.contains(cast.getOperation()))
+      continue;
     Value input = cast.getOperand(0);
     for (OpOperand &use : llvm::make_early_inc_range(cast.getResult(0).getUses())) {
       auto next = dyn_cast<UnrealizedConversionCastOp>(use.getOwner());
@@ -326,12 +703,65 @@ void foldBridgePairs(ModuleOp module) {
           next.getResult(0).getType() != input.getType())
         continue;
       next.getResult(0).replaceAllUsesWith(input);
+      erased.insert(next.getOperation());
       next.erase();
     }
-    if (cast->use_empty())
+    if (cast->use_empty()) {
+      erased.insert(cast.getOperation());
       cast.erase();
+    }
   }
 }
+
+// A mutable string binding is one entry-block stack slot holding the
+// descriptor; init/store write it and load reads it (P23 § 7: a string copy
+// is the descriptor copy).
+class StringStorageDeclareLowering : public OpConversionPattern<sec::StorageDeclareOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StorageDeclareOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto storage = cast<sec::StorageType>(op.getStorage().getType());
+    auto function = op->getParentOfType<func::FuncOp>();
+    if (!isStringCarrier(storage.getElementType()) || !function)
+      return failure();
+    Type descriptor = getTypeConverter()->convertType(storage.getElementType());
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPointToStart(&function.getBody().front());
+    Value count = rewriter.create<LLVM::ConstantOp>(op.getLoc(), rewriter.getI64Type(),
+                                                    rewriter.getI64IntegerAttr(1));
+    rewriter.replaceOpWithNewOp<LLVM::AllocaOp>(
+        op, LLVM::LLVMPointerType::get(rewriter.getContext()), descriptor, count);
+    return success();
+  }
+};
+
+template <typename Op>
+class StringStorageWriteLowering : public OpConversionPattern<Op> {
+public:
+  using OpConversionPattern<Op>::OpConversionPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto storage = cast<sec::StorageType>(op.getStorage().getType());
+    if (!isStringCarrier(storage.getElementType()))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, adaptor.getValue(), adaptor.getStorage());
+    return success();
+  }
+};
+
+class StringStorageLoadLowering : public OpConversionPattern<sec::StorageLoadOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StorageLoadOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isStringCarrier(op.getResult().getType()))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(
+        op, getTypeConverter()->convertType(op.getResult().getType()), adaptor.getStorage());
+    return success();
+  }
+};
 
 // Result and union operations that only carry a string payload keep their
 // semantics with the converted descriptor type; sec-lower-tagged-values then
@@ -373,6 +803,23 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     converter.addConversion([plan](sec::StringType) -> Type { return plan.descriptor; });
     // A Result or union carrying a string payload converts that payload.
     sec::addScalarContainerConversions(converter, context);
+    // A named string is the base descriptor; registered after the container
+    // conversions so it outranks their named-type rule (layout.md § 18; P23 § 6).
+    converter.addConversion([plan](sec::NamedType type) -> std::optional<Type> {
+      if (!isStringCarrier(type))
+        return std::nullopt;
+      return Type(plan.descriptor);
+    });
+    // String storage is its descriptor slot; storage of a container keeps its
+    // identity with the converted element for sec-lower-tagged-values.
+    converter.addConversion([&converter, context](sec::StorageType type) -> std::optional<Type> {
+      if (isStringCarrier(type.getElementType()))
+        return Type(LLVM::LLVMPointerType::get(context));
+      Type element = converter.convertType(type.getElementType());
+      if (!element)
+        return std::nullopt;
+      return Type(sec::StorageType::get(context, element));
+    });
     auto materialize = [](OpBuilder &builder, Type type, ValueRange inputs, Location location) -> Value {
       if (inputs.size() != 1)
         return Value();
@@ -405,8 +852,14 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     });
 
     RewritePatternSet patterns(context);
-    patterns.add<ConstStringLowering, ByteLenLowering, RuneLenLowering, EqualsLowering>(converter, context, shared);
-    patterns.add<StringFunctionLowering>(converter, context);
+    patterns.add<ConstStringLowering, ByteLenLowering, RuneLenLowering, EqualsLowering,
+                 CompareLowering>(converter, context, shared);
+    patterns.add<NeedleLowering<sec::StringStartsWithOp>>(converter, context, shared, "__sec_string_starts_with");
+    patterns.add<NeedleLowering<sec::StringEndsWithOp>>(converter, context, shared, "__sec_string_ends_with");
+    patterns.add<NeedleLowering<sec::StringContainsOp>>(converter, context, shared, "__sec_string_contains");
+    patterns.add<PositionLowering<sec::StringIndexOfOp>>(converter, context, shared, "__sec_string_index_of");
+    patterns.add<PositionLowering<sec::StringLastIndexOfOp>>(converter, context, shared, "__sec_string_last_index_of");
+    patterns.add<StringFunctionLowering, StringNamedConvertLowering>(converter, context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
     populateBranchOpInterfaceTypeConversionPattern(patterns, converter);
@@ -418,8 +871,26 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                            sec::UnionConstructOp::getOperationName(),
                            sec::UnionIsVariantOp::getOperationName(),
                            sec::UnionUnwrapPayloadOp::getOperationName(),
-                           sec::UnionUnwrapFieldOp::getOperationName()})
+                           sec::UnionUnwrapFieldOp::getOperationName(),
+                           sec::StructConstructOp::getOperationName(),
+                           sec::StructExtractOp::getOperationName(),
+                           sec::StructReplaceFieldOp::getOperationName(),
+                           sec::StructSpreadFieldsOp::getOperationName(),
+                           sec::ArrayConstructOp::getOperationName(),
+                           sec::ArrayFillOp::getOperationName(),
+                           sec::ArrayLenOp::getOperationName(),
+                           sec::ArrayIndexInBoundsOp::getOperationName(),
+                           sec::ArrayExtractOp::getOperationName(),
+                           sec::ArrayReplaceOp::getOperationName(),
+                           sec::StorageDeclareOp::getOperationName(),
+                           sec::StorageInitOp::getOperationName(),
+                           sec::StorageLoadOp::getOperationName(),
+                           sec::StorageStoreOp::getOperationName()})
       patterns.add<StringTransportLowering>(converter, context, name);
+    // The string slot outranks the generic container transport.
+    patterns.add<StringStorageDeclareLowering, StringStorageWriteLowering<sec::StorageInitOp>,
+                 StringStorageWriteLowering<sec::StorageStoreOp>, StringStorageLoadLowering>(
+        converter, context, /*benefit=*/2);
     if (failed(applyPartialConversion(module, target, std::move(patterns))))
       return signalPassFailure();
     foldBridgePairs(module);

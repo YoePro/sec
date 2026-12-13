@@ -30,6 +30,14 @@ using namespace mlir;
 
 namespace {
 
+// The canonical decimal length of a fixed array type.
+std::optional<uint64_t> fixedArrayLength(sec::ArrayType array) {
+  uint64_t length = 0;
+  if (array.getLength().getValue().getAsInteger(10, length))
+    return std::nullopt;
+  return length;
+}
+
 // The slot type of one resolved scalar payload, or null for a payload this
 // slice does not represent (strings, structs, arrays, references, ...).
 Type physicalType(Type type);
@@ -105,6 +113,27 @@ Type physicalType(Type type) {
   if (isa<sec::ResultType, sec::UnionType>(type)) {
     std::optional<TaggedLayout> layout = taggedLayout(type);
     return layout ? Type(layout->structType) : Type();
+  }
+  // A struct value is a literal struct of its stored fields in declaration
+  // order with native padding and no reordering (layout.md §§ 11, 13).
+  if (auto structType = dyn_cast<sec::StructType>(type)) {
+    SmallVector<Type> fields;
+    for (Attribute attribute : structType.getFields()) {
+      Type field = physicalType(cast<sec::StructFieldAttr>(attribute).getType());
+      if (!field)
+        return Type();
+      fields.push_back(field);
+    }
+    return LLVM::LLVMStructType::getLiteral(type.getContext(), fields);
+  }
+  // A fixed array is exactly N element slots at the element stride, with no
+  // hidden descriptor (layout.md § 12).
+  if (auto array = dyn_cast<sec::ArrayType>(type)) {
+    std::optional<uint64_t> length = fixedArrayLength(array);
+    Type element = physicalType(array.getElementType());
+    if (!length || !element)
+      return Type();
+    return LLVM::LLVMArrayType::get(element, *length);
   }
   return Type();
 }
@@ -314,6 +343,282 @@ public:
   }
 };
 
+// Struct values (layout.md § 13): construction inserts every stored field in
+// declaration order, extraction and functional replacement address the
+// field's position, and spreading reads every field once.
+class StructConstructLowering : public OpConversionPattern<sec::StructConstructOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StructConstructOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = dyn_cast_or_null<LLVM::LLVMStructType>(physicalType(op.getResult().getType()));
+    if (!type || type.getBody().size() != adaptor.getFields().size())
+      return failure();
+    Location location = op.getLoc();
+    Value value = rewriter.create<LLVM::UndefOp>(location, type);
+    for (auto [index, field] : llvm::enumerate(adaptor.getFields()))
+      value = rewriter.create<LLVM::InsertValueOp>(
+          location, value, bridge(rewriter, location, field, type.getBody()[index]),
+          ArrayRef<int64_t>{static_cast<int64_t>(index)});
+    rewriter.replaceOp(op, value);
+    return success();
+  }
+};
+
+// The position of the stored field with this ordinal.
+std::optional<int64_t> structFieldPosition(Type type, uint32_t ordinal) {
+  auto structType = dyn_cast<sec::StructType>(type);
+  if (!structType)
+    return std::nullopt;
+  for (auto [index, attribute] : llvm::enumerate(structType.getFields()))
+    if (cast<sec::StructFieldAttr>(attribute).getOrdinal() == ordinal)
+      return static_cast<int64_t>(index);
+  return std::nullopt;
+}
+
+class StructExtractLowering : public OpConversionPattern<sec::StructExtractOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StructExtractOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    std::optional<int64_t> position = structFieldPosition(op.getSource().getType(), op.getField());
+    Type converted = getTypeConverter()->convertType(op.getResult().getType());
+    if (!position || !converted)
+      return failure();
+    Value element = rewriter.create<LLVM::ExtractValueOp>(
+        op.getLoc(), adaptor.getSource(), ArrayRef<int64_t>{*position});
+    rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), element, converted));
+    return success();
+  }
+};
+
+class StructReplaceFieldLowering : public OpConversionPattern<sec::StructReplaceFieldOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StructReplaceFieldOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    std::optional<int64_t> position = structFieldPosition(op.getSource().getType(), op.getField());
+    auto type = dyn_cast_or_null<LLVM::LLVMStructType>(physicalType(op.getSource().getType()));
+    if (!position || !type)
+      return failure();
+    Value replacement = bridge(rewriter, op.getLoc(), adaptor.getReplacement(),
+                               type.getBody()[*position]);
+    rewriter.replaceOpWithNewOp<LLVM::InsertValueOp>(
+        op, adaptor.getSource(), replacement, ArrayRef<int64_t>{*position});
+    return success();
+  }
+};
+
+class StructSpreadFieldsLowering : public OpConversionPattern<sec::StructSpreadFieldsOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StructSpreadFieldsOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    SmallVector<Value> fields;
+    for (auto [index, result] : llvm::enumerate(op.getFields())) {
+      Type converted = getTypeConverter()->convertType(result.getType());
+      if (!converted)
+        return failure();
+      Value element = rewriter.create<LLVM::ExtractValueOp>(
+          op.getLoc(), adaptor.getSource(), ArrayRef<int64_t>{static_cast<int64_t>(index)});
+      fields.push_back(bridge(rewriter, op.getLoc(), element, converted));
+    }
+    rewriter.replaceOp(op, fields);
+    return success();
+  }
+};
+
+// Fixed arrays (layout.md § 12). Construction inserts element and spread
+// segments in order; length is the type's constant; element access with a
+// runtime index goes through one entry-block stack slot. Bounds are already
+// proven or guarded upstream (array.index_in_bounds and fail.bounds).
+class ArrayConstructLowering : public OpConversionPattern<sec::ArrayConstructOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArrayConstructOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = dyn_cast_or_null<LLVM::LLVMArrayType>(physicalType(op.getResult().getType()));
+    if (!type)
+      return failure();
+    Location location = op.getLoc();
+    Type element = type.getElementType();
+    Value value = rewriter.create<LLVM::UndefOp>(location, type);
+    int64_t position = 0;
+    for (auto [kind, segment, original] :
+         llvm::zip(op.getSegmentKinds(), adaptor.getSegments(), op.getSegments())) {
+      if (cast<StringAttr>(kind).getValue() == "element") {
+        value = rewriter.create<LLVM::InsertValueOp>(
+            location, value, bridge(rewriter, location, segment, element),
+            ArrayRef<int64_t>{position++});
+        continue;
+      }
+      auto spread = dyn_cast<sec::ArrayType>(original.getType());
+      std::optional<uint64_t> length = spread ? fixedArrayLength(spread) : std::nullopt;
+      if (!length)
+        return failure();
+      for (uint64_t index = 0; index < *length; ++index) {
+        Value item = rewriter.create<LLVM::ExtractValueOp>(
+            location, segment, ArrayRef<int64_t>{static_cast<int64_t>(index)});
+        value = rewriter.create<LLVM::InsertValueOp>(location, value, item,
+                                                     ArrayRef<int64_t>{position++});
+      }
+    }
+    if (static_cast<uint64_t>(position) != type.getNumElements())
+      return failure();
+    rewriter.replaceOp(op, value);
+    return success();
+  }
+};
+
+class ArrayFillLowering : public OpConversionPattern<sec::ArrayFillOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArrayFillOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = dyn_cast_or_null<LLVM::LLVMArrayType>(physicalType(op.getResult().getType()));
+    if (!type)
+      return failure();
+    Location location = op.getLoc();
+    Value item = bridge(rewriter, location, adaptor.getValue(), type.getElementType());
+    Value value = rewriter.create<LLVM::UndefOp>(location, type);
+    for (uint64_t index = 0; index < type.getNumElements(); ++index)
+      value = rewriter.create<LLVM::InsertValueOp>(
+          location, value, item, ArrayRef<int64_t>{static_cast<int64_t>(index)});
+    rewriter.replaceOp(op, value);
+    return success();
+  }
+};
+
+// A semantic integer as its signless carrier.
+Value signless(OpBuilder &builder, Location location, Value value) {
+  auto integer = dyn_cast<IntegerType>(value.getType());
+  if (!integer)
+    return Value();
+  return bridge(builder, location, value,
+                IntegerType::get(builder.getContext(), integer.getWidth()));
+}
+
+class ArrayLenLowering : public OpConversionPattern<sec::ArrayLenOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArrayLenOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto array = dyn_cast<sec::ArrayType>(op.getArray().getType());
+    auto result = dyn_cast<IntegerType>(op.getResult().getType());
+    std::optional<uint64_t> length = array ? fixedArrayLength(array) : std::nullopt;
+    if (!length || !result)
+      return failure();
+    auto carrier = IntegerType::get(rewriter.getContext(), result.getWidth());
+    Value constant = rewriter.create<LLVM::ConstantOp>(
+        op.getLoc(), carrier, rewriter.getIntegerAttr(carrier, *length));
+    rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), constant, result));
+    return success();
+  }
+};
+
+class ArrayIndexInBoundsLowering : public OpConversionPattern<sec::ArrayIndexInBoundsOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArrayIndexInBoundsOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto array = dyn_cast<sec::ArrayType>(op.getArray().getType());
+    std::optional<uint64_t> length = array ? fixedArrayLength(array) : std::nullopt;
+    Location location = op.getLoc();
+    Value index = signless(rewriter, location, adaptor.getIndex());
+    if (!length || !index)
+      return failure();
+    auto carrier = cast<IntegerType>(index.getType());
+    // A length the index type cannot reach admits every non-negative index.
+    APInt bound(carrier.getWidth(), *length, /*isSigned=*/false, /*implicitTrunc=*/true);
+    bool fits = carrier.getWidth() >= 64 ||
+                *length < (uint64_t(1) << (carrier.getWidth() - (op.getIndexSigned() ? 1 : 0)));
+    Value zero = rewriter.create<LLVM::ConstantOp>(location, carrier, rewriter.getIntegerAttr(carrier, 0));
+    Value inBounds;
+    if (fits) {
+      Value limit = rewriter.create<LLVM::ConstantOp>(location, carrier, rewriter.getIntegerAttr(carrier, bound));
+      inBounds = rewriter.create<LLVM::ICmpOp>(location, LLVM::ICmpPredicate::ult, index, limit);
+    } else {
+      inBounds = rewriter.create<LLVM::ConstantOp>(location, rewriter.getI1Type(), rewriter.getBoolAttr(true));
+    }
+    if (op.getIndexSigned()) {
+      // ult already rejects negative indices when the bound fits; otherwise
+      // only the sign matters.
+      Value nonNegative = rewriter.create<LLVM::ICmpOp>(location, LLVM::ICmpPredicate::sge, index, zero);
+      inBounds = rewriter.create<LLVM::AndOp>(location, inBounds, nonNegative);
+    }
+    rewriter.replaceOp(op, inBounds);
+    return success();
+  }
+};
+
+// One stack slot holding the array, allocated in the entry block, and the
+// address of element `index` (zero-extended: bounds are already established).
+Value elementAddress(ConversionPatternRewriter &rewriter, Operation *op,
+                     LLVM::LLVMArrayType type, Value array, Value index) {
+  Location location = op->getLoc();
+  auto function = op->getParentOfType<func::FuncOp>();
+  if (!function)
+    return Value();
+  auto pointer = LLVM::LLVMPointerType::get(rewriter.getContext());
+  Value slot;
+  {
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPointToStart(&function.getBody().front());
+    Value count = rewriter.create<LLVM::ConstantOp>(location, rewriter.getI64Type(),
+                                                    rewriter.getI64IntegerAttr(1));
+    slot = rewriter.create<LLVM::AllocaOp>(location, pointer, type, count);
+  }
+  rewriter.create<LLVM::StoreOp>(location, array, slot);
+  Value offset = signless(rewriter, location, index);
+  if (!offset)
+    return Value();
+  unsigned width = cast<IntegerType>(offset.getType()).getWidth();
+  if (width < 64)
+    offset = rewriter.create<LLVM::ZExtOp>(location, rewriter.getI64Type(), offset);
+  else if (width > 64)
+    offset = rewriter.create<LLVM::TruncOp>(location, rewriter.getI64Type(), offset);
+  return rewriter.create<LLVM::GEPOp>(location, pointer, type, slot,
+                                      ArrayRef<LLVM::GEPArg>{0, offset});
+}
+
+class ArrayExtractLowering : public OpConversionPattern<sec::ArrayExtractOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArrayExtractOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = dyn_cast_or_null<LLVM::LLVMArrayType>(physicalType(op.getArray().getType()));
+    Type converted = getTypeConverter()->convertType(op.getResult().getType());
+    if (!type || !converted)
+      return failure();
+    Value address = elementAddress(rewriter, op, type, adaptor.getArray(), adaptor.getIndex());
+    if (!address)
+      return failure();
+    Value element = rewriter.create<LLVM::LoadOp>(op.getLoc(), type.getElementType(), address);
+    rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), element, converted));
+    return success();
+  }
+};
+
+class ArrayReplaceLowering : public OpConversionPattern<sec::ArrayReplaceOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArrayReplaceOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = dyn_cast_or_null<LLVM::LLVMArrayType>(physicalType(op.getArray().getType()));
+    if (!type)
+      return failure();
+    Value address = elementAddress(rewriter, op, type, adaptor.getArray(), adaptor.getIndex());
+    if (!address)
+      return failure();
+    Location location = op.getLoc();
+    rewriter.create<LLVM::StoreOp>(
+        location, bridge(rewriter, location, adaptor.getNewValue(), type.getElementType()), address);
+    Value slot = address.getDefiningOp()->getOperand(0);
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(op, type, slot);
+    return success();
+  }
+};
+
 // A mutable Result/union binding lives in one stack slot of the selected
 // struct, allocated in the entry block so that a declaration inside a loop
 // does not grow the stack per iteration.
@@ -392,6 +697,10 @@ public:
 bool isTaggedOperation(Operation *op) {
   return isa<sec::ResultOkOp, sec::ResultErrOp, sec::ResultIsErrOp,
              sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
+             sec::StructConstructOp, sec::StructExtractOp,
+             sec::StructReplaceFieldOp, sec::StructSpreadFieldsOp,
+             sec::ArrayConstructOp, sec::ArrayFillOp, sec::ArrayLenOp,
+             sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
              sec::UnionConstructOp, sec::UnionIsVariantOp,
              sec::UnionUnwrapPayloadOp, sec::UnionUnwrapFieldOp>(op);
 }
@@ -418,7 +727,23 @@ struct LowerTaggedValuesPass
         return std::nullopt;
       return Type(layout->structType);
     });
+    converter.addConversion([](sec::StructType type) -> std::optional<Type> {
+      Type physical = physicalType(type);
+      if (!physical)
+        return std::nullopt;
+      return physical;
+    });
+    converter.addConversion([](sec::ArrayType type) -> std::optional<Type> {
+      Type physical = physicalType(type);
+      if (!physical)
+        return std::nullopt;
+      return physical;
+    });
     converter.addConversion([](sec::StorageType type) -> std::optional<Type> {
+      if (isa<sec::StructType, sec::ArrayType>(type.getElementType()))
+        return physicalType(type.getElementType())
+                   ? std::optional<Type>(LLVM::LLVMPointerType::get(type.getContext()))
+                   : std::nullopt;
       if (!isa<sec::ResultType, sec::UnionType>(type.getElementType()))
         return type;
       if (!taggedLayout(type.getElementType()))
@@ -455,7 +780,12 @@ struct LowerTaggedValuesPass
                  TaggedStorageDeclareLowering,
                  TaggedStorageWriteLowering<sec::StorageInitOp>,
                  TaggedStorageWriteLowering<sec::StorageStoreOp>,
-                 TaggedStorageLoadLowering, TaggedFunctionLowering>(converter,
+                 TaggedStorageLoadLowering, TaggedFunctionLowering,
+                 StructConstructLowering, StructExtractLowering,
+                 StructReplaceFieldLowering, StructSpreadFieldsLowering,
+                 ArrayConstructLowering, ArrayFillLowering, ArrayLenLowering,
+                 ArrayIndexInBoundsLowering, ArrayExtractLowering,
+                 ArrayReplaceLowering>(converter,
                                                                     context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);

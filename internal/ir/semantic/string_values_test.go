@@ -173,3 +173,137 @@ fn main() int {
 		}
 	}
 }
+
+// Builtin string order is one string.compare whose int sign is compared with
+// zero; the operands are evaluated once, left to right (operators.md § 61).
+func TestStringOrderIsCompareSign(t *testing.T) {
+	module, err := buildStringValueSource(t, `module main
+
+fn before(a: string, b: string) bool {
+    return a < b
+}
+
+fn notBefore(a: string, b: string) bool {
+    return a >= b
+}
+
+fn main() int {
+    return 0
+}
+`, 14)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	text := Format(module)
+	for _, want := range []string{"string.compare %", "int.compare", "lt", "ge"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Count(text, "string.compare %") != 2 {
+		t.Fatalf("each order needs exactly one string.compare:\n%s", text)
+	}
+}
+
+// The verifier rejects a string.compare that does not return int and a
+// byte-content test over a non-string needle.
+func TestStringSearchVerifierRejectsWrongTypes(t *testing.T) {
+	types := NewTypeTable()
+	uintType := types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
+	boolType := types.Intern(Type{Kind: TypeBool, Name: "bool"})
+	stringType := types.Intern(Type{Kind: TypeString, Name: "string"})
+	values := map[ValueID]Value{1: {ID: 1, Type: stringType}, 2: {ID: 2, Type: stringType}, 3: {ID: 3, Type: uintType}}
+	if err := verifyStringValueOperation(types, Operation{Kind: OpStringCompare, Operands: []ValueID{1, 2}, Results: []Value{{ID: 4, Type: uintType}}}, values); err == nil {
+		t.Fatal("string.compare with uint result accepted")
+	}
+	if err := verifyStringValueOperation(types, Operation{Kind: OpStringContains, Operands: []ValueID{1, 3}, Results: []Value{{ID: 5, Type: boolType}}}, values); err == nil {
+		t.Fatal("string.contains over a uint needle accepted")
+	}
+	if err := verifyStringValueOperation(types, Operation{Kind: OpStringStartsWith, Operands: []ValueID{1, 2}, Results: []Value{{ID: 6, Type: boolType}}}, values); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The rune-position searches yield (uint index, bool found); index-of also
+// takes a uint start and last-index-of does not.
+func TestStringPositionVerifierShapes(t *testing.T) {
+	types := NewTypeTable()
+	uintType := types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
+	boolType := types.Intern(Type{Kind: TypeBool, Name: "bool"})
+	stringType := types.Intern(Type{Kind: TypeString, Name: "string"})
+	values := map[ValueID]Value{1: {ID: 1, Type: stringType}, 2: {ID: 2, Type: stringType}, 3: {ID: 3, Type: uintType}, 4: {ID: 4, Type: boolType}}
+	pair := []Value{{ID: 5, Type: uintType}, {ID: 6, Type: boolType}}
+	accepted := []Operation{
+		{Kind: OpStringIndexOf, Operands: []ValueID{1, 2, 3}, Results: pair},
+		{Kind: OpStringLastIndexOf, Operands: []ValueID{1, 2}, Results: pair},
+	}
+	for _, op := range accepted {
+		if err := verifyStringValueOperation(types, op, values); err != nil {
+			t.Fatalf("%s: %v", op.Kind, err)
+		}
+	}
+	rejected := []Operation{
+		{Kind: OpStringIndexOf, Operands: []ValueID{1, 2}, Results: pair},
+		{Kind: OpStringIndexOf, Operands: []ValueID{1, 2, 4}, Results: pair},
+		{Kind: OpStringLastIndexOf, Operands: []ValueID{1, 3}, Results: pair},
+		{Kind: OpStringLastIndexOf, Operands: []ValueID{1, 2}, Results: pair[:1]},
+		{Kind: OpStringIndexOf, Operands: []ValueID{1, 2, 3}, Results: []Value{{ID: 5, Type: boolType}, {ID: 6, Type: uintType}}},
+	}
+	for index, op := range rejected {
+		if err := verifyStringValueOperation(types, op, values); err == nil {
+			t.Fatalf("case %d: %s accepted", index, op.Kind)
+		}
+	}
+}
+
+// A named string is the builtin string with nominal identity: parameters and
+// results keep the named type, a literal is shaped by named.convert, and
+// equality, order and Len read the base through named.convert.
+func TestNamedStringReadsItsBase(t *testing.T) {
+	module, err := buildStringValueSource(t, `module main
+
+type Label string
+
+fn same(a: Label, b: Label) bool {
+    return a == b
+}
+
+fn before(a: Label, b: Label) bool {
+    return a < b
+}
+
+fn size(a: Label) uint {
+    return a.Len + len(a)
+}
+
+fn make(text: string) Label {
+    return Label(text)
+}
+
+fn main() int {
+    let label: Label := "x"
+    if same(label, label) {
+        return 0
+    }
+    return 1
+}
+`, 14)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	text := Format(module)
+	for _, want := range []string{"string.equals %", "string.compare %", "string.rune-len %", "named.convert %", "const.string"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Count(text, "string.rune-len %") != 2 {
+		t.Fatalf("Len and len(a) each need one string.rune-len:\n%s", text)
+	}
+}

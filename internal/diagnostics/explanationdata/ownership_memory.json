@@ -1214,5 +1214,65 @@
       "S1303"
     ],
     "since": "Sec 0.1.1"
+  },
+  "S1305": {
+    "description": "A strict Arena capacity guarantee could not be established.",
+    "explanation": "A strict plan requires finite per-domain and per-epoch demand and guaranteed backing that covers relevant overhead. A reservation upper bound can exceed a buffer even when some executions fit. Rules: rules/memory/arena.md §114A.",
+    "common_causes": [
+      "An open demand contribution, missing backing extent or upper bound above the known extent."
+    ],
+    "valid_alternatives": [
+      "Establish a finite bound and sufficient guaranteed backing including overhead."
+    ],
+    "example": "An Arena uses a 16-byte buffer and the analysis can only bound its reservations by 30 bytes.",
+    "related": [
+      "A2013"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A2014": {
+    "description": "Deep analysis has no finite demand bound for this Arena.",
+    "explanation": "Permissive plans present unknown demand as information during deep analysis. Rules: rules/memory/arena.md §114A.",
+    "common_causes": [
+      "An open call or an allocation loop whose demand cannot be bounded."
+    ],
+    "valid_alternatives": [
+      "Use a bounded loop or supply a closed callable whose demand can be analyzed."
+    ],
+    "example": "An Arena is passed to a function value with an unknown target.",
+    "related": [
+      "A2013"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A2015": {
+    "description": "An Arena with limited backing has unbounded demand in the analysis.",
+    "explanation": "The unbounded classification is a warning under permissive policy when the backing has a limit. Rules: rules/memory/arena.md §114A.",
+    "common_causes": [
+      "A limited Arena is passed into a recursive allocating component."
+    ],
+    "valid_alternatives": [
+      "Establish a finite allocation bound or change the recursive allocation structure."
+    ],
+    "example": "An allocating recursive helper receives an Arena backed by a fixed byte array.",
+    "related": [
+      "A2013"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1306": {
+    "description": "An Arena allocation unwrapped by try has no possible success continuation.",
+    "explanation": "The compile-time payload alone exceeds the target maximum object size or the proven fixed backing extent. The Result remains well-typed and can be handled directly to test exhaustion. Rules: rules/memory/arena.md §89; rules/mlir/packages/sec-mlir-dialect_package19.md §83.",
+    "common_causes": [
+      "A constant element count requires more bytes than the Arena buffer contains."
+    ],
+    "valid_alternatives": [
+      "Reduce the element count, enlarge the buffer where it is too small, or handle the Result directly to test exhaustion."
+    ],
+    "example": "Unwrapping Arena.Alloc[int64](4) with try on a 16-byte backing cannot yield a successful allocation.",
+    "related": [
+      "S1305"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

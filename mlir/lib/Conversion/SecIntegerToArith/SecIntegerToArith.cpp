@@ -67,6 +67,10 @@ bool feedsRegisterConversion(Operation *operation) {
 }
 
 bool isCheckedIntegerOperation(Operation *operation) {
+  // A named string keeps its descriptor for sec-lower-strings (P23 § 6).
+  if (isa<sec::NamedConvertOp>(operation) &&
+      isa<sec::StringType>(namedCarrier(operation->getOperand(0).getType())))
+    return false;
   return isa<sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
              sec::IntBinaryCheckedOp, sec::IntBitNotOp, sec::IntBitwiseOp,
              sec::IntShiftCheckedOp, sec::IntCmpOp, sec::NamedConvertOp>(operation) ||
@@ -1224,7 +1228,11 @@ public:
     target.addIllegalOp<sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
                         sec::IntBinaryCheckedOp, sec::IntBitNotOp,
                         sec::IntBitwiseOp, sec::IntShiftCheckedOp,
-                        sec::IntCmpOp, sec::NamedConvertOp>();
+                        sec::IntCmpOp>();
+    // A named string conversion stays for sec-lower-strings (P23 § 6).
+    target.addDynamicallyLegalOp<sec::NamedConvertOp>([](Operation *op) {
+      return isa<sec::StringType>(namedCarrier(op->getOperand(0).getType()));
+    });
     target.addDynamicallyLegalOp<sec::IntBitExtractOp>(
         [](Operation *op) { return feedsRegisterConversion(op); });
     target.addDynamicallyLegalOp<func::FuncOp>([&](func::FuncOp op) {

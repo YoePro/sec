@@ -1,0 +1,84 @@
+// Struct and fixed-array values on the native track (layout.md §§ 11-13):
+// structs are their stored fields in declaration order, fixed arrays exactly
+// N element slots. Construction, field reads, functional field and element
+// replacement, nesting, mutable storage and guarded runtime indexing, over
+// int, enum, float, bool, char and decimal fields and elements.
+// Each failed check returns its own status.
+module main
+
+type Point struct {
+    x: int,
+    y: int,
+}
+
+type Line struct {
+    from: Point,
+    to: Point,
+    label: uint8,
+}
+
+enum Color {
+    Red,
+    Green,
+}
+
+type Mix struct {
+    color: Color,
+    ratio: float,
+    small: float32,
+    on: bool,
+    mark: char,
+    price: decimal,
+}
+
+fn sum(point: Point) int {
+    return point.x + point.y
+}
+
+fn shift(point: Point) Point {
+    return Point{x: point.x + 1, y: point.y}
+}
+
+fn pick(values: int[3], index: int) int {
+    return values[index]
+}
+
+fn main() int {
+    let point := Point{x: 2, y: 3}
+    if sum(point) != 5 {
+        return 1
+    }
+    let mut moved := shift(point)
+    moved.y = 10
+    if moved.x != 3 || moved.y != 10 || point.x != 2 {
+        return 2
+    }
+    let line := Line{from: point, to: moved, label: 7}
+    if line.to.y != 10 || line.from.x != 2 || line.label != 7 {
+        return 3
+    }
+    let values := [4, 5, 6]
+    if pick(values, 0) != 4 || pick(values, 2) != 6 || values.Len != 3 {
+        return 4
+    }
+    let mut slots := [0, 0, 0, 0]
+    let mut index := 0
+    while index < 4 {
+        slots[index] = index * index
+        index += 1
+    }
+    if slots[3] != 9 || slots[1] != 1 || slots[0] != 0 {
+        return 5
+    }
+    let points := [point, moved]
+    if points[1].y != 10 || points[0].x != 2 {
+        return 6
+    }
+    let small: float32 := 1.5
+    let mix := Mix{color: Color.Green, ratio: 0.5, small: small, on: true, mark: 'x', price: 2.50m}
+    let colors := [Color.Red, mix.color]
+    if mix.color != Color.Green || mix.ratio != 0.5 || mix.small != small || !mix.on || mix.mark != 'x' || mix.price != 2.5m || colors[1] != Color.Green {
+        return 7
+    }
+    return 0
+}

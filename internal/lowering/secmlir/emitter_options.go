@@ -73,6 +73,16 @@ func EmitWithOptions(module *semantic.Module, plan layout.ResolvedScalarPlan, op
 	if err := plan.Validate(); err != nil {
 		return nil, fmt.Errorf("validate scalar plan: %w", err)
 	}
+	if module.BoundedMemory.WithDefault() != plan.BoundedMemory.WithDefault() {
+		return nil, fmt.Errorf("Semantic IR bounded-memory facts do not match the selected plan")
+	}
+	// MD-152 §3(2): executable emission requires a valid proof. The
+	// closed zero-demand case uses Sema's existing allocation facts.
+	if plan.BoundedMemory.Policy == layout.BoundedMemoryStrict {
+		if err := semantic.VerifyZeroAllocationDemand(module); err != nil {
+			return nil, &UnsupportedLoweringError{Feature: "strict bounded-memory capacity verification (MD-152): " + err.Error(), SchemaVersion: schema}
+		}
+	}
 	if module.Version != semantic.Version {
 		return nil, fmt.Errorf("Semantic IR version %d is not supported", module.Version)
 	}

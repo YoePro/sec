@@ -1,6 +1,7 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "OperationContracts.h"
+#include "StaticDecimalInitializers.h"
 
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "llvm/ADT/APInt.h"
@@ -603,10 +604,11 @@ LogicalResult NamedConvertOp::verify() {
     return emitOpError("must change the nominal identity of its operand");
   // The carrier is a builtin integer or, since P22, a binary float; a
   // fixed-scale decimal type reads and publishes its decimal carrier (MD-049
-  // section 12(4)).
+  // section 12(4)); a named string reads and publishes its builtin string
+  // (P23 section 6).
   Type carrier = namedIntegerCarrier(source);
   if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier) ||
-        isa<DecimalType, Decimal128Type>(carrier)) ||
+        isa<DecimalType, Decimal128Type, StringType>(carrier)) ||
       carrier != namedIntegerCarrier(result))
     return emitOpError("operand and result must share one builtin Sec integer or float carrier");
   return success();
@@ -1584,6 +1586,8 @@ static LogicalResult verifyStaticFloatBits(Operation *op, Type type, StringRef t
 static LogicalResult verifyStaticComponent(Operation *op, Type type, Attribute value) {
   // semantic_ir.md §§ 7(4)-(5), 28: validate the selected representation
   // without erasing the declaration's nominal identity from the global.
+  if (sec::staticDecimalBits(type))
+    return sec::verifyStaticDecimalInitializer(op, type, value);
   type = unwrapIdentityType(type);
   if (auto structType = dyn_cast<StructType>(type)) {
     auto components = dyn_cast<ArrayAttr>(value);
@@ -1743,7 +1747,8 @@ LogicalResult StaticGlobalOp::verify() {
   // semantic_ir.md §§ 7(4)-(5), 28; static.md §§ 15-16: an initializer
   // has the nominal type's representation; identity survives verification.
   Type type = unwrapIdentityType(getType());
-  StringRef treeKind = isa<StructType, ArrayType>(type)      ? "aggregate"
+  StringRef treeKind = sec::staticDecimalBits(type) ? "decimal"
+                       : isa<StructType, ArrayType>(type)      ? "aggregate"
                        : isa<UnionType, ResultType>(type) ? "variant"
                        : isa<EnumType>(type)              ? "enum"
                        : isa<StringType>(type)            ? "string"

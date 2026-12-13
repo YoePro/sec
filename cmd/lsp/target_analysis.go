@@ -155,7 +155,11 @@ func analysisForTargetContext(ctx context.Context, uri, text string, overlay sou
 	analyzer := newLSPAnalyzerWithOverlay(uri, program, overlay)
 	var planKey any
 	if definition, found := platformtarget.Find(target); found {
-		if plan, err := definition.ScalarPlan(); err == nil {
+		plan, err := definition.ScalarPlan()
+		if selected, ok := selectedLSPPlan(path, overlay); ok && selected.TargetOS == target.OS && selected.TargetArch == target.Arch {
+			plan, err = selected, nil
+		}
+		if err == nil {
 			planKey = plan
 			analyzer = sema.NewAnalyzerWithScalarPlanAndDepth(plan, sema.AnalysisInteractive)
 			analyzer.SetSourceSelection(lspSourceSelection(analyzer, path, overlay))

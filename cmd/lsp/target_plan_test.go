@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"sec/internal/diagnostics"
 	"testing"
 )
 
@@ -79,4 +80,49 @@ variants = ["linux32", "linux64"]
 	if got := newLSPAnalyzer(uriFromPath(sourcePath)).Types()["int"].BitWidth; got != 0 {
 		t.Fatalf("ambiguous target unexpectedly selected %d-bit int", got)
 	}
+}
+
+// TestLSPStrictArenaDemand uses the selected project policy at editing depth
+// and preserves the mandatory diagnostic and its unproven classification.
+// Rules: rules/platform/target_profiles.md §41B; rules/memory/arena.md §114A.
+func TestLSPStrictArenaDemand(t *testing.T) {
+	root := t.TempDir()
+	manifest := `[project]
+name = "arena-check"
+
+[variant.linux]
+os = "linux"
+arch = "amd64"
+
+[variant.linux.allocation]
+bounded_memory = "strict"
+
+[target.app]
+kind = "command"
+source = "cmd/app"
+variants = ["linux"]
+`
+	data, err := os.ReadFile("../../testdata/sema/arena_demand_report.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range map[string]string{".sec/sec.toml": manifest, "cmd/app/main.sec": string(data)} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(root, "cmd", "app", "main.sec")
+	for _, reported := range analyze(uriFromPath(path), string(data)) {
+		if reported.Code == diagnostics.ArenaDemandProofUnavailable {
+			if reported.Severity != 1 || reported.Data == nil || reported.Data.ProofState != diagnostics.ProofUnproven {
+				t.Fatalf("unexpected proof diagnostic: %+v", reported)
+			}
+			return
+		}
+	}
+	t.Fatal("strict project plan did not report the missing Arena proof")
 }

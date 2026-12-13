@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,7 +94,13 @@ func computeCrossTargetDiagnosticsContext(ctx context.Context, uri string, text 
 			name := option.diagnosticName()
 			result.targets = append(result.targets, name)
 			target := platformtarget.Target{OS: option.OS, Arch: option.Arch}
-			result.perTarget[name] = semanticDiagnosticsForTargetContext(ctx, uri, text, overlay, target)
+			variantOverlay := overlay
+			variantOverlay.Targets = maps.Clone(overlay.Targets)
+			if variantOverlay.Targets == nil {
+				variantOverlay.Targets = map[string]lspTargetSelection{}
+			}
+			variantOverlay.Targets[normalizedSourcePath(findProjectRoot(path))] = option.lspTargetSelection
+			result.perTarget[name] = semanticDiagnosticsForTargetContext(ctx, uri, text, variantOverlay, target)
 			if option.Active {
 				result.active = name
 			}

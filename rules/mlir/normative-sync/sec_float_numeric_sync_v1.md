@@ -1,7 +1,7 @@
 # Package 20 Normative Synchronization - Binary Floating Point and Numeric Conversion
 
 Created: 2026-08-11  
-Last updated: 2026-08-11  
+Last updated: 2026-12-13 (canonical installation notice; original text 2026-08-11)
 Revision: 1  
 Sec language version: 0.1  
 ## Status
@@ -18,6 +18,18 @@ rules/compiler_known_members.md
 
 Package: `SEC-MLIR-P20`  
 Repository baseline: `e0af215`
+
+## Canonical installation (2026-12-13)
+
+Installed in `rules/types/types.md` §§ 11, 25.3,
+`rules/foundations/operators.md` § 24, `rules/library/core-library.md` § 9,
+`rules/errors/runtime_checks.md` § 28 and `rules/compiler/semantic_ir.md`
+§§ 58–59, 124, with the ordered v13–v16 inclusions of the canonical Sec MLIR
+dialect/lowering books. The original numbered text below is retained as version
+history. MD-014 supersedes fixed-binary64 plain `float`; MD-012 replaces the
+proposed NumericConversionError with ConversionError (NonFinite); MD-047 keeps
+explicit conversion rounding; MD-101 keeps one track; MD-150 owns property
+forms and inheritance. Current canonical rules and later corrections prevail.
 
 ---
 

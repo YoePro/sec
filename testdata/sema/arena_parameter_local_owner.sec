@@ -1,0 +1,11 @@
+module main
+
+fn LocalOwner() Result[uint, AllocationError] {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let alias := ref mut arena
+    let values := try alias.Alloc[byte](4u)
+    return Ok(values.Len)
+}
+
+fn main() int { return 0 }

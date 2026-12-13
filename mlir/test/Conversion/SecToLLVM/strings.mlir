@@ -85,3 +85,96 @@ func.func @payload_len(%value: !R) -> !sec.uint {
   return %bytes : !sec.uint
 }
 }
+
+// -----
+
+// Ordinal order and the core byte-content tests call private helpers over
+// both descriptors (P23 §§ 12-13); compare yields a sign extended to int.
+module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+// CHECK-LABEL: llvm.func @order
+// CHECK: %[[SIGN:.*]] = llvm.call @__sec_string_compare(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, !llvm.ptr, i64) -> i32
+// CHECK: llvm.sext %[[SIGN]] : i32 to i64
+func.func @order(%a: !sec.string, %b: !sec.string) -> !sec.int {
+  %sign = "sec.string.compare"(%a, %b) : (!sec.string, !sec.string) -> !sec.int
+  return %sign : !sec.int
+}
+
+// CHECK-LABEL: llvm.func @tests
+// CHECK: llvm.call @__sec_string_starts_with
+// CHECK: llvm.call @__sec_string_ends_with
+// CHECK: llvm.call @__sec_string_contains
+func.func @tests(%a: !sec.string, %b: !sec.string) -> (i1, i1, i1) {
+  %s = "sec.string.starts_with"(%a, %b) : (!sec.string, !sec.string) -> i1
+  %e = "sec.string.ends_with"(%a, %b) : (!sec.string, !sec.string) -> i1
+  %c = "sec.string.contains"(%a, %b) : (!sec.string, !sec.string) -> i1
+  return %s, %e, %c : i1, i1, i1
+}
+// CHECK-DAG: llvm.func private @__sec_bytes_equal(%{{.*}}: !llvm.ptr, %{{.*}}: !llvm.ptr, %{{.*}}: i64) -> i1
+// CHECK-DAG: llvm.func private @__sec_string_contains(
+}
+
+// -----
+
+// Rune-position searches (P23 §§ 13-14; types.md § 9.5(10)): each helper
+// returns {rune index, found} and the op's results are its two fields.
+module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+// CHECK-LABEL: llvm.func @positions
+// CHECK: %[[FIRST:.*]] = llvm.call @__sec_string_index_of(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, !llvm.ptr, i64, i64) -> !llvm.struct<(i64, i1)>
+// CHECK: llvm.extractvalue %[[FIRST]][0]
+// CHECK: llvm.extractvalue %[[FIRST]][1]
+// CHECK: %[[LAST:.*]] = llvm.call @__sec_string_last_index_of(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, !llvm.ptr, i64) -> !llvm.struct<(i64, i1)>
+func.func @positions(%a: !sec.string, %b: !sec.string, %start: !sec.uint) -> (!sec.uint, i1, !sec.uint, i1) {
+  %i, %f = "sec.string.index_of"(%a, %b, %start) : (!sec.string, !sec.string, !sec.uint) -> (!sec.uint, i1)
+  %j, %g = "sec.string.last_index_of"(%a, %b) : (!sec.string, !sec.string) -> (!sec.uint, i1)
+  return %i, %f, %j, %g : !sec.uint, i1, !sec.uint, i1
+}
+// CHECK-DAG: llvm.func private @__sec_runes_before(%{{.*}}: !llvm.ptr, %{{.*}}: i64) -> i64
+// CHECK-DAG: llvm.func private @__sec_rune_byte_offset(%{{.*}}: !llvm.ptr, %{{.*}}: i64, %{{.*}}: i64) -> i64
+}
+
+// -----
+
+// A named string is the base descriptor (layout.md § 18; P23 § 6): its
+// signature, storage slot and named.convert carry no extra bits.
+module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+// CHECK-LABEL: llvm.func @label(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(ptr, i64)>
+// CHECK-NOT: sec.named
+// CHECK: llvm.alloca %{{.*}} x !llvm.struct<(ptr, i64)>
+// CHECK: llvm.call @__sec_string_rune_count
+func.func @label(%l: !sec.named<"main::Label", !sec.string>) -> !sec.named<"main::Label", !sec.string> {
+  %slot = "sec.storage.declare"() {sec.mutable = true, sec.source_name = "label", sec.storage_class = "local-automatic", sec.storage_id = 1 : i32} : () -> !sec.storage<!sec.named<"main::Label", !sec.string>>
+  "sec.storage.init"(%slot, %l) : (!sec.storage<!sec.named<"main::Label", !sec.string>>, !sec.named<"main::Label", !sec.string>) -> ()
+  %v = "sec.storage.load"(%slot) : (!sec.storage<!sec.named<"main::Label", !sec.string>>) -> !sec.named<"main::Label", !sec.string>
+  %s = "sec.named.convert"(%v) : (!sec.named<"main::Label", !sec.string>) -> !sec.string
+  %n = "sec.string.rune_len"(%s) : (!sec.string) -> !sec.uint
+  %back = "sec.named.convert"(%s) : (!sec.string) -> !sec.named<"main::Label", !sec.string>
+  return %back : !sec.named<"main::Label", !sec.string>
+}
+}
+
+// -----
+
+// Freestanding and rtos plans use the same descriptor at their index width
+// (layout.md § 20(8), owner decision 2026-12-13): a 32-bit bare-metal plan
+// gets {ptr, i32}, the literal a read-only private global.
+module attributes {sec.target_profile = "freestanding", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+// CHECK-DAG: llvm.mlir.global private unnamed_addr constant @{{.*}}("ok")
+// CHECK-LABEL: llvm.func @bare() -> i1
+// CHECK: llvm.call @__sec_string_equals(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i32, !llvm.ptr, i32) -> i1
+func.func @bare() -> i1 {
+  %a = "sec.const.string"() <{value = "ok"}> : () -> !sec.string
+  %e = "sec.string.equals"(%a, %a) : (!sec.string, !sec.string) -> i1
+  return %e : i1
+}
+}
+
+// -----
+
+module attributes {sec.target_profile = "rtos", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+// CHECK-LABEL: llvm.func @task(%{{.*}}: !llvm.struct<(ptr, i32)>) -> i1
+// CHECK: llvm.call @__sec_string_contains
+func.func @task(%a: !sec.string) -> i1 {
+  %c = "sec.string.contains"(%a, %a) : (!sec.string, !sec.string) -> i1
+  return %c : i1
+}
+}

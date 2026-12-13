@@ -108,10 +108,12 @@ func (fb *functionBuilder) fieldEquality(leaf sema.ResolvedOperator, left, right
 	loc := location(infix.Token)
 	switch leaf.Kind {
 	case sema.ResolvedStringCompareEQ:
-		// P23 § 12: ordinal content equality of the two string fields.
+		// P23 § 12: ordinal content equality of the two string fields; a
+		// named string field reads its base first (P23 § 6).
 		if fb.owner.maxPackage < stringValuePackage {
 			return builtValue{}, fb.unsupported("string field equality", infix.Token)
 		}
+		left, right = fb.readStringValue(left, infix.Token), fb.readStringValue(right, infix.Token)
 		return fb.result(Operation{Kind: OpStringEquals, Operands: []ValueID{left.id, right.id}, Location: loc}, boolType), nil
 	case sema.ResolvedBoolCompareEQ:
 		direct, invert, merge := fb.newBlock(), fb.newBlock(), fb.newBlock()

@@ -1052,6 +1052,17 @@ mode = "hosted"
 
 § 19(14) The target profile and allocation table follow the scope order of § 25(2) items 4–6: reusable Variant, then Target, then Target-specific Variant. A higher scope replaces a lower one only where the target property's mutability class permits it.
 
+§ 19(14a) (MD-152, owner decision 2026-12-13, `rules/corrections/applied/MD-152-strict-bounded-memory-policy-correction-20261213.md` § 2) The allocation table of § 19(12) accepts the optional key `bounded_memory`. Its only values are `permissive` and `strict`:
+
+```toml
+[variant.board-m4.allocation]
+mode = "embedded-arena"
+provider = "board-primary-arena"
+bounded_memory = "strict"
+```
+
+The policy is independent of the target-profile family, of `mode` and of `provider`. Neither `baremetal` nor `embedded-arena` implies `strict`, and naming a provider establishes no capacity guarantee. When no scope sets the key, the policy is `permissive`, unless the target or platform declares `strict` mandatory. The key follows the scope order and mutability classes of § 19(14). A project scope that sets `permissive` where the target or platform requires `strict` is a configuration error. Any other value is a configuration error. Build profiles (§ 19(15)) cannot change the policy, and no CLI option selects it. Resolution, plan freezing and the strict obligations are defined in `rules/platform/target_profiles.md` § 41B and `rules/memory/arena.md` § 114A.
+
 § 19(15) `[build].profile`, `[profile.<name>]` and `sec build --profile` keep selecting build-option profiles (§ 22). They never alias or override the target profile, and a build profile cannot enable allocation.
 
 § 19(16) (MD-021, accepted 2026-11-20) A Variant may select C-binding facts: `c_runtime` (target C-runtime family), `c_runtime_version` (the target's verified API/ABI baseline, `MAJOR.MINOR[.PATCH]`; unknown when absent, never taken from the host) and `c_bindings = { id = "...", version = "...", environment = "..." }` where `id` is required, `version` is an exact (`=1.0.0`) or comparator-conjunction constraint and `environment` names a key in that package. Unknown fields and invalid constraints are configuration errors (`rules/platform/platform_model.md` § 31).

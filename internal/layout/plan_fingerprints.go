@@ -11,7 +11,8 @@ import (
 // resolved plan and their composite (platform_model.md § 23). Each is
 // computed from canonical resolved meaning only, never from display text,
 // registry order or the provenance that produced the value, and each covers
-// every fact its domain's results can depend on.
+// every fact its domain's results can depend on. MD-152 §41B(3) explicitly
+// includes bounded-memory selection provenance.
 type PlanFingerprints struct {
 	Architecture string
 	Layout       string
@@ -44,7 +45,7 @@ func (p ResolvedScalarPlan) Fingerprints() PlanFingerprints {
 	fingerprints := PlanFingerprints{
 		Architecture: digest("architecture", p.TargetArch, p.PointerWidthBits, p.Endianness, p.Atomics.semanticFacts(), floats),
 		Layout:       digest("layout", p.PointerWidthBits, p.Endianness, cabi, references, p.Alignments.canonical(), p.AtomicAlignments.canonical()),
-		Memory:       digest("memory", p.Profile, canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
+		Memory:       digest("memory", p.Profile, p.BoundedMemory.WithDefault(), canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
 		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts(), floats),
 		Execution:    digest("execution", p.TargetOS, p.TargetArch, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
 		ABI:          digest("abi", p.TargetOS, p.TargetArch, p.ABI, cabi),

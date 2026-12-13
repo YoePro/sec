@@ -14,6 +14,7 @@ const (
 // ResolvedScalarPlan is the authoritative scalar subset of a CompilationPlan.
 // Consumers must not derive these facts again from architecture spellings.
 type ResolvedScalarPlan struct {
+	BoundedMemory    BoundedMemoryFacts // target_profiles.md §41B
 	TargetOS         string
 	TargetArch       string
 	LLVMTriple       string

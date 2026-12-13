@@ -26,6 +26,7 @@
 #include "llvm/ADT/StringSwitch.h"
 #include <limits>
 #include "../SecToCore/ScalarContainers.h"
+#include "DecimalStatics.h"
 
 namespace sec {
 #define GEN_PASS_DEF_SECLOWERDECIMALS
@@ -1058,6 +1059,8 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
         [](sec::StorageLoadOp op) { return !isDecimalStorage(op.getStorage()); });
 
     RewritePatternSet patterns(context);
+    if (failed(sec::prepareDecimalStaticLowering(getOperation(), converter, target, patterns)))
+      return signalPassFailure();
     patterns.add<ConstDecimalLowering, DecimalWidenLowering, DecimalCompareLowering,
                  DecimalBinaryLowering, DecimalUnaryLowering, DecimalScaleLowering,
                  DecimalRescaleLowering, DecimalNamedConvertLowering,
@@ -1085,7 +1088,19 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
                            sec::UnionConstructOp::getOperationName(),
                            sec::UnionIsVariantOp::getOperationName(),
                            sec::UnionUnwrapPayloadOp::getOperationName(),
-                           sec::UnionUnwrapFieldOp::getOperationName()})
+                           sec::UnionUnwrapFieldOp::getOperationName(),
+                           // Struct and fixed-array values carry decimal
+                           // fields and elements as their carrier struct.
+                           sec::StructConstructOp::getOperationName(),
+                           sec::StructExtractOp::getOperationName(),
+                           sec::StructReplaceFieldOp::getOperationName(),
+                           sec::StructSpreadFieldsOp::getOperationName(),
+                           sec::ArrayConstructOp::getOperationName(),
+                           sec::ArrayFillOp::getOperationName(),
+                           sec::ArrayLenOp::getOperationName(),
+                           sec::ArrayIndexInBoundsOp::getOperationName(),
+                           sec::ArrayExtractOp::getOperationName(),
+                           sec::ArrayReplaceOp::getOperationName()})
       patterns.add<DecimalTransportLowering>(converter, context, name);
     if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
       signalPassFailure();

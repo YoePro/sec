@@ -1661,6 +1661,22 @@ the compile must fail according to profile rules.
 Hosted/permissive profiles may retain runtime/provider failure with
 information/warning diagnostics.
 
+**Amendment MD-152 (owner decision 2026-12-13,
+`rules/corrections/applied/MD-152-strict-bounded-memory-policy-correction-20261213.md`).**
+"Strict" and "permissive" mean the frozen plan's BoundedMemoryPolicy
+(`rules/platform/target_profiles.md` § 41B), never a profile family: neither
+bare-metal nor `embedded-arena` is strict by itself. P19 consumes the resolved
+policy and Sema's canonical demand and capacity facts. Under `strict`,
+executable emission requires a finite demand bound and a proof that it fits
+guaranteed backing capacity, including alignment, provider, Arena-metadata and
+growth overhead (`rules/memory/arena.md` § 114A(1)–(5)). Unknown demand,
+unbounded demand, unknown capacity evidence and an unprovable fit are errors,
+and an unproven guarantee is reported apart from a proven exceedance. Under
+`permissive`, the diagnostics follow the arena.md § 114A(6) matrix: unknown
+demand is information, unbounded demand a warning only when capacity is
+limited, and a proven exceedance a warning. Section 83 is unchanged under both
+policies.
+
 ---
 
 # 83. Statically impossible allocation
@@ -1675,6 +1691,11 @@ compile-time diagnostic
 is preferred over generating a guaranteed failing `try` path.
 
 The source Result type remains unchanged in metadata.
+
+MD-152: this section and `rules/memory/arena.md` § 89 apply unchanged under
+both bounded-memory policies. The distinction between an impossible `try`
+success continuation and explicit direct handling of an intentionally failing
+allocation `Result` stays. The arena.md § 114A(6) matrix does not replace them.
 
 ---
 
@@ -2593,6 +2614,22 @@ no runtime epoch metadata
 
 P19 validates only the rules declared by the active profile.
 
+**Amendment MD-152 (2026-12-13).** The strict verifier runs when the frozen
+plan's BoundedMemoryPolicy is `strict`. It checks exactly the obligations of
+`rules/memory/arena.md` § 114A: bounded demand per domain, context and epoch
+(including the compiler-managed ambient context), guaranteed capacity
+including overhead, and shared-pool capacity counted once across the Arenas
+and contexts that share it. The list above is not a bundle that `strict`
+activates. "Known provider" is satisfied by verified capacity facts, not by
+provider origin. "No ambient context" applies only where the context lacks
+provable compatible backing. "No growth" yields to growth proven within
+guaranteed backing. "No runtime epoch metadata" stays with MD-140 and MD-153,
+and metadata that consumes capacity is counted in the demand. Independently
+imposed platform restrictions still apply. The verifier consumes canonical
+demand, capacity and policy facts and never invents a proof at lowering time.
+Where a proof is unavailable (indirect calls, recursion, separate compilation,
+concurrency), strict verification fails.
+
 Source Arena semantics remain stable.
 
 ---
@@ -2640,6 +2677,10 @@ no ambient allocation context without explicit backing
 ```
 
 A fully static Arena may later be descriptor-eliminated.
+
+MD-152: a bare-metal bounded profile is not strict by itself. The list above
+does not define strict bounded memory (section 131 amendment). Its entries
+apply only as independently imposed target/platform restrictions.
 
 ---
 
@@ -3003,6 +3044,29 @@ open callable unknown
 fixed capacity impossible
 strict profile bounded success
 hosted unknown accepted with diagnostic policy
+```
+
+MD-152 adds these rows. "Strict" and "permissive" are the resolved
+BoundedMemoryPolicy:
+
+```text
+hosted, RTOS and bare-metal plans resolve the policy without inferring strict
+default permissive; explicit strict; legal scope override
+override weakening a mandatory target strict rejected
+unknown manifest policy value rejected
+plan identity and compatibility change with the resolved policy
+strict acceptance for sufficient fixed backing
+strict acceptance for growth within proven guaranteed backing, including overhead
+strict rejection: unknown demand, unbounded demand, missing capacity proof, insufficient proven capacity
+shared backing capacity not double-counted
+OS-backed provider with a verified sufficient guarantee accepted under strict
+sec.system-heap.v1 capacity never treated as guaranteed
+ambient context with proven backing accepted; missing or incompatible backing rejected
+required epoch metadata retained and counted in demand
+permissive matrix, including analysis-level information
+individual impossible allocation unchanged under both policies
+no regression: noalloc, ownership, provider failure, Reset, target/context restrictions
+Sema, Semantic IR, lowering and LSP agree on the policy and the strict outcome
 ```
 
 ---

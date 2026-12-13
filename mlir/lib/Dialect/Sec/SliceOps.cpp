@@ -363,6 +363,153 @@ LogicalResult StringEqualsOp::verify() {
     return emitOpError("string equality requires two !sec.string values");
   return success();
 }
+// Ordinal order returns the signed int sign (P23 § 12).
+LogicalResult StringCompareOp::verify() {
+  if (!isa<StringType>(getLeft().getType()) || !isa<StringType>(getRight().getType()))
+    return emitOpError("string comparison requires two !sec.string values");
+  Type result = getResult().getType();
+  auto integer = dyn_cast<IntegerType>(result);
+  if (!isa<IntType>(result) && !(integer && integer.isSigned()))
+    return emitOpError("string comparison must return a signed int");
+  return success();
+}
+namespace {
+// The byte-content tests read two string values (P23 § 13).
+LogicalResult verifyStringNeedle(Operation *op, Value source, Value needle) {
+  if (!isa<StringType>(source.getType()) || !isa<StringType>(needle.getType()))
+    return op->emitOpError("requires two !sec.string values");
+  return success();
+}
+} // namespace
+LogicalResult StringStartsWithOp::verify() {
+  return verifyStringNeedle(*this, getSource(), getNeedle());
+}
+LogicalResult StringEndsWithOp::verify() {
+  return verifyStringNeedle(*this, getSource(), getNeedle());
+}
+LogicalResult StringContainsOp::verify() {
+  return verifyStringNeedle(*this, getSource(), getNeedle());
+}
+// The rune-position searches take a uint start and yield a uint rune index
+// (P23 §§ 13-14).
+LogicalResult StringIndexOfOp::verify() {
+  if (failed(verifyStringNeedle(*this, getSource(), getNeedle())))
+    return failure();
+  if (!isCountType(*this, getStart().getType()) || !isCountType(*this, getIndex().getType()))
+    return emitOpError("requires a uint start and a uint rune index result");
+  return success();
+}
+LogicalResult StringLastIndexOfOp::verify() {
+  if (failed(verifyStringNeedle(*this, getSource(), getNeedle())))
+    return failure();
+  if (!isCountType(*this, getIndex().getType()))
+    return emitOpError("requires a uint rune index result");
+  return success();
+}
+// The payload reads take a string value and a uint byte offset and yield a
+// next offset of the same type; byte_at yields ui8 or !sec.char and
+// decode_next !sec.rune (core-library.md § 5.3; P23 §§ 5, 10-11).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 5, 10-11.
+namespace {
+LogicalResult verifyPayloadRead(Operation *op, Value source, Value offset, Value next) {
+  if (!isa<StringType>(source.getType()))
+    return op->emitOpError("requires a !sec.string source");
+  if (!isCountType(op, offset.getType()) || next.getType() != offset.getType())
+    return op->emitOpError("requires a uint byte offset and a next offset of the same type");
+  return success();
+}
+} // namespace
+LogicalResult StringByteAtOp::verify() {
+  if (failed(verifyPayloadRead(*this, getSource(), getOffset(), getNext())))
+    return failure();
+  auto integer = dyn_cast<IntegerType>(getValue().getType());
+  if (!isa<CharType>(getValue().getType()) && !(integer && integer.getWidth() == 8 && integer.isUnsigned()))
+    return emitOpError("byte_at must yield ui8 or !sec.char");
+  return success();
+}
+LogicalResult StringDecodeNextOp::verify() {
+  if (failed(verifyPayloadRead(*this, getSource(), getOffset(), getNext())))
+    return failure();
+  if (!isa<RuneType>(getValue().getType()))
+    return emitOpError("decode_next must yield !sec.rune");
+  return success();
+}
+// isFormattedScalar admits the carriers a compiler-known ToString formats
+// directly into a materialization: bool, integers, floats, decimals, char,
+// rune and string, also behind named identities, and char or rune sequences
+// (fixed arrays, slices and owning dynamic arrays).
+// Rules: rules/foundations/operators.md — § 29.4;
+// rules/compiler/compiler_known_members.md — § 8(4).
+static bool isFormattedScalar(Type type) {
+  if (auto named = dyn_cast<NamedType>(type))
+    return isFormattedScalar(named.getBase());
+  Type element;
+  if (auto array = dyn_cast<sec::ArrayType>(type))
+    element = array.getElementType();
+  else if (auto slice = dyn_cast<SliceType>(type))
+    element = slice.getElementType();
+  else if (auto slice = dyn_cast<SliceMutType>(type))
+    element = slice.getElementType();
+  else if (auto owner = dyn_cast<DynamicArrayType>(type))
+    element = owner.getElementType();
+  if (element)
+    return isa<sec::CharType, sec::RuneType>(element);
+  return isa<IntegerType, mlir::FloatType, sec::IntType, sec::UIntType, sec::FloatType, sec::DecimalType,
+             sec::Decimal128Type, sec::CharType, sec::RuneType, sec::StringType>(type);
+}
+
+// One concatenation or interpolation materialization: the selected context
+// first, one kind per segment with its exact type, a formatter exactly for the
+// builtin-formatted segments, and a result shaped by the failure mode.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — sections 19, 21-22, 34;
+// rules/corrections/applied/MD-004-MD-039-string-concatenation-try-or-panic-correction-20261031-20261121.md — §§ 2-4.
+LogicalResult StringMaterializeOp::verify() {
+  if (!isa<AllocContextType>(getContext().getType()))
+    return emitOpError("requires the selected !sec.alloc_context as its first operand");
+  ArrayAttr kinds = getSegmentKinds();
+  if (getSegments().empty() || kinds.size() != getSegments().size())
+    return emitOpError("requires one segment kind per segment and at least one segment");
+  std::optional<ArrayAttr> formatters = getFormatters();
+  if (formatters && formatters->size() != kinds.size())
+    return emitOpError("requires one formatters entry per segment");
+  for (auto [index, pair] : llvm::enumerate(llvm::zip(kinds, getSegments()))) {
+    auto [kind, segment] = pair;
+    StringRef name = cast<StringAttr>(kind).getValue();
+    StringRef formatter = formatters ? cast<StringAttr>((*formatters)[index]).getValue() : StringRef();
+    if ((name == "builtin-formatted") != !formatter.empty())
+      return emitOpError("requires a formatter exactly for builtin-formatted segments");
+    Type type = segment.getType();
+    bool matches = false;
+    if (name == "builtin-formatted")
+      matches = isFormattedScalar(type);
+    else if (name == "constant-string" || name == "string" || name == "fallible-text" ||
+             name == "materialized-string")
+      matches = isa<StringType>(type);
+    else if (name == "char")
+      matches = isa<CharType>(type);
+    else if (name == "rune")
+      matches = isa<RuneType>(type);
+    else
+      return emitOpError("has unsupported segment kind '") << name << "'";
+    if (!matches)
+      return emitOpError("segment kind '") << name << "' does not match its operand type " << type;
+  }
+  Type result = getResult().getType();
+  if (getFailure() == "panic") {
+    if (!isa<StringType>(result) || !getPanicReason())
+      return emitOpError("with failure \"panic\" requires a !sec.string result and a panic_reason");
+    return success();
+  }
+  if (getFailure() == "try") {
+    auto carrier = dyn_cast<ResultType>(result);
+    auto error = carrier ? dyn_cast<UnionType>(carrier.getErrorType()) : UnionType{};
+    if (!carrier || !isa<StringType>(carrier.getSuccessType()) || !error ||
+        error.getIdentity().getValue() != "core::StringError" || getPanicReason())
+      return emitOpError("with failure \"try\" requires a !sec.result<!sec.string, core::StringError> result and no panic_reason");
+    return success();
+  }
+  return emitOpError("requires failure \"panic\" or \"try\"");
+}
 // The bounds predicate does not read elements or compute physical addresses.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — section 102.
 LogicalResult SliceIndexInBoundsOp::verify() {

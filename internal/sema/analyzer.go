@@ -259,6 +259,7 @@ type Analyzer struct {
 	resolvedRangeMemberships      map[*ast.InfixExpression]ResolvedRangeMembership
 	resolvedRangeAppends          map[*ast.CallExpression]ResolvedArrayLiteralEntry
 	runeArrayMaterializations     map[*ast.CallExpression]ResolvedRuneArrayMaterializationPlan
+	stringArrayMaterializations   map[*ast.CallExpression]ResolvedStringArrayMaterializationPlan
 	dynamicArrayFills             map[*ast.CallExpression]ResolvedDynamicArrayFillPlan
 	coreArrayMaterializationSites map[sourceTokenKey]bool
 	// unitConversionPlans records each implicit fixed unit conversion Sema
@@ -333,6 +334,9 @@ type Analyzer struct {
 	// arenaDemandReports are the per-callable Arena demand summaries of the
 	// final analysis, for tooling (arena_demand_report.go).
 	arenaDemandReports []ArenaDemandReport
+	// arenaDemandBodies indexes final analyzed declarations for closed-call demand.
+	// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §81.
+	arenaDemandBodies map[sourceTokenKey]*ast.FunctionDeclaration
 	// costModel resolves parameter-usage copy cost through the plan layout.
 	costModel         *parameterCostModel
 	staticBindings    map[sourceTokenKey]ResolvedStatic
@@ -1030,6 +1034,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.borrowHolders = nil
 	a.deferredUses = nil
 	a.arenaOperationPlans = nil
+	a.arenaDemandBodies = nil
+	a.arenaDemandReports = nil
 	a.arenaDefaultPlans = nil
 	a.arenaCreations = nil
 	a.arenaUses = nil
@@ -1132,6 +1138,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedRangeMemberships = map[*ast.InfixExpression]ResolvedRangeMembership{}
 	a.resolvedRangeAppends = map[*ast.CallExpression]ResolvedArrayLiteralEntry{}
 	a.runeArrayMaterializations = nil
+	a.stringArrayMaterializations = nil
 	a.dynamicArrayFills = nil
 	a.coreArrayMaterializationSites = nil
 	a.stringMaterializerSites = nil

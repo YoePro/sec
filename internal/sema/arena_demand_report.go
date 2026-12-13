@@ -50,6 +50,7 @@ func (a *Analyzer) ArenaDemandReports() []ArenaDemandReport {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 79-81, 130.
 func (a *Analyzer) collectArenaDemandReports(program *ast.Program) {
 	a.arenaDemandReports = nil
+	a.indexArenaDemandBodies(program)
 	visit := func(fn *ast.FunctionDeclaration, name string) {
 		if fn == nil || fn.Body == nil {
 			return
@@ -63,6 +64,9 @@ func (a *Analyzer) collectArenaDemandReports(program *ast.Program) {
 			return
 		}
 		a.arenaDemandReports = append(a.arenaDemandReports, ArenaDemandReport{Callable: callableID(function), Name: name, Source: fn.Name.Token, Summaries: summaries})
+		for _, summary := range summaries {
+			a.reportArenaDemandPolicy(name, summary)
+		}
 	}
 	a.withProgramModules(program, func(statement ast.Statement) {
 		switch statement := statement.(type) {

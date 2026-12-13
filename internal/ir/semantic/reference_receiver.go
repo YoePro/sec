@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 )
 
@@ -252,9 +253,26 @@ func (fb *functionBuilder) lowerReceiverWrite(stmt *ast.AssignmentStatement) (bo
 // call from Sema's resolved receiver plan or pass, or from the caller's own
 // `self`.
 func (fb *functionBuilder) buildReceiverArgument(call *ast.CallExpression, callee sema.Function) (builtValue, ArgumentAction, error) {
+	member, ok := call.Callee.(*ast.MemberExpression)
+	if !ok {
+		// A bare method name inside a method calls it on the implicit self.
+		_, action, err := fb.receiverReferenceType(callee, call.Token)
+		if err != nil {
+			return builtValue{}, "", err
+		}
+		value, err := fb.passReceiver(call, callee.ReceiverMutable, location(call.Token))
+		return value, action, err
+	}
+	return fb.buildReceiverObject(call, member.Object, callee)
+}
+
+// receiverReferenceType is the reference type and argument action with which
+// an instance method receives its receiver.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 47-48, 59.
+func (fb *functionBuilder) receiverReferenceType(callee sema.Function, token lexer.Token) (TypeID, ArgumentAction, error) {
 	target, ok := fb.owner.analyzer.ReceiverReferenceFactsOf(callee)
 	if !ok {
-		return builtValue{}, "", fb.unsupported("instance method call without receiver facts", call.Token)
+		return 0, "", fb.unsupported("instance method call without receiver facts", token)
 	}
 	// The facts belong to the method template; a method of a generic
 	// implementation receives the instance its call selected.
@@ -264,31 +282,38 @@ func (fb *functionBuilder) buildReceiverArgument(call *ast.CallExpression, calle
 	}
 	element, err := fb.owner.internType(referent)
 	if err != nil {
-		return builtValue{}, "", err
+		return 0, "", err
 	}
 	referenceType := fb.owner.module.Types.Intern(Type{Kind: TypeReference, Element: element, Mutable: callee.ReceiverMutable})
 	action := ArgumentSharedReference
 	if callee.ReceiverMutable {
 		action = ArgumentMutableReference
 	}
-	member, ok := call.Callee.(*ast.MemberExpression)
-	if !ok {
-		// A bare method name inside a method calls it on the implicit self.
-		value, err := fb.passReceiver(call, callee.ReceiverMutable, location(call.Token))
-		return value, action, err
+	return referenceType, action, nil
+}
+
+// buildReceiverObject passes an explicit receiver object: the enclosing
+// method's own self, or the object borrowed or passed by Sema's receiver
+// reference plan (also an interpolation hole formatted by a user ToString).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 47-48, 59;
+// rules/foundations/operators.md — § 29.4(2).
+func (fb *functionBuilder) buildReceiverObject(site ast.Expression, object ast.Expression, callee sema.Function) (builtValue, ArgumentAction, error) {
+	referenceType, action, err := fb.receiverReferenceType(callee, expressionToken(object))
+	if err != nil {
+		return builtValue{}, "", err
 	}
-	if identifier, isIdentifier := member.Object.(*ast.Identifier); isIdentifier {
+	if identifier, isIdentifier := object.(*ast.Identifier); isIdentifier {
 		if use, isReceiver := fb.owner.analyzer.ResolvedImplicitReceiverOf(identifier); isReceiver && use.Self {
-			value, err := fb.passReceiver(call, callee.ReceiverMutable, location(identifier.Token))
+			value, err := fb.passReceiver(site, callee.ReceiverMutable, location(identifier.Token))
 			return value, action, err
 		}
 	}
-	value, err := fb.buildExpr(member.Object, referenceType)
+	value, err := fb.buildExpr(object, referenceType)
 	if err != nil {
 		return builtValue{}, "", err
 	}
 	if value.typ != referenceType {
-		return builtValue{}, "", fb.unsupported("receiver argument without a resolved borrow or reference pass", expressionToken(member.Object))
+		return builtValue{}, "", fb.unsupported("receiver argument without a resolved borrow or reference pass", expressionToken(object))
 	}
 	return value, action, nil
 }

@@ -82,7 +82,7 @@ func TestProjectWorkspaceCompilerValidationParity(t *testing.T) {
 		oldTarget := cliPlanTarget
 		cliPlanTarget = "sec"
 
-		problems := validateCLIPlanSelection([]string{filepath.Join(root, "cmd/sec/app.sec")}, linux, definition.Definition)
+		_, problems := resolveCLIPlanProfile([]string{filepath.Join(root, "cmd/sec/app.sec")}, linux, definition.Definition)
 		cliPlanTarget = oldTarget
 		_, diagnostics := projectconfig.Resolve(text)
 		if len(problems) == 0 || len(diagnostics) == 0 {

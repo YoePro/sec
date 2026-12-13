@@ -12,6 +12,7 @@ namespace sec {
 
 std::unique_ptr<mlir::Pass> createSecVerifyFloatSemanticsPass();
 std::unique_ptr<mlir::Pass> createSecVerifyNumericConversionsPass();
+std::unique_ptr<mlir::Pass> createSecVerifyStringsPass();
 mlir::LogicalResult verifyFloatSemantics(mlir::ModuleOp module);
 std::unique_ptr<mlir::Pass> createSecVerifyCheckedIntegerGuardsPass();
 mlir::LogicalResult verifyCheckedIntegerGuards(mlir::func::FuncOp function);

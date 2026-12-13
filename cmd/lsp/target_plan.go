@@ -17,6 +17,7 @@ import (
 
 	"sec/internal/layout"
 	platformtarget "sec/internal/platform/target"
+	"sec/internal/project"
 )
 
 type lspManifestVariant struct {
@@ -25,6 +26,7 @@ type lspManifestVariant struct {
 }
 
 type lspManifestTarget struct {
+	name     string
 	source   string
 	variants []string
 }
@@ -40,6 +42,12 @@ type lspManifestTarget struct {
 //   - rules/types/types.md — "int and uint" and "Binary floating-point types"
 //   - rules/corrections/applied/correction5-20260823.md — selected target plan must reach Sema
 func lspScalarPlan(sourcePath string) (layout.ResolvedScalarPlan, error) {
+	return lspScalarPlanForOverlay(sourcePath, sourceOverlay{})
+}
+
+// lspScalarPlanForOverlay resolves policy from the current manifest snapshot.
+// Rules: rules/tooling/lsp.md — Snapshots; rules/platform/target_profiles.md §41B.
+func lspScalarPlanForOverlay(sourcePath string, overlay sourceOverlay) (layout.ResolvedScalarPlan, error) {
 	if sourcePath == "" {
 		return layout.ResolvedScalarPlan{}, fmt.Errorf("source path is empty")
 	}
@@ -57,6 +65,7 @@ func lspScalarPlan(sourcePath string) (layout.ResolvedScalarPlan, error) {
 		return layout.ResolvedScalarPlan{}, fmt.Errorf("selected project target has no variants")
 	}
 
+	_, manifestText, _ := lspProjectManifest(sourcePath, overlay)
 	var selected layout.ResolvedScalarPlan
 	for index, name := range target.variants {
 		variant, ok := variants[name]
@@ -67,7 +76,7 @@ func lspScalarPlan(sourcePath string) (layout.ResolvedScalarPlan, error) {
 		if !ok {
 			return layout.ResolvedScalarPlan{}, fmt.Errorf("variant %q has unsupported target %s-%s", name, variant.os, variant.arch)
 		}
-		plan, err := definition.ScalarPlan()
+		plan, err := lspProfileScalarPlan(definition, manifestText, target.name, name)
 		if err != nil {
 			return layout.ResolvedScalarPlan{}, err
 		}
@@ -158,6 +167,7 @@ func readLSPProjectTargets(manifest string) (map[string]lspManifestVariant, map[
 			variants[sectionName] = variant
 		case "target":
 			target := targets[sectionName]
+			target.name = sectionName
 			switch key {
 			case "source":
 				target.source, err = lspManifestString(value)
@@ -320,4 +330,23 @@ func lspActiveTarget(program *ast.Program, sourcePath string, overlays ...source
 		}
 	}
 	return platformtarget.Host()
+}
+
+// lspProfileScalarPlan projects the same frozen manifest policy as the compiler.
+// Rules: rules/platform/target_profiles.md §41B; rules/tooling/lsp.md — Target-aware analysis.
+func lspProfileScalarPlan(definition platformtarget.Definition, manifest, target, variant string) (layout.ResolvedScalarPlan, error) {
+	plan, err := definition.ScalarPlan()
+	if err != nil {
+		return plan, err
+	}
+	selection, problems := project.ResolvePlanSelection(manifest, target, variant)
+	if len(problems) != 0 {
+		return layout.ResolvedScalarPlan{}, problems[0]
+	}
+	profile, err := selection.ResolveTargetProfile(definition)
+	if err != nil {
+		return layout.ResolvedScalarPlan{}, err
+	}
+	plan.BoundedMemory = profile.BoundedMemory
+	return plan, nil
 }

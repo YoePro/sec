@@ -78,6 +78,9 @@ func (a *Analyzer) recordArenaHeadroomObservation(expr *ast.MemberExpression) {
 // from executable lowering.
 // Rules: rules/memory/arena.md — § 132(10)-(11).
 type ResolvedArenaHeadroomObservation struct {
+	// CallerSupplied preserves a parameter domain through local reference moves.
+	// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §106.
+	CallerSupplied     bool
 	Domain             string
 	InvalidationDomain InvalidationDomainID
 	Epoch              EpochDependencyID
@@ -104,7 +107,7 @@ func (a *Analyzer) recordArenaHeadroomPlan(expr *ast.MemberExpression, domain st
 	if a.summaryPass || !a.callGraphPathReachable {
 		return
 	}
-	plan := ResolvedArenaHeadroomObservation{Domain: domain,
+	plan := ResolvedArenaHeadroomObservation{Domain: domain, CallerSupplied: a.callerSuppliedArenaReceiver(expr.Object, domain),
 		InvalidationDomain: a.placeIdentities.invalidationDomain("arena:" + domain),
 		Epoch:              a.placeIdentities.epochDependency(fmt.Sprintf("arena:%s@%d", domain, generation)),
 		Generation:         generation, Proof: arenaHeadroomProofID(expr.Property.Token), Query: "runtime-predicate", Source: expr.Property.Token}

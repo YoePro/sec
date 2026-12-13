@@ -1,0 +1,46 @@
+module main
+
+type Money decimal scale 2
+
+fn Seed() decimal {
+    return 1.20m
+}
+
+static let Saved: decimal := Seed()
+static let Short: decimal := 1.2m
+static let Power: decimal := 1e3m
+static let Wide: decimal128 := 922337203685477580812345m
+static let Low: decimal := -9223372036854775807m
+static let Fixed: Money := 1.5m
+static let mut Changed: decimal := 4.50m
+
+fn Write(value: decimal) void {
+    Changed = value
+}
+
+fn Local(value: decimal) decimal {
+    static let mut saved: decimal := Seed()
+    let previous := saved
+    saved = value
+    return previous
+}
+
+fn Equal(a: decimal, b: decimal) bool { return a == b }
+fn EqualWide(a: decimal128, b: decimal128) bool { return a == b }
+fn Scale(value: decimal) int32 { return value.Scale }
+fn ScaleWide(value: decimal128) int32 { return value.Scale }
+fn CheckFixed(value: Money) bool { return value.Scale == 2 && value == Money(1.50m) }
+
+fn main() int {
+    if !Equal(Saved, Short) || Scale(Saved) != 2 || Scale(Short) != 1 { return 1 }
+    if !Equal(Power, 1000m) || Scale(Power) != -3 { return 2 }
+    if !EqualWide(Wide, 922337203685477580812345m) || ScaleWide(Wide) != 0 { return 3 }
+    if !Equal(Low, -9223372036854775807m) { return 4 }
+    if !CheckFixed(Fixed) { return 5 }
+    if Scale(Changed) != 2 { return 6 }
+    Write(9.876m)
+    if !Equal(Changed, 9.876m) || Scale(Changed) != 3 { return 7 }
+    if Local(2.300m).Scale != 2 { return 8 }
+    if Local(7m).Scale != 3 { return 9 }
+    return 42
+}

@@ -100,7 +100,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if sites := analyzer.FloatingUnitConversionSites(); len(sites) > 0 {
 		return nil, &UnsupportedFeatureError{Feature: "exact floating unit conversion", Package: options.MaxPackage, Location: location(sites[0])}
 	}
-	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits()}
+	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
 	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}}
 	if err := b.prepareSliceLowering(program); err != nil {
 		return nil, err
@@ -211,6 +211,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if err := b.bindCustomFrees(); err != nil {
 		return nil, err
 	}
+	DeriveStringFacts(module)
 	return module, nil
 }
 
@@ -1309,7 +1310,9 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		// A decimal literal bound to a fixed-scale type T is placed on T's
 		// grid as a T constant (MD-049 § 12(3); semantic_ir.md § 128(2)).
 		var bindingType TypeID
-		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType {
+		// A string literal bound to a named string keeps the named identity.
+		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType ||
+			fact.Type.Named && sema.IsStringValueType(fact.Type) {
 			bindingType, err = fb.owner.internType(fact.Type)
 			if err != nil {
 				return err
@@ -2370,6 +2373,13 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		}
 		return fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(int64(value)), Location: loc}, typeID), nil
 	case *ast.StringLiteral:
+		// A literal shaped to a named string is the builtin literal given the
+		// named identity (types.md § 26(6); layout.md § 18).
+		if named, ok := fb.owner.module.Types.Lookup(typeID); ok && named.Kind == TypeNamed && fb.isStringValueType(typeID) {
+			stringType := fb.owner.module.Types.Intern(Type{Kind: TypeString, Name: "string"})
+			literal := fb.result(Operation{Kind: OpConstString, String: e.Value, Location: loc}, stringType)
+			return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{literal.id}, Location: loc}, typeID), nil
+		}
 		return fb.result(Operation{Kind: OpConstString, String: e.Value, Location: loc}, typeID), nil
 	case *ast.FloatLiteral:
 		// A named (possibly chained) float literal keeps its named type and
@@ -3803,11 +3813,17 @@ func (fb *functionBuilder) storageAllowed(id TypeID) bool {
 	if !ok {
 		return false
 	}
-	// MD-039: high-level mutable string holders permit transactional append;
-	// this does not select physical backing or a native representation.
+	// A builtin string value is copy-trivial and immutable (P23 § 7), so its
+	// storage holds a descriptor copy from the string-value package on.
+	// MD-039 transactional append on a mutable holder stays an allocation
+	// operation gated by its own producer.
 	// Rules: rules/compiler/semantic_ir.md — §§17,31;
-	// rules/foundations/operators.md — §29.9(2).
+	// rules/foundations/operators.md — §29.9(2);
+	// rules/mlir/packages/sec-mlir-dialect_package23.md — § 7.
 	if t.Kind == TypeString {
+		if t.Name == "string" && fb.owner.maxPackage >= stringValuePackage {
+			return true
+		}
 		return fb.owner.maxPackage >= arenaLoweringPackage
 	}
 	if t.Kind == TypeNamed {
@@ -3856,7 +3872,7 @@ func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8) (Ownershi
 	case sema.StringType:
 		// P23 § 7: an immutable string value is implicitly copyable without
 		// allocation or cleanup (copy_move.md § 4.5).
-		if maxPackage >= stringValuePackage && p.Type.Name == "string" {
+		if maxPackage >= stringValuePackage && sema.IsStringValueType(p.Type) {
 			return OwnershipImmediate, nil
 		}
 	case sema.BoolType, sema.IntType, sema.UintType, sema.FloatType, sema.DecimalType, sema.CharType, sema.RuneType, sema.EnumType:
@@ -3982,6 +3998,8 @@ func expressionToken(e ast.Expression) lexer.Token {
 	case *ast.BooleanLiteral:
 		return x.Token
 	case *ast.StringLiteral:
+		return x.Token
+	case *ast.InterpolatedStringLiteral:
 		return x.Token
 	case *ast.CharLiteral:
 		return x.Token

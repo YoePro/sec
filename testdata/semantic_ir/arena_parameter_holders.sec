@@ -1,0 +1,29 @@
+module main
+
+fn Moved(arena: ref mut Arena) Result[uint, AllocationError] {
+    let first :<- arena
+    let mut alias :<- first
+    let cell := try alias.New[int32]()
+    *cell = 7
+    let before := *cell
+    alias.Reset()
+    if alias.HasResetHeadroom { alias.Reset() }
+    let values := try alias.Alloc[byte](4u)
+    discard before
+    return Ok(values.Len)
+}
+
+fn Shared(arena: ref Arena) bool {
+    let alias := arena
+    return alias.HasResetHeadroom
+}
+
+fn Distinct(first: ref mut Arena, second: ref mut Arena) bool {
+    let left :<- first
+    let right :<- second
+    left.Reset()
+    right.Reset()
+    return left.HasResetHeadroom && right.HasResetHeadroom
+}
+
+fn main() int { return 0 }

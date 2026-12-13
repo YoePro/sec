@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
 )
@@ -87,6 +88,8 @@ fn Bounded(amount: Amount) int32 {
 // fixed scale S, never rounds a quotient, lists PrecisionExhausted (off the
 // grid or beyond the coefficient) and DivisionByZero for / and %, and marks
 // T's value contracts for checking. Constants are placed exactly on S.
+// The deliberately off-grid static product is a compile-time error
+// (static.md §§15–16); its retained operation plan still records the failure.
 func TestFixedScaleDecimalOperatorPlans(t *testing.T) {
 	source := `module main
 
@@ -109,8 +112,8 @@ fn main() int {
 	p := parser.New(lexer.NewWithFile(source, "fixed.sec"))
 	program := p.ParseProgram()
 	a := NewAnalyzer()
-	if errs := a.Analyze(program); len(errs) != 0 {
-		t.Fatal(errs)
+	if errs := a.Analyze(program); len(errs) != 1 || errs[0].ID != diagnostics.ValueViolatesContract || !strings.Contains(errs[0].Message, "static initializer for Small") {
+		t.Fatalf("want the proven off-grid static initialization diagnostic: %v", errs)
 	}
 	plans := map[string]*ResolvedDecimalOperation{}
 	for expr, resolved := range a.resolvedOperators {

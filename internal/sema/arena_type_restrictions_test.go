@@ -1,9 +1,12 @@
 package sema
 
 import (
+	"os"
 	"strings"
 	"testing"
 
+	"sec/internal/diagnostics"
+	"sec/internal/layout"
 	"sec/internal/lexer"
 	"sec/internal/parser"
 	"sec/internal/platform/target"
@@ -70,5 +73,77 @@ func TestArenaTypeRestrictionMatrix(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestImpossibleArenaResultHandling checks that direct Result handling can
+// test exhaustion, while try diagnoses and retains its resolved Result plan.
+// Rules: rules/memory/arena.md §89; rules/mlir/packages/sec-mlir-dialect_package19.md §83.
+func TestImpossibleArenaResultHandling(t *testing.T) {
+	source, err := os.ReadFile("../../testdata/sema/arena_impossible_result.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix, _, _ := strings.Cut(string(source), "    let allocation")
+	propagating := strings.Replace(prefix, "fn main() int", "fn Main() Result[int, AllocationError]", 1)
+	entry := "}\nfn main() int { return 0 }\n"
+	for _, arch := range []string{"armv7", "amd64"} {
+		definition, _ := target.Find(target.Target{OS: "linux", Arch: arch})
+		plan, err := definition.ScalarPlan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, test := range []struct {
+			name, replacement string
+			impossible        bool
+		}{
+			{"result", string(source), false},
+			{"bodyless", propagating + "    let value := try arena.Alloc[int64](4u)\n    discard value\n    return Ok(0)\n" + entry, true},
+			{"typed new", propagating + "    let value := try arena.New[int256]()\n    discard value\n    return Ok(0)\n" + entry, true},
+			{"protected receiver", propagating + "    let size := try arena.Alloc[int64](4u).Len\n    discard size\n    return Ok(0)\n" + entry, true},
+			{"local handler", prefix +
+				"    let value := try arena.Alloc[int64](4u) { Err(_) => { return 1 } }\n    discard value\n    return 0\n}\n", true},
+		} {
+			for _, policy := range []layout.BoundedMemoryPolicy{layout.BoundedMemoryPermissive, layout.BoundedMemoryStrict} {
+				t.Run(arch+"/"+test.name+"/"+string(policy), func(t *testing.T) {
+					parsed := parser.New(lexer.NewWithFile(test.replacement, "arena_impossible_result.sec")).Parse()
+					if parsed.HasErrors {
+						t.Fatal(parsed.Diagnostics)
+					}
+					plan.BoundedMemory = layout.BoundedMemoryFacts{Policy: policy, Provenance: "variant.test.allocation"}
+					a := NewAnalyzerWithScalarPlan(plan)
+					errors := a.Analyze(parsed.Program)
+					seen := map[string]bool{}
+					for _, e := range errors {
+						switch e.ID {
+						case diagnostics.ArenaAllocationSuccessImpossible:
+							if e.ProofState != diagnostics.ProofInvalid || !strings.Contains(e.Help, arch) || !strings.Contains(e.Help, "alignment") {
+								t.Fatalf("malformed proof diagnostic: %+v", e)
+							}
+						case diagnostics.ArenaDemandProofUnavailable:
+							if policy != layout.BoundedMemoryStrict || e.ProofState != diagnostics.ProofUnproven {
+								t.Fatal(e)
+							}
+						default:
+							t.Fatal(e)
+						}
+						seen[e.ID] = true
+					}
+					if test.impossible != seen[diagnostics.ArenaAllocationSuccessImpossible] ||
+						(policy == layout.BoundedMemoryStrict) != seen[diagnostics.ArenaDemandProofUnavailable] {
+						t.Fatal(errors)
+					}
+					found := false
+					for _, allocation := range a.arenaOperationPlans {
+						if (allocation.Operation == ArenaOperationAlloc || allocation.Operation == ArenaOperationNew) && allocation.ResultType.Kind == ResultType {
+							found = true
+						}
+					}
+					if !found {
+						t.Fatal("lost typed Result operation plan")
+					}
+				})
+			}
+		}
 	}
 }

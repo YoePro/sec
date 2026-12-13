@@ -47,7 +47,4 @@ fn main() int {
 	if _, err := hostedModule(t, "module main\n\nfn Runes() Result[uint, CollectionError] {\n    let text := \"a\"\n    let runes := try text.ToRuneArray()\n    return Ok(runes.Len)\n}\n\nfn main() int {\n    return 0\n}\n", 17); err == nil {
 		t.Fatal("package 17 accepted a dynamic-array materialization")
 	}
-	if _, err := hostedModule(t, "module main\n\nfn Bytes() Result[uint, CollectionError] {\n    let text := \"a\"\n    let bytes := try text.ToByteArray()\n    return Ok(bytes.Len)\n}\n\nfn main() int {\n    return 0\n}\n", 18); err == nil || !strings.Contains(err.Error(), "string.ToByteArray materialization") {
-		t.Fatalf("ToByteArray must stay a named boundary: %v", err)
-	}
 }

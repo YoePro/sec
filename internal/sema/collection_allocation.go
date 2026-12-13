@@ -60,6 +60,7 @@ func (a *Analyzer) recordCollectionGrowth(call *ast.CallExpression) {
 	}
 	a.recordDynamicArrayAllocation(call, member, contract)
 	a.recordRuneArrayMaterialization(call, member, contract)
+	a.recordStringArrayMaterialization(call, member, contract)
 	a.recordCoreArrayMaterializationSite(member, contract)
 	if (contract.Name == "Reserve" || contract.Name == "WithCapacity") && len(call.Arguments) == 1 {
 		if count, constant := a.integerConstantValue(call.Arguments[0]); constant && count.Sign() == 0 {

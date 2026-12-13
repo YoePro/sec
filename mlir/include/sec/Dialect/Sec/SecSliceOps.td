@@ -83,6 +83,88 @@ def Sec_StringEqualsOp : Sec_Op<"string.equals", [Pure]> {
   let results = (outs I1:$result);
   let hasVerifier = 1;
 }
+// P23 §§ 12-13: ordinal order and the core byte-content tests. Compare
+// yields a negative, zero or positive int; StartsWith/EndsWith reject an
+// empty needle and Contains accepts it, exactly as the core source defines.
+def Sec_StringCompareOp : Sec_Op<"string.compare", [Pure]> {
+  let summary = "Ordinal lexicographic order of two string values";
+  let arguments = (ins AnyType:$left, AnyType:$right);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+def Sec_StringStartsWithOp : Sec_Op<"string.starts_with", [Pure]> {
+  let summary = "Whether a string value begins with a non-empty prefix";
+  let arguments = (ins AnyType:$source, AnyType:$needle);
+  let results = (outs I1:$result);
+  let hasVerifier = 1;
+}
+def Sec_StringEndsWithOp : Sec_Op<"string.ends_with", [Pure]> {
+  let summary = "Whether a string value ends with a non-empty suffix";
+  let arguments = (ins AnyType:$source, AnyType:$needle);
+  let results = (outs I1:$result);
+  let hasVerifier = 1;
+}
+def Sec_StringContainsOp : Sec_Op<"string.contains", [Pure]> {
+  let summary = "Whether a string value contains a needle (empty matches)";
+  let arguments = (ins AnyType:$source, AnyType:$needle);
+  let results = (outs I1:$result);
+  let hasVerifier = 1;
+}
+// P23 §§ 13-14, types.md § 9.5(10): rune-position searches. index_of
+// searches from the rune start; both yield the matched rune index and a
+// found flag (an empty needle matches at start, or at .Len for last_index_of).
+def Sec_StringIndexOfOp : Sec_Op<"string.index_of", [Pure]> {
+  let summary = "First rune index of a needle at or after a rune start";
+  let arguments = (ins AnyType:$source, AnyType:$needle, AnyType:$start);
+  let results = (outs AnyType:$index, I1:$found);
+  let hasVerifier = 1;
+}
+def Sec_StringLastIndexOfOp : Sec_Op<"string.last_index_of", [Pure]> {
+  let summary = "Last rune index of a needle";
+  let arguments = (ins AnyType:$source, AnyType:$needle);
+  let results = (outs AnyType:$index, I1:$found);
+  let hasVerifier = 1;
+}
+// core-library.md § 5.3, P23 §§ 5, 10-11: the sequential payload reads of
+// the core string-to-array materializations. Both take a string value and a
+// hidden uint byte offset and yield (has, element, next offset): byte_at reads
+// one encoded UTF-8 byte as ui8 or !sec.char (same numeric value),
+// decode_next decodes the Unicode scalar at the offset as !sec.rune. At or
+// past the payload end has is false. They read only within the payload.
+def Sec_StringByteAtOp : Sec_Op<"string.byte_at", [Pure]> {
+  let summary = "Read one UTF-8 byte of a string value at a byte offset";
+  let arguments = (ins AnyType:$source, AnyType:$offset);
+  let results = (outs I1:$has, AnyType:$value, AnyType:$next);
+  let hasVerifier = 1;
+}
+def Sec_StringDecodeNextOp : Sec_Op<"string.decode_next", [Pure]> {
+  let summary = "Decode the Unicode scalar of a string value at a byte offset";
+  let arguments = (ins AnyType:$source, AnyType:$offset);
+  let results = (outs I1:$has, AnyType:$value, AnyType:$next);
+  let hasVerifier = 1;
+}
+
+// P23 sections 19, 21-22, 34 (MD-004, MD-039): one runtime concatenation as a
+// single materialization through the Sema-selected allocation context. The
+// segments are the already evaluated pieces in source order: constant-string,
+// string, fallible-text and materialized-string (the successful result of a
+// user ToString hole) are !sec.string,
+// char and rune their scalars. A builtin-formatted segment is an interpolation
+// hole's scalar value (bool, integer, float, decimal, char, rune or a named
+// string) whose text the Sema-selected compiler-known ToString named in the
+// parallel formatters array writes into the same materialization; every other
+// formatters entry is empty. failure "panic" yields !sec.string and panics
+// with panic_reason; "try" yields !sec.result<!sec.string, StringError>. No
+// allocator, byte layout or copy protocol is chosen here.
+def Sec_StringMaterializeOp : Sec_Op<"string.materialize"> {
+  let summary = "Materialize one concatenation through an allocation context";
+  let arguments = (ins AnyType:$context, Variadic<AnyType>:$segments,
+                       StrArrayAttr:$segment_kinds, StrAttr:$failure,
+                       OptionalAttr<I32Attr>:$panic_reason,
+                       OptionalAttr<StrArrayAttr>:$formatters);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
 
 // MD-126: UTF-8 byte count within a view (StringView.SizeOf), observe only.
 def Sec_StringViewByteLenOp : Sec_Op<"string_view.byte_len"> {

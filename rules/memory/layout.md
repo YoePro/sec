@@ -387,7 +387,7 @@ decimal128:
 
 § 20(7) The hosted descriptor has no capacity, rune-count or ownership field. Static literals, views and materialized strings share this shape; a string never grows in place, copies share their backing (`rules/memory/copy_move.md` § 4.5) and runtime concatenation is one materialization (MD-004), so a capacity would be unusable on a string value. Ownership and lifetime of materialized backing follow the selected allocation context (§ 20(5); `rules/memory/allocation.md`), never a descriptor flag.
 
-§ 20(8) The payload is not NUL-terminated and the data pointer is not a C string (`rules/platform/ffi.md`). An empty string has byte count zero; its data pointer is never read. Static literal payload is immutable, read-only static data with no runtime allocation. Other target profiles keep § 20(2) plan selection until their plan records a descriptor.
+§ 20(8) The payload is not NUL-terminated and the data pointer is not a C string (`rules/platform/ffi.md`). An empty string has byte count zero; its data pointer is never read. Static literal payload is immutable, read-only static data with no runtime allocation. The descriptor of § 20(6)–(7) is also the descriptor of the `freestanding` and `rtos` plans (owner decision 2026-12-13), with the byte count at that plan's index width (for example 32 bits on Cortex-M, RISC-V32 and wasm32, 64 bits on wasm64); on those plans static literal payload is read-only static data (for example flash or rodata). A target profile not named here keeps § 20(2) plan selection until its plan records a descriptor.
 
 ---
 

@@ -746,8 +746,9 @@ def Sec_RefEndBorrowOp : Sec_Op<"ref.end_borrow"> {
 
 // Static-duration storage (semantic_ir.md § 28; static.md): one module-level
 // location with an exact compile-time initial value ("true"/"false" for bool,
-// a decimal integer otherwise), read and written by symbol. Lowered to an LLVM
-// global by sec-lower-static-storage (user decision 2026-10-18).
+// an integer string or typed initializer tree otherwise), read and written by
+// symbol. Decimal scalar recipes keep the exact pair (sec_mlir_dialect.md §44(3))
+// and lower in sec-lower-decimals; other scalar globals use sec-lower-static-storage.
 def Sec_StaticGlobalOp : Sec_Op<"static.global", [Symbol]> {
   let summary = "Module-level Sec static storage location";
   let arguments = (ins SymbolNameAttr:$sym_name, TypeAttr:$type,

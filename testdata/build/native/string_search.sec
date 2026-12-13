@@ -1,0 +1,40 @@
+// P23 string order and the core byte-content tests on the hosted descriptor
+// (package23.md §§ 12-13; operators.md § 61): Compare and < <= > >= are
+// ordinal Unicode scalar order, a proper prefix orders first, StartsWith and
+// EndsWith reject an empty needle, Contains accepts it.
+// Each failed check returns its own status.
+module main
+
+fn sign(a: string, b: string) int {
+    return a.Compare(b)
+}
+
+fn main() int {
+    if sign("abc", "abd") >= 0 || sign("abd", "abc") <= 0 || sign("abc", "abc") != 0 {
+        return 1
+    }
+    if !("ab" < "abc") || "abc" <= "ab" || !("" < "a") || "" > "" {
+        return 2
+    }
+    // Scalar order: U+00E9 sorts after U+007A, and U+1F600 after U+FFFD.
+    if !("é" > "z") || !("😀" >= "\u{FFFD}") || !("Åsa" >= "Åsa") {
+        return 3
+    }
+    let text := "hello wörld"
+    if !text.StartsWith("hell") || text.StartsWith("") || text.StartsWith("hello wörld!") {
+        return 4
+    }
+    if !text.EndsWith("wörld") || text.EndsWith("") || text.EndsWith("world") {
+        return 5
+    }
+    if !text.Contains("o w") || !text.Contains("") || !text.Contains("ld") || text.Contains("xyz") {
+        return 6
+    }
+    if !"".Contains("") || "".StartsWith("") || "ab".Contains("abc") {
+        return 7
+    }
+    if !text.Contains(text) || !text.StartsWith(text) || !text.EndsWith(text) {
+        return 8
+    }
+    return 0
+}

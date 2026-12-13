@@ -131,6 +131,7 @@ func executeTestPlan(units []testPlanUnit, command testCommand) []testexec.Execu
 // functions under module-independent symbols, so the modules of one plan
 // link together and resolve each other's imports (linking.md §§ 9, 15, 19).
 func compileTestObject(toolchain mlirtoolchain.Toolchain, module *semantic.Module, plan layout.ResolvedScalarPlan, triple, base string, role *mlirtoolchain.TestHarnessRole) (string, error) {
+	plan.BoundedMemory = module.BoundedMemory
 	options := secmlirlowering.EmitOptions{ExportSymbols: true}
 	if usesUnitDimensionValues(module) {
 		options.DialectVersion = unitDimensionSchemaVersion

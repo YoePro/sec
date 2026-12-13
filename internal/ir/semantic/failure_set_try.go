@@ -183,7 +183,7 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 			if plan, known := fb.owner.analyzer.StringConcatPlanOf(point.Expression); known && !plan.Runtime {
 				continue
 			}
-			if plan, known := fb.owner.analyzer.StringConcatPlanOf(point.Expression); known && plan.Runtime && !plan.Interpolated && fb.owner.maxPackage >= arenaLoweringPackage {
+			if plan, known := fb.owner.analyzer.StringConcatPlanOf(point.Expression); known && plan.Runtime && fb.owner.maxPackage >= arenaLoweringPackage {
 				router.points[point.Expression] = point
 				continue
 			}

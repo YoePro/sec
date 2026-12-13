@@ -683,7 +683,8 @@ public:
         sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
         sec::ArithmeticErrorFromReasonOp, sec::ResultOkOp, sec::ResultErrOp,
         sec::ResultIsErrOp, sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
-        sec::UnitDimensionAxisCountOp, sec::StringByteLenOp, sec::StringRuneLenOp>(
+        sec::UnitDimensionAxisCountOp, sec::StringByteLenOp, sec::StringRuneLenOp,
+        sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
 
     RewritePatternSet patterns(context);
@@ -758,6 +759,9 @@ public:
              // P23 phase A: string counts yield the plan's uint.
              sec::StringByteLenOp::getOperationName(),
              sec::StringRuneLenOp::getOperationName(),
+             sec::StringCompareOp::getOperationName(),
+             sec::StringIndexOfOp::getOperationName(),
+             sec::StringLastIndexOfOp::getOperationName(),
              // SEC-MLIR Package 15 section 32: Place and reference operations
              // take part in scalar resolution unchanged apart from types.
              sec::PlaceValueOp::getOperationName(),

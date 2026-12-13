@@ -1,13 +1,17 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"sec/internal/platform/cbindingplan"
 	"sec/internal/sema"
+	"sec/internal/testsupport"
 )
 
 func writeCBindingProject(t *testing.T, variants string) string {
@@ -126,9 +130,44 @@ func TestValidateCLIPlanSelection(t *testing.T) {
 		{"\n[variant.linux-amd64.allocation]\nmode = \"sometimes\"\n", "sometimes"},
 	} {
 		root := writeCBindingProject(t, glibcVariant+test.extra)
-		problems := validateCLIPlanSelection([]string{filepath.Join(root, "app", "app.sec")}, linux, definition.Definition)
+		_, problems := resolveCLIPlanProfile([]string{filepath.Join(root, "app", "app.sec")}, linux, definition.Definition)
 		if test.want == "" && len(problems) != 0 || test.want != "" && (len(problems) == 0 || !strings.Contains(strings.Join(problems, "\n"), test.want)) {
 			t.Fatalf("%q: problems %v, want %q", test.extra, problems, test.want)
 		}
+	}
+}
+
+// MD-152 §2(4), §3(2): a strict manifest policy reaches Semantic IR and
+// admits native emission when the closed program has proven zero demand.
+func TestBoundedMemoryCLI(t *testing.T) {
+	root := writeCBindingProject(t, `[version]
+major = 0
+minor = 1
+revision = 0
+build = 0
+format = "[major].[minor].[revision].[build]"
+`+glibcVariant+"\n[variant.linux-amd64.allocation]\nbounded_memory = \"strict\"\n")
+	source := filepath.Join(root, "app", "app.sec")
+	if err := os.WriteFile(source, []byte("module app\nfn Value(input: int) int { return input }\nfn main() int { return Value(42) }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := runCLIForDiagnostics(t, "emit-ir", source, "--target", "linux-amd64", "-o", "-")
+	if code != 0 || !strings.Contains(out, `bounded_memory "strict" provenance="variant.linux-amd64.allocation"`) {
+		t.Fatalf("emit-ir exit %d: %s %s", code, out, stderr)
+	}
+	testsupport.RequireSecMLIROptPath(t)
+	out, stderr, code = runCLIForDiagnostics(t, "emit-mlir", source, "--target", "linux-amd64", "-o", "-")
+	if code != 0 || !strings.Contains(out, "llvm.call") {
+		t.Fatalf("emit-mlir exit %d: %s %s", code, out, stderr)
+	}
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		return
+	}
+	if _, err := exec.LookPath("clang"); err != nil {
+		return
+	}
+	var exit *exec.ExitError
+	if err := runNativeProgram(t, source); !errors.As(err, &exit) || exit.ExitCode() != 42 {
+		t.Fatalf("strict binary exit = %v, want 42", err)
 	}
 }

@@ -1,0 +1,6 @@
+module main
+
+type Pair struct { value: decimal }
+static let Group: Pair := Pair { value: 1.20m }
+
+fn main() int { return 0 }

@@ -46,22 +46,20 @@ type ResolvedStringAppend struct {
 	Fallible bool
 }
 
-// IsLowerableStringMaterialization admits only the direct text segment plans
-// represented by Semantic IR's string.materialize operation, including protected
-// text Results routed before materialization. Append target/segment capabilities
-// are validated by the builder; formatting retains its own boundary.
+// IsLowerableStringMaterialization admits the concatenation and interpolation
+// plans represented by Semantic IR's string.materialize operation, including
+// protected text Results routed before materialization and compiler-known
+// ToString holes formatted into it. Append target/segment capabilities and the
+// user ToString hole boundary are validated by the builder.
 // Rules: rules/compiler/semantic_ir.md — §17(6);
-// rules/memory/allocation.md — §§25–26; rules/foundations/operators.md — §29.3.
+// rules/memory/allocation.md — §§25–26; rules/foundations/operators.md — §§29.3–29.4.
 func (a *Analyzer) IsLowerableStringMaterialization(fact AllocationContextFact) bool {
 	if fact.Kind != ArenaEffectStringMaterialization || !fact.ContextKnown {
 		return false
 	}
-	for value, site := range a.stringAppendSites {
+	for _, site := range a.stringAppendSites {
 		if sourceTokenLocation(site.token) == sourceTokenLocation(fact.Source) {
-			plan := a.stringAppends[value].Plan
-			if !plan.Interpolated {
-				return true // Unsupported target/segment forms fail in the builder.
-			}
+			return true // Unsupported target/segment forms fail in the builder.
 		}
 	}
 	for root, site := range a.stringMaterializationSites {
@@ -69,13 +67,14 @@ func (a *Analyzer) IsLowerableStringMaterialization(fact AllocationContextFact) 
 			continue
 		}
 		plan := a.stringConcatPlans[root]
-		if !plan.Runtime || plan.Interpolated {
+		if !plan.Runtime {
 			continue
 		}
 		for _, segment := range plan.Segments {
 			switch segment.Kind {
-			case StringConcatConstantString, StringConcatString, StringConcatChar, StringConcatRune:
-			case StringConcatFallibleText:
+			case StringConcatConstantString, StringConcatString, StringConcatChar, StringConcatRune,
+				StringConcatBuiltinFormatted:
+			case StringConcatFallibleText, StringConcatMaterialized:
 				if plan.Failure != StringMaterializationTry {
 					return false
 				}

@@ -88,7 +88,8 @@ func verifyModule(module *Module) error {
 			return fmt.Errorf("function %s: %w", fn.ID, err)
 		}
 	}
-	return nil
+	// P23 § 36: origin, backing, lifetime and unit tags of string values.
+	return verifyStringFacts(module)
 }
 
 // verifyTypes checks semantic type invariants and concrete generic type edges;
@@ -818,7 +819,8 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		} else if err := verifyStringRuneLength(module.Types, op, values); err != nil {
 			return err
 		}
-	case OpStringByteLength, OpStringEquals:
+	case OpStringByteLength, OpStringEquals, OpStringCompare, OpStringStartsWith, OpStringEndsWith, OpStringContains, OpStringIndexOf, OpStringLastIndexOf,
+		OpStringByteAt, OpStringDecodeNext:
 		if err := verifyStringValueOperation(module.Types, op, values); err != nil {
 			return err
 		}
@@ -1037,8 +1039,8 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	case OpNamedConvert:
 		// The carrier is a built-in integer or, since P22, a binary float;
 		// a fixed-scale decimal type reads and publishes its decimal carrier
-		// (MD-049 § 12(4)).
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128) ||
+		// (MD-049 § 12(4)); a named string its builtin string (P23 § 6).
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
 			return fmt.Errorf("invalid named.convert")

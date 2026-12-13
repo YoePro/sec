@@ -204,7 +204,7 @@ func (a *Analyzer) IsDynamicArrayAppendGrowth(fact AllocationContextFact) bool {
 		return false
 	}
 	for _, plan := range a.allocationOperationPlans {
-		if (plan.Operation == AllocationDynamicArrayAppend || plan.Operation == AllocationDynamicArrayAppendRange || plan.Operation == AllocationStringToRuneArray || plan.Operation == AllocationDynamicArrayFill) && plan.MayAllocate && plan.Receiver != nil && plan.Allocation != 0 &&
+		if (plan.Operation == AllocationDynamicArrayAppend || plan.Operation == AllocationDynamicArrayAppendRange || plan.Operation == AllocationStringToRuneArray || plan.Operation == AllocationStringToByteArray || plan.Operation == AllocationStringToCharArray || plan.Operation == AllocationDynamicArrayFill) && plan.MayAllocate && plan.Receiver != nil && plan.Allocation != 0 &&
 			plan.Source.File == fact.Source.File && plan.Source.Line == fact.Source.Line && plan.Source.Column == fact.Source.Column {
 			return true
 		}

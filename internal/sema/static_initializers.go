@@ -81,6 +81,17 @@ func (a *Analyzer) freezeStaticScalarInitializers() {
 		}
 		value, outcome := a.semanticCompileTimeConstantVisiting(binding.Declaration.Value, map[string]bool{}, binding.Type, resolve)
 		if outcome == compileTimeEvaluated {
+			// A known scalar initializer must fit its declared grid before
+			// facts can be published or consumed by another static's CTE.
+			// Rules: rules/types/types.md — §45A(3); MD-049 §§12–13.
+			if binding.Type.Kind == DecimalType {
+				if scale, fixed := fixedDecimalScaleContract(binding.Type); fixed && !rescaleConstant(&value, scale) {
+					a.addContractError(expressionToken(binding.Declaration.Value), scale, diagnostics.ValueViolatesContract,
+						"use a value exactly representable on the declared scale and coefficient width",
+						"static initializer for %s does not fit %s at scale %d without loss", binding.Name, typeDisplayName(binding.Type), scale.Value)
+					return DefaultConstant{}, compileTimeNotConstant
+				}
+			}
 			values[binding.ID] = value
 		}
 		return value, outcome
@@ -149,8 +160,9 @@ func staticMaterializable(typ Type) bool {
 	switch typ.Kind {
 	case IntType, UintType, CharType, RuneType, BoolType, StringType:
 		return true
-	case FloatType:
-		// P20 § 74: the resolved binary value is static data (bits leaf).
+	case FloatType, DecimalType:
+		// P20 § 74 / P21: resolved scalar values are static data; decimals
+		// retain their coefficient AND represented scale (MD-049 §13(1)).
 		return true
 	case StructType:
 		if typ.CustomFree || len(typ.Fields) == 0 {
@@ -181,6 +193,14 @@ func staticInitializerOf(typ Type, value DefaultConstant) (ResolvedStaticInitial
 			return ResolvedStaticInitializer{}, false
 		}
 		constant := cloneStaticScalar(value)
+		// Static materialization uses the validated target grid exactly,
+		// including contextual literals and nested aggregate/variant leaves.
+		// Rules: rules/types/types.md — §45A(3); MD-049 §§12–13.
+		if typ.Kind == DecimalType {
+			if scale, fixed := fixedDecimalScaleContract(typ); fixed && !rescaleConstant(&constant, scale) {
+				return ResolvedStaticInitializer{}, false
+			}
+		}
 		return ResolvedStaticInitializer{Scalar: &constant, ScalarType: snapshotStaticVariantType(typ)}, true
 	case IntType, UintType, CharType, RuneType:
 		if value.Integer == nil {

@@ -1,0 +1,29 @@
+module main
+
+type Label string
+
+fn Source() string { return "value" }
+
+fn Text(name: string, initial: char, last: rune) Result[string, StringError] {
+    return Ok(try $"name={name} {initial}{last}")
+}
+
+fn Formatted(count: int, size: uint8, ok: bool, ratio: float64, label: Label) Result[string, StringError] {
+    return Ok(try $"count={count} size={size} ok={ok} ratio={ratio} label={label}")
+}
+
+fn Mixed(count: int) Result[string, StringError] {
+    return Ok(try "prefix:" + $"[{Source()}|{count}]" + Source())
+}
+
+fn Recover(count: int) string {
+    return try $"n={count}" {
+        Err(_) => "fallback"
+    }
+}
+
+fn Appended(count: int) Result[string, StringError] {
+    let mut text := "old"
+    try text += $" n={count}"
+    return Ok(text)
+}

@@ -49,16 +49,18 @@ func (a *Analyzer) recordNamedConversion(call *ast.CallExpression, target, sourc
 	a.resolvedNamedConversions[call] = ResolvedNamedConversion{SourceType: source, TargetType: target}
 }
 
-// namedConversionEndpoint admits an integer type without units or contracts.
+// namedConversionEndpoint admits an integer, float or string type without
+// units or contracts; a named string over builtin string keeps its UTF-8
+// value and changes only nominal identity (types.md § 26(2)).
 func namedConversionEndpoint(typ Type) bool {
-	return (isIntegerType(typ) || typ.Kind == FloatType) && typ.Unit == "" && typ.Dimension.IsZero() && len(typ.Contracts) == 0
+	return (isIntegerType(typ) || typ.Kind == FloatType || IsStringValueType(typ)) && typ.Unit == "" && typ.Dimension.IsZero() && len(typ.Contracts) == 0
 }
 
 // namedConversionSource admits the source of an identity-only conversion:
 // an endpoint, or a constrained named integer whose contracts are left behind.
 // Rules: rules/types/contracts.md — §§ 12, 13; rules/types/types.md — Named types.
 func namedConversionSource(typ Type) bool {
-	return (isIntegerType(typ) || typ.Kind == FloatType) && typ.Unit == "" && typ.Dimension.IsZero()
+	return (isIntegerType(typ) || typ.Kind == FloatType || IsStringValueType(typ)) && typ.Unit == "" && typ.Dimension.IsZero()
 }
 
 // namedScalarCarrier follows a named type's declared base chain to the

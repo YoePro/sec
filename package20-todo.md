@@ -107,10 +107,19 @@ or a new runtime/ABI model.
   Done 2026-11-23 (Claude): report § 3 — lit 261/261, full sema/IR/lowering/
   traceability suites, compiler and LSP float subsets, go vet clean; no
   pre-existing failures observed.
-- [ ] P20-03 — Reconcile the P20 package, both compatibility notes, the float
+- [x] P20-03 — Reconcile the P20 package, both compatibility notes, the float
   sync, current `types.md`, operators, core-library, runtime-checks, layout,
   Semantic IR, dialect and lowering rulebooks. Preserve version history and
   update `language-rulebook-status.md` and owning governance entries.
+  Done 2026-12-13 (Codex): canonical types §§ 11/25.3, operators § 24,
+  core § 9, runtime-checks § 28 and Semantic IR §§ 58–59/124 now own the
+  corrected float contracts. Canonical dialect/lowering books incorporate
+  normative v13–v16 modules in order with stable version-local sections.
+  Historical inputs retain installation/precedence notices; MD-014/012/047/
+  101/150 prevail. Layout width and compiler-known member identity were
+  already reconciled and are referenced in report § 4. Explicit floating/
+  decimal conversion rounding remains separately tracked; no implementation
+  capability is inferred from this specification synchronization.
 - [x] P20-04 — Update P20's stale source/error/track assumptions: selected-plan
   plain-float width, `ConversionError`, and one compilation track. Record any
   remaining rule conflict through the correction workflow rather than encoding
@@ -595,9 +604,16 @@ longer type silently as invalid. CTE parity is not audited yet.
   Done 2026-11-23 (Claude): report § 45 — 41 criteria: 33 met, 5 deviation,
   2 partial (sync/Semantic IR canonical merge, P20-03), 1 not run (go test
   ./..., P20-35).
-- [ ] P20-37 — Update the owning lowering/types/core/compiler governance
+- [x] P20-37 — Update the owning lowering/types/core/compiler governance
   entries, `language-rulebook-status.md`, package status and missing-decision
   links with implemented, partial, deferred and unsupported boundaries.
+  Done 2026-12-13 (Codex): lowering/types/core/compiler governance and the
+  rulebook status index agree on installed contracts versus actual support.
+  P20 remains partial for full repository acceptance, unit-bearing float
+  representation/lowering and decimal/unit static leaves. Report §§ 4/45
+  records 35 met, 5 deviations, 0 partial criteria and 1 not run; existing
+  historical run evidence remains dated. This closes two existing checklist
+  points without adding new work subdivisions.
 - [x] P20-38 — Produce the required implementation report with snapshot,
   predecessor status, normative changes, format/conversion representation,
   verifier/lowering evidence, tests, deviations and P21 recommendations (§94).
@@ -617,3 +633,20 @@ longer type silently as invalid. CTE parity is not audited yet.
 3. D: complete Semantic IR operations and folding parity.
 4. E/F: install schema-16 verification and widen the single native track.
 5. G/H: run the full matrix throughout and publish only evidence-backed status.
+
+## Decimal static transport checkpoint — 2026-12-13
+
+The existing combined decimal/unit static point remains partial. Exact decimal
+pairs now travel from Sema through Semantic IR to verified Sec MLIR recipes,
+including struct/array/variant leaves. Scalar primitive and named decimal statics
+lower through the decimal pass to LLVM carrier globals, loads and stores;
+source-to-binary tests check represented scales, wide/negative coefficients,
+fixed grids, CTE, mutation and once-only local initialization. Source-to-LLVM
+emission covers 32/64-bit targets. Dialect negatives cover malformed recipes,
+overflow and invalid accesses; signed minima and extreme scales survive lowering.
+
+Upstream signed-minimum source CTE facts, physical aggregate/variant static
+storage and unit-quantity representation remain open. No allocator, stdlib edits, new source semantics or schema-version bump.
+P20 Remaining 2 -> 2, Partial 1 -> 1, Implemented unchanged: one partial advanced,
+no whole checklist point closed or divided. See governance verification and
+report §43 for scope and measured results.

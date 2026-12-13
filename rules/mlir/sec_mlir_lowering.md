@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-09
-- **Last updated:** 2026-11-21 (metadata header; last substantive update 2026-10-30)
+- **Last updated:** 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-11-21 (metadata header; last substantive update 2026-10-30)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_lowering.md`
@@ -15,7 +15,7 @@
 
 Normative lowering specification.
 
-Current lowering specification version: `12`
+Current lowering specification version: `16`
 
 Version 8 retains the high-level enum/union representation boundary and adds
 resolved variant-oriented match lowering as explicit verified CFG.
@@ -40,12 +40,12 @@ unsigned length and P15 address-stability decisions applied. Versions 10 and
 11 were installed on 2026-10-11. The versioned inputs remain historical
 snapshots; the corrected consolidated sections govern current integration.
 
-This specification does not assert implementation completion. Default emission
-remains schema 11; explicit schema-12 selection does not imply complete slice
-operation emission, physical lowering or P16 acceptance. Follow
-`lowering.sec-mlir-package16` for implemented boundaries. All supported work
-uses the one Semantic IR → Sec MLIR → standard MLIR → LLVM dialect → LLVM IR
-→ clang track; unsupported operations fail explicitly.
+Versions 13–16 are incorporated normatively in the ordered module registry
+at the end of this book. Existing v10–v12 sections keep their version-local
+meaning. This specification does not assert implementation completion or select
+the emitted schema. The one Semantic IR → Sec MLIR → standard MLIR → LLVM
+dialect → LLVM IR → clang track rejects unsupported constructs explicitly;
+governance and package reports record actual capability boundaries.
 
 ---
 
@@ -1812,3 +1812,56 @@ Added 2026-10-27 (`rules/corrections/applied/MD-115-returned-slice-origin-projec
 - **Gaps fail closed.** An exact range that cannot yet be transported or verified keeps the function unsupported and is never weakened to `[?]` or the bare root. A compiler-local `SliceRangeID` is never serialized as a fabricated bound.
 - **Schema selection.** Emission that needs these projections selects schema 12 explicitly or is rejected.
 - **Unchanged.** Reference, epoch, pin and address-stability facts stay in their existing metadata.
+
+# Lowering versions 13–16 — normative module incorporation
+
+Installed 2026-12-13 for P20-03. The following existing normative modules are
+incorporated into this canonical book in version order. They are maintained as
+separate files to preserve their stable section numbers and version history;
+these are normative inclusions, not optional implementation notes. A reference
+to `vN.§M` refers to § M of the corresponding module. Earlier modules remain
+applicable unless a later module or an applied language correction supersedes
+them. A module's own version header identifies that module, not a second global
+current-version choice.
+
+| Version | Incorporated contract | Responsibility |
+|---|---|---|
+| 13 | [sec_mlir_lowering_v13.md](lowering-versions/sec_mlir_lowering_v13.md) | ownership, destruction and cleanup |
+| 14 | [sec_mlir_lowering_v14.md](lowering-versions/sec_mlir_lowering_v14.md) | owning dynamic arrays and storage transitions |
+| 15 | [sec_mlir_lowering_v15.md](lowering-versions/sec_mlir_lowering_v15.md) | Arena and allocation contexts |
+| 16 | [sec_mlir_lowering_v16.md](lowering-versions/sec_mlir_lowering_v16.md) | binary floats and checked numeric conversions |
+
+## Float synchronization and precedence
+
+The P20 float synchronization and float Semantic IR amendment are installed in
+`rules/types/types.md` §§ 11, 25.3, `rules/foundations/operators.md` §§ 24–26,
+44, `rules/library/core-library.md` § 9, `rules/errors/runtime_checks.md` § 28
+and `rules/compiler/semantic_ir.md` §§ 58–59, 124. Read the incorporated v16
+module with these existing superseding decisions:
+
+1. MD-014: `!sec.float` resolves to binary32 on a 32-bit CompilationPlan and
+   binary64 on a 64-bit plan; explicit float32/float64 identities remain distinct.
+   The August fixed-binary64 plain-float statements are historical.
+2. MD-012: checked conversion uses the existing `ConversionError`; the old
+   proposed `NumericConversionError.NotFinite` maps to `ConversionError.NonFinite`.
+   Other conversion/contract cases and their source order remain authoritative.
+3. MD-047: exact-only checks are the no-mode default. An explicit `RoundingMode`
+   remains in the resolved plan and follows `units.md` § 30. Literal shaping and
+   arithmetic rounding are separate contracts.
+4. MD-101: there is one compilation track. P20's standard-MLIR boundary does
+   not forbid the track's later LLVM stages or create a separate legacy route.
+5. MD-150: the current core instance forms Abs/classification/rounding are
+   properties. Old zero-argument method examples do not create a second API;
+   named/unit/contract identities follow core-library § 9.4.
+
+Canonical literal bits, strict IEEE policies, conversion checks and success-only
+candidate use are mandatory regardless of lowering strategy. A preserving
+implementation may use guarded integer/Arith/CF operations rather than a runtime
+math call; it may not weaken NaNs, signed zero, subnormals, truncation remainder
+or conversion checks. The versioned operation/metadata contracts remain
+version-scoped; documented early admissions or representation deviations are
+recorded in the P20 implementation report and do not imply completion of every
+source form. No numeric-conversion reason is a new public error type.
+
+No specification installation selects physical aggregate/reference/Arena layout,
+an allocator, a new source conversion, schema emission or an executable ABI.

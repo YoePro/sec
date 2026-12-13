@@ -119,3 +119,9 @@ func (a *Analyzer) planSelectionDisplay() string {
 	}
 	return platform + " (no project Variant selected)"
 }
+
+// BoundedMemoryFacts returns the resolved policy of the selected plan.
+// Rules: rules/platform/target_profiles.md §41B(4).
+func (a *Analyzer) BoundedMemoryFacts() layout.BoundedMemoryFacts {
+	return a.targetCapabilityPlan.BoundedMemory
+}

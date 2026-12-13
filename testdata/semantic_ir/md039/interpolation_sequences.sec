@@ -1,0 +1,9 @@
+module main
+
+fn Chars(values: char[3]) Result[string, StringError] {
+    return Ok(try $"c={values}")
+}
+
+fn Runes(values: rune[2]) Result[string, StringError] {
+    return Ok(try $"r={values}!")
+}

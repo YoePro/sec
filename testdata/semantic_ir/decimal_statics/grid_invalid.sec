@@ -1,0 +1,6 @@
+module main
+
+type Money decimal scale 2
+static let Invalid: Money := 1.234m
+
+fn main() int { return 0 }

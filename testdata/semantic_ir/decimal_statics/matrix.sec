@@ -1,0 +1,30 @@
+module main
+
+type Money decimal scale 2
+
+type Pair struct {
+    left: decimal,
+    right: decimal128,
+}
+
+fn Seed() decimal { return 1.20m }
+
+static let Scaled: decimal := 1.20m
+static let Short: decimal := 1.2m
+static let Zero: decimal := 0.000m
+static let Negative: decimal := -12.30m
+static let Power: decimal := 1e3m
+static let Wide: decimal128 := 922337203685477580812345m
+static let Fixed: Money := 1.5m
+static let Made: decimal := Seed()
+static let Group: Pair := Pair { left: 1.20m, right: 2.300m }
+static let Values: decimal[2] := [1.20m, 1.2m]
+static let mut Mutable: decimal := 4.50m
+
+fn Read() decimal { return Scaled }
+fn Write(value: decimal) void { Mutable = value }
+fn Local() decimal {
+    static let saved: decimal := Seed()
+    return saved
+}
+fn main() int { return 0 }

@@ -3,6 +3,9 @@ package project
 import (
 	"fmt"
 	"sort"
+
+	"sec/internal/layout"
+	"sec/internal/platform/target"
 )
 
 // AllocationMode is a canonical allocation policy selectable in a manifest
@@ -34,6 +37,8 @@ type PlanSelection struct {
 	ModeScope       string
 	Provider        string
 	ProviderScope   string
+	BoundedMemory   layout.BoundedMemoryFacts
+	permissiveScope string
 }
 
 // ResolvePlanSelection reads the target-profile and allocation selections of
@@ -98,7 +103,7 @@ func ResolvePlanSelection(text, target, variant string) (PlanSelection, []error)
 
 // applyAllocationTable validates one `[*.allocation]` table and applies its
 // keys over the less specific selection.
-// Rules: rules/projects/projects.md — § 19(12)-(13); rules/platform/target_profiles.md — § 41(3)-(4).
+// Rules: rules/projects/projects.md — § 19(12)-(14a); rules/platform/target_profiles.md — § 41(3)-(4).
 func applyAllocationTable(selection *PlanSelection, scope string, table map[string]any) []error {
 	var errs []error
 	keys := make([]string, 0, len(table))
@@ -107,8 +112,21 @@ func applyAllocationTable(selection *PlanSelection, scope string, table map[stri
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		if key != "mode" && key != "provider" {
-			errs = append(errs, fmt.Errorf("[%s] has unknown key %q; only mode and provider are allowed", scope, key))
+		if key != "mode" && key != "provider" && key != "bounded_memory" {
+			errs = append(errs, fmt.Errorf("[%s] has unknown key %q; only mode, provider and bounded_memory are allowed", scope, key))
+		}
+	}
+	if value, found := table["bounded_memory"]; found {
+		text, _ := value.(string)
+		policy := layout.BoundedMemoryPolicy(text)
+		switch policy {
+		case layout.BoundedMemoryPermissive, layout.BoundedMemoryStrict:
+			selection.BoundedMemory = layout.BoundedMemoryFacts{Policy: policy, Provenance: scope}
+			if policy == layout.BoundedMemoryPermissive {
+				selection.permissiveScope = scope
+			}
+		default:
+			errs = append(errs, fmt.Errorf("[%s].bounded_memory = %v must be permissive or strict", scope, value))
 		}
 	}
 	mode, hasMode := table["mode"]
@@ -155,4 +173,15 @@ func joinScope(path []string) string {
 		scope += "." + part
 	}
 	return scope
+}
+
+// ResolveTargetProfile freezes this selection using the target registry. A
+// mandatory constraint applies to every scope, even overridden scopes.
+// Rules: rules/projects/projects.md §19(14a); rules/platform/target_profiles.md §41B.
+func (s PlanSelection) ResolveTargetProfile(definition target.Definition) (target.ResolvedTargetProfile, error) {
+	policy := s.BoundedMemory
+	if definition.MandatoryBoundedMemoryStrict != "" && s.permissiveScope != "" {
+		policy = layout.BoundedMemoryFacts{Policy: layout.BoundedMemoryPermissive, Provenance: s.permissiveScope}
+	}
+	return target.ResolveTargetProfileWithBoundedMemory(definition, s.Profile, string(s.AllocationMode), s.Provider, policy)
 }

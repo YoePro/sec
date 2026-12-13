@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-12-03 (§ 24(4) fallible element replacement, MD-124); 2026-11-25 (§§ 7(6), 11(5), 39(6) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-11-01 (string materialization failure modes, MD-039); 2026-10-28 (decimal division and arithmetic failures, MD-066/MD-067)
+- **Last updated:** 2026-12-13 (P20 checked float conversion ordering); 2026-12-03 (§ 24(4) fallible element replacement, MD-124); 2026-11-25 (§§ 7(6), 11(5), 39(6) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-11-01 (string materialization failure modes, MD-039); 2026-10-28 (decimal division and arithmetic failures, MD-066/MD-067)
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/errors/runtime_checks.md`
@@ -852,6 +852,14 @@ as `ConversionError.Contract(ContractError.Violation { ... })`
 (`rules/types/contracts.md`, "Public conversion and contract errors").
 
 **§ 28(4)** Lossy semantics require distinct explicit operations.
+
+---
+
+**§ 28(5)** For binary float conversions the intrinsic check order is finite,
+range, precision/integrality (`types.md` § 25.3; P20 float synchronization
+§§ 12–15 with MD-012). A failed candidate is never read, returned or passed
+as a successful value. Float arithmetic itself does not gain integer overflow
+checks; float literal shaping remains a compile-time operation.
 
 ---
 

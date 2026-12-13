@@ -221,9 +221,9 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 				}
 				plan.BackingRelation = BackingRelationOwned
 			}
-		} else if plan.Receiver != nil && plan.Receiver.RootKind == PlaceRootParameter && len(plan.Receiver.Projections) == 0 &&
-			plan.Receiver.Type.Kind == ReferenceType && plan.Receiver.Type.ReferenceMutable {
-			// P19-20: an Arena reached through a `ref mut Arena` parameter keeps
+		} else if member, ok := call.Callee.(*ast.MemberExpression); ok && a.callerSuppliedArenaReceiver(member.Object, domain) {
+			// P19-20: an Arena reached through a `ref mut Arena` parameter,
+			// including a moved local holder of that reference, keeps
 			// the backing and growth policy its caller created it with; the
 			// callee borrows the domain and never ends it (arena.md §§ 4.2,
 			// 44, 68; P19 § 106). Its capacity is checked at run time.

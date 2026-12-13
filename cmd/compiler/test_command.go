@@ -474,6 +474,14 @@ func analyzeTestProgram(program *ast.Program, target CompilerTarget, sourceFiles
 		reportToolError("target", "%s", err)
 		return nil, 1
 	}
+	profile, problems := resolveCLIPlanProfile(sourceFiles, target, definition.Definition)
+	for _, problem := range problems {
+		reportToolError("manifest", "%s", problem)
+	}
+	if len(problems) != 0 {
+		return nil, len(problems)
+	}
+	plan.BoundedMemory = profile.BoundedMemory
 	analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(plan, sema.AnalysisStandard)
 	analyzer.SetCompilationMode(sema.CompilationTest)
 	analyzer.SetHardwareModuleContext(cliHardwareModuleContext(program, target, sourceFiles))

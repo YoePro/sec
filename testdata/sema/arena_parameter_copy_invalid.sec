@@ -1,0 +1,8 @@
+module main
+
+fn CopyMutable(arena: ref mut Arena) void {
+    let alias := arena
+    alias.Reset()
+}
+
+fn main() int { return 0 }

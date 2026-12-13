@@ -22,7 +22,8 @@ type ProfileFingerprints struct {
 
 // ProfileFingerprints validates the supplied profile before computing detached,
 // canonical fingerprints of every represented semantic fact. Descriptive
-// provenance and baseline-versus-explicit selection do not alter resolved meaning.
+// provenance normally does not alter resolved meaning. MD-152 §41B(3)
+// includes bounded-memory provenance explicitly.
 // Resource queries provide canonical units, bound states and runtime contracts;
 // no configuration or host facts are resolved again by the fingerprint encoder.
 // Future capability/provider fields must extend this projection before use.
@@ -37,10 +38,10 @@ func (definition Definition) ProfileFingerprints(profile ResolvedTargetProfile) 
 		return ProfileFingerprints{}, err
 	}
 	fingerprints := ProfileFingerprints{
-		Identity: profileFactDigest("identity", profile.TargetProfileIdentity, profile.BaseProfileFamily),
+		Identity: profileFactDigest("identity", profile.TargetProfileIdentity, profile.BaseProfileFamily, profile.BoundedMemory),
 		Safety:   profileFactDigest("safety", safety),
 		Allocation: profileFactDigest("allocation", profile.AllocationPolicy, profile.AllocationAvailability,
-			profile.AllocationActivation, profile.AllocationContextKind, profile.ProviderIdentity),
+			profile.AllocationActivation, profile.AllocationContextKind, profile.ProviderIdentity, profile.BoundedMemory),
 		ResourceConstraints: make(map[string]string),
 	}
 	for _, resource := range []CountResource{

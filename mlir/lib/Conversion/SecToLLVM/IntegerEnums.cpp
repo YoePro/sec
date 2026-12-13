@@ -251,7 +251,19 @@ struct LowerIntegerEnumsPass
                            sec::UnionConstructOp::getOperationName(),
                            sec::UnionIsVariantOp::getOperationName(),
                            sec::UnionUnwrapPayloadOp::getOperationName(),
-                           sec::UnionUnwrapFieldOp::getOperationName()})
+                           sec::UnionUnwrapFieldOp::getOperationName(),
+                           // Struct and fixed-array values carry enum fields
+                           // and elements as their integer carrier.
+                           sec::StructConstructOp::getOperationName(),
+                           sec::StructExtractOp::getOperationName(),
+                           sec::StructReplaceFieldOp::getOperationName(),
+                           sec::StructSpreadFieldsOp::getOperationName(),
+                           sec::ArrayConstructOp::getOperationName(),
+                           sec::ArrayFillOp::getOperationName(),
+                           sec::ArrayLenOp::getOperationName(),
+                           sec::ArrayIndexInBoundsOp::getOperationName(),
+                           sec::ArrayExtractOp::getOperationName(),
+                           sec::ArrayReplaceOp::getOperationName()})
       patterns.add<EnumTransportLowering>(converter, context, name);
     if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
       signalPassFailure();

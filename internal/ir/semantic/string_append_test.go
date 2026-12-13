@@ -2,8 +2,10 @@ package semantic
 
 import (
 	"os"
-	"strings"
+	"reflect"
 	"testing"
+
+	"sec/internal/sema"
 )
 
 // Every append reads the destination before RHS evaluation and commits exactly
@@ -111,16 +113,39 @@ func TestMD039TransactionalStringAppend(t *testing.T) {
 	}
 }
 
-// Runtime formatting is still a named capability boundary. Append support
-// must not erase an interpolation's canonical formatting plan by flattening it.
+// Append keeps an interpolation's canonical formatting plan: the destination
+// is read first and the formatted hole stays one builtin-formatted segment of
+// the single protected materialization, not a flattened intermediate string.
 // Rules: rules/foundations/operators.md — §§29.4,29.9; MD-039 §1(4).
-func TestMD039AppendPreservesInterpolationBoundary(t *testing.T) {
-	source, err := os.ReadFile("../../../testdata/semantic_ir/md039/append_interpolation_boundary.sec")
+func TestMD039AppendPreservesInterpolationPlan(t *testing.T) {
+	source, err := os.ReadFile("../../../testdata/semantic_ir/md039/append_interpolation.sec")
 	if err != nil {
 		t.Fatal(err)
 	}
 	module, err := analyzedModule(t, string(source), 19)
-	if module != nil || err == nil || !strings.Contains(err.Error(), "string append over runtime interpolation") {
-		t.Fatalf("lost formatting boundary: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, fn := range module.Functions {
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				if op.Kind != OpStringMaterialize {
+					continue
+				}
+				found++
+				fact := op.StringMaterialization
+				want := []sema.StringConcatSegmentKind{"string", "constant-string", "builtin-formatted"}
+				if !reflect.DeepEqual(fact.Segments, want) || fact.Failure != sema.StringMaterializationTry || fact.Formatters[2] == "" {
+					t.Fatalf("append lost the interpolation plan: %+v", fact)
+				}
+			}
+		}
+	}
+	if found != 1 {
+		t.Fatalf("found %d materializations, want one", found)
 	}
 }

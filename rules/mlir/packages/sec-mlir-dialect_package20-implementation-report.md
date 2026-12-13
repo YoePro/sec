@@ -11,9 +11,14 @@
 Package 20 is **not complete**. The binary-float core is implemented end to
 end on the one native track. What is still open:
 
-- the rulebook reconciliation (P20-03, P20-37);
 - the complete repository suite (P20-35), which the owner runs;
-- decimal and unit static leaves (P21 and units).
+- MD-150 unit-bearing float representation/lowering;
+- decimal static MLIR/LLVM transport and unit static leaves (P21 and units).
+
+P20-03 and P20-37 were completed on 2026-12-13: the float contracts are
+installed in their canonical owners and schema/lowering modules 13–16 are
+incorporated in order. This synchronization does not close implementation
+work for unit quantities, decimal/static leaves or full repository acceptance.
 
 The acceptance matrix is in § 45 at the end of this report.
 
@@ -61,12 +66,38 @@ The authority for the current implementation is the reconciliation section of
   replaces `NumericConversionError`.
 - **MD-101:** there is one compilation track.
 
-Still open (P20-03):
+Completed 2026-12-13 (P20-03, with P20-37 status synchronization):
 
-- `sec_float_numeric_sync_v1.md` and the Semantic IR float amendment
-  `sec_semantic_ir_float_v1.md` are not yet merged into the canonical
-  rulebooks (`types.md`, `semantic_ir.md`).
-- The canonical dialect and lowering rulebooks still declare v11.
+| Input / concern | Canonical destination |
+|---|---|
+| Float formats, literal direct rounding and no-mode conversions | types.md §§ 11, 25.3 |
+| Nearest-even, preserved subnormals, no contraction or reassociation | operators.md § 24(7) |
+| Constants, Min/Max/Clamp, classification and rounding properties | core-library.md §§ 9.1, 9.3.1; MD-150 §§ 9.3–9.4 keep source shape/inheritance |
+| Guard priority and success-only conversion candidate | runtime_checks.md § 28(5) |
+| Float constants, operation policy, effects, folding and conversion plans | semantic_ir.md §§ 58(8)–(10), 59(7)–(10), 124(1) |
+| Ownership → arrays → Arena → floats | canonical dialect/lowering ordered normative module registries, v13–v16 |
+| Layout and compiler-known members | layout.md § 18(4a) already uses the one selected-plan width; compiler_known_members.md MD-150 amendment already supplies canonical property identities |
+
+The August inputs remain intact as history with installation/precedence notices.
+MD-014, MD-012, MD-047, MD-101 and MD-150 prevail over their fixed-width,
+public-error, conversion-rounding, legacy-route and old method-form assumptions.
+No new source semantics, physical representation, provider or compilation route
+was invented. Schema installation is independent of emission selection; default
+schema 11 and explicit schemas 12–16 remain implementation facts, not a document
+version choice. Explicit float/decimal conversion rounding remains separately
+tracked in frontend.units-v2, not silently reported as implemented by P20.
+
+### Reconciliation verification — 2026-12-13
+
+Rulebook publication validation passes for 117 books and 134 static files.
+Focused float/numeric race suites pass: Sema 7.791s, IR 5.622s, emitter 3.861s
+and LSP 44.181s; the smaller compiler diagnostic/IR subset passes 56.699s.
+Vet passes those five packages. The broader compiler float suite is not green:
+sec-mlir-opt failed to start with permission denied in two conversion execution
+rows, and the suite reached its 150s timeout during
+TestFloatMembershipConversionRunsNatively. This is no native/full acceptance
+claim. P20-35 stays open. Source support for unit quantities/static leaves and
+explicit floating/decimal target rounding retains the existing boundaries.
 
 ## 5. Files added
 
@@ -415,16 +446,50 @@ The following are superseded:
 - `NumericConversionError` (MD-012);
 - legacy backend parity (MD-101).
 
+### Decimal static producer checkpoint — 2026-12-13
+
+The existing combined decimal/unit static point is partial. Decimal/decimal128
+static publication now retains detached CTE coefficient/scale pairs; declared
+fixed-scale scalar statics are placed exactly on their grid before dependent
+static evaluation, and known placement failures are compile-time diagnostics.
+Semantic IR stores, prints, verifies and serializes the pair (including aggregate
+and variant leaves) without reparsing text, rational normalization or float
+conversion. Verification enforces coefficient width, fixed scale and exactly one
+leaf kind. Nil Decimal fields are omitted from transport; old scalar meanings and
+numeric schema authorities are unchanged. The maintenance SCHEMA.md now describes
+the existing verified loader instead of the obsolete no-loader statement.
+
+The CLI now exposes the pair through verified emit-ir and emit-sec-mlir.
+Dialect §44(3) records a compatible typed initializer recipe in schemas 11–16;
+recursive struct/array/variant recipes verify canonical coefficient spelling,
+signed carrier width and signed i32 scale. The emitter consumes the verified pair
+without lexeme reconstruction. Scalar decimal/decimal128 and named-decimal globals
+lower during the decimal pass to unpacked LLVM {i64|i128,i32} constants, loads
+and mutable stores. Function-local statics initialize once, not per invocation.
+Pre-conversion checks reject missing symbols, type mismatches, immutable stores
+and reference-dependent decimal globals. No allocator or new source semantics.
+
+Physical aggregate/variant statics and unit-quantity representations remain
+unsupported; they keep the existing named native boundary with no emitted module.
+The combined governance point remains partial, without subdivision or a claimed
+whole closure. Source tests cover two scalar-width plans and schemas 11/16,
+fixed grids, represented scales, wide/negative coefficients, CTE, mutation and
+persistent local storage. Dialect tests additionally cover both signed minima,
+int32 scale extrema, malformed recipes and carrier overflow. The source spelling
+of a decimal signed-minimum initializer still lacks upstream frozen CTE facts;
+only its already-typed dialect pair is covered by the signed-minimum lowering test.
+See current governance verification for exact commands/results.
+
 ## 44. Recommendations for Package 21
 
 1. Reuse `ResolvedNumericConversionPlan` and the proven-exact CTE path for
    decimal ↔ float. Do not add a second classifier.
 2. Add decimal and unit leaves to `StaticInitializer` and `sec.static.global`.
-   This is the only remaining P20 governance item.
+   MD-150 unit-bearing lowering and repository acceptance remain separately tracked.
 3. Carry an explicit `RoundingMode` (MD-047) in the plans instead of
    defaulting to nearest-even.
-4. Merge the P20 Semantic IR float amendment and the float sync into the
-   canonical rulebooks before installing the P21 amendments on top.
+4. Build further P21 integration on the canonical P20 contracts installed
+   2026-12-13; preserve the exactness/explicit-rounding and error boundaries.
 
 ## 45. Acceptance matrix (§ 93, P20-36)
 
@@ -440,9 +505,9 @@ Status values:
 |---|---|---|---|
 | 1 | baseline e0af215 + P18/P19 chain | deviation | § 1; current checkout is the baseline |
 | 2 | previous regressions green | met | § 3 |
-| 3 | float/numeric sync applied | partial | § 4; P20-03 |
+| 3 | float/numeric sync applied | met | § 4; P20-03 installed 2026-12-13 |
 | 4 | NumericConversionError in core | deviation | § 7; ConversionError (MD-012) |
-| 5 | Semantic IR float amendment applied | partial | implemented; canonical merge open (P20-03) |
+| 5 | Semantic IR float amendment applied | met | canonical §§ 58–59, 124, installed 2026-12-13 |
 | 6 | schema-v16 rulebook installed | met | `sec_mlir_dialect_v16.md` |
 | 7 | lowering-v16 rulebook installed | met | `sec_mlir_lowering_v16.md` |
 | 8 | binary32/binary64 format facts | met | § 8 |
@@ -482,7 +547,7 @@ Status values:
 
 Totals over the 41 criteria:
 
-- 33 met;
+- 35 met;
 - 5 deviation;
-- 2 partial;
+- 0 partial;
 - 1 not run.

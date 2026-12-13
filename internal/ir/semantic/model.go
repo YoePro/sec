@@ -4,6 +4,8 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+
+	"sec/internal/layout"
 )
 
 const Version uint32 = 1
@@ -297,6 +299,11 @@ type Module struct {
 	// module was analyzed for, or zero without a plan; plan-specific
 	// conversion proofs must match it (MD-104).
 	PointerWidthBits uint16
+	// BoundedMemory carries the frozen plan proof policy (target_profiles.md §41B).
+	BoundedMemory layout.BoundedMemoryFacts `json:",omitzero"`
+	// StringLiterals are the module's distinct static string literal
+	// payloads (P23 StringLiteralPlan; string_facts.go).
+	StringLiterals []StringLiteralPlan `json:",omitempty"`
 }
 
 // ConversionProof is the Sema-established exactness contract carried by
@@ -356,6 +363,11 @@ type Function struct {
 	// whose result is a direct reference: the finite set of external roots
 	// and projection paths the result may refer to (package15.md § 62).
 	ReturnOrigins []ReturnOrigin
+	// StringValues and StringOperations are the P23 StringValueFacts of
+	// every string value and the ResolvedStringOperationPlan of every string
+	// value operation (string_facts.go).
+	StringValues     []StringValueFacts            `json:",omitempty"`
+	StringOperations []ResolvedStringOperationPlan `json:",omitempty"`
 	// TypePack is set on one concrete specialization of a type-pack callable.
 	TypePack *TypePackFacts
 	// Specialization is set on one concrete specialization of a generic

@@ -31,6 +31,10 @@ func ValidateTargetProfile(definition Definition, profile ResolvedTargetProfile)
 	// Compare only family/allocation resolution, then validate resources through
 	// their canonical query path; do not erase them or invent numeric defaults.
 	selected := profile
+	if err := validateBoundedMemory(definition, selected.BoundedMemory); err != nil {
+		return fmt.Errorf("invalid target profile for %s/%s: %w", definition.OS, definition.Arch, err)
+	}
+	selected.BoundedMemory = layout.BoundedMemoryFacts{}
 	selected.ResourceLimits = ProfileResourceLimits{}
 	selected.ResourcePolicies = ProfileResourcePolicies{}
 	if selected != canonical {

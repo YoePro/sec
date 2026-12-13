@@ -1,0 +1,156 @@
+module main
+
+fn Four(arena: ref mut Arena) Result[void, AllocationError] {
+    let value := try arena.Alloc[byte](4u)
+    discard value.Len
+    return Ok()
+}
+
+fn Forward(arena: ref mut Arena) Result[void, AllocationError] {
+    try Four(arena)
+    try Four(arena)
+    return Ok()
+}
+
+fn Branch(arena: ref mut Arena, flag: bool) Result[void, AllocationError] {
+    if flag {
+        try Four(arena)
+    } else {
+        let values := try arena.Alloc[byte](9u)
+        discard values.Len
+    }
+    return Ok()
+}
+
+fn Loop(arena: ref mut Arena) Result[void, AllocationError] {
+    for _ in 0..<3 {
+        try Four(arena)
+    }
+    return Ok()
+}
+
+fn Windows(arena: ref mut Arena) Result[void, AllocationError] {
+    try Four(arena)
+    arena.Reset()
+    let values := try arena.Alloc[byte](9u)
+    discard values.Len
+    return Ok()
+}
+
+fn OpenLoop(arena: ref mut Arena, flag: bool) Result[void, AllocationError] {
+    while flag { try Four(arena) }
+    return Ok()
+}
+
+fn Other(arena: ref mut Arena) Result[void, AllocationError] {
+    let mut buffer: byte[64]
+    let mut local := Arena.FromBuffer(ref mut buffer[..])
+    let values := try local.Alloc[byte](20u)
+    discard values.Len
+    try Four(arena)
+    return Ok()
+}
+
+fn Wide(arena: ref mut Arena) Result[void, AllocationError] {
+    let values := try arena.New[int]()
+    discard *values
+    return Ok()
+}
+
+fn Two(first: ref mut Arena, second: ref mut Arena) Result[void, AllocationError] {
+    try Four(first)
+    let values := try second.Alloc[byte](9u)
+    discard values.Len
+    return Ok()
+}
+
+fn Simple() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Four(arena)
+    return Ok()
+}
+
+fn Forwarded() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Forward(arena)
+    return Ok()
+}
+
+fn Branched(flag: bool) Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Branch(arena, flag)
+    return Ok()
+}
+
+fn Repeated() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Loop(arena)
+    return Ok()
+}
+
+fn ResetWindows() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Windows(arena)
+    return Ok()
+}
+
+fn Unknown(flag: bool) Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try OpenLoop(arena, flag)
+    return Ok()
+}
+
+fn Separated() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Other(arena)
+    return Ok()
+}
+
+fn TargetWidth() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Wide(arena)
+    return Ok()
+}
+
+fn Alias() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let alias := ref mut arena
+    try Four(alias)
+    return Ok()
+}
+
+fn SeparateDomains() Result[void, AllocationError] {
+    let mut firstBuffer: byte[128]
+    let mut secondBuffer: byte[128]
+    let mut first := Arena.FromBuffer(ref mut firstBuffer[..])
+    let mut second := Arena.FromBuffer(ref mut secondBuffer[..])
+    try Two(first, second)
+    return Ok()
+}
+
+type Worker struct {}
+
+impl Worker {
+    static fn Fill(arena: ref mut Arena) Result[void, AllocationError] {
+        try Four(arena)
+        return Ok()
+    }
+}
+
+fn Static() Result[void, AllocationError] {
+    let mut buffer: byte[128]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try Worker.Fill(arena)
+    return Ok()
+}
+
+fn main() int { return 0 }

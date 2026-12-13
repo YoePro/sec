@@ -84,11 +84,16 @@ func cloneStaticVariant(variant *ResolvedStaticVariant) *ResolvedStaticVariant {
 	return &copy
 }
 
-// cloneStaticScalar detaches exact scalar values; aggregates are represented by
-// initializer subtrees instead. Nominal enum identities and text are immutable.
-// Rules: rules/compiler/compile_time_evaluation.md — §§31–32,36.
+// cloneStaticScalar detaches mutable scalar payloads, including represented
+// decimal pairs. Aggregate subtrees and nominal identities keep their own facts.
+// Rules: rules/compiler/compile_time_evaluation.md — §§31–32,36,47; MD-049 §13(1).
 func cloneStaticScalar(value DefaultConstant) DefaultConstant {
 	value.Integer = clonePlaceConstantIndex(value.Integer)
+	if value.Decimal != nil {
+		decimal := *value.Decimal
+		decimal.Coefficient = clonePlaceConstantIndex(decimal.Coefficient)
+		value.Decimal = &decimal
+	}
 	if value.Exact != nil {
 		value.Exact = new(big.Rat).Set(value.Exact)
 	}

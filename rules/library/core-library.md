@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-27
-- **Last updated:** 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
+- **Last updated:** 2026-12-13 (P20 primitive float member semantics; MD-150 surface retained); 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/library/core-library.md`
@@ -1074,6 +1074,14 @@ type property NaN: T {
 }
 ```
 
+For primitive binary floats, `Min` is the most negative finite value, `Max`
+the largest positive finite value, and `Epsilon` the next representable value
+above one minus one, in the selected format. `Infinity` and `NegativeInfinity`
+are the signed infinities; `NaN` is the canonical quiet NaN. These definitions
+integrate P20 float synchronization § 6. Named/unit/constrained associated
+constants follow § 9.4 and never bypass its restrictions.
+
+
 ## 9.2 Intrinsic instance member
 
 ```sec
@@ -1114,6 +1122,25 @@ The canonical source forms are `value.Abs`, `value.IsFinite`,
 `value.Floor`, `value.Ceiling`, `value.Truncate` and `value.Round`; the former
 zero-argument call spellings are superseded and diagnosed, with no second
 public API (MD-150 § 3(2)).
+
+### 9.3.1 Primitive float member semantics
+
+P20 float synchronization §§ 7–10 defines these semantics in the selected
+binary format, independently of whether a member is a property or a method:
+
+- `Min` and `Max` propagate NaN. For signed-zero ties `Min(-0,+0)` is `-0`
+  and `Max(-0,+0)` is `+0`.
+- `Clamp` fails with `RangeError.InvalidRange` if either bound is NaN or the
+  minimum exceeds the maximum. A NaN value with valid bounds yields `Ok(NaN)`.
+- `IsFinite`, `IsInfinite`, `IsNaN`, `IsNormal` and `IsSubnormal` are total
+  format-based classification properties.
+- `Floor` rounds toward negative infinity, `Ceiling` toward positive infinity,
+  `Truncate` toward zero and `Round` to the nearest integral value with ties
+  to even. These properties do not select a dynamic rounding environment.
+
+The source surface and inheritance/contract rules remain §§ 9.3–9.4. This
+installation does not supply the separately owned `SquareRoot` math contract.
+
 
 ## 9.4 Named, unit-bearing and constrained floats (MD-150)
 

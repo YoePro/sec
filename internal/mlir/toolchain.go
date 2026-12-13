@@ -127,6 +127,8 @@ var secVerificationPasses = []string{
 	// P20 §§ 41, 44–56, 81: exact classification, success-only candidates
 	// and ordered ConversionError reasons.
 	"--sec-verify-numeric-conversions",
+	// P23 § 36: literal UTF-8, string value provenance and byte/rune units.
+	"--sec-verify-strings",
 }
 
 // LowerSecToLLVM verifies Sec-dialect MLIR and lowers it through standard

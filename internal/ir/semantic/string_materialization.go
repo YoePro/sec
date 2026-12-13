@@ -23,13 +23,19 @@ const OpStringMaterialize OpKind = "string.materialize"
 type StringMaterializationFacts struct {
 	// A fallible-text operand is already the successful string extracted by
 	// preceding guarded CFG; materialization never receives or unwraps a Result.
-	Segments      []sema.StringConcatSegmentKind
+	Segments []sema.StringConcatSegmentKind
+	// Formatters is parallel to Segments when a segment is builtin-formatted:
+	// the Sema-selected compiler-known ToString identity of that interpolation
+	// hole, empty for every other segment. The formatted value is the operand;
+	// its text is written into the one materialization (MD-004), never into an
+	// intermediate string.
+	Formatters    []string `json:",omitempty"`
 	Failure       sema.StringMaterializationFailureMode
 	ErrorType     TypeID
 	PanicReasonID uint16
 }
 
-// buildRuntimeStringConcat consumes a maximal non-interpolated plan. Operand
+// buildRuntimeStringConcat consumes a maximal concatenation or interpolation plan. Operand
 // evaluation precedes the single materialization in source order. Fallible text
 // segments route their StringError before evaluating later segments; the same
 // protecting try handles their error and the final materialization failure.
@@ -37,7 +43,7 @@ type StringMaterializationFacts struct {
 // rules/compiler/semantic_ir.md — §17(6); MD-039 §§2–5.
 func (fb *functionBuilder) buildRuntimeStringConcat(expr ast.Expression, resultType TypeID) (builtValue, bool, error) {
 	plan, known := fb.owner.analyzer.StringConcatPlanOf(expr)
-	if !known || !plan.Runtime || plan.Interpolated || fb.owner.maxPackage < arenaLoweringPackage {
+	if !known || !plan.Runtime || fb.owner.maxPackage < arenaLoweringPackage {
 		return builtValue{}, false, nil
 	}
 	value, err := fb.buildPlannedStringMaterialization(expr, resultType, plan, nil, locationFromExpression(expr))
@@ -86,11 +92,31 @@ func (fb *functionBuilder) buildPlannedStringMaterialization(expr ast.Expression
 			if err != nil {
 				return builtValue{}, err
 			}
+		case sema.StringConcatBuiltinFormatted:
+			value, err = fb.buildFormattedSegment(segment)
+			if err != nil {
+				return builtValue{}, err
+			}
+			if facts.Formatters == nil {
+				facts.Formatters = make([]string, len(facts.Segments))
+			}
+			facts.Formatters = append(facts.Formatters, segment.CompilerKnownID)
+			operands = append(operands, value.id)
+			facts.Segments = append(facts.Segments, segment.Kind)
+			continue
+		case sema.StringConcatMaterialized:
+			value, err = fb.buildUserToStringSegment(expr, segment, plan, resultType, errorType)
+			if err != nil {
+				return builtValue{}, err
+			}
 		default:
 			return builtValue{}, fb.unsupported("runtime string materialization segment "+string(segment.Kind)+" (formatting)", expressionToken(expr))
 		}
 		operands = append(operands, value.id)
 		facts.Segments = append(facts.Segments, segment.Kind)
+		if facts.Formatters != nil {
+			facts.Formatters = append(facts.Formatters, "")
+		}
 	}
 	producedType := resultType
 	if plan.Failure == sema.StringMaterializationTry {
@@ -143,18 +169,33 @@ func verifyStringMaterialization(types *TypeTable, op Operation, values map[Valu
 	default:
 		return fmt.Errorf("invalid string.materialize failure mode")
 	}
+	if facts.Formatters != nil && len(facts.Formatters) != len(facts.Segments) {
+		return fmt.Errorf("string.materialize formatters do not match its segments")
+	}
 	for index, kind := range facts.Segments {
-		expected := TypeString
+		formatter := ""
+		if facts.Formatters != nil {
+			formatter = facts.Formatters[index]
+		}
+		if (kind == sema.StringConcatBuiltinFormatted) != (formatter != "") {
+			return fmt.Errorf("string.materialize segment %d has a formatter only when builtin-formatted", index)
+		}
+		expected := []TypeKind{TypeString}
 		switch kind {
-		case sema.StringConcatConstantString, sema.StringConcatString, sema.StringConcatFallibleText:
+		case sema.StringConcatConstantString, sema.StringConcatString, sema.StringConcatFallibleText, sema.StringConcatMaterialized:
 		case sema.StringConcatChar:
-			expected = TypeChar
+			expected = []TypeKind{TypeChar}
 		case sema.StringConcatRune:
-			expected = TypeRune
+			expected = []TypeKind{TypeRune}
+		case sema.StringConcatBuiltinFormatted:
+			if isFormattedSequence(types, values[op.Operands[index+1]].Type) {
+				continue
+			}
+			expected = formattedSegmentKinds
 		default:
 			return fmt.Errorf("unsupported string.materialize segment %q", kind)
 		}
-		if !typeHasKind(types, values[op.Operands[index+1]].Type, expected) {
+		if !typeHasKind(types, values[op.Operands[index+1]].Type, expected...) {
 			return fmt.Errorf("string.materialize segment %d has incompatible type", index)
 		}
 	}
@@ -196,4 +237,86 @@ func (fb *functionBuilder) buildFallibleTextSegment(root ast.Expression, segment
 		return builtValue{}, fmt.Errorf("fallible text operand lost its Result carrier")
 	}
 	return fb.routeCarrierValue(value, point, expressionToken(segment.Expression))
+}
+
+// formattedSegmentKinds are the scalar carriers a compiler-known ToString
+// interpolation hole formats directly into the materialization. Char and rune
+// sequences are admitted by isFormattedSequence; list, map and set values have
+// no Semantic IR representation yet and stop in buildFormattedSegment.
+var formattedSegmentKinds = []TypeKind{TypeBool, TypeByte, TypeChar, TypeRune, TypeString, TypeDecimal, TypeInt, TypeUint, TypeFloat}
+
+// buildFormattedSegment evaluates one compiler-known ToString hole exactly
+// once as its own value; the formatter identity stays with the segment.
+// Rules: rules/foundations/operators.md — §§ 29.4, 29.6(1), (6);
+// rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 19, 21.
+func (fb *functionBuilder) buildFormattedSegment(segment sema.StringConcatSegment) (builtValue, error) {
+	if segment.CompilerKnownID == "" {
+		return builtValue{}, fmt.Errorf("formatted interpolation hole lacks its compiler-known ToString")
+	}
+	typ, err := fb.owner.internType(segment.ValueType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if !typeHasKind(fb.owner.module.Types, typ, formattedSegmentKinds...) && !isFormattedSequence(fb.owner.module.Types, typ) {
+		return builtValue{}, fb.unsupported("interpolation hole formatting a "+segment.ValueType.Name+" value", expressionToken(segment.Expression))
+	}
+	return fb.buildExpr(segment.Expression, typ)
+}
+
+// isFormattedSequence admits the char and rune sequences whose compiler-known
+// ToString (CKM-TOSTRING-CHAR-SEQUENCE, -RUNE-SEQUENCE) formats them: fixed
+// arrays, shared or mutable slices and owning dynamic arrays. A char sequence
+// may fail UTF-8 validation; that failure joins the materialization's
+// StringError channel, which interpolation always protects with try.
+// Rules: rules/compiler/compiler_known_members.md — § 8(4), "ToString()";
+// rules/foundations/operators.md — §§ 29.4, 29.6(6).
+func isFormattedSequence(types *TypeTable, id TypeID) bool {
+	typ, ok := types.Lookup(id)
+	if !ok {
+		return false
+	}
+	switch typ.Kind {
+	case TypeArray, TypeSharedSlice, TypeMutableSlice, TypeDynamicArray:
+		return typeHasKind(types, typ.Element, TypeChar, TypeRune)
+	}
+	return false
+}
+
+// buildUserToStringSegment calls the Sema-selected user ToString of one
+// interpolation hole exactly once with the hole as its shared receiver, then
+// routes its Result through the materialization's protecting try like a
+// fallible-text operand: the error joins the single StringError channel and
+// only the success string becomes the segment.
+// Rules: rules/foundations/operators.md — §§ 29.4(2), 29.6(6);
+// rules/errors/errorhandling.md — §§ 11, 13.1.
+func (fb *functionBuilder) buildUserToStringSegment(root ast.Expression, segment sema.StringConcatSegment, plan sema.StringConcatPlan, stringType, errorType TypeID) (builtValue, error) {
+	point, protected := fb.failurePoint(root)
+	if segment.UserFunction == nil || plan.Failure != sema.StringMaterializationTry || !protected || point.Kind != sema.TryFailureAllocation {
+		return builtValue{}, fmt.Errorf("user ToString interpolation hole has no protecting StringError route")
+	}
+	callee := *segment.UserFunction
+	token := expressionToken(segment.Expression)
+	if !fb.owner.instanceMethodLowerable(callee) {
+		return builtValue{}, fb.unsupported("interpolation hole formatted by a user ToString of a generic or unlowerable implementation", token)
+	}
+	if err := fb.owner.declareImportedCallee(callee, token); err != nil {
+		return builtValue{}, err
+	}
+	resultType, err := fb.owner.internSignatureType(callee.ReturnType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	carrier, known := fb.owner.module.Types.Lookup(resultType)
+	if !known || carrier.Kind != TypeResult || carrier.Success != stringType || carrier.Error != errorType {
+		return builtValue{}, fmt.Errorf("user ToString must return exactly Result[string, StringError]")
+	}
+	receiver, action, err := fb.buildReceiverObject(segment.Expression, segment.Expression, callee)
+	if err != nil {
+		return builtValue{}, err
+	}
+	op := Operation{Kind: OpDirectCall, Callee: functionID(callee, fb.owner.module.Types), Operands: []ValueID{receiver.id}, ArgumentActions: []ArgumentAction{action}, Location: location(token)}
+	if err := fb.forwardAllocationContext(&op, callee, token); err != nil {
+		return builtValue{}, err
+	}
+	return fb.routeCarrierValue(fb.result(op, resultType), point, token)
 }

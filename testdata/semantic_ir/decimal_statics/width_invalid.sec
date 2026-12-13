@@ -1,0 +1,5 @@
+module main
+
+static let Invalid: decimal := 9223372036854775808m
+
+fn main() int { return 0 }

@@ -29,8 +29,9 @@ func (fb *functionBuilder) buildArenaHeadroom(e *ast.MemberExpression, plan sema
 	provider, defaulted := fb.arenaDefaultProviders[plan.InvalidationDomain]
 	defaulted = defaulted && fb.arenaDefaults[plan.InvalidationDomain]
 	// P19-20: an Arena reached through a reference parameter observes its
-	// caller-supplied domain through the parameter's referent Place.
-	parameter, callerSupplied := fb.arenaReferenceParameter(e.Object)
+	// caller-supplied domain through its current holder's referent Place.
+	parameter, named := e.Object.(*ast.Identifier)
+	callerSupplied := plan.CallerSupplied && named
 	if !borrowed && !defaulted && !callerSupplied {
 		return builtValue{}, fb.unsupported("Arena.HasResetHeadroom of an Arena not created by FromBuffer or default in this function", token)
 	}
@@ -69,7 +70,10 @@ func (fb *functionBuilder) buildArenaHeadroom(e *ast.MemberExpression, plan sema
 		facts.BackingKind, facts.RetainedBorrow, facts.ProviderPlan = "none", 0, provider
 		backing.Relation, backing.Authority = string(sema.BackingRelationOwned), string(sema.ReclamationNone)
 	}
-	boolean := fb.owner.module.Types.Intern(Type{Kind: TypeBool})
+	boolean, err := fb.boolType()
+	if err != nil {
+		return builtValue{}, err
+	}
 	loc := location(token)
 	result := fb.newValue(boolean, OwnershipImmediate, loc)
 	fb.emit(Operation{Kind: OpArenaHasResetHeadroom, Operands: []ValueID{place.id}, Results: []Value{result}, Location: loc, Arena: facts, Backing: backing})
@@ -168,20 +172,4 @@ func verifyArenaHeadroomProofs(fn *Function) error {
 		}
 	}
 	return nil
-}
-
-// arenaReferenceParameter reports whether receiver names a parameter holding
-// a reference to an Arena, the caller-supplied subset of P19-20.
-// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — § 106.
-func (fb *functionBuilder) arenaReferenceParameter(receiver ast.Expression) (*ast.Identifier, bool) {
-	identifier, named := receiver.(*ast.Identifier)
-	if !named {
-		return nil, false
-	}
-	place, resolved := fb.owner.analyzer.ResolvedPlaceOf(identifier)
-	if !resolved || place.RootKind != sema.PlaceRootParameter || len(place.Projections) != 0 || place.Type.Kind != sema.ReferenceType ||
-		place.Type.Element == nil || place.Type.Element.Name != "Arena" {
-		return nil, false
-	}
-	return identifier, true
 }

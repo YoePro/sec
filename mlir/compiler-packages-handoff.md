@@ -39,6 +39,110 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude release — P23 core string-to-array materializations (2026-12-13)
+
+Sema: new ResolvedStringArrayMaterializationPlan (internal/sema/string_array_materialization.go) for
+ToByteArray/ToCharArray of any string value and ToRuneArray of a non-Place string; shared owner helper
+coreArrayMaterializationOwner in rune_array_materialization.go; allocation kinds string-to-byte-array and
+string-to-char-array admitted in IsDynamicArrayAppendGrowth. Semantic IR: new string.byte-at and
+string.decode-next ops (string_values.go, string_facts.go units, verifier/printer), builder in
+string_array_materialization.go, wired in call_construction.go; coreArrayMaterializationBoundary now only
+names receivers without a plan. Sec MLIR: Pure sec.string.byte_at/sec.string.decode_next (SecSliceOps.td,
+SliceOps.cpp), emitted by emitStringValue; the LLVM gate rejects them. P18 boundary tests became positive
+tests (package18_source_test.go, package18_producer_test.go).
+
+### Claude release — P23 interpolation holes beyond scalars (2026-12-13)
+
+Sema: inferInterpolatedStringLiteral records the receiver reference plan of a user ToString hole
+(analyzer_inference.go); IsLowerableStringMaterialization treats materialized-string like fallible-text.
+Semantic IR: buildReceiverArgument split into receiverReferenceType/buildReceiverObject
+(reference_receiver.go, behavior unchanged for calls); user ToString and char/rune sequence segments in
+string_materialization.go. sec.string.materialize verifier admits materialized-string and char/rune
+sequences. Note: Sema TestImplInvalidFixture, TestUnitMetadataDeclarationsAreUnique and
+TestParameterUsageCompleteOperations fail also with HEAD versions of my Sema files (someone's in-progress
+parser/usage work).
+
+### Claude release — P23 runtime interpolation in Semantic IR and Sec MLIR (2026-12-13)
+
+No claim was posted beforehand; recorded at release. Sema IsLowerableStringMaterialization now admits
+interpolated plans (internal/sema/string_materialization.go); Semantic IR builds them as string.materialize
+with StringMaterializationFacts.Formatters for builtin-formatted holes (string_materialization.go,
+failure_set_try.go, string_append.go, printer.go, expressionToken in builder.go); sec.string.materialize
+gains an optional formatters property. Fixture append_interpolation_boundary.sec renamed to
+append_interpolation.sec (now builds). User ToString and sequence/collection holes stay named boundaries.
+
+### Claude release — P23 sec.string.materialize in Sec MLIR (2026-12-13)
+
+New op sec.string.materialize (SecSliceOps.td, verifier in SliceOps.cpp), emitter emitStringMaterialize
+(internal/lowering/secmlir/string_values.go, dispatch in emitter.go), --sec-verify-strings constant-segment
+check, lit tests. TestMD039StringMaterializationBoundary was replaced by TestStringMaterializeEmitsSecMLIR
+(emission now succeeds at package 19/schema 15). The LLVM gate still rejects the op. Note for Codex: your
+in-progress MD-152 change in emitter_options.go currently fails secmlir
+TestDynamicArrayPayloadSizeVerifiesWithRealDialect and TestEmitHardwareBindingRoot ("Semantic IR
+bounded-memory facts do not match the selected plan"); not touched by me.
+
+### Claude release — MD-152 rulebook sync and P23 concatenation split (2026-12-13)
+
+MD-152 integrated: projects.md § 19(14a) (bounded_memory key), target_profiles.md § 41B, allocation.md
+§§ 22(5a)/28A(5), arena.md §§ 87(6)/88(4)/89(5)/113(4)/114(4)/114A/115(3), package19 §§ 82/83/131/134/155
+amendments; correction archived in rules/corrections/applied/, MD-152 removed from missing-decisions.yaml
+(last_id unchanged). Governance: P19-13/26/27/37 texts no longer say "blocked by the open MD-152"; new
+platform.target-profiles item for bounded_memory resolution. No code change except one comment in
+cmd/compiler/analyse_arena_demand.go. Also: types.yaml concatenation item split into Sec MLIR
+materialize + interpolation; new lowering.sec-mlir-package27 item for the native hosted implicit
+allocation context.
+
+### Claude release — P23 string facts and --sec-verify-strings (2026-12-13)
+
+No claim was posted beforehand; recorded here at release. New internal/ir/semantic/string_facts.go:
+Build derives StringLiteralPlan, StringValueFacts and ResolvedStringOperationPlan (DeriveStringFacts),
+and verifyModule checks them. A hand-built module must call semantic.DeriveStringFacts before Verify or
+Emit. New MLIR pass mlir/lib/Analysis/VerifyStrings.cpp. Shared files touched:
+internal/mlir/toolchain.go (secVerificationPasses gains --sec-verify-strings), toolchain_test.go
+(the pinned script now has $8=--sec-verify-strings), internal/lowering/secmlir/emitter_test.go and
+mlir/lib/Analysis/CMakeLists.txt.
+
+### Claude release — string descriptor on freestanding and rtos profiles (2026-12-13)
+
+Owner decision 2026-12-13 (layout.md § 20(8)): freestanding and rtos use the hosted {ptr, byte_len}
+descriptor at their index width. SecToLLVM.cpp hostedProfile became descriptorProfile (hosted,
+freestanding, rtos); a module without a recorded profile is still rejected. New test
+cmd/compiler/string_profiles_native_test.go lowers the string fixtures for Cortex-M, RISC-V32, wasm32/64
+and FreeRTOS to LLVM IR. Object emission for those targets is still a separate target capability.
+
+### Claude release — native named string types (2026-12-13)
+
+sema.IsStringValueType (named chains over builtin string): equality/order, len(...) and identity-only
+named conversions now cover named strings. Semantic IR reads the base with named.convert. Sec MLIR
+named.convert admits a string carrier (SecOps.cpp); sec-integer-to-arith leaves that form legal
+(SecIntegerToArith.cpp, shared file: two small guarded edits); sec-lower-strings maps !sec.named over
+string to the descriptor; entry gate requires hosted. Derived struct equality over a named string field
+now reads the base (struct_equality.go). New fixture named_strings.sec, Sema test
+internal/sema/named_string_values_test.go.
+
+### Claude release — native string IndexOf and LastIndexOf (2026-12-13)
+
+New dialect ops sec.string.index_of (source, needle, start → uint rune index, i1 found) and
+sec.string.last_index_of (source, needle → index, found), lowered in sec-lower-strings to text helpers
+(__sec_string_index_of/last_index_of, __sec_runes_before, __sec_rune_byte_offset). Semantic IR
+string.index-of/last-index-of with a CFG to Some/None of the call's Option[uint]. Sema:
+ResolvedStringOperationIndexOf/IndexOfFrom/LastIndexOf. New native fixture string_positions.sec
+(registered in cmd/compiler/native_track_test.go). Touched only Claude-owned string files; no Codex area.
+
+### Claude release — native structs, fixed arrays, string storage, order and search (2026-12-13)
+
+LLVM track now lowers struct and fixed-array values (sec-lower-tagged-values: literal struct in declaration
+order, LLVM array of N slots; runtime index via an entry-block slot; sec.fail.bounds traps), string storage
+(sec-lower-strings: one descriptor slot), and sec.string.compare/starts_with/ends_with/contains (new dialect
+ops; helpers parsed from LLVM dialect text). Sema: ResolvedStringCompareLT/LE/GT/GE and
+ResolvedStringOperationOf (core string.Compare/StartsWith/EndsWith/Contains by resolved callee). The
+decimal and integer-enum passes now also transport struct/array ops. builder.go storageAllowed admits builtin
+string from package 14 (MD-039 append still gated by allocation). Codex note: cmd/compiler
+TestIfTryConditionsUnsupportedResultBoundary became TestIfTryStructPayloadRunsNatively (fixture
+if_try/struct_payload.sec): no Result payload kind that reaches MLIR is unrepresented any more; output
+preservation stays covered by the other boundary tests. TestCallSpreadSemanticIRPipeline now runs natively.
+Open P23 points remain in governance/types.yaml frontend.types-core.
+
 ### Claude release — P23 string values, len(text) and ToString identity on native (2026-12-11)
 
 Hosted string descriptor {ptr, byte_len} (layout.md § 20(6)-(8)). Native now: string literals, params and
@@ -2386,56 +2490,104 @@ routes the named constants through Scale(...) since they now fold like
 float64.Max. Tests in sema, ir/semantic and cmd/compiler
 float_contract_constants_test.go. Working set released.
 
-## Codex release — canonical deferred ownership ends (2026-12-11)
+## Codex release — decimal static MLIR/scalar native transport (2026-12-13)
 
-Continued frontend.defer-cleanup-state-isolation's partial future-effect point.
-No checklist movement: control_flow Remaining 23 -> 23, Partial 7 -> 7.
-ResolvedDeferPlan now carries detached direct ownership cancellations filtered
-by exact deferred Body identity, preserving moves/discard/release and subobject
-Places. Source sorting is diagnostic order, not a runtime schedule. Immediate
-and nested-callable ends are excluded. IR's markDeferConsumedOwners now consumes
-canonical cleanup registrations/captures/ends instead of traversing body syntax.
-It selects writable captured storage without consuming anything at registration.
+P20 existing decimal/unit static partial advanced, without subdivision or whole
+closure: Remaining 2 -> 2, Partial 1 -> 1, Implemented unchanged; lowering.yaml
+Remaining 90 -> 90. Earlier producer details/evidence remain in P20 report and
+ledger; obsolete own release removed. All working sets released.
 
-Released: new sema/deferred_ownership.go/test; defer_plans.go;
-IR/defer_producer.go, new deferred_ownership_test.go;
-testdata/control_flow/deferred_ownership/{valid,ir}.sec; control_flow.yaml.
-No sec/, testing.yaml, native runtime, MLIR C++ or float/default/union edits.
-Previous own finished release removed; its evidence remains in governance.
-All working sets released.
+Exact {decimal={coefficient string,scale signed-value i32}} recipe is documented
+in dialect §44(3) and verified recursively for scalar/array/struct/variant leaves.
+New focused StaticDecimalInitializers.cpp/.h and static_decimal.go emitter;
+small SecOps.cpp hooks preserve Claude's unrelated named-string edits.
+New DecimalStatics.cpp/.h plus a small Decimals.cpp hook lower scalar primitive/
+named decimal globals, loads and stores in the existing decimal pass. Constant
+LLVM carrier initializers preserve exact pairs and target padding, local statics
+initialize once. Preflight rejects missing/mismatched symbols, immutable stores
+and address-taken/reference-dependent statics. Concurrent container/string
+changes preserved. No sec/, allocator or new source semantics.
 
-Passed broad defer/cleanup race: Sema 3.674s, IR 1.821s, emission 1.015s;
-full IR 14.219s/emission 3.366s; vet. Sema tests include conditional moves and
-discards, field ends, local resources, callable exclusion and detached queries.
-IR tests cover whole-root consuming defer and a syntax-free consumer test that
-rejects local/foreign ownership ends. A temporary Go overlay of the old AST
-consumer reproduces the same unsupported outer-storage error for conditional
-consumption; no new execution support for that case or deferred field discard
-is claimed. Generalized borrow/write and transitive resource modelling plus
-cleanup-edge application remain open. Traceability still reports LT-B3c,
-28 external undocumented helpers and one stale baseline, none from this work.
-Full Sema/repository/native not rerun.
+Remaining within the same partial: physical aggregate/variant statics, unit
+quantity representation, upstream frozen CTE facts for a source signed-minimum
+decimal initializer (source capability boundary observed; the already-typed
+signed-minimum pair lowers correctly in dialect tests). Source native fixture
+uses a negative in-range coefficient; no source-minimum success claimed.
 
-## Codex release — primitive float switches (2026-12-11)
+Tests: full lit 311/311; actual source native/32-64-bit carrier and existing
+arithmetic/float-static regressions 56.893s, no skips; static/decimal race Sema
+1.313s, IR 1.120s, emitter 1.232s; full IR 13.967s/emitter 25.456s; vet passed.
+Recipe/access lit negatives cover canonical spelling, overflow and metadata;
+positive tests retain signed coefficient minima and int32 scale extrema.
+Rulebooks 117/134 validated; ledger check/fmt/path/diff pass. Traceability still
+fails on external LT-B3c references, 25 external undocumented helpers and two
+external stale entries after removing exactly our two newly documented static
+emitter entries. Full repository acceptance is not claimed.
 
-Continued frontend.switch-statements-v2's broad code-generation point. Primitive
-float/float32/float64 subjects now lower to ordered P20 comparisons for value,
-relational and open/closed/half-open range cases. Sema contextualizes primitive
-float range literals (including negative float32 literals); declared identities
-and existing compatibility checks remain authoritative. No new conversion rule.
-Remaining 23 -> 23, Partial 7 -> 7: no whole checklist point closed. String,
-decimal, generalized named/unit/mixed-width cases and the full matrix remain.
+## Codex release — MD-152 plan policy and P19 entry boundary (2026-12-13)
 
-Released: IR switch.go/new switch_float.go; Sema analyzer_switch_coverage.go/new
-switch_float_bounds.go; focused IR/emission/compiler switch_float_test.go;
-testdata/control_flow/switch_float/valid.sec; control_flow.yaml; two documented
-functions removed from traceability baseline. No sec/, runtime or MLIR C++ edits.
-Previous own finished yamlstatus release removed; evidence remains in governance.
+Closed the policy-resolution item in platform.target-profiles (Remaining
+30 → 29, platform.yaml 243 → 242). P19 Remaining 9 → 9 and Partial 4 → 4.
+Manifest scopes, mandatory strict constraints, default permissive and policy
+provenance share the target resolver. Policy and provenance enter profile and
+scalar-plan fingerprints and reach compiler/LSP analysis and Semantic IR.
+Legacy scalar plans use the canonical permissive default for compatibility.
+Strict plans stop at Sec MLIR emission with a named capability diagnostic
+pending the P19 demand/capacity verifier. The diagnostic matrix and the
+guaranteed backing and shared-pool proofs remain on their existing P19 rows.
 
-Passed switch/float race tests: Sema 1.724s, IR 2.903s, emission 3.441s, CLI
-38.753s; full IR 15.719s/emission 4.828s and vet. Verified IR/MLIR cover 32/64-bit
-scalar plans, ordered predicates and single subject evaluation. Native test added
-for NaN, infinities, signed zero, endpoints, lazy cases and fallthrough; skipped
-because SEC_MLIR_BIN is unset, so native execution is not claimed. Traceability
-still reports LT-B3c matrix references, 19 external helpers and one stale baseline,
-none from this working set. All working sets released.
+Full layout, target, project, projectconfig, Semantic IR and emitter suites
+passed. Focused compiler and LSP regressions, vet, ledger validation and
+diff check passed. Buildinfo TestExplicitSourceFacts reports unused pattern
+bindings with both the current resolver and the original source via overlay.
+Traceability still has LT-B3c references and external working-set findings.
+No sec/ or C++ edits. Working set released.
+
+## Codex release — P19-13 Arena demand diagnostics (2026-12-13)
+
+P19-13 moved to partial. P19 Remaining 9 → 8, Partial 4 → 5 and Implemented
+59 → 59. Sema reports S1305 at the Arena creation when represented strict demand
+is unknown or unbounded, backing extent is missing, or the reservation upper
+bound exceeds the extent. The diagnostic carries Unproven proof state and plan
+provenance. Permissive mode emits A2014 for unknown demand during deep analysis
+and A2015 for unbounded demand with limited backing. The CLI uses the shared
+diagnostics and describes a bound above capacity as unproven fit.
+
+Proven capacity exceedance and successful strict proofs, including guaranteed
+capacity, overhead, shared pools and ambient context, remain open. P19-26's
+strict emission gate remains in effect. Arena/compiler/LSP regression selection,
+focused CLI and LSP proof tests, diagnostic explanation coverage and vet passed.
+Traceability has the previous LT-B3c findings and unrelated working-set entries.
+No sec/ or C++ edits. Working set released.
+
+## Codex release — P19-26 zero allocation proof (2026-12-13)
+
+P19-26 moved to partial. P19 Remaining 8 → 7, Partial 5 → 6, Implemented 59 → 59.
+Under a matching strict plan, the Sec MLIR emission gate admits closed modules
+with canonical allocation-free callable effects and no Arena/context state.
+Call target checks include deferred bodies. Missing, unknown and allocating
+effects, foreign and separate-unit calls, and Arena state still require their
+own proof. The result uses the existing emission path.
+
+Strict Linux/amd64 source with a local call built and ran with exit 42.
+Focused proof, policy and P19 tests, full Semantic IR/emitter suites and vet
+passed. JSON IR round-trip and negative checks preserve the proof boundary.
+Traceability retains prior LT-B3c and unrelated working-set findings. Finite
+nonzero demand, guaranteed capacity/overhead and shared pools remain open.
+No C++ or sec/ edits. Working set released.
+
+## Codex release — P19-13 impossible allocation Result handling (2026-12-13)
+
+Corrected arena.md §89/P19 §83. The impossible allocation check now runs
+at try Result consumption (including protected member chains). S1306 marks
+proven-impossible success as Invalid and reports bytes, element count/type,
+alignment and the plan. Explicit Result handling keeps the typed checked
+allocation. Independent strict-demand obligations remain in force.
+
+A direct wildcard exhaustion match lowers to checked schema-15 Sec MLIR and
+passes the Arena/context verifiers on armv7 and amd64. Binding the owned success
+payload still hits the existing P17-37 untracked-subject lowering boundary.
+Sema covers bodyless and local try, chains, New/Alloc, both policies and widths.
+Arena, CLI, diagnostics and IR regression selection and vet passed. Traceability
+retains previous external failures. P19 Remaining 7 → 7, Partial 6 → 6;
+P19-13 advanced, no whole point closed. Working set released.

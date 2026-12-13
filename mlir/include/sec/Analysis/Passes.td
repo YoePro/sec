@@ -123,6 +123,11 @@ def SecVerifyNumericConversions : Pass<"sec-verify-numeric-conversions", "mlir::
   let dependentDialects = ["mlir::cf::ControlFlowDialect"];
 }
 
+def SecVerifyStrings : Pass<"sec-verify-strings", "mlir::ModuleOp"> {
+  let summary = "Verify P23 string literal bytes, string value provenance and byte/rune unit separation";
+  let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
 def SecVerifyFloatSemantics : Pass<"sec-verify-float-semantics", "mlir::ModuleOp"> {
   let summary = "Verify strict Sec binary floating semantics and Clamp guards";
   let dependentDialects = ["mlir::arith::ArithDialect", "mlir::cf::ControlFlowDialect"];

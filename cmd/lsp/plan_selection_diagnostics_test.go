@@ -1,6 +1,7 @@
 package main
 
 import (
+	platformtarget "sec/internal/platform/target"
 	"strings"
 	"testing"
 )
@@ -67,5 +68,29 @@ func TestPlanTrustDiagnostics(t *testing.T) {
 	}
 	if extra := planSelectionDiagnostics("[project]\nname = \"demo\"\n\n[analysis.trust]\nexternal_contracts = []\n"); len(extra) != 0 {
 		t.Fatalf("empty authorization reported %+v", extra)
+	}
+}
+
+// MD-152 §2(4): editor plans use the same frozen policy and manifest scope.
+func TestBoundedMemoryLSP(t *testing.T) {
+	definition, ok := platformtarget.Find(platformtarget.Target{OS: "linux", Arch: "amd64"})
+	if !ok {
+		t.Fatal("missing test target")
+	}
+	manifest := "[variant.v]\nos = \"linux\"\narch = \"amd64\"\n[variant.v.allocation]\nbounded_memory = \"strict\"\n"
+	plan, err := lspProfileScalarPlan(definition, manifest, "", "v")
+	if err != nil || plan.BoundedMemory.Policy != "strict" || plan.BoundedMemory.Provenance != "variant.v.allocation" {
+		t.Fatalf("plan = %+v, %v", plan.BoundedMemory, err)
+	}
+	base, err := definition.ScalarPlan()
+	if err != nil || base.Fingerprints().Plan == plan.Fingerprints().Plan {
+		t.Fatalf("missing plan identity change: %v", err)
+	}
+	if got := planSelectionDiagnostics(manifest); len(got) != 0 {
+		t.Fatal(got)
+	}
+	got := planSelectionDiagnostics(strings.Replace(manifest, "\"strict\"", "\"invalid\"", 1))
+	if len(got) != 1 || got[0].Range.Start.Line != 3 || !strings.Contains(got[0].Message, "bounded_memory") {
+		t.Fatalf("diagnostics = %+v", got)
 	}
 }

@@ -772,8 +772,12 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitArrayReplace(operation, values)
 	case semantic.OpBoundsFailure:
 		fmt.Fprintf(&e.out, "\"sec.fail.bounds\"() {operation = %s} : () -> ()", mlirString(operation.ArrayOperation))
-	case semantic.OpStringByteLength, semantic.OpStringEquals:
+	case semantic.OpStringByteLength, semantic.OpStringEquals, semantic.OpStringCompare,
+		semantic.OpStringStartsWith, semantic.OpStringEndsWith, semantic.OpStringContains,
+		semantic.OpStringIndexOf, semantic.OpStringLastIndexOf, semantic.OpStringByteAt, semantic.OpStringDecodeNext:
 		return e.emitStringValue(operation, values)
+	case semantic.OpStringMaterialize:
+		return e.emitStringMaterialize(function, operation, values)
 	case semantic.OpStringRuneLength:
 		if e.isStringValueOperand(operation, values) {
 			return e.emitStringValue(operation, values)
@@ -1830,7 +1834,7 @@ func (e *emitter) emitStaticGlobal(static semantic.Static) error {
 	case static.Initializer.Float != nil:
 		// P20 §§ 74, 76: the canonical payload, never a lexeme.
 		initial = staticFloatLeaf(*static.Initializer.Float)
-	case static.Initializer.Variant != nil || static.Initializer.Enum != nil || static.Initializer.String != nil:
+	case static.Initializer.Decimal != nil || static.Initializer.Variant != nil || static.Initializer.Enum != nil || static.Initializer.String != nil:
 		// A tagged value, enum case or string keeps its typed tree
 		// (compile_time_evaluation.md § 32(3); SVV-2).
 		initial = staticInitialKind(static.Initializer)
@@ -1848,7 +1852,9 @@ func (e *emitter) emitStaticGlobal(static semantic.Static) error {
 }
 
 // staticComponentsText prints a static aggregate initializer as a nested
-// array of decimal/bool leaves in declaration or index order.
+// array of typed leaves in declaration or index order.
+// Rules: rules/compiler/compile_time_evaluation.md — §32;
+// rules/mlir/sec_mlir_dialect.md — §44(3).
 func staticComponentsText(initializer semantic.StaticInitializer) string {
 	switch {
 	case initializer.Aggregate:
@@ -1863,6 +1869,8 @@ func staticComponentsText(initializer semantic.StaticInitializer) string {
 		return mlirString(fmt.Sprintf("%t", *initializer.Bool))
 	case initializer.Float != nil:
 		return mlirString(staticFloatLeaf(*initializer.Float))
+	case initializer.Decimal != nil:
+		return staticDecimalText(*initializer.Decimal)
 	case initializer.Variant != nil:
 		if initializer.Variant.Payload == nil {
 			return "{variant = " + mlirString(initializer.Variant.Name) + "}"
@@ -1877,8 +1885,11 @@ func staticComponentsText(initializer semantic.StaticInitializer) string {
 }
 
 // staticInitialKind names a static's tree initializer kind in `initial`.
+// Rules: rules/mlir/sec_mlir_dialect.md — v11.41, §44(3).
 func staticInitialKind(initializer semantic.StaticInitializer) string {
 	switch {
+	case initializer.Decimal != nil:
+		return "decimal"
 	case initializer.Variant != nil:
 		return "variant"
 	case initializer.Enum != nil:

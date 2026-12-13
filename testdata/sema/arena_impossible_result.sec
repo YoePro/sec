@@ -1,0 +1,11 @@
+module main
+
+fn main() int {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let allocation := arena.Alloc[int64](4u)
+    match allocation {
+        Ok(_) => { return 1 }
+        Err(_) => { return 0 }
+    }
+}

@@ -96,7 +96,7 @@ func Resolve(request Request) *sema.BuildInfoSnapshot {
 	if len(errs) != 0 {
 		return nil
 	}
-	profile, err := platformtarget.ResolveTargetProfile(definition, selection.Profile, string(selection.AllocationMode), selection.Provider)
+	profile, err := selection.ResolveTargetProfile(definition)
 	if err != nil {
 		return nil
 	}

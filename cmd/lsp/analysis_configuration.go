@@ -173,7 +173,7 @@ func newTargetLSPAnalyzer(uri string, program *ast.Program, overlay sourceOverla
 		analyzer.SetPitfallSourcePriority([]string{sourcePath})
 		return analyzer
 	}
-	if plan, err := lspScalarPlan(sourcePath); err == nil {
+	if plan, err := lspScalarPlanForOverlay(sourcePath, overlay); err == nil {
 		analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(plan, depth)
 		analyzer.SetPitfallSourcePriority([]string{sourcePath})
 		return analyzer

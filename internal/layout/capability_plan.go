@@ -14,6 +14,8 @@ import "maps"
 // rules/concurrency/channels.md §56 (independent channel combinations).
 // rules/concurrency/scheduling.md §47 (independent scheduler declarations).
 func capabilityPlanBase(p ResolvedScalarPlan) ResolvedScalarPlan {
+	// MD-152 §41B: proof policy does not change target operation capability.
+	p.BoundedMemory = BoundedMemoryFacts{}
 	p.Atomics = AtomicCapabilities{}
 	p.IPC = IPCCapabilities{}
 	p.Mutex = MutexCapabilities{}

@@ -25,6 +25,11 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			return fb.buildRuneArrayMaterialization(call, member, plan)
 		}
 	}
+	if plan, materialized := fb.owner.analyzer.ResolvedStringArrayMaterializationOf(call); materialized {
+		if member, ok := call.Callee.(*ast.MemberExpression); ok {
+			return fb.buildStringArrayMaterialization(call, member, plan)
+		}
+	}
 	if boundary, ok := fb.coreArrayMaterializationBoundary(call); ok {
 		return builtValue{}, boundary
 	}
@@ -84,6 +89,11 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	if member, identity := fb.stringToStringIdentityCall(call); identity {
 		return fb.buildStringToStringIdentity(call, member)
+	}
+	if operation, selected := fb.owner.analyzer.ResolvedStringOperationOf(call); selected && fb.owner.maxPackage >= stringValuePackage {
+		if member, ok := call.Callee.(*ast.MemberExpression); ok && fb.receiverIsStringValue(member.Object) {
+			return fb.buildStringOperationCall(call, operation)
+		}
 	}
 	resolved, ok := fb.owner.analyzer.ResolvedCallTarget(call)
 	if !ok {

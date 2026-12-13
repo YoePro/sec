@@ -110,13 +110,13 @@ integrations:
       - command: go run ./cmd/compiler sema testdata/lsp/named_string_underlying_members_valid.sec
         result: passed with 0 errors and 0 warnings
     cross_references:
-      - Semantic IR lowering of named string parameters remains blocked by the separately governed Package 13 non-scalar parameter limitation
+      - Semantic IR and native lowering of named string values, parameters and inherited core members landed 2026-12-13 under types.yaml frontend.types-core (P23 named string types)
       - The complete net/url module currently stops at missing function bodies in percent.sec before semantic analysis
 
   - id: compiler.compiler-known-surfaces
     area: compiler-known-types-members-interfaces-platform-identities
     status: partial
-    revised: "2026-12-01"
+    revised: "2026-12-13"
     repository_baseline: 998d8d1
     rules:
       - rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md
@@ -284,9 +284,9 @@ integrations:
       - audit every compiler-known Sec declaration for complete canonical syntax/owning module and mark compiler-only structures explicitly
       - route compiler-known platform/resource identities from the frozen CompilationPlan
     verification:
-      - command: "go test ./internal/sema -run 'Float|Contract|Default|CompileTime|Literal|Numeric|Negat|Shap|Unit'; go test ./internal/ir/semantic; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'Float|Named|Contract|Literal|Decimal'; go test ./cmd/lsp -run Float"
-        result: "Passed 2026-12-11 (Sema 10.7s with only the pre-existing concurrent TestUnitMetadataDeclarationsAreUnique failure, IR 11.5s, CLI 174.6s with an overlay excluding the other agent's in-progress cmd/compiler/defer_lifecycle_test.go, LSP 3.7s, vet clean) — closes the whole MD-150 checked getters item; TestFloatCheckedGettersRunNatively and TestFloatMembershipConversionRunsNatively run on the native track."
-      - command: "go test ./internal/sema -run 'Float|Contract|Default|CompileTime|Range|Membership'; go test ./internal/ir/semantic -run 'TestContractDerivedFloatConstantsLowerAsConstants|Float'; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'Float|Named|Contract|Constant'; go test ./cmd/lsp -run Float; go vet ./internal/sema ./internal/ir/semantic"
+      - command: go test ./internal/sema -run 'Float|Contract|Default|CompileTime|Literal|Numeric|Negat|Shap|Unit'; go test ./internal/ir/semantic; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'Float|Named|Contract|Literal|Decimal'; go test ./cmd/lsp -run Float
+        result: Passed 2026-12-11 (Sema 10.7s with only the pre-existing concurrent TestUnitMetadataDeclarationsAreUnique failure, IR 11.5s, CLI 174.6s with an overlay excluding the other agent's in-progress cmd/compiler/defer_lifecycle_test.go, LSP 3.7s, vet clean) — closes the whole MD-150 checked getters item; TestFloatCheckedGettersRunNatively and TestFloatMembershipConversionRunsNatively run on the native track.
+      - command: go test ./internal/sema -run 'Float|Contract|Default|CompileTime|Range|Membership'; go test ./internal/ir/semantic -run 'TestContractDerivedFloatConstantsLowerAsConstants|Float'; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'Float|Named|Contract|Constant'; go test ./cmd/lsp -run Float; go vet ./internal/sema ./internal/ir/semantic
         result: "Passed 2026-12-10 (Sema 8.9s, IR 0.83s, CLI 44.0s + 58.3s, LSP 3.3s, vet clean): closes the whole MD-150 contract-derived associated constants item; TestContractDerivedFloatConstantsRunNatively runs on the native track. testdata/build/native/named_float.sec now routes Measurement.Max/Infinity through Scale(...) because named float constants fold at compile time exactly like float64.Max (S3002 on a constant condition). Traceability lists none of the new helpers."
       - command: go run ./cmd/compiler check sec/stdlib/io
         result: "2026-12-01 whole IO module check remains blocked by four unrelated existing diagnostics: S1091 mixed IndexError/CollectionError binding in transfer.sec:81 and three undefined STDOUT references in write.linux.amd64.sec:24,30,33. The actual directory/file source plus interfaces compile in the focused explicit-target consumer test. Existing whole-str MD-126 Slice migration failures are unchanged. No whole IO/str/URL module or native execution success is claimed."
@@ -390,3 +390,4 @@ integrations:
       - "compiler/LSP sharing completion (2026-10-09): existing fundamental member/global-function registry consumers and the previously absent interface-requirement/value tooling path now share canonical metadata. This closes one full registry-sharing point: compiler-known-surfaces remaining 8 to 7 and core total 13 to 12. The temporal capability-plan and runtime/IR lowering points remain open; presentation of the normative requirement does not implement or validate target capabilities. No clock service, MLIR syntax or new MLIR operation is introduced."
       - Iterator registry completion is the compile-time interface/conformance boundary; it introduces no interface object, virtual dispatch or new MLIR operation. Existing iterator dependency, readiness, ownership and maintained lowering integrations retain their scopes. Compiler-known-surfaces remaining decreases from 9 to 8 and core total from 14 to 13. Broader compiler/LSP registry sharing remains separately listed.
       - "this closes the compiler-authority/visibility boundary only: no new MLIR operation or inline MLIR/LLVM source syntax is introduced. The existing LLVM string-slice descriptor emission remains the compatibility implementation, and core.string-slice-helper keeps its five low-level syntax, migration, compatibility-removal and lifetime requirements; MD-052 remains open. Internal callable representation is separately deferred until the real helper migration supplies a callable body. Compiler-known-surfaces remaining decreases from 10 to 9, and core total from 15 to 14."
+      - "P20-37 synchronization (2026-12-13): canonical float rules now reside in types.md §§11/25.3, operators.md §24, core-library.md §9, runtime_checks.md §28 and semantic_ir.md §§58–59/124. Primitive/implemented named float operations, conversions and verifiers retain their existing implementation evidence; MD-150 unit-bearing values/lowering and decimal/unit statics remain with lowering.sec-mlir-package20 and their type owners. Explicit floating/decimal target rounding remains partial in frontend.units-v2. No source/capability implementation is inferred from normative v13–v16 incorporation; this reconciliation closes no additional checklist point."

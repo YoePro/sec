@@ -1,0 +1,75 @@
+// P23/P24 strings in storage and aggregates on the hosted descriptor
+// (layout.md §§ 12-13, 20(6); package23.md § 7): let mut string locals, string
+// struct fields, fixed arrays of string, Result and union payloads, and a
+// stored Result[string, StringError]. Each failed check returns its own status.
+module main
+
+type Person struct {
+    name: string,
+    age: int,
+}
+
+type Message union {
+    Text(string),
+    Code(int),
+}
+
+fn pick(first: bool) string {
+    if first {
+        return "först"
+    }
+    return "sist"
+}
+
+fn rename(person: Person, name: string) Person {
+    return Person{name: name, age: person.age}
+}
+
+fn size(message: Message) uint {
+    return match message {
+        Text(text) => text.SizeOf
+        Code(_) => 0
+    }
+}
+
+fn isZ(result: Result[string, StringError]) bool {
+    return match result {
+        Ok(text) => text == "z"
+        Err(_) => false
+    }
+}
+
+fn main() int {
+    let mut text := "a"
+    let mut i := 0
+    while i < 3 {
+        text = pick(i == 0)
+        i += 1
+    }
+    if text != "sist" {
+        return 1
+    }
+    let mut person := Person{name: "Åsa", age: 4}
+    if person.name.Len != 3 || person.name.SizeOf != 4 {
+        return 2
+    }
+    person.name = "Bo"
+    person = rename(person, person.name)
+    if person.name != "Bo" || person.age != 4 {
+        return 3
+    }
+    let mut names := ["x", "yy", text]
+    names[0] = person.name
+    if names[0] != "Bo" || names[1].SizeOf != 2 || names[2] != "sist" || names.Len != 3 {
+        return 4
+    }
+    if size(Message.Text("hej")) != 3 || size(Message.Code(1)) != 0 {
+        return 5
+    }
+    let mut result := text.ToString()
+    result = "z".ToString()
+    if !isZ(result) {
+        return 6
+    }
+    return 0
+}

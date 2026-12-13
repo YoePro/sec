@@ -38,3 +38,58 @@ func TestBuildInfoFieldsRunNatively(t *testing.T) {
 		t.Fatal("building with BuildInfo changed the manifest")
 	}
 }
+
+// TestBuildInfoValuesRunNatively keeps the whole BuildInfo value and its
+// string and Option fields at run time: the value is passed and returned,
+// string fields compare by content and the Option fields are matched (MD-143
+// § 113B(2); layout.md §§ 13, 15, 20(6)). The status names the first failed
+// expectation.
+// Rules: rules/compiler/compiler_known_members.md — § 113B(2)-(4);
+// rules/memory/layout.md — §§ 13, 15, 20(6).
+func TestBuildInfoValuesRunNatively(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	manifest := strings.NewReplacer("os='linux'", "os='"+runtime.GOOS+"'", "arch='arm64'", "arch='"+runtime.GOARCH+"'").Replace(buildInfoManifest)
+	source := writeBuildInfoProject(t, manifest)
+	program := `module main
+
+fn keep(info: BuildInfo) BuildInfo {
+    return info
+}
+
+fn hasUserVersion(info: BuildInfo) bool {
+    return match info.VersionUserDefined {
+        Some(_) => true
+        None => false
+    }
+}
+
+fn main() int {
+    let info := keep(BuildInfo.Current())
+    if info.ProjectName != "Worker Project" || info.TargetName != "worker" || info.BuildProfile != "debug" {
+        return 1
+    }
+    if info.VariantName != "arm" || info.ProjectUUID.SizeOf != 36 || info.VersionRendered.Len == 0 {
+        return 2
+    }
+    if hasUserVersion(info) {
+        return 3
+    }
+    let mut name := info.ProjectName
+    name = keep(info).TargetName
+    if name != "worker" {
+        return 4
+    }
+    return 42
+}
+`
+	if err := os.WriteFile(source, []byte(program), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var exit *exec.ExitError
+	if err := runNativeProgram(t, source); !errors.As(err, &exit) || exit.ExitCode() != 42 {
+		t.Fatalf("status = %v, want 42", err)
+	}
+}

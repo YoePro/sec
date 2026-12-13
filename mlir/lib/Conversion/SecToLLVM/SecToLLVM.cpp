@@ -112,15 +112,39 @@ bool isScalarTaggedType(Type type) {
   return true;
 }
 
+// A fixed array of represented elements with a canonical length; filling
+// unrolls, so a fill is bounded separately (layout.md § 12).
+bool isRepresentedArray(sec::ArrayType array) {
+  uint64_t length = 0;
+  return !array.getLength().getValue().getAsInteger(10, length) &&
+         isScalarTaggedPayload(array.getElementType());
+}
+
+// A struct value whose stored fields are all represented values (layout.md
+// § 13; sec-lower-tagged-values).
+bool isRepresentedStruct(Type type) {
+  auto structType = dyn_cast<sec::StructType>(type);
+  if (!structType)
+    return false;
+  for (Attribute attribute : structType.getFields())
+    if (!isScalarTaggedPayload(cast<sec::StructFieldAttr>(attribute).getType()))
+      return false;
+  return true;
+}
+
 bool isScalarTaggedPayload(Type type) {
   // A named scalar is carried by its base (layout.md § 18).
   while (auto named = dyn_cast<sec::NamedType>(type))
     type = named.getBase();
+  if (isa<sec::StructType>(type))
+    return isRepresentedStruct(type);
+  if (auto array = dyn_cast<sec::ArrayType>(type))
+    return isRepresentedArray(array);
   if (auto enumType = dyn_cast<sec::EnumType>(type))
     return enumType.getRepresentation() == "integer" &&
            isa<IntegerType, sec::IntType, sec::UIntType>(enumType.getUnderlying());
-  // A string payload is its hosted descriptor (layout.md § 20(6)); string
-  // producers stay gated on the hosted profile.
+  // A string payload is its descriptor (layout.md § 20(6)); string
+  // producers stay gated on a profile that records one.
   return isa<sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
              sec::DecimalType, sec::Decimal128Type, sec::StringType,
              sec::RuneType, IntegerType, Float32Type, Float64Type>(type) ||
@@ -128,7 +152,7 @@ bool isScalarTaggedPayload(Type type) {
 }
 
 // Whether a tagged type carries a string payload anywhere, which only the
-// hosted descriptor represents (layout.md § 20(6)-(8)).
+// recorded descriptor represents (layout.md § 20(6)-(8)).
 bool taggedCarriesString(Type type) {
   while (auto named = dyn_cast<sec::NamedType>(type))
     type = named.getBase();
@@ -137,6 +161,14 @@ bool taggedCarriesString(Type type) {
   if (auto result = dyn_cast<sec::ResultType>(type))
     return taggedCarriesString(result.getSuccessType()) ||
            taggedCarriesString(result.getErrorType());
+  if (auto structType = dyn_cast<sec::StructType>(type)) {
+    for (Attribute attribute : structType.getFields())
+      if (taggedCarriesString(cast<sec::StructFieldAttr>(attribute).getType()))
+        return true;
+    return false;
+  }
+  if (auto array = dyn_cast<sec::ArrayType>(type))
+    return taggedCarriesString(array.getElementType());
   auto union_ = dyn_cast<sec::UnionType>(type);
   if (!union_)
     return false;
@@ -151,10 +183,15 @@ bool taggedCarriesString(Type type) {
   return false;
 }
 
-bool hostedProfile(Operation *operation) {
+// Whether the module's target profile records a string descriptor: hosted,
+// freestanding and rtos all use {ptr, byte_len} (layout.md § 20(6), owner
+// decisions 2026-12-11 and 2026-12-13); a module without a recorded profile
+// does not.
+bool descriptorProfile(Operation *operation) {
   auto module = operation->getParentOfType<ModuleOp>();
   auto profile = module ? module->getAttrOfType<StringAttr>("sec.target_profile") : StringAttr();
-  return profile && profile.getValue() == "hosted";
+  return profile && llvm::is_contained({StringRef("hosted"), StringRef("freestanding"), StringRef("rtos")},
+                                       profile.getValue());
 }
 
 // The Sec operations the track lowers today. Adding lowering for a construct
@@ -176,12 +213,18 @@ bool isLoweredSecOperation(Operation *operation) {
     auto type = dyn_cast<sec::EnumType>(mapping.getResult().getType());
     return type && type.getRepresentation() == "integer";
   }
-  // P23 phase-A string values on the hosted descriptor (sec-lower-strings,
+  // P23 phase-A string values on the recorded descriptor (sec-lower-strings,
   // layout.md § 20(6)); the MD-126 Place form of rune_len is not lowered.
-  // Only the hosted plan records a string descriptor (layout.md § 20(8)).
+  // Hosted, freestanding and rtos plans record it (layout.md § 20(6), (8)).
+  // A named string reads or publishes the same descriptor.
+  if (auto convert = dyn_cast<sec::NamedConvertOp>(operation);
+      convert && taggedCarriesString(convert.getValue().getType()))
+    return descriptorProfile(operation);
   if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
-          sec::StringRuneLenOp>(operation)) {
-    if (!hostedProfile(operation))
+          sec::StringRuneLenOp, sec::StringCompareOp, sec::StringStartsWithOp,
+          sec::StringEndsWithOp, sec::StringContainsOp, sec::StringIndexOfOp,
+          sec::StringLastIndexOfOp>(operation)) {
+    if (!descriptorProfile(operation))
       return false;
     if (auto runes = dyn_cast<sec::StringRuneLenOp>(operation))
       return isa<sec::StringType>(runes.getSource().getType());
@@ -198,9 +241,34 @@ bool isLoweredSecOperation(Operation *operation) {
     Type tagged = isa<sec::ResultOkOp, sec::ResultErrOp, sec::UnionConstructOp>(operation)
                       ? operation->getResult(0).getType()
                       : operation->getOperand(0).getType();
-    // A string payload is its hosted descriptor (P23 § 26 identity ToString).
+    // A string payload is its descriptor (P23 § 26 identity ToString).
     return isScalarTaggedType(tagged) &&
-           (!taggedCarriesString(tagged) || hostedProfile(operation));
+           (!taggedCarriesString(tagged) || descriptorProfile(operation));
+  }
+  // Struct values with represented fields (sec-lower-tagged-values).
+  if (isa<sec::StructConstructOp, sec::StructExtractOp, sec::StructReplaceFieldOp,
+          sec::StructSpreadFieldsOp>(operation)) {
+    Type aggregate = isa<sec::StructConstructOp>(operation)
+                         ? operation->getResult(0).getType()
+                         : operation->getOperand(0).getType();
+    return isRepresentedStruct(aggregate) &&
+           (!taggedCarriesString(aggregate) || descriptorProfile(operation));
+  }
+  // Fixed arrays of represented elements (sec-lower-tagged-values); the
+  // element default of array.default is not lowered here.
+  if (isa<sec::ArrayConstructOp, sec::ArrayFillOp, sec::ArrayLenOp,
+          sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp>(operation)) {
+    Type aggregate = isa<sec::ArrayConstructOp, sec::ArrayFillOp>(operation)
+                         ? operation->getResult(0).getType()
+                         : operation->getOperand(0).getType();
+    auto array = dyn_cast<sec::ArrayType>(aggregate);
+    uint64_t length = 0;
+    if (!array || !isRepresentedArray(array) ||
+        (taggedCarriesString(aggregate) && !descriptorProfile(operation)))
+      return false;
+    // A fill is unrolled into one insert per element.
+    return !isa<sec::ArrayFillOp>(operation) ||
+           (!array.getLength().getValue().getAsInteger(10, length) && length <= 1024);
   }
   // Storage of a Result or union needs its value representation too.
   if (isa<sec::StorageDeclareOp, sec::StorageInitOp, sec::StorageLoadOp,
@@ -209,9 +277,19 @@ bool isLoweredSecOperation(Operation *operation) {
                         ? operation->getResult(0)
                         : operation->getOperand(0);
     Type element = cast<sec::StorageType>(storage.getType()).getElementType();
-    // Storage of a string-carrying value is not lowered yet (P23 storage).
+    // A stored string is its descriptor slot (sec-lower-strings).
+    bool strings = !taggedCarriesString(element) || descriptorProfile(operation);
+    Type carrier = element;
+    while (auto named = dyn_cast<sec::NamedType>(carrier))
+      carrier = named.getBase();
+    if (isa<sec::StringType>(carrier))
+      return descriptorProfile(operation);
     if (isa<sec::ResultType, sec::UnionType>(element))
-      return isScalarTaggedType(element) && !taggedCarriesString(element);
+      return isScalarTaggedType(element) && strings;
+    if (isa<sec::StructType>(element))
+      return isRepresentedStruct(element) && strings;
+    if (auto array = dyn_cast<sec::ArrayType>(element))
+      return isRepresentedArray(array) && strings;
   }
   // Decimal constants, widening and comparison (sec-lower-decimals).
   if (isa<sec::ConstDecimalOp, sec::DecimalWidenOp, sec::DecimalCmpOp, sec::DecimalUnaryOp,
@@ -231,7 +309,7 @@ bool isLoweredSecOperation(Operation *operation) {
              sec::IntShiftCheckedOp, sec::IntCmpOp, sec::IntBitExtractOp,
              sec::NumericConvertExactOp,
              sec::NumericConvertCheckedOp, sec::NamedConvertOp,
-             sec::ArithmeticFailureReasonConstantOp, sec::FailArithmeticOp,
+             sec::ArithmeticFailureReasonConstantOp, sec::FailArithmeticOp, sec::FailBoundsOp,
              sec::FailPanicOp, sec::StaticGlobalOp, sec::StaticLoadOp,
              sec::StaticStoreOp,
              sec::UnreachableOp>(operation);

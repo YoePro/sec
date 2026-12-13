@@ -305,7 +305,6 @@ internal/ir/semantic:formatRegisterConversionOperation
 internal/ir/semantic:formatRegisterValueOperation
 internal/ir/semantic:formatRegisters
 internal/ir/semantic:formatSpecializationFacts
-internal/ir/semantic:formatStaticInitializer
 internal/ir/semantic:formatStatics
 internal/ir/semantic:formatTarget
 internal/ir/semantic:formatType
@@ -542,8 +541,6 @@ internal/lowering/secmlir:ownershipProperties
 internal/lowering/secmlir:referenceDictionary
 internal/lowering/secmlir:referenceExtras
 internal/lowering/secmlir:referenceProperties
-internal/lowering/secmlir:staticComponentsText
-internal/lowering/secmlir:staticInitialKind
 internal/lowering/secmlir:staticSymbol
 internal/lowering/secmlir:storageName
 internal/lowering/secmlir:supportedAddressSpace

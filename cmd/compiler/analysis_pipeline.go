@@ -85,14 +85,10 @@ func analyzeProgramWithSourcesForReport(program *ast.Program, target CompilerTar
 		printDiagnosticSummary(summary)
 		exitCLI(1)
 	}
-	analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(scalarPlan, depth)
 	// MD-021 § 8.6(5): the Variant's C binding environment is resolved and
 	// frozen before declaration collection.
 	// MD-139: profile and allocation selections are validated before analysis.
-	selectionProblems := validateCLIPlanSelection(sourceFiles, target, targetDefinition.Definition)
-	if _, variant, ok := cliPlanVariant(sourceFiles, target); ok {
-		analyzer.SetPlanVariant(cliPlanTarget, variant)
-	}
+	profile, selectionProblems := resolveCLIPlanProfile(sourceFiles, target, targetDefinition.Definition)
 	for _, problem := range selectionProblems {
 		reportToolError("manifest", "%s", problem)
 		summary.Errors++
@@ -100,6 +96,11 @@ func analyzeProgramWithSourcesForReport(program *ast.Program, target CompilerTar
 	if len(selectionProblems) > 0 {
 		printDiagnosticSummary(summary)
 		exitCLI(3)
+	}
+	scalarPlan.BoundedMemory = profile.BoundedMemory
+	analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(scalarPlan, depth)
+	if _, variant, ok := cliPlanVariant(sourceFiles, target); ok {
+		analyzer.SetPlanVariant(cliPlanTarget, variant)
 	}
 	bindingPlan, bindingProblems := resolveCLICBindingPlan(sourceFiles, target)
 	for _, problem := range bindingProblems {

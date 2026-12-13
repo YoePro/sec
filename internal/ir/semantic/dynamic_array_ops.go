@@ -487,12 +487,13 @@ func (fb *functionBuilder) dynamicArrayMemberBoundary(call *ast.CallExpression) 
 	return fb.unsupported("dynamic-array "+member.Property.Value+" (no schema-14 operation removes elements or shrinks the length)", member.Property.Token), true
 }
 
-// coreArrayMaterializationBoundary names the core byte[]/rune[] producers
-// Semantic IR cannot lower: ToByteArray/ToCharArray need a byte read of the string
-// payload (P23), and ToRuneArray without a materialization plan has a
-// temporary string receiver; a planned ToRuneArray lowers instead
-// (rune_array_materialization.go; P18 §§ 72–73, 133).
-// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 72–73, 133.
+// coreArrayMaterializationBoundary names a core byte[]/char[]/rune[]
+// producer that reached Semantic IR without a materialization plan: a
+// string Place feeds the StringView plan (rune_array_materialization.go)
+// and a string value the value-read plan (string_array_materialization.go);
+// any other receiver (for example a reference to a string) stays here.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 72–73, 133;
+// rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 5, 10-11.
 func (fb *functionBuilder) coreArrayMaterializationBoundary(call *ast.CallExpression) (error, bool) {
 	member, ok := call.Callee.(*ast.MemberExpression)
 	if !ok || member.Property == nil || (member.Property.Value != "ToByteArray" && member.Property.Value != "ToCharArray" && member.Property.Value != "ToRuneArray") {
@@ -502,10 +503,7 @@ func (fb *functionBuilder) coreArrayMaterializationBoundary(call *ast.CallExpres
 	if !ok || dereferenceSemaType(receiver).Kind != sema.StringType {
 		return nil, false
 	}
-	if member.Property.Value == "ToRuneArray" {
-		return fb.unsupported("string.ToRuneArray of a string that is not a Place (a temporary string value needs P23 string lowering)", member.Property.Token), true
-	}
-	return fb.unsupported("string."+member.Property.Value+" materialization (no Semantic IR operation reads UTF-8 bytes before P23 string lowering)", member.Property.Token), true
+	return fb.unsupported("string."+member.Property.Value+" materialization without a Sema materialization plan (the receiver is neither a string Place nor a string value)", member.Property.Token), true
 }
 
 func dereferenceSemaType(typ sema.Type) sema.Type {

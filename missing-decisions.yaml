@@ -1,5 +1,5 @@
 schema_version: 1
-updated: "2026-12-11"
+updated: "2026-12-13"
 last_id: MD-164
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
@@ -526,41 +526,6 @@ decisions:
       frontend.collections.
     classification: localized
     status: open
-  - id: MD-152
-    area: strict-bounded-memory-policy-selection
-    rulebooks:
-      - rules/memory/arena.md
-      - rules/memory/allocation.md
-      - rules/platform/target_profiles.md
-      - rules/mlir/packages/sec-mlir-dialect_package19.md
-    description: >-
-      Recorded 2026-11-24 while integrating MD-151. arena.md § 114(3) says
-      unknown or unbounded Arena demand "may be an error under strict
-      bounded-memory policy", § 115(1) that a bare-metal bounded profile "may
-      require" statically bounded demand, no OS provider, no hidden growth,
-      no mandatory runtime epoch metadata and no context without provable
-      backing, allocation.md § 22(5) that a statically bounded profile "may
-      require capacity proof", and P19 §§ 82 and 131 that a strict plan fails
-      the compile on unknown, unbounded or provably over-capacity demand
-      "according to profile rules", while hosted/permissive profiles "may"
-      report information or warning diagnostics. No rule says how a
-      CompilationPlan selects that policy or which requirements it imposes;
-      MD-151 decided providers only. Decide: (1) whether strict bounded memory
-      follows from the BareMetal family, from an allocation mode such as
-      embedded-arena, or is selected explicitly (which would be a new
-      manifest key under the MD-139 [*.allocation] tables); (2) which of the
-      § 115(1) / P19 § 131 requirements it imposes; (3) whether hosted and
-      other permissive plans report unknown, unbounded or over-capacity
-      demand at all, and with which severity. The Sema demand summary
-      (unknown/unbounded/constant with capacity) and the single-allocation
-      § 83 error exist and do not depend on this. Blocks: the strict-profile
-      verifier (P19-26), strict rows of P19 § 155 (P19-37) and § 82
-      validation (P19-13), and the strict half of the bare-metal bounded
-      profile (P19-27). Governance owners: lowering.sec-mlir-package19,
-      platform.target-profiles.
-    classification: constraining
-    status: open
-
   - id: MD-154
     area: dynamic-ownership-bookkeeping-policy
     rulebooks:

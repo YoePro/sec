@@ -12,6 +12,9 @@ func Format(module *Module) string {
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "semantic-ir %d\n\nmodule %q {\n", module.Version, module.Identity)
+	if facts := module.BoundedMemory; facts.Policy != "" {
+		fmt.Fprintf(&out, "  bounded_memory %q provenance=%q\n", facts.Policy, facts.Provenance)
+	}
 	out.WriteString("  sources {\n")
 	for _, source := range module.SourceFiles {
 		fmt.Fprintf(&out, "    %q\n", source)
@@ -65,6 +68,7 @@ func Format(module *Module) string {
 	formatHardwareBindings(&out, module.HardwareBindings)
 	formatDestructionPlans(&out, module.DestructionPlans)
 	formatStatics(&out, module.Statics)
+	formatStringLiterals(&out, module.StringLiterals)
 	for _, fn := range module.Functions {
 		formatFunction(&out, fn)
 	}
@@ -238,6 +242,7 @@ func formatFunction(out *strings.Builder, fn *Function) {
 			out.WriteByte('\n')
 		}
 	}
+	formatStringFacts(out, fn)
 	out.WriteString("  }\n")
 }
 
@@ -335,8 +340,11 @@ func formatOperation(out *strings.Builder, op Operation) {
 		if op.ReferenceGuard != 0 {
 			fmt.Fprintf(out, " valid=%%%d", op.ReferenceGuard)
 		}
-	case OpStringEquals:
+	case OpStringEquals, OpStringCompare, OpStringStartsWith, OpStringEndsWith, OpStringContains, OpStringIndexOf, OpStringLastIndexOf, OpStringByteAt, OpStringDecodeNext:
 		fmt.Fprintf(out, " %%%d, %%%d", op.Operands[0], op.Operands[1])
+		if op.Kind == OpStringIndexOf {
+			fmt.Fprintf(out, " start=%%%d", op.Operands[2])
+		}
 	case OpSliceLength, OpStringRuneLength, OpStringViewByteLength, OpStringByteLength:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		if op.ReferenceGuard != 0 {
@@ -354,6 +362,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 		}
 		if fact := op.StringMaterialization; fact != nil {
 			fmt.Fprintf(out, " mode=%s segments=%v error=!%d panic=%d", fact.Failure, fact.Segments, fact.ErrorType, fact.PanicReasonID)
+			if fact.Formatters != nil {
+				fmt.Fprintf(out, " formatters=%v", fact.Formatters)
+			}
 		}
 	case OpConstString:
 		fmt.Fprintf(out, " %q", op.String)

@@ -1,0 +1,84 @@
+// P23 named string types on the hosted descriptor (package23.md §§ 6-7,
+// 12-13; types.md §§ 22.1, 26; layout.md § 18): a named string is its base
+// descriptor with nominal identity only. Values, parameters, results,
+// conversions both ways, chained names, equality and order, Len/SizeOf/len,
+// storage, struct fields, fixed arrays and inherited core members.
+// Each failed check returns its own status.
+module main
+
+type Label string
+
+type Tag Label
+
+type Item struct {
+    name: Label,
+    count: int
+}
+
+fn same(a: Label, b: Label) bool {
+    return a == b
+}
+
+fn greeting() Label {
+    return "hej"
+}
+
+fn wrap(text: string) Label {
+    return Label(text)
+}
+
+fn position(found: Option[uint]) uint {
+    match found {
+        Some(index) => {
+            return index
+        }
+
+        None => {
+            return 99
+        }
+    }
+}
+
+fn main() int {
+    let a := greeting()
+    let b: Label := "hej"
+    if !same(a, b) || !same(a, "hej") || same(a, "hå") {
+        return 1
+    }
+    if a.Len != 3 || a.SizeOf != 3 || len(a) != 3 {
+        return 2
+    }
+    if a != wrap("hej") || a == wrap("hå") {
+        return 3
+    }
+    let tag: Tag := Tag(a)
+    if Label(tag) != a || string(tag) != "hej" {
+        return 4
+    }
+    if !(a < Label("hek")) || a >= Label("hf") || Label("Åsa") <= a {
+        return 5
+    }
+    let item := Item{name: "Åsa", count: 1}
+    if item.name.Len != 3 || item.name.SizeOf != 4 || item.name != Label("Åsa") {
+        return 6
+    }
+    let mut current: Label := "x"
+    current = a
+    if current != Label("hej") {
+        return 7
+    }
+    let labels: Label[2] := ["a", "bb"]
+    if labels[1].SizeOf != 2 || labels[0] != Label("a") {
+        return 8
+    }
+    if !a.Contains("e") || a.Compare("hej") != 0 || position(a.IndexOf("j")) != 2 {
+        return 9
+    }
+    // Derived struct equality compares the named string field by content.
+    let twin := Item{name: "Åsa", count: 1}
+    let other := Item{name: "Asa", count: 1}
+    if item != twin || item == other {
+        return 10
+    }
+    return 0
+}

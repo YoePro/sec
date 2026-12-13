@@ -1,0 +1,5 @@
+module main
+
+static let Maybe: Option[decimal] := Some(1.20m)
+
+fn main() int { return 0 }

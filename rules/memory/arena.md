@@ -1953,6 +1953,8 @@ unbounded.
 
 § 87(5) Strict bounded-memory profile may reject when full bound proof is required.
 
+§ 87(6) (MD-152, 2026-12-13) "Permissive" and "strict" in § 87(4)–(5) mean the resolved BoundedMemoryPolicy of the frozen plan (`rules/platform/target_profiles.md` § 41B), not a profile family. Under `strict`, an `Unknown` indirect contribution fails the strict proof (§ 114A(2)). Under `permissive`, it is reported by § 114A(6).
+
 ---
 
 ## § 88 Growable demand
@@ -1971,6 +1973,8 @@ provider failure possibility.
 
 § 88(3) Growability does not eliminate bounded-memory analysis.
 
+§ 88(4) (MD-152) Under `strict`, growth is permitted within proven guaranteed backing capacity (§ 114A(4)).
+
 ---
 
 ## § 89 Statically impossible allocation
@@ -1982,6 +1986,8 @@ provider failure possibility.
 § 89(3) In a `try` form whose success path is provably impossible, compiler reports the impossible allocation with required/available bytes, element count/type, alignment, and active `CompilationPlan`.
 
 § 89(4) Explicit direct handling of the failure `Result` remains valid where the programmer intentionally tests exhaustion and no unreachable source path is formed.
+
+§ 89(5) (MD-152) § 89(3)–(4) apply unchanged under both bounded-memory policies. They are not replaced by the § 114A(6) matrix. Under `strict`, any independently applicable capacity-proof obligation of § 114A still applies.
 
 ---
 
@@ -2441,6 +2447,8 @@ memory spaces.
 
 § 113(3) Provider failure remains represented unless proven impossible.
 
+§ 113(4) (MD-152) "Permissive mode" in § 113(2) is the resolved `permissive` BoundedMemoryPolicy (§ 114A). A Hosted plan may resolve to `strict`; the family does not decide the policy.
+
 ---
 
 ## § 114 Embedded fixed profile
@@ -2458,6 +2466,58 @@ target-provided fixed pools.
 
 § 114(3) Unknown/unbounded demand may be an error under strict bounded-memory policy.
 
+§ 114(4) (MD-152) § 114(3) is decided by § 114A: under `strict`, unknown or unbounded demand is an error. An embedded fixed profile is not `strict` by itself.
+
+---
+
+## § 114A Strict bounded-memory policy (MD-152)
+
+Integrated 2026-12-13 from `rules/corrections/applied/MD-152-strict-bounded-memory-policy-correction-20261213.md` (owner decision 2026-12-13, revision 1). The policy is selected by `rules/projects/projects.md` § 19(14a) and resolved by `rules/platform/target_profiles.md` § 41B.
+
+§ 114A(1) Under `strict`, for the allocation domains and demand covered by the active plan, executable emission requires two proofs:
+
+```text
+a statically established finite upper bound on the relevant allocation demand;
+sufficient guaranteed backing capacity for that bound.
+```
+
+A bound on requested payload bytes alone is not sufficient where alignment, provider overhead, Arena metadata or growth overhead consume the same capacity.
+
+§ 114A(2) Demand uses the classifications and per-domain, per-epoch analysis of §§ 81–90. Known demand does not establish known available capacity, and known capacity does not establish bounded demand. Under `strict`, these all fail the strict proof:
+
+```text
+Unknown demand;
+Unbounded demand;
+unknown capacity evidence;
+an upper bound that cannot be shown to fit the available capacity.
+```
+
+§ 114A(3) A diagnostic distinguishes an unproven guarantee from a proven capacity violation. A missing capacity fact or a conservative upper bound is never described as a proven runtime failure.
+
+§ 114A(4) Growth is permitted under `strict` when the maximum demand, including growth overhead, alignment and metadata, is proven to fit guaranteed available backing capacity. Growth keeps every ArenaDomain, nonrelocation, epoch, failure and ownership requirement. Unrestricted growth, or an assumption that a future provider request succeeds, never substitutes for a capacity proof. Example: an Arena that starts with 4 KiB and grows within a guaranteed 64 KiB pool is accepted when its maximum demand, including relevant overhead, is proven to be 48 KiB. This example introduces no provider, reservation API or manifest capacity key.
+
+§ 114A(5) Capacity proofs respect the actual capacity domain. Independently bounded Arenas or contexts do not establish sufficient capacity in a shared backing pool unless their combined relevant demand fits that pool. Analysis limits stay limits: for indirect calls (§ 87), recursion (§ 85), separate compilation (§ 86(4)) and concurrency, an unavailable proof is not a successful strict verification. No general theorem prover is required (§ 86(3)), and no stack, OS-memory or execution-time guarantee beyond allocation demand is introduced.
+
+§ 114A(6) Diagnostic matrix, subject to § 89 and to other independent program errors:
+
+| Demand result | `strict` | `permissive` |
+| --- | --- | --- |
+| Proven sufficient capacity | accept | accept |
+| Unknown demand | error | information |
+| Unbounded demand | error | warning when capacity is limited |
+| Proven capacity exceedance | error | warning |
+| Individually statically impossible allocation | § 89 | § 89 |
+
+§ 114A(7) Under `strict`, an inability to prove the guarantee is an error even when demand has a finite bound. Under `permissive`, a missing complete capacity proof alone never rejects the program; ordinary runtime and provider failure stay represented. No warning is mandatory for unbounded demand when no limited capacity is declared. Information diagnostics for unknown demand belong to in-depth analysis, not routine output; presentation follows the analysis-level rules. A warning never replaces an independent error. Diagnostic identifiers are registered through the diagnostic governance process.
+
+§ 114A(8) A strict or permissive demand diagnostic reports, where the facts exist: the domain or context; the allocation sites; the demand classification; the known bound; the available capacity; the alignment and metadata overhead; the cause of a missing proof; and the active plan with its policy provenance. Configuration errors stay distinct from errors against a valid frozen plan.
+
+§ 114A(9) Provider origin does not decide eligibility (`rules/platform/target_profiles.md` § 41B(6)). An implicit, compiler-managed ambient allocation context is permitted under `strict` when it has provable compatible backing and sufficient guaranteed capacity. Every existing active-context, lifetime, provider, capability and interrupt restriction still applies, and no implicit fallback is authorized.
+
+§ 114A(10) Epoch representation, checked exhaustion, metadata elimination and Reset stay owned by MD-140 and the applicable Arena and reference rules; MD-153 keeps its separate authority. `strict` neither forbids runtime epoch metadata nor authorizes its elimination. Metadata that consumes the relevant capacity is part of the demand in the capacity proof.
+
+§ 114A(11) Runtime failure contracts are unchanged. A capacity proof never changes a public `Result` type or removes an unrelated failure; § 90 governs which checks a proof may eliminate. The verifier consumes canonical demand, capacity and policy facts and never invents a proof at lowering time.
+
 ---
 
 ## § 115 Bare-metal bounded profile
@@ -2473,6 +2533,8 @@ no allocation context without explicit/provable backing.
 ```
 
 § 115(2) Compiler may eliminate entire Arena descriptor when all offsets/lifetime/identity facts are static.
+
+§ 115(3) (MD-152) The § 115(1) list is not a bundle that `strict` activates. A bare-metal bounded profile is not `strict` by itself (§ 114A). The strict guarantees are those of § 114A. "No OS backing provider" and "no allocation context without explicit/provable backing" apply only as independently imposed target/platform restrictions (§ 114A(9)). "No hidden growth" yields to proven bounded growth (§ 114A(4)). "No mandatory runtime epoch metadata" stays with MD-140 and MD-153 (§ 114A(10)).
 
 ---
 

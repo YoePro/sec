@@ -98,3 +98,41 @@ fn main() int {
 		t.Fatalf("%v\n%s\n%s", err, result, text)
 	}
 }
+
+// TestPackage19ImpossibleAllocationResult keeps the checked allocation and
+// both Result arms when source deliberately handles exhaustion directly.
+// Rules: rules/memory/arena.md §89(3)-(5); P19 §§83,113–114.
+func TestPackage19ImpossibleAllocationResult(t *testing.T) {
+	tool := testsupport.RequireSecMLIROptPath(t)
+	source, err := os.ReadFile("../../../testdata/sema/arena_impossible_result.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, arch := range []string{"armv7", "amd64"} {
+		t.Run(arch, func(t *testing.T) {
+			module, err := buildPackage19TargetSource(t, string(source), "linux", arch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			definition, _ := target.Find(target.Target{OS: "linux", Arch: arch})
+			plan, err := definition.ScalarPlan()
+			if err != nil {
+				t.Fatal(err)
+			}
+			output, err := EmitWithOptions(module, plan, EmitOptions{DialectVersion: 15})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{`"sec.arena.alloc"`, `"sec.result.is_err"`} {
+				if !strings.Contains(string(output), want) {
+					t.Fatalf("missing %s:\n%s", want, output)
+				}
+			}
+			verify := exec.Command(tool, "--sec-verify-arenas", "--sec-verify-allocation-contexts", "-", "-o", os.DevNull)
+			verify.Stdin = bytes.NewReader(output)
+			if result, err := verify.CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s", err, result)
+			}
+		})
+	}
+}

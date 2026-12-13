@@ -67,6 +67,7 @@ type ResolvedTargetProfile struct {
 	AllocationContextKind  layout.AllocationContextProvider
 	ProviderIdentity       string
 	ProviderProvenance     string
+	BoundedMemory          layout.BoundedMemoryFacts
 	ResourceLimits         ProfileResourceLimits
 	ResourcePolicies       ProfileResourcePolicies
 }
@@ -87,7 +88,18 @@ type ResolvedTargetProfile struct {
 // The complete modeled result passes ValidateTargetProfile before publication
 // (rules/platform/target_profiles.md §§23,28).
 func ResolveTargetProfile(definition Definition, profile, mode, provider string) (ResolvedTargetProfile, error) {
+	return ResolveTargetProfileWithBoundedMemory(definition, profile, mode, provider, layout.BoundedMemoryFacts{})
+}
+
+// ResolveTargetProfileWithBoundedMemory freezes the selected allocation and
+// independent bounded-memory policy before publication.
+// Rules: rules/platform/target_profiles.md §§41,41B.
+func ResolveTargetProfileWithBoundedMemory(definition Definition, profile, mode, provider string, selection layout.BoundedMemoryFacts) (ResolvedTargetProfile, error) {
 	resolved, err := resolveTargetProfile(definition, profile, mode, provider)
+	if err != nil {
+		return ResolvedTargetProfile{}, err
+	}
+	resolved.BoundedMemory, err = resolveBoundedMemory(definition, selection)
 	if err != nil {
 		return ResolvedTargetProfile{}, err
 	}

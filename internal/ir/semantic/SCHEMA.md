@@ -30,11 +30,20 @@ every other version before inspecting module contents. `secmlir.Emit` and
 schema cannot authorize an incompatible Semantic IR module.
 
 `semantic.Format` is diagnostic output, not a persisted format or a validating
-reader. There is currently no serialized Semantic IR loader. Do not treat the
-printer as a compatibility protocol or claim persisted-module support from the
-in-memory verifier. Any future loader must validate its schema and the complete
-compiler/rulebook/CompilationPlan dependency identity before publishing facts;
-matching `Version` alone is insufficient for cache reuse (§ 105).
+reader. `Serialize`/`Deserialize` in `serialization.go` provide an internal JSON
+transport with its own `SerializationVersion`. They verify the complete module
+and reject unsupported transport/module versions and unknown fields. They do
+not certify compiler/rulebook/CompilationPlan freshness or constitute a reusable
+artifact-cache contract; consumers still own those dependency checks (§ 105).
+
+The decimal static initializer extension (2026-12-13) adds an optional exact
+coefficient/scale leaf. Nil leaves are omitted in JSON, so unchanged static
+representations keep their transport shape. Existing inputs retain their meaning;
+older strict readers reject a present unknown leaf rather than interpreting it
+as a different scalar. The current reader verifies coefficient width, leaf type
+and fixed-scale constraints. This compatible addition changes neither numeric
+version authority nor Sec MLIR schema; decimal static emission stays a named
+unsupported boundary until its dialect transport is implemented.
 
 ## Schema-change procedure
 

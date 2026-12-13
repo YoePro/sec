@@ -62,7 +62,8 @@ func selectedLSPPlan(path string, overlay sourceOverlay) (layout.ResolvedScalarP
 		if !ok {
 			return layout.ResolvedScalarPlan{}, false
 		}
-		plan, err := definition.ScalarPlan()
+		_, manifest, _ := lspProjectManifest(path, overlay)
+		plan, err := lspProfileScalarPlan(definition, manifest, selection.LogicalTarget, name)
 		return plan, err == nil
 	}
 	return layout.ResolvedScalarPlan{}, false

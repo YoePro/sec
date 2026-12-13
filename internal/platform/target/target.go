@@ -24,13 +24,16 @@ const (
 )
 
 type Definition struct {
-	OS               string
-	Arch             string
-	LLVMTriple       string
-	ABI              string
-	Profile          string
-	PointerWidthBits uint16
-	Endianness       layout.Endianness
+	// MandatoryBoundedMemoryStrict names the authoritative target or platform
+	// constraint, if any (rules/platform/target_profiles.md §41B(2)).
+	MandatoryBoundedMemoryStrict string
+	OS                           string
+	Arch                         string
+	LLVMTriple                   string
+	ABI                          string
+	Profile                      string
+	PointerWidthBits             uint16
+	Endianness                   layout.Endianness
 	// CABI is the target's C ABI data model (rules/platform/abi.md § 19).
 	CABI layout.CABIModel
 	// References carries the compile-time reference policy, including Arena's
@@ -562,7 +565,12 @@ func Find(target Target) (Definition, bool) {
 // rules/concurrency/cancellation.md — §24 (explicit physical-thread identity evidence).
 // rules/memory/arena.md — §39(9) (resolved reference policy, MD-140).
 func (definition Definition) ScalarPlan() (layout.ResolvedScalarPlan, error) {
+	boundedMemory, err := resolveBoundedMemory(definition, layout.BoundedMemoryFacts{})
+	if err != nil {
+		return layout.ResolvedScalarPlan{}, err
+	}
 	plan := layout.ResolvedScalarPlan{
+		BoundedMemory:    boundedMemory,
 		TargetOS:         definition.OS,
 		TargetArch:       definition.Arch,
 		LLVMTriple:       definition.LLVMTriple,

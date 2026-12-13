@@ -115,7 +115,9 @@ func TestEmitMapsSemanticTypesExactly(t *testing.T) {
 	}
 	function := &semantic.Function{ID: "main::Types", Name: "Types", ReturnType: voidType, Parameters: parameters, Entry: 1,
 		Blocks: []*semantic.Block{{ID: 1, Operations: []semantic.Operation{{Kind: semantic.OpReturn}}}}}
-	output, err := Emit(&semantic.Module{Version: semantic.Version, Identity: "main", Types: types, Functions: []*semantic.Function{function}}, testPlan(64))
+	module := &semantic.Module{Version: semantic.Version, Identity: "main", Types: types, Functions: []*semantic.Function{function}}
+	semantic.DeriveStringFacts(module)
+	output, err := Emit(module, testPlan(64))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -157,7 +157,7 @@ fn main() int {
 // P19 §§ 81, 155: a call that receives a FromBuffer Arena contributes to its
 // demand. A closed callee without allocation effects (Fill only Resets, the
 // recursive Ping/Pong only Reset) adds nothing; an allocating direct callee
-// makes the demand unknown; an allocating recursive callee makes it
+// contributes its recorded parameter bound; an allocating recursive callee makes it
 // unbounded; an indirect call (function value) is an open callable and
 // unknown. Hosted analysis accepts unknown and unbounded demand without a
 // diagnostic (runtime/provider failure stays represented, § 82).
@@ -175,10 +175,10 @@ func TestArenaDemandInterproceduralBoundary(t *testing.T) {
 	for name, test := range map[string]struct{ body, kind, expression string }{
 		"closed-no-allocation":    {"    Fill(mem)\n    let a := try mem.New[int64]()\n    discard a\n", "constant", "constant(15)"},
 		"recursive-no-allocation": {"    Ping(mem, 3)\n    let a := try mem.New[int64]()\n    discard a\n", "constant", "constant(15)"},
-		"allocating-callee":       {"    let a := try mem.New[int64]()\n    discard a\n    let more := try Allocate(mem)\n    discard more\n", "unknown", "sum(constant(15),unknown(Arena passed to Allocate))"},
+		"allocating-callee":       {"    let a := try mem.New[int64]()\n    discard a\n    let more := try Allocate(mem)\n    discard more\n", "constant", "sum(constant(15),constant(4))"},
 		"unbounded-recursion":     {"    let a := try mem.New[int64]()\n    discard a\n    try Deep(mem, true)\n", "unbounded", "sum(constant(15),unbounded(recursion through Deep))"},
 		"open-callable":           {"    let f := Fill\n    f(mem)\n", "unknown", "unknown(open callable receiving the Arena)"},
-		"reference-alias":         {"    let alias := ref mut mem\n    let more := try Allocate(alias)\n    discard more\n", "unknown", "unknown(Arena passed to Allocate)"},
+		"reference-alias":         {"    let alias := ref mut mem\n    let more := try Allocate(alias)\n    discard more\n", "constant", "constant(4)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			source := helpers + "fn Use() Result[void, AllocationError] {\n    let mut buffer: byte[256]\n    let mut mem := Arena.FromBuffer(ref mut buffer[..])\n" + test.body + "    return Ok()\n}\n\nfn main() int {\n    return 0\n}\n"

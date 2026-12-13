@@ -60,7 +60,7 @@ func analysisFamilies() []analysisFamily {
 		{Name: "stack", Title: "stack analysis", Description: "semantic stack requirements, unknown causes and available stack-budget diagnostics",
 			Availability: analysisAvailable, DiagnosticFamilies: []string{"stack"}},
 		{Name: "arena-demand", Title: "Arena demand analysis", Description: "byte-accurate upper bound of each Arena domain's peak capacity demand against its fixed backing",
-			Availability: analysisAvailable},
+			Availability: analysisAvailable, DiagnosticIDs: []string{diagnostics.ArenaDemandUnknown, diagnostics.ArenaDemandUnbounded}},
 		{Name: "closures", Title: "closure analysis", Description: "closure creation, capture transfer and callable target facts (details with --verbose)",
 			Availability: analysisAvailable},
 		{Name: "isr", Title: "ISR analysis", Description: "interrupt-handler safety: no allocation, no panic, no blocking",

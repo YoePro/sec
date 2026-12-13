@@ -3,6 +3,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   IntegerEnums.cpp
   Floats.cpp
   Decimals.cpp
+  DecimalStatics.cpp
   FloatRemainder.cpp
   TaggedValues.cpp
   Strings.cpp
@@ -29,6 +30,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   MLIRLLVMDialect
   MLIRDataLayoutInterfaces
   MLIRMemRefToLLVM
+  MLIRParser
   MLIRPass
   MLIRReconcileUnrealizedCasts
   MLIRTransforms

@@ -78,9 +78,28 @@ fn main() int {
 }
 
 func TestStructEqualityNamesUnloweredFieldEquality(t *testing.T) {
-	// A named string type has no resolved equality yet; builtin string
-	// fields compare by content (P23 § 12).
+	// A field type without a resolved equality names the field; a named
+	// string field compares its base content (P23 §§ 6, 12).
 	_, err := analyzedModule(t, `module main
+
+type Tagged struct {
+    id: int,
+    choice: Option[int],
+}
+
+fn Same(a: Tagged, b: Tagged) bool {
+    return a == b
+}
+
+fn main() int {
+    return 0
+}
+`, 21)
+	var unsupported *UnsupportedFeatureError
+	if !errors.As(err, &unsupported) || !strings.Contains(unsupported.Feature, "derived struct equality (equality of field choice of type") {
+		t.Fatalf("err = %v", err)
+	}
+	module, err := analyzedModule(t, `module main
 
 type Label string
 
@@ -97,8 +116,13 @@ fn main() int {
     return 0
 }
 `, 21)
-	var unsupported *UnsupportedFeatureError
-	if !errors.As(err, &unsupported) || !strings.Contains(unsupported.Feature, "derived struct equality (equality of field name of type Label)") {
-		t.Fatalf("err = %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	if text := Format(module); !strings.Contains(text, "string.equals %") || !strings.Contains(text, "named.convert %") {
+		t.Fatalf("named string field equality must read its base:\n%s", text)
 	}
 }

@@ -170,6 +170,10 @@ func (r *Resolver) resolve(requirement LayoutRequirement) LayoutID {
 		return r.resolveArray(base, key, requirement)
 	case LayoutAtomic:
 		return r.resolveAtomic(base, key, requirement)
+	case LayoutVariant:
+		return r.resolveVariant(base, key, requirement)
+	case LayoutDescriptor:
+		return r.resolveDescriptor(base, key, requirement)
 	default:
 		base.Completeness, base.Missing = LayoutUnsupported, []string{fmt.Sprintf("layout kind %q (later P24 stage)", requirement.Kind)}
 		return r.publish(base, key)
@@ -207,6 +211,10 @@ func (r *Resolver) resolveScalar(layout ResolvedLayout, requirement LayoutRequir
 			return layout
 		}
 		layout.ValidBitPattern = fmt.Sprintf("all %d-bit patterns", width)
+	case ScalarAddress:
+		width = uint64(r.plan.PointerWidthBits)
+		class = AddressStorage
+		layout.ValidBitPattern = "target data address"
 	case ScalarFloat:
 		if width != 32 && width != 64 {
 			layout.Completeness, layout.Missing = LayoutInvalid, []string{fmt.Sprintf("float width %d is not binary32 or binary64", width)}

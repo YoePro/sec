@@ -85,9 +85,20 @@ func (fb *functionBuilder) buildCheckedNumericConversion(call *ast.CallExpressio
 // with a rounded conversion, whose operand first rounds the source value;
 // operand runs once, after the failure representation is validated.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 41, 71–72; rules/types/units.md — § 30.
-func (fb *functionBuilder) buildCheckedNumericConversionOperand(call *ast.CallExpression, plan sema.ResolvedNumericConversionPlan, point sema.TryFailurePoint, sourceType, targetType TypeID, operand func() (builtValue, error)) (builtValue, error) {
+func (fb *functionBuilder) buildCheckedNumericConversionOperand(call ast.Expression, plan sema.ResolvedNumericConversionPlan, point sema.TryFailurePoint, sourceType, targetType TypeID, operand func() (builtValue, error)) (builtValue, error) {
+	return fb.buildCheckedConversionWith(call, plan, point, targetType, operand, Operation{Kind: OpNumericConvertChecked})
+}
+
+// buildCheckedConversionWith emits one checked conversion operation of the
+// given kind (numeric.convert-checked or decimal.to-integer) with a
+// candidate, a failed flag and one reason flag per failure, and routes each
+// reason to its ConversionError variant; the success edge consumes the
+// candidate.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 41, 71–72;
+// rules/types/units.md — § 30.
+func (fb *functionBuilder) buildCheckedConversionWith(call ast.Expression, plan sema.ResolvedNumericConversionPlan, point sema.TryFailurePoint, targetType TypeID, operand func() (builtValue, error), template Operation) (builtValue, error) {
 	if len(plan.Failures) == 0 {
-		return builtValue{}, fb.unsupported("checked numeric conversion without failure causes", call.Token)
+		return builtValue{}, fb.unsupported("checked numeric conversion without failure causes", expressionToken(call))
 	}
 	errorType, err := fb.owner.internType(point.ErrorType)
 	if err != nil {
@@ -95,7 +106,7 @@ func (fb *functionBuilder) buildCheckedNumericConversionOperand(call *ast.CallEx
 	}
 	definition, ok := fb.owner.unionDefinition(errorType)
 	if !ok {
-		return builtValue{}, fb.unsupported("ConversionError union definition", call.Token)
+		return builtValue{}, fb.unsupported("ConversionError union definition", expressionToken(call))
 	}
 	variants := make([]int, len(plan.Failures))
 	failures := make([]string, len(plan.Failures))
@@ -108,7 +119,7 @@ func (fb *functionBuilder) buildCheckedNumericConversionOperand(call *ast.CallEx
 			}
 		}
 		if variants[position] < 0 {
-			return builtValue{}, fb.unsupported("ConversionError."+string(failure), call.Token)
+			return builtValue{}, fb.unsupported("ConversionError."+string(failure), expressionToken(call))
 		}
 	}
 	boolType, err := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
@@ -119,14 +130,15 @@ func (fb *functionBuilder) buildCheckedNumericConversionOperand(call *ast.CallEx
 	if err != nil {
 		return builtValue{}, err
 	}
-	loc := location(call.Token)
+	loc := location(expressionToken(call))
 	candidate := fb.newValue(targetType, OwnershipImmediate, loc)
 	failed := fb.newValue(boolType, OwnershipImmediate, loc)
 	results := []Value{candidate, failed}
 	for range failures {
 		results = append(results, fb.newValue(boolType, OwnershipImmediate, loc))
 	}
-	fb.emit(Operation{Kind: OpNumericConvertChecked, Operands: []ValueID{value.id}, Results: results, ConversionFailures: failures, Location: loc})
+	template.Operands, template.Results, template.ConversionFailures, template.Location = []ValueID{value.id}, results, failures, loc
+	fb.emit(template)
 	errorBlock, successBlock := fb.newBlock(), fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{failed.ID}, Successors: []BranchTarget{{Block: errorBlock.ID}, {Block: successBlock.ID}}, Location: loc})
 	fb.current = errorBlock

@@ -23,6 +23,14 @@ func arenaDemandAttribute(facts []semantic.ArenaDemandFacts) string {
 			fields = append(fields, "capacity_bytes = "+mlirString(fact.CapacityBytes.String()))
 		}
 		fields = append(fields, fmt.Sprintf("domain = %d : i32", fact.Domain), "expression = "+mlirString(fact.Expression), "kind = "+mlirString(fact.Kind))
+		if fact.ProvenPayloadBytes != nil {
+			fields = append(fields, "proven_payload_bytes = "+mlirString(fact.ProvenPayloadBytes.String()))
+			sites := make([]string, 0, len(fact.AllocationSites))
+			for _, site := range fact.AllocationSites {
+				sites = append(sites, fmt.Sprintf("{file = %s, line = %d : i64, column = %d : i64}", mlirString(site.File), site.Line, site.Column))
+			}
+			fields = append(fields, "allocation_sites = ["+strings.Join(sites, ", ")+"]")
+		}
 		entries = append(entries, "{"+strings.Join(fields, ", ")+"}")
 	}
 	return "[" + strings.Join(entries, ", ") + "]"

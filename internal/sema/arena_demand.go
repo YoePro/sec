@@ -22,6 +22,8 @@ import (
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 79–81, 130;
 // rules/memory/arena.md — §§ 15–16, 22, 38.
 type ArenaDemandSummary struct {
+	// Exceedance is a separate proven payload floor, never inferred from Bytes.
+	Exceedance    *ArenaCapacityExceedanceProof
 	Domain        InvalidationDomainID
 	Kind          string
 	Bytes         *big.Int
@@ -236,6 +238,7 @@ func (a *Analyzer) ArenaDemandSummariesOf(body *ast.BlockStatement) []ArenaDeman
 		state := walker.block(body, walker.names[domain], zeroDemandState())
 		peak := demandMax(state.peak, state.cur)
 		summary := ArenaDemandSummary{Domain: domain, Kind: "unknown", Expression: peak.expr, CapacityBytes: capacity[domain], Creation: creations[domain]}
+		summary.Exceedance = a.provenSequentialArenaCapacityExceedance(body, walker.names[domain], capacity[domain])
 		switch {
 		case peak.known:
 			summary.Kind, summary.Bytes = "constant", new(big.Int).Set(peak.bytes)

@@ -133,7 +133,7 @@ func TestLayoutResolverStates(t *testing.T) {
 		"invalid identity":    {complete, LayoutRequirement{Kind: LayoutScalar, Scalar: ScalarSigned, WidthBits: 8}, LayoutInvalid, "semantic type identity"},
 		"invalid decimal":     {complete, scalar("decimal", ScalarDecimal, 32, false), LayoutInvalid, "canonical i64 or i128"},
 		"incomplete struct":   {unresolved, LayoutRequirement{TypeIdentity: "main::Pair", Kind: LayoutStruct, Fields: []FieldRequirement{{Name: "x", Requirement: scalar("int32", ScalarSigned, 32, false)}}}, LayoutIncomplete, "MD-142"},
-		"unsupported field":   {complete, LayoutRequirement{TypeIdentity: "main::View", Kind: LayoutStruct, Fields: []FieldRequirement{{Name: "s", Requirement: LayoutRequirement{TypeIdentity: "slice:byte", Kind: LayoutDescriptor}}}}, LayoutUnsupported, "s: layout kind"},
+		"unsupported field":   {complete, LayoutRequirement{TypeIdentity: "main::View", Kind: LayoutStruct, Fields: []FieldRequirement{{Name: "s", Requirement: LayoutRequirement{TypeIdentity: "slice:byte", Kind: LayoutDescriptor}}}}, LayoutUnsupported, "s: unselected descriptor representation"},
 		"explicit contract":   {complete, LayoutRequirement{TypeIdentity: "main::Packed", Kind: LayoutStruct, Contract: "pack(1)"}, LayoutUnsupported, "MD-019"},
 	} {
 		layout := check.resolver.Resolve(check.requirement)

@@ -309,6 +309,8 @@ selected descriptor representation
 
 § 15(8) Niche/tag-elision optimization is permitted only when the language/reference/type contract proves every semantic invariant and representation-validity rule remains preserved.
 
+§ 15(9) Native tagged-union layout (owner decision 2026-12-14, P24-22). Under the native layout contract the discriminator is the smallest `IntegerStorage(8)`, `IntegerStorage(16)` or `IntegerStorage(32)` that holds the variant count, the tag value of a variant is its declaration index (0-based), and the tag is placed first at offset 0. The payload area has the maximum size and the maximum alignment of all payloads (a variant without payload contributes size 0, alignment 1) and is placed at `AlignUp(tagSize, payloadAlign)`; every variant's payload starts at that offset. The union's alignment is `max(tagAlign, payloadAlign)` and its size `AlignUp(payloadOffset + payloadSize, alignment)`, using the ordinary native placement of § 47.3(2). A payload with several named fields is one anonymous native aggregate. No niche or tag-elision optimization is performed (§ 15(8) stays unused natively).
+
 ---
 
 ## § 16 Result and Option
@@ -320,6 +322,8 @@ selected descriptor representation
 § 16(3) Layout optimization must not change matching, ownership, destruction, reference, or FFI semantics.
 
 § 16(4) A backend may not invent a niche optimization independently of Sec-resolved layout.
+
+§ 16(5) Natively `Result[T,E]` is the tagged union `Ok(T)`, `Err(E)` and `Option[T]` the tagged union `Some(T)`, `None` under § 15(9): a 1-byte tag (Ok/Some = 0, Err/None = 1) followed by the payload area of `max(T,E)` resp. `T`. No niche optimization (owner decision 2026-12-14).
 
 ---
 

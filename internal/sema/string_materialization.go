@@ -292,19 +292,7 @@ func (a *Analyzer) reportStringMaterialization(site stringMaterializationSite, p
 		a.callGraph.addArenaEffect(site.callable, ArenaEffectSite{Kind: ArenaEffectStringMaterialization, Source: site.token, MayAllocate: true})
 	}
 	if !plan.Allocation.Context.Available && a.stringSiteDemanded(site) {
-		if !a.AllocationCapabilities().ProfileKnown {
-			profile := plan.Allocation.Context.Profile
-			if profile == "" {
-				profile = "unresolved"
-			}
-			a.addErrorAtTokenWithMetadata(site.token, diagnostics.StringMaterializationWithoutAllocationContext,
-				"Select a resolved allocation profile with a valid Arena context, or use compile-time text so no runtime allocation is required.",
-				"runtime string materialization needs an allocation context, but allocation capabilities for target profile %q are unresolved", profile)
-			return StringMaterializationTry
-		}
-		a.addErrorAtTokenWithMetadata(site.token, diagnostics.StringMaterializationWithoutAllocationContext,
-			"Build the text from compile-time constants so it folds to static data, or select a target profile that provides an allocation context.",
-			"runtime string materialization needs an allocation context, but target profile %q provides none", plan.Allocation.Context.Profile)
+		a.reportStringAllocationContext(site.token, plan)
 		return StringMaterializationTry
 	}
 	if protected {

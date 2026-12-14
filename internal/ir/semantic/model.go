@@ -91,6 +91,10 @@ type Type struct {
 	// (contracts.md § 12(1)); the verifier proves every constant of the
 	// type against them. Empty for every other type.
 	Contracts []ContractFact `json:",omitempty"`
+	// Quantity marks a unit quantity: a named type over its numeric carrier
+	// whose Identity is the unit identity (semantic_ir.md § 20(2)); nil for
+	// every other type.
+	Quantity *QuantityFacts `json:",omitempty"`
 }
 
 // DecimalScaleFacts records a named decimal type's fixed scale and where it
@@ -980,6 +984,12 @@ type Operation struct {
 	// reason flags, so failed holds exactly when one reason does
 	// (package20.md §§ 41, 56, 71).
 	ConversionFailures []string
+	// RoundingMode is the decimal.to-integer rounding kind (nearest-even,
+	// nearest-away, truncate, away-from-zero, ceiling, floor; units.md § 30).
+	RoundingMode string
+	// UnitConversion is the explicit unit conversion plan of unit.convert
+	// and unit.to-integer (semantic_ir.md § 20(5)-(6)).
+	UnitConversion *UnitConversionFacts `json:",omitempty"`
 	// SliceRange retains original endpoint types and range proof provenance.
 	// Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§35,78–79.
 	SliceRange *SliceRangeMetadata

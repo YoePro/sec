@@ -63,7 +63,12 @@ func (fb *functionBuilder) buildArenaHeadroom(e *ast.MemberExpression, plan sema
 	facts := &ArenaOperationFacts{StateBefore: state, StateAfter: state, EpochBefore: uint32(plan.Epoch), EpochAfter: uint32(plan.Epoch),
 		BackingKind: "borrowed", GrowthKind: "fixed", RetainedBorrow: retained,
 		Headroom: &ArenaHeadroomFacts{Proof: plan.Proof, LogicalEpochBits: plan.LogicalEpochBits, Query: plan.Query}}
-	backing := arenaBackingFacts(sema.ResolvedArenaOperationPlan{InvalidationDomain: plan.InvalidationDomain}, sema.BackingTransitionNone)
+	backing := arenaBackingFacts(sema.ResolvedArenaOperationPlan{
+		InvalidationDomain: plan.InvalidationDomain,
+		StorageOrigin:      sema.StorageOriginArena, BackingRelation: sema.BackingRelationBorrowed,
+		ReclamationAuthority: sema.ReclamationExternalOwner,
+		AddressStability:     sema.AddressStabilityStable, MemorySpace: sema.AddressSpaceOrdinary,
+	}, sema.BackingTransitionNone)
 	if callerSupplied {
 		facts.BackingKind, facts.GrowthKind, facts.RetainedBorrow = sema.ArenaBackingCallerSupplied, sema.ArenaBackingCallerSupplied, 0
 	} else if !borrowed {

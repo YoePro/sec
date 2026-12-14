@@ -551,3 +551,32 @@ Totals over the 41 criteria:
 - 5 deviation;
 - 0 partial;
 - 1 not run.
+
+## P20-35 acceptance attempt — 2026-12-14
+
+The complete repository suite was attempted with `SEC_MLIR_BIN` pointing to
+`build/sec-mlir/bin`, `-p 4 -count=1 -timeout=300s`. It is not green: 51
+packages passed, four regression packages failed, and compiler and LSP each
+reached 300 seconds. Their active tests were TestAnalyseLifetimeDepthCLI and
+TestAllocationConsumerParity. The full main Sema suite now passes (59.806s),
+as do IR, emission, formatting, parsing and traceability. A misplaced,
+logging-only root formatter experiment had blocked the first attempt;
+it was removed, with asserting snapshot coverage retained in the formatter.
+
+Successful user method selection now clears earlier speculative fallback
+metadata. This fixes UserText's erroneous whole-value parameter demand and
+prevents tooling from identifying that chosen ToString as a compiler fallback.
+The regression tests cover all analysis depths. The impl/unit tests now accept
+current parser-phase rejection instead of requiring invalid syntax to pass.
+Rule references were added to nineteen existing semantic helpers, two stale
+baseline entries removed, and completed LT-B3c matrix rows linked to their
+actual defer regressions. Traceability passes without baseline additions.
+
+Follow-up nominal, buildinfo and interfacecatalog regressions now pass focused
+and race checks. Their fixtures preserve lifecycle ownership and use wildcard
+patterns for intentionally unobserved values; known selector metadata is kept
+separate from a successful call target. The remaining typecompatibility matrix
+still discards an unresolved Task owner. That fixture and complete compiler/LSP
+acceptance remain open. No P20 point was closed, subdivided or moved merely to
+reduce counts (Remaining 2, Partial 1). No physical provider or unit-quantity
+support is claimed by this acceptance work.

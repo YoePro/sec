@@ -140,7 +140,7 @@ runtime (§§ 143–148, 162–163).
 
 ## B. Publish immutable Arena and allocation-context plans in Sema
 
-- [ ] P19-04 — Backing kinds mapped to canonical storage facts: borrowed
+- [x] P19-04 — Backing kinds mapped to canonical storage facts: borrowed
   fixed (`FromBuffer`, borrowed-backing lifetime, empty borrowed Arena),
   owned fixed (`WithCapacity`), growable (no relocation of live
   allocations); capacity units and layout source (§§ 9–20).
@@ -151,8 +151,25 @@ runtime (§§ 143–148, 162–163).
   parameter backing stay distinct. Owned/growable requests preserve exact or
   runtime requested bytes without guessing provider-delivered extent. Moves
   and Reset retain the creation source and backing/growth policy. Queries detach
-  arbitrary-precision counts. Provider extent, current remaining capacity,
-  layout/alignment and checked allocation-fit plans remain open.
+  arbitrary-precision counts. Update 2026-12-14: Sema publishes canonical
+  StorageOrigin, AddressStability and MemorySpace; later operations retain the
+  original borrowed backing Place. Its external reclamation authority is
+  distinct from Arena authority over allocations. Semantic IR consumes those
+  facts and refuses missing classification rather than inventing borrowed
+  ordinary storage. Empty defaults have no backing reclamation; unresolved
+  owned providers have unknown authority and memory space. Canonical element
+  layout and borrowed fixed-byte allocation checks are implemented (P19-05).
+  Correction 2026-12-14: owned/provider execution and delivered physical
+  capacity are outside P19 acceptance, not forward prerequisites from P27.
+  Completed 2026-12-14 after the complete logical-contract audit: canonical
+  classifications are enforced in both verifiers (including nonrelocation and
+  resolved authority/space); source, immutable-plan, lifetime, parent-domain,
+  canonical-layout, serialization and dialect tests cover §§9–20. Tests:
+  TestArenaCapacityPlans, TestArenaFromBufferBorrowsBackingForArenaLifetime,
+  TestArenaParentOperationPlans, TestArenaCanonicalBackingClassification,
+  TestPackage19LogicalBacking and invalid-schema15-arena-storage.mlir.
+  The old verifier accepts all 64 malformed classifications in the new Go
+  regression matrix. The corrected verifier rejects them; lit passes 317/317.
 - [x] P19-05 — Safe typed allocation restrictions: trivially destructible
   `T` only, `New[T]` and `Alloc[T](count)` semantics, temporary mutable
   Arena borrow, repeated allocation not invalidating prior allocations,
@@ -251,7 +268,7 @@ runtime (§§ 143–148, 162–163).
   stay named instead of defaulted. Remaining: full layout/default and checked
   extent/capacity/growth plans, provider/reclamation and retained-borrow
   lifetime contracts, state versions, epoch exhaustion/rekey and implicit
-  destruction. P19-04/05/07/08 and P19-12 therefore remain unchecked.
+  destruction. P19-04/05/07/08 are completed at their recorded boundaries; P19-12 remains partial.
 
   Partial update 2026-11-16 (P19-10/12/28): allocation-context analysis facts
   now consume stored successful Arena operation contexts. Explicit selected
@@ -261,7 +278,7 @@ runtime (§§ 143–148, 162–163).
   read-only queries perform no inference or identity allocation. Context
   propagation/callable summaries and separate-compilation metadata remain open.
 
-- [ ] P19-13 — Allocation-context callable summary, context origin, basic
+- [~] P19-13 — Allocation-context callable summary, context origin, basic
   Arena demand summary, demand semantics, interprocedural demand boundary,
   strict profile validation, statically impossible allocation (§§ 77–83).
   Partial 2026-11-23 (Claude): basic Arena demand summary and demand
@@ -285,9 +302,29 @@ runtime (§§ 143–148, 162–163).
   reports unproven strict demand or backing for represented Arena domains
   (S1305), permissive unknown demand during deep analysis (A2014) and
   permissive unbounded demand with limited backing (A2015). The capacity
-  proof for successful plans and proven-exceedance diagnostics remain open.
-  A reservation upper bound above the backing only establishes unproven fit.
-  Strict emission uses the P19-26 verification gate.
+  proof for successful plans remains open. Update 2026-12-14: known sequential
+  allocation success continuations now supply an independent payload floor.
+  Payload exceeding fixed borrowed backing yields S1307 (strict mandatory
+  Error) or A2016 (permissive configurable Warning), with Invalid proof state,
+  policy provenance, help and contributing allocation sites. Reset windows
+  stay separate. Exact literal-range loops, including nested loops, now
+  compose payload and cross-iteration Reset windows without unrolling. Empty
+  loops add nothing and repeated allocation sites remain unique witnesses.
+  Break/continue/return, branches, local handlers, runtime bounds/counts,
+  unknown calls and owned providers do not invent proofs.
+  Closed non-generic direct/static single-Arena-reference helpers now compose
+  exact payload and Reset windows through forwarding and loops, using resolved
+  declaration/binding/domain identities. Open/foreign/generic, recursive and
+  unavailable bodies and effectful arguments remain proof boundaries. Individual
+  impossible-allocation Result handling remains unchanged. Reports detach evidence, CLI JSON publishes
+  proven_payload_bytes separately from the reservation upper bound, and LSP
+  preserves both policies and source spans.
+  Independent payload floors and allocation sites also survive verified
+  Semantic IR serialization and schema-15 emission/optimizer roundtrips.
+  Both verifiers reject contradictory or incomplete carried witness metadata;
+  this negative evidence never authorizes successful strict admission. A reservation upper bound alone
+  above backing still means unproven fit. Broader proofs, overhead/shared pools,
+  ambient backing and successful strict verification remain partial (P19-26).
 
 ## C. Add the Semantic IR representation
 
@@ -477,11 +514,17 @@ runtime (§§ 143–148, 162–163).
   bodies, and rejects open effects and foreign or separate-module calls in
   this zero-demand case. Remaining under MD-152 are proofs for nonzero
   demand, guaranteed backing including overhead and shared pools.
-- [ ] P19-27 — Profiles: hosted, embedded fixed, bare-metal bounded (with
-  MD-034), no-allocation (§§ 132–135). Hosted needs the sec.system-heap.v1 implementation (MD-151 decided 2026-11-24);
-  embedded fixed and bare-metal use caller-supplied backing (MD-151 declares no
-  provider for them); MD-152 (2026-12-13) makes strictness an independent plan policy, checked by the P19-26 verifier;
-  no-allocation and freestanding-disabled are not blocked.
+- [x] P19-27 — Profiles: hosted, embedded fixed, bare-metal bounded (with
+  MD-034), no-allocation (§§ 132–135). Completed 2026-12-14: source-mode
+  contracts and independent policy are tested on 32/64-bit plans through
+  Sema, serialized IR and verified schema-15 emission (96 cases).
+  Borrowed FromBuffer/Reset/Release, including implicit cleanup and @noAlloc,
+  no longer get a spurious unknown allocation effect. New/Alloc remain
+  allocation effects; a lexical Arena never becomes the ambient context.
+  Actual hosted/RTOS/baremetal catalogs reject unqualified providers and do
+  not infer strictness from the family. Strict nonzero capacity proof stays
+  P19-26. Provider-backed hosted/embedded execution stays P27 under the
+  owner's 2026-11-30 transfer; this is no native provider claim.
 - [x] P19-28 — Effect-analysis and call-graph integration (§§ 136–137).
   Completed 2026-11-30: canonical operation/domain/provider/transition facts,
   synchronous and recursive callable/call-site summaries, separate allocation
@@ -573,6 +616,11 @@ runtime (§§ 143–148, 162–163).
 - [x] P19-39 — Sec MLIR dialect tests (§ 157). Done 2026-11-23 (Claude).
 - [~] P19-40 — Arena verifier and allocation-context verifier negative
   tests (§§ 158–159).
+  2026-12-14 (Codex): section 158 is complete, including owning wrappers,
+  all three copy paths, both typed allocations, absent destruction metadata
+  and borrowed/empty counterexamples. The existing section 158 governance
+  partial is closed. Section 159 retains the two source-context negatives
+  tied to P19-10; P19-40 as a whole remains open for those rows.
 - [~] P19-41 — Integration tests (§ 160).
   2026-11-24 (Claude): TestPackage19IntegrationMatrix covers the P15, P16 and
   P18 context/storage rows; P17 move/destruction/Release rows are
@@ -677,7 +725,7 @@ what remains. Nothing here declares Package 19 complete.
 | MoveOnly classification integrated with P17 | Met | P19-03, TestOwningDynamicArrayAndArenaTraits |
 | ArenaDomainID implemented | Met | P19-03, P19-14 |
 | ArenaStateVersionID implemented | Met | builder-numbered state versions (v15 § 9) |
-| backing/growth facts implemented | Partial | P19-04 open: owned/provider rows wait for MD-151 implementation |
+| backing/growth facts implemented | Met | P19-04 logical contract completed 2026-12-14; provider execution is outside P19 acceptance |
 | FromBuffer implemented | Met | TestPackage19ArenaSourceLowering |
 | WithCapacity implemented | Partial | Sema/IR/MLIR op; source lowering waits for `sec.system-heap.v1` (P19-20 remainder) |
 | growable semantic model implemented | Partial | plans and verifiers; growable allocation lowering waits for MD-151 (P19-33 remainder) |

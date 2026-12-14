@@ -1,0 +1,73 @@
+module main
+
+// Runtime conversions into constrained named fixed arrays (contracts.md
+// §§ 9, 12, 13.1): the extent decides every length and notEmpty contract,
+// unique compares every pair of direct elements and reports
+// ConversionError.Contract(ContractError.Violation { Kind: Unique, DeclarationIndex }).
+// main returns 42 only when every case holds.
+
+type Distinct int[4] notEmpty unique
+type Fractions float64[3] unique
+type Some3 int[3] notEmpty minLen 2 maxLen 3
+
+// Reason encodes the failure: the ContractKind ordinal times 10 plus the
+// DeclarationIndex.
+fn Reason(error: ConversionError) int {
+    match error {
+        ConversionError.Contract(contract) => return Violation(contract)
+        _ => return 9999
+    }
+}
+
+fn Violation(contract: ContractError) int {
+    match contract {
+        ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+            let mut code := 900
+            if kind == ContractKind.Unique {
+                code = 120
+            }
+            if index == 1 {
+                code += 1
+            }
+            return code
+        }
+    }
+}
+
+fn Classify(v: int[4]) int {
+    let d := try Distinct(v) {
+        Err(error) => return Reason(error)
+    }
+    discard d
+    return 0
+}
+
+fn Floats(v: float64[3]) int {
+    let f := try Fractions(v) {
+        Err(error) => return Reason(error)
+    }
+    discard f
+    return 0
+}
+
+fn Panics(v: int[4]) int {
+    let d := Distinct(v)
+    discard d
+    return 0
+}
+
+fn main() int {
+    let distinct: int[4] := [4, 3, 2, 1]
+    let first: int[4] := [7, 7, 1, 2]
+    let last: int[4] := [1, 2, 3, 3]
+    let apart: int[4] := [5, 1, 2, 5]
+    if Classify(distinct) != 0 || Classify(first) != 121 || Classify(last) != 121 || Classify(apart) != 121 { return 1 }
+    let unequal: float64[3] := [0.5, -0.5, 0.25]
+    let equal: float64[3] := [0.5, 0.25, 0.5]
+    if Floats(unequal) != 0 || Floats(equal) != 120 { return 2 }
+    let fixed: int[3] := [1, 2, 3]
+    let s := Some3(fixed)
+    discard s
+    if Panics(distinct) != 0 { return 3 }
+    return 42
+}

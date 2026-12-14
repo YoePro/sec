@@ -50,15 +50,20 @@ type ResolvedArenaOperationPlan struct {
 	// Capacity describes the initial byte source, never remaining capacity.
 	Capacity ArenaCapacityFacts
 
-	Operation                                        ArenaOperationKind
-	Constructor                                      string
-	Source                                           lexer.Token
-	Domain                                           string
-	InvalidationDomain                               InvalidationDomainID
-	EpochBefore, EpochAfter                          EpochDependencyID
-	EpochBeforeGeneration, EpochAfterGeneration      int
-	ChangesState, EndsDomain, ConsumesOwner          bool
-	Receiver, Backing                                *Place
+	Operation                                   ArenaOperationKind
+	Constructor                                 string
+	Source                                      lexer.Token
+	Domain                                      string
+	InvalidationDomain                          InvalidationDomainID
+	EpochBefore, EpochAfter                     EpochDependencyID
+	EpochBeforeGeneration, EpochAfterGeneration int
+	ChangesState, EndsDomain, ConsumesOwner     bool
+	Receiver, Backing                           *Place
+	// These classify allocation storage, not the storage of the Arena owner.
+	// Backing reclamation is separate from authority over the Arena domain.
+	StorageOrigin                                    StorageOrigin
+	AddressStability                                 AddressStability
+	MemorySpace                                      AddressSpaceID
 	BackingRelation                                  BackingRelation
 	ReclamationAuthority                             ReclamationAuthority
 	BackingKind, GrowthKind                          string
@@ -171,14 +176,12 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		plan.Context = a.activeAllocationContext()
 		plan.BackingKind, plan.GrowthKind = "owned", "fixed"
 		plan.BackingRelation = BackingRelationOwned
-		plan.ReclamationAuthority = reclamationAuthorityOf(plan.Context.Origin)
 		if constructor == "Growable" {
 			plan.GrowthKind = "growable-nonrelocating"
 		}
 		if constructor == "FromBuffer" {
 			plan.BackingKind, plan.GrowthKind = "borrowed", "fixed"
 			plan.BackingRelation = BackingRelationBorrowed
-			plan.ReclamationAuthority = ReclamationExternalOwner
 			plan.Context = AllocationContext{}
 			backing := call.Arguments[0]
 			if reference, explicit := backing.(*ast.RefExpression); explicit {
@@ -193,7 +196,6 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		}
 	} else {
 		plan.Context = AllocationContext{Available: true, Origin: StorageOriginArena, Profile: a.targetProfile}
-		plan.ReclamationAuthority = ReclamationArena
 		if member, ok := call.Callee.(*ast.MemberExpression); ok {
 			if place, ok := a.resolvePlace(member.Object); ok {
 				copy := snapshotArenaPlanPlace(place)
@@ -358,6 +360,7 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 			plan.ErrorCauses = append(plan.ErrorCauses, mapping.Variant)
 		}
 	}
+	a.recordArenaBackingFacts(&plan)
 	plan.Parents = a.arenaParentDependencies(call, operation, constructor, domain)
 	plan.Capacity = a.arenaCapacityFacts(call, plan)
 	plan.Effects = a.arenaOperationEffectPlan(plan)

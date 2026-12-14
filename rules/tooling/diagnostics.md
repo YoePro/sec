@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-12-10 (owner decision: retire A3001); 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
+- **Last updated:** 2026-12-14 (§31C MD-152 capacity exceedance identities); 2026-12-10 (owner decision: retire A3001); 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/tooling/diagnostics.md`
@@ -1337,3 +1337,21 @@ weakens discardability or changes availability/destruction semantics.
 § 33(13) CLI, LSP, tests and machine-readable output share the same diagnostic identity.
 
 § 33(14) Mutable implementation status is tracked in `governance/errors_diagnostics.yaml`, not in this normative rulebook.
+
+
+## § 31C. Proven Arena capacity exceedance (MD-152)
+
+**§ 31C(1)** `S1307` / `arena.capacity-exceeded` is the mandatory Error for
+proven capacity exceedance under strict bounded-memory policy.
+`A2016` / `arena.capacity-exceeded-advisory` is the configurable default Warning
+for the same proof under permissive policy. Both use `ProofInvalid` and the
+canonical Sema proof. A conservative upper bound that leaves fit unproven must
+not produce either diagnostic; strict missing guarantees remain `S1305`.
+
+**§ 31C(2)** Diagnostics retain the callable/domain, active plan and policy
+provenance, proven payload requirement, known capacity and contributing
+allocation locations. Alignment and metadata may increase payload demand,
+never reduce it. These identities implement the approved matrix in
+`rules/memory/arena.md` §114A(3)–(5),(8); they do not extend the proof's scope.
+The existing `S1306` distinction for an individually impossible try continuation
+and explicitly handled allocation Result remains in force.

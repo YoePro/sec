@@ -39,6 +39,43 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude release — unit quantities in Semantic IR and rounded unit conversion (2026-12-14)
+
+Closed in types.yaml: quantity representation (§ 20(2)) and rounded unit conversions. A unit quantity is now a
+TypeNamed over its carrier with Quantity facts (quantity_types.go); unit.convert / unit.to-integer
+(unit_conversion.go) and sec.unit.convert / sec.unit.to_integer (SecOps.td/.cpp, Decimals.cpp lowerings, SecToCore
+and SecToLLVM registration). operator_lowering.go reads quantity carriers and publishes Sema's result quantity;
+signed_integer_literal.go shapes signed literals to decimal destinations. Removed: the Semantic IR and CLI
+"exact floating unit conversion" gates and sema FloatingUnitConversionSites. Sema: same-unit integer/float
+comparisons (semantic_facts.go). sec-mlir-opt rebuilt. Owner decision recorded as units.md § 28(5).
+
+### Claude release — rounded conversion from a decimal runtime source (2026-12-14)
+
+New Semantic IR op decimal.to-integer (model.go RoundingMode field, rounded_conversion.go, numeric_conversion.go
+buildCheckedConversionWith, verifier/printer) and Sec op sec.decimal.to_integer (SecOps.td/.cpp, SecToCore
+legality, SecToLLVM gate, Decimals.cpp DecimalToIntegerLowering). decimal_ops.go: a folded decimal constant takes
+its contextual width. sec-mlir-opt rebuilt. Lit: decimal-to-integer.mlir (Dialect/Sec, Conversion/SecToLLVM).
+
+### Claude release — synthesized defaults lowering (2026-12-14)
+
+Template form of array.default for non-trivial fixed-array elements whose default is not representation-implied:
+internal/ir/semantic/defaults.go (builder, typeContainsArena), verifier.go (verifyArrayDefaultTemplate,
+dynamic-array elements defaultable), printer.go; secmlir emitter.go; SecOps.td (Optional element_default),
+SecOps.cpp verifier, VerifyOwnership.cpp (template is moved). sec-mlir-opt rebuilt after the SecOps.td change.
+Tests: nontrivial_fixed_array_defaults_test.go, secmlir synthesized_defaults_test.go, array-default-template.mlir.
+
+### Claude release — partial aggregate construction cleanup evidence (2026-12-14)
+
+No claim was posted beforehand; recorded at release. Tests only: new fixture
+testdata/semantic_ir/aggregate_partial_construction.sec, internal/ir/semantic/aggregate_partial_construction_test.go
+and internal/lowering/secmlir/aggregate_partial_construction_test.go (struct, nested struct, fixed-array field,
+moved dynamic array, union payload, call arguments). No production code changed.
+
+### Claude release — P18-22 string-element partial construction evidence (2026-12-14)
+
+Tests only: new internal/lowering/secmlir/string_element_fill_test.go (string[] fill with trivial element
+destruction plan, real tool on 32/64-bit plans); item closed in governance/types.yaml. No production code changed.
+
 ### Claude release — P23 core string-to-array materializations (2026-12-13)
 
 Sema: new ResolvedStringArrayMaterializationPlan (internal/sema/string_array_materialization.go) for
@@ -2591,3 +2628,499 @@ Sema covers bodyless and local try, chains, New/Alloc, both policies and widths.
 Arena, CLI, diagnostics and IR regression selection and vet passed. Traceability
 retains previous external failures. P19 Remaining 7 → 7, Partial 6 → 6;
 P19-13 advanced, no whole point closed. Working set released.
+
+## Codex release — P19-27 profile integration (2026-12-14)
+
+Closed P19-27. P19 Remaining 7 → 6, Implemented 59 → 60, Partial 6 → 6;
+lowering.yaml Remaining 89 → 88. The concurrent types.yaml closure is not
+part of this result. No new MD; P19 still partial. No P20 fallback needed.
+
+Fixed allocationCleanupCovered in internal/sema/allocation_facts.go: the
+builtin Arena's compiler-known terminal Release is allocation-free without
+being trivially destructible. Borrowed FromBuffer/Reset/Release, implicit
+cleanup and @noAlloc no longer fail the noalloc proof with unknown cleanup.
+New/Alloc remain allocation effects; arbitrary user cleanup stays unproven.
+Updated allocation_facts_test.go's Arena-parameter lambda expectation and
+added arena_cleanup_allocation_test.go for builtin versus user resources.
+
+New internal/lowering/secmlir/package19_profiles_test.go and six fixtures in
+testdata/lowering/package19_profiles/ cover 96 source-mode/policy/width cases,
+serialized IR and actual schema-15 verification. A separate real-catalog
+matrix covers hosted/RTOS/baremetal, no provider inferred from family/policy,
+and noalloc/provider conflicts. Owned creation retains a typed
+AllocationLoweringError with the original created domain/profile; strict
+Arena emission keeps the separate P19-26 capacity-proof gate. Tests distinguish
+source-analysis mode contracts from actual qualified provider support.
+Provider implementation/execution remains under P27 per the 2026-11-30
+transfer. No C++, sec/, MCP or physical allocator changes.
+
+Updated governance/lowering.yaml, package19-todo.md and the P19 implementation
+report. Historical acceptance snapshots retained. Working set released.
+
+Validation:
+- Broad Arena/P19/allocation-fact/noalloc race: Sema 16.541s, emitter 12.635s.
+- Final stronger profile boundary assertions: emitter race 6.393s.
+- Full short IR 14.746s and emitter 31.322s pass with sec-mlir-opt enabled.
+- Focused compiler 3.596s and LSP 3.073s pass; vet passes.
+- Full short Sema initially also found the now-fixed lambda expectation.
+  The remaining known failures are TestImplInvalidFixture,
+  TestParameterUsageCompleteOperations, TestUnitMetadataDeclarationsAreUnique;
+  the short suite with exactly these three explicitly skipped passes 44.598s.
+- Restoring the previous classifier via temporary Go overlay reproduces the
+  noalloc borrowed-Arena failure; actual fixed source passes.
+- Traceability still fails external LT-B3c references, 19 external helpers
+  and two stale external baseline entries. No baseline entries added.
+- Ledger check: 0 problems/47 fragments; canonical format, 139 P19 path
+  references and git diff --check pass. No native Arena execution or complete
+  repository acceptance claimed. Concurrent types/string fixture work retained.
+
+## Codex release — P20-35 acceptance regressions (2026-12-14)
+
+P19 remains Remaining 6/Partial 6. Its further work needs provider/backing,
+explicit context producers or strict capacity proofs. Used the authorized P20
+fallback. P20 Remaining 2 → 2, Partial 1 → 1; lowering Remaining 88 → 88.
+P20-35 stays remaining; no point split or marked complete to reduce counts.
+No missing normative decision found, no duplicate MD created.
+
+Production fix: internal/sema/resolved_calls.go removes speculative
+CompilerProvidedFallbackMember metadata after successful ordinary user
+method selection. A selected Custom.ToString no longer acquires compiler
+fallback parameter demand or tooling identity. Regression checks run at all
+three depths and assert the chosen user call plus absent fallback metadata.
+Its Sec source moved to testdata/sema/parameter_usage_complete_operations.sec.
+
+Corrected stale impl/unit parser-phase expectations (analyzer_test.go,
+unit_metadata_reads_test.go). Follow-up fixtures use wildcards for intentionally
+unread buildinfo patterns and transfer, rather than discard, nominal lifecycle
+owners. The interfacecatalog test distinguishes resolved selector identity
+from failed invocation arity: a known Next requirement is still known, while
+an invalid invocation has no selected call. No language rule weakened.
+
+Traceability: added responsibility/rule references to 19 existing helpers in
+failure_set_try.go, struct_layout_modifiers.go, decimal_fixed_scale_members.go,
+source_selection.go and unused_{captures,generics,imports,parameters,private}.go.
+Removed exactly two stale baseline entries (inferDecimalCoreCall and
+namedConversionEndpoint), none added. Completed LT-B3c matrix rows now cite
+TestTerminalTestingOperationsInDeferAreRejected or
+TestTestingDeferBoundaryKeepsLegalForms. testing.yaml was not changed.
+
+Removed tracked root zz_rebase_equiv_test.go: this misplaced formatter
+experiment referenced unexported package internals, only logged differences
+and broke root compilation. Asserting fixture coverage is retained in
+internal/formatter/snapshot_rebase_test.go. No formatter production change.
+
+Actual full command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 4 ./...
+-count=1 -timeout=300s. 51 packages passed, including full main Sema 59.806s,
+IR 17.481s, emitter 32.373s, formatter 33.808s, parser 210.625s and traceability
+0.485s. Compiler and LSP timed out at 300s while running
+TestAnalyseLifetimeDepthCLI and TestAllocationConsumerParity. Four regression
+packages failed. Three now pass follow-up runs (nominal, buildinfo,
+interfacecatalog). The untouched typecompatibility TestParameterizedAndAggregateMatrix
+still uses discard on an unresolved Task owner. Do not mask that error or
+confuse type-conversion permission with lifecycle discharge. A broader fixture
+rewrite was tried, found to mix independent Result/escape/lifecycle obligations,
+and completely reverted in both original typecompatibility files.
+
+Final focused race: Sema 1.830s, buildinfo 1.058s, nominal 1.920s,
+interfacecatalog 1.057s, traceability 5.215s. Final complete suites of the latter
+four packages: 0.010/0.165/0.016/0.379s, all pass. Vet passes Sema/IR subpackages,
+parser, traceability and buildinfo. Ledger check 0 problems/47 fragments,
+142 P20 path references, formatting and git diff --check pass. Complete
+repository/compiler/LSP acceptance is NOT claimed.
+
+Updated lowering.yaml, package20-todo.md and P20 report. No C++, sec/, MCP or
+Claude's types/string/aggregate-construction working set changed. Work released.
+Task-owned /tmp scratch files from this and the preceding P19 step are removed
+after recording these results. Other agents' temporary files remain untouched.
+
+## Codex release — P19-04 canonical backing facts (2026-12-14)
+
+Working in Sema Arena operation/default plans and the specialized Semantic IR
+Arena builders/tests. Publish canonical origin/stability/memory-space facts,
+retain borrowed backing Places across operations and keep backing reclamation
+separate from the Arena's authority over its allocation domain. Preserve
+Claude's defaults.go/emitter.go/aggregate/string working set. P19-04 remains
+open until owned-provider backing is implemented; no owner decision is being
+invented to explain that implementation dependency.
+
+Traceability note for Claude's current defaults work: the complete
+`go test ./internal/traceability -count=1` run reports one new semantic
+function without rule references, `typeContainsArenaVisiting` in
+`internal/ir/semantic/defaults.go`. That file is outside this claim; no
+baseline additions or edits to the concurrent implementation were made.
+
+Completed the bounded backing-fact correction in Sema and specialized Arena
+IR builders. Operation/default plans publish the canonical storage vocabulary;
+borrowed backing Places survive later operations, and external backing
+reclamation no longer becomes Arena-owned. Unknown provider authority/memory
+space stays unknown. IR consumes these facts instead of inventing borrowed
+ordinary storage. New verifier-boundary regression tests fail four ways under
+an overlay restoring the old builder. The full changed-code list is in the
+P19 implementation report's 2026-12-14 backing-facts section.
+
+Full Sema 45.696s and Semantic IR 13.537s pass. Focused race Arena/P19 passes:
+Sema 17.855s, IR 1.918s, secmlir 12.827s (real optimizer enabled). Vet passes.
+Governance: zero problems/47 fragments, 141 P19 paths valid. The traceability
+failure reported above remains separate and outside this working set. No full
+compiler/LSP/repository rerun. No C++, sec/, MCP or concurrent aggregate/default
+implementation edits. No new MD: current P19 prerequisites are implementation
+of P27 owned backing, P19-10 context producers and nonzero strict proofs, not
+new missing owner decisions. Corrected stale summary wording about MD-053 and
+MD-135, both already decided. P19 stays 60 implemented/6 remaining/6 partial;
+lowering remaining stays 88. This is progress on P19-04, not a whole-point
+closure or a bookkeeping reduction. Work released; task-owned /tmp selection
+and overlay scratch files removed after recording results.
+
+
+## Codex correction — P19 has no forward dependency on P27 (2026-12-14)
+
+Owner reaffirmed: numbered packages depend only on earlier packages. My latest
+P19-04 release/report and user reply incorrectly called P27 provider execution
+a prerequisite for closing P19. That attribution is withdrawn. The P27 ledger
+already records the 2026-11-30 transfer specifically to avoid forward package
+dependencies. P27 execution and delivered physical capacity are outside P19
+acceptance and may not block it. Audit/implement the complete logical P19-04
+contract at P19's own boundary; any genuinely required prerequisite belongs
+in P19 or earlier. Do not mark the point complete just from this scope
+correction. Updated codex.md, the P19 remaining text, TODO and report. Counts
+unchanged. No implementation files or concurrent working set changed.
+
+## Codex release — P19-04 logical backing acceptance (2026-12-14)
+
+Auditing and completing P19-04 at its Sema/Semantic IR/schema-15 boundary,
+without a P27 prerequisite. Working in specialized Arena Go verifier/tests,
+mlir/lib/Dialect/Sec/ArenaOps.cpp and new bounded backing-classification lit
+cases, existing Sema Arena backing/capacity fixtures and P19 documents.
+Do not overlap Claude's defaults.go/emitter.go/aggregate/string work. Any
+actual logical-contract gap is fixed before moving the complete P19-04 point.
+
+Concurrent acceptance note from the P19 run: full Sema passes (69.510s), but
+full Semantic IR now fails TestRoundedConversionLowering at
+rounded_conversion_test.go:156: decimal source unexpectedly builds instead of
+returning the old named boundary. The P19 verifier working set does not touch
+rounded conversions or defaults. That test/file is left to its current owner.
+Traceability still reports typeContainsArenaVisiting and now also one stale
+baseline entry; no baseline expansion or concurrent defaults edits performed.
+The initial new backing test counted implicit cleanup as eager arena.release;
+that assertion has been corrected to check resource cleanup registration and
+run_function separately. Its focused race rerun passes (1.972s).
+
+
+P19-04 COMPLETE at its logical Sema/Semantic IR/schema-15 boundary. No P27
+prerequisite, new MD, schema bump or source syntax was introduced. Both Arena
+verifiers now reject non-Arena origins, Movable/Unknown backing, unknown or
+invented authority and invented memory space; Go includes headroom observations.
+Existing owned/growable fixtures used noncanonical Allocator origin and now
+use Arena. P19 source acceptance adds zero-byte backing, zero-element
+allocation, locally handled exhaustion, canonical target layout, static backing
+and owner moves, serialized IR and actual dialect checks on 32/64-bit targets.
+Source/plan lifetime, parent and constructor-capacity contracts are covered by
+the existing matrix recorded in the implementation report's obligation table.
+An overlay restoring the old Go verifier accepts all 64 malformed cases.
+
+Changed production: internal/ir/semantic/arena_operations.go,
+internal/ir/semantic/arena_storage_classification.go,
+mlir/lib/Dialect/Sec/ArenaOps.cpp. New tests: arena_storage_classification_test.go,
+package19_backing_test.go, testdata/lowering/package19_backing/logical.sec,
+mlir/test/Dialect/Sec/invalid-schema15-arena-storage.mlir. Updated existing
+headroom and schema15-arena/roundtrip/invalid-verifier fixtures. Full path list
+and acceptance audit in the P19 report. No defaults.go/emitter.go/aggregate/
+string/rounded-conversion implementation, sec/ or MCP edits.
+
+Rebuilt optimizer; lit 317/317 PASS. Focused race PASS: Sema 20.129s, IR 2.234s,
+final secmlir 14.946s. Full Sema PASS 69.510s. IR/secmlir vet PASS. Final
+backing test race passes separately (1.972s). Full IR still fails
+TestRoundedConversionLowering (also with old Arena verifier). Full secmlir
+fails TestRoundedDecimalConversionNative with call argument type mismatch.
+Traceability has the previously reported concurrent helper and stale baseline;
+no baseline edits. A test invocation overlapping optimizer linking failed to
+execute the binary; the final P19 race rerun is after linking and passes.
+No complete compiler/LSP/repository success claimed.
+
+P19 remaining 6→5, implemented 60→61, partial 6 unchanged. lowering remaining
+88→87. Original complete P19-04 moved, no new work-state point split. Ledger
+check: zero problems/47 fragments, 146 P19 paths valid, format and diff checks
+pass. Current remaining work is within P19 (context producers, strict nonzero
+capacity proofs and their dependent tests), not a newly identified owner
+choice. Work released. Task-owned /tmp old-verifier overlay/source/log files
+removed after recording results; other workers' scratch remains untouched.
+
+## Codex release — P19-13 proven sequential capacity exceedance (2026-12-14)
+
+Implementing MD-152's distinction between proven capacity exceedance and an
+upper bound that merely leaves fit unproven. Scope: specialized Sema Arena
+proof/policy/report files, registered diagnostic identities, focused CLI/LSP
+projection tests, P19 governance/report. Begin with known fixed borrowed
+backing and straight-line successful allocation continuations; bail out at
+unknown control flow/calls/handlers rather than treating an upper bound as a
+proof. Preserve individual impossible-allocation Result rules. No concurrent
+default/decimal/string code edits, no forward dependency or new source syntax.
+
+
+Implemented the P19-13 proven-exceedance diagnostic step for known sequential
+success continuations over fixed borrowed backing. Independent payload floors
+and allocation-site witnesses never come from the reservation upper bound.
+Reset windows stay separate. Unknown control flow/calls, local handlers,
+runtime counts and provider capacity stay unproven. Individual impossible
+allocation handling preserves §89's existing direct Result/try distinction.
+S1307 is a mandatory strict Error; A2016 is a configurable permissive Warning.
+Both carry Invalid proof state. S1305 remains Unproven for missing guarantees.
+Reports detach evidence, CLI JSON exposes proven_payload_bytes separately,
+and LSP retains both policy severities, source spans, related sites and help.
+
+New files: internal/sema/arena_capacity_exceedance.go and its test,
+testdata/sema/arena_capacity_exceedance.sec,
+internal/diagnostics/explanationdata/arena_capacity.json. Updated existing
+arena_demand{,_report,_policy}.go and policy tests, diagnostics.go,
+cmd/compiler/analyse_arena_demand.go and tests, cmd/lsp/target_plan_test.go,
+rules/tooling/diagnostics.md (§31C), P19 TODO/report and lowering.yaml.
+No new source semantics/MD or forward dependency. No concurrent default,
+rounded-conversion, aggregate, string, sec/ or MCP work edited.
+
+Full Sema PASS 50.491s and diagnostics PASS 0.023s. Focused race PASS: Sema
+4.973s, diagnostics 1.067s, compiler 36.504s, LSP 18.389s. Final IR
+Arena/allocation-context subset PASS 0.176s, secmlir demand subset PASS
+0.479s; vet PASS Sema/diagnostics/compiler/LSP. An earlier IR invocation
+hit the transient rounded-conversion signature update (call_construction.go);
+the final subset pass is after the owner fixed that call. Traceability still
+reports the existing defaults helper citation and one stale baseline entry;
+no baseline edits. No full compiler/LSP/repository acceptance rerun.
+
+P19-13 remains partial for broader proofs, guaranteed capacity/overhead/shared
+pools, ambient backing and successful strict verification. No extra
+implemented-point slice or whole-point closure claimed. P19 unchanged:
+61 implemented/5 remaining/6 partial; lowering remaining 87. Updated the
+existing partial text and TODO marker honestly. Ledger zero problems/47
+fragments, 151 P19 paths valid; formatting/diff checks pass. No manual /tmp
+scratch was created; test projects use automatically cleaned TempDir.
+Working set released.
+
+## Codex release — P19-13 exact-loop capacity witnesses (2026-12-14)
+
+Completed exact default-step literal-range loop composition for payload excess
+witnesses. Nested loops use arbitrary-precision multiplication without unrolling;
+a billion-by-billion loop retains one source witness. The immutable first/last/
+peak epoch summary handles Reset inside loops, across adjacent iterations and
+before/after the loop. Empty loops contribute zero. Break/continue/return,
+branches, handlers, runtime bounds/counts and unknown calls stay proof boundaries.
+This proves excess only; successful strict-capacity acceptance remains open.
+S1307/A2016 keep the same approved policies and Invalid proof state.
+
+Changed implementation: internal/sema/arena_capacity_exceedance.go,
+new arena_capacity_epochs.go; arena_demand_policy.go message wording;
+internal/diagnostics/explanationdata/arena_capacity.json.
+New tests: internal/sema/arena_capacity_{epochs,loops}_test.go and
+ testdata/sema/arena_capacity_loops.sec (16 domains). Existing compiler
+analyse_arena_demand_test.go and LSP target_plan_test.go now check exact loop
+payload JSON and distinct related sites with policy severity. P19 TODO/report
+and lowering.yaml synchronized; no additional implemented checklist slice.
+
+Focused race PASS: Sema 7.938s, diagnostics 1.080s, compiler 50.572s,
+LSP 38.306s. Full Sema PASS 62.156s and diagnostics PASS 0.022s. Vet and
+traceability PASS. Exhaustive short operation sequences match direct epoch
+simulation; both widths, three depths, two policies and conservative loop
+counterexamples pass. Ledger zero problems/47 fragments, 155 P19 paths valid;
+canonical formatting and diff checks pass. No native/repository-wide acceptance
+claimed. No manual /tmp files; test TempDir projects are cleaned automatically.
+
+P19 unchanged: 61 implemented/5 remaining/6 partial; lowering remaining 87.
+P19-13 still partial for broader proofs, guaranteed capacity/overhead/shared
+pools, ambient contexts and successful strict executable verification. No new
+MD or forward dependency. Re-read the handoff before release: Claude's runtime
+quantity-to-duration claim does not overlap and its files were preserved.
+Working set released.
+
+## Claude release — runtime quantity-to-duration conversion (2026-12-14)
+
+types.yaml frontend.temporal-duration closed (remaining 1 → 0). `duration(q[, mode])` of a runtime integer/decimal quantity lowers to `unit.to-integer` → struct.construct. New `sec.unit.to_integer` mode `exact`: failures `["OutOfRange"]` or `["OutOfRange", "PrecisionLoss"]`, one i1 reason each (SecOps.cpp verifier, Decimals.cpp UnitToIntegerLowering). Sema: checked duration failures are now [OutOfRange, PrecisionLoss]; `bindNullArgumentContexts` (null_sentinel.go) also binds a (signed) quantity literal argument to an agreed unit-bearing parameter, and inferPrefixExpression passes the expected type through a sign to a quantity literal (units.md § 16(3), (5)). Note for Codex: `TestParameterizedAndAggregateMatrix` (sema/typecompatibility, Task discard) fails independently of this change.
+
+## Codex release — P19-13 closed helper payload witnesses (2026-12-14)
+
+Completed exact payload-window composition through closed non-generic direct/
+static helpers over one Arena-reference parameter. Uses canonical selected
+callee declaration, parameter binding and argument domain identities, with
+query-local caches/recursion guards. Forwarding and helper loops compose;
+callee Reset separates epochs and cross-call suffix/prefix windows still share
+an epoch where applicable. Result helpers need bodyless try and a final empty
+Ok(); void helpers can complete normally or return void. Witnesses point to
+the actual callee allocation site and stay unique across repeated calls.
+
+Open/foreign/generic/specialized/unavailable/recursive callees, multiple
+parameters, effectful argument/receiver expressions, local handlers, early
+exits and unknown control flow stay proof boundaries. Missing bodies or changed
+dispatch revoke query results; no persistent cache or identity inference.
+No successful strict-capacity proof is granted by a payload floor.
+
+New files: internal/sema/arena_capacity_callees.go and its test;
+testdata/sema/arena_capacity_callees.sec (13 domains). Updated
+arena_capacity_exceedance.go (query walker), diagnostic explanation JSON,
+compiler analyse_arena_demand_test.go, LSP target_plan_test.go, existing P19
+partial in lowering.yaml, P19 TODO and implementation report. No new
+implemented checklist subdivision, source semantics, MD or forward dependency.
+
+Focused race PASS: Sema 11.128s, diagnostics 1.090s, compiler 62.924s,
+LSP 54.808s. Full Sema PASS 60.042s, diagnostics PASS 0.025s; vet and
+traceability PASS. Tests include both widths/all depths/policies, reversed
+source order, explicit borrows, static helpers, forwarding, loops, Reset and
+negative dispatch/body/recursion/handler/multiple-domain cases. CLI JSON and
+LSP preserve exact proof bytes, policy/Invalid classification and callee spans.
+Ledger zero problems/47 fragments, 158 valid P19 paths; formatting/diff checks
+pass. No native/repository-wide acceptance claimed. No manual /tmp files.
+
+P19 unchanged: 61 implemented/5 remaining/6 partial; lowering remaining 87.
+P19-13 remains partial for broader proofs, guaranteed capacity/overhead/shared
+pools, ambient contexts and strict executable verification. Latest handoff was
+re-read: Claude duration release is preserved; none of those files touched.
+Working set released.
+
+## Codex release — P19 capacity-witness transport and verification (2026-12-14)
+
+Completed transport of independently proven payload floors and distinct
+allocation sites from Sema through Semantic IR serialization to schema-15
+sec.arena_demand_summary. Optional fields: proven_payload_bytes (decimal string)
+and allocation_sites ([{file = "source.sec", line = 4 : i64, column = 9 : i64}]).
+They travel together. The floor exceeds known capacity and does not exceed any
+finite upper bound. Unknown/unbounded totals may retain an overflowing prefix.
+Positions are positive and distinct, with file strings allowed empty when
+source provenance is unavailable. This is negative evidence, never strict-fit
+acceptance or source-path reconstruction in a downstream verifier.
+
+Changed: internal/ir/semantic/arena_demand.go and new witness test;
+internal/lowering/secmlir/arena_demand_emit.go and new
+package19_capacity_witness_test.go; mlir/lib/Analysis/VerifyArenas.cpp and
+new ArenaDemandWitness.h; new Analysis/invalid-arena-capacity-witness.mlir;
+v15 section 10, language-rulebook-status.md, P19 TODO/report and lowering.yaml.
+C++ additionally rejects malformed bytes on unknown/unbounded demand instead
+of treating them as absent. Exact arbitrary-precision comparison avoids host
+integer overflow. No source semantics, new MD or forward dependency.
+
+Rebuilt optimizer; 322/322 lit PASS. Focused race IR 2.127s/emitter 15.051s;
+final expanded transport rerun 1.697s PASS. Full IR 13.356s/emitter 4.135s,
+vet and traceability PASS. Actual 32/64-bit source proofs preserve payload 24,
+upper bound 30, capacity 16 and both sites through serialization and two real
+optimizer roundtrips. Go mutations and eight split native negatives reject
+contradictory/missing metadata and invalid/duplicate sites. Initial lit harness
+configuration/module metadata issues were corrected before all native tests
+passed. Ledger zero problems/47 fragments, 165 P19 paths valid; format/diff
+checks PASS. No repository-wide or physical allocation acceptance claimed.
+No manual /tmp scratch; test projects use automatically cleaned TempDir.
+
+P19 unchanged: 61 implemented/5 remaining/6 partial; lowering remaining 87.
+Existing P19-13 partial advanced without adding an implemented slice. Strict
+successful nonzero-capacity proofs remain open. Latest handoff re-read: no new
+overlap with Claude; concurrent duration/default/decimal work preserved.
+Working set released.
+
+## Codex release — tooling.allocation whole ID closed (2026-12-14)
+
+Owner requested complete IDs, rather than more partial P19 slices. Audited the
+existing tooling.allocation contract and completed its one remaining mentor
+item across noalloc, ISR, capacity, checked size overflow, alignment,
+unsupported context and hidden allocation. Status is now implemented with
+18 implemented/0 remaining/0 partial. allocation.yaml remaining 22 -> 21;
+partial stays 3. No new checklist subdivision or hidden follow-up queue.
+The provider/physical-layout/allocation-coverage owners retain their scope.
+
+New string_allocation_diagnostics.go names concatenation/append/interpolation
+or materialization and the new storage it needs, distinguishes unresolved
+capabilities from a known unavailable context, and offers static text,
+caller-provided storage or a verified context. try/unsafe do not enable
+allocation; noalloc/ISR guarantees still apply. string_materialization.go now
+uses that producer without changing effect recording or context policy.
+arena_impossible_allocation.go explains checked count-times-size overflow
+and why a larger Arena cannot increase the target object-size limit.
+Existing policy cause paths, severity, proof states and source identity stay
+unchanged. Existing ISR/alignment/capacity producers supply their own guidance.
+
+Added the seven source fixtures *_invalid.sec and cases.json in
+testdata/sema/allocation_mentor/, a shared testsupport fixture loader,
+internal/sema/allocation_mentor_test.go, cmd/compiler/allocation_mentor_test.go
+and cmd/lsp/allocation_mentor_test.go. All three consumers use the same seven
+expected message/help contracts. CLI checks use check --target (legacy sema
+is host-only); the earlier fixture-command mistakes were corrected before
+the final acceptance pass. JSON covers all categories; representative human
+rendering exercises the same formatter, LSP checks policy-cause navigation.
+
+PASS: full Sema 55.984s, testsupport 0.343s, traceability 0.467s. Final focused
+race Sema 1.753s, testsupport 1.013s, LSP 47.807s and corrected CLI matrix
+66.532s; vet PASS. All depths/categories preserve registered IDs, owning spans,
+error severity, useful repairs and source causes. Ledger zero problems/47
+fragments, all 68 owner paths valid; canonical formatting and diff checks PASS.
+
+Broader Allocation selection TIMED OUT at four minutes in both compiler/LSP;
+it used the earlier CLI harness and is NOT acceptance evidence. The compiler
+was in TestAllocationMentorCLI, LSP in TestAllocationContextOriginsLSP. No full
+compiler/LSP/repository suite pass claimed. Identified and removed this run's
+orphaned TestAllocationContextOriginsLSP scratch directory after processes
+ended. Other worker scratch untouched; normal TempDir cases cleaned themselves.
+
+Governance has the complete evidence and actual remaining reduction. No new
+MD, source semantics, automatic edits, provider capability or forward dependency.
+Latest handoff re-read: Claude's constrained named-array release does not
+overlap and was preserved; no types/MLIR/default/decimal/MCP files edited.
+Working set released.
+
+## Claude release — constrained named fixed arrays (2026-12-14)
+
+types.yaml frontend.type-contracts-v2: runtime collection contracts started (moved to partial). Named fixed arrays are TypeNamed over the array in Semantic IR; `sec.named.convert` now accepts an `!sec.array` carrier (SecOps.cpp), sec-lower-integers leaves it, sec-lower-tagged-values erases it (TaggedValues.cpp NamedArrayConvertLowering, named-array type conversion), SecToLLVM entry gate admits it for represented arrays. Unique = nested loops over guarded `array.extract`. Sema: try_failure_set.go runtimeContractConversion skips fixed arrays whose extent decides every contract. Remaining in governance: dynamic arrays/slices with MD-135 failure ownership, non-scalar unique.
+
+## Claude release — P24-22 tagged-union layout, string descriptor, string enums (2026-12-14)
+
+internal/layout: variant_layout.go (tag = smallest IntegerStorage(8/16/32), first, value = declaration index; shared max payload area; no niche), descriptor_layout.go (string {data, byte_len} on hosted/freestanding/rtos), AddressStorage class from the data-layout `p` entry (ScalarAlignments now 9 facts per triple), string-backed enums over the descriptor; LayoutRevision p24-resolver-4-tagged-unions-string-descriptor. Sema layout_requirements.go maps unions/Option/Result/string/string enums. Rules: layout.md §§ 15(9), 16(5). MLIR TaggedValues.cpp is NOT changed (still per-payload slots, i1/i32 tags) — that is P24-47. testdata/sema/layout_failure_descriptor.sec replaced by layout_failure_unsupported.sec (bit enum). Working set released.
+
+## Codex release — P19 section 158 Arena verifier complete (2026-12-14)
+
+Closed the existing P19-40 section 158 partial, without a new checklist slice.
+P19: 61 implemented/5 remaining/6 partial -> 62 implemented/5 remaining/5 partial.
+The lowering fragment remains at 87 remaining; partial 11 -> 10. The full P19-40
+still retains section 159's two source-context negatives under its existing
+remaining item. No P19 closure, source context producer, provider execution or
+successful strict nonzero-capacity proof is claimed. No new normative decision
+is needed for this work, and no dependency on a later package is introduced.
+
+Fixed a reproduced hole: the prior optimizer accepted all 24 wrapped-owner
+copy inputs without a destruction table. DestructionFacts.h now recognizes
+intrinsic Arena destruction and recursively identifies owning Arena subobjects.
+VerifyOwnership.cpp uses that fact for owner copies and copy-trivial Place reads;
+copy_from_place already goes through the shared copy check. Includes zero-length
+move-only arrays without conflating copyability with element destruction.
+Borrowed referents stop traversal. The preexisting array.default change in
+VerifyOwnership.cpp was preserved and is not part of this claim's edits.
+
+Semantic IR had the equivalent aggregate-metadata vulnerability. Added
+arena_owner_classification.go and guarded ownedCopyClass/trivialDestruction in
+ownership_ops.go/ownership_state.go, deriving intrinsic restrictions from stored
+structure even if a struct/union claims trivial copy/destruction. New test
+arena_wrapped_elements_test.go covers both operations, both target widths,
+nominal/array/struct/Result/union wrappers, forged flags and empty elements.
+No Sema/defaults/TaggedValues/layout/MCP/sec/ implementation edits.
+
+New native fixtures in mlir/test/Analysis/: invalid-schema15-arena-wrapped-copy.mlir
+(24 independent split negatives), invalid-schema15-arena-wrapped-element.mlir
+(18 negatives, both New/Alloc, absent and forged-trivial metadata),
+invalid-schema15-arena-terminal-lifecycle.mlir (literal use after terminal Release
+and reuse of a domain after terminal Release), schema15-arena-borrowed-elements.mlir
+(shared refs/slices/borrowed fields and zero-element destruction counterexample).
+The old lifecycle fixtures tested Reset or duplicate live domains, so the two
+terminal cases were added before declaring all thirteen section 158 rows covered.
+P19 report section 35 now maps every required row to regression evidence.
+Updated package19-todo.md and governance/lowering.yaml; 172 owner paths valid.
+
+Validation PASS: rebuilt optimizer and final 329/329 lit tests; final native-enabled
+P19/Arena/context/ownership race IR 2.675s, emitter 17.174s; full Semantic IR
+14.736s, traceability 0.471s; vet; ledger zero problems/47 fragments; canonical
+format and diff checks. The initial combined copy fixture stopped after its first
+error; changed to independent split inputs before these final passes.
+
+Broad native-enabled full emitter suite FAILED outside Arena tests:
+TestDynamicArrayPayloadSizeVerifiesWithRealDialect expects descriptor SizeOf
+failure now resolved by P24; TestCheckedEnumConversionPipeline fails Result/union
+lowering with missing sec.target_data_layout. TaggedValues.cpp is concurrently
+modified and was untouched. No full emitter/native pipeline success claimed.
+Other concurrent changes retained. No manual /tmp scratch or orphaned test process.
+Latest handoff re-read: no intervening Claude claim overlaps this working set.
+Working set released.
+
+## Claude release — P24-47 native tagged-union placement (2026-12-14)
+
+(Claim was not posted beforehand — sorry; no overlap with the open Codex P19-40 claim.) ResolvedScalarPlan.DataLayout (target.go fills it from the maintained table); the emitter writes `sec.target_data_layout` (SecDialect.cpp accepts it as a string). TaggedValues.cpp: Result/union = `{iN tag, anchor payload, [k x i8]}` per layout.md § 15(9) (tag i8/i16/i32, Ok=0/Err=1, union tag = variant index), payloads stored/loaded through an entry-block slot at element 1; size/alignment via llvm::DataLayout (links MLIRTargetLLVMIRExport). A payload union without the attribute fails closed. Tests changed: tagged-values.mlir (rewritten), strings.mlir (Result payload case), new tagged-values-no-layout.mlir, secmlir testPlan gets the triple's data layout, dynamic_array_payload_size uses StringView[], TestNativeTrackNamesUnloweredConstructs + unsupported_union.sec now use an int[] payload. Seen but not mine: native string_values/string_aggregates (Semantic IR "instance method call"), TestMatchFieldPatternsAndGuardedArithmeticEmitVerifiedSecMLIR (Sema match-arm typing). Working set released.

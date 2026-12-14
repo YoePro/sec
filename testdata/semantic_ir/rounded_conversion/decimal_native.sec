@@ -1,0 +1,88 @@
+module main
+
+// MD-047 (units.md § 30): every RoundingMode on positive, negative, halfway
+// and integral decimal and decimal128 values, rounded once and range-checked
+// against the integer target, executed natively. Run is the first function
+// of the source inventory.
+
+enum RoundingMode {
+    NearestEven
+    NearestAwayFromZero
+    TowardZero
+    AwayFromZero
+    Ceil
+    Floor
+}
+
+type ConversionError union error {
+    OutOfRange,
+    InvalidScalar,
+    PrecisionLoss,
+    ScaleOverflow,
+    NonFinite,
+}
+
+fn Run() int {
+    // The § 30(4) table: 1.6, -1.6, 2.5, -2.5 per mode.
+    if NearestEven(1.6m) != 2 || NearestEven(-1.6m) != -2 || NearestEven(2.5m) != 2 || NearestEven(-2.5m) != -2 { return 1 }
+    if NearestAway(1.6m) != 2 || NearestAway(-1.6m) != -2 || NearestAway(2.5m) != 3 || NearestAway(-2.5m) != -3 { return 2 }
+    if TowardZero(1.6m) != 1 || TowardZero(-1.6m) != -1 || TowardZero(2.5m) != 2 || TowardZero(-2.5m) != -2 { return 3 }
+    if AwayFromZero(1.6m) != 2 || AwayFromZero(-1.6m) != -2 || AwayFromZero(2.5m) != 3 || AwayFromZero(-2.5m) != -3 { return 4 }
+    if Ceil(1.6m) != 2 || Ceil(-1.6m) != -1 || Ceil(2.5m) != 3 || Ceil(-2.5m) != -2 { return 5 }
+    if Floor(1.6m) != 1 || Floor(-1.6m) != -2 || Floor(2.5m) != 2 || Floor(-2.5m) != -3 { return 6 }
+    // Integral values (scale 0 and a trailing-zero fraction) and zero are
+    // unchanged; a value just past a half rounds by its digits.
+    if AwayFromZero(3m) != 3 || NearestAway(-4.00m) != -4 || Ceil(0m) != 0 || AwayFromZero(0.25m) != 1 || AwayFromZero(-0.25m) != -1 { return 7 }
+    if NearestEven(3.5000001m) != 4 || NearestEven(-0.5m) != 0 || NearestEven(0.5m) != 0 || NearestEven(1.5m) != 2 { return 8 }
+    // The range check applies to the rounded value.
+    if NearestAway(127.4m) != 127 || NearestAway(127.5m) != -100 || Floor(-128.9m) != -100 || Ceil(-128.9m) != -128 { return 9 }
+    if TowardZero(300m) != -100 || TowardZero(-0.0000000000000000001m) != 0 || Floor(-0.0000000000000000001m) != -1 { return 10 }
+    // decimal128: the same rounding at the wider coefficient.
+    // Built at run time: the values need more than a 64-bit coefficient.
+    let million: decimal128 := 1000000000000
+    let huge: decimal128 := million * million + 0.5
+    let minimum: decimal128 := -9223372036854775807
+    let lowest: decimal128 := minimum - 1.4
+    let below: decimal128 := minimum - 1.6
+    let half: decimal128 := 2.5
+    let negativeHalf: decimal128 := -2.5
+    if Wide(half) != 2 || Wide(negativeHalf) != -2 || Wide(huge) != -100 || Wide(lowest) != -9223372036854775807 - 1 || Wide(below) != -100 { return 11 }
+    // Unsigned targets: a negative value rounding to zero fits, one below fails.
+    if Unsigned(-0.4m) != 0 || Unsigned(-0.6m) != 200 || Unsigned(255.4m) != 255 || Unsigned(255.5m) != 200 { return 12 }
+    return 0
+}
+
+fn NearestEven(x: decimal) int8 {
+    return try int8(x, RoundingMode.NearestEven) { Err(_) => -100 }
+}
+
+fn NearestAway(x: decimal) int8 {
+    return try int8(x, RoundingMode.NearestAwayFromZero) { Err(_) => -100 }
+}
+
+fn TowardZero(x: decimal) int8 {
+    return try int8(x, RoundingMode.TowardZero) { Err(_) => -100 }
+}
+
+fn AwayFromZero(x: decimal) int8 {
+    return try int8(x, RoundingMode.AwayFromZero) { Err(_) => -100 }
+}
+
+fn Ceil(x: decimal) int8 {
+    return try int8(x, RoundingMode.Ceil) { Err(_) => -100 }
+}
+
+fn Floor(x: decimal) int8 {
+    return try int8(x, RoundingMode.Floor) { Err(_) => -100 }
+}
+
+fn Wide(x: decimal128) int64 {
+    return try int64(x, RoundingMode.NearestEven) { Err(_) => -100 }
+}
+
+fn Unsigned(x: decimal) uint8 {
+    return try uint8(x, RoundingMode.NearestEven) {
+        Err(ConversionError.OutOfRange) => 200
+        Err(_) => 201
+    }
+}

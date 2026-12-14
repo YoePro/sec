@@ -595,6 +595,13 @@ longer type silently as invalid. CTE parity is not audited yet.
 - [ ] P20-35 — Run focused Go tests, `go vet`, Sec MLIR verification, relevant
   MLIR lit tests, target-plan 32/64 checks and the complete repository suite;
   record exact commands and results in governance (§§85–90, 93).
+  2026-12-14: complete repository run attempted; 51 packages passed, while
+  compiler/LSP each timed out at 300s and four regression packages failed.
+  The three earlier main-Sema regressions and traceability are now fixed;
+  main Sema passes in full. Nominal, buildinfo and interfacecatalog follow-up
+  regressions pass focused/race runs. The unresolved-Task discard fixture in
+  typecompatibility and a completed compiler/LSP/repository rerun still block
+  acceptance. This point remains unchecked; focused passes do not close it.
 
 ## H. Acceptance, governance and handoff
 

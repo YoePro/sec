@@ -804,6 +804,8 @@ UnsupportedFeatureError in the P14 new IR path
 
 Do not use zero or undef as a substitute.
 
+**Implemented forms after P17/P18 (2026-12-14).** A trivial element whose default is not implied by its representation (a named range, membership or explicit default, an enum default member, or a struct that reaches one) builds that element default once and uses `array.fill`. A non-trivial element in the same situation uses the template form of `array.default`. Examples are a struct with an owning array and a range field, and an owning dynamic array. In the template form, `array.default %template` consumes the one built element default, which is marked as an `array-element` default, and constructs every element from it in increasing index order. The result is owned. This is sound because a default neither allocates nor acquires a resource (`default_values.md` §§ 37, 49). In Sec MLIR the form is `"sec.array.default"(%template) : (T) -> !sec.array<T, "N">`. The element default must have the element type, and a zero-length array takes none. `--sec-verify-ownership` treats the template as moved. An element whose default contains an `Arena` never takes the template form, because each Arena default constructs its own domain (§ 65B(3)). Such an array is built per element with its own `arena.create-default`.
+
 ---
 
 # 27. Full initialization invariant

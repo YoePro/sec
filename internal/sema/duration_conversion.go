@@ -300,7 +300,13 @@ func (a *Analyzer) inferDurationConversion(expr *ast.CallExpression, target Type
 	}
 	a.durationConversions[expr] = plan
 	if plan.Proof == DurationConversionChecked {
-		a.checkedConversions[expr] = checkedConversion{source: source, target: target, failure: plan.Failure}
+		// Runtime priority (CheckedConversionFailuresOf): the range check
+		// first, then a fractional count without a rounding mode.
+		failures := []ConversionFailureKind{ConversionFailureOutOfRange}
+		if plan.Failure == ConversionFailurePrecisionLoss {
+			failures = append(failures, ConversionFailurePrecisionLoss)
+		}
+		a.checkedConversions[expr] = checkedConversion{source: source, target: target, failure: failures[0], failures: failures}
 		a.fallibleConversionRelations[expr] = plan.Failure
 	} else {
 		delete(a.checkedConversions, expr)

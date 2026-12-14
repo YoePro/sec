@@ -275,6 +275,10 @@ private:
     // append moves into the owning array, which then owns its destruction.
     if (isa<sec::DynamicArrayAppendPreparedOp>(op))
       return index == 1 && facts.needsDestruction(op.getOperand(1).getType()) ? StringRef("move") : StringRef();
+    // P14 § 25 / P17 § 65: the template form of array.default consumes the
+    // element default every element is constructed from.
+    if (isa<sec::ArrayDefaultOp>(op))
+      return index == 0 ? StringRef("move") : StringRef();
     // P19 § 116: Release (and destroy) consume the whole Arena owner.
     if (isa<sec::ArenaReleaseOp, sec::ArenaDestroyOp>(op))
       return index == 0 ? StringRef("move") : StringRef();
@@ -630,7 +634,7 @@ private:
 
   LogicalResult checkCopy(Operation &op, Type type) {
     // P19 sections 6, 84, 158: an Arena owner is move-only for every backing.
-    if (isa<sec::ArenaType>(type))
+    if (facts.containsArenaOwner(type))
       return op.emitOpError("copies an Arena owner, which is move-only");
     if (facts.needsDestruction(type))
       return op.emitOpError("copies a value that needs destruction");
@@ -719,7 +723,7 @@ private:
         Subobject target = resolve(read.getPlace());
         return requireAvailable(op, state, target.root, target.path);
       }
-      if (isa<sec::ArenaType>(read.getResult().getType()))
+      if (facts.containsArenaOwner(read.getResult().getType()))
         return op.emitOpError("copies an Arena owner, which is move-only");
       if (facts.needsDestruction(read.getResult().getType()))
         return op.emitOpError("copies a value that needs destruction");

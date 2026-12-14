@@ -217,6 +217,44 @@ def Sec_DecimalRescaleOp : Sec_Op<"decimal.rescale", [Pure]> {
   let hasVerifier = 1;
 }
 
+// units.md § 30 (MD-047): T(value, RoundingMode.M) from a decimal or
+// decimal128 value rounds exactly once to an integral value by `mode`
+// (nearest-even, nearest-away, truncate, away-from-zero, ceiling, floor) and
+// converts it to the integer candidate. Results: the candidate, whether the
+// conversion failed and the OutOfRange reason (the only failure; a decimal is
+// finite and the rounding loses nothing further).
+def Sec_DecimalToIntegerOp : Sec_Op<"decimal.to_integer", [Pure]> {
+  let summary = "Round a Sec decimal once and convert it to an integer";
+  let arguments = (ins StrAttr:$mode, StrArrayAttr:$failures, AnyType:$value);
+  let results = (outs AnyType:$candidate, I1:$failed, Variadic<I1>:$reasons);
+  let hasVerifier = 1;
+}
+
+// semantic_ir.md § 20(5)-(6), units.md §§ 28-30: explicit unit conversion
+// plans on numeric carriers. factor and offset are exact rationals "p" or
+// "p/q" of target = source*factor + offset; source and target name the
+// quantity types. unit.convert is an implicit conversion Sema proved exact
+// (decimal: as value * factor + offset with the decimal operator rules,
+// yielding failed and reason); unit.to_integer rounds the exact value once by
+// mode and range-checks it against the integer candidate.
+def Sec_UnitConvertOp : Sec_Op<"unit.convert", [Pure]> {
+  let summary = "Exact implicit unit conversion of a numeric carrier";
+  let arguments = (ins StrAttr:$factor, StrAttr:$offset, StrAttr:$proof,
+                       OptionalAttr<StrAttr>:$source, OptionalAttr<StrAttr>:$target,
+                       AnyType:$value);
+  let results = (outs AnyType:$result, Variadic<AnyType>:$status);
+  let hasVerifier = 1;
+}
+
+def Sec_UnitToIntegerOp : Sec_Op<"unit.to_integer", [Pure]> {
+  let summary = "Round an exact unit transform once and convert it to an integer";
+  let arguments = (ins StrAttr:$factor, StrAttr:$offset, StrAttr:$mode,
+                       StrArrayAttr:$failures, OptionalAttr<StrAttr>:$source,
+                       OptionalAttr<StrAttr>:$target, AnyType:$value);
+  let results = (outs AnyType:$candidate, I1:$failed, Variadic<I1>:$reasons);
+  let hasVerifier = 1;
+}
+
 def Sec_DecimalCmpOp : Sec_Op<"decimal.cmp", [Pure]> {
   let summary = "Exact Sec decimal comparison of mathematical values";
   let arguments = (ins StrAttr:$predicate, AnyType:$left, AnyType:$right);
@@ -529,8 +567,16 @@ def Sec_ArrayConstructOp : Sec_Op<"array.construct", [Pure]> {
   let hasVerifier = 1;
 }
 
+// Without an operand every element's default follows from its representation.
+// The template form consumes the one built default of a non-trivial element
+// whose default is not representation-implied (a range, membership, explicit
+// or enum default, or an empty owning array inside); every element is
+// constructed from it in increasing index order. Defaults neither allocate
+// nor acquire resources (default_values.md §§ 37, 49); an element containing
+// an Arena has no template form (§ 65B(3)).
 def Sec_ArrayDefaultOp : Sec_Op<"array.default", [Pure]> {
   let summary = "Construct the canonical semantic default of a fixed Sec array";
+  let arguments = (ins Optional<AnyType>:$element_default);
   let results = (outs AnyType:$result);
   let hasVerifier = 1;
 }

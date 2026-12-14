@@ -44,6 +44,16 @@ func (a *Analyzer) recordResolvedCall(call *ast.CallExpression, function Functio
 		fact.InterfaceContract = interfaceInvocationContract(receiver, function)
 	}
 	a.resolvedCalls[call] = fact
+	// Successful ordinary overload selection supersedes speculative fallback
+	// presentation from an earlier lookup/summary pass. All consumers must see
+	// the chosen user body, including parameter demand and allocation effects.
+	// Rules: rules/compiler/compiler_known_members.md §§52,58(2)–(5).
+	if selector, ok := call.Callee.(*ast.MemberExpression); ok && selector.Property != nil && function.CompilerKnownID == "" {
+		key := sourceTokenLocation(selector.Property.Token)
+		if member, known := a.compilerKnownMemberFacts[key]; known && member.Category == CompilerProvidedFallbackMember {
+			delete(a.compilerKnownMemberFacts, key)
+		}
+	}
 	a.recordRegisterMethodCall(call, function)
 	if member, ok := compilerKnownInterfaceMember(function); ok {
 		if selector, ok := call.Callee.(*ast.MemberExpression); ok && selector.Property != nil {

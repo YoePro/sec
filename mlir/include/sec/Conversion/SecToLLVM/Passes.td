@@ -65,9 +65,9 @@ def SecLowerTaggedValues : Pass<"sec-lower-tagged-values", "mlir::ModuleOp"> {
   let description = [{
     After checked-integer lowering, replace semantic Result and union values
     whose payloads are resolved scalars (or such Results/unions) with an LLVM
-    literal struct: the discriminator (i1 Err flag for Result, i32 variant
-    index for a union) followed by one slot per payload position, inactive
-    slots undefined. Construction, tests, guarded projections, calls,
+    literal struct: the smallest i8/i16/i32 tag (Ok = 0, Err = 1; union
+    variant index) followed by one payload area shared by every variant,
+    sized and aligned from sec.target_data_layout (layout.md § 15(9)). Construction, tests, guarded projections, calls,
     returns, branches and signatures are rewritten together. Strings,
     structs, arrays and references in payloads are outside this slice and are
     rejected at the track entry. Earlier package pipelines keep the nominal

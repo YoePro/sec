@@ -146,6 +146,47 @@ fn Use(count: int) void {
 	}
 }
 
+// A quantity literal argument takes the carrier of an agreed unit-bearing
+// parameter with the same unit coordinates (units.md § 16(5)), also behind a
+// sign (§ 16(3)); before 2026-12-14 Take(250<ms>) with an int64<ms> parameter
+// stayed decimal<ms> and was rejected. Another unit keeps the default carrier.
+//
+// Rules:
+//   - rules/types/units.md — § 16(5)
+func TestQuantityLiteralArgumentTakesParameterCarrier(t *testing.T) {
+	analyzer, program, errors := analyzeDuration(t, `
+fn Take(x: int64<ms>) int64<ms> { return x }
+fn Use() void {
+    let direct := Take(250<ms>)
+    let negative := Take(-250<ms>)
+    let typed: int64<ms> := -250<ms>
+    discard direct
+    discard negative
+    discard typed
+}
+`)
+	if len(errors) != 0 {
+		t.Fatalf("unexpected errors: %+v", errors)
+	}
+	call, ok := letValue(t, program, "Use", "direct").(*ast.CallExpression)
+	if !ok {
+		t.Fatal("direct is not a call")
+	}
+	if typ, ok := analyzer.ResolvedTypeOf(call.Arguments[0]); !ok || sema.TypeDisplayName(typ) != "int64<ms>" {
+		t.Fatalf("250<ms> argument: got %s, want int64<ms>", sema.TypeDisplayName(typ))
+	}
+	_, _, errors = analyzeDuration(t, `
+fn Take(x: int64<ms>) int64<ms> { return x }
+fn Use() void {
+    let other := Take(1<s>)
+    discard other
+}
+`)
+	if len(errors) == 0 {
+		t.Fatal("1<s> (decimal<s>) was accepted for an int64<ms> parameter")
+	}
+}
+
 // Explicit, typed-declaration and call-argument conversions to duration are
 // exact: the plan records the exact nanosecond count, int64 boundaries
 // succeed, a RoundingMode is applied once to the exact count, an immutable
@@ -246,7 +287,7 @@ fn Bad(dynamic: decimal<ms>, wide: int64<s>) void {
 		"decimal<m> does not have the dimension of time",
 		"cannot initialize duration with decimal<ms>: an already typed quantity is not converted to duration implicitly",
 		"argument 1 to Wait must be duration, got int64<s>: an already typed quantity is not converted to duration implicitly",
-		"converting decimal<ms> to duration may fail with ConversionError.PrecisionLoss and requires try",
+		"converting decimal<ms> to duration may fail with ConversionError.OutOfRange or ConversionError.PrecisionLoss and requires try",
 	}
 	if len(errors) != len(want) {
 		t.Fatalf("want %d errors, got %+v", len(want), errors)

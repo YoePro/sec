@@ -566,6 +566,7 @@ func (a *Analyzer) variantCondition(statement ast.Statement) string {
 }
 
 // variantConditionParts lists the selection conditions of one declaration.
+// Rules: rules/projects/projects.md — source selection; rules/compiler/compiler_pipeline.md — selected source authority.
 func (a *Analyzer) variantConditionParts(statement ast.Statement) []string {
 	parts := []string{}
 	file := selectionStatementToken(statement).File
@@ -639,6 +640,7 @@ func (a *Analyzer) ActivePlanSelection() []string {
 
 // currentSelectionFacts lists the plan facts a statement's selection reads:
 // the target identity and every config.<name> its @when conditions name.
+// Rules: rules/projects/projects.md — source selection; rules/compiler/compiler_pipeline.md — selected source authority.
 func (a *Analyzer) currentSelectionFacts(statement ast.Statement) []string {
 	current := a.ActivePlanSelection()
 	seen := map[string]bool{}

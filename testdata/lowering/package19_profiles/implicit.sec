@@ -1,0 +1,8 @@
+module main
+
+fn main() int {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    arena.Reset()
+    return 42
+}

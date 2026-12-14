@@ -1,0 +1,13 @@
+module main
+
+fn main() int {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let values := try arena.Alloc[int32](2u) {
+        Err(_) => { return 0 }
+    }
+    values[0] = 42
+    let first := values[0]
+    if first == 42 { return 42 }
+    return 0
+}

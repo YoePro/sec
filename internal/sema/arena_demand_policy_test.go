@@ -39,13 +39,17 @@ func TestArenaDemandPolicy(t *testing.T) {
 					if policy == layout.BoundedMemoryStrict {
 						want := []string{"in Open", "in Limited", "in Runtime ", "in RuntimeRecursive"}
 						if fixture == "arena_demand_report.sec" {
-							want = []string{"fit is unproven"}
+							want = []string{"proven capacity exceedance"}
 						}
 						if len(errors) != len(want) {
 							t.Fatalf("want %v, got %v", want, errors)
 						}
+						wantID, wantProof := diagnostics.ArenaDemandProofUnavailable, diagnostics.ProofUnproven
+						if fixture == "arena_demand_report.sec" {
+							wantID, wantProof = diagnostics.ArenaCapacityExceeded, diagnostics.ProofInvalid
+						}
 						for i, diagnostic := range errors {
-							if diagnostic.ID != diagnostics.ArenaDemandProofUnavailable || diagnostic.ProofState != diagnostics.ProofUnproven ||
+							if diagnostic.ID != wantID || diagnostic.ProofState != wantProof ||
 								!strings.Contains(diagnostic.Message, want[i]) || !strings.Contains(diagnostic.Message, "variant.test.allocation") || diagnostic.Line == 0 {
 								t.Fatalf("unexpected strict diagnostic: %+v", diagnostic)
 							}
@@ -63,6 +67,11 @@ func TestArenaDemandPolicy(t *testing.T) {
 								t.Fatal(diagnostic)
 							}
 							information++
+						case diagnostics.ArenaCapacityExceededAdvisory:
+							if fixture != "arena_demand_report.sec" || diagnostic.ProofState != diagnostics.ProofInvalid || diagnostic.Severity != diagnostics.SeverityWarning {
+								t.Fatal(diagnostic)
+							}
+							warnings++
 						case diagnostics.ArenaDemandUnbounded:
 							if diagnostic.Severity != diagnostics.SeverityWarning || !strings.Contains(diagnostic.Message, "in Limited") {
 								t.Fatal(diagnostic)
@@ -71,6 +80,9 @@ func TestArenaDemandPolicy(t *testing.T) {
 						}
 					}
 					wantInformation, wantWarnings := 0, 0
+					if fixture == "arena_demand_report.sec" {
+						wantWarnings = 1
+					}
 					if fixture == "arena_demand_policy.sec" {
 						wantWarnings = 1
 						if depth == AnalysisDeep {

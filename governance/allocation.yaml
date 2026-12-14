@@ -103,7 +103,7 @@ integrations:
       - "MD-039 step 3, Semantic IR and backend failure paths (correction sections 2(3),4,5(5),7(3)): high-level source-selected concat try/panic and transactional += for local/captured holders, stored fields, string statics, proven fixed-array elements and reference referents are implemented, including canonical append segments/context and first-failure routing. Remaining: physical string allocation and source-selected failure paths through MLIR/LLVM, the StringMaterializationFailure endpoint on the allocation-free panic path, native transactional commit/failure injection (including the MD-039 § 7(3) deliberately failing allocator that tells Err(StringError.Allocation) under try from the canonical panic without try), property/runtime-checked indexed destination coverage and unrepresented RHS failure kinds. CLI inspection stays P18; represented string materialization uses P19 context IR and emits no physical artifact until P23 string lowering exists. Native allocation needs the provider MD-151 decided on 2026-11-24 (sec.system-heap.v1; target_profiles.md § 41A, allocation.md § 17(11)) to be implemented by the platform.target-profiles MD-151 items; a profile string or guessed malloc call cannot supply it."
     remaining:
       - "allocation classification, spawn control storage (attributes.md § 56(1): task or thread creation that allocates control storage); follows the concurrency runtime model, which is out of the current phase"
-      - "allocation classification, shaped types Materialize, TransferTo and Relayout (shaped-types.md §§ 13.1–13.3), once Sema analyzes shaped types"
+      - allocation classification, shaped types Materialize, TransferTo and Relayout (shaped-types.md §§ 13.1–13.3), once Sema analyzes shaped types
       - "allocation context forwarding for call forms that do not build in Semantic IR yet (allocation.md § 6, P19 §§ 56-58): when new/init, interface dispatch, constrained-generic receivers and function-value (indirect) calls gain Semantic IR lowering, forward the hidden context exactly as direct, method, accessor and defer calls do (Sema already requires it); and verify MLIR emission of the forwarded context in accessor calls and defer regions once an ambient allocation (owned Arena backend or P23 string materialization) emits"
       - overflow and alignment checks for safe manual allocation, including over-aligned `minAlign(N)` types (blocked on the layout service; MD-019 syntax decided 2026-11-05, allocation.md § 9(7a))
       - integrate ownership-v2, borrowing-v2, lifetime-analysis-v2, references-v2 and destruction-v2 facts canonically
@@ -239,14 +239,14 @@ integrations:
     status: implemented
     revised: "2026-11-20"
     repository_baseline: 57cd774
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): SEC-MLIR-P19 integration is owned by lowering.sec-mlir-package19 and tracked in package19-todo.md. Sema operation/default/effect/context facts and Semantic IR Arena/context representation are partial as of 2026-11-16. Source Arena producers, complete preserving plans, schema-15 emission and native lowering remain open; allocation readiness stays closed. Owning dynamic-array work is tracked by Package 18. MD-034 and unresolved provider/layout requirements remain constraints."
     implemented:
       - "(verified 2026-11-27) Surviving dynamic allocations are explicit operations: dynamic-array.allocate/grow-backing (P18) and arena.new/alloc and owned Arena creation (P19), each with an allocation identity. Tests: TestDynamicArraySemanticIR, TestDynamicArrayAppendSemanticIR, TestArenaOperations."
       - "(verified 2026-11-27) Allocation operations carry the selected allocation context (or Arena), the storage domain, element type, count, resolved layout size/alignment and the AllocationError failure edge. Tests: TestPackage19ArenaAllocationLowering, TestAllocationContextIR, TestDynamicArrayAppendSemanticIR."
       - "(verified 2026-11-27) Results carry backing origin/relation/authority/domain (BackingMetadata), dynamic-epoch reference facts with domain and epoch dependency, ownership class and the destruction plan responsibility. Tests: TestDynamicArrayBorrowsNameBackingDomain, TestPackage19IntegrationMatrix, TestPackage19ReleaseMatrix."
       - "(verified 2026-11-27) Allocation, canonical-default initialization, destruction plans and storage transitions (establish/advance/end domain, reclaim) are separate operations and facts; Arena bytes are never individually reclaimed. Tests: TestDynamicArrayStorageTransitionVerifier, TestPackage19NoPhysicalLowering, TestPackage19ReleaseMatrix."
       - "(verified 2026-11-27) The Semantic IR verifier and the schema-14/15 MLIR verifiers (--sec-verify-dynamic-arrays, --sec-verify-storage-transitions, --sec-verify-arenas, --sec-verify-allocation-contexts) reject contradictory or incomplete allocation facts before emission. Tests: TestDynamicArrayVerifierShapes, TestArenaOperationContracts, lit invalid-schema15-arena*.mlir."
+    partial:
+      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): SEC-MLIR-P19 integration is owned by lowering.sec-mlir-package19 and tracked in package19-todo.md. Sema operation/default/effect/context facts and Semantic IR Arena/context representation are partial as of 2026-11-16. Source Arena producers, complete preserving plans, schema-15 emission and native lowering remain open; allocation readiness stays closed. Owning dynamic-array work is tracked by Package 18. MD-034 and unresolved provider/layout requirements remain constraints."
     remaining: []
     required_tests:
       - explicit allocation op
@@ -430,9 +430,10 @@ integrations:
 
   - id: tooling.allocation
     area: allocation-diagnostics-lsp-tooling
-    status: partial
-    revised: "2026-11-17"
+    status: implemented
+    revised: "2026-12-14"
     repository_baseline: 57cd774
+    summary: Canonical allocation-effect and context facts shared by compiler analysis and LSP inspection, navigable policy causes, snapshot invalidation and mentor diagnostics for noalloc, ISR, capacity, overflow, alignment, unsupported context and hidden allocation. Tooling preserves represented uncertainty and does not confer provider or lowering support.
     rules:
       - rules/memory/allocation.md
       - rules/analysis/call_graph.md
@@ -461,6 +462,12 @@ integrations:
       - cmd/lsp/diagnostics_batch.go
       - cmd/lsp/diagnostics_schedule.go
       - cmd/lsp/cross_target_invalidation.go
+      - internal/sema/string_allocation_diagnostics.go
+      - internal/sema/string_materialization.go
+      - internal/sema/arena_impossible_allocation.go
+      - internal/sema/interrupt_allocation.go
+      - internal/sema/struct_layout_modifiers.go
+      - internal/sema/arena_demand_policy.go
     tests:
       - internal/sema/allocation_facts_test.go
       - internal/sema/allocation_invalidation_test.go
@@ -486,6 +493,18 @@ integrations:
       - testdata/lsp/allocation_refresh/other_allocating.sec
       - testdata/sema/allocation_cause_paths_invalid.sec
       - testdata/sema/allocation_context_facts_valid.sec
+      - internal/sema/allocation_mentor_test.go
+      - cmd/compiler/allocation_mentor_test.go
+      - cmd/lsp/allocation_mentor_test.go
+      - internal/testsupport/allocation_mentor_fixtures.go
+      - testdata/sema/allocation_mentor/cases.json
+      - testdata/sema/allocation_mentor/noalloc_invalid.sec
+      - testdata/sema/allocation_mentor/isr_invalid.sec
+      - testdata/sema/allocation_mentor/capacity_invalid.sec
+      - testdata/sema/allocation_mentor/overflow_invalid.sec
+      - testdata/sema/allocation_mentor/alignment_invalid.sec
+      - testdata/sema/allocation_mentor/context_invalid.sec
+      - testdata/sema/allocation_mentor/hidden_invalid.sec
     implemented:
       - AllocationFacts/AllocationFact expose deterministic detached allocation-free/may-allocate/unknown facts for represented callables from canonical synchronous graph effects, resolved types/bindings and trusted foreign contracts; known allocating paths remain visible independently of unresolved evidence
       - allocation-free requires valid completed semantic analysis and covered bodies/cleanup; missing bodies/contracts, unresolved calls, generic templates and incompletely modeled construction, closure, spawn/await, owning collection or nontrivial cleanup coverage remain unknown rather than being inferred free from empty effect lists
@@ -504,8 +523,8 @@ integrations:
       - compiler, sec analyse and LSP consume canonical Sema allocation facts and mandatory S1098/S1108 occurrences under the same selected target; every LSP analysis entry supplies the current AST so active source target directives, including unsaved edits, select the registry plan before manifest defaults while dependency directives do not replace the active profile
       - shared target parsing round-trips every registered OS/architecture pair, including hyphenated cortex-m3 architectures; subprocess compiler emit-ir and sec analyse JSON match standalone/batched LSP allocation IDs, owning counts, severity, primary locations and related cause links at interactive/standard/deep depth for hosted/freestanding targets, with valid analyse allocation knowledge, independent unknown evidence, paths and context/domain descriptions matching real callable hovers
       - mandatory errors continue to stop CLI report generation and lowering; partial editor facts remain conservative; parity covers the represented allocation model and does not complete operation coverage, general profile selection or mentor diagnostics owned by remaining work
-    remaining:
-      - provide mentor diagnostics for noalloc, ISR, capacity, overflow, alignment, unsupported context and hidden-allocation violations
+      - "Mentor diagnostics completed 2026-12-14 (allocation.md §§28–30): noalloc and ISR errors preserve the canonical policy root, transitive introducing-operation cause and navigation, with repairs that never waive the guarantee through try or unsafe. Capacity and checked size-overflow diagnostics retain exact byte requirements, backing/target limits and element alignment; overflow help explains why a larger Arena cannot increase the target object-size limit. Invalid alignment modifiers explain their compile-time positive-power-of-two contract. Missing string contexts name concatenation, append, interpolation or materialization and the new storage required, preserve known-unavailable versus unresolved profile evidence, and suggest static text, caller-provided storage or a verified context without waiving noalloc/ISR restrictions. Existing structured IDs/severities/source spans remain unchanged. A shared seven-category source matrix passes at all Sema depths and through actual CLI JSON, representative human rendering and active LSP diagnostics. Compiler-analysis facts, inspection/hover, cause paths and snapshot invalidation retain their previously verified implementation. No runtime AllocationError is converted into a source error and no provider, physical-layout or general allocation-coverage capability is granted."
+    remaining: []
     required_tests:
       - compiler/LSP may-allocate parity
       - noalloc diagnostic identifies transitive source
@@ -513,6 +532,10 @@ integrations:
       - capacity diagnostic explains requirement when known
       - ISR allocation diagnostic includes ISR root/context
     verification:
+      - command: go test -race -p 2 ./cmd/compiler ./cmd/lsp -run Allocation -count=1 -timeout=240s
+        result: Timed out 2026-12-14 in both packages at four minutes during the broader allocation regression selection. This invocation used the earlier CLI fixture command and is not acceptance evidence; compiler was running TestAllocationMentorCLI and LSP TestAllocationContextOriginsLSP at timeout. Final corrected seven-category acceptance and full Sema results pass separately, recorded above. No full compiler/LSP or repository suite pass is claimed. The orphaned TestAllocationContextOriginsLSP scratch directory was identified and removed; no other worker scratch was touched.
+      - command: go test ./internal/sema ./internal/testsupport ./internal/traceability -count=1 -timeout=150s; go test -race ./internal/sema ./internal/testsupport ./cmd/lsp -run 'AllocationMentor|AllocationCause|RuntimeStringMaterializationWithoutAllocationContext|ImpossibleArenaResultHandling' -count=1 -timeout=150s; go test -race ./cmd/compiler -run '^TestAllocationMentorCLI$' -count=1 -timeout=240s; go vet ./internal/sema ./internal/testsupport ./cmd/compiler ./cmd/lsp
+        result: "Passed 2026-12-14: full Sema 55.984s, testsupport 0.343s, traceability 0.467s; final focused race Sema 1.753s, testsupport 1.013s, LSP 47.807s and CLI 66.532s; vet passes. Shared source-backed acceptance covers all seven mentor categories at every Sema depth and real CLI JSON/active LSP output, plus representative human formatting. IDs, severity, source positions and policy-cause links are retained; try/unsafe/context repairs do not waive noalloc/ISR guarantees. The new CLI harness was corrected from host-only sema to check with an explicit target before the final pass. One whole ID closed: tooling.allocation status implemented, remaining 1 to 0, partial 0; allocation.yaml remaining 22 to 21, partial 3 unchanged. No new point subdivision, missing decision or provider capability claimed."
       - command: GOTMPDIR=$HOME/.cache/sec-gotmp go test -p 4 ./cmd/compiler ./cmd/lsp -run "TestAllocationContextOriginsCLI|TestAnalyseAllocationContexts|TestAllocationContextHover|TestAllocationOperationHover" -count=1
         result: Passed 2026-11-17 (CLI 2.500s, LSP 25.320s in the combined selection/context run). Reproduced and corrected the three assigned stale backing-context presentation oracles. Hosted/embedded-arena reports retain available semantic contexts, noalloc/freestanding retain unavailable context facts, and unresolved foreign/domain evidence remains explicit. CLI and hover distinguish created domain from recorded backing context; this does not prove a physical allocator or complete native lowering. Matching Sema plan/origin/profile/missing-evidence tests passed (0.128s). Four assigned test blockers fixed in total with the lowering boundary test; no remaining checklist item removed.
       - command: go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run 'DiagnosticProvenance|EscapeCause|AllocationCause|StackBudgetDiagnosticTransport|ProofDiagnostic|OwnershipNavigation|Pitfall.*Ownership' -count=1

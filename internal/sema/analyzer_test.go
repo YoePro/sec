@@ -8574,8 +8574,19 @@ func TestImplInvalidFixture(t *testing.T) {
 	// Rules: rules/declarations/interfaces.md §§4,12; parser_recovery.md §17.
 	p := parser.New(lexer.New(string(input)))
 	program := p.ParseProgram()
-	if ds := p.Diagnostics(); len(ds) != 1 || ds[0].ID != diagnostics.ParserInterfaceConformancePlacement {
+	// Invalid impl members are rejected during parsing as well; recovery must
+	// retain their surrounding valid declarations for subsequent Sema.
+	// Rules: rules/foundations/grammar.md § 28(10); rules/declarations/impl.md § 7.
+	wantParserIDs := []string{diagnostics.ParserInvalidBlockMember, diagnostics.ParserInvalidBlockMember,
+		diagnostics.ParserInvalidBlockMember, diagnostics.ParserInterfaceConformancePlacement}
+	ds := p.Diagnostics()
+	if len(ds) != len(wantParserIDs) {
 		t.Fatalf("unexpected parser diagnostics: %+v", ds)
+	}
+	for index, diagnostic := range ds {
+		if diagnostic.ID != wantParserIDs[index] {
+			t.Fatalf("parser diagnostic %d: %+v", index, diagnostic)
+		}
 	}
 	errors := NewAnalyzer().Analyze(program)
 	if len(errors) == 0 {

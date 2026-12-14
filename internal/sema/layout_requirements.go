@@ -94,6 +94,21 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 	case EnumType:
 		requirement.Kind = layout.LayoutEnum
 		carrier := builtinType(typ.Underlying)
+		if !typ.AssociatedEnum && typ.BitWidth == 0 && carrier.Kind == StringType {
+			// A string-backed enum lowers through the canonical string
+			// representation with its closed declared values (enums.md § 19).
+			underlying := layoutRequirementOf(carrier, visiting)
+			requirement.Carrier = &underlying
+			for _, name := range typ.EnumValues {
+				member := layout.EnumMemberRequirement{Name: name}
+				if text := typ.EnumConsts[name].StringValue; text != nil {
+					value := *text
+					member.Text = &value
+				}
+				requirement.EnumMembers = append(requirement.EnumMembers, member)
+			}
+			return requirement
+		}
 		if typ.AssociatedEnum || typ.BitWidth != 0 || (carrier.Kind != IntType && carrier.Kind != UintType) {
 			return requirement
 		}
@@ -124,12 +139,70 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 	case ReferenceType, SliceType, StringType, StringViewType, RawPtrType, FunctionType:
 		// Indirection: never a by-value containment edge (layout.md § 13(7)).
 		requirement.Kind = layout.LayoutDescriptor
+		if typ.Kind == StringType {
+			// The selected {data, byte_len} descriptor (layout.md § 20(6)).
+			requirement.Descriptor = "string"
+		}
+	case UnionType:
+		requirement.Kind = layout.LayoutVariant
+		requirement.Variants = unionLayoutVariants(identity, typ, visiting)
+	case ResultType:
+		requirement.Kind = layout.LayoutVariant
+		if len(typ.TypeArgs) != 2 {
+			return requirement
+		}
+		for index, name := range []string{"Ok", "Err"} {
+			variant := layout.VariantRequirement{Name: name}
+			if arg := typ.TypeArgs[index]; arg.Kind != VoidType {
+				payload := layoutRequirementOf(arg, visiting)
+				variant.Payload = &payload
+			}
+			requirement.Variants = append(requirement.Variants, variant)
+		}
 	default:
-		// Unions, Result/Option and the remaining families belong to
-		// later P24 stages; the resolver reports them unsupported.
+		// The remaining families belong to later P24 stages; the resolver
+		// reports them unsupported.
 		requirement.Kind = layout.LayoutKind(typ.Kind)
 	}
 	return requirement
+}
+
+// unionLayoutVariants maps a concrete union, including Option[T], to its
+// declaration-ordered variants (layout.md § 15(9)). Generic payloads are
+// substituted from the instance arguments; a multi-field payload becomes one
+// anonymous aggregate named after the variant.
+// Rules: rules/memory/layout.md — §§ 15(2), 15(9), 16(5).
+func unionLayoutVariants(identity string, typ Type, visiting map[string]bool) []layout.VariantRequirement {
+	var substitution map[string]Type
+	if len(typ.GenericParameters) > 0 && len(typ.GenericParameters) == len(typ.TypeArgs) {
+		substitution = map[string]Type{}
+		for index, name := range typ.GenericParameters {
+			substitution[name] = typ.TypeArgs[index]
+		}
+	}
+	concrete := func(t Type) Type {
+		if substitution == nil {
+			return t
+		}
+		return substituteGenericType(t, substitution)
+	}
+	variants := make([]layout.VariantRequirement, 0, len(typ.UnionVariants))
+	for _, declared := range typ.UnionVariants {
+		variant := layout.VariantRequirement{Name: declared.Name}
+		switch {
+		case declared.Payload != nil:
+			payload := layoutRequirementOf(concrete(*declared.Payload), visiting)
+			variant.Payload = &payload
+		case len(declared.PayloadFields) > 0:
+			payload := layout.LayoutRequirement{TypeIdentity: identity + "." + declared.Name, Kind: layout.LayoutStruct}
+			for _, field := range declared.PayloadFields {
+				payload.Fields = append(payload.Fields, layout.FieldRequirement{Name: field.Name, Requirement: layoutRequirementOf(concrete(field.Type), visiting)})
+			}
+			variant.Payload = &payload
+		}
+		variants = append(variants, variant)
+	}
+	return variants
 }
 
 // integerLayoutWidth is the declared bit width of a fixed-width integer,

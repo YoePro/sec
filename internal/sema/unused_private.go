@@ -99,6 +99,7 @@ type privateDeclarationName struct {
 
 // privateDeclarationNames lists the module-scope names a top-level statement
 // declares, with their kind.
+// Rules: rules/tooling/diagnostics.md §22(5a); rules/foundations/names_scopes_visibility.md — file-private declarations.
 func privateDeclarationNames(statement ast.Statement) []privateDeclarationName {
 	var names []privateDeclarationName
 	add := func(name *ast.Identifier, kind string) {
@@ -155,6 +156,7 @@ func privateDeclarationNames(statement ast.Statement) []privateDeclarationName {
 // source of directory that the analyzed program did not load (test sources,
 // other-target files, siblings outside the plan). Spellings are compared
 // without module or file checks, so the set over-approximates uses.
+// Rules: rules/tooling/diagnostics.md §22(5a); rules/foundations/names_scopes_visibility.md — file-private declarations.
 func unloadedModuleIdentifiers(directory string, loaded map[string]bool) map[string]bool {
 	identifiers := map[string]bool{}
 	entries, err := os.ReadDir(directory)

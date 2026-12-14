@@ -140,19 +140,4 @@ fn main() int {
 	if strings.Join(kinds, ",") != "nearest-even,nearest-away,truncate,away-from-zero,ceiling,floor" {
 		t.Fatalf("float.round kinds = %v", kinds)
 	}
-
-	// A decimal runtime source stays a named boundary.
-	_, err = buildPackage15Source(t, roundedConversionPrelude+`
-fn FromDecimal(x: decimal) Result[int8, ConversionError] {
-    let v := try int8(x, RoundingMode.Floor)
-    return Ok(v)
-}
-
-fn main() int {
-    return 0
-}
-`, "")
-	if err == nil || !strings.Contains(err.Error(), "rounded conversion from decimal") {
-		t.Fatalf("decimal source = %v, want the named boundary", err)
-	}
 }

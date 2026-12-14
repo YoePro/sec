@@ -377,7 +377,8 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
       name == "sec.type_id" || name == "sec.layout_ref" ||
       name == "sec.target_os" || name == "sec.target_arch" ||
       name == "sec.target_triple" || name == "sec.target_abi" ||
-      name == "sec.target_profile" || name == "sec.target_endianness")
+      name == "sec.target_profile" || name == "sec.target_endianness" ||
+      name == "sec.target_data_layout")
     return requireString();
   if (name == "sec.match_stage") {
     if (failed(requireString()))

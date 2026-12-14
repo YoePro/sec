@@ -1,0 +1,8 @@
+#target(os: "baremetal", arch: "cortex-m3")
+module main
+
+fn F(value: string) Result[string, StringError] {
+    return try $"value: {value}"
+}
+
+fn main() int { return 0 }

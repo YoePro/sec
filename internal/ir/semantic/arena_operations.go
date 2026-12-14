@@ -149,6 +149,9 @@ func verifyArenaOperation(module *Module, op Operation, values map[ValueID]Value
 	if f == nil || b == nil || b.Domain == 0 || len(op.Successors) != 0 {
 		return fmt.Errorf("%s requires Arena facts, a canonical domain and no successors", op.Kind)
 	}
+	if err := verifyArenaStorageClassification(op); err != nil {
+		return err
+	}
 	if op.Kind == OpArenaHasResetHeadroom {
 		return verifyArenaHeadroomObservation(module, op, values)
 	} else if f.Headroom != nil {
@@ -175,9 +178,6 @@ func verifyArenaOperation(module *Module, op Operation, values map[ValueID]Value
 		f.BackingKind == "owned" && (b.Relation != string(sema.BackingRelationOwned) || f.ProviderPlan == "") ||
 		f.BackingKind == "none" && (b.Relation != string(sema.BackingRelationOwned) || f.RetainedBorrow != 0 || f.ProviderPlan == "") {
 		return fmt.Errorf("%s requires its backing borrow or resolved provider plan", op.Kind)
-	}
-	if b.Origin == "" || b.Authority == "" || b.Stability == "" || b.Space == "" {
-		return fmt.Errorf("%s requires canonical storage classification", op.Kind)
 	}
 	transition := string(sema.BackingTransitionNone)
 	switch {

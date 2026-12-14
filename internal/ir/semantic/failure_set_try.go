@@ -49,6 +49,7 @@ func (fb *functionBuilder) failurePoint(expr ast.Expression) (sema.TryFailurePoi
 
 // contractFailurePoint reports the ConversionError.Contract point of a
 // fixed-scale operator expression in the active failure-set try.
+// Rules: rules/errors/errorhandling.md — failure-set try; rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md §15(4); rules/compiler/semantic_ir.md — failure routing.
 func (fb *functionBuilder) contractFailurePoint(expr ast.Expression) (sema.TryFailurePoint, bool) {
 	if fb.failures == nil || expr == nil {
 		return sema.TryFailurePoint{}, false
@@ -60,6 +61,7 @@ func (fb *functionBuilder) contractFailurePoint(expr ast.Expression) (sema.TryFa
 // routeContractFailure routes a fixed-scale contract violation of expr to
 // the failure edge of its ConversionError value without marking the
 // operator's own arithmetic point as routed.
+// Rules: rules/errors/errorhandling.md — failure-set try; rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md §15(4); rules/compiler/semantic_ir.md — failure routing.
 func (fb *functionBuilder) routeContractFailure(expr ast.Expression, errorValue builtValue, loc Location) {
 	router := fb.failures
 	arithmetic, had := router.routed[expr]

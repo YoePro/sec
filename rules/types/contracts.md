@@ -292,6 +292,14 @@ same counting rules; terminators are not part of SizeOf.
 semantically unequal to every other direct element. It does not recurse into
 nested elements. The element type must support equality.
 
+*Implementation note (2026-12-14).* A constrained named fixed array is a
+named Semantic IR type over its array. Its extent decides every length and
+`notEmpty` contract, so converting into it is not a checked conversion. For
+more than one element, `unique` is checked at run time by comparing every
+pair of direct scalar elements in index order. Owning dynamic arrays, slices
+and non-scalar elements are not lowered yet (governance
+`frontend.type-contracts-v2`).
+
 ## § 10 Finite
 
 **§ 10(1)** `finite` applies to float and decimal named types and excludes NaN and infinity

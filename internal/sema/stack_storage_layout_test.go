@@ -134,7 +134,7 @@ func TestStackStorageLayoutMissingAndAlignment(t *testing.T) {
 		if !finite || count.Sign() != 0 || empty.Bytes.Kind() != StackBoundExact {
 			t.Fatal("complete empty object lost exact zero")
 		}
-		unknown, err := ResolveStackStorageLayout(r, Type{Kind: UnionType, Name: "Pending"})
+		unknown, err := ResolveStackStorageLayout(r, Type{Kind: UnionType, Name: "Pending", UnionVariants: []UnionVariant{{Name: "Text", Payload: &Type{Kind: StringType, Name: "str"}}}})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -3746,6 +3746,16 @@ func (a *Analyzer) inferPrefixExpression(expr *ast.PrefixExpression) (Type, expr
 	if expr.Operator == "*" {
 		return a.inferDereferenceExpression(expr)
 	}
+	// A sign is an ordinary unary expression (units.md § 16(3)), so the
+	// expected type of -250<ms> is the expected type of 250<ms> (§ 16(5)).
+	if _, quantity := expr.Right.(*ast.QuantityLiteral); quantity && (expr.Operator == "-" || expr.Operator == "+") {
+		if expected, has := a.expectedExpressionTypes[expr]; has {
+			if _, inner := a.expectedExpressionTypes[expr.Right]; !inner {
+				a.expectedExpressionTypes[expr.Right] = expected
+				defer delete(a.expectedExpressionTypes, expr.Right)
+			}
+		}
+	}
 	rightType, rightValue := a.inferExpression(expr.Right)
 	if rightType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}

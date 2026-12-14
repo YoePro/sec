@@ -1,0 +1,28 @@
+module main
+
+type Small int range 3..9
+type Bag struct { v: int[], n: Small }
+
+fn TakeBags(-> bags: Bag[2]) uint {
+    discard bags
+    return 0
+}
+
+fn TakeOwners(-> owners: int[2][]) uint {
+    discard owners
+    return 0
+}
+
+fn Bags() uint {
+    let mut bags: Bag[2]
+    return TakeBags(<-bags)
+}
+
+fn Owners() uint {
+    let mut owners: int[2][]
+    return TakeOwners(<-owners)
+}
+
+fn main() int {
+    return 0
+}

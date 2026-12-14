@@ -98,14 +98,35 @@ fn main() int {
 //   - rules/types/units.md — §§ 22.5, 30
 //   - rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 67, 71–72
 func TestRoundedFloatConversionNative(t *testing.T) {
+	runRoundedConversionNative(t, "native.sec")
+}
+
+// Every RoundingMode on decimal and decimal128 sources runs natively through
+// sec.decimal.to_integer: the value rounds once, exactly, by the mode
+// (halfway cases, integral values, tiny fractions and values beyond a
+// coefficient's digits) and the range check of signed and unsigned targets
+// applies to the rounded value with ConversionError.OutOfRange.
+//
+// Rules:
+//   - rules/types/units.md — §§ 22.5, 30
+//   - rules/library/core-library.md — § 10.3
+//   - rules/foundations/operators.md — § 27
+func TestRoundedDecimalConversionNative(t *testing.T) {
+	runRoundedConversionNative(t, "decimal_native.sec")
+}
+
+// runRoundedConversionNative lowers one rounded-conversion fixture to LLVM
+// with the real tool and, on linux-amd64 with SEC_LEGACY_MLIR_BIN, builds and
+// runs it with the shared native.c harness (exit 0 is success).
+func runRoundedConversionNative(t *testing.T, name string) {
 	tool := testsupport.RequireSecMLIROptPath(t)
 	const fixture = "../../../testdata/semantic_ir/rounded_conversion/"
-	source, err := os.ReadFile(fixture + "native.sec")
+	source, err := os.ReadFile(fixture + name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	plan := testPlan(64)
-	p := parser.New(lexer.NewWithFile(string(source), fixture+"native.sec"))
+	p := parser.New(lexer.NewWithFile(string(source), fixture+name))
 	program := p.ParseProgram()
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
@@ -162,4 +183,17 @@ func TestRoundedFloatConversionNative(t *testing.T) {
 			t.Fatalf("%s: %v\n%s", command[0], err, data)
 		}
 	}
+}
+
+// Unit quantities run natively (semantic_ir.md § 20): implicit exact
+// conversions of integer, binary-float and decimal carriers through
+// sec.unit.convert, and rounded conversions with a unit scale or offset from
+// integer and decimal sources through sec.unit.to_integer, each from the
+// exact rational value with one final rounding and the range check.
+//
+// Rules:
+//   - rules/compiler/semantic_ir.md — § 20(1)-(6)
+//   - rules/types/units.md — §§ 21, 28-30
+func TestUnitConversionNative(t *testing.T) {
+	runRoundedConversionNative(t, "unit_native.sec")
 }

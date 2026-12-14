@@ -56,7 +56,7 @@ type ResolvedNamedContractConversion struct {
 }
 
 // recordNamedContractConversion publishes the plan of a runtime-checked
-// conversion into a constrained named integer type. Contract bounds come
+// conversion into a constrained named integer, float or fixed-array type. Contract bounds come
 // from the resolved contract facts; a bound only the compile-time evaluator
 // establishes, and non-integer carriers, are recorded as unavailable.
 // Rules: rules/types/contracts.md — §§ 13, 13.1; rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 9–15.
@@ -69,10 +69,11 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 	if !runtime {
 		// A constant argument was already proved against every contract
 		// (contracts.md § 12(1)); its plan has no runtime predicate.
-		if len(call.Arguments) != 1 || !hasContracts(target) || !isIntegerType(target) && target.Kind != FloatType {
+		decided := len(call.Arguments) == 1 && fixedArrayContractsDecided(target)
+		if !decided && (len(call.Arguments) != 1 || !hasContracts(target) || !isIntegerType(target) && target.Kind != FloatType) {
 			return
 		}
-		if _, constant := a.integerConstantValue(call.Arguments[0]); !constant {
+		if _, constant := a.integerConstantValue(call.Arguments[0]); !constant && !decided {
 			return
 		}
 	}
@@ -81,6 +82,11 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		carrier = *carrier.NamedBase
 	}
 	plan := ResolvedNamedContractConversion{SourceType: source, CarrierType: carrier, TargetType: target, ErrorType: a.types["ConversionError"]}
+	if carrier.Kind == ArrayType {
+		a.recordFixedArrayContractConversion(call, &plan, source, runtime)
+		a.resolvedNamedContractConversions[call] = plan
+		return
+	}
 	floating := carrier.Kind == FloatType
 	format := uint16(0)
 	if floating {
@@ -263,4 +269,80 @@ func baseFloatBits(bound *big.Rat, format uint16) uint64 {
 	}
 	value, _ := bound.Float64()
 	return math.Float64bits(value)
+}
+
+// recordFixedArrayContractConversion plans a runtime conversion into a
+// constrained named fixed array (contracts.md § 9). The source must already
+// be the carrier array. Its extent is part of the type, so every length and
+// notEmpty contract is decided here (an unsatisfied one was rejected as an
+// unsatisfiable contract set); only unique needs a runtime predicate, which
+// compares every pair of direct elements (§ 9(8)).
+// Rules: rules/types/contracts.md — §§ 9(4), 9(6)-(8), 13.1.
+func (a *Analyzer) recordFixedArrayContractConversion(call *ast.CallExpression, plan *ResolvedNamedContractConversion, source Type, runtime bool) {
+	length, fixed := FixedArrayLength(plan.CarrierType)
+	switch {
+	case !fixed:
+		plan.Unavailable = "constrained " + typeDisplayName(plan.CarrierType) + " carrier"
+		return
+	case !sameConcreteType(source, plan.CarrierType):
+		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(source) + " to " + typeDisplayName(plan.CarrierType)
+		return
+	case !runtime:
+		return
+	}
+	for index, contract := range plan.TargetType.Contracts {
+		switch c := contract.(type) {
+		case LengthContract:
+			if c.Value == nil || !knownLengthSatisfiesContract(length, c) {
+				plan.Unavailable = c.Name + " contract not proved by the fixed extent"
+				return
+			}
+		case MarkerContract:
+			switch c.Name {
+			case "notEmpty":
+				if length.Sign() == 0 {
+					plan.Unavailable = "notEmpty contract on an empty fixed array"
+					return
+				}
+			case "unique":
+				if length.Cmp(big.NewInt(1)) > 0 {
+					plan.Predicates = append(plan.Predicates, ResolvedContractPredicate{Kind: "Unique", DeclarationIndex: index})
+				}
+			default:
+				plan.Unavailable = c.Name + " contract on a fixed-array carrier"
+				return
+			}
+		default:
+			plan.Unavailable = "contract family without a runtime fixed-array plan"
+			return
+		}
+	}
+}
+
+// fixedArrayContractsDecided reports a constrained named fixed array whose
+// every contract its extent decides: length and notEmpty contracts, and
+// unique over at most one element. Converting into it checks nothing at run
+// time, so it is not a checked conversion (contracts.md § 12(1)).
+// Rules: rules/types/contracts.md — §§ 9(4), 9(6), 9(8), 12(1).
+func fixedArrayContractsDecided(target Type) bool {
+	carrier := target
+	for carrier.Named && carrier.NamedBase != nil {
+		carrier = *carrier.NamedBase
+	}
+	length, fixed := FixedArrayLength(carrier)
+	if carrier.Kind != ArrayType || !fixed {
+		return false
+	}
+	for _, contract := range target.Contracts {
+		switch c := contract.(type) {
+		case LengthContract:
+		case MarkerContract:
+			if c.Name == "unique" && length.Cmp(big.NewInt(1)) > 0 || c.Name != "unique" && c.Name != "notEmpty" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }

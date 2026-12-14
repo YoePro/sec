@@ -21,6 +21,10 @@ func (s ArenaDemandSummary) UpperBoundExceedsBacking() bool {
 func (a *Analyzer) reportArenaDemandPolicy(callable string, summary ArenaDemandSummary) {
 	facts := a.BoundedMemoryFacts().WithDefault()
 	strict := facts.Policy == layout.BoundedMemoryStrict
+	if summary.Exceedance != nil {
+		a.reportProvenArenaCapacityExceedance(callable, summary)
+		return
+	}
 
 	var id, reason string
 	if strict {
@@ -66,6 +70,37 @@ func (a *Analyzer) reportArenaDemandPolicy(callable string, summary ArenaDemandS
 	}
 	if strict {
 		diagnostic.Help = "Establish a finite demand bound and guaranteed capacity for the Arena, including applicable overhead."
+		a.appendError(diagnostic)
+	} else {
+		a.appendWarning(diagnostic)
+	}
+}
+
+// reportProvenArenaCapacityExceedance projects the independently proven payload
+// floor with policy, capacity and source witnesses. Strict errors cannot be
+// disabled; the permissive warning uses ordinary advisory configuration.
+// Rules: rules/memory/arena.md — §114A(3)–(5),(8); rules/tooling/diagnostics.md — §§8–9,18.
+func (a *Analyzer) reportProvenArenaCapacityExceedance(callable string, summary ArenaDemandSummary) {
+	facts := a.BoundedMemoryFacts().WithDefault()
+	id := diagnostics.ArenaCapacityExceededAdvisory
+	if facts.Policy == layout.BoundedMemoryStrict {
+		id = diagnostics.ArenaCapacityExceeded
+	}
+	token := summary.Creation
+	endLine, endColumn := token.EndPosition()
+	proof := summary.Exceedance
+	diagnostic := Error{ID: id, Severity: diagnostics.DefaultSeverity(id), ProofState: diagnostics.ProofInvalid,
+		File: token.File, Line: token.Line, Column: token.Column, EndLine: endLine, EndColumn: endColumn,
+		Message: fmt.Sprintf("Arena domain #%d in %s under %s policy from %s on %s: proven capacity exceedance; the allocation success continuation requires at least %s bytes of payload in one epoch, exceeding the %s-byte backing. Alignment and metadata cannot reduce this payload requirement",
+			summary.Domain, callable, facts.Policy, facts.Provenance, a.planSelectionDisplay(), proof.PayloadBytes, summary.CapacityBytes),
+		Help: "Use larger backing, reduce allocations in the same epoch, or Reset after all dependent references have ended.",
+	}
+	for _, site := range proof.AllocationSites {
+		line, column := site.EndPosition()
+		diagnostic.Related = append(diagnostic.Related, RelatedLocation{File: site.File, Line: site.Line, Column: site.Column,
+			EndLine: line, EndColumn: column, Label: "allocation contributing to the proven payload requirement"})
+	}
+	if facts.Policy == layout.BoundedMemoryStrict {
 		a.appendError(diagnostic)
 	} else {
 		a.appendWarning(diagnostic)

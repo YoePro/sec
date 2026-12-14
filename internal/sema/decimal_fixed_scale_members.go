@@ -36,6 +36,7 @@ type FixedScaleMemberPlan struct {
 }
 
 // FixedScaleMemberPlanOf returns the recorded plan of a member call.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md §§12(1),12(4),12(7); rules/library/core-library.md §§10.2(4),(6),(7),10A(3).
 func (a *Analyzer) FixedScaleMemberPlanOf(call *ast.CallExpression) (FixedScaleMemberPlan, bool) {
 	if a == nil || call == nil {
 		return FixedScaleMemberPlan{}, false
@@ -44,6 +45,8 @@ func (a *Analyzer) FixedScaleMemberPlanOf(call *ast.CallExpression) (FixedScaleM
 	return plan, ok
 }
 
+// recordFixedScaleMemberPlan records the fixed-scale construction decision for one checked member call.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md §§12(1),12(4),12(7); rules/library/core-library.md §§10.2(4),(6),(7),10A(3).
 func (a *Analyzer) recordFixedScaleMemberPlan(call *ast.CallExpression, typ Type, method string) {
 	if a.fixedScaleMemberPlans == nil {
 		a.fixedScaleMemberPlans = map[*ast.CallExpression]FixedScaleMemberPlan{}
@@ -53,6 +56,7 @@ func (a *Analyzer) recordFixedScaleMemberPlan(call *ast.CallExpression, typ Type
 
 // fixedScaleMemberPlan decides selection, static proof or checked
 // construction for method on the fixed-scale type typ.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md §§12(1),12(4),12(7); rules/library/core-library.md §§10.2(4),(6),(7),10A(3).
 func fixedScaleMemberPlan(typ Type, method string) FixedScaleMemberPlan {
 	scale, _ := fixedDecimalScaleContract(typ)
 	plan := FixedScaleMemberPlan{Method: method, Scale: scale.Value}
@@ -88,6 +92,7 @@ func fixedScaleMemberPlan(typ Type, method string) FixedScaleMemberPlan {
 // members are whole numbers. The coefficient cannot overflow when the
 // direction the rounding moves is bounded by a contract (Truncate only
 // shrinks the magnitude).
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md §§12(1),12(4),12(7); rules/library/core-library.md §§10.2(4),(6),(7),10A(3).
 func integralRoundingStaysValid(method string, scale int32, checks []FixedScaleDecimalCheck) bool {
 	if scale <= 0 {
 		return true
@@ -138,6 +143,7 @@ func integralRoundingStaysValid(method string, scale int32, checks []FixedScaleD
 // T: a range [L, H] is closed under Abs when L >= 0 (identity) or when
 // both sides are bounded and -L <= H; a membership when it holds |m| for
 // every member m. Abs keeps the scale, so the grid never changes.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md §§12(1),12(4),12(7); rules/library/core-library.md §§10.2(4),(6),(7),10A(3).
 func absoluteValueStaysValid(checks []FixedScaleDecimalCheck) bool {
 	for _, check := range checks {
 		switch check.Kind {

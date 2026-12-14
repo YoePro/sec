@@ -16,6 +16,7 @@ import (
 	"sec/internal/layout"
 	"sec/internal/lexer"
 	"sec/internal/parser"
+	"sec/internal/platform/target"
 	"sec/internal/sema"
 	"sec/internal/testsupport"
 )
@@ -1069,11 +1070,17 @@ func testPlan(width uint16) layout.ResolvedScalarPlan {
 		arch = "armv7"
 		triple = "armv7-unknown-linux-gnueabihf"
 	}
-	return layout.ResolvedScalarPlan{
+	plan := layout.ResolvedScalarPlan{
 		TargetOS: "linux", TargetArch: arch, LLVMTriple: triple,
 		ABI: "gnu", Profile: "hosted", PointerWidthBits: width,
 		Endianness: layout.LittleEndian,
 	}
+	// The maintained data layout of the triple, which native tagged-union
+	// placement consumes (layout.md §§ 15(9), 47.5).
+	if definition, ok := target.Find(target.Target{OS: "linux", Arch: arch}); ok {
+		plan.DataLayout, _ = definition.DataLayout()
+	}
+	return plan
 }
 
 func representativeModule(t *testing.T) *semantic.Module {

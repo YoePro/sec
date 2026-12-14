@@ -1,12 +1,13 @@
 // Select the native representation of semantic Result and union values whose
 // payloads are already resolved scalars, in the final binary track only. A
-// value becomes an LLVM literal struct holding the discriminator followed by
-// one slot per possible payload position; inactive slots are undefined and
-// never read, because every projection sits on its verified guard edge.
-// Earlier package pipelines keep the nominal Result/union types.
+// value becomes an LLVM literal struct holding the smallest integer tag
+// followed by one payload area shared by every variant (layout.md § 15(9)),
+// placed with the verified target data layout; bytes outside the active
+// payload are undefined and never read, because every projection sits on its
+// verified guard edge. Earlier package pipelines keep the nominal types.
 //
 // Rules:
-//   - rules/memory/layout.md — §§ 15(1)–15(6), 16(1)–16(4)
+//   - rules/memory/layout.md — §§ 15(1)–15(9), 16(1)–16(5), 47.5
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 //   - rules/mlir/sec_mlir_dialect.md — v11.41.4 (error-variant patterns)
 
@@ -16,6 +17,10 @@
 #include "mlir/Dialect/Func/Transforms/FuncConversions.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/Target/LLVMIR/TypeToLLVM.h"
+#include "llvm/IR/DataLayout.h"
+#include "llvm/IR/LLVMContext.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "sec/Dialect/Sec/SecAttributes.h"
 #include "sec/Dialect/Sec/SecOps.h"
@@ -42,35 +47,67 @@ std::optional<uint64_t> fixedArrayLength(sec::ArrayType array) {
 // slice does not represent (strings, structs, arrays, references, ...).
 Type physicalType(Type type);
 
-// The layout of one tagged type: the discriminator type and, per payload
-// position, its struct slot.
+// The verified target data layout of the module being lowered
+// (sec.target_data_layout), set for the duration of one pass run. Tagged
+// placement uses the same facts as the canonical layout resolver
+// (layout.md § 47.5); without them no tagged layout is selected.
+struct TargetFacts {
+  llvm::LLVMContext context;
+  std::optional<llvm::DataLayout> dataLayout;
+
+  // Size and ABI alignment of a physical (LLVM dialect) type.
+  std::optional<std::pair<uint64_t, uint64_t>> sizeAlign(Type type) {
+    if (!dataLayout)
+      return std::nullopt;
+    LLVM::TypeToLLVMIRTranslator translator(context);
+    llvm::Type *translated = translator.translateType(type);
+    if (!translated)
+      return std::nullopt;
+    return std::make_pair(
+        static_cast<uint64_t>(dataLayout->getTypeAllocSize(translated).getFixedValue()),
+        static_cast<uint64_t>(dataLayout->getABITypeAlign(translated).value()));
+  }
+};
+thread_local TargetFacts *currentFacts = nullptr;
+
+// The layout of one tagged type (layout.md § 15(9), owner decision
+// 2026-12-14): the smallest integer tag holding the variant count first, then
+// one payload area shared by every variant. The area is the payload with the
+// largest alignment (the anchor) followed by bytes up to the largest payload
+// size, so the target data layout places it at AlignUp(tag, payloadAlign) and
+// sizes the value AlignUp(payloadOffset + payloadSize, alignment) exactly as
+// the canonical resolver does. No niche.
 struct TaggedLayout {
   LLVM::LLVMStructType structType;
-  // Result: slot of the Ok and Err payloads; sec.result has no void payload.
-  unsigned okSlot = 0, errSlot = 0;
-  // Union: slot of each variant's single payload, keyed by variant index,
-  // and of each named field, keyed by (variant index, field name).
-  DenseMap<uint32_t, unsigned> payloadSlots;
-  std::map<std::pair<uint32_t, std::string>, unsigned> fieldSlots;
+  IntegerType tagType;
+  // Physical payload type per variant key (Result: 0 = Ok, 1 = Err; union:
+  // variant index). A multi-field variant is the literal struct of its
+  // fields in declaration order.
+  DenseMap<uint32_t, Type> payloadTypes;
+  std::map<std::pair<uint32_t, std::string>, unsigned> fieldIndices;
+  bool hasPayloadArea() const { return structType.getBody().size() > 1; }
 };
+
+IntegerType tagTypeFor(MLIRContext *context, uint64_t variants) {
+  unsigned width = variants <= 256 ? 8 : variants <= 65536 ? 16 : 32;
+  return IntegerType::get(context, width);
+}
 
 std::optional<TaggedLayout> taggedLayout(Type type) {
   MLIRContext *context = type.getContext();
   TaggedLayout layout;
-  SmallVector<Type> elements;
   if (auto result = dyn_cast<sec::ResultType>(type)) {
-    // layout.md § 16(1): Err is the set discriminator bit.
-    elements.push_back(IntegerType::get(context, 1));
+    // layout.md § 16(5): Ok = 0, Err = 1 under § 15(9).
     Type success = physicalType(result.getSuccessType());
     Type error = physicalType(result.getErrorType());
     if (!success || !error)
       return std::nullopt;
-    layout.okSlot = 1;
-    layout.errSlot = 2;
-    elements.append({success, error});
+    layout.tagType = tagTypeFor(context, 2);
+    layout.payloadTypes[0] = success;
+    layout.payloadTypes[1] = error;
   } else if (auto union_ = dyn_cast<sec::UnionType>(type)) {
-    // layout.md § 15(2): the discriminator is the declaration-order index.
-    elements.push_back(IntegerType::get(context, 32));
+    // layout.md § 15(2), § 15(9): the tag is the declaration-order index.
+    layout.tagType = tagTypeFor(context, union_.getVariants().size());
     for (Attribute attribute : union_.getVariants()) {
       auto variant = cast<sec::UnionVariantAttr>(attribute);
       uint32_t index = variant.getIndex();
@@ -78,20 +115,52 @@ std::optional<TaggedLayout> taggedLayout(Type type) {
         Type slot = physicalType(payload);
         if (!slot)
           return std::nullopt;
-        layout.payloadSlots[index] = elements.size();
-        elements.push_back(slot);
+        layout.payloadTypes[index] = slot;
       }
-      for (Attribute fieldAttribute : variant.getFields()) {
-        auto field = cast<sec::UnionFieldAttr>(fieldAttribute);
-        Type slot = physicalType(field.getType());
-        if (!slot)
-          return std::nullopt;
-        layout.fieldSlots[{index, field.getName().str()}] = elements.size();
-        elements.push_back(slot);
+      if (!variant.getFields().empty()) {
+        SmallVector<Type> fields;
+        for (Attribute fieldAttribute : variant.getFields()) {
+          auto field = cast<sec::UnionFieldAttr>(fieldAttribute);
+          Type slot = physicalType(field.getType());
+          if (!slot)
+            return std::nullopt;
+          layout.fieldIndices[{index, field.getName().str()}] = fields.size();
+          fields.push_back(slot);
+        }
+        layout.payloadTypes[index] = LLVM::LLVMStructType::getLiteral(context, fields);
       }
     }
   } else {
     return std::nullopt;
+  }
+  SmallVector<Type> elements{layout.tagType};
+  if (!layout.payloadTypes.empty()) {
+    if (!currentFacts)
+      return std::nullopt;
+    Type anchor;
+    uint64_t maxSize = 0, maxAlign = 0, anchorSize = 0;
+    // Deterministic: variants in key order; the first payload with the
+    // largest alignment anchors the area.
+    SmallVector<uint32_t> keys;
+    for (auto &entry : layout.payloadTypes)
+      keys.push_back(entry.first);
+    llvm::sort(keys);
+    for (uint32_t key : keys) {
+      std::optional<std::pair<uint64_t, uint64_t>> facts =
+          currentFacts->sizeAlign(layout.payloadTypes[key]);
+      if (!facts)
+        return std::nullopt;
+      maxSize = std::max(maxSize, facts->first);
+      if (facts->second > maxAlign) {
+        maxAlign = facts->second;
+        anchor = layout.payloadTypes[key];
+        anchorSize = facts->first;
+      }
+    }
+    elements.push_back(anchor);
+    if (maxSize > anchorSize)
+      elements.push_back(LLVM::LLVMArrayType::get(IntegerType::get(context, 8),
+                                                  maxSize - anchorSize));
   }
   layout.structType = LLVM::LLVMStructType::getLiteral(context, elements);
   return layout;
@@ -147,6 +216,30 @@ Value bridge(OpBuilder &builder, Location location, Value value, Type type) {
       .getResult(0);
 }
 
+// One stack slot of `type` in the function's entry block, so a tagged value
+// inside a loop does not grow the stack per iteration.
+Value entrySlot(ConversionPatternRewriter &rewriter, Operation *op, Type type) {
+  auto function = op->getParentOfType<func::FuncOp>();
+  if (!function)
+    return Value();
+  OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPointToStart(&function.getBody().front());
+  Location location = op->getLoc();
+  Value count = rewriter.create<LLVM::ConstantOp>(location, rewriter.getI64Type(),
+                                                  rewriter.getI64IntegerAttr(1));
+  return rewriter.create<LLVM::AllocaOp>(
+      location, LLVM::LLVMPointerType::get(rewriter.getContext()), type, count);
+}
+
+// The address of the shared payload area inside a tagged slot: element 1,
+// which the target layout places at AlignUp(tag, payloadAlign).
+Value payloadAddress(ConversionPatternRewriter &rewriter, Location location,
+                     const TaggedLayout &layout, Value slot) {
+  return rewriter.create<LLVM::GEPOp>(
+      location, LLVM::LLVMPointerType::get(rewriter.getContext()),
+      layout.structType, slot, ArrayRef<LLVM::GEPArg>{0, 1});
+}
+
 template <typename Op>
 class TaggedPattern : public OpConversionPattern<Op> {
 public:
@@ -159,69 +252,81 @@ protected:
     return taggedLayout(type);
   }
 
-  // A fresh value of the struct with only its discriminator and the active
-  // payload slots defined (layout.md § 15(5)).
-  static Value construct(ConversionPatternRewriter &rewriter, Location location,
-                         const TaggedLayout &layout, Value tag,
-                         ArrayRef<std::pair<unsigned, Value>> payloads) {
-    Value value = rewriter.create<LLVM::UndefOp>(location, layout.structType);
-    value = rewriter.create<LLVM::InsertValueOp>(location, value, tag,
-                                                 ArrayRef<int64_t>{0});
-    for (auto [slot, payload] : payloads) {
-      Type slotType = layout.structType.getBody()[slot];
-      value = rewriter.create<LLVM::InsertValueOp>(
-          location, value, bridge(rewriter, location, payload, slotType),
-          ArrayRef<int64_t>{static_cast<int64_t>(slot)});
-    }
-    return value;
+  static Value tagConstant(ConversionPatternRewriter &rewriter, Location location,
+                           const TaggedLayout &layout, uint64_t tag) {
+    return rewriter.create<LLVM::ConstantOp>(
+        location, layout.tagType, rewriter.getIntegerAttr(layout.tagType, tag));
   }
 
-  // Read one slot and present it with the converted type of the semantic
-  // result.
-  Value extract(ConversionPatternRewriter &rewriter, Location location,
-                const TaggedLayout &layout, Value value, unsigned slot,
-                Type semanticType) const {
-    Value element = rewriter.create<LLVM::ExtractValueOp>(
-        location, value, ArrayRef<int64_t>{static_cast<int64_t>(slot)});
+  // A fresh value with its tag and, for a payload variant, the payload
+  // written into the shared area; every other byte is undefined and never
+  // read (layout.md § 15(5)-(6)).
+  static Value construct(ConversionPatternRewriter &rewriter, Operation *op,
+                         const TaggedLayout &layout, uint64_t tag,
+                         std::optional<uint32_t> key, Value payload) {
+    Location location = op->getLoc();
+    Value value = rewriter.create<LLVM::UndefOp>(location, layout.structType);
+    value = rewriter.create<LLVM::InsertValueOp>(
+        location, value, tagConstant(rewriter, location, layout, tag),
+        ArrayRef<int64_t>{0});
+    if (!key)
+      return value;
+    auto payloadType = layout.payloadTypes.find(*key);
+    if (payloadType == layout.payloadTypes.end() || !layout.hasPayloadArea())
+      return Value();
+    Value slot = entrySlot(rewriter, op, layout.structType);
+    if (!slot)
+      return Value();
+    rewriter.create<LLVM::StoreOp>(location, value, slot);
+    rewriter.create<LLVM::StoreOp>(
+        location, bridge(rewriter, location, payload, payloadType->second),
+        payloadAddress(rewriter, location, layout, slot));
+    return rewriter.create<LLVM::LoadOp>(location, layout.structType, slot);
+  }
+
+  // Read the payload of variant `key` from the shared area; the projection
+  // sits on its verified guard edge.
+  static Value loadPayload(ConversionPatternRewriter &rewriter, Operation *op,
+                           const TaggedLayout &layout, Value value, uint32_t key) {
+    auto payloadType = layout.payloadTypes.find(key);
+    if (payloadType == layout.payloadTypes.end() || !layout.hasPayloadArea())
+      return Value();
+    Value slot = entrySlot(rewriter, op, layout.structType);
+    if (!slot)
+      return Value();
+    Location location = op->getLoc();
+    rewriter.create<LLVM::StoreOp>(location, value, slot);
+    return rewriter.create<LLVM::LoadOp>(location, payloadType->second,
+                                         payloadAddress(rewriter, location, layout, slot));
+  }
+
+  // Present a physical value with the converted type of the semantic result.
+  Value present(ConversionPatternRewriter &rewriter, Location location,
+                Value element, Type semanticType) const {
     Type converted = this->getTypeConverter()->convertType(semanticType);
     return bridge(rewriter, location, element, converted);
   }
 };
 
-class ResultOkLowering : public TaggedPattern<sec::ResultOkOp> {
+template <typename Op, uint64_t Tag>
+class ResultConstructLowering : public TaggedPattern<Op> {
 public:
-  using TaggedPattern::TaggedPattern;
-  LogicalResult matchAndRewrite(sec::ResultOkOp op, OpAdaptor adaptor,
+  using TaggedPattern<Op>::TaggedPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    std::optional<TaggedLayout> layout = layoutOf(op.getResult().getType());
+    std::optional<TaggedLayout> layout = this->layoutOf(op.getResult().getType());
     if (!layout)
       return failure();
-    Location location = op.getLoc();
-    Value tag = rewriter.create<LLVM::ConstantOp>(location, rewriter.getI1Type(),
-                                                  rewriter.getBoolAttr(false));
-    SmallVector<std::pair<unsigned, Value>> payloads;
-    for (Value payload : adaptor.getPayload())
-      payloads.push_back({layout->okSlot, payload});
-    rewriter.replaceOp(op, construct(rewriter, location, *layout, tag, payloads));
-    return success();
-  }
-};
-
-class ResultErrLowering : public TaggedPattern<sec::ResultErrOp> {
-public:
-  using TaggedPattern::TaggedPattern;
-  LogicalResult matchAndRewrite(sec::ResultErrOp op, OpAdaptor adaptor,
-                                ConversionPatternRewriter &rewriter) const override {
-    std::optional<TaggedLayout> layout = layoutOf(op.getResult().getType());
-    if (!layout)
+    std::optional<uint32_t> key;
+    Value payload;
+    if (!adaptor.getPayload().empty()) {
+      key = Tag;
+      payload = adaptor.getPayload().front();
+    }
+    Value value = this->construct(rewriter, op, *layout, Tag, key, payload);
+    if (!value)
       return failure();
-    Location location = op.getLoc();
-    Value tag = rewriter.create<LLVM::ConstantOp>(location, rewriter.getI1Type(),
-                                                  rewriter.getBoolAttr(true));
-    SmallVector<std::pair<unsigned, Value>> payloads;
-    for (Value payload : adaptor.getPayload())
-      payloads.push_back({layout->errSlot, payload});
-    rewriter.replaceOp(op, construct(rewriter, location, *layout, tag, payloads));
+    rewriter.replaceOp(op, value);
     return success();
   }
 };
@@ -231,8 +336,14 @@ public:
   using TaggedPattern::TaggedPattern;
   LogicalResult matchAndRewrite(sec::ResultIsErrOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    rewriter.replaceOpWithNewOp<LLVM::ExtractValueOp>(
-        op, adaptor.getValue(), ArrayRef<int64_t>{0});
+    std::optional<TaggedLayout> layout = layoutOf(op.getValue().getType());
+    if (!layout)
+      return failure();
+    Location location = op.getLoc();
+    Value tag = rewriter.create<LLVM::ExtractValueOp>(location, adaptor.getValue(),
+                                                      ArrayRef<int64_t>{0});
+    rewriter.replaceOpWithNewOp<LLVM::ICmpOp>(op, LLVM::ICmpPredicate::ne, tag,
+                                              tagConstant(rewriter, location, *layout, 0));
     return success();
   }
 };
@@ -246,9 +357,10 @@ public:
     std::optional<TaggedLayout> layout = this->layoutOf(op.getValue().getType());
     if (!layout)
       return failure();
-    unsigned slot = Err ? layout->errSlot : layout->okSlot;
-    rewriter.replaceOp(op, this->extract(rewriter, op.getLoc(), *layout,
-                                         adaptor.getValue(), slot,
+    Value payload = this->loadPayload(rewriter, op, *layout, adaptor.getValue(), Err ? 1 : 0);
+    if (!payload)
+      return failure();
+    rewriter.replaceOp(op, this->present(rewriter, op.getLoc(), payload,
                                          op.getResult().getType()));
     return success();
   }
@@ -263,28 +375,37 @@ public:
     if (!layout)
       return failure();
     uint32_t variant = op.getVariant();
-    SmallVector<std::pair<unsigned, Value>> payloads;
+    Location location = op.getLoc();
+    std::optional<uint32_t> key;
+    Value payload;
     ArrayAttr fieldNames = op.getFieldNames();
     if (fieldNames.empty()) {
       if (!adaptor.getPayloads().empty()) {
-        auto slot = layout->payloadSlots.find(variant);
-        if (slot == layout->payloadSlots.end())
-          return failure();
-        payloads.push_back({slot->second, adaptor.getPayloads().front()});
+        key = variant;
+        payload = adaptor.getPayloads().front();
       }
     } else {
-      for (auto [name, payload] : llvm::zip(fieldNames, adaptor.getPayloads())) {
-        auto slot = layout->fieldSlots.find(
+      auto variantType = layout->payloadTypes.find(variant);
+      if (variantType == layout->payloadTypes.end())
+        return failure();
+      auto fields = cast<LLVM::LLVMStructType>(variantType->second);
+      payload = rewriter.create<LLVM::UndefOp>(location, fields);
+      for (auto [name, value] : llvm::zip(fieldNames, adaptor.getPayloads())) {
+        auto index = layout->fieldIndices.find(
             {variant, cast<StringAttr>(name).getValue().str()});
-        if (slot == layout->fieldSlots.end())
+        if (index == layout->fieldIndices.end())
           return failure();
-        payloads.push_back({slot->second, payload});
+        payload = rewriter.create<LLVM::InsertValueOp>(
+            location, payload,
+            bridge(rewriter, location, value, fields.getBody()[index->second]),
+            ArrayRef<int64_t>{static_cast<int64_t>(index->second)});
       }
+      key = variant;
     }
-    Location location = op.getLoc();
-    Value tag = rewriter.create<LLVM::ConstantOp>(
-        location, rewriter.getI32Type(), rewriter.getI32IntegerAttr(variant));
-    rewriter.replaceOp(op, construct(rewriter, location, *layout, tag, payloads));
+    Value value = construct(rewriter, op, *layout, variant, key, payload);
+    if (!value)
+      return failure();
+    rewriter.replaceOp(op, value);
     return success();
   }
 };
@@ -294,14 +415,15 @@ public:
   using TaggedPattern::TaggedPattern;
   LogicalResult matchAndRewrite(sec::UnionIsVariantOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
+    std::optional<TaggedLayout> layout = layoutOf(op.getValue().getType());
+    if (!layout)
+      return failure();
     Location location = op.getLoc();
     Value tag = rewriter.create<LLVM::ExtractValueOp>(location, adaptor.getValue(),
                                                       ArrayRef<int64_t>{0});
-    Value expected = rewriter.create<LLVM::ConstantOp>(
-        location, rewriter.getI32Type(),
-        rewriter.getI32IntegerAttr(op.getVariant()));
-    rewriter.replaceOpWithNewOp<LLVM::ICmpOp>(op, LLVM::ICmpPredicate::eq, tag,
-                                              expected);
+    rewriter.replaceOpWithNewOp<LLVM::ICmpOp>(
+        op, LLVM::ICmpPredicate::eq, tag,
+        tagConstant(rewriter, location, *layout, op.getVariant()));
     return success();
   }
 };
@@ -315,12 +437,10 @@ public:
     std::optional<TaggedLayout> layout = layoutOf(op.getValue().getType());
     if (!layout)
       return failure();
-    auto slot = layout->payloadSlots.find(op.getVariant());
-    if (slot == layout->payloadSlots.end())
+    Value payload = loadPayload(rewriter, op, *layout, adaptor.getValue(), op.getVariant());
+    if (!payload)
       return failure();
-    rewriter.replaceOp(op, extract(rewriter, op.getLoc(), *layout,
-                                   adaptor.getValue(), slot->second,
-                                   op.getResult().getType()));
+    rewriter.replaceOp(op, present(rewriter, op.getLoc(), payload, op.getResult().getType()));
     return success();
   }
 };
@@ -333,12 +453,15 @@ public:
     std::optional<TaggedLayout> layout = layoutOf(op.getValue().getType());
     if (!layout)
       return failure();
-    auto slot = layout->fieldSlots.find({op.getVariant(), op.getField().str()});
-    if (slot == layout->fieldSlots.end())
+    auto index = layout->fieldIndices.find({op.getVariant(), op.getField().str()});
+    if (index == layout->fieldIndices.end())
       return failure();
-    rewriter.replaceOp(op, extract(rewriter, op.getLoc(), *layout,
-                                   adaptor.getValue(), slot->second,
-                                   op.getResult().getType()));
+    Value fields = loadPayload(rewriter, op, *layout, adaptor.getValue(), op.getVariant());
+    if (!fields)
+      return failure();
+    Value element = rewriter.create<LLVM::ExtractValueOp>(
+        op.getLoc(), fields, ArrayRef<int64_t>{static_cast<int64_t>(index->second)});
+    rewriter.replaceOp(op, present(rewriter, op.getLoc(), element, op.getResult().getType()));
     return success();
   }
 };
@@ -694,7 +817,34 @@ public:
   }
 };
 
+// A named fixed array carries only nominal identity over its array.
+bool isNamedArrayConvert(Operation *op) {
+  auto convert = dyn_cast<sec::NamedConvertOp>(op);
+  if (!convert)
+    return false;
+  Type carrier = convert.getValue().getType();
+  while (auto named = dyn_cast<sec::NamedType>(carrier))
+    carrier = named.getBase();
+  return isa<sec::ArrayType>(carrier);
+}
+
+// contracts.md § 9, layout.md § 18: a constrained named fixed array is its
+// array; the checks ran before named.convert, which erases to its operand.
+class NamedArrayConvertLowering : public OpConversionPattern<sec::NamedConvertOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::NamedConvertOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isNamedArrayConvert(op))
+      return failure();
+    rewriter.replaceOp(op, adaptor.getValue());
+    return success();
+  }
+};
+
 bool isTaggedOperation(Operation *op) {
+  if (isNamedArrayConvert(op))
+    return true;
   return isa<sec::ResultOkOp, sec::ResultErrOp, sec::ResultIsErrOp,
              sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
              sec::StructConstructOp, sec::StructExtractOp,
@@ -713,6 +863,20 @@ struct LowerTaggedValuesPass
     : sec::impl::SecLowerTaggedValuesBase<LowerTaggedValuesPass> {
   void runOnOperation() override {
     MLIRContext *context = &getContext();
+    // The verified target data layout drives tagged placement (layout.md
+    // §§ 15(9), 47.5); without it no tagged layout is selected.
+    TargetFacts facts;
+    if (auto dataLayout = getOperation()->getAttrOfType<StringAttr>("sec.target_data_layout")) {
+      llvm::Expected<llvm::DataLayout> parsed = llvm::DataLayout::parse(dataLayout.getValue());
+      if (!parsed) {
+        getOperation().emitError() << "invalid sec.target_data_layout: "
+                                   << llvm::toString(parsed.takeError());
+        return signalPassFailure();
+      }
+      facts.dataLayout = *parsed;
+    }
+    currentFacts = &facts;
+    auto reset = llvm::make_scope_exit([] { currentFacts = nullptr; });
     TypeConverter converter;
     converter.addConversion([](Type type) { return type; });
     converter.addConversion([](sec::ResultType type) -> std::optional<Type> {
@@ -735,6 +899,18 @@ struct LowerTaggedValuesPass
     });
     converter.addConversion([](sec::ArrayType type) -> std::optional<Type> {
       Type physical = physicalType(type);
+      if (!physical)
+        return std::nullopt;
+      return physical;
+    });
+    // A named fixed array is physically its array (layout.md § 18).
+    converter.addConversion([](sec::NamedType type) -> std::optional<Type> {
+      Type carrier = type;
+      while (auto named = dyn_cast<sec::NamedType>(carrier))
+        carrier = named.getBase();
+      if (!isa<sec::ArrayType>(carrier))
+        return type;
+      Type physical = physicalType(carrier);
       if (!physical)
         return std::nullopt;
       return physical;
@@ -772,7 +948,8 @@ struct LowerTaggedValuesPass
     });
 
     RewritePatternSet patterns(context);
-    patterns.add<ResultOkLowering, ResultErrLowering, ResultIsErrLowering,
+    patterns.add<ResultConstructLowering<sec::ResultOkOp, 0>,
+                 ResultConstructLowering<sec::ResultErrOp, 1>, ResultIsErrLowering,
                  ResultUnwrapLowering<sec::ResultUnwrapOkOp, false>,
                  ResultUnwrapLowering<sec::ResultUnwrapErrOp, true>,
                  UnionConstructLowering, UnionIsVariantLowering,
@@ -785,13 +962,18 @@ struct LowerTaggedValuesPass
                  StructReplaceFieldLowering, StructSpreadFieldsLowering,
                  ArrayConstructLowering, ArrayFillLowering, ArrayLenLowering,
                  ArrayIndexInBoundsLowering, ArrayExtractLowering,
-                 ArrayReplaceLowering>(converter,
+                 ArrayReplaceLowering, NamedArrayConvertLowering>(converter,
                                                                     context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
     populateBranchOpInterfaceTypeConversionPattern(patterns, converter);
-    if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
-      signalPassFailure();
+    if (failed(applyPartialConversion(getOperation(), target, std::move(patterns)))) {
+      if (!facts.dataLayout)
+        getOperation().emitError(
+            "Result/union payload placement requires sec.target_data_layout "
+            "(layout.md § 15(9))");
+      return signalPassFailure();
+    }
     // Payload slots carry a named scalar as its carrier, while the integer
     // pass already bridged named values to their signless carrier. Fold the
     // resulting carrier -> !sec.named -> carrier casts so no named value

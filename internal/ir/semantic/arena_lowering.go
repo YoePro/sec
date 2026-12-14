@@ -143,14 +143,21 @@ func (fb *functionBuilder) arenaReceiverPlace(receiver ast.Expression, plan sema
 	return place, true, nil
 }
 
-// arenaBackingFacts is the storage classification of a borrowed Arena
-// domain: Arena-origin storage borrowed from its external owner.
+// arenaBackingFacts transports the resolved canonical storage classification.
+// Unknown memory spaces remain absent rather than becoming ordinary storage.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 9-12, 110.
 func arenaBackingFacts(plan sema.ResolvedArenaOperationPlan, transition sema.BackingTransitionKind) *BackingMetadata {
+	space := ""
+	switch plan.MemorySpace {
+	case sema.AddressSpaceOrdinary:
+		space = string(AddressSpaceOrdinary)
+	case sema.AddressSpaceMMIO:
+		space = string(AddressSpaceMMIO)
+	}
 	return &BackingMetadata{
 		Domain: uint32(plan.InvalidationDomain), Transition: string(transition),
-		Origin: string(sema.StorageOriginArena), Relation: string(sema.BackingRelationBorrowed),
-		Authority: string(sema.ReclamationExternalOwner), Stability: string(sema.AddressStabilityStable), Space: "ordinary",
+		Origin: string(plan.StorageOrigin), Relation: string(plan.BackingRelation),
+		Authority: string(plan.ReclamationAuthority), Stability: string(plan.AddressStability), Space: space,
 	}
 }
 

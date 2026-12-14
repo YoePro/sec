@@ -57,6 +57,9 @@ func (path OwnedPath) overlaps(other OwnedPath) bool {
 // destruction action. Arena requires terminal Release even for borrowed backing.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§47–48,84,96.
 func trivialDestruction(module *Module, id TypeID) bool {
+	if _, required := arenaOwnerProperties(module, id); required {
+		return false
+	}
 	typ, ok := module.Types.Lookup(id)
 	if !ok {
 		return false

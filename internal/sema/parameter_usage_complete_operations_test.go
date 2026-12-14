@@ -1,8 +1,11 @@
 package sema
 
 import (
+	"os"
 	"reflect"
 	"testing"
+
+	"sec/internal/ast"
 
 	"sec/internal/lexer"
 	"sec/internal/parser"
@@ -14,41 +17,13 @@ import (
 // Rules: rules/analysis/parameter_usage_analysis.md — §§34–38,83;
 // rules/memory/copy_move.md — §3.3, §22.
 func TestParameterUsageCompleteOperations(t *testing.T) {
-	const source = `module main
-type Frame struct { Values: int[100] }
-impl Frame {
-    fn Copy() Frame { return self }
-    fn Clone() int { return Values[0] }
-    fn Read() int { return Clone() }
-    fn Set(value: int) void { Values[0] = value }
-    fn SetForward(value: int) void { Set(value) }
-    fn ExplicitRead() int { return self.Values[0] }
-    fn Twice() int {
-        discard Values[0]
-        return Values[1]
-    }
-}
-fn CopyOut(frame: Frame) Frame { return frame.Copy() }
-fn ReadCopy(frame: Frame) int {
-    let duplicate := frame
-    return duplicate.Values[0]
-}
-fn CloneNamed(frame: Frame) int { return frame.Clone() }
-fn ReadForward(frame: Frame) int { return frame.Read() }
-fn Whole(frame: ref Frame) Result[string, StringError] { return frame.ToString() }
-fn Equal(left: ref Frame, right: ref Frame) bool { return *left == *right }
-fn Projected(frame: ref Frame) int { return (*frame).Values[0] }
-type Custom struct { Value: int }
-impl Custom {
-    fn ToString() Result[string, StringError] {
-        discard Value
-        return Ok("custom")
-    }
-}
-fn UserText(value: ref Custom) Result[string, StringError] { return value.ToString() }
-`
+	const file = "../../testdata/sema/parameter_usage_complete_operations.sec"
+	source, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, depth := range []AnalysisDepth{AnalysisInteractive, AnalysisStandard, AnalysisDeep} {
-		p := parser.New(lexer.NewWithFile(source, "operations.sec"))
+		p := parser.New(lexer.NewWithFile(string(source), file))
 		program := p.ParseProgram()
 		if len(p.Errors()) != 0 {
 			t.Fatal(p.Errors())
@@ -57,6 +32,21 @@ fn UserText(value: ref Custom) Result[string, StringError] { return value.ToStri
 		if errors := a.Analyze(program); len(errors) != 0 {
 			t.Fatal(errors)
 		}
+		selectedUserCalls := 0
+		for call, selected := range a.resolvedCalls {
+			if selected.Function.Name != "Custom.ToString" {
+				continue
+			}
+			selectedUserCalls++
+			member := call.Callee.(*ast.MemberExpression)
+			if fact, known := a.CompilerKnownMemberAt(member.Property.Token.File, member.Property.Token.Line, member.Property.Token.Column); known && fact.Category == CompilerProvidedFallbackMember {
+				t.Fatalf("selected user method retained fallback identity: %+v", fact)
+			}
+		}
+		if selectedUserCalls != 1 {
+			t.Fatalf("selected user calls = %d", selectedUserCalls)
+		}
+
 		analysis := a.ParameterUsageAnalysis()
 		get := func(name string) ParameterUsageCallableSummary { return parameterUsageSummaryNamed(t, analysis, name) }
 		for _, name := range []string{"Clone", "Read", "ExplicitRead"} {
@@ -97,7 +87,7 @@ fn UserText(value: ref Custom) Result[string, StringError] { return value.ToStri
 			t.Fatal("fallback materialization lost demand", whole)
 		}
 		if hasParameterShape(get("UserText").Parameters[0].Demand.Shapes, ParameterShapeWholeValue) {
-			t.Fatal("user ToString inherited compiler fallback demand")
+			t.Fatalf("user ToString inherited compiler fallback demand: caller=%+v callee=%+v", get("UserText").Parameters[0].Demand, get("ToString").Receiver.Demand)
 		}
 		for _, p := range get("Equal").Parameters {
 			if !hasParameterShape(p.Demand.Shapes, ParameterShapeWholeValue) || p.Demand.Ownership != ParameterBorrowSufficient {

@@ -108,6 +108,27 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 			return builtValue{}, err
 		}
 	}
+	// A quantity operator works on the numeric carriers and publishes its
+	// result in the expression's quantity type (Sema's unit algebra);
+	// operand conversions between units were already applied by their plans
+	// (semantic_ir.md § 20(1), (4)).
+	publish := TypeID(0)
+	types := fb.owner.module.Types
+	if quantityIdentity(types, left.typ) != "" || rightExpr != nil && quantityIdentity(types, right.typ) != "" || quantityIdentity(types, resultType) != "" {
+		left = fb.readCarrier(left, loc)
+		if rightExpr != nil {
+			right = fb.readCarrier(right, loc)
+		}
+		if rightExpr != nil && left.typ != right.typ {
+			return builtValue{}, fb.unsupported("operator on quantities of different numeric carriers", expressionToken(expr))
+		}
+		publish, resultType, operandType = resultType, integerCarrierOf(types, resultType), integerCarrierOf(types, operandType)
+		if contextual, ok := fb.owner.analyzer.ResolvedTypeOf(expr); ok && isQuantitySemaType(contextual) {
+			if id, err := fb.owner.internType(contextual); err == nil && integerCarrierOf(types, id) == resultType {
+				publish = id
+			}
+		}
+	}
 	if resolved.OperandType != nil && rightExpr != nil {
 		left, right = fb.widenOperand(left, operandType, loc), fb.widenOperand(right, operandType, loc)
 	}
@@ -130,10 +151,18 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 	if op.Kind == OpFloatCompare {
 		op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, operandType, op)
 	}
+	var value builtValue
 	if resolved.RuntimeCheck || resolved.ShiftCountProven {
 		// A proven shift keeps the checked operation (Semantic IR has no
 		// unchecked shift); its failure edge is dead.
-		return fb.emitCheckedOperator(op, resultType, arithmeticTry, localTry, expr)
+		if value, err = fb.emitCheckedOperator(op, resultType, arithmeticTry, localTry, expr); err != nil {
+			return builtValue{}, err
+		}
+	} else {
+		value = fb.result(op, resultType)
 	}
-	return fb.result(op, resultType), nil
+	if publish != 0 {
+		return fb.publishCarrier(value, publish, loc), nil
+	}
+	return value, nil
 }

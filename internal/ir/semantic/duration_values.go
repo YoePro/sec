@@ -12,15 +12,16 @@ import (
 // core struct holding its int64 nanoseconds; a constant plan materializes
 // struct.construct of the exact nanosecond value Sema computed once with its
 // single rounding (temporal.md § 5, MD-015). The plan's proof and rounding
-// were checked by Sema; nothing is re-derived here. A runtime quantity
-// operand needs the unit-quantity representation of semantic_ir.md § 20 and
-// stops at a named boundary.
+// were checked by Sema; nothing is re-derived here. A runtime integer or
+// decimal quantity converts with one unit.to-integer into the int64
+// nanosecond count: factor = nanoseconds per unit, rounded once by the plan's
+// mode or exact without one, proven by Sema's bounded domain or checked under
+// try with ConversionError (OutOfRange, then PrecisionLoss without a mode).
+// A binary-float quantity stays a named boundary (exact rational rounding of
+// a binary float, MD-048).
 // Rules: rules/types/temporal.md — § 5; rules/compiler/semantic_ir.md — § 20(5)-(6).
 func (fb *functionBuilder) buildDurationConversion(expr ast.Expression, plan sema.DurationConversionPlan) (builtValue, error) {
 	token := expressionToken(expr)
-	if plan.Nanoseconds == nil {
-		return builtValue{}, fb.unsupported("runtime quantity-to-duration conversion (needs unit quantity representation, semantic_ir.md § 20)", token)
-	}
 	typ, typed := fb.owner.analyzer.ResolvedTypeOf(expr)
 	if !typed || !sema.IsCoreDurationType(typ) {
 		if core, ok := fb.owner.analyzer.CoreDurationType(); ok {
@@ -39,10 +40,62 @@ func (fb *functionBuilder) buildDurationConversion(expr ast.Expression, plan sem
 		return builtValue{}, err
 	}
 	loc := locationFromExpression(expr)
-	nanoseconds := fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(plan.Nanoseconds), Location: loc}, fieldType)
+	var nanoseconds builtValue
+	if plan.Nanoseconds != nil {
+		nanoseconds = fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(plan.Nanoseconds), Location: loc}, fieldType)
+	} else {
+		nanoseconds, err = fb.buildRuntimeDurationNanoseconds(expr, plan, typ.Fields[0].Type, fieldType)
+		if err != nil {
+			return builtValue{}, err
+		}
+	}
 	op := Operation{Kind: OpStructConstruct, Location: loc, Operands: []ValueID{nanoseconds.id},
 		StructOrigins: []StructFieldOrigin{StructOriginExplicit}, StructActions: []StructFieldAction{StructActionCopyTrivial}}
 	return fb.result(op, typeID), nil
+}
+
+// buildRuntimeDurationNanoseconds converts the runtime quantity argument of
+// an explicit duration(q[, mode]) to its int64 nanosecond count with one
+// unit.to-integer (temporal.md § 5.6(3): one rounding of the exact count,
+// then the range check).
+// Rules: rules/types/temporal.md — §§ 5.6-5.7; rules/compiler/semantic_ir.md — § 20(5)-(6).
+func (fb *functionBuilder) buildRuntimeDurationNanoseconds(expr ast.Expression, plan sema.DurationConversionPlan, field sema.Type, fieldType TypeID) (builtValue, error) {
+	token := expressionToken(expr)
+	call, ok := expr.(*ast.CallExpression)
+	if !ok || len(call.Arguments) == 0 || plan.NanosecondsPerUnit == nil {
+		return builtValue{}, fb.unsupported("runtime duration conversion outside an explicit duration(q) call", token)
+	}
+	sourceType, err := fb.owner.internType(plan.Source)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if typeHasKind(fb.owner.module.Types, integerCarrierOf(fb.owner.module.Types, sourceType), TypeFloat) {
+		return builtValue{}, fb.unsupported("runtime duration conversion of a binary-float quantity (exact rational rounding, MD-048)", token)
+	}
+	mode := unitExactMode
+	if plan.Rounding != "" {
+		kind, known := floatRoundKindOf[plan.Rounding]
+		if !known {
+			return builtValue{}, fb.unsupported("rounding mode "+plan.Rounding, token)
+		}
+		mode = kind
+	}
+	conversion := unitToInteger{
+		facts:  &UnitConversionFacts{Source: quantityIdentity(fb.owner.module.Types, sourceType)},
+		mode:   mode,
+		factor: plan.NanosecondsPerUnit,
+	}
+	switch plan.Proof {
+	case sema.DurationConversionChecked:
+		conversion.checked = true
+		conversion.failures = fb.owner.analyzer.CheckedConversionFailuresOf(expr)
+	case sema.DurationConversionBoundedDomain:
+		conversion.minimum, conversion.maximum = plan.Minimum, plan.Maximum
+	default:
+		return builtValue{}, fb.unsupported("runtime duration conversion with proof "+string(plan.Proof), token)
+	}
+	point, protected := fb.failurePoint(expr)
+	return fb.buildUnitToInteger(expr, call.Arguments[0], plan.Source, field, sourceType, fieldType, conversion, point, protected)
 }
 
 // durationComparePredicate maps a resolved duration comparison to the signed

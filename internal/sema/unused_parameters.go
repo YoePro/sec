@@ -113,6 +113,7 @@ func hasFixedSignatureAttribute(attributes []*ast.Attribute) bool {
 // occurs other than as the direct callee of a call: such a callable may be
 // converted to a function type whose contract fixes its parameters. Names are
 // compared by spelling, so the exemption over-approximates.
+// Rules: rules/tooling/diagnostics.md §§22(2),22(5a),22(7); rules/declarations/functions.md — parameter declarations.
 func functionValueNames(program *ast.Program) map[string]bool {
 	callees := map[any]bool{}
 	_ = walk.Inspect(program, func(node any) error {
@@ -161,6 +162,8 @@ func functionValueNames(program *ast.Program) map[string]bool {
 	return values
 }
 
+// lastQualifiedSegment extracts the declaration name used by conservative callback-use detection.
+// Rules: rules/tooling/diagnostics.md §§22(2),22(5a),22(7); rules/declarations/functions.md — parameter declarations.
 func lastQualifiedSegment(name string) string {
 	for index := len(name) - 1; index >= 0; index-- {
 		if name[index] == '.' {

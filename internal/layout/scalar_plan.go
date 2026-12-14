@@ -61,6 +61,11 @@ type ResolvedScalarPlan struct {
 	// every Atomic[T] layout over that representation incomplete. They join
 	// the layout key and the layout fingerprint.
 	AtomicAlignments ScalarAlignments `json:"-"`
+	// DataLayout is the maintained LLVM data-layout string the Alignments
+	// were normalized from, so native lowering applies the same verified
+	// facts (layout.md § 47.5); empty when the target has none. Derived from
+	// LLVMTriple, so JSON plan identities omit it.
+	DataLayout string `json:"-"`
 	// AddressDomains are the target-supplied hardware address domains, in
 	// canonical order (MD-111 §§ 1(6)-1(7); address_domains.go).
 	AddressDomains []AddressDomain

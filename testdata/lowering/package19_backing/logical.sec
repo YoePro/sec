@@ -1,0 +1,42 @@
+module main
+
+static let mut backing: byte[4] := [0, 0, 0, 0]
+
+fn Empty() Result[uint, AllocationError] {
+    let mut buffer: byte[0]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let values := try arena.Alloc[byte](0u)
+    let count := values.Len
+    arena.Reset()
+    arena.Release()
+    return Ok(count)
+}
+
+fn Exhaustion() int {
+    let mut buffer: byte[0]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let allocation := arena.New[byte]()
+    match allocation {
+        Ok(_) => { return 1 }
+        Err(_) => { return 0 }
+    }
+}
+
+fn Fixed() Result[uint, AllocationError] {
+    let mut buffer: byte[32]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let values := try arena.Alloc[uint](2u)
+    let count := values.Len
+    arena.Reset()
+    return Ok(count)
+}
+
+fn Static() void {
+    let arena := Arena.FromBuffer(ref mut backing[..])
+    let mut owner :<- arena
+    owner.Release()
+}
+
+fn main() int {
+    return 0
+}

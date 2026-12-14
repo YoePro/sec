@@ -40,6 +40,7 @@ func (a *Analyzer) reportUnusedCaptures(program *ast.Program) {
 
 // captureUsedInBody reports whether any occurrence of the captured name in
 // the lambda body resolves to the capture or to the binding it captures.
+// Rules: rules/tooling/diagnostics.md §§22(2)–(5a); rules/declarations/lambda-functions.md §15; rules/memory/destruction.md — observable destruction.
 func (a *Analyzer) captureUsedInBody(lambda *ast.LambdaExpression, capture ast.LambdaCapture) bool {
 	captureKey := sourceTokenLocation(capture.Name.Token)
 	targets := map[sourceTokenKey]bool{captureKey: true}
@@ -74,6 +75,7 @@ func (a *Analyzer) captureUsedInBody(lambda *ast.LambdaExpression, capture ast.L
 
 // capturedDestructionIsObservable reports a captured binding whose type has
 // an observable destruction (or cannot be resolved, conservatively).
+// Rules: rules/tooling/diagnostics.md §§22(2)–(5a); rules/declarations/lambda-functions.md §15; rules/memory/destruction.md — observable destruction.
 func (a *Analyzer) capturedDestructionIsObservable(capture ast.LambdaCapture) bool {
 	definitions := a.definitionTokens[sourceTokenLocation(capture.Name.Token)]
 	if len(definitions) != 1 {

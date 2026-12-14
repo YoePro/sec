@@ -450,9 +450,11 @@ fn Calculate() Result[int, Failure] { return Ok(1) }
 		// the named identity and applies the carrier's checked operations
 		// (named_scalars.sec, TestNamedIntegerConversionAndOperatorPlans).
 		{
-			name:    "unit-bearing arithmetic",
-			source:  "module main\nunit ticks uint physical\nfn Add(a: uint32<ticks>, b: uint32<ticks>) uint32<ticks> { return a + b }\n",
-			feature: "unit quantity representation for uint32",
+			name:   "unit-bearing arithmetic",
+			source: "module main\nunit ticks uint physical\nfn Add(a: uint32<ticks>, b: uint32<ticks>) uint32<ticks> { return a + b }\n",
+			// Quantities are represented (semantic_ir.md § 20); integer unit
+			// arithmetic has no Sema operator plan yet.
+			feature: "unresolved or unsupported operator",
 		},
 		{
 			name: "compound assignment",

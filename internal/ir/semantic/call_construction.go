@@ -35,7 +35,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	if plan, rounded := fb.owner.analyzer.RoundedConversionOf(call); rounded {
 		// MD-047: units.md § 30.
-		return fb.buildRoundedConversion(call, plan)
+		return fb.buildRoundedConversion(call, call.Arguments[0], plan)
 	}
 	if fb.owner.analyzer.IsTypePackForward(call) {
 		return fb.buildPackForward(call)

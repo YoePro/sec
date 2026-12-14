@@ -16,7 +16,7 @@ impl <Meter> {
  Kind: length
  Scale: 1
 }
-fn Hold(value: TARGET) void { discard value }
+fn Hold(value: TARGET) TARGET { return value }
 fn main() void {}
 fn Identities(left: ID[int], right: ID[string]) void { discard left discard right }
 fn Nested(left: Box[ID[int]], right: Box[ID[string]]) void { discard left discard right }

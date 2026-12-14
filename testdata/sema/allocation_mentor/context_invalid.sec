@@ -1,0 +1,6 @@
+#target(os: "baremetal", arch: "cortex-m3")
+module main
+
+fn F(value: string) string { return value + "!" }
+
+fn main() int { return 0 }

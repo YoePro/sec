@@ -1,0 +1,33 @@
+module main
+type Frame struct { Values: int[100] }
+impl Frame {
+    fn Copy() Frame { return self }
+    fn Clone() int { return Values[0] }
+    fn Read() int { return Clone() }
+    fn Set(value: int) void { Values[0] = value }
+    fn SetForward(value: int) void { Set(value) }
+    fn ExplicitRead() int { return self.Values[0] }
+    fn Twice() int {
+        discard Values[0]
+        return Values[1]
+    }
+}
+fn CopyOut(frame: Frame) Frame { return frame.Copy() }
+fn ReadCopy(frame: Frame) int {
+    let duplicate := frame
+    return duplicate.Values[0]
+}
+fn CloneNamed(frame: Frame) int { return frame.Clone() }
+fn ReadForward(frame: Frame) int { return frame.Read() }
+fn Whole(frame: ref Frame) Result[string, StringError] { return frame.ToString() }
+fn Equal(left: ref Frame, right: ref Frame) bool { return *left == *right }
+fn Projected(frame: ref Frame) int { return (*frame).Values[0] }
+type Custom struct { Value: int }
+impl Custom {
+    fn ToString() Result[string, StringError] {
+        discard Value
+        return Ok("custom")
+    }
+}
+fn UserText(value: ref Custom) Result[string, StringError] { return value.ToString() }
+

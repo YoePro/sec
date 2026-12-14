@@ -1,0 +1,65 @@
+module main
+
+type Handle struct { id: int }
+impl Handle { free {} }
+enum Failure error { Missing }
+
+type Pair struct { a: Handle, b: Handle }
+type Outer struct { p: Pair, c: Handle }
+type Box struct { v: Handle[2], c: Handle }
+type Bag struct { v: int[], c: Handle }
+type Form union {
+    two {
+        a: Handle,
+        b: Handle,
+    }
+    none
+}
+
+fn Make(id: int) Handle {
+    return Handle { id: id }
+}
+
+fn Maybe(fail: bool) Result[Handle, Failure] {
+    if fail {
+        return Err(Failure.Missing)
+    }
+    return Ok(Make(2))
+}
+
+fn Take(-> a: Handle, -> b: Handle) uint {
+    return 2u
+}
+
+fn StructField(fail: bool) Result[uint, Failure] {
+    let p := Pair { a: Make(1), b: try Maybe(fail) }
+    return Ok(2u)
+}
+
+fn NestedStruct(fail: bool) Result[uint, Failure] {
+    let o := Outer { p: Pair { a: Make(1), b: Make(3) }, c: try Maybe(fail) }
+    return Ok(2u)
+}
+
+fn ArrayField(fail: bool) Result[uint, Failure] {
+    let b := Box { v: [Make(1), Make(2)], c: try Maybe(fail) }
+    return Ok(2u)
+}
+
+fn DynamicArrayField(fail: bool, -> xs: int[]) Result[uint, Failure] {
+    let b := Bag { v: <-xs, c: try Maybe(fail) }
+    return Ok(2u)
+}
+
+fn UnionPayload(fail: bool) Result[uint, Failure] {
+    let s := Form.two { a: Make(1), b: try Maybe(fail) }
+    return Ok(2u)
+}
+
+fn CallArguments(fail: bool) Result[uint, Failure] {
+    return Ok(Take(Make(1), try Maybe(fail)))
+}
+
+fn main() int {
+    return 0
+}

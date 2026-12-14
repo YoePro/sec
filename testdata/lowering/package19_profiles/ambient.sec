@@ -1,0 +1,12 @@
+module main
+
+fn main() int {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let mut values: int[]
+    try values.Append(42) {
+        Err(_) => { return 0 }
+    }
+    arena.Release()
+    return 42
+}

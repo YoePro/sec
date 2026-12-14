@@ -519,6 +519,12 @@ specifications, historical schema snapshots, Semantic IR amendments, normative
 synchronization notes, and bounded implementation packages have different
 lifecycles.
 
+2026-12-14: dialect v15 §10 now specifies optional proven payload floors and
+allocation-site witnesses for MD-152 capacity violations, including consistency
+checks and the distinction from successful strict-capacity proofs. Live
+implementation evidence remains in `lowering.sec-mlir-package19`.
+
+
 | Rulebook group | Status | Notes |
 |---|---|---|
 | `mlir/sec_mlir.md` | **Written** | Governance and canonical high-level Sec MLIR boundary. |

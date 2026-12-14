@@ -298,6 +298,8 @@ const (
 	// ArenaAllocationSuccessImpossible diagnoses a proven impossible try
 	// success continuation (rules/memory/arena.md §89).
 	ArenaAllocationSuccessImpossible = "S1306"
+	// ArenaCapacityExceeded is a mandatory strict proven capacity violation (MD-152).
+	ArenaCapacityExceeded = "S1307"
 	// CollectionGrowthWithoutAllocationContext rejects a reachable collection
 	// growth or core array materialization, a nonempty set literal, or an
 	// escaping closure environment, on a target profile that provides no
@@ -754,6 +756,8 @@ const (
 	// Permissive demand diagnostics (rules/memory/arena.md §114A(6)-(7)).
 	ArenaDemandUnknown   = "A2014"
 	ArenaDemandUnbounded = "A2015"
+	// ArenaCapacityExceededAdvisory warns on the same proof under permissive policy.
+	ArenaCapacityExceededAdvisory = "A2016"
 	// ImplicitDiscardedResult is retired by the owner decision of 2026-12-10.
 	// Its ID remains reserved; ordinary ignored call results are undiagnosed.
 	// Rules: rules/control-flow/discard.md — §§12,37–38.
@@ -765,6 +769,8 @@ const (
 )
 
 var registry = map[string]Definition{
+	ArenaCapacityExceeded:            {ID: ArenaCapacityExceeded, Name: "arena.capacity-exceeded", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
+	ArenaCapacityExceededAdvisory:    {ID: ArenaCapacityExceededAdvisory, Name: "arena.capacity-exceeded-advisory", Family: "arena", DefaultSeverity: SeverityWarning},
 	ArenaAllocationSuccessImpossible: {ID: ArenaAllocationSuccessImpossible, Name: "arena.allocation-success-impossible", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
 	ArenaDemandProofUnavailable:      {ID: ArenaDemandProofUnavailable, Name: "arena.demand-proof-unavailable", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
 	ArenaDemandUnknown:               {ID: ArenaDemandUnknown, Name: "arena.demand-unknown", Family: "arena", DefaultSeverity: SeverityInformation},

@@ -5,6 +5,7 @@ package secmlir
 import (
 	"fmt"
 	"math/big"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -143,6 +144,11 @@ func (e *emitter) emitModule() error {
 	fmt.Fprintf(&e.out, "sec.target_os = %s, sec.target_arch = %s, ", mlirString(e.plan.TargetOS), mlirString(e.plan.TargetArch))
 	fmt.Fprintf(&e.out, "sec.target_triple = %s, sec.target_abi = %s, ", mlirString(e.plan.LLVMTriple), mlirString(e.plan.ABI))
 	fmt.Fprintf(&e.out, "sec.target_profile = %s, sec.target_endianness = %s, ", mlirString(e.plan.Profile), mlirString(string(e.plan.Endianness)))
+	if e.plan.DataLayout != "" {
+		// The verified target data layout: native tagged-union placement
+		// uses the same facts as the canonical resolver (layout.md § 47.5).
+		fmt.Fprintf(&e.out, "sec.target_data_layout = %s, ", mlirString(e.plan.DataLayout))
+	}
 	fmt.Fprintf(&e.out, "dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, %d>>, sec.source_files = [", e.plan.PointerWidthBits)
 	for index, source := range e.module.SourceFiles {
 		if index > 0 {
@@ -668,6 +674,10 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.float.cmp", "predicate", string(operation.IntegerCompare), values)
 	case semantic.OpFloatClampChecked:
 		return e.emitSemanticIntegerOperation(operation, "sec.float.clamp_checked", "", "", values)
+	case semantic.OpDecimalToInteger:
+		return e.emitCheckedNumericConversion(operation, values)
+	case semantic.OpUnitConvert, semantic.OpUnitToInteger:
+		return e.emitUnitConversion(operation, values)
 	case semantic.OpNumericConvertChecked:
 		if len(operation.ConversionFailures) != 0 {
 			return e.emitCheckedNumericConversion(operation, values)
@@ -759,6 +769,16 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 	case semantic.OpArrayDefault:
 		if err := e.emitResult(operation); err != nil {
 			return err
+		}
+		if len(operation.Operands) == 1 {
+			// The template form: the consumed element default every element
+			// is constructed from (P14 § 25; P17 § 65).
+			fmt.Fprintf(&e.out, "\"sec.array.default\"(%s) : (", valueName(operation.Operands[0]))
+			if err := e.emitOperandTypes(operation.Operands, values); err != nil {
+				return err
+			}
+			e.out.WriteString(") -> ")
+			return e.finishResultOperation(operation)
 		}
 		e.out.WriteString("\"sec.array.default\"() : () -> ")
 		return e.finishResultOperation(operation)
@@ -1941,8 +1961,9 @@ func (e *emitter) emitHardwareBinding(binding semantic.HardwareBinding) error {
 }
 
 // emitCheckedNumericConversion writes the float form of
-// sec.numeric.convert_checked: candidate, failed and one reason flag per
-// failure named, in priority order, by the failures attribute.
+// sec.numeric.convert_checked, or sec.decimal.to_integer with its rounding
+// (units.md § 30): candidate, failed and one reason flag per failure named,
+// in priority order, by the failures attribute.
 func (e *emitter) emitCheckedNumericConversion(operation semantic.Operation, values map[semantic.ValueID]semantic.Value) error {
 	if err := e.emitResults(operation); err != nil {
 		return err
@@ -1951,7 +1972,55 @@ func (e *emitter) emitCheckedNumericConversion(operation semantic.Operation, val
 	for index, failure := range operation.ConversionFailures {
 		names[index] = mlirString(failure)
 	}
-	fmt.Fprintf(&e.out, "\"sec.numeric.convert_checked\"(%s) <{failures = [%s]}> : (", valueName(operation.Operands[0]), strings.Join(names, ", "))
+	if operation.Kind == semantic.OpDecimalToInteger {
+		fmt.Fprintf(&e.out, "\"sec.decimal.to_integer\"(%s) <{failures = [%s], mode = %s}> : (", valueName(operation.Operands[0]), strings.Join(names, ", "), mlirString(operation.RoundingMode))
+	} else {
+		fmt.Fprintf(&e.out, "\"sec.numeric.convert_checked\"(%s) <{failures = [%s]}> : (", valueName(operation.Operands[0]), strings.Join(names, ", "))
+	}
+	if err := e.emitOperandTypes(operation.Operands, values); err != nil {
+		return err
+	}
+	e.out.WriteString(") -> ")
+	if err := e.emitResultTypes(operation.Results); err != nil {
+		return err
+	}
+	e.emitLocation(operation.Location)
+	e.out.WriteByte('\n')
+	return nil
+}
+
+// emitUnitConversion prints sec.unit.convert or sec.unit.to_integer with the
+// explicit plan: exact factor and offset, the proof or rounding mode and
+// failures, and the source and target quantity identities.
+// Rules: rules/compiler/semantic_ir.md — § 20(5)-(6); rules/types/units.md — §§ 28-30.
+func (e *emitter) emitUnitConversion(operation semantic.Operation, values map[semantic.ValueID]semantic.Value) error {
+	facts := operation.UnitConversion
+	if facts == nil || len(operation.Operands) != 1 {
+		return fmt.Errorf("unit conversion without a plan")
+	}
+	if err := e.emitResults(operation); err != nil {
+		return err
+	}
+	attributes := []string{"factor = " + mlirString(facts.Factor), "offset = " + mlirString(facts.Offset)}
+	name := "sec.unit.convert"
+	if operation.Kind == semantic.OpUnitToInteger {
+		name = "sec.unit.to_integer"
+		failures := make([]string, len(operation.ConversionFailures))
+		for index, failure := range operation.ConversionFailures {
+			failures[index] = mlirString(failure)
+		}
+		attributes = append(attributes, "failures = ["+strings.Join(failures, ", ")+"]", "mode = "+mlirString(operation.RoundingMode))
+	} else {
+		attributes = append(attributes, "proof = "+mlirString(facts.Proof))
+	}
+	if facts.Source != "" {
+		attributes = append(attributes, "source = "+mlirString(facts.Source))
+	}
+	if facts.Target != "" {
+		attributes = append(attributes, "target = "+mlirString(facts.Target))
+	}
+	sort.Strings(attributes)
+	fmt.Fprintf(&e.out, "\"%s\"(%s) <{%s}> : (", name, valueName(operation.Operands[0]), strings.Join(attributes, ", "))
 	if err := e.emitOperandTypes(operation.Operands, values); err != nil {
 		return err
 	}

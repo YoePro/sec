@@ -29,8 +29,16 @@ func TestEveryTargetHasScalarAlignmentFacts(t *testing.T) {
 			}
 			continue
 		}
-		if len(facts) != 8 {
-			t.Errorf("%s has %d scalar alignment facts, want 8: %v", definition.LLVMTriple, len(facts), facts)
+		if len(facts) != 9 {
+			t.Errorf("%s has %d scalar alignment facts, want 9: %v", definition.LLVMTriple, len(facts), facts)
+		}
+		// The address fact has the plan's pointer width and natural alignment
+		// on every registered triple (layout.md § 20(6)).
+		if plan, err := definition.ScalarPlan(); err == nil {
+			width := plan.PointerWidthBits
+			if facts[representation(layout.AddressStorage, width)] != uint64(width/8) {
+				t.Errorf("%s address fact %v, want ptr%d:%d", definition.LLVMTriple, facts, width, width/8)
+			}
 		}
 	}
 	if facts, err := (Definition{LLVMTriple: "unknown-unknown-unknown"}).ScalarAlignments(); facts != nil || err != nil {

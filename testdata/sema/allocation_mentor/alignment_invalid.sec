@@ -1,0 +1,8 @@
+#target(os: "linux", arch: "amd64")
+module main
+
+type Bad struct minAlign(0) {
+    value: byte,
+}
+
+fn main() int { return 0 }

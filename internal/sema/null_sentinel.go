@@ -102,6 +102,7 @@ func (a *Analyzer) rejectNullEquality(expr *ast.InfixExpression) bool {
 //   - rules/platform/ffi.md — §11 "A target type may provide the required raw-pointer context"
 //   - rules/foundations/language_philosophy.md — §16 "Infer, do not guess"
 //   - rules/types/types.md — "Contextual None and empty-literal arguments" (MD-027)
+//   - rules/types/units.md — § 16(5) (a quantity literal takes the carrier of an agreed unit-bearing parameter)
 func (a *Analyzer) bindNullArgumentContexts(functions []Function, arguments []ast.Expression) func() {
 	bound := []ast.Expression{}
 	for index, argument := range arguments {
@@ -115,6 +116,10 @@ func (a *Analyzer) bindNullArgumentContexts(functions []Function, arguments []as
 			family = acceptsEmptyArrayLiteral
 		case isContextualSetLiteral(argument):
 			family = isDefaultableEmptySetType
+		case isQuantityLiteralExpression(argument):
+			// units.md § 16(5): an agreed unit-bearing parameter is the
+			// expected type whose carrier a same-unit literal takes.
+			family = func(typ Type) bool { return isNumericType(typ) && hasUnitSemantics(typ) }
 		default:
 			continue
 		}

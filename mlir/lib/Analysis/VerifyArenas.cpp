@@ -1,6 +1,7 @@
 // Whole-function Arena domain, owner and epoch flow (schema 15).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — sections 35, 90-91, 124, 126-127, 129, 151.
 #include "DestructionFacts.h"
+#include "ArenaDemandWitness.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Dominance.h"
@@ -109,10 +110,6 @@ LogicalResult verifyFunction(func::FuncOp function) {
   if (Attribute summary = function->getAttr("sec.arena_demand_summary")) {
     auto entries = dyn_cast<ArrayAttr>(summary);
     llvm::DenseSet<uint32_t> summarized;
-    auto decimal = [](Attribute attribute) {
-      auto text = dyn_cast_or_null<StringAttr>(attribute);
-      return text && !text.getValue().empty() && llvm::all_of(text.getValue(), [](char c) { return c >= '0' && c <= '9'; });
-    };
     if (!entries)
       fail(function, "sec.arena_demand_summary must be an array of domain summaries");
     else
@@ -126,9 +123,12 @@ LogicalResult verifyFunction(func::FuncOp function) {
           fail(function, "an Arena demand summary needs a domain, kind constant|unknown|unbounded and an expression");
           continue;
         }
-        if ((kind.getValue() == "constant") != decimal(fields.get("bytes")) ||
-            (fields.get("capacity_bytes") && !decimal(fields.get("capacity_bytes"))))
+        if ((kind.getValue() == "constant") != static_cast<bool>(fields.get("bytes")) ||
+            (fields.get("bytes") && !sec::arenaDemandDecimal(fields.get("bytes"))) ||
+            (fields.get("capacity_bytes") && !sec::arenaDemandDecimal(fields.get("capacity_bytes"))))
           fail(function, "constant Arena demand carries decimal bytes; unknown or unbounded demand carries none");
+        if (mlir::failed(sec::verifyArenaDemandWitness(function, fields)))
+          failed = true;
         uint32_t id = static_cast<uint32_t>(domain.getInt());
         if (!summarized.insert(id).second)
           fail(function, "summarizes an Arena domain twice");

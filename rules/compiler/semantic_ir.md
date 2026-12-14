@@ -597,6 +597,8 @@ exactness
 
 § 20(6) The plan keeps its failure and effect information (`ConversionError.OutOfRange`, `PrecisionLoss`, `NonFinite` and `InvalidDomain` where the conversion remains runtime-fallible) and its source positions. Lowering consumes the validated plan: it may fold and compose conversions but performs one final rounding, never two independently rounded intermediates, and it cannot bypass a required check. A plan with an unresolved or invalid logarithmic relationship is rejected before lowering and is never turned into a scale-only plan.
 
+*Implementation note (2026-12-14).* An unnamed quantity is a named type over its numeric carrier whose identity is `unit::<carrier><<unit>>` and which carries the facts of § 20(2) (unit identity, factors, dimension, categories, Kind, transform, exact scale and offset, origin, logarithmic parameters, role); unit identity has no bits, so `named.convert` reads and publishes the carrier. An implicit fixed conversion is `unit.convert` and a rounded one `unit.to-integer`, each on the carriers with its explicit plan (exact factor and offset, proof or rounding, proven interval, source and target quantities), and Sec MLIR keeps them as `sec.unit.convert` and `sec.unit.to_integer` until SecToLLVM computes them exactly. An operator over quantities works on the carriers and publishes the result quantity Sema derived. A runtime `duration(q)` is `unit.to-integer` into the nanosecond field; its kind `exact` (no rounding mode) adds the `PrecisionLoss` reason after `OutOfRange` (temporal.md § 5.7(2)).
+
 ---
 
 ## § 21 Registers

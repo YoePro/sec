@@ -33,6 +33,7 @@ func (a *Analyzer) ArenaDemandReports() []ArenaDemandReport {
 		reports[i].Summaries = append([]ArenaDemandSummary(nil), reports[i].Summaries...)
 		for j := range reports[i].Summaries {
 			summary := &reports[i].Summaries[j]
+			summary.Exceedance = cloneArenaCapacityExceedanceProof(summary.Exceedance)
 			if summary.Bytes != nil {
 				summary.Bytes = new(big.Int).Set(summary.Bytes)
 			}

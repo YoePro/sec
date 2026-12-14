@@ -300,10 +300,16 @@ func (a *Analyzer) allocationCoverageUnknownsForProgram(program *ast.Program) ma
 // allocationCleanupCovered excludes unresolved templates from the otherwise
 // canonical trivial-destruction proof. Raw pointers never destroy their pointee,
 // including pointers whose resolved type retains generic declaration metadata.
-// Runtime cleanup coverage is still partial.
+// The builtin Arena terminates through compiler-known Release, which ends
+// control of borrowed storage or reclaims owned backing without allocation.
+// Other nontrivial cleanup coverage is still partial.
 // Rules: rules/memory/allocation.md — §§6(4),13,24(6); rules/memory/destruction.md — §3.3;
-// rules/memory/raw_pointers.md — §§2(9),4(6).
+// rules/memory/raw_pointers.md — §§2(9),4(6); rules/memory/arena.md — §§43–46;
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§135–136.
 func allocationCleanupCovered(typ Type) bool {
+	if isBuiltinArenaType(typ) {
+		return true
+	}
 	if typ.Kind == RawPtrType {
 		return TriviallyDestructible(typ)
 	}

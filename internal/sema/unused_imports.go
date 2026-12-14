@@ -76,6 +76,7 @@ func importBindingQualifier(imported *ast.ImportStatement) string {
 // collectQualifierCandidates records every string and token lexeme reachable
 // from an AST value, and the part of each before its first `.`, so any
 // spelling that could name a qualifier counts as a use.
+// Rules: rules/tooling/diagnostics.md §22(5a); rules/projects/modules.md §§10–12.
 func collectQualifierCandidates(value reflect.Value, names map[string]bool, seen map[uintptr]bool) {
 	switch value.Kind() {
 	case reflect.Pointer:
@@ -116,6 +117,8 @@ func collectQualifierCandidates(value reflect.Value, names map[string]bool, seen
 	}
 }
 
+// addQualifierCandidate retains complete and qualified-prefix spellings as possible import uses.
+// Rules: rules/tooling/diagnostics.md §22(5a); rules/projects/modules.md §§10–12.
 func addQualifierCandidate(text string, names map[string]bool) {
 	if text == "" {
 		return

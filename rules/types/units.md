@@ -1737,6 +1737,16 @@ rate.
 **§ 28(4)** For example, `Hz` and `rpm` may have a fixed scale relationship but different
 Kinds. Their conversion remains explicit.
 
+**§ 28(5)** *Decimal representation of an implicit fixed conversion (owner decision
+2026-12-14).* An implicit fixed conversion of a `decimal` or `decimal128` carrier
+is defined as `value * factor + offset` written with the decimal operators: the
+exact product by the finite decimal factor takes the multiplication's preferred
+scale (the sum of the operand scales) and the offset is added with the addition's
+scale rule (the larger scale); a zero offset adds nothing. A coefficient that does
+not fit at any exact scale fails exactly like that arithmetic would (precision
+exhaustion), so `1.5` m converts to `1500.0` mm (scale 1) and `1500` mm to `1.500` m
+(scale 3).
+
 ---
 
 ## § 29 No hidden precision loss
@@ -1808,6 +1818,18 @@ remains fallible — not merely because a rounding mode is written; a proven
 constant or bounded integer source needs none. Failures use the core
 `ConversionError` (`PrecisionLoss`, `OutOfRange`); there is no `RoundingError`.
 `duration(q, mode)` follows the same model (`rules/types/temporal.md` § 5.6).
+
+*Implementation note (2026-12-14).* A `decimal` or `decimal128` runtime source
+lowers to one Semantic IR `decimal.to-integer` operation and one Sec dialect
+`sec.decimal.to_integer` (attribute `mode`, failures `["OutOfRange"]`). The
+exact coefficient is rounded once to an integral value by the mode and the
+range check runs on that value; there is no intermediate float or second
+rounding. A binary-float source uses `float.round` followed by the checked
+numeric conversion. With a unit scale or offset, or a quantity source or
+target, an integer or decimal source lowers to one `unit.to-integer`
+(`sec.unit.to_integer`) that rounds the exact rational `value * factor +
+offset` once by the mode; a binary-float source with a unit scale or offset
+is still a named boundary (exact rational transform, § 22.5).
 
 ---
 

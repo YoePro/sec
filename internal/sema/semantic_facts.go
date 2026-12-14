@@ -1954,7 +1954,7 @@ func (a *Analyzer) proveShiftCount(resolved ResolvedOperator, left, right ast.Ex
 //   - rules/errors/runtime_checks.md — checked integer arithmetic
 func resolvedIntegerInfixOperator(operator string, left Type, right Type, result Type) (ResolvedOperator, bool) {
 	builtin := isBuiltinIntegerOperatorType(left) && isBuiltinIntegerOperatorType(right)
-	named := (isNamedIntegerOperatorType(left) || isComparisonOperator(operator) && isNamedIntegerComparableType(left)) && sameConcreteType(left, right)
+	named := (isNamedIntegerOperatorType(left) || isComparisonOperator(operator) && (isNamedIntegerComparableType(left) || isIntegerQuantityComparableType(left))) && sameConcreteType(left, right)
 	// A shift count is an integer of its own type: it is never shaped to the
 	// left operand, and the result keeps the left operand's type
 	// (operators.md § 37(2)–(3) "Shift operators").
@@ -2063,7 +2063,8 @@ func (a *Analyzer) ResolvedRangeMembershipOf(expr *ast.InfixExpression) (Resolve
 func resolvedFloatInfixOperator(operator string, left Type, right Type, result Type) (ResolvedOperator, bool) {
 	builtin := isBuiltinFloatOperatorType(left) && isBuiltinFloatOperatorType(right)
 	named := isNamedFloatOperatorType(left) && isNamedFloatOperatorType(right) ||
-		isComparisonOperator(operator) && isNamedFloatComparableType(left) && isNamedFloatComparableType(right)
+		isComparisonOperator(operator) && isNamedFloatComparableType(left) && isNamedFloatComparableType(right) ||
+		isComparisonOperator(operator) && isFloatQuantityComparableType(left) && isFloatQuantityComparableType(right)
 	if !builtin && !named || !sameConcreteType(left, right) {
 		return ResolvedOperator{}, false
 	}
@@ -2118,6 +2119,30 @@ func isNamedIntegerOperatorType(typ Type) bool {
 // rules/types/contracts.md — § 13.1.
 func isNamedIntegerComparableType(typ Type) bool {
 	return isIntegerType(typ) && typ.Named && typ.Unit == "" && typ.Dimension.IsZero()
+}
+
+// isIntegerQuantityComparableType admits an unnamed unit-bearing integer for
+// comparison with an operand of the same concrete quantity type: both values
+// share one unit identity, so the carrier order is the order of the
+// quantities and the result is a plain bool without unit algebra. A unit
+// with a negative Scale reverses coordinate order (§ 21.1(2)) and stays out.
+// Rules: rules/types/units.md — §§ 21.1(2), 27.4(1); rules/compiler/semantic_ir.md — § 20(1).
+func isIntegerQuantityComparableType(typ Type) bool {
+	return isIntegerType(typ) && !typ.Named && !typ.Declared && (typ.Unit != "" || !typ.Dimension.IsZero()) && quantityScaleOrdered(typ)
+}
+
+// quantityScaleOrdered reports a unit whose coordinates increase with the
+// quantity (no negative Scale).
+// Rules: rules/types/units.md — § 21.1(2).
+func quantityScaleOrdered(typ Type) bool {
+	return typ.UnitSemantics.Scale == nil || typ.UnitSemantics.Scale.Sign() > 0
+}
+
+// isFloatQuantityComparableType is the float counterpart of
+// isIntegerQuantityComparableType.
+// Rules: rules/types/units.md — §§ 21.1(2), 27.4(1); rules/compiler/semantic_ir.md — § 20(1).
+func isFloatQuantityComparableType(typ Type) bool {
+	return typ.Kind == FloatType && !typ.Named && !typ.Declared && (typ.Unit != "" || !typ.Dimension.IsZero()) && quantityScaleOrdered(typ)
 }
 
 // isNamedFloatComparableType is the float counterpart of

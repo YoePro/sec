@@ -64,20 +64,20 @@ func.func @narrow(%unused: !sec.string) -> !sec.string {
 
 // -----
 
-// A string payload in a Result is its descriptor in the payload slot
-// (identity ToString as Ok(self), package23.md § 26).
+// A string payload in a Result is its descriptor in the shared payload area
+// (identity ToString as Ok(self), package23.md § 26; layout.md § 15(9)).
 !R = !sec.result<!sec.string, i8>
 
-module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
-// CHECK-LABEL: llvm.func @identity(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(i1, struct<(ptr, i64)>, i8)>
-// CHECK: llvm.insertvalue %{{.*}}, %{{.*}}[1] : !llvm.struct<(i1, struct<(ptr, i64)>, i8)>
+module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"} {
+// CHECK-LABEL: llvm.func @identity(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(i8, struct<(ptr, i64)>)>
+// CHECK: llvm.store %{{.*}}, %{{.*}} : !llvm.struct<(ptr, i64)>, !llvm.ptr
 func.func @identity(%text: !sec.string) -> !R {
   %ok = "sec.result.ok"(%text) : (!sec.string) -> !R
   return %ok : !R
 }
 
 // CHECK-LABEL: llvm.func @payload_len
-// CHECK: %[[TEXT:.*]] = llvm.extractvalue %{{.*}}[1] : !llvm.struct<(i1, struct<(ptr, i64)>, i8)>
+// CHECK: %[[TEXT:.*]] = llvm.load %{{.*}} : !llvm.ptr -> !llvm.struct<(ptr, i64)>
 // CHECK: llvm.extractvalue %[[TEXT]][1] : !llvm.struct<(ptr, i64)>
 func.func @payload_len(%value: !R) -> !sec.uint {
   %text = "sec.result.unwrap_ok"(%value) : (!R) -> !sec.string

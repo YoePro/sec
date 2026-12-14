@@ -41,7 +41,7 @@ func TestAllocationFacts(t *testing.T) {
 				"Allocate": AllocationMayAllocate, "Forward": AllocationMayAllocate, "Mixed": AllocationMayAllocate,
 				"Foreign": AllocationUnknown, "Unresolved": AllocationUnknown, "RecursiveUnknown": AllocationUnknown,
 				"Spawner": AllocationUnknown, "Open": AllocationUnknown,
-				"Creator": AllocationUnknown, "lambda": AllocationUnknown,
+				"Creator": AllocationUnknown, "lambda": AllocationFree,
 			}
 			for _, fact := range facts {
 				node, _ := graph.Node(fact.Callable)

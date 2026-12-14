@@ -1,0 +1,176 @@
+module main
+
+// Unit quantities on the native track (semantic_ir.md § 20, units.md §§ 28-30):
+// implicit exact conversions of integer, binary-float and decimal carriers
+// (unit.convert) and rounded conversions with a unit scale or offset
+// (unit.to-integer), each rounded once from the exact rational value and
+// range-checked. Run is the first function of the source inventory.
+
+enum RoundingMode {
+    NearestEven
+    NearestAwayFromZero
+    TowardZero
+    AwayFromZero
+    Ceil
+    Floor
+}
+
+type ConversionError union error {
+    OutOfRange,
+    InvalidScalar,
+    PrecisionLoss,
+    ScaleOverflow,
+    NonFinite,
+}
+
+unit Meter physical
+impl <Meter> {
+    Dimension: [length^1]
+    Kind: length
+    Scale: 1
+}
+
+unit Milli physical
+impl <Milli> {
+    Dimension: [length^1]
+    Kind: length
+    Scale: 1 / 1000
+}
+
+unit rpm physical
+impl <rpm> {
+    Kind: frequency
+    Dimension: [time^-1]
+    Scale: 1 / 60
+}
+
+unit Hz physical
+impl <Hz> {
+    Kind: frequency
+    Dimension: [time^-1]
+    Scale: 1
+}
+
+unit K physical
+impl <K> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Origin: UnitOrigin.AbsoluteZero
+}
+
+unit C physical
+impl <C> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Transform: UnitTransform.Affine
+    Scale: 1
+    Offset: 273.15
+    Origin: UnitOrigin.AbsoluteZero
+}
+
+fn Run() int {
+    // Implicit decimal conversions are value * factor + offset with the
+    // decimal operator scale rules (owner decision 2026-12-14).
+    if ToMilli(1.5) != 1500 || ToMeter(1500) != 1.5 || ToKelvin(25) != 298.15 || ToKelvin(-273.15) != 0 { return 1 }
+    // Integer conversions inside Sema's proven interval.
+    if IntMilli(5) != 5000 || IntMilli(-5) != -5000 || IntMilli(9) != 0 || IntMeter() != 4 { return 2 }
+    // A binary-float conversion of a proven constant.
+    if FloatMilli() != 2500.0 { return 3 }
+    // Rounded rpm -> Hz (factor 1/60) from decimal: 90 rpm is 1.5 Hz,
+    // 150 rpm 2.5 Hz, 90.6 rpm 1.51 Hz.
+    if HzCeil(90) != 2 || HzFloor(90) != 1 || HzEven(90) != 2 || HzEven(-90) != -2 || HzEven(150) != 2 || HzAway(150) != 3 { return 4 }
+    if HzFloor(90.6) != 1 || HzZero(-150) != -2 || HzCeil(-90.6) != -1 || HzSmall(10000) != -100 || HzSmall(7620) != 127 { return 5 }
+    // Rounded from an integer source: 150 rpm -> 2.5 -> 2, 210 -> 3.5 -> 4.
+    if IntHz(150) != 2 || IntHz(210) != 4 || IntHz(-150) != -2 || IntHzFloor(-1) != -1 || IntHzFloor(59) != 0 { return 6 }
+    // Rounded affine C -> K: 25 C is 298.15 K, 0.35 C 273.5 K, 1.35 C 274.5 K.
+    if KelvinEven(25) != 298 || KelvinEven(0.35) != 274 || KelvinEven(1.35) != 274 || KelvinFloor(-273.15) != 0 || KelvinFloor(-273.16) != 200 || KelvinEven(0.0000000000000000001) != 273 { return 7 }
+    if IntKelvin(10) != 283 || IntKelvin(-274) != -1 || IntKelvin(-273) != 0 { return 8 }
+    // A tiny fraction beyond a half decides the rounding exactly.
+    let base: decimal128<rpm> := 150
+    let tiny: decimal128<rpm> := 0.0000000000000000001
+    if WideHz(base) != 2 || WideHz(base + tiny) != 3 || WideHz(base - tiny) != 2 || WideHz(tiny) != 0 { return 9 }
+    // The decimal scale follows the operator rules: 1.5 * 1000 has scale
+    // 1 + 0, 1500 * 0.001 has scale 0 + 3, 25 * 1 + 273.15 has scale 2.
+    let milli: decimal<Milli> := ToMilli(1.5)
+    let meter: decimal<Meter> := ToMeter(1500)
+    let kelvin: decimal<K> := ToKelvin(25)
+    if milli.Scale != 1 || meter.Scale != 3 || kelvin.Scale != 2 { return 10 }
+    return 0
+}
+
+fn ToMilli(x: decimal<Meter>) decimal<Milli> { return x }
+
+fn ToMeter(x: decimal<Milli>) decimal<Meter> { return x }
+
+fn ToKelvin(x: decimal<C>) decimal<K> { return x }
+
+fn IntMilli(a: int64<Meter>) int64<Milli> {
+    if a >= -5 && a <= 5 {
+        let b: int64<Milli> := a
+        return b
+    }
+    return 0
+}
+
+fn IntMeter() int64<Meter> {
+    let a: int64<Milli> := 4000
+    let b: int64<Meter> := a
+    return b
+}
+
+fn FloatMilli() float64<Milli> {
+    let a: float64<Meter> := 2.5
+    let b: float64<Milli> := a
+    return b
+}
+
+fn HzCeil(x: decimal<rpm>) int64<Hz> {
+    return try int64<Hz>(x, RoundingMode.Ceil) { Err(_) => -100 }
+}
+
+fn HzFloor(x: decimal<rpm>) int64<Hz> {
+    return try int64<Hz>(x, RoundingMode.Floor) { Err(_) => -100 }
+}
+
+fn HzEven(x: decimal<rpm>) int64<Hz> {
+    return try int64<Hz>(x, RoundingMode.NearestEven) { Err(_) => -100 }
+}
+
+fn HzAway(x: decimal<rpm>) int64<Hz> {
+    return try int64<Hz>(x, RoundingMode.NearestAwayFromZero) { Err(_) => -100 }
+}
+
+fn HzZero(x: decimal<rpm>) int64<Hz> {
+    return try int64<Hz>(x, RoundingMode.TowardZero) { Err(_) => -100 }
+}
+
+fn HzSmall(x: decimal<rpm>) int8<Hz> {
+    return try int8<Hz>(x, RoundingMode.NearestEven) { Err(_) => -100 }
+}
+
+fn IntHz(x: int64<rpm>) int64<Hz> {
+    return int64<Hz>(x, RoundingMode.NearestEven)
+}
+
+fn IntHzFloor(x: int64<rpm>) int64<Hz> {
+    return int64<Hz>(x, RoundingMode.Floor)
+}
+
+fn KelvinEven(x: decimal<C>) int64<K> {
+    return try int64<K>(x, RoundingMode.NearestEven) { Err(_) => -100 }
+}
+
+fn KelvinFloor(x: decimal<C>) uint16<K> {
+    return try uint16<K>(x, RoundingMode.Floor) {
+        Err(ConversionError.OutOfRange) => 200
+        Err(_) => 201
+    }
+}
+
+fn IntKelvin(x: int64<C>) int64<K> {
+    return try int64<K>(x, RoundingMode.Floor) { Err(_) => -100 }
+}
+
+fn WideHz(x: decimal128<rpm>) int64<Hz> {
+    return try int64<Hz>(x, RoundingMode.NearestEven) { Err(_) => -100 }
+}

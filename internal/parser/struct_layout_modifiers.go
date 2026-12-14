@@ -41,6 +41,7 @@ func (p *Parser) parseStructFieldLayoutModifiers() []*ast.LayoutModifier {
 
 // peekFollowedBy reports whether the token after the peek token has type t,
 // without consuming input.
+// Rules: rules/foundations/grammar.md §19(1); rules/declarations/struct.md §15A(1).
 func (p *Parser) peekFollowedBy(t lexer.TokenType) bool {
 	state := p.l.Snapshot()
 	defer p.l.Restore(state)

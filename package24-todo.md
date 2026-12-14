@@ -330,6 +330,11 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   from canonical definitions and record discriminant validity. Do not hardcode
   i32, truncate values or treat zero-filled storage as automatically valid.
 
+  Partial 2026-12-14: string-backed enums resolve over the selected string
+  descriptor with their closed declared string values as validity
+  (`resolveStringEnum`; enums.md § 19). Bit-backed enums stay unsupported:
+  `bit[N]` storage outside hardware layouts is not selected (Sec 0.5 track).
+
   Partial 2026-11-24: ordinary closed primitive-integer enums now resolve via
   the canonical carrier layout (`internal/layout/enum_layout.go`), with enum
   identity, exact declared values/aliases and a closed validity summary. Sema
@@ -338,10 +343,18 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   discriminants are invalid, and cache graphs retain the carrier and values.
   Bit-backed, string-backed, payload and nonprimitive carrier representations
   remain unsupported here; no native string/tag ABI or bit alignment is guessed.
-- [ ] P24-22 — Resolve tagged unions, `Result` and `Option` with one selected
+- [x] P24-22 — Resolve tagged unions, `Result` and `Option` with one selected
   discriminator/tag encoding, maximal aligned payload, total padding and
   active-state validity. Permit niche/tag elision only when selected and proven
   in `ResolvedLayout`; otherwise retain explicit tag plus payload.
+
+  Done 2026-12-14 (owner decision, layout.md §§ 15(9), 16(5)):
+  `internal/layout/variant_layout.go` resolves the smallest IntegerStorage(8/16/32)
+  tag first (value = declaration index), one shared payload area of maximal
+  size/alignment at AlignUp(tag, payloadAlign), no niche. Sema maps source
+  unions (single and multi-field payloads), `Option[T]` and `Result[T,E]`
+  (void Ok has no payload). Recursive by-value payloads are invalid and
+  unsupported payloads keep the union unsupported. MLIR consumption is P24-47.
 - [ ] P24-23 — Accept already validated packing/alignment/offset constraints
   from a layout contract, validate impossible combinations and model unaligned
   value access requirements. Do not parse or document new user syntax before
@@ -358,6 +371,12 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   and P23 string descriptor layouts only for explicit selected plan policies.
   Keep descriptor size separate from backing storage/ownership and reject
   missing policies instead of selecting universal pointer tuples.
+
+  Partial 2026-12-14: the P23 string descriptor {data, byte_len} resolves on
+  hosted, freestanding and rtos plans (layout.md § 20(6)–(8);
+  `internal/layout/descriptor_layout.go`), using the verified data-layout
+  address-space-0 pointer fact (`AddressStorage`). Another profile, slices,
+  dynamic arrays, StringView, Owner and Arena descriptors stay unsupported.
 - [ ] P24-26 — Preserve P23's distinctions: string type `SizeOf` is descriptor
   bytes; value `SizeOf` is UTF-8 payload bytes; `Len` is scalar count. A byte
   pointer in a descriptor is not a C NUL-string guarantee, and concat retains
@@ -452,6 +471,13 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   guards, active payload initialization and P17 destruction facts. Preserve
   explicit discriminant unless `ResolvedLayout` contains a complete selected
   niche proof.
+
+  Partial 2026-12-14: `sec-lower-tagged-values` uses the § 15(9) placement
+  from the target data layout carried as `sec.target_data_layout` (the same
+  facts as the resolver): `{iN tag, anchor, bytes}`, one shared payload area,
+  explicit tag, no niche; payload writes/reads go through the area on the
+  guarded edge. Remaining: payloads needing P17 destruction (not admitted by
+  the SecToLLVM gate yet).
 - [ ] P24-48 — Lower refs, slices, dynamic arrays, strings and Arenas only when
   their selected descriptor policy plus runtime protection/lifetime/provider
   form exists. Do not synthesize `(ptr,epoch)` or `(ptr,len)` defaults, hidden

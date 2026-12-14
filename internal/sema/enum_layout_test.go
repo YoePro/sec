@@ -69,11 +69,17 @@ func TestSourceIntegerEnumLayouts(t *testing.T) {
 			if allocations != 1 {
 				t.Fatalf("got %d enum allocations", allocations)
 			}
-			for _, name := range []string{"Flag", "Text"} {
-				blocked := r.Resolve(LayoutRequirementOf(a.types[name]))
-				if blocked.Completeness != layout.LayoutUnsupported || blocked.SizeBytes != nil {
-					t.Fatalf("invented %s layout: %+v", name, blocked)
-				}
+			blocked := r.Resolve(LayoutRequirementOf(a.types["Flag"]))
+			if blocked.Completeness != layout.LayoutUnsupported || blocked.SizeBytes != nil {
+				t.Fatalf("invented Flag layout: %+v", blocked)
+			}
+			// A string-backed enum is the string descriptor with its closed
+			// declared values (enums.md § 19; layout.md § 20(6)).
+			text := r.Resolve(LayoutRequirementOf(a.types["Text"]))
+			ptr := int64(plan.PointerWidthBits / 8)
+			if !text.Complete() || text.SizeBytes.Int64() != 2*ptr || text.AlignBytes.Int64() != ptr || len(text.Variants) != 1 ||
+				text.Variants[0].Tag != nil || text.ValidBitPattern != `string descriptor holding one of {"ready"}` {
+				t.Fatalf("Text layout: %+v", text)
 			}
 		})
 	}

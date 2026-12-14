@@ -99,6 +99,9 @@ func verifyModule(module *Module) error {
 func verifyTypes(table *TypeTable) error {
 	for i, t := range table.types {
 		id := TypeID(i + 1)
+		if err := verifyQuantityType(table, id, t); err != nil {
+			return err
+		}
 		if t.Kind == TypeNamed {
 			if t.Identity == "" || t.Base == 0 {
 				return fmt.Errorf("invalid named type !%d", id)
@@ -878,6 +881,18 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyFloatClampOperation(module, op, values); err != nil {
 			return err
 		}
+	case OpDecimalToInteger:
+		if err := verifyDecimalToInteger(module, op, values); err != nil {
+			return err
+		}
+	case OpUnitConvert:
+		if err := verifyUnitConvert(module, op, values); err != nil {
+			return err
+		}
+	case OpUnitToInteger:
+		if err := verifyUnitToInteger(module, op, values); err != nil {
+			return err
+		}
 	case OpNumericConvertChecked:
 		if err := verifyCheckedConversionOperation(module, op, values); err != nil {
 			return err
@@ -1039,8 +1054,9 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	case OpNamedConvert:
 		// The carrier is a built-in integer or, since P22, a binary float;
 		// a fixed-scale decimal type reads and publishes its decimal carrier
-		// (MD-049 § 12(4)); a named string its builtin string (P23 § 6).
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString) ||
+		// (MD-049 § 12(4)); a named string its builtin string (P23 § 6); a
+		// constrained named fixed array its array (contracts.md § 9).
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString, TypeArray) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
 			return fmt.Errorf("invalid named.convert")
@@ -1290,7 +1306,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return err
 		}
 	case OpArrayDefault:
-		if err := verifyArrayDefault(module, op); err != nil {
+		if err := verifyArrayDefault(module, op, values); err != nil {
 			return err
 		}
 	case OpArrayFill:
@@ -1487,8 +1503,8 @@ func verifyArrayFill(module *Module, op Operation, values map[ValueID]Value) err
 	return nil
 }
 
-func verifyArrayDefault(module *Module, op Operation) error {
-	if len(op.Results) != 1 || len(op.Operands) != 0 {
+func verifyArrayDefault(module *Module, op Operation, values map[ValueID]Value) error {
+	if len(op.Results) != 1 || len(op.Operands) > 1 {
 		return fmt.Errorf("invalid array.default")
 	}
 	result, ok := module.Types.Lookup(op.Results[0].Type)
@@ -1505,8 +1521,40 @@ func verifyArrayDefault(module *Module, op Operation) error {
 	if !arrayElementDefaultable(module, op.ArrayElementType) {
 		return fmt.Errorf("array.default element has unsupported default")
 	}
+	if len(op.Operands) == 1 {
+		return verifyArrayDefaultTemplate(module, op, values)
+	}
 	if !representationDefault(module, op.ArrayElementType) {
 		return fmt.Errorf("array.default element default is not implied by its representation; build it and use array.fill (P14 §§ 25–27)")
+	}
+	return nil
+}
+
+// verifyArrayDefaultTemplate checks the template form of array.default: a
+// non-trivial element whose default is not implied by its representation is
+// built once (the template, marked as an array-element default) and consumed;
+// every element is constructed from it. A trivial element uses array.fill,
+// and an element containing an Arena has no template form (each Arena
+// default needs its own domain).
+// Rules: rules/types/default_values.md — §§ 37, 49, 65B(3);
+// rules/mlir/packages/sec-mlir-dialect_package14.md — §§ 25–27;
+// rules/mlir/packages/sec-mlir-dialect_package17.md — § 65.
+func verifyArrayDefaultTemplate(module *Module, op Operation, values map[ValueID]Value) error {
+	template := values[op.Operands[0]]
+	if template.Type != op.ArrayElementType {
+		return fmt.Errorf("array.default template type does not match the element type")
+	}
+	if representationDefault(module, op.ArrayElementType) {
+		return fmt.Errorf("array.default template is only for an element default not implied by its representation")
+	}
+	if ownedCopyClass(module, op.ArrayElementType) == "trivial" && trivialDestruction(module, op.ArrayElementType) {
+		return fmt.Errorf("array.default template of a trivial element; use array.fill")
+	}
+	if typeContainsArena(module, op.ArrayElementType) {
+		return fmt.Errorf("array.default template cannot stand for an element containing an Arena")
+	}
+	if op.Results[0].Ownership != OwnershipOwned {
+		return fmt.Errorf("array.default with a template must produce an owned array")
 	}
 	return nil
 }
@@ -1726,6 +1774,9 @@ func arrayElementDefaultable(module *Module, id TypeID) bool {
 	}
 	switch typ.Kind {
 	case TypeBool, TypeByte, TypeChar, TypeRune, TypeString, TypeDecimal, TypeDecimal128, TypeInt, TypeUint, TypeFloat, TypeEnum:
+		return true
+	case TypeDynamicArray:
+		// The canonical empty owner (default_values.md § 29; P18 § 7).
 		return true
 	case TypeArray:
 		length, ok := parseCanonicalArrayLength(typ.Length)

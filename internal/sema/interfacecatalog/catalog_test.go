@@ -142,8 +142,18 @@ func TestInterfaceRequirementToolingFacts(t *testing.T) {
 				found = true
 				token := selector.Property.Token
 				member, known := a.CompilerKnownSymbolAt(token.File, token.Line, token.Column)
-				if known != (name == "iterator.sec") {
+				// The selector still identifies a known interface requirement
+				// when invocation arity fails; it must not certify a call.
+				// Rules: rules/compiler/compiler_known_members.md — LSP;
+				// rules/declarations/interfaces.md §§6,9.1.
+				if known != (name != "ordinary_next.sec") {
 					t.Fatalf("authority: %#v, %v", member, known)
+				}
+				if name == "next_arity_invalid.sec" {
+					if _, selected := a.ResolvedCallTarget(call); selected {
+						t.Fatal("invalid invocation acquired a selected call")
+					}
+					return nil
 				}
 				if known {
 					target, ok := a.ResolvedCallTarget(call)

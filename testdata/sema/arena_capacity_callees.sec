@@ -1,0 +1,159 @@
+module main
+
+fn Twelve(arena: ref mut Arena) Result[void, AllocationError] {
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn Forward(arena: ref mut Arena) Result[void, AllocationError] {
+    try Twelve(arena)
+    return Ok()
+}
+
+fn Repeated(arena: ref mut Arena) Result[void, AllocationError] {
+    for _ in 0..<2 {
+        try Twelve(arena)
+    }
+    return Ok()
+}
+
+fn Clear(arena: ref mut Arena) void {
+    arena.Reset()
+}
+
+fn Windows(arena: ref mut Arena) Result[void, AllocationError] {
+    try Twelve(arena)
+    arena.Reset()
+    try Twelve(arena)
+    return Ok()
+}
+
+fn Recursive(arena: ref mut Arena) Result[void, AllocationError] {
+    try Twelve(arena)
+    try Recursive(arena)
+    return Ok()
+}
+
+fn Conditional(arena: ref mut Arena) Result[void, AllocationError] {
+    if arena.HasResetHeadroom {
+        try Twelve(arena)
+    }
+    return Ok()
+}
+
+fn Handled(arena: ref mut Arena) Result[void, AllocationError] {
+    try arena.Alloc[int32](3u) { Err(_) => { return Ok() } }
+    return Ok()
+}
+
+fn Pair(first: ref mut Arena, second: ref mut Arena) Result[void, AllocationError] {
+    try Twelve(first)
+    try Twelve(second)
+    return Ok()
+}
+
+fn Calls() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Twelve(arena)
+    try Forward(arena)
+    return Ok()
+}
+
+fn ExplicitBorrow() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Twelve(ref mut arena)
+    try Twelve(ref mut arena)
+    return Ok()
+}
+
+fn LoopCalls() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Repeated(arena)
+    return Ok()
+}
+
+fn BridgeCalls() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Windows(arena)
+    try Windows(arena)
+    return Ok()
+}
+
+fn ClearCalls() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Twelve(arena)
+    Clear(arena)
+    try Twelve(arena)
+    return Ok()
+}
+
+fn SingleWindowCall() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Windows(arena)
+    return Ok()
+}
+
+fn DirectResult() void {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    discard Repeated(arena)
+}
+
+fn RecursiveCall() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Recursive(arena)
+    return Ok()
+}
+
+fn ConditionalCall() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Conditional(arena)
+    try Conditional(arena)
+    return Ok()
+}
+
+fn HandledCall() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Handled(arena)
+    try Handled(arena)
+    return Ok()
+}
+
+fn SeparateDomains() Result[void, AllocationError] {
+    let mut firstBuffer: byte[16]
+    let mut secondBuffer: byte[16]
+    let mut first := Arena.FromBuffer(ref mut firstBuffer)
+    let mut second := Arena.FromBuffer(ref mut secondBuffer)
+    try Pair(first, second)
+    return Ok()
+}
+
+type Worker struct {}
+
+impl Worker {
+    static fn Fill(arena: ref mut Arena) Result[void, AllocationError] {
+        try Twelve(arena)
+        return Ok()
+    }
+}
+
+fn StaticCalls() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try Worker.Fill(arena)
+    try Worker.Fill(arena)
+    return Ok()
+}
+
+fn main() int {
+    return 0
+}

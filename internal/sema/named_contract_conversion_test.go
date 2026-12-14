@@ -71,3 +71,47 @@ fn ToPick(x: float64) Result[Pick, ConversionError] {
 		t.Fatalf("Pick plan = %+v", pick)
 	}
 }
+
+// A constrained named fixed array: its extent decides length and notEmpty,
+// so converting into it is not checked at run time and needs no try, while
+// unique over more than one element is the single runtime predicate with its
+// declaration index; a source of another array type has no plan.
+// Rules: rules/types/contracts.md — §§ 9(4), 9(6)-(8), 12(1), 13.1.
+func TestFixedArrayContractConversionPlan(t *testing.T) {
+	analyzer, errors := analyzeSourceWithAnalyzerRaw(t, `module main
+
+type Distinct int[3] notEmpty unique
+type Some3 int[3] notEmpty minLen 2
+type One int[1] unique
+
+fn ToDistinct(v: int[3]) Result[Distinct, ConversionError] {
+    let d := try Distinct(v)
+    return Ok(d)
+}
+
+fn ToSome(v: int[3]) Some3 {
+    return Some3(v)
+}
+
+fn ToOne(v: int[1]) One {
+    return One(v)
+}
+`)
+	if len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	plans := map[string]ResolvedNamedContractConversion{}
+	for call := range analyzer.resolvedNamedContractConversions {
+		plan, _ := analyzer.ResolvedNamedContractConversionOf(call)
+		plans[callExpressionName(call)] = plan
+	}
+	distinct := plans["Distinct"]
+	if distinct.Unavailable != "" || len(distinct.Predicates) != 1 || distinct.Predicates[0].Kind != "Unique" || distinct.Predicates[0].DeclarationIndex != 1 {
+		t.Fatalf("Distinct plan = %+v", distinct)
+	}
+	for _, name := range []string{"Some3", "One"} {
+		if plan, ok := plans[name]; !ok || plan.Unavailable != "" || len(plan.Predicates) != 0 {
+			t.Fatalf("%s plan = %+v (recorded %v)", name, plan, ok)
+		}
+	}
+}

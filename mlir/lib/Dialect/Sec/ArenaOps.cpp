@@ -76,6 +76,20 @@ LogicalResult verifyArenaFacts(Op op, Shape shape) {
     return op.emitOpError("requires its Arena domain and canonical storage classification");
   if (failed(sec::detail::verifyAddressStability(op, *op.getStability())))
     return failure();
+  // P19 sections 9-10,18 and storage.md sections 9,13-16: populated
+  // attributes must still describe the canonical, nonrelocating Arena contract.
+  StringRef origin = *op.getOrigin(), authority = *op.getAuthority();
+  StringRef stability = *op.getStability(), space = *op.getSpace();
+  if (origin != "Arena" || (stability != "Stable" && stability != "Fixed") ||
+      (space != "ordinary" && space != "mmio" && !space.starts_with("target:")))
+    return op.emitOpError("requires canonical storage classification: Arena origin, nonrelocating backing and a resolved memory space");
+  if (authority != "EnclosingObject" && authority != "StaticDomain" &&
+      authority != "ThreadDomain" && authority != "Arena" &&
+      authority != "OwningValue" && authority != "ExternalOwner" &&
+      authority != "Platform" && authority != "None")
+    return op.emitOpError("requires canonical storage classification: resolved reclamation authority");
+  if (backing == "none" && authority != "None")
+    return op.emitOpError("with no backing has no backing reclamation authority");
   auto stateBefore = op.getStateBefore();
   uint32_t stateAfter = op.getStateAfter();
   auto epochBefore = op.getEpochBefore(), epochAfter = op.getEpochAfter();

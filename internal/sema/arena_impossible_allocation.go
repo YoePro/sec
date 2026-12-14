@@ -51,7 +51,7 @@ func (a *Analyzer) checkStaticallyImpossibleArenaAllocation(call *ast.CallExpres
 	if a.targetCapabilityPlan.PointerWidthBits != 0 {
 		if maximum := layout.MaximumExtent(a.targetCapabilityPlan); payload.Cmp(maximum) > 0 {
 			a.reportImpossibleArenaSuccess(call,
-				"Allocate fewer elements or handle the Result directly. "+alignment,
+				"The checked element-count times element-size calculation exceeds the target object-size limit; a larger Arena cannot increase that limit. Allocate fewer elements or handle the Result directly. "+alignment,
 				"Arena.%s can never succeed: %s elements of %s need %s bytes, more than the target's maximum object size of %s bytes",
 				method, plan.Count, element, payload, maximum)
 			return

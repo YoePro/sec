@@ -225,7 +225,7 @@ func (a *Analyzer) runtimeContractConversion(call *ast.CallExpression) bool {
 		return false
 	}
 	target, ok := a.expressionTypes[call]
-	if !ok || !hasContracts(target) {
+	if !ok || !hasContracts(target) || fixedArrayContractsDecided(target) {
 		return false
 	}
 	if _, constant := a.integerConstantValue(call.Arguments[0]); constant {

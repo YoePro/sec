@@ -496,7 +496,6 @@ internal/layout:validateAddressDomains
 internal/lowering/secmlir:(*emitter).emitArrayExtract
 internal/lowering/secmlir:(*emitter).emitArrayIndexInBounds
 internal/lowering/secmlir:(*emitter).emitArrayReplace
-internal/lowering/secmlir:(*emitter).emitCheckedNumericConversion
 internal/lowering/secmlir:(*emitter).emitCoreErrorIsVariant
 internal/lowering/secmlir:(*emitter).emitFunction
 internal/lowering/secmlir:(*emitter).emitLocation
@@ -1004,7 +1003,6 @@ internal/sema:(*Analyzer).inferCallAsConversion
 internal/sema:(*Analyzer).inferCallExpressionWithExpected
 internal/sema:(*Analyzer).inferCollectionWithCapacity
 internal/sema:(*Analyzer).inferConversionExpression
-internal/sema:(*Analyzer).inferDecimalCoreCall
 internal/sema:(*Analyzer).inferDecimalInfixExpression
 internal/sema:(*Analyzer).inferDereferenceExpression
 internal/sema:(*Analyzer).inferDurationConversion
@@ -1970,7 +1968,6 @@ internal/sema:moduleDisplayName
 internal/sema:moduleRoot
 internal/sema:mustBigInt
 internal/sema:mustBorrowRootName
-internal/sema:namedConversionEndpoint
 internal/sema:namesAnyIdentifier
 internal/sema:nearestCustomFreeTypes
 internal/sema:nearestIntegerDefault

@@ -1,0 +1,106 @@
+[
+  {
+    "name": "noalloc",
+    "file": "noalloc_invalid.sec",
+    "id": "S1108",
+    "target": "linux-amd64",
+    "message": [
+      "@noAlloc",
+      "allocation"
+    ],
+    "help": [
+      "try",
+      "storage"
+    ]
+  },
+  {
+    "name": "isr",
+    "file": "isr_invalid.sec",
+    "id": "S1108",
+    "target": "linux-amd64",
+    "message": [
+      "@noAlloc",
+      "allocation"
+    ],
+    "help": [
+      "@interruptSafe",
+      "outside ISR",
+      "unsafe"
+    ]
+  },
+  {
+    "name": "capacity",
+    "file": "capacity_invalid.sec",
+    "id": "S1306",
+    "target": "linux-amd64",
+    "message": [
+      "32 bytes",
+      "16-byte buffer"
+    ],
+    "help": [
+      "larger buffer",
+      "fewer elements",
+      "alignment"
+    ]
+  },
+  {
+    "name": "overflow",
+    "file": "overflow_invalid.sec",
+    "id": "S1306",
+    "target": "linux-amd64",
+    "message": [
+      "target's maximum object size"
+    ],
+    "help": [
+      "checked",
+      "larger Arena cannot",
+      "fewer elements"
+    ]
+  },
+  {
+    "name": "alignment",
+    "file": "alignment_invalid.sec",
+    "id": "S1301",
+    "target": "linux-amd64",
+    "message": [
+      "minAlign(0)",
+      "positive power of two"
+    ],
+    "help": [
+      "compile-time",
+      "positive power of two"
+    ]
+  },
+  {
+    "name": "context",
+    "file": "context_invalid.sec",
+    "id": "S1098",
+    "target": "baremetal-cortex-m3",
+    "message": [
+      "concatenation (+)",
+      "new storage",
+      "profile"
+    ],
+    "help": [
+      "caller-provided",
+      "try",
+      "unsafe"
+    ]
+  },
+  {
+    "name": "hidden",
+    "file": "hidden_invalid.sec",
+    "id": "S1098",
+    "target": "baremetal-cortex-m3",
+    "message": [
+      "interpolation",
+      "new storage",
+      "profile"
+    ],
+    "help": [
+      "caller-provided",
+      "try",
+      "unsafe"
+    ]
+  }
+]

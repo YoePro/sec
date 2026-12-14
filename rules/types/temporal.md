@@ -354,6 +354,16 @@ conversion: it requires `try` (S1139) and fails with the core
 range and `ConversionError.PrecisionLoss` for a fractional nanosecond count
 without a rounding mode.
 
+*Implementation note (2026-12-14).* A runtime integer or decimal quantity
+converts with one Semantic IR `unit.to-integer` (Sec dialect
+`sec.unit.to_integer`) into the `int64` nanosecond count, factor = exact
+nanoseconds per unit. With a mode it rounds the exact count once (§ 5.6(3));
+without one its kind is `exact`, and a nonzero remainder is `PrecisionLoss`.
+When both can fail, `OutOfRange` is checked first, as for every checked
+numeric conversion. A bounded-domain proof has no failure edge. A
+binary-float quantity is not lowered yet (exact rational rounding of a binary
+float, MD-048).
+
 ### 5.8 Duration operators and arithmetic overflow
 
 **§ 5.8(1)** Arithmetic on `duration` values, where defined, follows Sec's

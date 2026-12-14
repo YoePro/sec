@@ -141,11 +141,7 @@ func (fb *functionBuilder) buildArenaDefault(literal *ast.StructLiteral, plan se
 		Kind: OpArenaCreateDefault, Results: []Value{result}, Location: loc,
 		Arena: &ArenaOperationFacts{StateAfter: uint32(plan.StateAfter), EpochAfter: uint32(plan.EpochAfter),
 			BackingKind: "none", GrowthKind: plan.GrowthKind, CapacityPlan: plan.CapacityPlan, ProviderPlan: plan.ProviderPlan},
-		Backing: &BackingMetadata{
-			Domain: uint32(plan.InvalidationDomain), Transition: string(sema.BackingTransitionEstablishDomain),
-			Origin: string(sema.StorageOriginArena), Relation: string(sema.BackingRelationOwned),
-			Authority: string(sema.ReclamationNone), Stability: string(sema.AddressStabilityStable), Space: "ordinary",
-		},
+		Backing: arenaBackingFacts(plan, sema.BackingTransitionEstablishDomain),
 	})
 	if fb.arenaStates == nil {
 		fb.arenaStates = map[sema.InvalidationDomainID]uint32{}

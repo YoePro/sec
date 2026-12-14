@@ -584,6 +584,96 @@ LogicalResult DecimalRescaleOp::verify() {
   return success();
 }
 
+// units.md § 30: one decimal operand, a known rounding, an integer
+// candidate and exactly the OutOfRange reason flag.
+// Rules: rules/types/units.md — § 30; rules/library/core-library.md — § 10.3.
+LogicalResult DecimalToIntegerOp::verify() {
+  if (!isa<DecimalType, Decimal128Type>(namedIntegerCarrier(getValue().getType())))
+    return emitOpError("requires a decimal or decimal128 value");
+  if (!llvm::is_contained(ArrayRef<StringRef>{"nearest-even", "nearest-away", "truncate", "away-from-zero", "ceiling", "floor"}, getMode()))
+    return emitOpError("unknown rounding mode '") << getMode() << "'";
+  Type candidate = getCandidate().getType();
+  if (!isa<IntType, UIntType>(candidate) && !isa<IntegerType>(candidate))
+    return emitOpError("candidate must be an integer type");
+  ArrayAttr failures = getFailures();
+  if (failures.size() != 1 || cast<StringAttr>(failures[0]).getValue() != "OutOfRange" || getReasons().size() != 1)
+    return emitOpError("yields exactly the OutOfRange reason");
+  return success();
+}
+
+// An exact plan rational "p" or "p/q" (q > 0); zero reports through isZero.
+// Rules: rules/compiler/semantic_ir.md — § 20(5).
+static bool isPlanRational(StringRef text, bool &isZero) {
+  auto [numerator, denominator] = text.split('/');
+  numerator.consume_front("-");
+  auto digits = [](StringRef part) {
+    return !part.empty() && llvm::all_of(part, [](char c) { return c >= '0' && c <= '9'; });
+  };
+  if (!digits(numerator) || (text.contains('/') && (!digits(denominator) || denominator.trim('0').empty())))
+    return false;
+  isZero = numerator.trim('0').empty();
+  return true;
+}
+
+static bool isRoundingKind(StringRef mode) {
+  return llvm::is_contained(ArrayRef<StringRef>{"nearest-even", "nearest-away", "truncate", "away-from-zero", "ceiling", "floor"}, mode);
+}
+
+// semantic_ir.md § 20(5)-(6), units.md §§ 28-29: an exact plan on one plain
+// numeric carrier whose proof matches it; an integer or float conversion
+// cannot fail, a decimal one yields failed and the arithmetic reason.
+// Rules: rules/compiler/semantic_ir.md — § 20(5)-(6); rules/types/units.md — §§ 28-29.
+LogicalResult UnitConvertOp::verify() {
+  bool zero = false, offsetZero = false;
+  if (!isPlanRational(getFactor(), zero) || zero || !isPlanRational(getOffset(), offsetZero))
+    return emitOpError("requires an exact nonzero factor and an exact offset");
+  Type carrier = getValue().getType();
+  if (carrier != getResult().getType())
+    return emitOpError("keeps its numeric carrier");
+  StringRef proof = getProof();
+  if (isa<DecimalType, Decimal128Type>(carrier)) {
+    if (proof != "exact-decimal" || getStatus().size() != 2 ||
+        !getStatus()[0].getType().isInteger(1) ||
+        !isa<ArithmeticFailureReasonType>(getStatus()[1].getType()))
+      return emitOpError("on a decimal carrier proves exact-decimal and yields failed and reason");
+    return success();
+  }
+  if (!getStatus().empty())
+    return emitOpError("on an integer or float carrier cannot fail");
+  if (isSecFloatSemanticType(carrier))
+    return proof == "floating-value-range" ? success() : emitOpError("on a float carrier proves floating-value-range");
+  if (isBuiltinIntegerSemanticType(carrier))
+    return proof == "integer-value-range" ? success() : emitOpError("on an integer carrier proves integer-value-range");
+  return emitOpError("requires a plain numeric carrier");
+}
+
+// units.md § 30: one plain integer or decimal carrier, an exact transform, a
+// known rounding, an integer candidate and the OutOfRange reason. The mode
+// "exact" (a duration conversion without a RoundingMode, temporal.md
+// § 5.7(2)) may add PrecisionLoss after it.
+// Rules: rules/types/units.md — § 30; rules/types/temporal.md — § 5.7; rules/compiler/semantic_ir.md — § 20(5)-(6).
+LogicalResult UnitToIntegerOp::verify() {
+  bool zero = false, offsetZero = false;
+  if (!isPlanRational(getFactor(), zero) || zero || !isPlanRational(getOffset(), offsetZero))
+    return emitOpError("requires an exact nonzero factor and an exact offset");
+  Type value = getValue().getType();
+  if (!isa<DecimalType, Decimal128Type>(value) && !isBuiltinIntegerSemanticType(value))
+    return emitOpError("requires a plain integer or decimal value");
+  bool exact = getMode() == "exact";
+  if (!exact && !isRoundingKind(getMode()))
+    return emitOpError("unknown rounding mode '") << getMode() << "'";
+  Type candidate = getCandidate().getType();
+  if (!isa<IntType, UIntType>(candidate) && !isa<IntegerType>(candidate))
+    return emitOpError("candidate must be an integer type");
+  ArrayAttr failures = getFailures();
+  bool outOfRange = failures.size() == 1 && cast<StringAttr>(failures[0]).getValue() == "OutOfRange";
+  bool withPrecision = exact && failures.size() == 2 && cast<StringAttr>(failures[0]).getValue() == "OutOfRange" &&
+                       cast<StringAttr>(failures[1]).getValue() == "PrecisionLoss";
+  if ((!outOfRange && !withPrecision) || getReasons().size() != failures.size())
+    return emitOpError("yields the OutOfRange reason, followed by PrecisionLoss only for an exact conversion");
+  return success();
+}
+
 LogicalResult NumericConvertExactOp::verify() {
   // P20 extends the early integer form to the binary float family: any pair
   // of builtin integer and Sec float types the frontend proved exact
@@ -605,10 +695,11 @@ LogicalResult NamedConvertOp::verify() {
   // The carrier is a builtin integer or, since P22, a binary float; a
   // fixed-scale decimal type reads and publishes its decimal carrier (MD-049
   // section 12(4)); a named string reads and publishes its builtin string
-  // (P23 section 6).
+  // (P23 section 6); a constrained named fixed array reads and publishes its
+  // array (contracts.md section 9).
   Type carrier = namedIntegerCarrier(source);
   if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier) ||
-        isa<DecimalType, Decimal128Type, StringType>(carrier)) ||
+        isa<DecimalType, Decimal128Type, StringType, ArrayType>(carrier)) ||
       carrier != namedIntegerCarrier(result))
     return emitOpError("operand and result must share one builtin Sec integer or float carrier");
   return success();
@@ -1079,8 +1170,18 @@ LogicalResult ArrayConstructOp::verify() {
 // contracts from rules/mlir/packages/sec-mlir-dialect_package14.md sections
 // 64-69. Cross-block guard dominance and true-edge use belong to P14-58.
 LogicalResult ArrayDefaultOp::verify() {
-  if (!isa<ArrayType>(getResult().getType()))
+  auto resultType = dyn_cast<ArrayType>(getResult().getType());
+  if (!resultType)
     return emitOpError("result must have !sec.array type");
+  if (Value element = getElementDefault()) {
+    if (element.getType() != resultType.getElementType())
+      return emitOpError("element default must have the result element type");
+    FailureOr<APInt> length = parseCanonicalArrayLength(resultType.getLength(), *this);
+    if (failed(length))
+      return failure();
+    if (length->isZero())
+      return emitOpError("a zero-length array default constructs no element and takes no element default");
+  }
   return success();
 }
 

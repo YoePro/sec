@@ -1,0 +1,96 @@
+module main
+
+fn Exceeded() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int32](3u)
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn PaddingOnly() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int64](1u)
+    try arena.Alloc[int64](1u)
+    return Ok()
+}
+
+fn ResetWindows() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int32](3u)
+    arena.Reset()
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn Branch(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int32](3u)
+    if condition {
+        try arena.Alloc[int32](3u)
+    }
+    return Ok()
+}
+
+fn Handled() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int32](3u) { Err(_) => { return Ok() } }
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn DirectFailure() void {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    let allocation := arena.Alloc[int64](3u)
+    match allocation {
+        Ok(_) => {}
+        Err(_) => {}
+    }
+}
+
+fn Runtime(count: uint) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[byte](count)
+    return Ok()
+}
+
+fn Clear(arena: ref mut Arena) void {
+    arena.Reset()
+}
+
+fn CallBoundary() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int32](3u)
+    Clear(arena)
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn PrefixExceeded(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int32](3u)
+    try arena.Alloc[int32](3u)
+    if condition {
+        return Ok()
+    }
+    return Ok()
+}
+
+fn Owned() Result[void, AllocationError] {
+    let mut arena := try Arena.WithCapacity(16u)
+    try arena.Alloc[int32](3u)
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn main() int {
+    return 0
+}

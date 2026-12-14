@@ -40,6 +40,8 @@ func (a *Analyzer) reportUnusedGenericParameters(program *ast.Program) {
 	}
 }
 
+// reportUnusedGenericsOf checks one function body for mandatory unused generic diagnostics and exemptions.
+// Rules: rules/tooling/diagnostics.md §§22(2),22(5a),22(7); rules/declarations/generics.md — phantom parameters.
 func (a *Analyzer) reportUnusedGenericsOf(function *ast.FunctionDeclaration) {
 	if function == nil || function.Body == nil || function.Extern || len(function.GenericParameters) == 0 || function.Name == nil {
 		return

@@ -119,14 +119,15 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 
 // TestNativeTrackNamesUnloweredConstructs keeps the track honest: a valid
 // program using a construct the track does not lower yet fails as an
-// implementation capability limit naming the Sec operation, with no output
-// and no fallback backend.
+// implementation capability limit naming the construct and its source
+// position, with no output and no fallback backend. A string payload is
+// represented (layout.md § 20(6)); an owning dynamic-array payload is not yet.
 func TestNativeTrackNamesUnloweredConstructs(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	program := filepath.Join(t.TempDir(), "union")
 	stdout, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/unsupported_union.sec", "-o", program)
 	if code != 4 || stdout != "" || !strings.Contains(stderr, "[unsupported-lowering]") ||
-		!strings.Contains(stderr, "does not lower 'sec.union.is_variant' yet at ../../testdata/build/native/unsupported_union.sec:10:9") {
+		!strings.Contains(stderr, "dynamic array type int[]") || !strings.Contains(stderr, "unsupported_union.sec:8:9") {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
 	if _, err := exec.LookPath(program); err == nil {

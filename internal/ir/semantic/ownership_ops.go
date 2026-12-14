@@ -127,6 +127,9 @@ func consumesOwnership(op Operation, index int) bool {
 // "move-only" (Sec has no semantic copies, copy_move.md § 3.3(1)). Arena remains a move-only owner independent of backing.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§6,84.
 func ownedCopyClass(module *Module, id TypeID) string {
+	if restricted, _ := arenaOwnerProperties(module, id); restricted {
+		return "move-only"
+	}
 	typ, ok := module.Types.Lookup(id)
 	if !ok {
 		return "move-only"

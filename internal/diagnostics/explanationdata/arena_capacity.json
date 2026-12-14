@@ -1,0 +1,38 @@
+{
+  "S1307": {
+    "description": "The compiler proves that an Arena success continuation needs more payload storage than its fixed backing supplies.",
+    "explanation": "This strict error uses an independently established payload lower bound, not a reservation upper bound. Alignment and metadata cannot reduce that payload. Exact bounded loops accumulate payload within each Reset window. Closed non-generic single-Arena-reference helpers preserve these windows and their source witnesses. Unknown control flow, handled failures, unknown counts and unrepresented callees do not supply this proof. Existing rules for an individually impossible allocation and explicitly handled exhaustion remain separate. Rules: rules/memory/arena.md §114A(3)-(5),(8); rules/tooling/diagnostics.md §31C.",
+    "common_causes": [
+      "Several individually fitting allocations together exceed fixed backing before Reset."
+    ],
+    "valid_alternatives": [
+      "Increase backing capacity or reduce the allocations in the same epoch.",
+      "Reset only after every dependent reference has ended."
+    ],
+    "example": "Fragment: a 16-byte Arena backing followed by two bodyless-try Alloc[int32](3u) operations requires at least 24 payload bytes before Reset.",
+    "related": [
+      "A2016",
+      "S1305",
+      "S1306"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "A2016": {
+    "description": "The compiler proves that an Arena success continuation needs more payload storage than its fixed backing supplies.",
+    "explanation": "This permissive warning uses an independently established payload lower bound, not a reservation upper bound. Alignment and metadata cannot reduce that payload. Exact bounded loops accumulate payload within each Reset window. Closed non-generic single-Arena-reference helpers preserve these windows and their source witnesses. Unknown control flow, handled failures, unknown counts and unrepresented callees do not supply this proof. Existing rules for an individually impossible allocation and explicitly handled exhaustion remain separate. Rules: rules/memory/arena.md §114A(3)-(5),(8); rules/tooling/diagnostics.md §31C.",
+    "common_causes": [
+      "Several individually fitting allocations together exceed fixed backing before Reset."
+    ],
+    "valid_alternatives": [
+      "Increase backing capacity or reduce the allocations in the same epoch.",
+      "Reset only after every dependent reference has ended."
+    ],
+    "example": "Fragment: a 16-byte Arena backing followed by two bodyless-try Alloc[int32](3u) operations requires at least 24 payload bytes before Reset.",
+    "related": [
+      "S1307",
+      "S1305",
+      "S1306"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

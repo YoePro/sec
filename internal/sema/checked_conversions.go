@@ -318,7 +318,7 @@ func (c checkedConversion) checkedFailures() []ConversionFailureKind {
 //
 // Rules:
 //   - rules/mlir/normative-sync/sec_float_numeric_sync_v1.md — § 12 "Error priority"
-func (a *Analyzer) CheckedConversionFailuresOf(call *ast.CallExpression) []ConversionFailureKind {
+func (a *Analyzer) CheckedConversionFailuresOf(call ast.Expression) []ConversionFailureKind {
 	if a == nil {
 		return nil
 	}

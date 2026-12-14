@@ -95,11 +95,6 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		// destruction plan yet, so it must not silently drop the destructor.
 		return nil, &UnsupportedFeatureError{Feature: "custom free lifecycle destruction", Package: options.MaxPackage, Location: location(free.Token)}
 	}
-	// A proved conversion must not disappear while unit operations are still
-	// absent from Semantic IR (semantic-ir-units correction, Erasure boundary).
-	if sites := analyzer.FloatingUnitConversionSites(); len(sites) > 0 {
-		return nil, &UnsupportedFeatureError{Feature: "exact floating unit conversion", Package: options.MaxPackage, Location: location(sites[0])}
-	}
 	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
 	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}}
 	if err := b.prepareSliceLowering(program); err != nil {
@@ -360,6 +355,9 @@ type functionBuilder struct {
 	// that synthesizes an assignment (the decimal Scale setter's store of
 	// its rescaled value) supplies its value through it.
 	prebuilt map[ast.Expression]builtValue
+	// unitConverting marks an expression whose implicit unit conversion
+	// plan is being applied, so its source value is built once without it.
+	unitConverting map[ast.Expression]bool
 	// blockExpressions are the block expressions whose bodies are being
 	// lowered, innermost last.
 	blockExpressions []*activeBlockExpression
@@ -636,11 +634,11 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	}
 	// Units cannot become ordinary scalars before their resolved quantity facts
 	// and operations have a representation (Semantic IR §20, units correction).
-	if t.Unit != "" || !t.Dimension.IsZero() || t.UnitSemantics.Identity != "" {
+	if isQuantitySemaType(t) {
 		if t.Named || t.Declared {
 			return 0, &UnsupportedFeatureError{Feature: "named type contracts or units", Package: b.maxPackage}
 		}
-		return 0, &UnsupportedFeatureError{Feature: "unit quantity representation for " + t.Name, Package: b.maxPackage}
+		return b.internQuantityType(t)
 	}
 	if t.Kind == sema.ArrayType {
 		if b.maxPackage < 14 {
@@ -735,7 +733,7 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 // operations remain separate Package 14 work items.
 func (b *builder) internArrayType(t sema.Type) (TypeID, error) {
 	if t.Named || t.Declared {
-		return 0, &UnsupportedFeatureError{Feature: "nominal array wrapper " + t.Name, Package: b.maxPackage}
+		return b.internNamedScalar(t)
 	}
 	if t.Element == nil {
 		return 0, &UnsupportedFeatureError{Feature: "array type with missing element", Package: b.maxPackage}
@@ -2181,6 +2179,14 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	if plan, ok := fb.owner.analyzer.DurationConversionPlanOf(expr); ok {
 		return fb.buildDurationConversion(expr, plan)
 	}
+	if plan, ok := fb.owner.analyzer.UnitConversionPlanOf(expr); ok && !fb.unitConverting[expr] {
+		return fb.buildUnitConversion(expr, plan)
+	}
+	if conversion, ok := expr.(*ast.ConversionExpression); ok && conversion.Rounding != nil {
+		if plan, rounded := fb.owner.analyzer.RoundedConversionOf(conversion); rounded {
+			return fb.buildRoundedConversion(conversion, conversion.Value, plan)
+		}
+	}
 	if value, handled, err := fb.buildPropertyRead(expr); handled {
 		return value, err
 	}
@@ -2332,6 +2338,8 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	}
 	loc := locationFromExpression(expr)
 	switch e := expr.(type) {
+	case *ast.QuantityLiteral:
+		return fb.buildQuantityLiteral(e, typeID)
 	case *ast.IntegerLiteral:
 		resolvedType, _ := fb.owner.module.Types.Lookup(typeID)
 		// A named type over another named type resolves to its carrier.

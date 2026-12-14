@@ -13,13 +13,14 @@ import (
 // and the fixed backing capacity when known.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 79-81, 130.
 type analysisArenaDemand struct {
-	Callable      string         `json:"callable"`
-	Location      occurrenceSpan `json:"location"`
-	Domain        uint32         `json:"domain"`
-	Kind          string         `json:"kind"`
-	Bytes         string         `json:"bytes,omitempty"`
-	CapacityBytes string         `json:"capacity_bytes,omitempty"`
-	Expression    string         `json:"expression"`
+	Callable           string         `json:"callable"`
+	Location           occurrenceSpan `json:"location"`
+	Domain             uint32         `json:"domain"`
+	Kind               string         `json:"kind"`
+	Bytes              string         `json:"bytes,omitempty"`
+	CapacityBytes      string         `json:"capacity_bytes,omitempty"`
+	Expression         string         `json:"expression"`
+	ProvenPayloadBytes string         `json:"proven_payload_bytes,omitempty"`
 }
 
 // addArenaDemand presents the recorded upper bound and backing extent.
@@ -43,7 +44,10 @@ func (r *analyseReport) addArenaDemand(analyzer *sema.Analyzer, inSelection func
 				entry.CapacityBytes = summary.CapacityBytes.String()
 				line += fmt.Sprintf(" of a %s-byte backing", summary.CapacityBytes)
 			}
-			if summary.UpperBoundExceedsBacking() {
+			if summary.Exceedance != nil {
+				entry.ProvenPayloadBytes = summary.Exceedance.PayloadBytes.String()
+				line += "; proven capacity exceedance (at least " + entry.ProvenPayloadBytes + " payload bytes)"
+			} else if summary.UpperBoundExceedsBacking() {
 				line += "; fit is unproven"
 			}
 			section.add("%s (%s)", line, summary.Expression)

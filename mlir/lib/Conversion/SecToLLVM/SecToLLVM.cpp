@@ -220,6 +220,15 @@ bool isLoweredSecOperation(Operation *operation) {
   if (auto convert = dyn_cast<sec::NamedConvertOp>(operation);
       convert && taggedCarriesString(convert.getValue().getType()))
     return descriptorProfile(operation);
+  // A constrained named fixed array is its represented array (contracts.md
+  // § 9; sec-lower-tagged-values erases the identity).
+  if (auto convert = dyn_cast<sec::NamedConvertOp>(operation)) {
+    Type carrier = convert.getValue().getType();
+    while (auto named = dyn_cast<sec::NamedType>(carrier))
+      carrier = named.getBase();
+    if (auto array = dyn_cast<sec::ArrayType>(carrier))
+      return isRepresentedArray(array);
+  }
   if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
           sec::StringRuneLenOp, sec::StringCompareOp, sec::StringStartsWithOp,
           sec::StringEndsWithOp, sec::StringContainsOp, sec::StringIndexOfOp,
@@ -294,7 +303,8 @@ bool isLoweredSecOperation(Operation *operation) {
   // Decimal constants, widening and comparison (sec-lower-decimals).
   if (isa<sec::ConstDecimalOp, sec::DecimalWidenOp, sec::DecimalCmpOp, sec::DecimalUnaryOp,
           sec::DecimalBinaryCheckedOp, sec::DecimalScaleOp,
-          sec::DecimalRescaleOp>(operation))
+          sec::DecimalRescaleOp, sec::DecimalToIntegerOp, sec::UnitConvertOp,
+          sec::UnitToIntegerOp>(operation))
     return true;
   // UnitDimension values (MD-062 § 7(12); sec-lower-unit-dimensions).
   if (isa<sec::UnitDimensionConstantOp, sec::UnitDimensionCompareOp,

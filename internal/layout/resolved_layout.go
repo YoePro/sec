@@ -90,6 +90,9 @@ const (
 	ScalarUnsigned ScalarKind = "unsigned"
 	ScalarFloat    ScalarKind = "float"
 	ScalarDecimal  ScalarKind = "decimal"
+	// ScalarAddress is a plan-width data address inside a descriptor; it is
+	// never a source scalar and carries no safe-reference metadata.
+	ScalarAddress ScalarKind = "address"
 )
 
 // LayoutContractID names the layout contract a type is resolved under. The
@@ -120,12 +123,28 @@ type LayoutRequirement struct {
 	Count   *big.Int
 	// EnumMembers retains the closed declared value domain, including aliases.
 	EnumMembers []EnumMemberRequirement
+	// Descriptor names the descriptor family of a LayoutDescriptor
+	// requirement ("string"); other families stay unsupported until their
+	// representation is selected.
+	Descriptor string
+	// Variants are the alternatives of a tagged union, Result or Option in
+	// declaration order (P24-22).
+	Variants []VariantRequirement
+}
+
+// VariantRequirement is one tagged-union alternative; Payload is nil for a
+// variant without payload. A multi-field payload is one anonymous aggregate.
+type VariantRequirement struct {
+	Name    string
+	Payload *LayoutRequirement
 }
 
 // EnumMemberRequirement is a resolved integer member, never a new tag assignment.
 type EnumMemberRequirement struct {
 	Name  string
 	Value *big.Int
+	// Text is the declared value of a string-backed member (Value nil).
+	Text *string
 }
 
 // FieldRequirement is one stored field of an aggregate requirement.
@@ -220,6 +239,10 @@ type StorageClass string
 const (
 	IntegerStorage     StorageClass = "int"
 	BinaryFloatStorage StorageClass = "float"
+	// AddressStorage is a default-address-space data pointer of the plan's
+	// pointer width, e.g. the string descriptor's data field (layout.md
+	// § 20(6)); its alignment is the verified data-layout `p` fact.
+	AddressStorage StorageClass = "ptr"
 )
 
 // StorageRepresentation identifies one scalar storage representation:
@@ -264,7 +287,7 @@ func (a ScalarAlignments) canonical() string {
 
 // LayoutRevision is the compiler layout-rule revision folded into every plan
 // key, so a rule change can never reuse an older cached result.
-const LayoutRevision = "p24-resolver-3-integer-enums"
+const LayoutRevision = "p24-resolver-4-tagged-unions-string-descriptor"
 
 // CompilationPlanLayoutKey converges every plan fact that can change a layout
 // result (P24-11): target identity, pointer width, endianness, ABI and C ABI
@@ -322,6 +345,8 @@ func validStorageRepresentation(r StorageRepresentation) bool {
 		}
 	case BinaryFloatStorage:
 		return r.WidthBits == 32 || r.WidthBits == 64
+	case AddressStorage:
+		return r.WidthBits == 16 || r.WidthBits == 32 || r.WidthBits == 64
 	}
 	return false
 }

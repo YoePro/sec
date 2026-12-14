@@ -147,6 +147,14 @@ func (fb *functionBuilder) decimalOperatorBoundary(expr ast.Expression, resolved
 		return builtValue{}, true, fb.unsupported("decimal operator with an integer, mixed-width or named-decimal operand", expressionToken(expr))
 	}
 	if constant := resolved.Decimal.Constant; constant != nil && isPlainDecimalType(types, resultType) {
+		// A folded constant takes its contextual decimal type when that is
+		// the same or a wider plain decimal (`let x: decimal128 := -2.5`):
+		// the exact value widens without an operation (operators.md § 17(7)).
+		if contextual, ok := fb.owner.analyzer.ResolvedTypeOf(expr); ok {
+			if id, err := fb.owner.internType(contextual); err == nil && isPlainDecimalType(types, id) && decimalCoefficientBitsOf(types, id) >= decimalCoefficientBitsOf(types, resultType) {
+				resultType = id
+			}
+		}
 		value := sema.DefaultConstant{Decimal: &sema.DecimalValue{Coefficient: constant.Coefficient, Scale: constant.Scale}, Lexeme: expr.String()}
 		decimal, err := fb.decimalFromSemaConstant(value, resultType)
 		if err != nil {

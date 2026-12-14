@@ -73,6 +73,7 @@ func (a *Analyzer) recordArenaDefaultPlan(expr *ast.StructLiteral, arena Type) {
 		CapacityPlan: "empty-default", ProviderPlan: "absent", StateBefore: 0, StateAfter: 1,
 		Capacity: ArenaCapacityFacts{RequestedBytes: big.NewInt(0), BackingBytes: big.NewInt(0)},
 	}
+	a.recordArenaBackingFacts(&plan)
 	if a.defaultArenaGrows() {
 		plan.GrowthKind, plan.ProviderPlan = "growable-nonrelocating", defaultArenaInterimProvider
 	}

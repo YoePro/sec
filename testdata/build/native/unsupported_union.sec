@@ -1,7 +1,7 @@
 module main
 
 type Figure union {
-    Circle(string)
+    Circle(int[])
     Square(int)
 }
 

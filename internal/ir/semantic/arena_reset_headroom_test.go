@@ -85,6 +85,9 @@ func TestArenaHeadroomVerifierRejectsInconsistentFacts(t *testing.T) {
 		"crossed advance":  func(observation, _ *Operation) { observation.Arena.EpochBefore += 7; observation.Arena.EpochAfter += 7 },
 		"state transition": func(observation, _ *Operation) { observation.Arena.StateAfter++ },
 		"missing query":    func(observation, _ *Operation) { observation.Arena.Headroom.Query = "" },
+		"missing storage":  func(observation, _ *Operation) { observation.Backing.Space = "" },
+		"wrong origin":     func(observation, _ *Operation) { observation.Backing.Origin = "Automatic" },
+		"movable backing":  func(observation, _ *Operation) { observation.Backing.Stability = "Movable" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			module := buildHeadroomSource(t, "    if arena.HasResetHeadroom {\n        arena.Reset()\n    }\n")

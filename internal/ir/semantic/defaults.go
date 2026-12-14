@@ -127,15 +127,29 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 			// array.default would leave it to a later stage that no longer
 			// knows it. The resolved element default is built once and
 			// copied into every element (P14 §§ 25–27).
-			if fb.owner.copyClassificationOf(*typ.Element) != sema.CopyTrivial || !fb.owner.triviallyDestructible(*typ.Element) {
-				return builtValue{}, fb.unsupported("fixed-array default of "+typ.Name+" whose non-trivial element default is not implied by its representation", lexer.Token{})
+			trivial := fb.owner.copyClassificationOf(*typ.Element) == sema.CopyTrivial && fb.owner.triviallyDestructible(*typ.Element)
+			if !trivial && typeContainsArena(fb.owner.module, elementType) {
+				// default_values.md § 65B(3): every Arena default constructs
+				// its own fresh ArenaDomain, so one template cannot stand for
+				// every element.
+				return builtValue{}, fb.unsupported("fixed-array default of "+typ.Name+" whose element default contains an Arena (each Arena default needs its own domain)", lexer.Token{})
 			}
 			element, err := fb.buildResolvedDefault(*typ.Element, *resolution.ArrayElementDefault, loc)
 			if err != nil {
 				return builtValue{}, err
 			}
 			fb.markDefaultOrigin(element.id, DefaultContextArrayElement, resolution.ArrayElementDefault.Kind)
-			return fb.result(Operation{Kind: OpArrayFill, Operands: []ValueID{element.id}, ArrayElementType: elementType, ArrayLength: length.String(), Location: loc}, typeID), nil
+			if trivial {
+				return fb.result(Operation{Kind: OpArrayFill, Operands: []ValueID{element.id}, ArrayElementType: elementType, ArrayLength: length.String(), Location: loc}, typeID), nil
+			}
+			// A non-trivial element default is allocation- and resource-free
+			// (default_values.md §§ 37, 49), so the one built template is
+			// the value of every element's fresh default: array.default
+			// consumes it and constructs each element from it in increasing
+			// index order (P14 § 25; P17 § 65).
+			value := fb.newValue(typeID, OwnershipOwned, loc)
+			fb.emit(Operation{Kind: OpArrayDefault, Operands: []ValueID{element.id}, Results: []Value{value}, ArrayElementType: elementType, ArrayLength: length.String(), Location: loc})
+			return builtValue{id: value.ID, typ: typeID}, nil
 		}
 		op := Operation{
 			Kind: OpArrayDefault, ArrayElementType: elementType,
@@ -154,4 +168,43 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 		return fb.buildDynamicArrayEmpty(typeID, loc), nil
 	}
 	return builtValue{}, fb.unsupported("resolved default "+string(resolution.Kind)+" for "+typ.Name, lexer.Token{})
+}
+
+// typeContainsArena reports an Arena reached through named types, struct
+// fields or fixed-array elements, i.e. one a default constructs directly (an
+// owning dynamic array's empty default constructs no element).
+// Rules: rules/types/default_values.md — § 65B(3).
+func typeContainsArena(module *Module, id TypeID) bool {
+	return typeContainsArenaVisiting(module, id, map[TypeID]bool{})
+}
+
+// typeContainsArenaVisiting walks the type graph once per type for
+// typeContainsArena.
+// Rules: rules/types/default_values.md — § 65B(3).
+func typeContainsArenaVisiting(module *Module, id TypeID, visiting map[TypeID]bool) bool {
+	typ, ok := module.Types.Lookup(id)
+	if !ok || visiting[id] {
+		return false
+	}
+	visiting[id] = true
+	defer delete(visiting, id)
+	switch typ.Kind {
+	case TypeArena:
+		return true
+	case TypeNamed:
+		return typeContainsArenaVisiting(module, typ.Base, visiting)
+	case TypeArray:
+		return typeContainsArenaVisiting(module, typ.Element, visiting)
+	case TypeStruct:
+		definition, ok := structDefinition(module, id)
+		if !ok {
+			return false
+		}
+		for _, field := range definition.Fields {
+			if typeContainsArenaVisiting(module, field.Type, visiting) {
+				return true
+			}
+		}
+	}
+	return false
 }

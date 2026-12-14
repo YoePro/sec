@@ -1,0 +1,169 @@
+module main
+
+fn Repeated() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int32](3u)
+    }
+    return Ok()
+}
+
+fn Inclusive() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 1..2 {
+        try arena.Alloc[int32](3u)
+    }
+    return Ok()
+}
+
+fn Nested() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<1000000000 {
+        for _ in 0..<1000000000 {
+            try arena.Alloc[byte](1u)
+        }
+    }
+    return Ok()
+}
+
+fn ResetEachTime() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<3 {
+        try arena.Alloc[int32](3u)
+        arena.Reset()
+    }
+    return Ok()
+}
+
+fn ResetBridge() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int32](3u)
+        arena.Reset()
+        try arena.Alloc[int32](3u)
+    }
+    return Ok()
+}
+
+fn SingleWindow() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<1 {
+        try arena.Alloc[int32](3u)
+        arena.Reset()
+        try arena.Alloc[int32](3u)
+    }
+    return Ok()
+}
+
+fn AfterLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<3 {
+        arena.Reset()
+        try arena.Alloc[int32](3u)
+    }
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn BeforeLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int32](3u)
+    for _ in 0..<3 {
+        try arena.Alloc[int32](3u)
+        arena.Reset()
+    }
+    return Ok()
+}
+
+fn Empty() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<0 {
+        try arena.Alloc[int32](3u)
+    }
+    try arena.Alloc[int32](3u)
+    return Ok()
+}
+
+fn PaddingOnlyLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int64](1u)
+    }
+    return Ok()
+}
+
+fn RuntimeLoop(count: int) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<count {
+        try arena.Alloc[int32](3u)
+    }
+    return Ok()
+}
+
+fn BreakLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int32](3u)
+        break
+    }
+    return Ok()
+}
+
+fn ContinueLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int32](3u)
+        continue
+    }
+    return Ok()
+}
+
+fn ReturnLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int32](3u)
+        return Ok()
+    }
+    return Ok()
+}
+
+fn HandledLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int32](3u) { Err(_) => { return Ok() } }
+    }
+    return Ok()
+}
+
+fn Clear(arena: ref mut Arena) void {
+    arena.Reset()
+}
+
+fn CallLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    for _ in 0..<2 {
+        try arena.Alloc[int32](3u)
+        Clear(arena)
+    }
+    return Ok()
+}
+
+fn main() int {
+    return 0
+}

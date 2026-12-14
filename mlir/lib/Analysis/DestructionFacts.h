@@ -23,7 +23,8 @@ inline mlir::Type stripNominal(mlir::Type type) {
 }
 
 // DestructionFacts derives non-triviality from the table: the types carry no
-// custom-free marker, so a leaf is non-trivial only by its own non-trivial plan.
+// custom-free marker, so user-defined leaves need their own non-trivial plan.
+// Intrinsic Arena/dynamic-array owners retain destruction without that metadata.
 // A reference or slice ends a borrow and never destroys its referent (section 27).
 class DestructionFacts {
 public:
@@ -43,6 +44,35 @@ public:
     return flag && flag.getValue();
   }
 
+  // containsArenaOwner enforces P19 sections 6, 84, 158 through owned
+  // aggregate/nominal structure. A zero-length array still has its element's
+  // move-only classification (copy_move.md section 3.3), even though it has
+  // no element to destroy. Borrowed referents are not owned subobjects.
+  bool containsArenaOwner(mlir::Type type) {
+    auto known = arenaOwners.find(type);
+    if (known != arenaOwners.end())
+      return known->second;
+    bool result = mlir::isa<ArenaType>(type);
+    if (stripNominal(type) != type)
+      result = containsArenaOwner(stripNominal(type));
+    else if (auto array = mlir::dyn_cast<ArrayType>(type))
+      result = containsArenaOwner(array.getElementType());
+    else if (auto sum = mlir::dyn_cast<ResultType>(type))
+      result = containsArenaOwner(sum.getSuccessType()) || containsArenaOwner(sum.getErrorType());
+    else if (auto structure = mlir::dyn_cast<StructType>(type))
+      for (mlir::Attribute field : structure.getFields())
+        result = result || containsArenaOwner(mlir::cast<StructFieldAttr>(field).getType());
+    else if (auto sum = mlir::dyn_cast<UnionType>(type))
+      for (mlir::Attribute attribute : sum.getVariants()) {
+        auto variant = mlir::cast<UnionVariantAttr>(attribute);
+        result = result || (variant.getPayload() && containsArenaOwner(variant.getPayload()));
+        for (mlir::Attribute field : variant.getFields())
+          result = result || containsArenaOwner(mlir::cast<UnionFieldAttr>(field).getType());
+      }
+    arenaOwners[type] = result;
+    return result;
+  }
+
   bool needsDestruction(mlir::Type type) {
     auto known = memo.find(type);
     if (known != memo.end())
@@ -51,6 +81,10 @@ public:
     mlir::DictionaryAttr entry = planOf(type);
     auto kind = entry ? entry.getAs<mlir::StringAttr>("kind") : mlir::StringAttr();
     if (kind && kind.getValue() != "trivial") {
+      result = true;
+    } else if (mlir::isa<ArenaType>(type)) {
+      // P19 sections 47-48, 84: even an empty or borrowed Arena ends its
+      // domain. Missing (or forged trivial) plan metadata cannot erase this.
       result = true;
     } else if (mlir::isa<DynamicArrayType>(type)) {
       // P18 section 82: an owning dynamic array always needs destruction
@@ -80,6 +114,7 @@ public:
 private:
   llvm::DenseMap<mlir::Type, mlir::DictionaryAttr> entries;
   llvm::DenseMap<mlir::Type, bool> memo;
+  llvm::DenseMap<mlir::Type, bool> arenaOwners;
 };
 } // namespace sec
 

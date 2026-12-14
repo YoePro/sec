@@ -40,7 +40,17 @@ var (
 func ScalarAlignmentsFromLLVMDataLayout(dataLayout string) (ScalarAlignments, error) {
 	integers := append([]dataLayoutSpec(nil), llvmDefaultIntegerSpecs...)
 	floats := append([]dataLayoutSpec(nil), llvmDefaultFloatSpecs...)
+	// LLVM's default for address space 0 is p:64:64:64.
+	pointer := dataLayoutSpec{widthBits: 64, abiBytes: 8}
 	for _, component := range strings.Split(dataLayout, "-") {
+		if component == "p" || strings.HasPrefix(component, "p:") || strings.HasPrefix(component, "p0:") {
+			spec, err := parsePointerSpec(component)
+			if err != nil {
+				return nil, err
+			}
+			pointer = spec
+			continue
+		}
 		if len(component) < 2 || (component[0] != 'i' && component[0] != 'f') || component[1] < '0' || component[1] > '9' {
 			continue
 		}
@@ -65,6 +75,7 @@ func ScalarAlignmentsFromLLVMDataLayout(dataLayout string) (ScalarAlignments, er
 		}
 		facts[StorageRepresentation{BinaryFloatStorage, width}] = alignment
 	}
+	facts[StorageRepresentation{AddressStorage, uint16(pointer.widthBits)}] = pointer.abiBytes
 	for representation, alignment := range facts {
 		if alignment == 0 || alignment&(alignment-1) != 0 {
 			return nil, fmt.Errorf("data layout %q gives %s alignment %d, not a positive power of two", dataLayout, representation, alignment)
@@ -126,4 +137,23 @@ func exactAlignment(specs []dataLayoutSpec, width uint64) (uint64, bool) {
 		}
 	}
 	return 0, false
+}
+
+// parsePointerSpec reads the address-space-0 entry "p[0]:size:abi[:pref[:idx]]"
+// with bit counts; only the size and ABI alignment are facts.
+// Rules: rules/memory/layout.md — §§ 20(6), 47.2(2); MD-141 correction § 3(5).
+func parsePointerSpec(component string) (dataLayoutSpec, error) {
+	parts := strings.Split(component, ":")
+	if len(parts) < 3 || len(parts) > 5 {
+		return dataLayoutSpec{}, fmt.Errorf("data layout pointer entry %q is not p:<size>:<abi>[:<pref>[:<idx>]]", component)
+	}
+	size, err := strconv.ParseUint(parts[1], 10, 32)
+	if err != nil || (size != 16 && size != 32 && size != 64) {
+		return dataLayoutSpec{}, fmt.Errorf("data layout pointer entry %q has an unsupported size", component)
+	}
+	abi, err := strconv.ParseUint(parts[2], 10, 32)
+	if err != nil || abi == 0 || abi%8 != 0 {
+		return dataLayoutSpec{}, fmt.Errorf("data layout pointer entry %q has an ABI alignment that is not a whole number of bytes", component)
+	}
+	return dataLayoutSpec{widthBits: size, abiBytes: abi / 8}, nil
 }

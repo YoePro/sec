@@ -90,6 +90,9 @@ func formatType(t Type) string {
 		if len(t.Contracts) > 0 {
 			text += " " + formatContractFacts(t.Contracts)
 		}
+		if t.Quantity != nil {
+			text += " " + formatQuantityFacts(t.Quantity)
+		}
 		return text
 	}
 	if t.Kind == TypeCoreError {
@@ -383,6 +386,10 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
 	case OpFloatClampChecked:
 		fmt.Fprintf(out, " %%%d, min=%%%d, max=%%%d", op.Operands[0], op.Operands[1], op.Operands[2])
+	case OpDecimalToInteger:
+		fmt.Fprintf(out, " %%%d rounding=%s failures=%s", op.Operands[0], op.RoundingMode, strings.Join(op.ConversionFailures, ","))
+	case OpUnitConvert, OpUnitToInteger:
+		fmt.Fprintf(out, " %%%d %s", op.Operands[0], formatUnitConversion(op))
 	case OpNumericConvertChecked:
 		if len(op.ConversionFailures) != 0 {
 			fmt.Fprintf(out, " %%%d failures=%s", op.Operands[0], strings.Join(op.ConversionFailures, ","))
@@ -546,6 +553,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 			fmt.Fprintf(out, " #%d=%%%d[%s,%s,%s]", index, operand, op.ArraySegmentKinds[index], op.ArraySegmentLengths[index], op.ArrayActions[index])
 		}
 	case OpArrayDefault:
+		if len(op.Operands) == 1 {
+			fmt.Fprintf(out, " template=%%%d", op.Operands[0])
+		}
 		fmt.Fprintf(out, " element=!%d length=%q", op.ArrayElementType, op.ArrayLength)
 	case OpArrayFill:
 		fmt.Fprintf(out, " %%%d element=!%d length=%q", op.Operands[0], op.ArrayElementType, op.ArrayLength)

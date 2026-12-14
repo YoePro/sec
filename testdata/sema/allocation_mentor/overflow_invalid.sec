@@ -1,0 +1,11 @@
+#target(os: "linux", arch: "amd64")
+module main
+
+fn F() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    try arena.Alloc[int64](18446744073709551615u)
+    return Ok()
+}
+
+fn main() int { return 0 }

@@ -33,6 +33,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   MLIRParser
   MLIRPass
   MLIRReconcileUnrealizedCasts
+  MLIRTargetLLVMIRExport
   MLIRTransforms
   SecMLIRAnalysis
   SecMLIRDialect

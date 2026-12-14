@@ -601,6 +601,9 @@ func (definition Definition) ScalarPlan() (layout.ResolvedScalarPlan, error) {
 		return layout.ResolvedScalarPlan{}, err
 	}
 	plan.Alignments = alignments
+	if dataLayout, ok := definition.DataLayout(); ok {
+		plan.DataLayout = dataLayout
+	}
 	if err := plan.Validate(); err != nil {
 		return layout.ResolvedScalarPlan{}, fmt.Errorf("target %s-%s has no resolved scalar plan: %w", definition.OS, definition.Arch, err)
 	}

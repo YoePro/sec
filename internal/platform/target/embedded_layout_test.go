@@ -36,7 +36,7 @@ func TestEmbeddedTargetLayoutCoverage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if plan.PointerWidthBits != 32 || plan.Endianness != layout.LittleEndian || len(plan.Alignments) != 8 {
+			if plan.PointerWidthBits != 32 || plan.Endianness != layout.LittleEndian || len(plan.Alignments) != 9 {
 				t.Fatalf("plan %+v", plan)
 			}
 			resolver, err := definition.LayoutResolver()

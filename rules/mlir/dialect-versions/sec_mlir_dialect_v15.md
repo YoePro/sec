@@ -697,6 +697,21 @@ domain:
 - `expression`, the symbolic derivation using constant, sum, maximum,
   constant-multiply, range-upper-bound, unknown and unbounded;
 - `capacity_bytes`, the fixed backing, when known.
+- `proven_payload_bytes`, an optional nonnegative decimal string carrying an
+  independently established payload floor that exceeds known capacity
+  (MD-152, `arena.md` §114A(3),(8),(11), synchronized 2026-12-14);
+- `allocation_sites`, present with that floor, a nonempty array of dictionaries
+  `{file = "source.sec", line = 4 : i64, column = 9 : i64}`. Positions are
+  positive and distinct; an empty file string denotes unavailable file provenance.
+
+The optional floor and sites travel together. The floor must exceed
+`capacity_bytes` and must not exceed `bytes` when a finite upper bound exists.
+Unknown/unbounded total demand may retain a proven overflowing prefix. Repeated
+execution of a source allocation keeps one source location. These are negative
+capacity witnesses supplied by Sema, not a reconstruction of source reachability
+or a successful strict-capacity certificate. The verifier checks consistency;
+it never derives a violation merely from an upper bound larger than capacity.
+
 
 The demand is an upper bound on the peak, over the Reset windows, of
 `count * size + (align - 1)` for each New/Alloc. This is compile-time

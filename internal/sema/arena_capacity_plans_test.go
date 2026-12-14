@@ -50,6 +50,27 @@ func TestArenaCapacityPlans(t *testing.T) {
 							}
 							checked++
 							plan, _ := a.ResolvedArenaOperationPlanOf(call)
+							if plan.StorageOrigin != StorageOriginArena || plan.AddressStability != AddressStabilityStable {
+								t.Fatal("missing canonical Arena storage facts", plan)
+							}
+							if plan.BackingKind == "owned" {
+								if plan.ReclamationAuthority != ReclamationUnknown || plan.MemorySpace != AddressSpaceNone {
+									t.Fatal("unresolved provider acquired reclamation or memory-space facts", plan)
+								}
+							} else if plan.ReclamationAuthority != ReclamationExternalOwner || plan.MemorySpace != AddressSpaceOrdinary {
+								t.Fatal("borrowed backing acquired Arena reclamation authority", plan)
+							}
+							if plan.BackingKind == "borrowed" {
+								if plan.Backing == nil {
+									t.Fatal("operation lost its retained backing Place", plan.Operation)
+								}
+								for _, creation := range a.arenaOperationPlans {
+									if creation.Operation == ArenaOperationCreate && creation.Domain == plan.Domain && !reflect.DeepEqual(plan.Backing, creation.Backing) {
+										t.Fatal("backing changed across allocation/reset/release", plan)
+									}
+								}
+								plan.Backing.Root = "mutated snapshot"
+							}
 							capacity := plan.Capacity
 							name := function.Name.Value
 							wantSource := ArenaCapacityBuffer

@@ -267,9 +267,17 @@ impl extends <u> {
 		{"IsBaseunit: true", "IsBaseunit is not unit metadata; the canonical key is BaseUnit"},
 		{"IsBaseUnit: true", "IsBaseUnit is not unit metadata; the canonical key is BaseUnit"},
 	} {
-		errors := analyzeSource(t, "module main\nunit u other\nimpl <u> {\n    "+tc.line+"\n}\n")
-		if !semaErrorsContain(errors, tc.want) {
-			t.Errorf("%s: want %q, got %+v", tc.line, tc.want, errors)
+		// Rejected implicit keys can be diagnosed at parsing; the semantic
+		// phase must consume recovery without requiring invalid syntax to pass.
+		// Rules: rules/types/units.md — Unit metadata value types (6).
+		p := parser.New(lexer.New("module main\nunit u other\nimpl <u> {\n    " + tc.line + "\n}\n"))
+		program := p.ParseProgram()
+		messages := append([]string(nil), p.Errors()...)
+		for _, diagnostic := range NewAnalyzer().Analyze(program) {
+			messages = append(messages, diagnostic.Message)
+		}
+		if !strings.Contains(strings.Join(messages, "\n"), tc.want) {
+			t.Errorf("%s: want %q, got %+v", tc.line, tc.want, messages)
 		}
 	}
 }

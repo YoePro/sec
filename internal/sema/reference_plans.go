@@ -238,7 +238,17 @@ func (a *Analyzer) referenceFactsWithoutIdentity(place Place, mutable bool, site
 	// single-domain representation, so uncertainty is preserved (package 15
 	// §§25–31; lifetime_analysis.md § 11).
 	for _, root := range []string{place.ReferenceHolder, place.Root} {
-		if symbol, ok := a.symbols.lookup(root); ok && len(symbol.Type.ReferenceOriginAlternatives) > 1 && !a.uniformReferenceJoin(symbol.Type, origins) {
+		if symbol, ok := a.symbols.lookup(root); ok && len(symbol.Type.ReferenceOriginAlternatives) > 1 {
+			if domain, generation, uniform := uniformArenaOriginJoin(symbol.Type.ReferenceOriginAlternatives); uniform {
+				facts.Provenance = ReferenceProvenanceArena
+				facts.Validity = ReferenceValidityDynamicEpoch
+				facts.InvalidationDomain = a.placeIdentities.invalidationDomain("arena:" + domain)
+				facts.EpochDependency = a.placeIdentities.epochDependency(fmt.Sprintf("arena:%s@%d", domain, generation))
+				return facts
+			}
+			if a.uniformReferenceJoin(symbol.Type, origins) {
+				continue
+			}
 			if !a.provenReferenceJoin(symbol.Type, origins) {
 				facts.Provenance = ReferenceProvenanceUnknown
 				facts.AddressStability = AddressStabilityUnknown

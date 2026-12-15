@@ -79,7 +79,7 @@ func TestDynamicArrayPayloadSizeVerifiesWithRealDialect(t *testing.T) {
 			}
 		})
 	}
-	if _, err := buildRegisteredTargetSource(t, "module main\n\nfn F() uint {\n    let mut values: StringView[]\n    return values.SizeOf\n}\n", "amd64"); err == nil || !strings.Contains(err.Error(), "without complete layout") {
+	if _, err := buildRegisteredTargetSource(t, "module main\n\nfn F() uint {\n    let mut values: (ref int)[]\n    return values.SizeOf\n}\n", "amd64"); err == nil || !strings.Contains(err.Error(), "without complete layout") {
 		t.Fatalf("descriptor element SizeOf: %v", err)
 	}
 }

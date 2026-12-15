@@ -320,6 +320,8 @@ type ConversionProof struct {
 }
 
 type Function struct {
+	// DefaultFactory is a compiler-only, allocation-free fresh element constructor (MD-136).
+	DefaultFactory bool `json:",omitempty"`
 	// RequiresAllocationContext is the resolved P19 callable requirement;
 	// it is separate from MayAllocate and does not change the source type.
 	RequiresAllocationContext bool
@@ -327,6 +329,9 @@ type Function struct {
 	// (allocation-free, may-allocate or unknown; empty when unrepresented),
 	// the P19 § 130 compile-time summary, not a runtime value.
 	MayAllocate string
+	// NoAlloc retains the effective source guarantee verified by Sema, including
+	// implied guarantees and trusted foreign declarations (P19 §62).
+	NoAlloc bool `json:",omitempty"`
 	// ArenaDemand is the P19 § 130 byte demand summary of each Arena domain
 	// the callable creates (compile-time metadata only).
 	ArenaDemand []ArenaDemandFacts
@@ -725,6 +730,7 @@ const (
 	OpRegisterValueUpdate             OpKind = "register.value.update"
 	OpArrayConstruct                  OpKind = "array.construct"
 	OpArrayDefault                    OpKind = "array.default"
+	OpArrayDefaultEach                OpKind = "array.default-each"
 	// OpArrayFill constructs a fixed array whose every element is a trivial
 	// copy of its one operand (contextual fill(value)).
 	OpArrayFill          OpKind = "array.fill"

@@ -61,7 +61,11 @@ func (fb *functionBuilder) buildUnionConstruction(expr ast.Expression, plan sema
 		}
 		var value builtValue
 		if operand.Defaulted {
-			value, err = fb.buildResolvedDefault(operand.Type, *operand.Default, locationFromExpression(operand.Source))
+			if compact, ok := fb.owner.analyzer.CompactArenaDefaultPlanOf(operand.Source); ok {
+				value, err = fb.buildCompactArenaDefault(compact.Type, compact.Default, compact, "")
+			} else {
+				value, err = fb.buildResolvedDefault(operand.Type, *operand.Default, locationFromExpression(operand.Source))
+			}
 			if err == nil {
 				fb.markDefaultOrigin(value.id, DefaultContextPayloadField, operand.Default.Kind)
 			}

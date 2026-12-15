@@ -1,0 +1,35 @@
+module main
+
+fn Checked(count: uint, flag: bool) Result[void, AllocationError] {
+    let mut buffer: byte[256]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let first := try arena.New[int32]()
+    discard *first
+    let empty := try arena.Alloc[int32](0u)
+    discard empty
+    let dynamic := try arena.Alloc[int32](count)
+    discard dynamic
+    if flag {
+        let branch := try arena.Alloc[int32](2u)
+        discard branch
+    }
+    for _ in 0..2 {
+        let loopValue := try arena.Alloc[int32](1u)
+        discard loopValue
+    }
+    arena.Reset()
+    defer {
+        arena.Reset()
+    }
+    return Ok()
+}
+
+fn Released() void {
+    let mut arena: Arena
+    arena.Reset()
+    arena.Release()
+}
+
+fn main() int {
+    return 0
+}

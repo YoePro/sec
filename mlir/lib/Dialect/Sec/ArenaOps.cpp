@@ -2,6 +2,9 @@
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "OperationContracts.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/IR/SymbolTable.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 
 using namespace mlir;
@@ -353,4 +356,77 @@ void AllocContextTargetOp::getEffects(EffectList &effects) {
 }
 void AllocContextCompilerLocalOp::getEffects(EffectList &effects) {
   arenaEffects(effects, {MemoryEffects::Read::get()});
+}
+
+// MD-136 / arena.md section 131(3)-(4),(15): a per-element constructor must
+// not become a template copy, arbitrary user call, context lookup or recursion.
+namespace {
+LogicalResult verifyDefaultFactory(func::FuncOp factory, llvm::SmallPtrSetImpl<Operation *> &active) {
+  auto marked = factory->getAttrOfType<BoolAttr>("sec.default_factory");
+  auto allocation = factory->getAttrOfType<StringAttr>("sec.may_allocate");
+  auto context = factory->getAttrOfType<BoolAttr>("sec.requires_allocation_context");
+  auto external = factory->getAttrOfType<BoolAttr>("sec.extern");
+  auto unsafe = factory->getAttrOfType<BoolAttr>("sec.unsafe");
+  if (!factory.isPrivate() || !marked || !marked.getValue() || !allocation || allocation.getValue() != "allocation-free" ||
+      (context && context.getValue()) || (external && external.getValue()) ||
+      (unsafe && unsafe.getValue()) || factory->hasAttr("sec.abi") ||
+      factory.getNumArguments() != 0 || factory.getNumResults() != 1 ||
+      factory.getBody().getBlocks().size() != 1 || !active.insert(factory.getOperation()).second)
+    return factory.emitOpError("requires an acyclic, internal allocation-free default factory with no parameters or context");
+  for (Operation &step : factory.getBody().front()) {
+    StringRef name = step.getName().getStringRef();
+    if (auto repeat = dyn_cast<ArrayDefaultEachOp>(step)) {
+      auto child = SymbolTable::lookupNearestSymbolFrom<func::FuncOp>(repeat, repeat.getCalleeAttr());
+      if (!child || failed(verifyDefaultFactory(child, active)))
+        return factory.emitOpError("has an invalid nested default factory");
+    } else if (name != "func.return" && name != "sec.const.int" && name != "sec.const.bool" &&
+               name != "sec.const.float" && name != "sec.const.decimal" && name != "sec.const.string" &&
+               name != "sec.enum.constant" && name != "sec.struct.construct" && name != "sec.union.construct" && name != "sec.array.default" &&
+               name != "sec.array.fill" && name != "sec.dynamic_array.empty" && name != "sec.arena.create_default")
+      return step.emitOpError("is not a canonical default construction operation");
+  }
+  active.erase(factory.getOperation());
+  return success();
+}
+} // namespace
+
+// Own stored fields, never borrowed referents, determine whether this repeat
+// needs fresh Arena construction (arena.md section 131(3)-(4)).
+static bool containsDefaultArena(Type type) {
+  if (isa<ArenaType>(type)) return true;
+  if (auto t = dyn_cast<NamedType>(type)) return containsDefaultArena(t.getBase());
+  if (auto t = dyn_cast<DistinctType>(type)) return containsDefaultArena(t.getBase());
+  if (auto t = dyn_cast<ArrayType>(type)) return t.getLength().getValue() != "0" && containsDefaultArena(t.getElementType());
+  if (auto t = dyn_cast<UnionType>(type)) {
+    for (Attribute a : t.getVariants()) {
+      auto v = cast<UnionVariantAttr>(a);
+      if (v.getPayload() && containsDefaultArena(v.getPayload())) return true;
+      for (Attribute f : v.getFields()) if (containsDefaultArena(cast<UnionFieldAttr>(f).getType())) return true;
+    }
+  }
+  if (auto t = dyn_cast<StructType>(type)) {
+    for (Attribute f : t.getFields()) if (containsDefaultArena(cast<StructFieldAttr>(f).getType())) return true;
+  }
+  return false;
+}
+
+LogicalResult ArrayDefaultEachOp::verify() {
+  if (failed(requireArenaSchema(*this))) return failure();
+  Type resultType = getResult().getType();
+  while (true) {
+    if (auto t = dyn_cast<NamedType>(resultType)) resultType = t.getBase();
+    else if (auto t = dyn_cast<DistinctType>(resultType)) resultType = t.getBase();
+    else break;
+  }
+  auto array = dyn_cast<ArrayType>(resultType);
+  if (!array || array.getLength().getValue() == "0" || !containsDefaultArena(array.getElementType()))
+    return emitOpError("requires a nonempty Arena-bearing fixed array");
+  auto factory = SymbolTable::lookupNearestSymbolFrom<func::FuncOp>(*this, getCalleeAttr());
+  if (!factory || factory.getNumResults() != 1 || factory.getResultTypes()[0] != array.getElementType())
+    return emitOpError("requires its element-typed canonical default factory");
+  llvm::SmallPtrSet<Operation *, 8> active;
+  return verifyDefaultFactory(factory, active);
+}
+void ArrayDefaultEachOp::getEffects(EffectList &effects) {
+  arenaEffects(effects, {MemoryEffects::Allocate::get(), MemoryEffects::Write::get()});
 }

@@ -476,6 +476,7 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	if decl.Name != nil {
 		fn.MayAllocate = b.allocationKnowledgeOf(callableDeclarationToken(decl, resolved))
 	}
+	_, fn.NoAlloc = sema.EffectiveGuaranteeOf(decl.Attributes, sema.GuaranteeNoAlloc)
 	if b.maxPackage >= arenaLoweringPackage {
 		fn.ArenaDemand = arenaDemandFactsOf(b.analyzer.ArenaDemandSummariesOf(decl.Body))
 	}
@@ -771,6 +772,12 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 	}
 	if len(t.GenericParameters) != 0 {
 		return 0, &UnsupportedFeatureError{Feature: "unresolved generic struct " + t.Name, Package: b.maxPackage}
+	}
+	// MD-019 modifiers change placement; the physical lowering does not
+	// consume the resolved explicit layout yet, so it must not silently use
+	// natural placement (MD-019 correction § 11(2); layout.md § 47.5).
+	if modifiers, ok := b.analyzer.StructLayoutModifiersOf(t); ok && explicitStructLayout(modifiers) {
+		return 0, &UnsupportedFeatureError{Feature: "explicit layout modifiers (pack/minAlign/byteOffset, MD-019) on struct " + t.Name + ": physical lowering of the resolved explicit layout", Package: b.maxPackage}
 	}
 	// Sema names a struct-like union binding as Union.Variant. Sections 18 and
 	// 66 of rules/mlir/packages/sec-mlir-dialect_package13.md require that view
@@ -2167,6 +2174,9 @@ type builtValue struct {
 //   - rules/compiler/semantic_ir.md — "Unsupported lowerings"
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 44, 89, 103
 func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (builtValue, error) {
+	if plan, ok := fb.owner.analyzer.CompactArenaDefaultPlanOf(expr); ok {
+		return fb.buildCompactArenaDefault(plan.Type, plan.Default, plan, "")
+	}
 	if value, ok := fb.prebuilt[expr]; ok {
 		return value, nil
 	}
@@ -4124,4 +4134,18 @@ func (b *builder) allocationKnowledgeOf(token lexer.Token) string {
 		}
 	}
 	return b.allocationKnowledge[fmt.Sprintf("%s:%d:%d", token.File, token.Line, token.Column)]
+}
+
+// explicitStructLayout reports whether any MD-019 modifier was written.
+// Rules: rules/declarations/struct.md — § 15A(1).
+func explicitStructLayout(modifiers sema.StructLayoutModifiers) bool {
+	if modifiers.Pack != nil || modifiers.MinAlign != nil {
+		return true
+	}
+	for _, field := range modifiers.Fields {
+		if field.MinAlign != nil || field.ByteOffset != nil {
+			return true
+		}
+	}
+	return false
 }

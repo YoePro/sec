@@ -43,6 +43,11 @@ func (a *Analyzer) checkUnionPayloadFields(unionType Type, variant UnionVariant,
 			continue
 		}
 
+		if field.SynthesizedDefault && needsCompactArenaDefault(DefaultValueOf(expectedField.Type)) {
+			if _, exists := a.compactArenaDefaults[field.Value]; !exists {
+				field.Value = a.defaultExpression(DefaultValueOf(expectedField.Type), expectedField.Type, token)
+			}
+		}
 		if !a.checkUnionPayloadOperand(unionType, variant, name, field.Value, expectedField.Type) {
 			valid = false
 		}
@@ -53,7 +58,7 @@ func (a *Analyzer) checkUnionPayloadFields(unionType Type, variant UnionVariant,
 			continue
 		}
 		resolution := DefaultValueOf(field.Type)
-		value := defaultExpression(resolution, field.Type, token)
+		value := a.defaultExpression(resolution, field.Type, token)
 		if value == nil {
 			start := len(a.errors)
 			// rules/types/default_values.md, "Diagnostics": types.no-default-value

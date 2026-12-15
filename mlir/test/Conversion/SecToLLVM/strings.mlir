@@ -69,7 +69,7 @@ func.func @narrow(%unused: !sec.string) -> !sec.string {
 !R = !sec.result<!sec.string, i8>
 
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"} {
-// CHECK-LABEL: llvm.func @identity(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(i8, struct<(ptr, i64)>)>
+// CHECK-LABEL: llvm.func @identity(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(i8, array<2 x i64>)>
 // CHECK: llvm.store %{{.*}}, %{{.*}} : !llvm.struct<(ptr, i64)>, !llvm.ptr
 func.func @identity(%text: !sec.string) -> !R {
   %ok = "sec.result.ok"(%text) : (!sec.string) -> !R

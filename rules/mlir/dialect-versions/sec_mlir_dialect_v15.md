@@ -352,6 +352,51 @@ failure policy
 
 ---
 
+# 20A. `sec.array.default_each` — fresh Arena-bearing defaults
+
+MD-136 (`arena.md` § 131(3)–(4), (15), `default_values.md` § 65B(3))
+requires a fresh default evaluation for each owning array element. This
+schema-15 operation preserves that rule without expanding an element list or
+copying one constructed Arena template:
+
+```mlir
+%values = "sec.array.default_each"() <{callee = @element_default}>
+  : () -> !sec.array<!sec.arena, "5000">
+```
+
+The result is one owned nonempty fixed array, optionally wrapped in its
+nominal type. The element contains an owned Arena, directly or through
+stored aggregate fields, active variant payloads or nested fixed arrays. Borrowed referents do not
+count as owned Arena subobjects. Empty arrays retain `sec.array.default` and
+invoke no element constructor.
+
+`callee` is a private compiler-generated `func.func` marked
+`sec.default_factory = true` and `sec.may_allocate = "allocation-free"`.
+It takes no arguments or hidden context and returns exactly the element type.
+It has one block containing only canonical default-value construction,
+nested `sec.array.default_each`, fresh `sec.arena.create_default`, and return.
+Foreign/imported or unsafe functions, callbacks, backing allocation and
+recursive constructor graphs are rejected. The marker alone grants no proof.
+Normal scalar/aggregate, ownership, Arena and destruction verifiers still apply.
+
+The operation evaluates this constructor once per index, in increasing order,
+transferring each fresh result into that element. It does not evaluate a first
+element outside the repetition and does not copy an Arena, including through
+an aggregate. Each execution of an Arena creation site establishes a fresh
+runtime domain, just as when the site executes repeatedly in a source loop;
+its static domain ID is a creation-site identity, not a shared runtime instance.
+A nested repeat retains the same per-evaluation rule.
+
+The operation carries Allocate and Write effects on the Sec Arena resource.
+Equal callee/extent pairs are not CSE-equivalent and may not be erased or
+reordered as pure array fills. These are domain-creation effects, not backing
+allocation. The frozen default policy remains on each Arena creation in the
+constructor. P17 owns the resulting array's normal per-element destruction
+and whole-owner transfers. No descriptor layout, allocator ABI or LLVM Arena
+lowering is selected by this representation.
+
+---
+
 # 21. Hidden function context argument
 
 A Sec-internal `func.func` with ambient requirement carries one hidden argument:
@@ -571,6 +616,31 @@ foreign boundary
 ```
 
 ---
+
+## 36A. Effective allocation-free guarantees
+
+A schema-15 function carrying an effective source `@noAlloc` guarantee records
+`sec.no_alloc = true` (a boolean). Its `sec.may_allocate` summary must be
+`"allocation-free"`, and it must not require a hidden allocation context.
+Absent or false `sec.no_alloc` does not assert that source guarantee.
+This compile-time metadata changes neither source signatures nor the ABI.
+
+`--sec-verify-allocation-contexts` verifies the guarantee over reachable blocks,
+synchronous call targets, deferred bodies and the custom free functions reached
+through the canonical destruction-plan graph. Every called function needs a
+positive allocation-free contract; missing or unknown effects do not prove the
+guarantee. Recursive call graphs are checked without unbounded traversal. A
+foreign or imported declaration's positive contract remains its declared trust
+boundary; the verifier does not infer a foreign body. Empty fixed arrays execute
+no element destructor.
+
+Arena `New`/`Alloc` remain allocation effects with previously acquired backing,
+as do owned/growable Arena creation, dynamic-array allocation/growth and runtime
+string materialization. Borrowed `Arena.FromBuffer`, empty Arena construction,
+Reset and Release do not become allocation effects merely because an Arena
+exists. This preserves P19 §§51–62 and attributes.md §§55–59, rather than
+identifying `@noAlloc` with absence of an ambient context.
+
 
 # 37. Existing verifier integration
 

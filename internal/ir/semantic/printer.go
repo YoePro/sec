@@ -166,8 +166,14 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.Unsafe {
 		out.WriteString(" unsafe")
 	}
+	if fn.NoAlloc {
+		out.WriteString(" noAlloc")
+	}
 	if fn.NoPanic {
 		fmt.Fprintf(out, " noPanic(%s)", fn.NoPanicSource)
+	}
+	if fn.DefaultFactory {
+		out.WriteString(" default-factory")
 	}
 	if fn.Extern {
 		fmt.Fprintf(out, " extern abi=%q link=%q %s\n", fn.ABI, fn.LinkName, formatLocation(fn.Location))
@@ -552,6 +558,8 @@ func formatOperation(out *strings.Builder, op Operation) {
 		for index, operand := range op.Operands {
 			fmt.Fprintf(out, " #%d=%%%d[%s,%s,%s]", index, operand, op.ArraySegmentKinds[index], op.ArraySegmentLengths[index], op.ArrayActions[index])
 		}
+	case OpArrayDefaultEach:
+		fmt.Fprintf(out, " factory=%s element=!%d length=%q", op.Callee, op.ArrayElementType, op.ArrayLength)
 	case OpArrayDefault:
 		if len(op.Operands) == 1 {
 			fmt.Fprintf(out, " template=%%%d", op.Operands[0])

@@ -1,0 +1,39 @@
+module main
+
+type Small int range 3..9
+type Holder struct { arena: Arena, n: Small, values: int[], }
+type Pools Arena[5000]
+type Envelope union { Hold { pools: Arena[5000], } }
+type DefaultSingle union { Pool(Arena) default }
+type DefaultFields union { Pool { arena: Arena, } default }
+type Outer struct { pools: Holder[5000], spare: Arena, }
+
+fn F() void {
+    let mut single: DefaultSingle
+    let mut fields: DefaultFields
+    let mut smallSingles: DefaultSingle[2]
+    let mut smallFields: DefaultFields[2]
+    discard single
+    discard fields
+    discard smallSingles
+    discard smallFields
+    let mut unionSingles: DefaultSingle[5000]
+    let mut unionFields: DefaultFields[5000]
+    discard unionSingles
+    discard unionFields
+    let mut envelope := Envelope.Hold {}
+    discard envelope
+    let mut named: Pools
+    discard named
+    let mut pool: Arena[5000]
+    let mut nested: Arena[65][65]
+    let mut holders: Holder[5000]
+    let mut outer: Outer
+    let mut omitted := Outer { spare: Arena {} }
+    discard pool
+    discard nested
+    discard holders
+    discard outer
+    discard omitted
+}
+fn main() int { return 0 }

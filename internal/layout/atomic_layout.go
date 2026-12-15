@@ -90,6 +90,9 @@ func (r *Resolver) resolveAtomic(base ResolvedLayout, key string, requirement La
 	}
 	base.SizeBytes, base.AlignBytes, base.Completeness = objectSize, alignment, LayoutComplete
 	base.Atomic = ResolvedAtomicAccess{Representation: representation, SizeBytes: size, AlignBytes: alignment.Uint64()}
+	// The verified atomic alignment is target-mandated: no pack(N) reduces
+	// it (layout.md § 28(7)).
+	base.ExplicitMinAlign = new(big.Int).Set(alignment)
 	base.ValidBitPattern = contained.ValidBitPattern
 	base.Provenance = "atomic storage over " + contained.TypeIdentity + " (layout.md § 47.6)"
 	return r.publish(base, key)

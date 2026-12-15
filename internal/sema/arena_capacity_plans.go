@@ -13,6 +13,7 @@ import (
 type ArenaCapacitySource string
 
 const (
+	ArenaCapacityDefault ArenaCapacitySource = "empty-default"
 	ArenaCapacityUnknown ArenaCapacitySource = "unknown-backing"
 	ArenaCapacityBuffer  ArenaCapacitySource = "borrowed-byte-length"
 	ArenaCapacityRequest ArenaCapacitySource = "constructor-byte-request"
@@ -48,7 +49,19 @@ func (a *Analyzer) arenaCapacityFacts(call *ast.CallExpression, plan ResolvedAre
 				return cloneArenaCapacityFacts(creation.Capacity)
 			}
 		}
-		return ArenaCapacityFacts{Source: ArenaCapacityUnknown}
+		for _, creation := range a.arenaDefaultPlans {
+			if creation.Domain == plan.Domain {
+				return cloneArenaCapacityFacts(creation.Capacity)
+			}
+		}
+		for _, compact := range a.compactArenaDefaults {
+			for _, creation := range compact.Arenas {
+				if creation.Domain == plan.Domain {
+					return cloneArenaCapacityFacts(creation.Capacity)
+				}
+			}
+		}
+		return ArenaCapacityFacts{Source: ArenaCapacityUnknown, RetainsBackingOnReset: true}
 	}
 	facts := ArenaCapacityFacts{SourceToken: expressionToken(call.Arguments[0]),
 		RetainsBackingOnReset: true, GrowthAllowed: plan.Constructor == "Growable"}

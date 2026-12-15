@@ -519,6 +519,11 @@ specifications, historical schema snapshots, Semantic IR amendments, normative
 synchronization notes, and bounded implementation packages have different
 lifecycles.
 
+2026-12-15: dialect v15 §20A specifies compact fresh Arena-bearing fixed-array
+defaults through checked internal element constructors, including per-evaluation
+domain identity, ownership, effects and rejection of recursive or user callbacks.
+Implementation evidence remains in `lowering.sec-mlir-package19`.
+
 2026-12-14: dialect v15 §10 now specifies optional proven payload floors and
 allocation-site witnesses for MD-152 capacity violations, including consistency
 checks and the distinction from successful strict-capacity proofs. Live
@@ -928,3 +933,8 @@ reopening language semantics unless an implementation finding proves a genuine
 design defect.
 
 2026-11-06 As-property naming reconciliation (properties.md §12 naming rule): raw_pointers.md revision 2.2, unsafe.md, references.md, reference_model.md, lifetime_analysis.md, compiler_known_members.md and the P26 decision/sync references use `.AsRef` / `.AsRefMut` properties in unsafe blocks. The original MD-070 method examples are superseded by `rules/corrections/applied/md070-as-property-naming-correction-20261106.md`. As* members are properties; functional getters use Get*(). Semantic IR conversion realization remains gated by MD-084.
+
+2026-12-15: dialect v15 §36A specifies boolean effective `@noAlloc` metadata
+and its allocation-context verifier obligations, preserving P19 §62 and the
+attribute rulebook's transitive allocation guarantee. Implementation evidence
+belongs to lowering.sec-mlir-package19.

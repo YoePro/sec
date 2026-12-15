@@ -135,4 +135,15 @@ def Sec_AllocContextCompilerLocalOp : Sec_Op<"alloc_context.compiler_local", [De
   let hasVerifier = 1;
 }
 
+// MD-136: evaluate the canonical element default anew for each fixed-array
+// index. The factory has no arguments, context, failure or callbacks; unlike
+// array.default's template, Arena values are never copied. Sec Arena resource
+// effects preserve fresh domain creation across CSE/reordering.
+def Sec_ArrayDefaultEachOp : Sec_Op<"array.default_each", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let summary = "Construct fresh Arena-bearing defaults through an internal element factory";
+  let arguments = (ins FlatSymbolRefAttr:$callee);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
 #endif

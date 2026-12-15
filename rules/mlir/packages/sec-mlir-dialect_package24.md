@@ -159,6 +159,17 @@ Resolve **field offsets, tail padding, aggregate size/alignment** from the same 
 
 Maintain nominal identity during Semantic IR, P22 contract validation, and debug. Carrier layout may be reused only where the existing named-type/contract rule permits representation equivalence and required representation validity is enforced. Never treat carrier equality as proof that contract validation may be omitted. Layout erasure does not imply semantic type erasure. When embedding a named field, use its resolved carrier layout **plus** exact validity summary and original nominal provenance.
 
+## § 13A. Reconciliation with layout.md § 47 (MD-141, MD-142)
+
+Reconciled 2026-12-15 (correction § 11(4)). `rules/memory/layout.md` § 47 is the normative authority for §§ 9–14, 47 and 48 of this package; where wording here differs, § 47 wins.
+
+1. § 9: the typed scalar alignment facts of layout.md § 47.2 (keyed by representation class and width, with provenance) and the compiler layout revision are part of the plan key; a missing fact makes dependent layouts incomplete, never a fallback.
+2. § 10: `StrideOf(T)` is `AlignUp(Size(T), Align(T))`, zero when `Size(T) == 0`, raised only by a positively established array minimum; `ArraySize(T, N) = N × stride` (layout.md § 47.4(1)). A zero stride authorizes no pointer arithmetic or address identity.
+3. § 11: `bool` is 1 byte (`0x00`/`0x01` only), `rune` 4 bytes (Unicode scalar value), `byte`/`char` 1 byte; the storage representations are `IntegerStorage(8..256)` and `BinaryFloatStorage(32, 64)` (layout.md § 47.1).
+4. § 12: the decimal fields are placed with the ordinary struct rule of layout.md § 47.3(2) from the target's integer storage facts (layout.md § 47.4(2)); the physical `i32` field is the scale storage, distinct from public `.scale`.
+5. §§ 14 and 48: ordinary aggregate placement and alignment follow layout.md § 47.3; explicit `pack`/`minAlign`/`byteOffset` follow MD-019 (layout.md §§ 27–29, 47.3(4)).
+6. One layout authority (layout.md § 47.5): Sema, Semantic IR, LSP, MLIR lowering and the P18 dynamic-array and P19 Arena consumers take size, alignment and stride from the same resolver for the selected plan; none invents an array or Arena alignment.
+
 ## § 14. Struct layout
 
 For stored fields in **declaration order**, resolve each field layout, compute aligned offset from previous end, record padding gap, compute aggregate alignment and checked final rounded size. Exclude properties/methods/nested types/static associated storage. For explicit valid offsets/packing (only after owning syntax decision), resolve the constraints instead of using native placement. No backend field reordering. Field identity is stable even if offset is zero or equal for zero-sized fields.

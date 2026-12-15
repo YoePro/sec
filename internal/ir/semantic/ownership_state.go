@@ -144,6 +144,16 @@ func verifyDestructionPlanGraph(module *Module) error {
 				}
 			}
 		case "fixed-array":
+			// Named fixed arrays retain their nominal owner type while the
+			// destruction recipe follows its represented array carrier.
+			// Rules: rules/memory/copy_move.md §4.1; P19 §166.
+			for typ.Kind == TypeNamed {
+				var ok bool
+				typ, ok = module.Types.Lookup(typ.Base)
+				if !ok {
+					return fmt.Errorf("fixed-array destruction plan %q has an invalid nominal carrier", plan.ID)
+				}
+			}
 			if typ.Kind != TypeArray || plan.Element == "" || plan.ElementCount != typ.Length {
 				return fmt.Errorf("fixed-array destruction plan %q needs one element plan and the exact count", plan.ID)
 			}

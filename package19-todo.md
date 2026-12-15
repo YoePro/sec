@@ -240,6 +240,12 @@ runtime (§§ 143–148, 162–163).
   direct-call forwarding, entry-root target context, spawn and foreign-ABI
   boundaries. Open: compiler-local and explicit-Arena contexts, exported
   wrappers, indirect calls.
+
+  One division, 2026-12-15: **P19-10A is complete** — effective `@noAlloc`
+  transport and enforcement for represented operations/calls, independently of
+  ambient context availability (§§61–62). **P19-10B remains open** — compiler-local
+  and explicit-Arena producers, profile-aware selection and indirect calls, kept
+  together without further subdivision. The parent P19-10 remains partial.
 - [x] P19-11 — Ordered effects and per-operation effect summaries; Arena
   resource identity; allocation not CSE-safe and not movable across
   Reset/Release (§§ 65–69).
@@ -255,28 +261,12 @@ runtime (§§ 143–148, 162–163).
   Reset ordering and parameter backing across three depths and no/32/64-bit
   plans. This is the Sema effect contract; IR production, schema and physical
   optimization/provider implementation remain separate open points.
-- [ ] P19-12 — Plans and read-only queries: Arena state plans, operation
-  plans (create, allocation, reset, release) (§§ 70–76).
-  Partial 2026-11-16 (P19-04/05/07/08/12; P19-06 completed separately): constructor/allocation/reset/release
-  read-only queries publish represented decisions at successful final-body
-  analysis. They retain borrowed/owned and fixed/growable facts, byte capacity
-  versus element counts, stable Result/AllocationError contracts, failure
-  atomicity, explicit Arena context, canonical allocation/domain/epoch IDs,
-  receiver/backing Places and element defaultability/trivial destruction.
-  Mutation tests cover nested type/Place facts, identities and reanalysis;
-  invalid allocation/dependency forms get no operation plan. Unresolved facts
-  stay named instead of defaulted. Remaining: full layout/default and checked
-  extent/capacity/growth plans, provider/reclamation and retained-borrow
-  lifetime contracts, state versions, epoch exhaustion/rekey and implicit
-  destruction. P19-04/05/07/08 are completed at their recorded boundaries; P19-12 remains partial.
-
-  Partial update 2026-11-16 (P19-10/12/28): allocation-context analysis facts
-  now consume stored successful Arena operation contexts. Explicit selected
-  domains stay distinct from constructor-created domains and ambient backing
-  context, including in diagnostics presentation. Known semantic availability
-  does not certify a physical provider. Missing/conflicting plans stay unknown;
-  read-only queries perform no inference or identity allocation. Context
-  propagation/callable summaries and separate-compilation metadata remain open.
+- [x] P19-12 — Plans and read-only queries: Arena state and operation
+  plans (create, allocation, reset, release) (§§70–76). Closed 2026-12-15 at
+  P19's logical Sema/Semantic IR boundary. See the clause-by-clause evidence
+  below. Existing context producers and strict successful-capacity proofs
+  remain P19-10/P19-26/P19-37; physical provider execution is outside P19's
+  acceptance boundary and is not a forward dependency.
 
 - [~] P19-13 — Allocation-context callable summary, context origin, basic
   Arena demand summary, demand semantics, interprocedural demand boundary,
@@ -781,3 +771,156 @@ Result: 46 Met, 6 Partial, 1 Open, 1 Not run. Package 19 stays partial.
    destruction; `Alloc[T]` slices need P16.
 4. E/F schema 15 — after schemas 11–14 exist.
 5. G/H throughout, with blocked items marked as such.
+
+## MD-136 aggregate-default remainder closed — 2026-12-15
+
+The existing MD-136 partial is complete at P19's Sema/Semantic IR/schema-15
+boundary, including large and nested arrays (also individually small extents
+whose product crosses the old preview limit), named fixed arrays, omitted
+struct/union fields, mixed range defaults and empty owning-array fields.
+`sec.array.default_each` invokes an internal element constructor separately
+for every index, preserving fresh runtime Arena domains without template copies
+or O(N) AST/IR expansion. Constructors are private, context/parameter-free,
+allocation-free canonical defaults with an acyclic call graph; effects retain
+fresh creation through CSE/canonicalization and symbol DCE retains callees.
+P17 owns the resulting aggregate's destruction and transfers.
+
+Source snapshots preserve named carriers and detach defaults/capacities/sites;
+reanalyzing the synthesized AST builds fresh facts. The old large-array
+failure test is replaced by source acceptance and actual dialect/ownership/
+cleanup/destruction verification on armv7 and amd64. Native Arena execution,
+physical descriptor/provider ABI and provider-backed growth remain outside
+P19 acceptance. No later-package dependency or new MD is introduced.
+
+P19: 62 implemented/5 remaining/5 partial -> 63 implemented/5 remaining/4 partial.
+No new checklist subdivision. The five remaining points retain their existing
+context/capacity/integration owners. Full P19 is not yet closed.
+
+
+## P19-12 plan/query completion — 2026-12-15
+
+| Contract | Implementation and evidence |
+| --- | --- |
+| §70 state/owner facts | Recorded owner type, move-only class, canonical P17 destruction ID, backing/storage/authority/capacity and epoch facts. State transition is establish, advance-on-success or terminal domain end; representation numbering is independent of epochs. |
+| §71 decisions before builder | Sema records the transition, checked arithmetic and dependency proof. The builder checks these saved facts; it does not rerun dependency checking or decide arithmetic requirements. |
+| §72 creation | Existing domain/epoch, backing/growth, failure/default and storage plans are retained. Empty default capacity survives subsequent queries with its frozen growth policy; requested provider bytes never become delivered backing evidence. |
+| §73 allocation | Canonical layout/default, count/range and Result/reference/effect plans plus target-width checked multiply, align-up, end-offset, capacity and initialization-before-commit. An arbitrary-precision exact payload is not a fit/representability certificate. Zero count bypasses storage/growth at execution. |
+| §74 Reset | Successful dependency-check provenance, retained backing contract, independent state advance, MD-140 checked exhaustion or MD-153 consumed-guard proof. No rekey policy is invented. |
+| §75 Release | Terminal state/domain, consuming owner, P17 destruction identity and cleanup cancellation, retained backing loan and parent dependencies; existing storage authority distinguishes borrowed/empty backing from unresolved provider reclamation. |
+| §76 immutable queries | Saved successful operations only. Owner/type/Place/reference-origin/check/capacity snapshots are detached; queries allocate no identities and infer nothing. Invalid or unavailable plans remain absent/unresolved. |
+
+Tests cover exact/dynamic/zero element counts, all analysis depths, repeated
+analysis, actual armv7/amd64 layouts, branch/loop/deferred execution, Reset and
+explicit Release. Thirteen malformed arithmetic plans fail readiness; a 104-bit
+payload remains exact on a 32-bit target. The source fixture reaches serialized
+IR and actual schema-15 Arena/context/place/reference/cleanup/destruction/ownership
+verification on both widths. Existing P19 integration tests retain their coverage.
+The high-level checked Arena operations retain their established text/schema;
+this completes producer plans, not physical Arena execution.
+
+P19: 63 implemented/5 remaining/4 partial -> 64/5/2. One actual P19-12 point is
+closed; the other partial removed was the older duplicate combined
+P19-04/05/07/08/P19-12 bookkeeping row. It is consolidated into P19-12, not
+counted as a second implementation. Lowering: 713 implemented/87 remaining/7
+partial. P19 stays partial for context producers and strict capacity proofs.
+
+
+## Arena slice holder discard — BUG-000078 fixed, 2026-12-15
+
+`discard` of a slice returned through Arena Result/try joins now materializes
+Sema's canonical holder-read facts through the existing P15 path before ending
+the borrow. No element is read, no backing is released, and ordinary Result
+unwraps and reference/validity checks are unchanged. Repeated unavailable
+`discard` remains a no-op. The original source fixture permanently uses direct
+slice discards; source/transport/native tests on armv7 and amd64 check matching
+holder-read/end metadata for empty/dynamic counts, branches, loops, bodyless try,
+terminating local handlers and same-Arena recovery/reborrow.
+
+Full Sema 66.218s, Semantic IR 21.539s and native-enabled emitter 42.811s pass;
+focused IR/emitter race 1.666s/19.167s, vet and traceability pass. No dialect/C++
+change or physical Arena execution is claimed. No manual /tmp files were created.
+
+A different mixed-policy recovery case also fails for an ordinary `.Len` read:
+Arena.Alloc's success is dynamic-epoch Arena storage and its recovery is a proven
+local-buffer slice. The current IR holder-coverage contract cannot represent
+both under one read policy. BUG-000079 and the explicit P19 remaining point
+track this source/IR/dialect gap; the verifier remains strict. Fixture:
+`testdata/lowering/package19_discard_mixed_origin.sec` (valid source, incomplete
+IR lowering). This is not a missing language decision or a later-package
+prerequisite.
+
+No new implemented checklist slice is counted for the bug fix. P19 is now
+64 implemented/6 remaining/2 partial; lowering is 713/88/7. The remaining
+increase is the newly exposed mixed-policy recovery defect, explicitly recorded.
+
+
+## Result recovery origin safety — BUG-000079 progress, 2026-12-15
+
+Source-side origin propagation is corrected: the Result carrier's successful
+reference origin is joined with every continuing expression or block recovery
+value. Terminating handlers do not contribute a recovered origin. Handler
+backing loans transfer to the receiving holder; local fallback mutation and
+escape through an otherwise caller-backed Arena result are rejected using the
+existing borrow/escape diagnostics. Try queries detach their new origin lists.
+Reborrows preserve the Arena referent's domain/epoch storage instead of the
+local holder's storage. Equal-domain/equal-epoch Arena joins retain one dynamic
+policy; different domains, generations, mixed storage and unknown domains do
+not acquire that certificate. The borrow-binding dispatcher was extracted
+from analyzer.go into borrow_holder_bindings.go with rule references; its old
+traceability exemption was removed, with no new baseline entries.
+
+Mixed Arena/local joins are now explicitly uncheckable and stop at a located
+UnsupportedFeatureError before malformed IR can reach serialization. Source
+analysis still accepts safe mixed-origin source. Same-Arena recovery continues
+through actual armv7/amd64 dialect verification. No generic Result unwrap,
+reference guard, holder coverage rule or physical representation was weakened.
+
+MD-167 records the representation question raised by layout.md §§21(6),22(6):
+where Arena-slice epoch metadata is associated and how proven/dynamic reference
+representations are selected after a join. It is distinct from Claude's MD-168
+for the physical Arena owner value. Physical P24/P27 execution is not a P19
+prerequisite. Selected-policy high-level IR/dialect support remains explicit
+implementation work; BUG-000079 and its existing remaining point stay OPEN.
+P19 counts stay 64 implemented/6 remaining/2 partial; no completed slice added.
+
+Validation: full Sema 56.840s, Semantic IR 17.422s and native-enabled emitter
+37.871s pass. Focused race: Sema 2.154s, actual Arena/holder/slice IR tests
+3.248s, emitter 15.032s; vet and traceability pass. Expression and prefixed block
+recoveries run at three depths, two analysis runs and both target widths;
+negative mutation/escape fixtures retain source-located IDs/help. An initial
+one-line block test had invalid parser layout and was corrected to a multiline
+block with an explicit recovered binding before the final focused/race passes.
+No C++/schema changes, new lit run, full repository/compiler CLI/LSP acceptance
+or physical Arena execution is claimed. No manual /tmp files were created;
+the temporary source-inspection probe was removed.
+
+## P19-10A allocation guarantee closed — 2026-12-15
+
+The existing large P19-10 remainder was divided once: the complete allocation
+contract is P19-10A; context producers and indirect calls stay together as
+P19-10B. Effective source guarantees are retained in optional `Function.NoAlloc`
+and schema-15 `sec.no_alloc = true`, with canonical `MayAllocate` knowledge.
+IR/transport and dialect verification require positive allocation freedom and
+no hidden context, check reachable synchronous call closures (including cycles),
+defer regions and custom free bodies through the existing destruction graph.
+Missing/unknown effects cannot certify a guarantee. New/Alloc still allocate
+with pre-acquired backing; borrowed FromBuffer, Reset/Release and empty defaults
+are not classified as allocation merely because they use an Arena. Foreign and
+imported declarations retain their positive-contract trust boundary.
+
+Source positives and four diagnostic negatives run on armv7/amd64, hosted/noalloc
+and all three analysis depths. Verified IR roundtrips and actual native emission
+retain the guarantee; forged summaries/bodies, unknown foreign effects and custom
+cleanup contracts are rejected. Unsupported callable producers retain their
+existing readiness gates. No physical ABI/provider work or mixed-policy recovery
+completion is claimed; BUG-000079 and MD-167 remain open.
+
+P19: 64 implemented/6 remaining/2 partial -> **65/6/2**. Lowering: **714/88/7**.
+Remaining does not decrease: one large point was divided once, and one of its two
+parts was completed. P19-10B will not be divided again.
+
+Validation: full Sema 52.829s, Semantic IR 15.567s and native-enabled emitter
+34.099s pass; final focused race Sema 2.015s / IR 1.126s / emitter 1.554s,
+traceability 0.386s and vet pass. Rebuilt optimizer and 333/333 lit pass.
+Ledger: 0 problems/47 fragments; 214 P19 paths valid; formatting/diff clean.
+Full repository/CLI/LSP suites and physical execution were not run.

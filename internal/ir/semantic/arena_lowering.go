@@ -9,12 +9,6 @@ import (
 	"sec/internal/sema"
 )
 
-// arenaDependencyProof names the dependency legality Sema established: a
-// program that analyzed without errors has no validity-preserving dependency
-// crossing the Reset (arena.md §§ 37-38; P19 § 37). It is a provenance
-// name, not a new analysis.
-const arenaDependencyProof = "sema-dependency-check"
-
 // buildArenaCall lowers the Arena operations whose plans are complete
 // without a layout or provider: Arena.FromBuffer creation and Reset of a
 // borrowed Arena created in the same function. Every other Arena operation
@@ -35,6 +29,9 @@ func (fb *functionBuilder) buildArenaCall(call *ast.CallExpression) (builtValue,
 	}
 	if fb.owner.maxPackage < arenaLoweringPackage {
 		return builtValue{}, true, fb.unsupported("Arena operations require package 19", token)
+	}
+	if plan.StateTransition == "" || plan.StateTransition != sema.ArenaStateTransitionOf(plan.Operation) {
+		return builtValue{}, true, fb.unsupported("Arena operation without a resolved state transition", token)
 	}
 	if len(plan.Unresolved) != 0 {
 		return builtValue{}, true, fb.unsupported("Arena "+string(plan.Operation)+" with unresolved plan facts ("+plan.Unresolved[0]+")", token)
@@ -71,6 +68,18 @@ func (fb *functionBuilder) nextArenaState(domain sema.InvalidationDomainID) (uin
 	after := fb.freshArenaState(domain, before)
 	fb.arenaStates[domain] = after
 	return before, after, true
+}
+
+// nextPlannedArenaState numbers the current state and fresh successor after
+// checking Sema's transition. Version IDs are representation names; they do not
+// decide whether the operation mutates, ends its domain, or advances its epoch.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md §§71–75,121.
+func (fb *functionBuilder) nextPlannedArenaState(plan sema.ResolvedArenaOperationPlan) (uint32, uint32, bool) {
+	want := sema.ArenaStateTransitionOf(plan.Operation)
+	if plan.StateTransition != want || (want != sema.ArenaStateAdvance && want != sema.ArenaStateEnd) {
+		return 0, 0, false
+	}
+	return fb.nextArenaState(plan.InvalidationDomain)
 }
 
 // freshArenaState numbers a state version of domain above every version
@@ -266,7 +275,7 @@ func (fb *functionBuilder) buildArenaReset(call *ast.CallExpression, plan sema.R
 	if plan.BackingKind == sema.ArenaBackingCallerSupplied {
 		known, backing, retained = true, sema.ArenaBackingCallerSupplied, 0
 	}
-	if !known || plan.BackingKind != backing || plan.StateBefore == 0 || plan.EpochBefore == 0 || plan.EpochAfter == plan.EpochBefore {
+	if plan.DependencyProof == "" || !known || plan.BackingKind != backing || plan.StateTransition != sema.ArenaStateAdvance || plan.EpochBefore == 0 || plan.EpochAfter == plan.EpochBefore {
 		return builtValue{}, fb.unsupported("Arena Reset of an Arena not created by FromBuffer or default in this function", token)
 	}
 	place, ok, err := fb.arenaReceiverPlace(member.Object, plan, token)
@@ -277,7 +286,7 @@ func (fb *functionBuilder) buildArenaReset(call *ast.CallExpression, plan sema.R
 		// MD-140: never an unchecked Reset when the epoch policy is unresolved.
 		return builtValue{}, fb.unsupported("Arena Reset without a resolved epoch-advance plan (MD-140)", token)
 	}
-	stateBefore, stateAfter, numbered := fb.nextArenaState(plan.InvalidationDomain)
+	stateBefore, stateAfter, numbered := fb.nextPlannedArenaState(plan)
 	if !numbered {
 		return builtValue{}, fb.unsupported("Arena Reset without a numbered owner state", token)
 	}
@@ -286,7 +295,7 @@ func (fb *functionBuilder) buildArenaReset(call *ast.CallExpression, plan sema.R
 		Kind: OpArenaReset, Operands: []ValueID{place.id}, Location: location(token),
 		Arena: &ArenaOperationFacts{StateBefore: stateBefore, StateAfter: stateAfter,
 			EpochBefore: uint32(plan.EpochBefore), EpochAfter: uint32(plan.EpochAfter),
-			BackingKind: backing, GrowthKind: plan.GrowthKind, RetainedBorrow: retained, DependencyProof: arenaDependencyProof,
+			BackingKind: backing, GrowthKind: plan.GrowthKind, RetainedBorrow: retained, DependencyProof: plan.DependencyProof,
 			ProviderPlan: plan.ProviderPlan,
 			EpochAdvance: ArenaEpochAdvanceFacts{Form: string(plan.EpochAdvance.Form), Proof: plan.EpochAdvance.Proof,
 				LogicalEpochBits: plan.EpochAdvance.LogicalEpochBits, Exhaustion: string(plan.EpochAdvance.Exhaustion),
@@ -327,7 +336,7 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 	if fb.arenaDefaults[plan.InvalidationDomain] && plan.BackingKind == "none" {
 		known, backing = true, "none"
 	}
-	if !named || !known || plan.BackingKind != backing || plan.EpochBefore == 0 || plan.EpochAfter != 0 {
+	if plan.DependencyProof == "" || !named || !known || plan.BackingKind != backing || plan.EpochBefore == 0 || plan.EpochAfter != 0 {
 		return builtValue{}, fb.unsupported("Arena Release of an Arena not created by FromBuffer or default in this function", token)
 	}
 	fact, bound := fb.owner.analyzer.ResolvedBindingOf(identifier)
@@ -349,7 +358,7 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 	if len(fb.owner.analyzer.ResolvedOwnedCleanupCancellationsAt(call.Token.File, call.Token.Line, call.Token.Column)) == 0 {
 		return builtValue{}, fb.unsupported("Arena Release without a resolved cleanup cancellation", token)
 	}
-	stateBefore, stateAfter, numbered := fb.nextArenaState(plan.InvalidationDomain)
+	stateBefore, stateAfter, numbered := fb.nextPlannedArenaState(plan)
 	if !numbered {
 		return builtValue{}, fb.unsupported("Arena Release without a numbered owner state", token)
 	}
@@ -370,7 +379,7 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 		Kind: OpArenaRelease, Operands: []ValueID{arena.ID}, Location: loc,
 		Arena: &ArenaOperationFacts{StateBefore: stateBefore, StateAfter: stateAfter,
 			EpochBefore: uint32(plan.EpochBefore), BackingKind: backing, GrowthKind: plan.GrowthKind,
-			RetainedBorrow: retained, DependencyProof: arenaDependencyProof, ProviderPlan: plan.ProviderPlan},
+			RetainedBorrow: retained, DependencyProof: plan.DependencyProof, ProviderPlan: plan.ProviderPlan},
 		Backing: facts,
 	})
 	fb.emitAll(fb.ownedCancels(fact.ID, action, "released", false, loc))

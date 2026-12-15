@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
+- Last updated: 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
 - Document revision: 2.1
 - Sec language version: 0.1
 - Canonical path: `rules/memory/layout.md`
@@ -393,6 +393,8 @@ decimal128:
 
 § 20(8) The payload is not NUL-terminated and the data pointer is not a C string (`rules/platform/ffi.md`). An empty string has byte count zero; its data pointer is never read. Static literal payload is immutable, read-only static data with no runtime allocation. The descriptor of § 20(6)–(7) is also the descriptor of the `freestanding` and `rtos` plans (owner decision 2026-12-13), with the byte count at that plan's index width (for example 32 bits on Cortex-M, RISC-V32 and wasm32, 64 bits on wasm64); on those plans static literal payload is read-only static data (for example flash or rodata). A target profile not named here keeps § 20(2) plan selection until its plan records a descriptor.
 
+§ 20(9) **StringView descriptor (owner decision 2026-12-15; `types.md` § 9.5(14)).** On the plans of § 20(6)–(8) a `StringView` is the same two-field shape as the string descriptor: `data`, the address of the view's first UTF-8 byte, then `byte_len`, the view's UTF-8 byte count at the plan's index width. Its rune count (`Len`) is computed, never stored. The shape is not an FFI/ABI-visible layout.
+
 ---
 
 ## § 21 Collection descriptors
@@ -406,6 +408,10 @@ decimal128:
 § 21(4) Capacity/length fields and pointer/reference representation are defined by the canonical collection/layout/profile model.
 
 § 21(5) Safe slice/view descriptors are non-owning and must preserve reference-model validity requirements.
+
+§ 21(6) **Slice descriptor (owner decision 2026-12-15).** On the `hosted`, `freestanding` and `rtos` plans a safe slice `ref T[]`/`ref mut T[]` is exactly two fields in this order: `data`, the address of the first element, then `len`, the element count as an unsigned integer of the plan's index (pointer) width. There is no capacity, owner or byte-length field; a zero-length slice has `len` 0 and its `data` is never dereferenced. The element layout does not change the descriptor's size or alignment.
+
+§ 21(7) **Owning dynamic-array descriptor (owner decision 2026-12-15).** On the same plans an owning dynamic array `T[]` (P18, move-only) is exactly four fields in this order: `data` (address of the first element of the separate backing, § 21(3)), `len` and `capacity` (unsigned integers of the plan's index width; `.Len` and `.Capacity` are distinct observations, MD-058), then `allocator`, the address of the allocation context that owns the backing. An empty array with no backing has `capacity` 0 and its `data` is never dereferenced.
 
 ---
 
@@ -421,6 +427,8 @@ decimal128:
 
 § 22(5) Safe-reference layout is distinct from `RawPtr[T]` layout even where both happen to be one machine word on a target.
 
+§ 22(6) **Reference representations (owner decision 2026-12-15).** A proven reference (§ 22(2)) is the machine data address alone. A reference whose validity is checked dynamically under the epoch model is exactly three fields in this order: `address` (the referent's data address), `domain` (the address of its invalidation-domain record) and `epoch` (the expected epoch as an unsigned integer of the plan's logical epoch width, 64 bits by default on 32- and 64-bit targets alike; `reference_model.md` §§ 33–34). The policy is selected per reference by the plan and proof facts, never by the source type; an unselected policy keeps the layout unsupported. The epoch is never narrowed to the pointer width.
+
 ---
 
 ## § 23 RawPtr layout
@@ -432,6 +440,8 @@ decimal128:
 § 23(3) Capability/tagged/non-flat targets may require richer raw-pointer representation than an integer.
 
 § 23(4) Layout must not derive safe-reference metadata from raw-pointer representation.
+
+§ 23(5) In the default data address space `RawPtr[T]` is the plan's data address. In a plan-supplied address domain it is an unsigned integer of exactly that domain's address width when the plan records an alignment fact for it; otherwise the layout is unsupported. A domain address is never truncated or widened to the pointer width.
 
 ---
 
@@ -464,6 +474,8 @@ decimal128:
 § 25(5) Generic instantiation may introduce a cycle even when the generic declaration alone does not.
 
 § 25(6) **Amendment Owner (2026-12-01, Sec 0.1.1, `rules/memory/owner.md` §§ 2(2), 7(1)).** `Owner[T]` is an indirection/storage boundary in the by-value dependency graph: its carrier has a finite target-resolved layout independent of the inline layout of `T`, so `next: Owner[List[T]]` and `next: Option[Owner[Node[T]]]` break the cycle. No pointer size, field list, ABI or niche representation is promised. `PreparedOwner[T]` is likewise finite. A finite carrier does not prove that the payload can be constructed on a target.
+
+§ 25(7) **Owner representation (owner decision 2026-12-15).** On the `hosted`, `freestanding` and `rtos` plans `Owner[T]` and `PreparedOwner[T]` are exactly two fields in this order: `address`, the non-null address of the payload (or reserved storage) in the Arena backing, then `domain`, the address of the owning ArenaDomain record. Owning storage still creates no stale-capable handle (`owner.md` § 4(4)); the stored domain does not by itself establish domain equality (`owner.md` § 4(3)). § 25(6) keeps the carrier finite for any `T`.
 
 ---
 
@@ -501,7 +513,7 @@ decimal128:
 
 § 28(1) An explicit alignment contract may raise or otherwise constrain alignment according to target rules.
 
-§ 28(2) Requested alignment must be target-supported.
+§ 28(2) Requested alignment must be target-supported. On a target with a verified data layout (§ 47.2) every power of two up to the native-track code generator's documented maximum alignment of 2^32 bytes is supported for explicit `minAlign(N)` and `pack(N)`; the resulting sizes, offsets and strides remain bounded by the maximum byte extent of § 7(7). A target without verified layout facts supports no explicit alignment above its unresolved facts (owner decision 2026-12-15; whether another limit or a per-target platform fact is needed is investigated in MD-165).
 
 § 28(3) Explicit alignment affects placement/size but not semantic type compatibility by itself.
 

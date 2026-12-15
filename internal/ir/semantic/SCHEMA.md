@@ -79,3 +79,25 @@ maps retained package sections to canonical semantic responsibilities and the
 live implementation owners. Use it when a package changes this schema; package
 implementation inventories and acceptance reports stay outside the canonical
 semantic rulebook.
+
+The MD-136 compact default extension (2026-12-15) adds `array.default-each`
+with an existing FunctionID callee, fixed element/count facts and an owned
+array result. Optional `Function.DefaultFactory` is omitted when false; older
+modules retain their meaning and transport shape. The verifier checks the
+complete acyclic, allocation-free constructor graph and rejects arbitrary
+callbacks/context/foreign execution. This is an additive operation/metadata
+extension: old strict readers reject an unknown operation or present unknown
+field, rather than treating it as a template copy. Semantic IR Version and
+serialization version remain unchanged. The dialect representation is v15
+§20A; physical Arena lowering remains a separate boundary.
+
+The P19 allocation-guarantee extension (2026-12-15) retains effective
+`Function.NoAlloc` as an optional boolean, omitted when false. It supplements
+the existing canonical `MayAllocate` knowledge rather than replacing it or
+changing a source function type. Transport verification checks the positive
+contract, represented allocation operations, synchronous callees, deferred
+regions and custom destruction bodies. Older transport readers reject a
+present unknown field. Existing modules without the field retain their meaning;
+this additive guarantee transport does not change numeric schema authorities.
+Schema-15 emission records `sec.no_alloc = true` with the allocation summary,
+verified by `--sec-verify-allocation-contexts` (dialect v15 §36A).

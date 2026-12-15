@@ -880,7 +880,6 @@ internal/sema:(*Analyzer).assignmentIntegerValue
 internal/sema:(*Analyzer).beginDefinitionJournal
 internal/sema:(*Analyzer).beginTryProtection
 internal/sema:(*Analyzer).bindAvailabilityPlaceRoot
-internal/sema:(*Analyzer).bindBorrowHoldersFromExpression
 internal/sema:(*Analyzer).bindDefinition
 internal/sema:(*Analyzer).bindDefinitions
 internal/sema:(*Analyzer).bindingMayBeEmpty
@@ -1922,7 +1921,6 @@ internal/sema:joinPlaceRelationships
 internal/sema:kindForNamed
 internal/sema:layoutCycleDiagnostic
 internal/sema:layoutDeclarationKindOf
-internal/sema:layoutRequirementOf
 internal/sema:leastCommonMultiple
 internal/sema:legacyArrayLength
 internal/sema:legalForeignType

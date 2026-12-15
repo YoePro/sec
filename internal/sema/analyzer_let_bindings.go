@@ -72,7 +72,7 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 	}
 	if ok && stmt.Value == nil && stmt.Mutable && stmt.Address == nil {
 		resolution := DefaultValueOf(declaredType)
-		stmt.Value = defaultExpression(resolution, declaredType, stmt.Name.Token)
+		stmt.Value = a.defaultExpression(resolution, declaredType, stmt.Name.Token)
 		stmt.SynthesizedDefault = stmt.Value != nil
 		a.recordSynthesizedDefaultTypes(stmt.Value, declaredType)
 		if stmt.Value == nil {
@@ -177,7 +177,17 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 		return
 	}
 
+	// Reanalysis may receive the same mutated AST; rebuild compact facts
+	// from the current declared type rather than retaining old plan identities.
+	if stmt.SynthesizedDefault && needsCompactArenaDefault(DefaultValueOf(declaredType)) {
+		if _, exists := a.compactArenaDefaults[stmt.Value]; !exists {
+			stmt.Value = a.defaultExpression(DefaultValueOf(declaredType), declaredType, stmt.Name.Token)
+		}
+	}
 	var exprType Type
+	if typ, compact := a.recordCompactArenaDefault(stmt.Value); compact {
+		exprType = typ
+	}
 	if stmt.SynthesizedDefault && declaredType.Kind == ArrayType && arrayShapeOf(declaredType) == ArrayShapeFixed && !a.materializedArenaArrayDefault(stmt.Value, declaredType) {
 		// SEC-MLIR Package 14 sections 24-26: the compact DefaultResolution is
 		// authoritative. The bounded legacy ArrayLiteral may be empty for large N

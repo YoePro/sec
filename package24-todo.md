@@ -267,31 +267,30 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
 
 ## D. Resolve scalar and aggregate storage layouts
 
-- [ ] P24-16 — Resolve bool, byte, char, rune, fixed signed/unsigned 8–256-bit
+- [x] P24-16 — Resolve bool, byte, char, rune, fixed signed/unsigned 8–256-bit
   integers, target-sized integers, fixed floats and plain target-width float.
   Preserve source scalar kind/provenance and separately record valid bit-pattern
   requirements; do not lower semantic sign/type identity to raw bits early.
 
-  Partial 2026-11-18: `resolveScalar` resolves byte/char, signed/unsigned
-  8–256 bits, int/uint/float at plan width and float32/float64. It keeps the
-  scalar kind and a validity predicate. Two gaps keep the item open:
-  - Alignment comes only from plan alignment facts, which no target supplies.
-  - bool and rune storage sizes are undefined.
-  Both are MD-141, so those layouts are incomplete. Since 2026-11-19,
-  `sema.LayoutRequirementOf` (`internal/sema/layout_requirements.go`) maps
-  every Sema scalar to its requirement with canonical identity, scalar kind and
-  width; target-sized int/uint/float take the plan width. Each size is checked
-  against the § 7(7) maximum extent.
-- [ ] P24-17 — Resolve decimal/decimal128 carrier layouts as `{i64,i32}` and
+  Implemented (reconciled 2026-12-15; MD-141 implemented 2026-11-20):
+  `resolveScalar` resolves bool (1 byte, IntegerStorage(8), `0x00`/`0x01`
+  only), byte/char, rune (4 bytes, IntegerStorage(32), no surrogates),
+  signed/unsigned 8–256 bits, int/uint/float at plan width and
+  float32/float64, with alignment from the plan's typed representation facts
+  (layout.md § 47.1–47.2), the scalar kind kept and validity recorded
+  separately. A missing fact stays incomplete. Tests: `TestScalarLayouts`
+  (32/64-bit), `TestScalarAlignmentIsKeyedByRepresentation`,
+  `TestLayoutRequirementOf`, `TestTargetIntegerLayoutConsistency`.
+- [x] P24-17 — Resolve decimal/decimal128 carrier layouts as `{i64,i32}` and
   `{i128,i32}` under the same plan, including field offsets, aggregate alignment
   and tail padding. Distinguish public decimal scale from its physical i32
   field and reject obsolete/truncating generator shapes.
 
-  Partial 2026-11-19: `resolveDecimal` resolves decimal and decimal128 as a
-  `coefficient` field (int64/int128) and a separate `scale-storage` int32
-  field. Any other carrier width is invalid. Offsets, aggregate alignment and
-  tail padding wait on the native aggregate rule (MD-142), so both stay
-  incomplete.
+  Implemented (reconciled 2026-12-15; MD-142): `resolveDecimal` places
+  `coefficient` (int64/int128) then `scale-storage` int32 with the ordinary
+  struct rule (layout.md § 47.4(2)); any other carrier width is invalid.
+  Tests: `TestDecimalCarriers` (offsets [0 8]/[0 16], sizes 16/32, and
+  decimal128 size 24 with an 8-byte i128 alignment fact).
 - [x] P24-18 — Resolve named and constrained types as carrier layout plus exact
   nominal/contract validity provenance. Representation reuse cannot bypass P22
   validation or erase nominal identity/debug facts.
@@ -304,28 +303,32 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   mapping produces it from `NamedBase` and `Contracts`. Layout performs no
   value validation, so P22 validation is untouched.
   Tests: `TestNamedLayouts` and `TestLayoutRequirementOf`.
-- [ ] P24-19 — Resolve structs in declared stored-field order: recursively
+- [x] P24-19 — Resolve structs in declared stored-field order: recursively
   resolve field layout, align each offset, record padding, calculate aggregate
   alignment/final size and preserve `FieldIdentity` independently of offset.
   Exclude methods/properties/static/nested declarations and never reorder.
 
-  Partial 2026-11-19: every stored field from `Type.Fields` is resolved in
-  declaration order, which excludes methods, properties, statics and nested
-  declarations. Each field keeps its index, name and layout, with no offset.
-  Invalid or unsupported fields propagate with their path, and by-value
-  cycles report their full path. An empty struct is complete with size 0 and
-  alignment 1 (layout.md § 24(6)). Offsets, padding, aggregate alignment and
-  size wait on MD-142.
-- [ ] P24-20 — Resolve `T[N]` as exactly N inline slots using checked canonical
+  Implemented (reconciled 2026-12-15; MD-142): stored fields from
+  `Type.Fields` are placed in declaration order with
+  `Offset = AlignUp(C, A[i])`, interior/tail padding, aggregate alignment
+  `max(1, A[i])` and checked size (layout.md § 47.3); zero-sized fields share
+  offsets with their identity kept; an empty struct is size 0/alignment 1
+  (§ 24(6)); by-value cycles report their path. MD-019 modifiers go through
+  `resolveExplicitStruct`. Tests: `TestStructLayouts`,
+  `TestExplicitStructPlacementFailsClosed`, Sema
+  `TestExplicitStructLayoutsResolve`, `TestStructLayoutCyclesAreRejectedWithPath`.
+- [x] P24-20 — Resolve `T[N]` as exactly N inline slots using checked canonical
   stride/count arithmetic. Support zero-length and zero-sized-element layouts
   without manufacturing addresses; avoid N-way construction/destruction
   expansion for huge counts.
 
-  Partial 2026-11-19: `resolveArray` records the element layout and the exact
-  `big.Int` count, never expanding it. An array whose unpadded extent
-  (element size × count) already exceeds the § 7(7) maximum is invalid with
-  the requested extent and the target maximum. Stride, alignment and total
-  size wait on MD-142, including the stride of zero-sized elements.
+  Implemented (reconciled 2026-12-15; MD-142): `resolveArray` uses
+  `SizeArithmetic.StrideOf`/`ArraySize` (stride `AlignUp(Size, Align)`, zero
+  for zero-sized elements, `N × stride`), keeps the exact `big.Int` count and
+  never expands it; over-extent arrays are invalid with requested extent and
+  target maximum. Tests: `TestArrayLayouts` (N=0/1/3, padded stride,
+  zero-sized element, nested arrays), `TestMaximumExtent`,
+  `TestSizeArithmetic*`.
 - [ ] P24-21 — Resolve fieldless/bit-backed/string-backed enum representation
   from canonical definitions and record discriminant validity. Do not hardcode
   i32, truncate values or treat zero-filled storage as automatically valid.
@@ -355,18 +358,47 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   unions (single and multi-field payloads), `Option[T]` and `Result[T,E]`
   (void Ok has no payload). Recursive by-value payloads are invalid and
   unsupported payloads keep the union unsupported. MLIR consumption is P24-47.
-- [ ] P24-23 — Accept already validated packing/alignment/offset constraints
+- [x] P24-23 — Accept already validated packing/alignment/offset constraints
   from a layout contract, validate impossible combinations and model unaligned
   value access requirements. Do not parse or document new user syntax before
   MD-019 is resolved.
 
+  Done 2026-12-15: the resolver consumes Sema's validated MD-019 modifiers
+  (`internal/layout/explicit_layout.go`), places fields under § 47.3(4)/§ 28(6)
+  including verified atomic minima, rejects contradictory offsets/alignments
+  and records `ExplicitMinAlign`; explicit alignments up to 2^32 on verified
+  targets (layout.md § 28(2); MD-165). Unaligned value access in lowering is
+  P24-46; Semantic IR rejects modifier structs until then.
+
 ## E. Selected descriptors, placement and validity
 
-- [ ] P24-24 — Attach selected P15 safe-reference representation policy, not
+- [x] P24-24 — Attach selected P15 safe-reference representation policy, not
   `RawPtr` layout. An address-only shape is permitted only after all temporal,
   spatial, provenance, alignment, address-space, borrow/relocation and
   concurrency obligations are proven; dynamic epoch needs an actual protection
   path and retains 64 logical bits unless a canonical proof permits otherwise.
+
+  Implemented 2026-12-15 (owner decision, layout.md § 22(6)):
+  - The resolver lays out a "reference" descriptor for a selected policy:
+    proven = {address}; dynamic-epoch = {address, domain, epoch} with the
+    plan's logical epoch width (64 bits on 32-bit too; never narrowed).
+    Policy and domain are part of the memo/cache key.
+  - `layout.SelectReferencePolicy` (`internal/layout/reference_selection.go`)
+    chooses from the copied P15 facts. Address-only needs:
+    - a named closed proof;
+    - a known origin;
+    - known address stability;
+    - the ordinary address space.
+    Dynamic-epoch needs its protection path (invalidation domain and epoch
+    dependency). Anything else selects nothing and stays unsupported; a
+    RawPtr layout is never substituted.
+  - `(*Analyzer).ReferenceLayoutRequirementOf(facts)` attaches the policy to
+    every resolved reference plan/use. A bare `ref T` type stays
+    unselected.
+  - Tests: `TestReferenceLayoutSelection` (lexical borrow, caller slice and
+    Arena references on amd64/armv7: 8/16/24 and 4/8/16 bytes) and
+    `TestReferencePolicyRequiresClosedFacts`. The Arena-backed
+    (dynamic-epoch) slice stays unsupported under MD-167, tracked in P24-25.
 - [ ] P24-25 — Add P16 non-owning slice, P18 owning dynamic-array, P19 Arena
   and P23 string descriptor layouts only for explicit selected plan policies.
   Keep descriptor size separate from backing storage/ownership and reject
@@ -377,24 +409,120 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   `internal/layout/descriptor_layout.go`), using the verified data-layout
   address-space-0 pointer fact (`AddressStorage`). Another profile, slices,
   dynamic arrays, StringView, Owner and Arena descriptors stay unsupported.
-- [ ] P24-26 — Preserve P23's distinctions: string type `SizeOf` is descriptor
+  Extended 2026-12-15 (owner decisions, layout.md §§ 20(9), 21(6)–(7),
+  25(7)). Resolved on the same plans and mapped from Sema:
+  - slices `ref T[]` as {data, len};
+  - owning dynamic arrays as {data, len, capacity, allocator};
+  - StringView as {data, byte_len};
+  - Owner/PreparedOwner as {address, domain}.
+  Validity covers null data with a count, len > capacity, backing without
+  an allocator, a null Owner and a missing domain. Every registered target
+  profile is covered (only the planned rtems/zephyr targets have none).
+  Remaining:
+  - the Arena value descriptor and its identity test (MD-168; moved here
+    from P24-56);
+  - the dynamic-epoch Arena-backed slice (MD-167), which stays unsupported
+    rather than widening {data, len}.
+- [x] P24-26 — Preserve P23's distinctions: string type `SizeOf` is descriptor
   bytes; value `SizeOf` is UTF-8 payload bytes; `Len` is scalar count. A byte
   pointer in a descriptor is not a C NUL-string guarantee, and concat retains
   MD-004 one checked materialization.
-- [ ] P24-27 — Resolve raw pointer/address-space representation only from plan
+
+  Implemented 2026-12-15:
+  - The type form `string.SizeOf`/`StringView.SizeOf` folds to the resolved
+    descriptor size (16 bytes on amd64, 8 on armv7). Semantic IR
+    `buildStaticSizeOf` now handles the type form of descriptor types; the
+    value form stays the payload observation.
+  - Value `.SizeOf` lowers to `string.byte-len` (UTF-8 bytes) and `.Len` to
+    `string.rune-len` (scalars).
+  - New native `TestStringSizeObservationsBuildAndRun`
+    (`testdata/build/native/string_size_observations.sec`):
+    `string.SizeOf == 2 * uint.SizeOf`, `"Hej π"` is 6 bytes/5 runes,
+    `"åäö"` is 6/3.
+  - Already covered:
+    - no NUL guarantee: string cannot cross the C ABI
+      (`TestExternFunctionValidation`, `foreign_ownership_boundary_test.go`;
+      ffi.md § 28);
+    - MD-004 one checked materialization
+      (`TestStringConcatenationAcceptsCanonicalTextOperandMatrix`,
+      `TestMD039*`, `TestSchema13FoldedStringTry`).
+- [x] P24-27 — Resolve raw pointer/address-space representation only from plan
   facts. No implicit safe-ref↔RawPtr conversion, host-word assumption or
   truncation on capability/richer-pointer targets.
-- [ ] P24-28 — Define representation validity separately from physical shape:
+
+  Implemented 2026-12-15 (layout.md § 23(5)): `RawPtr[T]` resolves as the
+  plan's data address (data-layout `p0` fact) in the default space. In a
+  plan address domain it resolves as an unsigned integer of exactly that
+  domain's width. A width without integer storage (e.g. 24 bits) and an
+  unknown domain stay unsupported, never truncated or widened. Profiles
+  without a recorded descriptor stay unsupported. Sema maps `RawPtr[T]` to
+  the default space. Implicit `ref`↔`RawPtr` conversion stays rejected
+  (`TestRawPointerReferenceConversionsRejectMisuse`). Tests:
+  `TestDescriptorPolicies` and `TestDescriptorRepresentationValidity`
+  (a null RawPtr is valid; a null reference is invalid).
+- [x] P24-28 — Define representation validity separately from physical shape:
   initialized field/payload masks, bool/rune/char domain, enum discriminant,
   named contract, safe-reference facts, active variant, alignment and
   provenance. A load from arbitrary bytes needs proof or validation.
-- [ ] P24-29 — Record padding ranges and prevent semantic equality/hash/
+
+  Implemented 2026-12-15: `Resolver.ValidityOf`
+  (`internal/layout/validity_facts.go`) publishes a `ResolvedValidity`
+  record separate from the shape. It holds:
+  - the semantic byte mask (fields, tags and carriers, without padding;
+    arrays as strided runs, never expanded);
+  - the variant-dependent payload areas;
+  - the sorted obligations: bool/rune domain, enum discriminant, named
+    contract, active variant, descriptor invariant, and the
+    UTF-8/backing/reference liveness/alignment/provenance/epoch/Owner
+    authority proofs;
+  - the storage alignment;
+  - the load admission: trivial, validate (`CheckRepresentation` decides
+    from the bytes) or proof.
+  char is trivial (all patterns valid).
+  `TestValidityRecords` covers scalars, decimal (12 semantic bytes),
+  padded/dense arrays, enum, named contract, union, all descriptors and
+  trivial-implies-valid. Consuming the record at Sema/Semantic IR loads
+  remains the frontend.layout "complete representation-validity analysis"
+  point.
+- [x] P24-29 — Record padding ranges and prevent semantic equality/hash/
   serialization/safe loads from observing them. Do not universally zero padding
   or use ordinary copy as an FFI/shared-memory leak proof.
-- [ ] P24-30 — Integrate placement with existing ownership/destruction facts:
+
+  Implemented 2026-12-15: `Resolver.PaddingOf`
+  (`internal/layout/padding_layout.go`) publishes a `ResolvedPadding` record
+  (struct/descriptor interior and tail padding, the tag-to-payload gap and
+  tail of tagged unions, repeated per element in fixed arrays; the variant
+  payload area itself stays with `ValidityOf`). For unrepeated layouts it
+  partitions the bytes together with the semantic mask
+  (`TestPaddingRecords`).
+  Observation:
+  - struct equality is field-wise (`TestStructEqualityLowersFieldByField`,
+    new `TestStructEqualityNeverReadsPadding` on amd64 and armv7);
+  - no aggregate hash or serialization is lowered;
+  - `CheckRepresentation` reads only semantic bytes;
+  - construction is undef + insertvalue, so nothing zeroes padding and no
+    copy is used as a leak proof.
+- [x] P24-30 — Integrate placement with existing ownership/destruction facts:
   retain SSA for eligible non-address-observable trivial values; materialize
   storage only for required identity/borrow/mutation/cleanup/target facts;
   preserve static/TLS/Arena/automatic/allocator origins distinctly.
+
+  Implemented 2026-12-15: the Semantic IR verifier
+  (`verifyStoragePlacement`) admits function storage only as
+  `local-automatic` with a reason:
+  - mutation;
+  - address identity (`AddressTaken`: ref mut, owned cleanup, materialized
+    results);
+  - a defer instance.
+  Immutable non-address-taken storage is rejected as "must stay SSA".
+  Static, TLS, Arena and allocator-backed storage keep their own constructs
+  and Sema `StorageOrigin`s; they are never a function Storage class.
+  `TestStoragePlacementKeepsTrivialValuesSSA` checks the source picture:
+  - immutable scalar/struct lets and a module `let` stay SSA;
+  - a shared borrow of an immutable local uses `place.value-root`;
+  - `let mut` gets storage, and `ref mut` gets address-taken storage.
+  `TestStoragePlacementVerifierRejectsUnjustifiedStorage` covers the
+  rejections.
 
 ## F. Semantic IR layout facts and operations
 
@@ -496,27 +624,105 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   equivalence across 32/64-bit widths, endian, pointer alignment/address space,
   descriptor/reference policy, explicit contract, generic substitution and
   malformed cache injection.
-- [ ] P24-52 — Test scalar sizes/alignments/validity for bool/byte/char/rune,
+- [x] P24-52 — Test scalar sizes/alignments/validity for bool/byte/char/rune,
   signed/unsigned 8–256 bits, target-sized ints, plain/fixed floats, decimal/
   decimal128 and named carriers. Include invalid bool/rune/enum/reference bit
   patterns and reject generic all-zero validity assumptions.
-- [ ] P24-53 — Test struct field declaration order, empty/nested/zero-sized
+
+  Implemented 2026-12-15: sizes/alignments in `TestScalarLayouts`,
+  `TestDecimalCarriers`, `TestNamedLayouts`. Validity is now a checkable
+  resolver query, `Resolver.CheckRepresentation`/`CheckZeroRepresentation`
+  (`internal/layout/representation_validity.go`, verdict
+  valid/invalid/unproven in the plan's byte order).
+  `TestScalarRepresentationValidity` rejects bool 0x02/0xff, rune surrogates
+  and values beyond U+10FFFF, and undeclared enum discriminants (signed,
+  little- and big-endian). The all-zero pattern of an enum without a zero
+  member is invalid. A named contract stays unproven (P22). Byte/char/int/
+  float/decimal accept all patterns. `TestAggregateAndDescriptorValidity`
+  covers the reference-metadata pattern available before P24-24/P26: a
+  string descriptor with null data and a nonzero byte_len, or a byte_len
+  beyond the extent, is invalid. An unresolved reference descriptor is never
+  valid (unproven).
+- [x] P24-53 — Test struct field declaration order, empty/nested/zero-sized
   fields, mixed alignment, interior/tail padding, field identity, validated
   metadata constraints and checked overflow diagnostics.
-- [ ] P24-54 — Test fixed arrays N=0/N=1, padded stride, zero-sized elements,
+
+  Implemented 2026-12-15: `TestStructLayouts` (declaration order, empty,
+  nested, zero-sized and all-zero-sized fields, mixed alignment,
+  interior/tail padding, field identity); validated MD-019 metadata in
+  `TestExplicitStructPlacementFailsClosed`, Sema
+  `TestExplicitStructLayoutsResolve` and `TestStructLayoutModifier*`; new
+  `TestStructExtentOverflow` (two fitting fields exceed the 32-bit extent:
+  invalid with path, requested 3221225472 and maximum 2147483647; complete on
+  64-bit).
+- [x] P24-54 — Test fixed arrays N=0/N=1, padded stride, zero-sized elements,
   huge-count overflow and exact index displacement without element address
   creation for zero length.
-- [ ] P24-55 — Test enum/union/Option/Result tag/payload layout, unit and
+
+  Implemented 2026-12-15: `TestArrayLayouts` (N=0/1/3, padded stride,
+  zero-sized element, nested arrays), `TestMaximumExtent` (huge-count
+  overflow on 32-bit) and new `TestElementDisplacement` over
+  `Resolver.ElementDisplacement` (`internal/layout/array_addressing.go`):
+  checked `index × stride` (0/8/16 for a padded element, 0 for zero-sized
+  elements, 6 for a nested row, exact for a 2^40-element array); N=0, a
+  negative or out-of-bounds index and a non-array layout yield no
+  displacement.
+- [x] P24-55 — Test enum/union/Option/Result tag/payload layout, unit and
   mismatched payload alignment, inactive-payload protection, chosen niche
   proof and negative unproven optimization paths; test direct/indirect and
   generic recursive containment paths.
-- [ ] P24-56 — Test each enabled descriptor policy: proven/dynamic epoch refs,
+
+  Implemented 2026-12-15: tag widths, payload offsets and negative facts in
+  `TestTaggedUnionTagWidthAndNegativeFacts` and Sema
+  `TestSourceTaggedUnionLayouts` (Option/Result/Result[void,E]). New
+  `TestTaggedUnionPayloadValidity` covers:
+  - a bool/int64/unit union (size 16, payload at 8);
+  - only the active payload is checked, so the bytes of an inactive or
+    larger payload are never read as another type;
+  - an undeclared tag is invalid;
+  - Result[Unit,Unit] is 1 byte;
+  - no niche: Option[bool] keeps an explicit tag (size 2, zero = Some's tag
+    0 with false), and tag 2 is invalid rather than a niche.
+  Recursive containment, direct, indirect and generic:
+  `TestStructLayoutCyclesAreRejectedWithPath`,
+  `TestStructLayoutIndirectionBreaksRecursion`,
+  `TestByValueLayoutGraphCoversUnionsTaggedPayloadsAndInstantiation`,
+  `TestGenericStorageDependencyPaths`, `TestOwnerLayoutBoundary`.
+- [x] P24-56 — Test each enabled descriptor policy: proven/dynamic epoch refs,
   zero-length slices, move-only dynamic arrays, Arena identity and known-valid
   strings. Include rich pointer/address-space plans, relocation/reclamation
   conflicts and rejection rather than metadata truncation.
+
+  Implemented 2026-12-15:
+  - `TestDescriptorPolicies` covers every enabled policy on 32- and 64-bit
+    plans:
+    - string;
+    - slice;
+    - dynamic array;
+    - proven and dynamic-epoch references (the 64-bit epoch is kept on
+      32-bit, size 16; a proven 32-bit epoch gives size 12);
+    - RawPtr in the default space and in a 16-bit domain.
+    Rejection instead of truncation: a 24-bit domain, an unknown domain, an
+    unselected reference policy, an unrecorded profile and the arena family
+    all stay unsupported. Different policies for one identity never share
+    a memoized layout.
+  - `TestDescriptorRepresentationValidity` covers zero-length slices, move-
+    only dynamic-array invariants and null references/domains.
+  - `TestSourceDescriptorLayouts` maps source `int[]`/`ref int[]`.
+  - Already tested: known-valid strings in `TestStringDescriptorLayout`;
+    relocation conflicts in `TestPackage18BorrowAndElementMatrix`;
+    reclamation conflicts in `TestCalleeArenaResetInvalidatesCallerAllocations`
+    and the Arena Reset suites.
+  - Arena identity has no selected representation (MD-168). It moves to
+    P24-25 together with the Arena descriptor implementation.
 - [ ] P24-57 — Test schema-20 parse/print/verifiers and lowering negatives for
   layout mismatch, missing proof, wrong guard/offset/address space/alignment,
   moved-source cleanup, premature ABI and erased obligation.
+
+  Not started 2026-12-15 (dependency, not a decision): no schema-20
+  operation exists. The emitter writes schemas 11–16. P24-37 requires an
+  executable schema 19 (P21–P23) first, and P24-37..43 install the schema-20
+  layout refs, operations and verifiers that this point tests.
 - [ ] P24-58 — Test source/LSP/`sec analyse` layout-query parity, deterministic
   printer output and target mock matrix. Run focused Go/vet/dialect/lowering/
   lit suites plus full repository checks, recording exact commands/results and

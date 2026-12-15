@@ -20,7 +20,7 @@ func (a *Analyzer) ResolvedElementStrideOf(element Type) (*big.Int, bool) {
 	if model.resolver == nil {
 		return nil, false
 	}
-	resolved := model.resolver.Resolve(LayoutRequirementOf(element))
+	resolved := model.resolver.Resolve(a.LayoutRequirementOf(element))
 	if !resolved.Complete() || resolved.SizeBytes == nil || resolved.AlignBytes == nil {
 		return nil, false
 	}
@@ -51,7 +51,7 @@ func (a *Analyzer) ResolvedTypeSizeOf(typ Type) (*big.Int, bool) {
 	if model.resolver == nil {
 		return nil, false
 	}
-	resolved := model.resolver.Resolve(LayoutRequirementOf(typ))
+	resolved := model.resolver.Resolve(a.LayoutRequirementOf(typ))
 	if !resolved.Complete() || resolved.SizeBytes == nil {
 		return nil, false
 	}

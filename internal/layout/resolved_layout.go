@@ -124,12 +124,23 @@ type LayoutRequirement struct {
 	// EnumMembers retains the closed declared value domain, including aliases.
 	EnumMembers []EnumMemberRequirement
 	// Descriptor names the descriptor family of a LayoutDescriptor
-	// requirement ("string"); other families stay unsupported until their
-	// representation is selected.
+	// requirement: "string", "slice", "dynamic-array", "reference" or
+	// "rawptr" (layout.md §§ 20(6), 21(6)-(7), 22(6), 23(5)); any other
+	// family stays unsupported until its representation is selected.
 	Descriptor string
+	// ReferencePolicy selects a "reference" descriptor's representation:
+	// "proven" or "dynamic-epoch" (layout.md § 22(6)); empty is unselected.
+	ReferencePolicy string
+	// AddressDomain names the plan address domain of a "rawptr" descriptor;
+	// empty is the default data address space (layout.md § 23(5)).
+	AddressDomain string
 	// Variants are the alternatives of a tagged union, Result or Option in
 	// declaration order (P24-22).
 	Variants []VariantRequirement
+	// Pack and MinAlign are the validated MD-019 struct modifiers pack(N) and
+	// type-level minAlign(N) in bytes; nil when not written.
+	Pack     *big.Int
+	MinAlign *big.Int
 }
 
 // VariantRequirement is one tagged-union alternative; Payload is nil for a
@@ -151,6 +162,10 @@ type EnumMemberRequirement struct {
 type FieldRequirement struct {
 	Name        string
 	Requirement LayoutRequirement
+	// MinAlign and ByteOffset are the field's validated MD-019 modifiers
+	// minAlign(N) and byteOffset(N); nil when not written.
+	MinAlign   *big.Int
+	ByteOffset *big.Int
 }
 
 // ResolvedFieldLayout keeps field identity distinct from its offset.
@@ -181,14 +196,26 @@ type ResolvedLayout struct {
 	Element LayoutID
 	Count   *big.Int
 	// Carrier is the layout a named or constrained type reuses.
-	Carrier    LayoutID
-	Variants   []ResolvedVariantLayout
-	Descriptor string
+	Carrier LayoutID
+	// NamedContract is the contract validity a named or constrained type
+	// adds to its carrier; layout never checks it (P22 owns validation).
+	NamedContract string
+	Variants      []ResolvedVariantLayout
+	Descriptor    string
+	// ReferencePolicy and AddressDomain record the selected reference
+	// representation and RawPtr address domain (layout.md §§ 22(6), 23(5)).
+	ReferencePolicy string
+	AddressDomain   string
 	// Atomic is the access extent and guaranteed storage alignment of an
 	// Atomic[T] layout, published separately from the object's own size
 	// and alignment (layout.md § 47.6(4)); zero for every other kind.
-	Atomic    ResolvedAtomicAccess
-	Stability LayoutStability
+	Atomic ResolvedAtomicAccess
+	// ExplicitMinAlign is the alignment no enclosing pack(N) may reduce: a
+	// type-level minAlign, an explicit field minimum or a target-mandated
+	// atomic minimum anywhere in the by-value layout (layout.md §§ 27(6),
+	// 28(6)-(7), 47.3(4)); nil when there is none.
+	ExplicitMinAlign *big.Int
+	Stability        LayoutStability
 	// StabilityReason records the owning guarantee or missing proof. PlanKey
 	// and Contract retain the exact scope; no cross-plan compatibility follows.
 	StabilityReason string
@@ -214,6 +241,9 @@ func (l ResolvedLayout) clone() ResolvedLayout {
 	}
 	if l.Count != nil {
 		l.Count = new(big.Int).Set(l.Count)
+	}
+	if l.ExplicitMinAlign != nil {
+		l.ExplicitMinAlign = new(big.Int).Set(l.ExplicitMinAlign)
 	}
 	l.Variants = append([]ResolvedVariantLayout(nil), l.Variants...)
 	for index := range l.Variants {

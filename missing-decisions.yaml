@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-13"
-last_id: MD-164
+updated: "2026-12-15"
+last_id: MD-168
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -813,4 +813,127 @@ decisions:
       owner: tooling_projects.yaml tooling.project-discovery-and-boundary
       (§ 48 partial item).
     classification: constraining
+    status: open
+
+  - id: MD-165
+    area: memory-layout-explicit-alignment
+    rulebooks:
+      - rules/memory/layout.md
+      - rules/platform/target_profiles.md
+      - rules/declarations/struct.md
+    description: >-
+      Investigation note (2026-12-15, owner request). layout.md § 28(2) now
+      records the interim owner decision of 2026-12-15: on a target with a
+      verified data layout every power of two up to the code generator's
+      documented maximum of 2^32 bytes is a supported explicit alignment for
+      minAlign(N) and pack(N), bounded by the § 7(7) maximum byte extent
+      (internal/layout MaximumExplicitAlignmentLog2). To investigate: (1)
+      whether a limit other than 2^32 is needed (for example page size,
+      stack-realignment, static/TLS section or allocator/Arena alignment
+      limits, or freestanding/RTOS linker constraints); (2) whether the
+      maximum explicit alignment should instead be a verified per-target
+      platform fact in the CompilationPlan (target_profiles.md), alongside the
+      allocator alignment maximum of § 41A(5). Until decided, the 2^32 rule
+      stands and implementation is not blocked.
+    classification: localized
+    status: open
+
+  - id: MD-166
+    area: concurrency-task-ownership-conversion
+    rulebooks:
+      - rules/concurrency/tasks.md
+      - rules/concurrency/spawn.md
+      - rules/types/types.md
+      - rules/memory/ownership.md
+    description: >-
+      Open question (2026-12-15, found by Claude while fixing the
+      typecompatibility matrix for P20-35). An explicit conversion of an
+      owning handle to a named type over it, `type CastTarget Task[int]` and
+      `CastTarget(value)` with `value: Task[int]` (likewise Thread[T]), does
+      not consume the source: Sema still reports the source Task as
+      unresolved at scope exit (S1280), while the converted result can be
+      discarded (`discard CastTarget(value)` is accepted) and is not
+      recognized by `detach` ("detach requires Task[T] or Thread[T], got
+      CastTarget"). Two values may thus appear to own one task, and the named
+      result escapes the must-resolve rule. Decide: (1) whether a named type
+      over Task[T]/Thread[T] is permitted at all; (2) if so, whether the
+      conversion moves the handle (requires `<-` or an implicit consuming
+      conversion) and whether the named value inherits the must-resolve,
+      join/await/detach and discard rules of its carrier; (3) if not, the
+      diagnostic for the declaration or the conversion. The matrix test
+      (internal/sema/typecompatibility/matrix_test.go) currently resolves the
+      source separately after the conversion and must follow the decision.
+    classification: localized
+    status: open
+
+
+  - id: MD-167
+    area: reference-validity-mixed-origins-and-slice-representation
+    rulebooks:
+      - rules/memory/reference_model.md
+      - rules/memory/layout.md
+      - rules/memory/lifetime_analysis.md
+      - rules/mlir/packages/sec-mlir-dialect_package15.md
+      - rules/mlir/packages/sec-mlir-dialect_package19.md
+    description: >-
+      Open representation question (2026-12-15, BUG-000079). P15 section 102
+      permits finite origin sets after a CFG join, uses the actual runtime
+      reference representation and forbids an origin tag merely for borrow
+      checking. layout.md sections 21(5)-(6) require safe-slice validity but
+      fix ref T[]/ref mut T[] to exactly {data,len}; section 22(6) now fixes
+      proven direct references to address-only and dynamic-epoch references
+      to {address,domain,epoch}, selected per reference, not source type.
+      Decide the canonical placement/association of domain and expected epoch
+      for an Arena-backed safe slice, and the representation/selection rule
+      when a recovery value may be either a proven local slice/reference or
+      an Arena-backed dynamic-epoch value of the same source type. In
+      particular, is a selected/no-epoch case representable in one value,
+      are compiler CFG specializations required until policy is uniform, or
+      is another validity representation selected by the CompilationPlan?
+      A local alternative must never be attached to the Arena domain, and
+      a dynamic alternative must never be relabelled proven; checking every
+      possible domain must not invalidate an actually selected local value.
+      No sentinel domain, universal side table, new runtime tag or wider
+      slice descriptor is assumed here. The source join semantics are
+      already defined: this is not a request to forbid valid source or relax
+      lifetime checking. Preserve logical epoch width and MD-140 policy.
+      P19 Sema now retains both origins and rejects unsafe local mutation or
+      escape; equal-domain/equal-epoch Arena joins retain their existing
+      dynamic policy. The remaining high-level mixed-policy IR/dialect
+      representation is still implementation work and must not be hidden
+      behind a later package: physical P24/P27 execution is not a P19
+      acceptance prerequisite. This decision must distinguish that logical
+      contract from physical descriptor realization. Repro:
+      testdata/lowering/package19_discard_mixed_origin.sec. Tracked by
+      lowering.sec-mlir-package19; no duplicate open MD covers this case.
+    classification: localized
+    status: open
+
+  - id: MD-168
+    area: arena-value-physical-representation
+    rulebooks:
+      - rules/memory/layout.md
+      - rules/memory/arena.md
+      - rules/mlir/packages/sec-mlir-dialect_package19.md
+      - rules/mlir/packages/sec-mlir-dialect_package24.md
+    description: >-
+      Open representation question (2026-12-15, Claude, P24-25/P24-56). The
+      owner fixed the slice {data, len}, dynamic-array {data, len, capacity,
+      allocator} and dynamic epoch reference {address, domain, epoch}
+      descriptors (layout.md §§ 21(6)-(7), 22(6)), but an ordinary Arena
+      value has no selected physical form, so the canonical resolver keeps
+      it unsupported and P24-56 cannot test Arena identity. Arena state
+      includes at least its domain identity (the target of a dynamic
+      reference's `domain` field), the current epoch at the plan's logical
+      width (MD-140), the allocation cursor/remaining capacity, the backing
+      reference and its allocation context; default construction allocates
+      no backing (arena.md § 131(3)) and Reset/exhaustion ordering is fixed
+      by arena.md § 42(5). Decide: (1) which fields an Arena value stores
+      inline and in which order; (2) whether the domain record a reference
+      points to is the Arena value itself, a separate stable record (Arena
+      values may move) or the backing header; (3) how the epoch is stored
+      when proof elimination removes dynamic checks (arena.md § 105(4));
+      (4) whether the form differs on hosted, freestanding and rtos plans.
+      No runtime registry, handle table or GC may be assumed (§ 130(21)).
+    classification: localized
     status: open

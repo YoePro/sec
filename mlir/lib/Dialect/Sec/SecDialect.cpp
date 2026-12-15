@@ -420,6 +420,10 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
           "an imported Sec declaration has no body and is not extern");
     return success();
   }
+  if (name == "sec.default_factory") {
+    if (!isa<func::FuncOp>(operation)) return operation->emitError("sec.default_factory is only valid on func.func");
+    return requireBool();
+  }
   if (name == "sec.extern" || name == "sec.unsafe" ||
       name == "sec.mutable" || name == "sec.synthesized" ||
       name == "sec.try_handler_exhaustive" ||

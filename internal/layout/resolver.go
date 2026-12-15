@@ -57,6 +57,14 @@ func NewResolver(plan ResolvedScalarPlan, alignments ScalarAlignments) (*Resolve
 	for _, alignment := range plan.AtomicAlignments {
 		supported = append(supported, new(big.Int).SetUint64(alignment))
 	}
+	if copied != nil {
+		// Explicit minAlign/pack may use every power of two up to the code
+		// generator's maximum alignment 2^32 on a verified target; extents
+		// stay bounded by § 7(7) (layout.md § 28(2), owner decision 2026-12-15).
+		for exponent := uint(0); exponent <= MaximumExplicitAlignmentLog2; exponent++ {
+			supported = append(supported, new(big.Int).Lsh(big.NewInt(1), exponent))
+		}
+	}
 	arithmetic, err := NewSizeArithmetic(key.Triple+"/"+key.TargetArch, MaximumExtent(plan), supported)
 	if err != nil {
 		return nil, err
@@ -107,7 +115,11 @@ func memoKey(requirement LayoutRequirement) string {
 	if contract == "" {
 		contract = NativeLayoutContract
 	}
-	return requirement.TypeIdentity + "|" + string(contract)
+	key := requirement.TypeIdentity + "|" + string(contract) + explicitModifierKey(requirement)
+	if requirement.Kind == LayoutDescriptor && (requirement.ReferencePolicy != "" || requirement.AddressDomain != "") {
+		key += "|repr:" + requirement.ReferencePolicy + "@" + requirement.AddressDomain
+	}
+	return key
 }
 
 // publish assigns snapshot identity and derives stability from complete owner
@@ -161,6 +173,9 @@ func (r *Resolver) resolve(requirement LayoutRequirement) LayoutID {
 		}
 		return r.publish(r.resolveScalar(base, requirement), key)
 	case LayoutStruct:
+		if requirement.Pack != nil || requirement.MinAlign != nil || explicitFieldModifiers(requirement.Fields) {
+			return r.resolveExplicitStruct(base, key, requirement)
+		}
 		return r.resolveAggregate(base, key, requirement.Fields, "struct field placement and aggregate alignment (MD-142)")
 	case LayoutNamed:
 		return r.resolveNamed(base, key, requirement)
@@ -355,6 +370,7 @@ func (r *Resolver) resolveAggregate(base ResolvedLayout, key string, fields []Fi
 		if child.AlignBytes.Cmp(alignment) > 0 {
 			alignment = new(big.Int).Set(child.AlignBytes)
 		}
+		base.ExplicitMinAlign = maxMinimum(base.ExplicitMinAlign, child.ExplicitMinAlign)
 	}
 	size, err := r.arithmetic.AlignUp(base.TypeIdentity, cursor, alignment)
 	if err != nil {
@@ -412,9 +428,11 @@ func (r *Resolver) resolveNamed(base ResolvedLayout, key string, requirement Lay
 		base.AlignBytes = new(big.Int).Set(carrier.AlignBytes)
 	}
 	base.Fields = carrier.clone().Fields
+	base.ExplicitMinAlign = carrier.clone().ExplicitMinAlign
 	base.ValidBitPattern = carrier.ValidBitPattern
 	if requirement.Validity != "" {
 		base.ValidBitPattern = strings.TrimPrefix(base.ValidBitPattern+"; ", "; ") + requirement.Validity
+		base.NamedContract = requirement.Validity
 	}
 	base.Provenance = "named over " + carrier.TypeIdentity
 	return r.publish(base, key)
@@ -460,6 +478,7 @@ func (r *Resolver) resolveArray(base ResolvedLayout, key string, requirement Lay
 		return r.publish(base, key)
 	}
 	base.SizeBytes, base.AlignBytes, base.Completeness = size, new(big.Int).Set(element.AlignBytes), LayoutComplete
+	base.ExplicitMinAlign = element.clone().ExplicitMinAlign
 	base.Provenance = "native fixed array (MD-142 § 7(1))"
 	return r.publish(base, key)
 }

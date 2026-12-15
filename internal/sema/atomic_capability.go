@@ -126,7 +126,7 @@ func (a *Analyzer) atomicStorageAccess(element Type) (layout.ResolvedAtomicAcces
 		}
 		a.atomicLayoutResolver = resolver
 	}
-	contained := LayoutRequirementOf(element)
+	contained := a.LayoutRequirementOf(element)
 	resolved := a.atomicLayoutResolver.Resolve(layout.LayoutRequirement{TypeIdentity: "core:struct:Atomic[" + contained.TypeIdentity + "]", Kind: layout.LayoutAtomic, Carrier: &contained})
 	if !resolved.Complete() {
 		why := "incomplete atomic layout"

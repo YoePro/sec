@@ -538,6 +538,11 @@ func (fb *functionBuilder) ownedArgumentLowerable(argument ast.Expression) bool 
 	if fb.owner.maxPackage < ownershipLoweringPackage {
 		return false
 	}
+	// MD-136 / P19 §166: a canonical compact default creates a fresh owner,
+	// independently of the placeholder syntax used by the bounded preview.
+	if _, compact := fb.owner.analyzer.CompactArenaDefaultPlanOf(argument); compact {
+		return true
+	}
 	switch argument := argument.(type) {
 	case *ast.Identifier:
 		plan, ok := fb.owner.analyzer.ResolvedTransferPlanOf(argument)

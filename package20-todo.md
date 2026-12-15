@@ -602,6 +602,13 @@ longer type silently as invalid. CTE parity is not audited yet.
   regressions pass focused/race runs. The unresolved-Task discard fixture in
   typecompatibility and a completed compiler/LSP/repository rerun still block
   acceptance. This point remains unchecked; focused passes do not close it.
+  2026-12-15: the complete rerun finished (90m timeout, sec-mlir-opt enabled).
+  54 packages pass, including typecompatibility. 30 test functions fail in
+  cmd/compiler, cmd/lsp and nominal, classified in governance/lowering.yaml
+  (P20-35 remaining). The float/rune checked-conversion failures were a
+  P24-47 regression and are fixed. The rest stays open: S3103 fixtures,
+  stdlib sources, string instance calls, stale expectations, Sema match
+  typing, ownership actions, LSP presentation, nominal audit. Still unchecked.
 
 ## H. Acceptance, governance and handoff
 

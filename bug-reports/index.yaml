@@ -1895,3 +1895,45 @@ reports:
     resolution: resolveCoreSources keeps only production core sources (no _test.sec), matching the CLI's productionDependencySources.
     regression_tests:
       - cmd/lsp/core_test_sources_test.go
+
+  - id: BUG-000078
+    title: Discard of an Arena try slice loses reference facts
+    status: fixed
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-15"
+    fixed: "2026-12-15"
+    report: fixed/BUG-000078-arena-try-slice-discard-reference-facts.md
+    area: semantic-ir
+    rulebooks:
+      - rules/control-flow/discard.md
+      - rules/mlir/packages/sec-mlir-dialect_package16.md
+      - rules/memory/arena.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: "Reproduced on armv7 and amd64 by replacing the four discard slice.Len uses in testdata/sema/arena_allocation_checks.sec with direct slice holder discards and running TestPackage19PlannedStateTransitions: Sema succeeds, Semantic IR construction fails with discarded slice holder has no reference facts. The fixture was restored. P19-12 read-only operation planning is separate from this holder-use defect."
+    resolution: Discard materializes Sema's existing holder-read facts for joined slice values before ending their borrow, preserving Result/try validity and backing semantics.
+    regression_tests:
+      - internal/lowering/secmlir/package19_planned_states_test.go
+      - testdata/sema/arena_allocation_checks.sec
+      - testdata/lowering/package19_discard.sec
+
+  - id: BUG-000079
+    title: Mixed Arena/local slice recovery lacks a validity join
+    status: open
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-15"
+    report: open/BUG-000079-arena-local-slice-recovery-origins.md
+    area: semantic-ir
+    rulebooks:
+      - rules/memory/lifetime_analysis.md
+      - rules/mlir/packages/sec-mlir-dialect_package15.md
+      - rules/memory/arena.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: "Reproduced on armv7 and amd64: Arena.Alloc recovery to a local mutable byte slice passes Sema, then IR serialization rejects holder-read facts with proven/local vs dynamic-epoch/arena. Both direct discard and ordinary .Len reads reproduce it; BUG-000078's holder-discard repair does not resolve origin joins. Fixture: testdata/lowering/package19_discard_mixed_origin.sec. Progress 2026-12-15: Sema recovery origins, backing loans and query snapshots are corrected; unsafe fallback mutation/escape are rejected. Mixed validity is explicitly uncheckable and reports a located IR support boundary. Selected-policy IR/dialect support remains open; MD-167 tracks the separate representation question."
+    regression_tests:
+      - internal/sema/result_try_reference_origins_test.go
+      - testdata/sema/result_recovery_origins_invalid.sec
+      - internal/lowering/secmlir/package19_planned_states_test.go

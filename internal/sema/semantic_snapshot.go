@@ -63,6 +63,14 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 		seen[key] = true
 		defer delete(seen, key)
 	}
+	// Named aggregate carriers are structural facts too; losing this edge
+	// turns a named fixed-array default into an unresolved scalar base.
+	// Rules: rules/types/types.md — Named types; P19 §76.
+	if typ.NamedBase != nil {
+		base := semanticSnapshotTypeSeen(*typ.NamedBase, seen)
+		result.NamedBase = &base
+	}
+	result.FixedNamedArguments = typ.FixedNamedArguments
 	if typ.Element != nil {
 		element := semanticSnapshotTypeSeen(*typ.Element, seen)
 		result.Element = &element

@@ -195,6 +195,24 @@ func typeContainsArenaVisiting(module *Module, id TypeID, visiting map[TypeID]bo
 		return typeContainsArenaVisiting(module, typ.Base, visiting)
 	case TypeArray:
 		return typeContainsArenaVisiting(module, typ.Element, visiting)
+	case TypeResult:
+		return typeContainsArenaVisiting(module, typ.Success, visiting) || typeContainsArenaVisiting(module, typ.Error, visiting)
+	case TypeUnion:
+		for _, definition := range module.Unions {
+			if definition.TypeID != id {
+				continue
+			}
+			for _, variant := range definition.Variants {
+				if typeContainsArenaVisiting(module, variant.Payload, visiting) {
+					return true
+				}
+				for _, field := range variant.PayloadFields {
+					if typeContainsArenaVisiting(module, field.Type, visiting) {
+						return true
+					}
+				}
+			}
+		}
 	case TypeStruct:
 		definition, ok := structDefinition(module, id)
 		if !ok {

@@ -23,7 +23,7 @@ type ArenaElementLayout struct {
 // Rules: rules/memory/arena.md — §§ 17(1)–17(2), 19(1); rules/memory/layout.md — §§ 47.1–47.5.
 func (a *Analyzer) arenaElementLayout(element Type, operation string) (*ArenaElementLayout, string) {
 	plan := a.targetCapabilityPlan
-	requirement := LayoutRequirementOf(element)
+	requirement := a.LayoutRequirementOf(element)
 	failure := func(state layout.LayoutCompleteness, missing ...string) string {
 		return layout.DescribeLayoutFailure(plan, requirement, typeDisplayName(element), state, missing, operation)
 	}
@@ -65,7 +65,7 @@ func (a *Analyzer) IsLowerableArenaAllocation(fact AllocationContextFact) bool {
 			continue
 		}
 		if plan.Source.File == fact.Source.File && plan.Source.Line == fact.Source.Line && plan.Source.Column == fact.Source.Column {
-			return len(plan.Unresolved) == 0 && (plan.BackingKind == "borrowed" || plan.BackingKind == ArenaBackingCallerSupplied) && plan.ElementLayout != nil && plan.Reference != nil
+			return len(plan.Unresolved) == 0 && (plan.BackingKind == "borrowed" || plan.BackingKind == ArenaBackingCallerSupplied) && plan.HasResolvedAllocationChecks() && plan.Reference != nil
 		}
 	}
 	return false

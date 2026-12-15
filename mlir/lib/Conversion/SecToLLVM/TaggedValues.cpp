@@ -72,11 +72,13 @@ thread_local TargetFacts *currentFacts = nullptr;
 
 // The layout of one tagged type (layout.md § 15(9), owner decision
 // 2026-12-14): the smallest integer tag holding the variant count first, then
-// one payload area shared by every variant. The area is the payload with the
-// largest alignment (the anchor) followed by bytes up to the largest payload
-// size, so the target data layout places it at AlignUp(tag, payloadAlign) and
-// sizes the value AlignUp(payloadOffset + payloadSize, alignment) exactly as
-// the canonical resolver does. No niche.
+// one payload area shared by every variant. The area is padding-free so an
+// SSA load/store of the whole value preserves every payload byte: [k x iA]
+// with iA the integer whose size and ABI alignment both equal the largest
+// payload alignment, then [r x i8] up to the largest payload size. The target
+// data layout places it at AlignUp(tag, payloadAlign) and sizes the value
+// AlignUp(payloadOffset + payloadSize, alignment) exactly as the canonical
+// resolver does. No niche. Without such an integer the layout is refused.
 struct TaggedLayout {
   LLVM::LLVMStructType structType;
   IntegerType tagType;
@@ -137,10 +139,7 @@ std::optional<TaggedLayout> taggedLayout(Type type) {
   if (!layout.payloadTypes.empty()) {
     if (!currentFacts)
       return std::nullopt;
-    Type anchor;
-    uint64_t maxSize = 0, maxAlign = 0, anchorSize = 0;
-    // Deterministic: variants in key order; the first payload with the
-    // largest alignment anchors the area.
+    uint64_t maxSize = 0, maxAlign = 0;
     SmallVector<uint32_t> keys;
     for (auto &entry : layout.payloadTypes)
       keys.push_back(entry.first);
@@ -151,16 +150,18 @@ std::optional<TaggedLayout> taggedLayout(Type type) {
       if (!facts)
         return std::nullopt;
       maxSize = std::max(maxSize, facts->first);
-      if (facts->second > maxAlign) {
-        maxAlign = facts->second;
-        anchor = layout.payloadTypes[key];
-        anchorSize = facts->first;
-      }
+      maxAlign = std::max(maxAlign, facts->second);
     }
-    elements.push_back(anchor);
-    if (maxSize > anchorSize)
+    // An all-unit payload set still has alignment 1 and size 0.
+    maxAlign = std::max<uint64_t>(maxAlign, 1);
+    auto unit = IntegerType::get(context, 8 * maxAlign);
+    std::optional<std::pair<uint64_t, uint64_t>> unitFacts = currentFacts->sizeAlign(unit);
+    if (!unitFacts || unitFacts->first != maxAlign || unitFacts->second != maxAlign)
+      return std::nullopt;
+    elements.push_back(LLVM::LLVMArrayType::get(unit, maxSize / maxAlign));
+    if (maxSize % maxAlign != 0)
       elements.push_back(LLVM::LLVMArrayType::get(IntegerType::get(context, 8),
-                                                  maxSize - anchorSize));
+                                                  maxSize % maxAlign));
   }
   layout.structType = LLVM::LLVMStructType::getLiteral(context, elements);
   return layout;

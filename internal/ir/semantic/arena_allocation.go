@@ -21,7 +21,7 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	token := member.Property.Token
 	retained, known := fb.arenaBorrows[plan.InvalidationDomain]
 	callerSupplied := plan.BackingKind == sema.ArenaBackingCallerSupplied
-	if !callerSupplied && (!known || plan.BackingKind != "borrowed") || plan.ElementLayout == nil || plan.Reference == nil || plan.DefaultPlan == "" || plan.CapacityPlan == "" || !plan.Fallible {
+	if !callerSupplied && (!known || plan.BackingKind != "borrowed") || !plan.HasResolvedAllocationChecks() || plan.AllocationChecks.OffsetBits != fb.owner.module.PointerWidthBits || plan.Reference == nil || plan.DefaultPlan == "" || plan.CapacityPlan == "" || !plan.Fallible {
 		return builtValue{}, fb.unsupported("Arena "+string(plan.Operation)+" outside a FromBuffer Arena created in this function or a ref mut Arena parameter", token)
 	}
 	place, ok, err := fb.arenaReceiverPlace(member.Object, plan, token)
@@ -64,7 +64,7 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 		}
 		operands = append(operands, count.id)
 	}
-	stateBefore, stateAfter, numbered := fb.nextArenaState(plan.InvalidationDomain)
+	stateBefore, stateAfter, numbered := fb.nextPlannedArenaState(plan)
 	if !numbered {
 		return builtValue{}, fb.unsupported("Arena "+string(plan.Operation)+" without a numbered owner state", token)
 	}
@@ -131,7 +131,7 @@ func (fb *functionBuilder) buildArenaDefault(literal *ast.StructLiteral, plan se
 	if fb.owner.maxPackage < arenaLoweringPackage {
 		return builtValue{}, fb.unsupported("Arena operations require package 19", literal.Token)
 	}
-	if plan.Constructor != sema.ArenaDefaultConstructor || plan.InvalidationDomain == 0 || plan.EpochAfter == 0 || len(plan.Unresolved) != 0 {
+	if plan.StateTransition != sema.ArenaStateEstablish || plan.Constructor != sema.ArenaDefaultConstructor || plan.InvalidationDomain == 0 || plan.EpochAfter == 0 || len(plan.Unresolved) != 0 {
 		return builtValue{}, fb.unsupported("default Arena creation with unresolved plan facts", literal.Token)
 	}
 	arena := fb.owner.module.Types.InternArena()

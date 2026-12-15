@@ -189,8 +189,18 @@ func TestParameterizedAndAggregateMatrix(t *testing.T) {
 					if conversion {
 						action = "unsafe { discard CastTarget(value) }"
 						allowed = c.convert
+						if strings.HasPrefix(c.source, "Task[") || strings.HasPrefix(c.source, "Thread[") {
+							// The conversion leaves the source handle to resolve (open: MD-166).
+							action += " detach value discard"
+						}
 					}
-					text := strings.NewReplacer("ACTION", action, "TARGET", c.target, "SOURCE", c.source).Replace(string(data))
+					// A Task or Thread must be resolved, never discarded
+					// (structured concurrency); every other target is discarded.
+					acceptBody := "discard value"
+					if strings.HasPrefix(c.target, "Task[") || strings.HasPrefix(c.target, "Thread[") {
+						acceptBody = "detach value discard"
+					}
+					text := strings.NewReplacer("ACCEPTBODY", acceptBody, "ACTION", action, "TARGET", c.target, "SOURCE", c.source).Replace(string(data))
 					p := parser.New(lexer.NewWithFile(text, "structured.sec"))
 					program := p.ParseProgram()
 					if len(p.Errors()) > 0 {

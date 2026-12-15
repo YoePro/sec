@@ -973,11 +973,13 @@ func (fb *functionBuilder) buildDynamicArrayPayloadSize(member *ast.MemberExpres
 // sized value to the canonical layout size of the type under the target plan,
 // a uint constant. The value form keeps its receiver-expression effects: a
 // receiver other than a plain name is evaluated and, being trivially
-// destructible, dropped. Dynamic arrays, strings and slices have their own
-// payload observations and are not handled here; a type without complete
-// layout is left to the remaining paths.
+// destructible, dropped. The value form of dynamic arrays, strings, views and
+// slices is their payload observation and is not handled here; their type
+// form is the descriptor size (`string.SizeOf`, P24-26). A type without
+// complete layout is left to the remaining paths.
 // Rules: rules/compiler/compiler_known_members.md — §§ 14(4), 15(4), 16(4);
-// rules/memory/layout.md — § 7.
+// rules/memory/layout.md — §§ 7, 20(3), 20(6), 20(9);
+// rules/collections/collections.md — § 3.1 (MD-058).
 func (fb *functionBuilder) buildStaticSizeOf(member *ast.MemberExpression, typeForm bool) (builtValue, bool, error) {
 	var target sema.Type
 	var ok bool
@@ -989,12 +991,15 @@ func (fb *functionBuilder) buildStaticSizeOf(member *ast.MemberExpression, typeF
 	if !ok {
 		return builtValue{}, false, nil
 	}
-	switch target.Kind {
-	case sema.StringType, sema.StringViewType, sema.SliceType, sema.ReferenceType:
-		return builtValue{}, false, nil
-	}
-	if _, dynamic := sema.ResolveDynamicArrayPlan(target); dynamic {
-		return builtValue{}, false, nil
+	if !typeForm {
+		// Value-form SizeOf of these is a payload observation (MD-058).
+		switch target.Kind {
+		case sema.StringType, sema.StringViewType, sema.SliceType, sema.ReferenceType:
+			return builtValue{}, false, nil
+		}
+		if _, dynamic := sema.ResolveDynamicArrayPlan(target); dynamic {
+			return builtValue{}, false, nil
+		}
 	}
 	size, sized := fb.owner.analyzer.ResolvedTypeSizeOf(target)
 	if !sized {

@@ -1,0 +1,25 @@
+module main
+
+@noAlloc
+fn NewValue(arena: ref mut Arena) void {
+    discard arena.New[byte]()
+}
+
+@noAlloc
+fn Allocate(arena: ref mut Arena) void {
+    discard arena.Alloc[byte](1u)
+}
+
+@noAlloc
+fn DeferredAllocate(arena: ref mut Arena) void {
+    defer { discard arena.Alloc[byte](1u) }
+}
+
+fn Leaf(arena: ref mut Arena) void {
+    discard arena.Alloc[byte](1u)
+}
+
+@noAlloc
+fn ThroughCall(arena: ref mut Arena) void {
+    Leaf(arena)
+}

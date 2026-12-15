@@ -1,0 +1,28 @@
+module main
+
+fn Handled(count: uint) void {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let values := try arena.Alloc[byte](count) {
+        Err(_) => { return }
+    }
+    discard values
+    discard values
+    arena.Reset()
+}
+
+fn Recovery(count: uint) Result[void, AllocationError] {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let fallback := try arena.Alloc[byte](1u)
+    let values := try arena.Alloc[byte](count) {
+        Err(_) => ref mut fallback[..]
+    }
+    discard values
+    arena.Reset()
+    return Ok()
+}
+
+fn main() int {
+    return 0
+}

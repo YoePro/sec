@@ -179,7 +179,7 @@ func (e *emitter) emitModule() error {
 func (e *emitter) emitFunction(function *semantic.Function) error {
 	symbol := e.functions[function.ID]
 	e.out.WriteString("  func.func ")
-	if function.Extern || function.Imported || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
+	if function.DefaultFactory || function.Extern || function.Imported || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
 		e.out.WriteString("private ")
 	}
 	fmt.Fprintf(&e.out, "@%s(", symbol)
@@ -222,8 +222,14 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 	e.out.WriteString(" attributes {")
 	fmt.Fprintf(&e.out, "sec.function_id = %s, sec.source_name = %s, sec.extern = %t, sec.unsafe = %t",
 		mlirString(string(function.ID)), mlirString(function.Name), function.Extern, function.Unsafe)
+	if function.DefaultFactory {
+		e.out.WriteString(", sec.default_factory = true")
+	}
 	if e.schemaVersion >= 15 {
 		// P19 § 130: compile-time allocation summary metadata.
+		if function.NoAlloc {
+			e.out.WriteString(", sec.no_alloc = true")
+		}
 		if function.MayAllocate != "" {
 			fmt.Fprintf(&e.out, ", sec.may_allocate = %s", mlirString(function.MayAllocate))
 		}
@@ -765,6 +771,15 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 			return err
 		}
 		e.out.WriteString(") -> ")
+		return e.finishResultOperation(operation)
+	case semantic.OpArrayDefaultEach:
+		if e.schemaVersion < 15 {
+			return &UnsupportedLoweringError{Feature: "fresh Arena array defaults require schema 15"}
+		}
+		if err := e.emitResult(operation); err != nil {
+			return err
+		}
+		fmt.Fprintf(&e.out, "\"sec.array.default_each\"() <{callee = @%s}> : () -> ", e.functions[operation.Callee])
 		return e.finishResultOperation(operation)
 	case semantic.OpArrayDefault:
 		if err := e.emitResult(operation); err != nil {

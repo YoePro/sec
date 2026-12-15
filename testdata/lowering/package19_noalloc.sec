@@ -1,0 +1,24 @@
+module main
+
+@noAlloc
+fn Pure() int { return 7 }
+
+@noAlloc
+fn Backing() void {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    arena.Reset()
+    arena.Release()
+}
+
+@noAlloc
+fn Deferred() void {
+    defer { discard Pure() }
+    Backing()
+}
+
+@noAlloc
+fn main() int {
+    Deferred()
+    return Pure()
+}

@@ -1,0 +1,18 @@
+module main
+
+fn Mutation(arena: ref mut Arena, count: uint) uint {
+    let mut fallback: byte[8]
+    let values := try arena.Alloc[byte](count) {
+        Err(_) => ref mut fallback[..]
+    }
+    fallback[0] = 1u
+    return values.Len
+}
+
+fn Escape(arena: ref mut Arena, count: uint) ref mut byte[] {
+    let mut fallback: byte[8]
+    let values := try arena.Alloc[byte](count) {
+        Err(_) => ref mut fallback[..]
+    }
+    return <-values
+}

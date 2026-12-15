@@ -153,17 +153,69 @@ fn main() int {
 	}
 }
 
-// An Arena array larger than the bounded materialization keeps its compact
-// default, which cannot give every element a fresh domain: Semantic IR stops
-// at a named boundary instead of sharing one domain (MD-136 § 6(3)).
-// Rules: rules/memory/arena.md — § 131(4), (15).
-func TestPackage19LargeDefaultArenaArrayFailsClosed(t *testing.T) {
-	source := "module main\n\nfn F() void {\n    let mut pool: Arena[5000]\n    discard pool\n}\n\nfn main() int {\n    return 0\n}\n"
-	module, err := buildPackage19TargetSource(t, source, "linux", "amd64")
-	if err == nil {
-		t.Fatalf("Arena[5000] default lowered:\n%s", semantic.Format(module))
+// Large and nested Arena defaults construct every element through an internal
+// constructor, never through an O(N) AST/IR list or a copied resource template.
+// Rules: rules/memory/arena.md §131(3)-(4),(15); default_values.md §65B(3).
+func TestPackage19LargeDefaultArenaArray(t *testing.T) {
+	tool := testsupport.RequireSecMLIROptPath(t)
+	sourceBytes, err := os.ReadFile("../../../testdata/lowering/package19_defaults/large.sec")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(err.Error(), "array literal") {
-		t.Fatalf("boundary = %v", err)
+	source := string(sourceBytes)
+	for _, arch := range []string{"armv7", "amd64"} {
+		t.Run(arch, func(t *testing.T) {
+			module, err := buildPackage19TargetSource(t, source, "linux", arch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := semantic.Verify(module); err != nil {
+				t.Fatal(err)
+			}
+			data, err := semantic.Serialize(module)
+			if err != nil {
+				t.Fatal(err)
+			}
+			module, err = semantic.Deserialize(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			definitions := 0
+			creations := map[uint32]bool{}
+			for _, fn := range module.Functions {
+				if fn.DefaultFactory {
+					definitions++
+				}
+				for _, block := range fn.Blocks {
+					for _, op := range block.Operations {
+						if op.Kind == semantic.OpArenaCreateDefault {
+							if creations[op.Backing.Domain] {
+								t.Fatal("independent default sites share a domain")
+							}
+							creations[op.Backing.Domain] = true
+						}
+					}
+				}
+			}
+			if definitions != 12 || len(creations) != 15 {
+				t.Fatalf("factory/domain counts: %d/%d", definitions, len(creations))
+			}
+			definition, _ := target.Find(target.Target{OS: "linux", Arch: arch})
+			plan, _ := definition.ScalarPlan()
+			output, err := EmitWithOptions(module, plan, EmitOptions{DialectVersion: 15})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(output) > 200000 || strings.Count(string(output), `"sec.array.default_each"`) != 12 {
+				t.Fatalf("default expanded or missing factories: %d bytes", len(output))
+			}
+			verify := exec.Command(tool, "--sec-verify-arenas", "--sec-verify-places", "--sec-verify-cleanups", "--sec-verify-destruction-plans", "--sec-verify-ownership", "--cse", "--canonicalize", "--symbol-dce", "-", "-o", "-")
+			verify.Stdin = bytes.NewReader(output)
+			if result, err := verify.CombinedOutput(); err != nil {
+				t.Fatalf("%v\n%s\n%s", err, result, output)
+			} else if strings.Count(string(result), `"sec.array.default_each"`) != 12 {
+				t.Fatal("optimization removed fresh constructors")
+			}
+		})
 	}
 }

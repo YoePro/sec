@@ -1692,6 +1692,7 @@ func (a *Analyzer) ResolvedTryOf(expr *ast.TryExpression) (ResolvedTry, bool) {
 	resolved, ok := a.resolvedTries[expr]
 	if ok {
 		resolved.SuccessTransfer, _ = transferActionOf(resolved.SuccessType)
+		resolved.SuccessType.ReferenceOriginAlternatives = append([]ReferenceOriginAlternative(nil), resolved.SuccessType.ReferenceOriginAlternatives...)
 	}
 	return resolved, ok
 }
@@ -1706,6 +1707,7 @@ func (a *Analyzer) ResolvedTryPlanOf(expr *ast.TryExpression) (ResolvedTryPlan, 
 	if !ok {
 		return ResolvedTryPlan{}, false
 	}
+	plan.SuccessType.ReferenceOriginAlternatives = append([]ReferenceOriginAlternative(nil), plan.SuccessType.ReferenceOriginAlternatives...)
 	plan.Handlers = append([]ResolvedTryHandler(nil), plan.Handlers...)
 	return plan, true
 }

@@ -88,6 +88,17 @@ func verifyModule(module *Module) error {
 			return fmt.Errorf("function %s: %w", fn.ID, err)
 		}
 	}
+	plans := map[string]DestructionPlanRecord{}
+	for _, plan := range module.DestructionPlans {
+		plans[plan.ID] = plan
+	}
+	for _, fn := range module.Functions {
+		if fn.NoAlloc {
+			if err := verifyAllocationEffectContract(fn, functions, plans, map[FunctionID]bool{}); err != nil {
+				return fmt.Errorf("function %s: %w", fn.ID, err)
+			}
+		}
+	}
 	// P23 § 36: origin, backing, lifetime and unit tags of string values.
 	return verifyStringFacts(module)
 }
@@ -486,6 +497,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 		}
 		if _, ok := module.Types.Lookup(s.Type); !ok {
 			return fmt.Errorf("storage $%d has invalid type", s.ID)
+		}
+		if err := verifyStoragePlacement(s); err != nil {
+			return err
 		}
 		storages[s.ID] = s
 	}
@@ -1303,6 +1317,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpArrayConstruct:
 		if err := verifyArrayConstruct(module, op, values); err != nil {
+			return err
+		}
+	case OpArrayDefaultEach:
+		if err := verifyArrayDefaultEach(module, op, functions); err != nil {
 			return err
 		}
 	case OpArrayDefault:
@@ -2688,4 +2706,20 @@ func dominatesPosition(def, use struct {
 		return def.index < use.index
 	}
 	return dom[use.block][def.block]
+}
+
+// verifyStoragePlacement admits function storage only as local-automatic
+// storage with a materialization reason: mutation, address identity or a
+// deferred instance. Immutable, non-address-observable values stay SSA, and
+// static, thread-local, Arena and allocator-backed storage are separate
+// constructs with their own origins, never a function Storage class.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §25.
+func verifyStoragePlacement(s Storage) error {
+	if s.Class != StorageLocalAutomatic {
+		return fmt.Errorf("storage $%d has class %q; function storage is local-automatic only", s.ID, s.Class)
+	}
+	if !s.Mutable && !s.AddressTaken && !s.DeferInstance {
+		return fmt.Errorf("storage $%d is immutable, not address-taken and not a defer instance; it must stay SSA", s.ID)
+	}
+	return nil
 }

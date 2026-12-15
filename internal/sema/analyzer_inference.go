@@ -459,6 +459,9 @@ func (a *Analyzer) inferInterpolatedStringLiteral(expr *ast.InterpolatedStringLi
 // Rules: rules/types/types.md — "Context shaping";
 // rules/mlir/packages/sec-mlir-dialect_package20.md — §§11–19.
 func (a *Analyzer) inferExpressionWithExpected(expr ast.Expression, expected Type) (Type, expressionValue) {
+	if typ, compact := a.recordCompactArenaDefault(expr); compact {
+		return typ, expressionValue{Display: expr.String()}
+	}
 	if tryExpr, ok := expr.(*ast.TryExpression); ok && tryExpr.Expression != nil {
 		a.expectedExpressionTypes[tryExpr.Expression] = expected
 		defer delete(a.expectedExpressionTypes, tryExpr.Expression)
@@ -683,6 +686,11 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 		// rules/types/types.md and rules/declarations/unions.md: aggregate
 		// fields provide the expected union type, allowing canonical contextual
 		// constructors such as None or None() for Option[T].
+		if field.SynthesizedDefault && needsCompactArenaDefault(DefaultValueOf(fieldType)) {
+			if _, exists := a.compactArenaDefaults[field.Value]; !exists {
+				field.Value = a.defaultExpression(DefaultValueOf(fieldType), fieldType, expr.Token)
+			}
+		}
 		valueType, _ := a.inferOwningConstructionValue(field.Value, fieldType)
 		if a.rejectImplicitBorrow(fieldType, valueType, field.Value) {
 			planValid = false
@@ -743,7 +751,7 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 		finalFields[index].Default = resolution
 		if DefaultResolutionHasArena(resolution) {
 			// MD-136 T07: every omitted Arena gets its own default creation.
-			if value := defaultExpression(resolution, field.Type, expr.Token); value != nil {
+			if value := a.defaultExpression(resolution, field.Type, expr.Token); value != nil {
 				a.recordSynthesizedDefaultTypes(value, field.Type)
 				a.inferExpressionWithExpected(value, field.Type)
 				finalFields[index].DefaultExpression = value
@@ -769,12 +777,12 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 				continue
 			}
 			resolution := threadConfigFieldDefault(typ, field)
-			value := defaultExpression(resolution, field.Type, expr.Token)
+			value := a.defaultExpression(resolution, field.Type, expr.Token)
 			if value == nil {
 				continue
 			}
 			a.recordSynthesizedDefaultTypes(value, field.Type)
-			expr.Fields = append(expr.Fields, &ast.StructLiteralField{Token: expr.Token, Name: &ast.Identifier{Token: field.Token, Value: field.Name}, Value: value})
+			expr.Fields = append(expr.Fields, &ast.StructLiteralField{Token: expr.Token, Name: &ast.Identifier{Token: field.Token, Value: field.Name}, Value: value, SynthesizedDefault: needsCompactArenaDefault(resolution)})
 		}
 	}
 
@@ -2995,13 +3003,18 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 
 	if len(expr.Handlers) > 0 {
 		plan, valid := a.analyzeTryHandlers(expr, valueType)
+		success := valueType.TypeArgs[0]
+		if valid {
+			success = a.joinResultTryReferenceOrigins(expr, success, plan)
+			plan.SuccessType = success
+		}
 		a.resolvedTries[expr] = ResolvedTry{
-			Kind: ResolvedTryHandledResult, SuccessType: valueType.TypeArgs[0], ErrorType: valueType.TypeArgs[1],
+			Kind: ResolvedTryHandledResult, SuccessType: success, ErrorType: valueType.TypeArgs[1],
 		}
 		if valid {
 			a.resolvedTryPlans[expr] = plan
 		}
-		return valueType.TypeArgs[0], expressionValue{Display: expr.String()}
+		return success, expressionValue{Display: expr.String()}
 	}
 
 	if !a.inFunctionBody {

@@ -25,7 +25,7 @@ const (
 
 // ResolvedArenaOperationPlan freezes the represented Arena decisions at the
 // successful source operation. Unknown backing/provider/layout facts remain
-// explicit; this first P19 plan surface is not an IR readiness certificate.
+// explicit; a plan with unresolved facts is not an IR readiness certificate.
 // State mutation is deliberately separate from validity epoch: allocations
 // change state without advancing the epoch; Reset advances it; Release ends it.
 // Domain is the existing frontend identity; InvalidationDomain/EpochDependency
@@ -33,6 +33,13 @@ const (
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§7–10,70–76;
 // rules/memory/arena.md — §§4.2–4.5,10–13,19–25,35–46.
 type ResolvedArenaOperationPlan struct {
+	// The P17 owner/destruction identity is independent of allocation backing.
+	OwnerType       Type
+	OwnershipClass  CopyClassification
+	DestructionPlan DestructionPlanID
+	// DependencyProof is published only after the existing loan/liveness checks.
+	DependencyProof string
+
 	// Failure retains the canonical mapping, stable Result and atomic outcome.
 	Failure *ArenaFailurePlan
 
@@ -85,11 +92,12 @@ type ResolvedArenaOperationPlan struct {
 	// LayoutFailure is the canonical layout query's diagnostic, projected to
 	// CLI/LSP without reconstructing its type, target or representation facts.
 	LayoutFailure string
-	// StateBefore/StateAfter are the owner state versions of creation and
-	// Reset: version = 1 + the epoch generation, which is exact while only
-	// creation, Reset and Release change the owner (New/Alloc keep the
-	// "owner state-version transition" unresolved until they lower).
+	// StateTransition is the semantic transition, not an AST visitation counter.
+	// StateBefore/StateAfter name only creation's fixed initial 0 -> 1;
+	// other operations use the current IR state and a fresh successor version.
+	StateTransition         ArenaStateTransition
 	StateBefore, StateAfter int
+	AllocationChecks        *ArenaAllocationCheckPlan
 	// ElementLayout is the resolved layout of New/Alloc's T under the plan;
 	// CapacityPlan and DefaultPlan name the resolved capacity source and
 	// canonical initialization of an allocation (P19 §§ 20–25, 113–114).
@@ -158,13 +166,16 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		return
 	}
 	plan := ResolvedArenaOperationPlan{
+		OwnerType:      semanticSnapshotType(a.types["Arena"]),
+		OwnershipClass: CopyClassificationOf(a.types["Arena"]), DestructionPlan: destructionPlanIDOf(a.types["Arena"]),
 		Operation: operation, Constructor: constructor, Domain: domain, Source: callCalleeDefinitionToken(call),
 		InvalidationDomain:    a.placeIdentities.invalidationDomain("arena:" + domain),
 		EpochBeforeGeneration: before, EpochAfterGeneration: after,
 		EpochBefore: a.placeIdentities.epochDependency(fmt.Sprintf("arena:%s@%d", domain, before)),
 		EpochAfter:  a.placeIdentities.epochDependency(fmt.Sprintf("arena:%s@%d", domain, after)),
 		ResultType:  semanticSnapshotType(result), CapacityUnit: "bytes", FailureAtomic: true,
-		ChangesState: operation != ArenaOperationCreate,
+		ChangesState:    operation != ArenaOperationCreate,
+		StateTransition: ArenaStateTransitionOf(operation),
 	}
 	plan.SuccessType = semanticSnapshotType(result)
 	if result.Kind == ResultType && len(result.TypeArgs) == 2 {
@@ -308,8 +319,8 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		} else {
 			plan.Unresolved = append(plan.Unresolved, "capacity/growth plan (owned backing: provider catalogs, MD-151)")
 		}
-		// The owner state version is numbered by the Semantic IR builder in
-		// mutation order (sec_mlir_dialect_v15.md § 9), like Reset's.
+		// Sema decides the state transition; the builder only assigns
+		// representation IDs in the emitted control flow (P19 § 121).
 		reference := ReferenceFacts{
 			Kind: ReferenceMutableDirect, Referent: semanticSnapshotType(plan.ElementType), MutableAuthority: true,
 			AddressSpace: AddressSpaceOrdinary, Validity: ReferenceValidityDynamicEpoch,
@@ -339,10 +350,11 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 	case ArenaOperationCreate:
 		plan.StateBefore, plan.StateAfter = 0, 1
 	case ArenaOperationReset:
-		plan.StateBefore, plan.StateAfter = before+1, after+1
+		plan.DependencyProof = "sema-dependency-check"
 		a.recordArenaEpochAdvance(call, &plan)
 	}
 	if operation == ArenaOperationRelease {
+		plan.DependencyProof = "sema-dependency-check"
 		plan.EndsDomain, plan.ConsumesOwner = true, true
 		// Ending a domain has no successor live epoch, even though the legacy
 		// flow checker increments its stale-use generation on Release.
@@ -364,6 +376,9 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 	plan.Parents = a.arenaParentDependencies(call, operation, constructor, domain)
 	plan.Capacity = a.arenaCapacityFacts(call, plan)
 	plan.Effects = a.arenaOperationEffectPlan(plan)
+	if operation == ArenaOperationNew || operation == ArenaOperationAlloc {
+		plan.AllocationChecks = a.arenaAllocationChecks(plan)
+	}
 	if plan.Effects == nil {
 		plan.Unresolved = append(plan.Unresolved, "ordered Arena effect event")
 	}
@@ -382,9 +397,7 @@ func (a *Analyzer) ResolvedArenaOperationPlanOf(expr ast.Expression) (ResolvedAr
 	if literal, ok := expr.(*ast.StructLiteral); ok && a != nil {
 		plan, found := a.arenaDefaultPlans[literal]
 		if found {
-			plan.ResultType = semanticSnapshotType(plan.ResultType)
-			plan.SuccessType = semanticSnapshotType(plan.SuccessType)
-			plan.Capacity = cloneArenaCapacityFacts(plan.Capacity)
+			plan = snapshotResolvedArenaOperationPlan(plan)
 		}
 		return plan, found
 	}
@@ -396,51 +409,7 @@ func (a *Analyzer) ResolvedArenaOperationPlanOf(expr ast.Expression) (ResolvedAr
 	if !ok {
 		return ResolvedArenaOperationPlan{}, false
 	}
-	if plan.Count != nil {
-		plan.Count = new(big.Int).Set(plan.Count)
-	}
-	if plan.Receiver != nil {
-		copy := snapshotArenaPlanPlace(*plan.Receiver)
-		plan.Receiver = &copy
-	}
-	if plan.Backing != nil {
-		copy := snapshotArenaPlanPlace(*plan.Backing)
-		plan.Backing = &copy
-	}
-	plan.ElementType = semanticSnapshotType(plan.ElementType)
-	plan.ResultType = semanticSnapshotType(plan.ResultType)
-	plan.SuccessType = semanticSnapshotType(plan.SuccessType)
-	plan.ErrorType = semanticSnapshotType(plan.ErrorType)
-	plan.Failure = cloneArenaFailurePlan(plan.Failure)
-	plan.Capacity = cloneArenaCapacityFacts(plan.Capacity)
-	if plan.Effects != nil {
-		effects := *plan.Effects
-		plan.Effects = &effects
-	}
-	if plan.ElementDefault != nil {
-		value := snapshotArenaElementDefault(*plan.ElementDefault)
-		plan.ElementDefault = &value
-	}
-	if plan.CountUpperBound != nil {
-		plan.CountUpperBound = new(big.Int).Set(plan.CountUpperBound)
-	}
-	if plan.ElementLayout != nil {
-		layout := *plan.ElementLayout
-		layout.SizeBytes, layout.AlignBytes = new(big.Int).Set(layout.SizeBytes), new(big.Int).Set(layout.AlignBytes)
-		plan.ElementLayout = &layout
-	}
-	if plan.Reference != nil {
-		reference := *plan.Reference
-		reference.Referent = semanticSnapshotType(reference.Referent)
-		reference.OriginPlaces = append([]Place(nil), reference.OriginPlaces...)
-		reference.StorageIdentities = append([]StorageIdentityID(nil), reference.StorageIdentities...)
-		plan.Reference = &reference
-	}
-	plan.Parents = append([]ArenaParentDependency(nil), plan.Parents...)
-	plan.ErrorCauses = append([]string(nil), plan.ErrorCauses...)
-	plan.Unresolved = append([]string(nil), plan.Unresolved...)
-	plan.PhysicalUnresolved = append([]string(nil), plan.PhysicalUnresolved...)
-	return plan, true
+	return snapshotResolvedArenaOperationPlan(plan), true
 }
 
 // ResolvedArenaCreatePlanOf reads a constructor plan only.
@@ -517,4 +486,63 @@ func (a *Analyzer) recordArenaEpochAdvance(call *ast.CallExpression, plan *Resol
 		plan.EpochAdvance.Form, plan.EpochAdvance.Proof = ArenaEpochAdvanceProvenBounded, proof
 	}
 	a.recordArenaResetHeadroomAdvisory(call, plan, proven, policy.LogicalEpochBits)
+}
+
+// snapshotResolvedArenaOperationPlan detaches all mutable operation facts.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md §76.
+func snapshotResolvedArenaOperationPlan(plan ResolvedArenaOperationPlan) ResolvedArenaOperationPlan {
+	if plan.Count != nil {
+		plan.Count = new(big.Int).Set(plan.Count)
+	}
+	if plan.Receiver != nil {
+		copy := snapshotArenaPlanPlace(*plan.Receiver)
+		plan.Receiver = &copy
+	}
+	if plan.Backing != nil {
+		copy := snapshotArenaPlanPlace(*plan.Backing)
+		plan.Backing = &copy
+	}
+	plan.OwnerType = semanticSnapshotType(plan.OwnerType)
+	plan.ElementType = semanticSnapshotType(plan.ElementType)
+	plan.ResultType = semanticSnapshotType(plan.ResultType)
+	plan.SuccessType = semanticSnapshotType(plan.SuccessType)
+	plan.ErrorType = semanticSnapshotType(plan.ErrorType)
+	plan.Failure = cloneArenaFailurePlan(plan.Failure)
+	plan.Capacity = cloneArenaCapacityFacts(plan.Capacity)
+	if plan.AllocationChecks != nil {
+		checks := *plan.AllocationChecks
+		checks.ExactPayloadBytes = clonePlaceConstantIndex(checks.ExactPayloadBytes)
+		plan.AllocationChecks = &checks
+	}
+	if plan.Effects != nil {
+		effects := *plan.Effects
+		plan.Effects = &effects
+	}
+	if plan.ElementDefault != nil {
+		value := snapshotArenaElementDefault(*plan.ElementDefault)
+		plan.ElementDefault = &value
+	}
+	if plan.CountUpperBound != nil {
+		plan.CountUpperBound = new(big.Int).Set(plan.CountUpperBound)
+	}
+	if plan.ElementLayout != nil {
+		layout := *plan.ElementLayout
+		layout.SizeBytes, layout.AlignBytes = new(big.Int).Set(layout.SizeBytes), new(big.Int).Set(layout.AlignBytes)
+		plan.ElementLayout = &layout
+	}
+	if plan.Reference != nil {
+		reference := *plan.Reference
+		reference.Referent = semanticSnapshotType(reference.Referent)
+		reference.OriginPlaces = append([]Place(nil), reference.OriginPlaces...)
+		for i := range reference.OriginPlaces {
+			reference.OriginPlaces[i] = snapshotArenaPlanPlace(reference.OriginPlaces[i])
+		}
+		reference.StorageIdentities = append([]StorageIdentityID(nil), reference.StorageIdentities...)
+		plan.Reference = &reference
+	}
+	plan.Parents = append([]ArenaParentDependency(nil), plan.Parents...)
+	plan.ErrorCauses = append([]string(nil), plan.ErrorCauses...)
+	plan.Unresolved = append([]string(nil), plan.Unresolved...)
+	plan.PhysicalUnresolved = append([]string(nil), plan.PhysicalUnresolved...)
+	return plan
 }

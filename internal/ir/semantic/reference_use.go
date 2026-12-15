@@ -106,6 +106,9 @@ func (fb *functionBuilder) referenceHolder(holder *ast.Identifier) (builtValue, 
 			value, metadata := fb.holderRead(place, held.typ, facts, location(holder.Token))
 			return value, metadata, nil
 		}
+		if len(fact.Type.ReferenceOriginAlternatives) > 1 {
+			return builtValue{}, nil, fb.unsupported("reference holder "+holder.Value+" with joined origins lacking one represented validity policy (P15 section 102)", holder.Token)
+		}
 		return builtValue{}, nil, fb.unsupported("reference holder "+holder.Value+" without lowered reference facts", holder.Token)
 	}
 	return builtValue{id: held.value, typ: held.typ}, metadata, nil

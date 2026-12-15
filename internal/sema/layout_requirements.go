@@ -20,10 +20,26 @@ import (
 //   - rules/types/types.md — §§ 9.2–9.4, Named types
 //   - rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 7–16
 func LayoutRequirementOf(typ Type) layout.LayoutRequirement {
-	return layoutRequirementOf(typ, map[string]bool{})
+	return layoutMapper{}.of(typ, map[string]bool{})
 }
 
-func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequirement {
+// LayoutRequirementOf is the requirement of typ including the validated
+// MD-019 struct modifiers this analyzer recorded, so the resolver places
+// pack/minAlign/byteOffset structs exactly (layout.md § 47.3(4)).
+// Rules: rules/memory/layout.md — §§ 27–29, 47.3(4); rules/declarations/struct.md — § 15A.
+func (a *Analyzer) LayoutRequirementOf(typ Type) layout.LayoutRequirement {
+	return layoutMapper{analyzer: a}.of(typ, map[string]bool{})
+}
+
+// layoutMapper maps Sema types to layout requirements; analyzer, when set,
+// supplies the struct layout modifiers.
+type layoutMapper struct {
+	analyzer *Analyzer
+}
+
+// of maps one Sema type to its plan-independent layout requirement.
+// Rules: rules/memory/layout.md — §§ 4, 11–16, 18–20, 25, 39, 47.
+func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequirement {
 	identity := canonicalTypeIdentity(typ)
 	requirement := layout.LayoutRequirement{TypeIdentity: identity}
 	if visiting[identity] {
@@ -35,11 +51,10 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 	visiting[identity] = true
 	defer delete(visiting, identity)
 
-	// owner.md §2(2): representation-private indirection, not an empty
-	// struct. The canonical resolver keeps descriptor layout unsupported
-	// until its target representation is approved.
+	// owner.md §2(2): an indirection boundary, not an empty struct.
 	if _, owner := ownerCarrierType(typ); owner {
-		requirement.Kind = layout.LayoutDescriptor
+		// The selected {address, domain} descriptor (layout.md § 25(7)).
+		requirement.Kind, requirement.Descriptor = layout.LayoutDescriptor, "owner"
 		return requirement
 	}
 
@@ -47,12 +62,12 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 		// MD-095: Atomic[T] is atomic storage over T, never a fieldless
 		// struct; the resolver applies the target's atomic minimum
 		// (layout.md § 47.6).
-		contained := layoutRequirementOf(typ.TypeArgs[0], visiting)
+		contained := m.of(typ.TypeArgs[0], visiting)
 		requirement.Kind, requirement.Carrier = layout.LayoutAtomic, &contained
 		return requirement
 	}
 	if typ.Named && typ.NamedBase != nil {
-		carrier := layoutRequirementOf(*typ.NamedBase, visiting)
+		carrier := m.of(*typ.NamedBase, visiting)
 		requirement.Kind = layout.LayoutNamed
 		requirement.Carrier = &carrier
 		requirement.Validity = namedLayoutValidity(identity, typ)
@@ -97,7 +112,7 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 		if !typ.AssociatedEnum && typ.BitWidth == 0 && carrier.Kind == StringType {
 			// A string-backed enum lowers through the canonical string
 			// representation with its closed declared values (enums.md § 19).
-			underlying := layoutRequirementOf(carrier, visiting)
+			underlying := m.of(carrier, visiting)
 			requirement.Carrier = &underlying
 			for _, name := range typ.EnumValues {
 				member := layout.EnumMemberRequirement{Name: name}
@@ -112,7 +127,7 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 		if typ.AssociatedEnum || typ.BitWidth != 0 || (carrier.Kind != IntType && carrier.Kind != UintType) {
 			return requirement
 		}
-		underlying := layoutRequirementOf(carrier, visiting)
+		underlying := m.of(carrier, visiting)
 		requirement.Carrier = &underlying
 		for _, name := range typ.EnumValues {
 			member := typ.EnumConsts[name]
@@ -124,28 +139,59 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 		}
 	case StructType:
 		requirement.Kind = layout.LayoutStruct
+		var modifiers StructLayoutModifiers
+		if m.analyzer != nil {
+			modifiers, _ = m.analyzer.StructLayoutModifiersOf(typ)
+		}
+		requirement.Pack, requirement.MinAlign = copyBig(modifiers.Pack), copyBig(modifiers.MinAlign)
 		for _, field := range typ.Fields {
-			requirement.Fields = append(requirement.Fields, layout.FieldRequirement{Name: field.Name, Requirement: layoutRequirementOf(field.Type, visiting)})
+			fieldModifiers := modifiers.Fields[field.Name]
+			requirement.Fields = append(requirement.Fields, layout.FieldRequirement{Name: field.Name, Requirement: m.of(field.Type, visiting),
+				MinAlign: copyBig(fieldModifiers.MinAlign), ByteOffset: copyBig(fieldModifiers.ByteOffset)})
 		}
 	case ArrayType:
 		count, fixed := exactFixedArrayLength(typ)
 		if !fixed || typ.Element == nil {
-			// An owning dynamic array is a descriptor over separate backing.
+			// An owning dynamic array is the selected {data, len, capacity,
+			// allocator} descriptor over separate backing (layout.md § 21(7)).
 			requirement.Kind = layout.LayoutDescriptor
+			if arrayShapeOf(typ) == ArrayShapeDynamic && typ.Element != nil {
+				requirement.Descriptor = "dynamic-array"
+			}
 			return requirement
 		}
-		element := layoutRequirementOf(*typ.Element, visiting)
+		element := m.of(*typ.Element, visiting)
 		requirement.Kind, requirement.Element, requirement.Count = layout.LayoutArray, &element, count
 	case ReferenceType, SliceType, StringType, StringViewType, RawPtrType, FunctionType:
 		// Indirection: never a by-value containment edge (layout.md § 13(7)).
 		requirement.Kind = layout.LayoutDescriptor
-		if typ.Kind == StringType {
+		switch typ.Kind {
+		case StringType:
 			// The selected {data, byte_len} descriptor (layout.md § 20(6)).
 			requirement.Descriptor = "string"
+		case StringViewType:
+			// The selected {data, byte_len} descriptor (layout.md § 20(9)).
+			requirement.Descriptor = "string-view"
+		case SliceType:
+			// The selected {data, len} descriptor (layout.md § 21(6)).
+			requirement.Descriptor = "slice"
+		case RawPtrType:
+			// The default data address space (layout.md § 23(5)).
+			requirement.Descriptor = "rawptr"
+		case ReferenceType:
+			if typ.Element != nil && typ.Element.Kind == SliceType {
+				// ref T[] / ref mut T[] is the safe slice (layout.md § 21(6)).
+				requirement.Descriptor = "slice"
+				break
+			}
+			// The proven/dynamic-epoch policy is a per-reference plan and
+			// proof fact, not a type fact; unselected stays unsupported
+			// (layout.md § 22(6)).
+			requirement.Descriptor = "reference"
 		}
 	case UnionType:
 		requirement.Kind = layout.LayoutVariant
-		requirement.Variants = unionLayoutVariants(identity, typ, visiting)
+		requirement.Variants = m.unionLayoutVariants(identity, typ, visiting)
 	case ResultType:
 		requirement.Kind = layout.LayoutVariant
 		if len(typ.TypeArgs) != 2 {
@@ -154,7 +200,7 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 		for index, name := range []string{"Ok", "Err"} {
 			variant := layout.VariantRequirement{Name: name}
 			if arg := typ.TypeArgs[index]; arg.Kind != VoidType {
-				payload := layoutRequirementOf(arg, visiting)
+				payload := m.of(arg, visiting)
 				variant.Payload = &payload
 			}
 			requirement.Variants = append(requirement.Variants, variant)
@@ -172,7 +218,7 @@ func layoutRequirementOf(typ Type, visiting map[string]bool) layout.LayoutRequir
 // substituted from the instance arguments; a multi-field payload becomes one
 // anonymous aggregate named after the variant.
 // Rules: rules/memory/layout.md — §§ 15(2), 15(9), 16(5).
-func unionLayoutVariants(identity string, typ Type, visiting map[string]bool) []layout.VariantRequirement {
+func (m layoutMapper) unionLayoutVariants(identity string, typ Type, visiting map[string]bool) []layout.VariantRequirement {
 	var substitution map[string]Type
 	if len(typ.GenericParameters) > 0 && len(typ.GenericParameters) == len(typ.TypeArgs) {
 		substitution = map[string]Type{}
@@ -191,12 +237,12 @@ func unionLayoutVariants(identity string, typ Type, visiting map[string]bool) []
 		variant := layout.VariantRequirement{Name: declared.Name}
 		switch {
 		case declared.Payload != nil:
-			payload := layoutRequirementOf(concrete(*declared.Payload), visiting)
+			payload := m.of(concrete(*declared.Payload), visiting)
 			variant.Payload = &payload
 		case len(declared.PayloadFields) > 0:
 			payload := layout.LayoutRequirement{TypeIdentity: identity + "." + declared.Name, Kind: layout.LayoutStruct}
 			for _, field := range declared.PayloadFields {
-				payload.Fields = append(payload.Fields, layout.FieldRequirement{Name: field.Name, Requirement: layoutRequirementOf(concrete(field.Type), visiting)})
+				payload.Fields = append(payload.Fields, layout.FieldRequirement{Name: field.Name, Requirement: m.of(concrete(field.Type), visiting)})
 			}
 			variant.Payload = &payload
 		}
@@ -242,4 +288,13 @@ func namedLayoutValidity(identity string, typ Type) string {
 		kinds = append(kinds, strings.TrimPrefix(fmt.Sprintf("%T", contract), "sema."))
 	}
 	return identity + " contracts: " + strings.Join(kinds, ", ")
+}
+
+// copyBig detaches an optional modifier value from Sema state.
+// Rules: rules/memory/layout.md — § 3 (detached requirements).
+func copyBig(value *big.Int) *big.Int {
+	if value == nil {
+		return nil
+	}
+	return new(big.Int).Set(value)
 }

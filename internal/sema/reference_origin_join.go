@@ -27,6 +27,12 @@ type ReferenceOriginAlternative struct {
 // Rules: rules/memory/arena.md — §§38,44;
 // rules/memory/lifetime_analysis.md — §8.1, §11.2.
 func (a *Analyzer) referenceOriginAlternativesForExpression(expr ast.Expression) []ReferenceOriginAlternative {
+	if tried, ok := expr.(*ast.TryExpression); ok {
+		if plan, known := a.resolvedTries[tried]; known && plan.Kind == ResolvedTryHandledResult && len(plan.SuccessType.ReferenceOriginAlternatives) > 0 {
+			return referenceOriginAlternatives(plan.SuccessType)
+		}
+	}
+
 	switch value := expr.(type) {
 	case *ast.SliceExpression:
 		return a.referenceOriginAlternativesForExpression(value.Left)
@@ -314,6 +320,13 @@ func (a *Analyzer) referenceOriginMatchScopedForExpression(expr ast.Expression) 
 // Arena validity checks separately consume referenceOriginAlternatives.
 // Rules: rules/memory/reference_model.md — Provenance; rules/memory/arena.md — §§38,44.
 func (a *Analyzer) referenceOriginForExpression(expr ast.Expression) (string, lexer.Token, bool, StorageOrigin, int) {
+	if tried, ok := expr.(*ast.TryExpression); ok {
+		if plan, known := a.resolvedTries[tried]; known && plan.Kind == ResolvedTryHandledResult && len(plan.SuccessType.ReferenceOriginAlternatives) > 0 {
+			typ := plan.SuccessType
+			return typ.ReferenceOriginName, typ.ReferenceOriginToken, typ.ReferenceOriginLocal, typ.ReferenceOriginStorage, typ.ReferenceOriginGeneration
+		}
+	}
+
 	switch value := expr.(type) {
 	case *ast.SliceExpression:
 		return a.referenceOriginForExpression(value.Left)
@@ -334,6 +347,11 @@ func (a *Analyzer) referenceOriginForExpression(expr ast.Expression) (string, le
 	symbol, ok := a.symbols.lookup(root)
 	if !ok {
 		return root, expressionToken(expr), true, StorageOriginUnknown, 0
+	}
+	// Arena reborrows retain the referent's domain/epoch storage. A local
+	// holder container records where the holder lives, not that backing.
+	if typeCarriesReferenceOrigin(symbol.Type) && symbol.Type.ReferenceOriginStorage == StorageOriginArena && symbol.Type.ReferenceOriginName != "" {
+		return symbol.Type.ReferenceOriginName, symbol.Type.ReferenceOriginToken, symbol.Type.ReferenceOriginLocal, StorageOriginArena, symbol.Type.ReferenceOriginGeneration
 	}
 	// rules/memory/reference_model.md: parameter roots use the symbolic origin
 	// seeded by seedParameterReferenceOrigin. The binding is local, while the

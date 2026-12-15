@@ -6,6 +6,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/layout"
+	"sec/internal/lexer"
 )
 
 // MD-136 (arena.md § 131; default_values.md § 65B): Arena is Defaultable.
@@ -63,24 +64,33 @@ func (a *Analyzer) recordArenaDefaultPlan(expr *ast.StructLiteral, arena Type) {
 	if !a.callGraphPathReachable {
 		return
 	}
+	plan := a.makeArenaDefaultPlan(expr.Token, arena)
+	if a.arenaDefaultPlans == nil {
+		a.arenaDefaultPlans = map[*ast.StructLiteral]ResolvedArenaOperationPlan{}
+	}
+	a.arenaDefaultPlans[expr] = plan
+}
+
+// makeArenaDefaultPlan resolves one creation site's frozen policy and initial facts.
+// Rules: rules/memory/arena.md §131(4)-(5),(8)-(14); P19 §166.
+func (a *Analyzer) makeArenaDefaultPlan(token lexer.Token, arena Type) ResolvedArenaOperationPlan {
 	plan := ResolvedArenaOperationPlan{
-		Operation: ArenaOperationCreate, Constructor: ArenaDefaultConstructor, Domain: arena.ArenaDomainID, Source: expr.Token,
+		OwnerType: semanticSnapshotType(arena), OwnershipClass: CopyClassificationOf(arena), DestructionPlan: destructionPlanIDOf(arena),
+		Operation: ArenaOperationCreate, StateTransition: ArenaStateEstablish, Constructor: ArenaDefaultConstructor, Domain: arena.ArenaDomainID, Source: token,
 		InvalidationDomain: a.placeIdentities.invalidationDomain("arena:" + arena.ArenaDomainID),
 		EpochAfter:         a.placeIdentities.epochDependency(fmt.Sprintf("arena:%s@%d", arena.ArenaDomainID, 0)),
 		ResultType:         semanticSnapshotType(arena), SuccessType: semanticSnapshotType(arena),
 		CapacityUnit: "bytes", BackingKind: "none", GrowthKind: "fixed",
 		BackingRelation: BackingRelationOwned, ReclamationAuthority: ReclamationNone,
 		CapacityPlan: "empty-default", ProviderPlan: "absent", StateBefore: 0, StateAfter: 1,
-		Capacity: ArenaCapacityFacts{RequestedBytes: big.NewInt(0), BackingBytes: big.NewInt(0)},
+		Capacity: ArenaCapacityFacts{Source: ArenaCapacityDefault, SourceToken: token, RequestedBytes: big.NewInt(0), BackingBytes: big.NewInt(0), RetainsBackingOnReset: true},
 	}
 	a.recordArenaBackingFacts(&plan)
 	if a.defaultArenaGrows() {
 		plan.GrowthKind, plan.ProviderPlan = "growable-nonrelocating", defaultArenaInterimProvider
+		plan.Capacity.GrowthAllowed = true
 	}
-	if a.arenaDefaultPlans == nil {
-		a.arenaDefaultPlans = map[*ast.StructLiteral]ResolvedArenaOperationPlan{}
-	}
-	a.arenaDefaultPlans[expr] = plan
+	return plan
 }
 
 // defaultArenaInterimProvider names the interim hosted mapping that stands
@@ -138,6 +148,9 @@ func (a *Analyzer) checkDefaultArenaPositiveStorage(domain, operation, owner str
 // Rules: rules/memory/arena.md — § 131(15); rules/types/default_values.md — § 65B(3).
 func DefaultResolutionHasArena(resolution DefaultResolution) bool {
 	if resolution.Kind == ArenaDefault {
+		return true
+	}
+	if resolution.Payload != nil && DefaultResolutionHasArena(*resolution.Payload) {
 		return true
 	}
 	for _, field := range resolution.Fields {

@@ -35,7 +35,19 @@ func (fb *functionBuilder) buildDiscard(stmt *ast.DiscardStatement) error {
 			return fb.unsupported("discard of a binding without semantic storage", stmt.Token)
 		}
 		if bind.storage == 0 {
-			if handled, err := fb.discardSliceHolder(builtValue{id: bind.value, typ: bind.typ}, DiscardExplicit, stmt.Token); handled {
+			value := builtValue{id: bind.value, typ: bind.typ}
+			typ, _ := fb.owner.module.Types.Lookup(bind.typ)
+			if boundedView(typ.Kind) && fb.references[value.id] == nil {
+				// Result/pattern joins carry holder facts at each Sema-resolved
+				// use, rather than on the joined SSA value (P15 §101; P19 §35).
+				// Ending the holder needs those same facts; it reads no element.
+				var err error
+				value, _, err = fb.referenceHolder(stmt.Name)
+				if err != nil {
+					return err
+				}
+			}
+			if handled, err := fb.discardSliceHolder(value, DiscardExplicit, stmt.Token); handled {
 				return err
 			}
 		}

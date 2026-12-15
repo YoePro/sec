@@ -1,0 +1,16 @@
+module main
+
+fn Recovery(count: uint) void {
+    let mut buffer: byte[64]
+    let mut fallback: byte[8]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let values := try arena.Alloc[byte](count) {
+        Err(_) => ref mut fallback[..]
+    }
+    discard values.Len
+    arena.Reset()
+}
+
+fn main() int {
+    return 0
+}

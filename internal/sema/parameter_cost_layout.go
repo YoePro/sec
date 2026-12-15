@@ -10,6 +10,8 @@ import "sec/internal/layout"
 // rules/memory/layout.md — § 47.5.
 type parameterCostModel struct {
 	resolver *layout.Resolver
+	// analyzer supplies MD-019 struct modifiers to layout requirements.
+	analyzer *Analyzer
 }
 
 // parameterCostModel binds one resolver to the analyzer's plan, created once
@@ -20,7 +22,7 @@ func (a *Analyzer) parameterCostModel() *parameterCostModel {
 		return a.costModel
 	}
 	plan := a.targetCapabilityPlan
-	model := &parameterCostModel{}
+	model := &parameterCostModel{analyzer: a}
 	if plan.PointerWidthBits != 0 && plan.Alignments != nil {
 		if resolver, err := layout.NewResolver(plan, plan.Alignments); err == nil {
 			model.resolver = resolver
@@ -51,7 +53,7 @@ func (m *parameterCostModel) sizeOf(typ Type) (int64, bool) {
 // Rules: rules/analysis/parameter_usage_analysis.md — §§ 64(1), 87(2).
 func (m *parameterCostModel) sizeWithSource(typ Type) (int64, bool, string) {
 	if m != nil && m.resolver != nil {
-		resolved := m.resolver.Resolve(LayoutRequirementOf(typ))
+		resolved := m.resolver.Resolve(m.analyzer.LayoutRequirementOf(typ))
 		if resolved.Complete() && resolved.SizeBytes != nil && resolved.SizeBytes.IsInt64() {
 			return resolved.SizeBytes.Int64(), true, ParameterSizeFromLayout
 		}

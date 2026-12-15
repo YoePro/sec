@@ -79,7 +79,7 @@ func TestArenaCapacityPlans(t *testing.T) {
 							} else if name == "Parameter" {
 								wantSource = ArenaCapacityUnknown
 							}
-							if capacity.Source != wantSource || capacity.GrowthAllowed != (name == "Growing") || capacity.RetainsBackingOnReset != (name != "Parameter") {
+							if capacity.Source != wantSource || capacity.GrowthAllowed != (name == "Growing") || !capacity.RetainsBackingOnReset {
 								t.Fatal("backing policy lost", name, capacity)
 							}
 							if name == "Fixed" || name == "Empty" || name == "Sliced" {

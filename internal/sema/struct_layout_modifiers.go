@@ -436,6 +436,13 @@ func (a *Analyzer) validateStructFieldPlacements(typ Type, structType *ast.Struc
 //   - rules/memory/layout.md — §§ 28(6), 47.3(1), 47.3(4)
 func (a *Analyzer) declaredAlignment(typ Type, visiting map[string]bool) (*big.Int, bool) {
 	typ = dereferenceType(typ)
+	// The canonical resolver is the one layout authority (layout.md § 47.5);
+	// the local derivation below only serves plans without verified facts.
+	if model := a.parameterCostModel(); model.resolver != nil {
+		if resolved := model.resolver.Resolve(a.LayoutRequirementOf(typ)); resolved.Complete() && resolved.AlignBytes != nil {
+			return new(big.Int).Set(resolved.AlignBytes), true
+		}
+	}
 	if facts, ok := a.StructLayoutModifiersOf(typ); ok && typ.Kind == StructType {
 		identity := typeDeclarationIdentity(typ)
 		if visiting[identity] {
@@ -460,7 +467,7 @@ func (a *Analyzer) declaredAlignment(typ Type, visiting map[string]bool) (*big.I
 	if model.resolver == nil {
 		return nil, false
 	}
-	resolved := model.resolver.Resolve(LayoutRequirementOf(typ))
+	resolved := model.resolver.Resolve(a.LayoutRequirementOf(typ))
 	if !resolved.Complete() || resolved.AlignBytes == nil || resolved.AlignBytes.Sign() <= 0 {
 		return nil, false
 	}

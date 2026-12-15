@@ -1,0 +1,20 @@
+module main
+
+// P24-26: the type form string.SizeOf is the descriptor size (two index-width
+// words, layout.md § 20(6)); the value form counts UTF-8 payload bytes and
+// Len counts Unicode scalars (MD-058). Returns 42 when every check holds.
+
+fn Observe(text: string) uint {
+    return text.SizeOf * 100 + text.Len
+}
+
+fn main() int {
+    let greeting := "Hej π"
+    if string.SizeOf != 2 * uint.SizeOf { return 1 }
+    if StringView.SizeOf != string.SizeOf { return 2 }
+    if greeting.SizeOf != 6 { return 3 }
+    if greeting.Len != 5 { return 4 }
+    if Observe("") != 0 { return 5 }
+    if Observe("åäö") != 603 { return 6 }
+    return 42
+}

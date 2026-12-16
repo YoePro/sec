@@ -720,7 +720,12 @@ func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Op
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{has.id}, Successors: []BranchTarget{{Block: existing.ID}, {Block: absent.ID}}, Location: loc})
 	grow := func(transition sema.BackingTransitionKind, apply OpKind) {
 		failed, reason := fb.newValue(boolean, OwnershipImmediate, loc), fb.newValue(allocationType, OwnershipImmediate, loc)
-		fb.emit(Operation{Kind: OpDynamicArrayGrowBacking, Operands: []ValueID{owner.id}, Results: []Value{failed, reason}, Integer: new(big.Int).Set(count), Backing: with(transition), Location: loc})
+		growth := Operation{Kind: OpDynamicArrayGrowBacking, Operands: []ValueID{owner.id}, Results: []Value{failed, reason}, Integer: new(big.Int).Set(count), Backing: with(transition), Location: loc}
+		if fb.allocationContext != nil {
+			selection := *fb.allocationContext
+			growth.AllocationContext = &selection
+		}
+		fb.emit(growth)
 		success := fb.newBlock()
 		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{failed.ID}, Successors: []BranchTarget{{Block: failure.ID, Arguments: []ValueID{reason.ID}}, {Block: success.ID}}, Location: loc})
 		fb.current = success

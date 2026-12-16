@@ -1337,7 +1337,8 @@ func (a *Analyzer) inferEnumValueExpression(expr *ast.MemberExpression) (Type, b
 	return typ, true
 }
 
-func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (Type, expressionValue) {
+func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (result Type, display expressionValue) {
+	defer func() { a.recordDecimalConversionPlan(expr, result) }()
 	targetType, ok := a.resolveType(expr.Type)
 	if !ok {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -2715,7 +2716,8 @@ func (a *Analyzer) inferRuntimeCallExpression(expr *ast.RuntimeCallExpression) (
 	}
 }
 
-func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (Type, expressionValue) {
+func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type, display expressionValue) {
+	defer func() { a.recordDecimalConversionPlan(expr, result) }()
 	name := callExpressionName(expr)
 	var targetType Type
 	if reference, qualified := expr.Callee.(*ast.UnitReferenceExpression); qualified {

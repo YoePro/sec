@@ -96,10 +96,17 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		}
 	case FloatType:
 		requirement.Kind, requirement.Scalar = layout.LayoutScalar, layout.ScalarFloat
-		if typ.Name == "float" {
+		switch {
+		case typ.Name == "float":
 			requirement.TargetSized = true
-		} else {
+		case typ.FloatBits != 0:
 			requirement.WidthBits = uint16(typ.FloatBits)
+		case typ.Name == "float32":
+			// Detached snapshot types omit FloatBits; the fixed-width
+			// names carry their target-independent width (types.md).
+			requirement.WidthBits = 32
+		case typ.Name == "float64":
+			requirement.WidthBits = 64
 		}
 	case DecimalType:
 		requirement.Kind, requirement.Scalar, requirement.WidthBits = layout.LayoutScalar, layout.ScalarDecimal, 64

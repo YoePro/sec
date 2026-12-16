@@ -29,7 +29,7 @@ func cloneArenaCapacityExceedanceProof(proof *ArenaCapacityExceedanceProof) *Are
 }
 
 // provenSequentialArenaCapacityExceedance proves a fixed borrowed domain's
-// excess from direct bodyless-try allocations and exact range loops. Unsupported
+// excess from bodyless-try allocations, structured alternatives and fixed loops. Unsupported
 // control flow/effects stop the proof; an upper bound alone never proves excess.
 // Rules: rules/memory/arena.md — §§16,40,84,89,114A(2)–(5),(8);
 // rules/mlir/packages/sec-mlir-dialect_package19.md — §§79–83.
@@ -38,7 +38,7 @@ func (a *Analyzer) provenSequentialArenaCapacityExceedance(body *ast.BlockStatem
 		return nil
 	}
 	windows := emptyArenaPayloadWindows()
-	walker := arenaPayloadWalker{analyzer: a, visiting: map[sourceTokenKey]bool{}, callees: map[arenaDemandParameter]arenaPayloadWindows{}}
+	walker := arenaPayloadWalker{analyzer: a, visiting: map[sourceTokenKey]bool{}, callees: map[arenaDemandParameter]arenaPayloadCondition{}}
 	started := false
 	for _, statement := range body.Statements {
 		if !started {
@@ -53,7 +53,7 @@ func (a *Analyzer) provenSequentialArenaCapacityExceedance(body *ast.BlockStatem
 			started = true
 			continue
 		}
-		next, known := walker.exactArenaPayloadStatement(statement, domain, capacity)
+		next, known := walker.boundedArenaPayloadStatement(statement, domain, capacity)
 		if !known {
 			break
 		}
@@ -78,13 +78,57 @@ func arenaPayloadExpression(statement ast.Statement) ast.Expression {
 	return nil
 }
 
-// exactArenaPayloadStatement summarizes only an exact range loop or a direct
+// boundedArenaPayloadStatement summarizes a fixed loop, structured if, or direct
 // operation or closed helper in its known success continuation. Exits, handlers,
 // runtime bounds/counts and individually impossible allocations provide no
 // composable loop witness. A zero-trip loop contributes no executed body.
-// Rules: rules/memory/arena.md — §§40,84,89,114A(3)–(5);
+// Rules: rules/memory/arena.md — §§40,83–84,89,114A(3)–(5);
 // rules/control-flow/flowcontrol_for.md — ranges.
-func (w *arenaPayloadWalker) exactArenaPayloadStatement(statement ast.Statement, domain string, capacity *big.Int) (arenaPayloadWindows, bool) {
+func (w *arenaPayloadWalker) boundedArenaPayloadStatement(statement ast.Statement, domain string, capacity *big.Int) (arenaPayloadWindows, bool) {
+	// A bool holder has no Arena storage dependency of its own. Its initializer
+	// still executes exactly once here, before any subsequent read or return.
+	// Reads keep unknown truth: no value environment or alias substitution is
+	// inferred, and assignments remain an unsupported statement boundary.
+	// Rules: rules/foundations/operators.md — §11.1;
+	// rules/memory/arena.md — §§82–86,114A(3).
+	if declaration, ok := statement.(*ast.LetStatement); ok && !declaration.Static && declaration.Contract == nil && declaration.Address == nil && len(declaration.Attributes) == 0 {
+		binding, known := w.analyzer.ResolvedBindingOf(declaration.Name)
+		if known && binding.Kind == BindingLocal && binding.Type.Kind == BoolType {
+			condition, known := w.payloadCondition(declaration.Value, domain, capacity)
+			return condition.windows, known
+		}
+	}
+
+	if branch, ok := statement.(*ast.IfStatement); ok {
+		if branch.OptionBinding != nil {
+			return arenaPayloadWindows{}, false
+		}
+		condition, known := w.payloadCondition(branch.Condition, domain, capacity)
+		if !known {
+			return arenaPayloadWindows{}, false
+		}
+		if condition.known {
+			body := branch.Alternative
+			if condition.value {
+				body = branch.Consequence
+			}
+			arm, known := w.payloadBlock(body, domain, capacity)
+			if !known {
+				return arenaPayloadWindows{}, false
+			}
+			return joinArenaPayloadWindows(condition.windows, arm), true
+		}
+		left, known := w.payloadBlock(branch.Consequence, domain, capacity)
+		if !known {
+			return arenaPayloadWindows{}, false
+		}
+		right, known := w.payloadBlock(branch.Alternative, domain, capacity)
+		if !known {
+			return arenaPayloadWindows{}, false
+		}
+		return joinArenaPayloadWindows(condition.windows, alternativeArenaPayloadWindows(left, right)), true
+	}
+
 	if loop, ok := statement.(*ast.ForStatement); ok {
 		count := constantTripCount(loop)
 		if count == nil {
@@ -98,7 +142,7 @@ func (w *arenaPayloadWalker) exactArenaPayloadStatement(statement ast.Statement,
 			return arenaPayloadWindows{}, false
 		}
 		for _, statement := range loop.Body.Statements {
-			next, known := w.exactArenaPayloadStatement(statement, domain, capacity)
+			next, known := w.boundedArenaPayloadStatement(statement, domain, capacity)
 			if !known {
 				return arenaPayloadWindows{}, false
 			}
@@ -120,7 +164,8 @@ func (w *arenaPayloadWalker) exactArenaPayloadStatement(statement ast.Statement,
 		return arenaPayloadWindows{}, false
 	}
 	if !known {
-		return w.closedCall(call, domain, capacity, protected)
+		summary, known := w.closedCall(call, domain, capacity, protected, false)
+		return summary.windows, known
 	}
 	if plan.Domain != domain {
 		return arenaPayloadWindows{}, false

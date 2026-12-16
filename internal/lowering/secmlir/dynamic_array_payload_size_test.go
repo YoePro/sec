@@ -12,6 +12,7 @@ import (
 	"sec/internal/lexer"
 	"sec/internal/parser"
 	"sec/internal/platform/target"
+	targetpkg "sec/internal/platform/target"
 	"sec/internal/sema"
 	"sec/internal/testsupport"
 )
@@ -65,7 +66,14 @@ func TestDynamicArrayPayloadSizeVerifiesWithRealDialect(t *testing.T) {
 			if !strings.Contains(text, "dynamic-array.payload-size %") || !strings.Contains(text, "stride=1") || !strings.Contains(text, "stride="+target.intStride) {
 				t.Fatalf("want strides 1 and %s:\n%s", target.intStride, text)
 			}
-			output, err := EmitWithOptions(module, testPlan(target.width), EmitOptions{DialectVersion: 14})
+			// Emit under the plan the module was analyzed for: its layout
+			// table belongs to that plan (P24-33).
+			definition, _ := targetpkg.Find(targetpkg.Target{OS: "linux", Arch: target.arch})
+			plan, err := definition.ScalarPlan()
+			if err != nil {
+				t.Fatal(err)
+			}
+			output, err := EmitWithOptions(module, plan, EmitOptions{DialectVersion: 14})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -104,24 +104,72 @@ open.
 
 ## A. Establish an executable and synchronized baseline
 
-- [ ] P21-01 — Record the exact working snapshot, untracked inventory,
+- [x] P21-01 — Record the exact working snapshot, untracked inventory,
   predecessor matrix (P15–P20), Go/MLIR/Clang versions and `SEC_MLIR_BIN`.
-- [ ] P21-02 — Run relevant predecessor Go, vet, MLIR-verifier and native-track
+  Done 2026-12-16 (Claude): `rules/mlir/packages/sec-mlir-dialect_package21-implementation-report.md` §§ 1–2.
+  - Snapshot: `84a2ec9f` plus 70 working-tree entries, 34 of them untracked.
+  - Tools: LLVM/MLIR 24.0.0git `252f31a6893b`, Go 1.26.8, clang 21.1.8
+    (link step only), `SEC_MLIR_BIN=build/sec-mlir/bin`.
+  - Predecessors: P15–P19 are closed, and P20 has only P20-35 open.
+    Schemas 11–16 are executable.
+- [x] P21-02 — Run relevant predecessor Go, vet, MLIR-verifier and native-track
   controls; distinguish pre-existing failures from P21 work.
-- [ ] P21-03 — Reconcile all P21 inputs with current canonical types,
+  Done 2026-12-16 (Claude): report § 3. All runs pass:
+  - Sema, Semantic IR, lowering, traceability and layout suites in full;
+  - `go vet`;
+  - lit, 335 tests;
+  - the decimal/rounding/unit/conversion subsets of `cmd/compiler` and the
+    decimal subset of `cmd/lsp`.
+
+  No decimal failure predates P21 work. The full-repository failures belong
+  to P20-35 and are outside these subsets.
+- [x] P21-03 — Reconcile all P21 inputs with current canonical types,
   operators, layout, core-library, errors, runtime checks, units, Semantic IR,
   dialect and lowering rulebooks. Preserve version history rather than
   overwriting canonical rulebooks with package snapshots.
-- [ ] P21-04 — Update P21 text and planning to the current `ConversionError`,
+  Done 2026-12-16 (Claude): report § 4.1 maps each concern to its canonical
+  owner:
+  - types, operators, core-library §§ 10/20.1, errorhandling § 3.4,
+    `sec/core/error.sec`, units/MD-047, layout, runtime checks and
+    semantic_ir §§ 58(6)–(7) contain MD-066/067/068;
+  - dialect/lowering v17 stay proposed modules, outside the canonical books,
+    until P21-25.
+
+  No canonical book was overwritten.
+- [x] P21-04 — Update P21 text and planning to the current `ConversionError`,
   MD-014 float width, MD-047 rounding contract and one-track architecture.
+  Done 2026-12-16 (Claude), report §§ 4.2–4.3.
+  - Dated "Updated 2026-12-16 (P21-04)" notes went into package21 §§ 3, 9,
+    10, 23 and 40, Semantic IR decimal §§ 4 and 7, dialect v17 § 10 and sync
+    § 4.
+  - `package21.yaml` gives B1–B5 a status, and the regression is now
+    "one-track (MD-101)".
+  - New `TestCheckedDecimalPlatformFloatConversions` checks the Sema
+    decimal/float plans on 32- and 64-bit plans: only `ConversionError`
+    variants, and plain float at the plan's width. This closed the
+    governance "stage 1 remainder".
+  - The governance predecessor line is updated.
 - [x] P21-05 — Confirm D1–D3 in `missing-decisions.yaml`; update their owner
   entries if evidence has changed, but do not implement gated semantics before
   a normative decision is applied. Done 2026-10-28: MD-066/MD-067/MD-068 are
   `decided-implementation-pending` and synchronized into their owning
   rulebooks; implementation follows the correction's § 13(3) step order.
-- [ ] P21-06 — Create or update the sole `lowering.sec-mlir-package21`
+- [x] P21-06 — Create or update the sole `lowering.sec-mlir-package21`
   integration in `governance/lowering.yaml` with exact gates, dependencies,
   evidence, partial state and deferrals; validate with `yamlstatus`.
+  Done 2026-12-16 (Claude): the one existing entry is now `partial` (revised
+  2026-12-16). Its summary records:
+  - the implemented Sema, Semantic IR and Sec MLIR state;
+  - the decided D1–D3 gates;
+  - the dependencies: schema 17 after P20-35 acceptance (P21-25), P24
+    carriers for physical layout, P25 for ABI passing;
+  - the package deferrals: ToString bodies/formatting (P23), runtime Parse
+    and ToUInt* (MD-068), advanced math, allocation policy.
+
+  It also gains `code` and `tests` anchors and the P20 predecessor state. The
+  baseline evidence is the P21-01..04 verification entry. `yamlstatus check`
+  passes, and `-paths` finds every P21 path (the one missing path belongs to
+  the pre-existing P17 entry).
 
 ## B. Credit the implemented decimal foundation
 
@@ -167,11 +215,32 @@ open.
 
 ## C. Complete safe infrastructure before gated arithmetic
 
-- [ ] P21-12 — Publish immutable `ResolvedDecimalLiteralPlan` and
+- [x] P21-12 — Publish immutable `ResolvedDecimalLiteralPlan` and
   `DecimalRepresentationPlan`: cloned coefficient, source lexeme/radix/exponent,
   target decimal kind, bounded intermediate scale/exponent, source location and
   selected layout reference (§§7–8, 25–27).
-- [ ] P21-13 — Audit literal grammar and context shaping for unsuffixed,
+  Done 2026-12-16 (Claude): `internal/sema/decimal_literal_plan.go`.
+  - `Analyzer.ResolvedDecimalLiteralPlanOf(expr)` and
+    `DecimalLiteralPlanFor(expr, target)` (for literals shaped by context,
+    such as `price: 2` into a named fixed-scale decimal) publish:
+    - lexeme, radix (2/8/10/16), spelled exponent and sign;
+    - the exact value as `ExactCoefficient` × 10^-`SpellingScale`, bounded by
+      the int32 exponent the lexer accepts;
+    - the selected legal `Coefficient`/int32 `Scale` for the target width
+      (MD-066 § 3(7));
+    - the target, its `DecimalRepresentationPlan` and the source token.
+  - `DecimalRepresentationPlanOf(typ)` gives the kind, a 64- or 128-bit
+    coefficient, a 32-bit scale, the layout requirement identity and the
+    plan-resolved carrier layout.
+  - Every big integer is a fresh copy, and an unrepresentable literal
+    publishes no plan.
+  - The Semantic IR builder (`decimalFromLiteralPlan`) now builds every
+    integer-form, decimal-form and signed decimal literal constant from the
+    plan instead of reparsing the token with `parseDecimalFor`.
+  - Tests: `TestDecimalLiteralPlans`,
+    `TestDecimalLiteralPlanRejectsUnrepresentableTarget`; existing IR/emitter
+    decimal suites and the compiler decimal subset pass.
+- [x] P21-13 — Audit literal grammar and context shaping for unsuffixed,
   `m`-suffixed, exponent and base-prefixed forms; add bounded deterministic
   diagnostics for extreme input without `strings.Repeat`, host-width overflow
   or float parsing (§§7–8).
@@ -180,18 +249,86 @@ open.
   Exact large/tiny decimal literals reach Semantic IR; resolved binary literal
   ranges are checked in Sema after context shaping with mandatory S1175.
   The broader extreme-input/exponent audit remains part of P21-13.
-- [ ] P21-14 — Correct all remaining stale decimal assumptions in package YAML,
+
+  Done 2026-12-16: `constant.DecimalLiteral` parses the exponent as int64 and
+  bounds it at ±2^40 (zero clamps to the int32 scale extreme, a nonzero value
+  beyond it has no representation), so no spelling materializes a huge power
+  of ten. `decimalValueRat` refuses scales beyond ±4096 instead of building
+  10^2147483647 for binding constants. `NegateDecimal` negates at a legal scale
+  without a rational. Sema checks every literal whose final type is decimal or
+  decimal128, also without a declared target and through unary minus
+  (`validateResolvedDecimalLiterals`, one diagnostic per literal, source
+  order).
+  - Tests: `TestDecimalLiteralBoundsExtremeExponents`,
+    `TestNegateDecimalAtExtremeLegalScales`, `TestDecimalLiteralExtremeInputs`
+    (15 cases, each bounded at 5 s; they run in milliseconds).
+  - Historical finding resolved by P21-16 on 2026-12-16: explicit m-literal
+    constant conversions now receive exact domain checks, including under try;
+    unsuffixed numeric literal shaping keeps its separate rule. Extreme scales
+    use bounded coefficient/scale reasoning instead of giant rationals.
+- [x] P21-14 — Correct all remaining stale decimal assumptions in package YAML,
   comments and governance: old int64 literal limits, old `Scale: int`, old
   NumericConversionError, fixed-f64 plain float and the retired legacy track.
-- [ ] P21-15 — Publish a detached resolved decimal-conversion plan for the
+
+  Done 2026-12-16 (together with P21-04's notes):
+  - `sec-mlir-dialect_package21.yaml`: the locked P20 `NumericConversionError`
+    list is replaced by MD-012's `ConversionError` variants; the status reads
+    partial; the snapshot and observed schema are dated; the MD-068 gate is
+    marked decided; the proposed op names are mapped to the implemented
+    spellings; B1–B5 carry statuses.
+  - `sec-mlir-dialect_package21.md` § 27 dates the int32 scale domain and the
+    bounded spelling scale.
+  - Go comments: the stale lexer bound in the `ResolvedDecimalLiteralPlan`
+    comment is fixed. No other decimal comment states an int64 literal limit,
+    `Scale: int`, `NumericConversionError` or a fixed f64.
+  - Governance: the P21 entry's old claims are already recorded as fixed or
+    historical evidence.
+  - Not decimal-specific, left unchanged: the test environment variable
+    `SEC_LEGACY_MLIR_BIN` (the LLVM tool directory for native runs in three
+    secmlir tests and the governance commands) keeps its name.
+- [x] P21-15 — Publish a detached resolved decimal-conversion plan for the
   independently specified conversion directions. Include source/target,
   target-plan float format, exact mathematical proof/guard, optional resolved
   RoundingMode, canonical `ConversionError` mapping and unit/contract facts
   (§§9–10, 23–26).
-- [ ] P21-16 — Implement only conversion infrastructure that current rules
-  fully determine: exact source-value preservation, no binary-float decimal
-  evaluation, exact integer-domain checks and one-rounding-after-unit-transform
-  behavior. Keep scale-/error-policy-dependent paths blocked on D1/D2.
+
+  Completed 2026-12-16: ResolvedDecimalConversionPlanOf reads recorded,
+  detached facts for both conversion syntax nodes. Records include exact or
+  compact source constants, selected float/integer widths, coefficient/scale
+  and layout-plan references, source tokens, ordered ConversionError guards,
+  canonical rounding mode/affine coordinates, final rounded integer and fixed
+  scale decimal constants, and detached named/unit/contract facts. Queries do
+  not infer, reparse tokens, classify or publish. Reanalysis and failed
+  re-inference invalidate old records. Existing missing exact-coordinate guards
+  and runtime decimal contract predicate producers remain explicit Unavailable
+  boundaries; this publication does not implement their later IR/lowering.
+  Tests cover 78 primitive pairs across planless/32/64 and three analysis depths,
+  compact extreme scales, wide integer results, unit-before-rounding, named
+  constants/runtime guards, snapshot mutation and invalidation. Existing P21
+  Remaining entries continue to own materialization and schema acceptance.
+- [x] P21-16 — Implement conversion infrastructure determined by current
+  rules: exact source-value preservation, no binary-float decimal evaluation,
+  exact integer-domain checks and one rounding after unit transformation.
+
+  Completed 2026-12-16: explicit m-literals retain exact ConversionError checks
+  under ordinary and protected conversion while unsuffixed literal shaping stays
+  separate. Every active integer carrier is covered on planless/32/64-bit
+  analysis, including int256/uint256 results beyond host int64. Explicit rounded
+  decimals use exact rational affine coordinates and one selected rounding;
+  extreme tiny values use rational-boundary proofs and huge values use rigorous
+  target-domain bounds without materializing giant powers of ten. Invalid source
+  scales reach existing literal diagnostics without unbounded rational fallback.
+  Immutable unit coordinates have separate compact facts; ordinary decimal
+  folding cannot consume an unnormalized quantity coordinate. Assignments,
+  mutable/volatile sources and unavailable constant proofs retain runtime guards.
+  Rejected rounded conversions clear stale plans. D1/D2 are decided; independent
+  operator/member and published conversion-plan work retain their existing owners.
+  P21-15 ResolvedDecimalConversionPlan publication is not claimed here.
+  Tests: TestDecimalConstantConversionInfrastructure,
+  TestDecimalRoundedConstantInfrastructure, TestDecimalRoundingBoundaryOracle,
+  TestDecimalConversionIntegerWidths, TestRoundedDecimalInvalidScaleDoesNotExpand;
+  existing unit IR, rounding-mode, conversion and CLI/LSP regressions.
+  No schema-17 or physical decimal arithmetic/lowering support is claimed.
 
 ## D. Normative-decision-gated semantic work
 
@@ -212,10 +349,22 @@ open.
   `PrecisionExhausted`) by the most-specific-applicable-error rule, and into
   Result/try/panic behavior. No `DecimalArithmeticError`, no `PrecisionError`
   for operators, no inferred union (§§14, 18–19).
-- [ ] P21-19 — **D3 decided 2026-10-28 (MD-068); unblocked.** Add the
+- [x] P21-19 — **D3 decided 2026-10-28 (MD-068); unblocked.** Add the
   decimal128 core declarations mirroring `decimal` (`core-library.md` § 10.4),
   compiler-known IDs, synthetic navigation, LSP presentation and tests
   (§§11, 15, 21).
+
+  Completed 2026-12-16: audited the existing decimal128 core declarations and
+  all 24 mirrored compiler-known members (six properties, 18 method names),
+  including canonical IDs, error types, optional overloads and synthetic
+  documentation. Added typed parameter/optional-overload facts to the shared
+  Sema descriptor and LSP signature help for every decimal/decimal128 method.
+  The editor shows each approved arity independently, including mode and scale
+  parameters, chooses the overload being edited and keeps named fixed-scale
+  operand/result identities. Properties stay properties. Completion, hover,
+  synthetic navigation and all three real-core ToString overloads are covered.
+  This closes the public declaration/registry/tooling task; the existing member
+  evaluation, formatting and physical lowering tasks remain open.
 - [ ] P21-20 — After D1/D2, publish immutable `ResolvedDecimalOperatorPlan`
   and `ResolvedDecimalMemberPlan` carrying exact operands/type, approved scale
   policy, error identity, source order, copy/effect facts and guard status.

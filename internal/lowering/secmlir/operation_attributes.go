@@ -14,6 +14,12 @@ import (
 func operationAttributes(operation semantic.Operation, synthesized bool) []string {
 	var attributes []string
 	attribute := func(name, value string) { attributes = append(attributes, name+" = "+value) }
+	// P19 §35 / P15 §101: the Ok unwrap carries the same authoritative
+	// reference facts as the Result success. Keep them at the dialect boundary
+	// so an immediately discarded holder can end its actual borrow.
+	if operation.Kind == semantic.OpResultUnwrapOk && operation.Reference != nil {
+		attributes = append(attributes, referenceDictionary(operation.Reference))
+	}
 	// discard.md §36 and semantic_ir.md §39 preserve terminal ownership
 	// provenance even on specialized Place/borrow/temporary cleanup operations.
 	if origin, ok := operation.TerminalDiscardProvenance(); ok {

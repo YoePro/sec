@@ -211,7 +211,9 @@ func (fb *functionBuilder) discardFreshOwned(expr ast.Expression, typ sema.Type,
 }
 
 // discardSliceHolder ends a constructed non-owning slice holder through P15's
-// marker. It does not copy/destroy elements or discard the backing storage.
+// marker. An immediately discarded try result retains its original Ok-unwrap
+// facts through sole incoming SSA edges. It does not copy/destroy elements or
+// discard the backing storage.
 // Rules: rules/compiler/semantic_ir.md — §126.5,21;
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§42,63.
 func (fb *functionBuilder) discardSliceHolder(value builtValue, provenance DiscardProvenance, token lexer.Token) (bool, error) {
@@ -220,6 +222,9 @@ func (fb *functionBuilder) discardSliceHolder(value builtValue, provenance Disca
 		return false, nil
 	}
 	facts := fb.references[value.id]
+	if facts == nil {
+		facts = fb.discardedSliceReference(value.id, map[ValueID]bool{})
+	}
 	if facts == nil {
 		return true, fmt.Errorf("discarded slice holder has no reference facts")
 	}

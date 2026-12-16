@@ -1,0 +1,186 @@
+module main
+
+fn DirectBool() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try ForwardBool(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn TryBool() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try ForwardTryBool(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn DirectVoid() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try ForwardVoid(ref mut arena)
+    return Ok()
+}
+
+fn TryVoid() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try ForwardTryVoid(ref mut arena)
+    return Ok()
+}
+
+fn NestedBool() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try NestedBoolHelper(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn BeforeReturnReset() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try AllocateResetBool(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn ReturnResetCanFit() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try ResetBool(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn RecursiveBool() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try RecursiveBoolHelper(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn HandledBool() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try HandledBoolHelper(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn RecursiveVoid() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try RecursiveVoidHelper(ref mut arena)
+    return Ok()
+}
+
+fn ForwardedFalse() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    if try ForwardFalse(ref mut arena) {
+        arena.Reset()
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn ForwardedTryFalse() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    if try ForwardTryFalse(ref mut arena) {
+        arena.Reset()
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn ForwardFalse(arena: ref mut Arena) Result[bool, AllocationError] {
+    return AllocateFalse(ref mut arena)
+}
+
+fn ForwardTryFalse(arena: ref mut Arena) Result[bool, AllocationError] {
+    return try AllocateFalse(ref mut arena)
+}
+
+fn AllocateFalse(arena: ref mut Arena) Result[bool, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return Ok(false)
+}
+
+fn ForwardBool(arena: ref mut Arena) Result[bool, AllocationError] {
+    return AllocateBool(ref mut arena)
+}
+
+fn ForwardTryBool(arena: ref mut Arena) Result[bool, AllocationError] {
+    return try AllocateBool(ref mut arena)
+}
+
+fn ForwardVoid(arena: ref mut Arena) Result[void, AllocationError] {
+    return AllocateVoid(ref mut arena)
+}
+
+fn ForwardTryVoid(arena: ref mut Arena) Result[void, AllocationError] {
+    return try AllocateVoid(ref mut arena)
+}
+
+fn NestedBoolHelper(arena: ref mut Arena) Result[bool, AllocationError] {
+    return try ForwardBool(ref mut arena)
+}
+
+fn AllocateResetBool(arena: ref mut Arena) Result[bool, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return ResetBool(ref mut arena)
+}
+
+fn AllocateBool(arena: ref mut Arena) Result[bool, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return Ok(true)
+}
+
+fn AllocateVoid(arena: ref mut Arena) Result[void, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn ResetBool(arena: ref mut Arena) Result[bool, AllocationError] {
+    arena.Reset()
+    return Ok(true)
+}
+
+fn RecursiveBoolHelper(arena: ref mut Arena) Result[bool, AllocationError] {
+    return RecursiveBoolHelper(ref mut arena)
+}
+
+fn RecursiveVoidHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    return try RecursiveVoidHelper(ref mut arena)
+}
+
+fn HandledBoolHelper(arena: ref mut Arena) Result[bool, AllocationError] {
+    return Ok(try AllocateBool(ref mut arena) {
+        Err(_) => {
+            arena.Reset()
+            return Ok(false)
+        }
+    })
+}
+
+fn main() int {
+    return 0
+}

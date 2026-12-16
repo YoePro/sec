@@ -84,6 +84,8 @@ type PlaceMetadata struct {
 	// BackingDomain is the owner's backing InvalidationDomainID an owning
 	// dynamic-array element Place depends on (package18 §§ 76–77).
 	BackingDomain uint32
+	// Layout is the layout record of the Place's element type (P24-31).
+	Layout LayoutRefID `json:",omitzero"`
 }
 
 // ReferenceValidity is the validity policy of a direct reference.

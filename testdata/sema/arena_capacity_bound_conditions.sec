@@ -1,0 +1,129 @@
+module main
+
+fn BoundConditionAllocation() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    let observed := try AllocateBool(ref mut arena)
+    if observed {
+    }
+    return Ok()
+}
+
+fn BoundHelperReturn() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try BoundPredicate(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn BoundHelperCall() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try BoundVoid(ref mut arena)
+    return Ok()
+}
+
+fn BoundLoop() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    for _ in 0..<2 {
+        let observed := try AllocateBool(ref mut arena)
+        if observed {
+        }
+    }
+    return Ok()
+}
+
+fn BoundBranchBoth() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    let observed := try AllocateBool(ref mut arena)
+    if observed {
+        try arena.Alloc[byte](8u)
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn BoundResetCanFit() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    let observed := ResetBool(ref mut arena)
+    if observed {
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn BoundOptionalBranch() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    let observed := try AllocateBool(ref mut arena)
+    if observed {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn BoundAssignment() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    let mut observed := true
+    observed = try AllocateBool(ref mut arena)
+    if observed {
+    }
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn BoundHandled() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    let observed := try AllocateBool(ref mut arena) {
+        Err(_) => {
+            arena.Reset()
+            return Ok()
+        }
+    }
+    if observed {
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn BoundPredicate(arena: ref mut Arena) Result[bool, AllocationError] {
+    let observed := try AllocateBool(ref mut arena)
+    return Ok(observed)
+}
+
+fn BoundVoid(arena: ref mut Arena) Result[void, AllocationError] {
+    let observed := try AllocateBool(ref mut arena)
+    if observed {
+    }
+    return Ok()
+}
+
+fn AllocateBool(arena: ref mut Arena) Result[bool, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return Ok(true)
+}
+
+fn ResetBool(arena: ref mut Arena) bool {
+    arena.Reset()
+    return true
+}
+
+fn main() int {
+    return 0
+}

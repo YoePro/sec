@@ -1,0 +1,371 @@
+module main
+
+fn ConditionAllocation() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try AllocateTrue(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn ConditionBeforeReset() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try AllocateTrue(ref mut arena) {
+        arena.Reset()
+    }
+    return Ok()
+}
+
+fn ConditionCallFirst() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if try AllocateTrue(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn FalseSelection() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    if try AllocateFalse(ref mut arena) {
+        arena.Reset()
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn NegatedCall() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if !(try AllocateFalse(ref mut arena)) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn EagerEquality() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if (try AllocateTrue(ref mut arena)) == (try AllocateFalse(ref mut arena)) {
+        arena.Reset()
+    } else {
+        try arena.Alloc[byte](4u)
+    }
+    return Ok()
+}
+
+fn EagerResetFirst() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if ResetTrue(ref mut arena) == (try AllocateTrue(ref mut arena)) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn EagerResetLast() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if (try AllocateTrue(ref mut arena)) == ResetTrue(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn AlwaysRightAnd() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if (try AllocateTrue(ref mut arena)) && (try AllocateTrue(ref mut arena)) {
+        try arena.Alloc[byte](4u)
+    }
+    return Ok()
+}
+
+fn AlwaysRightOr() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if (try AllocateFalse(ref mut arena)) || (try AllocateTrue(ref mut arena)) {
+        try arena.Alloc[byte](4u)
+    }
+    return Ok()
+}
+
+fn SkipRightResetOr() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if (try AllocateTrue(ref mut arena)) || ResetFalse(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn SkipRightResetAnd() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if (try AllocateFalse(ref mut arena)) && ResetTrue(ref mut arena) {
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn SkipRightAllocation() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if ResetFalse(ref mut arena) && (try AllocateTrue(ref mut arena)) {
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn OptionalRightAllocation(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition && (try AllocateTrue(ref mut arena)) {
+    }
+    return Ok()
+}
+
+fn OptionalResetCanFit(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition || ResetTrue(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn UnknownLeftForcedTrue(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](8u)
+    if condition || (try AllocateTrue(ref mut arena)) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn UnknownLeftForcedFalse(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](8u)
+    if condition && (try AllocateFalse(ref mut arena)) {
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn NestedConditions() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if (ResetFalse(ref mut arena) || (try AllocateTrue(ref mut arena))) && ResetTrue(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn UnknownReturn() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if Observe(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn RecursiveCondition() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if Recursive(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn HandledCondition() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if (try AllocateTrue(ref mut arena) {
+        Err(_) => {
+            return Ok()
+        }
+    }) {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn TerminalAllocation() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try ForwardAllocate(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn TerminalReset() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try AllocateThenReset(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn TerminalResetCanFit() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try ResetThenAllocate(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn TerminalSkipReset() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if SkipReset(ref mut arena) {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn TerminalSkipAllocation() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try SkipAllocation(ref mut arena) {
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn TerminalCached() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    if (try ForwardAllocate(ref mut arena)) == (try ForwardAllocate(ref mut arena)) {
+    }
+    return Ok()
+}
+
+fn TerminalRecursive() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if RecursiveTerminal(ref mut arena) {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn TerminalHandled() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try HandledTerminal(ref mut arena) {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn TerminalSkipRecursion() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if SkipRecursion(ref mut arena) {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn ForwardAllocate(arena: ref mut Arena) Result[bool, AllocationError] {
+    return Ok(try AllocateTrue(ref mut arena))
+}
+
+fn AllocateThenReset(arena: ref mut Arena) Result[bool, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return Ok(ResetTrue(ref mut arena))
+}
+
+fn ResetThenAllocate(arena: ref mut Arena) Result[bool, AllocationError] {
+    arena.Reset()
+    return Ok(try AllocateTrue(ref mut arena))
+}
+
+fn SkipReset(arena: ref mut Arena) bool {
+    return true || ResetTrue(ref mut arena)
+}
+
+fn SkipAllocation(arena: ref mut Arena) Result[bool, AllocationError] {
+    return Ok(false && (try AllocateTrue(ref mut arena)))
+}
+
+fn RecursiveTerminal(arena: ref mut Arena) bool {
+    return RecursiveTerminal(ref mut arena)
+}
+
+fn HandledTerminal(arena: ref mut Arena) Result[bool, AllocationError] {
+    return Ok(try AllocateTrue(ref mut arena) {
+        Err(_) => {
+            arena.Reset()
+            return Ok(false)
+        }
+    })
+}
+
+fn SkipRecursion(arena: ref mut Arena) bool {
+    return true || SkipRecursion(ref mut arena)
+}
+
+fn AllocateTrue(arena: ref mut Arena) Result[bool, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return Ok(true)
+}
+
+fn AllocateFalse(arena: ref mut Arena) Result[bool, AllocationError] {
+    try arena.Alloc[byte](8u)
+    return Ok(false)
+}
+
+fn ResetTrue(arena: ref mut Arena) bool {
+    arena.Reset()
+    return true
+}
+
+fn ResetFalse(arena: ref mut Arena) bool {
+    arena.Reset()
+    return false
+}
+
+fn Observe(arena: ref mut Arena) bool {
+    return arena.HasResetHeadroom
+}
+
+fn Recursive(arena: ref mut Arena) bool {
+    if Recursive(arena) {
+        arena.Reset()
+    }
+    return true
+}
+
+fn main() int {
+    return 0
+}

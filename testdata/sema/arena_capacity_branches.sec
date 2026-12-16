@@ -1,0 +1,229 @@
+module main
+
+fn BothBranches(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition {
+        try arena.Alloc[byte](12u)
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn OptionalBranch(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn AfterJoin(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if condition {
+        try arena.Alloc[byte](8u)
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn MixedReset(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition {
+        arena.Reset()
+        try arena.Alloc[byte](8u)
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn ResetMayFit(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition {
+        arena.Reset()
+    }
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn BranchLoop(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    for _ in 0..<3 {
+        if condition {
+            try arena.Alloc[byte](4u)
+        } else {
+            try arena.Alloc[byte](8u)
+        }
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn EarlyReturn(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition {
+        return Ok()
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn EffectfulCondition() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if Probe(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn BothReset(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition {
+        arena.Reset()
+        try arena.Alloc[byte](12u)
+    } else {
+        arena.Reset()
+        try arena.Alloc[byte](8u)
+    }
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn Nested(condition: bool, other: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if condition {
+        if other {
+            try arena.Alloc[byte](8u)
+        } else {
+            try arena.Alloc[byte](12u)
+        }
+    } else {
+        try arena.Alloc[byte](16u)
+    }
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn ElseIf(condition: bool, other: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if condition {
+        try arena.Alloc[byte](8u)
+    } else if other {
+        try arena.Alloc[byte](12u)
+    } else {
+        try arena.Alloc[byte](16u)
+    }
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn ClosedHelper() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try Fill(ref mut arena)
+    return Ok()
+}
+
+fn BooleanCondition(condition: bool, other: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if !condition && (other == condition) {
+        try arena.Alloc[byte](8u)
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn HandledBranch(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition {
+        try arena.Alloc[byte](12u) {
+            Err(_) => return Ok()
+        }
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn ExclusiveBranches(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if condition {
+        try arena.Alloc[byte](12u)
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn ShortCircuitEffect(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if condition || Probe(ref mut arena) {
+        try arena.Alloc[byte](12u)
+    } else {
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn PeaksInBranches(condition: bool) Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if condition {
+        try arena.Alloc[byte](12u)
+        try arena.Alloc[byte](8u)
+    } else {
+        try arena.Alloc[byte](8u)
+        try arena.Alloc[byte](12u)
+    }
+    return Ok()
+}
+
+fn Probe(arena: ref mut Arena) bool {
+    arena.Reset()
+    return true
+}
+
+fn Fill(arena: ref mut Arena) Result[void, AllocationError] {
+    if true {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn main() int {
+    return 0
+}

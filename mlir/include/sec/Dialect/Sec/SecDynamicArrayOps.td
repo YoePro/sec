@@ -32,7 +32,7 @@ def Sec_DynamicArrayEmptyOp : Sec_Op<"dynamic_array.empty", [Pure]> {
 // established backing domain, usable only when `failed` is false.
 def Sec_DynamicArrayAllocateOp : Sec_Op<"dynamic_array.allocate"> {
   let summary = "Total fallible allocation of an empty owner with capacity";
-  let arguments = !con((ins StrAttr:$count), Sec_BackingFacts);
+  let arguments = !con((ins Optional<AnyType>:$context, StrAttr:$count), Sec_BackingFacts);
   let results = (outs AnyType:$array, I1:$failed, AnyType:$error);
   let hasVerifier = 1;
 }
@@ -133,7 +133,7 @@ def Sec_DynamicArrayPayloadSizeOp : Sec_Op<"dynamic_array.payload_size", [NoMemo
 // canonical transition; failure leaves the owner unchanged.
 def Sec_DynamicArrayGrowBackingOp : Sec_Op<"dynamic_array.grow_backing"> {
   let summary = "Compiler/core-internal fallible backing growth";
-  let arguments = !con((ins AnyType:$owner, StrAttr:$count), Sec_BackingFacts);
+  let arguments = !con((ins AnyType:$owner, Optional<AnyType>:$context, StrAttr:$count), Sec_BackingFacts);
   let results = (outs I1:$failed, AnyType:$error);
   let hasVerifier = 1;
 }

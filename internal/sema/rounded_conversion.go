@@ -58,6 +58,9 @@ func (a *Analyzer) isRoundingModeArgument(expr ast.Expression) bool {
 func (a *Analyzer) inferRoundedConversion(expr ast.Expression, valueExpr, modeExpr ast.Expression, target Type) (Type, expressionValue) {
 	display := expressionValue{Display: expr.String()}
 	invalid := Type{Kind: InvalidType}
+	delete(a.roundedConversions, expr)
+	delete(a.checkedConversions, expr)
+	delete(a.fallibleConversionRelations, expr)
 	token := expressionToken(expr)
 	mode, ok := a.roundingModeArgument(modeExpr)
 	source, _ := a.inferExpression(valueExpr)
@@ -92,7 +95,46 @@ func (a *Analyzer) inferRoundedConversion(expr ast.Expression, valueExpr, modeEx
 		rounded, _ := roundRat(new(big.Rat).Add(new(big.Rat).Mul(value, factor), offset), mode)
 		return rounded
 	}
-	if value, constant := a.exactQuantityValue(valueExpr); constant {
+	if exact, constant := a.exactQuantityDecimalValue(valueExpr); source.Kind == DecimalType {
+		minimum, maximum := low, high
+		if !bounded {
+			minimum, maximum, _ = scalarIntegerDomain(portableDomainType(target, 64))
+		}
+		var result *big.Int
+		known, outside := false, false
+		if constant {
+			result, known, outside = roundedDecimalConstant(exact, factor, offset, mode, minimum, maximum)
+		}
+		if outside || known && bounded && (result.Cmp(low) < 0 || result.Cmp(high) > 0) {
+			if result != nil && result.BitLen() <= 1024 {
+				a.addErrorAtToken(token, "%s rounds to %s, which is outside %s", valueExpr.String(), result.String(), typeDisplayName(target))
+			} else {
+				a.addErrorAtToken(token, "constant rounded conversion from %s to %s fails with ConversionError.OutOfRange", typeDisplayName(source), typeDisplayName(target))
+			}
+			return invalid, display
+		}
+		if !constant {
+			// The bounded quantity resolver also preserves saved transformed
+			// coordinates and signed reads of them. Its decimal literal path
+			// refuses extreme rational expansion rather than reinterpreting it.
+			if value, saved := a.exactQuantityValue(valueExpr); saved {
+				result, known = convert(value), true
+			}
+		}
+		if known && bounded && (result.Cmp(low) < 0 || result.Cmp(high) > 0) {
+			if result != nil && result.BitLen() <= 1024 {
+				a.addErrorAtToken(token, "%s rounds to %s, which is outside %s", valueExpr.String(), result.String(), typeDisplayName(target))
+			} else {
+				a.addErrorAtToken(token, "constant rounded conversion from %s to %s fails with ConversionError.OutOfRange", typeDisplayName(source), typeDisplayName(target))
+			}
+			return invalid, display
+		}
+		if known {
+			plan.Constant = result
+		} else {
+			plan.Checked = true
+		}
+	} else if value, constant := a.exactQuantityValue(valueExpr); constant {
 		result := convert(value)
 		if bounded && (result.Cmp(low) < 0 || result.Cmp(high) > 0) {
 			a.addErrorAtToken(token, "%s rounds to %s, which is outside %s", valueExpr.String(), result.String(), typeDisplayName(target))

@@ -9,25 +9,28 @@ Open
 A recovery join between an Arena allocation and a mutable local-buffer slice
 passes source analysis, but one dynamic-epoch holder-read policy cannot cover
 both the proven-local and dynamic-Arena incoming values in the current IR
-contract. Semantic IR verification rejects that mismatch. This is separate from BUG-000078: ordinary
+contract. Current IR construction rejects it with a source-located unsupported
+validity-join diagnostic before malformed Semantic IR can be serialized. This is separate from BUG-000078: ordinary
 `.Len` reads reproduce it too, without discarding the holder.
 
 ## Reproduction
 
 `testdata/lowering/package19_discard_mixed_origin.sec` contains the source.
 Analyze/build it using the target-backed `buildPackage19TargetSource` test helper
-on armv7 or amd64, then call `semantic.Serialize(module)`. The joined holder read
-fails with `validity, address space or provenance differ (proven/local vs
-dynamic-epoch/arena)`. Reproduced 2026-12-15 in the P19 handled-discard test using
-this Recovery body, both with `discard values` and with `discard values.Len`.
+on armv7 or amd64. `TestPackage19MixedRecoveryValidityBoundary` currently expects
+a source-located `UnsupportedFeatureError` for the joined validity policy, before
+module serialization. The earlier failure was `validity, address space or
+provenance differ (proven/local vs dynamic-epoch/arena)` during serialization.
+Both `discard values` and ordinary `.Len` reads remain valid source whose mixed
+policy is not yet represented; the located rejection is not a fix.
 The permanent positive handled-discard fixture instead uses same-Arena recovery.
 
 ## Expected and actual behavior
 
 Expected: preserve every possible incoming storage/validity origin and apply
 canonical checks to the selected holder; do not treat an Arena reference as a
-proven local reference. Actual: the current holder-coverage contract requires matching validity and
-provenance and the IR verifier fails closed. This report does not establish that
+proven local reference. Actual: mixed-policy IR production fails closed at the
+located readiness boundary; no successful joined representation is emitted. This report does not establish that
 Sema alone is at fault; the mixed-policy representation/coverage is incomplete. No verifier weakening is authorized by this report.
 
 ## Scope

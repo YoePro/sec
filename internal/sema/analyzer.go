@@ -309,6 +309,7 @@ type Analyzer struct {
 	enumConversionCalls map[*ast.CallExpression]bool
 
 	resolvedNumericConversionPlans map[*ast.CallExpression]ResolvedNumericConversionPlan
+	resolvedDecimalConversionPlans map[ast.Expression]ResolvedDecimalConversionPlan
 	// resolvedNamedContractConversions are the runtime-checked conversions
 	// into constrained named types (named_contract_conversion.go).
 	resolvedNamedContractConversions map[*ast.CallExpression]ResolvedNamedContractConversion
@@ -1159,6 +1160,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedEnumConversions = map[ast.Expression]ResolvedEnumConversion{}
 	a.enumConversionCalls = nil
 	a.resolvedNumericConversionPlans = map[*ast.CallExpression]ResolvedNumericConversionPlan{}
+	a.resolvedDecimalConversionPlans = map[ast.Expression]ResolvedDecimalConversionPlan{}
 	a.resolvedNamedContractConversions = map[*ast.CallExpression]ResolvedNamedContractConversion{}
 	a.decimalConstantConversions = nil
 	a.allocationContextRequirements = nil
@@ -1376,6 +1378,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.checkTypePackByValueLoops(instances)
 	a.checkTypePackIndexLimits(instances)
 	a.validateResolvedFloatLiterals()
+	a.validateResolvedDecimalLiterals()
 	a.resolveRegisterHardwareRequests()
 	a.checkRegisterReceiverRequirements()
 	a.analyzeShadowKnowledge(program)

@@ -22,7 +22,7 @@ func (a *Analyzer) decimalConstantValue(expr ast.Expression) (*big.Rat, bool) {
 		if !ok {
 			return nil, false
 		}
-		return decimalValueRat(literal), true
+		return decimalValueRat(literal)
 	case *ast.Identifier:
 		symbol, ok := a.symbols.lookup(node.Value)
 		if !ok || symbol.Mutable || symbol.Volatile || symbol.DecimalConstant == nil {
@@ -70,7 +70,9 @@ func (a *Analyzer) recordDecimalBindingConstant(name string, expr ast.Expression
 	if value, ok := a.decimalConstantValue(expr); ok {
 		symbol.DecimalConstant = value
 	} else if symbol.DecimalExact != nil {
-		symbol.DecimalConstant = decimalValueRat(*symbol.DecimalExact)
+		if value, ok := decimalValueRat(*symbol.DecimalExact); ok {
+			symbol.DecimalConstant = value
+		}
 	}
 	a.symbols.set(name, symbol)
 }
@@ -110,15 +112,31 @@ func (a *Analyzer) validateDecimalDivisor(operator string, divisorExpr ast.Expre
 	return false
 }
 
-// decimalValueRat is the exact value of a decimal literal.
-func decimalValueRat(value DecimalValue) *big.Rat {
-	if value.Coefficient == nil {
-		return new(big.Rat)
+// maxExactDecimalRatScale bounds the power of ten a compile-time decimal
+// value may materialize as an exact rational (P21 § 6 bounded resource
+// budgets). A legal int32 scale such as 1e2147483647m would otherwise build a
+// number with billions of digits. A value beyond the bound is simply not
+// statically evaluated as a rational: its runtime check stays, and
+// scale-based proofs (decimalConstantConversionFailure) decide it without
+// materializing.
+const maxExactDecimalRatScale = 4096
+
+// decimalValueRat is the exact value of a decimal constant as a rational,
+// or false when its scale exceeds the static evaluation budget. Zero needs
+// no power of ten at any scale.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 6, 8;
+// rules/types/types.md — "Decimal scale".
+func decimalValueRat(value DecimalValue) (*big.Rat, bool) {
+	if value.Coefficient == nil || value.Coefficient.Sign() == 0 {
+		return new(big.Rat), true
 	}
 	scale := int64(value.Scale)
+	if max(scale, -scale) > maxExactDecimalRatScale {
+		return nil, false
+	}
 	power := new(big.Int).Exp(big.NewInt(10), big.NewInt(max(scale, -scale)), nil)
 	if scale >= 0 {
-		return new(big.Rat).SetFrac(value.Coefficient, power)
+		return new(big.Rat).SetFrac(value.Coefficient, power), true
 	}
-	return new(big.Rat).SetInt(new(big.Int).Mul(value.Coefficient, power))
+	return new(big.Rat).SetInt(new(big.Int).Mul(value.Coefficient, power)), true
 }

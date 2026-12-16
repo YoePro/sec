@@ -526,28 +526,193 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
 
 ## F. Semantic IR layout facts and operations
 
-- [ ] P24-31 — Add typed immutable `LayoutRequirementRef` and
+- [x] P24-31 — Add typed immutable `LayoutRequirementRef` and
   `ResolvedLayoutRef` with plan linkage, completeness and proof state. Attach
   them to materialized storage, field/array/variant places, descriptors,
   layout-sensitive copy/move and object construction without re-running Sema.
-- [ ] P24-32 — Add or reuse exact Semantic IR facts/ops for require/resolve,
+
+  Implemented 2026-12-16 (`internal/ir/semantic/layout_refs.go`):
+  - Sema publishes `ResolvedLayoutFactOf` (requirement identity, plan key,
+    detached resolver record).
+  - At the end of `Build`, Semantic IR copies the fact into
+    `Module.Layouts`, one immutable `LayoutRecord` per type under
+    `Module.LayoutPlan`. A record holds:
+    - the requirement;
+    - the plan;
+    - the layout ID and kind;
+    - the completeness;
+    - the proof state, resolved or unresolved, with missing facts;
+    - size, alignment, stride and field offsets, only when resolved.
+  - `LayoutRefID` refs are attached to:
+    - every storage;
+    - the element of every Place, including field, element and variant
+      projections;
+    - construction ops (struct, union, array, default, fill, dynamic-array
+      empty/allocate);
+    - descriptor creation (ref/slice borrow and reborrow, string view,
+      string materialize);
+    - copy and move (own.*, ref.copy/move, slice.copy/move).
+  - Without a selected plan nothing is attached.
+  - The verifier checks:
+    - the table order;
+    - one record per type;
+    - the plan of every record;
+    - that the proof state agrees with completeness;
+    - that every ref names a record of exactly its type, and only on
+      layout-sensitive ops.
+  - It is a compatible extension (`SCHEMA.md`); the printer and JSON transport
+    carry it.
+  - Tests:
+    - `TestLayoutRefsAttachPlanScopedRecords` (amd64/armv7, no plan);
+    - `TestLayoutRefsVerifierRejectsInconsistentRefs`.
+- [x] P24-32 — Add or reuse exact Semantic IR facts/ops for require/resolve,
   size/align/stride/field-offset queries, representation materialize/project/
   load/store/check-validity and obligation discharge. Prefer analysis tables
   for static facts; `LayoutResolve` is a compiler stage, never runtime work.
-- [ ] P24-33 — Gate every layout-sensitive IR path on a complete compatible
+
+  Implemented 2026-12-16 (`internal/ir/semantic/layout_refs.go`):
+  - Require/resolve are the compile-time layout table (P24-31), never
+    operations.
+  - Static queries `Module.LayoutSizeOf`, `LayoutAlignOf` (the internal
+    AlignOf of compiler_known_members.md § 51), `LayoutStrideOf` and
+    `LayoutFieldOffset` (by exact field identity) answer from the table and
+    return `UnresolvedLayoutError` with the state instead of a guess.
+  - `RepresentationEquivalents` maps each canonical representation operation
+    to existing operations:
+    - materialize: storage declare/init and by-value construction;
+    - project field/element/variant: Places plus value-form array
+      extract/replace and union unwrap;
+    - load/store: typed Place and storage reads/writes;
+    - check validity: enum from integer, checked numeric conversion, named
+      conversion, register bits;
+    - discharge: bounds, reference-validity and active-variant guards. Their
+      outcome classification is P24-36.
+  - `RepresentationLayoutOf` finds the governing ref of each equivalent;
+    validity checks and value-form projections now carry the ref of their
+    result.
+  - Reference and slice results resolve under the policy that
+    `layout.SelectReferencePolicy` picks from the operation's P15 facts
+    (Sema `ResolvedReferenceLayoutFactOf`), with one record per type and
+    policy.
+  - `TestLayoutStaticQueriesAndRepresentationEquivalents`.
+- [x] P24-33 — Gate every layout-sensitive IR path on a complete compatible
   layout ref. Preserve source semantic type and Place authority even when a
   physical representation is selected; reject wrong plan, cache or field ID.
-- [ ] P24-34 — Model field and array projection from exact field identity/
+
+  Implemented 2026-12-16:
+  - `semantic.VerifyExecutableLayout`, applied by `secmlir.EmitWithOptions`
+    (`executable_layout.go`), works on modules that carry a layout table:
+    - it rejects a table of another plan than the emission plan;
+    - every storage, Place and construction, copy, move or projection site
+      of a by-value aggregate (struct, fixed array, union, Result) must name a
+      resolved record, or emission stops with an unsupported-lowering error
+      naming the state and missing facts.
+  - The verifier rejects:
+    - a record reusing another record's resolver layout with different facts
+      (stale cache);
+    - struct/union records whose field or variant identities differ from the
+      definition;
+    - a field or variant projection outside its base layout.
+  - Refs never replace the TypeID, and Place metadata is copied, not
+    shared, so source type and Place authority stay intact.
+  - The gate found and fixed a bug: detached snapshot `float32`/`float64` had
+    width 0 in `LayoutRequirementOf` (`TestFloatLayoutWidthFromSnapshotTypes`).
+  - `TestDynamicArrayPayloadSizeVerifiesWithRealDialect` now emits under the
+    plan it was analyzed for.
+  - Tests: `TestExecutableLayoutGate`,
+    `TestLayoutTableRejectsStaleCacheAndIdentityDrift`.
+  - Descriptor sites (references, slices, strings, dynamic arrays, Arena)
+    join the gate with their physical lowering in P24-48.
+- [x] P24-34 — Model field and array projection from exact field identity/
   recorded offset and base/index/bounds proof; retain zero-sized identities but
   never manufacture an element address for `N=0` or nonaddressable storage.
-- [ ] P24-35 — Model variant projection from active-variant/tag proof, layout
+
+  Implemented 2026-12-16: `ProjectionModelOf` in
+  `internal/ir/semantic/layout_projection.go` derives a `LayoutProjection`
+  from the resolved base record and the projection's existing proof.
+  - Field projection: the exact field identity and its recorded offset,
+    never the ordinal. A zero-sized field keeps its own identity (S{e: E,
+    n: int64}: both at offset 0, distinct fields).
+  - Element projection (`place.array-element`, `array.extract`/`replace`):
+    - a proven constant index gives the exact offset index × element stride;
+    - a dynamic index gives index/stride with its runtime bounds guard or
+      static proof;
+    - N = 0 and zero-sized elements are `NoElement`: no element address;
+    - a static proof into N = 0, a constant index outside the array and a
+      runtime check without a guard are rejected.
+  - Array records now carry the element count and stride, verified as
+    Size = N × stride.
+  - The attach pass records every projection's base aggregate, also one
+    reached only through a parameter or reference.
+  - `VerifyExecutableLayout` requires every projection to model against its
+    base.
+  - Tests: `TestProjectionModelsUseRecordedLayout` (amd64/armv7),
+    `TestProjectionModelsRejectUnprovenProjections`.
+- [x] P24-35 — Model variant projection from active-variant/tag proof, layout
   payload position and P17 ownership facts. Inactive payload bytes never become
   a semantic value; use selected layout only after P12/P22 guards are valid.
-- [ ] P24-36 — Establish verifier-visible obligation outcomes:
+
+  Implemented 2026-12-16 (same model):
+  - Variant projections (`place.union-payload`, `union.unwrap-payload`/
+    `unwrap-field`) take the tag value and payload offset of the selected
+    variant from the resolved tagged layout. Figure.Line gives tag 1,
+    payload 8.
+  - The model records the active-variant proof and the P17 payload action
+    (copy-trivial/move).
+  - A payload Place without `VariantProven` and a variant outside the layout
+    are rejected.
+  - The existing verifier already confines every unwrap and payload Place to
+    the true edge of a `union.is-variant` for the same value and variant, so
+    inactive payload bytes never become a value and the layout is used only
+    under that guard.
+- [x] P24-36 — Establish verifier-visible obligation outcomes:
   `StaticallyDischarged`, `RuntimeMaterialized` and
   `TransferredToLowerLevel`. Link each to exact source/IR identity and plan;
   never erase borrow/epoch, bounds, active-state, validity, initialization,
   cleanup, address-space or alignment obligations merely because bits changed.
+
+  Implemented 2026-12-16: `ObligationLedgerOf` in
+  `internal/ir/semantic/layout_obligations.go` derives one `ObligationRecord`
+  per obligation of every operation of a module analyzed under a plan. Each
+  record has function, block, operation position, kind and source location,
+  and is scoped to `Module.LayoutPlan`. The ledger is computed from the
+  operations' own proofs and guards and is not stored separately. A pass that
+  drops a guard or proof therefore leaves an obligation without outcome, and
+  later IR edits cannot leave a stale copy.
+  - Bounds: proven-safe accesses carry their proof kind; runtime checks
+    carry the `ArrayGuard`.
+  - Active variant: `place.union-payload` carries its `VariantGuard`.
+    Value-form unwraps carry the `union.is-variant` whose true edge dominates
+    them.
+  - Borrow/epoch:
+    - a `ReferenceGuard` is runtime-materialized;
+    - a proven reference is statically discharged by its proof provenance;
+    - a dynamic-epoch reference without a use guard is transferred to its
+      Sec reference op with its epoch dependency.
+  - Representation validity:
+    - `numeric.convert-checked` uses its own failure flag;
+    - `register.value.from-bits` uses its fit basis or the dominating
+      `fits-bits` guard;
+    - `enum.from-integer` is discharged by a constant case value or an open
+      (bit-backed) domain;
+    - `named.convert` into a type with declared contracts relies on the Sema
+      contract plan.
+  - Initialization: `storage.load` is discharged by definite initialization.
+  - Cleanup: `cleanup.*` and `own.move-from-place` are transferred to their
+    P17 cleanup or moved-source contract.
+  - Address space and alignment: every Place with a layout ref is discharged
+    by its resolved record. A Place with an unresolved record is transferred
+    to the typed Place op.
+  - `VerifyObligationLedger`, called from the `VerifyExecutableLayout` gate,
+    rejects:
+    - an obligation without outcome;
+    - a static outcome without proof;
+    - a runtime outcome without a guard, or with a guard produced by a
+      physical `storage.load`/`store`/`place.read`/`write`;
+    - a transfer without a lower op and contract.
+  - The printer shows the ledger (`obligations { ... }`).
+  - Tests: `TestObligationLedgerRecordsOutcomes` (amd64/armv7),
+    `TestObligationLedgerRejectsErasedDischarge`.
 
 ## G. Schema 20, emission and verification
 
@@ -555,15 +720,36 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   reconciliation. Add typed plan-scoped `#sec.layout<...>`/`sec.layout_ref`
   metadata and an optional internal transition wrapper only where essential;
   do not create a source/runtime type or duplicate field lists in MLIR.
+
+  Not started 2026-12-16 (dependency, not a decision): the point itself
+  requires an executable schema 19 first. The emitter writes schemas 11–16
+  (`emissionSchema`), and schemas 17–19 belong to P21–P23, which still have
+  34, 30 and 40 open TODO points. The Semantic IR side that schema 20 will
+  carry already exists: the layout table, refs, projection models and
+  obligation ledger (P24-31..36). The `#sec.layout` attribute only needs to
+  name those records.
 - [ ] P24-38 — Add the minimal verified operation family:
   `sec.layout.size_of`, `.align_of`, `.stride_of`, `.field_offset`, and
   `sec.repr.materialize`, `.project_field`, `.project_element`,
   `.project_variant`, `.load_validated`, `.store_validated`,
   `.check_validity`, `.discharge`.
+
+  Not started 2026-12-16 (dependency, not a decision): these are schema-20
+  operations. P24-37 installs schema 20 only after executable schema 19
+  (P21–P23), and the dialect currently accepts schemas 1–16. Their Semantic
+  IR counterparts already exist: the static queries `LayoutSizeOf`/
+  `AlignOf`/`StrideOf`/`FieldOffset`, `RepresentationEquivalents`,
+  `ProjectionModelOf` and `ObligationLedgerOf`.
 - [ ] P24-39 — Emit schema-20 layout refs only from complete canonical facts.
   Preserve plan ID, semantic type, field/variant identity, selected descriptor
   policy, alignment/address space, validity and outstanding obligations as
   typed metadata—not free-form backend guesses.
+
+  Not started 2026-12-16 (dependency, not a decision): schema-20 emission
+  waits for P24-37. The complete canonical facts it will emit exist in
+  Semantic IR: resolved `LayoutRecord`s with plan, policy, address domain,
+  validity and obligations, plus the obligation ledger. `VerifyExecutableLayout`
+  already rejects incomplete aggregate facts before emission.
 - [ ] P24-40 — Register `--sec-verify-resolved-layouts`,
   `--sec-verify-representation-lowering` and
   `--sec-verify-layout-obligations` after prior place/ownership/guard
@@ -609,7 +795,9 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
 - [ ] P24-48 — Lower refs, slices, dynamic arrays, strings and Arenas only when
   their selected descriptor policy plus runtime protection/lifetime/provider
   form exists. Do not synthesize `(ptr,epoch)` or `(ptr,len)` defaults, hidden
-  heap allocation or C-string contracts.
+  heap allocation or C-string contracts. Extend `VerifyExecutableLayout` to
+  these descriptor sites as each lowers physically (P24-33 gates the
+  by-value aggregates).
 - [ ] P24-49 — Fold plan-resolved static type layout queries to exact `uint`
   constants and route LSP/`sec analyse` through the same facts. Preserve the
   semantic distinction between string value payload size and descriptor type

@@ -1,0 +1,15 @@
+module main
+
+fn Ordered() int {
+    let mut buffer: byte[256]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if true {
+        let mut values: int[][]
+        let mut element: int[]
+        try values.Append(<-element) {
+            Err(_) => return 0
+        }
+    }
+    arena.Reset()
+    return 1
+}

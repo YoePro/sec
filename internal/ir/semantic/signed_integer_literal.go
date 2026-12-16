@@ -60,7 +60,7 @@ func (fb *functionBuilder) buildSignedIntegerLiteral(expr ast.Expression, typeID
 	if fraction, ok := operand.(*ast.FloatLiteral); ok && isDecimal && typeID != integerCarrierOf(fb.owner.module.Types, typeID) {
 		// A signed decimal literal shaped to a quantity or named decimal is
 		// its exact value in that type (a plain decimal keeps Sema's fold).
-		decimal, err := parseDecimalFor(fraction.Token.Lexeme, fb.decimalBits(typeID))
+		decimal, err := fb.decimalFromLiteralPlan(fraction, typeID)
 		if err != nil {
 			return builtValue{}, false
 		}
@@ -68,9 +68,6 @@ func (fb *functionBuilder) buildSignedIntegerLiteral(expr ast.Expression, typeID
 			decimal.Coefficient = new(big.Int).Neg(decimal.Coefficient)
 		}
 		decimal.Lexeme = expr.String()
-		if decimal, err = fb.shapeDecimalToType(decimal, typeID); err != nil {
-			return builtValue{}, false
-		}
 		return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: locationFromExpression(expr)}, typeID), true
 	}
 	literal, ok := operand.(*ast.IntegerLiteral)

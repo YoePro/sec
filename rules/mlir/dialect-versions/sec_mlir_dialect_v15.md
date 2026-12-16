@@ -642,6 +642,38 @@ exists. This preserves P19 §§51–62 and attributes.md §§55–59, rather tha
 identifying `@noAlloc` with absence of an ambient context.
 
 
+## 36B. Owning-array context and Arena dependency
+
+P18 `sec.dynamic_array.allocate` and `sec.dynamic_array.grow_backing` may
+carry one selected `!sec.alloc_context` operand in schema 15 and later.
+It is the final operand: the only operand of `allocate`, or the operand after
+`grow_backing`'s writable owner Place. Schema 14 retains its original shapes.
+The numeric `allocation_context` property remains the resolved Sema identity;
+it does not substitute for the selected SSA capability.
+
+A function with a hidden context or a context producer must supply a selected
+capability to these allocation operations. It follows the existing capability
+origin and dominance rules; this adds no source parameter or allocator ABI.
+
+When `sec.alloc_context.from_arena` selects the authority, the array domain
+must be distinct from that Arena's domain and carry `origin = "Arena"` and
+`authority = "Arena"`. Repeated growth retains the same parent authority.
+The dependency becomes live only on allocation/growth success. A failure
+preserves any existing dependency without creating one for absent backing.
+
+The context verifier follows owning moves, joins and loops, explicit array
+destruction and active P17 automatic cleanup. A raw storage-domain-end
+marker alone does not establish that the elements were destroyed. Array
+destruction executes its P18 plan: reverse element destruction, domain end,
+then reclamation according to authority. Arena-backed bytes are not
+individually reclaimed. `Clear` alone retains backing and its dependency.
+Reset, Release or terminal Arena destruction while an array still depends
+on its storage is invalid (P19 §§104,160); Arena never becomes an element
+destructor registry. This is the logical integration contract, independent
+of a physical descriptor or provider implementation.
+
+---
+
 # 37. Existing verifier integration
 
 Extend:

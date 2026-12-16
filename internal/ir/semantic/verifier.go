@@ -99,6 +99,10 @@ func verifyModule(module *Module) error {
 			}
 		}
 	}
+	// P24 § 31: the layout table and every attached layout ref.
+	if err := verifyLayoutRefs(module); err != nil {
+		return err
+	}
 	// P23 § 36: origin, backing, lifetime and unit tags of string values.
 	return verifyStringFacts(module)
 }

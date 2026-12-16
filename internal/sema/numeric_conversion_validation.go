@@ -155,13 +155,37 @@ func (a *Analyzer) decimalConstantConversionFailure(target Type, expr ast.Expres
 			}
 			return ConversionFailurePrecisionLoss, true
 		}
-		return finiteNumericConversionFailure(target, decimalValueRat(exact)), true
+		// |scale| <= 400 lies inside the rational evaluation budget.
+		value, _ := decimalValueRat(exact)
+		return finiteNumericConversionFailure(target, value), true
 	}
 	value, known := a.decimalConstantValue(expr)
 	if !known {
 		return "", false
 	}
 	return finiteNumericConversionFailure(target, value), true
+}
+
+// explicitDecimalLiteral distinguishes an explicitly decimal m spelling from
+// ordinary unsuffixed numeric literal shaping, including signed spellings.
+// Rules: rules/foundations/operators.md — literal shaping; P21 §§7–10,23.
+func explicitDecimalLiteral(expr ast.Expression) bool {
+	for {
+		prefix, ok := expr.(*ast.PrefixExpression)
+		if !ok {
+			break
+		}
+		if prefix.Operator != "+" && prefix.Operator != "-" {
+			return false
+		}
+		expr = prefix.Right
+	}
+	switch expr.(type) {
+	case *ast.IntegerLiteral, *ast.FloatLiteral:
+		_, suffix := ast.SplitNumericLiteralSuffix(expressionToken(expr).Lexeme)
+		return suffix == "m"
+	}
+	return false
 }
 
 // primitiveNumericConstantFailures checks a known primitive value at the
@@ -174,7 +198,7 @@ func (a *Analyzer) decimalConstantConversionFailure(target Type, expr ast.Expres
 func (a *Analyzer) primitiveNumericConstantFailures(target, source Type, expr ast.Expression) ([]ConversionFailureKind, bool) {
 	if !(numericConversionPlanType(target) || decimalCoreReceiver(target)) ||
 		!(numericConversionPlanType(source) || decimalCoreReceiver(source)) ||
-		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != DecimalType && target.Kind != DecimalType) || source.Kind == BoolType || isUntypedNumericExpression(expr) {
+		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != DecimalType && target.Kind != DecimalType) || source.Kind == BoolType || isUntypedNumericExpression(expr) && !explicitDecimalLiteral(expr) {
 		return nil, false
 	}
 	// A planless platform float binding has no single rounded finite value.

@@ -1100,6 +1100,11 @@ type Symbol struct {
 	// binding in its own unit coordinates (rules/types/temporal.md,
 	// "Conversion of time quantities to duration").
 	QuantityConstant *big.Rat
+	// QuantityDecimalExact retains a coordinate compactly at extreme scales.
+	// It is consumed only by explicit unit/rounding conversion, never by
+	// ordinary decimal operator folding before coordinate normalization.
+	// Rules: rules/types/units.md — "Explicit rounding"; P21 §§23–26.
+	QuantityDecimalExact *DecimalValue
 	// IntegerMinimum and IntegerMaximum bound an immutable integer binding by
 	// the proven interval of its initializer (nil when unknown).
 	IntegerMinimum *big.Int

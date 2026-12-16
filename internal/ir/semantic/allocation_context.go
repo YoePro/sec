@@ -122,7 +122,7 @@ func verifyAllocationContexts(module *Module, fn *Function, functions map[Functi
 					}
 				}
 			}
-			allocating := op.Kind == OpArenaCreateOwnedFixed || op.Kind == OpArenaCreateGrowable || op.Kind == OpStringMaterialize
+			allocating := op.Kind == OpArenaCreateOwnedFixed || op.Kind == OpArenaCreateGrowable || op.Kind == OpStringMaterialize || ((op.Kind == OpDynamicArrayAllocate || op.Kind == OpDynamicArrayGrowBacking) && len(origins) != 0)
 			if (callNeedsContext || allocating) && op.AllocationContext == nil {
 				return fmt.Errorf("%s requires a selected allocation context", op.Kind)
 			}
@@ -161,7 +161,7 @@ func verifyAllocationContexts(module *Module, fn *Function, functions map[Functi
 			}
 		}
 	}
-	return nil
+	return verifyArrayArenaDependencies(module, fn)
 }
 
 // verifyAllocationContextProducer checks explicit origin/plan and authority

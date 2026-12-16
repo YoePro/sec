@@ -1,6 +1,7 @@
 package constant
 
 import (
+	"errors"
 	"math"
 	"math/big"
 	"strconv"
@@ -24,13 +25,24 @@ const maxDecimalScaleShift = 200
 func DecimalLiteral(spelling string) (coefficient *big.Int, scale int64, ok bool) {
 	negative := strings.HasPrefix(spelling, "-")
 	spelling = strings.TrimPrefix(spelling, "-")
-	exponent := int64(0)
+	exponent, exponentOutside := int64(0), 0
 	if index := strings.IndexAny(spelling, "eE"); index >= 0 {
-		parsed, err := strconv.ParseInt(spelling[index+1:], 10, 32)
-		if err != nil {
+		text := spelling[index+1:]
+		parsed, err := strconv.ParseInt(text, 10, 64)
+		switch {
+		case err == nil && parsed >= -maxDecimalLiteralExponent && parsed <= maxDecimalLiteralExponent:
+			exponent = parsed
+		case err == nil || errors.Is(err, strconv.ErrRange):
+			// A bounded deterministic outcome for any exponent length: only
+			// its sign matters beyond the bound.
+			exponentOutside = 1
+			if strings.HasPrefix(text, "-") {
+				exponentOutside = -1
+			}
+		default:
 			return nil, 0, false
 		}
-		exponent, spelling = parsed, spelling[:index]
+		spelling = spelling[:index]
 	}
 	whole, fraction, _ := strings.Cut(spelling, ".")
 	digits := whole + fraction
@@ -44,8 +56,23 @@ func DecimalLiteral(spelling string) (coefficient *big.Int, scale int64, ok bool
 	if negative {
 		coefficient.Neg(coefficient)
 	}
+	if exponentOutside != 0 {
+		// Zero is exact at every scale; FitDecimal clamps it to int32. A
+		// nonzero value this far from every int32 scale has no exact
+		// legal representation (the digit count cannot bridge the gap).
+		if coefficient.Sign() != 0 {
+			return nil, 0, false
+		}
+		return coefficient, -int64(exponentOutside) * (maxDecimalLiteralExponent + 1), true
+	}
 	return coefficient, int64(len(fraction)) - exponent, true
 }
+
+// maxDecimalLiteralExponent bounds the spelled exponent a decimal literal's
+// exact value keeps. It lies far beyond every int32 scale plus any spellable
+// digit count, so no representable literal is lost, and it keeps scale
+// arithmetic inside int64 for exponents of any length.
+const maxDecimalLiteralExponent = 1 << 40
 
 // FitDecimal selects the legal representation of the exact value
 // coefficient × 10^(-scale) whose scale is closest to the preferred scale:

@@ -24,6 +24,8 @@ func Format(module *Module) string {
 		fmt.Fprintf(&out, "    !%d = %s\n", i+1, formatType(t))
 	}
 	out.WriteString("  }\n")
+	formatLayoutTable(&out, module)
+	formatObligationLedger(&out, module)
 	if len(module.Enums) > 0 {
 		out.WriteString("\n  enums {\n")
 		for _, definition := range module.Enums {
@@ -208,6 +210,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 			}
 			if s.DeferInstance {
 				addressTaken += " defer-instance"
+			}
+			if s.Layout != 0 {
+				addressTaken += fmt.Sprintf(" layout=#%d", s.Layout)
 			}
 			fmt.Fprintf(out, "      $%d %s: !%d mutable=%t class=%s%s %s\n", s.ID, s.Name, s.Type, s.Mutable, s.Class, addressTaken, formatLocation(s.Location))
 		}
@@ -623,6 +628,12 @@ func formatOperation(out *strings.Builder, op Operation) {
 		if isPlaceReferenceOperation(op.Kind) {
 			formatPlaceReferenceOperation(out, op)
 		}
+	}
+	if op.Layout != 0 {
+		fmt.Fprintf(out, " layout(#%d)", op.Layout)
+	}
+	if op.Place != nil && op.Place.Layout != 0 {
+		fmt.Fprintf(out, " place-layout(#%d)", op.Place.Layout)
 	}
 	if op.TryHandlerKind != "" {
 		fmt.Fprintf(out, " [handler=%s index=%d", op.TryHandlerKind, op.TryHandlerIndex)

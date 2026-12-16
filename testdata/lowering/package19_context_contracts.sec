@@ -1,0 +1,12 @@
+module main
+
+fn LocalBacking(fallback: ref mut int) int {
+    discard *fallback
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let value := try arena.New[int]() {
+        Err(_) => return 0
+    }
+    discard *value
+    return 0
+}

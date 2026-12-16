@@ -91,7 +91,7 @@ func compilerKnownDecimalMembers(typ Type) []CompilerKnownMember {
 		if method.err != "" {
 			result = compilerKnownResult(result, decimalCoreErrorType(method.err))
 		}
-		members = append(members, CompilerKnownMember{ID: prefix + strings.ToUpper(name), Name: name, Kind: CompilerKnownMethod, Result: result})
+		members = append(members, CompilerKnownMember{ID: prefix + strings.ToUpper(name), Name: name, Kind: CompilerKnownMethod, Result: result, Parameters: decimalCoreParameters(name, method, typ), OptionalParameters: len(method.optional)})
 	}
 	return members
 }
@@ -199,6 +199,7 @@ func fixedScaleDecimalMembers(typ Type, carrier Type) []CompilerKnownMember {
 	for _, member := range compilerKnownDecimalMembers(carrier) {
 		if fixedScaleProducingMembers[member.Name] {
 			method := decimalCoreMethods[member.Name]
+			member.Parameters = decimalCoreParameters(member.Name, method, typ)
 			member.Result = typ
 			if method.err != "" {
 				member.Result = compilerKnownResult(typ, decimalCoreErrorType(method.err))
@@ -207,4 +208,34 @@ func fixedScaleDecimalMembers(typ Type, carrier Type) []CompilerKnownMember {
 		members = append(members, member)
 	}
 	return members
+}
+
+// decimalCoreParameters projects the same checked method descriptor into typed
+// presentation parameters; tooling does not parse synthetic signature strings.
+// Rules: rules/library/core-library.md — §§10.2,10.4,10.6;
+// rules/corrections/applied/md066-md067-md068-decimal-correction-20261028.md — §9(2–3).
+func decimalCoreParameters(name string, method decimalCoreMethod, receiver Type) []FunctionParameter {
+	kinds := append(append([]decimalCoreParameter(nil), method.required...), method.optional...)
+	parameters := make([]FunctionParameter, 0, len(kinds))
+	for index, kind := range kinds {
+		parameter := FunctionParameter{}
+		switch kind {
+		case decimalParameterSelf:
+			parameter.Name, parameter.Type = "other", receiver
+			if name == "Clamp" {
+				if index == 0 {
+					parameter.Name = "minimum"
+				} else {
+					parameter.Name = "maximum"
+				}
+			}
+		case decimalParameterScale:
+			parameter.Name, parameter.Type = "scale", builtinType("int32")
+		case decimalParameterRounding:
+			parameter.Name = "mode"
+			parameter.Type = Type{Name: "RoundingMode", Module: "core", Kind: EnumType, Named: true, Declared: true}
+		}
+		parameters = append(parameters, parameter)
+	}
+	return parameters
 }

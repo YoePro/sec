@@ -944,3 +944,425 @@ Validation: full Sema 52.829s, Semantic IR 15.567s and native-enabled emitter
 traceability 0.386s and vet pass. Rebuilt optimizer and 333/333 lit pass.
 Ledger: 0 problems/47 fragments; 214 P19 paths valid; formatting/diff clean.
 Full repository/CLI/LSP suites and physical execution were not run.
+
+## P19-40 negative-verifier completion — 2026-12-16
+
+The full existing section159 remainder is closed, completing P19-40 with the
+previous section158 closure. The old dependency on unfinished source context
+producers was unnecessary for negative IR verification. New tests exercise the
+represented producer contracts and source-derived local Arena borrow facts;
+no source producer or physical backing strategy is implemented by this work.
+
+On both widths, target/compiler-local context producers cannot consume a lexical
+Arena Place, and explicit selection requires its saved proof and domain. All
+three valid producer forms serialize, deserialize, emit and verify natively.
+A compiler-local context proof cannot certify a returned local Arena reborrow:
+the same reborrow first passes with its internal end marker, while returning it
+under an incompatible caller-origin summary fails IR/transport/emission and the
+native P15 returned-origin check. A returned caller borrow is the positive
+control. The native negative bypasses the Go gate only inside the test helper,
+so native rejection is independently exercised. Existing production verifiers
+already enforce these contracts; no production implementation was changed.
+
+P19-10B remains one point; P19-36/P19-41 retain their source/integration scope.
+BUG-000079 and MD-167 remain open. No new split or MD. P19 65/6/2 -> 66/5/2;
+lowering 714/88/7 -> 715/87/7.
+
+Validation: full Semantic IR and native-enabled emitter suites pass (emitter
+35.545s); final focused race 1.620s, traceability 0.414s and vet pass. Native
+positive/negative cases run on both widths. Ledger: 0 problems/47 fragments,
+216 P19 paths valid, formatting/diff clean. No full repository/CLI/LSP/Sema
+suite, C++ rebuild or lit run for this test-only change; legacy-tool-specific
+tests retain their skips when that tool environment is absent. No manual /tmp
+files were created.
+
+## P19-41 complete: owning-array/Arena integration (2026-12-16)
+
+P19 logical integration now carries the selected SSA allocation context on P18
+array allocation/growth, in addition to the existing numeric Sema identity.
+The schema-15 final operand and its gate are specified by dialect v15 §36B;
+legacy schema-14 shapes and Semantic IR numeric schema authorities are unchanged.
+The source builder forwards its resolved active context during array growth.
+
+A selected explicit Arena ties the array's distinct domain to that authority.
+Independent Go/native may-live analyses preserve the dependency across owning
+moves, joins and loops. Failed growth adds nothing; existing backing remains
+live. P17 active registration/cancellation and reverse cleanup discharge the
+array through its existing P18 destruction plan: non-trivial elements in reverse
+order, domain end, reclamation according to authority. Clear retains backing;
+a raw storage-end marker does not itself prove element destruction. Reset,
+Release and terminal destruction cannot invalidate a live array dependency.
+
+TestPackage19ArrayArenaDestruction builds non-trivial int[][] owners from the
+fixture in testdata/lowering/package19_array_arena_dependency.sec, then supplies
+the resolved explicit selection as controlled logical IR input. Actual both-width
+serialization/emission/native verification covers Reset/Release, with/without
+Clear, valid destruction, reordered destruction and removed SSA selection.
+Unit tests additionally exercise failure, moves, cancellation, reverse cleanup,
+joins, loop fixed points and owned allocation-result block arguments. The lit
+fixture checks allocation operand transport, missing selection, wrong capability
+type and the schema gate. Existing P15/P16/P17 integration tests remain applicable.
+
+This completes the existing P19-41 integration-test point without subdividing it.
+It does not implement a source explicit-Arena init producer, compiler-local
+selection strategy, provider or physical allocator ABI/native array execution;
+source selection remains solely in the unsplit P19-10B. No new MD is required.
+P19 Remaining falls from 5 to 4; the lowering fragment falls from 87 to 86.
+
+## P19-36 complete: allocation-context matrix (2026-12-16)
+
+The §154 test point is complete at the P19 logical contract boundary. The
+remaining explicit/local rows now exercise real non-trivial array growth and
+P17 cleanup in TestPackage19SelectedContextMatrix. The controlled IR fixture
+supplies the resolved selection/proof identity, retains MayAllocate, and needs
+no ambient input or RequiresAllocationContext. Both registered target plans
+roundtrip through public IR transport and schema-15 emission and independent
+native context/Arena/array/storage/cleanup/destruction/ownership verification.
+Verify, Serialize, Emit and native admission independently reject a missing
+compiler-local OriginPlan. The opaque resolved proof is an input contract:
+this test does not construct its source proof or provide physical backing.
+
+TestPackage19AllocationContextMatrix retains the source rows for explicit Arena
+allocation without an ambient requirement, synchronous A->B->C propagation,
+pure functions, no lexical guessing and target entry selection. Existing Sema
+requirements and IR ABI contracts cover spawn non-inheritance and the foreign/
+export hidden-input boundary; P25 physical ABI work is not a P19 prerequisite.
+
+The unresolved-profile diagnostic deferral was stale: Sema already produces the
+targeted compile-time S1293 rejection. TestPackage19MissingContextDiagnostics is
+now independent of native-tool availability and covers both widths, Unknown
+capabilities with Error severity/source span/actionable help, and known noalloc
+S1108 with its causal call path. The source fixtures live under testdata/lowering
+rather than inline in Go. The IR/emitter portions of the new selection test also
+run without the native tool; only its nested native check skips in that case.
+
+The entire existing Remaining row moves to Implemented, with no new subdivision
+or Partial. P19 67 implemented/4 remaining/2 partial -> 68/3/2; lowering
+716/86/7 -> 717/85/7. Explicit/local source selection and proof producers remain
+solely in P19-10B, unsplit. Qualified provider activation/migration stays with
+platform.target-profiles. No source producer, provider, physical ABI or native
+allocation execution is claimed; no normative change or new MD is needed.
+
+## Explicit context authority lifetime corrections — 2026-12-16
+
+BUG-000080 was reproduced in both public Semantic IR verification and the actual
+native context/Arena/ownership passes: a context produced before Release was
+accepted for non-trivial array growth afterward, because no array was live when
+Release occurred. The existing dependency flow now records ended authority,
+checks every represented explicit context consumer and reselection, and runs
+even for call-only functions with no owning arrays. Moves, owner replacement,
+automatic cleanup, CFG joins and loop backedges retain terminal invalidation.
+Reset preserves authority. Creation-site domain IDs can repeat in loops;
+fresh borrowed/default creation reestablishes authority, and fallible owned
+creation does so only on its successful continuation. Failure does not revive it.
+
+TestPackage19ReleasedContext moves a source-built Release ownership sequence
+before actual growth while preserving dominance/state. Both target widths reject
+it in Verify, Serialize, Emit and independent native verification. The dataflow
+unit matrix covers all consumers, destruction before first context selection,
+cleanup cancellation, independent domains and fresh-creation loops. The new
+schema15-context-lifetime lit matrix includes direct calls without arrays,
+Release/reselection, Reset, terminating/rejoining branches, loops and owning
+moves/destruction. It also exposed BUG-000081: declaration-only context callees
+crashed when the verifier requested body block arguments. Signature type lookup
+fixes that bug; the permanent fixture retains the declaration-only callee.
+
+This corrects the already implemented P19-40/41 contract. No point is subdivided
+or added merely to record the fix. P19 stays **68 implemented/3 remaining/2
+partial**; lowering stays **717/85/7**. P19-10B remains unsplit, P19-37 capacity
+proofs and BUG-000079/MD-167 remain open. No new normative decision is required.
+Unknown propagated-context aliases/interprocedural lifetime effects are not
+inferred by this intraprocedural explicit-domain analysis; source context proof
+construction, providers and physical allocation are not claimed implemented.
+
+Validation: full Semantic IR 14.233s; native-enabled emitter 31.575s; focused
+race IR 1.047s/emitter 3.424s; vet and traceability pass. Optimizer rebuilt;
+335/335 lit tests and the expanded lifetime fixture pass. Ledger has 0 problems
+in 47 fragments and all 228 P19 paths resolve. No full repository/CLI/LSP/Sema
+suite or physical allocation execution, manual /tmp files or commit.
+
+## Conditional payload lower bounds — 2026-12-16
+
+Continued the existing partial P19-13; no new checklist subdivision or completion
+row. The independent excess proof now composes structured if/else alternatives
+with pure primitive boolean conditions. Each prefix/suffix/peak component uses
+the minimum across successful alternatives; ordinary reservation demand still
+uses the maximum required by arena.md §83. A possible Reset prevents assuming
+uninterrupted accumulation. Sequence composition, nested if/else-if, fixed-trip
+loops and represented closed helpers reuse the existing epoch-window algebra.
+Constant boolean literals select their actual arm. Source witnesses retain
+alternative contributors without duplicating sites once per loop iteration.
+
+This is negative capacity evidence, never a successful strict fit certificate.
+Optional branches, one fitting Reset path, unknown/effectful conditions, handlers
+and early exits cannot become false proven violations. Unsupported statements
+stop refinement; an already proven prefix remains evidence. Effectful conditions
+and broader exit/callee/guaranteed-capacity proofs retain their existing owners.
+
+TestArenaPayloadAlternativeAlgebra checks 24,000 concrete short branch/iteration
+paths against independent direct cursor execution, including asymmetric Resets
+and alternating loop choices. TestConditionalArenaCapacityWitnesses covers 17
+source cases at both widths, all three depths and strict/permissive policy:
+ten proven 20-byte floors against 16-byte backing, seven counterexamples. It
+also asserts that the ordinary 24-byte branch maximum remains distinct from the
+20-byte floor and that optional upper-bound excess is not a proven failure.
+Public IR serialization/emission and the actual native Arena/context/ownership/
+cleanup/reference-guard/borrow/storage/Place/destruction verifiers preserve the
+ten proofs and their source sites. A forged unwrap borrow fails independently.
+
+That complete transport check exposed a remaining BUG-000078 form: immediately
+discarded unbound Arena try slices lack the named holder facts used by the prior
+fix. The builder now reads authoritative Ok-unwrap metadata through a sole
+incoming SSA edge only, cloning it without reconstructing origins. Multiple
+recovery alternatives, cycles and missing metadata infer nothing. Emission now
+retains existing Ok-unwrap Reference facts as sec.reference; omitting them was
+caught by the stronger native slice verifier, rather than weakening that gate.
+The existing bug report was extended instead of creating a duplicate ID.
+BUG-000079/mixed-origin joins and MD-167 are unchanged.
+
+P19 remains **68 implemented/3 remaining/2 partial**, lowering **717/85/7**.
+P19-13 stays partial and P19-10B stays unsplit. No new normative decision,
+source syntax, provider or physical allocation/ABI implementation is claimed.
+
+Validation: full Sema 52.222s, Semantic IR 15.412s and final native-enabled
+emitter 32.495s. Focused race: Sema 3.624s, IR 1.013s and final emitter 8.293s
+with all native passes and the forged-borrow negative. Vet and final traceability
+0.362s pass. Without SEC_MLIR_BIN, both public IR/emitter cases pass (0.735s)
+and only the two nested native cases skip. Ledger: 0 problems/47 fragments,
+236 valid P19 paths; formatting/diff clean. Full repository/compiler CLI/LSP,
+standalone lit and physical allocation execution were not run. No C++ changes,
+manual /tmp files, sec/, manual/, MCP, testing changes or commit.
+
+## Predicate calls and short-circuit capacity evidence — 2026-12-16
+
+Continued existing partial P19-13. Conditions now retain evaluated payload/Reset
+windows separately from known boolean truth. Closed non-generic direct/static
+helpers over one resolved Arena reference can contribute a literal bool or
+Ok(bool) result after their recognized body effects. Result predicates require
+bodyless try; a return type alone never supplies truth or an effect proof.
+Declaration/parameter-domain identities and query-local recursion guards/caches
+reuse the existing closed-call path. Unknown return expressions, recursive/open
+or unavailable callees and locally handled predicate failures remain unproven.
+
+Primitive equality evaluates both operands left to right. AND/OR evaluate only
+the required right operand: a known short circuit skips it, while unknown left
+truth conservatively joins executed and skipped effects. A possible Reset stays
+a barrier. Boolean truth inferred from both possibilities can select an arm,
+without claiming that optional effects always executed. Existing ordinary demand
+upper bounds and strict acceptance rules are unchanged; these are payload floors.
+
+Added 21 source cases (13 proven 20-byte floors over 16-byte backing, eight
+counterexamples) on both widths, all three depths and strict/permissive policy.
+The prior 17-case matrix remains. An independent concrete predicate evaluator
+checks evaluated cursor traces, truth and lower-bound windows for both parameter
+values in 18 represented cases; the other three deliberately lack evidence.
+The test matrices share helpers rather than duplicating pipeline assertions.
+Both fixtures pass public IR transport/emission and native Arena/context/borrow/
+reference-guard/ownership/cleanup/storage/Place/destruction checks; the native
+negative still rejects forged borrow metadata. No schema/ABI/C++ change.
+
+Validation: full Sema 63.398s, IR 15.685s and native-enabled emitter 41.618s;
+focused race Sema 7.178s/emitter 13.379s, vet and traceability 0.366s pass.
+Without SEC_MLIR_BIN the public cases pass 0.741s and only two nested native
+cases skip. Ledger 0 problems/47 fragments, 239 valid P19 paths, fmt/diff clean.
+Full repository/compiler CLI/LSP, standalone lit and physical allocation
+execution were not run. No manual /tmp files or commit.
+
+P19 remains **68 implemented/3 remaining/2 partial**, with no new checklist
+subdivision or completed row. P19-13 remains partial; P19-10B stays unsplit and
+P19-37 capacity/overhead/shared-pool obligations and BUG-000079/MD-167 remain.
+No new normative decision is needed. Claude's P21 work is preserved. Canonical
+formatting removed redundant quotes around the unchanged P21 predecessor text
+because yamlstatus refused edits of the noncanonical shared fragment; no P21
+point or evidence was altered by Codex. The fragment-wide Remaining decrease
+seen during this turn belongs to Claude's concurrent P21 work, not this change.
+
+## Terminal predicate return effects — 2026-12-16
+
+Continued existing partial P19-13 without splitting another checklist point.
+Closed bool/Result-bool helpers now evaluate representable terminal expressions
+inside the active callee recursion guard. Their cached summaries retain truth
+and the ordered body/return payload windows together. This covers forwarded
+predicates, allocations before a return-time Reset, Reset before a forwarded
+allocation, repeated cached calls and known short circuits that skip allocation,
+Reset or recursion. Executed recursion, unavailable effects and local failure
+handlers remain unproven; signatures alone never prove a return value.
+
+The new forwarding regression exposed absent argument-domain metadata under
+contextual Result return inference. Both ordinary upper-bound demand and the
+payload-floor walker now reuse the canonical resolved Arena-reference parameter
+binding when the recorded argument type has no domain. Recorded nonempty domains
+retain priority. Only a simple parameter identifier or its explicit ref wrapper
+qualifies; local aliases, composite expressions and spelling cannot invent a
+domain. No Analyzer inference or expression metadata is mutated by the query.
+This keeps upper-bound demand consistent with newly represented lower bounds.
+
+Added nine source cases to the existing shared matrix: 30 total, with 19 proven
+20-byte floors over 16-byte backing and 11 counterexamples. The independent
+concrete evaluator checks return-time effect order and inferred truth for 25
+represented conditions, retaining the five deliberately unrepresented cases.
+The width/depth/policy diagnostics matrix and both-width public IR serialization,
+emission and real native verification preserve those proofs; the native forged
+borrow negative still fails as required. No schema, C++ or physical ABI change.
+
+Full Sema (59.472s), Semantic IR (16.796s), native-enabled emitter (42.419s),
+traceability (0.517s) and vet pass. Focused source/native transport also pass.
+P19 remains 68 implemented/3 remaining/2 partial; P19-13 is partial and P19-10B
+stays unsplit. P19-37 guaranteed capacity/overhead/shared pools and BUG-000079 /
+MD-167 remain. No whole point closed or new MD required. Full repository,
+compiler CLI/LSP, standalone lit and physical allocation execution not run.
+Focused race Sema 13.542s/emitter 14.661s also pass. Ledger: 0 problems in 47
+fragments; all 239 P19 path references exist. Canonical formatting only rewrapped
+Claude's unchanged folded P21 summary. No manual /tmp files or commit.
+
+## Result-return forwarding demand — 2026-12-16
+
+Existing partial P19-13 now follows terminal direct Result and bodyless return-try
+calls through the closed-call success summary. Both Result[bool, E] predicates
+and Result[void, E] statement helpers retain their callee payload/Reset windows;
+boolean return evidence selects the caller continuation accurately. The caller's
+body effects precede the forwarded call, and nested forwarding remains inside
+the active recursion guard. Cached summaries retain effects and truth together.
+This is analysis only: direct carrier return and return-try retain their distinct
+source/IR semantics under errorhandling.md §§5,26. No implicit source conversion
+or error handler is introduced. Locally handled failure and recursive forwarding
+remain unproven, as do other unavailable callee effects.
+
+New arena_capacity_return_forwarding.sec contains 12 cases: eight independently
+proven 20-byte floors over 16-byte backing and four counterexamples. These cover
+both return forms and result kinds, nested forwarding, false-result else-arm
+selection, an allocation before return-time Reset, a Reset that permits fit,
+recursive bool/void callees and locally handled failure. The matrix shares the
+existing Sema width/depth/policy diagnostics checks and public IR serialization,
+emission and real native verification, including the forged-borrow negative.
+P19-13 remains partial; no new checklist subdivision or completion is counted.
+
+Validation: full Sema 51.666s; focused race Sema 10.378s and native-enabled
+transport matrix 20.584s (new return fixture plus prior branch/condition fixtures);
+vet and traceability 0.508s pass. Ledger 0 problems/47 fragments, all 240 P19
+path references exist, fmt/diff clean. Full repository/IR/emitter suites, CLI/LSP,
+standalone lit and physical allocation execution were not run this turn.
+P19 remains 68 implemented/3 remaining/2 partial; no whole point closed or new
+MD/schema/C++ change. No manual /tmp files or commit; Claude P21 work preserved.
+
+## Bound predicate initializer effects — 2026-12-16
+
+Continued existing partial P19-13. An ordinary local bool declaration now charges
+its checked initializer effects exactly once at the declaration. Later identifier
+reads are effect-free but retain unknown boolean truth. This composes with the
+existing helper return, branch-minimum and fixed-loop algebra without a mutable
+value environment, initializer re-evaluation or alias substitution. Bool holders
+carry no Arena-storage dependency of their own; the allocation they initiated
+still occupies the Arena epoch. Static/address/contract declarations, assignments,
+locally handled failures and unknown initializer effects remain proof boundaries.
+
+New arena_capacity_bound_conditions.sec covers nine cases: five proven 20-byte
+floors over 16-byte backing and four counterexamples. These exercise bound
+conditions, bool/void helper bodies, returned bool holders, fixed loops, both-arm
+allocations, Reset, optional branches, mutation and local handling. Shared Sema
+width/depth/policy checks and public transport/native verification retain the
+proof evidence and reject forged borrow metadata. Local truth is deliberately
+not inferred: even an initializer with a known bool result cannot turn the
+optional branch case into a guaranteed-execution proof through its later holder.
+P19-13 remains partial; no new checklist subdivision or completion is counted.
+
+Validation: final full Sema 48.775s; focused race Sema 14.142s and native-enabled
+transport matrix 24.096s (all four fixtures); vet and traceability 0.480s pass.
+The first full run read an early fixture with unused bool holders; explicit
+holder reads corrected the fixture before the final full rerun. Ledger: zero
+problems/47 fragments, all 241 P19 path references exist, fmt/diff clean.
+P19 stays 68 implemented/3 remaining/2 partial. Full repository/IR/emitter suites,
+CLI/LSP, standalone lit and physical allocation execution not run this turn.
+No new MD/schema/C++ changes, manual /tmp files or commit; P21 work preserved.
+
+## Structured helper returns — 2026-12-16
+
+Existing partial P19-13 now distinguishes continuing paths from paths that have
+already returned success in closed helpers. Nested if/else and else-if bodies
+compose each exit kind separately. An executed prefix charges both kinds;
+later statements charge only continuing paths. An absent path is never joined
+as an executed empty alternative. Returned windows use payload lower-bound
+minima; boolean truth is known only if every return agrees. Plain void fallthrough
+joins explicit void returns. The existing active recursion guard and query-local
+cache encompass the entire helper flow. Reset remains a per-path barrier.
+
+This completes the represented structured-helper return analysis, including
+void/bool/Result returns and existing direct Result/return-try forwarding. It is
+not a full P19-13 completion: loops with exits, local failure handlers, open or
+unavailable callees and other unsupported effects remain conservative boundaries.
+No physical provider/capacity guarantee, source rule or ABI is introduced.
+
+The new 13-case source matrix covers eight proven 20-byte floors over 16-byte
+backing and five counterexamples: nested/all-arm returns, one early return plus
+fallthrough, later allocations that must not charge an early return, return-time
+Reset, common prefixes, differing/agreed bool results, optional caller Reset, implicit
+void completion, known-skipped recursion, loop exits and local failure handling.
+Both widths/all analysis depths/policies use the existing shared diagnostics
+matrix; public IR transport/emission and real native verification retain evidence
+and reject forged borrow metadata. An independent source trace interpreter checks
+both local branch choices for ten represented helper bodies (20 traces), stops
+immediately at return, and compares concrete prefix/suffix/peak/Reset effects with
+the corresponding abstract exit channel. It does not use production window algebra.
+
+The existing P19-13 governance row is rewritten as a concise current-state
+summary rather than accumulating another historical paragraph. Its stable state
+and outstanding scope are unchanged; dated evidence remains in verification and
+this report. P19 stays 68 implemented/3 remaining/2 partial, with no new checklist
+subdivision or completed row. P19-10B stays unsplit.
+
+Validation: final full Sema 52.627s and full Semantic IR cached (earlier fresh
+17.681s); final focused race Sema 15.858s and native-enabled transport matrix
+30.179s, covering all five fixtures. Vet and final traceability 0.386s pass.
+Initial source drafts used literal false branches/unused parameters rejected by
+existing diagnostics; the final cases use represented effectful predicates and
+explicit Reset effects rather than relaxing source diagnostics. One oracle
+field name was corrected before the final passes. Final expansion explicitly
+requires all agreeing bool returns to retain known truth. No semantic code
+changed after the final passes; only rule references were made more precise
+(functions.md §12, flowcontrol_if.md §§18–19), then traceability reran.
+Ledger 0 problems/47 fragments, all 244 P19 path references exist, fmt/diff clean.
+Full repository/emitter suite, compiler CLI/LSP, standalone lit and physical
+allocation execution not run. No new MD/schema/C++ changes, manual /tmp files or
+commit. Claude P21 conversion work preserved.
+
+## Whole-package closure audit — 2026-12-16
+
+Owner requested P19 closure. Result: **not complete**. Live canonical accounting
+is 68 implemented, three remaining and two partial. This audit closes no point,
+adds no checklist subdivision and does not change the acceptance boundary.
+
+P19-10B is actual missing implementation, not merely missing evidence. The source
+builder's allocation_context_lowering.go produces target/propagated contexts but
+has no complete compiler-local backing/lifetime producer, explicit shaped-init
+Arena selection chain or indirect-call propagation. The logical selected-context
+matrix constructs already-resolved IR origin proofs; its comments explicitly
+exclude implementing those source producers. P19-10B stays unsplit.
+
+P19-13/P19-26/P19-37 share an unmet positive strict-capacity obligation (§§82,131,
+155, arena.md §114A): finite demand must fit guaranteed backing including relevant
+alignment, provider/metadata/growth costs and shared-pool aggregation. The current
+emission gate calls VerifyZeroAllocationDemand, which rejects every Arena/context
+type and only admits closed allocation-free modules. S1307/A2016 payload floors
+prove unavoidable excess; they cannot authorize successful strict emission.
+Rejection of unknown demand is necessary but does not implement acceptance of a
+proven sufficient nonzero budget. No inference of zero overhead or guaranteed
+provider availability is authorized by the current absence of those facts.
+
+BUG-000079 is another actual missing logical contract: mixed local/dynamic-Arena
+recovery still fails with a located unsupported validity join. MD-167 remains
+open and no new correction was present during this audit; the owner has been
+asked for any newer decision. That physical representation question is not an
+excuse to defer independently implementable logical selected-policy IR. Neither
+MD-168 nor physical P24/P27 execution is a P19 acceptance prerequisite. No new MD
+is created because the existing MD-167 already records the unresolved question.
+
+Validation: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test
+./internal/lowering/secmlir -run
+'^(TestStrictBoundedMemoryEmission|TestPackage19MixedRecoveryValidityBoundary|TestPackage19SelectedContextMatrix)$'
+-count=1 -v passes (0.227s). The selected-context fixtures pass actual native
+verification on both widths. These passes confirm current guarded boundaries;
+they do not prove source context production, successful nonzero strict capacity
+or mixed-policy IR acceptance. Current bug report reproduction text is corrected
+to the located construction rejection rather than the historical malformed-IR
+serialization failure. The TODO's current closure checkpoint now supersedes the
+historical authority/predecessor table; no historical implementation is relabelled.

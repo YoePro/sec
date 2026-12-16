@@ -350,7 +350,7 @@ func (w arenaDemandWalker) callDemand(call *ast.CallExpression, domain string) (
 		return arenaDemand{}, false
 	}
 	for _, argument := range call.Arguments {
-		if arenaArgumentDomain(w.analyzer.expressionTypes[argument]) == domain {
+		if w.analyzer.resolvedArenaArgumentDomain(argument) == domain {
 			passed = true
 			break
 		}
@@ -402,6 +402,29 @@ func arenaArgumentDomain(typ Type) string {
 		return typ.Element.ArenaDomainID
 	}
 	return ""
+}
+
+// resolvedArenaArgumentDomain retains the canonical reference-parameter domain
+// when contextual return inference records only the nominal argument type.
+// Only a directly resolved Arena-reference parameter may supply missing evidence;
+// local aliases, composite expressions and conflicting recorded domains do not.
+// Rules: rules/memory/arena.md — §§4.2,68,86,114A(3),(5); P19 §§80–81.
+func (a *Analyzer) resolvedArenaArgumentDomain(expression ast.Expression) string {
+	if domain := arenaArgumentDomain(a.expressionTypes[expression]); domain != "" {
+		return domain
+	}
+	if reference, ok := expression.(*ast.RefExpression); ok {
+		expression = reference.Value
+	}
+	identifier, ok := expression.(*ast.Identifier)
+	if !ok {
+		return ""
+	}
+	binding, known := a.ResolvedBindingOf(identifier)
+	if !known || binding.Kind != BindingParameter || !isArenaReferenceType(binding.Type) {
+		return ""
+	}
+	return arenaArgumentDomain(binding.Type)
 }
 
 // arenaAllocationDemand is the bytes one New/Alloc may reserve: count *

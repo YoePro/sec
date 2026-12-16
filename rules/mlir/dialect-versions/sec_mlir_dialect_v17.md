@@ -67,6 +67,8 @@ Use separate total checked operations for the documented `decimal` signatures, o
 
 Conversion ops carry concrete source/target types, checked/exact classification, explicit optional mode, P20 NumericConversionError source identity, and result guard. Do not create `DecimalConversionError` as another unrelated family. Source `float` width is resolved by active CompilationPlan (MD-014), not the old P20 fixed-f64 assumption.
 
+*Updated 2026-12-16 (P21-04):* the error identity is the canonical `!sec.core_error<"core::ConversionError">` family that schema 16 already uses (MD-012). `NumericConversionError` names no type, and its `NotFinite` is `ConversionError.NonFinite`.
+
 ## § 11. Parsing and verification
 
 Required parse/print/verify round-trips, type/scale validity, no implicit signless erosion, reason/failed parity, fallible candidate guard, error nominal identity, source provenance, and exact numeric equivalence. Provide negative fixtures for missing mode, unsupported methods, unapproved D1/D2 IDs, and wrong 128-bit values.

@@ -207,6 +207,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		return nil, err
 	}
 	DeriveStringFacts(module)
+	b.attachLayoutRefs()
 	return module, nil
 }
 
@@ -2357,10 +2358,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			resolvedType, _ = fb.owner.module.Types.Lookup(resolvedType.Base)
 		}
 		if resolvedType.Kind == TypeDecimal || resolvedType.Kind == TypeDecimal128 {
-			decimal, err := parseDecimalFor(e.Token.Lexeme, fb.decimalBits(typeID))
-			if err == nil {
-				decimal, err = fb.shapeDecimalToType(decimal, typeID)
-			}
+			decimal, err := fb.decimalFromLiteralPlan(e, typeID)
 			if err != nil {
 				return builtValue{}, err
 			}
@@ -2405,10 +2403,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		if t, _ := floatScalarType(fb.owner.module.Types, typeID); t.Kind == TypeFloat {
 			return fb.buildFloatConstant(e.Token.Lexeme, typeID, loc)
 		}
-		decimal, err := parseDecimalFor(e.Token.Lexeme, fb.decimalBits(typeID))
-		if err == nil {
-			decimal, err = fb.shapeDecimalToType(decimal, typeID)
-		}
+		decimal, err := fb.decimalFromLiteralPlan(e, typeID)
 		if err != nil {
 			return builtValue{}, err
 		}

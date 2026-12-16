@@ -41,6 +41,8 @@ DecimalErrorFromReasonOp
 
 Reuse existing generic numeric conversion operations when they can precisely encode the same plan. Do not duplicate `NumericConversionError` or Result representation.
 
+*Updated 2026-12-16 (P21-04):* the canonical error is `ConversionError` (MD-012, `types.md` § 25.3(5)); `NumericConversionError` names no type. Reuse `numeric.convert-exact`/`numeric.convert-checked` with their `ConversionFailure` variant.
+
 ## § 5. Exact arithmetic
 
 Mathematical intermediates are arbitrary precision. Comparison is mathematical; arithmetic is checked against accepted coefficient/scale invariants. Each operation has an explicit resolved operator kind, concrete type, source order, candidate value and validated failure reason. No hidden rounding. *Superseded in part 2026-10-28 (MD-066 § 5):* an inexact division quotient is rounded once with nearest-even at the finest admissible scale, as decided by Sema and recorded in the plan; the rounded value is a successful candidate, the failure flag stays false, and no later stage re-rounds it. `+`, `-`, `*`, `%` and unary minus remain exact or fail.
@@ -52,6 +54,8 @@ Checked result convention: `candidate, failed, reason`. Success path owns candid
 ## § 7. Conversions and modes
 
 Typed exact conversion uses P20's NumericConversionError. A source conversion with explicit `RoundingMode` carries exact mathematical source value plus the single resolved rounding mode. Unit transforms happen before rounding. Nonfinite float-to-decimal fails NotFinite. Named contracts validate afterward.
+
+*Updated 2026-12-16 (P21-04):* `ConversionError` replaces `NumericConversionError`, and `ConversionError.NonFinite` replaces `NotFinite` (`sec_p20_p21_conversion_compatibility_package22.md` § 2). Float width follows the selected plan (MD-014).
 
 ## § 8. Core operations
 

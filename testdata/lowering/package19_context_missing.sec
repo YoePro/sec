@@ -1,0 +1,20 @@
+module main
+
+fn Grow() Result[void, CollectionError] {
+    let mut values: int[]
+    try values.Append(1)
+    return Ok()
+}
+
+fn Middle() Result[void, CollectionError] {
+    return Grow()
+}
+
+fn Outer() Result[void, CollectionError] {
+    return Middle()
+}
+
+fn main() int {
+    discard Outer()
+    return 0
+}

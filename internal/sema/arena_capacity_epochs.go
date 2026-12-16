@@ -6,8 +6,9 @@ import (
 	"sec/internal/lexer"
 )
 
-// arenaPayloadWitness is an exact payload total with distinct contributing
-// source sites. Repeated execution changes bytes, not the number of source sites.
+// arenaPayloadWitness is a payload lower bound with distinct contributing
+// source sites, including alternative contributors at a branch. Repeated
+// execution changes bytes, not the number of source sites.
 // Rules: rules/memory/arena.md — §§84,114A(3),(8).
 type arenaPayloadWitness struct {
 	bytes *big.Int
@@ -15,7 +16,8 @@ type arenaPayloadWitness struct {
 }
 
 // arenaPayloadWindows retains the prefix before the first Reset, suffix after
-// the last Reset and largest epoch window. Without Reset all three coincide.
+// the last Reset and largest epoch window as conservative lower bounds.
+// reset means a path may Reset. Without Reset all three coincide.
 // Values are immutable so nested loop composition cannot alias stored evidence.
 // Rules: rules/memory/arena.md — §§40,84(1)–(3),114A(3).
 type arenaPayloadWindows struct {
@@ -30,7 +32,7 @@ func emptyArenaPayloadWindows() arenaPayloadWindows {
 	return arenaPayloadWindows{first: zero, last: zero, peak: zero}
 }
 
-// addArenaPayloadWitnesses adds exact payload and unions source witnesses in
+// addArenaPayloadWitnesses adds payload lower bounds and unions source witnesses in
 // execution order without expanding them once per loop iteration.
 // Rules: rules/memory/arena.md — §§84(1),114A(8).
 func addArenaPayloadWitnesses(left, right arenaPayloadWitness) arenaPayloadWitness {
@@ -47,7 +49,7 @@ func addArenaPayloadWitnesses(left, right arenaPayloadWitness) arenaPayloadWitne
 	return result
 }
 
-// maxArenaPayloadWitness preserves one actually composed epoch witness rather
+// maxArenaPayloadWitness preserves a composed epoch lower bound rather
 // than combining mutually separated peaks or choosing a reservation upper bound.
 // Rules: rules/memory/arena.md — §§84(3),114A(3).
 func maxArenaPayloadWitness(left, right arenaPayloadWitness) arenaPayloadWitness {
@@ -74,7 +76,7 @@ func joinArenaPayloadWindows(left, right arenaPayloadWindows) arenaPayloadWindow
 	return result
 }
 
-// repeatArenaPayloadWindows computes an exact bounded loop without iteration
+// repeatArenaPayloadWindows bounds a fixed-trip loop without iteration
 // expansion. Reset-free loops accumulate; with Reset only adjacent iterations'
 // suffix/prefix share an epoch. Arbitrary precision avoids target/host overflow.
 // Rules: rules/memory/arena.md — §84(1)–(3), §114A(3);

@@ -519,6 +519,11 @@ specifications, historical schema snapshots, Semantic IR amendments, normative
 synchronization notes, and bounded implementation packages have different
 lifecycles.
 
+2026-12-16: dialect v15 §36B records selected SSA contexts for owning arrays
+and their Arena storage dependencies, including failure, retained backing and
+destruction ordering. Source context producers remain owned by P19-10B;
+implementation evidence remains in `lowering.sec-mlir-package19`.
+
 2026-12-15: dialect v15 §20A specifies compact fresh Arena-bearing fixed-array
 defaults through checked internal element constructors, including per-evaluation
 domain identity, ownership, effects and rejection of recursive or user callbacks.

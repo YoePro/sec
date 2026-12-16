@@ -308,6 +308,11 @@ type Module struct {
 	// StringLiterals are the module's distinct static string literal
 	// payloads (P23 StringLiteralPlan; string_facts.go).
 	StringLiterals []StringLiteralPlan `json:",omitempty"`
+	// LayoutPlan and Layouts are the plan-scoped layout analysis table
+	// (P24-31; layout_refs.go): one immutable record per semantic type the
+	// module materializes, copied from Sema's resolver under LayoutPlan.
+	LayoutPlan *layout.CompilationPlanLayoutKey `json:",omitempty"`
+	Layouts    []LayoutRecord                   `json:",omitempty"`
 }
 
 // ConversionProof is the Sema-established exactness contract carried by
@@ -665,6 +670,8 @@ type Storage struct {
 	// new instance that lives until the defer registered in its iteration has
 	// run (defer.md §§ 8, 13). Its physical storage is a lowering concern.
 	DeferInstance bool
+	// Layout is the layout record of the storage type (P24-31).
+	Layout LayoutRefID `json:",omitzero"`
 }
 
 type OpKind string
@@ -949,8 +956,11 @@ type Operation struct {
 	// categories and source-selected failure mode (semantic_ir.md §17(6)).
 	StringMaterialization *StringMaterializationFacts
 
-	Kind        OpKind
-	Location    Location
+	Kind     OpKind
+	Location Location
+	// Layout is the layout record of the result of a layout-sensitive
+	// construction, descriptor creation, copy or move (P24-31).
+	Layout      LayoutRefID `json:",omitzero"`
 	Results     []Value
 	Operands    []ValueID
 	Integer     *big.Int

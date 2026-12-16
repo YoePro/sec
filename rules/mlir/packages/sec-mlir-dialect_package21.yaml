@@ -9,14 +9,15 @@ package:
   branch: main
   repository_review_date: '2026-10-16'
   repository_sha: not verified in accessible public view; required from implementing checkout
+  implementation_snapshot_2026_12_16: "84a2ec9f plus the working-tree delta recorded in sec-mlir-dialect_package21-implementation-report.md § 1 (P21-01)"
   predecessor: SEC-MLIR-P20
   semantic_ir_version_before: 1
   semantic_ir_version_after: 1
   dialect_schema_target: 17
   dialect_schema_dependency: 16
-  canonical_dialect_currently_observed: 11
+  canonical_dialect_currently_observed: 11  # at review 2026-10-16; 2026-12-16 (P21-01): emitter schemas 11-16, dialect accepts 1-16, schema 17 not installed
   lowering_target: 17
-  status: implementation package; normative D1-D3 decided 2026-10-28 (MD-066/MD-067/MD-068); implementation pending
+  status: "implementation package; normative D1-D3 decided 2026-10-28 (MD-066/MD-067/MD-068); implementation partial since 2026-10-28 (governance lowering.sec-mlir-package21, package21-todo.md)"
 file_destinations:
 - source: sec-mlir-dialect_package21.md
   destination: rules/mlir/packages/sec-mlir-dialect_package21.md
@@ -73,10 +74,16 @@ locked_facts:
   - PrecisionLoss
   - ScaleOverflow
   - PrecisionExhausted
-  numeric_conversion_error_p20:
+  # P21-14 (2026-12-16): the P20 NumericConversionError proposal names no type;
+  # MD-012 settled the canonical family (sec/core/error.sec, types.md § 25.3(5);
+  # sec_p20_p21_conversion_compatibility_package22.md § 2).
+  conversion_error_md012:
   - OutOfRange
+  - InvalidScalar
   - PrecisionLoss
-  - NotFinite
+  - ScaleOverflow
+  - NonFinite
+  - Contract
 normative_decision_gates:
 - id: SEC-MLIR-P21-D1
   area: arithmetic result scale/canonicalization and public scale domain
@@ -101,26 +108,38 @@ normative_decision_gates:
   summary: decimal128 mirrors the complete decimal member family (core-library.md § 10.4)
   blocks:
   - decimal128 method registry and public declaration generation
+  status_2026_12_16: "decided (MD-068); decimal128 mirrors the decimal member family in Sema (governance lowering.sec-mlir-package21 evidence 2026-10-29/30); not a gate"
 observed_implementation_bugs:
 - id: SEC-MLIR-P21-B1
   severity: high
   description: internal/sema/constants.go decimalLiteralValue limits coefficient to int64, loses
     decimal128 range.
+  status_2026_12_16: "corrected (sema.DecimalValue keeps a *big.Int coefficient and an int32 scale)"
 - id: SEC-MLIR-P21-B2
   severity: medium
   description: internal/sema/compiler_known_members.go registers Decimal Scale as int; rulebook requires
     int32 with a fallible setter (MD-066, 2026-10-28; formerly uint8).
+  status_2026_12_16: "result type corrected to int32 (CKM-DECIMAL-SCALE, CKM-DECIMAL128-SCALE); Sema checks try value.Scale = s; its Semantic IR/lowering remains (MD-066 § 2(4))"
 - id: SEC-MLIR-P21-B3
   severity: medium
   description: sec/core/decimal.sec ToString() string stub conflicts with Result[string,StringError]
     contract.
+  status_2026_12_16: "corrected (sec/core/decimal.sec declares ToString() Result[string, StringError])"
 - id: SEC-MLIR-P21-B4
   severity: high
   description: P20 assumes plain float is always binary64; Oct 3 MD-014 makes plain float target-sized.
+  status_2026_12_16: "corrected by P20 (plain float follows the selected plan, MD-014)"
 - id: SEC-MLIR-P21-B5
   severity: medium
   description: sec/core/error.sec does not show P20 NumericConversionError declaration in reviewed
     main source.
+  status_2026_12_16: "superseded (MD-012: canonical ConversionError; NumericConversionError names no type)"
+# P21-14 (2026-12-16): the two lists below are the package's proposed names.
+# Implemented spellings: Semantic IR const.decimal, decimal.binary-checked,
+# decimal.neg-checked, decimal.compare and the generic numeric.convert-*;
+# Sec MLIR sec.const.decimal, sec.decimal.binary_checked/unary/cmp/scale/
+# rescale/widen. Error construction uses ConversionError/ArithmeticError, never
+# a decimal-specific error family (MD-012, MD-067).
 semantic_ir_ops:
 - DecimalConstOp
 - DecimalUnaryOp
@@ -173,7 +192,7 @@ tests:
 - guard verifier negatives
 - go test ./...
 - check-sec-mlir
-- legacy regression
+- one-track regression (MD-101; formerly legacy regression)
 governance:
   write_fragment: only under existing governance conventions and without duplicate IDs
   do_not_claim_implemented: true

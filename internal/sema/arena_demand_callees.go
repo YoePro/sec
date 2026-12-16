@@ -84,7 +84,7 @@ func (w arenaDemandWalker) closedArenaCallDemand(call *ast.CallExpression, resol
 	})
 	total, matched := demandZero(), false
 	for index, argument := range call.Arguments {
-		if arenaArgumentDomain(w.analyzer.expressionTypes[argument]) != domain {
+		if w.analyzer.resolvedArenaArgumentDomain(argument) != domain {
 			continue
 		}
 		parameter := declaration.Parameters[index]

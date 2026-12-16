@@ -60,3 +60,32 @@ The full source/transport/native verification and existing P19/reference/slice
 regressions cover the change. Mixed Arena/local recovery has a different,
 pre-existing origin-join defect, independently reproduced with `.Len` reads and
 tracked as BUG-000079; it is not claimed fixed by this holder-end repair.
+
+## Follow-up — immediately discarded try values (2026-12-16)
+
+The P19 conditional-demand fixture exposed the same missing-facts failure for
+unbound `try arena.Alloc[byte](...)` statements. The previous repair handled
+named holders only; the fresh success value has authoritative metadata on its
+Result Ok unwrap rather than in the builder's holder map. A terminating local
+handler may additionally forward it through one merge argument.
+
+`discardedSliceReference` reads those existing facts solely for the holder-end
+operation and clones them. It follows exactly one incoming SSA edge; cycles or
+multiple alternatives (even equal SSA arguments) acquire no inferred metadata.
+No source-origin reconstruction, element destruction, Arena reclamation or
+mixed-origin join relaxation is introduced. Existing BUG-000079 stays open.
+This extends the existing report instead of creating a duplicate bug ID.
+
+The regression tests cover direct and single-edge forwarding, detached metadata,
+ambiguous joins, cycles and missing metadata. The 17-case source fixture passes
+public IR serialization/emission and the actual native Arena/context/ownership/
+cleanup verifiers on armv7 and amd64, including a terminating local handler.
+Full Semantic IR/emitter and focused reference tests pass.
+
+The stronger native borrow/slice checks also exposed an emitter omission:
+`OpResultUnwrapOk.Reference` existed in IR but was not printed as `sec.reference`.
+The shared attribute emitter now preserves it. No C++ verifier was weakened.
+The final transport regression runs reference guards, borrow semantics, storage,
+Place and destruction verification as well, and independently rejects a forged
+unwrap borrow identity on both widths. Missing-facts acceptance under a smaller
+pass selection was not treated as sufficient verification.

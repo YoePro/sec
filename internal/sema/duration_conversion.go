@@ -117,9 +117,15 @@ func timeQuantityUnit(typ Type) (UnitSemantics, string, bool) {
 func (a *Analyzer) exactQuantityValue(expr ast.Expression) (*big.Rat, bool) {
 	switch node := expr.(type) {
 	case *ast.QuantityLiteral:
-		value, _, ok := exactNumericConstant(node.Value)
-		return value, ok
+		return a.exactQuantityValue(node.Value)
 	case *ast.IntegerLiteral, *ast.FloatLiteral:
+		_, suffix := ast.SplitNumericLiteralSuffix(expressionToken(node).Lexeme)
+		if suffix == "m" || a.expressionTypes[node].Kind == DecimalType {
+			if exact, known := a.decimalExactConstant(node); known {
+				return decimalValueRat(exact)
+			}
+			return nil, false
+		}
 		value, _, ok := exactNumericConstant(node)
 		return value, ok
 	case *ast.PrefixExpression:
@@ -150,6 +156,16 @@ func (a *Analyzer) recordQuantityBindingConstant(name string, expr ast.Expressio
 	symbol, ok := a.symbols.lookup(name)
 	if !ok || symbol.Mutable || symbol.Volatile || !hasUnitSemantics(symbol.Type) {
 		return
+	}
+	// Preserve an unchanged decimal coordinate without constructing a rational
+	// proportional to its scale. A converted binding must not retain its old
+	// coordinate or invent an observable representation scale.
+	// Rules: units.md — "Exact fixed conversions"; P21 §§23–26.
+	if _, converted := a.UnitConversionPlanOf(expr); symbol.Type.Kind == DecimalType && !converted {
+		if exact, known := a.exactQuantityDecimalValue(expr); known {
+			symbol.QuantityDecimalExact = &exact
+			a.symbols.set(name, symbol)
+		}
 	}
 	value, ok := a.exactQuantityValue(expr)
 	if !ok {

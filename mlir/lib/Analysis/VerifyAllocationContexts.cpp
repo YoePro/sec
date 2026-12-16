@@ -1,5 +1,6 @@
 // Hidden allocation-context arguments and their propagation (schema 15).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — sections 107-109, 125, 128.
+#include "ArrayArenaDependencies.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Dominance.h"
@@ -23,7 +24,7 @@ namespace {
 constexpr StringLiteral kHidden = "sec.hidden_allocation_context";
 
 bool hiddenContext(func::FuncOp function) {
-  return function.getNumArguments() != 0 && isa<sec::AllocContextType>(function.getArgument(0).getType());
+  return function.getNumArguments() != 0 && isa<sec::AllocContextType>(function.getArgumentTypes()[0]);
 }
 
 bool isForeign(func::FuncOp function) {
@@ -38,15 +39,21 @@ LogicalResult verifyModule(ModuleOp module) {
     failed = true;
   };
   SymbolTable symbols(module);
+  llvm::DenseSet<Operation *> contextFunctions;
   module.walk([&](func::FuncOp function) {
     for (unsigned index = 0; index < function.getNumArguments(); ++index) {
-      bool context = isa<sec::AllocContextType>(function.getArgument(index).getType());
+      bool context = isa<sec::AllocContextType>(function.getArgumentTypes()[index]);
       auto marked = function.getArgAttrOfType<BoolAttr>(index, kHidden);
       if (context != (marked && marked.getValue()))
         fail(function, "marks exactly its !sec.alloc_context argument as sec.hidden_allocation_context");
       if (context && index != 0)
         fail(function, "carries its hidden allocation context as the first argument, once");
     }
+    bool hasContext = hiddenContext(function);
+    function.walk([&](Operation *step) {
+      hasContext |= llvm::any_of(step->getResultTypes(), [](Type type) { return isa<sec::AllocContextType>(type); });
+    });
+    if (hasContext) contextFunctions.insert(function.getOperation());
     // Section 130: the callable summary agrees with the signature.
     auto requires = function->getAttrOfType<BoolAttr>("sec.requires_allocation_context");
     if (bool(requires && requires.getValue()) != hiddenContext(function))
@@ -161,15 +168,25 @@ LogicalResult verifyModule(ModuleOp module) {
         fail(op, required ? "must forward the callee's hidden allocation context as its first operand"
                           : "forwards an allocation context the callee does not require");
     }
+    if (isa<sec::DynamicArrayAllocateOp, sec::DynamicArrayGrowBackingOp>(op)) {
+      auto function = op->getParentOfType<func::FuncOp>();
+      bool requiresContext = function && contextFunctions.count(function.getOperation());
+      bool selected = llvm::any_of(op->getOperandTypes(), [](Type type) { return isa<sec::AllocContextType>(type); });
+      if (requiresContext && !selected) fail(op, "requires a selected allocation context");
+    }
     for (OpOperand &use : op->getOpOperands()) {
       if (!isa<sec::AllocContextType>(use.get().getType()))
         continue;
       bool allowed = (isa<sec::CallDirectOp>(op) && use.getOperandNumber() == 0) ||
-                     (isa<sec::StringMaterializeOp>(op) && use.getOperandNumber() == 0) ||
+                     (isa<sec::StringMaterializeOp, sec::DynamicArrayAllocateOp>(op) && use.getOperandNumber() == 0) ||
+                     (isa<sec::DynamicArrayGrowBackingOp>(op) && use.getOperandNumber() == 1) ||
                      (isa<sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp>(op) && use.getOperandNumber() == 1);
       if (!allowed)
-        fail(op, "uses an allocation context outside owned Arena creation or hidden-context forwarding");
+        fail(op, "uses an allocation context outside allocation or hidden-context forwarding");
     }
+  });
+  module.walk([&](func::FuncOp function) {
+    if (mlir::failed(sec::verifyArrayArenaDependencies(function))) failed = true;
   });
   return failure(failed);
 }

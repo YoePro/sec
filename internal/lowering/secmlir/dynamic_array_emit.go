@@ -71,6 +71,12 @@ func (e *emitter) emitDynamicArray(function *semantic.Function, op semantic.Oper
 			"bounds_kind = "+mlirString(string(op.ArrayCheckKind)), "bounds_proof = "+mlirString(string(op.ArrayProofKind)),
 			fmt.Sprintf("backing_domain = %d : i32", op.Place.BackingDomain))
 	}
+	if op.AllocationContext != nil {
+		if e.schemaVersion < 15 {
+			return &UnsupportedLoweringError{Feature: "selected dynamic-array allocation context requires schema 15", Function: function.ID}
+		}
+		op.Operands = append(append([]semantic.ValueID(nil), op.Operands...), op.AllocationContext.Value)
+	}
 	properties = append(properties, backingProperties(op.Backing)...)
 	if len(op.Results) != 0 {
 		if err := e.emitResults(op); err != nil {

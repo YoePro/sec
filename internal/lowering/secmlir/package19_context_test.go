@@ -15,49 +15,6 @@ import (
 	"sec/internal/testsupport"
 )
 
-const package19ContextSource = `module main
-
-fn Grow() Result[void, CollectionError] {
-    let mut values: int[]
-    try values.Append(1)
-    return Ok()
-}
-
-fn Middle() Result[void, CollectionError] {
-    return Grow()
-}
-
-fn Outer() Result[void, CollectionError] {
-    return Middle()
-}
-
-fn Lexical() Result[void, CollectionError] {
-    let mut buffer: byte[64]
-    let mut arena := Arena.FromBuffer(ref mut buffer[..])
-    arena.Reset()
-    return Grow()
-}
-
-fn Explicit() Result[int32, AllocationError] {
-    let mut buffer: byte[64]
-    let mut arena := Arena.FromBuffer(ref mut buffer[..])
-    let values := try arena.Alloc[int32](4u)
-    values[0] = 3
-    return Ok(values[0])
-}
-
-fn Pure() int {
-    return 1
-}
-
-fn main() int {
-    discard Outer()
-    discard Lexical()
-    discard Explicit()
-    return Pure()
-}
-`
-
 // P19-36 (P19 § 154; P19 §§ 51-64, 77, 107-109, 119): the allocation-context
 // matrix through schema-15 Sec MLIR. Allocation through an explicit Arena
 // MayAllocate without requiring context; an ambient allocation (T[] Append)
@@ -66,15 +23,18 @@ fn main() int {
 // requirement gets none; a lexical Arena in scope is never taken as the
 // context (the caller's hidden input is forwarded, no context is produced
 // from the Arena); only the entry root produces the target-provided context.
-// Missing context is a compile-time error under the known no-context profile
-// (noalloc, S1108 with the causal path) and fails closed before physical
-// lowering under an unresolved profile. The spawn boundary is covered by
+// Missing context is tested separately by TestPackage19MissingContextDiagnostics
+// without requiring the native tool. The spawn boundary is covered by
 // TestAllocationContextRequirements and the foreign-ABI rejection by the
-// Semantic IR verifier matrix; see package19-todo.md P19-36 for the rows that
-// remain.
+// Semantic IR verifier matrix. TestPackage19SelectedContextMatrix covers the
+// remaining explicit/local logical producer rows; source producers are P19-10B.
 func TestPackage19AllocationContextMatrix(t *testing.T) {
 	tool := testsupport.RequireSecMLIROptPath(t)
-	module, err := buildPackage19TargetSource(t, package19ContextSource, "linux", "amd64")
+	source, err := os.ReadFile("../../../testdata/lowering/package19_context_matrix.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	module, err := buildPackage19TargetSource(t, string(source), "linux", "amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,30 +85,54 @@ func TestPackage19AllocationContextMatrix(t *testing.T) {
 		t.Fatalf("%v\n%s\n%s", err, result, text)
 	}
 
-	for _, profile := range []string{"noalloc", "freestanding"} {
-		t.Run("missing-"+profile, func(t *testing.T) {
-			source := strings.Split(package19ContextSource, "fn Lexical()")[0] + "fn main() int {\n    discard Outer()\n    return 0\n}\n"
-			parsed := parser.New(lexer.NewWithFile(source, "source.sec")).Parse()
-			if parsed.HasErrors {
-				t.Fatal(parsed.Diagnostics)
-			}
-			analyzer := sema.NewAnalyzerWithScalarPlan(plan)
-			analyzer.SetAllocationProfile(profile)
-			errors := analyzer.Analyze(parsed.Program)
-			if profile == "noalloc" {
-				if len(errors) == 0 || errors[0].ID != diagnostics.NoAllocViolation || !strings.Contains(errors[0].Message, "main -> Outer -> Middle -> Grow") {
-					t.Fatalf("want a compile-time error with the causal path: %v", errors)
+}
+
+// TestPackage19MissingContextDiagnostics runs the source error rows without a
+// native-tool prerequisite. Unresolved capabilities and a known noalloc policy
+// are distinct causes; both reject allocation before IR on either target width.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§61,154;
+// rules/platform/target_profiles.md — §41A(10).
+func TestPackage19MissingContextDiagnostics(t *testing.T) {
+	const file = "../../../testdata/lowering/package19_context_missing.sec"
+	source, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, arch := range []string{"armv7", "amd64"} {
+		definition, _ := target.Find(target.Target{OS: "linux", Arch: arch})
+		plan, err := definition.ScalarPlan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, profile := range []string{"noalloc", "freestanding"} {
+			t.Run(arch+"/"+profile, func(t *testing.T) {
+				parsed := parser.New(lexer.NewWithFile(string(source), file)).Parse()
+				if parsed.HasErrors {
+					t.Fatal(parsed.Diagnostics)
 				}
-				return
-			}
-			// The MD-151 capability migration now diagnoses unresolved
-			// allocation support in Sema, before the old IR readiness gate.
-			// Rules: rules/platform/target_profiles.md — §41A(10);
-			// rules/mlir/packages/sec-mlir-dialect_package19.md — §§61,154.
-			if len(errors) != 1 || errors[0].ID != diagnostics.CollectionGrowthWithoutAllocationContext ||
-				!strings.Contains(errors[0].Message, `target profile "freestanding" are unresolved`) {
-				t.Fatalf("want the targeted compile-time unknown-context diagnostic: %v", errors)
-			}
-		})
+				analyzer := sema.NewAnalyzerWithScalarPlan(plan)
+				analyzer.SetAllocationProfile(profile)
+				errors := analyzer.Analyze(parsed.Program)
+				if profile == "noalloc" {
+					if len(errors) == 0 || errors[0].ID != diagnostics.NoAllocViolation || !strings.Contains(errors[0].Message, "main -> Outer -> Middle -> Grow") {
+						t.Fatalf("want noalloc error with causal path: %v", errors)
+					}
+					if !analyzer.AllocationCapabilities().ProfileKnown {
+						t.Fatal("known noalloc profile became Unknown")
+					}
+					return
+				}
+				if analyzer.AllocationCapabilities().ProfileKnown {
+					t.Fatal("unresolved profile acquired known capabilities")
+				}
+				if len(errors) != 1 || errors[0].ID != diagnostics.CollectionGrowthWithoutAllocationContext || !strings.Contains(errors[0].Message, `target profile "freestanding" are unresolved`) {
+					t.Fatalf("want targeted S1293 Unknown-context error: %v", errors)
+				}
+				diagnostic := errors[0]
+				if diagnostic.Severity != diagnostics.SeverityError || diagnostic.File != file || diagnostic.Line <= 0 || diagnostic.Column <= 0 || !strings.Contains(diagnostic.Help, "resolved allocation profile") {
+					t.Fatalf("incomplete context diagnostic: %+v", diagnostic)
+				}
+			})
+		}
 	}
 }

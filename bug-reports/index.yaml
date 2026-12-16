@@ -1911,9 +1911,12 @@ reports:
       - rules/memory/arena.md
     governance:
       - lowering.sec-mlir-package19
-    evidence: "Reproduced on armv7 and amd64 by replacing the four discard slice.Len uses in testdata/sema/arena_allocation_checks.sec with direct slice holder discards and running TestPackage19PlannedStateTransitions: Sema succeeds, Semantic IR construction fails with discarded slice holder has no reference facts. The fixture was restored. P19-12 read-only operation planning is separate from this holder-use defect."
-    resolution: Discard materializes Sema's existing holder-read facts for joined slice values before ending their borrow, preserving Result/try validity and backing semantics.
+    evidence: "Reproduced on armv7 and amd64 by replacing the four discard slice.Len uses in testdata/sema/arena_allocation_checks.sec with direct slice holder discards and running TestPackage19PlannedStateTransitions: Sema succeeds, Semantic IR construction fails with discarded slice holder has no reference facts. The fixture now retains direct discards as a permanent regression. P19-12 read-only operation planning is separate from this holder-use defect."
+    resolution: Discard materializes Sema's existing holder-read facts for joined slice values before ending their borrow, preserving Result/try validity and backing semantics. Follow-up 2026-12-16 covers unbound immediately discarded Arena try values using authoritative Ok-unwrap metadata forwarded through a sole incoming SSA edge; multiple recovery alternatives and cycles are not inferred. Emission retains existing Ok-unwrap Reference metadata as sec.reference, and actual native slice/borrow verification rejects forged borrow identities.
     regression_tests:
+      - internal/ir/semantic/slice_discard_facts_test.go
+      - internal/lowering/secmlir/package19_capacity_branches_test.go
+      - testdata/sema/arena_capacity_branches.sec
       - internal/lowering/secmlir/package19_planned_states_test.go
       - testdata/sema/arena_allocation_checks.sec
       - testdata/lowering/package19_discard.sec
@@ -1937,3 +1940,39 @@ reports:
       - internal/sema/result_try_reference_origins_test.go
       - testdata/sema/result_recovery_origins_invalid.sec
       - internal/lowering/secmlir/package19_planned_states_test.go
+
+  - id: BUG-000080
+    title: Explicit Arena contexts survive terminal authority invalidation
+    status: fixed
+    fixed: "2026-12-16"
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-16"
+    report: fixed/BUG-000080-explicit-arena-context-after-release.md
+    area: semantic-ir
+    rulebooks:
+      - rules/mlir/semantic-ir/sec_semantic_ir_arena_v19.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: "Semantic IR Verify and native allocation-context verification accepted source-built non-trivial array growth after the selected Arena was Released. The context was produced before Release; no array existed at Release, so the existing dependent-array check did not catch later capability use."
+    resolution: "Both logical verifiers now track ended explicit Arena authority through moves, replacement, cleanup and CFG joins/backedges. All represented context consumers and reselection reject ended domains, including functions without array allocations. Reset preserves authority; fresh creation revives only the successful continuation. Source-built non-trivial array regression rejects through public Verify, Serialize, Emit and independent native verification on armv7/amd64. Focused dataflow and native direct-call tests cover positive Reset/terminating branches and negative joins, loops and owner destruction."
+    regression_tests:
+      - internal/lowering/secmlir/package19_array_arena_lifetime_test.go
+
+  - id: BUG-000081
+    title: Allocation-context verifier crashes on declaration-only callable
+    status: fixed
+    fixed: "2026-12-16"
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-16"
+    report: fixed/BUG-000081-context-declaration-verifier-crash.md
+    area: semantic-ir
+    rulebooks:
+      - rules/mlir/packages/sec-mlir-dialect_package19.md
+    governance:
+      - lowering.sec-mlir-package19
+    evidence: "A valid schema-15 declaration-only internal callee with a hidden allocation-context signature crashed sec-mlir-opt in MutableArrayRef<BlockArgument>::operator[]. The verifier read body block arguments instead of signature types."
+    resolution: "Read callable argument types from the function signature instead of nonexistent body block arguments. The native lifetime regression keeps a declaration-only internal hidden-context callee and exercises actual sec.call.direct forwarding without crashing."
+    regression_tests:
+      - mlir/test/Dialect/Sec/schema15-context-lifetime.mlir

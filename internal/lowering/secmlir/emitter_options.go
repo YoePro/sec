@@ -86,6 +86,9 @@ func EmitWithOptions(module *semantic.Module, plan layout.ResolvedScalarPlan, op
 	if module.Version != semantic.Version {
 		return nil, fmt.Errorf("Semantic IR version %d is not supported", module.Version)
 	}
+	if err := verifyExecutableLayout(module, plan); err != nil {
+		return nil, err
+	}
 	e := &emitter{
 		schemaVersion: schema, module: module, types: map[semantic.TypeID]string{},
 		visiting: map[semantic.TypeID]bool{}, functions: map[semantic.FunctionID]string{}, plan: plan,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 
+	"sec/internal/ast"
 	"sec/internal/lexer"
 	"sec/internal/sema"
 	"sec/internal/sema/constant"
@@ -98,4 +99,32 @@ func verifyFixedScaleDecimalConstant(module *Module, op Operation) error {
 		return fmt.Errorf("const.decimal of a fixed-scale type has scale %d, want %d", op.Decimal.Scale, facts.Scale)
 	}
 	return nil
+}
+
+// decimalFromLiteralPlan builds the constant of a decimal literal from
+// Sema's published ResolvedDecimalLiteralPlan instead of reparsing the token
+// (P21 § 26): the plan's representation when its coefficient width is the
+// target's, otherwise its exact spelled value fitted to the target width,
+// then shaped to a fixed-scale type.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 26–27;
+// rules/mlir/semantic-ir/sec_semantic_ir_decimal_package21.md — §§ 2–3.
+func (fb *functionBuilder) decimalFromLiteralPlan(expr ast.Expression, typeID TypeID) (DecimalConstant, error) {
+	plan, ok := fb.owner.analyzer.ResolvedDecimalLiteralPlanOf(expr)
+	if target, known := fb.owner.semaTypes[typeID]; !ok && known {
+		// A context-shaped literal (`price: 2`) keeps its own resolved
+		// type; Sema still publishes its plan for the contextual decimal.
+		plan, ok = fb.owner.analyzer.DecimalLiteralPlanFor(expr, target)
+	}
+	if !ok {
+		return DecimalConstant{}, fmt.Errorf("decimal literal %s has no resolved Sema literal plan", expr.String())
+	}
+	decimal := DecimalConstant{Coefficient: plan.Coefficient, Scale: plan.Scale, Lexeme: plan.Lexeme}
+	if bits := fb.decimalBits(typeID); plan.Representation.CoefficientBits != bits {
+		fitted, scale, fits := constant.FitDecimal(plan.ExactCoefficient, plan.SpellingScale, bits)
+		if !fits {
+			return DecimalConstant{}, fmt.Errorf("decimal %q has no exact representation with a %d-bit coefficient and int32 scale", plan.Lexeme, bits)
+		}
+		decimal.Coefficient, decimal.Scale = fitted, scale
+	}
+	return fb.shapeDecimalToType(decimal, typeID)
 }

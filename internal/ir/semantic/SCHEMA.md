@@ -45,6 +45,33 @@ and fixed-scale constraints. This compatible addition changes neither numeric
 version authority nor Sec MLIR schema; decimal static emission stays a named
 unsupported boundary until its dialect transport is implemented.
 
+The layout table extension (2026-12-16, P24-31) adds `Module.LayoutPlan`,
+`Module.Layouts` and optional `Layout` refs on storage, Place metadata and
+layout-sensitive operations (construction, descriptor creation, copy, move).
+It is the plan-scoped analysis table of package24 §§ 31-32. One immutable
+record per type holds:
+- the requirement identity;
+- the plan key;
+- the resolver layout ID;
+- the completeness and proof state (resolved/unresolved);
+- size, alignment, stride and struct field offsets, present only when resolved.
+
+All new leaves are omitted when empty, so a module built without a selected
+plan keeps its shape. The verifier checks:
+- record order;
+- one record per type;
+- that every record belongs to the module's plan;
+- that the proof state is consistent with completeness;
+- that each ref names a record of exactly the attached type.
+
+This compatible addition changes neither `Version` nor the Sec MLIR schema.
+Schema-20 emission of these refs is P24-37 onward.
+
+The obligation ledger (P24-36, package24 § 42) adds no serialized field. It
+is derived from each operation's existing proofs and guards, so serialization
+is unchanged. The textual printer shows it as an `obligations { ... }` section
+for planned modules.
+
 ## Schema-change procedure
 
 For an incompatible change to operation meaning, types, invariants or
@@ -101,3 +128,14 @@ present unknown field. Existing modules without the field retain their meaning;
 this additive guarantee transport does not change numeric schema authorities.
 Schema-15 emission records `sec.no_alloc = true` with the allocation summary,
 verified by `--sec-verify-allocation-contexts` (dialect v15 §36A).
+
+The P19 owning-array integration (2026-12-16) reuses the existing optional
+`Operation.AllocationContext` on dynamic-array allocation and growth. Its
+selected SSA value is a semantic operand, checked for origin and dominance.
+Existing P18 modules without capabilities retain their meaning. A function
+with P19 context capabilities cannot omit its array allocation selection.
+Explicit Arena authority gives a distinct array domain a parent lifetime
+which survives moves, CFG joins and Clear, and ends with the existing P18
+array destruction contract, including P17 automatic cleanup.
+No new transport fields, schema number, descriptor or allocator ABI is added;
+schema-15 array operations spell the capability as a final operand (§36B).

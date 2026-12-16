@@ -54,6 +54,16 @@ October `main` includes `internal/sema/constants.go` with `decimalLiteralValue` 
 
 `sec/core/rounding.sec` already defines the six-case `RoundingMode`. The actual canonical Sec MLIR dialect and lowering rulebooks still identify schema/lowering **11**; uploaded P20 packages specify **16**. P21's **17** is the *next package target*, not a claim that schema 16 is currently emitted.
 
+*Updated 2026-12-16 (P21-01/P21-04):* the observed bugs above are corrected in the current tree:
+- `sema.DecimalValue` keeps a `*big.Int` coefficient and an `int32` scale (B1);
+- the compiler-known `Scale` member (`CKM-DECIMAL-SCALE`, `CKM-DECIMAL128-SCALE`) returns `int32` (B2); Sema checks `try value.Scale = s`, and its Semantic IR and lowering remain (MD-066 § 2(4));
+- `sec/core/decimal.sec` declares `ToString() Result[string, StringError]` (B3);
+- `sec/core/decimal128.sec` exists for the MD-068 mirror;
+- plain `float` follows the plan (MD-014, B4);
+- `ConversionError` is canonical (B5).
+
+The canonical dialect and lowering books incorporate the normative modules v13–v16, installed 2026-12-13. The emitter writes schemas 11–16 and the dialect accepts 1–16, so schema 16 is executable. Schema 17 is still only proposed and is installed by P21-25.
+
 ## § 4. Active language types
 
 `decimal` and `decimal128` are both **ACTIVE builtin scalar types**. Neither is an alias for binary float, and both are trivially copyable / trivially destructible. Wide `int128`, `int256`, `uint128`, `uint256` remain active throughout conversions. For precision/representation restrictions, report a stage-specific limitation; never downgrade a source type to “planned.”
@@ -94,9 +104,13 @@ For static decimal literals, implement representation checks using arbitrary-pre
 
 P20 introduces `NumericConversionError` (`OutOfRange`, `PrecisionLoss`, `NotFinite`), `NumericConvertExact`, `NumericConvertChecked`, and `try`/handler integration. Reuse that family for **typed-value conversions**, but check its actual core declaration/status before implementation. Do **not** assume package-file presence means production support. Do not create another generic `ConversionError` silently.
 
+*Updated 2026-12-16 (P21-04):* `NumericConversionError` names no public type. Per MD-012 and `sec_p20_p21_conversion_compatibility_package22.md` § 2, checked decimal conversions report the canonical `ConversionError` (`sec/core/error.sec`): `OutOfRange`, `PrecisionLoss`, `ScaleOverflow`, and `NonFinite` (formerly `NotFinite`) for nonfinite binary-float sources; `types.md` § 25.3(5) owns this. The P20 operations `numeric.convert-exact`/`numeric.convert-checked` are the existing implemented family to reuse.
+
 ## § 10. October rounding contract
 
 The single canonical `RoundingMode` is in `sec/core/rounding.sec`: `NearestEven`, `NearestAwayFromZero`, `TowardZero`, `AwayFromZero`, `Ceil`, `Floor`. Exact typed conversions use `T(value)` and explicitly rounded conversions use `T(value, mode)` when defined. Apply mode once to the **exact mathematical value**; no hidden rounding, binary-float intermediate, unit transform after rounding, or second rounding. Existing named-type/unit checks still apply.
+
+*Updated 2026-12-16 (P21-04):* this is the MD-047 contract (`units.md` § 30(1), "Explicit rounding" § 22.5(3); `types.md` § 25.3). A conversion without a mode stays exact-or-fail; only an explicit `T(value, mode)` rounds. Decimal division is the one operator exception: MD-066 § 5 rounds an inexact quotient once with nearest-even.
 
 ## § 11. Existing public decimal core
 
@@ -183,6 +197,8 @@ Recommended: `Rescale(target)` changes representation **exactly** or returns `Pr
 
 Implement checked exact `decimal ↔ decimal128`, `int/uint ↔ decimal` for all active widths, `decimal ↔ binary float`, and `decimal ↔ bool` subject to existing source-valid conversion directions. When a mode argument is legal, compute exact rational first and apply the chosen mode once. `decimal ↔ float` may require high-precision rational evaluation (decompose binary significand/exponent exactly), never binary-float fallback for decimal evaluation. No implicit typed promotion. Conversion errors use P20 `NumericConversionError`, with `NotFinite` for nonfinite binary-float sources.
 
+*Updated 2026-12-16 (P21-04):* read this as `ConversionError` with `ConversionError.NonFinite`; see § 9.
+
 ## § 24. Units and named constraints
 
 Decimal carrier values may be unit-bearing (`decimal<Unit>`) and may underlie constrained nominal types. P21 consumes Sema's resolved unit transformation and numeric conversion plan; it does not reimplement dimension/Kind checking. Source `T<U>(value, mode)` performs exact mathematical unit conversion then one rounding. Named type construction must still validate its contract after conversion. Nothing in P21 invents an implicit unit or contract bypass.
@@ -209,6 +225,8 @@ type ExactDecimalConstant struct {
 ```
 
 Treat fields as immutable on publication (clone all `big.Int`). Scale may temporarily be wider during exact parsing; the final representability check uses the **approved semantic scale domain**. Never interpret an arbitrary `big.Int` as a direct i128 before range validation.
+
+*Updated 2026-12-16 (P21-12/P21-13/P21-14):* the approved domain is the signed `int32` scale (MD-066). `sema.ResolvedDecimalLiteralPlan` keeps the exact spelled value (`ExactCoefficient`, an `int64` `SpellingScale`) apart from the selected `int32` `Scale` and width-checked `Coefficient`. `constant.DecimalLiteral` bounds the spelled exponent at 2^40: a zero beyond it clamps to the `int32` scale extreme, and a nonzero value beyond it has no representation. It never materializes a power of ten for an extreme exponent.
 
 ## § 28. Decimal checked operation family
 
@@ -305,6 +323,8 @@ Positive canonical `(candidate, failed, reason)` failure/try/local-handler CFG; 
 ## § 40. Test: target, profiles and regression
 
 Run 32-bit and 64-bit CompilationPlans; validate target layout offsets/alignment; ensure decimal128 cannot be truncated by host or direct-LLVM path; check noalloc/bare-metal pure operations; test large constants against CPU/time/memory budgets. Run exact installed `check-sec-mlir`/CMake and `go test ./...` commands, capture full versions and outputs. Do not claim tests passed unless actually executed. Keep legacy lowering operational or give explicit unsupported diagnostics.
+
+*Updated 2026-12-16 (P21-04):* there is one compilation track (MD-101): Sec → Semantic IR → Sec MLIR → standard MLIR → LLVM. "Legacy lowering" here means only that already supported constructs keep working on that track; no parallel backend is restored. Unsupported decimal constructs fail with an explicit unsupported-lowering diagnostic.
 
 ## § 41. Acceptance gate A: already canonical
 

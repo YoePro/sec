@@ -84,9 +84,23 @@ func EvaluateDecimal(op string, aCoefficient *big.Int, aScale int64, bCoefficien
 	return fitExactDecimal(value, preferred, bits)
 }
 
-// NegateDecimal evaluates unary minus exactly at the operand's scale.
+// NegateDecimal evaluates unary minus exactly at the operand's scale. A
+// legal operand whose negated coefficient still fits is negated directly,
+// without a rational, so any legal int32 scale (1e2147483647m) folds in
+// constant time; only the most negative coefficient needs the general fit.
+// Rules: rules/foundations/operators.md — "Decimal arithmetic" (MD-066 § 3);
+// rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 6, 8.
 func NegateDecimal(coefficient *big.Int, scale int64, bits int) (*big.Int, int64, DecimalFailure, bool) {
-	if coefficient == nil || outOfEvaluationRange(scale) {
+	if coefficient == nil {
+		return nil, 0, "", false
+	}
+	if scale >= math.MinInt32 && scale <= math.MaxInt32 {
+		negated := new(big.Int).Neg(coefficient)
+		if fitted, legal, ok := FitDecimal(negated, scale, bits); ok && int64(legal) == scale {
+			return fitted, scale, "", true
+		}
+	}
+	if outOfEvaluationRange(scale) {
 		return nil, 0, "", false
 	}
 	return fitExactDecimal(new(big.Rat).Neg(decimalRat(coefficient, int(scale))), scale, bits)

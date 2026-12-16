@@ -21,6 +21,30 @@ correction. It continues `package15-todo.md` through `package18-todo.md`; it
 does not declare those predecessors complete. The package's `152c772`
 baseline is historical context, not today's execution snapshot.
 
+## Whole-package closure checkpoint — 2026-12-16
+
+P19 is **not closed**. Canonical ownership remains
+`lowering.sec-mlir-package19`: 68 implemented, 3 remaining, 2 partial.
+The recent payload-floor improvements do not establish sufficient guaranteed
+capacity and do not implement missing source context producers. Historical
+checkpoints below do not override the live governance or this checkpoint.
+
+Closing P19 requires the entire existing P19-10B source context-selection chain
+(compiler-local backing/lifetime, explicit shaped init, profile selection and
+indirect call propagation), plus the complete positive strict-capacity contract
+shared by P19-13/P19-26/P19-37. The current emission verifier accepts only the
+closed allocation-free case; a borrowed Arena with no payload is still rejected.
+Controlled explicit/compiler-local IR fixtures do not implement source producers.
+BUG-000079 also remains: mixed local/Arena recovery stops at an explicitly
+located unsupported validity join rather than accepting valid source through IR.
+
+MD-167 is still open; a newer owner decision has been requested. It must not be
+used to defer the independently implementable logical selected-policy IR contract.
+MD-168's physical Arena descriptor and P24/P27 execution are not P19 acceptance
+prerequisites. No new missing decision, checklist division or completion is
+created by this audit. Evidence: the dated closure audit in the P19 report and
+`mlir/compiler-packages-handoff.md`.
+
 ## Inventory snapshot — 2026-10-16
 
 Audited HEAD:
@@ -67,7 +91,7 @@ unresolved `Arena {}`/implicit-default semantics; defined constructors can
 progress independently. Do not infer a backing/provider from the old internal
 empty-struct representation.
 
-## Current authority, decisions and predecessor gates
+## Historical authority, decisions and predecessor checkpoint
 
 Rulebooks remain authoritative. Open decisions that constrain P19 (do not
 invent their semantics):
@@ -300,7 +324,7 @@ runtime (§§ 143–148, 162–163).
   stay separate. Exact literal-range loops, including nested loops, now
   compose payload and cross-iteration Reset windows without unrolling. Empty
   loops add nothing and repeated allocation sites remain unique witnesses.
-  Break/continue/return, branches, local handlers, runtime bounds/counts,
+  Break/continue/return, effectful branch conditions, local handlers, runtime bounds/counts,
   unknown calls and owned providers do not invent proofs.
   Closed non-generic direct/static single-Arena-reference helpers now compose
   exact payload and Reset windows through forwarding and loops, using resolved
@@ -315,6 +339,41 @@ runtime (§§ 143–148, 162–163).
   this negative evidence never authorizes successful strict admission. A reservation upper bound alone
   above backing still means unproven fit. Broader proofs, overhead/shared pools,
   ambient backing and successful strict verification remain partial (P19-26).
+
+  P19-13 conditional evidence update 2026-12-16: structured side-effect-free
+  boolean if/else joins now preserve payload lower bounds, may-Reset windows,
+  nested/fixed-loop composition and closed-helper evidence. Ordinary reservation
+  demand still uses branch maxima; optional/unknown paths do not become proven
+  failures. Source/transport/native coverage includes 17 cases, both widths and
+  all analysis depths/policies. Immediate Arena try-result discard also retains
+  original unwrap facts (BUG-000078 follow-up). No point was subdivided or
+  counted complete; P19-13 remains partial and P19-37 remains open.
+  Condition-call update 2026-12-16: closed single-Arena helpers returning
+  literal bool or Result[bool, E] now contribute their payload/Reset effects in
+  predicates. Left-to-right eager comparisons and lazy AND/OR preserve skipped
+  and optional execution. Unknown returns, recursion and local failure handlers
+  remain proof boundaries. The additional 21-case matrix supplies 13 proven
+  floors and eight counterexamples; concrete effect traces check both boolean
+  inputs. Existing source/IR/native boundaries and status counts are unchanged.
+  Terminal-expression update 2026-12-16: return expressions are evaluated inside
+  the callee recursion guard; cached effects and truth stay together. This
+  includes nested helper calls, return-time Reset and skipped recursive operands.
+  Canonical reference-parameter bindings recover absent nominal argument-domain
+  facts for both upper bounds and payload floors, without guessing local aliases.
+  The matrix now contains 30 cases (19 proven floors, 11 counterexamples), with
+  independent concrete condition traces for 25 represented cases. P19-13 remains
+  partial; no new checklist subdivision or completed point is added.
+  Result-forwarding update 2026-12-16: terminal direct Result and bodyless
+  return-try calls compose callee success effects and boolean truth for bool/void
+  helpers, including nested forwarding and Reset. A separate 12-case source
+  matrix checks eight proven floors and four counterexamples through the same
+  width/depth/policy and public/native boundaries. Recursion and locally handled
+  failure remain proof boundaries. P19-13 remains partial, counts unchanged.
+  Bound-predicate update 2026-12-16: bool-local initializers retain their evaluated
+  payload/Reset effects before later reads, helper returns, branches and fixed
+  loops. Reads keep unknown truth; assignments/static/address/contract/handled
+  effects remain proof boundaries. Nine source cases cover five proven floors
+  and four counterexamples; no new checklist subdivision or point closure.
 
 ## C. Add the Semantic IR representation
 
@@ -515,6 +574,7 @@ runtime (§§ 143–148, 162–163).
   not infer strictness from the family. Strict nonzero capacity proof stays
   P19-26. Provider-backed hosted/embedded execution stays P27 under the
   owner's 2026-11-30 transfer; this is no native provider claim.
+
 - [x] P19-28 — Effect-analysis and call-graph integration (§§ 136–137).
   Completed 2026-11-30: canonical operation/domain/provider/transition facts,
   synchronous and recursive callable/call-site summaries, separate allocation
@@ -588,9 +648,20 @@ runtime (§§ 143–148, 162–163).
   Arena, A->B->C, none for pure, lexical Arena not guessed, target-provided
   context, missing context under noalloc/unresolved profile). Spawn boundary
   in TestAllocationContextRequirements, foreign-ABI rejection in the IR
-  verifier matrix. Explicit selection (§ 59, shaped init), compiler-local
-  context (§ 55), source exports (P25) and unresolved-profile classification
-  (MD-151 migration, target_profiles.md § 41A(10)) are governance remaining items.
+  verifier matrix.
+  Completed 2026-12-16: TestPackage19SelectedContextMatrix covers the resolved
+  explicit/compiler-local selection rows through non-trivial array growth and
+  automatic cleanup on both widths. These allocating callables need no ambient
+  input. IR serialization/emission and independent native verification retain
+  the selected capability/proof identity and reject a missing local proof.
+  TestPackage19MissingContextDiagnostics runs without a native-tool prerequisite,
+  checking both widths, S1108 causal paths and targeted S1293 spans/severity/help
+  for unresolved capabilities. The old diagnostic deferral was stale.
+  Source selection/proof producers remain the one unsplit P19-10B; provider
+  qualification stays with platform.target-profiles. Foreign/export hidden-input
+  rejection is a P19 boundary test, not a forward prerequisite on P25.
+  This closes the whole §154 test point, without another checklist subdivision
+  or a claim of source producer, provider, physical ABI or allocation execution.
 - [x] P19-37 — Demand-summary tests (§ 155).
   Done 2026-11-24 (Claude): TestArenaDemandSummaries plus
   TestArenaDemandInterproceduralBoundary; implemented the § 81 caller
@@ -604,14 +675,20 @@ runtime (§§ 143–148, 162–163).
   Semantic IR verifier (mirrors --sec-verify-arenas, v15 § 9) with
   TestArenaEffectSiteOrdering.
 - [x] P19-39 — Sec MLIR dialect tests (§ 157). Done 2026-11-23 (Claude).
-- [~] P19-40 — Arena verifier and allocation-context verifier negative
+- [x] P19-40 — Arena verifier and allocation-context verifier negative
   tests (§§ 158–159).
   2026-12-14 (Codex): section 158 is complete, including owning wrappers,
   all three copy paths, both typed allocations, absent destruction metadata
-  and borrowed/empty counterexamples. The existing section 158 governance
-  partial is closed. Section 159 retains the two source-context negatives
-  tied to P19-10; P19-40 as a whole remains open for those rows.
-- [~] P19-41 — Integration tests (§ 160).
+  and borrowed/empty counterexamples.
+  2026-12-16 (Codex): the entire section159 remainder is complete. Native
+  and public IR/transport/emission tests reject lexical Arena operands on
+  target/compiler-local producers, explicit selection without a proof/domain,
+  and an escaping local Arena reborrow despite a compiler-local no-escape
+  plan. Positive controls accept all three producer forms, an internal reborrow
+  and a returned caller reference on armv7/amd64. These are represented-IR
+  verifier inputs: source producers remain P19-10B, and are not prerequisites
+  for the negative verifier contracts. No point was subdivided.
+- [x] P19-41 — Integration tests (§ 160).
   2026-11-24 (Claude): TestPackage19IntegrationMatrix covers the P15, P16 and
   P18 context/storage rows; P17 move/destruction/Release rows are
   TestPackage19ReleaseMatrix. Open: defer ordering with Arena operations or
@@ -619,6 +696,24 @@ runtime (§§ 143–148, 162–163).
   (P19-10 §§ 55, 59; MD-135 for non-trivial elements).
   2026-12-07: the P17 defer-ordering row is covered by
   TestPackage19DeferReadsArenaAllocation and TestPackage19ArenaOperationsInsideDefer.
+  Completed 2026-12-16: TestPackage19ArrayArenaDestruction connects a source-built
+  non-trivial int[][] owner to explicitly resolved local Arena authority in
+  logical IR, roundtrips it and runs the actual schema-15 context/Arena/P18/
+  cleanup/destruction/ownership verifiers on armv7 and amd64. Reset and Release
+  must follow array destruction, including after Clear; malformed ordering or
+  missing context fails independently in Go and native verification. The new
+  context transport and dependency verifier preserve existing P18/P17 models,
+  moves, failure atomicity, joins, loops and cleanup cancellation/order.
+  This closes the whole integration-test point. Explicit source init/context
+  selection remains the unsplit P19-10B; physical allocation/execution is not
+  claimed. No new checklist subdivision.
+  Follow-up 2026-12-16 (BUG-000080/BUG-000081): all represented explicit
+  context consumers and reselection reject authority after Release, destruction,
+  replacement or eligible cleanup, including CFG joins/backedges and calls
+  without any owning arrays. Reset remains valid and successful fresh creation
+  reestablishes authority. Declaration-only context signatures no longer crash
+  native verification. These are corrections to the completed contract, not
+  subdivisions or completion of P19-10B. Counts remain 68/3/2.
 
 ## H. Final acceptance, governance and handoff
 
@@ -924,3 +1019,44 @@ Validation: full Sema 52.829s, Semantic IR 15.567s and native-enabled emitter
 traceability 0.386s and vet pass. Rebuilt optimizer and 333/333 lit pass.
 Ledger: 0 problems/47 fragments; 214 P19 paths valid; formatting/diff clean.
 Full repository/CLI/LSP suites and physical execution were not run.
+
+## P19-40 complete verifier-negative contract — 2026-12-16
+
+Closed the existing section159 remainder, completing P19-40 together with its
+previous section158 closure. TestPackage19LexicalArenaContextContract uses
+already represented target/compiler-local/explicit-Arena producers: positive
+controls pass transport and native verification, while implicit lexical operands
+and missing explicit proof/domain fail public Verify, Serialize and Emit.
+TestPackage19LocalContextNoEscapeContract combines a compiler-local plan with a
+stack-backed Arena. A real mutable reborrow first passes with an internal end
+marker; returning it instead under a forged caller-origin summary is rejected.
+Returning the actual caller reference remains valid. The negative reaches the
+native verifier through a test-only emitter invocation, independently of the
+Go admission gate. --sec-verify-borrow-semantics owns returned-origin checking;
+--sec-verify-reference-guards alone is not that check.
+
+This completes negative IR contracts, not source context selection or physical
+backing execution. P19-10B/P19-36/P19-41 retain their existing source/integration
+work. No new subsection, MD, runtime protocol or weakened verifier was added.
+No production code changed. BUG-000079/MD-167 remain open.
+
+P19: **65 implemented/6 remaining/2 partial -> 66/5/2**.
+Lowering fragment: **714/88/7 -> 715 implemented/87 remaining/7 partial**.
+
+Validation: full Semantic IR and native-enabled emitter suites pass (emitter
+35.545s); final focused race 1.620s, traceability 0.414s and vet pass. Native
+positive/negative cases run on both widths. Ledger: 0 problems/47 fragments,
+216 P19 paths valid, formatting/diff clean. No full repository/CLI/LSP/Sema
+suite, C++ rebuild or lit run for this test-only change; legacy-tool-specific
+tests retain their skips when that tool environment is absent. No manual /tmp
+files were created.
+
+### P19-13 structured helper returns — 2026-12-16
+
+The existing partial now keeps completed helper returns separate from continuing
+paths through nested if/else. Prefix effects charge both reachable exit kinds;
+later statements charge only continuing paths. Success return windows join by
+lower-bound minima, bool truth remains known only when returns agree, and plain
+void fallthrough joins explicit void returns. Reset barriers remain attached to
+the paths that execute them. Loops with exits, handlers and unavailable effects
+remain unproven. No checklist subdivision or completion is added.

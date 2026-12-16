@@ -37,11 +37,16 @@ type CompilerKnownMember struct {
 	// not proof that a particular call satisfies the operation's contract.
 	// Rules: rules/memory/raw_pointers.md — §§5.2,11–15,35;
 	// rules/tooling/lsp.md — "Signature help".
-	Parameters        []FunctionParameter
-	CallerObligations []string
-	Documentation     string
-	Unsafe            bool
-	Effects           []EffectKind
+	Parameters []FunctionParameter
+	// OptionalParameters counts trailing parameters with independently valid
+	// omitted/present overloads, resolved by the owning member producer.
+	// Rules: rules/library/core-library.md — §§10.2,10.4,10.6;
+	// rules/compiler/compiler_known_members.md — §74.3, LSP.
+	OptionalParameters int
+	CallerObligations  []string
+	Documentation      string
+	Unsafe             bool
+	Effects            []EffectKind
 	// AllocationBehavior is an explicit operation contract, independent from
 	// volatile/panic effects. Empty means no allocation-freedom proof.
 	// Rules: rules/memory/allocation.md — §§20(5),24(3),(6).

@@ -107,7 +107,19 @@ LogicalResult DynamicArrayEmptyOp::verify() {
   return success();
 }
 
+// P19 sections 59,104,160: the optional selected context is an internal
+// schema-15 capability; schema-14 operations retain their original shape.
+static LogicalResult verifyArrayContext(Operation *op, Value context) {
+  if (!context) return success();
+  auto module = op->getParentOfType<ModuleOp>();
+  auto schema = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr();
+  if (!schema || schema.getInt() < 15 || !isa<AllocContextType>(context.getType()))
+    return op->emitOpError("selected allocation context requires schema 15 and !sec.alloc_context");
+  return success();
+}
+
 LogicalResult DynamicArrayAllocateOp::verify() {
+  if (failed(verifyArrayContext(*this, getContext()))) return failure();
   if (failed(requireDynamicArraySchema(*this)))
     return failure();
   if (!isa<DynamicArrayType>(getArray().getType()) || !isAllocationError(getError().getType()))
@@ -252,6 +264,7 @@ LogicalResult DynamicArrayAppendRangePreparedOp::verify() {
 }
 
 LogicalResult DynamicArrayGrowBackingOp::verify() {
+  if (failed(verifyArrayContext(*this, getContext()))) return failure();
   if (failed(requireDynamicArraySchema(*this)) || failed(ownerArray(*this, getOwner(), true)))
     return failure();
   if (!isAllocationError(getError().getType()))

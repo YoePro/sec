@@ -1,0 +1,253 @@
+module main
+
+fn EarlyBoth() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try BothHelper(ref mut arena)
+    return Ok()
+}
+
+fn EarlyFallthrough() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try FallthroughHelper(ref mut arena)
+    return Ok()
+}
+
+fn EarlyBeforeCommon() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    try BeforeCommonHelper(ref mut arena)
+    return Ok()
+}
+
+fn EarlyResetCanFit() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try ResetCanFitHelper(ref mut arena)
+    return Ok()
+}
+
+fn EarlyCommonPrefix() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try CommonPrefixHelper(ref mut arena)
+    return Ok()
+}
+
+fn EarlyBoolBoth() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    if try BoolHelper(ref mut arena) {
+    }
+    return Ok()
+}
+
+fn EarlyBoolDifferent() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    if try BoolHelper(ref mut arena) {
+        try arena.Alloc[byte](8u)
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn EarlyBoolOptionalReset() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    if try BoolHelper(ref mut arena) {
+        arena.Reset()
+    } else {
+        try arena.Alloc[byte](8u)
+    }
+    return Ok()
+}
+
+fn EarlyVoidImplicit() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    VoidHelper(ref mut arena)
+    try arena.Alloc[byte](8u)
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn EarlyKnownSkip() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try KnownSkipHelper(ref mut arena)
+    try arena.Alloc[byte](12u)
+    return Ok()
+}
+
+fn EarlyLoopReturn() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try LoopHelper(ref mut arena)
+    return Ok()
+}
+
+fn EarlyHandled() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](12u)
+    try HandledHelper(ref mut arena)
+    return Ok()
+}
+
+fn EarlyBoolAgree() Result[void, AllocationError] {
+    let mut buffer: byte[16]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    try arena.Alloc[byte](4u)
+    if try AgreeHelper(ref mut arena) {
+        try arena.Alloc[byte](8u)
+    } else {
+        arena.Reset()
+    }
+    return Ok()
+}
+
+fn AgreeHelper(arena: ref mut Arena) Result[bool, AllocationError] {
+    let branch := true
+    if branch {
+        try arena.Alloc[byte](8u)
+        return Ok(true)
+    }
+    try arena.Alloc[byte](8u)
+    return Ok(true)
+}
+
+fn BothHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    let branch := true
+    if branch {
+        if branch {
+            try arena.Alloc[byte](8u)
+            return Ok()
+        }
+        try arena.Alloc[byte](8u)
+        return Ok()
+    } else {
+        try arena.Alloc[byte](8u)
+        return Ok()
+    }
+}
+
+fn FallthroughHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    let branch := true
+    if branch {
+        try arena.Alloc[byte](8u)
+        return Ok()
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn BeforeCommonHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    try arena.Alloc[byte](8u)
+    let branch := true
+    if branch {
+        return Ok()
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn ResetCanFitHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    let branch := true
+    if branch {
+        arena.Reset()
+        return Ok()
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn CommonPrefixHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    try arena.Alloc[byte](8u)
+    let branch := true
+    if branch {
+        arena.Reset()
+        return Ok()
+    }
+    return Ok()
+}
+
+fn BoolHelper(arena: ref mut Arena) Result[bool, AllocationError] {
+    let branch := true
+    if branch {
+        try arena.Alloc[byte](8u)
+        return Ok(true)
+    } else {
+        try arena.Alloc[byte](8u)
+        return Ok(false)
+    }
+}
+
+fn VoidHelper(arena: ref mut Arena) void {
+    arena.Reset()
+    let branch := true
+    if branch {
+        return
+    }
+}
+
+fn KnownSkipHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    if FalsePredicate(ref mut arena) {
+        return try RecursiveHelper(ref mut arena)
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn FalsePredicate(arena: ref mut Arena) bool {
+    arena.Reset()
+    return false
+}
+
+fn RecursiveHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    return try RecursiveHelper(ref mut arena)
+}
+
+fn LoopHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    let branch := true
+    for _ in 0..<2 {
+        if branch {
+            return Ok()
+        }
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn HandledHelper(arena: ref mut Arena) Result[void, AllocationError] {
+    let branch := true
+    if branch {
+        let observed := try BoolHelper(ref mut arena) {
+            Err(_) => {
+                arena.Reset()
+                return Ok()
+            }
+        }
+        if observed {
+        }
+    }
+    try arena.Alloc[byte](8u)
+    return Ok()
+}
+
+fn main() int {
+    return 0
+}

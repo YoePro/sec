@@ -258,6 +258,10 @@ struct LowerIntegerEnumsPass
                            sec::StructExtractOp::getOperationName(),
                            sec::StructReplaceFieldOp::getOperationName(),
                            sec::StructSpreadFieldsOp::getOperationName(),
+                           // Preserve the checked nominal array wrapper while
+                           // recursively resolving its enum element carrier
+                           // (P22 sections 14,16; layout.md sections 14,18).
+                           sec::NamedConvertOp::getOperationName(),
                            sec::ArrayConstructOp::getOperationName(),
                            sec::ArrayFillOp::getOperationName(),
                            sec::ArrayLenOp::getOperationName(),

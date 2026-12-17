@@ -356,7 +356,10 @@ const (
 	// Decimal operators (MD-066/MD-067): checked exact arithmetic with
 	// nearest-scale selection, rounded division and scale-independent
 	// comparison.
-	ResolvedDecimalNegateChecked    ResolvedOperatorKind = "decimal-negate-checked"
+	ResolvedDecimalNegateChecked ResolvedOperatorKind = "decimal-negate-checked"
+	// ResolvedDecimalUnaryPlus keeps the decimal value, scale and type
+	// (operators.md § 15.1) and cannot fail.
+	ResolvedDecimalUnaryPlus        ResolvedOperatorKind = "decimal-unary-plus"
 	ResolvedDecimalAddChecked       ResolvedOperatorKind = "decimal-add-checked"
 	ResolvedDecimalSubtractChecked  ResolvedOperatorKind = "decimal-subtract-checked"
 	ResolvedDecimalMultiplyChecked  ResolvedOperatorKind = "decimal-multiply-checked"
@@ -456,6 +459,13 @@ type ResolvedDecimalOperation struct {
 	// ContractChecked marks a result type whose value contracts must be
 	// checked before the T is published (contracts.md § 12, MD-049 § 12(4)).
 	ContractChecked bool
+	// IntegerOperand is the operand that is a typed built-in integer widened
+	// to the decimal type before the operation (operators.md § 17(9a)):
+	// 0 none, 1 left, 2 right. IntegerOperandExact reports that every
+	// value of that integer type, under the active plan, is exact in the
+	// decimal coefficient at scale 0.
+	IntegerOperand      int
+	IntegerOperandExact bool
 }
 
 type ResolvedConditionFactKind string
@@ -1781,6 +1791,12 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		}
 		if ok && expression.Operator == "-" && dereferenceType(operand).Kind == DecimalType {
 			resolved = a.resolvedDecimalNegate(expression, operand, result)
+			break
+		}
+		if ok && expression.Operator == "+" && dereferenceType(operand).Kind == DecimalType {
+			// operators.md § 15.1: unary plus is valid for every numeric
+			// value and preserves value and resolved type.
+			resolved = ResolvedOperator{Kind: ResolvedDecimalUnaryPlus, LeftType: operand, ResultType: result, FailureBehavior: OperatorDoesNotFail}
 			break
 		}
 		if !ok || !isBuiltinIntegerOperatorType(operand) && !isNamedIntegerOperatorType(operand) {

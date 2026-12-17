@@ -213,11 +213,23 @@ func verifyDecimalToInteger(module *Module, op Operation, values map[ValueID]Val
 	if !known {
 		return fmt.Errorf("decimal.to-integer has unknown rounding %q", op.RoundingMode)
 	}
-	if len(op.ConversionFailures) != 1 || op.ConversionFailures[0] != string(sema.ConversionFailureOutOfRange) || len(op.Results) != 3 {
-		return fmt.Errorf("decimal.to-integer yields a candidate, failed and the OutOfRange reason")
+	// An exact conversion (types.md § 25) truncates and adds PrecisionLoss
+	// for a fractional value, after OutOfRange.
+	exact := len(op.ConversionFailures) == 2 && op.ConversionFailures[1] == string(sema.ConversionFailurePrecisionLoss)
+	if len(op.ConversionFailures) == 0 || op.ConversionFailures[0] != string(sema.ConversionFailureOutOfRange) ||
+		(len(op.ConversionFailures) != 1 && !exact) || len(op.Results) != 2+len(op.ConversionFailures) {
+		return fmt.Errorf("decimal.to-integer yields a candidate, failed and the OutOfRange reason (then PrecisionLoss when exact)")
 	}
-	if !checkedConversionInteger(module, op.Results[0].Type) || !typeHasKind(module.Types, op.Results[1].Type, TypeBool) || !typeHasKind(module.Types, op.Results[2].Type, TypeBool) {
+	if exact && op.RoundingMode != "truncate" {
+		return fmt.Errorf("an exact decimal.to-integer truncates")
+	}
+	if !checkedConversionInteger(module, op.Results[0].Type) {
 		return fmt.Errorf("decimal.to-integer requires an integer candidate and bool flags")
+	}
+	for _, flag := range op.Results[1:] {
+		if !typeHasKind(module.Types, flag.Type, TypeBool) {
+			return fmt.Errorf("decimal.to-integer requires an integer candidate and bool flags")
+		}
 	}
 	return nil
 }

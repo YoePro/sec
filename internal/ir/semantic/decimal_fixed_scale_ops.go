@@ -118,6 +118,26 @@ func (fb *functionBuilder) emitFixedScaleDecimal(resolved sema.ResolvedOperator,
 // continues where every check passed.
 // Rules: rules/types/contracts.md — §§ 4, 5, 12(2), 13.1, 16(4).
 func (fb *functionBuilder) emitFixedScaleContractChecks(value builtValue, carrier TypeID, scale int32, checks []sema.FixedScaleDecimalCheck, contractPoint *sema.TryFailurePoint, source ast.Expression, loc Location) error {
+	return fb.emitFixedScaleChecksWith(value, carrier, scale, checks, loc, func(check sema.FixedScaleDecimalCheck) error {
+		if contractPoint == nil {
+			return fb.emitPanic(diagnostics.PanicReasonContractFailure, "", false, loc)
+		}
+		predicate := sema.ResolvedContractPredicate{Kind: check.Kind, DeclarationIndex: check.DeclarationIndex}
+		failure, err := fb.contractViolationError(contractPoint.ErrorType, predicate, contractPoint.Token, loc)
+		if err != nil {
+			return err
+		}
+		fb.routeContractFailure(source, failure, loc)
+		return nil
+	})
+}
+
+// emitFixedScaleChecksWith emits T's value-contract checks on the carrier
+// value at scale S in declaration order; violate fills the violation block
+// of one failed check (a panic or a routed ConversionError.Contract).
+// Control continues where every check passed.
+// Rules: rules/types/contracts.md — §§ 4, 5, 12(2), 13.1, 16(4).
+func (fb *functionBuilder) emitFixedScaleChecksWith(value builtValue, carrier TypeID, scale int32, checks []sema.FixedScaleDecimalCheck, loc Location, violate func(sema.FixedScaleDecimalCheck) error) error {
 	boolType, err := fb.boolType()
 	if err != nil {
 		return err
@@ -159,14 +179,7 @@ func (fb *functionBuilder) emitFixedScaleContractChecks(value builtValue, carrie
 		}
 		passed := fb.current
 		fb.current = violation
-		if contractPoint != nil {
-			predicate := sema.ResolvedContractPredicate{Kind: check.Kind, DeclarationIndex: check.DeclarationIndex}
-			failure, err := fb.contractViolationError(contractPoint.ErrorType, predicate, contractPoint.Token, loc)
-			if err != nil {
-				return err
-			}
-			fb.routeContractFailure(source, failure, loc)
-		} else if err := fb.emitPanic(diagnostics.PanicReasonContractFailure, "", false, loc); err != nil {
+		if err := violate(check); err != nil {
 			return err
 		}
 		fb.current = passed

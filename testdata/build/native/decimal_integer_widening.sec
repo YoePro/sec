@@ -1,0 +1,152 @@
+module main
+
+// operators.md § 17(9a), § 27.4(2): a typed integer whose values are not all
+// exact in the decimal coefficient (uint64/int128/uint128 with decimal,
+// uint128 with decimal128) widens at runtime. A value with an exact
+// coefficient is the exact decimal nearest scale 0 and keeps the nominal
+// scale 0 for the preferred-scale rule; a value whose minimal coefficient
+// does not fit fails the operation with ArithmeticError.PrecisionExhausted
+// before the operation itself (also before a zero divisor). Comparisons use
+// the exact values. Exit 42 means every check passed; another status names
+// the failing check.
+
+fn Code(r: Result[decimal, ArithmeticError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == ArithmeticError.PrecisionExhausted {
+                return 1
+            }
+            if error == ArithmeticError.DivisionByZero {
+                return 2
+            }
+            return 3
+        }
+    }
+}
+
+fn Code128(r: Result[decimal128, ArithmeticError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == ArithmeticError.PrecisionExhausted {
+                return 1
+            }
+            return 3
+        }
+    }
+}
+
+fn Add(d: decimal, n: uint64) decimal {
+    return try d + n { Err(_) => -1m }
+}
+
+fn TryAdd(d: decimal, n: uint64) Result[decimal, ArithmeticError] {
+    return Ok(try d + n)
+}
+
+fn TryMul(d: decimal, n: uint64) Result[decimal, ArithmeticError] {
+    return Ok(try d * n)
+}
+
+fn TryDiv(n: uint64, d: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try n / d)
+}
+
+fn Sub(n: uint64, d: decimal) decimal {
+    return try n - d { Err(_) => -1m }
+}
+
+fn Rem(n: uint64, d: decimal) decimal {
+    return try n % d { Err(_) => -1m }
+}
+
+fn Quot(n: uint64, d: decimal) decimal {
+    return try n / d { Err(_) => -1m }
+}
+
+fn Huge(d: decimal, n: uint128) decimal {
+    return try d + n { Err(_) => -1m }
+}
+
+fn TryHuge(d: decimal, n: int128) Result[decimal, ArithmeticError] {
+    return Ok(try d - n)
+}
+
+fn Wide(d: decimal128, n: uint128) decimal128 {
+    return try d + n { Err(_) => -1m }
+}
+
+fn TryWide(d: decimal128, n: uint128) Result[decimal128, ArithmeticError] {
+    return Ok(try d * n)
+}
+
+fn Accumulate(d: decimal, n: uint64) decimal {
+    let mut x := d
+    x += n
+    return x
+}
+
+fn Below(d: decimal, n: uint64) bool {
+    return d < n
+}
+
+fn Equal(n: uint64, d: decimal) bool {
+    return n == d
+}
+
+fn Below128(d: decimal128, n: uint128) bool {
+    return d < n
+}
+
+fn main() int {
+    // 1e19 has the exact coefficient 1 at scale -19; it is carried at the
+    // scale nearest 0 that fits: 1000000000000000000 at scale -1.
+    let ten := Add(0m, 10000000000000000000)
+    if ten != 1e19m || ten.Scale != -1 { return 1 }
+    // 1e19 + 1.5 needs 21 digits: the operation itself is PrecisionExhausted.
+    if Code(TryAdd(1.5m, 10000000000000000000)) != 1 { return 2 }
+    // uint64.Max and 2^63 have no exact coefficient: the widening fails,
+    // even for a zero product and before a zero divisor.
+    if Code(TryMul(0m, 18446744073709551615)) != 1 { return 3 }
+    if Code(TryAdd(0m, 9223372036854775808)) != 1 { return 4 }
+    if Code(TryDiv(18446744073709551615, 0m)) != 1 { return 5 }
+    if Code(TryDiv(10000000000000000000, 0m)) != 2 { return 6 }
+    // A value that fits at scale 0 stays at scale 0.
+    let top := Add(0m, 9223372036854775807)
+    if top.Scale != 0 || !Equal(9223372036854775807, top) { return 7 }
+    // The integer keeps its nominal scale 0: n - 1e2 is preferred at
+    // max(-2, 0) = 0 although n itself is carried at scale -1.
+    let near := Sub(9223372036854775810, 1e2m)
+    if near.Scale != 0 || !Equal(9223372036854775710, near) { return 8 }
+    let quotient := Quot(9223372036854775810, 10m)
+    if quotient != 922337203685477581m || quotient.Scale != 0 { return 9 }
+    let rest := Rem(9223372036854775810, 3m)
+    if rest != 1m || rest.Scale != 0 { return 10 }
+    // 128-bit integers with decimal: 10^38 is 1e18 at scale -20; int128.Min
+    // has no exact coefficient.
+    let hundred := Huge(0m, 100000000000000000000000000000000000000)
+    if hundred != 1e38m || hundred.Scale != -20 { return 11 }
+    if Code(TryHuge(0m, -170141183460469231731687303715884105728)) != 1 { return 12 }
+    // uint128 with decimal128: 10^38 fits at scale 0, 2^127 and the maximum
+    // do not.
+    let wide := Wide(0m, 100000000000000000000000000000000000000)
+    if wide != 1e38m || wide.Scale != 0 { return 13 }
+    if Code128(TryWide(1m, 170141183460469231731687303715884105728)) != 1 { return 14 }
+    if Code128(TryWide(1m, 340282366920938463463374607431768211455)) != 1 { return 15 }
+    // Compound assignment widens the same way.
+    let acc := Accumulate(0m, 10000000000000000000)
+    if acc != 1e19m || acc.Scale != -1 { return 16 }
+    // Comparisons read the exact values, also beyond the coefficient.
+    if !Below(9223372036854775807m, 18446744073709551615) { return 18 }
+    if Below(1e20m, 18446744073709551615) { return 19 }
+    if !Equal(10000000000000000000, 1e19m) || Equal(18446744073709551615, 1.844674407370955161e19m) { return 20 }
+    if !Below128(1.7e38m, 170141183460469231731687303715884105728) { return 21 }
+    return 42
+}

@@ -94,12 +94,19 @@ runtime, or any new public error/source syntax.
   predecessor matrix, toolchain versions and `SEC_MLIR_BIN` setting.
 - [ ] P22-02 — Run and record relevant predecessor Go, vet, dialect/lowering
   and native-track controls; separate pre-existing failures.
-- [ ] P22-03 — Reconcile the package inputs with current contracts, types,
+- [x] P22-03 — Reconcile the package inputs with current contracts, types,
   defaults, CTE, errors, runtime checks, collections, Semantic IR, dialect and
   lowering rulebooks without renumbering canonical paragraphs.
-- [ ] P22-04 — Confirm MD-010 and P21-D1–D3 (MD-066–MD-068) state in
+  Done 2026-12-17: current-source authority matrix and compatibility audit in
+  the P22 report; corrected UTF-8/MD-131/one-track precedence, core InvalidDomain
+  variant, v17 specification headers and retained proposal navigation. Schema18
+  and default emission remain unchanged; no compiler implementation claimed.
+- [x] P22-04 — Confirm MD-010 and P21-D1–D3 (MD-066–MD-068) state in
   `missing-decisions.yaml`; record new genuine ambiguity there rather than in
   P22 code or plans.
+  Done 2026-12-17: canonical registry retains MD-010/169; applied corrections
+  resolve MD-050 and P21-D1–D3 via MD-066–068. Removed false policy blockers and
+  synchronized decision references without duplicating or reopening decisions.
 - [ ] P22-05 — Update the existing `frontend.type-contracts-v2` governance
   entry in `governance/types.yaml` with P22's accurate partial/dependency
   status. Do not create a duplicate integration ID; validate via `yamlstatus`.
@@ -152,13 +159,28 @@ runtime, or any new public error/source syntax.
   overload resolution or borrowing in builder/lowering (§§10, 14–17).
   Done 2026-11-20: `ResolvedContractPredicate` per runtime check in
   internal/sema/named_contract_conversion.go; the builder reads only the plan.
-- [ ] P22-13 — Classify each predicate as proven true, proven false, runtime
+- [x] P22-13 — Classify each predicate as proven true, proven false, runtime
   check or unavailable dependency. Permit proof elimination only where it
   cannot alter observable first-failure kind/index (§§12, 17).
-- [ ] P22-14 — Establish a per-family readiness map: scalar range/parity/
+  Done 2026-12-17: `ContractProofs` in the detached Sema plan retains every
+  effective condition's class, source token and order. Canonical constant and
+  extent facts prove conditions; unresolved facts stay unavailable. Invalid
+  constants retain S1068 diagnostics. The builder rejects invalid/unavailable
+  proofs and elides only the matching true predicate before creating its CFG,
+  preserving intrinsic precedence and original indices. Native tests cover
+  a true intermediate predicate and an all-proven checked conversion.
+
+- [x] P22-14 — Establish a per-family readiness map: scalar range/parity/
   divisibility/finite/membership first; strings and fixed arrays only with their
   canonical plans; slices, dynamic arrays and unsupported equality/iteration
   families remain explicit capability boundaries (§§14–16).
+  Done 2026-12-17: `NamedContractCapabilities` publishes the per-carrier,
+  per-family map and the conversion builder preflights every runtime predicate
+  before evaluating the source. It reuses canonical scalar element equality;
+  fixed-extent checks require Sema proof. String scalar/byte length and text
+  equality, slice/dynamic named-carrier ownership, decimal predicate plans and
+  MD-010 are explicit boundaries, not successful unchecked conversions.
+  Evidence: `rules/mlir/packages/sec-mlir-dialect_package22-implementation-report.md`.
 - [x] P22-15 — Preserve intrinsic target-domain conversion failure before every
   declared contract and construct the exact nested core payload only for the
   first failed declared check (§§11–13, 19).
@@ -171,11 +193,28 @@ runtime, or any new public error/source syntax.
 - [ ] P22-16 — Add the semantic records for contract predicate plans, ordered
   sequences, validated named construction and checked assignment commit without
   a generic opaque validator (§§23).
-- [ ] P22-17 — Add `ContractCheckOp` from a resolved typed predicate and
+  Partial 2026-12-17 (Claude): `ContractCheckPlan` (target, effective ordinal
+  into the target's ContractFacts, ContractKind, declaring type, public
+  DeclarationIndex, proof) and the ordered `ContractSequenceEntry` list of
+  `named.construct-validated` are in place. `CheckedNamedAssignmentCommitPlan`
+  stays with P22-19.
+- [x] P22-17 — Add `ContractCheckOp` from a resolved typed predicate and
   `ConstructNamedValidatedOp` only on an all-success-dominated edge; reject
   unchecked nominal construction for P22 paths (§§18, 23).
-  Note 2026-11-20: scalar checks are built from ordinary ops in the builder;
-  no `ContractCheckOp` yet.
+  Done 2026-12-17 (Claude): every runtime predicate of a checked conversion
+  and of a checked float getter is expanded with ordinary operations that
+  meet in `contract.check`. The violation is on its false edge.
+  `named.construct-validated` carries the ordered sequence and is dominated
+  by every check's true edge. The verifier rejects:
+  - wrong kind, origin or declaration index;
+  - a missing, reordered, misattributed or unproven sequence entry;
+  - a wrong guarded value;
+  - swapped edges;
+  - a second use of a check;
+  - a runtime `named.convert` into a constrained type.
+  Fixed-scale decimal types keep their MD-049 checks. Schema 18 is not
+  installed; the emitter lowers the check through a block argument
+  (P22-21/22).
 - [x] P22-18 — Build intrinsic conversion CFG first, then ordered contract
   checks, canonical `ContractError.Violation`/`ConversionError.Contract`
   payloads and existing Result/try handler flow. Candidate nominal values must
@@ -186,9 +225,19 @@ runtime, or any new public error/source syntax.
 - [ ] P22-19 — Add `CheckedNamedAssignmentCommitPlan` that delegates actual
   copy/move/replacement/destruction to P15/P17 facts after total RHS success;
   reject unsupported paths rather than store-first lowering (§20).
-- [ ] P22-20 — Materialize proven valid defaults as prevalidated nominal values
+- [x] P22-20 — Materialize proven valid defaults as prevalidated nominal values
   and reject failed explicit defaults without fallback; gate aggregate work on
   implemented ownership/value packages (§21).
+  Done 2026-12-17: scalar defaults retain canonical nominal constants; fixed
+  named-array defaults materialize their resolved carrier compactly before
+  nominal construction, including struct fields and nonzero element defaults.
+  The verifier checks the nominal extent/unique facts; invalid explicit defaults
+  cannot fall back. Named-array storage lowers through its physical carrier.
+  Non-trivial nominal ownership and unsupported value representations remain
+  explicit gates. Decimal-in-struct physical conversion is separately tracked
+  as BUG-000082 under P21, with the P22 IR case retained and native scalar
+  decimal defaults tested independently. See the P22 implementation report.
+
 
 ## E. Schema 18, emission and verification
 
@@ -215,39 +264,82 @@ runtime, or any new public error/source syntax.
   Partial 2026-11-20: scalar range, parity, multipleOf, finite and integer
   membership lower through the existing integer/float ops without a dedicated
   pass; float `in` is reported unavailable; the named pass is not added.
-- [ ] P22-26 — Lower string rune-count and byte-count predicates from the
-  shared string-contract plan once P23 string lowering exists (MD-050 is
-  settled: strings are always valid UTF-8). Preserve ordered
-  independent byte/scalar checks and avoid descriptor-size/grapheme semantics
-  (§§14–15, 25).
-- [ ] P22-27 — Lower fixed-array/collection length and `unique` only when
+- [x] P22-26 — Lower string rune-count and byte-count predicates from the
+  shared string-contract plan (MD-050 is settled: strings are always valid
+  UTF-8). Preserve ordered independent byte/scalar checks and avoid
+  descriptor-size/grapheme semantics (§§14–15, 25).
+  Completed 2026-12-17: detached exact bounds reuse StringLengthContractPlan;
+  existing value-form string count operations and ordinary checked CFG lower
+  all seven length/notEmpty families. Native tests verify Unicode, embedded
+  NUL, exact first-failure payloads, one source evaluation, named inputs and
+  bounds beyond uint without truncation. IR verifies/roundtrips at 32/64 bits;
+  native execution and armv7 emission pass. Missing bounds/target facts and
+  unsupported string families retain explicit gates; no forward prerequisite
+  or additional MLIR schema/pass was introduced.
+- [x] P22-27 — Lower fixed-array/collection length and `unique` only when
   canonical iteration, equality, ownership and representation support is
   available; otherwise return structured unsupported-lowering (§16, 25).
+  Completed 2026-12-17: fixed extent proofs and guarded direct equality share
+  a represented element-carrier admission helper. Existing nominal integer/
+  binary-float reads now support unique, including constrained scalar aliases;
+  canonical copy/destruction facts reject noCopy element reads before source
+  evaluation. Other nominal/aggregate equality and dynamic/slice ownership
+  plans remain explicit gates. All seven unsupported family controls preserve
+  output on IR/Sec MLIR/LLVM routes, asserting each actual first boundary.
+  Unique lowering lives in focused named_contract_collection.go; no new
+  allocation, schema, runtime registry or forward dependency.
+
 - [x] P22-28 — Preserve first-failure CFG and nominal validation through
   lowering, with no hidden allocation, panic, contract runtime table, ABI
   choice or physical error-layout inference (§§18–19, 22, 25).
   Done 2026-11-20: first-failure CFG survives the native track (ordinary
   compares/branches, no runtime table); native fixtures
   testdata/build/native/named_contract_{conversion,float,panic}.sec run.
-- [ ] P22-29 — Check target/noalloc capability for each required predicate and
+- [x] P22-29 — Check target/noalloc capability for each required predicate and
   maintain explicit unsupported boundaries for P15–P18/P21 dependencies.
+  Done 2026-12-17: target32/64 IR/LLVM and native matrix covers every represented
+  predicate family under canonical @noAlloc verification; scalar/text Result
+  checks also preserve @noPanic. Fixed named-conversion allocation coverage and
+  constant-remainder no-panic evidence, including signed-minimum divisors. Unknown
+  equality/ownership/decimal plans remain conservative; runtime Unique under
+  @noPanic has a source-located capability gate until loop safety is represented.
 
 ## G. Required test matrix
 
-- [ ] P22-30 — Test CTE operands, inherited/local order, origin/local ordinal,
+- [x] P22-30 — Test CTE operands, inherited/local order, origin/local ordinal,
   intrinsic-before-contract failure, proven checks and nominal identity from
   source through Semantic IR (§§9–14, 28).
+  Done 2026-12-17: canonical CTE operands and nominal ancestry, detached Sema
+  origins/local ordinals, verified/roundtripped IR provenance, forged-metadata
+  rejection and native integer/float/fixed-array first-failure matrix; strings
+  retain P22-32 differential coverage. Proven checks preserve later local indices.
+  Decimal Scale metadata and schema-18 transport keep their existing owners.
 - [ ] P22-31 — Test scalar range, membership, parity, multipleOf and finite
   predicates across target-sized and 8–256-bit integers plus selected floats/
   decimals, without host-width truncation (§14, 29).
   Partial 2026-11-20: native runs cover integer and f64 carriers; the
   8–256-bit/target-width sweep and decimals remain.
-- [ ] P22-32 — Test string logical scalar and UTF-8 byte lengths, embedded NUL,
-  non-BMP, ordered byte/scalar failures and the P23 lowering boundary
+- [x] P22-32 — Test string logical scalar and UTF-8 byte lengths, embedded NUL,
+  non-BMP, ordered byte/scalar failures and the string lowering boundary
   (§§14–15, 30).
-- [ ] P22-33 — Test supported fixed-array length/unique checks, equality-plan
+  Completed 2026-12-17: existing P22-26 matrix plus 16 native differential
+  cases against the shared string plan, inherited byte/scalar conjunctions
+  through an extra alias, source-once checks and exact nested failure payloads.
+  This exposed/fixed inherited string ordinals: public indices are local to
+  the owning declaration; EffectiveIndex separately links ordered proofs.
+  Valid unsupported membership/mixed families fail with structured diagnostics
+  and preserve existing outputs on IR/Sec MLIR/LLVM routes. Existing string
+  operations supply the real lowering boundary; no forward prerequisite.
+
+- [x] P22-33 — Test supported fixed-array length/unique checks, equality-plan
   behavior and explicit rejection for unsupported slice/dynamic families
   (§16, 30).
+  Completed 2026-12-17: source-to-IR/roundtrip matrix, native direct scalar
+  equality (bool/byte/char/rune/int256/uint256/enum/float32/float64), NaN,
+  signed zero and enum aliases, zero/singleton string arrays, exact ordinal 4
+  after extent proofs, 32-bit emission and explicit unavailable equality/owner
+  gates. Fixed nominal-container transport in enum/string leaf conversion;
+  dedicated lit regressions preserve the checked wrapper.
 - [ ] P22-34 — Test Result/naked try/local handlers, exact nested error
   payloads, candidate failure isolation and transactional assignment once P15/
   P17 prerequisites are present (§§18–20, 31).

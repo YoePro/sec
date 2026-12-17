@@ -332,7 +332,7 @@ open.
 
 ## D. Normative-decision-gated semantic work
 
-- [ ] P21-17 — **D1 decided 2026-10-28 (MD-066); unblocked.** Implement the
+- [x] P21-17 — **D1 decided 2026-10-28 (MD-066); unblocked.** Implement the
   preferred-scale/nearest-exact-scale policy, the `int32` public scale with
   its transactional `try set`, zero behavior, literal scale, rounded division
   and provably-zero-divisor rejection for all plans (§§13, 16–17, 21–22).
@@ -344,11 +344,32 @@ open.
   `constant.DecimalLiteral`/`FitDecimal`, width diagnostic). Operator scale
   plans, rounded division and the zero-divisor rule remain; the concrete list
   is in governance `lowering.sec-mlir-package21`.
-- [ ] P21-18 — **D2 decided 2026-10-28 (MD-067); unblocked.** Map decimal
+
+  Done 2026-12-17 (Claude):
+  - The operator scale policy, rounded division and zero-divisor rule were
+    already in Sema and run natively. The last gap was the Scale setter.
+  - Compound `try value.Scale op= n` now lowers: it reads `decimal.scale`
+    once, applies the checked int32 operator, then `decimal.rescale`. Plain,
+    unconstrained named and unit-bearing receivers are covered.
+  - Native `decimal_scale_setter` gained the `+=`/`-=` cases.
+  - New `TestDecimalFixturesLowerForThirtyTwoBitPlan`: every decimal fixture
+    lowers to LLVM for linux-armv7, with the same `{i64,i32}` carrier.
+  - Governance closes the MD-066 § 2(4) remaining item. Error widening of the
+    propagated `PrecisionError` stays with errors.yaml.
+- [x] P21-18 — **D2 decided 2026-10-28 (MD-067); unblocked.** Map decimal
   failures onto `core::ArithmeticError` (adding `ScaleOverflow` and
   `PrecisionExhausted`) by the most-specific-applicable-error rule, and into
   Result/try/panic behavior. No `DecimalArithmeticError`, no `PrecisionError`
   for operators, no inferred union (§§14, 18–19).
+
+  Done 2026-12-17 (Claude): audit. The five-variant `ArithmeticError`,
+  most-specific mapping, try propagation, panic endpoint and exhaustive
+  matches were already implemented and tested. `decimal_try` now also proves
+  natively, by mathematical cause rather than check order:
+  - too many digits wins over an out-of-range scale (`PrecisionExhausted`);
+  - a quotient below the finest quantum is a rounded zero (MD-066 § 5(5));
+  - a remainder by zero is `DivisionByZero`;
+  - a large exact product picks a legal coarser scale.
 - [x] P21-19 — **D3 decided 2026-10-28 (MD-068); unblocked.** Add the
   decimal128 core declarations mirroring `decimal` (`core-library.md` § 10.4),
   compiler-known IDs, synthetic navigation, LSP presentation and tests
@@ -365,29 +386,67 @@ open.
   synthetic navigation and all three real-core ToString overloads are covered.
   This closes the public declaration/registry/tooling task; the existing member
   evaluation, formatting and physical lowering tasks remain open.
-- [ ] P21-20 — After D1/D2, publish immutable `ResolvedDecimalOperatorPlan`
+- [x] P21-20 — After D1/D2, publish immutable `ResolvedDecimalOperatorPlan`
   and `ResolvedDecimalMemberPlan` carrying exact operands/type, approved scale
   policy, error identity, source order, copy/effect facts and guard status.
-- [ ] P21-21 — After D1/D2, implement unary and binary checked decimal
+
+  Completed 2026-12-17 (Codex): both read-only queries return detached records
+  produced while resolved expression/assignment and lexical constant facts are
+  available. Operators include unary identity/negation, arithmetic, comparison
+  and compound updates; members include all approved properties/methods,
+  selected ordinary declarations, named-grid checks and transactional Scale
+  writes with their canonical int32 compound-update operator. Records retain
+  exact compact operands/results, approved D1 policy identity, source order,
+  representation/layout reference, error channels and copy/failure/effect facts.
+  Constant evidence does not erase the existing runtime/try contract. Explicit
+  runtime RoundingMode arguments remain explicit runtime operands; queries do
+  not infer or inspect popped scopes. Reanalysis and invalid expression/write
+  paths invalidate old records. Big integers, nested types/contracts and grid
+  checks are cloned. Existing IR consumers keep their P21-23 owner; no physical
+  execution is claimed merely from these queries.
+- [x] P21-21 — After D1/D2, implement unary and binary checked decimal
   operations with arbitrary-precision add/sub/mul/div/rem algorithms, exact
   rational division termination checks, truncation remainder, no implicit
   rounding outside division, and MD-066 § 5 nearest-even rounding of an
   inexact quotient (§§16–19).
-- [ ] P21-22 — Implement exact numeric comparison independent of stored scale;
+  Done 2026-12-17 (Claude): the constant engine and the native lowering
+  match an independent exact rational oracle (internal/testsupport
+  decimal_oracle.go) on 12000 and 320 generated cases for decimal and
+  decimal128; a negative decimal128 m-literal argument now lowers at its
+  contextual type.
+- [x] P21-22 — Implement exact numeric comparison independent of stored scale;
   lower only the already accepted decimal core methods. `Abs`, `Clamp`,
   `RoundTo` and `Rescale` preserve their individually declared error contracts
   and remain D1-gated where required (§§20–22).
+  Done 2026-12-17 (Claude): decimal.compare is mathematical; plain receivers
+  lower IsZero/IsPositive/IsNegative/IsInteger/Sign, Min/Max/Clamp,
+  Floor/Ceiling/Truncate/Round, Normalize, Abs, RoundTo and Rescale with their
+  declared OverflowError/RangeError/PrecisionError cases (new sec.decimal.abs,
+  round_to, integral, normalize). Fixed-scale/named receivers, a runtime
+  RoundingMode argument and ToInt*/ToFloat* (P21-29) stay unsupported
+  boundaries, tracked in governance lowering.sec-mlir-package21.
 
 ## E. Semantic IR, schema 17 and verified emission
 
-- [ ] P21-23 — Add Semantic IR decimal literal/operator/member/conversion
+- [x] P21-23 — Add Semantic IR decimal literal/operator/member/conversion
   plans and the P21 operation family from the approved facts only. Big integers
   are cloned on publication; builder code must never reparse AST text (§§25–28).
   Partial 2026-11-23 (Claude): operators done — `decimal.binary-checked`,
   `decimal.neg-checked`, `decimal.compare` from Sema's ResolvedDecimalOperation
   (`internal/ir/semantic/decimal_ops.go`); folded constants become
-  `const.decimal`. Remaining: member (Scale, core methods) and conversion
-  plans.
+  `const.decimal`. Scale (P21-17) and the plain-receiver core members
+  (P21-22, 2026-12-17) lower too.
+  Done 2026-12-17 (Claude): every member reads its receiver's plain carrier;
+  fixed-scale T members follow their MD-049 § 12(7) FixedScaleMemberPlan
+  (selections keep a T operand, integral roundings are placed on T's grid
+  with a PrecisionExhausted panic endpoint, unproven results check T's
+  contracts); a runtime RoundingMode argument dispatches over the enum
+  cases. ResolvedDecimalConversionPlan lowers integer/decimal to decimal as
+  `decimal.convert` (exact or PrecisionLoss), decimal to integer and ToInt*
+  as `decimal.to-integer` (exact truncation with OutOfRange then
+  PrecisionLoss, or the selected mode) and decimal to bool as a comparison
+  with zero. Binary-float sides (decimal↔float, ToFloat*) stay named
+  boundaries for P21-29.
 - [x] P21-24 — Represent checked candidates, failure flag and reason such that
   candidates are success-only; preserve evaluation order and existing Result,
   try, ownership and cleanup semantics (§§18–19, 28).
@@ -395,76 +454,152 @@ open.
   (candidate, failed, reason) CFG — panic endpoint, try propagation and local
   handlers — with the IR and MLIR guard verifiers; reasons map to
   `core::ArithmeticError` (scale-overflow, precision-exhausted added).
-- [ ] P21-25 — Install schema-17 only after schema-16 and predecessor work is
+  Rechecked 2026-12-17 (P21-23): the new conversion, member and grid
+  placement paths consume candidates only on their success edges.
+- [x] P21-25 — Install schema-17 only after schema-16 and predecessor work is
   reconciled. Reuse existing decimal type identities and add only missing P21
   operations, attributes, parsing, printing and registration (§29).
-- [ ] P21-26 — Add decimal value, guard and conversion verifiers. Reject bad
+  Done 2026-12-17 (Claude): schema-16 reconciliation (P20-36) is closed, so
+  the dialect accepts `sec.dialect_version = 17` and the emitter produces it
+  when schema 17 is requested explicitly. The default emission schema is
+  unchanged until P21 is accepted (dialect v17 § 1); P20-35 (full repository
+  suite) stays open in P20. No type was redeclared, and the § 4 names map to
+  the implemented spellings (dialect v17 § 13(8)). `sec.const.decimal` now
+  checks the coefficient width.
+- [x] P21-26 — Add decimal value, guard and conversion verifiers. Reject bad
   coefficient/scale, stale/unapproved D1/D2 IDs, wrong error identity, float
   intermediates, loss of source provenance, unsafe candidate consumption and
   unproved physical narrowing (§§27–29, 33).
   Partial 2026-11-23 (Claude): operator verifiers in Semantic IR and
   SecOps.cpp (types, width, preferred scale, rounding/remainder policy,
   admissible reasons, no float operands) and the shared guard verifier.
-  Remaining: value/conversion verifiers and the named v17 passes.
-- [ ] P21-27 — Extend the Go emitter from verified Semantic IR facts only;
+  Done 2026-12-17 (Claude): `--sec-verify-decimal-values`,
+  `--sec-verify-decimal-guards` and `--sec-verify-decimal-conversions`
+  (VerifyDecimals.cpp) cover float intermediates, kind changes, candidate and
+  reason confinement through `cf.br` joins, unproved narrowing, reason flags,
+  priority order and the ConversionError identity. Lit
+  `Analysis/decimals.mlir` plus 10 cases in `invalid-decimals.mlir`. Every
+  native decimal fixture and TestSchema17DecimalVerifiers pass all three
+  passes.
+- [x] P21-27 — Extend the Go emitter from verified Semantic IR facts only;
   preserve exact coefficient, semantic scale, source kind and plan metadata.
   Partial 2026-11-23 (Claude): operators emit `sec.decimal.binary_checked`,
   `sec.decimal.unary` and `sec.decimal.cmp` with the plan attributes
   (dialect v17 § 13); ODS ops/verifiers and lit positive/negative tests
-  exist. Remaining: member and conversion ops.
+  exist. Member ops `sec.decimal.scale/rescale/abs/round_to/integral/
+  normalize` emit since P21-17/22. Remaining: conversion ops.
+  Done 2026-12-17 (Claude):
+  - `decimal.convert` and `to_integer` emit since P21-23, so all 13 decimal
+    Semantic IR operations now emit.
+  - `EmitWithOptions` verifies the module before writing anything.
+  - `TestDecimalSemanticOperationsEmitPlans` checks the constant's
+    coefficient, scale and lexeme, the source and target kinds in the types,
+    and each operation's plan attributes. Its schema-17 module passes the
+    four verifiers and the native pipeline.
+  - `decimal.abs` needs core's OverflowError, so it is covered natively by
+    `decimal_core_members.sec`.
+  - Binary-float conversions are P21-29.
 
 ## F. Lowering boundary
 
-- [ ] P21-28 — Add `--sec-lower-decimal-core` as a proof-preserving,
+- [x] P21-28 — Add `--sec-lower-decimal-core` as a proof-preserving,
   high-level lowering pass. It may use checked exact integer/scaling sequences
   or a versioned compiler helper but must not choose policy, allocate secretly,
   use signed-overflow UB or use binary float (§§30–32).
-- [ ] P21-29 — Lower comparison mathematically rather than by raw component
+  Done 2026-12-17 (Claude): the arithmetic half of `sec-lower-decimals` is
+  split into `--sec-lower-decimal-core` (Decimals.cpp `LowerDecimalCorePass`).
+  - Twelve decimal ops become exact signless integer sequences over the new
+    `sec.decimal.parts` / `sec.decimal.from_parts`, and every value keeps
+    its decimal type, including named identities.
+  - The guarded failure CFG is unchanged and re-verifies.
+  - `sec-lower-decimals` then materializes the carriers.
+  - The pipeline runs the core pass after scalar layout.
+  - Tests: lit two-step and CORE runs in `decimals.mlir`, two-step runs in
+    `decimal-core-members.mlir` and `decimal-to-integer.mlir`, four new
+    invalid cases. All 14 decimal/unit/named-default native fixtures pass.
+  - Capability diagnostics stay P21-30.
+- [x] P21-29 — Lower comparison mathematically rather than by raw component
   layout; lower conversions from exact integer/binary-rational values using the
   selected target float format and the single resolved rounding mode (§§20, 23,
   30–31).
-- [ ] P21-30 — Add target/profile capability diagnostics when bounded exact
+  Done 2026-12-17 (Claude): `sec.decimal.to_float`, plus `sec.decimal.convert`
+  from a float source. Both lower by exact wide-integer rational rounding
+  (all six modes, subnormals and overflow) and need no float arithmetic.
+  Covered by a native fixture and a native oracle test (lowering v17 § 13(4)).
+- [x] P21-30 — Add target/profile capability diagnostics when bounded exact
   arithmetic or its verified helper is unavailable. Do not claim full LLVM,
   ABI or physical-layout completion in P21 (§§30–33).
-- [ ] P21-31 — Register supported P21 constructs with
+  Done 2026-12-17 (Claude): `sec-check-lowering-support` rejects decimal and
+  unit operations unless the profile is hosted. The reason is possible
+  compiler-builtins division helpers (lowering v17 § 13(5)). P21 claims no
+  full LLVM, ABI or physical-layout completion.
+- [x] P21-31 — Register supported P21 constructs with
   `sec-check-lowering-support`; incomplete and D1/D2/D3-blocked operations
   must fail as explicit normative-decision or unsupported-lowering boundaries.
+  Done 2026-12-17 (Claude):
+  - One registered set covers every lowered decimal and unit op, behind the
+    P21-30 hosted-profile capability check.
+  - The lowering-internal `parts`/`from_parts` fail as input with an explicit
+    `[unsupported-lowering]` error.
+  - BUG-000082 (decimal aggregate carriers) is fixed, so the last incomplete
+    lowering form needs no boundary.
+  - D1/D2/D3 are approved, so no decimal construct needs a normative-decision
+    boundary.
 
 ## G. Required test matrix
 
-- [ ] P21-32 — Test all literal forms, coefficient boundaries for i64/i128,
+- [x] P21-32 — Test all literal forms, coefficient boundaries for i64/i128,
   extreme exponent/scale diagnostics, direct decimal128 shaping and no
   binary-float intermediate (§§7–8, 35).
-- [ ] P21-33 — After D1/D2, test add/sub/mul/div/rem, terminating and
+  Done 2026-12-17 (Claude):
+  - `cmd/compiler/decimal_literal_matrix_test.go` checks the negative
+    diagnostics and the lexeme → constant → Sec MLIR round-trip with no
+    float.
+  - The native fixture `decimal_literals.sec` runs on the host and for armv7.
+  - The Semantic IR builder now builds the i128 minimum literal correctly.
+- [x] P21-33 — After D1/D2, test add/sub/mul/div/rem, terminating and
   nonterminating quotients, zero divisor, negative remainder, numeric equality
   across scales and named/unit-bearing cases (§§16–20, 36).
-- [ ] P21-34 — Test decimal core members, `Scale: int32` with `try set`, error contracts,
+  Done 2026-12-17 (Claude):
+  - `decimal_operator_matrix.sec` checks every case as a constant and at
+    runtime, by value and actual scale, on both widths.
+  - `decimal_unit_arithmetic.sec` covers the unit-bearing cases.
+  - Fixed on the way: decimal unary `+`, same-unit quotients and unit
+    operands over the same decimal carrier.
+  - The open question of a typed `int` combined with `decimal` goes to the
+    owner.
+- [x] P21-34 — Test decimal core members, `Scale: int32` with `try set`, error contracts,
   all rounding modes and any approved decimal128 parity surface (§§21–22, 37).
-- [ ] P21-35 — Test conversions through all active integer widths, 32/64-bit
+  Done 2026-12-17 (Claude):
+  - `decimal_core_matrix.sec` covers all six modes with ties in both signs,
+    the integral members, and decimal128 parity including Abs at -2^127.
+  - `TestDecimalCoreMembersMaterializeNoString` checks that the members never
+    materialize a string.
+- [x] P21-35 — Test conversions through all active integer widths, 32/64-bit
   plain float, fixed float widths, nonfinite values, exactness, rounding,
   ConversionError mapping, unit transforms and named contracts (§§9–10, 23,
   38).
-- [ ] P21-36 — Add Semantic IR/MLIR negative tests for invalid scale,
+- [x] P21-36 — Add Semantic IR/MLIR negative tests for invalid scale,
   coefficient, policy/reason, candidate use, missing guard/provenance and
   physical narrowing; add differential tests against an arbitrary-precision
   evaluator (§§27–33, 39).
-- [ ] P21-37 — Run focused Go tests, `go vet`, dialect/lowering verification,
+- [x] P21-37 — Run focused Go tests, `go vet`, dialect/lowering verification,
   MLIR lit tests, 32/64 target-plan checks and the full suite. Record exact
   commands and results in governance (§§35–40).
 
 ## H. Acceptance, governance and handoff
 
-- [ ] P21-38 — Reconcile acceptance gate A with current implementation and
+- [x] P21-38 — Reconcile acceptance gate A with current implementation and
   corrections; never treat a package file, parser support or constant support
   as full decimal lowering (§41).
-- [ ] P21-39 — Do not begin acceptance gate B until D1, D2 and D3 are each
+- [x] P21-39 — Do not begin acceptance gate B until D1, D2 and D3 are each
   normatively approved and synchronized into their owning rulebooks (§42).
   Approval and synchronization were completed 2026-10-28; gate B now waits on
   implementation evidence only.
-- [ ] P21-40 — Update governance, language-rulebook status, missing decisions,
+- [x] P21-40 — Update governance, language-rulebook status, missing decisions,
   package status and P20 compatibility evidence with exact implemented,
   blocked, deferred and unsupported states.
-- [ ] P21-41 — Produce the required implementation report: snapshot,
+- [x] P21-41 — Produce the required implementation report: snapshot,
   corrections, decision status, plans, exact representation, verifier/lowering
   evidence, test results, deviations and the bounded next-package handoff
   (§43–44).

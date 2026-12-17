@@ -1976,3 +1976,66 @@ reports:
     resolution: "Read callable argument types from the function signature instead of nonexistent body block arguments. The native lifetime regression keeps a declaration-only internal hidden-context callee and exercises actual sec.call.direct forwarding without crashing."
     regression_tests:
       - mlir/test/Dialect/Sec/schema15-context-lifetime.mlir
+
+  - id: BUG-000082
+    title: Decimal aggregate return leaves a live materialization cast
+    status: fixed
+    fixed: "2026-12-17"
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-17"
+    report: fixed/BUG-000082-decimal-aggregate-return-materialization.md
+    area: mlir-decimal-aggregate-conversion
+    rulebooks:
+      - rules/mlir/packages/sec-mlir-dialect_package21.md
+      - rules/mlir/packages/sec-mlir-dialect_package22.md
+      - rules/types/default_values.md
+    governance:
+      - lowering.sec-mlir-package21
+    evidence: "Reproduced 2026-12-17 with the rebuilt sec-mlir-opt: named_contract_defaults_decimal_aggregate_unsupported.sec passes Semantic IR but emit-llvm exits 4 at return invoice. Decimal lowering changes the Money field to !llvm.struct<(i64,i32)> while an aggregate unrealized cast / func.return stays live. Unlike BUG-000038, the failure is physical conversion rather than Semantic IR return typing. Owned by the existing P21 stages 6-9 physical lowering item; shared handoff notified."
+    resolution: "The carrier pass treated storage declare/init/store/load of an aggregate carrying a decimal as legal because it only rejected decimal storage itself; their legality now also requires the type converter, so the generic transport rewrites the field to {i64,i32}/{i128,i32}. The fault covered plain decimal fields too. The Semantic IR copy-trivial kinds also gained the missing TypeDecimal, so decimal[N] element reads verify. Native fixture decimal_aggregates.sec (host + armv7) and the original reproducer exit 42."
+    regression_tests:
+      - mlir/test/Conversion/SecToLLVM/decimal-aggregate-storage.mlir
+      - testdata/build/native/decimal_aggregates.sec
+      - cmd/compiler/decimal_native_test.go
+
+  - id: BUG-000083
+    title: Decimal conversions with 256-bit integers fail to lower or lose values
+    status: fixed
+    fixed: "2026-12-17"
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-17"
+    report: fixed/BUG-000083-decimal-256-bit-integer-conversions.md
+    area: mlir-decimal-conversion
+    rulebooks:
+      - rules/mlir/packages/sec-mlir-dialect_package21.md
+      - rules/types/types.md
+      - rules/types/units.md
+    governance:
+      - lowering.sec-mlir-package21
+    evidence: "Found 2026-12-17 by the P21-35 matrix: decimal <-> int256/uint256 passed Sema and Semantic IR, then sec-mlir-opt rejected arith.extsi/extui/trunci i256 -> i256 in --sec-lower-decimals (64-bit coefficient, 256-bit work domain). After that fix, int256(-5789604461865809771e58m) disagreed with the exact value because the integral path capped 10^(-s) at 10^40, a 128-bit target assumption."
+    resolution: "Decimals.cpp widens the work domain to the integer width plus a sign bit and derives the integral cap (and the unit-to-integer capNegative) from the target's decimal digits. TestDecimalIntegerConversionsMatchOracleNatively covers every active width in both directions against a big.Rat oracle; decimal_conversion_matrix.sec covers int256/uint256 at coarse scales and through a unit transform."
+    regression_tests:
+      - cmd/compiler/decimal_integer_conversion_differential_test.go
+      - testdata/build/native/decimal_conversion_matrix.sec
+
+  - id: BUG-000084
+    title: Semantic IR rejects exact int/uint to decimal conversions on a 32-bit plan
+    status: fixed
+    fixed: "2026-12-17"
+    severity: medium
+    kind: implementation-bug
+    reported: "2026-12-17"
+    report: fixed/BUG-000084-decimal-convert-target-sized-plan-width.md
+    area: semantic-ir-decimal-conversion
+    rulebooks:
+      - rules/types/types.md
+      - rules/mlir/packages/sec-mlir-dialect_package21.md
+    governance:
+      - lowering.sec-mlir-package21
+    evidence: "Found 2026-12-17 by the P21 § 38 conversion matrix on the 32-bit plan: Sema accepts decimal(v) for v: uint without try on linux-armv7 (uint is 32 bits, exact in a 64-bit coefficient), but the Semantic IR verifier rejected the unchecked decimal.convert because verifyDecimalConvert read a target-sized integer's width as 64 bits."
+    resolution: "verifyDecimalConvert reads Module.PointerWidthBits for a target-sized int/uint (64 only without a plan). TestDecimalConvertOfTargetSizedIntegerUsesPlanWidth verifies the 32-bit module and rejects the same module once its plan says 64 bits; TestDecimalIntegerConversionsMatchOracleOnThirtyTwoBitPlan runs the matrix with 32-bit int/uint."
+    regression_tests:
+      - internal/ir/semantic/decimal_convert_plan_width_test.go
+      - cmd/compiler/decimal_thirty_two_bit_native_test.go

@@ -1,0 +1,51 @@
+module main
+
+// BUG-000082: structs, arrays and named decimals in mutable storage keep
+// their coefficient/scale carrier through declare, init, store, load,
+// field update, parameter passing and return.
+
+type Money decimal range 0.01..1000.00
+type Invoice struct { amount: Money, tax: decimal, total: decimal128 }
+type Ledger struct { invoice: Invoice, entries: decimal[3] }
+
+fn MakeInvoice() Invoice {
+    let mut invoice: Invoice
+    invoice.tax = 0.25m
+    invoice.total = 1.26m
+    return invoice
+}
+
+fn Bump(invoice: Invoice) Invoice {
+    let mut copy := invoice
+    copy.tax = copy.tax + 1.5m
+    return copy
+}
+
+fn main() int {
+    let invoice := Bump(MakeInvoice())
+    if invoice.amount != Money(0.01m) {
+        return 1
+    }
+    if invoice.tax != 1.75m || invoice.tax.Scale != 2 {
+        return 2
+    }
+    if invoice.total != 1.26m {
+        return 3
+    }
+    let mut ledger := Ledger{ invoice: invoice, entries: [1.5m, 2.25m, -0.125m] }
+    ledger.entries[1] = ledger.entries[0] * 2m
+    ledger.invoice.tax = 0.0m
+    let mut sum := 0m
+    let mut index := 0
+    while index < 3 {
+        sum = sum + ledger.entries[index]
+        index = index + 1
+    }
+    if sum != 4.375m {
+        return 4
+    }
+    if ledger.invoice.tax != 0m || ledger.invoice.total != 1.26m {
+        return 5
+    }
+    return 42
+}

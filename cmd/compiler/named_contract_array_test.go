@@ -30,7 +30,7 @@ func TestNamedFixedArrayContractConversion(t *testing.T) {
 	}
 	body := ir[start:]
 	body = body[:strings.Index(body, "\n  }")]
-	for _, want := range []string{"array.extract", "int.compare eq", "Kind=", "named.convert"} {
+	for _, want := range []string{"array.extract", "int.compare eq", "Kind=", "contract.check", "named.construct-validated"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("Classify misses %q:\n%s", want, body)
 		}

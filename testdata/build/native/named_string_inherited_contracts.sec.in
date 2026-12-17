@@ -1,0 +1,33 @@
+module main
+
+// P22 §§12,30: effective ancestor order, declaration-local public ordinals.
+type Base string minByteLen 4 maxLen 3
+type Child Base minLen 2 maxByteLen 6
+type Alias Child
+
+fn Check(text: string) int {
+    let value := try Alias(text) {
+        Err(error) => {
+            match error {
+                ConversionError.Contract(contract) => {
+                    match contract {
+                        ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+                            if kind == ContractKind.MinByteLen && index == 0 { return 10 }
+                            if kind == ContractKind.MaxLen && index == 1 { return 21 }
+                            if kind == ContractKind.MinLen && index == 0 { return 30 }
+                            if kind == ContractKind.MaxByteLen && index == 1 { return 41 }
+                            return 99
+                        }
+                    }
+                }
+                _ => return 98
+            }
+        }
+    }
+    if string(value) != text { return 97 }
+    return 0
+}
+fn main() int {
+$CHECKS
+    return 42
+}

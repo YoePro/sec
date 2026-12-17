@@ -123,6 +123,21 @@ def SecVerifyNumericConversions : Pass<"sec-verify-numeric-conversions", "mlir::
   let dependentDialects = ["mlir::cf::ControlFlowDialect"];
 }
 
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 27-30, 33, 39.
+def SecVerifyDecimalValues : Pass<"sec-verify-decimal-values", "mlir::ModuleOp"> {
+  let summary = "Verify that decimal values never pass through binary floats or lose their decimal kind";
+}
+
+def SecVerifyDecimalGuards : Pass<"sec-verify-decimal-guards", "mlir::func::FuncOp"> {
+  let summary = "Verify success-only decimal candidates and failure-only reasons, also through joins";
+  let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
+def SecVerifyDecimalConversions : Pass<"sec-verify-decimal-conversions", "mlir::ModuleOp"> {
+  let summary = "Verify proven-exact decimal widening and ordered ConversionError reasons of checked decimal conversions";
+  let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
 def SecVerifyStrings : Pass<"sec-verify-strings", "mlir::ModuleOp"> {
   let summary = "Verify P23 string literal bytes, string value provenance and byte/rune unit separation";
   let dependentDialects = ["mlir::cf::ControlFlowDialect"];

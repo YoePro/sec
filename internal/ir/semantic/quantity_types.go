@@ -36,10 +36,24 @@ type QuantityFacts struct {
 	ConversionExact    bool     `json:",omitempty"`
 }
 
-// isQuantitySemaType reports a unit-bearing Sema type.
-// Rules: rules/compiler/semantic_ir.md — § 20(1).
+// isQuantitySemaType reports a unit-bearing Sema type. A plain structural
+// dimensionless result (decimal<s> / decimal<s>: no unit spelling, no
+// factors, linear scale 1) is the carrier itself, exactly as Sema's type
+// identity treats it, so it is not a separate quantity type.
+// Rules: rules/compiler/semantic_ir.md — § 20(1); rules/types/units.md — § 8.
 func isQuantitySemaType(t sema.Type) bool {
-	return t.Unit != "" || !t.Dimension.IsZero() || t.UnitSemantics.Identity != ""
+	return t.Unit != "" || !t.Dimension.IsZero() || t.UnitSemantics.Identity != "" && !plainStructuralDimensionless(t.UnitSemantics)
+}
+
+// plainStructuralDimensionless reports the canonical structural <1> with no
+// named identity, factor, scale, offset, origin, reference or logarithmic
+// transform: a value carrying it is numerically and nominally the carrier.
+// Rules: rules/types/units.md — § 8(1)-(4).
+func plainStructuralDimensionless(u sema.UnitSemantics) bool {
+	return u.Identity == sema.StructuralUnitIdentity && u.Named == "" && len(u.Factors) == 0 &&
+		(u.Transform == "" || u.Transform == sema.LinearUnitTransform) &&
+		(u.Scale == nil || u.Scale.Cmp(big.NewRat(1, 1)) == 0) && (u.Offset == nil || u.Offset.Sign() == 0) &&
+		u.Kind == "" && u.Origin == "" && u.Reference == "" && u.LogBase == nil && u.LogFactor == nil
 }
 
 // internQuantityType represents an unnamed unit quantity as a named type over

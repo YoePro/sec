@@ -11,6 +11,8 @@
 //   - rules/memory/layout.md — § 19 (decimal carriers {i64,i32}, {i128,i32})
 //   - rules/foundations/operators.md — §§ 17(7) widening, 27.1(7) comparison
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
+//   - rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 30-32 (core pass)
+//   - rules/mlir/lowering-versions/sec_mlir_lowering_v17.md — §§ 3-9
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -29,6 +31,7 @@
 #include "DecimalStatics.h"
 
 namespace sec {
+#define GEN_PASS_DEF_SECLOWERDECIMALCORE
 #define GEN_PASS_DEF_SECLOWERDECIMALS
 #include "sec/Conversion/SecToLLVM/Passes.h.inc"
 } // namespace sec
@@ -61,8 +64,35 @@ Value integerConstant(OpBuilder &builder, Location loc, unsigned bits,
                                    builder.getIntegerAttr(type, value));
 }
 
+// --sec-lower-decimal-core (package21 § 31) rewrites one decimal operation at
+// a time with the same exact sequences as the carrier lowering. While it does,
+// a built decimal keeps its decimal type: the operation's own (possibly
+// named) result type when the width agrees, otherwise the plain type of the
+// width. The scope lives on the rewriting thread only.
+struct CoreContext {
+  bool active = false;
+  Type result;
+};
+thread_local CoreContext coreContext;
+
+class CoreScope {
+public:
+  explicit CoreScope(Type result) : saved(coreContext) { coreContext = {true, result}; }
+  ~CoreScope() { coreContext = saved; }
+
+private:
+  CoreContext saved;
+};
+
 Value buildDecimal(OpBuilder &builder, Location loc, unsigned bits,
                    Value coefficient, Value scale) {
+  if (coreContext.active) {
+    Type type = coreContext.result;
+    if (!type || coefficientBits(type) != bits)
+      type = bits == 64 ? Type(sec::DecimalType::get(builder.getContext()))
+                        : Type(sec::Decimal128Type::get(builder.getContext()));
+    return sec::DecimalFromPartsOp::create(builder, loc, type, coefficient, scale);
+  }
   Value value = LLVM::UndefOp::create(builder, loc,
                                       carrierType(builder.getContext(), bits));
   value = LLVM::InsertValueOp::create(builder, loc, value, coefficient,
@@ -71,7 +101,15 @@ Value buildDecimal(OpBuilder &builder, Location loc, unsigned bits,
                                      ArrayRef<int64_t>{1});
 }
 
+// The coefficient (0) or scale (1) of a decimal: a carrier field, or, before
+// physical layout, a sec.decimal.parts result.
 Value field(OpBuilder &builder, Location loc, Value decimal, int64_t index) {
+  if (!isa<LLVM::LLVMStructType>(decimal.getType())) {
+    auto parts = sec::DecimalPartsOp::create(
+        builder, loc, builder.getIntegerType(coefficientBits(decimal.getType())),
+        builder.getI32Type(), decimal);
+    return parts->getResult(index);
+  }
   return LLVM::ExtractValueOp::create(builder, loc, decimal,
                                       ArrayRef<int64_t>{index});
 }
@@ -117,6 +155,9 @@ Value powerOfTen(OpBuilder &builder, Location loc, unsigned wide,
 // L = 19 (i64) or 38 (i128) digits makes the scaled side dominate every
 // coefficient magnitude, so it is replaced by signum(c)·10^(L+1); otherwise
 // |c|·10^d < 2^(2W-1) and the product is exact.
+Value compareExactParts(OpBuilder &builder, Location loc, unsigned wide, unsigned limit,
+                        arith::CmpIPredicate predicate, Value ca, Value sa, Value cb, Value sb);
+
 Value compareDecimals(OpBuilder &builder, Location loc, unsigned bits,
                       arith::CmpIPredicate predicate, Value left, Value right) {
   unsigned wide = 2 * bits;
@@ -127,6 +168,13 @@ Value compareDecimals(OpBuilder &builder, Location loc, unsigned bits,
   Value cb = arith::ExtSIOp::create(builder, loc, wideType, field(builder, loc, right, 0));
   Value sa = arith::ExtSIOp::create(builder, loc, i64, field(builder, loc, left, 1));
   Value sb = arith::ExtSIOp::create(builder, loc, i64, field(builder, loc, right, 1));
+  return compareExactParts(builder, loc, wide, limit, predicate, ca, sa, cb, sb);
+}
+
+// The comparison of ca·10^-sa with cb·10^-sb for coefficients of `wide`
+// bits whose magnitudes stay below 10^limit, where |c|·10^limit fits `wide`.
+Value compareExactParts(OpBuilder &builder, Location loc, unsigned wide, unsigned limit,
+                        arith::CmpIPredicate predicate, Value ca, Value sa, Value cb, Value sb) {
   Value zero64 = integerConstant(builder, loc, 64, APInt(64, 0));
   Value distance = arith::SubIOp::create(builder, loc, sa, sb);
   Value scaleRight = arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::sgt, distance, zero64);
@@ -306,8 +354,11 @@ SmallVector<Value> checkedResults(OpBuilder &builder, Location loc, const Decima
   return {outcome.value, failed, reason};
 }
 
+// A widened operand. `nominal` is the scale the preferred-scale rule reads:
+// the operand's own scale, or 0 for a typed integer operand that the
+// representation had to carry at a negative scale (operators.md § 17(9a)).
 struct Operand {
-  Value coefficient, scale, isZero;
+  Value coefficient, scale, isZero, nominal;
 };
 
 Operand widen(OpBuilder &builder, Location loc, const DecimalDomain &domain, Value decimal) {
@@ -316,7 +367,43 @@ Operand widen(OpBuilder &builder, Location loc, const DecimalDomain &domain, Val
   Value scale = arith::ExtSIOp::create(builder, loc, builder.getI64Type(), field(builder, loc, decimal, 1));
   Value isZero = compare(builder, loc, arith::CmpIPredicate::eq, coefficient,
                          integerConstant(builder, loc, domain.wide, APInt(domain.wide, 0)));
-  return {coefficient, scale, isZero};
+  return {coefficient, scale, isZero, scale};
+}
+
+Value extendInteger(OpBuilder &builder, Location loc, Value value, unsigned wide);
+
+// operators.md § 17(9a), § 27.4(2): a typed integer operand as the exact
+// decimal nearest scale 0 (scale 0 when its coefficient fits, otherwise the
+// least negative scale that holds it). precisionExhausted reports an
+// integer whose minimal coefficient does not fit; ScaleOverflow cannot occur.
+DecimalOutcome representExact(OpBuilder &builder, Location loc, const DecimalDomain &domain,
+                              Value exact, Value exactScale, Value preferred);
+
+DecimalOutcome widenIntegerOperand(OpBuilder &builder, Location loc, const DecimalDomain &domain,
+                                   Value integer) {
+  DecimalDomain wider = domain;
+  unsigned width = cast<IntegerType>(integer.getType()).getWidth();
+  wider.wide = std::max(domain.wide, (width + 1 + 63) / 64 * 64);
+  Value zero = i64Constant(builder, loc, 0);
+  return representExact(builder, loc, wider, extendInteger(builder, loc, integer, wider.wide), zero, zero);
+}
+
+// The operands of a binary decimal operation; an integer side is widened
+// with its nominal scale 0 and its widening failure flag returned.
+std::pair<Operand, Operand> operandsOf(OpBuilder &builder, Location loc, const DecimalDomain &domain,
+                                       Value left, Value right, std::optional<uint32_t> integerSide,
+                                       Value &integerFailed) {
+  Value values[2] = {left, right};
+  if (integerSide) {
+    DecimalOutcome widened = widenIntegerOperand(builder, loc, domain, values[*integerSide]);
+    values[*integerSide] = widened.value;
+    integerFailed = widened.precisionExhausted;
+  }
+  Operand a = widen(builder, loc, domain, values[0]), b = widen(builder, loc, domain, values[1]);
+  Value zero = i64Constant(builder, loc, 0);
+  if (integerSide)
+    (*integerSide == 0 ? a : b).nominal = zero;
+  return {a, b};
 }
 
 // a ± b exactly (§ 27.1): both operands at P = max(sa, sb). A zero operand
@@ -324,9 +411,9 @@ Operand widen(OpBuilder &builder, Location loc, const DecimalDomain &domain, Val
 // nonzero operands farther apart than `farLimit` digits need more digits
 // than the coefficient holds (PrecisionExhausted).
 DecimalOutcome addOrSubtract(OpBuilder &builder, Location loc, const DecimalDomain &domain,
-                             bool subtract, Value left, Value right) {
-  Operand a = widen(builder, loc, domain, left), b = widen(builder, loc, domain, right);
+                             bool subtract, Operand a, Operand b) {
   Value preferred = maximum(builder, loc, a.scale, b.scale);
+  Value nominal = maximum(builder, loc, a.nominal, b.nominal);
   Value leftShift = arith::SubIOp::create(builder, loc, preferred, a.scale);
   Value rightShift = arith::SubIOp::create(builder, loc, preferred, b.scale);
   Value limit = i64Constant(builder, loc, domain.farLimit);
@@ -347,7 +434,7 @@ DecimalOutcome addOrSubtract(OpBuilder &builder, Location loc, const DecimalDoma
                                         combine(scaledLeft, scaledRight)));
   Value exactScale = selectValue(builder, loc, a.isZero, b.scale,
                                  selectValue(builder, loc, b.isZero, a.scale, preferred));
-  DecimalOutcome outcome = representExact(builder, loc, domain, exact, exactScale, preferred);
+  DecimalOutcome outcome = representExact(builder, loc, domain, exact, exactScale, nominal);
   Value bothNonzero = arith::AndIOp::create(
       builder, loc, arith::XOrIOp::create(builder, loc, a.isZero, integerConstant(builder, loc, 1, APInt(1, 1))),
       arith::XOrIOp::create(builder, loc, b.isZero, integerConstant(builder, loc, 1, APInt(1, 1))));
@@ -362,13 +449,25 @@ DecimalOutcome addOrSubtract(OpBuilder &builder, Location loc, const DecimalDoma
 // a · b: exact product at sa + sb, an exactly zero product at max(sa, sb)
 // (§ 27.1(5a)).
 DecimalOutcome multiply(OpBuilder &builder, Location loc, const DecimalDomain &domain,
-                        Value left, Value right) {
-  Operand a = widen(builder, loc, domain, left), b = widen(builder, loc, domain, right);
+                        Operand a, Operand b) {
   Value exact = arith::MulIOp::create(builder, loc, a.coefficient, b.coefficient);
   Value sum = arith::AddIOp::create(builder, loc, a.scale, b.scale);
   Value productIsZero = arith::OrIOp::create(builder, loc, a.isZero, b.isZero);
-  Value preferred = selectValue(builder, loc, productIsZero, maximum(builder, loc, a.scale, b.scale), sum);
+  Value preferred = selectValue(builder, loc, productIsZero, maximum(builder, loc, a.nominal, b.nominal),
+                                arith::AddIOp::create(builder, loc, a.nominal, b.nominal));
   return representExact(builder, loc, domain, exact, sum, preferred);
+}
+
+// The value-based forms used by unit conversions: plain decimal operands.
+DecimalOutcome multiply(OpBuilder &builder, Location loc, const DecimalDomain &domain,
+                        Value left, Value right) {
+  return multiply(builder, loc, domain, widen(builder, loc, domain, left), widen(builder, loc, domain, right));
+}
+
+DecimalOutcome addOrSubtract(OpBuilder &builder, Location loc, const DecimalDomain &domain,
+                             bool subtract, Value left, Value right) {
+  return addOrSubtract(builder, loc, domain, subtract, widen(builder, loc, domain, left),
+                       widen(builder, loc, domain, right));
 }
 
 DecimalOutcome negate(OpBuilder &builder, Location loc, const DecimalDomain &domain, Value value) {
@@ -468,13 +567,12 @@ Value roundedQuotient(OpBuilder &builder, Location loc, const DecimalDomain &dom
 // NearestEven-rounded coefficient fits, keeping the whole-number part, is
 // selected; a quotient whose whole part cannot be kept fails.
 DecimalOutcome divide(OpBuilder &builder, Location loc, const DecimalDomain &domain,
-                      Value left, Value right, Value &divisionByZero) {
+                      Operand a, Operand b, Value &divisionByZero) {
   unsigned wide = domain.wide;
-  Operand a = widen(builder, loc, domain, left), b = widen(builder, loc, domain, right);
   divisionByZero = b.isZero;
   Value one = integerConstant(builder, loc, wide, APInt(wide, 1));
   Value divisor = selectValue(builder, loc, b.isZero, one, b.coefficient);
-  Value preferred = maximum(builder, loc, a.scale, b.scale);
+  Value preferred = maximum(builder, loc, a.nominal, b.nominal);
   // Exact path: |cb| = 2^x·5^y·r with gcd(r, 10) = 1.
   auto [withoutTwos, twos] = removeFactor(builder, loc, wide, absolute(builder, loc, divisor), 2);
   auto [rest, fives] = removeFactor(builder, loc, wide, withoutTwos, 5);
@@ -590,9 +688,8 @@ Value powerOfTenModulo(OpBuilder &builder, Location loc, unsigned wide, Value ex
 // scaled past every dividend magnitude leaves the dividend unchanged; a
 // dividend scaled by 10^d is reduced modulo |b| first.
 DecimalOutcome remainder(OpBuilder &builder, Location loc, const DecimalDomain &domain,
-                         Value left, Value right, Value &divisionByZero) {
+                         Operand a, Operand b, Value &divisionByZero) {
   unsigned wide = domain.wide;
-  Operand a = widen(builder, loc, domain, left), b = widen(builder, loc, domain, right);
   divisionByZero = b.isZero;
   Value one = integerConstant(builder, loc, wide, APInt(wide, 1));
   Value divisor = selectValue(builder, loc, b.isZero, one, b.coefficient);
@@ -627,7 +724,8 @@ DecimalOutcome remainder(OpBuilder &builder, Location loc, const DecimalDomain &
                                         compare(builder, loc, arith::CmpIPredicate::slt, divisorShift, zero64),
                                         dividendCase,
                                         arith::RemSIOp::create(builder, loc, a.coefficient, divisor)));
-  DecimalOutcome outcome = representExact(builder, loc, domain, exact, preferred, preferred);
+  DecimalOutcome outcome = representExact(builder, loc, domain, exact, preferred,
+                                          maximum(builder, loc, a.nominal, b.nominal));
   Value valid = notValue(builder, loc, b.isZero);
   outcome.precisionExhausted = arith::AndIOp::create(builder, loc, outcome.precisionExhausted, valid);
   outcome.scaleOverflow = arith::AndIOp::create(builder, loc, outcome.scaleOverflow, valid);
@@ -716,7 +814,7 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::DecimalBinaryCheckedOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    unsigned bits = coefficientBits(op.getLeft().getType());
+    unsigned bits = op.getNumResults() == 3 ? coefficientBits(op->getResult(0).getType()) : 0;
     StringRef kind = op.getKind();
     if (!bits || op.getNumResults() != 3)
       return rewriter.notifyMatchFailure(op, "requires a checked decimal operation");
@@ -730,16 +828,29 @@ public:
       rewriter.replaceOp(op, checkedResults(rewriter, loc, outcome, divisionByZero));
       return success();
     }
+    // operators.md § 17(9a): a typed integer operand widens before the
+    // operation; an integer with no exact coefficient fails the operation
+    // with PrecisionExhausted (§ 27.4(2)) ahead of any operation failure.
+    Value integerFailed;
+    auto [a, b] = operandsOf(rewriter, loc, domain, adaptor.getLeft(), adaptor.getRight(),
+                             op.getIntegerOperand(), integerFailed);
     if (kind == "mul")
-      outcome = multiply(rewriter, loc, domain, adaptor.getLeft(), adaptor.getRight());
+      outcome = multiply(rewriter, loc, domain, a, b);
     else if (kind == "add" || kind == "sub")
-      outcome = addOrSubtract(rewriter, loc, domain, kind == "sub", adaptor.getLeft(), adaptor.getRight());
+      outcome = addOrSubtract(rewriter, loc, domain, kind == "sub", a, b);
     else if (kind == "div")
-      outcome = divide(rewriter, loc, domain, adaptor.getLeft(), adaptor.getRight(), divisionByZero);
+      outcome = divide(rewriter, loc, domain, a, b, divisionByZero);
     else if (kind == "rem")
-      outcome = remainder(rewriter, loc, domain, adaptor.getLeft(), adaptor.getRight(), divisionByZero);
+      outcome = remainder(rewriter, loc, domain, a, b, divisionByZero);
     else
       return rewriter.notifyMatchFailure(op, "unknown decimal arithmetic kind");
+    if (integerFailed) {
+      Value kept = notValue(rewriter, loc, integerFailed);
+      outcome.precisionExhausted = arith::OrIOp::create(rewriter, loc, outcome.precisionExhausted, integerFailed);
+      outcome.scaleOverflow = arith::AndIOp::create(rewriter, loc, outcome.scaleOverflow, kept);
+      if (divisionByZero)
+        divisionByZero = arith::AndIOp::create(rewriter, loc, divisionByZero, kept);
+    }
     rewriter.replaceOp(op, checkedResults(rewriter, loc, outcome, divisionByZero));
     return success();
   }
@@ -876,10 +987,153 @@ public:
   }
 };
 
+// round(numerator / divisor) once by a canonical rounding kind; defined
+// with the unit conversions below.
+FailureOr<Value> roundedQuotient(OpBuilder &builder, Location loc, unsigned wide, Value numerator,
+                                 Value divisor, StringRef mode, Value *inexactOut);
+
+// RoundTo(scale[, mode]) (core-library.md § 10.5(2)-(3)): with d = t - s, a
+// finer target multiplies the coefficient by 10^d and is PrecisionExhausted
+// when it leaves the coefficient domain; a coarser one divides by 10^-d and
+// rounds once by the mode (a distance beyond digits+1 behaves like digits+1,
+// whose divisor already exceeds twice every coefficient), which always fits.
+// Zero rounds to every scale. The result carries exactly the requested scale.
+class DecimalRoundToLowering : public OpConversionPattern<sec::DecimalRoundToOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalRoundToOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    unsigned bits = coefficientBits(op.getValue().getType());
+    if (!bits)
+      return rewriter.notifyMatchFailure(op, "requires a decimal value");
+    Location loc = op.getLoc();
+    DecimalDomain domain = domainFor(bits);
+    Operand a = widen(rewriter, loc, domain, adaptor.getValue());
+    Value requested = adaptor.getScale();
+    auto i32 = rewriter.getI32Type();
+    if (requested.getType() != i32)
+      requested = rewriter.create<UnrealizedConversionCastOp>(loc, i32, requested).getResult(0);
+    Value target = arith::ExtSIOp::create(rewriter, loc, rewriter.getI64Type(), requested);
+    Value distance = arith::SubIOp::create(rewriter, loc, target, a.scale);
+    Value zero64 = i64Constant(rewriter, loc, 0);
+    Value finer = compare(rewriter, loc, arith::CmpIPredicate::sge, distance, zero64);
+    Value magnitude = selectValue(rewriter, loc, finer, distance,
+                                  arith::SubIOp::create(rewriter, loc, zero64, distance));
+    Value limit = i64Constant(rewriter, loc, domain.digits + 1);
+    Value far = compare(rewriter, loc, arith::CmpIPredicate::sgt, magnitude, limit);
+    Value power = powerOfTen(rewriter, loc, domain.wide, minimum(rewriter, loc, magnitude, limit));
+    Value product = arith::MulIOp::create(rewriter, loc, a.coefficient, power);
+    FailureOr<Value> rounded = roundedQuotient(rewriter, loc, domain.wide, a.coefficient, power, op.getMode(), nullptr);
+    if (failed(rounded))
+      return rewriter.notifyMatchFailure(op, "unknown rounding");
+    Value wideZero = integerConstant(rewriter, loc, domain.wide, APInt(domain.wide, 0));
+    Value nonzero = notValue(rewriter, loc, a.isZero);
+    Value exhausted = arith::AndIOp::create(
+        rewriter, loc, arith::AndIOp::create(rewriter, loc, finer, nonzero),
+        arith::OrIOp::create(rewriter, loc, far,
+                             notValue(rewriter, loc, fitsCoefficient(rewriter, loc, domain, product))));
+    Value coefficient = selectValue(rewriter, loc, a.isZero, wideZero,
+                                    selectValue(rewriter, loc, finer, product, *rounded));
+    coefficient = selectValue(rewriter, loc, exhausted, wideZero, coefficient);
+    coefficient = arith::TruncIOp::create(rewriter, loc, rewriter.getIntegerType(bits), coefficient);
+    Value result = buildDecimal(rewriter, loc, bits, coefficient, requested);
+    rewriter.replaceOp(op, ValueRange{result, exhausted});
+    return success();
+  }
+};
+
+// Abs() (core-library.md § 10.5(1)): the coefficient's magnitude at the
+// same scale; only the minimum coefficient has no magnitude in the domain and
+// fails with OverflowError.Overflow.
+class DecimalAbsLowering : public OpConversionPattern<sec::DecimalAbsOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalAbsOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    unsigned bits = coefficientBits(op.getValue().getType());
+    if (!bits)
+      return rewriter.notifyMatchFailure(op, "requires a decimal value");
+    Location loc = op.getLoc();
+    DecimalDomain domain = domainFor(bits);
+    Operand a = widen(rewriter, loc, domain, adaptor.getValue());
+    Value wideZero = integerConstant(rewriter, loc, domain.wide, APInt(domain.wide, 0));
+    Value negative = compare(rewriter, loc, arith::CmpIPredicate::slt, a.coefficient, wideZero);
+    Value magnitude = selectValue(rewriter, loc, negative,
+                                  arith::SubIOp::create(rewriter, loc, wideZero, a.coefficient), a.coefficient);
+    Value failed = notValue(rewriter, loc, fitsCoefficient(rewriter, loc, domain, magnitude));
+    Value coefficient = selectValue(rewriter, loc, failed, wideZero, magnitude);
+    coefficient = arith::TruncIOp::create(rewriter, loc, rewriter.getIntegerType(bits), coefficient);
+    Value scale = arith::TruncIOp::create(rewriter, loc, rewriter.getI32Type(), a.scale);
+    rewriter.replaceOp(op, ValueRange{buildDecimal(rewriter, loc, bits, coefficient, scale), failed});
+    return success();
+  }
+};
+
+// Floor/Ceiling/Truncate/Round (core-library.md § 10.5(4)): a fractional
+// value (s > 0) rounds once by the mode to an integer, which always fits at
+// scale 0 because a fractional coefficient has fewer whole digits than the
+// coefficient holds; an already integral value (s <= 0) is unchanged. Either
+// way the result prefers scale 0 and otherwise takes the nearest exact scale.
+class DecimalIntegralLowering : public OpConversionPattern<sec::DecimalIntegralOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalIntegralOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    unsigned bits = coefficientBits(op.getValue().getType());
+    if (!bits)
+      return rewriter.notifyMatchFailure(op, "requires a decimal value");
+    Location loc = op.getLoc();
+    DecimalDomain domain = domainFor(bits);
+    Operand a = widen(rewriter, loc, domain, adaptor.getValue());
+    Value zero64 = i64Constant(rewriter, loc, 0);
+    Value fractional = compare(rewriter, loc, arith::CmpIPredicate::sgt, a.scale, zero64);
+    Value down = minimum(rewriter, loc, maximum(rewriter, loc, a.scale, zero64), i64Constant(rewriter, loc, domain.digits + 1));
+    FailureOr<Value> rounded = roundedQuotient(rewriter, loc, domain.wide, a.coefficient,
+                                               powerOfTen(rewriter, loc, domain.wide, down), op.getMode(), nullptr);
+    if (failed(rounded))
+      return rewriter.notifyMatchFailure(op, "unknown rounding");
+    Value exact = selectValue(rewriter, loc, fractional, *rounded, a.coefficient);
+    Value exactScale = selectValue(rewriter, loc, fractional, zero64, a.scale);
+    DecimalOutcome outcome = representExact(rewriter, loc, domain, exact, exactScale, zero64);
+    rewriter.replaceOp(op, outcome.value);
+    return success();
+  }
+};
+
+// Normalize() (core-library.md § 10.5(5)): the minimal exact scale, never
+// below int32.Min, and coefficient zero at scale zero for any zero.
+class DecimalNormalizeLowering : public OpConversionPattern<sec::DecimalNormalizeOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalNormalizeOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    unsigned bits = coefficientBits(op.getValue().getType());
+    if (!bits)
+      return rewriter.notifyMatchFailure(op, "requires a decimal value");
+    Location loc = op.getLoc();
+    DecimalDomain domain = domainFor(bits);
+    Operand a = widen(rewriter, loc, domain, adaptor.getValue());
+    Value lowest = i64Constant(rewriter, loc, std::numeric_limits<int32_t>::min());
+    Value zero64 = i64Constant(rewriter, loc, 0);
+    DecimalOutcome outcome = representExact(rewriter, loc, domain, a.coefficient, a.scale, lowest);
+    // representExact keeps a zero at the clamped preferred scale; Normalize
+    // puts every zero at scale zero.
+    Value zero = buildDecimal(rewriter, loc, bits,
+                              integerConstant(rewriter, loc, bits, APInt(bits, 0)),
+                              arith::TruncIOp::create(rewriter, loc, rewriter.getI32Type(), zero64));
+    rewriter.replaceOp(op, selectValue(rewriter, loc, a.isZero, zero, outcome.value));
+    return success();
+  }
+};
+
+// The decimal digits of 2^bits, at least those of every value of a
+// bits-wide integer: 39 for 128 bits and 78 for 256 bits.
+unsigned targetDecimalDigits(unsigned bits) { return bits * 30103 / 100000 + 1; }
+
 // units.md § 30 (MD-047): the decimal c·10^-s rounds once to an integer and
 // is range-checked against the integer candidate. For s <= 0 the value is
-// already integral: c·10^min(-s, 40) in the wide domain (a nonzero value
-// with -s > 39 exceeds every 128-bit target anyway). For s > 0 the quotient
+// already integral: c·10^min(-s, upCap) in the wide domain (a nonzero value
+// with -s at least the target's decimal digits + 1 exceeds its range). For s > 0 the quotient
 // truncates toward zero and the mode decides one step away from zero from
 // the remainder; a scale beyond digits+1 behaves like digits+1 because the
 // divisor already exceeds twice every coefficient.
@@ -893,15 +1147,21 @@ public:
     if (!bits || !target)
       return rewriter.notifyMatchFailure(op, "requires a decimal value and a resolved integer candidate");
     Location loc = op.getLoc();
+    // A nonzero c·10^-s with -s >= upCap exceeds every value of the target
+    // (40 for targets of at most 128 bits, 79 for 256 bits). The wide domain
+    // holds the coefficient times 10^upCap with a sign bit, and so every
+    // candidate value.
+    unsigned upCap = targetDecimalDigits(target.getWidth()) + 1;
     DecimalDomain domain = domainFor(bits);
+    domain.wide = std::max(domain.wide, (bits + 4 * upCap + 1 + 63) / 64 * 64);
     unsigned wide = domain.wide;
     Operand a = widen(rewriter, loc, domain, adaptor.getValue());
     Value zero64 = i64Constant(rewriter, loc, 0);
     Value wideZero = integerConstant(rewriter, loc, wide, APInt(wide, 0));
     Value wideOne = integerConstant(rewriter, loc, wide, APInt(wide, 1));
     Value fractional = compare(rewriter, loc, arith::CmpIPredicate::sgt, a.scale, zero64);
-    // s <= 0: multiply by 10^min(-s, 40).
-    Value up = minimum(rewriter, loc, arith::SubIOp::create(rewriter, loc, zero64, a.scale), i64Constant(rewriter, loc, 40));
+    // s <= 0: multiply by 10^min(-s, upCap).
+    Value up = minimum(rewriter, loc, arith::SubIOp::create(rewriter, loc, zero64, a.scale), i64Constant(rewriter, loc, upCap));
     up = maximum(rewriter, loc, up, zero64);
     Value product = arith::MulIOp::create(rewriter, loc, a.coefficient, powerOfTen(rewriter, loc, wide, up));
     // s > 0: divide by 10^min(s, digits + 1) and round by the mode.
@@ -944,11 +1204,380 @@ public:
         rewriter, loc,
         compare(rewriter, loc, arith::CmpIPredicate::sge, integral, integerConstant(rewriter, loc, wide, low)),
         compare(rewriter, loc, arith::CmpIPredicate::sle, integral, integerConstant(rewriter, loc, wide, high)));
-    Value failed = notValue(rewriter, loc, fits);
+    Value outOfRange = notValue(rewriter, loc, fits);
     Value candidate = arith::TruncIOp::create(rewriter, loc, IntegerType::get(rewriter.getContext(), width), integral);
     if (candidate.getType() != target)
       candidate = rewriter.create<UnrealizedConversionCastOp>(loc, target, candidate).getResult(0);
-    rewriter.replaceOp(op, ValueRange{candidate, failed, failed});
+    if (op.getReasons().size() == 2) {
+      // Exact conversion: a fractional remainder is PrecisionLoss, reported
+      // only when the integral part is in range (OutOfRange first).
+      Value loss = arith::AndIOp::create(rewriter, loc, arith::AndIOp::create(rewriter, loc, fractional, inexact), fits);
+      Value failed = arith::OrIOp::create(rewriter, loc, outOfRange, loss);
+      rewriter.replaceOp(op, ValueRange{candidate, failed, outOfRange, loss});
+      return success();
+    }
+    rewriter.replaceOp(op, ValueRange{candidate, outOfRange, outOfRange});
+    return success();
+  }
+};
+
+// Exact explicit conversion into a decimal (types.md § 25): an integer
+// source is N·10^0, a decimal source c·10^-s; the result is the exact value
+// at the nearest exact scale to the source scale in the target domain, and a
+// value whose minimal coefficient does not fit is PrecisionLoss. A proven
+// exact conversion has no flags.
+// A builtin Sec integer as a signless wide value; defined below.
+Value extendInteger(OpBuilder &builder, Location loc, Value value, unsigned wide);
+
+// Binary-float conversions (core-library.md § 10.6(2), types.md § 25,
+// lowering v17 § 6). Every step is exact integer arithmetic on the decimal's
+// coefficient and scale and on the float's bit fields; no host float, helper
+// or libm call is involved.
+//
+// A binary format is its total bits, precision P (with the hidden bit), the
+// normal exponent range [emin, emax] and its bias. powerLimit is the
+// smallest k with 10^k beyond the finite range, and tinyExponent the
+// smallest t with 10^-t below half the least subnormal.
+struct BinaryFormat {
+  unsigned bits, precision;
+  int64_t emin, emax, bias, powerLimit, tinyExponent;
+};
+
+std::optional<BinaryFormat> binaryFormat(Type type) {
+  if (type.isF32())
+    return BinaryFormat{32, 24, -126, 127, 127, 39, 46};
+  if (type.isF64())
+    return BinaryFormat{64, 53, -1022, 1023, 1023, 309, 325};
+  return std::nullopt;
+}
+
+// The bits needed to hold the unsigned value n.
+unsigned bitsFor(uint64_t n) { return n == 0 ? 1 : 64 - llvm::countl_zero(n); }
+
+// base^exponent for 0 <= exponent < 2^exponentBits in `wide` bits.
+Value powerIn(OpBuilder &builder, Location loc, unsigned wide, unsigned base, Value exponent,
+              unsigned exponentBits) {
+  Value result = integerConstant(builder, loc, wide, APInt(wide, 1));
+  APInt factor(wide, base);
+  for (unsigned bit = 0; bit < exponentBits; ++bit) {
+    Value set = compare(builder, loc, arith::CmpIPredicate::ne,
+                        arith::AndIOp::create(builder, loc, exponent, i64Constant(builder, loc, 1ll << bit)),
+                        i64Constant(builder, loc, 0));
+    result = selectValue(builder, loc, set,
+                         arith::MulIOp::create(builder, loc, result, integerConstant(builder, loc, wide, factor)),
+                         result);
+    factor = factor * factor;
+  }
+  return result;
+}
+
+// A non-negative i64 amount as a `wide`-bit shift amount.
+Value shiftAmount(OpBuilder &builder, Location loc, unsigned wide, Value amount) {
+  return arith::ExtUIOp::create(builder, loc, builder.getIntegerType(wide), amount);
+}
+
+// The number of significant bits of the unsigned `wide`-bit value, as i64.
+Value bitLength(OpBuilder &builder, Location loc, unsigned wide, Value value) {
+  Value zero = integerConstant(builder, loc, wide, APInt(wide, 0));
+  Value length = i64Constant(builder, loc, 0);
+  unsigned step = 1;
+  while (step * 2 < wide)
+    step *= 2;
+  for (; step >= 1; step /= 2) {
+    Value shifted = arith::ShRUIOp::create(builder, loc, value,
+                                           integerConstant(builder, loc, wide, APInt(wide, step)));
+    Value nonzero = compare(builder, loc, arith::CmpIPredicate::ne, shifted, zero);
+    value = selectValue(builder, loc, nonzero, shifted, value);
+    length = selectValue(builder, loc, nonzero,
+                         arith::AddIOp::create(builder, loc, length, i64Constant(builder, loc, step)), length);
+  }
+  Value last = compare(builder, loc, arith::CmpIPredicate::ne, value, zero);
+  return arith::AddIOp::create(builder, loc, length,
+                               arith::ExtUIOp::create(builder, loc, builder.getI64Type(), last));
+}
+
+// The IEEE bits of magnitude·2^exponent (plus a nonzero tail below its last
+// bit when sticky), rounded once by mode at precision P with subnormals.
+// overflow reports a rounded value beyond the finite range; inexact any
+// discarded bit. A negative value keeps its sign, also when it rounds to
+// zero. The caller guarantees magnitude < 2^(wide-2) and, when sticky can
+// hold, at least P+2 significant bits.
+struct BinaryOutcome {
+  Value bits, overflow, inexact;
+};
+
+FailureOr<BinaryOutcome> roundToBinary(OpBuilder &builder, Location loc, unsigned wide,
+                                       const BinaryFormat &format, Value magnitude, Value exponent,
+                                       Value sticky, Value negative, StringRef mode) {
+  auto c = [&](int64_t value) { return i64Constant(builder, loc, value); };
+  auto w = [&](const APInt &value) { return integerConstant(builder, loc, wide, value); };
+  Value zeroW = w(APInt(wide, 0)), oneW = w(APInt(wide, 1));
+  Value isZero = compare(builder, loc, arith::CmpIPredicate::eq, magnitude, zeroW);
+  Value length = bitLength(builder, loc, wide, magnitude);
+  Value top = arith::AddIOp::create(builder, loc, arith::SubIOp::create(builder, loc, length, c(1)), exponent);
+  Value precision = c(format.precision);
+  Value normal = compare(builder, loc, arith::CmpIPredicate::sge, top, c(format.emin));
+  Value keep = selectValue(builder, loc, normal, precision,
+                           arith::SubIOp::create(builder, loc, precision,
+                                                 arith::SubIOp::create(builder, loc, c(format.emin), top)));
+  keep = maximum(builder, loc, keep, c(-1));
+  Value shift = arith::SubIOp::create(builder, loc, length, keep);
+  Value positive = compare(builder, loc, arith::CmpIPredicate::sgt, shift, c(0));
+  Value down = maximum(builder, loc, shift, c(0));
+  Value up = maximum(builder, loc, arith::SubIOp::create(builder, loc, c(0), shift), c(0));
+  Value kept = selectValue(builder, loc, positive,
+                           arith::ShRUIOp::create(builder, loc, magnitude, shiftAmount(builder, loc, wide, down)),
+                           arith::ShLIOp::create(builder, loc, magnitude, shiftAmount(builder, loc, wide, up)));
+  Value mask = arith::SubIOp::create(
+      builder, loc, arith::ShLIOp::create(builder, loc, oneW, shiftAmount(builder, loc, wide, down)), oneW);
+  Value remainder = arith::AndIOp::create(builder, loc, magnitude, mask);
+  Value half = selectValue(
+      builder, loc, positive,
+      arith::ShLIOp::create(builder, loc, oneW,
+                            shiftAmount(builder, loc, wide, maximum(builder, loc, arith::SubIOp::create(builder, loc, down, c(1)), c(0)))),
+      zeroW);
+  Value notSticky = notValue(builder, loc, sticky);
+  Value atHalf = arith::AndIOp::create(builder, loc, positive,
+                                       compare(builder, loc, arith::CmpIPredicate::eq, remainder, half));
+  Value above = arith::AndIOp::create(
+      builder, loc, positive,
+      arith::OrIOp::create(builder, loc, compare(builder, loc, arith::CmpIPredicate::ugt, remainder, half),
+                           arith::AndIOp::create(builder, loc, atHalf, sticky)));
+  Value tie = arith::AndIOp::create(builder, loc, atHalf, notSticky);
+  Value inexact = arith::OrIOp::create(
+      builder, loc,
+      arith::AndIOp::create(builder, loc, positive, compare(builder, loc, arith::CmpIPredicate::ne, remainder, zeroW)),
+      sticky);
+  Value odd = compare(builder, loc, arith::CmpIPredicate::ne, arith::AndIOp::create(builder, loc, kept, oneW), zeroW);
+  Value increment;
+  if (mode == "nearest-even")
+    increment = arith::OrIOp::create(builder, loc, above, arith::AndIOp::create(builder, loc, tie, odd));
+  else if (mode == "nearest-away")
+    increment = arith::OrIOp::create(builder, loc, above, tie);
+  else if (mode == "truncate")
+    increment = integerConstant(builder, loc, 1, APInt(1, 0));
+  else if (mode == "away-from-zero")
+    increment = inexact;
+  else if (mode == "ceiling")
+    increment = arith::AndIOp::create(builder, loc, inexact, notValue(builder, loc, negative));
+  else if (mode == "floor")
+    increment = arith::AndIOp::create(builder, loc, inexact, negative);
+  else
+    return failure();
+  kept = arith::AddIOp::create(builder, loc, kept,
+                               arith::ExtUIOp::create(builder, loc, builder.getIntegerType(wide), increment));
+  Value hidden = w(APInt(wide, 1).shl(format.precision - 1));
+  Value full = w(APInt(wide, 1).shl(format.precision));
+  Value carry = arith::AndIOp::create(builder, loc, normal,
+                                      compare(builder, loc, arith::CmpIPredicate::eq, kept, full));
+  top = arith::AddIOp::create(builder, loc, top, arith::ExtUIOp::create(builder, loc, builder.getI64Type(), carry));
+  kept = selectValue(builder, loc, carry, hidden, kept);
+  Value biased = arith::AddIOp::create(builder, loc, top, c(format.bias));
+  Value normalBits = arith::OrIOp::create(
+      builder, loc,
+      arith::ShLIOp::create(builder, loc, shiftAmount(builder, loc, wide, biased),
+                            w(APInt(wide, format.precision - 1))),
+      arith::SubIOp::create(builder, loc, kept, hidden));
+  Value bits = selectValue(builder, loc, normal, normalBits, kept);
+  bits = selectValue(builder, loc, isZero, zeroW, bits);
+  bits = selectValue(builder, loc, negative,
+                     arith::OrIOp::create(builder, loc, bits, w(APInt(wide, 1).shl(format.bits - 1))), bits);
+  Value nonzero = notValue(builder, loc, isZero);
+  Value overflow = arith::AndIOp::create(
+      builder, loc, arith::AndIOp::create(builder, loc, nonzero, normal),
+      compare(builder, loc, arith::CmpIPredicate::sgt, top, c(format.emax)));
+  return BinaryOutcome{arith::TruncIOp::create(builder, loc, builder.getIntegerType(format.bits), bits), overflow,
+                       arith::AndIOp::create(builder, loc, inexact, nonzero)};
+}
+
+// decimal.to_float: c·10^-s rounded once by the mode. For s <= 0 the value is
+// the integer |c|·10^min(-s, powerLimit); beyond the limit every nonzero
+// value is out of range already. For s > 0 it is the quotient
+// floor(|c|·2^K / 10^min(s, S)) with the remainder as sticky bit, where
+// S = digits + tinyExponent puts every nonzero value below half the least
+// subnormal (a larger scale rounds the same way) and K keeps at least P+2
+// significant quotient bits.
+class DecimalToFloatLowering : public OpConversionPattern<sec::DecimalToFloatOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalToFloatOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    unsigned bits = coefficientBits(op.getValue().getType());
+    Type floatType = getTypeConverter()->convertType(op.getCandidate().getType());
+    std::optional<BinaryFormat> format = floatType ? binaryFormat(floatType) : std::nullopt;
+    if (!bits || !format)
+      return rewriter.notifyMatchFailure(op, "requires a decimal value and a resolved f32/f64 candidate");
+    Location loc = op.getLoc();
+    DecimalDomain domain = domainFor(bits);
+    int64_t tiny = domain.digits + format->tinyExponent;
+    int64_t quotientShift = (tiny * 3322) / 1000 + 1 + format->precision + 2;
+    unsigned wide = std::max<unsigned>(bits + quotientShift, bits + (format->powerLimit * 3322) / 1000 + 1) + 4;
+    wide = (wide + 63) / 64 * 64;
+    auto c = [&](int64_t value) { return i64Constant(rewriter, loc, value); };
+    Value coefficient = field(rewriter, loc, adaptor.getValue(), 0);
+    Value scale = arith::ExtSIOp::create(rewriter, loc, rewriter.getI64Type(), field(rewriter, loc, adaptor.getValue(), 1));
+    Value negative = compare(rewriter, loc, arith::CmpIPredicate::slt, coefficient,
+                             integerConstant(rewriter, loc, bits, APInt(bits, 0)));
+    Value wideCoefficient = arith::ExtSIOp::create(rewriter, loc, rewriter.getIntegerType(wide), coefficient);
+    Value zeroW = integerConstant(rewriter, loc, wide, APInt(wide, 0));
+    Value magnitude = selectValue(rewriter, loc, negative,
+                                  arith::SubIOp::create(rewriter, loc, zeroW, wideCoefficient), wideCoefficient);
+    Value fractional = compare(rewriter, loc, arith::CmpIPredicate::sgt, scale, c(0));
+    Value up = minimum(rewriter, loc, maximum(rewriter, loc, arith::SubIOp::create(rewriter, loc, c(0), scale), c(0)),
+                       c(format->powerLimit));
+    Value integral = arith::MulIOp::create(rewriter, loc, magnitude,
+                                           powerIn(rewriter, loc, wide, 10, up, bitsFor(format->powerLimit)));
+    Value down = minimum(rewriter, loc, maximum(rewriter, loc, scale, c(0)), c(tiny));
+    Value numerator = arith::ShLIOp::create(rewriter, loc, magnitude,
+                                            integerConstant(rewriter, loc, wide, APInt(wide, quotientShift)));
+    Value denominator = powerIn(rewriter, loc, wide, 10, down, bitsFor(tiny));
+    Value quotient = arith::DivUIOp::create(rewriter, loc, numerator, denominator);
+    Value remainder = arith::RemUIOp::create(rewriter, loc, numerator, denominator);
+    Value sticky = arith::AndIOp::create(rewriter, loc, fractional,
+                                         compare(rewriter, loc, arith::CmpIPredicate::ne, remainder, zeroW));
+    FailureOr<BinaryOutcome> outcome = roundToBinary(
+        rewriter, loc, wide, *format, selectValue(rewriter, loc, fractional, quotient, integral),
+        selectValue(rewriter, loc, fractional, c(-quotientShift), c(0)), sticky, negative, op.getMode());
+    if (failed(outcome))
+      return rewriter.notifyMatchFailure(op, "unknown rounding");
+    Value candidate = arith::BitcastOp::create(rewriter, loc, floatType, outcome->bits);
+    if (candidate.getType() != op.getCandidate().getType())
+      candidate = rewriter.create<UnrealizedConversionCastOp>(loc, op.getCandidate().getType(), candidate).getResult(0);
+    switch (op.getFailures().size()) {
+    case 0:
+      rewriter.replaceOp(op, candidate);
+      return success();
+    case 1:
+      rewriter.replaceOp(op, ValueRange{candidate, outcome->overflow, outcome->overflow});
+      return success();
+    default: {
+      // Exact float(d): OutOfRange first, then any lost bit.
+      Value loss = arith::AndIOp::create(rewriter, loc, outcome->inexact, notValue(rewriter, loc, outcome->overflow));
+      Value failedFlag = arith::OrIOp::create(rewriter, loc, outcome->overflow, loss);
+      rewriter.replaceOp(op, ValueRange{candidate, failedFlag, outcome->overflow, loss});
+      return success();
+    }
+    }
+  }
+};
+
+// The exact binary rational of an IEEE value as m·2^e with m odd (or zero),
+// in i64, and whether the value is NaN or infinite.
+struct BinaryRational {
+  Value significand, exponent, negative, nonFinite;
+};
+
+BinaryRational unpackBinary(OpBuilder &builder, Location loc, const BinaryFormat &format, Value value) {
+  auto c = [&](int64_t v) { return i64Constant(builder, loc, v); };
+  Value raw = arith::BitcastOp::create(builder, loc, builder.getIntegerType(format.bits), value);
+  if (format.bits < 64)
+    raw = arith::ExtUIOp::create(builder, loc, builder.getI64Type(), raw);
+  int64_t fractionBits = format.precision - 1;
+  int64_t exponentMask = (1ll << (format.bits - format.precision)) - 1;
+  Value negative = compare(builder, loc, arith::CmpIPredicate::ne,
+                           arith::ShRUIOp::create(builder, loc, raw, c(format.bits - 1)), c(0));
+  Value field = arith::AndIOp::create(builder, loc, arith::ShRUIOp::create(builder, loc, raw, c(fractionBits)),
+                                      c(exponentMask));
+  Value fraction = arith::AndIOp::create(builder, loc, raw, c((1ll << fractionBits) - 1));
+  Value nonFinite = compare(builder, loc, arith::CmpIPredicate::eq, field, c(exponentMask));
+  Value subnormal = compare(builder, loc, arith::CmpIPredicate::eq, field, c(0));
+  Value significand = selectValue(builder, loc, subnormal, fraction,
+                                  arith::OrIOp::create(builder, loc, fraction, c(1ll << fractionBits)));
+  Value exponent = arith::SubIOp::create(builder, loc, selectValue(builder, loc, subnormal, c(1), field),
+                                         c(format.bias + fractionBits));
+  for (int64_t group : {32, 16, 8, 4, 2, 1}) {
+    Value low = arith::AndIOp::create(builder, loc, significand, c((1ll << group) - 1));
+    Value strip = arith::AndIOp::create(builder, loc, compare(builder, loc, arith::CmpIPredicate::eq, low, c(0)),
+                                        compare(builder, loc, arith::CmpIPredicate::ne, significand, c(0)));
+    significand = selectValue(builder, loc, strip, arith::ShRUIOp::create(builder, loc, significand, c(group)), significand);
+    exponent = selectValue(builder, loc, strip, arith::AddIOp::create(builder, loc, exponent, c(group)), exponent);
+  }
+  return {significand, exponent, negative, nonFinite};
+}
+
+class DecimalConvertLowering : public OpConversionPattern<sec::DecimalConvertOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalConvertOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    unsigned bits = coefficientBits(op.getResult().getType());
+    if (!bits)
+      return rewriter.notifyMatchFailure(op, "requires a decimal result");
+    Location loc = op.getLoc();
+    DecimalDomain domain = domainFor(bits);
+    Value exact, scale;
+    if (unsigned sourceBits = coefficientBits(op.getValue().getType())) {
+      Operand a = widen(rewriter, loc, domainFor(sourceBits), adaptor.getValue());
+      auto wideType = rewriter.getIntegerType(domain.wide);
+      unsigned sourceWide = cast<IntegerType>(a.coefficient.getType()).getWidth();
+      exact = sourceWide < domain.wide ? arith::ExtSIOp::create(rewriter, loc, wideType, a.coefficient).getResult()
+              : sourceWide > domain.wide ? arith::TruncIOp::create(rewriter, loc, wideType, a.coefficient).getResult()
+                                         : a.coefficient;
+      scale = a.scale;
+    } else if (auto integer = dyn_cast<IntegerType>(adaptor.getValue().getType())) {
+      // An integer source keeps its value and sign in the wide domain:
+      // int256/uint256 into a 64-bit coefficient need more than i256.
+      domain.wide = std::max(domain.wide, (integer.getWidth() + 1 + 63) / 64 * 64);
+      exact = extendInteger(rewriter, loc, adaptor.getValue(), domain.wide);
+      scale = i64Constant(rewriter, loc, 0);
+    } else if (std::optional<BinaryFormat> format = binaryFormat(adaptor.getValue().getType())) {
+      return convertBinary(op, *format, adaptor.getValue(), domain, rewriter);
+    } else {
+      return rewriter.notifyMatchFailure(op, "requires an integer, binary-float or decimal source");
+    }
+    DecimalOutcome outcome = representExact(rewriter, loc, domain, exact, scale, scale);
+    if (op.getFlags().empty()) {
+      rewriter.replaceOp(op, outcome.value);
+      return success();
+    }
+    // No int32 scale holding the value is a loss of the value as well.
+    Value lost = arith::OrIOp::create(rewriter, loc, outcome.precisionExhausted, outcome.scaleOverflow);
+    rewriter.replaceOp(op, ValueRange{outcome.value, lost, lost});
+    return success();
+  }
+
+private:
+  // A binary float m·2^e (m odd) is exact in the decimal at the nearest
+  // exact scale to 0, as constant folding chooses (NearestDecimal):
+  //   - for e >= 0 it is m·2^e at scale 0;
+  //   - for e < 0 it is m·5^-e at scale -e.
+  // m·2^e with e > coefficient bits + 24 cannot fit: m has at most 22
+  // factors of five to trade for tens. m·5^k with k > bits/2 cannot fit
+  // either. Both are PrecisionLoss without forming the value. NaN and
+  // infinity are NonFinite.
+  LogicalResult convertBinary(sec::DecimalConvertOp op, const BinaryFormat &format, Value value,
+                              const DecimalDomain &domain, ConversionPatternRewriter &rewriter) const {
+    Location loc = op.getLoc();
+    auto c = [&](int64_t v) { return i64Constant(rewriter, loc, v); };
+    unsigned wide = domain.wide;
+    BinaryRational rational = unpackBinary(rewriter, loc, format, value);
+    int64_t twos = domain.bits + 24, fives = domain.bits / 2;
+    Value significand = arith::ExtUIOp::create(rewriter, loc, rewriter.getIntegerType(wide), rational.significand);
+    Value integral = compare(rewriter, loc, arith::CmpIPredicate::sge, rational.exponent, c(0));
+    Value up = minimum(rewriter, loc, maximum(rewriter, loc, rational.exponent, c(0)), c(twos));
+    Value fraction = arith::SubIOp::create(rewriter, loc, c(0), rational.exponent);
+    Value down = minimum(rewriter, loc, maximum(rewriter, loc, fraction, c(0)), c(fives));
+    Value exact = selectValue(
+        rewriter, loc, integral,
+        arith::ShLIOp::create(rewriter, loc, significand, shiftAmount(rewriter, loc, wide, up)),
+        arith::MulIOp::create(rewriter, loc, significand, powerIn(rewriter, loc, wide, 5, down, bitsFor(fives))));
+    Value zeroW = integerConstant(rewriter, loc, wide, APInt(wide, 0));
+    exact = selectValue(rewriter, loc, rational.negative, arith::SubIOp::create(rewriter, loc, zeroW, exact), exact);
+    Value scale = selectValue(rewriter, loc, integral, c(0), down);
+    Value beyond = arith::AndIOp::create(
+        rewriter, loc, compare(rewriter, loc, arith::CmpIPredicate::ne, rational.significand, c(0)),
+        selectValue(rewriter, loc, integral, compare(rewriter, loc, arith::CmpIPredicate::sgt, rational.exponent, c(twos)),
+                    compare(rewriter, loc, arith::CmpIPredicate::sgt, fraction, c(fives))));
+    DecimalOutcome outcome = representExact(rewriter, loc, domain, exact, scale, c(0));
+    if (op.getFlags().empty()) {
+      rewriter.replaceOp(op, outcome.value);
+      return success();
+    }
+    Value lost = arith::OrIOp::create(
+        rewriter, loc, beyond, arith::OrIOp::create(rewriter, loc, outcome.precisionExhausted, outcome.scaleOverflow));
+    lost = arith::AndIOp::create(rewriter, loc, lost, notValue(rewriter, loc, rational.nonFinite));
+    Value failedFlag = arith::OrIOp::create(rewriter, loc, rational.nonFinite, lost);
+    rewriter.replaceOp(op, ValueRange{outcome.value, failedFlag, rational.nonFinite, lost});
     return success();
   }
 };
@@ -1074,7 +1703,7 @@ public:
     const APInt &a = factor->numerator, &b = factor->denominator, &c = offset->numerator, &d = offset->denominator;
     unsigned digits = bits ? domainFor(bits).digits : 0;
     unsigned cap = digits + decimalDigits(a) + decimalDigits(d) + 2;
-    unsigned capNegative = 41 + decimalDigits(b) + decimalDigits(c) + 1;
+    unsigned capNegative = targetDecimalDigits(target.getWidth()) + 2 + decimalDigits(b) + decimalDigits(c) + 1;
     unsigned tens = bits ? 4 * std::max(cap, capNegative) : 0;
     unsigned wide = sourceBits + magnitudeBits(a) + magnitudeBits(b) + magnitudeBits(c) + magnitudeBits(d) + tens + 16;
     wide = (wide + 63) / 64 * 64;
@@ -1259,8 +1888,30 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::DecimalCmpOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    unsigned bits = coefficientBits(op.getLeft().getType());
     std::optional<arith::CmpIPredicate> predicate = comparePredicate(op.getPredicate());
+    if (std::optional<uint32_t> side = op.getIntegerOperand(); side && predicate) {
+      // operators.md § 17(9a): the exact values of a decimal and a typed
+      // integer, compared in a width that holds both magnitudes scaled by
+      // the digits of the wider one.
+      Value integer = *side == 0 ? adaptor.getLeft() : adaptor.getRight();
+      Value decimal = *side == 0 ? adaptor.getRight() : adaptor.getLeft();
+      unsigned decimalBits = coefficientBits((*side == 0 ? op.getRight() : op.getLeft()).getType());
+      unsigned integerBits = cast<IntegerType>(integer.getType()).getWidth() + 1;
+      unsigned maxBits = std::max(decimalBits, integerBits);
+      unsigned limit = targetDecimalDigits(maxBits);
+      unsigned wide = (maxBits + limit * 10 / 3 + 2 + 63) / 64 * 64;
+      Location loc = op.getLoc();
+      auto wideType = rewriter.getIntegerType(wide);
+      Value cd = arith::ExtSIOp::create(rewriter, loc, wideType, field(rewriter, loc, decimal, 0));
+      Value sd = arith::ExtSIOp::create(rewriter, loc, rewriter.getI64Type(), field(rewriter, loc, decimal, 1));
+      Value ci = extendInteger(rewriter, loc, integer, wide);
+      Value zero = i64Constant(rewriter, loc, 0);
+      rewriter.replaceOp(op, *side == 0
+                                 ? compareExactParts(rewriter, loc, wide, limit, *predicate, ci, zero, cd, sd)
+                                 : compareExactParts(rewriter, loc, wide, limit, *predicate, cd, sd, ci, zero));
+      return success();
+    }
+    unsigned bits = coefficientBits(op.getLeft().getType());
     if (!bits || bits != coefficientBits(op.getRight().getType()) || !predicate)
       return rewriter.notifyMatchFailure(op, "requires equal decimal operands");
     rewriter.replaceOp(op, compareDecimals(rewriter, op.getLoc(), bits, *predicate,
@@ -1372,6 +2023,82 @@ public:
   }
 };
 
+// The carrier of sec.decimal.parts / sec.decimal.from_parts.
+class DecimalPartsLowering : public OpConversionPattern<sec::DecimalPartsOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalPartsOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    rewriter.replaceOp(op, ValueRange{field(rewriter, loc, adaptor.getValue(), 0),
+                                      field(rewriter, loc, adaptor.getValue(), 1)});
+    return success();
+  }
+};
+
+class DecimalFromPartsLowering : public OpConversionPattern<sec::DecimalFromPartsOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::DecimalFromPartsOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOp(op, buildDecimal(rewriter, op.getLoc(), coefficientBits(op.getResult().getType()),
+                                        adaptor.getCoefficient(), adaptor.getScale()));
+    return success();
+  }
+};
+
+// One carrier pattern run in the core scope of its operation (package21
+// §§ 30-31): the same exact sequence, over parts instead of carrier fields.
+template <typename Op, typename Pattern>
+class CorePattern : public Pattern {
+public:
+  using Pattern::Pattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Type result;
+    for (Type type : op->getResultTypes())
+      if (coefficientBits(type)) {
+        result = type;
+        break;
+      }
+    CoreScope scope(result);
+    return Pattern::matchAndRewrite(op, adaptor, rewriter);
+  }
+};
+
+// --sec-lower-decimal-core (package21 §§ 30-32, lowering v17 §§ 3-9): the
+// exact decimal operations become checked signless integer sequences before
+// physical layout. Types, constants, storage and transport are unchanged.
+struct LowerDecimalCorePass : sec::impl::SecLowerDecimalCoreBase<LowerDecimalCorePass> {
+  void runOnOperation() override {
+    MLIRContext *context = &getContext();
+    TypeConverter converter;
+    converter.addConversion([](Type type) { return type; });
+    ConversionTarget target(*context);
+    target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
+    target.addIllegalOp<sec::DecimalWidenOp, sec::DecimalCmpOp, sec::DecimalUnaryOp,
+                        sec::DecimalBinaryCheckedOp, sec::DecimalScaleOp, sec::DecimalRescaleOp,
+                        sec::DecimalToIntegerOp, sec::DecimalConvertOp, sec::DecimalToFloatOp, sec::DecimalAbsOp,
+                        sec::DecimalRoundToOp, sec::DecimalIntegralOp, sec::DecimalNormalizeOp>();
+    RewritePatternSet patterns(context);
+    patterns.add<CorePattern<sec::DecimalWidenOp, DecimalWidenLowering>,
+                 CorePattern<sec::DecimalCmpOp, DecimalCompareLowering>,
+                 CorePattern<sec::DecimalUnaryOp, DecimalUnaryLowering>,
+                 CorePattern<sec::DecimalBinaryCheckedOp, DecimalBinaryLowering>,
+                 CorePattern<sec::DecimalScaleOp, DecimalScaleLowering>,
+                 CorePattern<sec::DecimalRescaleOp, DecimalRescaleLowering>,
+                 CorePattern<sec::DecimalToIntegerOp, DecimalToIntegerLowering>,
+                 CorePattern<sec::DecimalConvertOp, DecimalConvertLowering>,
+                 CorePattern<sec::DecimalToFloatOp, DecimalToFloatLowering>,
+                 CorePattern<sec::DecimalAbsOp, DecimalAbsLowering>,
+                 CorePattern<sec::DecimalRoundToOp, DecimalRoundToLowering>,
+                 CorePattern<sec::DecimalIntegralOp, DecimalIntegralLowering>,
+                 CorePattern<sec::DecimalNormalizeOp, DecimalNormalizeLowering>>(converter, context);
+    if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
+      signalPassFailure();
+  }
+};
+
 struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
   void runOnOperation() override {
     MLIRContext *context = &getContext();
@@ -1404,32 +2131,46 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
     target.addLegalDialect<LLVM::LLVMDialect, arith::ArithDialect>();
     target.markUnknownOpDynamicallyLegal(
         [&](Operation *op) { return converter.isLegal(op); });
+    // A select of whole decimals (sec-lower-decimal-core) takes the carrier.
+    target.addDynamicallyLegalOp<arith::SelectOp>(
+        [&](arith::SelectOp op) { return converter.isLegal(op.getOperation()); });
     target.addDynamicallyLegalOp<func::FuncOp>([&](func::FuncOp op) {
       return converter.isSignatureLegal(op.getFunctionType()) &&
              converter.isLegal(&op.getBody());
     });
     target.addIllegalOp<sec::ConstDecimalOp, sec::DecimalWidenOp, sec::DecimalCmpOp,
                         sec::DecimalUnaryOp, sec::DecimalBinaryCheckedOp, sec::DecimalScaleOp,
-                        sec::DecimalRescaleOp, sec::DecimalToIntegerOp, sec::UnitConvertOp,
-                        sec::UnitToIntegerOp>();
+                        sec::DecimalRescaleOp, sec::DecimalToIntegerOp, sec::DecimalConvertOp, sec::DecimalAbsOp, sec::DecimalRoundToOp,
+                        sec::DecimalIntegralOp, sec::DecimalNormalizeOp, sec::UnitConvertOp,
+                        sec::UnitToIntegerOp, sec::DecimalPartsOp, sec::DecimalFromPartsOp,
+                        sec::DecimalToFloatOp>();
     target.addDynamicallyLegalOp<sec::NamedConvertOp>(
         [](sec::NamedConvertOp op) { return coefficientBits(op.getValue().getType()) == 0; });
-    target.addDynamicallyLegalOp<sec::StorageDeclareOp>(
-        [](sec::StorageDeclareOp op) { return !isDecimalStorage(op.getStorage()); });
-    target.addDynamicallyLegalOp<sec::StorageInitOp>(
-        [](sec::StorageInitOp op) { return !isDecimalStorage(op.getStorage()); });
-    target.addDynamicallyLegalOp<sec::StorageStoreOp>(
-        [](sec::StorageStoreOp op) { return !isDecimalStorage(op.getStorage()); });
-    target.addDynamicallyLegalOp<sec::StorageLoadOp>(
-        [](sec::StorageLoadOp op) { return !isDecimalStorage(op.getStorage()); });
+    // Decimal storage becomes a stack slot; storage of an aggregate that
+    // carries decimal fields or elements keeps its storage identity but must
+    // take the converted element type like any other transport (BUG-000082).
+    target.addDynamicallyLegalOp<sec::StorageDeclareOp>([&](sec::StorageDeclareOp op) {
+      return !isDecimalStorage(op.getStorage()) && converter.isLegal(op.getOperation());
+    });
+    target.addDynamicallyLegalOp<sec::StorageInitOp>([&](sec::StorageInitOp op) {
+      return !isDecimalStorage(op.getStorage()) && converter.isLegal(op.getOperation());
+    });
+    target.addDynamicallyLegalOp<sec::StorageStoreOp>([&](sec::StorageStoreOp op) {
+      return !isDecimalStorage(op.getStorage()) && converter.isLegal(op.getOperation());
+    });
+    target.addDynamicallyLegalOp<sec::StorageLoadOp>([&](sec::StorageLoadOp op) {
+      return !isDecimalStorage(op.getStorage()) && converter.isLegal(op.getOperation());
+    });
 
     RewritePatternSet patterns(context);
     if (failed(sec::prepareDecimalStaticLowering(getOperation(), converter, target, patterns)))
       return signalPassFailure();
     patterns.add<ConstDecimalLowering, DecimalWidenLowering, DecimalCompareLowering,
                  DecimalBinaryLowering, DecimalUnaryLowering, DecimalScaleLowering,
-                 DecimalRescaleLowering, DecimalToIntegerLowering, UnitToIntegerLowering,
+                 DecimalRescaleLowering, DecimalToIntegerLowering, DecimalConvertLowering, DecimalAbsLowering, DecimalRoundToLowering,
+                 DecimalIntegralLowering, DecimalNormalizeLowering, UnitToIntegerLowering,
                  UnitConvertLowering, DecimalNamedConvertLowering,
+                 DecimalPartsLowering, DecimalFromPartsLowering, DecimalToFloatLowering,
                  DecimalFunctionLowering>(converter, context);
     // Decimal storage becomes a stack slot; it outranks the generic
     // transport, which keeps storage of containers such as Result.
@@ -1446,6 +2187,8 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
                            sec::CallDirectOp::getOperationName(),
                            cf::BranchOp::getOperationName(),
                            cf::CondBranchOp::getOperationName(),
+                           // sec-lower-decimal-core selects whole decimals.
+                           arith::SelectOp::getOperationName(),
                            sec::ResultOkOp::getOperationName(),
                            sec::ResultErrOp::getOperationName(),
                            sec::ResultIsErrOp::getOperationName(),

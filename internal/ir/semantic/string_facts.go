@@ -229,7 +229,7 @@ func DeriveStringFacts(module *Module) {
 						plan := module.StringLiterals[id-1]
 						record(StringValueFacts{Value: result.ID, Origin: StringOriginLiteral, Backing: StringBackingStaticLiteral, Encoding: StringEncodingKnownValid,
 							Lifetime: StringLifetimeStatic, Literal: id, ByteCount: plan.ByteCount, RuneCount: plan.RuneCount, Location: result.Location})
-					case op.Kind == OpNamedConvert && len(op.Operands) == 1:
+					case (op.Kind == OpNamedConvert || op.Kind == OpNamedConstructValidated) && len(op.Operands) == 1:
 						fact := inherited(result, StringOriginNamedConvert)
 						if source, ok := facts[op.Operands[0]]; ok {
 							fact.Backing, fact.Lifetime, fact.Literal = source.Backing, source.Lifetime, source.Literal
@@ -404,7 +404,7 @@ func verifyFunctionStringFacts(module *Module, fn *Function, used map[uint32]boo
 						return fmt.Errorf("string literal %%%d does not read its own payload plan", result.ID)
 					}
 					used[fact.Literal] = true
-				case op.Kind == OpNamedConvert:
+				case op.Kind == OpNamedConvert || op.Kind == OpNamedConstructValidated:
 					fact, err := expectOrigin(result, StringOriginNamedConvert)
 					if err != nil {
 						return err

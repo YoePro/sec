@@ -1,4 +1,6 @@
 // RUN: sec-mlir-opt %s --sec-lower-decimals | FileCheck %s
+// RUN: sec-mlir-opt %s --sec-lower-decimal-core --sec-lower-decimals | FileCheck %s
+// RUN: sec-mlir-opt %s --sec-lower-decimal-core --sec-verify-checked-integer-guards --sec-verify-decimal-values | FileCheck %s --check-prefix=CORE
 // RUN: sec-mlir-opt %s --sec-lower-to-llvm=entry= | FileCheck %s --check-prefix=LLVM
 
 // Exact decimals lower to their {coefficient, scale} carriers (layout.md
@@ -77,3 +79,30 @@ module attributes {sec.dialect_version = 14 : i32, sec.semantic_ir_version = 1 :
 // LLVM: llvm.intr.trap
 // LLVM-LABEL: llvm.func @sec_fn_1
 // LLVM: llvm.icmp "slt" %{{.*}}, %{{.*}} : i256
+
+// package21 §§ 30-31: --sec-lower-decimal-core lowers the exact operations
+// before physical layout. Types, including the named Cents identity, stay;
+// coefficients and scales come from sec.decimal.parts and results are
+// rebuilt by sec.decimal.from_parts; the guarded failure CFG is unchanged.
+// The two-step run above yields the same carrier code as the one-step run.
+// CORE-LABEL: func.func @sec_fn_0(%{{.*}}: !sec.decimal {{.*}}, %{{.*}}: !sec.decimal {{.*}}) -> (!sec.decimal
+// CORE-NOT: sec.decimal.binary_checked
+// CORE: "sec.decimal.parts"(%{{.*}}) : (!sec.decimal) -> (i64, i32)
+// CORE: arith.divsi %{{.*}}, %{{.*}} : i256
+// CORE: "sec.decimal.from_parts"(%{{.*}}, %{{.*}}) : (i64, i32) -> !sec.decimal
+// CORE: "sec.arithmetic_failure_reason.constant"() <{value = "division-by-zero"}>
+// CORE: cf.cond_br %{{.*}}, ^bb1(%{{.*}} : !sec.arithmetic_failure_reason), ^bb2
+// CORE: "sec.fail.arithmetic"
+// CORE: return %{{.*}} : !sec.decimal
+// CORE-LABEL: func.func @sec_fn_1
+// CORE: "sec.const.decimal"
+// CORE: "sec.decimal.from_parts"(%{{.*}}, %{{.*}}) : (i128, i32) -> !sec.decimal128
+// CORE: arith.cmpi slt, %{{.*}}, %{{.*}} : i256
+// CORE-LABEL: func.func @sec_fn_3
+// CORE: %[[R:.*]] = "sec.decimal.from_parts"
+// CORE: arith.select %{{.*}}, %{{.*}}, %[[R]] : !sec.decimal
+// CORE-LABEL: func.func @sec_fn_4(%{{.*}}: !sec.named<"main::Cents", !sec.decimal>
+// CORE-NOT: llvm.
+// CORE: "sec.decimal.from_parts"(%{{.*}}, %{{.*}}) : (i64, i32) -> !sec.decimal
+// CORE: cf.cond_br
+// CORE: "sec.named.convert"(%{{.*}}) : (!sec.decimal) -> !sec.named<"main::Cents", !sec.decimal>

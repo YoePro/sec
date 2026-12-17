@@ -1,0 +1,184 @@
+module main
+
+// Decimal <-> binary float conversions (types.md § 25, core-library.md
+// § 10.6(2)) on runtime values: float(d) is exact or fails, ToFloat* rounds
+// once by nearest-even or its mode and fails only when the rounded value is
+// beyond the finite range, and decimal(f) converts the exact binary rational
+// with NonFinite before PrecisionLoss.
+
+fn Exact(v: decimal) Result[float64, ConversionError] {
+    return Ok(try float64(v))
+}
+
+fn Nearest(v: decimal128) Result[float64, ConversionError] {
+    return v.ToFloat64()
+}
+
+fn Single(v: decimal, mode: RoundingMode) Result[float32, ConversionError] {
+    return v.ToFloat32(mode)
+}
+
+fn Wide(v: decimal128, mode: RoundingMode) Result[float64, ConversionError] {
+    return v.ToFloat64(mode)
+}
+
+fn FromFloat(v: float64) Result[decimal, ConversionError] {
+    return Ok(try decimal(v))
+}
+
+fn FromSingle(v: float32) Result[decimal128, ConversionError] {
+    return Ok(try decimal128(v))
+}
+
+fn Reason(error: ConversionError) int {
+    match error {
+        ConversionError.OutOfRange => {
+            return 1
+        }
+        ConversionError.PrecisionLoss => {
+            return 2
+        }
+        ConversionError.NonFinite => {
+            return 3
+        }
+        _ => {
+            return 4
+        }
+    }
+}
+
+fn Float(r: Result[float64, ConversionError], want: float64) bool {
+    match r {
+        Ok(value) => {
+            return value == want
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn Single32(r: Result[float32, ConversionError], want: float32) bool {
+    match r {
+        Ok(value) => {
+            return value == want
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn Failure(r: Result[float64, ConversionError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            return Reason(error)
+        }
+    }
+}
+
+fn Decimal(r: Result[decimal, ConversionError], want: decimal, scale: int32) bool {
+    match r {
+        Ok(value) => {
+            return value == want && value.Scale == scale
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn DecimalFailure(r: Result[decimal, ConversionError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            return Reason(error)
+        }
+    }
+}
+
+fn main() int {
+    let tenth: float64 := 0.1
+    let tenth32: float32 := 0.1
+    // Exact float(d): representable values convert, others fail.
+    if !Float(Exact(0.5m), 0.5) || !Float(Exact(-1.25m), -1.25) || !Float(Exact(0m), 0.0) {
+        return 1
+    }
+    if Failure(Exact(0.1m)) != 2 || Failure(Exact(1e309m)) != 1 || Failure(Exact(-2e400m)) != 1 {
+        return 2
+    }
+    if !Float(Exact(9007199254740992m), 9007199254740992.0) || Failure(Exact(9007199254740993m)) != 2 {
+        return 3
+    }
+    // ToFloat64 rounds nearest-even from the exact rational.
+    if !Float(Nearest(0.1m), tenth) || !Float(Nearest(-0.1m), -tenth) {
+        return 4
+    }
+    if !Float(Nearest(9007199254740993m), 9007199254740992.0) || !Float(Nearest(9007199254740995m), 9007199254740996.0) {
+        return 5
+    }
+    if !Float(Nearest(1e-320m), 1e-320) || !Float(Nearest(1e-400m), 0.0) || Failure(Nearest(2e308m)) != 1 {
+        return 6
+    }
+    // Directed modes: 0.1 lies between two float32 neighbours.
+    let up := Single(0.1m, RoundingMode.Ceil)
+    let down := Single(0.1m, RoundingMode.Floor)
+    if !Single32(up, tenth32) || Single32(down, tenth32) {
+        return 7
+    }
+    if !Single32(Single(-0.1m, RoundingMode.Floor), -tenth32) || !Single32(Single(-0.1m, RoundingMode.TowardZero), -0.099999994) {
+        return 8
+    }
+    match Single(4e38m, RoundingMode.NearestEven) {
+        Ok(value) => {
+            discard value
+            return 9
+        }
+        Err(error) => {
+            if Reason(error) != 1 {
+                return 9
+            }
+        }
+    }
+    // Below half the least subnormal: zero, or the least subnormal away
+    // from zero.
+    if !Float(Wide(1e-400m, RoundingMode.NearestEven), 0.0) || !Float(Wide(1e-400m, RoundingMode.AwayFromZero), 5e-324) {
+        return 10
+    }
+    // decimal(f): the exact binary rational at the nearest exact scale to 0.
+    if !Decimal(FromFloat(0.5), 0.5m, 1) || !Decimal(FromFloat(-0.0009765625), -0.0009765625m, 10) {
+        return 11
+    }
+    if !Decimal(FromFloat(1e20), 1e20m, -2) || !Decimal(FromFloat(-0.0), 0m, 0) {
+        return 12
+    }
+    if DecimalFailure(FromFloat(tenth)) != 2 || DecimalFailure(FromFloat(1e300)) != 2 {
+        return 13
+    }
+    let zero: float64 := tenth - tenth
+    if DecimalFailure(FromFloat(zero / zero)) != 3 || DecimalFailure(FromFloat(1.0 / zero)) != 3 {
+        return 14
+    }
+    match FromSingle(tenth32) {
+        Ok(value) => {
+            if value != 0.100000001490116119384765625m || value.Scale != 27 {
+                return 15
+            }
+        }
+        Err(error) => {
+            discard error
+            return 15
+        }
+    }
+    return 42
+}

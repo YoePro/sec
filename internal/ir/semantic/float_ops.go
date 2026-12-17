@@ -488,16 +488,21 @@ func (fb *functionBuilder) buildFloatCheckedGetter(member *ast.MemberExpression,
 	join := fb.newBlock()
 	joined := fb.newValue(resultType, OwnershipImmediate, loc)
 	join.Parameters = []Value{joined}
+	checks := map[int]ValueID{}
 	for _, predicate := range plan.Predicates {
-		violation := fb.newBlock()
+		rejected := fb.newBlock()
 		failIf := func(condition builtValue) {
 			next := fb.newBlock()
-			fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: next.ID}}, Location: loc})
+			fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: rejected.ID}, {Block: next.ID}}, Location: loc})
 			fb.current = next
 		}
 		if err := fb.buildFloatContractPredicate(predicate, candidate, carrierType, boolType, failIf, token, loc); err != nil {
 			return builtValue{}, err
 		}
+		// package22.md §§ 18, 23: the expansion meets in contract.check,
+		// whose false edge builds this contract's violation.
+		check, violation := fb.joinContractCheck(candidate, rejected, fb.contractCheckPlan(receiverType, predicate), boolType, loc)
+		checks[predicate.EffectiveIndex] = check.id
 		passed := fb.current
 		fb.current = violation
 		failure, err := fb.contractErrorViolation(contractType, predicate, token, loc)
@@ -508,10 +513,11 @@ func (fb *functionBuilder) buildFloatCheckedGetter(member *ast.MemberExpression,
 		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{errResult.id}}}, Location: loc})
 		fb.current = passed
 	}
-	value := candidate
-	if receiverType != carrierType {
-		value = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{candidate.id}, Location: loc}, receiverType)
+	sequence, err := namedContractSequence(sema.ResolvedNamedContractConversion{Predicates: plan.Predicates}, checks)
+	if err != nil {
+		return builtValue{}, fb.unsupported(plan.Member+" on "+plan.ReceiverType.Name+": "+err.Error(), token)
 	}
+	value := fb.result(Operation{Kind: OpNamedConstructValidated, Operands: []ValueID{candidate.id}, ContractSequence: sequence, Location: loc}, receiverType)
 	okResult := fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{value.id}, Location: loc}, resultType)
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{okResult.id}}}, Location: loc})
 	fb.current = join

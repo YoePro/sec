@@ -1,0 +1,33 @@
+module main
+
+type Positive int range 1..9
+type Port int range 1..65535 default 8080
+type Label string in ["α", "beta"]
+type Ratio float64 range 0.5..1.5
+type Money decimal range 0.01..2.0
+type Some3 int[3] exactLen 3 notEmpty
+type Single int[1] unique
+type PositivePair Positive[2] exactLen 2 notEmpty
+type NoDefault struct { value: ref int }
+type Zero NoDefault[0] exactLen 0 unique
+type Settings struct {
+    positive: Positive,
+    port: Port,
+    values: Some3,
+    single: Single,
+    label: Label,
+    ratio: Ratio,
+    money: Money,
+    pair: PositivePair,
+    zero: Zero,
+}
+
+fn Defaults() Settings {
+    let mut settings: Settings
+    return settings
+}
+
+fn ArrayDefault() Some3 {
+    let mut value: Some3
+    return value
+}

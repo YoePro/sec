@@ -173,7 +173,8 @@ func (a *Analyzer) inferFloatCheckedGetter(expr *ast.MemberExpression, receiver 
 		if plan.Unavailable != "" {
 			break
 		}
-		predicate := ResolvedContractPredicate{DeclarationIndex: index, FormatBits: format}
+		predicate := resolvedContractPredicate(receiver, index)
+		predicate.FormatBits = format
 		plan.Unavailable = floatContractPredicate(&predicate, contract)
 		plan.Predicates = append(plan.Predicates, predicate)
 	}
@@ -237,6 +238,6 @@ func (a *Analyzer) FloatCheckedGetterPlanOf(expr *ast.MemberExpression) (FloatCh
 	if !ok {
 		return FloatCheckedGetterPlan{}, false
 	}
-	plan.Predicates = append([]ResolvedContractPredicate(nil), plan.Predicates...)
+	plan.Predicates = cloneContractPredicates(plan.Predicates)
 	return plan, true
 }

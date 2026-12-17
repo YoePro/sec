@@ -1,0 +1,139 @@
+module main
+
+// Inherited decimal members of fixed-scale T (MD-049 § 12(7),
+// core-library.md § 10A(3)): selections return a T operand, integral
+// roundings are placed on T's grid and contract-checked when not proven,
+// Abs keeps the scale, carrier-returning members return decimal.
+
+type Cents decimal scale 2
+type Band decimal scale 2 range 0.50m..9.50m
+type Wide decimal128 scale 4
+
+fn Floor(v: Cents) Cents {
+    return v.Floor()
+}
+
+fn Ceiling(v: Cents) Cents {
+    return v.Ceiling()
+}
+
+fn Round(v: Cents) Cents {
+    return v.Round()
+}
+
+fn Truncate(v: Wide) Wide {
+    return v.Truncate()
+}
+
+fn BandFloor(v: Band) Band {
+    return v.Floor()
+}
+
+fn Min(a: Cents, b: Cents) Cents {
+    return a.Min(b)
+}
+
+fn Max(a: Cents, b: Cents) Cents {
+    return a.Max(b)
+}
+
+fn AbsOf(v: Cents) Result[Cents, OverflowError] {
+    return v.Abs()
+}
+
+fn ClampOf(v: Cents, low: Cents, high: Cents) Result[Cents, RangeError] {
+    return v.Clamp(low, high)
+}
+
+fn Normalize(v: Cents) decimal {
+    return v.Normalize()
+}
+
+fn RoundTo(v: Cents, scale: int32) Result[decimal, PrecisionError] {
+    return v.RoundTo(scale)
+}
+
+fn Props(v: Cents) int {
+    let mut bits := 0
+    if v.IsZero {
+        bits = bits + 1
+    }
+    if v.IsInteger {
+        bits = bits + 2
+    }
+    return bits + 10 * (v.Sign + 1)
+}
+
+fn Grid(v: Cents, want: decimal) bool {
+    let d := decimal(v)
+    return d == want && d.Scale == 2
+}
+
+fn main() int {
+    if !Grid(Floor(2.75m), 2m) || !Grid(Ceiling(-2.75m), -2m) || !Grid(Round(2.50m), 2m) || !Grid(Round(3.50m), 4m) {
+        return 1
+    }
+    let t := decimal128(Truncate(-1.2345m))
+    if t != -1m || t.Scale != 4 {
+        return 2
+    }
+    let b := decimal(BandFloor(2.75m))
+    if b != 2m || b.Scale != 2 {
+        return 3
+    }
+    if !Grid(Min(1.50m, 2.25m), 1.5m) || !Grid(Max(1.50m, 2.25m), 2.25m) {
+        return 4
+    }
+    match AbsOf(-1.25m) {
+        Ok(value) => {
+            if !Grid(value, 1.25m) {
+                return 5
+            }
+        }
+        Err(error) => {
+            discard error
+            return 5
+        }
+    }
+    match ClampOf(5.00m, 1.00m, 3.00m) {
+        Ok(value) => {
+            if !Grid(value, 3m) {
+                return 6
+            }
+        }
+        Err(error) => {
+            discard error
+            return 6
+        }
+    }
+    match ClampOf(2.00m, 3.00m, 1.00m) {
+        Ok(value) => {
+            discard value
+            return 7
+        }
+        Err(error) => {
+            if error != RangeError.InvalidRange {
+                return 7
+            }
+        }
+    }
+    let n := Normalize(1.20m)
+    if n != 1.2m || n.Scale != 1 {
+        return 8
+    }
+    match RoundTo(1.25m, 1) {
+        Ok(value) => {
+            if value != 1.2m || value.Scale != 1 {
+                return 9
+            }
+        }
+        Err(error) => {
+            discard error
+            return 9
+        }
+    }
+    if Props(0.00m) != 13 || Props(-2.00m) != 2 || Props(1.50m) != 20 {
+        return 10
+    }
+    return 42
+}

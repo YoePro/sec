@@ -19,12 +19,12 @@ func StringLengthContractPlan(typ Type) (stringcontract.Plan, bool) {
 			if !isLengthContractName(c.Name) || c.Value == nil {
 				return stringcontract.Plan{}, false
 			}
-			requirements = append(requirements, stringcontract.Requirement{Kind: c.Name, Bound: c.Value.String(), DeclarationIndex: uint64(index)})
+			requirements = append(requirements, stringcontract.Requirement{Kind: c.Name, Bound: c.Value.String(), DeclarationIndex: uint64(resolvedContractPredicate(typ, index).DeclarationIndex)})
 		case MarkerContract:
 			if c.Name != "notEmpty" {
 				return stringcontract.Plan{}, false
 			}
-			requirements = append(requirements, stringcontract.Requirement{Kind: c.Name, DeclarationIndex: uint64(index)})
+			requirements = append(requirements, stringcontract.Requirement{Kind: c.Name, DeclarationIndex: uint64(resolvedContractPredicate(typ, index).DeclarationIndex)})
 		default:
 			return stringcontract.Plan{}, false
 		}

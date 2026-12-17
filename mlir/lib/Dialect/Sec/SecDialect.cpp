@@ -146,6 +146,8 @@ LogicalResult SecDialect::verifyRegionArgAttribute(Operation *operation,
 
 // SecDialect::verifyOperationAttribute validates versioned module and operation
 // metadata while retaining schemas 1-11 as compatibility inputs for P16.
+// Schema 17 (SEC-MLIR-P21, dialect v17) is the explicit decimal schema; the
+// decimal operations stay admitted early in older schemas (v17 section 13(5)).
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md section 58
@@ -178,7 +180,7 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
     if (number != 1 && number != 2 && number != 3 && number != 4 &&
         number != 5 && number != 6 && number != 7 && number != 8 &&
         number != 9 && number != 10 && number != 11 && number != 12 && number != 13 &&
-        number != 14 && number != 15 && number != 16)
+        number != 14 && number != 15 && number != 16 && number != 17)
       return operation->emitError("unsupported Sec dialect schema version");
     // SEC-MLIR-P19 section 105: Arena and allocation-context types exist
     // only from schema 15, also inside signatures and type attributes.
@@ -635,6 +637,21 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
         return operation->emitError()
                << "sec.return_origins contains duplicate entry \"" << text
                << "\"";
+    }
+    return success();
+  }
+  // MD-049 (sec_mlir_dialect.md section 44(2)): the frozen scale of every
+  // fixed-scale named decimal type, keyed by its nominal identity; the
+  // decimal verifiers check values of those types against it.
+  if (name == "sec.decimal_fixed_scales") {
+    auto table = dyn_cast<DictionaryAttr>(value);
+    if (!isa<ModuleOp>(operation) || !table)
+      return operation->emitError("sec.decimal_fixed_scales is a module dictionary");
+    for (NamedAttribute entry : table) {
+      auto scale = dyn_cast<IntegerAttr>(entry.getValue());
+      if (entry.getName().getValue().empty() || !scale || !scale.getType().isSignlessInteger(32))
+        return operation->emitError(
+            "sec.decimal_fixed_scales maps a nominal identity to its signed i32 scale");
     }
     return success();
   }

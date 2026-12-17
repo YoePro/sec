@@ -14,6 +14,12 @@ import (
 type ResolvedContractPredicate struct {
 	Kind             string
 	DeclarationIndex int
+	// EffectiveIndex links this predicate to the ordered proof sequence; it
+	// is separate from the public declaration-local failure payload index.
+	EffectiveIndex int
+	Origin         *ResolvedContractOrigin
+	// Length is the exact resolved scalar/UTF-8 byte bound, never host-sized.
+	Length *big.Int
 	// Min and Max bound a Range check; nil is an open side.
 	Min, Max  *big.Int
 	Exclusive bool
@@ -49,16 +55,25 @@ type ResolvedNamedContractConversion struct {
 	SourceType, CarrierType, TargetType Type
 	// Intrinsic is the integer conversion from the source into the carrier,
 	// or nil when the source already has the carrier type.
-	Intrinsic   *ResolvedIntegerConversion
-	Predicates  []ResolvedContractPredicate
-	ErrorType   Type
-	Unavailable string
+	Intrinsic  *ResolvedIntegerConversion
+	Predicates []ResolvedContractPredicate
+	// ContractProofs retains all effective contracts, including checks discharged
+	// by constants or fixed extents; Predicates remains the runtime operand plan.
+	ContractProofs []ResolvedContractProof
+	ErrorType      Type
+	Unavailable    string
+	// FixedScale is the grid S of a fixed-scale decimal carrier and
+	// DecimalChecks its value contracts in source order (MD-049 § 15(3)):
+	// the exact source value is placed at S, its coefficient checked
+	// against the carrier, then every contract. Nil for other carriers.
+	FixedScale    *int32
+	DecimalChecks []FixedScaleDecimalCheck
 }
 
 // recordNamedContractConversion publishes the plan of a runtime-checked
-// conversion into a constrained named integer, float or fixed-array type. Contract bounds come
-// from the resolved contract facts; a bound only the compile-time evaluator
-// establishes, and non-integer carriers, are recorded as unavailable.
+// conversion into a constrained named integer, float, fixed-array or string
+// type. Bounds come from resolved contract facts and shared string plans;
+// unsupported carriers and unresolved operands remain explicitly unavailable.
 // Rules: rules/types/contracts.md — §§ 13, 13.1; rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 9–15.
 func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, target, source Type) {
 	if call == nil {
@@ -82,8 +97,18 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		carrier = *carrier.NamedBase
 	}
 	plan := ResolvedNamedContractConversion{SourceType: source, CarrierType: carrier, TargetType: target, ErrorType: a.types["ConversionError"]}
+	if carrier.Kind == StringType {
+		a.recordStringContractConversion(&plan, source)
+		a.publishNamedContractProofs(call, plan)
+		return
+	}
 	if carrier.Kind == ArrayType {
 		a.recordFixedArrayContractConversion(call, &plan, source, runtime)
+		a.publishNamedContractProofs(call, plan)
+		return
+	}
+	if carrier.Kind == DecimalType {
+		recordFixedScaleDecimalConversion(&plan)
 		a.resolvedNamedContractConversions[call] = plan
 		return
 	}
@@ -121,7 +146,8 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		if plan.Unavailable != "" || !runtime {
 			break
 		}
-		predicate := ResolvedContractPredicate{DeclarationIndex: index, FormatBits: format}
+		predicate := resolvedContractPredicate(target, index)
+		predicate.FormatBits = format
 		if floating {
 			plan.Unavailable = floatContractPredicate(&predicate, contract)
 			plan.Predicates = append(plan.Predicates, predicate)
@@ -161,7 +187,37 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		}
 		plan.Predicates = append(plan.Predicates, predicate)
 	}
-	a.resolvedNamedContractConversions[call] = plan
+	a.publishNamedContractProofs(call, plan)
+}
+
+// recordFixedScaleDecimalConversion completes the plan of a runtime
+// conversion into a constrained decimal (MD-049 § 15(3)): an integer or
+// unit-free decimal source is placed exactly at the target's fixed scale
+// (PrecisionLoss when it cannot be without rounding, OutOfRange when the
+// coefficient at that scale is too wide), then the value contracts run in
+// source order. A binary-float source, a unit-bearing operand and a type
+// without a fixed scale or with a contract this form cannot express stay
+// explicitly unavailable.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — § 15(3);
+// rules/types/contracts.md — § 13.
+func recordFixedScaleDecimalConversion(plan *ResolvedNamedContractConversion) {
+	checks, unavailable := FixedScaleDecimalChecksOf(plan.TargetType)
+	source := plan.SourceType
+	for source.Named && source.NamedBase != nil {
+		source = *source.NamedBase
+	}
+	switch {
+	case unavailable != "":
+		plan.Unavailable = "constrained " + typeDisplayName(plan.CarrierType) + " carrier: " + unavailable
+	case hasUnitSemantics(plan.SourceType) || hasUnitSemantics(plan.CarrierType) || !plan.SourceType.Dimension.IsZero():
+		plan.Unavailable = "unit-bearing conversion into a fixed-scale decimal"
+	case source.Kind != DecimalType && !isBuiltinConversionInteger(source):
+		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(plan.SourceType) + " to a fixed-scale decimal"
+	default:
+		scale, _ := fixedDecimalScaleContract(plan.TargetType)
+		fixed := int32(scale.Value)
+		plan.FixedScale, plan.DecimalChecks = &fixed, checks
+	}
 }
 
 // ResolvedNamedContractConversionOf returns a detached copy of the recorded
@@ -175,38 +231,17 @@ func (a *Analyzer) ResolvedNamedContractConversionOf(call *ast.CallExpression) (
 	if !ok {
 		return ResolvedNamedContractConversion{}, false
 	}
-	predicates := make([]ResolvedContractPredicate, len(plan.Predicates))
-	for index, predicate := range plan.Predicates {
-		copied := predicate
-		if predicate.Min != nil {
-			copied.Min = new(big.Int).Set(predicate.Min)
-		}
-		if predicate.Max != nil {
-			copied.Max = new(big.Int).Set(predicate.Max)
-		}
-		if predicate.Divisor != nil {
-			copied.Divisor = new(big.Int).Set(predicate.Divisor)
-		}
-		if predicate.MinBits != nil {
-			bits := *predicate.MinBits
-			copied.MinBits = &bits
-		}
-		if predicate.MaxBits != nil {
-			bits := *predicate.MaxBits
-			copied.MaxBits = &bits
-		}
-		copied.FloatValues = append([]uint64(nil), predicate.FloatValues...)
-		copied.Values = make([]*big.Int, len(predicate.Values))
-		for position, value := range predicate.Values {
-			copied.Values[position] = new(big.Int).Set(value)
-		}
-		predicates[index] = copied
-	}
-	plan.Predicates = predicates
+	plan.Predicates = cloneContractPredicates(plan.Predicates)
+	plan.ContractProofs = append([]ResolvedContractProof(nil), plan.ContractProofs...)
 	if plan.Intrinsic != nil {
 		intrinsic := *plan.Intrinsic
 		plan.Intrinsic = &intrinsic
 	}
+	if plan.FixedScale != nil {
+		scale := *plan.FixedScale
+		plan.FixedScale = &scale
+	}
+	plan.DecimalChecks = append([]FixedScaleDecimalCheck(nil), plan.DecimalChecks...)
 	return plan, true
 }
 
@@ -282,7 +317,7 @@ func (a *Analyzer) recordFixedArrayContractConversion(call *ast.CallExpression, 
 	length, fixed := FixedArrayLength(plan.CarrierType)
 	switch {
 	case !fixed:
-		plan.Unavailable = "constrained " + typeDisplayName(plan.CarrierType) + " carrier"
+		plan.Unavailable = "constrained " + typeDisplayName(plan.CarrierType) + " carrier requires named collection length/equality and failure-ownership plans"
 		return
 	case !sameConcreteType(source, plan.CarrierType):
 		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(source) + " to " + typeDisplayName(plan.CarrierType)
@@ -306,7 +341,9 @@ func (a *Analyzer) recordFixedArrayContractConversion(call *ast.CallExpression, 
 				}
 			case "unique":
 				if length.Cmp(big.NewInt(1)) > 0 {
-					plan.Predicates = append(plan.Predicates, ResolvedContractPredicate{Kind: "Unique", DeclarationIndex: index})
+					predicate := resolvedContractPredicate(plan.TargetType, index)
+					predicate.Kind = "Unique"
+					plan.Predicates = append(plan.Predicates, predicate)
 				}
 			default:
 				plan.Unavailable = c.Name + " contract on a fixed-array carrier"

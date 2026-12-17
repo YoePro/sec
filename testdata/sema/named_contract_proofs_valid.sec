@@ -1,0 +1,17 @@
+module main
+
+type Base int range 0..100 multipleOf 1
+type Child Base odd range 1..99
+type Pick int in [2, 4, 8]
+type Some3 int[3] notEmpty exactLen 3
+type Distinct int[3] notEmpty unique
+type Single int[1] unique
+type Text string minLen 1
+
+fn Runtime(v: int) Child { return Child(v) }
+fn Constant() Child { return Child(3) }
+fn Member() Pick { return Pick(4) }
+fn Fixed(v: int[3]) Some3 { return Some3(v) }
+fn Unique(v: int[3]) Distinct { return Distinct(v) }
+fn One(v: int[1]) Single { return Single(v) }
+fn StringBoundary(v: string) Result[Text, ConversionError] { return Ok(try Text(v)) }

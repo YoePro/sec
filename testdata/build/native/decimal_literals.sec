@@ -1,0 +1,76 @@
+module main
+
+// P21 § 35: every decimal literal form parses straight to an exact
+// coefficient and scale (no binary-float intermediate) and keeps that value
+// natively, including the signed 64/128-bit coefficient boundaries.
+
+// Runtime identities keep the boundary values out of constant folding, so
+// the carriers ({i64,i32} and {i128,i32}) hold them at run time.
+fn Id(value: decimal) decimal {
+    return value
+}
+
+fn Id128(value: decimal128) decimal128 {
+    return value
+}
+
+fn main() int {
+    let plain := 3.14
+    if plain != 3.14m || plain.Scale != 2 {
+        return 1
+    }
+    let separated := 1_000.25m
+    if separated != 1000.25m || separated.Scale != 2 {
+        return 2
+    }
+    let leading := .5m
+    if leading != 0.5m || leading.Scale != 1 {
+        return 3
+    }
+    if 0x10m != 16m || 0b101m != 5m || 0o17m != 15m || (0x10m).Scale != 0 {
+        return 4
+    }
+    let thousand := 1e3m
+    if thousand != 1000m || thousand.Scale != -3 {
+        return 5
+    }
+    let small := 1.250e-3m
+    if small != 0.00125m || small.Scale != 6 {
+        return 6
+    }
+    let trailing := 1.500m
+    if trailing != 1.5m || trailing.Scale != 3 {
+        return 7
+    }
+    let zero := -0.0m
+    if zero != 0m || zero.Scale != 1 || zero.IsNegative {
+        return 8
+    }
+    let max64 := 9223372036854775807m
+    let min64 := -9223372036854775808m
+    if Id(max64) + Id(min64) != -1m || Id(min64) != -9223372036854775808m {
+        return 9
+    }
+    let tiny := 0.9223372036854775807m
+    if Id(tiny).Scale != 19 || Id(tiny) * 10m != 9.2233720368547758070m {
+        return 10
+    }
+    let max128: decimal128 := 170141183460469231731687303715884105727m
+    let min128: decimal128 := -170141183460469231731687303715884105728m
+    if Id128(max128) + Id128(min128) != -1m || Id128(min128) != -170141183460469231731687303715884105728m {
+        return 11
+    }
+    let beyond64: decimal128 := 9223372036854775808m
+    if Id128(beyond64) - 1m != 9223372036854775807m {
+        return 12
+    }
+    let wideFraction: decimal128 := 1234567890123456789012345.678901m
+    if Id128(wideFraction).Scale != 6 || Id128(wideFraction) * 1000000m != 1234567890123456789012345678901m {
+        return 13
+    }
+    let negative := -2.50m
+    if Id(negative).Scale != 2 || Id(negative) != -2.5m || Id(separated) != Id(1000.25m) {
+        return 14
+    }
+    return 42
+}

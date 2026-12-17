@@ -2,8 +2,8 @@
 
 - **Status:** Implementation specification; not an implementation claim
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
-- **Document revision:** 1.0
+- **Last updated:** 2026-12-17 (current-authority reconciliation)
+- **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/packages/sec-mlir-dialect_package22.md`
 - **Replaces:** None; additive package amendment only
@@ -13,11 +13,17 @@
 
 ## § 1. Mission
 
-Implement the **already specified** Sec 0.1 named-type contract boundary from frontend Sema plans to canonical Semantic IR and high-level Sec MLIR, then to target-neutral checked predicates and Result control flow. Reuse current October language semantics, the existing `core::ConversionError` / `core::ContractError`, and the P10–P17 machinery when implemented. Do not introduce a second contract evaluator, a parallel error family, or a mandatory runtime.
+Implement the **already specified** Sec 0.1 named-type contract boundary from frontend Sema plans to canonical Semantic IR and high-level Sec MLIR, then to target-neutral checked predicates and Result control flow. Reuse canonical language semantics with their applied corrections, the existing `core::ConversionError` / `core::ContractError`, and the P10–P17 machinery when implemented. Do not introduce a second contract evaluator, a parallel error family, or a mandatory runtime.
 
-This package targets **Sec MLIR schema v18 / lowering specification v18**, subject to the release of planned v17. It does not imply either version is currently implemented.
+This package targets **Sec MLIR schema v18 / lowering specification v18**, with the actual v17 predecessor required before activating v18. A target version in this proposal is not an implementation or default-emission claim.
 
 ## § 2. Actual prerequisite status — October 16, 2026
+
+The table is the original October snapshot, not a current blocking verdict.
+Use the canonical module registries, governance and the
+[P22 reconciliation report](sec-mlir-dialect_package22-implementation-report.md)
+for current evidence. P21-D1–D3 were resolved by MD-066–068; no approval
+is still requested for those historical labels.
 
 | Package | User-confirmed status | P22 dependency rule |
 |---|---|---|
@@ -41,7 +47,7 @@ core::ConversionError
 
 Runtime conversion into a named constrained type uses `ConversionError`; a failed declared contract is `ConversionError.Contract(ContractError.Violation { Kind, DeclarationIndex })`. For intrinsic destination-domain failures, use `ConversionError.OutOfRange`, `.InvalidScalar`, `.PrecisionLoss`, `.ScaleOverflow`, or `.NonFinite`, **as applicable**. Do not use obsolete/new `NumericConversionError`, `DecimalConversionError`, `ContractCheckError`, or a new `ConversionResult` family. Do not redeclare core members in compiler-owned metadata or other source files.
 
-**Required cross-package compatibility:** P20's earlier proposed `NumericConversionError` is superseded by MD-012. P21's decimal conversion work must use `ConversionError` for conversion and its own *separately approved* arithmetic error policy for decimal arithmetic; do not confuse them. See `sec_p20_p21_conversion_compatibility_package22.md`. This is rulebook synchronization, **not** a new language decision.
+**Required cross-package compatibility:** P20's earlier proposed `NumericConversionError` is superseded by MD-012. P21's decimal conversion work must use `ConversionError` for conversion and its own *separately approved* arithmetic error policy for decimal arithmetic; do not confuse them. See [the conversion compatibility note](../normative-sync/sec_p20_p21_conversion_compatibility_package22.md). This is rulebook synchronization, **not** a new language decision.
 
 ## § 4. Normative authority and governance
 
@@ -207,7 +213,7 @@ An intrinsic destination-domain error (e.g. `int8` overflow or forbidden numeric
 
 ## § 15. Strings and UTF-8 blocker
 
-Use the existing `stringcontract` shared immutable plan and legacy native/MLIR implementation facts for valid UTF-8. String `.Len` counts decoded Unicode scalar values; value-form `SizeOf` counts UTF-8 bytes; neither `.RuneLen` nor `.ByteLen` should be reintroduced as a public member. **MD-050** remains an existing unresolved invalid-UTF-8 policy according to governance; where semantics depend on it, keep an explicit capability block rather than inventing replacement policy. In a valid-string path, byte and scalar predicates are independent conjuncts in source order.
+Use the existing `stringcontract` shared immutable plan and legacy native/MLIR implementation facts for valid UTF-8. String `.Len` counts decoded Unicode scalar values; value-form `SizeOf` counts UTF-8 bytes; neither `.RuneLen` nor `.ByteLen` should be reintroduced as a public member. **MD-050** was resolved on 2026-10-17: every string is valid UTF-8. Reuse that invariant and the approved boundary validation; do not re-open malformed-string acceptance or introduce replacement-character semantics. In a valid-string path, byte and scalar predicates are independent conjuncts in source order.
 
 ## § 16. Collections and prerequisites
 
@@ -253,7 +259,7 @@ Canonical declaration default determination stays in `rules/types/default_values
 
 ## § 22. Runtime check effects
 
-A fallible contract conversion yields typed Result control flow, not `panic.bounds` or `panic.contract`. `@noPanic` is compatible if all operand and predicate dependencies are no-panic. Do not introduce hidden allocation to check scalar contracts. Runtime `unique`/text equality or other type-specific equality may carry already declared comparison effects; do not suppress them or invent a pure comparison when canonical equality is unavailable. CompilationPlan can reject unsupported effects in restricted/noalloc profiles.
+A contract conversion protected by `try` yields typed Result control flow, not `panic.bounds` or `panic.contract`. Ordinary untried named-contract checks retain MD-131's `ContractFailure` panic semantics (contracts.md § 12). `@noPanic` is compatible if all operand and predicate dependencies are no-panic. Do not introduce hidden allocation to check scalar contracts. Runtime `unique`/text equality or other type-specific equality may carry already declared comparison effects; do not suppress them or invent a pure comparison when canonical equality is unavailable. CompilationPlan can reject unsupported effects in restricted/noalloc profiles.
 
 ## § 23. Semantic IR v1 amendment
 
@@ -336,7 +342,7 @@ Implement **one stage at a time**, test it, record evidence, then continue:
 2. **Frontend plan extraction:** read-only resolved contract/CTE/order/origin/assignment facts; unit/generic inheritance checks.
 3. **Scalar predicates:** range, integer parity/divisor, `finite`, scalar membership; source-to-Semantic-IR smoke tests.
 4. **Failure channel:** intrinsic-first then contract, exact `ContractError.Violation`, Result/try handlers.
-5. **String predicates:** runes/bytes/notEmpty and ordered errors against shared stringcontract package; note MD-050 gate.
+5. **String predicates:** runes/bytes/notEmpty and ordered errors against shared stringcontract package; preserve the resolved MD-050 valid-UTF-8 invariant.
 6. **Collection predicates:** supported fixed arrays `len`/notEmpty and `unique` where equality/iteration is available; explicitly gate others.
 7. **Assignment/default:** proven nominal defaults, transactional destination commit when P15/P17 primitives actually land.
 8. **Dialect v18:** types/op verifier/print round-trips only after v17 baseline is installed.
@@ -389,7 +395,7 @@ P12 match on ConversionError.Contract and ContractKind
 
 ## § 32. MLIR negative and differential tests
 
-Feed malformed schema-v18 MLIR intentionally: missing guard, wrong polarity, wrong ordinal, swapped Kind, mismatched input value, check applied before intrinsic conversion, fabricated source ID, `regex` falsely marked validated, `unique` without comparable element plan, use of candidate on failure, store before success, wrong core union/enum identity. Compare all permitted new-path outcomes to Sema/reference evaluator and **already supported legacy backend** on identical source. Distinguish expected unsupported from semantic disagreement.
+Feed malformed schema-v18 MLIR intentionally: missing guard, wrong polarity, wrong ordinal, swapped Kind, mismatched input value, check applied before intrinsic conversion, fabricated source ID, `regex` falsely marked validated, `unique` without comparable element plan, use of candidate on failure, store before success, wrong core union/enum identity. Compare all permitted new-path outcomes to Sema/reference evaluator and **single supported native track** on identical source. Distinguish expected unsupported from semantic disagreement.
 
 ## § 33. Target/regression/test commands
 
@@ -408,7 +414,7 @@ Run CLI and LSP diagnostics fixtures, 32/64 CompilationPlans, and at least one i
 
 ## § 34. Governance discipline
 
-Update **existing** `frontend.type-contracts-v2` in `governance/types.yaml` via the existing fragment sync mechanism. For every stable item record implemented/partial/remaining/identified_bugs, executable evidence, revision, code/test paths. Do not duplicate legacy fragments or invent unrelated IDs. Update `language-rulebook-status.md` only when authoritative backlog requires it; paused items remain visible. Existing MD-010 and MD-050 stay linked; do not copy them into new P22 decisions.
+Update **existing** `frontend.type-contracts-v2` in `governance/types.yaml` via the existing fragment sync mechanism. For every stable item record implemented/partial/remaining (bugs belong in the canonical bug-report ledger), executable evidence, revision, code/test paths. Do not duplicate legacy fragments or invent unrelated IDs. Update `language-rulebook-status.md` only when authoritative backlog requires it; paused items remain visible. Existing MD-010 and MD-050 stay linked; do not copy them into new P22 decisions.
 
 ## § 35. Compatibility audit
 
@@ -436,14 +442,14 @@ Before code changes synchronize old P20/P21 proposed error language against MD-0
 **Gate B — after required local predecessors:**
 
 ```text
-[ ] string predicates end-to-end and MD-050 boundary documented
+[ ] string predicates end-to-end with the resolved MD-050 invariant
 [ ] permitted fixed-array/collection predicates complete
 [ ] checked assignment transactional with P15/P17
 [ ] schema v17 predecessor available
 [ ] schema v18 ops round-trip/verify
 [ ] v18 lowering preserving Result/try payloads
 [ ] all applicable new-path family verifiers green
-[ ] 32/64 target matrix and legacy differential tests green
+[ ] 32/64 target matrix and canonical-reference/native-track differential tests green
 [ ] check-sec-mlir and go test ./... actually pass
 [ ] governance status synchronized
 ```
@@ -452,7 +458,7 @@ An item with missing predecessor remains **blocked**, never `done` or `partial-p
 
 ## § 37. Required Codex implementation report
 
-Report: SHA and date; predecessor matrix P1–P21; MD-012 compatibility check; current governance stable IDs; source files read and code added/modified; resolved plan API and read-only proof; conversion/error path; contract sequence and ordinal/origin semantics; scalar/string/collection supported matrix; regex/UTF8 blockers; exact checked assignment commit; Semantic IR ops; schema-v18 types/ops; lowering passes/verifiers; 32/64 tests, CLI/LSP and negative MLIR tests; test commands and actual outputs; failures and blockers; governance diff; follow-on recommendations. Do not claim P22 or the preceding planned packages implemented by delivery of these specifications.
+Report: SHA and date; predecessor matrix P1–P21; MD-012 compatibility check; current governance stable IDs; source files read and code added/modified; resolved plan API and read-only proof; conversion/error path; contract sequence and ordinal/origin semantics; scalar/string/collection supported matrix; regex blocker and resolved UTF-8 invariant; exact checked assignment commit; Semantic IR ops; schema-v18 types/ops; lowering passes/verifiers; 32/64 tests, CLI/LSP and negative MLIR tests; test commands and actual outputs; failures and blockers; governance diff; follow-on recommendations. Do not claim P22 or the preceding planned packages implemented by delivery of these specifications.
 
 ## § 38. Explicit non-goals
 
@@ -460,7 +466,7 @@ No dedicated regex language/runtime implementation (MD-010). No invented `requir
 
 ## § 39. Existing and new decisions
 
-**No new normative fork was necessary for this specification.** Existing MD-010 (regex) and MD-050 (invalid UTF-8) remain external dependencies; MD-012 (conversion errors) is already locked. P21-D1–D3 remain P21-specific decisions. Details and future-ID policy are in `sec-mlir-dialect_package22_decision-index.md`.
+**No new normative fork was necessary for this specification.** MD-010 (regex) remains open. MD-050 (valid UTF-8) and MD-012 (conversion errors) are resolved. P21-D1–D3 were decided by MD-066–068; no duplicate P22 question is introduced. Existing MD-169 still owns unsuffixed numeric literal shaping in explicit conversions; do not infer a new rule here. Details and future-ID policy are in `sec-mlir-dialect_package22_decision-index.md`.
 
 ## § 40. Next-package boundary
 

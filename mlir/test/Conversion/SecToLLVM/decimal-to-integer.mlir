@@ -1,4 +1,5 @@
 // RUN: sec-mlir-opt %s --sec-lower-decimals | FileCheck %s
+// RUN: sec-mlir-opt %s --sec-lower-decimal-core --sec-lower-decimals | FileCheck %s
 // RUN: sec-mlir-opt %s --sec-lower-to-llvm=entry= | FileCheck %s --check-prefix=LLVM
 // Rules: rules/types/units.md § 30, rules/library/core-library.md § 10.3:
 // sec.decimal.to_integer divides the coefficient by a power of ten, steps

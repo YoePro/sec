@@ -80,6 +80,20 @@ fn Preferred(value: decimal) Result[decimal, PrecisionError] {
     return Ok(result)
 }
 
+// A compound update reads the current scale, applies the ordinary int32
+// operator and requests the result through the same exact setter.
+fn Bump(value: decimal, by: int32) Result[decimal, PrecisionError] {
+    let mut result := value
+    try result.Scale += by
+    return Ok(result)
+}
+
+fn Drop(value: decimal) Result[decimal, PrecisionError] {
+    let mut result := value
+    try result.Scale -= 1
+    return Ok(result)
+}
+
 fn main() int {
     if Code(SetScale(12.50m, 2)) != 0 || ScaleOf(SetScale(12.50m, 2)) != 2 {
         return 1
@@ -142,6 +156,23 @@ fn main() int {
         Err(error) => {
             discard error
             return 16
+        }
+    }
+    if Code(Bump(12.5m, 2)) != 0 || ScaleOf(Bump(12.5m, 2)) != 3 || Code(Bump(1m, 19)) != 2 {
+        return 17
+    }
+    if Code(Drop(12.50m)) != 0 || ScaleOf(Drop(12.50m)) != 1 || Code(Drop(12.53m)) != 1 {
+        return 18
+    }
+    match Drop(12.50m) {
+        Ok(value) => {
+            if value != 12.5m {
+                return 19
+            }
+        }
+        Err(error) => {
+            discard error
+            return 20
         }
     }
     return 42

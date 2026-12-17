@@ -91,6 +91,7 @@ func formatType(t Type) string {
 		}
 		if len(t.Contracts) > 0 {
 			text += " " + formatContractFacts(t.Contracts)
+			text += formatContractOrigins(t.Contracts)
 		}
 		if t.Quantity != nil {
 			text += " " + formatQuantityFacts(t.Quantity)
@@ -397,8 +398,10 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
 	case OpFloatClampChecked:
 		fmt.Fprintf(out, " %%%d, min=%%%d, max=%%%d", op.Operands[0], op.Operands[1], op.Operands[2])
-	case OpDecimalToInteger:
+	case OpDecimalToInteger, OpDecimalToFloat:
 		fmt.Fprintf(out, " %%%d rounding=%s failures=%s", op.Operands[0], op.RoundingMode, strings.Join(op.ConversionFailures, ","))
+	case OpDecimalConvert:
+		fmt.Fprintf(out, " %%%d failures=%s", op.Operands[0], strings.Join(op.ConversionFailures, ","))
 	case OpUnitConvert, OpUnitToInteger:
 		fmt.Fprintf(out, " %%%d %s", op.Operands[0], formatUnitConversion(op))
 	case OpNumericConvertChecked:
@@ -478,16 +481,29 @@ func formatOperation(out *strings.Builder, op Operation) {
 	case OpNumericConvertExact:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		formatConversionProof(out, op.ConversionProof)
+	case OpContractCheck:
+		formatContractCheck(out, op)
+	case OpNamedConstructValidated:
+		formatNamedConstructValidated(out, op)
 	case OpIntUnaryPlus, OpIntNegChecked, OpIntBitNot, OpBoolNot, OpNamedConvert, OpFloatToBool:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 	case OpIntBinaryChecked:
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerBinary, op.Operands[0], op.Operands[1])
 	case OpDecimalCompare:
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
+		if op.DecimalIntegerOperand != 0 {
+			fmt.Fprintf(out, " {integer-operand=%d}", op.DecimalIntegerOperand)
+		}
 	case OpDecimalWiden, OpDecimalScale:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 	case OpDecimalRescale:
 		fmt.Fprintf(out, " %%%d, %%%d", op.Operands[0], op.Operands[1])
+	case OpDecimalAbs, OpDecimalNormalize:
+		fmt.Fprintf(out, " %%%d", op.Operands[0])
+	case OpDecimalIntegral:
+		fmt.Fprintf(out, " %s %%%d", op.RoundingMode, op.Operands[0])
+	case OpDecimalRoundTo:
+		fmt.Fprintf(out, " %s %%%d, %%%d", op.RoundingMode, op.Operands[0], op.Operands[1])
 	case OpDecimalNegChecked, OpDecimalBinaryChecked:
 		formatDecimalOperation(out, op)
 	case OpIntBitwise:

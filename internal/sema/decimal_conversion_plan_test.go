@@ -258,8 +258,14 @@ func TestResolvedDecimalConversionGuardBoundaries(t *testing.T) {
  `)
 	namedExpr := values["named"].(*ast.TryExpression).Expression
 	named, ok := a.ResolvedDecimalConversionPlanOf(namedExpr)
-	if !ok || !named.RuntimeCheck || !named.ContractCheck || named.ProvenExact || named.Unavailable == "" || len(named.TargetType.Contracts) != 2 || named.Failures[len(named.Failures)-1] != ConversionFailureContract {
+	if !ok || !named.RuntimeCheck || !named.ContractCheck || named.ProvenExact || named.Unavailable != "" || len(named.TargetType.Contracts) != 2 || named.Failures[len(named.Failures)-1] != ConversionFailureContract {
 		t.Fatalf("contract bypass: %+v", named)
+	}
+	// MD-049 § 15(3): the runtime conversion places the value on the grid
+	// (scale 2) and then checks the range contract.
+	if plan, found := a.ResolvedNamedContractConversionOf(namedExpr.(*ast.CallExpression)); !found || plan.Unavailable != "" || plan.FixedScale == nil || *plan.FixedScale != 2 ||
+		len(plan.DecimalChecks) != 1 || plan.DecimalChecks[0].Kind != "Range" {
+		t.Fatalf("fixed-scale named conversion plan: %+v", plan)
 	}
 	roundedExpr := values["rounded"].(*ast.TryExpression).Expression
 	rounded, ok := a.ResolvedDecimalConversionPlanOf(roundedExpr)

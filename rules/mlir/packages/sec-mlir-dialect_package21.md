@@ -349,6 +349,8 @@ Completion requirements independent of D1–D3:
 [ ] governance fragments updated without duplicating historical entries
 ```
 
+*Updated 2026-12-17 (P21-38):* every gate A item is met. The evidence table is in `sec-mlir-dialect_package21-implementation-report.md`, section "P21-38". Meeting gate A is not full decimal lowering: the 32-bit DEC execution, `ToString` formatting, MD-049 MLIR scale fidelity, non-exact integer widening and MD-169 stay open in `lowering.sec-mlir-package21`.
+
 ## § 42. Acceptance gate B: normative approvals
 
 Only after D1–D3 have been explicitly accepted and synchronized:
@@ -367,9 +369,13 @@ Only after D1–D3 have been explicitly accepted and synchronized:
 
 An unresolved gate is recorded as **blocked by normative decision**, not as “implemented.”
 
+*Updated 2026-12-17 (P21-39):* D1–D3 were decided and synchronized on 2026-10-28 (MD-066/MD-067/MD-068), so no gate B item is blocked by a normative decision. Every gate B item is met; the evidence table is in `sec-mlir-dialect_package21-implementation-report.md`, section "P21-39". Meeting gate B is not full decimal lowering: the open work stays in `lowering.sec-mlir-package21` remaining.
+
 ## § 43. Implementation report contract
 
 Report, in order: repository HEAD SHA; dated source inventory; P20 compatibility status; D1–D3 approval IDs; files touched; original and fixed Sema constant implementation; i128 coverage; exact arithmetic strategy; scale policy and results; error type/source declarations; core member registry parity; conversion plan and rounding-mode integration; IR/dialect version; MLIR round trips; compiler passes; guard verifiers; target plan matrix; tests/run commands and actual outputs; governance changes; remaining unsupported stages; next-package recommendation. One line per test stage plus concise failures is sufficient; never present checklist intentions as test results.
+
+*Updated 2026-12-17 (P21-41):* the report follows this order in its final section "P21-41 — implementation report contract (§ 43)" of `sec-mlir-dialect_package21-implementation-report.md`.
 
 ## § 44. Beyond P21
 

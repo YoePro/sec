@@ -8,6 +8,10 @@ fn Mul(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
     return Ok(try a * b)
 }
 
+fn Rem(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a % b)
+}
+
 fn AddInt(a: int64, b: int64) Result[int64, ArithmeticError] {
     return Ok(try a + b)
 }
@@ -45,6 +49,25 @@ fn main() int {
     }
     if ErrorOf(Div(1m, 8m)) != 0 {
         return 4
+    }
+    // MD-067 § 7(4): the class is the mathematical cause, not the check
+    // order, so too many digits wins over an out-of-range scale. A quotient
+    // below the finest quantum is a rounded zero (MD-066 § 5(2), (5)), not
+    // ScaleOverflow. A remainder by zero is DivisionByZero.
+    if ErrorOf(Mul(1.1e-2147483646m, 0.9223372036854775807m)) != 2 {
+        return 7
+    }
+    if ErrorOf(Mul(1.1e-2147483646m, 9223372036854775807m)) != 2 {
+        return 8
+    }
+    if ErrorOf(Div(1e-2147483647m, 10m)) != 0 {
+        return 9
+    }
+    if ErrorOf(Rem(5m, 0m)) != 1 || ErrorOf(Rem(5.5m, 2m)) != 0 {
+        return 10
+    }
+    if ErrorOf(Mul(1e2147483647m, 100m)) != 0 {
+        return 11
     }
     let sum := AddInt(9223372036854775807, 1)
     match sum {

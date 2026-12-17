@@ -1,0 +1,7 @@
+module main
+
+type Odd int odd
+type Pick int in [2, 4, 8]
+
+fn BadOdd() Odd { return Odd(2) }
+fn BadPick() Pick { return Pick(3) }

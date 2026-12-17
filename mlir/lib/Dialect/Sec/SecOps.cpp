@@ -368,13 +368,25 @@ LogicalResult ConstDecimalOp::verify() {
   if (failed(parseDecimalInteger(getCoefficient())))
     return emitOpError("coefficient must be a base-10 integer string");
   // The scale is a signed i32 over its whole domain (dialect v3 § 22;
-  // MD-066: negative decimal scales are legal), so no sign check applies.
+  // MD-066: negative decimal scales are legal). The non-negative scale of
+  // schema v2 (dialect v2 § 21) stays local to modules declaring schema 2
+  // (sec_mlir_dialect.md § 44(1)); it never constrains a current module.
+  if (getScaleAttr().getValue().isNegative())
+    if (auto module = (*this)->getParentOfType<ModuleOp>())
+      if (auto version = module->getAttrOfType<IntegerAttr>("sec.dialect_version");
+          version && version.getInt() == 2)
+        return emitOpError("schema 2 requires a non-negative decimal scale (dialect v2 section 21)");
   if (getLexeme().empty())
     return emitOpError("lexeme must not be empty");
-  if (!isa<DecimalType, Decimal128Type>(
-          unwrapIdentityType(getResult().getType())))
+  Type carrier = unwrapIdentityType(getResult().getType());
+  if (!isa<DecimalType, Decimal128Type>(carrier))
     return emitOpError(
         "result must be !sec.decimal, !sec.decimal128, or an identity wrapper");
+  // The coefficient is a signed 64- or 128-bit integer (layout.md section 19,
+  // package21 section 27): a constant never widens or wraps silently.
+  if (!fitsSigned(*parseDecimalInteger(getCoefficient()), isa<DecimalType>(carrier) ? 64 : 128))
+    return emitOpError("coefficient does not fit the signed ")
+           << (isa<DecimalType>(carrier) ? 64 : 128) << "-bit decimal coefficient";
   return success();
 }
 
@@ -515,16 +527,47 @@ LogicalResult verifyDecimalPlan(Operation *operation, Type operand,
 }
 } // namespace
 
+// operators.md section 17(9a): the integer_operand of a decimal operator or
+// comparison is a typed builtin integer (si/ui, never an index or i1) at
+// position 0 or 1; the other operand fixes the decimal type.
+static FailureOr<Type> decimalOperandWithInteger(Operation *operation, std::optional<uint32_t> integerOperand,
+                                                 Value left, Value right) {
+  if (!integerOperand) {
+    if (left.getType() != right.getType())
+      return operation->emitOpError("operands must have one decimal type");
+    return left.getType();
+  }
+  if (*integerOperand > 1)
+    return operation->emitOpError("integer_operand must be 0 (left) or 1 (right)");
+  Value integer = *integerOperand == 0 ? left : right;
+  Value decimal = *integerOperand == 0 ? right : left;
+  auto type = dyn_cast<IntegerType>(integer.getType());
+  if (!type || type.isSignless() || !isPrimitiveDecimal(decimal.getType()))
+    return operation->emitOpError("integer_operand must name a signed or unsigned builtin integer beside a primitive decimal");
+  return decimal.getType();
+}
+
 LogicalResult DecimalBinaryCheckedOp::verify() {
   if (!isOneOf(getKind(), {"add", "sub", "mul", "div", "rem"}))
     return emitOpError("kind must be add, sub, mul, div, or rem");
-  if (getLeft().getType() != getRight().getType())
-    return emitOpError("operands must have one decimal type");
+  FailureOr<Type> operand = decimalOperandWithInteger(*this, getIntegerOperand(), getLeft(), getRight());
+  if (failed(operand))
+    return failure();
+  if (getIntegerOperand()) {
+    // The widening classifies an integer with no exact coefficient as
+    // PrecisionExhausted (operators.md section 27.4(2)).
+    if (getFixedScale())
+      return emitOpError("integer_operand never combines with a fixed-scale operation");
+    if (!llvm::any_of(getFailures(), [](Attribute reason) {
+          return cast<StringAttr>(reason).getValue() == "precision-exhausted";
+        }))
+      return emitOpError("an integer_operand widening must list precision-exhausted");
+  }
   if (getQuotient() && *getQuotient() != "nearest-even")
     return emitOpError("quotient rounding must be nearest-even");
   if (getRemainder() && *getRemainder() != "truncating")
     return emitOpError("remainder must be truncating");
-  return verifyDecimalPlan(*this, getLeft().getType(), getKind(),
+  return verifyDecimalPlan(*this, *operand, getKind(),
                            getCoefficientBits(), getFailures(),
                            getPreferredScale(), getScalePolicy(),
                            getQuotient().has_value(),
@@ -545,6 +588,8 @@ LogicalResult DecimalCmpOp::verify() {
     return emitOpError("predicate must be eq, ne, lt, le, gt, or ge");
   // A named decimal (a fixed-scale type T) compares by its carrier's
   // mathematical value (layout.md section 18).
+  if (getIntegerOperand())
+    return failure(failed(decimalOperandWithInteger(*this, getIntegerOperand(), getLeft(), getRight())));
   if (!isPrimitiveDecimal(namedIntegerCarrier(getLeft().getType())) ||
       getLeft().getType() != getRight().getType())
     return emitOpError("operands must share one decimal type");
@@ -555,6 +600,38 @@ LogicalResult DecimalCmpOp::verify() {
 LogicalResult DecimalWidenOp::verify() {
   if (!isa<DecimalType>(getValue().getType()) || !isa<Decimal128Type>(getResult().getType()))
     return emitOpError("widens !sec.decimal to !sec.decimal128");
+  return success();
+}
+
+// The coefficient width of a decimal-family type behind named and distinct
+// identities; 0 for any other type.
+static unsigned decimalCoefficientWidth(Type type) {
+  Type base = unwrapIdentityType(type);
+  if (isa<DecimalType>(base))
+    return 64;
+  if (isa<Decimal128Type>(base))
+    return 128;
+  return 0;
+}
+
+// DecimalPartsOp::verify and DecimalFromPartsOp::verify: the signless
+// coefficient has exactly the decimal's coefficient width (i64 or i128) and
+// the scale is the whole int32 domain (package21 sections 30-31).
+LogicalResult DecimalPartsOp::verify() {
+  unsigned width = decimalCoefficientWidth(getValue().getType());
+  if (!width)
+    return emitOpError("splits a !sec.decimal or !sec.decimal128 value");
+  if (getCoefficient().getType().getIntOrFloatBitWidth() != width)
+    return emitOpError("coefficient must be i") << width;
+  return success();
+}
+
+LogicalResult DecimalFromPartsOp::verify() {
+  unsigned width = decimalCoefficientWidth(getResult().getType());
+  if (!width)
+    return emitOpError("builds a !sec.decimal or !sec.decimal128 value");
+  if (getCoefficient().getType().getIntOrFloatBitWidth() != width)
+    return emitOpError("coefficient must be i") << width;
   return success();
 }
 
@@ -584,6 +661,55 @@ LogicalResult DecimalRescaleOp::verify() {
   return success();
 }
 
+// The six canonical RoundingMode kinds (core-library.md section 10.3).
+static bool isDecimalRoundingMode(StringRef mode) {
+  return llvm::is_contained(ArrayRef<StringRef>{"nearest-even", "nearest-away", "truncate", "away-from-zero", "ceiling", "floor"}, mode);
+}
+
+// DecimalAbsOp::verify: Abs() of a plain decimal value to its own type; the
+// flag is OverflowError.Overflow (core-library.md section 10.5(1)).
+LogicalResult DecimalAbsOp::verify() {
+  Type value = getValue().getType();
+  if (!isa<DecimalType, Decimal128Type>(value) || getResult().getType() != value)
+    return emitOpError("takes the absolute value of a plain decimal in its own type");
+  return success();
+}
+
+// DecimalRoundToOp::verify: RoundTo(scale[, mode]) of a plain decimal value
+// to its own type at a signed 32-bit scale; the flag is PrecisionExhausted
+// (core-library.md sections 10.2, 10.5(2)-(3)).
+LogicalResult DecimalRoundToOp::verify() {
+  Type value = getValue().getType();
+  if (!isa<DecimalType, Decimal128Type>(value) || getResult().getType() != value)
+    return emitOpError("rounds a plain decimal value to its own type");
+  auto scale = dyn_cast<IntegerType>(getScale().getType());
+  if (!scale || scale.getWidth() != 32 || !scale.isSigned())
+    return emitOpError("requested scale must be the signed 32-bit scale");
+  if (!isDecimalRoundingMode(getMode()))
+    return emitOpError("unknown rounding mode '") << getMode() << "'";
+  return success();
+}
+
+// DecimalIntegralOp::verify: Floor/Ceiling/Truncate/Round of a plain decimal
+// value to its own type (core-library.md section 10.5(4)).
+LogicalResult DecimalIntegralOp::verify() {
+  Type value = getValue().getType();
+  if (!isa<DecimalType, Decimal128Type>(value) || getResult().getType() != value)
+    return emitOpError("rounds a plain decimal value to an integer of its own type");
+  if (!isDecimalRoundingMode(getMode()))
+    return emitOpError("unknown rounding mode '") << getMode() << "'";
+  return success();
+}
+
+// DecimalNormalizeOp::verify: Normalize() of a plain decimal value to its own
+// type (core-library.md section 10.5(5)).
+LogicalResult DecimalNormalizeOp::verify() {
+  Type value = getValue().getType();
+  if (!isa<DecimalType, Decimal128Type>(value) || getResult().getType() != value)
+    return emitOpError("normalizes a plain decimal value to its own type");
+  return success();
+}
+
 // units.md § 30: one decimal operand, a known rounding, an integer
 // candidate and exactly the OutOfRange reason flag.
 // Rules: rules/types/units.md — § 30; rules/library/core-library.md — § 10.3.
@@ -595,9 +721,65 @@ LogicalResult DecimalToIntegerOp::verify() {
   Type candidate = getCandidate().getType();
   if (!isa<IntType, UIntType>(candidate) && !isa<IntegerType>(candidate))
     return emitOpError("candidate must be an integer type");
+  // An exact conversion (no mode) truncates and fails with PrecisionLoss
+  // when the value is not integral (types.md section 25).
   ArrayAttr failures = getFailures();
-  if (failures.size() != 1 || cast<StringAttr>(failures[0]).getValue() != "OutOfRange" || getReasons().size() != 1)
-    return emitOpError("yields exactly the OutOfRange reason");
+  bool exact = failures.size() == 2 && cast<StringAttr>(failures[1]).getValue() == "PrecisionLoss";
+  if (failures.empty() || cast<StringAttr>(failures[0]).getValue() != "OutOfRange" ||
+      (failures.size() != 1 && !exact) || getReasons().size() != failures.size())
+    return emitOpError("yields the OutOfRange reason, then PrecisionLoss for an exact conversion");
+  if (exact && getMode() != "truncate")
+    return emitOpError("an exact conversion uses the truncate mode");
+  return success();
+}
+
+// DecimalConvertOp::verify: an integer, binary-float or decimal source and a
+// plain decimal result. It is either proven exact (no failures, no flags)
+// or PrecisionLoss with the (failed, PrecisionLoss) flags; a float source
+// fails with NonFinite first (types.md section 25).
+LogicalResult DecimalConvertOp::verify() {
+  Type source = getValue().getType();
+  if (!isa<DecimalType, Decimal128Type>(getResult().getType()))
+    return emitOpError("converts into a plain decimal or decimal128");
+  bool floating = isa<sec::FloatType, Float32Type, Float64Type>(source);
+  if (!floating && !isa<DecimalType, Decimal128Type, IntType, UIntType, IntegerType>(source))
+    return emitOpError("converts an integer, binary-float or decimal value");
+  SmallVector<StringRef> want = {"PrecisionLoss"};
+  if (floating)
+    want.insert(want.begin(), "NonFinite");
+  ArrayAttr failures = getFailures();
+  if (failures.empty())
+    return getFlags().empty() ? success() : emitOpError("is proven exact without flags");
+  bool valid = failures.size() == want.size() && getFlags().size() == want.size() + 1;
+  for (unsigned index = 0; valid && index < want.size(); ++index)
+    valid = cast<StringAttr>(failures[index]).getValue() == want[index];
+  if (!valid)
+    return emitOpError(floating ? "from a binary float yields (failed, NonFinite, PrecisionLoss)"
+                                : "is proven exact without flags or yields (failed, PrecisionLoss)");
+  return success();
+}
+
+// DecimalToFloatOp::verify: one decimal value, a plain binary-float
+// candidate, a known rounding mode and the failures of core-library.md
+// section 10.6(2): [] (no flags), ["OutOfRange"] or the exact
+// ["OutOfRange", "PrecisionLoss"] with nearest-even, plus the failed flag.
+LogicalResult DecimalToFloatOp::verify() {
+  if (!isa<DecimalType, Decimal128Type>(namedIntegerCarrier(getValue().getType())))
+    return emitOpError("requires a decimal or decimal128 value");
+  if (!isa<sec::FloatType, Float32Type, Float64Type>(getCandidate().getType()))
+    return emitOpError("candidate must be a binary float type");
+  if (!isDecimalRoundingMode(getMode()))
+    return emitOpError("unknown rounding mode '") << getMode() << "'";
+  ArrayAttr failures = getFailures();
+  auto name = [&](unsigned index) { return cast<StringAttr>(failures[index]).getValue(); };
+  if (failures.empty())
+    return getFlags().empty() ? success() : emitOpError("is proven exact without flags");
+  bool exact = failures.size() == 2 && name(0) == "OutOfRange" && name(1) == "PrecisionLoss";
+  bool rounded = failures.size() == 1 && name(0) == "OutOfRange";
+  if ((!exact && !rounded) || getFlags().size() != failures.size() + 1)
+    return emitOpError("yields failed and the OutOfRange reason, then PrecisionLoss for an exact conversion");
+  if (exact && getMode() != "nearest-even")
+    return emitOpError("an exact conversion rounds nearest-even");
   return success();
 }
 

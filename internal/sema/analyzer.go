@@ -310,6 +310,8 @@ type Analyzer struct {
 
 	resolvedNumericConversionPlans map[*ast.CallExpression]ResolvedNumericConversionPlan
 	resolvedDecimalConversionPlans map[ast.Expression]ResolvedDecimalConversionPlan
+	resolvedDecimalOperatorPlans   map[ast.Node]ResolvedDecimalOperatorPlan
+	resolvedDecimalMemberPlans     map[ast.Node]ResolvedDecimalMemberPlan
 	// resolvedNamedContractConversions are the runtime-checked conversions
 	// into constrained named types (named_contract_conversion.go).
 	resolvedNamedContractConversions map[*ast.CallExpression]ResolvedNamedContractConversion
@@ -1161,6 +1163,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.enumConversionCalls = nil
 	a.resolvedNumericConversionPlans = map[*ast.CallExpression]ResolvedNumericConversionPlan{}
 	a.resolvedDecimalConversionPlans = map[ast.Expression]ResolvedDecimalConversionPlan{}
+	a.resolvedDecimalOperatorPlans = map[ast.Node]ResolvedDecimalOperatorPlan{}
+	a.resolvedDecimalMemberPlans = map[ast.Node]ResolvedDecimalMemberPlan{}
 	a.resolvedNamedContractConversions = map[*ast.CallExpression]ResolvedNamedContractConversion{}
 	a.decimalConstantConversions = nil
 	a.allocationContextRequirements = nil
@@ -7022,11 +7026,14 @@ func (a *Analyzer) analyzeAddressedLetStatement(stmt *ast.LetStatement, declared
 // Rules: rules/memory/copy_move.md — §§12.1–12.3;
 // rules/memory/destruction.md — §6.1(2–3), §13.
 func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, allowFallible bool) {
+	delete(a.resolvedDecimalOperatorPlans, stmt)
+	delete(a.resolvedDecimalMemberPlans, stmt)
 	errorsBefore := len(a.errors)
 	// Assertion facts retain independent binding versions; older bounds/state
 	// consumers still use the conservative assignment epoch.
 	// Rules: rules/errors/panic.md — §15.6, §15.8; rules/memory/borrowing.md — mutation authority.
 	defer func() {
+		a.finishDecimalAssignmentPlans(stmt, len(a.errors) == errorsBefore)
 		a.arrayIndexMutationEpoch++
 		a.invalidateAssignmentProofFacts(stmt)
 		if len(a.errors) == errorsBefore {
@@ -7487,6 +7494,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 				return
 			}
 			targetType, decimalScale = builtinType("int32"), true
+			a.recordDecimalScaleSetterPlan(stmt, member, objectType)
 		} else if a.rejectCompilerKnownPropertyWrite(objectType, member) {
 			return
 		} else {

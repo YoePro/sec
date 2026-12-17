@@ -1,0 +1,214 @@
+module main
+
+// Exact explicit decimal conversions (types.md § 25) and ToInt*
+// (core-library.md § 10.6) on runtime values.
+
+fn FromInt(v: int) decimal {
+    return decimal(v)
+}
+
+fn FromUint64(v: uint64) Result[decimal, ConversionError] {
+    return Ok(try decimal(v))
+}
+
+fn FromInt128(v: int128) Result[decimal, ConversionError] {
+    return Ok(try decimal(v))
+}
+
+fn Wide(v: decimal) decimal128 {
+    return decimal128(v)
+}
+
+fn Narrow(v: decimal128) Result[decimal, ConversionError] {
+    return Ok(try decimal(v))
+}
+
+fn Exact(v: decimal) Result[int, ConversionError] {
+    return Ok(try int(v))
+}
+
+fn Byte(v: decimal) Result[uint8, ConversionError] {
+    return Ok(try uint8(v))
+}
+
+fn ToIntOf(v: decimal) Result[int, ConversionError] {
+    return v.ToInt()
+}
+
+fn FloorInt32(v: decimal) Result[int32, ConversionError] {
+    return v.ToInt32(RoundingMode.Floor)
+}
+
+fn ByMode(v: decimal128, mode: RoundingMode) Result[int64, ConversionError] {
+    return v.ToInt64(mode)
+}
+
+fn Truth(v: decimal128) bool {
+    return bool(v)
+}
+
+fn RoundBy(v: decimal, mode: RoundingMode) Result[decimal, PrecisionError] {
+    return v.RoundTo(2, mode)
+}
+
+fn OutOfRange(error: ConversionError) bool {
+    match error {
+        ConversionError.OutOfRange => {
+            return true
+        }
+        _ => {
+            return false
+        }
+    }
+}
+
+fn DecimalCode(r: Result[decimal, ConversionError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            match error {
+                ConversionError.OutOfRange => {
+                    return 1
+                }
+                ConversionError.PrecisionLoss => {
+                    return 2
+                }
+                _ => {
+                    return 3
+                }
+            }
+        }
+    }
+}
+
+fn IntCode(r: Result[int, ConversionError]) int {
+    match r {
+        Ok(value) => {
+            return value * 10
+        }
+        Err(error) => {
+            match error {
+                ConversionError.OutOfRange => {
+                    return 1
+                }
+                ConversionError.PrecisionLoss => {
+                    return 2
+                }
+                _ => {
+                    return 3
+                }
+            }
+        }
+    }
+}
+
+fn Is(r: Result[decimal, ConversionError], want: decimal, scale: int32) bool {
+    match r {
+        Ok(value) => {
+            return value == want && value.Scale == scale
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn main() int {
+    let a := FromInt(-42)
+    if a != -42m || a.Scale != 0 {
+        return 1
+    }
+    if DecimalCode(FromUint64(18446744073709551615)) != 2 || !Is(FromUint64(18446744073709551000), 18446744073709551000m, -1) {
+        return 2
+    }
+    if !Is(FromInt128(1000000000000000000000000000000), 1e30m, -12) || DecimalCode(FromInt128(1000000000000000000000000000001)) != 2 {
+        return 3
+    }
+    let w := Wide(1.25m)
+    if w != 1.25m || w.Scale != 2 {
+        return 4
+    }
+    if !Is(Narrow(1.25m), 1.25m, 2) || DecimalCode(Narrow(123456789012345678901234567890m)) != 2 || !Is(Narrow(1230000000000000000000000000000m), 1.23e30m, -12) {
+        return 5
+    }
+    if IntCode(Exact(42.0m)) != 420 || IntCode(Exact(42.5m)) != 2 || IntCode(Exact(1e30m)) != 1 || IntCode(Exact(-3e2m)) != -3000 {
+        return 6
+    }
+    match Byte(-1m) {
+        Ok(value) => {
+            discard value
+            return 7
+        }
+        Err(error) => {
+            if !OutOfRange(error) {
+                return 7
+            }
+        }
+    }
+    if IntCode(ToIntOf(2.5m)) != 2 || IntCode(ToIntOf(2.00m)) != 20 {
+        return 8
+    }
+    match FloorInt32(-2.5m) {
+        Ok(value) => {
+            if value != -3 {
+                return 9
+            }
+        }
+        Err(error) => {
+            discard error
+            return 9
+        }
+    }
+    match ByMode(2.5m, RoundingMode.NearestEven) {
+        Ok(value) => {
+            if value != 2 {
+                return 10
+            }
+        }
+        Err(error) => {
+            discard error
+            return 10
+        }
+    }
+    match ByMode(2.5m, RoundingMode.AwayFromZero) {
+        Ok(value) => {
+            if value != 3 {
+                return 11
+            }
+        }
+        Err(error) => {
+            discard error
+            return 11
+        }
+    }
+    match ByMode(1e20m, RoundingMode.Floor) {
+        Ok(value) => {
+            discard value
+            return 12
+        }
+        Err(error) => {
+            if !OutOfRange(error) {
+                return 12
+            }
+        }
+    }
+    match RoundBy(2.341m, RoundingMode.Ceil) {
+        Ok(value) => {
+            if value != 2.35m || value.Scale != 2 {
+                return 13
+            }
+        }
+        Err(error) => {
+            discard error
+            return 13
+        }
+    }
+    if Truth(0.000m) || !Truth(-0.001m) || !Truth(1e40m) {
+        return 14
+    }
+    return 42
+}

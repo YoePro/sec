@@ -32,6 +32,23 @@ func (fb *functionBuilder) resolvedDefaultSupported(typ sema.Type) bool {
 // rules/mlir/packages/sec-mlir-dialect_package13.md — §26;
 // rules/mlir/packages/sec-mlir-dialect_package14.md — §§24–27.
 func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.DefaultResolution, loc Location) (builtValue, error) {
+	return fb.buildResolvedDefaultPlan(typ, resolution, loc, false)
+}
+
+// buildResolvedDefaultPlan retains the resolved default through recursive
+// construction. A named array's carrier requests explicit compact templates
+// for representation defaults too, so no implicit-default interpreter is needed
+// by the native track. Zero extents construct no element.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — § 21;
+// rules/mlir/packages/sec-mlir-dialect_package14.md — §§ 24–27;
+// rules/types/default_values.md — §§ 20–23, 28.
+func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution sema.DefaultResolution, loc Location, materializeArrays bool) (builtValue, error) {
+	if typ.InvalidExplicitDefault || resolution.Kind == sema.NoDefault {
+		return builtValue{}, fb.unsupported("invalid or unavailable resolved default for "+typ.Name, lexer.Token{File: loc.File, Line: loc.Line, Column: loc.Column})
+	}
+	if typ.Kind == sema.ArrayType && (typ.Named || typ.Declared) {
+		return fb.buildNamedArrayDefault(typ, resolution, loc)
+	}
 	typeID, err := fb.owner.internType(typ)
 	if err != nil {
 		return builtValue{}, err
@@ -88,7 +105,7 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 			resolvedByName[field.Name] = field.Value
 		}
 		for index, field := range typ.Fields {
-			value, valueErr := fb.buildResolvedDefault(field.Type, resolvedByName[field.Name], loc)
+			value, valueErr := fb.buildResolvedDefaultPlan(field.Type, resolvedByName[field.Name], loc, materializeArrays)
 			if valueErr != nil {
 				return builtValue{}, valueErr
 			}
@@ -120,7 +137,7 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 		if elementErr != nil {
 			return builtValue{}, elementErr
 		}
-		if length.Sign() != 0 && !representationDefault(fb.owner.module, elementType) {
+		if length.Sign() != 0 && (materializeArrays || !representationDefault(fb.owner.module, elementType)) {
 			// The element default is not implied by the element's
 			// representation (a named type's range, membership or explicit
 			// default, an enum's default member, or a struct reaching one):
@@ -134,7 +151,7 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 				// every element.
 				return builtValue{}, fb.unsupported("fixed-array default of "+typ.Name+" whose element default contains an Arena (each Arena default needs its own domain)", lexer.Token{})
 			}
-			element, err := fb.buildResolvedDefault(*typ.Element, *resolution.ArrayElementDefault, loc)
+			element, err := fb.buildResolvedDefaultPlan(*typ.Element, *resolution.ArrayElementDefault, loc, materializeArrays)
 			if err != nil {
 				return builtValue{}, err
 			}
@@ -150,6 +167,9 @@ func (fb *functionBuilder) buildResolvedDefault(typ sema.Type, resolution sema.D
 			value := fb.newValue(typeID, OwnershipOwned, loc)
 			fb.emit(Operation{Kind: OpArrayDefault, Operands: []ValueID{element.id}, Results: []Value{value}, ArrayElementType: elementType, ArrayLength: length.String(), Location: loc})
 			return builtValue{id: value.ID, typ: typeID}, nil
+		}
+		if materializeArrays && length.Sign() == 0 {
+			return fb.result(Operation{Kind: OpArrayConstruct, ArrayElementType: elementType, ArrayLength: "0", Location: loc}, typeID), nil
 		}
 		op := Operation{
 			Kind: OpArrayDefault, ArrayElementType: elementType,

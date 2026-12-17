@@ -110,10 +110,23 @@ func verifyFixedScaleDecimalConstant(module *Module, op Operation) error {
 // rules/mlir/semantic-ir/sec_semantic_ir_decimal_package21.md — §§ 2–3.
 func (fb *functionBuilder) decimalFromLiteralPlan(expr ast.Expression, typeID TypeID) (DecimalConstant, error) {
 	plan, ok := fb.owner.analyzer.ResolvedDecimalLiteralPlanOf(expr)
-	if target, known := fb.owner.semaTypes[typeID]; !ok && known {
-		// A context-shaped literal (`price: 2`) keeps its own resolved
-		// type; Sema still publishes its plan for the contextual decimal.
-		plan, ok = fb.owner.analyzer.DecimalLiteralPlanFor(expr, target)
+	if !ok {
+		// A context-shaped literal (`price: 2`, or the operand of a negated
+		// decimal128 literal) keeps its own resolved type; Sema still
+		// publishes its plan for the contextual decimal. A builtin carrier
+		// interned without a recorded Sema type is named by its width.
+		target, known := fb.owner.semaTypes[typeID]
+		if !known {
+			if resolved, found := fb.owner.module.Types.Lookup(typeID); found && (resolved.Kind == TypeDecimal || resolved.Kind == TypeDecimal128) {
+				target, known = sema.Type{Name: "decimal", Kind: sema.DecimalType}, true
+				if resolved.Kind == TypeDecimal128 {
+					target.Name = "decimal128"
+				}
+			}
+		}
+		if known {
+			plan, ok = fb.owner.analyzer.DecimalLiteralPlanFor(expr, target)
+		}
 	}
 	if !ok {
 		return DecimalConstant{}, fmt.Errorf("decimal literal %s has no resolved Sema literal plan", expr.String())

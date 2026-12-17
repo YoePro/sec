@@ -138,6 +138,9 @@ func verifyTypes(table *TypeTable) error {
 				base = next.Base
 			}
 		}
+		if err := verifyNamedContractOrigins(table, id, t); err != nil {
+			return err
+		}
 		if t.TargetSize && !(t.Kind == TypeInt || t.Kind == TypeUint || t.Kind == TypeFloat) {
 			return fmt.Errorf("invalid target-sized type !%d", id)
 		}
@@ -581,10 +584,16 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyCheckedIntegerGuards(fn, blocks, values); err != nil {
 		return err
 	}
+	if err := verifyDecimalProvenance(fn); err != nil {
+		return err
+	}
 	if err := verifyRegisterConversionProofs(module, fn, dom); err != nil {
 		return err
 	}
 	if err := verifyCheckedConversionCandidates(fn, dom); err != nil {
+		return err
+	}
+	if err := verifyContractSequences(module, fn, blocks, dom); err != nil {
 		return err
 	}
 	sliceFn, sliceBlocks, _ := sliceVerificationView(module.Types, fn, blocks)
@@ -877,6 +886,11 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			(!typeHasKind(module.Types, resultType, TypeDecimal) && !typeHasKind(module.Types, resultType, TypeDecimal128)) {
 			return fmt.Errorf("invalid const.decimal")
 		}
+		// The coefficient is a signed integer of the type's width (MD-066).
+		if bits := decimalCoefficientBitsOf(module.Types, integerCarrierOf(module.Types, resultType)); op.Decimal.Coefficient.BitLen() > bits-1 &&
+			op.Decimal.Coefficient.Cmp(new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), uint(bits-1)))) != 0 {
+			return fmt.Errorf("const.decimal coefficient %s does not fit its %d-bit coefficient", op.Decimal.Coefficient, bits)
+		}
 		if err := verifyFixedScaleDecimalConstant(module, op); err != nil {
 			return err
 		}
@@ -901,6 +915,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpDecimalToInteger:
 		if err := verifyDecimalToInteger(module, op, values); err != nil {
+			return err
+		}
+	case OpDecimalToFloat:
+		if err := verifyDecimalToFloat(module, op, values); err != nil {
 			return err
 		}
 	case OpUnitConvert:
@@ -1069,6 +1087,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(module.Types, values[op.Operands[0]].Type, TypeFloat) || !typeHasKind(module.Types, op.Results[0].Type, TypeBool) {
 			return fmt.Errorf("invalid float.to-bool")
 		}
+	case OpContractCheck:
+		if err := verifyContractCheck(module.Types, op, values); err != nil {
+			return err
+		}
+	case OpNamedConstructValidated:
+		if err := verifyNamedConstructValidated(module.Types, op, values); err != nil {
+			return err
+		}
 	case OpNamedConvert:
 		// The carrier is a built-in integer or, since P22, a binary float;
 		// a fixed-scale decimal type reads and publishes its decimal carrier
@@ -1101,6 +1127,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpDecimalRescale:
 		if err := verifyDecimalRescale(module.Types, op, values); err != nil {
+			return err
+		}
+	case OpDecimalConvert:
+		if err := verifyDecimalConvert(module, op, values); err != nil {
+			return err
+		}
+	case OpDecimalAbs, OpDecimalRoundTo, OpDecimalIntegral, OpDecimalNormalize:
+		if err := verifyDecimalCoreOperation(module.Types, op, values); err != nil {
 			return err
 		}
 	case OpIntBinaryChecked:
@@ -1753,7 +1787,7 @@ func package14TrivialValue(module *Module, id TypeID) bool {
 		return package14TrivialValue(module, typ.Base)
 	}
 	switch typ.Kind {
-	case TypeBool, TypeByte, TypeChar, TypeRune, TypeDecimal128, TypeInt, TypeUint, TypeFloat, TypeEnum, TypeRawPointer, TypeUnitDimension, TypeString:
+	case TypeBool, TypeByte, TypeChar, TypeRune, TypeDecimal, TypeDecimal128, TypeInt, TypeUint, TypeFloat, TypeEnum, TypeRawPointer, TypeUnitDimension, TypeString:
 		return true
 	case TypeRegister:
 		// A detached register value is a pure bit-layout value (MD-077 § 5).
@@ -2724,6 +2758,24 @@ func verifyStoragePlacement(s Storage) error {
 	}
 	if !s.Mutable && !s.AddressTaken && !s.DeferInstance {
 		return fmt.Errorf("storage $%d is immutable, not address-taken and not a defer instance; it must stay SSA", s.ID)
+	}
+	return nil
+}
+
+// verifyDecimalProvenance requires every checked decimal operation to keep
+// the source location of its expression: a failure, a panic endpoint and
+// the lowered MLIR operation all point back at it.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 26, 39.
+func verifyDecimalProvenance(fn *Function) error {
+	for _, block := range fn.Blocks {
+		for _, op := range block.Operations {
+			switch op.Kind {
+			case OpDecimalBinaryChecked, OpDecimalNegChecked, OpDecimalConvert, OpDecimalToInteger, OpDecimalToFloat, OpDecimalRescale, OpDecimalRoundTo:
+				if op.Location.File == "" && op.Location.Line == 0 {
+					return fmt.Errorf("%s in ^%d has no source provenance", op.Kind, block.ID)
+				}
+			}
+		}
 	}
 	return nil
 }

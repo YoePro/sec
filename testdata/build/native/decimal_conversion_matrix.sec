@@ -1,0 +1,177 @@
+module main
+
+// P21 § 38 conversion cases beyond the generated integer matrix
+// (TestDecimalIntegerConversionsMatchOracleNatively) and the binary-float
+// oracle (TestDecimalFloatConversionsMatchOracleNatively): the target-sized
+// plain float (MD-014), negative zero, 256-bit targets reached through a
+// coarse decimal scale and a unit transform, and the named-contract
+// postcheck after an exact conversion (types.md § 25, units.md § 30).
+
+unit rpm physical
+impl <rpm> {
+    Kind: frequency
+    Dimension: [time^-1]
+    Scale: 1 / 60
+}
+
+unit Hz physical
+impl <Hz> {
+    Kind: frequency
+    Dimension: [time^-1]
+    Scale: 1
+}
+
+type Money decimal range 0.01..2.0
+
+fn FromPlain(v: float) Result[decimal, ConversionError] {
+    return Ok(try decimal(v))
+}
+
+fn ToPlain(v: decimal) Result[float, ConversionError] {
+    return Ok(try float(v))
+}
+
+fn FromDouble(v: float64) Result[decimal, ConversionError] {
+    return Ok(try decimal(v))
+}
+
+fn Huge(v: decimal) int256 {
+    return try int256(v) { Err(_) => -7 }
+}
+
+fn HugeUnsigned(v: decimal128) uint256 {
+    return try uint256(v, RoundingMode.Ceil) { Err(_) => 7 }
+}
+
+fn HzOf(x: decimal<rpm>) int256<Hz> {
+    return try int256<Hz>(x, RoundingMode.Floor) { Err(_) => -7 }
+}
+
+fn MoneyOfInt(n: int) Money {
+    return try Money(n) { Err(_) => 0.07m }
+}
+
+fn MoneyCode(d: decimal128) int {
+    match MoneyResult(d) {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(ConversionError.OutOfRange) => {
+            return 1
+        }
+        Err(ConversionError.PrecisionLoss) => {
+            return 2
+        }
+        Err(ConversionError.Contract(_)) => {
+            return 3
+        }
+        Err(_) => {
+            return 4
+        }
+    }
+}
+
+fn MoneyResult(d: decimal128) Result[Money, ConversionError] {
+    return Ok(try Money(d))
+}
+
+fn HugeMoney(n: uint256) int {
+    let m := try Money(n) {
+        Err(ConversionError.OutOfRange) => {
+            return 1
+        }
+        Err(_) => {
+            return 2
+        }
+    }
+    if m != 2m {
+        return 3
+    }
+    return 0
+}
+
+fn MoneyOfWide(d: decimal128) Money {
+    return try Money(d) { Err(_) => 0.07m }
+}
+
+fn Is(r: Result[decimal, ConversionError], want: decimal, scale: int32) bool {
+    match r {
+        Ok(value) => {
+            return value == want && value.Scale == scale
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn Loses(r: Result[decimal, ConversionError]) bool {
+    match r {
+        Ok(value) => {
+            discard value
+            return false
+        }
+        Err(ConversionError.PrecisionLoss) => {
+            return true
+        }
+        Err(_) => {
+            return false
+        }
+    }
+}
+
+fn PlainIs(r: Result[float, ConversionError], want: float) bool {
+    match r {
+        Ok(value) => {
+            return value == want
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn PlainLoses(r: Result[float, ConversionError]) bool {
+    match r {
+        Ok(value) => {
+            discard value
+            return false
+        }
+        Err(ConversionError.PrecisionLoss) => {
+            return true
+        }
+        Err(_) => {
+            return false
+        }
+    }
+}
+
+fn main() int {
+    // The plain float has the plan's float width; 0.5 and -2.25 are exact
+    // in every binary width, 0.1m is not.
+    if !Is(FromPlain(0.5), 0.5m, 1) || !Is(FromPlain(-2.25), -2.25m, 2) { return 1 }
+    if !PlainIs(ToPlain(1.5m), 1.5) || !PlainIs(ToPlain(-0.0625m), -0.0625) || !PlainLoses(ToPlain(0.1m)) { return 2 }
+    // Negative zero has no decimal sign: it converts exactly like +0.
+    let positive := try FromDouble(0.0) { Err(_) => 1m }
+    if positive != 0m || !Is(FromDouble(-0.0), 0m, positive.Scale) { return 3 }
+    // 2^70 needs 22 digits: beyond the 64-bit coefficient.
+    if !Loses(FromDouble(1180591620717411303424.0)) { return 4 }
+    // 256-bit targets from a coarse scale: 5e76 fits int256, 6e76 does not.
+    if Huge(5e76m) != 50000000000000000000000000000000000000000000000000000000000000000000000000000 || Huge(6e76m) != -7 || Huge(-5e76m) != -50000000000000000000000000000000000000000000000000000000000000000000000000000 { return 5 }
+    if HugeUnsigned(1.1579208923731619542357098500868790785e77m) != 115792089237316195423570985008687907850000000000000000000000000000000000000000 || HugeUnsigned(-0.5m) != 0 || HugeUnsigned(-1m) != 7 { return 6 }
+    // The rpm -> Hz transform (factor 1/60) into int256: 6e77 rpm is 1e76 Hz,
+    // 6e78 rpm (1e77 Hz) is beyond the range, -6.1 rpm floors to -1.
+    if HzOf(6e77m) != 10000000000000000000000000000000000000000000000000000000000000000000000000000 || HzOf(6e78m) != -7 || HzOf(-6.1m) != -1 { return 7 }
+    // The named contract (range 0.01..2.0, scale 2) checks after the exact
+    // conversion.
+    if MoneyOfInt(1) != 1m || MoneyOfInt(3) != 0.07m || MoneyOfInt(0) != 0.07m { return 8 }
+    // The failure order: placement (PrecisionLoss), then the coefficient at
+    // the scale (OutOfRange), then the contract; 1e30 also violates the range.
+    if MoneyCode(1.255m) != 2 || MoneyCode(1e30m) != 1 || MoneyCode(2.01m) != 3 || MoneyCode(0.010m) != 0 || MoneyCode(-0.001m) != 2 { return 9 }
+    if HugeMoney(2) != 0 || HugeMoney(100000000000000000000) != 1 || HugeMoney(1000) != 2 { return 11 }
+    if MoneyOfWide(1.25m) != 1.25m || MoneyOfWide(1.255m) != 0.07m || MoneyOfWide(2.01m) != 0.07m { return 10 }
+    return 42
+}

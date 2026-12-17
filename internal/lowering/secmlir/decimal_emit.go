@@ -45,12 +45,50 @@ func (e *emitter) emitDecimalOperation(operation semantic.Operation, values map[
 	if facts.TruncatingRemainder {
 		e.out.WriteString(`, remainder = "truncating"`)
 	}
+	if operation.DecimalIntegerOperand != 0 {
+		// operators.md § 17(9a): the raw integer operand (0 left, 1 right)
+		// is widened by the operation itself.
+		fmt.Fprintf(&e.out, ", integer_operand = %d : i32", operation.DecimalIntegerOperand-1)
+	}
 	if facts.FixedScale != nil {
 		// MD-049 § 12(4): the exact result is placed on the type's grid S.
 		fmt.Fprintf(&e.out, `, fixed_scale = %d : i32, scale_policy = "fixed-scale"}>`, *facts.FixedScale)
 	} else {
 		e.out.WriteString(`, scale_policy = "nearest-exact"}>`)
 	}
+	if operation.TryHandlerKind != "" || operation.MatchID != 0 {
+		e.out.WriteByte(' ')
+		e.emitOperationAttributes(operation, false)
+	}
+	e.out.WriteString(" : (")
+	if err := e.emitOperandTypes(operation.Operands, values); err != nil {
+		return err
+	}
+	e.out.WriteString(") -> ")
+	if err := e.emitResultTypes(operation.Results); err != nil {
+		return err
+	}
+	e.emitLocation(operation.Location)
+	e.out.WriteByte('\n')
+	return nil
+}
+
+// emitDecimalIntegerCompare writes sec.decimal.cmp of a decimal and a raw
+// typed integer whose values are not all exact in the coefficient: the
+// comparison reads the integer's exact value (operators.md § 17(9a)).
+// Rules: rules/foundations/operators.md — §§ 17(9a), 27.1(7).
+func (e *emitter) emitDecimalIntegerCompare(operation semantic.Operation, values map[semantic.ValueID]semantic.Value) error {
+	if err := e.emitResults(operation); err != nil {
+		return err
+	}
+	e.out.WriteString(`"sec.decimal.cmp"(`)
+	for index, operand := range operation.Operands {
+		if index > 0 {
+			e.out.WriteString(", ")
+		}
+		e.out.WriteString(valueName(operand))
+	}
+	fmt.Fprintf(&e.out, ") <{integer_operand = %d : i32, predicate = %s}>", operation.DecimalIntegerOperand-1, mlirString(string(operation.IntegerCompare)))
 	if operation.TryHandlerKind != "" || operation.MatchID != 0 {
 		e.out.WriteByte(' ')
 		e.emitOperationAttributes(operation, false)

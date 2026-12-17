@@ -917,8 +917,13 @@ struct LowerTaggedValuesPass
       return physical;
     });
     converter.addConversion([](sec::StorageType type) -> std::optional<Type> {
-      if (isa<sec::StructType, sec::ArrayType>(type.getElementType()))
-        return physicalType(type.getElementType())
+      // Named array defaults use the same aggregate storage as their carrier
+      // (P22 section 21; rules/memory/layout.md section 18).
+      Type aggregate = type.getElementType();
+      while (auto named = dyn_cast<sec::NamedType>(aggregate))
+        aggregate = named.getBase();
+      if (isa<sec::StructType, sec::ArrayType>(aggregate))
+        return physicalType(aggregate)
                    ? std::optional<Type>(LLVM::LLVMPointerType::get(type.getContext()))
                    : std::nullopt;
       if (!isa<sec::ResultType, sec::UnionType>(type.getElementType()))

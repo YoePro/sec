@@ -668,7 +668,7 @@ public:
         sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
         sec::IntBinaryCheckedOp, sec::IntBitNotOp, sec::IntBitwiseOp,
         sec::IntShiftCheckedOp, sec::IntCmpOp, sec::NumericConvertExactOp,
-        sec::NumericConvertCheckedOp, sec::DecimalToIntegerOp, sec::UnitConvertOp, sec::UnitToIntegerOp, sec::NamedConvertOp,
+        sec::NumericConvertCheckedOp, sec::DecimalToIntegerOp, sec::DecimalToFloatOp, sec::DecimalConvertOp, sec::UnitConvertOp, sec::UnitToIntegerOp, sec::NamedConvertOp,
         sec::FloatNegOp, sec::FloatBinaryOp, sec::FloatCmpOp,
         sec::FloatAbsOp, sec::FloatMinimumOp, sec::FloatMaximumOp,
         sec::FloatClassifyOp, sec::FloatRoundOp, sec::FloatPropertyOp,
@@ -715,6 +715,10 @@ public:
              sec::NumericConvertCheckedOp::getOperationName(),
              // units.md § 30: the integer candidate follows the plan's width.
              sec::DecimalToIntegerOp::getOperationName(),
+             // core-library.md § 10.6: the float candidate follows the plan.
+             sec::DecimalToFloatOp::getOperationName(),
+             // types.md § 25: an integer source follows the plan's width.
+             sec::DecimalConvertOp::getOperationName(),
              sec::UnitConvertOp::getOperationName(),
              sec::UnitToIntegerOp::getOperationName(),
              sec::NamedConvertOp::getOperationName(),

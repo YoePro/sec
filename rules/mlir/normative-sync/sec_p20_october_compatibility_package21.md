@@ -2,7 +2,7 @@
 
 - **Status:** Required compatibility audit (not a separate language decision)
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
+- **Last updated:** 2026-12-17 (P21-40: § 6 reconciled)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical repository path (proposed):** `rules/mlir/normative-sync/sec_p20_october_compatibility_package21.md`
@@ -44,3 +44,13 @@ GitHub `rules/mlir/packages/` contains P20 (v16 package). Canonical `rules/mlir/
 ```
 
 Audit is not a replacement for the canonical rulebooks; changes belong in their owning books and governance fragments.
+
+*Updated 2026-12-17 (P21-40):* every § 6 item is met.
+
+1. Plain float native width (MD-014): plain `float` follows the plan's pointer width (governance types.yaml; `TestPlainFloatFollowsPlatformWidth`, `TestCheckedDecimalPlatformFloatConversions`).
+2. 32/64 target tests: host 64-bit native fixtures; every decimal fixture emits for linux-armv7 (`TestDecimalFixturesLowerForThirtyTwoBitPlan`). Executing the DEC matrix on a 32-bit target is still a remaining item of `lowering.sec-mlir-package21`.
+3. RoundingMode conversion modes: all six modes run in the P21-34/35 oracle matrices.
+4. Core error identity: there is no `NumericConversionError`; conversions use `ConversionError` from `sec/core/error.sec` (MD-012).
+5. `.scale`: `int32` with a transactional `try set` (MD-066).
+6. Dialect v16 before v17: P20 installed schema 16 on 2026-12-13; schema 17 was installed 2026-12-17 (P21-25).
+7. SHA and evidence: see the P21 implementation report, §§ 1 and P21-37.

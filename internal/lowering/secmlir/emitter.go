@@ -134,6 +134,7 @@ func (e *emitter) emitModule() error {
 		return err
 	}
 	fmt.Fprintf(&e.out, "sec.dialect_version = %d : i32, ", e.schemaVersion)
+	e.emitDecimalFixedScaleTable()
 	if e.schemaVersion >= 13 {
 		if err := e.emitDestructionPlanTable(); err != nil {
 			return err
@@ -650,8 +651,12 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.int.bit_not", "", "", values)
 	case semantic.OpNumericConvertExact:
 		return e.emitSemanticIntegerOperation(operation, "sec.numeric.convert_exact", "", "", values)
-	case semantic.OpNamedConvert:
+	case semantic.OpNamedConvert, semantic.OpNamedConstructValidated:
+		// Until schema 18 installs sec.contract.validated_named, a validated
+		// construction is the nominal sec.named.convert on its success edge.
 		return e.emitSemanticIntegerOperation(operation, "sec.named.convert", "", "", values)
+	case semantic.OpContractCheck:
+		return e.emitContractCheck(operation)
 	case semantic.OpFloatToBool:
 		return e.emitSemanticIntegerOperation(operation, "sec.float.to_bool", "", "", values)
 	case semantic.OpIntBinaryChecked:
@@ -659,6 +664,9 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 	case semantic.OpDecimalBinaryChecked, semantic.OpDecimalNegChecked:
 		return e.emitDecimalOperation(operation, values)
 	case semantic.OpDecimalCompare:
+		if operation.DecimalIntegerOperand != 0 {
+			return e.emitDecimalIntegerCompare(operation, values)
+		}
 		return e.emitSemanticIntegerOperation(operation, "sec.decimal.cmp", "predicate", string(operation.IntegerCompare), values)
 	case semantic.OpDecimalWiden:
 		return e.emitSemanticIntegerOperation(operation, "sec.decimal.widen", "", "", values)
@@ -666,6 +674,14 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.decimal.scale", "", "", values)
 	case semantic.OpDecimalRescale:
 		return e.emitSemanticIntegerOperation(operation, "sec.decimal.rescale", "", "", values)
+	case semantic.OpDecimalAbs:
+		return e.emitSemanticIntegerOperation(operation, "sec.decimal.abs", "", "", values)
+	case semantic.OpDecimalRoundTo:
+		return e.emitSemanticIntegerOperation(operation, "sec.decimal.round_to", "mode", operation.RoundingMode, values)
+	case semantic.OpDecimalIntegral:
+		return e.emitSemanticIntegerOperation(operation, "sec.decimal.integral", "mode", operation.RoundingMode, values)
+	case semantic.OpDecimalNormalize:
+		return e.emitSemanticIntegerOperation(operation, "sec.decimal.normalize", "", "", values)
 	case semantic.OpIntBitwise:
 		return e.emitSemanticIntegerOperation(operation, "sec.int.bitwise", "kind", string(operation.IntegerBitwise), values)
 	case semantic.OpIntShiftChecked:
@@ -680,7 +696,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.float.cmp", "predicate", string(operation.IntegerCompare), values)
 	case semantic.OpFloatClampChecked:
 		return e.emitSemanticIntegerOperation(operation, "sec.float.clamp_checked", "", "", values)
-	case semantic.OpDecimalToInteger:
+	case semantic.OpDecimalToInteger, semantic.OpDecimalToFloat, semantic.OpDecimalConvert:
 		return e.emitCheckedNumericConversion(operation, values)
 	case semantic.OpUnitConvert, semantic.OpUnitToInteger:
 		return e.emitUnitConversion(operation, values)
@@ -1976,8 +1992,9 @@ func (e *emitter) emitHardwareBinding(binding semantic.HardwareBinding) error {
 }
 
 // emitCheckedNumericConversion writes the float form of
-// sec.numeric.convert_checked, or sec.decimal.to_integer with its rounding
-// (units.md § 30): candidate, failed and one reason flag per failure named,
+// sec.numeric.convert_checked, sec.decimal.to_integer or sec.decimal.to_float
+// with its rounding (units.md § 30, core-library.md § 10.6), or
+// sec.decimal.convert: candidate, failed and one reason flag per failure named,
 // in priority order, by the failures attribute.
 func (e *emitter) emitCheckedNumericConversion(operation semantic.Operation, values map[semantic.ValueID]semantic.Value) error {
 	if err := e.emitResults(operation); err != nil {
@@ -1989,6 +2006,10 @@ func (e *emitter) emitCheckedNumericConversion(operation semantic.Operation, val
 	}
 	if operation.Kind == semantic.OpDecimalToInteger {
 		fmt.Fprintf(&e.out, "\"sec.decimal.to_integer\"(%s) <{failures = [%s], mode = %s}> : (", valueName(operation.Operands[0]), strings.Join(names, ", "), mlirString(operation.RoundingMode))
+	} else if operation.Kind == semantic.OpDecimalToFloat {
+		fmt.Fprintf(&e.out, "\"sec.decimal.to_float\"(%s) <{failures = [%s], mode = %s}> : (", valueName(operation.Operands[0]), strings.Join(names, ", "), mlirString(operation.RoundingMode))
+	} else if operation.Kind == semantic.OpDecimalConvert {
+		fmt.Fprintf(&e.out, "\"sec.decimal.convert\"(%s) <{failures = [%s]}> : (", valueName(operation.Operands[0]), strings.Join(names, ", "))
 	} else {
 		fmt.Fprintf(&e.out, "\"sec.numeric.convert_checked\"(%s) <{failures = [%s]}> : (", valueName(operation.Operands[0]), strings.Join(names, ", "))
 	}

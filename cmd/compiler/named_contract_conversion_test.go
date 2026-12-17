@@ -86,7 +86,7 @@ func TestNamedContractConversionIR(t *testing.T) {
 	}
 	body := stdout[start:]
 	body = body[:strings.Index(body, "\n  }")]
-	order := []string{"numeric.convert-checked", "int.compare lt", "int.compare ge", "int.bitwise and", "named.convert"}
+	order := []string{"numeric.convert-checked", "int.compare lt", "int.compare ge", "contract.check", "int.bitwise and", "named.construct-validated"}
 	position := -1
 	for _, want := range order {
 		next := strings.Index(body, want)

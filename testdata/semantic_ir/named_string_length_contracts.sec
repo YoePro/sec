@@ -1,0 +1,17 @@
+module main
+
+type Label string minLen 2 maxLen 3 minByteLen 4 maxByteLen 6
+type Exact string exactLen 2 exactByteLen 4
+type Present string notEmpty
+type HugeMax string maxByteLen 18446744073709551616
+fn Source(text: string) string { return text }
+fn Convert(text: string) Result[Label, ConversionError] { return Ok(try Label(Source(text))) }
+fn ConvertNamed(text: Label) Result[Exact, ConversionError] { return Ok(try Exact(text)) }
+fn ConvertPresent(text: string) Result[Present, ConversionError] { return Ok(try Present(text)) }
+fn ConvertHuge(text: string) Result[HugeMax, ConversionError] { return Ok(try HugeMax(text)) }
+
+type Base string minByteLen 4 maxLen 3
+type Child Base minLen 2 maxByteLen 6
+fn ConvertChild(text: string) Result[Child, ConversionError] { return Ok(try Child(text)) }
+type Alias Child
+fn ConvertAlias(text: string) Result[Alias, ConversionError] { return Ok(try Alias(text)) }

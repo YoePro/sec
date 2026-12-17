@@ -1,0 +1,77 @@
+module main
+
+// P22 §§ 14–15,25: Unicode scalar counts and UTF-8 bytes are independent.
+type Label string minLen 2 maxLen 3 minByteLen 4 maxByteLen 6
+type Exact string exactLen 2 exactByteLen 4
+type Present string notEmpty
+type HugeMax string maxByteLen 18446744073709551616
+
+let mut evaluations: int := 0
+fn Source(text: string) string { evaluations += 1
+    return text }
+
+fn Failure(error: ConversionError) int {
+    match error {
+        ConversionError.Contract(contract) => {
+            match contract {
+                ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+                    if kind == ContractKind.MinLen && index == 0 { return 10 }
+                    if kind == ContractKind.MaxLen && index == 1 { return 11 }
+                    if kind == ContractKind.MinByteLen && index == 2 { return 12 }
+                    if kind == ContractKind.MaxByteLen && index == 3 { return 13 }
+                    if kind == ContractKind.ExactLen && index == 0 { return 20 }
+                    if kind == ContractKind.ExactByteLen && index == 1 { return 21 }
+                    if kind == ContractKind.NotEmpty && index == 0 { return 30 }
+                    return 99
+                }
+            }
+        }
+        _ => return 98
+    }
+}
+
+fn Convert(text: string) Result[Label, ConversionError] { return Ok(try Label(Source(text))) }
+fn Classify(text: string) int {
+    match Convert(text) {
+        Ok(value) => { if string(value) != text { return 97 }
+            return 0 }
+        Err(error) => return Failure(error)
+    }
+}
+fn CheckNamed(text: Label) int {
+    let value := try Exact(text) { Err(error) => return Failure(error) }
+    discard value
+    return 0
+}
+fn CheckExact(text: string) int {
+    let value := try Exact(text) { Err(error) => return Failure(error) }
+    discard value
+    return 0
+}
+fn CheckPresent(text: string) int {
+    let value := try Present(text) { Err(error) => return Failure(error) }
+    discard value
+    return 0
+}
+fn CheckHuge(text: string) int {
+    let value := try HugeMax(text) { Err(error) => return Failure(error) }
+    discard value
+    return 0
+}
+fn main() int {
+    if Classify("") != 10 { return 1 }
+    if Classify("abcd") != 11 { return 2 }
+    if Classify("ab") != 12 { return 3 }
+    if Classify("😀😀") != 13 { return 4 }
+    if Classify("éΩ") != 0 || Classify("a😀") != 0 { return 5 }
+    if Classify("a\u{0000}b") != 12 || Classify("e\u{0301}") != 12 { return 6 }
+    if evaluations != 8 { return 7 }
+    if CheckExact("éΩ") != 0 || CheckExact("😀") != 20 || CheckExact("ab") != 21 { return 8 }
+    if CheckPresent("") != 30 || CheckPresent("\u{0000}") != 0 { return 9 }
+    if CheckHuge("payload") != 0 { return 10 }
+    match Convert("éΩ") {
+        Ok(value) => { if CheckNamed(value) != 0 { return 11 } }
+        Err(_) => return 12
+    }
+    return 42
+}

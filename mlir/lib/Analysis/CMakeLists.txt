@@ -2,6 +2,7 @@ add_mlir_library(SecMLIRAnalysis
   AnnotateSuccessorActions.cpp
   VerifyFloatSemantics.cpp
   VerifyNumericConversions.cpp
+  VerifyDecimals.cpp
   VerifyStrings.cpp
   VerifyCheckedIntegerGuards.cpp
   VerifyCleanups.cpp

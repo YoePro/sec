@@ -246,6 +246,9 @@ func (a *Analyzer) allocationCoverageUnknownsForProgram(program *ast.Program) ma
 			case *ast.LambdaExpression:
 				add(value.Token, "closure environment storage has no complete allocation-effect coverage")
 			case *ast.CallExpression:
+				if a.namedConversionAllocationCovered(value) {
+					return
+				}
 				if _, known := a.ResolvedCallTarget(value); known {
 					return
 				}

@@ -1,0 +1,14 @@
+module main
+
+type Money decimal range 0.01..2.0
+type Invoice struct { value: Money }
+
+fn MakeInvoice() Invoice {
+    let mut invoice: Invoice
+    return invoice
+}
+
+fn main() int {
+    discard MakeInvoice()
+    return 42
+}

@@ -1,0 +1,206 @@
+module main
+
+// P21 § 36 / correction § 14 DEC-04..DEC-12, DEC-20, DEC-21: the operator
+// matrix on decimal and decimal128. Every case is checked twice: once as a
+// compile-time constant and once through the runtime identities Id/Id128,
+// so constant and dynamic results agree in value and actual .Scale. Exit 42
+// means every check passed; another status names the failing check.
+
+fn Id(value: decimal) decimal {
+    return value
+}
+
+fn Id128(value: decimal128) decimal128 {
+    return value
+}
+
+// One runtime instance per operator keeps the expanded exact sequences
+// (i256/i512 working domain) small; the arguments are runtime values.
+fn Plus(a: decimal, b: decimal) decimal {
+    return a + b
+}
+
+fn Minus(a: decimal, b: decimal) decimal {
+    return a - b
+}
+
+fn Times(a: decimal, b: decimal) decimal {
+    return a * b
+}
+
+fn Quot(a: decimal, b: decimal) decimal {
+    return a / b
+}
+
+fn Mod(a: decimal, b: decimal) decimal {
+    return a % b
+}
+
+fn Neg(a: decimal) decimal {
+    return -a
+}
+
+fn Pos(a: decimal) decimal {
+    return +a
+}
+
+fn Quot128(a: decimal128, b: decimal128) decimal128 {
+    return a / b
+}
+
+fn Mod128(a: decimal128, b: decimal128) decimal128 {
+    return a % b
+}
+
+fn Times128(a: decimal128, b: decimal128) decimal128 {
+    return a * b
+}
+
+fn Plus128(a: decimal128, b: decimal128) decimal128 {
+    return a + b
+}
+
+fn Neg128(a: decimal128) decimal128 {
+    return -a
+}
+
+fn Same(value: decimal, want: decimal, scale: int32) bool {
+    return value == want && value.Scale == scale
+}
+
+fn Same128(value: decimal128, want: decimal128, scale: int32) bool {
+    return value == want && value.Scale == scale
+}
+
+fn Add(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Sub(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Mul(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Div(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Rem(a: decimal, b: decimal) Result[decimal, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Add128(a: decimal128, b: decimal128) Result[decimal128, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Div128(a: decimal128, b: decimal128) Result[decimal128, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+// 0 success, then one code per ArithmeticError variant (DEC-20 exhaustive).
+fn Class(r: Result[decimal, ArithmeticError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(ArithmeticError.DivisionByZero) => { return 1 }
+        Err(ArithmeticError.PrecisionExhausted) => { return 2 }
+        Err(ArithmeticError.ScaleOverflow) => { return 3 }
+        Err(ArithmeticError.Overflow) => { return 4 }
+        Err(_) => { return 5 }
+    }
+}
+
+fn Class128(r: Result[decimal128, ArithmeticError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(ArithmeticError.DivisionByZero) => { return 1 }
+        Err(ArithmeticError.PrecisionExhausted) => { return 2 }
+        Err(_) => { return 5 }
+    }
+}
+
+fn main() int {
+    // DEC-04: + - * % keep the preferred scale or the closest exact one.
+    if !Same(1.5m + 0.25m, 1.75m, 2) || !Same(Plus(1.5m, 0.25m), 1.75m, 2) { return 1 }
+    if !Same(1.50m - 0.5m, 1m, 2) || !Same(Minus(1.50m, 0.5m), 1m, 2) { return 2 }
+    if !Same(1.50m * 0.2m, 0.3m, 3) || !Same(Times(1.50m, 0.2m), 0.3m, 3) { return 3 }
+    if !Same(9223372036854775807m + 3m, 9223372036854775810m, -1) || !Same(Plus(9223372036854775807m, 3m), 9223372036854775810m, -1) { return 4 }
+    // Signed remainders take the dividend's sign (truncated quotient).
+    if !Same(7.5m % 2m, 1.5m, 1) || !Same(Mod(7.5m, 2m), 1.5m, 1) { return 5 }
+    if !Same(-7.5m % 2m, -1.5m, 1) || !Same(Mod(-7.5m, 2m), -1.5m, 1) { return 6 }
+    if !Same(7.5m % -2m, 1.5m, 1) || !Same(Mod(7.5m, -2m), 1.5m, 1) { return 7 }
+    if !Same(-7.5m % -2m, -1.5m, 1) || !Same(Mod(-7.5m, -2m), -1.5m, 1) { return 8 }
+    // Unary plus and minus keep the scale.
+    if !Same(Neg(1.50m), -1.5m, 2) || !Same(Pos(1.50m), 1.5m, 2) || !Same(Neg(Neg(0.0m)), 0m, 1) || !Same(-1.50m, -1.5m, 2) || !Same(+1.50m, 1.5m, 2) { return 9 }
+    // Compound forms use the binary policy.
+    let mut x := Id(1.5m)
+    x += 0.25m
+    if !Same(x, 1.75m, 2) { return 10 }
+    x -= 1m
+    if !Same(x, 0.75m, 2) { return 11 }
+    x *= 2m
+    if !Same(x, 1.5m, 2) { return 12 }
+    x /= 4m
+    if !Same(x, 0.375m, 3) { return 13 }
+    x %= 0.3m
+    if !Same(x, 0.075m, 3) { return 14 }
+
+    // DEC-05/06: terminating quotients are exact; repeating ones round
+    // nearest-even at the finest scale (operators.md § 27.2(5)).
+    if !Same(1m / 2m, 0.5m, 1) || !Same(Quot(1m, 2m), 0.5m, 1) { return 15 }
+    if !Same(1m / 4m, 0.25m, 2) || !Same(Quot(1m, 4m), 0.25m, 2) { return 16 }
+    if !Same(1m / 8m, 0.125m, 3) || !Same(Quot(1m, 8m), 0.125m, 3) { return 17 }
+    if !Same(1m / 3m, 0.3333333333333333333m, 19) || !Same(Quot(1m, 3m), 0.3333333333333333333m, 19) { return 18 }
+    if !Same(2m / 3m, 0.6666666666666666667m, 19) || !Same(Quot(2m, 3m), 0.6666666666666666667m, 19) { return 19 }
+    if !Same(1000000000m / 3m, 333333333.3333333333m, 10) || !Same(Quot(1000000000m, 3m), 333333333.3333333333m, 10) { return 20 }
+    // DEC-07: a terminating quotient with too many digits still rounds.
+    if !Same(1m / 1152921504606846976m, 8.673617379884035472e-19m, 37) || !Same(Quot(1m, 1152921504606846976m), 8.673617379884035472e-19m, 37) { return 21 }
+    // An exact quotient takes a coarser exact scale rather than failing.
+    if !Same(9223372036854775807m / 0.1m, 92233720368547758070m, -1) || !Same(Quot(9223372036854775807m, 0.1m), 92233720368547758070m, -1) { return 22 }
+    // DEC-09: a nonzero quotient below the finest quantum rounds to zero at
+    // that scale; an exact zero quotient keeps the preferred scale.
+    if !Same(1e-2147483647m / 3m, 0m, 2147483647) || !Same(Quot(1e-2147483647m, 3m), 0m, 2147483647) { return 23 }
+    if !Same(2e-2147483647m / 3m, 1e-2147483647m, 2147483647) || !Same(Quot(2e-2147483647m, 3m), 1e-2147483647m, 2147483647) { return 24 }
+    if !Same(Quot(0.00m, 3m), 0m, 2) { return 25 }
+
+    // DEC-11: a runtime zero divisor under try; DEC-12: % uses the exact
+    // truncated quotient.
+    if Class(Div(1m, Id(0m))) != 1 || Class(Rem(1.5m, Id(0.0m))) != 1 { return 26 }
+    if !Same(1m % 3m, 1m, 0) || !Same(Mod(10m, 3m), 1m, 0) { return 27 }
+    if !Same(1m % 0.3m, 0.1m, 1) || !Same(Mod(1m, 0.3m), 0.1m, 1) || !Same(Mod(-1m, 0.3m), -0.1m, 1) { return 28 }
+
+    // Same numeric value at different scales compares equal.
+    if Id(1.5m) != Id(1.50m) || !(Id(1.5m) < Id(1.51m)) || !(Id(2m) > Id(1.999m)) || Id(1.5m).Scale == Id(1.50m).Scale { return 29 }
+    if !(Id(-0.0m) == Id(0m)) || Id(100m) != Id(1e2m) || !(Id(-1.5m) < Id(-1.49m)) { return 30 }
+
+    // DEC-08/DEC-21: coefficient boundaries and failure classes.
+    if Class(Add(9223372036854775807m, Id(1m))) != 2 || Class(Sub(-9223372036854775808m, Id(1m))) != 2 { return 31 }
+    if Class(Add(9223372036854775807m, Id(-1m))) != 0 || Class(Sub(-9223372036854775807m, Id(1m))) != 0 { return 32 }
+    if Class(Mul(1e-2000000000m, Id(1e-2000000000m))) != 3 || Class(Mul(1e2000000000m, Id(1e2000000000m))) != 3 { return 33 }
+    if Class(Mul(9223372036854775807m, Id(-1m))) != 0 || Class(Mul(-9223372036854775808m, Id(-1m))) != 2 { return 34 }
+
+    // decimal128: the same algorithm with the 128-bit coefficient.
+    if !Same128(Quot128(1m, 3m), 0.33333333333333333333333333333333333333m, 38) { return 35 }
+    if !Same128(Quot128(2m, 3m), 0.66666666666666666666666666666666666667m, 38) { return 36 }
+    if !Same128(Quot128(1000000000m, 3m), 333333333.33333333333333333333333333333m, 29) { return 37 }
+    if !Same128(Quot128(1m, 8m), 0.125m, 3) || !Same128(Mod128(-7.5m, 2m), -1.5m, 1) { return 38 }
+    if !Same128(Times128(1.50m, 0.2m), 0.3m, 3) || !Same128(Neg128(1.50m), -1.5m, 2) { return 39 }
+    if Class128(Add128(170141183460469231731687303715884105727m, Id128(1m))) != 2 || Class128(Div128(1m, Id128(0m))) != 1 { return 40 }
+    if !Same128(Plus128(9223372036854775807m, 1m), 9223372036854775808m, 0) { return 41 }
+    let mut y := Id128(1.5m)
+    y *= 3m
+    y /= 2m
+    if !Same128(y, 2.25m, 2) { return 43 }
+    // § 27.1(5a): an exact zero product keeps the greater operand scale;
+    // a nonzero product keeps the scale sum.
+    if !Same(0.00m * 0.000m, 0m, 3) || !Same(Times(0.00m, 0.000m), 0m, 3) || !Same(Times(0.00m, 1.234m), 0m, 3) || !Same(Times(1.20m, 2.0m), 2.4m, 3) { return 44 }
+    return 42
+}

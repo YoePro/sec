@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-09
-- **Last updated:** 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-11-21 (metadata header; last substantive update 2026-10-30)
+- **Last updated:** 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-11-21 (metadata header; last substantive update 2026-10-30)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_lowering.md`
@@ -15,7 +15,7 @@
 
 Normative lowering specification.
 
-Current lowering specification version: `16`
+Current lowering specification version: `17`
 
 Version 8 retains the high-level enum/union representation boundary and adds
 resolved variant-oriented match lowering as explicit verified CFG.
@@ -40,7 +40,7 @@ unsigned length and P15 address-stability decisions applied. Versions 10 and
 11 were installed on 2026-10-11. The versioned inputs remain historical
 snapshots; the corrected consolidated sections govern current integration.
 
-Versions 13–16 are incorporated normatively in the ordered module registry
+Versions 13–17 are incorporated normatively in the ordered module registry
 at the end of this book. Existing v10–v12 sections keep their version-local
 meaning. This specification does not assert implementation completion or select
 the emitted schema. The one Semantic IR → Sec MLIR → standard MLIR → LLVM
@@ -1813,9 +1813,9 @@ Added 2026-10-27 (`rules/corrections/applied/MD-115-returned-slice-origin-projec
 - **Schema selection.** Emission that needs these projections selects schema 12 explicitly or is rejected.
 - **Unchanged.** Reference, epoch, pin and address-stability facts stay in their existing metadata.
 
-# Lowering versions 13–16 — normative module incorporation
+# Lowering versions 13–17 — normative module incorporation
 
-Installed 2026-12-13 for P20-03. The following existing normative modules are
+Installed 2026-12-13 for P20-03; v17 added 2026-12-17 for P21-40. The following existing normative modules are
 incorporated into this canonical book in version order. They are maintained as
 separate files to preserve their stable section numbers and version history;
 these are normative inclusions, not optional implementation notes. A reference
@@ -1830,6 +1830,7 @@ current-version choice.
 | 14 | [sec_mlir_lowering_v14.md](lowering-versions/sec_mlir_lowering_v14.md) | owning dynamic arrays and storage transitions |
 | 15 | [sec_mlir_lowering_v15.md](lowering-versions/sec_mlir_lowering_v15.md) | Arena and allocation contexts |
 | 16 | [sec_mlir_lowering_v16.md](lowering-versions/sec_mlir_lowering_v16.md) | binary floats and checked numeric conversions |
+| 17 | [sec_mlir_lowering_v17.md](lowering-versions/sec_mlir_lowering_v17.md) | exact decimal semantic operations (`--sec-lower-decimal-core`, `--sec-lower-decimals`) |
 
 ## Float synchronization and precedence
 

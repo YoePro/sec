@@ -26,13 +26,15 @@ type EmitOptions struct {
 // Older schemas remain readable regression inputs, not output downgrade modes.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §87;
 // rules/mlir/dialect-versions/sec_mlir_dialect_v12.md — §1.
-// rules/mlir/packages/sec-mlir-dialect_package17.md — §86.
+// rules/mlir/packages/sec-mlir-dialect_package17.md — §86;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v17.md — §§1, 13 (explicit
+// schema 17; the default stays until P21 acceptance).
 func emissionSchema(version uint32) (uint32, error) {
 	if version == 0 {
 		return dialectSchemaVersion, nil
 	}
-	if version < 11 || version > 16 {
-		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through 16", version)
+	if version < 11 || version > 17 {
+		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through 17", version)
 	}
 	return version, nil
 }

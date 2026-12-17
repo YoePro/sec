@@ -12,7 +12,7 @@ import (
 )
 
 // buildNamedContractConversion lowers a runtime-checked conversion into a
-// constrained named integer type from Sema's plan: the intrinsic conversion
+// constrained named type from Sema's plan: the intrinsic conversion
 // into the carrier first (its failure is ConversionError.OutOfRange), then
 // every declared contract in order, each violation constructing
 // ConversionError.Contract(ContractError.Violation { Kind, DeclarationIndex })
@@ -22,15 +22,35 @@ import (
 //
 // Rules:
 //   - rules/types/contracts.md — §§ 12, 13, 13.1
-//   - rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 11–13, 18–19
+//   - rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 11–13, 16, 18–19
 func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression, plan sema.ResolvedNamedContractConversion) (builtValue, error) {
 	if plan.Unavailable != "" {
 		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+": "+plan.Unavailable, call.Token)
+	}
+	if plan.FixedScale != nil {
+		return fb.buildFixedScaleDecimalConversion(call, plan)
 	}
 	point, protected := fb.failurePoint(call)
 	carrierType, err := fb.owner.internType(plan.CarrierType)
 	if err != nil {
 		return builtValue{}, err
+	}
+	if reason := namedContractReadiness(fb.owner.module.Types, carrierType, plan); reason != "" {
+		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+": "+reason, call.Token)
+	}
+	if element := plan.CarrierType.Element; plan.CarrierType.Kind == sema.ArrayType && element != nil {
+		for _, predicate := range plan.Predicates {
+			if predicate.Kind == "Unique" && !namedContractPredicateProven(plan, predicate) && fb.fn != nil && fb.fn.NoPanic {
+				return builtValue{}, fb.unsupported("unique contract under @noPanic requires loop index and bounds safety evidence", call.Token)
+			}
+			if predicate.Kind == "Unique" && !namedContractPredicateProven(plan, predicate) &&
+				(fb.owner.copyClassificationOf(*element) != sema.CopyTrivial || !fb.owner.triviallyDestructible(*element)) {
+				return builtValue{}, fb.unsupported("unique requires represented non-consuming element reads", call.Token)
+			}
+		}
+	}
+	if plan.CarrierType.Kind == sema.StringType && fb.owner.module.PointerWidthBits == 0 {
+		return builtValue{}, fb.unsupported("string length contract without selected uint width", call.Token)
 	}
 	targetType, err := fb.owner.internType(plan.TargetType)
 	if err != nil {
@@ -39,6 +59,10 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 	loc := location(call.Token)
 	var value builtValue
 	switch {
+	case plan.Intrinsic == nil && plan.CarrierType.Kind == sema.StringType:
+		if value, err = fb.buildStringOperand(call.Arguments[0], call.Token); err != nil {
+			return builtValue{}, err
+		}
 	case plan.Intrinsic == nil:
 		if value, err = fb.buildExpr(call.Arguments[0], carrierType); err != nil {
 			return builtValue{}, err
@@ -63,45 +87,68 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 	default:
 		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+" with an intrinsic range check outside try", call.Token)
 	}
+	runtimePredicates := 0
+	checks := map[int]ValueID{}
 	for _, predicate := range plan.Predicates {
-		if err := fb.buildContractPredicate(call, predicate, value, carrierType, point, protected, loc); err != nil {
+		if namedContractPredicateProven(plan, predicate) {
+			continue
+		}
+		runtimePredicates++
+		if err := fb.buildContractPredicate(call, predicate, value, carrierType, targetType, checks, point, protected, loc); err != nil {
 			return builtValue{}, err
 		}
 	}
-	if protected && len(plan.Predicates) == 0 && plan.Intrinsic == nil {
+	if protected && runtimePredicates == 0 && plan.Intrinsic == nil {
 		// Every contract was decided from the type (a fixed extent against
 		// its length contracts): the try point has no failure edge.
 		fb.failures.routed[call] = true
 	}
-	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, targetType), nil
+	sequence, err := namedContractSequence(plan, checks)
+	if err != nil {
+		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+": "+err.Error(), call.Token)
+	}
+	return fb.result(Operation{Kind: OpNamedConstructValidated, Operands: []ValueID{value.id}, ContractSequence: sequence, Location: loc}, targetType), nil
 }
 
 // buildContractPredicate emits one declared contract check on the carrier
-// value; control continues in a block entered only when the check passed.
+// value: the predicate's ordinary expansion branches to a rejected block,
+// both outcomes meet in contract.check, and control continues in a block
+// entered only when the check passed (package22.md §§ 18, 23).
 // Rules: rules/types/contracts.md — §§ 4–8, 13.1.
-func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, predicate sema.ResolvedContractPredicate, value builtValue, carrierType TypeID, point sema.TryFailurePoint, protected bool, loc Location) error {
+func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, predicate sema.ResolvedContractPredicate, value builtValue, carrierType, target TypeID, checks map[int]ValueID, point sema.TryFailurePoint, protected bool, loc Location) error {
 	boolType, err := fb.boolType()
 	if err != nil {
 		return err
 	}
-	violation := fb.newBlock()
+	rejected := fb.newBlock()
+	finish := func() error {
+		check, failed := fb.joinContractCheck(value, rejected, fb.contractCheckPlan(target, predicate), boolType, loc)
+		checks[predicate.EffectiveIndex] = check.id
+		return fb.finishContractPredicate(call, predicate, failed, point, protected, loc)
+	}
 	constant := func(number *big.Int) builtValue {
 		return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(number), Location: loc}, carrierType)
 	}
 	compare := func(predicate IntegerComparePredicate, left, right ValueID) builtValue {
 		return fb.result(Operation{Kind: OpIntCompare, IntegerCompare: predicate, Operands: []ValueID{left, right}, Location: loc}, boolType)
 	}
-	// failIf branches to the violation when condition holds.
+	// failIf branches to the rejected block when condition holds.
 	failIf := func(condition builtValue) {
 		next := fb.newBlock()
-		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: next.ID}}, Location: loc})
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: rejected.ID}, {Block: next.ID}}, Location: loc})
 		fb.current = next
+	}
+	if typ, _ := fb.owner.module.Types.Lookup(carrierType); typ.Kind == TypeString {
+		if err := fb.buildStringLengthContract(predicate, value, boolType, failIf, call.Token, loc); err != nil {
+			return err
+		}
+		return finish()
 	}
 	if predicate.FormatBits != 0 {
 		if err := fb.buildFloatContractPredicate(predicate, value, carrierType, boolType, failIf, call.Token, loc); err != nil {
 			return err
 		}
-		return fb.finishContractPredicate(call, predicate, violation, point, protected, loc)
+		return finish()
 	}
 	switch predicate.Kind {
 	case "Range":
@@ -123,7 +170,7 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 			fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: passed.ID}, {Block: next.ID}}, Location: loc})
 			fb.current = next
 		}
-		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: violation.ID}}, Location: loc})
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: rejected.ID}}, Location: loc})
 		fb.current = passed
 	case "Odd", "Even":
 		low := fb.result(Operation{Kind: OpIntBitwise, IntegerBitwise: IntegerBitwiseAnd, Operands: []ValueID{value.id, constant(big.NewInt(1)).id}, Location: loc}, carrierType)
@@ -133,8 +180,10 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 		}
 		failIf(odd)
 	case "MultipleOf":
-		divisor := new(big.Int).Abs(predicate.Divisor)
-		if divisor.Cmp(big.NewInt(1)) == 0 {
+		// Keep the shaped divisor's sign: abs(MinInt) is not representable
+		// in the signed carrier, whereas the original negative divisor is.
+		divisor := new(big.Int).Set(predicate.Divisor)
+		if new(big.Int).Abs(divisor).Cmp(big.NewInt(1)) == 0 {
 			break
 		}
 		// |divisor| > 1 neither divides by zero nor overflows the remainder.
@@ -145,99 +194,13 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 		}
 		failIf(compare(IntegerCompareNE, rest.id, constant(new(big.Int)).id))
 	case "Unique":
-		if err := fb.buildFixedArrayUniqueCheck(value, violation, call.Token, loc); err != nil {
+		if err := fb.buildFixedArrayUniqueCheck(value, rejected, call.Token, loc); err != nil {
 			return err
 		}
 	default:
 		return fb.unsupported(predicate.Kind+" contract check", call.Token)
 	}
-	return fb.finishContractPredicate(call, predicate, violation, point, protected, loc)
-}
-
-// buildFixedArrayUniqueCheck compares every pair of direct elements of a
-// fixed array of represented scalars with the membership equality, in index
-// order (i < j), and branches to violation at the first equal pair
-// (contracts.md § 9(8)). Two nested bounded loops keep the IR linear in size
-// for any extent; each element read is a guarded extract.
-// Rules: rules/types/contracts.md — §§ 9(8), 13.1; rules/collections/collections.md — § 10.
-func (fb *functionBuilder) buildFixedArrayUniqueCheck(array builtValue, violation *Block, token lexer.Token, loc Location) error {
-	definition, known := fb.owner.module.Types.Lookup(array.typ)
-	if !known || definition.Kind != TypeArray {
-		return fb.unsupported("unique contract check on a non-fixed-array carrier", token)
-	}
-	element := definition.Element
-	if !membershipScalarType(fb.owner.module.Types, element) {
-		return fb.unsupported("unique contract check over non-scalar elements", token)
-	}
-	count, ok := new(big.Int).SetString(definition.Length, 10)
-	if !ok {
-		return fb.unsupported("unique contract check without a fixed extent", token)
-	}
-	boolean, err := fb.boolType()
-	if err != nil {
-		return err
-	}
-	indexType, err := fb.owner.internType(sema.Type{Name: "uint", Kind: sema.UintType})
-	if err != nil {
-		return err
-	}
-	constant := func(value *big.Int) builtValue {
-		return fb.result(Operation{Kind: OpConstInt, Integer: value, Location: loc}, indexType)
-	}
-	length := constant(count)
-	one := constant(big.NewInt(1))
-	read := func(index builtValue) builtValue {
-		guard := fb.result(Operation{Kind: OpArrayIndexInBounds, Operands: []ValueID{array.id, index.id}, Location: loc}, boolean)
-		inBounds, failure := fb.newBlock(), fb.newBlock()
-		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{guard.id}, Successors: []BranchTarget{{Block: inBounds.ID}, {Block: failure.ID}}, Location: loc})
-		fb.current = failure
-		fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: loc})
-		fb.current = inBounds
-		return fb.result(Operation{Kind: OpArrayExtract, Operands: []ValueID{array.id, index.id}, ArrayActions: []ArrayTransferAction{ArrayActionCopyTrivial},
-			ArrayCheckKind: ArrayIndexRuntimeCheck, ArrayProofKind: ArrayIndexProofGuarded, ArrayGuard: guard.id, Location: loc}, element)
-	}
-	outer, outerBody, inner, innerBody, innerNext, done := fb.newBlock(), fb.newBlock(), fb.newBlock(), fb.newBlock(), fb.newBlock(), fb.newBlock()
-	i := fb.newValue(indexType, OwnershipImmediate, loc)
-	outer.Parameters = []Value{i}
-	j := fb.newValue(indexType, OwnershipImmediate, loc)
-	inner.Parameters = []Value{j}
-	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: outer.ID, Arguments: []ValueID{constant(new(big.Int)).id}}}, Location: loc})
-	// outer: for i in 0..<length
-	fb.current = outer
-	left := builtValue{id: i.ID, typ: indexType}
-	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{fb.forCompare(IntegerCompareLT, left, length, boolean, loc).id},
-		Successors: []BranchTarget{{Block: outerBody.ID}, {Block: done.ID}}, Location: loc})
-	fb.current = outerBody
-	first := read(left)
-	start, err := fb.forAdd(left, one, indexType, loc)
-	if err != nil {
-		return err
-	}
-	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: inner.ID, Arguments: []ValueID{start.id}}}, Location: loc})
-	// inner: for j in i+1..<length
-	fb.current = inner
-	right := builtValue{id: j.ID, typ: indexType}
-	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{fb.forCompare(IntegerCompareLT, right, length, boolean, loc).id},
-		Successors: []BranchTarget{{Block: innerBody.ID}, {Block: innerNext.ID}}, Location: loc})
-	fb.current = innerBody
-	second := read(right)
-	equal := fb.membershipScalarEquality(first, second, boolean, loc)
-	advance := fb.newBlock()
-	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: advance.ID}}, Location: loc})
-	fb.current = advance
-	nextJ, err := fb.forAdd(right, one, indexType, loc)
-	if err != nil {
-		return err
-	}
-	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: inner.ID, Arguments: []ValueID{nextJ.id}}}, Location: loc})
-	fb.current = innerNext
-	nextI, err := fb.forAdd(left, one, indexType, loc)
-	if err != nil {
-		return err
-	}
-	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: outer.ID, Arguments: []ValueID{nextI.id}}}, Location: loc})
-	fb.current = done
-	return nil
+	return finish()
 }
 
 // finishContractPredicate fills the violation block of one check: the

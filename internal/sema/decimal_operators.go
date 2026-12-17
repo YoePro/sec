@@ -50,11 +50,22 @@ func (a *Analyzer) resolvedDecimalInfixOperator(expr *ast.InfixExpression, left,
 		"<": ResolvedDecimalCompareLT, "<=": ResolvedDecimalCompareLE,
 		">": ResolvedDecimalCompareGT, ">=": ResolvedDecimalCompareGE,
 	}[expr.Operator]; ok {
+		plan := &ResolvedDecimalOperation{CoefficientBits: bits, ScaleIndependentComparison: true}
 		if leftBase.Kind != DecimalType || rightBase.Kind != DecimalType {
-			return ResolvedOperator{}, false
+			// operators.md § 17(9a): a typed built-in integer compares as the
+			// exact decimal of the other operand's width at scale 0.
+			side, operand, integer := 2, expr.Right, rightBase
+			if leftBase.Kind != DecimalType {
+				side, operand, integer = 1, expr.Left, leftBase
+			}
+			if !plainBuiltinInteger(integer) {
+				return ResolvedOperator{}, false
+			}
+			failures, _ := a.numericConversionMayFail(decimalSide, integer, operand)
+			plan.IntegerOperand, plan.IntegerOperandExact = side, len(failures) == 0
 		}
 		resolved.Kind = kind
-		resolved.Decimal = &ResolvedDecimalOperation{CoefficientBits: bits, ScaleIndependentComparison: true}
+		resolved.Decimal = plan
 		return resolved, true
 	}
 	kind, ok := map[string]ResolvedOperatorKind{
@@ -74,6 +85,17 @@ func (a *Analyzer) resolvedDecimalInfixOperator(expr *ast.InfixExpression, left,
 	}
 	if expr.Operator == "*" {
 		plan.PreferredScale = DecimalPreferredSumScale
+	}
+	for side, operand := range []struct {
+		typ  Type
+		expr ast.Expression
+	}{{leftBase, expr.Left}, {rightBase, expr.Right}} {
+		if operand.typ.Kind == IntType || operand.typ.Kind == UintType {
+			// operators.md § 17(9a): a typed integer operand widens exactly
+			// to the decimal type at scale 0 before the operation.
+			failures, _ := a.numericConversionMayFail(decimalSide, operand.typ, operand.expr)
+			plan.IntegerOperand, plan.IntegerOperandExact = side+1, len(failures) == 0
+		}
 	}
 	resultBase := dereferenceType(result)
 	if scale, fixed := fixedDecimalScaleContract(resultBase); fixed && resultBase.Named {

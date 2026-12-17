@@ -207,15 +207,28 @@ func verifyCheckedConversionOperation(module *Module, op Operation, values map[V
 // conversion candidate (and of a float.clamp-checked value) to sit where the conversion is known to have
 // succeeded: in a block entered only by the false edge of a conditional
 // branch on its own failed flag, or dominated by such a block
-// (package20.md § 71: the candidate is consumed only on success).
+// (package20.md § 71: the candidate is consumed only on success). Checked
+// decimal conversions and decimal.rescale follow the same rule, and their
+// reason flags may only be read where the conversion failed
+// (package21.md §§ 28, 39).
 func verifyCheckedConversionCandidates(fn *Function, dom map[BlockID]map[BlockID]bool) error {
 	candidates := map[ValueID]ValueID{}
+	kinds := map[ValueID]OpKind{}
+	reasons := map[ValueID]ValueID{}
 	predecessors := map[BlockID]int{}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
 			// The float form adds reason flags after the failed flag.
-			if (op.Kind == OpNumericConvertChecked && len(op.Results) >= 2) || (op.Kind == OpFloatClampChecked && len(op.Results) == 2) {
+			if (op.Kind == OpNumericConvertChecked && len(op.Results) >= 2) || (op.Kind == OpFloatClampChecked && len(op.Results) == 2) ||
+				checkedDecimalConversion(op) || op.Kind == OpDecimalRescale && len(op.Results) == 3 {
 				candidates[op.Results[0].ID] = op.Results[1].ID
+				kinds[op.Results[0].ID] = op.Kind
+			}
+			if checkedDecimalConversion(op) || op.Kind == OpDecimalRescale && len(op.Results) == 3 {
+				for _, reason := range op.Results[2:] {
+					reasons[reason.ID] = op.Results[1].ID
+					kinds[reason.ID] = op.Kind
+				}
 			}
 			for _, successor := range op.Successors {
 				predecessors[successor.Block]++
@@ -225,17 +238,83 @@ func verifyCheckedConversionCandidates(fn *Function, dom map[BlockID]map[BlockID
 	if len(candidates) == 0 {
 		return nil
 	}
+	// A branch that forwards a whole (candidate, failed, reason...) tuple to
+	// a join block (one tuple per conversion mode) carries the obligation to
+	// the join's parameters; the forwarding itself is not a use.
+	blocksByID := map[BlockID]*Block{}
+	for _, block := range fn.Blocks {
+		blocksByID[block.ID] = block
+	}
+	forwarded := map[ValueID]bool{}
+	for pass, changed := 0, true; changed && pass < 4; pass++ {
+		changed = false
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				if op.Kind != OpBranch {
+					continue
+				}
+				for _, successor := range op.Successors {
+					target := blocksByID[successor.Block]
+					if target == nil || len(target.Parameters) != len(successor.Arguments) {
+						continue
+					}
+					position := map[ValueID]int{}
+					for index, argument := range successor.Arguments {
+						position[argument] = index
+					}
+					for index, argument := range successor.Arguments {
+						parameter := target.Parameters[index].ID
+						if failed, ok := candidates[argument]; ok {
+							if at, found := position[failed]; found {
+								if _, known := candidates[parameter]; !known {
+									candidates[parameter], kinds[parameter], changed = target.Parameters[at].ID, kinds[argument], true
+								}
+								forwarded[argument] = true
+							}
+						}
+						if failed, ok := reasons[argument]; ok {
+							if at, found := position[failed]; found {
+								if _, known := reasons[parameter]; !known {
+									reasons[parameter], kinds[parameter], changed = target.Parameters[at].ID, kinds[argument], true
+								}
+								forwarded[argument] = true
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 	successEntries := map[ValueID][]BlockID{}
+	failureEntries := map[ValueID][]BlockID{}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
 			if op.Kind == OpCondBranch && len(op.Operands) == 1 && len(op.Successors) == 2 && predecessors[op.Successors[1].Block] == 1 {
 				successEntries[op.Operands[0]] = append(successEntries[op.Operands[0]], op.Successors[1].Block)
+			}
+			if op.Kind == OpCondBranch && len(op.Operands) == 1 && len(op.Successors) == 2 && predecessors[op.Successors[0].Block] == 1 {
+				failureEntries[op.Operands[0]] = append(failureEntries[op.Operands[0]], op.Successors[0].Block)
 			}
 		}
 	}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
 			for _, operand := range operationOperands(op) {
+				if op.Kind == OpBranch && forwarded[operand] {
+					continue
+				}
+				if failed, reason := reasons[operand]; reason {
+					onFailure := false
+					for _, entry := range failureEntries[failed] {
+						if entry == block.ID || dom[block.ID][entry] {
+							onFailure = true
+						}
+					}
+					if !onFailure {
+						return fmt.Errorf("%s failure reason %%%d read where the conversion did not fail", kinds[operand], operand)
+					}
+					continue
+				}
 				failed, candidate := candidates[operand]
 				if !candidate {
 					continue
@@ -247,10 +326,21 @@ func verifyCheckedConversionCandidates(fn *Function, dom map[BlockID]map[BlockID
 					}
 				}
 				if !guarded {
-					return fmt.Errorf("numeric.convert-checked candidate %%%d used where the conversion may have failed", operand)
+					kind := kinds[operand]
+					if kind == OpFloatClampChecked {
+						kind = OpNumericConvertChecked
+					}
+					return fmt.Errorf("%s candidate %%%d used where the conversion may have failed", kind, operand)
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// checkedDecimalConversion reports a decimal conversion with failure flags:
+// (candidate, failed, reason...).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 28, 39.
+func checkedDecimalConversion(op Operation) bool {
+	return (op.Kind == OpDecimalConvert || op.Kind == OpDecimalToInteger || op.Kind == OpDecimalToFloat) && len(op.Results) >= 3
 }

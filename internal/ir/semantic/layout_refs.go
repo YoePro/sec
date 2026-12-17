@@ -88,7 +88,7 @@ var layoutSensitiveOps = map[OpKind]bool{
 	OpSliceCopyShared: true, OpSliceMoveMutable: true,
 	// Validity checks that form a typed value from another representation
 	// (RepresentationCheckValidity equivalents, package24 § 32).
-	OpEnumFromInteger: true, OpNumericConvertChecked: true, OpNamedConvert: true, OpRegisterValueFromBits: true,
+	OpEnumFromInteger: true, OpNumericConvertChecked: true, OpNamedConvert: true, OpNamedConstructValidated: true, OpRegisterValueFromBits: true,
 	// Value-form element and variant projections carry the layout of the
 	// projected result, as Place projections carry their element's.
 	OpArrayExtract: true, OpArrayReplace: true, OpUnionUnwrapPayload: true, OpUnionUnwrapField: true,
@@ -764,7 +764,7 @@ func RepresentationEquivalents() map[string][]OpKind {
 		RepresentationProjectVariant: {OpPlaceUnionPayload, OpUnionUnwrapPayload, OpUnionUnwrapField},
 		RepresentationLoadValidated:  {OpPlaceRead, OpStorageLoad, OpOwnCopyFromPlace, OpOwnMoveFromPlace},
 		RepresentationStoreValidated: {OpPlaceWrite, OpStorageStore, OpStorageInit},
-		RepresentationCheckValidity:  {OpEnumFromInteger, OpNumericConvertChecked, OpNamedConvert, OpRegisterValueFromBits},
+		RepresentationCheckValidity:  {OpEnumFromInteger, OpNumericConvertChecked, OpNamedConvert, OpNamedConstructValidated, OpRegisterValueFromBits},
 		RepresentationDischarge: {OpPlaceArrayIndexInBounds, OpSliceIndexInBounds, OpDynamicArrayIndexInBounds,
 			OpReferenceIsValid, OpUnionIsVariant},
 	}

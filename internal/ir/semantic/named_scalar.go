@@ -55,5 +55,7 @@ func (b *builder) internNamedScalar(t sema.Type) (TypeID, error) {
 		}
 		named.FixedScale = facts
 	}
-	return b.module.Types.Intern(named), nil
+	id := b.module.Types.Intern(named)
+	b.installNamedContractOrigins(t, id)
+	return id, nil
 }

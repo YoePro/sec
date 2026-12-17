@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-15"
-last_id: MD-168
+updated: "2026-12-16"
+last_id: MD-169
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -936,4 +936,32 @@ decisions:
       (4) whether the form differs on hosted, freestanding and rtos plans.
       No runtime registry, handle table or GC may be assumed (§ 130(21)).
     classification: localized
+    status: open
+
+  - id: MD-169
+    area: unsuffixed-literal-argument-of-explicit-conversion
+    rulebooks:
+      - rules/types/types.md
+      - rules/mlir/packages/sec-mlir-dialect_package21.md
+    description: >-
+      Open source-semantics question (2026-12-16, Claude, P21-16; owner chose
+      to record it). An explicit conversion T(literal) with an unsuffixed
+      numeric literal argument has no stated typing rule. types.md § 17.2
+      makes an unsuffixed fractional/exponent literal decimal "unless
+      context selects another compatible type", § 17.4 lets declaration or
+      expression context shape a literal, and § 25(10) diagnoses a
+      compile-time-known invalid conversion. Whether the conversion target
+      is such a context is not stated. Sema today types the argument as
+      decimal and records no check: float64(0.1), int(1.5) and int32(1e30)
+      compile silently, and int(1.5) has no defined result. Option A: the
+      target shapes the literal (float64(0.1) equals `let x: float64 :=
+      0.1`; int(1.5) is a literal-shaping error; int32(1e30) overflows).
+      Option B: the literal is a decimal value and the checked conversion
+      applies (float64(0.1) is a compile-time PrecisionLoss; int(1.5)
+      PrecisionLoss; int32(1e30) OutOfRange). Integer-form literals into
+      integer targets already shape (uint8(300) overflows). Suffixed decimal
+      arguments such as int(1.5m) are typed decimal values and are diagnosed
+      under § 25(10) independently of this decision. Tracked by
+      lowering.sec-mlir-package21.
+    classification: constraining
     status: open

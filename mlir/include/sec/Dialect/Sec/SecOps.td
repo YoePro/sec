@@ -173,6 +173,7 @@ def Sec_DecimalBinaryCheckedOp : Sec_Op<"decimal.binary_checked", [Pure]> {
                        StrAttr:$scale_policy, OptionalAttr<StrAttr>:$quotient,
                        OptionalAttr<StrAttr>:$remainder,
                        OptionalAttr<I32Attr>:$fixed_scale,
+                       OptionalAttr<I32Attr>:$integer_operand,
                        AnyType:$left, AnyType:$right);
   let results = (outs Variadic<AnyType>:$results);
   let hasVerifier = 1;
@@ -197,6 +198,24 @@ def Sec_DecimalWidenOp : Sec_Op<"decimal.widen", [Pure]> {
   let hasVerifier = 1;
 }
 
+// package21 sections 30-31 (lowering v17 sections 3, 9): the exact
+// {coefficient, scale} pair of a decimal, before any physical layout. Only
+// --sec-lower-decimal-core creates them, and --sec-lower-decimals
+// materializes them as the {iN, i32} carrier. The decimal type, including a
+// named or distinct identity, stays on the value.
+def Sec_DecimalPartsOp : Sec_Op<"decimal.parts", [Pure]> {
+  let summary = "Exact coefficient and scale of a Sec decimal value";
+  let arguments = (ins AnyType:$value);
+  let results = (outs AnySignlessInteger:$coefficient, I32:$scale);
+  let hasVerifier = 1;
+}
+def Sec_DecimalFromPartsOp : Sec_Op<"decimal.from_parts", [Pure]> {
+  let summary = "Sec decimal value of an exact coefficient and scale";
+  let arguments = (ins AnySignlessInteger:$coefficient, I32:$scale);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
 // core-library.md sections 10.1 and 10.4: the signed int32 representation
 // scale of a decimal or decimal128 value.
 def Sec_DecimalScaleOp : Sec_Op<"decimal.scale", [Pure]> {
@@ -217,12 +236,72 @@ def Sec_DecimalRescaleOp : Sec_Op<"decimal.rescale", [Pure]> {
   let hasVerifier = 1;
 }
 
+// core-library.md §§ 10.2, 10.5: decimal core members of a plain decimal.
+// round_to rounds once to an exact requested scale (failed is
+// PrecisionExhausted), integral rounds once to a mathematical integer at the
+// nearest exact scale to 0, normalize removes exact trailing zeros, and abs
+// keeps the scale and fails (OverflowError.Overflow) only for the minimum
+// coefficient.
+def Sec_DecimalAbsOp : Sec_Op<"decimal.abs", [Pure]> {
+  let summary = "Absolute value of a Sec decimal at its own scale";
+  let arguments = (ins AnyType:$value);
+  let results = (outs AnyType:$result, I1:$failed);
+  let hasVerifier = 1;
+}
+def Sec_DecimalRoundToOp : Sec_Op<"decimal.round_to", [Pure]> {
+  let summary = "Round a Sec decimal once to an exact requested scale";
+  let arguments = (ins StrAttr:$mode, AnyType:$value, AnyType:$scale);
+  let results = (outs AnyType:$result, I1:$failed);
+  let hasVerifier = 1;
+}
+def Sec_DecimalIntegralOp : Sec_Op<"decimal.integral", [Pure]> {
+  let summary = "Round a Sec decimal once to a mathematical integer";
+  let arguments = (ins StrAttr:$mode, AnyType:$value);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+def Sec_DecimalNormalizeOp : Sec_Op<"decimal.normalize", [Pure]> {
+  let summary = "Remove exact trailing coefficient zeros of a Sec decimal";
+  let arguments = (ins AnyType:$value);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
 // units.md § 30 (MD-047): T(value, RoundingMode.M) from a decimal or
 // decimal128 value rounds exactly once to an integral value by `mode`
 // (nearest-even, nearest-away, truncate, away-from-zero, ceiling, floor) and
 // converts it to the integer candidate. Results: the candidate, whether the
 // conversion failed and the OutOfRange reason (the only failure; a decimal is
 // finite and the rounding loses nothing further).
+// types.md § 25, package21 § 23: exact explicit conversion of an integer to
+// a decimal or decimal128, or between decimal and decimal128. The result is
+// the exact value at the nearest exact scale to the source scale (0 for an
+// integer). With failures = ["PrecisionLoss"] the flags are (failed,
+// PrecisionLoss) and a value whose minimal coefficient does not fit fails;
+// with no failures the conversion is proven exact and has no flags. A
+// binary-float source converts its exact binary rational: failures are
+// ["NonFinite", "PrecisionLoss"] with the flags (failed, NonFinite,
+// PrecisionLoss).
+def Sec_DecimalConvertOp : Sec_Op<"decimal.convert", [Pure]> {
+  let summary = "Exact explicit conversion into a Sec decimal";
+  let arguments = (ins StrArrayAttr:$failures, AnyType:$value);
+  let results = (outs AnyType:$result, Variadic<I1>:$flags);
+  let hasVerifier = 1;
+}
+// core-library.md section 10.6(2), types.md section 25: a decimal rounded
+// once from its exact rational to a binary float. The rounding uses the
+// float's precision and subnormals. A rounded value beyond the finite range
+// is OutOfRange, never infinity.
+//   - failures = ["OutOfRange", "PrecisionLoss"] with nearest-even is the
+//     exact float(d).
+//   - ["OutOfRange"] is ToFloat*([mode]).
+//   - [] is a proven exact conversion without flags.
+// The flags are the failed flag and one reason flag per failure.
+def Sec_DecimalToFloatOp : Sec_Op<"decimal.to_float", [Pure]> {
+  let summary = "Round a Sec decimal once to a binary float";
+  let arguments = (ins StrAttr:$mode, StrArrayAttr:$failures, AnyType:$value);
+  let results = (outs AnyType:$candidate, Variadic<I1>:$flags);
+  let hasVerifier = 1;
+}
 def Sec_DecimalToIntegerOp : Sec_Op<"decimal.to_integer", [Pure]> {
   let summary = "Round a Sec decimal once and convert it to an integer";
   let arguments = (ins StrAttr:$mode, StrArrayAttr:$failures, AnyType:$value);
@@ -257,7 +336,10 @@ def Sec_UnitToIntegerOp : Sec_Op<"unit.to_integer", [Pure]> {
 
 def Sec_DecimalCmpOp : Sec_Op<"decimal.cmp", [Pure]> {
   let summary = "Exact Sec decimal comparison of mathematical values";
-  let arguments = (ins StrAttr:$predicate, AnyType:$left, AnyType:$right);
+  // operators.md section 17(9a): integer_operand names a typed builtin
+  // integer operand (0 left, 1 right) compared by its exact value.
+  let arguments = (ins StrAttr:$predicate, OptionalAttr<I32Attr>:$integer_operand,
+                       AnyType:$left, AnyType:$right);
   let results = (outs I1:$result);
   let hasVerifier = 1;
 }

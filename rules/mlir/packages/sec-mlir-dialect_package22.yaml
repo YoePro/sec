@@ -27,6 +27,9 @@ normative_sources:
 - rules/types/types.md
 - rules/types/default_values.md
 - rules/compiler/compile_time_evaluation.md
+- rules/collections/collections.md
+- rules/mlir/sec_mlir.md
+- rules/mlir/normative-sync/sec_p20_p21_conversion_compatibility_package22.md
 - rules/errors/runtime_checks.md
 - rules/errors/errorhandling.md
 - rules/foundations/operators.md
@@ -43,7 +46,7 @@ source_facts:
   error_priority: intrinsic-target-domain-before-declared-contracts
   contract_order: canonical effective inherited/local order, stop on first failure
   regex: blocked-existing-MD-010
-  invalid_utf8: existing-MD-050 where relevant
+  invalid_utf8: strings are always valid UTF-8 (MD-050 resolved)
   string_len: Unicode scalar count
   string_value_sizeof: UTF-8 payload bytes
 implementation_scope:
@@ -88,7 +91,6 @@ gates:
   - v17 before v18 dialect activation
   existing_policy_blockers:
   - MD-010 regex
-  - MD-050 invalid UTF-8 where affected
 passes:
 - --sec-verify-named-contracts
 - --sec-lower-named-contract-predicates
@@ -99,7 +101,7 @@ governance:
 decisions:
   new: []
   index: sec-mlir-dialect_package22_decision-index.md
-  numbering_for_future: Pxx-Dy one Markdown file per genuinely new choice
+  numbering_for_future: canonical missing-decisions.yaml MD ID; Pxx-Dy labels are historical cross-references
   existing:
   - MD-010
   - MD-050
@@ -138,5 +140,5 @@ acceptance:
 - transactional assignment only with ownership prerequisites
 - schema v18 after v17
 - verifier-negative tests
-- 32/64 and legacy differential tests
+- 32/64 and canonical-reference/native-track differential tests
 - run actual suites and update existing governance IDs

@@ -194,6 +194,33 @@ bool descriptorProfile(Operation *operation) {
                                        profile.getValue());
 }
 
+// The operations sec-lower-decimal-core / sec-lower-decimals lower.
+bool isDecimalOperation(Operation *operation) {
+  return isa<sec::ConstDecimalOp, sec::DecimalWidenOp, sec::DecimalCmpOp,
+             sec::DecimalUnaryOp, sec::DecimalBinaryCheckedOp,
+             sec::DecimalScaleOp, sec::DecimalRescaleOp,
+             sec::DecimalToIntegerOp, sec::DecimalToFloatOp,
+             sec::DecimalConvertOp, sec::DecimalAbsOp, sec::DecimalRoundToOp,
+             sec::DecimalIntegralOp, sec::DecimalNormalizeOp,
+             sec::UnitConvertOp, sec::UnitToIntegerOp>(operation);
+}
+
+// The bounded exact decimal lowering emits wide (i128 and larger) and, on
+// 32-bit targets, i64 integer division. LLVM may lower those to
+// compiler-builtins helpers (__udivti3/__divti3/__umodti3/__modti3,
+// __aeabi_uldivmod/__aeabi_ldivmod) that only the hosted profile's toolchain
+// runtime is known to provide; freestanding and rtos plans declare no such
+// verified helper yet, so they stop at an explicit capability boundary.
+// Returns the recorded profile (or "<none>") when it is not capable.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§30–33.
+std::optional<StringRef> decimalProfileGap(Operation *operation) {
+  auto module = operation->getParentOfType<ModuleOp>();
+  auto profile = module ? module->getAttrOfType<StringAttr>("sec.target_profile") : StringAttr();
+  if (profile && profile.getValue() == "hosted")
+    return std::nullopt;
+  return profile ? profile.getValue() : StringRef("<none>");
+}
+
 // The Sec operations the track lowers today. Adding lowering for a construct
 // adds its operations here; nothing outside this set reaches conversion.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§63–75,79–84;
@@ -300,11 +327,9 @@ bool isLoweredSecOperation(Operation *operation) {
     if (auto array = dyn_cast<sec::ArrayType>(element))
       return isRepresentedArray(array) && strings;
   }
-  // Decimal constants, widening and comparison (sec-lower-decimals).
-  if (isa<sec::ConstDecimalOp, sec::DecimalWidenOp, sec::DecimalCmpOp, sec::DecimalUnaryOp,
-          sec::DecimalBinaryCheckedOp, sec::DecimalScaleOp,
-          sec::DecimalRescaleOp, sec::DecimalToIntegerOp, sec::UnitConvertOp,
-          sec::UnitToIntegerOp>(operation))
+  // Decimal constants, widening and comparison (sec-lower-decimals); the
+  // profile capability is checked separately (decimalProfileGap).
+  if (isDecimalOperation(operation))
     return true;
   // UnitDimension values (MD-062 § 7(12); sec-lower-unit-dimensions).
   if (isa<sec::UnitDimensionConstantOp, sec::UnitDimensionCompareOp,
@@ -354,6 +379,28 @@ struct CheckLoweringSupportPass
           constant.emitError()
               << "[unsupported-lowering] sec.const.float requires canonical bits before native lowering";
           failed = true;
+        }
+      }
+      // The decimal parts are lowering-internal (dialect v17 § 13(10)): only
+      // sec-lower-decimal-core creates them after this gate, so input that
+      // already carries them did not come from verified emission.
+      if (isa<sec::DecimalPartsOp, sec::DecimalFromPartsOp>(operation)) {
+        operation->emitError()
+            << "[unsupported-lowering] '" << operation->getName()
+            << "' is internal to sec-lower-decimal-core and is not accepted as "
+               "lowering input";
+        failed = true;
+        return;
+      }
+      if (isDecimalOperation(operation)) {
+        if (auto gap = decimalProfileGap(operation)) {
+          operation->emitError()
+              << "[unsupported-lowering] exact decimal and unit lowering on target profile '"
+              << *gap
+              << "' needs wide-integer division helpers (compiler builtins) "
+                 "that the profile does not provide as a verified capability";
+          failed = true;
+          return;
         }
       }
       if (isa<sec::SecDialect>(operation->getDialect()) &&
@@ -766,6 +813,8 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(sec::createSecResolveScalarLayoutPass());
         manager.addPass(sec::createSecLowerIntegerEnums());
         manager.addPass(sec::createSecLowerFloats());
+        // package21 § 31: exact decimal operations first, then the carrier.
+        manager.addPass(sec::createSecLowerDecimalCore());
         manager.addPass(sec::createSecLowerDecimals());
         manager.addPass(sec::createSecLowerTrivialCorePass());
         manager.addPass(sec::createSecLowerCheckedIntegersPass());

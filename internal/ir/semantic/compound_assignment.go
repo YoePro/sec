@@ -101,12 +101,29 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 		}
 		return fb.emitFixedScaleDecimal(resolved, []builtValue{current, value}, strings.TrimSuffix(stmt.Operator, "="), location(stmt.Token), nil, nil, nil)
 	}
-	if resolved.Decimal != nil && ((rightType != leftType && resolved.OperandType == nil) || !isPlainDecimalType(fb.owner.module.Types, leftType)) {
-		return builtValue{}, fb.unsupported("decimal compound assignment with an integer, mixed-width or named-decimal operand", stmt.Token)
+	widenInteger := false
+	if resolved.Decimal != nil && resolved.Decimal.IntegerOperand == 2 {
+		// operators.md § 17(9a): `d op= n` widens the typed integer n exactly
+		// to d's plain decimal type at scale 0 before the operation.
+		types := fb.owner.module.Types
+		if !isPlainDecimalType(types, leftType) || integerCarrierOf(types, leftType) != leftType {
+			return builtValue{}, fb.unsupported("decimal compound assignment with an integer operand and a named or unit-bearing decimal", stmt.Token)
+		}
+		// An integer whose values are not all exact stays raw; the
+		// operation widens it and fails with PrecisionExhausted.
+		widenInteger = true
+	} else if resolved.Decimal != nil && ((rightType != leftType && resolved.OperandType == nil) || !isPlainDecimalType(fb.owner.module.Types, leftType)) {
+		return builtValue{}, fb.unsupported("decimal compound assignment with a mixed-width or named-decimal operand", stmt.Token)
 	}
 	value, err := fb.buildExpr(stmt.Value, rightType)
 	if err != nil {
 		return builtValue{}, err
+	}
+	rawIntegerOperand := 0
+	if widenInteger && resolved.Decimal.IntegerOperandExact {
+		value = fb.result(Operation{Kind: OpDecimalConvert, Operands: []ValueID{value.id}, Location: location(stmt.Token)}, leftType)
+	} else if widenInteger {
+		rawIntegerOperand = 2
 	}
 	if resolved.OperandType != nil {
 		operandType, err := fb.owner.internType(*resolved.OperandType)
@@ -118,7 +135,7 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 		}
 		current, value = fb.widenOperand(current, operandType, location(stmt.Token)), fb.widenOperand(value, operandType, location(stmt.Token))
 	}
-	op := Operation{Operands: []ValueID{current.id, value.id}, Location: location(stmt.Token), Operator: strings.TrimSuffix(stmt.Operator, "=")}
+	op := Operation{Operands: []ValueID{current.id, value.id}, Location: location(stmt.Token), Operator: strings.TrimSuffix(stmt.Operator, "="), DecimalIntegerOperand: rawIntegerOperand}
 	if !semanticOperatorKind(resolved, &op) {
 		return builtValue{}, fb.unsupported("compound assignment "+stmt.Operator, stmt.Token)
 	}

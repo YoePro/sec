@@ -1,0 +1,4 @@
+module main
+$PRELUDE
+type Checked $CARRIER $CONTRACTS
+fn Convert(value: $CARRIER) Checked { return Checked($VALUE) }

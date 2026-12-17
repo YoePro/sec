@@ -1,0 +1,9 @@
+module main
+
+type Bag struct { values: int[] }
+type Bags Bag[2] exactLen 2
+
+fn DefaultBags() Bags {
+    let mut values: Bags
+    return <-values
+}

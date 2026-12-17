@@ -1,0 +1,89 @@
+module main
+
+let Low: int := 1
+let High: int := 5 * 2
+type Base int8 range Low..High multipleOf Low
+type Child Base odd range (Low + 2)..(High - 3)
+type Alias Child
+type Other Child
+type BaseFloat float64 finite range -10..10
+type ChildFloat BaseFloat range -5..5
+type BaseArray int[3] notEmpty exactLen (Low + 2)
+type ChildArray BaseArray unique
+
+fn Convert(v: int) Result[Alias, ConversionError] { return Ok(try Alias(v)) }
+fn Float(v: float64) Result[ChildFloat, ConversionError] { return Ok(try ChildFloat(v)) }
+fn Array(v: int[3]) Result[ChildArray, ConversionError] { return Ok(try ChildArray(v)) }
+
+fn Failure(error: ConversionError) int {
+    match error {
+        ConversionError.OutOfRange => return 1000
+        ConversionError.Contract(contract) => {
+            match contract {
+                ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+                    if kind == ContractKind.Range {
+                        if index == 0 { return 100 }
+                        if index == 1 { return 101 }
+                        return 9995
+                    }
+                    if kind == ContractKind.Odd {
+                        if index == 0 { return 200 }
+                        if index == 1 { return 201 }
+                        return 9995
+                    }
+                    if kind == ContractKind.Finite {
+                        if index == 0 { return 300 }
+                        if index == 1 { return 301 }
+                        return 9995
+                    }
+                    if kind == ContractKind.Unique {
+                        if index == 0 { return 400 }
+                        if index == 1 { return 401 }
+                        return 9995
+                    }
+                    return 9998
+                }
+            }
+        }
+        _ => return 9999
+    }
+}
+
+fn Classify(v: int) int {
+    match Convert(v) {
+        Ok(value) => { if int(int8(value)) != v { return 9997 }
+            return 0 }
+        Err(error) => return Failure(error)
+    }
+}
+fn ClassifyFloat(v: float64) int {
+    match Float(v) {
+        Ok(value) => { if float64(value) != v { return 9996 }
+            return 0 }
+        Err(error) => return Failure(error)
+    }
+}
+fn main() int {
+    if Classify(3) != 0 { return 1 }
+    if Classify(500) != 1000 { return 2 }
+    if Classify(0) != 100 { return 3 }
+    if Classify(2) != 200 { return 4 }
+    if Classify(9) != 101 { return 5 }
+    if ClassifyFloat(3.0) != 0 { return 6 }
+    if ClassifyFloat(float64.NaN) != 300 { return 7 }
+    if ClassifyFloat(11.0) != 101 { return 8 }
+    if ClassifyFloat(7.0) != 100 { return 9 }
+    match Array([1, 2, 1]) {
+        Ok(_) => return 10
+        Err(error) => { if Failure(error) != 400 { return 11 } }
+    }
+    match Array([1, 2, 3]) {
+        Ok(_) => {}
+        Err(_) => return 12
+    }
+    let separate: Other := 3
+    let alias: Alias := 3
+    discard separate
+    discard alias
+    return 42
+}

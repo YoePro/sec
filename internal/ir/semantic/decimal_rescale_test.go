@@ -80,3 +80,45 @@ fn F(value: Amount) Result[Amount, PrecisionError] {
 		t.Fatalf("missing decimal.rescale:\n%s", Format(module))
 	}
 }
+
+// properties.md § 7 with core-library.md § 10.1: `try value.Scale op= n`
+// reads the scale once with decimal.scale, applies the ordinary int32
+// operator and requests the result through the same decimal.rescale; a
+// unit-bearing decimal keeps its carrier and lowers the same way.
+func TestDecimalScaleCompoundAndUnitSetters(t *testing.T) {
+	source := `module main
+
+unit Meter physical
+impl <Meter> {
+    Dimension: [length^1]
+    Kind: length
+    Scale: 1
+}
+
+fn Bump(value: decimal, by: int32) Result[decimal, PrecisionError] {
+    let mut result := value
+    try result.Scale += by
+    return Ok(result)
+}
+
+fn Length(value: decimal<Meter>) Result[decimal<Meter>, PrecisionError] {
+    let mut result := value
+    try result.Scale = 2
+    return Ok(result)
+}
+`
+	module, err := analyzedModule(t, source, 21)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	text := Format(module)
+	if got := strings.Count(text, "decimal.rescale"); got != 2 {
+		t.Fatalf("decimal.rescale count = %d, want 2:\n%s", got, text)
+	}
+	if !strings.Contains(text, "decimal.scale") || !strings.Contains(text, "int.binary-checked add") {
+		t.Fatalf("compound update must read the scale and add with the checked int32 operator:\n%s", text)
+	}
+}

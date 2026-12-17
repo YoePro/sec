@@ -1,0 +1,14 @@
+module main
+
+type Small int8 range 1..10 odd multipleOf 3
+type Choice float64 in [0.5, 1.5] finite
+type Distinct int[3] unique
+type Three int[3] exactLen 3
+
+fn SmallValue(v: int8) Small { return Small(v) }
+fn FloatValue(v: float64) Choice { return Choice(v) }
+fn ArrayValue(v: int[3]) Distinct { return Distinct(v) }
+fn ExtentValue(v: int[3]) Three { return Three(v) }
+
+type Universal int multipleOf 1
+fn Elided(v: int) Universal { return Universal(v) }

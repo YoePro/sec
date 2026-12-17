@@ -2554,6 +2554,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 					return value, err
 				}
 			}
+			if value, handled, err := fb.buildDecimalCoreMember(e, e, nil); handled {
+				return value, err
+			}
 			// MD-153: the headroom query needs its own read-only Arena
 			// observation op; never a fabricated boolean or a dropped read.
 			// Rules: rules/memory/arena.md — § 132(11).
@@ -2594,11 +2597,19 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		if plan, resolved := fb.owner.analyzer.ResolvedNumericConversionPlanOf(e); resolved && len(e.Arguments) == 1 {
 			return fb.buildNumericConversion(e, plan)
 		}
+		if plan, resolved := fb.owner.analyzer.ResolvedDecimalConversionPlanOf(e); resolved {
+			if value, handled, err := fb.buildDecimalConversion(e, plan); handled {
+				return value, err
+			}
+		}
 
 		if value, handled, err := fb.buildVolatileCall(e); handled {
 			return value, err
 		}
 		if member, ok := e.Callee.(*ast.MemberExpression); ok && member.Property != nil && fb.owner.maxPackage >= 7 {
+			if value, handled, err := fb.buildDecimalCoreMember(e, member, e.Arguments); handled {
+				return value, err
+			}
 			site := member.Property.Token
 			if known, resolved := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); resolved && known.Kind == sema.CompilerKnownMethod {
 				if value, handled, err := fb.buildFloatCoreCall(e, member, known); handled {

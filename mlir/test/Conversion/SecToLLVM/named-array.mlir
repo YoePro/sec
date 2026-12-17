@@ -16,5 +16,19 @@ module attributes {sec.dialect_version = 14 : i32, sec.semantic_ir_version = 1 :
     %0 = "sec.named.convert"(%v) : (!sec.array<si64, "3">) -> !sec.named<"main::Distinct", !sec.array<si64, "3">>
     return %0 : !sec.named<"main::Distinct", !sec.array<si64, "3">>
   }
+  // P22 defaults retain nominal identity in a mutable holder. The storage
+  // carrier must become a pointer along with its named array value.
+  // LLVM-LABEL: llvm.func @sec_fn_1
+  // LLVM: llvm.alloca
+  // LLVM: llvm.store
+  // LLVM: llvm.load
+  // LLVM: llvm.return
+  func.func @sec_fn_1(%v: !sec.named<"main::Distinct", !sec.array<si64, "3">>) -> !sec.named<"main::Distinct", !sec.array<si64, "3">> attributes {sec.function_id = "main::Hold(Distinct)", sec.source_name = "Hold", sec.extern = false, sec.unsafe = false, sec.parameter_names = ["v"]} {
+    %slot = "sec.storage.declare"() {sec.mutable = true, sec.source_name = "value", sec.storage_class = "local-automatic", sec.storage_id = 1 : i32} : () -> !sec.storage<!sec.named<"main::Distinct", !sec.array<si64, "3">>>
+    "sec.storage.init"(%slot, %v) : (!sec.storage<!sec.named<"main::Distinct", !sec.array<si64, "3">>>, !sec.named<"main::Distinct", !sec.array<si64, "3">>) -> ()
+    %loaded = "sec.storage.load"(%slot) : (!sec.storage<!sec.named<"main::Distinct", !sec.array<si64, "3">>>) -> !sec.named<"main::Distinct", !sec.array<si64, "3">>
+    return %loaded : !sec.named<"main::Distinct", !sec.array<si64, "3">>
+  }
+
 }
 

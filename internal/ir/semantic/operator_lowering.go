@@ -22,6 +22,16 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		}
 		return builtValue{}, fb.unsupported("unresolved or unsupported operator", expressionToken(expr))
 	}
+	if prefix, isPrefix := expr.(*ast.PrefixExpression); isPrefix && resolved.Kind == sema.ResolvedDecimalUnaryPlus {
+		// operators.md § 15.1: decimal unary plus preserves value, scale and
+		// type, so it is the SSA identity of its operand, like float unary
+		// plus; a constrained or fixed-scale operand needs no new check.
+		operand, err := fb.owner.internType(resolved.LeftType)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.buildExpr(prefix.Right, operand)
+	}
 	// A value of a constrained named type is created only through a checked
 	// conversion; an operator result in that type would need its own contract
 	// check (contracts.md § 12(3)) and stays a named boundary until then.
@@ -132,6 +142,21 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 	if resolved.OperandType != nil && rightExpr != nil {
 		left, right = fb.widenOperand(left, operandType, loc), fb.widenOperand(right, operandType, loc)
 	}
+	rawIntegerOperand := 0
+	if resolved.Decimal != nil && rightExpr != nil {
+		// operators.md § 17(9a): a typed integer operand whose every value
+		// Sema proved exact becomes the exact decimal at scale 0 here; any
+		// other integer stays raw and the operation widens it, failing with
+		// PrecisionExhausted for a value with no exact coefficient.
+		switch side := resolved.Decimal.IntegerOperand; {
+		case side != 0 && !resolved.Decimal.IntegerOperandExact:
+			rawIntegerOperand = side
+		case side == 1:
+			left = fb.result(Operation{Kind: OpDecimalConvert, Operands: []ValueID{left.id}, Location: loc}, right.typ)
+		case side == 2:
+			right = fb.result(Operation{Kind: OpDecimalConvert, Operands: []ValueID{right.id}, Location: loc}, left.typ)
+		}
+	}
 	if rightExpr != nil {
 		fb.captureEqualityOperands(expr, left, right)
 	}
@@ -144,7 +169,7 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		// the SSA identity (package20.md § 20).
 		return left, nil
 	}
-	op := Operation{Operands: operands, Location: loc, Operator: operatorSpelling(expr)}
+	op := Operation{Operands: operands, Location: loc, Operator: operatorSpelling(expr), DecimalIntegerOperand: rawIntegerOperand}
 	if !semanticOperatorKind(resolved, &op) {
 		return builtValue{}, fb.unsupported("operator "+string(resolved.Kind), expressionToken(expr))
 	}

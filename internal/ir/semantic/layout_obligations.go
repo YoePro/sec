@@ -251,9 +251,10 @@ func (ctx obligationContext) representationObligation(block BlockID, op Operatio
 				}
 			}
 		}
-	case OpNamedConvert:
+	case OpNamedConvert, OpNamedConstructValidated:
 		// Only a named type with declared contracts adds an obligation; Sema's
-		// conversion plan checks every contract before the nominal value.
+		// conversion plan checks every contract before the nominal value (a
+		// validated construction names those checks in its sequence).
 		target, ok := ctx.module.LayoutRecordOf(op.Layout)
 		if !ok || !hasNamedContractObligation(target.Obligations) {
 			return ObligationRecord{}, false

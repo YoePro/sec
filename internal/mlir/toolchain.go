@@ -129,6 +129,12 @@ var secVerificationPasses = []string{
 	"--sec-verify-numeric-conversions",
 	// P23 § 36: literal UTF-8, string value provenance and byte/rune units.
 	"--sec-verify-strings",
+	// P21 § 33 and MD-049 § 44(2): no binary-float route or lost decimal
+	// kind, fixed-scale values on their grid, success-only decimal
+	// candidates and ordered ConversionError reasons.
+	"--sec-verify-decimal-values",
+	"--sec-verify-decimal-guards",
+	"--sec-verify-decimal-conversions",
 }
 
 // LowerSecToLLVM verifies Sec-dialect MLIR and lowers it through standard

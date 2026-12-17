@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
+- **Last updated:** 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_dialect.md`
@@ -15,7 +15,7 @@
 
 Normative detailed representation specification.
 
-Current Sec MLIR dialect specification version: `16`
+Current Sec MLIR dialect specification version: `17`
 
 Schema version 7 adds canonical high-level enum and tagged-union semantic value
 representation.
@@ -59,6 +59,7 @@ v13 ownership, destruction and cleanup
 v14 owning dynamic arrays and storage transitions
 v15 Arena and allocation contexts
 v16 strict binary floating-point operations and numeric conversions
+v17 exact decimal semantic operations
 ```
 
 Version 12 adds high-level borrowed shared/mutable slice values and their
@@ -67,7 +68,7 @@ The complete v12 contract is installed below from
 `rules/mlir/dialect-versions/sec_mlir_dialect_v12.md`; that input remains a
 historical version snapshot, interpreted with the applied corrections.
 
-Specification version and compiler capability are separate. The v13–v16
+Specification version and compiler capability are separate. The v13–v17
 modules are incorporated normatively in the ordered registry at the end of
 this book. Schema-12 sections retain their version-local meaning. Compiler
 schema selection, implemented operation support and physical representation are
@@ -3013,6 +3014,8 @@ Integrated 2026-11-22 from `rules/corrections/applied/MD-049-decimal-range-scale
 
 **44(2)** A fixed-scale nominal value keeps its nominal identity and contract obligation through the existing named-type and contract metadata. Verifiers reject a value whose coefficient/scale violates its resolved contract and contract checks with missing or mismatched provenance, width or reason. A schema or lowering path that cannot verify this fails closed; no standalone fixed-decimal primitive or unchecked nominal cast is introduced.
 
+*Implemented 2026-12-17 (P21, MD-049 MLIR scale fidelity):* the obligation of § 44(2) travels as the module attribute `sec.decimal_fixed_scales = {"<nominal identity>" = S : i32, ...}`, written for every fixed-scale named decimal type; `!sec.named` keeps only its identity. `--sec-verify-decimal-values` checks against that table that constants and static initializer leaves (also inside aggregates) of such a type have scale S, that the operands of a `fixed_scale = S` operation are proved at S, and that every `sec.named.convert` into the type is proved at S by a constant, a fixed-scale operation, a rescale or `round_to` to the constant S, a scale-preserving operation (`abs`, `widen`, `convert`, non-fixed `neg`), an integer source at S = 0, or a join of such values; any other nominal conversion is rejected as unchecked. The compiler runs the three decimal verifiers before lowering. The § 44(1) schema-v2 non-negative scale is checked only in modules declaring schema 2. MLIR has no decimal folder, so canonicalization keeps the observed scale.
+
 **44(3) Decimal static initializer transport.** In schema 11 and later, a
 `sec.static.global` with a decimal scalar type uses `initial = "decimal"`
 and `sec.static_initializer = {decimal = {coefficient = "120", scale = 2 : i32}}`.
@@ -3034,9 +3037,9 @@ does not authorize address-taken/reference-dependent statics, unit-quantity
 representations or physical aggregate/variant static lowering; unsupported
 physical forms fail closed on the single track.
 
-# Schema versions 13–16 — normative module incorporation
+# Schema versions 13–17 — normative module incorporation
 
-Installed 2026-12-13 for P20-03. The following existing normative modules are
+Installed 2026-12-13 for P20-03; v17 added 2026-12-17 for P21-40. The following existing normative modules are
 incorporated into this canonical book in version order. They are maintained as
 separate files to preserve their stable section numbers and version history;
 these are normative inclusions, not optional implementation notes. A reference
@@ -3051,6 +3054,7 @@ current-version choice.
 | 14 | [sec_mlir_dialect_v14.md](dialect-versions/sec_mlir_dialect_v14.md) | owning dynamic arrays and storage transitions |
 | 15 | [sec_mlir_dialect_v15.md](dialect-versions/sec_mlir_dialect_v15.md) | Arena and allocation contexts |
 | 16 | [sec_mlir_dialect_v16.md](dialect-versions/sec_mlir_dialect_v16.md) | binary floats and checked numeric conversions |
+| 17 | [sec_mlir_dialect_v17.md](dialect-versions/sec_mlir_dialect_v17.md) | exact decimal semantic operations |
 
 ## Float synchronization and precedence
 
@@ -3083,6 +3087,17 @@ or conversion checks. The versioned operation/metadata contracts remain
 version-scoped; documented early admissions or representation deviations are
 recorded in the P20 implementation report and do not imply completion of every
 source form. No numeric-conversion reason is a new public error type.
+
+## Decimal synchronization and precedence (v17)
+
+Read the incorporated v17 module with the applied decisions MD-066 (int32
+public scale, preferred-scale/nearest-exact results, nearest-even division),
+MD-067 (`ArithmeticError.ScaleOverflow`/`PrecisionExhausted`, no
+`DecimalArithmeticError`), MD-068 (decimal128 mirrors the decimal member
+family) and MD-049 (§ 44 above, signed scale). The implemented operation
+spellings are listed in v17 § 13. Schemas 11–16 keep admitting the decimal
+operations early (v17 § 13(5)). Installing schema 17 does not change the
+default emitted schema; that switch waits for P20 acceptance (P20-35).
 
 No specification installation selects physical aggregate/reference/Arena layout,
 an allocator, a new source conversion, schema emission or an executable ABI.

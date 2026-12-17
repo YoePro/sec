@@ -131,6 +131,7 @@ func verifyNoPanicContradiction(fn *Function, blocks map[BlockID]*Block) error {
 	if fn.NoPanicSource == "" {
 		return fmt.Errorf("@noPanic function has no guarantee source")
 	}
+	infallibleRemainders := infallibleRemainderFlags(fn)
 	seen := map[BlockID]bool{}
 	work := []BlockID{fn.Entry}
 	for len(work) > 0 {
@@ -153,6 +154,10 @@ func verifyNoPanicContradiction(fn *Function, blocks map[BlockID]*Block) error {
 			// arithmetic or bounds failure endpoint contradicts it.
 			if op.Kind == OpArithmeticFailure || op.Kind == OpBoundsFailure {
 				return fmt.Errorf("@noPanic function reaches %s at %s", op.Kind, formatLocation(op.Location))
+			}
+			if op.Kind == OpCondBranch && len(op.Operands) == 1 && len(op.Successors) == 2 && infallibleRemainders[op.Operands[0]] {
+				work = append(work, op.Successors[1].Block)
+				continue
 			}
 			for _, successor := range op.Successors {
 				work = append(work, successor.Block)

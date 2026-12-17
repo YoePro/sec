@@ -1,0 +1,20 @@
+module main
+
+let Low: int := 1
+let High: int := 5 * 2
+let Step: int := Low
+
+type Base int8 range Low..High multipleOf Step
+type Child Base odd range (Low + 2)..(High - 3)
+type Alias Child
+type Other Child
+type BaseFloat float64 range -10..10 finite
+type ChildFloat BaseFloat range -5..5
+type BaseArray int[3] notEmpty exactLen (Low + 2)
+type ChildArray BaseArray unique
+
+fn Runtime(v: int8) Alias { return Alias(v) }
+fn Constant() Alias { return Alias(3) }
+fn Separate(v: int8) Other { return Other(v) }
+fn Float(v: float64) ChildFloat { return ChildFloat(v) }
+fn Array(v: int[3]) ChildArray { return ChildArray(v) }

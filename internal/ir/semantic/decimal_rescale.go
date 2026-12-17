@@ -48,8 +48,15 @@ func (fb *functionBuilder) lowerDecimalScaleWrite(stmt *ast.TryAssignmentStateme
 		return false, nil
 	}
 	member, ok := stmt.Assignment.Target.(*ast.MemberExpression)
-	if !ok || stmt.Assignment.Operator != "=" {
-		return true, fb.unsupported("decimal Scale setter with a compound operator", stmt.Token)
+	if !ok {
+		return true, fb.unsupported("decimal Scale setter on a non-member target", stmt.Token)
+	}
+	compound := stmt.Assignment.Operator != "="
+	var resolved sema.ResolvedOperator
+	if compound {
+		if resolved, ok = fb.owner.analyzer.ResolvedCompoundAssignmentOf(stmt.Assignment); !ok {
+			return true, fb.unsupported("decimal Scale compound update without a resolved operator", stmt.Token)
+		}
 	}
 	if fact.Kind == sema.ResolvedTryAssignmentHandled && !lowerableTryPlan(fact.HandlerPlan) {
 		return true, fb.unsupported("non-exhaustive decimal Scale setter handler plan", stmt.Token)
@@ -67,7 +74,16 @@ func (fb *functionBuilder) lowerDecimalScaleWrite(stmt *ast.TryAssignmentStateme
 	if err != nil {
 		return true, err
 	}
-	scale, err := fb.buildExpr(stmt.Assignment.Value, scaleType)
+	var scale builtValue
+	if compound {
+		// `try value.Scale op= n` reads the current int32 scale once,
+		// applies the ordinary checked int32 operator and requests the
+		// result (properties.md § 7: getter, operator, then setter).
+		current := fb.result(Operation{Kind: OpDecimalScale, Operands: []ValueID{receiver.id}, Location: location(member.Property.Token)}, scaleType)
+		scale, err = fb.buildCompoundValue(stmt.Assignment, resolved, current)
+	} else {
+		scale, err = fb.buildExpr(stmt.Assignment.Value, scaleType)
+	}
 	if err != nil {
 		return true, err
 	}

@@ -45,6 +45,7 @@ func (fb *functionBuilder) buildSignedIntegerLiteral(expr ast.Expression, typeID
 		}
 		operand = nested.Right
 	}
+	throughQuantity := false
 	if quantity, ok := operand.(*ast.QuantityLiteral); ok {
 		// -250<ms> in its own quantity type is the signed literal of that
 		// quantity (units.md § 16(3), (5)); another type is a conversion.
@@ -56,10 +57,25 @@ func (fb *functionBuilder) buildSignedIntegerLiteral(expr ast.Expression, typeID
 			return builtValue{}, false
 		}
 		operand = quantity.Value
+		throughQuantity = true
 	}
-	if fraction, ok := operand.(*ast.FloatLiteral); ok && isDecimal && typeID != integerCarrierOf(fb.owner.module.Types, typeID) {
-		// A signed decimal literal shaped to a quantity or named decimal is
-		// its exact value in that type (a plain decimal keeps Sema's fold).
+	if isDecimal && !throughQuantity && decimalSpelledLiteral(operand) {
+		// Sema's plan of the whole signed spelling negates before it fits
+		// the coefficient, so the most negative coefficient
+		// (-170141183460469231731687303715884105728m in decimal128) never
+		// needs its unrepresentable positive operand (P21 § 35).
+		decimal, err := fb.decimalFromLiteralPlan(expr, typeID)
+		if err != nil {
+			return builtValue{}, false
+		}
+		decimal.Lexeme = expr.String()
+		return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: locationFromExpression(expr)}, typeID), true
+	}
+	if fraction, ok := operand.(*ast.FloatLiteral); ok && isDecimal {
+		// A signed decimal literal is its exact value in the contextual
+		// decimal type, quantity or named decimal: `-<35 digits>e3m` passed
+		// to a decimal128 parameter has no decimal (64-bit) operand to
+		// negate, so it is never built as a narrower negation.
 		decimal, err := fb.decimalFromLiteralPlan(fraction, typeID)
 		if err != nil {
 			return builtValue{}, false
@@ -92,4 +108,19 @@ func (fb *functionBuilder) buildSignedIntegerLiteral(expr ast.Expression, typeID
 		return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: locationFromExpression(expr)}, typeID), true
 	}
 	return fb.result(Operation{Kind: OpConstInt, Integer: value, Location: locationFromExpression(expr)}, typeID), true
+}
+
+// decimalSpelledLiteral reports a literal spelled in decimal form: a
+// fractional or exponent spelling, or an integer spelling with the m suffix.
+// A plain integer spelling keeps the exact scale-0 path.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 7–8, 35.
+func decimalSpelledLiteral(operand ast.Expression) bool {
+	switch literal := operand.(type) {
+	case *ast.FloatLiteral:
+		return true
+	case *ast.IntegerLiteral:
+		_, suffix := ast.SplitNumericLiteralSuffix(literal.Token.Lexeme)
+		return suffix == "m"
+	}
+	return false
 }

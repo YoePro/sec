@@ -131,6 +131,7 @@ func (a *Analyzer) inferExpression(expr ast.Expression) (Type, expressionValue) 
 		a.recordResolvedOperator(expr, typ)
 		a.recordResolvedOperatorEffect(expr)
 		a.recordReferenceExpressionUse(expr, typ)
+		a.recordDecimalExpressionPlans(expr, typ)
 		if success, unwrapped := a.unwrapTryChainReceiver(expr, typ); unwrapped {
 			return success, value
 		}
@@ -3407,6 +3408,12 @@ func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, val
 			return Type{Kind: InvalidType}, false
 		}
 	}
+	// operators.md § 17(9a): a plain decimal target combines with a typed
+	// built-in integer as with the exact decimal at scale 0.
+	if binary := compoundAssignmentOperators[operator]; (binary == "+" || binary == "-" || binary == "*" || binary == "/" || binary == "%") && target.Kind == DecimalType && !target.Named &&
+		!hasUnitSemantics(target) && target.Dimension.IsZero() && plainBuiltinInteger(value) {
+		return target, true
+	}
 	if !a.canInitialize(target, value, expr) {
 		a.addErrorAtToken(
 			expressionToken(expr),
@@ -3625,6 +3632,23 @@ func (a *Analyzer) inferRangeMembershipExpression(expr *ast.InfixExpression, ran
 	return Type{Name: "bool", Kind: BoolType}, expressionValue{Display: expr.String()}
 }
 
+// plainBuiltinInteger reports a typed built-in integer (int, uint or a
+// fixed-width one) without a unit, dimension or nominal identity.
+// Rules: rules/foundations/operators.md — § 17(9a).
+func plainBuiltinInteger(t Type) bool {
+	return (t.Kind == IntType || t.Kind == UintType) && !t.Named && t.Unit == "" && t.Dimension.IsZero() && !hasUnitSemantics(t)
+}
+
+// plainDecimalLike is the plain decimal or decimal128 of the same width as
+// the decimal type t, the type an integer operand widens to (§ 17(9a)).
+// Rules: rules/foundations/operators.md — § 17(9a).
+func plainDecimalLike(t Type) Type {
+	if decimalCoefficientBits(dereferenceType(t)) == 128 {
+		return Type{Name: "decimal128", Kind: DecimalType}
+	}
+	return Type{Name: "decimal", Kind: DecimalType}
+}
+
 func (a *Analyzer) inferDecimalInfixExpression(expr *ast.InfixExpression, leftType Type, rightType Type) (Type, expressionValue) {
 	if !a.validateDecimalZeroDivisor(expr) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -3635,6 +3659,15 @@ func (a *Analyzer) inferDecimalInfixExpression(expr *ast.InfixExpression, leftTy
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		return Type{Name: "bool", Kind: BoolType}, expressionValue{Display: expr.String()}
+	}
+
+	// operators.md § 17(9a): a typed built-in integer without a unit is the
+	// exact decimal of the other operand's width at scale 0, so the ordinary
+	// decimal rules below decide the result (a named decimal stays nominal).
+	if plainBuiltinInteger(rightType) && leftType.Kind == DecimalType {
+		rightType = plainDecimalLike(leftType)
+	} else if plainBuiltinInteger(leftType) && rightType.Kind == DecimalType {
+		leftType = plainDecimalLike(rightType)
 	}
 
 	if leftType.Kind == DecimalType && (rightType.Kind == IntType || rightType.Kind == UintType) {

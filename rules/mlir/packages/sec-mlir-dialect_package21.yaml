@@ -15,9 +15,9 @@ package:
   semantic_ir_version_after: 1
   dialect_schema_target: 17
   dialect_schema_dependency: 16
-  canonical_dialect_currently_observed: 11  # at review 2026-10-16; 2026-12-16 (P21-01): emitter schemas 11-16, dialect accepts 1-16, schema 17 not installed
+  canonical_dialect_currently_observed: 11  # at review 2026-10-16; 2026-12-16 (P21-01): emitter schemas 11-16, dialect accepts 1-16, schema 17 not installed; 2026-12-17 (P21-25/40): dialect accepts 1-17, emitter writes 11-17 on request, default emission unchanged until P20-35
   lowering_target: 17
-  status: "implementation package; normative D1-D3 decided 2026-10-28 (MD-066/MD-067/MD-068); implementation partial since 2026-10-28 (governance lowering.sec-mlir-package21, package21-todo.md)"
+  status: "implementation package; normative D1-D3 decided 2026-10-28 (MD-066/MD-067/MD-068) and implemented; acceptance gates A (§ 41) and B (§ 42) met 2026-12-17 (P21-38/39); package partial: open work is the remaining list of governance lowering.sec-mlir-package21 (DEC-19 ToString formatting, MD-169 open decision; MD-049 MLIR scale fidelity, non-exact integer widening and 32-bit DEC execution closed 2026-12-17); package21-todo P21-01..41 done, implementation report complete (P21-41)"
 file_destinations:
 - source: sec-mlir-dialect_package21.md
   destination: rules/mlir/packages/sec-mlir-dialect_package21.md
@@ -87,7 +87,7 @@ locked_facts:
 normative_decision_gates:
 - id: SEC-MLIR-P21-D1
   area: arithmetic result scale/canonicalization and public scale domain
-  status: decided 2026-10-28 (MD-066); normative block released; implementation pending
+  status: decided 2026-10-28 (MD-066); normative block released; implemented, gate B met 2026-12-17 (P21-39)
   decision: rules/corrections/applied/md066-md067-md068-decimal-correction-20261028.md §§ 2-6, 8
   summary: int32 public scale with fallible exact setter; preferred scale with nearest exact fallback; division alone rounds (nearest-even, finest admissible scale); provably zero decimal divisor is a compile-time error
   blocks:
@@ -96,14 +96,14 @@ normative_decision_gates:
   - public scale validation
 - id: SEC-MLIR-P21-D2
   area: single exact decimal arithmetic operator error type/priority
-  status: decided 2026-10-28 (MD-067); normative block released; implementation pending
+  status: decided 2026-10-28 (MD-067); normative block released; implemented, gate B met 2026-12-17 (P21-39)
   decision: rules/corrections/applied/md066-md067-md068-decimal-correction-20261028.md § 7
   summary: no DecimalArithmeticError (recommendation rejected); core::ArithmeticError gains ScaleOverflow and PrecisionExhausted; most specific applicable variant by mathematical cause
   blocks:
   - operator error CFG/try implementation
 - id: SEC-MLIR-P21-D3
   area: complete decimal128 public core member surface
-  status: decided 2026-10-28 (MD-068); normative block released; implementation pending
+  status: decided 2026-10-28 (MD-068); normative block released; implemented, gate B met 2026-12-17 (P21-39)
   decision: rules/corrections/applied/md066-md067-md068-decimal-correction-20261028.md § 9
   summary: decimal128 mirrors the complete decimal member family (core-library.md § 10.4)
   blocks:

@@ -1136,6 +1136,21 @@ type Operation struct {
 	Backing *BackingMetadata
 	// Arena retains resolved P19 state, epoch and operation-plan facts.
 	Arena *ArenaOperationFacts
+
+	// DecimalIntegerOperand names the typed builtin integer operand (1 left,
+	// 2 right) of a decimal.binary-checked or decimal.compare whose values
+	// are not all exact in the coefficient: the operation widens it itself
+	// and fails with PrecisionExhausted for a value with no exact
+	// coefficient (operators.md § 17(9a), § 27.4(2)).
+	DecimalIntegerOperand int `json:",omitempty"`
+
+	// ContractCheck is the resolved predicate identity of a contract.check
+	// (package22.md § 23, named-contracts amendment § 3).
+	ContractCheck *ContractCheckPlan `json:",omitempty"`
+
+	// ContractSequence is the ordered effective-contract sequence that a
+	// named.construct-validated was checked against (amendment §§ 4-5).
+	ContractSequence []ContractSequenceEntry `json:",omitempty"`
 }
 
 func (o Operation) IsTerminator() bool {

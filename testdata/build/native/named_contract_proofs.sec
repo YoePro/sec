@@ -1,0 +1,47 @@
+module main
+
+// A statically true intermediate predicate must not renumber later failures.
+type Checked int8 range 1..10 multipleOf 1 odd
+type Always int multipleOf 1
+
+fn ConvertAllTrue(v: int) Result[Always, ConversionError] {
+    let value := try Always(v)
+    return Ok(value)
+}
+
+fn Convert(v: int) Result[Checked, ConversionError] {
+    return Ok(try Checked(v))
+}
+
+fn Classify(v: int) int {
+    match Convert(v) {
+        Ok(_) => return 0
+        Err(error) => {
+            match error {
+                ConversionError.OutOfRange => return 1000
+                ConversionError.Contract(contract) => {
+                    match contract {
+                        ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+                            if kind == ContractKind.Range && index == 0 { return 10 }
+                            if kind == ContractKind.Odd && index == 2 { return 32 }
+                            return 9998
+                        }
+                    }
+                }
+                _ => return 9999
+            }
+        }
+    }
+}
+
+fn main() int {
+    if Classify(3) != 0 { return 1 }
+    if Classify(500) != 1000 { return 2 }
+    if Classify(0) != 10 { return 3 }
+    if Classify(4) != 32 { return 4 }
+    match ConvertAllTrue(17) {
+        Ok(value) => { if int(value) != 17 { return 5 } }
+        Err(_) => return 6
+    }
+    return 42
+}

@@ -1331,6 +1331,19 @@ common type of § 17(7), whatever the operand order, and its result stays
 operand type error and needs an explicit conversion. Bitwise operators and
 shifts keep their own operand rules (§§ 34–38).
 
+**§ 17(9a)** Owner decision 2026-12-17: a typed integer operand (`int`, `uint`
+and the fixed-width signed and unsigned integers) combined with an exact
+decimal (`decimal`, `decimal128`) in `+`, `-`, `*`, `/` or `%` widens exactly
+to that decimal type at scale `0` before the operation; the result is the
+decimal type and follows § 27 with the integer's scale `0`. The widening is
+the exact integer value; it never rounds. When every value of the integer
+type is exact in the decimal coefficient, the widening cannot fail. Otherwise
+an integer value with no exact representation makes the operation fail with
+the most specific `ArithmeticError` of § 27.4(2), applied to that value.
+The comparisons `==`, `!=`, `<`, `<=`, `>` and `>=` compare the exact
+mathematical values the same way (§ 17(8), § 27.1(7)). This exception concerns
+integers and decimals only; § 17(9) is unchanged for every other family pair.
+
 **§ 17(10)** Compound assignment does not widen its target: `a += b` with `a: int32`
 and `b: int64` computes an `int64` that cannot be stored in `a` without an
 explicit conversion, so it is an assignment type error. The same holds for a

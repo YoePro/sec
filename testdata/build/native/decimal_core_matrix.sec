@@ -1,0 +1,144 @@
+module main
+
+// P21 § 37 / correction § 14 DEC-13..DEC-17: core decimal members. Every
+// RoundingMode applied once through RoundTo, with ties of both signs, on
+// decimal and decimal128; the integral members on both signs; and the full
+// decimal128 member parity (D3). The members never materialize a string.
+// Exit 42 means every check passed; another status names the failing check.
+
+fn R(v: decimal, scale: int32, mode: RoundingMode) decimal {
+    match v.RoundTo(scale, mode) {
+        Ok(value) => { return value }
+        Err(error) => {
+            discard error
+            return -999m
+        }
+    }
+}
+
+fn R128(v: decimal128, scale: int32, mode: RoundingMode) decimal128 {
+    match v.RoundTo(scale, mode) {
+        Ok(value) => { return value }
+        Err(error) => {
+            discard error
+            return -999m
+        }
+    }
+}
+
+fn Is(value: decimal, want: decimal, scale: int32) bool {
+    return value == want && value.Scale == scale
+}
+
+fn Is128(value: decimal128, want: decimal128, scale: int32) bool {
+    return value == want && value.Scale == scale
+}
+
+// One code per mode row: the scale-0 results of 2.5, -2.5, 2.6, -2.6, 2.1,
+// -2.1 and the exact 1.50 at scale 1 must match want.
+fn Row(mode: RoundingMode, a: decimal, b: decimal, c: decimal, d: decimal, e: decimal, f: decimal) bool {
+    return Is(R(2.5m, 0, mode), a, 0) && Is(R(-2.5m, 0, mode), b, 0) && Is(R(2.6m, 0, mode), c, 0) &&
+        Is(R(-2.6m, 0, mode), d, 0) && Is(R(2.1m, 0, mode), e, 0) && Is(R(-2.1m, 0, mode), f, 0) &&
+        Is(R(1.50m, 1, mode), 1.5m, 1)
+}
+
+fn Row128(mode: RoundingMode, a: decimal128, b: decimal128, c: decimal128, d: decimal128, e: decimal128, f: decimal128) bool {
+    return Is128(R128(2.5m, 0, mode), a, 0) && Is128(R128(-2.5m, 0, mode), b, 0) && Is128(R128(2.6m, 0, mode), c, 0) &&
+        Is128(R128(-2.6m, 0, mode), d, 0) && Is128(R128(2.1m, 0, mode), e, 0) && Is128(R128(-2.1m, 0, mode), f, 0) &&
+        Is128(R128(1.50m, 1, mode), 1.5m, 1)
+}
+
+fn Integral(v: decimal, floor: decimal, ceiling: decimal, truncate: decimal, round: decimal) bool {
+    return Is(v.Floor(), floor, 0) && Is(v.Ceiling(), ceiling, 0) && Is(v.Truncate(), truncate, 0) && Is(v.Round(), round, 0)
+}
+
+fn Integral128(v: decimal128, floor: decimal128, ceiling: decimal128, truncate: decimal128, round: decimal128) bool {
+    return Is128(v.Floor(), floor, 0) && Is128(v.Ceiling(), ceiling, 0) && Is128(v.Truncate(), truncate, 0) && Is128(v.Round(), round, 0)
+}
+
+fn Props128(v: decimal128) int {
+    let mut code := 0
+    if v.IsZero { code = code + 1 }
+    if v.IsInteger { code = code + 2 }
+    if v.IsPositive { code = code + 4 }
+    if v.IsNegative { code = code + 8 }
+    return code
+}
+
+fn Abs128(v: decimal128) int {
+    match v.Abs() {
+        Ok(value) => {
+            if value.Scale != v.Scale { return -2 }
+            return 0
+        }
+        Err(error) => {
+            if error == OverflowError.Overflow { return 1 }
+            return -1
+        }
+    }
+}
+
+fn Clamp128(v: decimal128, low: decimal128, high: decimal128) decimal128 {
+    match v.Clamp(low, high) {
+        Ok(value) => { return value }
+        Err(error) => {
+            discard error
+            return -999m
+        }
+    }
+}
+
+fn Rescale128(v: decimal128, scale: int32) int {
+    match v.Rescale(scale) {
+        Ok(value) => {
+            if value.Scale != scale || value != v { return -1 }
+            return 0
+        }
+        Err(error) => {
+            if error == PrecisionError.PrecisionLoss { return 1 }
+            if error == PrecisionError.PrecisionExhausted { return 2 }
+            return 3
+        }
+    }
+}
+
+fn main() int {
+    // DEC-14: every mode exactly once on the exact value (types.md § 10).
+    if !Row(RoundingMode.NearestEven, 2m, -2m, 3m, -3m, 2m, -2m) { return 1 }
+    if !Row(RoundingMode.NearestAwayFromZero, 3m, -3m, 3m, -3m, 2m, -2m) { return 2 }
+    if !Row(RoundingMode.TowardZero, 2m, -2m, 2m, -2m, 2m, -2m) { return 3 }
+    if !Row(RoundingMode.AwayFromZero, 3m, -3m, 3m, -3m, 3m, -3m) { return 4 }
+    if !Row(RoundingMode.Ceil, 3m, -2m, 3m, -2m, 3m, -2m) { return 5 }
+    if !Row(RoundingMode.Floor, 2m, -3m, 2m, -3m, 2m, -3m) { return 6 }
+    if !Row128(RoundingMode.NearestEven, 2m, -2m, 3m, -3m, 2m, -2m) { return 7 }
+    if !Row128(RoundingMode.NearestAwayFromZero, 3m, -3m, 3m, -3m, 2m, -2m) { return 8 }
+    if !Row128(RoundingMode.TowardZero, 2m, -2m, 2m, -2m, 2m, -2m) { return 9 }
+    if !Row128(RoundingMode.AwayFromZero, 3m, -3m, 3m, -3m, 3m, -3m) { return 10 }
+    if !Row128(RoundingMode.Ceil, 3m, -2m, 3m, -2m, 3m, -2m) { return 11 }
+    if !Row128(RoundingMode.Floor, 2m, -3m, 2m, -3m, 2m, -3m) { return 12 }
+    // A rounding carry and a negative requested scale.
+    if !Is(R(9.96m, 1, RoundingMode.NearestEven), 10m, 1) || !Is(R(1250m, -2, RoundingMode.NearestEven), 1200m, -2) || !Is(R(1350m, -2, RoundingMode.NearestEven), 1400m, -2) { return 13 }
+
+    // Integral members on both signs and ties (Round is nearest-even).
+    if !Integral(2.5m, 2m, 3m, 2m, 2m) || !Integral(-2.5m, -3m, -2m, -2m, -2m) || !Integral(3.5m, 3m, 4m, 3m, 4m) { return 14 }
+    if !Integral(-0.4m, -1m, 0m, 0m, 0m) || !Integral(7m, 7m, 7m, 7m, 7m) || !Integral(0.5m, 0m, 1m, 0m, 0m) { return 15 }
+    if !Integral128(2.5m, 2m, 3m, 2m, 2m) || !Integral128(-2.5m, -3m, -2m, -2m, -2m) || !Integral128(-3.5m, -4m, -3m, -3m, -4m) { return 16 }
+
+    // decimal128 parity (D3): predicates, Sign, Normalize, Min/Max/Clamp,
+    // Abs at the most negative coefficient, Rescale exact/inexact/impossible.
+    if Props128(0.00m) != 3 || Props128(1.000m) != 6 || Props128(-2.5m) != 8 || Props128(-3e2m) != 10 { return 17 }
+    let n: decimal128 := -2.5m
+    let z: decimal128 := 0.0m
+    let p: decimal128 := 7m
+    if n.Sign != -1 || z.Sign != 0 || p.Sign != 1 { return 18 }
+    let padded: decimal128 := 1.2300m
+    let big: decimal128 := 1500m
+    if !Is128(padded.Normalize(), 1.23m, 2) || !Is128(big.Normalize(), 1500m, -2) || !Is128(z.Normalize(), 0m, 0) { return 19 }
+    let one: decimal128 := 1.0m
+    let onePadded: decimal128 := 1.00m
+    if !Is128(one.Min(onePadded), 1m, 1) || !Is128(one.Max(onePadded), 1m, 1) || !Is128(n.Min(p), -2.5m, 1) || !Is128(n.Max(p), 7m, 0) { return 20 }
+    if !Is128(Clamp128(9m, 1m, 3m), 3m, 0) || !Is128(Clamp128(1.0m, 1.00m, 3m), 1m, 1) || !Is128(Clamp128(2m, 3m, 1m), -999m, 0) { return 21 }
+    if Abs128(-170141183460469231731687303715884105728m) != 1 || Abs128(-170141183460469231731687303715884105727m) != 0 || Abs128(-1.50m) != 0 { return 22 }
+    if Rescale128(1.20m, 1) != 0 || Rescale128(1.25m, 1) != 1 || Rescale128(170141183460469231731687303715884105727m, 1) != 2 || Rescale128(1.2m, 4) != 0 { return 23 }
+    return 42
+}

@@ -1,0 +1,173 @@
+module main
+
+// P22 §§ 14,16,30: direct semantic equality, not bitwise equality or
+// recursive uniqueness. Every runtime violation must retain ordinal 4.
+enum Code int8 { Low = -1, Alias = -1, High = 2 }
+
+type Bools bool[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn BoolsCheck(value: bool[2]) int {
+    let checked := try Bools(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Bytes byte[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn BytesCheck(value: byte[2]) int {
+    let checked := try Bytes(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Chars char[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn CharsCheck(value: char[2]) int {
+    let checked := try Chars(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Runes rune[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn RunesCheck(value: rune[2]) int {
+    let checked := try Runes(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Signed int256[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn SignedCheck(value: int256[2]) int {
+    let checked := try Signed(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Unsigned uint256[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn UnsignedCheck(value: uint256[2]) int {
+    let checked := try Unsigned(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Codes Code[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn CodesCheck(value: Code[2]) int {
+    let checked := try Codes(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Float32s float32[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn Float32sCheck(value: float32[2]) int {
+    let checked := try Float32s(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+type Float64s float64[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn Float64sCheck(value: float64[2]) int {
+    let checked := try Float64s(value) {
+        Err(error) => return Failure(error)
+    }
+    discard checked
+    return 0
+}
+
+// Nominal scalar elements retain their source type until guarded extraction;
+// only their represented carrier is read for semantic equality.
+type Score int8 range -5..5
+type ScoreAlias Score
+type Ratio float64
+type NamedInts ScoreAlias[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+type NamedFloats Ratio[2] notEmpty minLen 1 maxLen 2 exactLen 2 unique
+fn NamedIntsCheck(value: ScoreAlias[2]) int {
+    let checked := try NamedInts(value) { Err(error) => return Failure(error) }
+    discard checked
+    return 0
+}
+fn NamedFloatsCheck(value: Ratio[2]) int {
+    let checked := try NamedFloats(value) { Err(error) => return Failure(error) }
+    discard checked
+    return 0
+}
+
+type Empty string[0] exactLen 0 unique
+type Single string[1] notEmpty unique
+fn Extents(empty: string[0], single: string[1]) void {
+    discard Empty(empty)
+    discard Single(single)
+}
+
+fn Failure(error: ConversionError) int {
+    match error {
+        ConversionError.Contract(contract) => {
+            match contract {
+                ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+                    if kind == ContractKind.Unique && index == 4 { return 104 }
+                    return 99
+                }
+            }
+        }
+        _ => return 98
+    }
+}
+
+fn main() int {
+    let BoolsGood: bool[2] := [false, true]
+    let BoolsBad: bool[2] := [false, false]
+    if BoolsCheck(BoolsGood) != 0 || BoolsCheck(BoolsBad) != 104 { return 1 }
+    let BytesGood: byte[2] := [0, 255]
+    let BytesBad: byte[2] := [255, 255]
+    if BytesCheck(BytesGood) != 0 || BytesCheck(BytesBad) != 104 { return 2 }
+    let CharsGood: char[2] := ['a', 'b']
+    let CharsBad: char[2] := ['a', 'a']
+    if CharsCheck(CharsGood) != 0 || CharsCheck(CharsBad) != 104 { return 3 }
+    let RunesGood: rune[2] := [97r, 128512r]
+    let RunesBad: rune[2] := [128512r, 128512r]
+    if RunesCheck(RunesGood) != 0 || RunesCheck(RunesBad) != 104 { return 4 }
+    let SignedGood: int256[2] := [-1, 18446744073709551616]
+    let SignedBad: int256[2] := [18446744073709551616, 18446744073709551616]
+    if SignedCheck(SignedGood) != 0 || SignedCheck(SignedBad) != 104 { return 5 }
+    let UnsignedGood: uint256[2] := [0, 18446744073709551616]
+    let UnsignedBad: uint256[2] := [18446744073709551616, 18446744073709551616]
+    if UnsignedCheck(UnsignedGood) != 0 || UnsignedCheck(UnsignedBad) != 104 { return 6 }
+    let CodesGood: Code[2] := [Code.Low, Code.High]
+    let CodesBad: Code[2] := [Code.Low, Code.Alias]
+    if CodesCheck(CodesGood) != 0 || CodesCheck(CodesBad) != 104 { return 7 }
+    let Float32sGood: float32[2] := [0.5, -0.5]
+    let Float32sBad: float32[2] := [0.0, -0.0]
+    if Float32sCheck(Float32sGood) != 0 || Float32sCheck(Float32sBad) != 104 { return 8 }
+    let Float64sGood: float64[2] := [0.5, -0.5]
+    let Float64sBad: float64[2] := [0.0, -0.0]
+    if Float64sCheck(Float64sGood) != 0 || Float64sCheck(Float64sBad) != 104 { return 9 }
+    let nan32: float32 := float32.NaN
+    let nan64: float64 := float64.NaN
+    // NaN is unequal to itself; repeated infinities are equal.
+    if Float32sCheck([nan32, nan32]) != 0 || Float64sCheck([nan64, nan64]) != 0 { return 10 }
+    let inf32: float32 := float32.Infinity
+    let inf64: float64 := float64.Infinity
+    if Float32sCheck([inf32, inf32]) != 104 || Float64sCheck([inf64, inf64]) != 104 { return 11 }
+    let empty: string[0] := []
+    let single: string[1] := ["same scalar"]
+    Extents(empty, single)
+    let namedGood: ScoreAlias[2] := [-1, 2]
+    let namedBad: ScoreAlias[2] := [2, 2]
+    if NamedIntsCheck(namedGood) != 0 || NamedIntsCheck(namedBad) != 104 { return 12 }
+    let namedNaN: Ratio := Ratio(float64.NaN)
+    let namedNaNs: Ratio[2] := [namedNaN, namedNaN]
+    let namedZeroes: Ratio[2] := [0.0, -0.0]
+    if NamedFloatsCheck(namedNaNs) != 0 || NamedFloatsCheck(namedZeroes) != 104 { return 13 }
+    return 42
+}

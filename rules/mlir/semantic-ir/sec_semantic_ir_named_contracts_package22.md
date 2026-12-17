@@ -2,14 +2,23 @@
 
 - **Status:** Proposed additive v1 amendment
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
-- **Document revision:** 1.0
+- **Last updated:** 2026-12-17 (approved-decision reconciliation)
+- **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/semantic-ir/sec_semantic_ir_named_contracts_package22.md`
 - **Replaces:** None; additive package amendment only
 - **Package:** `SEC-MLIR-P22`
 
 ---
+
+## Authority
+
+The canonical responsibilities are mapped by
+[the amendment crosswalk](../../../governance/semantic-ir-amendments.md).
+This retained proposal is read with the approved MD-012, MD-050, MD-101,
+MD-131 and MD-150 corrections; it does not promote its proposed operations
+to installed schema. Implementation evidence stays in the P22 report and
+`frontend.type-contracts-v2` in `governance/types.yaml`.
 
 ## § 1. Scope
 
@@ -45,7 +54,7 @@ An invalid statically known contract value produces a compile-time diagnostic. A
 
 ## § 9. Families and readiness
 
-Supported predicates: resolved `range`, `in`, `odd`, `even`, `multipleOf`, `finite`, `minLen`, `maxLen`, `exactLen`, `notEmpty`, `minByteLen`, `maxByteLen`, `exactByteLen`, `unique`. Actual dynamic IR emission requires the underlying family/equality/length operation to be available. Regex is blocked by MD-010; invalid-string policy by MD-050 where relevant. Treat unsupported as compile-time capability feedback.
+Supported predicates: resolved `range`, `in`, `odd`, `even`, `multipleOf`, `finite`, `minLen`, `maxLen`, `exactLen`, `notEmpty`, `minByteLen`, `maxByteLen`, `exactByteLen`, `unique`. Actual dynamic IR emission requires the underlying family/equality/length operation to be available. Regex is blocked by MD-010. MD-050 is resolved: every string is valid UTF-8; scalar lengths count Unicode scalar values and byte lengths count encoded UTF-8 payload bytes. No invalid-UTF-8 acceptance policy is left to choose. Treat unsupported as compile-time capability feedback.
 
 ## § 10. Verification
 

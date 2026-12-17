@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"sec/internal/ast"
@@ -127,24 +128,49 @@ func decimalOperatorKind(resolved sema.ResolvedOperator, op *Operation) bool {
 }
 
 // decimalOperatorBoundary admits decimal operators over the primitive
-// carriers only and materializes Sema's folded exact result. A decimal mixed
-// with an integer operand needs an exact integer-to-decimal conversion first,
-// and named/fixed-scale decimals keep their scale contracts (MD-049); both
-// stay named boundaries.
+// carriers (and quantities over one shared decimal carrier) and materializes
+// Sema's folded exact result. A typed integer operand whose every value is
+// exact in the coefficient is admitted and widened by the caller (operators.md
+// § 17(9a)); one that may not be exact, or an integer mixed with a named or
+// fixed-scale decimal (MD-049), stays a named boundary.
 // Rules: rules/corrections/applied/md066-md067-md068-decimal-correction-20261028.md — §§ 3, 12(3);
 // rules/compiler/semantic_ir.md — "Unsupported lowerings".
 func (fb *functionBuilder) decimalOperatorBoundary(expr ast.Expression, resolved sema.ResolvedOperator, leftType, resultType TypeID) (builtValue, bool, error) {
 	types := fb.owner.module.Types
-	operandsPlain := isPlainDecimalType(types, leftType)
-	if resolved.RightType != nil {
-		rightType, err := fb.owner.internType(*resolved.RightType)
+	if side := resolved.Decimal.IntegerOperand; side != 0 && resolved.RightType != nil {
+		// operators.md § 17(9a): a typed integer operand widens exactly to
+		// the other operand's plain decimal type at scale 0.
+		other := *resolved.RightType
+		if side == 2 {
+			other = resolved.LeftType
+		}
+		decimalType, err := fb.owner.internType(other)
 		if err != nil {
 			return builtValue{}, true, err
 		}
-		operandsPlain = operandsPlain && rightType == leftType
-	}
-	if !operandsPlain {
-		return builtValue{}, true, fb.unsupported("decimal operator with an integer, mixed-width or named-decimal operand", expressionToken(expr))
+		if !isPlainDecimalType(types, decimalType) || integerCarrierOf(types, decimalType) != decimalType {
+			return builtValue{}, true, fb.unsupported("decimal operator with an integer operand and a named, unit-bearing or fixed-scale decimal", expressionToken(expr))
+		}
+	} else {
+		operandsPlain := isPlainDecimalType(types, leftType)
+		if resolved.RightType != nil {
+			rightType, err := fb.owner.internType(*resolved.RightType)
+			if err != nil {
+				return builtValue{}, true, err
+			}
+			// Quantities over the same decimal carrier (decimal<m> / decimal<s>,
+			// decimal<s> * decimal) compute on that carrier; the quantity path
+			// reads both operands as the carrier and publishes Sema's unit result.
+			sameCarrier := integerCarrierOf(types, rightType) == integerCarrierOf(types, leftType) &&
+				(quantityIdentity(types, leftType) != "" || quantityIdentity(types, rightType) != "") &&
+				isPlainDecimalType(types, integerCarrierOf(types, leftType)) &&
+				(quantityIdentity(types, leftType) != "" || integerCarrierOf(types, leftType) == leftType) &&
+				(quantityIdentity(types, rightType) != "" || integerCarrierOf(types, rightType) == rightType)
+			operandsPlain = operandsPlain && (rightType == leftType || sameCarrier)
+		}
+		if !operandsPlain {
+			return builtValue{}, true, fb.unsupported("decimal operator with a mixed-width or named-decimal operand", expressionToken(expr))
+		}
 	}
 	if constant := resolved.Decimal.Constant; constant != nil && isPlainDecimalType(types, resultType) {
 		// A folded constant takes its contextual decimal type when that is
@@ -186,6 +212,9 @@ func formatDecimalOperation(out *strings.Builder, op Operation) {
 	if facts.FixedScale != nil {
 		fmt.Fprintf(out, ", fixed-scale=%d", *facts.FixedScale)
 	}
+	if op.DecimalIntegerOperand != 0 {
+		fmt.Fprintf(out, ", integer-operand=%d", op.DecimalIntegerOperand)
+	}
 	if facts.RoundsInexactQuotient {
 		out.WriteString(", quotient=nearest-even")
 	}
@@ -218,13 +247,44 @@ func decimalCoefficientBitsOf(types *TypeTable, id TypeID) int {
 	return 64
 }
 
+// verifyDecimalIntegerOperand checks the raw integer operand of a decimal
+// operator or comparison (operators.md § 17(9a)): a builtin integer at
+// position 1 or 2 of a binary form, never on a fixed-scale operation, and an
+// arithmetic plan that lists the PrecisionExhausted of its widening.
+// Rules: rules/foundations/operators.md — §§ 17(9a), 27.4(2).
+func verifyDecimalIntegerOperand(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	side := op.DecimalIntegerOperand
+	if (op.Kind != OpDecimalBinaryChecked && op.Kind != OpDecimalCompare) || len(op.Operands) != 2 || side < 1 || side > 2 ||
+		!isBuiltinIntegerType(types, values[op.Operands[side-1]].Type) {
+		return fmt.Errorf("%s integer operand %d is not a builtin integer of a binary decimal operation", op.Kind, side)
+	}
+	if op.Kind == OpDecimalCompare {
+		return nil
+	}
+	facts := op.DecimalOperation
+	if facts == nil || facts.FixedScale != nil || !slices.Contains(facts.Failures, ArithmeticFailurePrecisionExhausted) {
+		return fmt.Errorf("%s with an integer operand needs a plain plan listing PrecisionExhausted", op.Kind)
+	}
+	return nil
+}
+
 // verifyDecimalOperation checks operand/result types, the plan's preferred
 // scale rule, division rounding and remainder flags, and the failure set.
 // Rules: rules/corrections/applied/md066-md067-md068-decimal-correction-20261028.md — §§ 3(2), 5, 7(3), 12(4).
 func verifyDecimalOperation(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	if op.DecimalIntegerOperand != 0 {
+		if err := verifyDecimalIntegerOperand(types, op, values); err != nil {
+			return err
+		}
+	}
 	if op.Kind == OpDecimalCompare {
+		decimalType := values[op.Operands[0]].Type
+		if op.DecimalIntegerOperand == 1 && len(op.Operands) == 2 {
+			decimalType = values[op.Operands[1]].Type
+		}
 		if !validIntegerComparePredicate(op.IntegerCompare) || len(op.Operands) != 2 || len(op.Results) != 1 ||
-			!isPlainDecimalType(types, values[op.Operands[0]].Type) || values[op.Operands[0]].Type != values[op.Operands[1]].Type ||
+			!isPlainDecimalType(types, decimalType) ||
+			(op.DecimalIntegerOperand == 0 && values[op.Operands[0]].Type != values[op.Operands[1]].Type) ||
 			!typeHasKind(types, op.Results[0].Type, TypeBool) {
 			return fmt.Errorf("invalid decimal.compare")
 		}
@@ -239,8 +299,11 @@ func verifyDecimalOperation(types *TypeTable, op Operation, values map[ValueID]V
 		return fmt.Errorf("invalid %s", op.Kind)
 	}
 	operandType := values[op.Operands[0]].Type
+	if op.DecimalIntegerOperand == 1 {
+		operandType = values[op.Operands[1]].Type
+	}
 	if !isPlainDecimalType(types, operandType) || op.Results[0].Type != operandType ||
-		(operands == 2 && values[op.Operands[1]].Type != operandType) ||
+		(operands == 2 && op.DecimalIntegerOperand == 0 && values[op.Operands[1]].Type != operandType) ||
 		!typeHasKind(types, op.Results[1].Type, TypeBool) || !isFailureReasonType(types, op.Results[2].Type) {
 		return fmt.Errorf("invalid %s operand or result types", op.Kind)
 	}

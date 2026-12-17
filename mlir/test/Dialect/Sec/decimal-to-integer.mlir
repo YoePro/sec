@@ -49,7 +49,7 @@ module {
 
 module {
   func.func @wrong_failures(%a: !sec.decimal) -> si32 {
-    // expected-error @+1 {{yields exactly the OutOfRange reason}}
+    // expected-error @+1 {{yields the OutOfRange reason, then PrecisionLoss for an exact conversion}}
     %x, %f, %r = "sec.decimal.to_integer"(%a) <{failures = ["Overflow"], mode = "ceiling"}> : (!sec.decimal) -> (si32, i1, i1)
     return %x : si32
   }

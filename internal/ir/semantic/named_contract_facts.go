@@ -25,14 +25,15 @@ import (
 //   - rules/compiler/semantic_ir.md — § 7(4)
 type ContractFact struct {
 	Kind             string
-	DeclarationIndex int
-	Min              string   `json:",omitempty"`
-	Max              string   `json:",omitempty"`
-	Exclusive        bool     `json:",omitempty"`
-	Values           []string `json:",omitempty"`
-	Texts            []string `json:",omitempty"`
-	Divisor          string   `json:",omitempty"`
-	Length           string   `json:",omitempty"`
+	DeclarationIndex int             // Effective ordinal retained for legacy fact consumers.
+	Origin           *ContractOrigin `json:",omitempty"`
+	Min              string          `json:",omitempty"`
+	Max              string          `json:",omitempty"`
+	Exclusive        bool            `json:",omitempty"`
+	Values           []string        `json:",omitempty"`
+	Texts            []string        `json:",omitempty"`
+	Divisor          string          `json:",omitempty"`
+	Length           string          `json:",omitempty"`
 }
 
 // namedContractFacts converts the effective contracts of a named type into
@@ -170,6 +171,9 @@ func verifyNamedConstantContracts(module *Module, op Operation) error {
 	typ, ok := module.Types.Lookup(op.Results[0].Type)
 	if !ok || typ.Kind != TypeNamed || len(typ.Contracts) == 0 {
 		return nil
+	}
+	if op.Kind == OpNamedConvert && op.DefaultOrigin != nil && op.DefaultOrigin.Kind == sema.ArrayDefault {
+		return verifyNamedArrayDefaultContracts(module, typ)
 	}
 	var value constantValue
 	switch op.Kind {

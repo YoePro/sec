@@ -111,15 +111,37 @@ def SecLowerFloats : Pass<"sec-lower-floats", "mlir::ModuleOp"> {
   let dependentDialects = ["mlir::arith::ArithDialect", "mlir::cf::ControlFlowDialect"];
 }
 
+def SecLowerDecimalCore : Pass<"sec-lower-decimal-core", "mlir::ModuleOp"> {
+  let summary = "Lower exact Sec decimal operations to checked integer sequences";
+  let description = [{
+    package21 sections 30-32 and lowering v17 sections 3-9. This is the
+    high-level, proof-preserving step before physical layout. Checked
+    arithmetic, unary negation, comparison, scale, rescale, RoundTo, Abs,
+    the integral members, Normalize, widening and the decimal conversions
+    become exact signless integer sequences over sec.decimal.parts and
+    sec.decimal.from_parts:
+      - the working domain is four times the coefficient width (256 bits
+        for decimal, 512 for decimal128);
+      - no binary float, helper call, allocation or nsw/nuw assumption is
+        used;
+      - the scale and the failure reasons are exactly the ones Sema planned.
+    The (candidate, failed, reason) results keep their guarded failure CFG,
+    and every value keeps its decimal type, including named and distinct
+    identities. Constants, storage and transport stay for sec-lower-decimals.
+  }];
+  let dependentDialects = ["mlir::arith::ArithDialect", "mlir::cf::ControlFlowDialect"];
+}
+
 def SecLowerDecimals : Pass<"sec-lower-decimals", "mlir::ModuleOp"> {
   let summary = "Lower exact Sec decimals to their {coefficient, scale} carriers";
   let description = [{
     !sec.decimal becomes the literal struct {i64, i32} and !sec.decimal128
     {i128, i32} (layout.md § 19), through signatures, calls, branches, local
     storage (an entry-block stack slot) and Result/union payloads.
-    sec.const.decimal builds the carrier, sec.decimal.widen sign-extends the
-    coefficient, and sec.decimal.cmp compares mathematical values exactly in
-    twice the coefficient width (operators.md § 27.1(7)).
+    sec.const.decimal builds the carrier, and sec.decimal.parts and
+    sec.decimal.from_parts read and build its fields. Decimal operations that
+    sec-lower-decimal-core has not lowered yet are lowered here directly onto
+    the carrier with the same exact sequences.
   }];
   let dependentDialects = ["mlir::arith::ArithDialect", "mlir::LLVM::LLVMDialect",
                            "mlir::cf::ControlFlowDialect"];

@@ -1,0 +1,232 @@
+module main
+
+// Decimal core members (core-library.md §§ 10.2, 10.5) on runtime values.
+
+fn Sub(a: decimal, b: decimal) decimal {
+    return a - b
+}
+
+fn Props(v: decimal) int {
+    let mut bits := 0
+    if v.IsZero {
+        bits = bits + 1
+    }
+    if v.IsPositive {
+        bits = bits + 2
+    }
+    if v.IsNegative {
+        bits = bits + 4
+    }
+    if v.IsInteger {
+        bits = bits + 8
+    }
+    return bits
+}
+
+fn SignOf(v: decimal) int {
+    return v.Sign
+}
+
+fn Floor(v: decimal) decimal {
+    return v.Floor()
+}
+
+fn Ceiling(v: decimal) decimal {
+    return v.Ceiling()
+}
+
+fn Truncate(v: decimal) decimal {
+    return v.Truncate()
+}
+
+fn Round(v: decimal) decimal {
+    return v.Round()
+}
+
+fn Normalize(v: decimal) decimal {
+    return v.Normalize()
+}
+
+fn Min(a: decimal, b: decimal) decimal {
+    return a.Min(b)
+}
+
+fn Max(a: decimal, b: decimal) decimal {
+    return a.Max(b)
+}
+
+fn AbsOf(v: decimal) Result[decimal, OverflowError] {
+    return v.Abs()
+}
+
+fn Abs128(v: decimal128) Result[decimal128, OverflowError] {
+    return v.Abs()
+}
+
+fn ClampOf(v: decimal, low: decimal, high: decimal) Result[decimal, RangeError] {
+    return v.Clamp(low, high)
+}
+
+fn RoundTo(v: decimal, scale: int32) Result[decimal, PrecisionError] {
+    return v.RoundTo(scale)
+}
+
+fn RoundUp(v: decimal, scale: int32) Result[decimal, PrecisionError] {
+    return v.RoundTo(scale, RoundingMode.Ceil)
+}
+
+fn RoundTo128(v: decimal128, scale: int32) Result[decimal128, PrecisionError] {
+    return v.RoundTo(scale, RoundingMode.Floor)
+}
+
+fn Rescale(v: decimal, scale: int32) Result[decimal, PrecisionError] {
+    return v.Rescale(scale)
+}
+
+fn OverflowCode(r: Result[decimal, OverflowError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == OverflowError.Overflow {
+                return 1
+            }
+            return 3
+        }
+    }
+}
+
+fn RangeCode(r: Result[decimal, RangeError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == RangeError.InvalidRange {
+                return 1
+            }
+            return 3
+        }
+    }
+}
+
+fn PrecisionCode(r: Result[decimal, PrecisionError]) int {
+    match r {
+        Ok(value) => {
+            discard value
+            return 0
+        }
+        Err(error) => {
+            if error == PrecisionError.PrecisionLoss {
+                return 1
+            }
+            if error == PrecisionError.PrecisionExhausted {
+                return 2
+            }
+            return 3
+        }
+    }
+}
+
+// Same tells whether r is Ok of want at exactly scale.
+fn Same(r: Result[decimal, OverflowError], want: decimal, scale: int32) bool {
+    match r {
+        Ok(value) => {
+            return value == want && value.Scale == scale
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn SameRange(r: Result[decimal, RangeError], want: decimal, scale: int32) bool {
+    match r {
+        Ok(value) => {
+            return value == want && value.Scale == scale
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn SamePrecision(r: Result[decimal, PrecisionError], want: decimal, scale: int32) bool {
+    match r {
+        Ok(value) => {
+            return value == want && value.Scale == scale
+        }
+        Err(error) => {
+            discard error
+            return false
+        }
+    }
+}
+
+fn Is(value: decimal, want: decimal, scale: int32) bool {
+    return value == want && value.Scale == scale
+}
+
+fn main() int {
+    if !Same(AbsOf(-1.25m), 1.25m, 2) || !Same(AbsOf(3e2m), 300m, -2) || OverflowCode(AbsOf(Sub(-9223372036854775807m, 1m))) != 1 {
+        return 1
+    }
+    match Abs128(-1.5m) {
+        Ok(value) => {
+            if value != 1.5m || value.Scale != 1 {
+                return 2
+            }
+        }
+        Err(error) => {
+            discard error
+            return 2
+        }
+    }
+    if Props(0.00m) != 9 || Props(1.000m) != 10 || Props(-2.5m) != 4 || Props(-3e2m) != 12 {
+        return 3
+    }
+    if SignOf(-2.5m) != -1 || SignOf(0.0m) != 0 || SignOf(7m) != 1 {
+        return 4
+    }
+    if !Is(Floor(-2.5m), -3m, 0) || !Is(Ceiling(-2.5m), -2m, 0) || !Is(Truncate(-2.5m), -2m, 0) || !Is(Floor(15e2m), 1500m, 0) {
+        return 5
+    }
+    if !Is(Round(2.5m), 2m, 0) || !Is(Round(3.5m), 4m, 0) || !Is(Round(-2.5m), -2m, 0) || !Is(Round(-2.51m), -3m, 0) {
+        return 6
+    }
+    if !Is(Normalize(1.2300m), 1.23m, 2) || !Is(Normalize(0.000m), 0m, 0) || !Is(Normalize(1500m), 1500m, -2) {
+        return 7
+    }
+    if !Is(Min(1.0m, 1.00m), 1m, 1) || !Is(Max(1.0m, 1.00m), 1m, 1) || !Is(Max(2m, 3m), 3m, 0) || !Is(Min(2m, -1m), -1m, 0) {
+        return 8
+    }
+    if !SameRange(ClampOf(5m, 1m, 3m), 3m, 0) || !SameRange(ClampOf(0m, 1m, 3m), 1m, 0) || !SameRange(ClampOf(1.0m, 1.00m, 3m), 1m, 1) || RangeCode(ClampOf(2m, 3m, 1m)) != 1 {
+        return 9
+    }
+    if !SamePrecision(RoundTo(2.345m, 2), 2.34m, 2) || !SamePrecision(RoundTo(2.355m, 2), 2.36m, 2) || !SamePrecision(RoundTo(1.5m, 3), 1.5m, 3) {
+        return 10
+    }
+    if PrecisionCode(RoundTo(9223372036854775807m, 1)) != 2 || !SamePrecision(RoundUp(2.341m, 2), 2.35m, 2) || !SamePrecision(RoundTo(0m, -5), 0m, -5) {
+        return 11
+    }
+    match RoundTo128(-2.341m, 1) {
+        Ok(value) => {
+            if value != -2.4m || value.Scale != 1 {
+                return 12
+            }
+        }
+        Err(error) => {
+            discard error
+            return 12
+        }
+    }
+    if !SamePrecision(Rescale(1.20m, 1), 1.2m, 1) || PrecisionCode(Rescale(1.25m, 1)) != 1 || PrecisionCode(Rescale(9223372036854775807m, 1)) != 2 {
+        return 13
+    }
+    return 42
+}

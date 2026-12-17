@@ -774,6 +774,12 @@ public:
       : ConversionPattern(converter, name, 1, context) {}
   LogicalResult matchAndRewrite(Operation *op, ArrayRef<Value> operands,
                                 ConversionPatternRewriter &rewriter) const override {
+    // Scalar named strings erase to the descriptor via their dedicated
+    // pattern; nominal containers retain their wrapper during leaf conversion
+    // (P22 section 16; rules/memory/layout.md sections 18,20).
+    if (auto named = dyn_cast<sec::NamedConvertOp>(op))
+      if (isStringCarrier(named.getValue().getType()))
+        return failure();
     SmallVector<Type> types;
     if (failed(getTypeConverter()->convertTypes(op->getResultTypes(), types)))
       return failure();
@@ -876,6 +882,7 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                            sec::StructExtractOp::getOperationName(),
                            sec::StructReplaceFieldOp::getOperationName(),
                            sec::StructSpreadFieldsOp::getOperationName(),
+                           sec::NamedConvertOp::getOperationName(),
                            sec::ArrayConstructOp::getOperationName(),
                            sec::ArrayFillOp::getOperationName(),
                            sec::ArrayLenOp::getOperationName(),

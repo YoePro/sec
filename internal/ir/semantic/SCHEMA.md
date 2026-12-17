@@ -139,3 +139,38 @@ which survives moves, CFG joins and Clear, and ends with the existing P18
 array destruction contract, including P17 automatic cleanup.
 No new transport fields, schema number, descriptor or allocator ABI is added;
 schema-15 array operations spell the capability as a final operand (§36B).
+
+The P22 contract-origin extension (2026-12-17) adds optional `ContractFact.Origin`
+with the owning nominal TypeID, declaration-local ordinal and clause location.
+The existing `ContractFact.DeclarationIndex` keeps its effective-sequence meaning;
+public failure payloads use the separate origin's local ordinal. Producers retain
+complete ancestry bundles; verification checks inherited prefix content/owners
+and local ordinals independently of Sema. Unannotated legacy facts keep their
+meaning. Locations are structural metadata, not source authentication. Older
+strict readers reject the unknown present leaf. This additive metadata extension
+does not change Semantic IR or serialization versions, nor claim Sec MLIR schema
+18 transport (owned by the existing P22 emitter/schema tasks).
+
+The P22 contract-operation extension (2026-12-17, P22-16/17) adds
+`contract.check` and `named.construct-validated`, with optional
+`Operation.ContractCheck` and `Operation.ContractSequence`. Both fields are
+omitted when absent.
+
+- **`contract.check`** consumes the carrier value and the bool result of the
+  predicate's ordinary expansion. It names the target, the effective
+  ordinal into the target's `ContractFacts`, the `ContractKind`, the
+  declaring type, the public `DeclarationIndex` and the proof class.
+- **`named.construct-validated`** lists every effective contract in order,
+  as a runtime check or a Sema proof.
+- **Verifier rule.** A `named.convert` of a runtime value into a
+  constrained named type is now rejected. Constants, signed constant
+  literals, prevalidated defaults and fixed-scale decimal types (MD-049,
+  whose checks stay with the decimal predicate plan) are still accepted.
+  This narrows what the builder may produce, so it is stricter than an
+  additive extension.
+- **Version.** Following package22.md § 23 and earlier verifier
+  tightenings, the Semantic IR `Version` and serialization version stay
+  unchanged. Old strict readers reject the unknown operations and fields.
+  Schema 18 (`sec.contract.check`) is not installed: the emitter lowers the
+  check to its expansion result through a block argument, and the
+  construction to `sec.named.convert`.

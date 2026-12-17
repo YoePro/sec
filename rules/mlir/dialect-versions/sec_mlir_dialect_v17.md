@@ -1,8 +1,8 @@
 # Sec MLIR Dialect — Schema v17 Decimal Amendment
 
-- **Status:** Proposed schema v17 amendment (not yet active); its D1–D3 gates were decided 2026-10-28 (MD-066/MD-067/MD-068), which does not activate the schema
+- **Status:** Installed as an explicit schema (2026-12-17, P21-25); the emitter's default schema is unchanged until P21 is accepted. Its D1–D3 gates were decided 2026-10-28 (MD-066/MD-067/MD-068)
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-28 (D2 error mapping to ArithmeticError; int32 scale; division rounding)
+- **Last updated:** 2026-12-17 (schema 17 installed; named verification passes; integer_operand)
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical repository path (proposed):** `rules/mlir/dialect-versions/sec_mlir_dialect_v17.md`
@@ -105,8 +105,104 @@ Physical component layout remains owned by `rules/memory/layout.md`. These ops a
 5. **Schema admission.** Like the P20 operations (v16 § 18(1)), the ops are
    admitted early, without a schema-17 gate. Constant decimal constants still
    use `sec.const.decimal`.
-6. **Native lowering.** Until `--sec-lower-decimal-core` exists, the native
-   track rejects every decimal operation with `[unsupported-lowering]`.
+6. **Native lowering.** *Superseded 2026-12-17:* the native track lowers
+   every decimal operation in `SecToLLVM` (`Decimals.cpp`) to exact integer
+   sequences on the coefficient/scale pair; no decimal operation is rejected
+   with `[unsupported-lowering]` any longer.
 7. **Operand scope.** Only primitive `!sec.decimal` and `!sec.decimal128`
    operands of one type are admitted. Named decimals without a fixed scale
    share the carrier type.
+8. **Schema installation (2026-12-17, P21-25).**
+   - The dialect accepts `sec.dialect_version = 17 : i32`, and the emitter
+     produces it when schema 17 is requested explicitly. The default schema
+     is unchanged until P21 is accepted (§ 1).
+   - Schemas 11–16 keep admitting the decimal operations (note 5).
+   - The § 4 names map to the implemented spellings as follows:
+
+     | § 4 name | Implemented spelling |
+     | --- | --- |
+     | `constant` | `sec.const.decimal` |
+     | `core` | `sec.decimal.abs`, `integral`, `normalize`, `widen` |
+     | `round_to_checked` | `sec.decimal.round_to` |
+     | `rescale_checked` | `sec.decimal.rescale` |
+     | `convert_exact`, `convert_checked` | `sec.decimal.convert`, `sec.decimal.to_integer`, `sec.decimal.to_float` (exact or checked by their `failures` list) |
+     | `error_from_reason` | `sec.arithmetic_error.from_reason` |
+
+   - `sec.const.decimal` also checks that its coefficient fits the signed
+     64-bit (`decimal`) or 128-bit (`decimal128`) coefficient.
+9. **Named verification passes (2026-12-17, P21-26).**
+   - `--sec-verify-decimal-values` (module): no decimal value passes through
+     a binary float, and only `decimal.widen` or `decimal.convert` changes
+     the decimal kind.
+   - `--sec-verify-decimal-guards` (function):
+     - a checked decimal candidate is used only on its success edge, and its
+       reasons only on the failure edge;
+     - a candidate forwarded through `cf.br` must travel with its failed
+       flag.
+   - `--sec-verify-decimal-conversions` (module):
+     - narrowing, and integer sources wider than the coefficient, carry
+       their `PrecisionLoss` check;
+     - a checked conversion carries one reason per failure and is guarded by
+       a branch on its failed flag;
+     - its failure edge tests the reasons in priority order and constructs
+       the matching `core::ConversionError` variant.
+   - Op verifiers cover the remaining rules: scale validity, the result
+     shape, reason/failed parity and the plan attributes. Tests:
+     `mlir/test/Analysis/decimals.mlir` and `invalid-decimals.mlir`.
+10. **Lowering-internal parts (2026-12-17, P21-28).**
+    - `sec.decimal.parts` splits a decimal into its signless coefficient
+      (`i64` or `i128`, by the type behind named or distinct identities) and
+      its `i32` scale.
+    - `sec.decimal.from_parts` builds a decimal of its result type from the
+      same pair.
+    - Only `--sec-lower-decimal-core` creates them, and
+      `--sec-lower-decimals` materializes them. The emitter never writes
+      them.
+    - Their verifiers reject a non-decimal value and a coefficient of the
+      wrong width.
+11. **Binary-float conversions (2026-12-17, P21-29).**
+    - `sec.decimal.to_float` converts a decimal to `f32`/`f64` (or a
+      named float over them). It carries one resolved `mode` and a
+      `failures` list:
+      - empty: a constant proven in range, candidate only;
+      - `["OutOfRange"]`: `ToFloat*([mode])` (core-library § 10.6), which
+        never produces an infinity;
+      - `["OutOfRange", "PrecisionLoss"]`: the exact `float(d)` conversion,
+        whose mode must be `nearest-even`.
+      Underflow follows the binary rules of the mode.
+    - `sec.decimal.convert` also accepts a binary-float source. It is
+      checked with `(failed, NonFinite, PrecisionLoss)`, or unchecked only
+      for a `sec.const.float` source proven exact. The result is the exact
+      decimal with the scale nearest 0, the same scale as constant folding.
+    - `--sec-verify-decimal-values` exempts these explicit conversions.
+      `--sec-verify-decimal-conversions` requires the checks for runtime
+      operands. Tests: `mlir/test/Dialect/Sec/invalid-decimal-ops.mlir`,
+      `mlir/test/Analysis/decimals.mlir` and `invalid-decimals.mlir`.
+12. **Profile capability (2026-12-17, P21-30).**
+    - `--sec-check-lowering-support` stops every decimal and unit operation
+      unless the module records `sec.target_profile = "hosted"`. It reports
+      `[unsupported-lowering] exact decimal and unit lowering on target
+      profile '…' needs wide-integer division helpers`.
+    - Test: `mlir/test/Conversion/SecToLLVM/decimal-profile-gate.mlir`.
+13. **Lowering-support registration (2026-12-17, P21-31).**
+    - `--sec-check-lowering-support` accepts every decimal and unit
+      operation that the two decimal passes lower, as one set. The
+      profile capability of item (12) applies to the whole set.
+    - `sec.decimal.parts` and `sec.decimal.from_parts` are not accepted as
+      lowering input. They exist only between the core and carrier passes,
+      and input that already carries them fails with an explicit
+      `[unsupported-lowering]` error.
+14. **Integer operands that are not always exact (2026-12-17).**
+    `operators.md` § 17(9a) widens a typed integer operand to the decimal at
+    scale 0. An integer type whose every value fits the coefficient is still
+    widened by an exact `sec.decimal.convert` first. For any other type
+    (`uint64`, `int128` and `uint128` with `decimal`; `uint128` with
+    `decimal128`) the integer stays a raw operand:
+    - `sec.decimal.binary_checked` and `sec.decimal.cmp` take the optional
+      `integer_operand = 0 | 1 : i32` (left or right);
+    - the named operand must be a signed or unsigned builtin integer, and
+      the other operand fixes the decimal type;
+    - a checked form with `integer_operand` must list `precision-exhausted`
+      and never carries `fixed_scale`.
+    
+    Tests: `mlir/test/Dialect/Sec/decimal-integer-operand.mlir`.

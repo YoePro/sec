@@ -1,0 +1,50 @@
+module main
+
+// P21 § 36 unit-bearing decimal arithmetic: same-unit + - and comparison,
+// scaling by a plain decimal, a unit quotient (decimal<m> / decimal<s>), a
+// same-unit quotient that is a plain decimal (units.md § 8) and a runtime
+// zero divisor under try. Exit 42 means every check passed.
+
+fn Sum(a: decimal<s>, b: decimal<s>) decimal<s> {
+    return a + b
+}
+
+fn Diff(a: decimal<s>, b: decimal<s>) decimal<s> {
+    return a - b
+}
+
+fn Scaled(a: decimal<s>, k: decimal) decimal<s> {
+    return a * k
+}
+
+fn Ratio(a: decimal<s>, b: decimal<s>) decimal {
+    return a / b
+}
+
+fn Speed(d: decimal<m>, t: decimal<s>) decimal<m/s> {
+    return d / t
+}
+
+fn TryRatio(a: decimal<s>, b: decimal<s>) Result[decimal, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn main() int {
+    let total := Sum(1.5<s>, 0.25<s>)
+    if total != 1.75<s> || total.Scale != 2 { return 1 }
+    if Diff(1<s>, 1.5<s>) != -0.5<s> { return 2 }
+    if Scaled(1.5<s>, 3m) != 4.5<s> { return 3 }
+    if Ratio(1<s>, 3<s>) != 0.3333333333333333333m { return 4 }
+    if Speed(10<m>, 4<s>) != 2.5<m/s> { return 5 }
+    if !(Sum(1<s>, 1<s>) > 1.99<s>) { return 6 }
+    match TryRatio(1<s>, 0<s>) {
+        Ok(value) => {
+            discard value
+            return 7
+        }
+        Err(error) => {
+            if error != ArithmeticError.DivisionByZero { return 8 }
+        }
+    }
+    return 42
+}

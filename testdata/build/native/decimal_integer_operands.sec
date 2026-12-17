@@ -1,0 +1,84 @@
+module main
+
+// operators.md § 17(9a) (owner decision 2026-12-17): a typed integer operand
+// combined with a decimal widens exactly to that decimal at scale 0 before
+// the operation, in either operand order and in compound assignments.
+// Exit 42 means every check passed; another status names the failing check.
+
+fn Is(value: decimal, want: decimal, scale: int32) bool {
+    return value == want && value.Scale == scale
+}
+
+fn Is128(value: decimal128, want: decimal128, scale: int32) bool {
+    return value == want && value.Scale == scale
+}
+
+fn Times(d: decimal, n: int) decimal {
+    return d * n
+}
+
+fn Plus(n: int32, d: decimal) decimal {
+    return n + d
+}
+
+fn Quot(d: decimal, n: int16) decimal {
+    return d / n
+}
+
+fn Mod(d: decimal, n: int8) decimal {
+    return d % n
+}
+
+fn Minus(n: uint32, d: decimal) decimal {
+    return n - d
+}
+
+fn Wide(d: decimal128, n: uint64) decimal128 {
+    return d * n
+}
+
+fn Widest(d: decimal128, n: int64) decimal128 {
+    return n - d
+}
+
+fn TryQuot(d: decimal, n: int) Result[decimal, ArithmeticError] {
+    return Ok(try d / n)
+}
+
+fn Scale(d: decimal, n: int) decimal {
+    let mut x := d
+    x *= n
+    x += n
+    return x
+}
+
+fn Below(d: decimal, n: int) bool {
+    return d < n
+}
+
+fn Same(n: uint32, d: decimal) bool {
+    return n == d
+}
+
+fn main() int {
+    if !Is(Times(1.25m, 3), 3.75m, 2) || !Is(Times(1.25m, -4), -5m, 2) { return 1 }
+    if !Is(Plus(2, 0.5m), 2.5m, 1) || !Is(Plus(-2147483648, 0.0m), -2147483648m, 1) { return 2 }
+    if !Is(Quot(1m, 3), 0.3333333333333333333m, 19) || !Is(Quot(7.5m, -2), -3.75m, 2) { return 3 }
+    if !Is(Mod(-7.5m, 2), -1.5m, 1) { return 4 }
+    if !Is(Minus(4294967295, 0.5m), 4294967294.5m, 1) { return 5 }
+    if !Is128(Wide(1.5m, 18446744073709551615), 27670116110564327422.5m, 1) { return 6 }
+    if !Is128(Widest(0.25m, -9223372036854775808), -9223372036854775808.25m, 2) { return 7 }
+    match TryQuot(1m, 0) {
+        Ok(value) => {
+            discard value
+            return 8
+        }
+        Err(error) => {
+            if error != ArithmeticError.DivisionByZero { return 9 }
+        }
+    }
+    if !Is(Scale(1.5m, 2), 5m, 1) { return 10 }
+    if !Is(Times(9223372036854775807m, 1), 9223372036854775807m, 0) { return 11 }
+    if !Below(2.5m, 3) || Below(3.0m, 3) || !Same(3, 3.00m) || Same(3, 3.01m) { return 12 }
+    return 42
+}

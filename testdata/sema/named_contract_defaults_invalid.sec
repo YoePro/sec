@@ -1,0 +1,16 @@
+module main
+
+type BadPort int range 1..65535 default 0
+type BadLabel string in ["Admin", "User"] default "Guest"
+type BadEven int range 1..100 even default 3
+
+type Settings struct {
+    port: BadPort,
+    label: BadLabel,
+    even: BadEven,
+}
+
+fn DefaultMustNotFallback() Settings {
+    let mut value: Settings
+    return value
+}

@@ -14,157 +14,206 @@ argument 6        r5
 result            r0
 */
 
+// The asm boundary uses the fixed-width machine operands inline_assembly.md
+// § 25 requires (uint32 in, int32 out). The public RawSyscall forms keep
+// their target-sized uint/int signatures and convert exactly at the call,
+// since uint/int have the register width on this target.
+
+unsafe fn rawSyscall0(number: uint32) int32 {
+    unsafe {
+        asm {
+            "svc #0"
+
+            inputs:
+                r7(number)
+
+            outputs:
+                r0(result)
+
+            clobbers:
+                memory
+        }
+        return result
+    }
+}
+
+unsafe fn rawSyscall1(number: uint32, arg1: uint32) int32 {
+    unsafe {
+        asm {
+            "svc #0"
+
+            inputs:
+                r7(number)
+                r0(arg1)
+
+            outputs:
+                r0(result)
+
+            clobbers:
+                memory
+        }
+        return result
+    }
+}
+
+unsafe fn rawSyscall2(number: uint32, arg1: uint32, arg2: uint32) int32 {
+    unsafe {
+        asm {
+            "svc #0"
+
+            inputs:
+                r7(number)
+                r0(arg1)
+                r1(arg2)
+
+            outputs:
+                r0(result)
+
+            clobbers:
+                memory
+        }
+        return result
+    }
+}
+
+unsafe fn rawSyscall3(number: uint32, arg1: uint32, arg2: uint32, arg3: uint32) int32 {
+    unsafe {
+        asm {
+            "svc #0"
+
+            inputs:
+                r7(number)
+                r0(arg1)
+                r1(arg2)
+                r2(arg3)
+
+            outputs:
+                r0(result)
+
+            clobbers:
+                memory
+        }
+        return result
+    }
+}
+
+unsafe fn rawSyscall4(number: uint32, arg1: uint32, arg2: uint32, arg3: uint32, arg4: uint32) int32 {
+    unsafe {
+        asm {
+            "svc #0"
+
+            inputs:
+                r7(number)
+                r0(arg1)
+                r1(arg2)
+                r2(arg3)
+                r3(arg4)
+
+            outputs:
+                r0(result)
+
+            clobbers:
+                memory
+        }
+        return result
+    }
+}
+
+unsafe fn rawSyscall5(number: uint32, arg1: uint32, arg2: uint32, arg3: uint32, arg4: uint32, arg5: uint32) int32 {
+    unsafe {
+        asm {
+            "svc #0"
+
+            inputs:
+                r7(number)
+                r0(arg1)
+                r1(arg2)
+                r2(arg3)
+                r3(arg4)
+                r4(arg5)
+
+            outputs:
+                r0(result)
+
+            clobbers:
+                memory
+        }
+        return result
+    }
+}
+
+unsafe fn rawSyscall6(number: uint32, arg1: uint32, arg2: uint32, arg3: uint32, arg4: uint32, arg5: uint32, arg6: uint32) int32 {
+    unsafe {
+        asm {
+            "svc #0"
+
+            inputs:
+                r7(number)
+                r0(arg1)
+                r1(arg2)
+                r2(arg3)
+                r3(arg4)
+                r4(arg5)
+                r5(arg6)
+
+            outputs:
+                r0(result)
+
+            clobbers:
+                memory
+        }
+        return result
+    }
+}
+
 /**
-* Raw syscall with no Parameters. OS: Linux Arch: ARM64
-* PARAM: "number" uint
-*/
+ * Raw syscall with 0 arguments. OS: Linux Arch: ARMv7
+ * PARAM: "number" uint
+ */
 unsafe fn RawSyscall(number: uint) int {
     unsafe {
-        asm {
-            "svc #0"
-            inputs:
-            r7(uint(number))
-
-            outputs:
-            r0(result)
-
-            clobbers:
-            memory
-        }
-        return result
+        return int(rawSyscall0(uint32(number)))
     }
 }
 
+// Call with 1 argument
 unsafe fn RawSyscall(number: uint, arg1: uint) int {
     unsafe {
-        asm {
-            "svc #0"
-
-            inputs:
-            r7(uint(number))
-            r0(arg1)
-
-            outputs:
-            r0(result)
-
-            clobbers:
-            memory
-        }
-
-        return result
+        return int(rawSyscall1(uint32(number), uint32(arg1)))
     }
 }
 
+// Call with 2 arguments
 unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint) int {
     unsafe {
-        asm {
-            "svc #0"
-
-            inputs:
-            r7(uint(number))
-            r0(arg1)
-            r1(arg2)
-
-            outputs:
-            r0(result)
-
-            clobbers:
-            memory
-        }
-
-        return result
+        return int(rawSyscall2(uint32(number), uint32(arg1), uint32(arg2)))
     }
 }
 
 // Call with 3 arguments
 unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
     unsafe {
-        asm {
-            "svc #0"
-
-            inputs:
-            r7(uint(number))
-            r0(arg1)
-            r1(arg2)
-            r2(arg3)
-
-            outputs:
-            r0(result)
-
-            clobbers:
-            memory
-        }
-
-        return result
+        return int(rawSyscall3(uint32(number), uint32(arg1), uint32(arg2), uint32(arg3)))
     }
 }
 
+// Call with 4 arguments
 unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint) int {
     unsafe {
-        asm {
-            "svc #0"
-
-            inputs:
-            r7(uint(number))
-            r0(arg1)
-            r1(arg2)
-            r2(arg3)
-            r3(arg4)
-
-            outputs:
-            r0(result)
-
-            clobbers:
-            memory
-        }
-
-        return result
+        return int(rawSyscall4(uint32(number), uint32(arg1), uint32(arg2), uint32(arg3), uint32(arg4)))
     }
 }
 
+// Call with 5 arguments
 unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint, arg5: uint) int {
     unsafe {
-        asm {
-            "svc #0"
-
-            inputs:
-            r7(uint(number))
-            r0(arg1)
-            r1(arg2)
-            r2(arg3)
-            r3(arg4)
-            r4(arg5)
-
-            outputs:
-            r0(result)
-
-            clobbers:
-            memory
-        }
-        return result
+        return int(rawSyscall5(uint32(number), uint32(arg1), uint32(arg2), uint32(arg3), uint32(arg4), uint32(arg5)))
     }
 }
 
+// Call with 6 arguments
 unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint, arg5: uint, arg6: uint) int {
     unsafe {
-        asm {
-            "svc #0"
-
-            inputs:
-            r7(uint(number))
-            r0(arg1)
-            r1(arg2)
-            r2(arg3)
-            r3(arg4)
-            r4(arg5)
-            r5(arg6)
-
-            outputs:
-            r0(result)
-
-            clobbers:
-            memory
-        }
-        return result
+        return int(rawSyscall6(uint32(number), uint32(arg1), uint32(arg2), uint32(arg3), uint32(arg4), uint32(arg5), uint32(arg6)))
     }
 }

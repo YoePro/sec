@@ -1,6 +1,6 @@
 module main
-fn Valid() int {
-    let volatile := 4
+fn Valid() int64 {
+    let volatile := int64(4i)
     unsafe {
         asm "nop"
         asm("nop")

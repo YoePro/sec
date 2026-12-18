@@ -133,9 +133,7 @@ func executeTestPlan(units []testPlanUnit, command testCommand) []testexec.Execu
 func compileTestObject(toolchain mlirtoolchain.Toolchain, module *semantic.Module, plan layout.ResolvedScalarPlan, triple, base string, role *mlirtoolchain.TestHarnessRole) (string, error) {
 	plan.BoundedMemory = module.BoundedMemory
 	options := secmlirlowering.EmitOptions{ExportSymbols: true}
-	if usesUnitDimensionValues(module) {
-		options.DialectVersion = unitDimensionSchemaVersion
-	}
+	options.DialectVersion = nativeSchemaFor(module)
 	text, err := secmlirlowering.EmitWithOptions(module, plan, options)
 	if err != nil {
 		return "", err

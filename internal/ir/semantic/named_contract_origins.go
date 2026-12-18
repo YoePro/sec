@@ -22,13 +22,20 @@ type ContractOrigin struct {
 // the complete base chain; inherited clauses retain their original owner.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — §§9–12.
 func (b *builder) installNamedContractOrigins(source sema.Type, id TypeID) {
-	// Decimal Scale clauses have their separate fixed-scale metadata rather
-	// than ContractFacts. Their complete provenance transport remains with the
-	// decimal predicate plan; do not attach a partial ordinal bundle here.
-	if source.Kind == sema.DecimalType {
-		return
+	// Decimal Scale clauses travel as FixedScale, not as ContractFacts, so a
+	// fact's position skips them: effective[i] is the Sema contract index of
+	// fact i, and the origin keeps the source ordinal that counts the scale
+	// clause (contracts.md § 13.1).
+	effective := make([]int, 0, len(source.Contracts))
+	for index, contract := range source.Contracts {
+		if _, scale := contract.(sema.ScaleContract); !scale {
+			effective = append(effective, index)
+		}
 	}
 	typ := &b.module.Types.types[id-1]
+	if len(effective) != len(typ.Contracts) {
+		return
+	}
 	base, _ := b.module.Types.Lookup(typ.Base)
 	inherited := 0
 	if base.Kind == TypeNamed {
@@ -42,7 +49,7 @@ func (b *builder) installNamedContractOrigins(source sema.Type, id TypeID) {
 			}
 			continue
 		}
-		origin, ok := sema.ResolvedContractOriginOf(source, index)
+		origin, ok := sema.ResolvedContractOriginOf(source, effective[index])
 		if ok {
 			typ.Contracts[index].Origin = &ContractOrigin{Type: id, DeclarationIndex: origin.DeclarationIndex, Source: location(origin.Source)}
 		}
@@ -73,6 +80,7 @@ func verifyNamedContractOrigins(table *TypeTable, id TypeID, typ Type) error {
 	if len(typ.Contracts) < inherited {
 		return fmt.Errorf("contract origins on !%d truncate inherited conditions", id)
 	}
+	previous := -1
 	for index, fact := range typ.Contracts {
 		origin := fact.Origin
 		if origin == nil || origin.Source.Line < 0 || origin.Source.Column < 0 {
@@ -85,11 +93,25 @@ func verifyNamedContractOrigins(table *TypeTable, id TypeID, typ Type) error {
 			if !reflect.DeepEqual(fact, base.Contracts[index]) {
 				return fmt.Errorf("changed inherited %s contract origin/content on !%d", fact.Kind, id)
 			}
-		} else if origin.Type != id || origin.DeclarationIndex != index-inherited {
+		} else if origin.Type != id || !localContractOrdinal(typ, origin.DeclarationIndex, index-inherited, previous) {
 			return fmt.Errorf("invalid local %s contract origin on !%d at effective index %d", fact.Kind, id, index)
+		} else {
+			previous = origin.DeclarationIndex
 		}
 	}
 	return nil
+}
+
+// localContractOrdinal checks the source ordinal of the position-th local
+// fact. It equals the position, except on a fixed-scale decimal type, whose
+// local scale clauses count in source order but have no fact, so the
+// ordinals only increase strictly from at least the position.
+// Rules: rules/types/contracts.md — § 13.1; rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — § 16(4).
+func localContractOrdinal(typ Type, ordinal, position, previous int) bool {
+	if typ.FixedScale == nil {
+		return ordinal == position
+	}
+	return ordinal >= position && ordinal > previous
 }
 
 // formatContractOrigins displays optional provenance without changing the

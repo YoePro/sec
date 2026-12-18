@@ -106,7 +106,7 @@ func (p *Parser) skipUntilBlockStart() {
 			p.nextToken() // the body opener belongs to the caller, not the skipped range
 			return
 		}
-		if delimiters.empty() && p.peekToken.Line > p.curToken.Line && isDeclarationStart(p.peekToken.Type) {
+		if delimiters.empty() && startsLaterSourceLine(p.curToken, p.peekToken) && isDeclarationStart(p.peekToken.Type) {
 			return
 		}
 		if !delimiters.canConsume(p.peekToken.Type) {
@@ -155,7 +155,7 @@ func (p *Parser) recoverAttributeArguments() {
 			return
 		}
 		// A later declaration proves the attribute list cannot own these tokens.
-		if delimiters.depth() == 1 && p.peekToken.Line > p.curToken.Line && isDeclarationStart(p.peekToken.Type) {
+		if delimiters.depth() == 1 && startsLaterSourceLine(p.curToken, p.peekToken) && isDeclarationStart(p.peekToken.Type) {
 			return
 		}
 		scan.advance()

@@ -10,11 +10,14 @@ ownership of their facts (compiler_analysis.md §6).
 
 Declaration registration, type resolution, layout-cycle checking and interface
 conformance establish the `declaration-facts` phase boundary in `Analyze`.
-`runSemanticAnalysisPipeline` then declares producers and their dependencies.
+`semanticAnalysisPasses` declares the one production producer/dependency graph;
+`runSemanticAnalysisPipeline` executes it with request cancellation boundaries.
 `planAnalysisSchedule` validates the complete graph before executing callbacks.
 Every dependency must have one registered producer or be an explicitly supplied
 phase-boundary fact. Duplicate identities/dependencies and uncoordinated cycles
 are compiler configuration errors, not source diagnostics.
+Validated dependency slices are detached from registrations before execution;
+a producer callback cannot mutate a later consumer's prerequisite provenance.
 
 Ready producers run by priority, then identity. Registration order and map
 iteration order cannot change execution. Priorities preserve the existing
@@ -30,7 +33,9 @@ The current scheduled producers are:
 | callable-bodies | module-bodies, reference-summaries |
 | string-materializations | callable-bodies |
 | no-panic, no-alloc, no-block | callable-bodies, string-materializations |
-| execution-context | callable-bodies |
+| interface-effect-guarantees, named-function-type-effects | callable-bodies, no-panic, no-alloc, no-block |
+| execution-context | callable-bodies, string-materializations |
+| atomic-capability, arena-demand-report | callable-bodies |
 | parameter-demand | callable-bodies and the three guarantee validators |
 | parameter-advice | parameter-demand |
 | pitfalls | callable-bodies, guarantee validators, parameter-demand, parameter-advice |
@@ -58,3 +63,13 @@ Analyze resets these records on every invocation. These are execution provenance
 a converged analysis may contain Unknown facts or source errors, and a completed
 advisory pass may still have budget-limited coverage. The records do not certify
 source validity, lowering readiness, or cross-snapshot cache compatibility.
+
+CLI check/build/emit and analysis/test frontends enter the same Analyzer graph;
+the LSP does so for unsaved buffers and all supported analysis depths. Frontend
+integration regressions assert dependency publication before every consumer,
+coverage of late validators/advisories and rejection of semantically invalid
+source even after graph completion. Production-graph permutations additionally
+verify that registration order is not execution order. Compiler integration is
+tracked by `frontend.compiler-pipeline` in `governance/compiler.yaml`; the
+domain-owned schedulers and broader fact-coordination obligations remain under
+`analysis.compiler-analysis` in `governance/analysis.yaml`.

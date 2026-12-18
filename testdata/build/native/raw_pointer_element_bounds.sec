@@ -1,0 +1,19 @@
+module main
+
+// `.Ptr` of a runtime-indexed element keeps the ordinary fixed-array bounds
+// check: an in-range index writes, an out-of-range one fails before any
+// address is formed (raw_pointers.md § 17(7); arrays bounds failure).
+fn poke(i: int) int {
+    let mut nums := [10, 20, 30]
+    unsafe {
+        nums[i].Ptr.Write(1)
+    }
+    return nums[0]
+}
+
+fn main() int {
+    if poke(0) != 1 {
+        return 1
+    }
+    return poke(3)
+}

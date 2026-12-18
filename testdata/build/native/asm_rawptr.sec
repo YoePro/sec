@@ -1,0 +1,34 @@
+// inline_assembly.md §§ 23, 29: a RawPtr[byte] crosses the asm boundary as
+// the raw-address operand itself, without an integer conversion; the raw
+// syscall result (the byte count) comes back as a fixed-width int64.
+module main
+
+unsafe fn write(fd: uint64, ptr: RawPtr[byte], len: uint64) int64 {
+    unsafe {
+        asm {
+            "syscall"
+            inputs:
+                rax(uint64(1u))
+                rdi(fd)
+                rsi(ptr)
+                rdx(len)
+            outputs:
+                rax(result)
+            clobbers:
+                rcx
+                r11
+                memory
+        }
+        return result
+    }
+}
+
+fn main() int {
+    let text := "direkt\n"
+    unsafe {
+        if write(uint64(1u), text.Ptr, uint64(text.SizeOf)) != int64(7i) {
+            return 1
+        }
+    }
+    return 0
+}

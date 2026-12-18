@@ -1,0 +1,77 @@
+module main
+
+type Meters int
+
+type Point struct {
+    x: int,
+    y: int32,
+}
+
+type Pair struct {
+    tag: byte,
+    pts: Point[2],
+}
+
+// `.Ptr` of every plain-data Place natively (raw_pointers.md §§ 11-14,
+// 17(7)-(9)): named, bool and RawPtr locals, struct and array locals, array
+// first elements, fields, runtime-indexed elements and nested chains; struct
+// Read/Write and element-scaled Offset/Difference over structs. Each failing
+// case returns its own status.
+fn main() int {
+    let text := "abc"
+    let mut meters := Meters(5)
+    let mut ok := true
+    let mut pt := Point { x: 1, y: int32(2) }
+    let mut pts := [Point { x: 1, y: int32(2) }, Point { x: 3, y: int32(4) }]
+    let mut nums := [10, 20, 30]
+    let mut pair := Pair { tag: byte(1u), pts: [Point { x: 1, y: int32(2) }, Point { x: 3, y: int32(4) }] }
+    let k := 1
+    unsafe {
+        let mp := meters.Ptr
+        mp.Write(Meters(9))
+        let bp := ok.Ptr
+        bp.Write(!bp.Read())
+        let mut q: RawPtr[byte] := null
+        q = text.Ptr
+        let qp := q.Ptr
+        if qp.Read() != q {
+            return 1
+        }
+        let pp := pt.Ptr
+        if pp.Read().y != int32(2) {
+            return 2
+        }
+        pp.Write(Point { x: 7, y: int32(8) })
+        let ap := pts.Ptr
+        let second := ap.Offset(1i)
+        if second.Read().x != 3 || second.Difference(ap) != 1i {
+            return 3
+        }
+        second.Write(Point { x: 5, y: int32(6) })
+        nums.Ptr.Offset(2i).Write(33)
+        let yp := pt.y.Ptr
+        yp.Write(int32(9))
+        nums[k].Ptr.Write(21)
+        pair.pts[k].y.Ptr.Write(int32(44))
+        pair.tag.Ptr.Write(byte(7u))
+    }
+    if meters != Meters(9) {
+        return 4
+    }
+    if ok {
+        return 5
+    }
+    if pt.x != 7 || pt.y != int32(9) {
+        return 6
+    }
+    if pts[1].x != 5 || pts[0].x != 1 {
+        return 7
+    }
+    if nums[1] != 21 || nums[2] != 33 || nums[0] != 10 {
+        return 8
+    }
+    if pair.pts[1].y != int32(44) || pair.pts[1].x != 3 || pair.pts[0].y != int32(2) || pair.tag != byte(7u) {
+        return 9
+    }
+    return 0
+}

@@ -230,7 +230,8 @@ LogicalResult normalizeSecIntegerStorage(ModuleOp module) {
         {}, signlessType(module.getContext(), oldType.getElementType()),
         oldType.getLayout(), oldType.getMemorySpace());
     for (Operation *user : alloca.getResult().getUsers()) {
-      if (!isa<memref::LoadOp, memref::StoreOp>(user)) {
+      // `.Ptr` of the local takes the slot's address (raw_pointers.md § 17).
+      if (!isa<memref::LoadOp, memref::StoreOp, sec::StorageAddressOp>(user)) {
         alloca.emitOpError(
             "Sec-origin integer storage has an unsupported non-load/store use");
         return WalkResult::interrupt();
@@ -371,6 +372,23 @@ public:
                              ValueRange{});
       rewriter.eraseOp(op);
     }
+    return success();
+  }
+};
+
+// `.Ptr` of a named scalar local follows its storage onto the carrier memref
+// (raw_pointers.md § 17(7); sec-lower-strings takes the slot's address).
+class NamedStorageAddressLowering final
+    : public OpConversionPattern<sec::StorageAddressOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(sec::StorageAddressOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    if (!isa<MemRefType>(adaptor.getStorage().getType()))
+      return failure();
+    rewriter.modifyOpInPlace(op, [&] { op->setOperand(0, adaptor.getStorage()); });
     return success();
   }
 };
@@ -1222,6 +1240,12 @@ public:
           Value storage = namedIntegerStorage(op);
           return !storage || sec::isReferenceDependentStorage(storage);
         });
+    target.addDynamicallyLegalOp<sec::StorageAddressOp>([](sec::StorageAddressOp op) {
+      auto storage = dyn_cast<sec::StorageType>(op.getStorage().getType());
+      return !storage || !isa<sec::NamedType>(storage.getElementType()) ||
+             !isPlainSemanticInteger(storage.getElementType()) ||
+             sec::isReferenceDependentStorage(op.getStorage());
+    });
     target.addIllegalOp<sec::NumericConvertExactOp,
                         sec::NumericConvertCheckedOp>();
     target.addDynamicallyLegalOp<sec::StaticLoadOp, sec::StaticStoreOp>(
@@ -1261,7 +1285,7 @@ public:
       return op.getValue().getType() == op.getMemRefType().getElementType();
     });
     RewritePatternSet patterns(context);
-    patterns.add<NamedIntegerStorageLowering>(typeConverter, context);
+    patterns.add<NamedIntegerStorageLowering, NamedStorageAddressLowering>(typeConverter, context);
     patterns.add<FunctionTypeLowering, BranchLowering, CondBranchLowering,
                  SecIntegerStoreLowering,
                  SecCallTypeLowering<sec::CallDirectOp>,

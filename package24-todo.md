@@ -367,8 +367,8 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   (`internal/layout/explicit_layout.go`), places fields under § 47.3(4)/§ 28(6)
   including verified atomic minima, rejects contradictory offsets/alignments
   and records `ExplicitMinAlign`; explicit alignments up to 2^32 on verified
-  targets (layout.md § 28(2); MD-165). Unaligned value access in lowering is
-  P24-46; Semantic IR rejects modifier structs until then.
+  targets (layout.md § 28(2); MD-165). Unaligned value access in lowering:
+  P24-46 (done 2026-12-18).
 
 ## E. Selected descriptors, placement and validity
 
@@ -716,71 +716,229 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
 
 ## G. Schema 20, emission and verification
 
-- [ ] P24-37 — Install schema 20 only after executable schema-19 predecessor
+- [x] P24-37 — Install schema 20 only after executable schema-19 predecessor
   reconciliation. Add typed plan-scoped `#sec.layout<...>`/`sec.layout_ref`
   metadata and an optional internal transition wrapper only where essential;
   do not create a source/runtime type or duplicate field lists in MLIR.
 
-  Not started 2026-12-16 (dependency, not a decision): the point itself
-  requires an executable schema 19 first. The emitter writes schemas 11–16
-  (`emissionSchema`), and schemas 17–19 belong to P21–P23, which still have
-  34, 30 and 40 open TODO points. The Semantic IR side that schema 20 will
-  carry already exists: the layout table, refs, projection models and
-  obligation ledger (P24-31..36). The `#sec.layout` attribute only needs to
-  name those records.
-- [ ] P24-38 — Add the minimal verified operation family:
+  Implemented 2026-12-18: schema 20 is installed (SecDialect.cpp accepts 20,
+  `emissionSchema` admits explicit 20, default unchanged, 21 rejected). The
+  typed `#sec.layout<id, plan>` attribute (SecAttributes.td) names one record
+  of the module table `sec.layouts`, which is copied from the Semantic IR
+  `LayoutRecord`s under `sec.layout_plan` and its SHA-256 fingerprint
+  `sec.layout_plan_id` (mlir/lib/Dialect/Sec/LayoutTable.cpp,
+  internal/lowering/secmlir/layout_emit.go). No `!sec.layout_value` wrapper
+  is needed yet (package24.md § 33, implemented spelling).
+
+- [x] P24-38 — Add the minimal verified operation family:
   `sec.layout.size_of`, `.align_of`, `.stride_of`, `.field_offset`, and
   `sec.repr.materialize`, `.project_field`, `.project_element`,
   `.project_variant`, `.load_validated`, `.store_validated`,
   `.check_validity`, `.discharge`.
 
-  Not started 2026-12-16 (dependency, not a decision): these are schema-20
-  operations. P24-37 installs schema 20 only after executable schema 19
-  (P21–P23), and the dialect currently accepts schemas 1–16. Their Semantic
-  IR counterparts already exist: the static queries `LayoutSizeOf`/
-  `AlignOf`/`StrideOf`/`FieldOffset`, `RepresentationEquivalents`,
-  `ProjectionModelOf` and `ObligationLedgerOf`.
-- [ ] P24-39 — Emit schema-20 layout refs only from complete canonical facts.
+  Implemented 2026-12-18 (mlir/include/sec/Dialect/Sec/SecLayoutOps.td,
+  mlir/lib/Dialect/Sec/LayoutOps.cpp): all twelve operations exist from
+  schema 20. Each names a complete `sec.layouts` record through its `layout`
+  attribute and repeats the fact it relies on, which the verifier checks:
+  - queries: the recorded size/align/stride, field offset by field identity,
+    as `!sec.uint`;
+  - `repr.materialize` keeps the value type of its layout;
+  - `project_field`: recorded offset, field type, base authority;
+  - `project_element`: recorded element stride, bounds metadata, no element
+    of a zero-length array;
+  - `project_variant`: recorded tag and offset, `active_proof` guarded or
+    proven, Result payload type;
+  - `load_validated`: the recorded load admission; `store_validated`: a
+    read/write Place of the layout's type; `check_validity`: only for a
+    layout that is not trivially valid;
+  - `discharge`: the Semantic IR ledger vocabulary and outcomes (static with
+    proof, runtime with one guard, transferred with lower op and contract).
+  The operations are produced by representation lowering (P24-43); the
+  high-level emitter keeps the earlier Place/value operations.
+
+- [x] P24-39 — Emit schema-20 layout refs only from complete canonical facts.
   Preserve plan ID, semantic type, field/variant identity, selected descriptor
   policy, alignment/address space, validity and outstanding obligations as
   typed metadata—not free-form backend guesses.
 
-  Not started 2026-12-16 (dependency, not a decision): schema-20 emission
-  waits for P24-37. The complete canonical facts it will emit exist in
-  Semantic IR: resolved `LayoutRecord`s with plan, policy, address domain,
-  validity and obligations, plus the obligation ledger. `VerifyExecutableLayout`
-  already rejects incomplete aggregate facts before emission.
-- [ ] P24-40 — Register `--sec-verify-resolved-layouts`,
+  Partial 2026-12-18: every layout-sensitive operation result in the table
+  carries `sec.layout` and the table preserves plan, semantic type,
+  declaration-order field offsets, variant index/tag/offset, reference
+  policy, address domain, admission and obligations (TestLayoutsEmitAndRunAtSchema20).
+  Implemented 2026-12-18: `--sec-resolve-layouts` gives every storage
+  identity, Place root/projection and aggregate result without a reference
+  the complete record of the type it denotes, from the same table (one
+  complete record per type and plan, else an error); a region operation's
+  reference comes from that pass instead of the emitter (layout_emit.go no
+  longer fails). `--sec-verify-resolved-layouts` checks a Place/storage
+  reference against its element type (lower-value-representations.mlir,
+  invalid-lower-value-representations.mlir,
+  TestLayoutPlacesLowerToRepresentationsAtSchema20).
+
+- [x] P24-40 — Register `--sec-verify-resolved-layouts`,
   `--sec-verify-representation-lowering` and
   `--sec-verify-layout-obligations` after prior place/ownership/guard
   verifiers and before high-level metadata is discarded.
-- [ ] P24-41 — Verify plan/type/cache identity, completeness, exact arithmetic,
+
+  Implemented 2026-12-18: all three verifiers are registered and run in the
+  shared chain after the place/ownership/guard and string verifiers
+  (internal/mlir/toolchain.go): `--sec-verify-resolved-layouts`,
+  `--sec-verify-representation-lowering` (guarded element/variant
+  projections on their test's edge) and `--sec-verify-layout-obligations`
+  (a discharge record for every erased obligation; runtime guards are tests,
+  not raw reads) — mlir/lib/Analysis/VerifyResolvedLayouts.cpp,
+  VerifyRepresentationLowering.cpp.
+
+- [x] P24-41 — Verify plan/type/cache identity, completeness, exact arithmetic,
   declaration order, non-overlap where required, stride/count, tag/payload
   fit, descriptor policy, validity/provenance, projection guards, alignment,
   address space and no premature ABI metadata.
-- [ ] P24-42 — Add deterministic parse/print plus negative fixtures for
+
+  Partial 2026-12-18: plan identity (fingerprint, references of one plan),
+  type identity of each reference, completeness, power-of-two alignment,
+  stride, declaration-order offsets within the extent, array size/count,
+  variant tag/payload fit, projection offsets/strides/tags against the
+  record, projection guards and discharge records are verified. Remaining:
+  field non-overlap (needs field sizes in the record), descriptor policy,
+  validity/provenance of references, alignment and address space of
+  places, premature ABI.
+  Done 2026-12-18: struct records carry the resolver's `field_sizes`
+  (sema ResolvedLayoutFact.FieldSizes → LayoutRecord.FieldSizes → emitter);
+  Semantic IR and `--sec-verify-resolved-layouts` reject a field that runs
+  into the next one or past the extent. The record verifier checks the
+  descriptor policy (policy/address domain only on descriptors, known
+  policies, a complete ref/slice names its policy, no complete
+  dynamic-epoch slice, MD-167). `--sec-verify-resolved-layouts` derives
+  the proven alignment and address space of each borrowed Place chain
+  from the records and rejects a safe reference below the referent's
+  alignment or outside ordinary memory, and rejects llvm.* call-ABI
+  attributes on schema-20 functions, arguments and results. Reference
+  validity/provenance stay with the P15 reference verifiers
+  (`--sec-verify-reference-guards`, borrow semantics), which run in the
+  same chain.
+
+- [x] P24-42 — Add deterministic parse/print plus negative fixtures for
   wrong/missing LayoutID, stale plan, incomplete layout, wrong field offset,
   invalid N=0 projection, non-dominating validity/tag/bounds guard, unaligned
   safe reference, erased obligation, malformed descriptor policy and ABI data
   applied at this stage.
 
+  Partial 2026-12-18: schema20-layouts.mlir and schema20-layout-ops.mlir
+  round-trip; negatives cover wrong stride, out-of-order field offsets,
+  wrong array size, an incomplete layout, a layout of another type, a
+  dangling LayoutID, another plan, a forged plan fingerprint, guessed facts,
+  a pre-20 table (invalid-resolved-layouts.mlir), a wrong field offset,
+  N=0 projection, wrong stride/tag, a missing active-variant proof, a
+  skipped validation, a read-only store, an erased obligation and a
+  transfer without contract (invalid-schema20-layout-ops.mlir), and
+  missing or non-dominating bounds/variant guards and raw-read discharge
+  guards (invalid-representation-lowering.mlir,
+  invalid-layout-obligations.mlir). Remaining: unaligned safe reference,
+  malformed descriptor policy and ABI data applied at this stage.
+  Done 2026-12-18: invalid-resolved-layouts.mlir adds overlapping fields,
+  mismatched field_sizes, five malformed descriptor policies, an unaligned
+  safe borrow of a packed field, an mmio borrow and an llvm.byval
+  argument; resolved-layouts-references.mlir is the accepted counterpart.
+
 ## H. Lower through the single native track
 
-- [ ] P24-43 — Add `--sec-resolve-layouts` to resolve/attach/verify canonical
+- [x] P24-43 — Add `--sec-resolve-layouts` to resolve/attach/verify canonical
   facts and `--sec-lower-value-representations` for eligible intra-procedural
   representation lowering. Keep unsupported operations high-level with an
   explicit capability/deferred marker.
-- [ ] P24-44 — Lower scalar representations using plan-selected widths and
+
+  Implemented 2026-12-18 (mlir/lib/Analysis/LowerValueRepresentations.cpp):
+  `--sec-lower-value-representations` turns `place.field`,
+  `place.array_element`, `place.union_payload`, `place.read` and
+  `place.write` into `sec.repr.project_field` / `project_element` /
+  `project_variant` / `load_validated` / `store_validated` with the
+  recorded offset, stride, tag and admission, and writes a
+  `sec.repr.discharge` for each erased bounds/active-variant obligation
+  (runtime-materialized on the dominating test, statically discharged by a
+  proven bounds proof). Operations it cannot lower keep their high-level
+  form with `sec.repr_deferred` = `no-layout`, `zero-length-array`,
+  `no-dominating-guard` or `validating-load` (dialect-verified, schema 20).
+  The shared rule for an active-variant test (RepresentationFacts.h) also
+  accepts the emitted match roots: `place.value` over the tested value and
+  `place.storage` over a storage whose whole value is never replaced.
+  Schema < 20 modules are unchanged. On the compiler's own output
+  (testdata/codegen/layout_places/places.sec, a reference fixture and the
+  five schema-20 fixtures) every Place operation lowers and passes the three
+  layout verifiers.
+- [x] P24-44 — Lower scalar representations using plan-selected widths and
   decimal composites; preserve semantic validity/provenance until explicit
   discharge and never derive values from compiler-host integer sizes.
-- [ ] P24-45 — Lower eligible trivial value structs/arrays using exact resolved
+
+  Implemented 2026-12-18: the passes that resolve types on the native track
+  (scalar layout, integer enums, decimals, strings, unit dimensions) keep
+  each `sec.layouts` record's type in step with the IR
+  (`convertLayoutTableTypes`, ScalarContainers.cpp). `sec-lower-tagged-values`
+  then requires every complete scalar record, including decimal
+  `{coefficient, scale}` composites, to be realized exactly by its physical
+  type under `sec.target_data_layout` (alignment and stride); a difference,
+  or a table without a target data layout, is refused. Semantic
+  signed/unsigned kinds stay on the IR until the existing checked-integer
+  lowering (layout-realization.mlir, invalid-layout-realization.mlir,
+  TestLayoutsEmitAndRunAtSchema20).
+- [x] P24-45 — Lower eligible trivial value structs/arrays using exact resolved
   offsets, alignment and stride. Retain typed storage for address-observable or
   nontrivial values until P15/P17 authority and physical placement are proven;
   no field reorder, hidden length/capacity or large-array unroll.
-- [ ] P24-46 — Lower verified field/element address/place computation only
+
+  Implemented 2026-12-18: the native literal struct/array/tagged
+  representation is used only when it realizes the resolved record exactly:
+  each field at its recorded offset (declaration order, no reorder), arrays
+  at the recorded count and element stride (no hidden length), and each
+  variant at its recorded tag with its payload at the recorded offset
+  (package24 § 35: standard aggregates where representation is exactly
+  equivalent). A 64-bit record on a 32-bit target, a moved field, a wrong
+  element stride, tag or payload offset are refused before lowering
+  (invalid-layout-realization.mlir); the 32/64 matrix and all five
+  schema-20 native fixtures run (layout-realization.mlir,
+  TestLayoutsEmitAndRunAtSchema20, which also refuses a tampered field
+  offset). Address-observable Places keep their typed form (P24-43
+  `sec.repr.*`; Place operations are not native yet, P24-46).
+- [x] P24-46 — Lower verified field/element address/place computation only
   after matching bounds, provenance, address-space and alignment facts. For
   packed/unaligned storage, use target-supported unaligned value access or
   reject; never create a falsely aligned safe `ref`.
+
+  Partial 2026-12-18: from schema 20 the native track admits Place
+  projections, bounds tests, reads and writes rooted in ordinary local
+  storage of a represented aggregate (SecToLLVM.cpp
+  `isAddressablePlaceOperation`). `sec-lower-value-representations` runs
+  right after the support gate, while types are semantic; the type passes
+  carry the `repr.*` types (SecToCore, integer enums, decimals), and
+  `sec-lower-tagged-values` lowers storage Places to their slot address,
+  `repr.project_*` to byte GEPs at the recorded offset / index x recorded
+  stride on the verified bounds edge, and `repr.load_validated` (trivial
+  admission) / `repr.store_validated` to loads and stores. Each access
+  claims only the alignment the chain proves (slot ABI alignment reduced by
+  each offset and stride, at most the type's own), so it is never falsely
+  aligned. Value/static/reference roots, schemas below 20, string-carrying
+  values and operations deferred by representation lowering stop at a
+  capability error with their reason. A linked program writes through
+  struct-field, array-element, Result-payload and enum-field Places and
+  reads the same storage back through the value path
+  (representation-address-execution.mlir, TestRepresentationAddressesRunNatively;
+  invalid-representation-addresses.mlir).
+  Done 2026-12-18 (MD-019 structs): Semantic IR admits modifier structs and
+  marks them `ExplicitLayout`; the emitter writes their records with
+  `placement = "explicit"` (dialect verifier: complete struct records only)
+  and refuses them below schema 20 or without a layout plan, so nothing
+  falls back to natural placement. `sec-lower-tagged-values` realizes an
+  explicit record (and a natural record whose natural placement around an
+  explicit field the target's literal struct does not give) as a packed
+  literal struct with explicit `[n x i8]` padding and an ordinal-to-element
+  mapping used by construct/extract/replace/spread; storage slots keep the
+  record alignment; tagged payloads use the placed alignment; a natural
+  record the target does not realize is still refused, and overlapping
+  explicit offsets are refused. A field below its natural alignment is
+  accessed with the alignment the chain proves (`align 1` for `uint32` at
+  offset 1). explicit-layout-execution.mlir (also linked and run,
+  TestExplicitLayoutRecordsRunNatively), invalid-layout-realization.mlir,
+  testdata/codegen/explicit_layout/packed.sec
+  (TestExplicitLayoutStructsRunAtSchema20). Reference roots are P26.
 - [ ] P24-47 — Lower selected union/Result/Option tag and payload layouts with
   guards, active payload initialization and P17 destruction facts. Preserve
   explicit discriminant unless `ResolvedLayout` contains a complete selected
@@ -798,6 +956,15 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   heap allocation or C-string contracts. Extend `VerifyExecutableLayout` to
   these descriptor sites as each lowers physically (P24-33 gates the
   by-value aggregates).
+
+  Moved from P23 (2026-12-18; packages build only on earlier packages):
+  - P23-33: native execution of `ToByteArray`, `ToCharArray`, `ToRuneArray`
+    and `FromRuneArray` once owning dynamic arrays lower physically (their
+    Semantic IR and Sec MLIR walk is done);
+  - P23-22: native calls of the core string members (`Trim`, `TrimStart`,
+    `TrimEnd`, `Split`, `SplitToArray`, `SplitOnce`, `SplitLines`), which
+    stop at the package-14 native ceiling ("instance method call") until
+    references lower physically.
 - [ ] P24-49 — Fold plan-resolved static type layout queries to exact `uint`
   constants and route LSP/`sec analyse` through the same facts. Preserve the
   semantic distinction between string value payload size and descriptor type
@@ -903,14 +1070,25 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
     and the Arena Reset suites.
   - Arena identity has no selected representation (MD-168). It moves to
     P24-25 together with the Arena descriptor implementation.
-- [ ] P24-57 — Test schema-20 parse/print/verifiers and lowering negatives for
+- [x] P24-57 — Test schema-20 parse/print/verifiers and lowering negatives for
   layout mismatch, missing proof, wrong guard/offset/address space/alignment,
   moved-source cleanup, premature ABI and erased obligation.
 
-  Not started 2026-12-15 (dependency, not a decision): no schema-20
-  operation exists. The emitter writes schemas 11–16. P24-37 requires an
-  executable schema 19 (P21–P23) first, and P24-37..43 install the schema-20
-  layout refs, operations and verifiers that this point tests.
+  Partial 2026-12-18: schema-20 parse/print and verifier negatives exist
+  for layout mismatch, missing proof, wrong guard/offset and erased
+  obligation (see P24-42). Lowering negatives 2026-12-18: two complete
+  records for one type, a Place reference of another type, an invalid or
+  misplaced `sec.repr_deferred`, and the deferrals no-layout,
+  no-dominating-guard (including a storage replaced after its test) and
+  validating-load (invalid-lower-value-representations.mlir,
+  lower-value-representations.mlir, invalid-representation-lowering.mlir).
+  Remaining: address space/alignment, moved-source cleanup and premature ABI.
+  Done 2026-12-18: address space, alignment and premature ABI as in
+  P24-42; invalid-moved-source-representation.mlir runs representation
+  lowering on a moved-from field (its Place becomes
+  `sec.repr.project_field`) and the ownership verifier still refuses the
+  second destroy.
+
 - [ ] P24-58 — Test source/LSP/`sec analyse` layout-query parity, deterministic
   printer output and target mock matrix. Run focused Go/vet/dialect/lowering/
   lit suites plus full repository checks, recording exact commands/results and
@@ -921,6 +1099,11 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
 - [ ] P24-59 — Reconcile P24 acceptance by phase. Existing scalar-plan and
   recursive-layout source analysis do not satisfy the canonical resolver,
   layout-sensitive IR, schema 20 or representation-lowering boundary.
+
+  Includes (added 2026-12-18): the native CLI track still emits its default
+  schema 14, which has no `sec.layouts`; the layout realization check of
+  P24-44/45 applies to schema-20 modules (explicit, test-selected).
+  Promoting the native default to schema 20 belongs to this acceptance.
 - [ ] P24-60 — Update only `frontend.layout`, `semantic-ir.layout`,
   `lowering.layout`, `platform.layout` and `tooling.layout` in
   `governance/memory.yaml`, plus `language-rulebook-status.md`, with exact

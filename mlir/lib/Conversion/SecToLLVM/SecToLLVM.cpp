@@ -25,6 +25,7 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Pass/PassManager.h"
+#include "sec/Analysis/Passes.h"
 #include "sec/Conversion/SecIntegerToArith/Passes.h"
 #include "sec/Conversion/SecToCore/Passes.h"
 #include "sec/Dialect/Sec/SecDialect.h"
@@ -221,6 +222,41 @@ std::optional<StringRef> decimalProfileGap(Operation *operation) {
   return profile ? profile.getValue() : StringRef("<none>");
 }
 
+// P24-46 (package24 §§ 35(5), 36-37; lowering v20 §§ 9-10): from schema 20
+// a Place projection, bounds test, read or write whose chain is rooted in
+// ordinary local storage of a represented aggregate becomes sec.repr
+// operations (sec-lower-value-representations) and byte addresses at the
+// recorded offsets (sec-lower-tagged-values). Value, static and reference
+// roots stay gated (physical references are P26); so do string-carrying
+// values, whose descriptor storage is not addressable here.
+bool isAddressablePlaceOperation(Operation *operation) {
+  auto module = operation->getParentOfType<ModuleOp>();
+  auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr();
+  if (!version || version.getInt() < 20 || !module->getAttr("sec.layouts"))
+    return false;
+  Value place = isa<sec::PlaceStorageOp>(operation) ? operation->getResult(0) : operation->getOperand(0);
+  while (Operation *definition = place.getDefiningOp()) {
+    if (!isa<sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp>(definition))
+      break;
+    place = definition->getOperand(0);
+  }
+  auto root = place.getDefiningOp<sec::PlaceStorageOp>();
+  if (!root || root.getAddressSpace() != "ordinary")
+    return false;
+  Type element = cast<sec::StorageType>(root.getStorage().getType()).getElementType();
+  while (auto named = dyn_cast<sec::NamedType>(element))
+    element = named.getBase();
+  bool aggregate = isRepresentedStruct(element) || isScalarTaggedType(element) ||
+                   (isa<sec::ArrayType>(element) && isRepresentedArray(cast<sec::ArrayType>(element)));
+  if (!aggregate || taggedCarriesString(element))
+    return false;
+  if (auto write = dyn_cast<sec::PlaceWriteOp>(operation))
+    return isScalarTaggedPayload(write.getValue().getType());
+  if (auto read = dyn_cast<sec::PlaceReadOp>(operation))
+    return isScalarTaggedPayload(read.getResult().getType());
+  return true;
+}
+
 // The Sec operations the track lowers today. Adding lowering for a construct
 // adds its operations here; nothing outside this set reaches conversion.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§63–75,79–84;
@@ -266,6 +302,18 @@ bool isLoweredSecOperation(Operation *operation) {
       return isa<sec::StringType>(runes.getSource().getType());
     return true;
   }
+  // The raw-pointer boundary over the recorded string descriptor
+  // (sec-lower-strings; raw_pointers.md §§ 9, 32-33).
+  if (isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp>(operation))
+    return descriptorProfile(operation);
+  // Typed raw-pointer access and arithmetic (raw_pointers.md §§ 9, 11-14).
+  if (isa<sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
+          sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
+          sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp>(operation))
+    return descriptorProfile(operation);
+  // Structured inline asm (sec-lower-strings; inline_assembly.md §§ 15, 40).
+  if (isa<sec::AsmOp>(operation))
+    return true;
   // testing.md § 36: test events become hosted records (sec-lower-test-harness).
   if (isa<sec::TestEventOp>(operation))
     return true;
@@ -306,6 +354,9 @@ bool isLoweredSecOperation(Operation *operation) {
     return !isa<sec::ArrayFillOp>(operation) ||
            (!array.getLength().getValue().getAsInteger(10, length) && length <= 1024);
   }
+  if (isa<sec::PlaceStorageOp, sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp,
+          sec::PlaceArrayIndexInBoundsOp, sec::PlaceReadOp, sec::PlaceWriteOp>(operation))
+    return isAddressablePlaceOperation(operation);
   // Storage of a Result or union needs its value representation too.
   if (isa<sec::StorageDeclareOp, sec::StorageInitOp, sec::StorageLoadOp,
           sec::StorageStoreOp>(operation)) {
@@ -808,7 +859,14 @@ void sec::registerSecToLLVMPipelines() {
           manager.addPass(sec::createSecOutlineTestEvents());
         // MD-143: constant BuildInfo projections fold before the entry gate.
         manager.addPass(sec::createSecFoldStructProjections());
+        // package22 § 25: verified contract markers become ordinary values.
+        manager.addPass(sec::createSecLowerNamedContractPredicates());
         manager.addPass(sec::createSecCheckLoweringSupport());
+        // P24-46: schema-20 Places become sec.repr operations while the
+        // types are still semantic (a no-op below schema 20); each names its
+        // record by id, the type passes carry the types and the tagged pass
+        // turns them into byte addresses.
+        manager.addPass(sec::createSecLowerValueRepresentationsPass());
         manager.addPass(sec::createSecLowerTrivialCorePass());
         manager.addPass(sec::createSecResolveScalarLayoutPass());
         manager.addPass(sec::createSecLowerIntegerEnums());

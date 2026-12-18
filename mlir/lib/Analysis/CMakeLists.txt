@@ -3,7 +3,12 @@ add_mlir_library(SecMLIRAnalysis
   VerifyFloatSemantics.cpp
   VerifyNumericConversions.cpp
   VerifyDecimals.cpp
+  VerifyNamedContracts.cpp
   VerifyStrings.cpp
+  VerifyStringMaterialization.cpp
+  VerifyResolvedLayouts.cpp
+  VerifyRepresentationLowering.cpp
+  LowerValueRepresentations.cpp
   VerifyCheckedIntegerGuards.cpp
   VerifyCleanups.cpp
   VerifyDestructionPlans.cpp

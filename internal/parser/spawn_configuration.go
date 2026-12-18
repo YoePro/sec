@@ -25,7 +25,7 @@ func (p *Parser) parseNamedThreadConfiguration(expr *ast.SpawnExpression) {
 			return
 		}
 	case *ast.Identifier, *ast.MemberExpression, *ast.IndexExpression:
-		if p.peekToken.Line != p.curToken.Line || (p.peekToken.Type != lexer.IDENT && p.peekToken.Type != lexer.FN) {
+		if !sameSourceLine(p.curToken, p.peekToken) || (p.peekToken.Type != lexer.IDENT && p.peekToken.Type != lexer.FN) {
 			return
 		}
 	default:
@@ -62,7 +62,7 @@ func (p *Parser) parseThreadConfigurationCallable(expr *ast.SpawnExpression) {
 
 // inlineThreadConfigurationAhead recognizes a named-field initializer without
 // consuming a spawned statement block. An empty brace pair is configuration
-// only when a callable follows on the same line; otherwise it stays a body.
+// only when a callable follows across ordinary whitespace; otherwise it stays a body.
 // Rules: rules/concurrency/threads.md — §11(1–2);
 // rules/concurrency/spawn.md — §4(1–3).
 func (p *Parser) inlineThreadConfigurationAhead() bool {
@@ -86,7 +86,7 @@ func (p *Parser) inlineThreadConfigurationAhead() bool {
 		return true
 	case lexer.RBRACE:
 		following := next()
-		return following.Line == first.Line && (following.Type == lexer.IDENT || following.Type == lexer.FN)
+		return (following.Type == lexer.IDENT || following.Type == lexer.FN)
 	}
 	return false
 }

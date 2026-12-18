@@ -359,7 +359,14 @@ percentage = Percentage(value)
 ```
 
 The canonical `try` assignment form handles or propagates the contract failure
-through the error channel defined by § 13:
+through the error channel defined by § 13. The channel follows the right-hand
+side: when it is a checked conversion into the constrained target, the try
+uses the conversion's `ConversionError` channel, which carries the intrinsic
+failures and wraps a contract violation as
+`ConversionError.Contract(ContractError.Violation { … })`; every other value
+check of a constrained target, including `try p = q` and the compound form of
+§ 12(3), uses `ContractError` (owner decision 2026-12-18). A failed check never
+stores: the target keeps its previous value.
 
 ```sec
 try percentage = Percentage(value) {

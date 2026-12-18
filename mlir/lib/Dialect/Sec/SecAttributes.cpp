@@ -93,6 +93,17 @@ LogicalResult StructFieldAttr::verify(
   return success();
 }
 
+// A layout reference names a nonzero record under a nonempty plan key
+// (dialect v20 § 2).
+LogicalResult LayoutRefAttr::verify(
+    function_ref<InFlightDiagnostic()> emitError, uint32_t id, StringAttr plan) {
+  if (id == 0)
+    return emitError() << "layout reference id must be nonzero";
+  if (!plan || plan.getValue().empty())
+    return emitError() << "layout reference plan key must not be empty";
+  return success();
+}
+
 void SecDialect::registerAttributes() {
   addAttributes<
 #define GET_ATTRDEF_LIST

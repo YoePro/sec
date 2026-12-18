@@ -153,6 +153,7 @@ func formatNamedConstructValidated(out *strings.Builder, op Operation) {
 		}
 	}
 	out.WriteString("]}")
+	formatAssignmentCommit(out, op.AssignmentCommit)
 }
 
 // verifyContractCheck checks one contract.check against the immutable
@@ -224,7 +225,7 @@ func verifyNamedConstructValidated(types *TypeTable, op Operation, values map[Va
 			return fmt.Errorf("named.construct-validated sequence entry %d has proof %q", index, entry.Proof)
 		}
 	}
-	return nil
+	return verifyAssignmentCommit(types, op.AssignmentCommit)
 }
 
 // verifyContractSequences checks the control flow of the P22 operations in
@@ -374,9 +375,8 @@ func enumCaseName(module *Module, typeID TypeID, id EnumCaseID) string {
 // named.convert into a constrained named type must publish a compile-time
 // constant (proved by verifyNamedConstantContracts) or a prevalidated
 // default. A runtime value reaches such a type only through
-// named.construct-validated. Fixed-scale decimal types keep their MD-049
-// grid and contract checks, whose schema-18 transport stays with the
-// decimal predicate plan.
+// named.construct-validated, fixed-scale decimal types included (their grid
+// contracts are checked through contract.check as well).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 17-18, 21, 26;
 // rules/mlir/semantic-ir/sec_semantic_ir_named_contracts_package22.md — §§ 5, 8.
 func verifyNominalConstruction(types *TypeTable, op Operation, defs map[ValueID]Operation) error {
@@ -384,7 +384,7 @@ func verifyNominalConstruction(types *TypeTable, op Operation, defs map[ValueID]
 		return nil
 	}
 	typ, ok := types.Lookup(op.Results[0].Type)
-	if !ok || typ.Kind != TypeNamed || len(typ.Contracts) == 0 || typ.FixedScale != nil {
+	if !ok || typ.Kind != TypeNamed || len(typ.Contracts) == 0 {
 		return nil
 	}
 	constant := func(kind OpKind) bool {

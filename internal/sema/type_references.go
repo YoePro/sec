@@ -11,7 +11,7 @@ import (
 // Rules: rules/types/types.md — Named types, Safe references, First-class collections;
 // rules/types/default_values.md — Named types and List defaults.
 func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
-	if ref == nil || ref.Invalid {
+	if ref == nil || a.recoveryInvalid(ref, true) {
 		return Type{Kind: InvalidType}, false
 	}
 

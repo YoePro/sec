@@ -101,6 +101,7 @@ func AssembleModuleForTarget(active *ast.Program, sourceFile string, overlay Sou
 			continue
 		}
 		statements = append(statements, sibling.Statements...)
+		active.RecoveredSyntax = append(active.RecoveredSyntax, sibling.RecoveredSyntax...)
 	}
 	if !seenActive {
 		statements = append(statements, active.Statements...)

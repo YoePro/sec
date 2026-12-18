@@ -7,7 +7,7 @@ import (
 	"sec/internal/lexer"
 )
 
-// parseUnit scans a same-line unit annotation without consuming a following
+// parseUnit scans a whitespace-separated unit annotation without consuming a following
 // statement or a foreign delimiter when its closing angle bracket is absent.
 // Rules: rules/types/units.md — Structural unit expressions; rules/compiler/parser_recovery.md §§7.2,33,63.
 func (p *Parser) parseUnit() (string, *ast.UnitExpression) {
@@ -17,8 +17,7 @@ func (p *Parser) parseUnit() (string, *ast.UnitExpression) {
 		return "", nil
 	}
 
-	opener := p.curToken
-	if p.peekToken.Line != opener.Line || isUnitScanBoundary(p.peekToken.Type) {
+	if isUnitScanBoundary(p.peekToken.Type) {
 		p.addError("unterminated unit type")
 		return "", nil
 	}
@@ -31,12 +30,12 @@ func (p *Parser) parseUnit() (string, *ast.UnitExpression) {
 	// A unit expression never contains a block or statement delimiter, so
 	// the scan stops there instead of reaching a later `>` (BUG-000032): a
 	// speculative unit conversion then falls back to a comparison. A unit
-	// expression is written on one line, so a line change ends it as well.
-	line := p.curToken.Line
-	for p.curToken.Type != lexer.GT && p.curToken.Type != lexer.EOF && !isUnitScanBoundary(p.curToken.Type) && p.curToken.Line == line {
+	// expression admits ordinary whitespace; only expression suffixes have a
+	// same-line restriction (handled by parseAdjacentUnitAnnotation).
+	for p.curToken.Type != lexer.GT && p.curToken.Type != lexer.EOF && !isUnitScanBoundary(p.curToken.Type) {
 		spelling.WriteString(p.curToken.Lexeme)
 		tokens = append(tokens, p.curToken)
-		if p.peekToken.Line != line || isUnitScanBoundary(p.peekToken.Type) {
+		if isUnitScanBoundary(p.peekToken.Type) {
 			p.addError("unterminated unit type")
 			return "", nil
 		}
@@ -64,9 +63,10 @@ func (p *Parser) parseUnit() (string, *ast.UnitExpression) {
 // Rules: rules/types/units.md — "Structural unit expressions"; rules/foundations/grammar.md — "Unit conversion expression".
 func isUnitScanBoundary(tokenType lexer.TokenType) bool {
 	switch tokenType {
-	case lexer.LBRACE, lexer.RBRACE, lexer.SEMICOLON, lexer.COMMA, lexer.ASSIGN, lexer.ARROW, lexer.RETURN,
-		lexer.EQ, lexer.NEQ, lexer.LT, lexer.LTE, lexer.GTE, lexer.AND, lexer.OR, lexer.NOT:
+	case lexer.IDENT, lexer.INT, lexer.ASTERISK, lexer.SLASH, lexer.BIT_XOR,
+		lexer.PLUS, lexer.MINUS, lexer.LPAREN, lexer.RPAREN, lexer.DOT, lexer.GT:
+		return false
+	default:
 		return true
 	}
-	return false
 }

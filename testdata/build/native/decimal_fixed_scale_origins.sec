@@ -1,0 +1,61 @@
+module main
+
+// Fixed-scale decimal contract failures report the public source ordinal of
+// the declaring type (contracts.md § 13.1), not the effective position
+// among all inherited clauses: Sub's own membership is DeclarationIndex 0
+// (its effective position after Price's range and scale clauses is 2), and
+// Price's range is 0. main returns 42 only when every case holds.
+
+type Price decimal range 0..100 scale 2
+type Sub Price in [2.5, 50] range 2..60
+
+// Reason encodes the failure: the DeclarationIndex plus 10 for In, 20 for
+// Range; 1 is an intrinsic PrecisionLoss.
+fn Reason(error: ConversionError) int {
+    match error {
+        ConversionError.PrecisionLoss => return 1
+        ConversionError.Contract(contract) => {
+            match contract {
+                ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+                    let mut code := 900
+                    if kind == ContractKind.In {
+                        code = 10
+                    }
+                    if kind == ContractKind.Range {
+                        code = 20
+                    }
+                    if index == 1 {
+                        code += 1
+                    }
+                    if index == 2 {
+                        code += 2
+                    }
+                    if index == 3 {
+                        code += 3
+                    }
+                    return code
+                }
+            }
+        }
+        _ => return 9999
+    }
+}
+
+fn Convert(x: decimal) int {
+    let s := try Sub(x) {
+        Err(error) => return Reason(error)
+    }
+    discard s
+    return 0
+}
+
+fn main() int {
+    if Convert(2.5) != 0 || Convert(50) != 0 { return 1 }
+    // Price's own range: DeclarationIndex 0 of Price.
+    if Convert(150) != 20 { return 2 }
+    // Sub's membership: DeclarationIndex 0 of Sub.
+    if Convert(75) != 10 || Convert(3) != 10 { return 3 }
+    // Off the grid of scale 2.
+    if Convert(2.501) != 1 { return 5 }
+    return 42
+}

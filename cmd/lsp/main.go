@@ -3126,6 +3126,7 @@ func resolveCoreSources(program *ast.Program, sourceFile string, overlays ...sou
 			continue
 		}
 		coreStatements = append(coreStatements, imported.Statements...)
+		program.RecoveredSyntax = append(program.RecoveredSyntax, imported.RecoveredSyntax...)
 		program.Documentation = append(program.Documentation, imported.Documentation...)
 		if program.SourceProvenance == nil {
 			program.SourceProvenance = map[string]ast.SourceProvenance{}

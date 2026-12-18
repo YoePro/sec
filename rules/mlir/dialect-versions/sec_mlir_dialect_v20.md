@@ -19,6 +19,8 @@ Planned v20 after P23 planned v19; checked-in `rules/mlir/sec_mlir_dialect.md` w
 
 Add a typed plan-scoped layout-reference attribute, conceptually `#sec.layout<"L-id", "plan-key">`, or reuse existing `sec.layout_ref` typed metadata. It names one immutable canonical `ResolvedLayout`; it cannot contain a second backend-derived field list.
 
+Implemented 2026-12-18 (MD-019, struct.md § 15A): a complete struct record whose offsets come from `pack`/`minAlign`/`byteOffset` carries `placement = "explicit"`; the dialect accepts the key only on complete struct records with `field_offsets`. It tells native lowering that these resolver offsets may be realized with explicit padding; it is not a second field list.
+
 ## § 3. Optional representation transition type
 
 If necessary use `!sec.layout_value<T,layout-id>` as a transient internal wrapper only; prefer existing type+typed layout ref where sufficient. Never make it a new Sec source type, physical ABI or runtime token.
@@ -58,3 +60,21 @@ Dialect operations do not choose target padding, sret, register calling classes 
 ## § 12. Schema acceptance
 
 All types/attrs/ops roundtrip; required guards dominate; plan mismatch fails; bit-pattern validity is enforced; no high-level obligation disappears without proof; schema v19 predecessors remain tests.
+
+## § 13. Raw pointers and inline assembly
+
+Implemented 2026-12-18 (raw_pointers.md §§ 9, 17(7), 32-33; inline_assembly.md §§ 10, 15, 18, 22-25, 29-30, 37-42, 73). Schema 20 is the first schema with:
+
+1. `!sec.raw_ptr<T>`: an unchecked address with its pointee interpretation only; no ownership, non-null, bounds, provenance, lifetime or alignment facts. A module below schema 20 that names it anywhere is rejected. Native lowering makes it an opaque `!llvm.ptr`.
+2. `sec.string.data_ptr` (`!sec.string` → `!sec.raw_ptr<ui8>`): `string.Ptr`, the descriptor's data field. The address of an empty string is never readable.
+3. `sec.raw_ptr.to_uint` (`!sec.raw_ptr<T>` → the target-sized `uint`, or its resolved carrier): `uint(ptr)`, `ptrtoint` at the plan's index width; never truncated.
+4. `sec.asm` with `text`, `inputs`, `outputs` and `clobbers` string arrays: one structured inline-assembly operation. It has unknown side effects (observable). The verifier resolves every register against the module target (linux/amd64 general-purpose registers today; `rsp` never), refuses duplicates, requires each operand to be a fixed-width integer or `!sec.raw_ptr` of exactly the register's width, refuses target-sized `!sec.int`/`!sec.uint` (§ 25) and accepts clobbers that are known registers, `memory` or `flags`. Lowering produces one `has_side_effects` AT&T `llvm.inline_asm` whose constraints come only from these lists; no default clobber is added.
+5. `sec.raw_ptr.cmp` (`eq`/`ne` only) on two raw pointers of one type → `i1`: pointer identity (§ 16), lowered to pointer `icmp`.
+6. `sec.raw_ptr.read` / `sec.raw_ptr.write` on a `!sec.raw_ptr<T>` with a plain-data pointee (bool, byte, fixed-width or target-sized integers, float, raw pointer, named types over them, and structs and fixed arrays made only of plain data): one load or store of exactly the pointee's placed physical type (§§ 11-12; for an aggregate the placement sec-lower-tagged-values selects) with ABI alignment and no non-null, dereferenceable, alias or invariant facts. bool moves as one byte (zero-extended on write, truncated on read). Read is `MemRead`, write `MemWrite`. Because scalar resolution rewrites a stored aggregate's field types but not the pointee inside `!sec.raw_ptr`, the verifier matches aggregates structurally (same identity and length, each part carrying the pointee part).
+7. `sec.raw_ptr.offset` (count: target-sized `int`) scales by the pointee size through a non-`inbounds` GEP over the pointee; `sec.raw_ptr.add_bytes` is defined only on `!sec.raw_ptr<ui8>` and is a byte GEP; `sec.raw_ptr.difference` (same pointee type) is the address distance divided by the pointee's target size, as `int` (§ 14). None of them asserts the result stays inside an allocation (§ 15).
+8. `sec.raw_ptr.from_uint` (target-sized `uint` → `!sec.raw_ptr<T>`): `RawPtr[T](uint)`, `inttoptr` at the plan's index width (§ 9).
+9. `sec.raw_ptr.null` → `!sec.raw_ptr<T>`: the unsafe `null` sentinel, lowered to the zero pointer; `is null` / `is not null` are `sec.raw_ptr.cmp eq/ne` against it (§ 7(9a)).
+10. `sec.storage.address` (`!sec.storage<T>` of a plain-data local, or after trivial-core lowering its rank-0 memref → `!sec.raw_ptr<T>`, or for a fixed array also `!sec.raw_ptr` of its first element): `.Ptr` of a local binding (§ 17(7)-(9)). A memref slot's address leaves through `ptrtoint`/`inttoptr`, so LLVM treats the slot as escaped and every raw write stays visible to later reads of the binding; a RawPtr slot (sec-lower-strings) and a struct/array slot (sec-lower-tagged-values) are their `llvm.alloca` directly. Sema likewise never treats such a binding as a stable constant.
+11. `sec.raw_ptr.field {field = ordinal}` (`!sec.raw_ptr<struct>` → `!sec.raw_ptr` of that field's type) and `sec.raw_ptr.element` (`!sec.raw_ptr<array>`, target-sized `int`/`uint` index → `!sec.raw_ptr` of the element): `.Ptr` of a field or element Place, chained from the root's `sec.storage.address`. They lower to non-`inbounds` GEPs over the placed physical type, at the field's placed position. Neither checks anything; the Semantic IR keeps the source index's ordinary bounds check before the element address is formed.
+
+The native track emits a module at schema 20 when it uses a raw pointer or `sec.asm`. `AsRef`/`AsRefMut` (physical references, P26) are not part of schema 20 yet.

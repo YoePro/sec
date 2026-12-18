@@ -13,6 +13,20 @@ def SecCheckLoweringSupport : Pass<"sec-check-lowering-support", "mlir::ModuleOp
   }];
 }
 
+// Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 24-25;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v18.md — §§ 3-4, 6.
+def SecLowerNamedContractPredicates : Pass<"sec-lower-named-contract-predicates", "mlir::ModuleOp"> {
+  let summary = "Lower verified schema-18 contract checks and validated nominal construction";
+  let description = [{
+    After --sec-verify-named-contracts, the predicate of every
+    sec.contract.check is already expanded with ordinary Sec, Arith and CF
+    operations into its accepted flag: the check is replaced by that flag,
+    and sec.contract.validated_named by the nominal sec.named.convert on its
+    verified success edge. Contract identity is compiler metadata only; no
+    user-visible error field and no ABI are chosen here.
+  }];
+}
+
 def SecFoldStructProjections : Pass<"sec-fold-struct-projections", "mlir::ModuleOp"> {
   let summary = "Fold copy-trivial field projections of struct constructions";
   let description = [{

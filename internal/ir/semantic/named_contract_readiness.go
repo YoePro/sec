@@ -80,7 +80,13 @@ func NamedContractCapabilities(types *TypeTable, carrier TypeID) []ContractCapab
 			case TypeSharedSlice, TypeMutableSlice, TypeDynamicArray:
 				c.Dependency = "collection contract requires named-carrier length/equality and failure-ownership plans"
 			case TypeDecimal, TypeDecimal128:
-				c.Dependency = "decimal contract requires the resolved decimal predicate plan"
+				// A fixed-scale decimal type keeps its MD-049 grid plan; a
+				// variable-scale carrier checks membership numerically.
+				if kind == "In" {
+					c.Runtime, c.Dependency = true, ""
+				} else {
+					c.Dependency = "decimal contract requires the resolved decimal predicate plan"
+				}
 			}
 		}
 		if kind == "Regex" {

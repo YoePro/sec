@@ -1331,6 +1331,11 @@ dedicated variants and a declared contract failure uses
 The existing narrower core errors such as `OverflowError`, `RangeError`,
 `PrecisionError`, and `EncodingError` are not removed or aliased to it (MD-012;
 `rules/corrections/applied/md012-md022-conversion-errors-ffi-literals-correction-20261008.md` §§ 1, 3–4).
+The error channel of a `try` assignment into a constrained target follows its
+right-hand side: a checked conversion uses `ConversionError` as above; every
+other value check, such as `try percentage += amount` or `try percentage =
+other`, uses `ContractError` (`rules/types/contracts.md` § 12(2), owner decision
+2026-12-18).
 
 ---
 

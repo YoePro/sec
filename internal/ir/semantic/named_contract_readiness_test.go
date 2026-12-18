@@ -41,8 +41,8 @@ func TestNamedContractCapabilities(t *testing.T) {
 		{"slice", Type{Kind: TypeSharedSlice, Element: integer}, nil, nil, "failure-ownership"},
 		{"mut slice", Type{Kind: TypeMutableSlice, Element: integer}, nil, nil, "failure-ownership"},
 		{"dynamic", Type{Kind: TypeDynamicArray, Element: integer}, nil, nil, "failure-ownership"},
-		{"decimal", Type{Kind: TypeDecimal}, nil, nil, "decimal predicate"},
-		{"decimal128", Type{Kind: TypeDecimal128}, nil, nil, "decimal predicate"},
+		{"decimal", Type{Kind: TypeDecimal}, []string{"In"}, nil, "decimal predicate"},
+		{"decimal128", Type{Kind: TypeDecimal128}, []string{"In"}, nil, "decimal predicate"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

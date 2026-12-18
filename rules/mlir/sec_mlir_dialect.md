@@ -3037,9 +3037,9 @@ does not authorize address-taken/reference-dependent statics, unit-quantity
 representations or physical aggregate/variant static lowering; unsupported
 physical forms fail closed on the single track.
 
-# Schema versions 13–17 — normative module incorporation
+# Schema versions 13–18 — normative module incorporation
 
-Installed 2026-12-13 for P20-03; v17 added 2026-12-17 for P21-40. The following existing normative modules are
+Installed 2026-12-13 for P20-03; v17 added 2026-12-17 for P21-40; v18 added 2026-12-18 for P22-21. The following existing normative modules are
 incorporated into this canonical book in version order. They are maintained as
 separate files to preserve their stable section numbers and version history;
 these are normative inclusions, not optional implementation notes. A reference
@@ -3055,6 +3055,7 @@ current-version choice.
 | 15 | [sec_mlir_dialect_v15.md](dialect-versions/sec_mlir_dialect_v15.md) | Arena and allocation contexts |
 | 16 | [sec_mlir_dialect_v16.md](dialect-versions/sec_mlir_dialect_v16.md) | binary floats and checked numeric conversions |
 | 17 | [sec_mlir_dialect_v17.md](dialect-versions/sec_mlir_dialect_v17.md) | exact decimal semantic operations |
+| 18 | [sec_mlir_dialect_v18.md](dialect-versions/sec_mlir_dialect_v18.md) | named-type contract checks and validated construction |
 
 ## Float synchronization and precedence
 
@@ -3098,6 +3099,17 @@ family) and MD-049 (§ 44 above, signed scale). The implemented operation
 spellings are listed in v17 § 13. Schemas 11–16 keep admitting the decimal
 operations early (v17 § 13(5)). Installing schema 17 does not change the
 default emitted schema; that switch waits for P20 acceptance (P20-35).
+
+## Named-contract synchronization and precedence (v18)
+
+Read the incorporated v18 module with package22 and `rules/types/contracts.md`
+§§ 12–13.1. The implemented spellings are listed in v18 § 12.
+- Contract identity (kind, declaring type, declaration index, plan ordinal) is
+  compiler metadata; the user-visible payload stays
+  `ContractError.Violation { Kind, DeclarationIndex }`.
+- Installing schema 18 does not change the default emitted schema.
+- Schemas 11–17 keep lowering a Semantic IR contract check through a block
+  argument and a validated construction through `sec.named.convert`.
 
 No specification installation selects physical aggregate/reference/Arena layout,
 an allocator, a new source conversion, schema emission or an executable ABI.

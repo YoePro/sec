@@ -97,7 +97,7 @@ func (a *Analyzer) emitUncheckedContractAdvisories() {
 			ID:       diagnostics.UncheckedContractMayPanic,
 			Severity: diagnostics.SeverityInformation,
 			Message:  fmt.Sprintf("%s is checked against the contracts of %s at run time and panics on violation", what, typeName),
-			Help:     "This is valid. Write try to handle a violation as ContractError instead, for example `try p = Percent(value) { Err(error) => ... }`.",
+			Help:     "This is valid. Write try to handle a violation instead, for example `try p = Percent(value) { Err(error) => ... }`; a checked conversion fails with ConversionError, another value check with ContractError.",
 			File:     site.Source.File, Line: site.Source.Line, Column: site.Source.Column, EndLine: endLine, EndColumn: endColumn,
 		})
 	}

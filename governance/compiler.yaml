@@ -23,20 +23,46 @@ integrations:
   - id: frontend.compiler-pipeline
     area: workspace-plan-source-and-frontend-boundaries
     status: partial
+    revised: "2026-12-18"
     repository_baseline: 998d8d1
+    rules:
+      - rules/compiler/compiler_analysis.md
+      - rules/compiler/compiler_pipeline.md
+    code:
+      - internal/sema/analysis_schedule.go
+      - internal/sema/analyzer_analysis_pipeline.go
+      - internal/sema/analysis-scheduling.md
+      - cmd/compiler/analysis_pipeline.go
+      - cmd/compiler/test_command.go
+      - cmd/lsp/analysis_cache.go
+    tests:
+      - internal/sema/analysis_schedule_test.go
+      - cmd/compiler/analysis_graph_test.go
+      - cmd/lsp/analysis_graph_test.go
+      - testdata/sema/analysis_schedule_valid.sec
+      - testdata/sema/analysis_schedule_invalid.sec
     implemented:
       - project/target-aware source assembly exists for current CLI/LSP paths
       - target filtering occurs before target-aware Sema for represented platform sources
       - frontend parsing/Sema stop lowering on mandatory semantic failures
       - compiler-owned test plan model is specified and partially integrated through testing governance
       - current Iterator[T] frontend governance has explicit conformance/Next lowering requirements
+      - "integrate compiler_analysis.md graph scheduling rather than relying on one hard-coded semantic pass ordering (2026-12-18): CLI and LSP consume the single production Sema producer/dependency graph, extracted into semanticAnalysisPasses, with whole-graph validation before execution, deterministic ordering independent of registration order, coordinated reference/parameter fixed points and detached dependency provenance. Producer callbacks cannot mutate a later consumer's validated edges. Frontend regressions exercise all three analysis depths, recursive parameter-demand facts, unsaved editor sources and rejection of invalid source before IR emission. The domain scheduler remains owned by analysis.compiler-analysis; canonical CompilationPlan construction and lowering readiness retain their separate remaining points."
     remaining:
       - formalize one canonical CompilationRequest/CompilationPlan construction path for CLI, LSP, build, emit and test commands
       - move all target-dependent source selection/platform routing to canonical plan facts
       - eliminate duplicated bootstrap module/platform source-resolution paths
       - integrate compile-time evaluation as a query service at every consuming frontend phase
-      - integrate compiler_analysis.md graph scheduling rather than relying on one hard-coded semantic pass ordering
       - implement explicit lowering-readiness/implementation-capability classification
+    verification:
+      - command: GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/sema ./cmd/compiler ./cmd/lsp -run 'TestAnalysisSchedule|TestAnalysisFixedPoint|TestAnalyzerPublishes|TestCompilerAnalysisGraph|TestLSPAnalysisGraph' -count=1 -timeout=180s
+        result: "passed 2026-12-18: Sema 0.068s, CLI 18.202s, LSP 19.598s; followed by traceability and vet in one serialized systemd user service with MemoryMax=2G and MemorySwapMax=0; combined peak 1.8G, no swap, task temporary directory removed"
+      - command: GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/traceability -count=1 -timeout=90s
+        result: passed 2026-12-18 (0.567s); no traceability baseline change
+      - command: GOMAXPROCS=2 GOMEMLIMIT=384MiB go vet -p 1 ./internal/sema ./cmd/compiler ./cmd/lsp
+        result: passed 2026-12-18
+      - command: GOMAXPROCS=2 GOMEMLIMIT=512MiB go test -race -p 1 ./internal/sema ./cmd/compiler ./cmd/lsp -run 'TestAnalysisSchedule|TestAnalysisFixedPoint|TestAnalyzerPublishes|TestCompilerAnalysisGraph|TestLSPAnalysisGraph' -count=1 -timeout=240s
+        result: "2026-12-18: Sema passed (1.534s); frontend race validation interrupted at the hard 2G memory limit (service oom-kill, no swap), not a CLI/LSP race pass. The isolated temporary directory was removed after checking process references. Full compiler/LSP/native suites were not rerun."
 
   - id: compiler.platform-resolution
     area: target-variant-platform-compilation-plan
@@ -98,7 +124,6 @@ integrations:
   - id: compiler.debug-information-v1
     area: compiler-debug-information-and-artifact-correlation
     status: partial
-    integrated: null
     revised: "2026-12-04"
     document_revision: "1.0"
     repository_baseline: main-reviewed-2026-09-23
@@ -268,7 +293,6 @@ integrations:
   - id: compiler.incremental-compilation-v1
     area: compiler-incremental-compilation-and-cache-validity
     status: planned
-    integrated: null
     document_revision: "1.0"
     repository_baseline: main-reviewed-2026-09-27
     summary: >-
@@ -824,7 +848,6 @@ integrations:
   - id: compiler.compile-time-evaluation
     area: compiler-semantic-evaluation
     status: partial
-    integrated: null
     revised: "2026-11-20"
     document_revision: "1.0"
     repository_baseline: 0f5027d

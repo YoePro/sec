@@ -138,8 +138,73 @@ def SecVerifyDecimalConversions : Pass<"sec-verify-decimal-conversions", "mlir::
   let dependentDialects = ["mlir::cf::ControlFlowDialect"];
 }
 
+// Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — § 26;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v18.md — §§ 3-8.
+def SecVerifyNamedContracts : Pass<"sec-verify-named-contracts", "mlir::ModuleOp"> {
+  let summary = "Verify schema-18 contract plans, check polarity and violation payloads, ordered success dominance and no unchecked nominal construction";
+  let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
 def SecVerifyStrings : Pass<"sec-verify-strings", "mlir::ModuleOp"> {
   let summary = "Verify P23 string literal bytes, string value provenance and byte/rune unit separation";
+  let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 19, 22, 36;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v19.md — § 14.
+def SecVerifyStringMaterialization : Pass<"sec-verify-string-materialization", "mlir::ModuleOp"> {
+  let summary = "Verify the selected allocation context and the try-failure polarity and candidate dominance of each sec.string.materialize";
+  let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31-33, 40-41;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — §§ 2, 10-12.
+def SecVerifyResolvedLayouts : Pass<"sec-verify-resolved-layouts", "mlir::ModuleOp"> {
+  let summary = "Verify the arithmetic of schema-20 resolved layout records and that each #sec.layout reference is complete and matches its result type";
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 35-38, 43;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — §§ 6-7, 10.
+def SecVerifyRepresentationLowering : Pass<"sec-verify-representation-lowering", "mlir::ModuleOp"> {
+  let summary = "Verify that guarded schema-20 element and variant projections are dominated by their bounds or active-variant test";
+  let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 42-43;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — §§ 9-10.
+def SecVerifyLayoutObligations : Pass<"sec-verify-layout-obligations", "mlir::ModuleOp"> {
+  let summary = "Verify that no high-level obligation is erased by a representation operation without a sec.repr.discharge record and that runtime discharge guards are tests";
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 35(1)-(2);
+// rules/mlir/lowering-versions/sec_mlir_lowering_v20.md — §§ 2-3, 13.
+def SecResolveLayouts : Pass<"sec-resolve-layouts", "mlir::ModuleOp"> {
+  let summary = "Attach the canonical #sec.layout of the plan to every Place, storage and aggregate result of a schema-20 module";
+  let description = [{
+    Indexes the complete records of sec.layouts by semantic type (one record
+    per type and plan) and gives every Sec result without sec.layout the
+    reference of the type it denotes: the element type of a !sec.place or
+    !sec.storage, otherwise an aggregate (non-scalar) result type. A type
+    without a complete record keeps no reference. Below schema 20, or without
+    a layout plan, the module is unchanged.
+  }];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 35(4)-(8), 36-38, 42;
+// rules/mlir/lowering-versions/sec_mlir_lowering_v20.md — §§ 5-7, 9-10, 13.
+def SecLowerValueRepresentations : Pass<"sec-lower-value-representations", "mlir::ModuleOp"> {
+  let summary = "Lower schema-20 Place projections, reads and writes to sec.repr operations with their discharge records";
+  let description = [{
+    Intra-procedural representation lowering: sec.place.field,
+    sec.place.array_element, sec.place.union_payload, sec.place.read and
+    sec.place.write become sec.repr.project_field / project_element /
+    project_variant / load_validated / store_validated carrying the recorded
+    offset, stride, tag and admission of the complete record of their type.
+    Every erased bounds or active-variant obligation gets a sec.repr.discharge
+    (runtime-materialized on its dominating test, or statically discharged by
+    its bounds proof). An operation without the facts or guard its lowering
+    needs stays high-level with sec.repr_deferred naming the reason.
+  }];
   let dependentDialects = ["mlir::cf::ControlFlowDialect"];
 }
 

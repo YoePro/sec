@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"sec/internal/ast"
+	astwalk "sec/internal/ast/walk"
 	compilerdiagnostics "sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/modules"
@@ -82,6 +83,7 @@ type ParseResult struct {
 }
 
 type Parser struct {
+	recoveredSyntax []ast.Node
 	// syntaxRanges is opt-in source provenance, independent of semantic analysis.
 	// Rules: rules/tooling/formatter.md — §5.
 	syntaxRanges map[ast.Node]SyntaxRange
@@ -244,6 +246,7 @@ func (p *Parser) Parse() ParseResult {
 
 func (p *Parser) ParseProgram() *ast.Program {
 	program := &ast.Program{}
+	p.recoveredSyntax = nil
 	p.documentation = nil
 	defer func() {
 		sort.SliceStable(p.documentation, func(left, right int) bool {
@@ -258,6 +261,23 @@ func (p *Parser) ParseProgram() *ast.Program {
 			return leftToken.Column < rightToken.Column
 		})
 		program.Documentation = append([]ast.DocumentationAttachment(nil), p.documentation...)
+		// Speculative/dropped productions are not part of this source AST.
+		// Rules: rules/compiler/parser_recovery.md §§7.3,14,76.2.
+		if len(p.recoveredSyntax) != 0 {
+			reachable := map[ast.Node]bool{}
+			_ = astwalk.Inspect(program, func(value any) error {
+				if node, ok := value.(ast.Node); ok {
+					reachable[node] = true
+				}
+				return nil
+			})
+			for _, node := range p.recoveredSyntax {
+				if reachable[node] {
+					program.RecoveredSyntax = append(program.RecoveredSyntax, node)
+					delete(reachable, node)
+				}
+			}
+		}
 		program.Comments = buildCommentAttachments(p.sourceTokens, program)
 	}()
 	for p.curToken.Type != lexer.EOF {
@@ -543,7 +563,7 @@ func (p *Parser) parseStatementCore() ast.Statement {
 		if p.curToken.Lexeme == contextualDetach {
 			return p.parseDetachStatement()
 		}
-		if p.curToken.Lexeme == contextualJoin && p.peekToken.Type == lexer.IDENT && p.peekToken.Line == p.curToken.Line {
+		if p.curToken.Lexeme == contextualJoin && p.peekToken.Type == lexer.IDENT && allowsGrammarLayout(layoutJoin, p.curToken, p.peekToken) {
 			return p.parseJoinStatement()
 		}
 		if p.peekToken.Type == lexer.COLON {
@@ -702,7 +722,8 @@ func (p *Parser) rejectRangeValue(operator lexer.Token) ast.Statement {
 func (p *Parser) parseFinalBlockValue() ast.Statement {
 	curToken, peekToken := p.curToken, p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount, warningCount := len(p.errors), len(p.warnings)
+	checkpoint := p.checkpointRecovery()
+	errorCount := checkpoint.errors
 	token := p.curToken
 	value := p.parseExpression(LOWEST)
 	if value != nil && p.peekToken.Type == lexer.RBRACE && len(p.errors) == errorCount {
@@ -710,8 +731,7 @@ func (p *Parser) parseFinalBlockValue() ast.Statement {
 	}
 	p.curToken, p.peekToken = curToken, peekToken
 	p.l.Restore(lexerState)
-	p.rollbackErrors(errorCount)
-	p.warnings = p.warnings[:warningCount]
+	p.restoreRecovery(checkpoint)
 	return nil
 }
 
@@ -989,7 +1009,7 @@ func (p *Parser) parseSemicolonStatement() ast.Statement {
 
 func (p *Parser) parseLoopControlStatement(continuing bool) ast.Statement {
 	token := p.curToken
-	if p.peekToken.Type == lexer.IDENT && p.peekToken.Line == token.Line {
+	if p.peekToken.Type == lexer.IDENT && sameSourceLine(token, p.peekToken) {
 		label := p.peekToken
 		keyword := "break"
 		if continuing {
@@ -1002,7 +1022,7 @@ func (p *Parser) parseLoopControlStatement(continuing bool) ast.Statement {
 	// rules/control-flow/flowcontrol_while.md — §26 "No loop expression value":
 	// break and continue do not carry values. The value is consumed so the
 	// loop-control statement itself is retained for flow analysis.
-	if p.peekToken.Line == token.Line && p.peekToken.Type != lexer.RBRACE && p.isExpressionStart(p.peekToken.Type) {
+	if sameSourceLine(token, p.peekToken) && p.peekToken.Type != lexer.RBRACE && p.isExpressionStart(p.peekToken.Type) {
 		value := p.peekToken
 		p.addError("%s does not carry a value in Sec 0.1; assign the value to a variable before the loop exits at %d:%d", token.Lexeme, value.Line, value.Column)
 		p.nextToken()
@@ -1028,7 +1048,7 @@ func (p *Parser) parseUnsupportedDoWhileStatement() ast.Statement {
 	}
 	p.nextToken()
 	if p.peekToken.Type == lexer.RBRACE || p.peekToken.Type == lexer.EOF ||
-		(p.peekToken.Line > p.curToken.Line && p.isReturnTerminatorToken(p.peekToken)) {
+		p.nextStartsIndependentStatement(p.curToken) {
 		return stmt
 	}
 	p.nextToken()
@@ -1056,8 +1076,7 @@ func (p *Parser) tokenAfterPeek() lexer.TokenType {
 	curToken := p.curToken
 	peekToken := p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount := len(p.errors)
-	warningCount := len(p.warnings)
+	checkpoint := p.checkpointRecovery()
 
 	p.nextToken()
 	next := p.peekToken.Type
@@ -1065,8 +1084,7 @@ func (p *Parser) tokenAfterPeek() lexer.TokenType {
 	p.curToken = curToken
 	p.peekToken = peekToken
 	p.l.Restore(lexerState)
-	p.rollbackErrors(errorCount)
-	p.warnings = p.warnings[:warningCount]
+	p.restoreRecovery(checkpoint)
 	return next
 }
 
@@ -1094,8 +1112,7 @@ func (p *Parser) looksLikeTypedVariableDeclaration() bool {
 	curToken := p.curToken
 	peekToken := p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount := len(p.errors)
-	warningCount := len(p.warnings)
+	checkpoint := p.checkpointRecovery()
 
 	_ = p.parseTypeReference()
 	ok := p.peekToken.Type == lexer.MUT || p.peekToken.Type == lexer.COLON || p.looksLikeTypedVariableGroupAfterParsedType()
@@ -1103,8 +1120,7 @@ func (p *Parser) looksLikeTypedVariableDeclaration() bool {
 	p.curToken = curToken
 	p.peekToken = peekToken
 	p.l.Restore(lexerState)
-	p.rollbackErrors(errorCount)
-	p.warnings = p.warnings[:warningCount]
+	p.restoreRecovery(checkpoint)
 
 	return ok
 }
@@ -1121,8 +1137,7 @@ func (p *Parser) looksLikeTypedVariableGroupAfterParsedType() bool {
 	curToken := p.curToken
 	peekToken := p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount := len(p.errors)
-	warningCount := len(p.warnings)
+	checkpoint := p.checkpointRecovery()
 
 	p.nextToken()
 	if p.peekToken.Type == lexer.COMMENT {
@@ -1138,8 +1153,7 @@ func (p *Parser) looksLikeTypedVariableGroupAfterParsedType() bool {
 	p.curToken = curToken
 	p.peekToken = peekToken
 	p.l.Restore(lexerState)
-	p.rollbackErrors(errorCount)
-	p.warnings = p.warnings[:warningCount]
+	p.restoreRecovery(checkpoint)
 
 	return ok
 }
@@ -1168,16 +1182,14 @@ func (p *Parser) parseDiscardStatement() ast.Statement {
 func (p *Parser) parseAssertStatement() ast.Statement {
 	stmt := &ast.AssertStatement{Token: p.curToken}
 	if p.peekToken.Type == lexer.RBRACE || p.peekToken.Type == lexer.EOF ||
-		(p.peekToken.Line > p.curToken.Line && p.isReturnTerminatorToken(p.peekToken)) {
+		p.nextStartsIndependentStatement(p.curToken) {
 		p.addAssertDiagnostic(compilerdiagnostics.ParserAssertMissingCondition, p.peekToken,
 			"write the bool condition that must hold, for example `assert count > 0`",
 			"assert requires a condition at %d:%d", p.peekToken.Line, p.peekToken.Column)
 		return stmt
 	}
 
-	functionLike := p.peekToken.Type == lexer.LPAREN &&
-		p.peekToken.Line == p.curToken.Line &&
-		p.peekToken.Column == p.curToken.Column+len(p.curToken.Lexeme)
+	functionLike := p.peekToken.Type == lexer.LPAREN && sourceTokensTouch(p.curToken, p.peekToken)
 	if functionLike {
 		p.addAssertDiagnostic(compilerdiagnostics.ParserFunctionLikeAssert, p.curToken,
 			"assert is a statement, not a function: write `assert condition` or `assert condition, \"message\"` without the call parentheses",
@@ -1219,7 +1231,7 @@ func (p *Parser) parseAssertStatement() ast.Statement {
 		return stmt
 	}
 
-	if p.peekToken.Type == lexer.STRING && p.peekToken.Line == p.curToken.Line {
+	if p.peekToken.Type == lexer.STRING && sameSourceLine(p.curToken, p.peekToken) {
 		p.addAssertDiagnostic(compilerdiagnostics.ParserAssertMessageSeparator, p.peekToken,
 			"separate the condition from its message with a comma: `assert condition, \"message\"`",
 			"assert message requires ',' before the string literal at %d:%d", p.peekToken.Line, p.peekToken.Column)
@@ -1264,13 +1276,13 @@ func (p *Parser) parsePanicStatement() ast.Statement {
 		return stmt
 	}
 
-	if p.peekToken.Type == lexer.STRING && p.peekToken.Line == p.curToken.Line {
+	if p.peekToken.Type == lexer.STRING {
 		p.nextToken()
 		stmt.Message = &ast.StringLiteral{Token: p.curToken, Value: trimStringQuotes(p.curToken.Lexeme)}
 		return stmt
 	}
 
-	if p.peekToken.Line > p.curToken.Line || p.peekToken.Type == lexer.RBRACE ||
+	if startsLaterSourceLine(p.curToken, p.peekToken) || p.peekToken.Type == lexer.RBRACE ||
 		p.peekToken.Type == lexer.EOF || p.peekToken.Type == lexer.SEMICOLON ||
 		p.peekToken.Type == lexer.COMMENT {
 		return stmt
@@ -1306,15 +1318,8 @@ func (p *Parser) isCheckedUnreachableStatement() bool {
 	if p.curToken.Type != lexer.IDENT || p.curToken.Lexeme != contextualUnreachable {
 		return false
 	}
-	if p.peekToken.Line > p.curToken.Line {
-		return true
-	}
-	switch p.peekToken.Type {
-	case lexer.COMMENT, lexer.SEMICOLON, lexer.RBRACE, lexer.EOF:
-		return true
-	default:
-		return false
-	}
+	return p.peekPrecedence() == LOWEST && !p.isAssignmentOperator(p.peekToken.Type) &&
+		!p.isPostfixMutationAlias(p.peekToken.Type)
 }
 
 func (p *Parser) parseDetachStatement() ast.Statement {
@@ -1395,7 +1400,7 @@ func (p *Parser) currentTokenClosesGroup(open lexer.Token) bool {
 func (p *Parser) parseIfStatement() ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextIf)()
 	stmt := &ast.IfStatement{Token: p.curToken}
-	if p.peekToken.Line > stmt.Token.Line && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type) {
+	if startsLaterSourceLine(stmt.Token, p.peekToken) && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type) {
 		p.addError("missing if condition before %q at %d:%d", p.peekToken.Lexeme, p.peekToken.Line, p.peekToken.Column)
 		return nil
 	}
@@ -2188,7 +2193,7 @@ func (p *Parser) parseSelectBranch() *ast.SelectBranch {
 			return branch
 		}
 	default:
-		if p.curToken.Type == lexer.IDENT && p.curToken.Lexeme == contextualJoin && p.peekToken.Type == lexer.IDENT && p.peekToken.Line == p.curToken.Line {
+		if p.curToken.Type == lexer.IDENT && p.curToken.Lexeme == contextualJoin && p.peekToken.Type == lexer.IDENT && allowsGrammarLayout(layoutJoin, p.curToken, p.peekToken) {
 			// grammar.md § 63: a selectable `join handle` branch.
 			branch.Kind = ast.SelectJoinBranch
 			p.nextToken()
@@ -2609,7 +2614,7 @@ func (p *Parser) parseTypeDeclStatement() ast.Statement {
 	// Source provenance and declaration ownership are checked by Sema.
 	if ((stmt.Name.Value == "Instant" && len(stmt.GenericParameters) == 0) ||
 		stmt.Name.Value == "Mutex" || stmt.Name.Value == "MutexGuard" || stmt.Name.Value == "Context" || stmt.Name.Value == "ContextSource" || stmt.Name.Value == "ThreadAttachment" || stmt.Name.Value == "CpuSet") &&
-		(p.peekToken.Type == lexer.EOF || p.peekToken.Line > p.curToken.Line) {
+		(p.peekToken.Type == lexer.EOF || !allowsGrammarLayout(layoutOpaqueDeclarationSuffix, p.curToken, p.peekToken)) {
 		return stmt
 	}
 
@@ -2721,10 +2726,10 @@ func (p *Parser) parseTypeDeclStatement() ast.Statement {
 
 	// rules/foundations/grammar.md, NamedTypeDeclaration: the base is any
 	// TypeReference, including FunctionType (`type Callback fn(int) int`) and
-	// ReferenceType. A type start on the declaration's own line is therefore
+	// ReferenceType. A type start across ordinary whitespace is therefore
 	// the base type even when its keyword can also start a statement.
-	sameLineTypeStart := p.peekToken.Line == p.curToken.Line && isTypeStart(p.peekToken.Type)
-	if p.peekToken.Type == lexer.EOF || p.isStatementStart(p.peekToken.Type) && !sameLineTypeStart {
+	typeStart := isTypeStart(p.peekToken.Type) && !p.peekStartsCallableDeclaration()
+	if p.peekToken.Type == lexer.EOF || p.isStatementStart(p.peekToken.Type) && !typeStart {
 		p.addError(
 			"type declaration missing base type after %q at %d:%d",
 			stmt.Name.Value,
@@ -2792,7 +2797,7 @@ func (p *Parser) parseUnitDeclStatement() ast.Statement {
 
 	stmt.BaseType = &ast.TypeReference{Token: stmt.Name.Token, Name: "decimal"}
 
-	if p.peekToken.Type == lexer.EOF || p.peekToken.Line > stmt.Name.Token.Line {
+	if p.peekToken.Type == lexer.EOF || !allowsGrammarLayout(layoutUnitDeclarationSuffix, stmt.Name.Token, p.peekToken) {
 		return stmt
 	}
 
@@ -2808,7 +2813,7 @@ func (p *Parser) parseUnitDeclStatement() ast.Statement {
 	p.nextToken()
 	stmt.BaseType = p.parseTypeReference()
 
-	if p.peekToken.Type == lexer.IDENT && p.peekToken.Line == stmt.Name.Token.Line {
+	if p.peekToken.Type == lexer.IDENT && allowsGrammarLayout(layoutUnitDeclarationSuffix, stmt.Name.Token, p.peekToken) {
 		p.nextToken()
 		if isUnitCategoryName(p.curToken.Lexeme) {
 			stmt.Category = p.curToken.Lexeme
@@ -3165,7 +3170,7 @@ func (p *Parser) parseEnumBody(enum *ast.EnumDeclaration) *ast.EnumDeclaration {
 		case lexer.RBRACE:
 			continue
 		default:
-			if p.peekToken.Type == lexer.IDENT && p.peekToken.Line > p.curToken.Line {
+			if p.peekToken.Type == lexer.IDENT && allowsGrammarLayout(layoutEnumItem, p.curToken, p.peekToken) {
 				continue
 			}
 			p.addError("expected ',' or '}' after enum value at %d:%d", p.peekToken.Line, p.peekToken.Column)
@@ -3206,7 +3211,7 @@ func (p *Parser) recoverInvalidEnumValue(start lexer.Token) RecoveryEvent {
 				skipped++
 				break
 			}
-			if p.peekToken.Type == lexer.RBRACE || (p.peekToken.Type == lexer.IDENT && p.peekToken.Line > start.Line) {
+			if p.peekToken.Type == lexer.RBRACE || (p.peekToken.Type == lexer.IDENT && startsLaterSourceLine(start, p.peekToken)) {
 				break
 			}
 		}
@@ -3434,7 +3439,10 @@ func (p *Parser) isMissingFunctionReturnTypeBoundary() bool {
 	case lexer.LBRACE, lexer.RBRACE, lexer.EOF:
 		return true
 	}
-	if p.peekToken.Line <= p.curToken.Line {
+	if isTypeStart(p.peekToken.Type) && !p.peekStartsCallableDeclaration() {
+		return false
+	}
+	if !startsLaterSourceLine(p.curToken, p.peekToken) {
 		return false
 	}
 	if p.recoveryContext == RecoveryContextTopLevel {
@@ -3460,8 +3468,7 @@ func (p *Parser) isAttachedGenericListStart(name *ast.Identifier) bool {
 	if name == nil || p.peekToken.Type != lexer.LBRACKET {
 		return false
 	}
-	return p.peekToken.Line == name.Token.Line &&
-		p.peekToken.Column == name.Token.Column+len([]rune(name.Value))
+	return true
 }
 
 // skipGenericParameterList advances to the next parameter separator, list
@@ -3827,7 +3834,7 @@ func (p *Parser) parseStatementBlockCore(name string) *ast.BlockStatement {
 //   - rules/foundations/grammar.md — § 67A(3) focused recovery
 func (p *Parser) peekStartsEnclosingDeclaration(opener lexer.Token) bool {
 	next := p.peekToken
-	if next.Column != 1 || next.Line <= opener.Line {
+	if next.Column != 1 || !startsLaterSourceLine(opener, next) {
 		return false
 	}
 	switch next.Type {
@@ -3848,7 +3855,7 @@ func (p *Parser) peekStartsEnclosingDeclaration(opener lexer.Token) bool {
 //   - rules/foundations/grammar.md — "Assignment is not expression syntax", "Assignment statements"
 //   - rules/compiler/parser_recovery.md — "Assignment recovery"
 func (p *Parser) rejectChainedAssignment() {
-	if !p.isAssignmentOperator(p.peekToken.Type) || p.peekToken.Line != p.curToken.Line {
+	if !p.isAssignmentOperator(p.peekToken.Type) || !sameSourceLine(p.curToken, p.peekToken) {
 		return
 	}
 	operator := p.peekToken
@@ -4036,7 +4043,10 @@ func (p *Parser) parseRegisterFields() []*ast.RegisterField {
 				return fields
 			}
 		}
-		for isRegisterShadowModifier(p.peekToken) && p.peekToken.Line == p.curToken.Line {
+		// A contextual modifier may span whitespace, but `shadow:` or
+		// `noshadow:` proves the next field, not a modifier of this one.
+		// Rules: rules/foundations/grammar.md §46(3); rules/declarations/registers.md §11.5.
+		for isRegisterShadowModifier(p.peekToken) && p.tokenAfterPeek() != lexer.COLON {
 			p.nextToken()
 			if field.Shadow != "" {
 				p.reportShadowModifierConflict("register field "+field.Name.Value, field.Shadow, p.curToken)
@@ -4063,7 +4073,7 @@ func (p *Parser) parseRegisterFields() []*ast.RegisterField {
 		case lexer.RBRACE:
 			return fields
 		default:
-			if (p.peekToken.Type == lexer.IDENT || p.peekToken.Type == lexer.UNDERSCORE) && p.peekToken.Line > p.curToken.Line {
+			if (p.peekToken.Type == lexer.IDENT || p.peekToken.Type == lexer.UNDERSCORE) && allowsGrammarLayout(layoutRegisterItem, p.curToken, p.peekToken) {
 				continue
 			}
 			p.addError("expected ',' or '}' after register field at %d:%d", p.peekToken.Line, p.peekToken.Column)
@@ -4577,13 +4587,13 @@ func (p *Parser) parseUnitMetadataDeclaration() *ast.UnitMetadataDeclaration {
 		Token: p.curToken,
 		Name:  p.curToken.Lexeme,
 	}
-	startLine := p.curToken.Line
 	p.nextToken()
+	valueLine := p.curToken
 	for p.peekToken.Type != lexer.EOF {
 		if p.peekToken.Type == lexer.RBRACE {
 			return metadata
 		}
-		if p.peekToken.Line > startLine {
+		if !allowsGrammarLayout(layoutUnitMetadataValue, valueLine, p.peekToken) {
 			return metadata
 		}
 		p.nextToken()
@@ -5617,7 +5627,7 @@ func (p *Parser) expectPeek(t lexer.TokenType) bool {
 func (p *Parser) expectPeekTypeStart() bool {
 	// `unsafe` in a type position is diagnosed by parseTypeReference: Sec 0.1
 	// has no unsafe function type (MD-059).
-	if (isTypeStart(p.peekToken.Type) || p.peekToken.Type == lexer.UNSAFE) && !p.peekStartsEnclosingDeclaration(p.curToken) && !(p.peekToken.Type == lexer.FN && p.tokenAfterPeek() == lexer.IDENT && p.peekToken.Line > p.curToken.Line) {
+	if (isTypeStart(p.peekToken.Type) || p.peekToken.Type == lexer.UNSAFE) && !p.peekStartsEnclosingDeclaration(p.curToken) && !(p.peekToken.Type == lexer.FN && p.tokenAfterPeek() == lexer.IDENT && startsLaterSourceLine(p.curToken, p.peekToken)) {
 		p.nextToken()
 		return true
 	}
@@ -5727,6 +5737,9 @@ func (p *Parser) addError(format string, args ...any) {
 
 func (p *Parser) addDiagnostic(id string, primary lexer.Token, expected []lexer.TokenType, unexpected *lexer.Token, format string, args ...any) {
 	if p.limitReached {
+		return
+	}
+	if p.recordCausalDelimiterRepair(id, primary, expected) {
 		return
 	}
 	// Interpolation re-lexes source already seen by the outer lexer. The
@@ -5873,7 +5886,7 @@ func (p *Parser) skipStatement() RecoveryEvent {
 
 	boundary := false
 	for p.peekToken.Type != lexer.EOF {
-		if p.recoveryContext == RecoveryContextTopLevel && p.peekToken.Line > start.Line && isOuterDeclarationRecoveryStart(p.peekToken.Type, !delimiters.empty()) {
+		if p.recoveryContext == RecoveryContextTopLevel && startsLaterSourceLine(start, p.peekToken) && isOuterDeclarationRecoveryStart(p.peekToken.Type, !delimiters.empty()) {
 			p.nextToken()
 			boundary = true
 			break
@@ -5883,7 +5896,7 @@ func (p *Parser) skipStatement() RecoveryEvent {
 			boundary = true
 			break
 		}
-		if delimiters.empty() && p.peekToken.Line > start.Line && p.isStatementStart(p.peekToken.Type) {
+		if delimiters.empty() && startsLaterSourceLine(start, p.peekToken) && p.isStatementStart(p.peekToken.Type) {
 			p.nextToken()
 			boundary = true
 			break
@@ -6080,7 +6093,8 @@ func (p *Parser) isAtEnd() bool {
 }
 
 func (p *Parser) isAtTypeDeclEnd() bool {
-	return p.peekToken.Type == lexer.EOF || p.isStatementStart(p.peekToken.Type)
+	return p.peekToken.Type == lexer.EOF || p.peekStartsCallableDeclaration() ||
+		p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type)
 }
 
 // Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or
@@ -6191,7 +6205,7 @@ func (p *Parser) parseExpressionOrAssignmentStatement() ast.Statement {
 	if expr == nil {
 		return nil
 	}
-	if p.isPostfixMutationAlias(p.peekToken.Type) && p.peekToken.Line == p.curToken.Line {
+	if p.isPostfixMutationAlias(p.peekToken.Type) {
 		return p.parsePostfixMutationAlias(token, expr)
 	}
 
@@ -6230,7 +6244,7 @@ func (p *Parser) parseExpressionOrAssignmentStatement() ast.Statement {
 func (p *Parser) parseAssignmentValue(operator lexer.Token, stopBeforeBrace bool) ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextAssignment)()
 	if isMissingOperandBoundary(p.peekToken.Type) ||
-		p.peekToken.Line > operator.Line && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type) {
+		startsLaterSourceLine(operator, p.peekToken) && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type) {
 		return p.missingOperandExpression(operator, p.peekToken)
 	}
 	p.nextToken()
@@ -6254,11 +6268,11 @@ func (p *Parser) parsePostfixMutationAlias(token lexer.Token, target ast.Express
 	p.nextToken()
 	alias := p.curToken
 	if p.peekToken.Type != lexer.EOF && p.peekToken.Type != lexer.RBRACE &&
-		p.peekToken.Type != lexer.COMMENT && p.peekToken.Line == alias.Line {
+		p.peekToken.Type != lexer.COMMENT && sameSourceLine(alias, p.peekToken) {
 		message := fmt.Sprintf("%s is a statement-only alias and cannot be followed by an expression at %d:%d", alias.Lexeme, alias.Line, alias.Column)
 		p.addError("%s", message)
 		for p.peekToken.Type != lexer.EOF && p.peekToken.Type != lexer.RBRACE &&
-			p.peekToken.Type != lexer.COMMENT && p.peekToken.Line == alias.Line {
+			p.peekToken.Type != lexer.COMMENT && sameSourceLine(alias, p.peekToken) {
 			p.nextToken()
 		}
 		return &ast.InvalidStatement{Token: token, Message: message, Recovery: &ast.RecoveryInfo{Reported: true, Message: message}}
@@ -6408,7 +6422,7 @@ func (p *Parser) consumeAttributeArguments() RecoveryEvent {
 	start, end, skipped := p.curToken, p.curToken, 1
 	delimiters := newDelimiterStack(lexer.RPAREN)
 	for !delimiters.empty() && p.peekToken.Type != lexer.EOF {
-		if delimiters.depth() == 1 && p.peekToken.Line > p.curToken.Line && isDeclarationStart(p.peekToken.Type) {
+		if delimiters.depth() == 1 && startsLaterSourceLine(p.curToken, p.peekToken) && isDeclarationStart(p.peekToken.Type) {
 			break
 		}
 		if !delimiters.canConsume(p.peekToken.Type) {
@@ -6652,12 +6666,8 @@ func (p *Parser) recoverMissingLetInitializer(stmt *ast.LetStatement) bool {
 	operator := p.curToken
 	next := p.peekToken
 	missing := next.Type == lexer.RBRACE || next.Type == lexer.EOF
-	if !missing && next.Line > operator.Line {
-		switch next.Type {
-		case lexer.RETURN, lexer.LET, lexer.IF, lexer.FOR, lexer.WHILE, lexer.SWITCH, lexer.MATCH,
-			lexer.DEFER, lexer.BREAK, lexer.CONTINUE:
-			missing = true
-		}
+	if !missing && startsLaterSourceLine(operator, next) {
+		missing = p.isStatementStart(next.Type) && !p.isExpressionStart(next.Type)
 	}
 	if !missing {
 		return false
@@ -6812,7 +6822,7 @@ func (p *Parser) parseLetDeclarator(token lexer.Token, mutable bool, inheritedTy
 //   - rules/memory/ownership.md — §10 "Explicit move syntax"
 func (p *Parser) rejectLegacyWordMoveInitializer(stmt *ast.LetStatement) bool {
 	identifier, ok := stmt.Value.(*ast.Identifier)
-	if !ok || identifier.Value != contextualMove || p.peekToken.Line != identifier.Token.Line || !p.isExpressionStart(p.peekToken.Type) {
+	if !ok || identifier.Value != contextualMove || !sameSourceLine(identifier.Token, p.peekToken) || !p.isExpressionStart(p.peekToken.Type) {
 		return false
 	}
 
@@ -6821,7 +6831,7 @@ func (p *Parser) rejectLegacyWordMoveInitializer(stmt *ast.LetStatement) bool {
 		identifier.Token.Line,
 		identifier.Token.Column,
 	)
-	for p.peekToken.Type != lexer.EOF && p.peekToken.Type != lexer.RBRACE && p.peekToken.Line == identifier.Token.Line {
+	for p.peekToken.Type != lexer.EOF && p.peekToken.Type != lexer.RBRACE && sameSourceLine(identifier.Token, p.peekToken) {
 		p.nextToken()
 	}
 	return true

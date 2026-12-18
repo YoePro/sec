@@ -1454,7 +1454,7 @@ let mut percentage: int range 0..100 := 50
 `
 
 	assertLegacyInlineContractParse(t, input, 1)
-	errors := analyzeRecoveredSource(input)
+	errors := analyzeStorageContractWithoutParserProvenance(input)
 	expected := []string{
 		"contracts belong to named types; variable percentage cannot declare an inline contract at 2:25",
 	}
@@ -1471,7 +1471,7 @@ let mut values: int[3] unique := [1, 2, 3]
 `
 
 	assertLegacyInlineContractParse(t, input, 2)
-	errors := analyzeRecoveredSource(input)
+	errors := analyzeStorageContractWithoutParserProvenance(input)
 	expected := []string{
 		"contracts belong to named types; variable bad cannot declare an inline contract at 2:21",
 		"contracts belong to named types; variable values cannot declare an inline contract at 3:24",
@@ -10912,11 +10912,11 @@ func TestInlineAsmBlockCanReturnInt64(t *testing.T) {
 	input := `
 module main
 
-fn SysWrite(fd: int64, ptr: RawPtr[byte], len: uint) int64 {
+fn SysWrite(fd: int64, ptr: RawPtr[byte], len: uint64) int64 {
 	unsafe {
 		asm {
 			"syscall"
-			inputs: rax(1), rdi(fd), rsi(ptr), rdx(len)
+			inputs: rax(int64(1i)), rdi(fd), rsi(ptr), rdx(len)
 			outputs: rax
 		}
 	}
@@ -10945,7 +10945,7 @@ fn _sysWrite(fd: int64, ptr: RawPtr[byte], len: uint) int64 {
 	unsafe {
 		asm {
 			"syscall"
-			inputs: rax(1), rdi(fd), rsi(ptr), rdx(len)
+			inputs: rax(int64(1i)), rdi(fd), rsi(ptr), rdx(uint64(len))
 			outputs: rax
 		}
 	}
@@ -12556,8 +12556,9 @@ fn Test(left: int128, right: int128, b: bool) int128 {
 }
 `
 
-	// Batch compilation rejects the literal lexically; Sema still diagnoses
-	// its retained AST when invoked by recovery-aware tooling.
+	// The lexer owns the invalid literal's diagnostic. Recovery-aware Sema
+	// keeps only the independent bitwise error, rather than reporting it twice.
+	// Rules: rules/compiler/parser_recovery.md §§15,76.2,82.2–82.3.
 	result := parser.New(lexer.New(input)).Parse()
 	if len(result.Diagnostics) != 1 || result.Diagnostics[0].ID != "L1009" {
 		t.Fatalf("expected character-length lexical error: %+v", result.Diagnostics)
@@ -12566,7 +12567,6 @@ fn Test(left: int128, right: int128, b: bool) int128 {
 
 	expected := []string{
 		"operator & requires integer operands at 6:15",
-		"character literal must contain exactly one character at 7:27",
 	}
 
 	assertSemaErrors(t, errors, expected)
@@ -13454,8 +13454,13 @@ func assertLegacyInlineContractParse(t *testing.T, input string, want int) {
 	}
 }
 
-// analyzeRecoveredSource runs Sema over the AST retained after parser
-// recovery, so Sema's own storage-site contract rejection stays covered.
-func analyzeRecoveredSource(input string) []Error {
-	return NewAnalyzer().Analyze(parser.New(lexer.New(ensureModuleForTest(input))).ParseProgram())
+// analyzeStorageContractWithoutParserProvenance exercises the Sema-owned
+// fallback for programmatic/legacy AST inputs. Canonical recovered parses keep
+// their syntax diagnostic and are quarantined instead (recovery_admission_test.go).
+// Rules: rules/types/contracts.md — Core rule;
+// rules/compiler/parser_recovery.md §§76.2,82.2.
+func analyzeStorageContractWithoutParserProvenance(input string) []Error {
+	program := parser.New(lexer.New(ensureModuleForTest(input))).ParseProgram()
+	program.RecoveredSyntax = nil
+	return NewAnalyzer().Analyze(program)
 }

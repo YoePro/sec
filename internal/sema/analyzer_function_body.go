@@ -141,7 +141,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	a.analyzeBlockStatements(fn.Body)
 	a.setFunctionReferenceSummary(function)
 
-	if !function.Initializer && !a.blockDefinitelyReturns(fn.Body) && function.ReturnType.Kind != VoidType && function.ReturnType.Kind != NeverType {
+	if !function.Initializer && !a.recoveryInvalid(fn.Body, true) && !a.blockDefinitelyReturns(fn.Body) && function.ReturnType.Kind != VoidType && function.ReturnType.Kind != NeverType {
 		a.addErrorAtToken(fn.Name.Token, "function %s must return %s", fn.Name.Value, typeDisplayName(function.ReturnType))
 	}
 }

@@ -876,7 +876,7 @@ func (p *Parser) skipToAttributeArgumentBoundary() bool {
 		if !delimiters.canConsume(p.peekToken.Type) {
 			return false
 		}
-		if delimiters.depth() == 1 && p.peekToken.Line > p.curToken.Line && (isDeclarationStart(p.peekToken.Type) || p.peekToken.Type == lexer.AT) {
+		if delimiters.depth() == 1 && startsLaterSourceLine(p.curToken, p.peekToken) && (isDeclarationStart(p.peekToken.Type) || p.peekToken.Type == lexer.AT) {
 			return false
 		}
 		scan.advance()

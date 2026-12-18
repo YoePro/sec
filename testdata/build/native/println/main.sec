@@ -1,0 +1,10 @@
+module main
+
+import "out"
+
+fn main() int {
+    out.Println("Hej")
+    out.Println("")
+    out.Println("åäö ✓")
+    return 0
+}

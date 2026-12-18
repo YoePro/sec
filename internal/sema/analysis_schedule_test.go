@@ -55,6 +55,67 @@ func TestAnalysisScheduleDependencyOrderIsDeterministic(t *testing.T) {
 	visit(0)
 }
 
+// Freeze graph edges at planning time: a producer cannot alter the prerequisite
+// provenance of a later consumer by mutating its retained registration slice.
+// Rules: rules/compiler/compiler_analysis.md §§8,10(5),62.
+func TestAnalysisScheduleFreezesValidatedGraph(t *testing.T) {
+	dependencies := []string{"producer"}
+	passes := []analysisPass{
+		{id: "consumer", dependencies: dependencies, run: func() analysisStepResult { return analysisStepResult{Converged: true} }},
+		{id: "producer", run: func() analysisStepResult {
+			dependencies[0] = "never-published"
+			return analysisStepResult{Converged: true}
+		}},
+	}
+	records, err := runAnalysisSchedule(passes, nil)
+	if err != nil || len(records) != 2 || !reflect.DeepEqual(records[1].Dependencies, []string{"producer"}) {
+		t.Fatalf("callback changed the validated dependency graph: %+v, %v", records, err)
+	}
+}
+
+// The production graph, rather than a toy pass list, must remain independent
+// of registration order. All prerequisites are validated before execution.
+// Rules: rules/compiler/compiler_analysis.md §§9–10,14; compiler_pipeline.md §27.
+func TestAnalysisScheduleProductionGraphRegistrationOrder(t *testing.T) {
+	passes := NewAnalyzer().semanticAnalysisPasses(nil)
+	identity := func(plan []analysisPass) []string {
+		var ids []string
+		for _, pass := range plan {
+			ids = append(ids, pass.id)
+		}
+		return ids
+	}
+	plan, err := planAnalysisSchedule(passes, []string{"declaration-facts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := identity(plan)
+	for rotation := range passes {
+		shuffled := append(append([]analysisPass(nil), passes[rotation:]...), passes[:rotation]...)
+		for left, right := 0, len(shuffled)-1; left < right; left, right = left+1, right-1 {
+			shuffled[left], shuffled[right] = shuffled[right], shuffled[left]
+		}
+		got, err := planAnalysisSchedule(shuffled, []string{"declaration-facts"})
+		if err != nil || !reflect.DeepEqual(identity(got), want) {
+			t.Fatalf("production graph order changed: %v, %v", identity(got), err)
+		}
+	}
+	// Remove a real prerequisite. Even an otherwise independent producer
+	// must not execute before this whole-graph defect is discovered.
+	called := false
+	var broken []analysisPass
+	for _, pass := range passes {
+		if pass.id == "no-alloc" {
+			continue
+		}
+		pass.run = func() analysisStepResult { called = true; return analysisStepResult{Converged: true} }
+		broken = append(broken, pass)
+	}
+	if _, err := runAnalysisSchedule(broken, []string{"declaration-facts"}); err == nil || called {
+		t.Fatal("invalid production graph executed", err, called)
+	}
+}
+
 func TestAnalysisScheduleRejectsInvalidGraphBeforeExecution(t *testing.T) {
 	called := false
 	run := func() analysisStepResult { called = true; return analysisStepResult{Converged: true} }
@@ -243,6 +304,7 @@ func assertRequiredAnalysisStages(t *testing.T, records []AnalysisPassRecord) {
 	for _, id := range []string{
 		"reference-summaries", "module-bodies", "callable-bodies",
 		"string-materializations", "no-panic", "no-alloc", "no-block",
+		"interface-effect-guarantees", "named-function-type-effects",
 		"execution-context", "atomic-capability", "arena-demand-report",
 		"parameter-demand", "parameter-advice", "pitfalls",
 	} {

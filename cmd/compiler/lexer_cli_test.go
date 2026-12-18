@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -244,6 +245,9 @@ func TestLexerCLICommandsReportInvalidSourceCharacter(t *testing.T) {
 func TestLexerCLIProcess(t *testing.T) {
 	if os.Getenv("SEC_LEXER_CLI_TEST_PROCESS") != "1" {
 		return
+	}
+	if schema, err := strconv.ParseUint(os.Getenv("SEC_TEST_DIALECT_SCHEMA"), 10, 32); err == nil {
+		explicitDialectSchema = uint32(schema)
 	}
 	os.Args = append(os.Args[:1], os.Args[3:]...)
 	flag.CommandLine = flag.NewFlagSet("sec", flag.ExitOnError)

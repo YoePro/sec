@@ -774,12 +774,6 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 	if len(t.GenericParameters) != 0 {
 		return 0, &UnsupportedFeatureError{Feature: "unresolved generic struct " + t.Name, Package: b.maxPackage}
 	}
-	// MD-019 modifiers change placement; the physical lowering does not
-	// consume the resolved explicit layout yet, so it must not silently use
-	// natural placement (MD-019 correction § 11(2); layout.md § 47.5).
-	if modifiers, ok := b.analyzer.StructLayoutModifiersOf(t); ok && explicitStructLayout(modifiers) {
-		return 0, &UnsupportedFeatureError{Feature: "explicit layout modifiers (pack/minAlign/byteOffset, MD-019) on struct " + t.Name + ": physical lowering of the resolved explicit layout", Package: b.maxPackage}
-	}
 	// Sema names a struct-like union binding as Union.Variant. Sections 18 and
 	// 66 of rules/mlir/packages/sec-mlir-dialect_package13.md require that view
 	// to reuse the union-index-derived synthetic identity from internUnionType.
@@ -814,6 +808,13 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 	b.definedStructs[typeID] = true
 	definition := StructDefinition{TypeID: typeID, SymbolID: SymbolID(identity), Name: t.Name, TypeArguments: args,
 		CopyClassification: string(sema.CopyClassificationOf(t)), TriviallyDestructible: sema.TriviallyDestructible(t), Defaultable: sema.IsDefaultable(t)}
+	// MD-019 modifiers change placement: the struct is marked so every
+	// physical consumer takes the resolver's explicit layout record and none
+	// falls back to natural placement (MD-019 correction § 11(2); layout.md
+	// § 47.5; struct.md § 15A).
+	if modifiers, ok := b.analyzer.StructLayoutModifiersOf(t); ok && explicitStructLayout(modifiers) {
+		definition.ExplicitLayout = true
+	}
 	if token, ok := b.analyzer.ResolvedTypeDeclarationLocation(t); ok {
 		definition.Location = location(token)
 	}
@@ -1175,6 +1176,12 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 				}
 				continue
 			}
+			if _, handled, err := fb.buildRawPointerCall(call); handled {
+				if err != nil {
+					return err
+				}
+				continue
+			}
 			// atomics.md § 26: atomic.Fence lowers from Sema's established
 			// order to one atomic.fence operation; it has no call target.
 			if order, fence := fb.owner.analyzer.AtomicFenceOrderOf(call); fence {
@@ -1247,6 +1254,10 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 			}
 		case *ast.TryAssignmentStatement:
 			if err := fb.buildTryAssignment(stmt); err != nil {
+				return err
+			}
+		case *ast.AsmStatement:
+			if err := fb.buildInlineAsm(stmt); err != nil {
 				return err
 			}
 		case *ast.UnsafeStatement:
@@ -1373,6 +1384,9 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error {
 	if _, appended := fb.owner.analyzer.ResolvedStringAppendOf(stmt.Value); appended {
 		return fb.buildStringAppend(stmt, nil)
+	}
+	if handled, err := fb.buildCheckedNamedAssignment(stmt); handled {
+		return err
 	}
 	if handled, err := fb.lowerPropertyAssignment(stmt); handled {
 		return err
@@ -2187,6 +2201,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	if await, ok := expr.(*ast.AwaitExpression); ok {
 		return builtValue{}, fb.unsupported("await lifecycle, commit and cancellation", await.Token)
 	}
+	if value, handled, err := fb.buildRawPointerNull(expr, expected); handled {
+		return value, err
+	}
 	if plan, ok := fb.owner.analyzer.DurationConversionPlanOf(expr); ok {
 		return fb.buildDurationConversion(expr, plan)
 	}
@@ -2470,6 +2487,22 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 					return builtValue{}, fb.unsupported("raw pointer to dynamic-array backing (P18-25 raw-pointer boundary)", e.Property.Token)
 				}
 			}
+			if resolved && member.ID == "CKM-PTR-VALUE" && fb.receiverIsStringValue(e.Object) {
+				return fb.buildStringDataPointer(e.Object, e.Token, typeID)
+			}
+			if resolved && member.ID == "CKM-PTR-VALUE" {
+				if value, handled, err := fb.buildLocalPlacePointer(e.Object, typeID); handled {
+					return value, err
+				}
+				if _, chained := e.Object.(*ast.Identifier); !chained {
+					if value, handled, err := fb.buildPlacePointer(e.Object); handled {
+						if err == nil && value.typ != typeID {
+							return builtValue{}, fb.unsupported("raw address of an array-typed field or element", e.Token)
+						}
+						return value, err
+					}
+				}
+			}
 			if resolved && (member.ID == "CKM-SIZEOF-TYPE" || member.ID == "CKM-SIZEOF-VALUE") {
 				if value, handled, err := fb.buildStaticSizeOf(e, member.ID == "CKM-SIZEOF-TYPE"); handled {
 					return value, err
@@ -2603,7 +2636,13 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			}
 		}
 
+		if value, handled, err := fb.buildRawPointerConversion(e); handled {
+			return value, err
+		}
 		if value, handled, err := fb.buildVolatileCall(e); handled {
+			return value, err
+		}
+		if value, handled, err := fb.buildRawPointerCall(e); handled {
 			return value, err
 		}
 		if member, ok := e.Callee.(*ast.MemberExpression); ok && member.Property != nil && fb.owner.maxPackage >= 7 {
@@ -2637,6 +2676,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			return value, err
 		}
 		if value, handled, err := fb.buildBuiltinBooleanEquality(expr); handled {
+			return value, err
+		}
+		if value, handled, err := fb.buildRawPointerEquality(expr); handled {
 			return value, err
 		}
 		if fb.owner.maxPackage >= 13 {

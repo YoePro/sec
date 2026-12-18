@@ -27,16 +27,16 @@ func TestUnsafeFunctionBodyDiagnosticsCLI(t *testing.T) {
 	}
 }
 
-// The named output is returned inside its explicit block. Inline assembly is
-// not lowered by the single compilation track yet (Semantic IR has no asm
-// operation), so emit-llvm stops at that explicit capability boundary
-// instead of emitting partial output (MD-101).
+// The named output is returned inside its explicit block, but its uint
+// inputs and int output are target-sized: Sema reports S1207 for each
+// (inline_assembly.md § 25, enforced since 2026-12-18), so emit-llvm emits
+// nothing. The sec.asm verifier refuses the same operands on the track.
 // Rules: rules/memory/unsafe.md — §7(1–3);
-// rules/platform/inline_assembly.md — §30;
+// rules/platform/inline_assembly.md — §§ 25, 30;
 // rules/compiler/compiler_pipeline.md — §32(2–4).
 func TestUnsafeNamedAsmOutputCLI(t *testing.T) {
 	stdout, stderr, code := runCLIForDiagnostics(t, "emit-llvm", "../../testdata/codegen/unsafe_named_asm_output.sec", "--target", "linux-amd64", "-o", "-")
-	if code != 4 || stdout != "" || !strings.Contains(stderr, "unsupported-lowering") || !strings.Contains(stderr, "AsmStatement") {
+	if code != 3 || stdout != "" || strings.Count(stderr, "S1207") != 5 || !strings.Contains(stderr, "asm input rax cannot use target-sized uint as a direct register operand at ../../testdata/codegen/unsafe_named_asm_output.sec:9:9") {
 		t.Fatal(code, stdout, stderr)
 	}
 }

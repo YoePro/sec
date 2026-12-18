@@ -21,6 +21,10 @@ type ResolvedLayoutFact struct {
 	// ElementStride is the element stride of a complete fixed-array layout
 	// (layout.md § 9); nil otherwise.
 	ElementStride *big.Int
+	// FieldSizes are the byte sizes of a complete struct layout's fields in
+	// declaration order, so non-overlap is checkable without re-deriving a
+	// field layout (package24 § 43); nil when any field size is unknown.
+	FieldSizes []*big.Int
 }
 
 // ResolvedLayoutFactOf resolves typ under the analyzer's selected plan. It
@@ -75,6 +79,9 @@ func (a *Analyzer) resolvedLayoutFact(resolver *layout.Resolver, requirement lay
 		if validity, err := resolver.ValidityOf(resolved.ID); err == nil {
 			fact.Validity = &validity
 		}
+		if resolved.Kind == layout.LayoutStruct {
+			fact.FieldSizes = fieldSizesOf(resolver, resolved)
+		}
 		if resolved.Kind == layout.LayoutArray {
 			// AlignUp(Size(T), Align(T)), zero for a zero-sized element; it
 			// exists for N = 0 too, which still has no element address.
@@ -90,4 +97,19 @@ func (a *Analyzer) resolvedLayoutFact(resolver *layout.Resolver, requirement lay
 		}
 	}
 	return fact
+}
+
+// fieldSizesOf returns the sizes of every field of a complete struct layout
+// from the resolver's own field layouts, or nil when one is not complete.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 43.
+func fieldSizesOf(resolver *layout.Resolver, resolved layout.ResolvedLayout) []*big.Int {
+	sizes := make([]*big.Int, 0, len(resolved.Fields))
+	for _, field := range resolved.Fields {
+		fieldLayout, ok := resolver.Layout(field.Layout)
+		if !ok || !fieldLayout.Complete() || fieldLayout.SizeBytes == nil {
+			return nil
+		}
+		sizes = append(sizes, new(big.Int).Set(fieldLayout.SizeBytes))
+	}
+	return sizes
 }

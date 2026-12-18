@@ -41,7 +41,8 @@ func buildMD039Module(t *testing.T, fixture string) *semantic.Module {
 // Runtime concatenation emits one sec.string.materialize per maximal plan,
 // with the selected context, the segment kinds and the source failure mode,
 // and the module verifies with the real tool under the shared verification
-// passes, --sec-verify-arenas and --sec-verify-strings.
+// passes, --sec-verify-arenas, --sec-verify-strings and
+// --sec-verify-string-materialization.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 19, 21-22, 34, 36.
 func TestStringMaterializeEmitsSecMLIR(t *testing.T) {
 	tool := testsupport.RequireSecMLIROptPath(t)
@@ -85,7 +86,7 @@ func TestStringMaterializeEmitsSecMLIR(t *testing.T) {
 			if err := os.WriteFile(path, output, 0600); err != nil {
 				t.Fatal(err)
 			}
-			if combined, err := exec.Command(tool, path, "--sec-verify-checked-integer-guards", "--sec-verify-result-guards", "--sec-verify-try-handlers", "--sec-verify-union-guards", "--sec-verify-match-cfg", "--sec-verify-arenas", "--sec-verify-strings", "-o", os.DevNull).CombinedOutput(); err != nil {
+			if combined, err := exec.Command(tool, path, "--sec-verify-checked-integer-guards", "--sec-verify-result-guards", "--sec-verify-try-handlers", "--sec-verify-union-guards", "--sec-verify-match-cfg", "--sec-verify-arenas", "--sec-verify-strings", "--sec-verify-string-materialization", "-o", os.DevNull).CombinedOutput(); err != nil {
 				t.Fatalf("sec-mlir-opt: %v\n%s\nGenerated:\n%s", err, combined, output)
 			}
 		})

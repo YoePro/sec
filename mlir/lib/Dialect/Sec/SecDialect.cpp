@@ -148,6 +148,13 @@ LogicalResult SecDialect::verifyRegionArgAttribute(Operation *operation,
 // metadata while retaining schemas 1-11 as compatibility inputs for P16.
 // Schema 17 (SEC-MLIR-P21, dialect v17) is the explicit decimal schema; the
 // decimal operations stay admitted early in older schemas (v17 section 13(5)).
+// Schema 18 (SEC-MLIR-P22, dialect v18) adds the named-contract operations
+// and their module table; they exist only from schema 18.
+// Schema 19 (SEC-MLIR-P23, dialect v19) is the explicit string schema; like
+// the decimals of v17 § 13(5), the P23 string operations stay admitted early
+// in older schemas (package23.md § 34, implemented spelling 2026-12-18).
+// Schema 20 (SEC-MLIR-P24, dialect v20) adds the plan-scoped layout table
+// sec.layouts and the #sec.layout result reference; they exist only from 20.
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md section 58
@@ -180,7 +187,8 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
     if (number != 1 && number != 2 && number != 3 && number != 4 &&
         number != 5 && number != 6 && number != 7 && number != 8 &&
         number != 9 && number != 10 && number != 11 && number != 12 && number != 13 &&
-        number != 14 && number != 15 && number != 16 && number != 17)
+        number != 14 && number != 15 && number != 16 && number != 17 &&
+        number != 18 && number != 19 && number != 20)
       return operation->emitError("unsupported Sec dialect schema version");
     // SEC-MLIR-P19 section 105: Arena and allocation-context types exist
     // only from schema 15, also inside signatures and type attributes.
@@ -246,6 +254,19 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
       if (hasDynamicArray)
         return operation->emitError()
                << "dynamic-array types require schema 14, module declares schema "
+               << number;
+    }
+    // Raw pointers belong to schema 20 (raw_pointers.md § 32).
+    if (number < 20) {
+      bool hasRawPointer = false;
+      module.walk([&](Operation *nested) {
+        hasRawPointer |= bool(findOperationType(nested, [](Type type) {
+          return isa<RawPtrType>(type);
+        }));
+      });
+      if (hasRawPointer)
+        return operation->emitError()
+               << "raw-pointer types require schema 20, module declares schema "
                << number;
     }
     // Places and direct references exist from schema 11 (SEC-MLIR-P15).
@@ -643,6 +664,31 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
   // MD-049 (sec_mlir_dialect.md section 44(2)): the frozen scale of every
   // fixed-scale named decimal type, keyed by its nominal identity; the
   // decimal verifiers check values of those types against it.
+  // Schema 18 (SEC-MLIR-P22, dialect v18): the immutable effective-contract
+  // plans of the constrained named types, and the Sema proof that lets a
+  // prevalidated default publish a constrained value without a check.
+  if (name == "sec.named_contracts")
+    return detail::verifyNamedContractTable(operation, value);
+  // Schema 20 (SEC-MLIR-P24, dialect v20 §§ 1-2): the plan-scoped layout
+  // table and the typed layout reference of a layout-sensitive result.
+  if (name == "sec.layout_plan")
+    return detail::verifyLayoutPlan(operation, value);
+  if (name == "sec.layout_plan_id")
+    return detail::verifyLayoutPlanID(operation, value);
+  if (name == "sec.layouts")
+    return detail::verifyLayoutTable(operation, value);
+  if (name == "sec.layout")
+    return detail::verifyLayoutRef(operation, value);
+  if (name == "sec.repr_deferred")
+    return detail::verifyReprDeferred(operation, value);
+  if (name == "sec.contract_proof") {
+    auto text = dyn_cast<StringAttr>(value);
+    if (operation->getName().getStringRef() != "sec.named.convert" || !text ||
+        text.getValue() != "prevalidated-default")
+      return operation->emitError(
+          "sec.contract_proof is \"prevalidated-default\" on sec.named.convert");
+    return success();
+  }
   if (name == "sec.decimal_fixed_scales") {
     auto table = dyn_cast<DictionaryAttr>(value);
     if (!isa<ModuleOp>(operation) || !table)

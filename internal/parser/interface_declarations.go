@@ -360,7 +360,7 @@ func (p *Parser) recoverInterfacePropertyBodyStart() bool {
 				record()
 				return true
 			}
-			if p.peekToken.Type == lexer.RBRACE || (p.peekToken.Line > p.curToken.Line && p.isInterfaceMemberStart(p.peekToken)) {
+			if p.peekToken.Type == lexer.RBRACE || (startsLaterSourceLine(p.curToken, p.peekToken) && p.isInterfaceMemberStart(p.peekToken)) {
 				record()
 				return false
 			}
@@ -402,7 +402,7 @@ func (p *Parser) parseInterfacePropertySetter(property *ast.InterfaceProperty, f
 	p.nextToken()
 	property.SetterParameter = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
 	// rules/errors/errorhandling.md — §24.1: `try set value ErrorType`.
-	if fallible && p.peekToken.Line == p.curToken.Line && p.isTypeNameToken(p.peekToken.Type) {
+	if fallible && p.isTypeNameToken(p.peekToken.Type) {
 		p.nextToken()
 		property.SetterErrorType = p.parseTypeReference()
 	}

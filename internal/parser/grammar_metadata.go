@@ -101,18 +101,13 @@ func (p *Parser) isContractStart(token lexer.Token) bool {
 	if token.Type != lexer.IDENT {
 		return false
 	}
-	// MD-049: the unreserved `scale` begins a contract only at a contract
-	// head on the declaration's line (grammar.md § 17(10)).
-	if lexer.ContractWordRoleOf(token.Lexeme) == lexer.ScaleContractWord {
-		return token.Line == p.curToken.Line
-	}
 	// `regex` is a reserved contract spelling like the other contract words
 	// and follows ordinary whitespace and continuation rules; it has no
 	// same-line requirement (MD-009).
 	//
 	// Rules:
 	//   - rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md — §§ 10.1–10.14
-	return lexer.IsContractWord(token.Lexeme)
+	return lexer.IsContractWord(token.Lexeme) || lexer.ContractWordRoleOf(token.Lexeme) == lexer.ScaleContractWord
 }
 
 // isTypeStart recognizes canonical and explicitly diagnosed legacy type starts.

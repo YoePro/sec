@@ -196,7 +196,7 @@ func (a *Analyzer) enterLoopBodyFacts() {
 // no statement of the function can change: the name is never an assignment
 // target root, never mutably borrowed (`ref mut name`), and never mentioned
 // inside a lambda or spawn, whose captures may interleave with the enclosing
-// path. Local shadowing is not permitted, so a name identifies one binding of
+// path, and never the place of a `.Ptr` raw address. Local shadowing is not permitted, so a name identifies one binding of
 // the function.
 func stableBindingsOf(function *ast.FunctionDeclaration) map[string]bool {
 	return bindingStabilityOf(function, true)
@@ -248,6 +248,14 @@ func bindingStabilityOf(function *ast.FunctionDeclaration, assignmentsChange boo
 		case *ast.RefExpression:
 			if node != nil && node.Mutable {
 				if root, ok := expressionRootName(node.Value); ok {
+					changed[root] = true
+				}
+			}
+		case *ast.MemberExpression:
+			// `.Ptr` lets a raw-pointer Write change the place behind the
+			// binding's back (raw_pointers.md § 12, § 17(7)).
+			if node != nil && node.Property != nil && node.Property.Value == "Ptr" {
+				if root, ok := expressionRootName(node.Object); ok {
 					changed[root] = true
 				}
 			}

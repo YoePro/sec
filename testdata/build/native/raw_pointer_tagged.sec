@@ -1,0 +1,67 @@
+module main
+
+type Small int range 0..100
+
+enum Color {
+    Red,
+    Green,
+}
+
+type Figure union {
+    Circle(int),
+    Square(int),
+    Empty,
+}
+
+type Slot struct {
+    color: Color,
+    figure: Figure,
+}
+
+fn Found(value: int) Result[int, IndexError] {
+    return Ok(value)
+}
+
+// Raw Read/Write of constrained named, integer-enum, Option, Result, union
+// and struct-with-tagged-field pointees natively (raw_pointers.md §§ 11-12,
+// 17(7)): each moves its placed representation; a valid T is the caller's
+// obligation (§§ 11(4), 12(2)). Each failing case returns its own status.
+fn main() int {
+    let mut small := Small(5)
+    let mut color := Color.Red
+    let mut maybe: Option[int] := Some(3)
+    let mut got := Found(1)
+    let mut figure := Figure.Circle(3)
+    let mut slot := Slot { color: Color.Red, figure: Figure.Empty }
+    unsafe {
+        small.Ptr.Write(Small(50))
+        if small.Ptr.Read() != Small(50) {
+            return 1
+        }
+        color.Ptr.Write(Color.Green)
+        if maybe.Ptr.Read() is not Some {
+            return 2
+        }
+        maybe.Ptr.Write(None)
+        got.Ptr.Write(Err(IndexError.OutOfBounds))
+        figure.Ptr.Write(Figure.Square(4))
+        slot.figure.Ptr.Write(Figure.Circle(9))
+        slot.color.Ptr.Write(Color.Green)
+    }
+    if color != Color.Green {
+        return 3
+    }
+    if maybe is Some {
+        return 4
+    }
+    if got is Ok {
+        return 5
+    }
+    if figure is not Square {
+        return 6
+    }
+    if slot.figure is not Circle || slot.color != Color.Green {
+        return 7
+    }
+    return 0
+}

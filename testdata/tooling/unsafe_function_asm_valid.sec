@@ -2,15 +2,15 @@ module platform_linux_amd64
 
 enum ErrorNumber int error { Native = 1 }
 
-fn DecodeSyscallResult(result: int) Result[uint, ErrorNumber] {
+fn DecodeSyscallResult(result: int64) Result[uint64, ErrorNumber] {
 	if result < 0 {
 		return Err(ErrorNumber.Native)
 	}
 
-	return Ok(uint(result))
+	return Ok(uint64(result))
 }
 
-unsafe fn RawSyscall3(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
+unsafe fn RawSyscall3(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64) int64 {
 	unsafe {
 		asm {
 			"syscall"

@@ -10,13 +10,38 @@ import "sec/internal/ast"
 // rules/analysis/parameter_usage_analysis.md — "Calls propagate demand";
 // rules/analysis/pitfall_analysis.md — "Semantic recognition, not syntax matching".
 func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
+	passes := a.semanticAnalysisPasses(program)
+	for i := range passes {
+		run := passes[i].run
+		passes[i].run = func() analysisStepResult {
+			a.checkAnalysisCancellation()
+			result := run()
+			a.checkAnalysisCancellation()
+			return result
+		}
+	}
+	records, err := runAnalysisSchedule(passes, []string{"declaration-facts"})
+	if err != nil {
+		// This graph is compiler configuration, not user source. An invalid
+		// graph must never silently produce a partially analyzed program.
+		panic(err)
+	}
+	a.analysisSchedule = records
+}
+
+// semanticAnalysisPasses declares the one production producer/consumer graph.
+// Declaration facts are the external seed; registrations are descriptions rather
+// than an execution list. The scheduler validates the whole graph and determines
+// the order, including coordinated fixed-point producers and late validators.
+// Rules: rules/compiler/compiler_analysis.md §§9–10,14; compiler_pipeline.md §27.
+func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 	once := func(run func()) func() analysisStepResult {
 		return func() analysisStepResult {
 			run()
 			return analysisStepResult{Iterations: 1, Converged: true}
 		}
 	}
-	passes := []analysisPass{
+	return []analysisPass{
 		{id: "reference-summaries", dependencies: []string{"declaration-facts"}, priority: 10,
 			run: func() analysisStepResult { return a.inferFunctionReferenceSummaries(program) }},
 		{id: "module-bodies", dependencies: []string{"reference-summaries"}, priority: 20,
@@ -76,22 +101,6 @@ func (a *Analyzer) runSemanticAnalysisPipeline(program *ast.Program) {
 		{id: "pitfalls", dependencies: []string{"callable-bodies", "no-panic", "no-alloc", "no-block", "parameter-demand", "parameter-advice"}, priority: 100,
 			run: once(func() { a.pitfallAnalysis = buildPitfallAnalysis(program, a) })},
 	}
-	for i := range passes {
-		run := passes[i].run
-		passes[i].run = func() analysisStepResult {
-			a.checkAnalysisCancellation()
-			result := run()
-			a.checkAnalysisCancellation()
-			return result
-		}
-	}
-	records, err := runAnalysisSchedule(passes, []string{"declaration-facts"})
-	if err != nil {
-		// This graph is compiler configuration, not user source. An invalid
-		// graph must never silently produce a partially analyzed program.
-		panic(err)
-	}
-	a.analysisSchedule = records
 }
 
 // analyzeModuleBodies resets transient reference-inference facts before the

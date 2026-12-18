@@ -39,6 +39,14 @@ const nativeTrackMaxPackage = 14
 // rules/mlir/packages/sec-mlir-dialect_package18.md — § 81.
 const inspectionMaxPackage = 18
 
+// explicitDialectSchema is zero for the CLI. Native tests set it (through
+// SEC_TEST_DIALECT_SCHEMA in their CLI subprocess) to run the same programs
+// at an explicit schema that is not the default yet, such as schema 18 with
+// the P22 named-contract operations, on the single compilation track.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v18.md — § 1;
+// rules/compiler/compiler_pipeline.md — §§ 32–34.
+var explicitDialectSchema uint32
+
 // inspectionSchemaVersion is the Sec MLIR schema those routes emit. The native
 // track stays at its default schema until slices and ownership cleanup have a
 // physical representation.
@@ -60,6 +68,40 @@ func usesUnitDimensionValues(module *semantic.Module) bool {
 		}
 	}
 	return false
+}
+
+// rawPointerSchemaVersion is the first Sec MLIR schema with raw pointers
+// (!sec.raw_ptr, string.Ptr and uint(ptr)) and inline asm (sec.asm). The
+// native track selects it only for a module that carries one, as it selects
+// schema 13 for UnitDimension.
+// Rules: rules/memory/raw_pointers.md — §§ 9, 32-33;
+// rules/platform/inline_assembly.md — § 15.
+const rawPointerSchemaVersion = 20
+
+// nativeSchemaFor is the schema the native track emits a module at: the
+// first schema that holds its raw pointers, inline asm or UnitDimension values, or 0 for
+// the default schema.
+// Rules: rules/memory/raw_pointers.md — § 32;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 1.
+func nativeSchemaFor(module *semantic.Module) uint32 {
+	for _, typ := range module.Types.All() {
+		if typ.Kind == semantic.TypeRawPointer {
+			return rawPointerSchemaVersion
+		}
+	}
+	for _, function := range module.Functions {
+		for _, block := range function.Blocks {
+			for _, operation := range block.Operations {
+				if operation.Kind == semantic.OpInlineAsm {
+					return rawPointerSchemaVersion
+				}
+			}
+		}
+	}
+	if usesUnitDimensionValues(module) {
+		return unitDimensionSchemaVersion
+	}
+	return 0
 }
 
 // emitSecDialect builds verified-ready Sec dialect MLIR text for one analyzed
@@ -97,10 +139,12 @@ func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target Compi
 	}
 	scalarPlan.BoundedMemory = analyzed.Analyzer.BoundedMemoryFacts()
 	options := secmlirlowering.EmitOptions{ExportSymbols: export}
-	if maxPackage >= inspectionMaxPackage {
+	options.DialectVersion = nativeSchemaFor(module)
+	if maxPackage >= inspectionMaxPackage && options.DialectVersion < inspectionSchemaVersion {
 		options.DialectVersion = inspectionSchemaVersion
-	} else if usesUnitDimensionValues(module) {
-		options.DialectVersion = unitDimensionSchemaVersion
+	}
+	if explicitDialectSchema != 0 {
+		options.DialectVersion = explicitDialectSchema
 	}
 	mlirText, err := secmlirlowering.EmitWithOptions(module, scalarPlan, options)
 	if err != nil {

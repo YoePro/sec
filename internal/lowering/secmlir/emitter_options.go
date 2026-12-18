@@ -28,13 +28,19 @@ type EmitOptions struct {
 // rules/mlir/dialect-versions/sec_mlir_dialect_v12.md — §1.
 // rules/mlir/packages/sec-mlir-dialect_package17.md — §86;
 // rules/mlir/dialect-versions/sec_mlir_dialect_v17.md — §§1, 13 (explicit
-// schema 17; the default stays until P21 acceptance).
+// schema 17; the default stays until P21 acceptance);
+// rules/mlir/dialect-versions/sec_mlir_dialect_v18.md — § 1 (explicit
+// schema 18 with the P22 named-contract operations; default unchanged);
+// rules/mlir/dialect-versions/sec_mlir_dialect_v19.md — § 1 (explicit
+// schema 19 for the P23 string family; default unchanged);
+// rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 1 (explicit
+// schema 20 with the P24 layout table and #sec.layout refs; default unchanged).
 func emissionSchema(version uint32) (uint32, error) {
 	if version == 0 {
 		return dialectSchemaVersion, nil
 	}
-	if version < 11 || version > 17 {
-		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through 17", version)
+	if version < 11 || version > 20 {
+		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through 20", version)
 	}
 	return version, nil
 }

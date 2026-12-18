@@ -86,6 +86,15 @@ func (p *Parser) recordSyntaxRange(node ast.Node, start, end lexer.Token, diagno
 func (p *Parser) parseStatement() ast.Statement {
 	start, diagnostics := p.curToken, len(p.diagnostics)
 	node := p.parseStatementCore()
+	// Declarations keep independent header/member/body recovery boundaries.
+	// An executable statement is atomic, even if a delimiter was virtual.
+	// Rules: rules/compiler/parser_recovery.md §§14,76.2–76.4.
+	switch node.(type) {
+	case *ast.FunctionDeclaration, *ast.TypeDeclStatement, *ast.UnitDeclStatement,
+		*ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement:
+	default:
+		p.recordRecoveredSyntax(node, diagnostics)
+	}
 	p.recordSyntaxRange(node, start, p.curToken, diagnostics)
 	return node
 }
@@ -103,6 +112,7 @@ func (p *Parser) parseExpression(level precedence) ast.Expression {
 	if node == nil {
 		node = p.retainFailedExpression(start, diagnostics)
 	}
+	p.recordRecoveredSyntax(node, diagnostics)
 	p.recordSyntaxRange(node, start, p.curToken, diagnostics)
 	return node
 }
@@ -112,8 +122,19 @@ func (p *Parser) parseExpression(level precedence) ast.Expression {
 func (p *Parser) parseTypeReference() *ast.TypeReference {
 	start, diagnostics := p.curToken, len(p.diagnostics)
 	node := p.parseTypeReferenceCore()
+	p.recordRecoveredSyntax(node, diagnostics)
 	p.recordSyntaxRange(node, start, p.curToken, diagnostics)
 	return node
+}
+
+// recordRecoveredSyntax preserves a diagnosed production's exact AST identity
+// even when recovery kept its ordinary shape (for example a call missing ')').
+// This is always enabled, independently of optional formatter syntax ranges.
+// Rules: rules/compiler/parser_recovery.md §§11,14–15,76.2–76.4.
+func (p *Parser) recordRecoveredSyntax(node ast.Node, diagnostics int) {
+	if node != nil && !reflect.ValueOf(node).IsNil() && len(p.diagnostics) > diagnostics {
+		p.recoveredSyntax = append(p.recoveredSyntax, node)
+	}
 }
 
 // parseStatementBlock records the complete block including its closing brace.

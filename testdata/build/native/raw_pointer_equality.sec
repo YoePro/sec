@@ -1,0 +1,24 @@
+// raw_pointers.md §§ 16, 33, 39(4): a mutable RawPtr binding is assignable,
+// raw-pointer == and != compare address identity, and uint(ptr) agrees.
+// main returns the failing case or 0.
+module main
+
+fn main() int {
+    let a := "abc"
+    let b := "xyz"
+    unsafe {
+        let pa := a.Ptr
+        let mut p := b.Ptr
+        if p == pa {
+            return 1
+        }
+        p = a.Ptr
+        if p != pa {
+            return 2
+        }
+        if uint(p) != uint(pa) {
+            return 3
+        }
+    }
+    return 0
+}

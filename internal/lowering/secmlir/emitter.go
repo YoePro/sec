@@ -28,6 +28,11 @@ type emitter struct {
 	functions       map[semantic.FunctionID]string
 	plan            layout.ResolvedScalarPlan
 	out             strings.Builder
+	// layoutPlan, layoutRecords and layoutSites carry the schema-20 layout
+	// table and the operations whose results receive a #sec.layout ref.
+	layoutPlan    string
+	layoutRecords map[semantic.LayoutRefID]bool
+	layoutSites   []layoutSite
 }
 
 // Emit verifies Semantic IR version 1 and emits deterministic Sec MLIR schema
@@ -135,6 +140,12 @@ func (e *emitter) emitModule() error {
 	}
 	fmt.Fprintf(&e.out, "sec.dialect_version = %d : i32, ", e.schemaVersion)
 	e.emitDecimalFixedScaleTable()
+	if err := e.emitNamedContractTable(); err != nil {
+		return err
+	}
+	if err := e.emitLayoutTable(); err != nil {
+		return err
+	}
 	if e.schemaVersion >= 13 {
 		if err := e.emitDestructionPlanTable(); err != nil {
 			return err
@@ -174,7 +185,7 @@ func (e *emitter) emitModule() error {
 		}
 	}
 	e.out.WriteString("}\n")
-	return nil
+	return e.applyLayoutSites()
 }
 
 func (e *emitter) emitFunction(function *semantic.Function) error {
@@ -308,9 +319,11 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 			e.out.WriteString(":\n")
 		}
 		for _, operation := range block.Operations {
+			start := e.out.Len()
 			if err := e.emitOperation(function, operation, values, storages); err != nil {
 				return err
 			}
+			e.noteLayoutSite(operation, start)
 		}
 	}
 	e.out.WriteString("  }")
@@ -651,12 +664,12 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.int.bit_not", "", "", values)
 	case semantic.OpNumericConvertExact:
 		return e.emitSemanticIntegerOperation(operation, "sec.numeric.convert_exact", "", "", values)
-	case semantic.OpNamedConvert, semantic.OpNamedConstructValidated:
-		// Until schema 18 installs sec.contract.validated_named, a validated
-		// construction is the nominal sec.named.convert on its success edge.
-		return e.emitSemanticIntegerOperation(operation, "sec.named.convert", "", "", values)
+	case semantic.OpNamedConvert:
+		return e.emitNamedConvert(operation, values)
+	case semantic.OpNamedConstructValidated:
+		return e.emitValidatedNamed(operation, values)
 	case semantic.OpContractCheck:
-		return e.emitContractCheck(operation)
+		return e.emitContractCheck(operation, values)
 	case semantic.OpFloatToBool:
 		return e.emitSemanticIntegerOperation(operation, "sec.float.to_bool", "", "", values)
 	case semantic.OpIntBinaryChecked:
@@ -827,6 +840,22 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		semantic.OpStringStartsWith, semantic.OpStringEndsWith, semantic.OpStringContains,
 		semantic.OpStringIndexOf, semantic.OpStringLastIndexOf, semantic.OpStringByteAt, semantic.OpStringDecodeNext:
 		return e.emitStringValue(operation, values)
+	case semantic.OpInlineAsm:
+		return e.emitInlineAsm(function, operation, values)
+	case semantic.OpStringDataPointer:
+		return e.emitUnarySemanticOperation(operation, "sec.string.data_ptr", values)
+	case semantic.OpStorageAddress:
+		if err := e.emitStorageAddress(operation, storages); err != nil {
+			return err
+		}
+	case semantic.OpRawPointerToUint:
+		return e.emitUnarySemanticOperation(operation, "sec.raw_ptr.to_uint", values)
+	case semantic.OpRawPointerCompare:
+		return e.emitRawPointerCompare(operation, values)
+	case semantic.OpRawPointerRead, semantic.OpRawPointerWrite, semantic.OpRawPointerOffset,
+		semantic.OpRawPointerAddBytes, semantic.OpRawPointerDifference, semantic.OpRawPointerFromUint, semantic.OpRawPointerNull,
+		semantic.OpRawPointerField, semantic.OpRawPointerElement:
+		return e.emitRawPointerAccess(operation, values)
 	case semantic.OpStringMaterialize:
 		return e.emitStringMaterialize(function, operation, values)
 	case semantic.OpStringRuneLength:
@@ -1297,7 +1326,7 @@ func (e *emitter) emitSemanticIntegerOperation(operation semantic.Operation, nam
 	if attributeName != "" {
 		fmt.Fprintf(&e.out, " <{%s = %s}>", attributeName, mlirString(attributeValue))
 	}
-	if operation.TryHandlerKind != "" || operation.MatchID != 0 || operation.ConversionProof != nil || operation.FloatSemantics.SourceType != 0 {
+	if operation.TryHandlerKind != "" || operation.MatchID != 0 || operation.ConversionProof != nil || operation.FloatSemantics.SourceType != 0 || len(e.extraAttributes) != 0 {
 		e.out.WriteByte(' ')
 		e.emitOperationAttributes(operation, false)
 	}
@@ -1441,6 +1470,17 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 		text = "!sec.string"
 	case semantic.TypeUnitDimension:
 		text = "!sec.unit_dimension"
+	case semantic.TypeRawPointer:
+		// raw_pointers.md §§ 32-33: an unchecked address carrying its pointee
+		// interpretation only; schema 20 is the first to admit it.
+		if e.schemaVersion < 20 {
+			return "", &UnsupportedLoweringError{Feature: "raw-pointer types require schema 20"}
+		}
+		element, err := e.typeText(typeValue.Element)
+		if err != nil {
+			return "", err
+		}
+		text = "!sec.raw_ptr<" + element + ">"
 	case semantic.TypeDynamicArray:
 		if e.schemaVersion < 14 {
 			return "", &UnsupportedLoweringError{Feature: "dynamic-array types require schema 14"}

@@ -11,7 +11,7 @@ import "sec/internal/lexer"
 //   - rules/compiler/parser_recovery.md — "Struct declaration recovery"
 //   - rules/compiler/parser_recovery.md — "Missing comma"
 func (p *Parser) looksLikeNextStructField() bool {
-	if p.peekToken.Type != lexer.IDENT || p.peekToken.Line <= p.curToken.Line {
+	if p.peekToken.Type != lexer.IDENT || !startsLaterSourceLine(p.curToken, p.peekToken) {
 		return false
 	}
 	state := p.l.Snapshot()

@@ -52,11 +52,18 @@ func (a *Analyzer) analyzeTryAssignmentStatement(stmt *ast.TryAssignmentStatemen
 			"try assignment requires a fallible assignment target with a known error type")
 		return
 	}
-	// rules/types/contracts.md: in `try p = Percent(raw)` the constrained
-	// conversion is the fallible step, so its failure is the assignment's
-	// ContractError rather than an ordinary contract panic.
-	if call, isCall := stmt.Assignment.Value.(*ast.CallExpression); isCall && errorType.Name == "ContractError" && a.runtimeContractConversion(call) {
-		a.resolveContractFailureEffect(call)
+	// In `try p = Percent(raw)` the checked conversion is the fallible step:
+	// its intrinsic and contract failures are the ConversionError points of
+	// the right-hand side, protected like those of an ordinary try
+	// (errorhandling.md § 23; contracts.md §§ 12(2), 13). Only the
+	// conversion's own points are protected: checks inside its argument keep
+	// their own behavior, so the statement has the single ConversionError
+	// channel.
+	if a.isContractConversionAssignment(stmt.Assignment) {
+		call := stmt.Assignment.Value.(*ast.CallExpression)
+		protectedFailures = a.appendCheckedConversionPoint(nil, call, true)
+		protectedFailures = append(protectedFailures, TryFailurePoint{Kind: TryFailureContract, ErrorType: a.types["ConversionError"], Expression: call, Token: call.Token})
+		a.commitTryFailurePoints(protectedFailures)
 	}
 	sequenceElement := false
 	if target, indexed := stmt.Assignment.Target.(*ast.IndexExpression); indexed && errorType.Name == "IndexError" && a.sequenceElementTarget(target) {
@@ -205,6 +212,12 @@ func (a *Analyzer) tryAssignmentErrorType(stmt *ast.AssignmentStatement) (Type, 
 	if _, appended := a.stringAppends[stmt.Value]; appended {
 		return a.types["StringError"], true
 	}
+	// A checked conversion on the right-hand side fails through its own
+	// ConversionError channel; other value checks of a constrained target
+	// use ContractError (owner decision 2026-12-18).
+	if a.isContractConversionAssignment(stmt) {
+		return a.types["ConversionError"], true
+	}
 	switch target := stmt.Target.(type) {
 	case *ast.IndexExpression:
 		// collections.md § 14.5: a map upsert grows with CollectionError.
@@ -258,4 +271,21 @@ func (a *Analyzer) tryAssignmentErrorType(stmt *ast.AssignmentStatement) (Type, 
 		}
 	}
 	return Type{}, false
+}
+
+// isContractConversionAssignment reports whether a plain `=` assignment
+// stores a runtime-checked conversion into a constrained named type:
+// `try p = Percent(raw)`. Its try uses the conversion's ConversionError
+// channel, intrinsic failures included; a compound update or another value
+// keeps the target's ContractError channel (owner decision 2026-12-18).
+//
+// Rules:
+//   - rules/errors/errorhandling.md — § 23 "Fallible assignment"
+//   - rules/types/contracts.md — §§ 12(2), 13, 13.1
+func (a *Analyzer) isContractConversionAssignment(stmt *ast.AssignmentStatement) bool {
+	if stmt == nil || stmt.Operator != "=" {
+		return false
+	}
+	call, isCall := stmt.Value.(*ast.CallExpression)
+	return isCall && a.runtimeContractConversion(call)
 }

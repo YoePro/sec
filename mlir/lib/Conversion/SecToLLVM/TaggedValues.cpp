@@ -10,8 +10,11 @@
 //   - rules/memory/layout.md — §§ 15(1)–15(9), 16(1)–16(5), 47.5
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 //   - rules/mlir/sec_mlir_dialect.md — v11.41.4 (error-variant patterns)
+//   - rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 35(4), 36-38 (sec.layouts realization)
+//   - rules/declarations/struct.md — § 15A (MD-019 explicit placement)
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
+#include <limits>
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Func/Transforms/FuncConversions.h"
@@ -25,6 +28,10 @@
 #include "sec/Dialect/Sec/SecAttributes.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
+#include "PhysicalTypes.h"
+#include "../SecToCore/ScalarContainers.h"
+#include "mlir/Transforms/DialectConversion.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
 
 namespace sec {
 #define GEN_PASS_DEF_SECLOWERTAGGEDVALUES
@@ -47,6 +54,18 @@ std::optional<uint64_t> fixedArrayLength(sec::ArrayType array) {
 // slice does not represent (strings, structs, arrays, references, ...).
 Type physicalType(Type type);
 
+// The physical placement of one struct value or multi-field payload: the
+// LLVM type, the element position of each declared field, and the
+// alignment the resolved layout requires. Natural placement is an ordinary
+// literal struct; an MD-019 placement the target's natural layout does not
+// realize is a packed literal struct with explicit [n x i8] padding before
+// fields and at the tail, aligned by the record (struct.md § 15A).
+struct FieldPlacement {
+  Type type;
+  SmallVector<int64_t> positions;
+  uint64_t align = 0;
+};
+
 // The verified target data layout of the module being lowered
 // (sec.target_data_layout), set for the duration of one pass run. Tagged
 // placement uses the same facts as the canonical layout resolver
@@ -54,6 +73,10 @@ Type physicalType(Type type);
 struct TargetFacts {
   llvm::LLVMContext context;
   std::optional<llvm::DataLayout> dataLayout;
+  // Complete resolved struct records by IR type (schema 20) and the
+  // placements selected from them during this run.
+  DenseMap<Type, DictionaryAttr> structRecords;
+  DenseMap<Type, std::optional<FieldPlacement>> structPlacements;
 
   // Size and ABI alignment of a physical (LLVM dialect) type.
   std::optional<std::pair<uint64_t, uint64_t>> sizeAlign(Type type) {
@@ -69,6 +92,179 @@ struct TargetFacts {
   }
 };
 thread_local TargetFacts *currentFacts = nullptr;
+
+std::optional<FieldPlacement> structPlacement(sec::StructType type);
+
+// The placed size and alignment of a semantic value: its physical size, with
+// the resolved alignment of an explicit struct (or an array of one) instead
+// of the packed type's alignment 1 (struct.md § 15A; layout.md §§ 9, 13).
+std::optional<std::pair<uint64_t, uint64_t>> placedSizeAlign(Type semantic) {
+  while (auto named = dyn_cast<sec::NamedType>(semantic))
+    semantic = named.getBase();
+  Type physical = physicalType(semantic);
+  if (!physical || !currentFacts)
+    return std::nullopt;
+  std::optional<std::pair<uint64_t, uint64_t>> facts = currentFacts->sizeAlign(physical);
+  if (!facts)
+    return std::nullopt;
+  if (auto structType = dyn_cast<sec::StructType>(semantic)) {
+    std::optional<FieldPlacement> placement = structPlacement(structType);
+    if (!placement || placement->align == 0)
+      return std::nullopt;
+    facts->second = placement->align;
+  } else if (auto array = dyn_cast<sec::ArrayType>(semantic)) {
+    std::optional<std::pair<uint64_t, uint64_t>> element = placedSizeAlign(array.getElementType());
+    if (!element)
+      return std::nullopt;
+    facts->second = element->second;
+  }
+  return facts;
+}
+
+uint64_t alignUp(uint64_t value, uint64_t align) { return (value + align - 1) / align * align; }
+
+// Places `fields` at `offsets` in a value of `size` bytes aligned to `align`
+// (the resolved record), or at their natural offsets when no record is
+// given: each field at AlignUp(end, placed alignment), the value at the
+// largest one (layout.md § 13). The ordinary literal struct is kept when the
+// target's natural layout realizes exactly that placement; otherwise the
+// value is a packed literal struct with explicit padding, so no field is
+// moved, reordered or overlapped (struct.md § 15A(3)-(6)). Without target
+// facts only natural placement exists.
+std::optional<FieldPlacement> placeFields(MLIRContext *context, ArrayRef<Type> fields,
+                                          std::optional<SmallVector<uint64_t>> offsets,
+                                          std::optional<std::pair<uint64_t, uint64_t>> sizeAlign,
+                                          bool explicitPlacement = false) {
+  SmallVector<Type> physical;
+  for (Type field : fields) {
+    Type slot = physicalType(field);
+    if (!slot)
+      return std::nullopt;
+    physical.push_back(slot);
+  }
+  FieldPlacement natural;
+  natural.type = LLVM::LLVMStructType::getLiteral(context, physical);
+  for (size_t index = 0; index < fields.size(); ++index)
+    natural.positions.push_back(static_cast<int64_t>(index));
+  if (!currentFacts || !currentFacts->dataLayout)
+    return offsets ? std::nullopt : std::optional<FieldPlacement>(natural);
+  SmallVector<std::pair<uint64_t, uint64_t>> placed;
+  for (Type field : fields) {
+    std::optional<std::pair<uint64_t, uint64_t>> facts = placedSizeAlign(field);
+    if (!facts)
+      return std::nullopt;
+    placed.push_back(*facts);
+  }
+  // The natural placement from the fields' placed alignments (layout.md
+  // § 13). Around an explicit field it differs from the target's natural
+  // layout of the physical types and is realized with explicit padding like
+  // an explicit record; any other record offset stays a refusal.
+  SmallVector<uint64_t> computed;
+  uint64_t naturalEnd = 0, naturalAlign = 1;
+  for (auto [size, fieldAlign] : placed) {
+    uint64_t at = alignUp(naturalEnd, fieldAlign);
+    computed.push_back(at);
+    naturalEnd = at + size;
+    naturalAlign = std::max(naturalAlign, fieldAlign);
+  }
+  std::pair<uint64_t, uint64_t> computedSizeAlign(alignUp(naturalEnd, naturalAlign), naturalAlign);
+  bool computedPlacement = !offsets || (*offsets == computed && sizeAlign == computedSizeAlign);
+  if (!offsets) {
+    offsets = computed;
+    sizeAlign = computedSizeAlign;
+  }
+  if (!sizeAlign || offsets->size() != fields.size() || sizeAlign->second == 0)
+    return std::nullopt;
+  const llvm::DataLayout &dataLayout = *currentFacts->dataLayout;
+  LLVM::TypeToLLVMIRTranslator translator(currentFacts->context);
+  auto *translated = dyn_cast_or_null<llvm::StructType>(translator.translateType(natural.type));
+  if (!translated)
+    return std::nullopt;
+  bool realized = dataLayout.getTypeAllocSize(translated).getFixedValue() == sizeAlign->first &&
+                  dataLayout.getABITypeAlign(translated).value() == sizeAlign->second;
+  const llvm::StructLayout *layout = dataLayout.getStructLayout(translated);
+  for (size_t index = 0; realized && index < fields.size(); ++index)
+    realized = layout->getElementOffset(index) == (*offsets)[index];
+  natural.align = sizeAlign->second;
+  if (realized)
+    return natural;
+  // A natural record the target does not realize stays a refusal
+  // (realizesResolvedLayouts reports the target's own facts), never a
+  // silent repacking.
+  if (!explicitPlacement && !computedPlacement) {
+    natural.align = dataLayout.getABITypeAlign(translated).value();
+    return natural;
+  }
+  FieldPlacement packed;
+  packed.align = sizeAlign->second;
+  SmallVector<Type> elements;
+  auto byte = IntegerType::get(context, 8);
+  uint64_t end = 0;
+  for (size_t index = 0; index < fields.size(); ++index) {
+    uint64_t at = (*offsets)[index];
+    if (at < end)
+      return std::nullopt;
+    if (at > end)
+      elements.push_back(LLVM::LLVMArrayType::get(byte, at - end));
+    packed.positions.push_back(static_cast<int64_t>(elements.size()));
+    elements.push_back(physical[index]);
+    end = at + placed[index].first;
+  }
+  if (end > sizeAlign->first)
+    return std::nullopt;
+  if (end < sizeAlign->first)
+    elements.push_back(LLVM::LLVMArrayType::get(byte, sizeAlign->first - end));
+  packed.type = LLVM::LLVMStructType::getLiteral(context, elements, /*isPacked=*/true);
+  return packed;
+}
+
+// The placement of a struct value: its complete resolved record when the
+// module has one (schema 20), natural placement otherwise.
+std::optional<FieldPlacement> structPlacement(sec::StructType type) {
+  SmallVector<Type> fields;
+  for (Attribute attribute : type.getFields())
+    fields.push_back(cast<sec::StructFieldAttr>(attribute).getType());
+  if (!currentFacts)
+    return placeFields(type.getContext(), fields, std::nullopt, std::nullopt);
+  auto cached = currentFacts->structPlacements.find(type);
+  if (cached != currentFacts->structPlacements.end())
+    return cached->second;
+  std::optional<SmallVector<uint64_t>> offsets;
+  std::optional<std::pair<uint64_t, uint64_t>> sizeAlign;
+  bool explicitPlacement = false;
+  if (DictionaryAttr record = currentFacts->structRecords.lookup(type)) {
+    auto placement = record.getAs<StringAttr>("placement");
+    explicitPlacement = placement && placement.getValue() == "explicit";
+    auto recorded = record.getAs<ArrayAttr>("field_offsets");
+    auto stride = record.getAs<IntegerAttr>("stride");
+    auto align = record.getAs<IntegerAttr>("align");
+    if (!recorded || !stride || !align)
+      return std::nullopt;
+    SmallVector<uint64_t> values;
+    for (Attribute offset : recorded)
+      values.push_back(cast<IntegerAttr>(offset).getValue().getZExtValue());
+    offsets = values;
+    sizeAlign = std::make_pair(stride.getValue().getZExtValue(), align.getValue().getZExtValue());
+  }
+  std::optional<FieldPlacement> placement =
+      placeFields(type.getContext(), fields, offsets, sizeAlign, explicitPlacement);
+  currentFacts->structPlacements[type] = placement;
+  return placement;
+}
+
+// The element position of the struct field with this ordinal.
+std::optional<int64_t> structElementPosition(Type type, uint32_t ordinal) {
+  auto structType = dyn_cast<sec::StructType>(type);
+  if (!structType)
+    return std::nullopt;
+  std::optional<FieldPlacement> placement = structPlacement(structType);
+  if (!placement)
+    return std::nullopt;
+  for (auto [index, attribute] : llvm::enumerate(structType.getFields()))
+    if (cast<sec::StructFieldAttr>(attribute).getOrdinal() == ordinal)
+      return placement->positions[index];
+  return std::nullopt;
+}
 
 // The layout of one tagged type (layout.md § 15(9), owner decision
 // 2026-12-14): the smallest integer tag holding the variant count first, then
@@ -86,6 +282,9 @@ struct TaggedLayout {
   // variant index). A multi-field variant is the literal struct of its
   // fields in declaration order.
   DenseMap<uint32_t, Type> payloadTypes;
+  // Placed size and alignment per payload (an explicit struct payload keeps
+  // its resolved alignment).
+  DenseMap<uint32_t, std::pair<uint64_t, uint64_t>> payloadFacts;
   std::map<std::pair<uint32_t, std::string>, unsigned> fieldIndices;
   bool hasPayloadArea() const { return structType.getBody().size() > 1; }
 };
@@ -107,6 +306,12 @@ std::optional<TaggedLayout> taggedLayout(Type type) {
     layout.tagType = tagTypeFor(context, 2);
     layout.payloadTypes[0] = success;
     layout.payloadTypes[1] = error;
+    auto successFacts = placedSizeAlign(result.getSuccessType());
+    auto errorFacts = placedSizeAlign(result.getErrorType());
+    if (successFacts && errorFacts) {
+      layout.payloadFacts[0] = *successFacts;
+      layout.payloadFacts[1] = *errorFacts;
+    }
   } else if (auto union_ = dyn_cast<sec::UnionType>(type)) {
     // layout.md § 15(2), § 15(9): the tag is the declaration-order index.
     layout.tagType = tagTypeFor(context, union_.getVariants().size());
@@ -118,18 +323,24 @@ std::optional<TaggedLayout> taggedLayout(Type type) {
         if (!slot)
           return std::nullopt;
         layout.payloadTypes[index] = slot;
+        if (auto facts = placedSizeAlign(payload))
+          layout.payloadFacts[index] = *facts;
       }
       if (!variant.getFields().empty()) {
+        // A multi-field payload is placed like a struct of its fields.
         SmallVector<Type> fields;
-        for (Attribute fieldAttribute : variant.getFields()) {
-          auto field = cast<sec::UnionFieldAttr>(fieldAttribute);
-          Type slot = physicalType(field.getType());
-          if (!slot)
-            return std::nullopt;
-          layout.fieldIndices[{index, field.getName().str()}] = fields.size();
-          fields.push_back(slot);
-        }
-        layout.payloadTypes[index] = LLVM::LLVMStructType::getLiteral(context, fields);
+        for (Attribute fieldAttribute : variant.getFields())
+          fields.push_back(cast<sec::UnionFieldAttr>(fieldAttribute).getType());
+        std::optional<FieldPlacement> placement = placeFields(context, fields, std::nullopt, std::nullopt);
+        if (!placement)
+          return std::nullopt;
+        for (auto [position, fieldAttribute] : llvm::enumerate(variant.getFields()))
+          layout.fieldIndices[{index, cast<sec::UnionFieldAttr>(fieldAttribute).getName().str()}] =
+              static_cast<unsigned>(placement->positions[position]);
+        layout.payloadTypes[index] = placement->type;
+        if (currentFacts && placement->align != 0)
+          if (auto facts = currentFacts->sizeAlign(placement->type))
+            layout.payloadFacts[index] = {facts->first, placement->align};
       }
     }
   } else {
@@ -145,12 +356,11 @@ std::optional<TaggedLayout> taggedLayout(Type type) {
       keys.push_back(entry.first);
     llvm::sort(keys);
     for (uint32_t key : keys) {
-      std::optional<std::pair<uint64_t, uint64_t>> facts =
-          currentFacts->sizeAlign(layout.payloadTypes[key]);
-      if (!facts)
+      auto facts = layout.payloadFacts.find(key);
+      if (facts == layout.payloadFacts.end())
         return std::nullopt;
-      maxSize = std::max(maxSize, facts->first);
-      maxAlign = std::max(maxAlign, facts->second);
+      maxSize = std::max(maxSize, facts->second.first);
+      maxAlign = std::max(maxAlign, facts->second.second);
     }
     // An all-unit payload set still has alignment 1 and size 0.
     maxAlign = std::max<uint64_t>(maxAlign, 1);
@@ -185,16 +395,11 @@ Type physicalType(Type type) {
     return layout ? Type(layout->structType) : Type();
   }
   // A struct value is a literal struct of its stored fields in declaration
-  // order with native padding and no reordering (layout.md §§ 11, 13).
+  // order with native padding and no reordering (layout.md §§ 11, 13); an
+  // MD-019 placement is the packed form of its resolved record (§ 15A).
   if (auto structType = dyn_cast<sec::StructType>(type)) {
-    SmallVector<Type> fields;
-    for (Attribute attribute : structType.getFields()) {
-      Type field = physicalType(cast<sec::StructFieldAttr>(attribute).getType());
-      if (!field)
-        return Type();
-      fields.push_back(field);
-    }
-    return LLVM::LLVMStructType::getLiteral(type.getContext(), fields);
+    std::optional<FieldPlacement> placement = structPlacement(structType);
+    return placement ? placement->type : Type();
   }
   // A fixed array is exactly N element slots at the element stride, with no
   // hidden descriptor (layout.md § 12).
@@ -206,6 +411,104 @@ Type physicalType(Type type) {
     return LLVM::LLVMArrayType::get(element, *length);
   }
   return Type();
+}
+
+// P24-44/45 (package24 §§ 35(4), 36-38; lowering v20 §§ 4-7): in a schema-20
+// module the sec.layouts records are the authority for the physical
+// representation. The earlier passes keep each record's type in step with
+// the IR (convertLayoutTableTypes), so every complete record of a type this
+// pass represents must be realized exactly by the physical type it selects
+// under the target data layout: alignment and stride, every struct field at
+// its recorded offset, fixed arrays at the recorded count and element
+// stride, and each variant at its recorded tag (the variant index) with its
+// payload in the shared area at the recorded offset. A difference is a
+// refusal, never a silent second layout.
+LogicalResult realizesResolvedLayouts(ModuleOp module) {
+  auto table = module->getAttrOfType<DictionaryAttr>("sec.layouts");
+  if (!table)
+    return success();
+  if (!currentFacts || !currentFacts->dataLayout)
+    return module.emitError("sec.layouts requires sec.target_data_layout to check the native representation");
+  auto integer = [](DictionaryAttr record, StringRef name) -> int64_t {
+    auto value = record.getAs<IntegerAttr>(name);
+    return value ? value.getInt() : -1;
+  };
+  for (NamedAttribute entry : table) {
+    auto record = cast<DictionaryAttr>(entry.getValue());
+    if (cast<StringAttr>(record.get("completeness")).getValue() != "complete")
+      continue;
+    Type semantic = cast<TypeAttr>(record.get("type")).getValue();
+    Type physical = physicalType(semantic);
+    // An explicit placement (struct.md § 15A) is realized or refused, never
+    // left to a later generic failure: overlapping or oversized offsets
+    // have no padded representation.
+    if (!physical && record.get("placement"))
+      return module.emitError() << "explicit placement of layout " << entry.getName() << " (" << semantic
+                                << ") cannot be realized: its fields overlap, exceed its size or are not represented";
+    if (!physical)
+      continue;
+    LLVM::TypeToLLVMIRTranslator translator(currentFacts->context);
+    llvm::Type *translated = translator.translateType(physical);
+    if (!translated)
+      continue;
+    const llvm::DataLayout &dataLayout = *currentFacts->dataLayout;
+    auto fail = [&]() -> InFlightDiagnostic {
+      return module.emitError() << "native representation " << physical << " of layout " << entry.getName() << " ("
+                                << semantic << ") ";
+    };
+    // An explicit (packed) struct is aligned by its placement, not by the
+    // packed type's alignment 1 (struct.md § 15A).
+    std::optional<std::pair<uint64_t, uint64_t>> placed = placedSizeAlign(semantic);
+    int64_t align = placed ? static_cast<int64_t>(placed->second) : -1;
+    int64_t stride = static_cast<int64_t>(dataLayout.getTypeAllocSize(translated).getFixedValue());
+    if (align != integer(record, "align") || stride != integer(record, "stride"))
+      return fail() << "has alignment " << align << " and stride " << stride << ", the resolved layout "
+                    << integer(record, "align") << " and " << integer(record, "stride");
+    if (auto offsets = record.getAs<ArrayAttr>("field_offsets")) {
+      auto structType = dyn_cast<llvm::StructType>(translated);
+      auto semanticStruct = dyn_cast<sec::StructType>(semantic);
+      std::optional<FieldPlacement> placement =
+          semanticStruct ? structPlacement(semanticStruct) : std::nullopt;
+      if (!structType || !placement || placement->positions.size() != offsets.size())
+        return fail() << "does not have the " << offsets.size() << " resolved fields";
+      const llvm::StructLayout *fields = dataLayout.getStructLayout(structType);
+      for (auto [index, offset] : llvm::enumerate(offsets)) {
+        int64_t placed = static_cast<int64_t>(fields->getElementOffset(placement->positions[index]));
+        if (placed != cast<IntegerAttr>(offset).getInt())
+          return fail() << "places field " << index << " at " << placed << ", the resolved layout at "
+                        << cast<IntegerAttr>(offset).getInt();
+      }
+    }
+    if (record.get("element_count")) {
+      auto arrayType = dyn_cast<llvm::ArrayType>(translated);
+      int64_t elementStride =
+          arrayType ? static_cast<int64_t>(dataLayout.getTypeAllocSize(arrayType->getElementType()).getFixedValue()) : -1;
+      if (!arrayType || static_cast<int64_t>(arrayType->getNumElements()) != integer(record, "element_count") ||
+          elementStride != integer(record, "element_stride"))
+        return fail() << "does not hold " << integer(record, "element_count") << " elements at the resolved stride "
+                      << integer(record, "element_stride");
+    }
+    if (auto variants = record.getAs<ArrayAttr>("variants")) {
+      std::optional<TaggedLayout> tagged = taggedLayout(semantic);
+      if (!tagged)
+        return fail() << "has no tagged layout";
+      auto structType = cast<llvm::StructType>(translated);
+      int64_t area = tagged->hasPayloadArea()
+                         ? static_cast<int64_t>(dataLayout.getStructLayout(structType)->getElementOffset(1))
+                         : -1;
+      for (Attribute item : variants) {
+        auto variant = cast<DictionaryAttr>(item);
+        if (integer(variant, "tag") != integer(variant, "index"))
+          return fail() << "tags variant " << integer(variant, "index") << " with its index, the resolved layout with "
+                        << integer(variant, "tag");
+        if (area >= 0 && tagged->payloadTypes.count(static_cast<uint32_t>(integer(variant, "index"))) &&
+            area != integer(variant, "offset"))
+          return fail() << "places the payload of variant " << integer(variant, "index") << " at " << area
+                        << ", the resolved layout at " << integer(variant, "offset");
+      }
+    }
+  }
+  return success();
 }
 
 // Bridge a semantic siN/uiN value and its signless slot; the casts pair up
@@ -475,37 +778,32 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::StructConstructOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    auto type = dyn_cast_or_null<LLVM::LLVMStructType>(physicalType(op.getResult().getType()));
-    if (!type || type.getBody().size() != adaptor.getFields().size())
+    auto structType = dyn_cast<sec::StructType>(op.getResult().getType());
+    std::optional<FieldPlacement> placement =
+        structType ? structPlacement(structType) : std::nullopt;
+    auto type = placement ? dyn_cast<LLVM::LLVMStructType>(placement->type) : LLVM::LLVMStructType();
+    if (!type || placement->positions.size() != adaptor.getFields().size())
       return failure();
     Location location = op.getLoc();
+    // Explicit padding stays undefined: it has no semantic content.
     Value value = rewriter.create<LLVM::UndefOp>(location, type);
-    for (auto [index, field] : llvm::enumerate(adaptor.getFields()))
+    for (auto [index, field] : llvm::enumerate(adaptor.getFields())) {
+      int64_t position = placement->positions[index];
       value = rewriter.create<LLVM::InsertValueOp>(
-          location, value, bridge(rewriter, location, field, type.getBody()[index]),
-          ArrayRef<int64_t>{static_cast<int64_t>(index)});
+          location, value, bridge(rewriter, location, field, type.getBody()[position]),
+          ArrayRef<int64_t>{position});
+    }
     rewriter.replaceOp(op, value);
     return success();
   }
 };
-
-// The position of the stored field with this ordinal.
-std::optional<int64_t> structFieldPosition(Type type, uint32_t ordinal) {
-  auto structType = dyn_cast<sec::StructType>(type);
-  if (!structType)
-    return std::nullopt;
-  for (auto [index, attribute] : llvm::enumerate(structType.getFields()))
-    if (cast<sec::StructFieldAttr>(attribute).getOrdinal() == ordinal)
-      return static_cast<int64_t>(index);
-  return std::nullopt;
-}
 
 class StructExtractLowering : public OpConversionPattern<sec::StructExtractOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::StructExtractOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    std::optional<int64_t> position = structFieldPosition(op.getSource().getType(), op.getField());
+    std::optional<int64_t> position = structElementPosition(op.getSource().getType(), op.getField());
     Type converted = getTypeConverter()->convertType(op.getResult().getType());
     if (!position || !converted)
       return failure();
@@ -521,7 +819,7 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::StructReplaceFieldOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    std::optional<int64_t> position = structFieldPosition(op.getSource().getType(), op.getField());
+    std::optional<int64_t> position = structElementPosition(op.getSource().getType(), op.getField());
     auto type = dyn_cast_or_null<LLVM::LLVMStructType>(physicalType(op.getSource().getType()));
     if (!position || !type)
       return failure();
@@ -538,13 +836,18 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::StructSpreadFieldsOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
+    auto structType = dyn_cast<sec::StructType>(op.getSource().getType());
+    std::optional<FieldPlacement> placement =
+        structType ? structPlacement(structType) : std::nullopt;
+    if (!placement || placement->positions.size() != op.getFields().size())
+      return failure();
     SmallVector<Value> fields;
     for (auto [index, result] : llvm::enumerate(op.getFields())) {
       Type converted = getTypeConverter()->convertType(result.getType());
       if (!converted)
         return failure();
       Value element = rewriter.create<LLVM::ExtractValueOp>(
-          op.getLoc(), adaptor.getSource(), ArrayRef<int64_t>{static_cast<int64_t>(index)});
+          op.getLoc(), adaptor.getSource(), ArrayRef<int64_t>{placement->positions[index]});
       fields.push_back(bridge(rewriter, op.getLoc(), element, converted));
     }
     rewriter.replaceOp(op, fields);
@@ -640,22 +943,46 @@ public:
   }
 };
 
+// The bounds test of `index` against fixed array `arrayType`, for a value
+// (sec.array.index_in_bounds) or a Place (sec.place.array_index_in_bounds).
+LogicalResult lowerIndexInBounds(ConversionPatternRewriter &rewriter, Operation *op, Type arrayType,
+                                 Value convertedIndex, bool indexSigned);
+
 class ArrayIndexInBoundsLowering : public OpConversionPattern<sec::ArrayIndexInBoundsOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::ArrayIndexInBoundsOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    auto array = dyn_cast<sec::ArrayType>(op.getArray().getType());
+    return lowerIndexInBounds(rewriter, op, op.getArray().getType(), adaptor.getIndex(), op.getIndexSigned());
+  }
+};
+
+class PlaceArrayIndexInBoundsLowering : public OpConversionPattern<sec::PlaceArrayIndexInBoundsOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::PlaceArrayIndexInBoundsOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Type array = cast<sec::PlaceType>(op.getBase().getType()).getElementType();
+    while (auto named = dyn_cast<sec::NamedType>(array))
+      array = named.getBase();
+    return lowerIndexInBounds(rewriter, op, array, adaptor.getIndex(), op.getIndexSigned());
+  }
+};
+
+LogicalResult lowerIndexInBounds(ConversionPatternRewriter &rewriter, Operation *op, Type arrayType,
+                                 Value convertedIndex, bool indexSigned) {
+  {
+    auto array = dyn_cast<sec::ArrayType>(arrayType);
     std::optional<uint64_t> length = array ? fixedArrayLength(array) : std::nullopt;
-    Location location = op.getLoc();
-    Value index = signless(rewriter, location, adaptor.getIndex());
+    Location location = op->getLoc();
+    Value index = signless(rewriter, location, convertedIndex);
     if (!length || !index)
       return failure();
     auto carrier = cast<IntegerType>(index.getType());
     // A length the index type cannot reach admits every non-negative index.
     APInt bound(carrier.getWidth(), *length, /*isSigned=*/false, /*implicitTrunc=*/true);
     bool fits = carrier.getWidth() >= 64 ||
-                *length < (uint64_t(1) << (carrier.getWidth() - (op.getIndexSigned() ? 1 : 0)));
+                *length < (uint64_t(1) << (carrier.getWidth() - (indexSigned ? 1 : 0)));
     Value zero = rewriter.create<LLVM::ConstantOp>(location, carrier, rewriter.getIntegerAttr(carrier, 0));
     Value inBounds;
     if (fits) {
@@ -664,7 +991,7 @@ public:
     } else {
       inBounds = rewriter.create<LLVM::ConstantOp>(location, rewriter.getI1Type(), rewriter.getBoolAttr(true));
     }
-    if (op.getIndexSigned()) {
+    if (indexSigned) {
       // ult already rejects negative indices when the bound fits; otherwise
       // only the sign matters.
       Value nonNegative = rewriter.create<LLVM::ICmpOp>(location, LLVM::ICmpPredicate::sge, index, zero);
@@ -673,7 +1000,7 @@ public:
     rewriter.replaceOp(op, inBounds);
     return success();
   }
-};
+}
 
 // One stack slot holding the array, allocated in the entry block, and the
 // address of element `index` (zero-extended: bounds are already established).
@@ -746,6 +1073,158 @@ public:
 // A mutable Result/union binding lives in one stack slot of the selected
 // struct, allocated in the entry block so that a declaration inside a loop
 // does not grow the stack per iteration.
+// P24-46 (package24 §§ 35(5), 36-37; lowering v20 §§ 9-10): a Place rooted
+// in local aggregate storage is the address of its storage slot; each
+// sec.repr projection adds the recorded byte offset (field, variant payload)
+// or index x recorded stride (element, on its verified bounds edge), never a
+// backend-derived offset. The alignment a load or store claims is what the
+// chain proves: the slot's ABI alignment reduced by every offset and stride,
+// and at most the accessed type's own alignment, so a field below its natural
+// alignment is accessed unaligned instead of being claimed aligned.
+uint64_t lowestSetBit(uint64_t value) {
+  return value == 0 ? std::numeric_limits<uint64_t>::max() : value & (~value + 1);
+}
+
+std::optional<uint64_t> provenAlignment(Value place) {
+  Operation *definition = place.getDefiningOp();
+  if (auto root = dyn_cast_or_null<sec::PlaceStorageOp>(definition)) {
+    Type element = cast<sec::StorageType>(root.getStorage().getType()).getElementType();
+    auto facts = placedSizeAlign(element);
+    return facts ? std::optional<uint64_t>(facts->second) : std::nullopt;
+  }
+  uint64_t step = 0;
+  Value base;
+  if (auto field = dyn_cast_or_null<sec::ReprProjectFieldOp>(definition))
+    step = lowestSetBit(field.getOffset()), base = field.getBase();
+  else if (auto element = dyn_cast_or_null<sec::ReprProjectElementOp>(definition))
+    step = lowestSetBit(element.getStride()), base = element.getBase();
+  else if (auto variant = dyn_cast_or_null<sec::ReprProjectVariantOp>(definition))
+    step = lowestSetBit(variant.getOffset()), base = variant.getBase();
+  else
+    return std::nullopt;
+  std::optional<uint64_t> alignment = provenAlignment(base);
+  return alignment ? std::optional<uint64_t>(std::min(*alignment, step)) : std::nullopt;
+}
+
+// The physical type and claimed alignment of an access to `place`.
+std::optional<std::pair<Type, uint64_t>> accessFacts(Value place) {
+  Type element = cast<sec::PlaceType>(place.getType()).getElementType();
+  Type physical = physicalType(element);
+  auto facts = placedSizeAlign(element);
+  std::optional<uint64_t> proven = provenAlignment(place);
+  if (!facts || !proven)
+    return std::nullopt;
+  return std::make_pair(physical, std::min(facts->second, *proven));
+}
+
+Value byteAddress(ConversionPatternRewriter &rewriter, Location location, Value base, Value offset) {
+  return rewriter.create<LLVM::GEPOp>(location, LLVM::LLVMPointerType::get(rewriter.getContext()),
+                                      rewriter.getI8Type(), base, ValueRange{offset});
+}
+
+Value i64Constant(ConversionPatternRewriter &rewriter, Location location, int64_t value) {
+  return rewriter.create<LLVM::ConstantOp>(location, rewriter.getI64Type(), rewriter.getI64IntegerAttr(value));
+}
+
+class PlaceStorageLowering : public OpConversionPattern<sec::PlaceStorageOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::PlaceStorageOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (op.getAddressSpace() != "ordinary" || !isa<LLVM::LLVMPointerType>(adaptor.getStorage().getType()))
+      return failure();
+    rewriter.replaceOp(op, adaptor.getStorage());
+    return success();
+  }
+};
+
+class ReprProjectFieldLowering : public OpConversionPattern<sec::ReprProjectFieldOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprProjectFieldOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location location = op.getLoc();
+    rewriter.replaceOp(op, byteAddress(rewriter, location, adaptor.getBase(),
+                                       i64Constant(rewriter, location, op.getOffset())));
+    return success();
+  }
+};
+
+class ReprProjectVariantLowering : public OpConversionPattern<sec::ReprProjectVariantOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprProjectVariantOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location location = op.getLoc();
+    rewriter.replaceOp(op, byteAddress(rewriter, location, adaptor.getBase(),
+                                       i64Constant(rewriter, location, op.getOffset())));
+    return success();
+  }
+};
+
+// index x stride on the verified bounds edge: index < N and N x stride is
+// the array size, so neither the extension nor the product can wrap.
+class ReprProjectElementLowering : public OpConversionPattern<sec::ReprProjectElementOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprProjectElementOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location location = op.getLoc();
+    Value index = signless(rewriter, location, adaptor.getIndex());
+    if (!index)
+      return failure();
+    auto carrier = cast<IntegerType>(index.getType());
+    if (carrier.getWidth() > 64)
+      return failure();
+    if (carrier.getWidth() < 64)
+      index = rewriter.create<LLVM::ZExtOp>(location, rewriter.getI64Type(), index);
+    Value offset = rewriter.create<LLVM::MulOp>(location, index, i64Constant(rewriter, location, op.getStride()));
+    rewriter.replaceOp(op, byteAddress(rewriter, location, adaptor.getBase(), offset));
+    return success();
+  }
+};
+
+class ReprLoadValidatedLowering : public OpConversionPattern<sec::ReprLoadValidatedOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprLoadValidatedOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto facts = accessFacts(op.getPlace());
+    Type converted = getTypeConverter()->convertType(op.getValue().getType());
+    if (!facts || !converted || op.getAdmission() != "trivial")
+      return failure();
+    Value loaded = rewriter.create<LLVM::LoadOp>(op.getLoc(), facts->first, adaptor.getPlace(), facts->second);
+    rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), loaded, converted));
+    return success();
+  }
+};
+
+class ReprStoreValidatedLowering : public OpConversionPattern<sec::ReprStoreValidatedOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprStoreValidatedOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto facts = accessFacts(op.getPlace());
+    if (!facts)
+      return failure();
+    Value value = bridge(rewriter, op.getLoc(), adaptor.getValue(), facts->first);
+    rewriter.create<LLVM::StoreOp>(op.getLoc(), value, adaptor.getPlace(), facts->second);
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
+// The ledger records were checked by the layout verifiers; no bits remain.
+class ReprDischargeLowering : public OpConversionPattern<sec::ReprDischargeOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprDischargeOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
 class TaggedStorageDeclareLowering
     : public OpConversionPattern<sec::StorageDeclareOp> {
 public:
@@ -761,8 +1240,12 @@ public:
     rewriter.setInsertionPointToStart(&function.getBody().front());
     Value count = rewriter.create<LLVM::ConstantOp>(
         op.getLoc(), rewriter.getI64Type(), rewriter.getI64IntegerAttr(1));
+    // The slot carries the placed alignment: a packed explicit struct is
+    // still aligned as its resolved layout requires (struct.md § 15A).
+    auto placed = placedSizeAlign(storage.getElementType());
     rewriter.replaceOpWithNewOp<LLVM::AllocaOp>(
-        op, LLVM::LLVMPointerType::get(rewriter.getContext()), element, count);
+        op, LLVM::LLVMPointerType::get(rewriter.getContext()), element, count,
+        placed ? static_cast<unsigned>(placed->second) : 0u);
     return success();
   }
 };
@@ -853,7 +1336,34 @@ bool isTaggedOperation(Operation *op) {
              sec::ArrayConstructOp, sec::ArrayFillOp, sec::ArrayLenOp,
              sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
              sec::UnionConstructOp, sec::UnionIsVariantOp,
-             sec::UnionUnwrapPayloadOp, sec::UnionUnwrapFieldOp>(op);
+             sec::UnionUnwrapPayloadOp, sec::UnionUnwrapFieldOp, sec::PlaceStorageOp,
+             sec::PlaceArrayIndexInBoundsOp, sec::ReprProjectFieldOp, sec::ReprProjectElementOp,
+             sec::ReprProjectVariantOp, sec::ReprLoadValidatedOp, sec::ReprStoreValidatedOp,
+             sec::ReprDischargeOp>(op);
+}
+
+// The verified target data layout (sec.target_data_layout) and the complete
+// struct records (sec.layouts) of a module; struct records select each
+// struct's placement (struct.md § 15A), identical duplicates name the same
+// placement.
+LogicalResult loadTargetFacts(ModuleOp module, TargetFacts &facts) {
+  if (auto dataLayout = module->getAttrOfType<StringAttr>("sec.target_data_layout")) {
+    llvm::Expected<llvm::DataLayout> parsed = llvm::DataLayout::parse(dataLayout.getValue());
+    if (!parsed)
+      return module.emitError() << "invalid sec.target_data_layout: "
+                                << llvm::toString(parsed.takeError());
+    facts.dataLayout = *parsed;
+  }
+  if (auto table = module->getAttrOfType<DictionaryAttr>("sec.layouts"))
+    for (NamedAttribute entry : table) {
+      auto record = cast<DictionaryAttr>(entry.getValue());
+      auto completeness = record.getAs<StringAttr>("completeness");
+      auto type = record.getAs<TypeAttr>("type");
+      if (completeness && completeness.getValue() == "complete" && type &&
+          isa<sec::StructType>(type.getValue()) && record.get("field_offsets"))
+        facts.structRecords[type.getValue()] = record;
+    }
+  return success();
 }
 
 // After checked-integer lowering and before the LLVM finalization gate,
@@ -867,17 +1377,24 @@ struct LowerTaggedValuesPass
     // The verified target data layout drives tagged placement (layout.md
     // §§ 15(9), 47.5); without it no tagged layout is selected.
     TargetFacts facts;
-    if (auto dataLayout = getOperation()->getAttrOfType<StringAttr>("sec.target_data_layout")) {
-      llvm::Expected<llvm::DataLayout> parsed = llvm::DataLayout::parse(dataLayout.getValue());
-      if (!parsed) {
-        getOperation().emitError() << "invalid sec.target_data_layout: "
-                                   << llvm::toString(parsed.takeError());
-        return signalPassFailure();
-      }
-      facts.dataLayout = *parsed;
-    }
+    if (failed(loadTargetFacts(getOperation(), facts)))
+      return signalPassFailure();
     currentFacts = &facts;
     auto reset = llvm::make_scope_exit([] { currentFacts = nullptr; });
+    if (failed(realizesResolvedLayouts(getOperation())))
+      return signalPassFailure();
+    // A Place operation sec-lower-value-representations kept high-level has
+    // no address lowering; its recorded reason is the capability gate.
+    WalkResult deferred = getOperation().walk([](Operation *op) {
+      auto reason = op->getAttrOfType<StringAttr>("sec.repr_deferred");
+      if (!reason)
+        return WalkResult::advance();
+      op->emitError() << "[unsupported-lowering] the Sec MLIR -> LLVM track does not lower '" << op->getName()
+                      << "' kept high-level by representation lowering (" << reason.getValue() << ")";
+      return WalkResult::interrupt();
+    });
+    if (deferred.wasInterrupted())
+      return signalPassFailure();
     TypeConverter converter;
     converter.addConversion([](Type type) { return type; });
     converter.addConversion([](sec::ResultType type) -> std::optional<Type> {
@@ -915,6 +1432,12 @@ struct LowerTaggedValuesPass
       if (!physical)
         return std::nullopt;
       return physical;
+    });
+    // P24-46: a Place of a represented type is the address of its storage.
+    converter.addConversion([](sec::PlaceType type) -> std::optional<Type> {
+      if (!physicalType(type.getElementType()))
+        return std::nullopt;
+      return Type(LLVM::LLVMPointerType::get(type.getContext()));
     });
     converter.addConversion([](sec::StorageType type) -> std::optional<Type> {
       // Named array defaults use the same aggregate storage as their carrier
@@ -968,8 +1491,11 @@ struct LowerTaggedValuesPass
                  StructReplaceFieldLowering, StructSpreadFieldsLowering,
                  ArrayConstructLowering, ArrayFillLowering, ArrayLenLowering,
                  ArrayIndexInBoundsLowering, ArrayExtractLowering,
-                 ArrayReplaceLowering, NamedArrayConvertLowering>(converter,
-                                                                    context);
+                 ArrayReplaceLowering, NamedArrayConvertLowering, PlaceStorageLowering,
+                 PlaceArrayIndexInBoundsLowering, ReprProjectFieldLowering,
+                 ReprProjectElementLowering, ReprProjectVariantLowering,
+                 ReprLoadValidatedLowering, ReprStoreValidatedLowering,
+                 ReprDischargeLowering>(converter, context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
     populateBranchOpInterfaceTypeConversionPattern(patterns, converter);
@@ -983,11 +1509,14 @@ struct LowerTaggedValuesPass
     // Payload slots carry a named scalar as its carrier, while the integer
     // pass already bridged named values to their signless carrier. Fold the
     // resulting carrier -> !sec.named -> carrier casts so no named value
-    // reaches the LLVM finalizer (layout.md § 18).
+    // reaches the LLVM finalizer (layout.md § 18). sec-lower-strings bridges
+    // raw access to struct/array storage and values the same way
+    // (raw_pointers.md §§ 11-12, 17(7)): physical -> semantic -> physical.
     SmallVector<UnrealizedConversionCastOp> casts;
     getOperation()->walk([&](UnrealizedConversionCastOp cast) {
       if (cast->getNumResults() == 1 && cast->getNumOperands() == 1 &&
-          isa<sec::NamedType>(cast.getResult(0).getType()))
+          isa<sec::NamedType, sec::StorageType, sec::StructType, sec::ArrayType, sec::ResultType,
+                  sec::UnionType>(cast.getResult(0).getType()))
         casts.push_back(cast);
     });
     for (UnrealizedConversionCastOp cast : casts) {
@@ -1006,3 +1535,84 @@ struct LowerTaggedValuesPass
   }
 };
 } // namespace
+
+// The pointee inside !sec.raw_ptr keeps its source scalar types; resolve
+// int/uint at the plan's index width and float as f64 (as scalar resolution
+// does for the stored value) before placing it.
+static Type resolveRawPointee(Type type, unsigned width) {
+  MLIRContext *context = type.getContext();
+  TypeConverter converter;
+  converter.addConversion([](Type type) { return type; });
+  sec::addScalarContainerConversions(converter, context);
+  converter.addConversion([context, width](sec::IntType) -> Type {
+    return IntegerType::get(context, width, IntegerType::Signed);
+  });
+  converter.addConversion([context, width](sec::UIntType) -> Type {
+    return IntegerType::get(context, width, IntegerType::Unsigned);
+  });
+  converter.addConversion([context](sec::FloatType) -> Type { return Float64Type::get(context); });
+  converter.addConversion([context](sec::CharType) -> Type {
+    return IntegerType::get(context, 8, IntegerType::Unsigned);
+  });
+  converter.addConversion([context](sec::RuneType) -> Type {
+    return IntegerType::get(context, 32, IntegerType::Unsigned);
+  });
+  // A string field is its descriptor, a decimal its carrier struct, as the
+  // earlier passes have already made them in the stored value.
+  converter.addConversion([context, width](sec::StringType) -> Type {
+    return LLVM::LLVMStructType::getLiteral(
+        context, {LLVM::LLVMPointerType::get(context), IntegerType::get(context, width)});
+  });
+  converter.addConversion([context](sec::DecimalType) -> Type {
+    return LLVM::LLVMStructType::getLiteral(context, {IntegerType::get(context, 64), IntegerType::get(context, 32)});
+  });
+  converter.addConversion([context](sec::Decimal128Type) -> Type {
+    return LLVM::LLVMStructType::getLiteral(context, {IntegerType::get(context, 128), IntegerType::get(context, 32)});
+  });
+  // An integer enum is its resolved carrier (layout.md § 14(6)).
+  converter.addConversion([&converter](sec::EnumType type) -> Type {
+    if (type.getRepresentation().getValue() != "integer")
+      return type;
+    return converter.convertType(type.getUnderlying());
+  });
+  Type resolved = converter.convertType(type);
+  return resolved ? resolved : type;
+}
+
+// The physical LLVM type of a struct or fixed-array raw-pointer pointee in
+// the module's selected placement (layout.md §§ 11-13, struct.md § 15A), or
+// null when the value has no represented layout. sec-lower-strings uses it
+// so raw Read/Write/Offset move exactly the bytes tagged-value lowering
+// places (raw_pointers.md §§ 11-14, 33(3)).
+Type sec::rawPointeePhysicalType(ModuleOp module, Type pointee) {
+  unsigned width = DataLayout(module).getTypeSizeInBits(IndexType::get(module.getContext())).getFixedValue();
+  pointee = resolveRawPointee(pointee, width);
+  TargetFacts facts;
+  if (failed(loadTargetFacts(module, facts)))
+    return Type();
+  TargetFacts *previous = currentFacts;
+  currentFacts = &facts;
+  Type physical = physicalType(pointee);
+  currentFacts = previous;
+  return physical;
+}
+
+// The LLVM element position of a struct pointee's field (declaration
+// ordinal) in the same placement, or -1 when unplaced; an explicit
+// placement's padding elements make it differ from the ordinal.
+int64_t sec::rawPointeeFieldPosition(ModuleOp module, Type pointee, unsigned ordinal) {
+  unsigned width = DataLayout(module).getTypeSizeInBits(IndexType::get(module.getContext())).getFixedValue();
+  auto structType = dyn_cast<sec::StructType>(resolveRawPointee(pointee, width));
+  if (!structType || ordinal >= structType.getFields().size())
+    return -1;
+  TargetFacts facts;
+  if (failed(loadTargetFacts(module, facts)))
+    return -1;
+  TargetFacts *previous = currentFacts;
+  currentFacts = &facts;
+  std::optional<FieldPlacement> placement = structPlacement(structType);
+  currentFacts = previous;
+  if (!placement || ordinal >= placement->positions.size())
+    return -1;
+  return placement->positions[ordinal];
+}

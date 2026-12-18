@@ -1,0 +1,63 @@
+module main
+
+// P24-43 emit fixture (package24 §§ 35-38): field, element and variant
+// payload Places, reads and writes through them, for
+// --sec-resolve-layouts and --sec-lower-value-representations at schema 20.
+// The native track does not lower references yet, so this fixture is only
+// emitted and lowered to representation operations.
+
+enum Problem error {
+    Bad,
+}
+
+type Cell struct {
+    v: int,
+    w: int,
+}
+
+type Figure union {
+    Dot(Cell)
+    Empty
+}
+
+fn Field(cell: ref mut Cell) int {
+    let w := ref mut cell.w
+    *w = 4
+    return cell.v
+}
+
+fn Element(at: int) int {
+    let values := [Cell { v: 1, w: 1 }, Cell { v: 2, w: 2 }, Cell { v: 3, w: 3 }]
+    let a := ref values[at]
+    let b := ref values[1]
+    return a.v + b.w
+}
+
+fn Payload(figure: Figure) int {
+    match figure {
+        Dot(ref cell) => {
+            return cell.v
+        }
+        Empty => {
+            return 0
+        }
+    }
+}
+
+fn ResultPayload(input: Result[Cell, Problem]) int {
+    let mut value := input
+    match value {
+        Ok(ref mut cell) => {
+            cell.w = 3
+            return cell.v
+        }
+        Err(_) => {
+            return 0
+        }
+    }
+}
+
+fn main() int {
+    let mut cell := Cell { v: 1, w: 2 }
+    return Field(ref mut cell) + Element(2) + Payload(Figure.Dot(cell))
+}

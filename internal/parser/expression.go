@@ -203,7 +203,8 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 			p.curToken.Line,
 			p.curToken.Column,
 		)
-		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, p.curToken, nil, nil, "%s", message)
+		unexpected := p.curToken
+		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, p.curToken, nil, &unexpected, "%s", message)
 		invalid := p.invalidExpression(p.curToken, message, compilerdiagnostics.ParserInvalidExpression)
 		if p.curToken.Type == lexer.IF {
 			recovery := p.skipUnsupportedConditionalExpression()
@@ -257,8 +258,9 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 			}
 
 		case lexer.LBRACKET:
+			attached := allowsGrammarLayout(layoutAttachedExpression, p.curToken, p.peekToken)
 			p.nextToken()
-			left = p.parseBracketExpression(left)
+			left = p.parseBracketExpression(left, attached)
 
 		case lexer.LBRACE:
 			p.nextToken()
@@ -787,10 +789,12 @@ func (p *Parser) parseMatchFieldPatterns() []*ast.MatchFieldPattern {
 			p.nextToken()
 		case lexer.RBRACE:
 		default:
-			if p.peekToken.Line <= p.curToken.Line {
-				p.addError("expected ',' or '}' after match field pattern at %d:%d", p.peekToken.Line, p.peekToken.Column)
-				return nil
+			if p.peekToken.Type == lexer.IDENT && nextItemOnLaterLine(p.curToken, p.peekToken) {
+				p.recoverMissingSeparator(p.curToken, p.peekToken, "}", "match field")
+				continue
 			}
+			p.addError("expected ',' or '}' after match field pattern at %d:%d", p.peekToken.Line, p.peekToken.Column)
+			return nil
 		}
 	}
 	if p.peekToken.Type != lexer.RBRACE {
@@ -838,7 +842,7 @@ func (p *Parser) parseAwaitExpression() ast.Expression {
 func (p *Parser) parseUnsafeCallExpression() ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextUnsafe)()
 	marker := p.curToken
-	if p.peekToken.Type == lexer.EOF || p.peekToken.Type == lexer.SEMICOLON || p.peekToken.Type == lexer.RBRACE || p.peekToken.Line != marker.Line {
+	if p.peekToken.Type == lexer.EOF || p.peekToken.Type == lexer.SEMICOLON || p.peekToken.Type == lexer.RBRACE || !allowsGrammarLayout(layoutUnsafeCall, marker, p.peekToken) && p.peekToken.Type != lexer.LBRACE {
 		message := "`unsafe` must be followed by a block or by the single call it authorizes"
 		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, marker, nil, nil, "%s", message)
 		return p.invalidExpression(marker, message, compilerdiagnostics.ParserInvalidExpression)
@@ -1090,13 +1094,13 @@ func (p *Parser) parseExplicitGenericCallExpression(left ast.Expression) ast.Exp
 	}
 }
 
-func (p *Parser) parseBracketExpression(left ast.Expression) ast.Expression {
+func (p *Parser) parseBracketExpression(left ast.Expression, attached bool) ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextIndexSlice)()
 	curToken := p.curToken
 	peekToken := p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount := len(p.errors)
-	warningCount := len(p.warnings)
+	checkpoint := p.checkpointRecovery()
+	errorCount := checkpoint.errors
 
 	if identifier, ok := left.(*ast.Identifier); ok && identifier.Value == contextualBit {
 		if extraction := p.parseBitExtractionExpression(identifier); extraction != nil {
@@ -1105,18 +1109,23 @@ func (p *Parser) parseBracketExpression(left ast.Expression) ast.Expression {
 		p.curToken = curToken
 		p.peekToken = peekToken
 		p.l.Restore(lexerState)
-		p.rollbackErrors(errorCount)
-		p.warnings = p.warnings[:warningCount]
+		p.restoreRecovery(checkpoint)
 	}
 
 	rollback := func() {
 		p.curToken = curToken
 		p.peekToken = peekToken
 		p.l.Restore(lexerState)
-		p.rollbackErrors(errorCount)
-		p.warnings = p.warnings[:warningCount]
+		p.restoreRecovery(checkpoint)
 	}
 	generic := p.parseExplicitGenericCallExpression(left)
+	// Only an attached bracket can select an explicit generic call. A
+	// whitespace-separated bracket remains indexing, even before `()`.
+	// Rules: rules/foundations/grammar.md §76(2)–(3).
+	if call, ok := generic.(*ast.CallExpression); ok && len(call.GenericArguments) > 0 && !attached {
+		rollback()
+		return p.parseIndexOrSliceExpression(left)
+	}
 	if _, literal := generic.(*ast.StructLiteral); literal && len(p.errors) > errorCount {
 		// `x[i] {` is speculatively a generic struct literal, but a brace
 		// whose content is no literal may open a try handler block or a
@@ -1387,7 +1396,7 @@ func (p *Parser) parseCallArguments() ([]ast.Expression, bool) {
 func (p *Parser) callArgumentsEndWithoutParen(open lexer.Token) bool {
 	next := p.peekToken
 	boundary := next.Type == lexer.RBRACE ||
-		next.Line > open.Line && p.isStatementStart(next.Type) && !p.isExpressionStart(next.Type)
+		startsLaterSourceLine(open, next) && p.isStatementStart(next.Type) && !p.isExpressionStart(next.Type)
 	if !boundary {
 		return false
 	}
@@ -1622,7 +1631,7 @@ func (p *Parser) skipPatternEntry(start lexer.Token) RecoveryEvent {
 		if atTop && p.peekToken.Type == lexer.RBRACE {
 			break
 		}
-		if atTop && p.peekToken.Line > start.Line && (p.peekToken.Type == lexer.UNDERSCORE || p.isExpressionStart(p.peekToken.Type)) {
+		if atTop && startsLaterSourceLine(start, p.peekToken) && (p.peekToken.Type == lexer.UNDERSCORE || p.isExpressionStart(p.peekToken.Type)) {
 			break
 		}
 		if !delimiters.canConsume(p.peekToken.Type) {
@@ -1813,8 +1822,7 @@ func (p *Parser) parseAdjacentUnitAnnotation() (adjacentUnitAnnotation, bool) {
 	if p.peekToken.Type != lexer.LT {
 		return adjacentUnitAnnotation{}, false
 	}
-	endLine, endColumn := p.curToken.EndPosition()
-	if p.peekToken.Line != endLine || p.peekToken.Column != endColumn {
+	if !allowsGrammarLayout(layoutAttachedExpression, p.curToken, p.peekToken) {
 		return adjacentUnitAnnotation{}, false
 	}
 	curToken, peekToken := p.curToken, p.peekToken
@@ -1830,7 +1838,7 @@ func (p *Parser) parseAdjacentUnitAnnotation() (adjacentUnitAnnotation, bool) {
 	unit := ""
 	for {
 		p.nextToken()
-		if p.curToken.Line != open.Line {
+		if !allowsGrammarLayout(layoutQuantityBody, open, p.curToken) {
 			return restore()
 		}
 		if p.curToken.Type == lexer.GT {
@@ -2096,16 +2104,14 @@ func (p *Parser) parseUnitConversionExpression(left ast.Expression) ast.Expressi
 	curToken := p.curToken
 	peekToken := p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount := len(p.errors)
-	warningCount := len(p.warnings)
+	checkpoint := p.checkpointRecovery()
 
 	unit, unitExpression := p.parseUnit()
 	if unit == "" || p.peekToken.Type != lexer.LPAREN {
 		p.curToken = curToken
 		p.peekToken = peekToken
 		p.l.Restore(lexerState)
-		p.rollbackErrors(errorCount)
-		p.warnings = p.warnings[:warningCount]
+		p.restoreRecovery(checkpoint)
 		return nil
 	}
 
@@ -2248,7 +2254,7 @@ func (p *Parser) parseRangeOrExpression() ast.Expression {
 // Rules: rules/foundations/operators.md — "Line-start dereference statements"
 // (MD-063); rules/tooling/formatter.md — § 9(13) leading operators.
 func (p *Parser) dereferenceAssignmentLineAhead() bool {
-	if p.peekToken.Type != lexer.ASTERISK || p.peekToken.Line <= p.curToken.Line {
+	if p.peekToken.Type != lexer.ASTERISK || !allowsGrammarLayout(layoutDereferenceStatement, p.curToken, p.peekToken) {
 		return false
 	}
 	state := p.l.Snapshot()
@@ -2516,7 +2522,7 @@ func isShapedMetadataLiteralType(name string) bool {
 //   - rules/memory/ownership.md — §10 "Explicit move syntax"
 func (p *Parser) rejectLegacyWordMoveArgument(arg ast.Expression) (ast.Expression, bool) {
 	identifier, ok := arg.(*ast.Identifier)
-	if !ok || identifier.Value != contextualMove || p.peekToken.Line != identifier.Token.Line ||
+	if !ok || identifier.Value != contextualMove || !sameSourceLine(identifier.Token, p.peekToken) ||
 		!p.isExpressionStart(p.peekToken.Type) || p.peekToken.Type == lexer.LPAREN || p.peekToken.Type == lexer.LBRACKET {
 		return nil, false
 	}

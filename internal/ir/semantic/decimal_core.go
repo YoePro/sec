@@ -178,9 +178,7 @@ func (fb *functionBuilder) buildDecimalCoreMember(expr ast.Expression, member *a
 			if point, routed := fb.contractFailurePoint(expr); routed {
 				contractPoint = &point
 			}
-			if err := fb.emitFixedScaleContractChecks(result, carrier, fixed.Scale, fixed.Checks, contractPoint, expr, loc); err != nil {
-				return builtValue{}, err
-			}
+			return fb.emitFixedScaleContractChecks(result, carrier, valueType, fixed.Scale, fixed.Checks, contractPoint, expr, loc)
 		}
 		return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{result.id}, Location: loc}, valueType), nil
 	}

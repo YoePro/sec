@@ -868,3 +868,183 @@ ordinary `named.convert`.
 - P22-21..24: schema 18, `sec.contract.*` emission and
   `--sec-verify-named-contracts`.
 - The decimal predicate transport, including MD-049 fixed-scale checks.
+
+## P22-21..24 — Schema 18, emission and `--sec-verify-named-contracts` (2026-12-18, Claude)
+
+Closes P22-21, P22-22, P22-23 and P22-24, and advances P22-25 (its pass is
+registered). The exact spellings are in dialect v18 § 12.
+
+**Before.** Schema 18 was not installed. Semantic IR's `contract.check`
+became a `cf.br` block argument, and `named.construct-validated` became
+`sec.named.convert`. Contract identity did not reach Sec MLIR.
+
+**Now.**
+
+- **Dialect (P22-21).** Schema 18 is accepted and adds:
+  - `sec.contract.check (value, accepted : i1) -> i1`, with the properties
+    `contract_target`, `contract_kind`, `contract_origin_type`,
+    `contract_declaration_index`, `contract_predicate_plan_id` and
+    `contract_proof`;
+  - `sec.contract.validated_named (value, checks…) -> !sec.named`, with
+    `contract_sequence`;
+  - the module table `sec.named_contracts`;
+  - `sec.contract_proof = "prevalidated-default"` on `sec.named.convert`.
+
+  `!sec.named` and the core enum/union errors are reused. No
+  `sec.contract.violation` and no new type are added. The operation
+  verifiers check:
+  - the schema;
+  - the admitted ContractKind names; `Regex` is never admitted;
+  - kind/carrier applicability; fixed arrays are the only collection;
+  - the carrier type, the sequence order and check attribution.
+- **Emission (P22-22).** From schema 18 the emitter writes the verified
+  Semantic IR plans as the new operations and the table from the
+  `ContractFacts` origins. The source location is the operation's `loc`.
+  - Schema 17 and earlier are unchanged.
+  - The default and CLI schemas are unchanged.
+  - A test-only hook (`explicitDialectSchema`, set through
+    `SEC_TEST_DIALECT_SCHEMA` in the CLI test subprocess) runs native
+    programs at schema 18.
+- **Verifier (P22-23).** `--sec-verify-named-contracts` runs with every
+  track verification. It checks:
+  - plan match: kind, declaring type and declaration index;
+  - one guarding `cf.cond_br` ending the check's block, with polarity;
+  - single-predecessor edges;
+  - the exact `ContractError.Violation` payload, wrapped only in
+    `ConversionError.Contract`, or the `ContractFailure` panic;
+  - intrinsic success before a candidate check;
+  - ordered success dominance of the construction;
+  - no runtime `sec.named.convert` into a constrained type, except a widening
+    from a derived type, a constant, a prevalidated default, or an MD-049
+    fixed-scale type.
+- **Lowering.** `--sec-lower-named-contract-predicates` runs first in
+  `--sec-lower-to-llvm` and replaces the markers with the accepted flag and
+  `sec.named.convert`. Float `in` and plan-driven predicate lowering remain
+  P22-25.
+- **Fixtures (P22-24).**
+  - `named-contracts.mlir`: round trip, verification and lowering.
+  - `invalid-named-contract-ops.mlir`: 17 negatives, covering unknown kind,
+    regex, inapplicable kinds and unsupported collection families, carrier,
+    proof, reordered, misattributed, other value, missing/extra checks,
+    unknown proof, duplicate table origin, regex in the table, schema 17,
+    and a misplaced proof attribute.
+  - `Analysis/invalid-named-contracts.mlir`: 16 negatives, covering missing
+    plan, plan range, misattribution, wrong origin index, swapped edges,
+    wrong payload index/kind, ConversionError substitution, wrong panic
+    reason, a reused check, reordered checks, failure edge into the
+    construction, unchecked construction, intrinsic order, sequence length
+    and sequence kinds.
+
+**Tests.**
+
+- `TestNamedContractsEmitAtSchema18Only`: schema 17 has no schema-18
+  spelling; schema 18 has the table and the operations, verifies, and
+  rejects a misattributed check and an unchecked construction.
+- `TestNamedContractsRunAtSchema18`: all twelve native named-contract and
+  fixed-scale decimal fixtures build at schema 18 and exit 42; a violation
+  without `try` traps.
+- The unknown-schema boundary in `emitter_options_test.go`,
+  `ownership_capabilities_test.go` and `slice_verification_matrix_test.go`
+  moved from 18 to 19.
+- `TestVerifySecUsesSecAwareDriver` expects the new pass.
+
+**Remaining.** P22-19 (checked assignment commit), P22-25 (float `in`,
+plan-driven predicate lowering), and making schema 18 the default emission
+schema together with the earlier schema switches.
+
+## P22-19 — Checked named assignment commit (2026-12-18, Claude)
+
+Closes P22-19 and the rest of P22-16.
+
+**Before.** `try p = Percent(x)` was rejected in Semantic IR, and Sema gave
+every try assignment into a constrained target the `ContractError` channel.
+
+**Now.**
+
+- **Sema.** The error channel follows the right-hand side (owner decision
+  2026-12-18). A checked conversion uses `ConversionError` and protects its
+  own intrinsic and contract points; checks inside its argument keep their
+  own behavior. Other value checks (`try p += n`, `try p = q`) keep
+  `ContractError`. contracts.md § 12(2) and errorhandling.md § 23 state this.
+- **Semantic IR.** `CheckedNamedAssignmentCommitPlan` sits on the
+  `named.construct-validated` that a constrained assignment stores. It holds:
+  - the form, `try` or `panic`;
+  - the transfer: `copy`, or `replace-owned` from the assignment's P17
+    replacement fact;
+  - for the try form, the `ConversionError` channel.
+
+  It prints as `{commit=form:transfer[:!channel]}`.
+- **Lowering.** The conversion is built once with its points routed to the
+  ConversionError failure edge. The success edge stores through the ordinary
+  assignment lowering of the target. The failure edge propagates, fails the
+  test invocation or enters the local handlers. The destination is unchanged
+  there: no old destructor runs and no cleanup registration changes.
+- **Rejected.** A place whose evaluation must precede the conversion
+  (operators.md § 12(3)) is rejected, not reordered. Examples are an index
+  with a call, or an index that is not proven.
+- **Verifier.** Checks the form/transfer vocabulary and the try-only
+  ConversionError channel.
+
+**Tests.**
+
+- `TestCheckedNamedAssignmentCommit`, `TestCheckedNamedAssignmentCommitVerifier`
+  (four tamper cases) and `TestCheckedNamedAssignmentRejectsEffectfulPlace`.
+- Native `TestCheckedNamedAssignmentRuns`: local, field and constant element,
+  propagation and handlers. Failures leave the old value. Intrinsic
+  OutOfRange, Range and Even all leave through ConversionError. Exit 42.
+  The referent form is checked through Semantic IR, because the native track
+  does not lower references yet.
+
+## P22-25 — Predicate lowering and variable-scale decimal membership (2026-12-18, Claude)
+
+Closes P22-25.
+
+**Findings.**
+- Float `in` was already lowered from the plan: ordered equality per member,
+  and NaN only by classification. `named_contract_noalloc` runs it at the
+  default schema and at schema 18. The todo note was out of date.
+- The predicates are plan-driven. Semantic IR expands each resolved
+  predicate plan into exact Arith/CF operations that meet in
+  `contract.check`. The check keeps the origin and the declaration ordinal
+  until `--sec-lower-named-contract-predicates` replaces it with its
+  accepted flag. This meets § 25 without rewriting established code.
+
+**New.**
+- **Sema.** A named decimal without a fixed scale (MD-049 § 1(3)(d)) gets
+  ordinary `In` predicates with exact members (`ResolvedDecimalValue`, the
+  smallest exact scale). Gates:
+  - another source type (intrinsic conversion), a unit-bearing operand and
+    any other contract family stay explicitly unavailable;
+  - constant arguments keep their Sema proof.
+- **Semantic IR.** The predicate compares the value with each member through
+  `decimal.compare eq`, so the match is numeric and does not depend on scale.
+  It then goes through `contract.check` and `named.construct-validated`. Its
+  try form gives `ConversionError.Contract(ContractError.Violation { In, … })`
+  and its panic form gives ContractFailure. The readiness map admits `In` for
+  decimal and decimal128 carriers.
+
+**Tests.**
+- `TestDecimalMembershipContractCheck` and
+  `TestDecimalMembershipContractGatesIntrinsicSource`.
+- The native fixture `named_contract_decimal_membership` in
+  `TestNamedContractConversionRuns` and at schema 18 in
+  `TestNamedContractsRunAtSchema18`.
+- `TestDecimalMembershipConversionPanics` (trap).
+
+**Fixed-scale decimal (also closed here).**
+- Conversions, T op T and checked core members of a fixed-scale decimal type
+  now check their grid contracts as `contract.check`, with an exact
+  `decimal.compare` expansion. The plan holds the ContractFacts position and
+  the public source ordinal. The value is published only through
+  `named.construct-validated`. The verifier no longer exempts fixed-scale
+  types from the rule against unchecked `named.convert`.
+- Decimal types now carry contract origins. The scale clause has no fact but
+  counts in source order. `ContractFact.DeclarationIndex` is the fact
+  position.
+- **Bug fixed.** `ConversionError.Contract` reported the effective index
+  instead of the declaring type's local ordinal. For
+  `type Sub Price in [2.5, 50] range 2..60` over
+  `type Price decimal range 0..100 scale 2`, Sub's membership was reported
+  as index 2 instead of 0.
+- Tests: `TestFixedScaleDecimalContractChecks` and the native
+  `decimal_fixed_scale_origins` at the default schema and at schema 18.

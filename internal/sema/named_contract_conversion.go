@@ -40,6 +40,16 @@ type ResolvedContractPredicate struct {
 	// an equality comparison.
 	FloatValues []uint64
 	FloatNaN    bool
+	// DecimalValues are the exact members of an In check on a variable-scale
+	// decimal carrier, each at its smallest exact scale; the check compares
+	// numerically, so a member matches every scale of its value.
+	DecimalValues []ResolvedDecimalValue
+}
+
+// ResolvedDecimalValue is the exact value Coefficient × 10^(-Scale).
+type ResolvedDecimalValue struct {
+	Coefficient *big.Int
+	Scale       int32
 }
 
 // ResolvedNamedContractConversion is Sema's detached plan for a runtime
@@ -108,6 +118,11 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		return
 	}
 	if carrier.Kind == DecimalType {
+		if _, fixed := fixedDecimalScaleContract(target); !fixed {
+			recordVariableScaleDecimalConversion(&plan, runtime)
+			a.publishNamedContractProofs(call, plan)
+			return
+		}
 		recordFixedScaleDecimalConversion(&plan)
 		a.resolvedNamedContractConversions[call] = plan
 		return
@@ -218,6 +233,64 @@ func recordFixedScaleDecimalConversion(plan *ResolvedNamedContractConversion) {
 		fixed := int32(scale.Value)
 		plan.FixedScale, plan.DecimalChecks = &fixed, checks
 	}
+}
+
+// recordVariableScaleDecimalConversion completes the plan of a runtime
+// conversion into a constrained decimal type without a fixed scale (MD-049
+// § 1(3)(d): no explicit, inherited or range-derived scale): the value keeps
+// its own scale, and each membership contract compares it numerically with
+// the exact members in source order. The source must already have the
+// carrier type; another source, a unit-bearing operand and any other
+// contract family stay explicitly unavailable.
+// Rules: rules/types/contracts.md — §§ 5, 12, 13.1;
+// rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — §§ 1(3), 9(1), 16(4);
+// rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 14, 25.
+func recordVariableScaleDecimalConversion(plan *ResolvedNamedContractConversion, runtime bool) {
+	switch {
+	case hasUnitSemantics(plan.SourceType) || hasUnitSemantics(plan.CarrierType) || !plan.SourceType.Dimension.IsZero():
+		plan.Unavailable = "unit-bearing conversion into a variable-scale decimal"
+		return
+	case !sameConcreteType(plan.SourceType, plan.CarrierType):
+		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(plan.SourceType) + " to " + typeDisplayName(plan.CarrierType)
+		return
+	case !runtime:
+		return
+	}
+	for index, contract := range plan.TargetType.Contracts {
+		membership, ok := contract.(MembershipContract)
+		if !ok {
+			plan.Unavailable = contractProofKind(contract) + " contract on a variable-scale decimal carrier"
+			return
+		}
+		predicate := resolvedContractPredicate(plan.TargetType, index)
+		predicate.Kind = "In"
+		for _, member := range membership.Values {
+			value, exact := exactDecimalValue(member.Exact)
+			if !exact {
+				plan.Unavailable = "membership value without an exact decimal value"
+				return
+			}
+			predicate.DecimalValues = append(predicate.DecimalValues, value)
+		}
+		plan.Predicates = append(plan.Predicates, predicate)
+	}
+}
+
+// exactDecimalValue writes a finite decimal rational at its smallest exact
+// nonnegative scale.
+// Rules: rules/types/contracts.md — § 5.
+func exactDecimalValue(value *big.Rat) (ResolvedDecimalValue, bool) {
+	if value == nil {
+		return ResolvedDecimalValue{}, false
+	}
+	scaled := new(big.Rat).Set(value)
+	for scale := int32(0); scale <= maxFixedScaleMagnitude; scale++ {
+		if scaled.IsInt() {
+			return ResolvedDecimalValue{Coefficient: new(big.Int).Set(scaled.Num()), Scale: scale}, true
+		}
+		scaled.Mul(scaled, big.NewRat(10, 1))
+	}
+	return ResolvedDecimalValue{}, false
 }
 
 // ResolvedNamedContractConversionOf returns a detached copy of the recorded

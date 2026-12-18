@@ -1,9 +1,9 @@
 # Sec MLIR Dialect — Schema v18 (Named Contracts)
 
-- **Status:** Target schema specification; dependent on v17 being installed
+- **Status:** Installed as an explicit schema (2026-12-18, P22-21..24; see § 12); the emitter's default schema is unchanged
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
-- **Document revision:** 1.0
+- **Last updated:** 2026-12-18 (schema 18 installed; contract operations, module table and --sec-verify-named-contracts)
+- **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/dialect-versions/sec_mlir_dialect_v18.md`
 - **Replaces:** None; additive package amendment only
@@ -69,3 +69,68 @@ All new ops and attrs require deterministic custom/generic parse-print and verif
 ## § 11. No runtime or physical layout
 
 No mandatory object metadata or contract runtime table; no nominal data field; no LLVM exception/contract trap. The contract is validated semantically; representation may be erased only when proof is retained.
+
+## § 12. Implementation notes (2026-12-18)
+
+1. **Version.** The dialect accepts schema 18. The emitter writes it only on
+   explicit request (`EmitOptions.DialectVersion = 18`); the default and the
+   CLI schemas are unchanged. Schema 17 and earlier keep the block-argument
+   form of a contract check and the nominal `sec.named.convert`. Semantic IR
+   stays version 1 (package22 § 23).
+2. **`sec.contract.check`.** The operands are the carrier value and its
+   `accepted : i1` flag. Semantic IR has already expanded the predicate with
+   ordinary operations (package22 § 23 permits this), so the operation
+   *references* its immutable plan rather than interpreting one (§ 3). The
+   properties are:
+   - `contract_target`: the named type;
+   - `contract_kind`: the core `ContractKind` case name;
+   - `contract_origin_type`: the identity of the declaring type;
+   - `contract_declaration_index`;
+   - `contract_predicate_plan_id`: the effective ordinal into the
+     `sec.named_contracts` entry of the target;
+   - `contract_proof`: always `runtime-check`, because a proven contract has
+     no check.
+
+   The source location is the operation's MLIR location; there is no separate
+   `sec.source_location` attribute. The operation is not `Pure`, so nothing
+   folds, merges or drops a check before lowering.
+3. **`sec.contract.validated_named`.** It is added because `sec.named.convert`
+   cannot carry the success precondition (§ 4). The operands are the carrier
+   value and, in order, the result of every runtime check. The
+   `contract_sequence` property lists every effective contract as
+   `{index, kind, proof}`, where `proof` is `runtime-check` or `proven-true`.
+4. **Module table.** `sec.named_contracts` maps each constrained nominal
+   identity to its effective contracts in order, each written as
+   `{kind, origin, declaration_index}`. Fixed-scale decimal types are included;
+   their grid stays with `sec.decimal_fixed_scales` (MD-049).
+5. **Prevalidated defaults.** A compiler-synthesized default that Sema proved
+   valid is `sec.named.convert` with `sec.contract_proof =
+   "prevalidated-default"`. No other operation may carry that attribute.
+6. **No `sec.contract.violation`.** Violations use `sec.enum.constant` and
+   `sec.union.construct` (§ 5).
+7. **Verifier (§ 9).** The operation verifiers check:
+   - the schema;
+   - the admitted kinds; `Regex` is never admitted before MD-010;
+   - kind/carrier applicability; collections are fixed arrays only;
+   - the carrier type;
+   - the sequence order;
+   - check attribution.
+
+   `--sec-verify-named-contracts` checks the table and the control flow:
+   - plan match;
+   - one guarding `cf.cond_br`, with polarity;
+   - single-predecessor edges;
+   - the exact `ContractError.Violation { Kind, DeclarationIndex }` payload,
+     wrapped only in `ConversionError.Contract`, or the `ContractFailure`
+     panic;
+   - intrinsic success before a candidate check;
+   - ordered success dominance of the construction;
+   - no runtime `sec.named.convert` into a constrained type, except a widening
+     from a derived type, a constant, a prevalidated default, or a fixed-scale
+     decimal type.
+
+   Early destination commit cannot be expressed: the nominal value exists
+   only after the construction. Checked assignment commit belongs to P22-19.
+8. **Lowering.** `--sec-lower-named-contract-predicates` runs first in
+   `--sec-lower-to-llvm`. It replaces each check with its accepted flag and
+   each construction with `sec.named.convert`.

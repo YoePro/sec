@@ -408,6 +408,7 @@ func (r *diagnosticReporter) occurrenceSummary() diagnosticSummary {
 // exitCLI flushes pending machine-readable diagnostics before terminating
 // the process with code.
 func exitCLI(code int) {
+	removeTempOutputs()
 	cliDiagnostics.finish()
 	os.Exit(code)
 }

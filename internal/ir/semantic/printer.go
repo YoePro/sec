@@ -360,6 +360,27 @@ func formatOperation(out *strings.Builder, op Operation) {
 		if op.Kind == OpStringIndexOf {
 			fmt.Fprintf(out, " start=%%%d", op.Operands[2])
 		}
+	case OpInlineAsm:
+		fmt.Fprintf(out, " %q", op.InlineAsm.Template)
+		for i, operand := range op.Operands {
+			fmt.Fprintf(out, " %s(%%%d)", op.InlineAsm.Inputs[i], operand)
+		}
+		fmt.Fprintf(out, " outputs=%v clobbers=%v", op.InlineAsm.Outputs, op.InlineAsm.Clobbers)
+	case OpStringDataPointer, OpRawPointerToUint:
+		fmt.Fprintf(out, " %%%d", op.Operands[0])
+	case OpRawPointerRead, OpRawPointerWrite, OpRawPointerOffset, OpRawPointerAddBytes, OpRawPointerDifference, OpRawPointerFromUint, OpRawPointerNull:
+		for i, operand := range op.Operands {
+			if i > 0 {
+				out.WriteString(",")
+			}
+			fmt.Fprintf(out, " %%%d", operand)
+		}
+	case OpRawPointerField:
+		fmt.Fprintf(out, " %%%d field=#%d", op.Operands[0], op.StructField)
+	case OpRawPointerElement:
+		fmt.Fprintf(out, " %%%d[%%%d]", op.Operands[0], op.Operands[1])
+	case OpRawPointerCompare:
+		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
 	case OpSliceLength, OpStringRuneLength, OpStringViewByteLength, OpStringByteLength:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		if op.ReferenceGuard != 0 {
@@ -425,7 +446,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " $%d", op.Storage)
 	case OpStorageInit, OpStorageStore:
 		fmt.Fprintf(out, " $%d, %%%d", op.Storage, op.Operands[0])
-	case OpStorageLoad, OpStorageInitEmpty, OpStorageIsEmpty:
+	case OpStorageLoad, OpStorageInitEmpty, OpStorageIsEmpty, OpStorageAddress:
 		fmt.Fprintf(out, " $%d", op.Storage)
 	case OpStaticLoad:
 		fmt.Fprintf(out, " @%d", op.Static)

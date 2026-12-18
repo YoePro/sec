@@ -3,6 +3,8 @@ package semantic
 import (
 	"fmt"
 
+	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 )
 
@@ -60,4 +62,183 @@ func verifyRawPointerType(types *TypeTable, id TypeID, typ Type) error {
 		return fmt.Errorf("raw pointer !%d carries incompatible type facts", id)
 	}
 	return nil
+}
+
+// The raw-pointer operations of the unsafe syscall boundary: the data address
+// of a string value (string.Ptr, CKM-PTR-VALUE) and the address of a raw
+// pointer as a target-sized uint (raw_pointers.md § 9). Neither reads memory
+// nor attaches non-null, bounds, provenance or lifetime facts (§§ 32-33).
+const (
+	// OpStringDataPointer yields the payload address of a string value as
+	// RawPtr[byte]; the address of an empty string is unspecified and never
+	// readable (layout.md § 20(6)).
+	OpStringDataPointer OpKind = "string.data-ptr"
+	// OpRawPointerToUint is uint(ptr): the full target-width address, never
+	// truncated (raw_pointers.md § 9(2), (4)).
+	OpRawPointerToUint OpKind = "raw-pointer.to-uint"
+	// OpRawPointerCompare is == or != (IntegerCompare eq/ne) of two
+	// compatible raw pointers: address identity only (§ 16).
+	OpRawPointerCompare OpKind = "raw-pointer.compare"
+)
+
+// buildRawPointerEquality lowers Sema's raw-pointer equality plan: both
+// operands evaluated once, left to right, then one address comparison.
+// Rules: rules/memory/raw_pointers.md — §§ 16(1)-(5).
+func (fb *functionBuilder) buildRawPointerEquality(expr ast.Expression) (builtValue, bool, error) {
+	infix, ok := expr.(*ast.InfixExpression)
+	if !ok {
+		return builtValue{}, false, nil
+	}
+	plan, ok := fb.owner.analyzer.ResolvedOperatorOf(infix)
+	if !ok || (plan.Kind != sema.ResolvedRawPointerCompareEQ && plan.Kind != sema.ResolvedRawPointerCompareNE) || plan.RightType == nil {
+		return builtValue{}, false, nil
+	}
+	boolType, err := fb.boolType()
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	operands := make([]ValueID, 2)
+	for i, side := range []struct {
+		expr ast.Expression
+		typ  sema.Type
+	}{{infix.Left, plan.LeftType}, {infix.Right, *plan.RightType}} {
+		id, err := fb.owner.internType(side.typ)
+		if err != nil {
+			return builtValue{}, true, err
+		}
+		value, err := fb.buildExpr(side.expr, id)
+		if err != nil {
+			return builtValue{}, true, err
+		}
+		operands[i] = value.id
+	}
+	predicate := IntegerCompareEQ
+	if plan.Kind == sema.ResolvedRawPointerCompareNE {
+		predicate = IntegerCompareNE
+	}
+	return fb.result(Operation{Kind: OpRawPointerCompare, Operands: operands, IntegerCompare: predicate, Location: location(infix.Token)}, boolType), true, nil
+}
+
+// buildStringDataPointer lowers the unsafe string.Ptr property; Sema has
+// already authorized the unsafe read and typed it RawPtr[byte].
+// Rules: rules/memory/raw_pointers.md — §§ 17(7), 32;
+// rules/memory/layout.md — § 20(6).
+func (fb *functionBuilder) buildStringDataPointer(receiver ast.Expression, at lexer.Token, typeID TypeID) (builtValue, error) {
+	if !isRawPointerType(fb.owner.module.Types, typeID) {
+		return builtValue{}, fb.unsupported("string.Ptr without its RawPtr[byte] type", at)
+	}
+	source, err := fb.buildStringOperand(receiver, at)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.result(Operation{Kind: OpStringDataPointer, Operands: []ValueID{source.id}, Location: location(at)}, typeID), nil
+}
+
+// buildRawPointerConversion lowers uint(ptr) of a RawPtr operand and
+// RawPtr[T](address) of a builtin uint; other conversions are not handled.
+// Rules: rules/memory/raw_pointers.md — § 9(2), (4), (7), (9).
+func (fb *functionBuilder) buildRawPointerConversion(call *ast.CallExpression) (builtValue, bool, error) {
+	if len(call.Arguments) != 1 {
+		return builtValue{}, false, nil
+	}
+	source, ok := fb.owner.analyzer.ResolvedTypeOf(call.Arguments[0])
+	if ok && source.Kind == sema.UintType && source.Name == "uint" && !source.Named && !source.Declared {
+		return fb.buildUintToRawPointer(call)
+	}
+	if !ok || source.Kind != sema.RawPtrType || source.Named || source.Declared {
+		return builtValue{}, false, nil
+	}
+	result, ok := fb.owner.analyzer.ResolvedTypeOf(call)
+	if !ok || result.Kind != sema.UintType || result.Named || result.Declared || result.Name != "uint" {
+		return builtValue{}, false, nil
+	}
+	argument, err := fb.owner.internType(source)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	pointer, err := fb.buildExpr(call.Arguments[0], argument)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	uintType := fb.owner.module.Types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
+	return fb.result(Operation{Kind: OpRawPointerToUint, Operands: []ValueID{pointer.id}, Location: location(call.Token)}, uintType), true, nil
+}
+
+// verifyRawPointerOperation checks the operand and result kinds of the two
+// raw-pointer operations.
+// Rules: rules/memory/raw_pointers.md — §§ 9, 32.
+func verifyRawPointerOperation(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	if op.Kind == OpRawPointerCompare {
+		return verifyRawPointerCompare(types, op, values)
+	}
+	if len(op.Operands) != 1 || len(op.Results) != 1 || len(op.Successors) != 0 {
+		return fmt.Errorf("%s requires one operand and one result", op.Kind)
+	}
+	operand, ok := values[op.Operands[0]]
+	if !ok {
+		return fmt.Errorf("%s uses an undefined value", op.Kind)
+	}
+	result, _ := types.Lookup(op.Results[0].Type)
+	switch op.Kind {
+	case OpStringDataPointer:
+		source, _ := types.Lookup(operand.Type)
+		element, _ := types.Lookup(result.Element)
+		if source.Kind != TypeString || result.Kind != TypeRawPointer || element.Kind != TypeByte {
+			return fmt.Errorf("string.data-ptr requires a string value and returns RawPtr[byte]")
+		}
+	case OpRawPointerToUint:
+		source, _ := types.Lookup(operand.Type)
+		if source.Kind != TypeRawPointer || result.Kind != TypeUint || result.Name != "uint" || !result.TargetSize {
+			return fmt.Errorf("raw-pointer.to-uint requires a RawPtr and returns uint")
+		}
+	}
+	return nil
+}
+
+// verifyRawPointerCompare checks eq/ne over two raw pointers with the same
+// pointee and a bool result.
+// Rules: rules/memory/raw_pointers.md — § 16.
+func verifyRawPointerCompare(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	if len(op.Operands) != 2 || len(op.Results) != 1 || len(op.Successors) != 0 {
+		return fmt.Errorf("raw-pointer.compare requires two operands and one result")
+	}
+	if op.IntegerCompare != IntegerCompareEQ && op.IntegerCompare != IntegerCompareNE {
+		return fmt.Errorf("raw-pointer.compare admits only eq and ne")
+	}
+	left, lok := values[op.Operands[0]]
+	right, rok := values[op.Operands[1]]
+	if !lok || !rok {
+		return fmt.Errorf("raw-pointer.compare uses an undefined value")
+	}
+	lt, _ := types.Lookup(left.Type)
+	rt, _ := types.Lookup(right.Type)
+	result, _ := types.Lookup(op.Results[0].Type)
+	if lt.Kind != TypeRawPointer || rt.Kind != TypeRawPointer || lt.Element != rt.Element || result.Kind != TypeBool {
+		return fmt.Errorf("raw-pointer.compare requires two compatible raw pointers and returns bool")
+	}
+	return nil
+}
+
+// buildUintToRawPointer lowers RawPtr[T](address) of a builtin uint: the
+// whole target-width address becomes an unchecked raw pointer (§ 9(1), (3)).
+// Rules: rules/memory/raw_pointers.md — § 9.
+func (fb *functionBuilder) buildUintToRawPointer(call *ast.CallExpression) (builtValue, bool, error) {
+	result, ok := fb.owner.analyzer.ResolvedTypeOf(call)
+	if !ok || result.Kind != sema.RawPtrType || result.Named || result.Declared {
+		return builtValue{}, false, nil
+	}
+	pointerType, err := fb.owner.internType(result)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	authorizedAt, ok := fb.rawAccessAuthorization(call)
+	if !ok {
+		return builtValue{}, true, fb.unsupported("uint-to-RawPtr conversion without retained unsafe authorization", call.Token)
+	}
+	uintType := fb.owner.module.Types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
+	address, err := fb.buildExpr(call.Arguments[0], uintType)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	return fb.result(Operation{Kind: OpRawPointerFromUint, Operands: []ValueID{address.id}, UnsafeAuthorization: &authorizedAt, Location: location(call.Token)}, pointerType), true, nil
 }

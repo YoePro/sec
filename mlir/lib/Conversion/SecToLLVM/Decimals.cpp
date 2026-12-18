@@ -2209,10 +2209,25 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
                            sec::ArrayLenOp::getOperationName(),
                            sec::ArrayIndexInBoundsOp::getOperationName(),
                            sec::ArrayExtractOp::getOperationName(),
-                           sec::ArrayReplaceOp::getOperationName()})
+                           // P24-46: schema-20 storage Places and their
+                           // representation operations carry the carrier too.
+                           sec::PlaceStorageOp::getOperationName(),
+                           sec::PlaceArrayIndexInBoundsOp::getOperationName(),
+                           sec::ReprProjectFieldOp::getOperationName(),
+                           sec::ReprProjectElementOp::getOperationName(),
+                           sec::ReprProjectVariantOp::getOperationName(),
+                           sec::ReprLoadValidatedOp::getOperationName(),
+                           sec::ReprStoreValidatedOp::getOperationName(),
+                           sec::ArrayReplaceOp::getOperationName(),
+                           // Raw access to a decimal-carrying pointee moves
+                           // the carrier; storage.address follows its slot.
+                           sec::StorageAddressOp::getOperationName(),
+                           sec::RawPtrReadOp::getOperationName(),
+                           sec::RawPtrWriteOp::getOperationName()})
       patterns.add<DecimalTransportLowering>(converter, context, name);
     if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
-      signalPassFailure();
+      return signalPassFailure();
+    sec::convertLayoutTableTypes(getOperation(), converter);
   }
 };
 

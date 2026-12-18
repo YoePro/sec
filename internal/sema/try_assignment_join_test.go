@@ -44,7 +44,7 @@ fn MaybeReinitialized(raw: string, label: Label) void {
     Release(<-current)
 }
 
-fn Reinitialized(raw: string, label: Label) Result[void, ContractError] {
+fn Reinitialized(raw: string, label: Label) Result[void, ConversionError] {
     let mut current := label
     Release(<-current)
     try current = Label(raw) {
@@ -54,7 +54,7 @@ fn Reinitialized(raw: string, label: Label) Result[void, ContractError] {
     return Ok()
 }
 
-fn ReturningHandlerMove(raw: string, label: Label, text: string) Result[void, ContractError] {
+fn ReturningHandlerMove(raw: string, label: Label, text: string) Result[void, ConversionError] {
     let mut current := label
     try current = Label(raw) {
         Err(error) => {

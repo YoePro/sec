@@ -58,5 +58,11 @@ fn main() int {
     if !copiedEquals(copyOf(text), "Hej π") || copiedEquals(copyOf(wide), text) {
         return 10
     }
+    // A combining mark is its own scalar: e + U+0301 is two runes and three
+    // UTF-8 bytes, and differs from the precomposed é (no normalization).
+    let combined := "e\u{301}"
+    if combined.Len != 2 || combined.SizeOf != 3 || combined == "é" {
+        return 11
+    }
     return 0
 }

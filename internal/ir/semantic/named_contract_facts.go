@@ -42,8 +42,10 @@ type ContractFact struct {
 // Rules: rules/types/contracts.md — §§ 6–10, 12(1).
 func namedContractFacts(t sema.Type) ([]ContractFact, error) {
 	var facts []ContractFact
-	for index, contract := range t.Contracts {
-		fact := ContractFact{DeclarationIndex: index}
+	for _, contract := range t.Contracts {
+		// The effective index is the fact's own position: a decimal Scale
+		// clause has no fact (it travels as FixedScale).
+		fact := ContractFact{DeclarationIndex: len(facts)}
 		switch c := contract.(type) {
 		case sema.RangeContract:
 			fact.Kind, fact.Exclusive = "Range", c.Exclusive

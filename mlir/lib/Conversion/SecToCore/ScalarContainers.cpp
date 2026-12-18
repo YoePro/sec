@@ -1,5 +1,6 @@
 #include "ScalarContainers.h"
 
+#include "mlir/IR/BuiltinOps.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "sec/Dialect/Sec/SecAttributes.h"
 #include "sec/Dialect/Sec/SecTypes.h"
@@ -193,4 +194,32 @@ void sec::addScalarContainerConversions(TypeConverter &typeConverter,
           return std::nullopt;
         return sec::SliceMutType::get(context, element);
       });
+}
+
+// convertLayoutTableTypes rewrites the type of every sec.layouts record with
+// the pass's converter; the recorded facts stay as resolved.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 33, 35(4);
+// rules/mlir/lowering-versions/sec_mlir_lowering_v20.md — §§ 4-6.
+void sec::convertLayoutTableTypes(ModuleOp module,
+                                  const TypeConverter &converter) {
+  auto table = module->getAttrOfType<DictionaryAttr>("sec.layouts");
+  if (!table)
+    return;
+  bool changed = false;
+  SmallVector<NamedAttribute> entries;
+  for (NamedAttribute entry : table) {
+    auto record = cast<DictionaryAttr>(entry.getValue());
+    Type type = cast<TypeAttr>(record.get("type")).getValue();
+    Type converted = converter.convertType(type);
+    if (!converted || converted == type) {
+      entries.push_back(entry);
+      continue;
+    }
+    NamedAttrList fields(record);
+    fields.set("type", TypeAttr::get(converted));
+    entries.emplace_back(entry.getName(), fields.getDictionary(module.getContext()));
+    changed = true;
+  }
+  if (changed)
+    module->setAttr("sec.layouts", DictionaryAttr::get(module.getContext(), entries));
 }

@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
@@ -103,9 +104,7 @@ func (fb *functionBuilder) emitFixedScaleDecimal(resolved sema.ResolvedOperator,
 		if point, routed := fb.contractFailurePoint(source); routed {
 			contractPoint = &point
 		}
-		if err := fb.emitFixedScaleContractChecks(value, carrier, *resolved.Decimal.FixedScale, checks, contractPoint, source, loc); err != nil {
-			return builtValue{}, err
-		}
+		return fb.emitFixedScaleContractChecks(value, carrier, resultType, *resolved.Decimal.FixedScale, checks, contractPoint, source, loc)
 	}
 	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, resultType), nil
 }
@@ -117,8 +116,8 @@ func (fb *functionBuilder) emitFixedScaleDecimal(resolved sema.ResolvedOperator,
 // DeclarationIndex }) routed to that try (MD-049 § 15(4)). Control
 // continues where every check passed.
 // Rules: rules/types/contracts.md — §§ 4, 5, 12(2), 13.1, 16(4).
-func (fb *functionBuilder) emitFixedScaleContractChecks(value builtValue, carrier TypeID, scale int32, checks []sema.FixedScaleDecimalCheck, contractPoint *sema.TryFailurePoint, source ast.Expression, loc Location) error {
-	return fb.emitFixedScaleChecksWith(value, carrier, scale, checks, loc, func(check sema.FixedScaleDecimalCheck) error {
+func (fb *functionBuilder) emitFixedScaleContractChecks(value builtValue, carrier, target TypeID, scale int32, checks []sema.FixedScaleDecimalCheck, contractPoint *sema.TryFailurePoint, source ast.Expression, loc Location) (builtValue, error) {
+	return fb.emitFixedScaleChecksWith(value, carrier, target, scale, checks, loc, func(check sema.FixedScaleDecimalCheck) error {
 		if contractPoint == nil {
 			return fb.emitPanic(diagnostics.PanicReasonContractFailure, "", false, loc)
 		}
@@ -132,15 +131,20 @@ func (fb *functionBuilder) emitFixedScaleContractChecks(value builtValue, carrie
 	})
 }
 
-// emitFixedScaleChecksWith emits T's value-contract checks on the carrier
-// value at scale S in declaration order; violate fills the violation block
-// of one failed check (a panic or a routed ConversionError.Contract).
-// Control continues where every check passed.
-// Rules: rules/types/contracts.md — §§ 4, 5, 12(2), 13.1, 16(4).
-func (fb *functionBuilder) emitFixedScaleChecksWith(value builtValue, carrier TypeID, scale int32, checks []sema.FixedScaleDecimalCheck, loc Location, violate func(sema.FixedScaleDecimalCheck) error) error {
+// emitFixedScaleChecksWith checks the value contracts of the fixed-scale
+// decimal type target on its carrier value at scale S, in declaration
+// order, and returns the target value. Each check expands to exact
+// decimal.compare operations that meet in contract.check (its plan names the
+// fact position and the public source ordinal); violate fills the check's
+// false edge. A range whose bounds the coefficient width already enforces
+// is proven. Only named.construct-validated, dominated by every check's
+// success edge, publishes the value.
+// Rules: rules/types/contracts.md — §§ 4, 5, 13.1, 16(4);
+// rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 18, 23, 25.
+func (fb *functionBuilder) emitFixedScaleChecksWith(value builtValue, carrier, target TypeID, scale int32, checks []sema.FixedScaleDecimalCheck, loc Location, violate func(sema.FixedScaleDecimalCheck) error) (builtValue, error) {
 	boolType, err := fb.boolType()
 	if err != nil {
-		return err
+		return builtValue{}, err
 	}
 	bound := func(coefficient *big.Int) builtValue {
 		decimal := DecimalConstant{Coefficient: new(big.Int).Set(coefficient), Scale: scale, Lexeme: fmt.Sprintf("%se%d", coefficient, -int64(scale))}
@@ -149,11 +153,15 @@ func (fb *functionBuilder) emitFixedScaleChecksWith(value builtValue, carrier Ty
 	compare := func(predicate IntegerComparePredicate, right builtValue) builtValue {
 		return fb.result(Operation{Kind: OpDecimalCompare, IntegerCompare: predicate, Operands: []ValueID{value.id, right.id}, Location: loc}, boolType)
 	}
+	checked := map[int]ValueID{}
 	for _, check := range checks {
-		violation := fb.newBlock()
+		if check.Kind == "Range" && check.Low == nil && check.High == nil {
+			continue
+		}
+		rejected := fb.newBlock()
 		failIf := func(condition builtValue) {
 			next := fb.newBlock()
-			fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: next.ID}}, Location: loc})
+			fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: rejected.ID}, {Block: next.ID}}, Location: loc})
 			fb.current = next
 		}
 		switch check.Kind {
@@ -172,17 +180,32 @@ func (fb *functionBuilder) emitFixedScaleChecksWith(value builtValue, carrier Ty
 				fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: passed.ID}, {Block: next.ID}}, Location: loc})
 				fb.current = next
 			}
-			fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: violation.ID}}, Location: loc})
+			fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: rejected.ID}}, Location: loc})
 			fb.current = passed
 		default:
-			return fmt.Errorf("fixed-scale decimal %s contract check", check.Kind)
+			return builtValue{}, fmt.Errorf("fixed-scale decimal %s contract check", check.Kind)
 		}
+		predicate := sema.ResolvedContractPredicate{Kind: check.Kind, DeclarationIndex: check.DeclarationIndex, EffectiveIndex: check.FactIndex}
+		result, violation := fb.joinContractCheck(value, rejected, fb.contractCheckPlan(target, predicate), boolType, loc)
+		checked[check.FactIndex] = result.id
 		passed := fb.current
 		fb.current = violation
 		if err := violate(check); err != nil {
-			return err
+			return builtValue{}, err
 		}
 		fb.current = passed
 	}
-	return nil
+	typ, ok := fb.owner.module.Types.Lookup(target)
+	if !ok {
+		return builtValue{}, fmt.Errorf("fixed-scale decimal target !%d is not interned", target)
+	}
+	sequence := make([]ContractSequenceEntry, 0, len(typ.Contracts))
+	for index, fact := range typ.Contracts {
+		entry := ContractSequenceEntry{EffectiveIndex: index, Kind: strings.ToUpper(fact.Kind[:1]) + fact.Kind[1:], Proof: ContractProofProvenTrue}
+		if check, runtime := checked[index]; runtime {
+			entry.Proof, entry.Check = ContractProofRuntimeCheck, check
+		}
+		sequence = append(sequence, entry)
+	}
+	return fb.result(Operation{Kind: OpNamedConstructValidated, Operands: []ValueID{value.id}, ContractSequence: sequence, Location: loc}, target), nil
 }

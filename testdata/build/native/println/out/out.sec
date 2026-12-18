@@ -1,0 +1,24 @@
+module out
+
+// The shape of sec/stdlib/io/write.linux.amd64.sec: string.Ptr and
+// uint(ptr) cross the unsafe boundary as raw values (raw_pointers.md § 9).
+// The byte count is value.SizeOf (MD-058); value.Len counts scalars.
+
+import "sys"
+
+let STDOUT := 1i
+
+unsafe fn _sysWrite(fd: int, ptr: RawPtr[byte], len: uint) int64 {
+    unsafe {
+        return sys.RawSyscall(uint64(uint(sys.SysCall.Write)), uint64(uint(bit[64](fd))), uint64(uint(ptr)), uint64(len))
+    }
+}
+
+fn Println(value: string) void {
+    unsafe {
+        _sysWrite(STDOUT, value.Ptr, value.SizeOf)
+
+        let nl := "\n"
+        _sysWrite(STDOUT, nl.Ptr, 1u)
+    }
+}

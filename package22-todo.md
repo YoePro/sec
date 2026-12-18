@@ -190,7 +190,7 @@ runtime, or any new public error/source syntax.
 
 ## D. Semantic IR and control-flow representation
 
-- [ ] P22-16 — Add the semantic records for contract predicate plans, ordered
+- [x] P22-16 — Add the semantic records for contract predicate plans, ordered
   sequences, validated named construction and checked assignment commit without
   a generic opaque validator (§§23).
   Partial 2026-12-17 (Claude): `ContractCheckPlan` (target, effective ordinal
@@ -198,6 +198,8 @@ runtime, or any new public error/source syntax.
   DeclarationIndex, proof) and the ordered `ContractSequenceEntry` list of
   `named.construct-validated` are in place. `CheckedNamedAssignmentCommitPlan`
   stays with P22-19.
+  Done 2026-12-18 (Claude): `CheckedNamedAssignmentCommitPlan` completes the
+  records with P22-19.
 - [x] P22-17 — Add `ContractCheckOp` from a resolved typed predicate and
   `ConstructNamedValidatedOp` only on an all-success-dominated edge; reject
   unchecked nominal construction for P22 paths (§§18, 23).
@@ -222,9 +224,21 @@ runtime, or any new public error/source syntax.
   Done 2026-11-20: internal/ir/semantic/named_contract_conversion.go builds
   intrinsic CFG, ordered predicate branches, the nested payload and Result/try
   routing; the candidate value is only constructed on the success edge.
-- [ ] P22-19 — Add `CheckedNamedAssignmentCommitPlan` that delegates actual
+- [x] P22-19 — Add `CheckedNamedAssignmentCommitPlan` that delegates actual
   copy/move/replacement/destruction to P15/P17 facts after total RHS success;
   reject unsupported paths rather than store-first lowering (§20).
+  Done 2026-12-18 (Claude):
+  - Sema: `try p = NamedType(x)` uses the conversion's `ConversionError`
+    channel and protects its intrinsic and contract points; other value
+    checks keep `ContractError` (owner decision 2026-12-18; contracts.md
+    § 12(2), errorhandling.md § 23).
+  - Semantic IR: `named.construct-validated` carries the commit plan (form
+    try/panic, transfer copy/replace-owned from the P17 fact, try channel).
+    The store reads only the validated value, after every check succeeded.
+  - A place whose evaluation must precede the conversion (operators.md
+    § 12(3)) is rejected, not reordered.
+  - Tests: internal/ir/semantic/checked_named_assignment_test.go and the
+    native cmd/compiler/checked_named_assignment_native_test.go (exit 42).
 - [x] P22-20 — Materialize proven valid defaults as prevalidated nominal values
   and reject failed explicit defaults without fallback; gate aggregate work on
   implemented ownership/value packages (§21).
@@ -241,29 +255,70 @@ runtime, or any new public error/source syntax.
 
 ## E. Schema 18, emission and verification
 
-- [ ] P22-21 — Install schema-18 only after executable schema-17 predecessor
+- [x] P22-21 — Install schema-18 only after executable schema-17 predecessor
   reconciliation. Reuse `!sec.named`, ordinary enum/union errors and Result;
   add only necessary contract operations/attributes (§24).
-- [ ] P22-22 — Emit P22 operations from verified semantic plans only. Preserve
+  Done 2026-12-18 (Claude): the dialect accepts schema 18, which adds
+  `sec.contract.check`, `sec.contract.validated_named`, the module table
+  `sec.named_contracts` and `sec.contract_proof = "prevalidated-default"`.
+  It adds no `sec.contract.violation` and no new type. Schema 17 is
+  executable on request (P21 gates A/B). Default and CLI schemas are
+  unchanged. See dialect v18 § 12.
+- [x] P22-22 — Emit P22 operations from verified semantic plans only. Preserve
   predicate kind, origin TypeID, declaration index, plan ID, proof and source
   location as compiler metadata—not user-visible error fields (§§23–24).
-- [ ] P22-23 — Add `--sec-verify-named-contracts` for typed inputs, origin/
+  Done 2026-12-18 (Claude): from schema 18 the emitter writes the verified
+  Semantic IR `contract.check` and `named.construct-validated` as the new
+  operations and writes the table from the ContractFacts. The source
+  location is the MLIR `loc`. Every native contract fixture runs at schema
+  18 with the same results (TestNamedContractsRunAtSchema18).
+- [x] P22-23 — Add `--sec-verify-named-contracts` for typed inputs, origin/
   ordinal uniqueness, intrinsic-success dominance, branch polarity, exact core
   error identities, candidate dominance, nominal identity and early-commit
   rejection (§§26).
-- [ ] P22-24 — Add deterministic parse/print and negative fixtures for unknown
+  Done 2026-12-18 (Claude): mlir/lib/Analysis/VerifyNamedContracts.cpp, run
+  with every track verification. Early commit cannot be expressed because the
+  nominal value exists only after the construction; transactional assignment
+  is P22-19 (done 2026-12-18).
+- [x] P22-24 — Add deterministic parse/print and negative fixtures for unknown
   predicate kinds, missing plans, reordered checks, wrong payloads, regex
   success, unsupported collection acceptance and invalid validated construction
   (§§24, 26).
+  Done 2026-12-18 (Claude):
+  - mlir/test/Dialect/Sec/named-contracts.mlir: round trip, verification and
+    lowering.
+  - mlir/test/Dialect/Sec/invalid-named-contract-ops.mlir: 17 operation and
+    table negatives.
+  - mlir/test/Analysis/invalid-named-contracts.mlir: 16 pass negatives.
 
 ## F. Lower through the single native track
 
-- [ ] P22-25 — Add `--sec-lower-named-contract-predicates` to lower scalar
+- [x] P22-25 — Add `--sec-lower-named-contract-predicates` to lower scalar
   range, parity, multipleOf, finite and resolved membership through exact
   Arith/CF after all Sema proofs are present (§25).
   Partial 2026-11-20: scalar range, parity, multipleOf, finite and integer
   membership lower through the existing integer/float ops without a dedicated
   pass; float `in` is reported unavailable; the named pass is not added.
+  2026-12-18: `--sec-lower-named-contract-predicates` is registered and runs
+  first in `--sec-lower-to-llvm`. It lowers the schema-18 markers. Float `in`
+  and plan-driven predicate lowering remain.
+  Done 2026-12-18 (Claude):
+  - Float `in` already lowers from the plan: ordered equality per member,
+    and NaN only by classification. It runs natively at the default schema
+    and at schema 18 (named_contract_noalloc).
+  - Predicates are plan-driven. Semantic IR expands each resolved predicate
+    plan into exact Arith/CF operations that meet in `contract.check`. That
+    check keeps origin and ordinal until the pass replaces it. § 25 is met
+    without rewriting established code (package22 "Do not rewrite").
+  - New: membership of variable-scale named decimals (MD-049 § 1(3)(d)) is
+    checked numerically with `decimal.compare eq` (0.50 matches 0.5). It is
+    a checked predicate under try and a ContractFailure panic without try.
+    Fixture: testdata/build/native/named_contract_decimal_membership.sec.
+  - Fixed-scale decimal checks (conversion, T op T, checked core members)
+    now also go through `contract.check` and `named.construct-validated`.
+    Decimal types carry contract origins. A violation reports the local
+    source ordinal: an inherited child's own clause was previously reported
+    with its effective index. Fixture: decimal_fixed_scale_origins.
 - [x] P22-26 — Lower string rune-count and byte-count predicates from the
   shared string-contract plan (MD-050 is settled: strings are always valid
   UTF-8). Preserve ordered independent byte/scalar checks and avoid
@@ -313,7 +368,8 @@ runtime, or any new public error/source syntax.
   origins/local ordinals, verified/roundtripped IR provenance, forged-metadata
   rejection and native integer/float/fixed-array first-failure matrix; strings
   retain P22-32 differential coverage. Proven checks preserve later local indices.
-  Decimal Scale metadata and schema-18 transport keep their existing owners.
+  Decimal Scale metadata keeps its P21 owner; decimal contract origins and
+  schema-18 transport are done (P22-25, 2026-12-18).
 - [ ] P22-31 — Test scalar range, membership, parity, multipleOf and finite
   predicates across target-sized and 8–256-bit integers plus selected floats/
   decimals, without host-width truncation (§14, 29).
@@ -346,6 +402,10 @@ runtime, or any new public error/source syntax.
   Partial 2026-11-20: Result, local handler and panic paths with exact nested
   payloads are tested (cmd/compiler/named_contract_conversion_test.go);
   transactional assignment waits for P22-19.
+  2026-12-18: transactional assignment of trivially copyable values runs
+  natively (testdata/build/native/checked_named_assignment.sec). An owned
+  carrier (a named string) is checked through Semantic IR only, because a
+  constant named-string conversion does not lower yet.
 - [ ] P22-35 — Add Semantic IR/MLIR negative tests, deterministic print/parse,
   target 32/64/noalloc checks and differential native-track controls (§§32–33).
 - [ ] P22-36 — Run focused Go/vet/dialect/lowering/lit suites and full

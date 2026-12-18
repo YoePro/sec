@@ -26,15 +26,11 @@ func (p *Parser) recoverConditionBodyBrace(construct string, condition ast.Expre
 	}
 	curToken, peekToken := p.curToken, p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount := len(p.errors)
-	diagnosticCount := len(p.diagnostics)
+	checkpoint := p.checkpointRecovery()
 	restore := func() (ast.Expression, bool) {
 		p.curToken, p.peekToken = curToken, peekToken
 		p.l.Restore(lexerState)
-		p.rollbackErrors(errorCount)
-		if len(p.diagnostics) > diagnosticCount {
-			p.diagnostics = p.diagnostics[:diagnosticCount]
-		}
+		p.restoreRecovery(checkpoint)
 		return condition, false
 	}
 	depth := 0

@@ -23,6 +23,7 @@ import (
 )
 
 type Analyzer struct {
+	recoveryAdmission      map[recoveryAdmissionKey]bool
 	matchArmFlows          map[*ast.MatchArm]ResolvedMatchArmFlow
 	resolvedStatementFlows map[ast.Statement]ResolvedStatementFlow
 	// structLayoutModifiers holds the validated MD-019 layout modifiers per
@@ -975,6 +976,14 @@ func (a *Analyzer) AnalysisBudget() AnalysisBudget { return a.analysisBudget }
 // Rules: rules/compiler/compiler_analysis.md — §§9–10,14;
 // rules/compiler/compiler_pipeline.md — §§23(3), 27, 33(1).
 func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
+	a.recoveryAdmission = nil
+	if program != nil {
+		a.recoveryAdmission = map[recoveryAdmissionKey]bool{}
+		for _, node := range program.RecoveredSyntax {
+			a.recoveryAdmission[recoveryAdmissionKey{node, false}] = true
+			a.recoveryAdmission[recoveryAdmissionKey{node, true}] = true
+		}
+	}
 	// attributes.md § 13: source selection precedes ordinary Sema; excluded
 	// declarations stay parsed but never enter this analysis.
 	a.selectBranchFacts = nil
@@ -2701,6 +2710,9 @@ func (a *Analyzer) withImplTarget(target string, fn func()) {
 // Rules: rules/control-flow/flowcontrol_match.md — §§23–24;
 // rules/compiler/compiler_analysis.md — immutable shared analysis results.
 func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
+	if a.rejectRecoveredStatement(stmt) {
+		return
+	}
 	if !a.summaryPass {
 		delete(a.resolvedStatementFlows, stmt)
 	}
@@ -3465,6 +3477,9 @@ func (a *Analyzer) registerFunctionDeclarations(program *ast.Program) {
 // Rules: rules/declarations/static.md — §9;
 // rules/declarations/functions.md — §§22–24.
 func (a *Analyzer) registerFunctionDeclaration(fn *ast.FunctionDeclaration) {
+	if fn == nil || fn.Name == nil {
+		return
+	}
 	if a.rejectNonMemberStaticFunction(fn) {
 		return
 	}
@@ -3472,6 +3487,12 @@ func (a *Analyzer) registerFunctionDeclaration(fn *ast.FunctionDeclaration) {
 }
 
 func (a *Analyzer) registerFunctionDeclarationNamed(fn *ast.FunctionDeclaration, name string) {
+	if a.recoveryInvalid(fn, false) {
+		if fn != nil && fn.Name != nil {
+			a.defineOrReuseStaticSymbol(name, Type{Kind: InvalidType}, false, fn.Name.Token)
+		}
+		return
+	}
 	if !a.validateOrdinaryReceiverContract(fn) {
 		return
 	}
@@ -3867,6 +3888,9 @@ func (a *Analyzer) analyzeFunctionBodies(program *ast.Program) {
 }
 
 func (a *Analyzer) analyzeFunctionBody(fn *ast.FunctionDeclaration) {
+	if fn == nil || fn.Name == nil {
+		return
+	}
 	a.analyzeFunctionBodyNamed(fn, fn.Name.Value)
 }
 
@@ -8138,6 +8162,12 @@ func (a *Analyzer) resolveInterpolationFormatter(sourceIndex int, valueType Type
 // Rules: rules/compiler/compiler_known_members.md — "User-defined ToString()".
 func (a *Analyzer) exactUserToStringReplacement(typ Type) (Function, bool) {
 	if typ.Name == "" {
+		return Function{}, false
+	}
+	// Only trusted core may implement the builtin string, and core's
+	// `ToString() { return Ok(self) }` spells the compiler-known identity
+	// CKM-TOSTRING-STRING rather than replacing it (P23 § 26).
+	if !typ.Named && typ.Kind == StringType {
 		return Function{}, false
 	}
 	functions := a.accessibleFunctions(a.functions[typ.Name+".ToString"])

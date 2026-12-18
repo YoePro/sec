@@ -25,13 +25,12 @@ func (p *Parser) tokenAfterPeekIsCAlias() bool {
 	}
 	curToken, peekToken := p.curToken, p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount, warningCount := len(p.errors), len(p.warnings)
+	checkpoint := p.checkpointRecovery()
 	p.nextToken()
 	result := p.peekIsCAlias()
 	p.curToken, p.peekToken = curToken, peekToken
 	p.l.Restore(lexerState)
-	p.rollbackErrors(errorCount)
-	p.warnings = p.warnings[:warningCount]
+	p.restoreRecovery(checkpoint)
 	return result
 }
 

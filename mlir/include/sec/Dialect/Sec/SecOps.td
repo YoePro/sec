@@ -428,6 +428,40 @@ def Sec_NamedConvertOp : Sec_Op<"named.convert", [Pure]> {
   let hasVerifier = 1;
 }
 
+// P22 schema 18 (dialect v18 §§ 3-4, package22 § 24): ContractCheckOp marks
+// the accepted flag of one resolved effective contract of a constrained
+// named type. Its predicate is already expanded with ordinary operations
+// into `accepted`; the operation fixes the contract identity: target type,
+// ContractKind case name, declaring type, public declaration index and the
+// effective ordinal that indexes the module's sec.named_contracts entry
+// (the immutable predicate plan). The MLIR location is the source location.
+// Deliberately not Pure: a check is never folded, merged or dropped before
+// --sec-lower-named-contract-predicates.
+def Sec_ContractCheckOp : Sec_Op<"contract.check"> {
+  let summary = "Accepted flag of one resolved named-type contract predicate";
+  let arguments = (ins AnyType:$value, I1:$accepted,
+                       TypeAttr:$contract_target, StrAttr:$contract_kind,
+                       StrAttr:$contract_origin_type,
+                       I64Attr:$contract_declaration_index,
+                       I64Attr:$contract_predicate_plan_id,
+                       StrAttr:$contract_proof);
+  let results = (outs I1:$result);
+  let hasVerifier = 1;
+}
+
+// ConstructNamedValidatedOp: nominal construction of a constrained named
+// type from its carrier on the edge where every effective contract
+// succeeded. contract_sequence lists every effective contract in order as
+// {index, kind, proof}; each "runtime-check" entry consumes the next
+// `checks` operand, the result of its sec.contract.check.
+def Sec_ContractValidatedNamedOp : Sec_Op<"contract.validated_named", [Pure]> {
+  let summary = "Nominal construction dominated by every contract check of its type";
+  let arguments = (ins AnyType:$value, Variadic<I1>:$checks,
+                       ArrayAttr:$contract_sequence);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
 // P20 NumericConvertCheckedOp (sec-mlir-dialect_package20.md §§ 48–54, 71–72),
 // admitted early for built-in integer targets: a target-typed candidate and a
 // failed flag; the candidate is consumed only on the success edge and the
@@ -935,6 +969,8 @@ include "sec/Dialect/Sec/SecSliceOps.td"
 include "sec/Dialect/Sec/SecOwnershipOps.td"
 include "sec/Dialect/Sec/SecDynamicArrayOps.td"
 include "sec/Dialect/Sec/SecArenaOps.td"
+include "sec/Dialect/Sec/SecLayoutOps.td"
+include "sec/Dialect/Sec/SecRawPointerOps.td"
 
 // MD-114 §6: pure detached values; no hardware or physical representation.
 def Sec_RegisterExtractOp : Sec_Op<"register.extract", [Pure]> {

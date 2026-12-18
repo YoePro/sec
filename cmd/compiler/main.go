@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	"sec/internal/ast"
@@ -437,12 +438,34 @@ func writeCompilerOutput(outputFile string, data []byte) error {
 	return os.WriteFile(outputFile, data, 0644)
 }
 
+// tempOutputs holds every intermediate file of this process, so an early
+// exit through exitCLI removes the ones its caller's cleanup never reached.
+var tempOutputs struct {
+	sync.Mutex
+	paths []string
+}
+
+// removeTempOutputs deletes every intermediate file created so far; a path
+// its caller already removed is ignored.
+// Rules: rules/compiler/compiler_pipeline.md — § 88(1–3).
+func removeTempOutputs() {
+	tempOutputs.Lock()
+	defer tempOutputs.Unlock()
+	for _, path := range tempOutputs.paths {
+		_ = os.Remove(path)
+	}
+	tempOutputs.paths = nil
+}
+
 func createTempOutputPath(ext string) (string, bool, error) {
 	tmp, err := os.CreateTemp("", "sec-*"+ext)
 	if err != nil {
 		return "", false, err
 	}
 	path := tmp.Name()
+	tempOutputs.Lock()
+	tempOutputs.paths = append(tempOutputs.paths, path)
+	tempOutputs.Unlock()
 	if err := tmp.Close(); err != nil {
 		return "", false, err
 	}

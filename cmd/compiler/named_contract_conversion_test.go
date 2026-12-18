@@ -37,7 +37,7 @@ func TestNamedContractConversionRuns(t *testing.T) {
 	if _, err := exec.LookPath("clang"); err != nil {
 		t.Skip("clang unavailable")
 	}
-	for _, fixture := range []string{"named_contract_conversion", "named_contract_float"} {
+	for _, fixture := range []string{"named_contract_conversion", "named_contract_float", "named_contract_decimal_membership", "decimal_fixed_scale_origins"} {
 		err := runNativeProgram(t, "../../testdata/build/native/"+fixture+".sec")
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 42 {
@@ -69,6 +69,28 @@ func TestNamedContractConversionPanics(t *testing.T) {
 	}
 	if err := runNativeProgram(t, violating); !errors.As(err, &exit) || exit.Exited() {
 		t.Fatalf("violation did not trap: %v", err)
+	}
+}
+
+// A variable-scale decimal membership violation without try is the
+// ContractFailure panic (P22-25).
+// Rules: rules/types/contracts.md — § 12(2); rules/mlir/packages/sec-mlir-dialect_package22.md — § 25.
+func TestDecimalMembershipConversionPanics(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	data, err := os.ReadFile("../../testdata/build/native/named_contract_decimal_membership.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	violating := filepath.Join(t.TempDir(), "decimal_membership_panic.sec")
+	if err := os.WriteFile(violating, []byte(strings.Replace(string(data), "Panics(0.25)", "Panics(0.3)", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var exit *exec.ExitError
+	if err := runNativeProgram(t, violating); !errors.As(err, &exit) || exit.Exited() {
+		t.Fatalf("violation: status = %v, want the ContractFailure trap", err)
 	}
 }
 

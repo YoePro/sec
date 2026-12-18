@@ -23,16 +23,16 @@ func (p *Parser) parseStructLayoutModifiers() []*ast.LayoutModifier {
 }
 
 // parseStructFieldLayoutModifiers parses `minAlign(N)` / `byteOffset(N)`
-// after a field type (and contract), before an optional tag. Only an
-// identifier on the same line directly followed by `(` is a modifier, so a
-// missing comma before the next field on a later line keeps its recovery.
+// after a field type (and contract), before an optional tag. An identifier
+// followed by `(` is a modifier across ordinary whitespace; a following
+// `name:` field remains a distinct recovery boundary.
 //
 // Rules:
 //   - rules/foundations/grammar.md — StructField, § 19(1)
 //   - rules/declarations/struct.md — § 15A(1)
 func (p *Parser) parseStructFieldLayoutModifiers() []*ast.LayoutModifier {
 	var modifiers []*ast.LayoutModifier
-	for p.peekToken.Type == lexer.IDENT && p.peekToken.Line == p.curToken.Line && p.peekFollowedBy(lexer.LPAREN) {
+	for p.peekToken.Type == lexer.IDENT && p.peekFollowedBy(lexer.LPAREN) {
 		p.nextToken()
 		modifiers = append(modifiers, p.parseLayoutModifier())
 	}

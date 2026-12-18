@@ -10,6 +10,24 @@
 namespace sec::detail {
 using namespace mlir;
 
+// Schema-18 named contracts (dialect v18 §§ 3, 7; ContractOps.cpp): the
+// admitted core ContractKind case names, and the sec.named_contracts table.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 24, 26.
+bool isAdmittedContractKind(StringRef kind);
+LogicalResult verifyNamedContractTable(Operation *operation, Attribute value);
+
+// Schema-20 layout metadata (dialect v20 §§ 1-2; LayoutTable.cpp): the module
+// plan key, the module table sec.layouts and the per-result sec.layout ref.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31-32, 37.
+LogicalResult verifyLayoutPlan(Operation *operation, Attribute value);
+LogicalResult verifyLayoutPlanID(Operation *operation, Attribute value);
+LogicalResult verifyLayoutTable(Operation *operation, Attribute value);
+LogicalResult verifyLayoutRef(Operation *operation, Attribute value);
+LogicalResult verifyReprDeferred(Operation *operation, Attribute value);
+// The complete sec.layouts record a schema-20 operation names through its
+// #sec.layout attribute (dialect v20 §§ 4-8).
+FailureOr<DictionaryAttr> completeLayoutRecord(Operation *operation, Attribute layout);
+
 // Check module-local static/root/storage consistency without interpreting names.
 // Rules: rules/mlir/sec_mlir_dialect.md — v11.41.3 (MD-116 §4(6)).
 LogicalResult verifyStaticPlaceIdentity(Operation *operation);

@@ -122,6 +122,10 @@ func (a *Analyzer) inferAvailabilityExpression(expr *ast.AvailabilityExpression)
 
 func (a *Analyzer) inferExpression(expr ast.Expression) (Type, expressionValue) {
 	a.checkAnalysisCancellation()
+	if a.recoveryInvalid(expr, true) {
+		a.recordRecoveredExpressionTypes(expr)
+		return a.recoveredExpression(expr)
+	}
 	typ, value := a.inferExpressionUnrecorded(expr)
 	if expr != nil {
 		a.expressionTypes[expr] = typ
@@ -460,6 +464,10 @@ func (a *Analyzer) inferInterpolatedStringLiteral(expr *ast.InterpolatedStringLi
 // Rules: rules/types/types.md — "Context shaping";
 // rules/mlir/packages/sec-mlir-dialect_package20.md — §§11–19.
 func (a *Analyzer) inferExpressionWithExpected(expr ast.Expression, expected Type) (Type, expressionValue) {
+	if a.recoveryInvalid(expr, true) {
+		a.recordRecoveredExpressionTypes(expr)
+		return a.recoveredExpression(expr)
+	}
 	if typ, compact := a.recordCompactArenaDefault(expr); compact {
 		return typ, expressionValue{Display: expr.String()}
 	}
@@ -1820,6 +1828,10 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 			// compiler stages do not reconstruct it from source spelling.
 			a.recordFunctionValueCalleeBinding(expr.Callee, symbol)
 			return a.inferFunctionValueCall(expr, symbol.Type)
+		}
+		if symbol, exists := a.symbols.lookup(name); exists && symbol.Type.Kind == InvalidType {
+			a.bindDefinition(expressionToken(expr.Callee), symbol.Token)
+			return a.recoveredExpression(expr)
 		}
 		if typ, stored := a.callableFieldCallee(expr.Callee); stored {
 			return a.inferFunctionValueCall(expr, typ)

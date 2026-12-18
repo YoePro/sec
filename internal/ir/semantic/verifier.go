@@ -854,6 +854,18 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyStringValueOperation(module.Types, op, values); err != nil {
 			return err
 		}
+	case OpInlineAsm:
+		if err := verifyInlineAsm(op); err != nil {
+			return err
+		}
+	case OpRawPointerRead, OpRawPointerWrite, OpRawPointerOffset, OpRawPointerAddBytes, OpRawPointerDifference, OpRawPointerFromUint, OpRawPointerNull:
+		if err := verifyRawPointerAccess(module, op, values); err != nil {
+			return err
+		}
+	case OpStringDataPointer, OpRawPointerToUint, OpRawPointerCompare:
+		if err := verifyRawPointerOperation(module.Types, op, values); err != nil {
+			return err
+		}
 	case OpStringViewBorrow:
 		if err := verifyStringViewBorrow(module.Types, op, values); err != nil {
 			return err
@@ -988,6 +1000,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 		if op.Kind == OpStorageStore && !storages[op.Storage].Mutable {
 			return fmt.Errorf("store to immutable storage")
+		}
+	case OpRawPointerField, OpRawPointerElement:
+		if err := verifyRawPointerProjection(module, op, values); err != nil {
+			return err
+		}
+	case OpStorageAddress:
+		if err := verifyStorageAddress(module.Types, op, resultType, storages); err != nil {
+			return err
 		}
 	case OpStorageLoad:
 		if len(op.Results) != 1 || storages[op.Storage].ID == 0 || resultType != storages[op.Storage].Type {

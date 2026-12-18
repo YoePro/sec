@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 	"strconv"
@@ -146,6 +147,12 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 	}
 	if predicate.FormatBits != 0 {
 		if err := fb.buildFloatContractPredicate(predicate, value, carrierType, boolType, failIf, call.Token, loc); err != nil {
+			return err
+		}
+		return finish()
+	}
+	if typ, _ := fb.owner.module.Types.Lookup(carrierType); typ.Kind == TypeDecimal || typ.Kind == TypeDecimal128 {
+		if err := fb.buildDecimalMembershipPredicate(predicate, value, carrierType, boolType, rejected, call.Token, loc); err != nil {
 			return err
 		}
 		return finish()
@@ -361,5 +368,29 @@ func (fb *functionBuilder) buildFloatContractPredicate(predicate sema.ResolvedCo
 	default:
 		return fb.unsupported(predicate.Kind+" contract check on a float carrier", token)
 	}
+	return nil
+}
+
+// buildDecimalMembershipPredicate checks an In contract of a variable-scale
+// decimal carrier: the value passes when it compares equal to one exact
+// member, numerically and independently of either scale, and otherwise
+// branches to rejected.
+// Rules: rules/types/contracts.md — §§ 5, 13.1; rules/foundations/operators.md — § 27 (decimal comparison);
+// rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 14, 25.
+func (fb *functionBuilder) buildDecimalMembershipPredicate(predicate sema.ResolvedContractPredicate, value builtValue, carrierType, boolType TypeID, rejected *Block, token lexer.Token, loc Location) error {
+	if predicate.Kind != "In" || len(predicate.DecimalValues) == 0 {
+		return fb.unsupported(predicate.Kind+" contract check on a variable-scale decimal carrier", token)
+	}
+	passed := fb.newBlock()
+	for _, member := range predicate.DecimalValues {
+		constant := DecimalConstant{Coefficient: new(big.Int).Set(member.Coefficient), Scale: member.Scale, Lexeme: fmt.Sprintf("%se%d", member.Coefficient, -int64(member.Scale))}
+		right := fb.result(Operation{Kind: OpConstDecimal, Decimal: &constant, Location: loc}, carrierType)
+		equal := fb.result(Operation{Kind: OpDecimalCompare, IntegerCompare: IntegerCompareEQ, Operands: []ValueID{value.id, right.id}, Location: loc}, boolType)
+		next := fb.newBlock()
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: passed.ID}, {Block: next.ID}}, Location: loc})
+		fb.current = next
+	}
+	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: rejected.ID}}, Location: loc})
+	fb.current = passed
 	return nil
 }

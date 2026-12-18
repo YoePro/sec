@@ -1,0 +1,70 @@
+// MD-019 explicit layout on the native track (struct.md § 15A,
+// layout.md § 47.5): pack(1) removes inter-field padding, byteOffset places
+// a field exactly, minAlign raises the struct alignment. Values are built,
+// read, replaced, nested in a natural struct, held in a fixed array and
+// accessed through mutable storage. Each failed check returns its own status.
+module main
+
+type Header struct pack(1) {
+    tag: uint8,
+    size: uint32,
+    flags: uint16,
+}
+
+type Frame struct {
+    kind: uint8,
+    length: uint32 byteOffset(8),
+    crc: uint16,
+}
+
+type Wide struct minAlign(16) {
+    a: uint8,
+    b: uint64,
+}
+
+type Outer struct {
+    lead: uint8,
+    header: Header,
+    frame: Frame,
+}
+
+fn total(header: Header) uint32 {
+    return uint32(header.tag) + header.size + uint32(header.flags)
+}
+
+fn main() int {
+    let mut header := Header{tag: 1, size: 70000, flags: 3}
+    if total(header) != 70004 {
+        return 1
+    }
+    header.size = 5
+    if header.size != 5 || header.tag != 1 || header.flags != 3 {
+        return 2
+    }
+    let frame := Frame{kind: 2, length: 9, crc: 7}
+    if frame.length != 9 || frame.crc != 7 || frame.kind != 2 {
+        return 3
+    }
+    let wide := Wide{a: 4, b: 123456789012}
+    if wide.b != 123456789012 || wide.a != 4 {
+        return 4
+    }
+    let outer := Outer{lead: 8, header: header, frame: frame}
+    if outer.header.size != 5 || outer.frame.length != 9 || outer.lead != 8 {
+        return 5
+    }
+    let headers := [header, Header{tag: 6, size: 600, flags: 60}]
+    if headers[1].size != 600 || headers[0].flags != 3 {
+        return 6
+    }
+    let mut frames := [frame, Frame{kind: 1, length: 2, crc: 3}]
+    let mut index := 0
+    while index < 2 {
+        frames[index].length = frames[index].length + 100
+        index = index + 1
+    }
+    if frames[0].length != 109 || frames[1].length != 102 || frames[1].crc != 3 {
+        return 7
+    }
+    return 0
+}

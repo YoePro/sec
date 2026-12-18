@@ -200,8 +200,11 @@ type StructDefinition struct {
 	TriviallyDestructible bool
 	Defaultable           bool
 	LayoutRef             string
-	SyntheticOrigin       StructSyntheticOrigin
-	Location              Location
+	// ExplicitLayout marks MD-019 pack/minAlign/byteOffset placement: only
+	// the resolved layout record describes it (struct.md § 15A).
+	ExplicitLayout  bool `json:",omitempty"`
+	SyntheticOrigin StructSyntheticOrigin
+	Location        Location
 }
 
 type TypeTable struct {
@@ -955,6 +958,8 @@ type Operation struct {
 	// StringMaterialization retains the canonical maximal concat's segment
 	// categories and source-selected failure mode (semantic_ir.md §17(6)).
 	StringMaterialization *StringMaterializationFacts
+	// InlineAsm is the source contract of an OpInlineAsm (inline_assembly.md).
+	InlineAsm *InlineAsmFacts
 
 	Kind     OpKind
 	Location Location
@@ -1151,6 +1156,10 @@ type Operation struct {
 	// ContractSequence is the ordered effective-contract sequence that a
 	// named.construct-validated was checked against (amendment §§ 4-5).
 	ContractSequence []ContractSequenceEntry `json:",omitempty"`
+
+	// AssignmentCommit marks the named.construct-validated stored by a
+	// constrained assignment (package22.md § 20).
+	AssignmentCommit *CheckedNamedAssignmentCommitPlan `json:",omitempty"`
 }
 
 func (o Operation) IsTerminator() bool {

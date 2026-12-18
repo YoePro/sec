@@ -127,14 +127,26 @@ var secVerificationPasses = []string{
 	// P20 §§ 41, 44–56, 81: exact classification, success-only candidates
 	// and ordered ConversionError reasons.
 	"--sec-verify-numeric-conversions",
-	// P23 § 36: literal UTF-8, string value provenance and byte/rune units.
+	// P23 § 36: literal UTF-8, string value provenance and byte/rune units;
+	// the selected context and try-failure polarity of each materialization.
 	"--sec-verify-strings",
+	"--sec-verify-string-materialization",
+	// P24 §§ 40-41: resolved layout arithmetic and complete, type-exact
+	// #sec.layout references (schema 20).
+	"--sec-verify-resolved-layouts",
+	// P24 §§ 42-43: guarded representation projections and the discharge
+	// record of every erased obligation.
+	"--sec-verify-representation-lowering",
+	"--sec-verify-layout-obligations",
 	// P21 § 33 and MD-049 § 44(2): no binary-float route or lost decimal
 	// kind, fixed-scale values on their grid, success-only decimal
 	// candidates and ordered ConversionError reasons.
 	"--sec-verify-decimal-values",
 	"--sec-verify-decimal-guards",
 	"--sec-verify-decimal-conversions",
+	// P22 § 26: schema-18 contract plans, check polarity and payloads,
+	// ordered success dominance, no unchecked nominal construction.
+	"--sec-verify-named-contracts",
 }
 
 // LowerSecToLLVM verifies Sec-dialect MLIR and lowers it through standard

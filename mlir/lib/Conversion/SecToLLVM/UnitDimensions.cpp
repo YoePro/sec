@@ -17,6 +17,7 @@
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
+#include "../SecToCore/ScalarContainers.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
@@ -365,7 +366,8 @@ struct LowerUnitDimensionsPass
     populateReturnOpTypeConversionPattern(patterns, converter);
     populateBranchOpInterfaceTypeConversionPattern(patterns, converter);
     if (failed(applyPartialConversion(module, target, std::move(patterns))))
-      signalPassFailure();
+      return signalPassFailure();
+    sec::convertLayoutTableTypes(module, converter);
   }
 };
 

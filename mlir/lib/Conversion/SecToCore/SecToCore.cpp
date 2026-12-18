@@ -180,6 +180,23 @@ public:
   }
 };
 
+// `.Ptr` of a scalar local follows its storage onto the rank-0 memref slot;
+// sec-lower-strings then takes the slot's address (raw_pointers.md § 33).
+class StorageAddressLowering final
+    : public OpConversionPattern<sec::StorageAddressOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(sec::StorageAddressOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    if (!isa<MemRefType>(adaptor.getStorage().getType()))
+      return failure();
+    rewriter.modifyOpInPlace(op, [&] { op->setOperand(0, adaptor.getStorage()); });
+    return success();
+  }
+};
+
 class StorageStoreLowering final
     : public OpConversionPattern<sec::StorageStoreOp> {
 public:
@@ -509,11 +526,16 @@ public:
         [](sec::StorageStoreOp op) {
           return !isTriviallyLowerableStorage(op.getStorage());
         });
+    target.addDynamicallyLegalOp<sec::StorageAddressOp>(
+        [](sec::StorageAddressOp op) {
+          return !isTriviallyLowerableStorage(op.getStorage());
+        });
 
     RewritePatternSet patterns(context);
     patterns.add<ConstBoolLowering, StorageDeclareLowering,
                  StorageInitLowering, StorageLoadLowering,
-                 StorageStoreLowering, DirectCallLowering>(typeConverter,
+                 StorageStoreLowering, StorageAddressLowering,
+                 DirectCallLowering>(typeConverter,
                                                             context);
     if (failed(applyPartialConversion(getOperation(), target,
                                       std::move(patterns))))
@@ -659,7 +681,10 @@ public:
         sec::SliceBorrowSharedOp, sec::SliceBorrowMutOp,
         sec::SliceReborrowSharedOp, sec::SliceReborrowMutOp,
         sec::SliceCopySharedOp, sec::SliceMoveMutOp, sec::SliceLenOp, sec::SliceFillOp,
-        sec::SliceIndexInBoundsOp, sec::SliceElementPlaceOp>(
+        sec::SliceIndexInBoundsOp, sec::SliceElementPlaceOp,
+        // P24-46: schema-20 representation operations carry their types.
+        sec::ReprProjectFieldOp, sec::ReprProjectElementOp, sec::ReprProjectVariantOp,
+        sec::ReprLoadValidatedOp, sec::ReprStoreValidatedOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
     target.addDynamicallyLegalOp<
         sec::RegisterExtractOp, sec::RegisterUpdateOp,
@@ -684,7 +709,11 @@ public:
         sec::ArithmeticErrorFromReasonOp, sec::ResultOkOp, sec::ResultErrOp,
         sec::ResultIsErrOp, sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
         sec::UnitDimensionAxisCountOp, sec::StringByteLenOp, sec::StringRuneLenOp,
-        sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp>(
+        sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
+        sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp,
+        sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp, sec::RawPtrDifferenceOp,
+        sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::RawPtrFieldOp,
+        sec::RawPtrElementOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
 
     RewritePatternSet patterns(context);
@@ -770,6 +799,20 @@ public:
              sec::StringCompareOp::getOperationName(),
              sec::StringIndexOfOp::getOperationName(),
              sec::StringLastIndexOfOp::getOperationName(),
+             // uint(ptr) yields the plan's uint (raw_pointers.md § 9).
+             sec::RawPtrToUIntOp::getOperationName(),
+             // Asm operands and outputs resolve to their carriers.
+             sec::AsmOp::getOperationName(),
+             // Raw access values and counts resolve to their carriers.
+             sec::RawPtrReadOp::getOperationName(),
+             sec::RawPtrWriteOp::getOperationName(),
+             sec::RawPtrOffsetOp::getOperationName(),
+             sec::RawPtrAddBytesOp::getOperationName(),
+             sec::RawPtrDifferenceOp::getOperationName(),
+             sec::RawPtrFromUIntOp::getOperationName(),
+             sec::StorageAddressOp::getOperationName(),
+             sec::RawPtrFieldOp::getOperationName(),
+             sec::RawPtrElementOp::getOperationName(),
              // SEC-MLIR Package 15 section 32: Place and reference operations
              // take part in scalar resolution unchanged apart from types.
              sec::PlaceValueOp::getOperationName(),
@@ -782,6 +825,12 @@ public:
              sec::PlaceDerefOp::getOperationName(),
              sec::PlaceReadOp::getOperationName(),
              sec::PlaceWriteOp::getOperationName(),
+             // P24-46: schema-20 representation operations resolve with them.
+             sec::ReprProjectFieldOp::getOperationName(),
+             sec::ReprProjectElementOp::getOperationName(),
+             sec::ReprProjectVariantOp::getOperationName(),
+             sec::ReprLoadValidatedOp::getOperationName(),
+             sec::ReprStoreValidatedOp::getOperationName(),
              sec::RefBorrowSharedOp::getOperationName(),
              sec::RefBorrowMutOp::getOperationName(),
              sec::RefCopySharedOp::getOperationName(),
@@ -818,6 +867,7 @@ public:
       if (resolved && resolved != global.getType())
         global.setType(resolved);
     });
+    sec::convertLayoutTableTypes(module, typeConverter);
   }
 
 private:

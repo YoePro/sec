@@ -1,0 +1,17 @@
+// The real sec/platform/linux/amd64 RawSyscall (fixed-width asm core behind
+// the uint/int signature, inline_assembly.md § 25) writes through the
+// native track and returns the raw byte count; status 1 names a wrong result.
+module main
+
+import "platform/linux/amd64"
+
+fn main() int {
+    let text := "plattform\n"
+    unsafe {
+        let n := amd64.RawSyscall(uint(amd64.SysCall.Write), 1u, uint(text.Ptr), text.SizeOf)
+        if n != 10 {
+            return 1
+        }
+    }
+    return 0
+}

@@ -39,7 +39,7 @@ func (a *Analyzer) ResolvedStatementFlowOf(statement ast.Statement) (ResolvedSta
 // Rules: rules/control-flow/flowcontrol_match.md — §§23–24;
 // rules/compiler/compiler_analysis.md — immutable shared analysis results.
 func (a *Analyzer) recordStatementFlow(statement ast.Statement, errorsBefore int) {
-	if a.summaryPass || statement == nil || len(a.errors) != errorsBefore {
+	if a.summaryPass || statement == nil || len(a.errors) != errorsBefore || a.recoveryInvalid(statement, true) {
 		return
 	}
 	if a.resolvedStatementFlows == nil {
@@ -70,7 +70,7 @@ func (a *Analyzer) statementFlow(statement ast.Statement) ResolvedStatementFlow 
 // rules/concurrency/select.md — §§4(4),35; rules/errors/panic.md — §§4,15–16.
 func (a *Analyzer) deriveStatementFlow(statement ast.Statement) ResolvedStatementFlow {
 	flow := ResolvedStatementFlow{CanFallThrough: true}
-	if statement == nil {
+	if statement == nil || a.recoveryInvalid(statement, false) {
 		return flow
 	}
 	flow.Source = statementToken(statement)

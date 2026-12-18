@@ -49,6 +49,7 @@ func TestUnsafeFunctionBodyRemainsExplicit(t *testing.T) {
 // The platform implementations must also meet unsafe.md §7(1–3) after
 // removing implicit body permission; this checks body semantics under each
 // scalar plan, independently of source selection and sibling-module loading.
+// Rules: rules/memory/unsafe.md — §7(1–3); rules/platform/inline_assembly.md — § 25.
 func TestUnsafePlatformSyscallBodiesRemainValid(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64", "armv7"} {
 		t.Run(arch, func(t *testing.T) {
@@ -67,6 +68,8 @@ func TestUnsafePlatformSyscallBodiesRemainValid(t *testing.T) {
 				width = 32
 			}
 			plan := layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: arch, PointerWidthBits: width, Endianness: layout.LittleEndian}
+			// The asm cores use fixed-width operands (inline_assembly.md
+			// § 25, migrated 2026-12-18 with the owner's permission).
 			if errs := NewAnalyzerWithScalarPlan(plan).Analyze(parsed.Program); len(errs) != 0 {
 				t.Fatal(errs)
 			}

@@ -150,12 +150,13 @@ impl extends Gauge {
 }
 
 // Constrained array elements and referents follow the same two forms as
-// locals and fields: try selects ContractError for replacement and compound
-// update, and an untried compound update is valid, panics on violation and
-// reports A2011 at the target.
+// locals and fields: try selects ConversionError for a checked conversion
+// replacement and ContractError for a compound update, and an untried
+// compound update is valid, panics on violation and reports A2011 at the
+// target.
 //
 // Rules:
-//   - rules/types/contracts.md — § 12(2)–(3)
+//   - rules/types/contracts.md — §§ 12(2)–(3), 13
 //   - rules/errors/errorhandling.md — § 23 "Fallible assignment"
 func TestConstrainedElementAndReferentAssignment(t *testing.T) {
 	source := `module main
@@ -168,7 +169,9 @@ fn GetInt() int {
 
 fn Tried(r: ref mut Percent) Result[int, ContractError] {
     let mut levels: Percent[3] := [1, 2, 3]
-    try levels[1] = Percent(GetInt())
+    try levels[1] = Percent(GetInt()) {
+        Err(_) => return Ok(2)
+    }
     try levels[2] += 5
     try *r += 1
     try *r = Percent(GetInt()) {

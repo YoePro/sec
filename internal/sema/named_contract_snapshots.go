@@ -34,6 +34,12 @@ func cloneContractPredicates(source []ResolvedContractPredicate) []ResolvedContr
 			copied.MaxBits = &bits
 		}
 		copied.FloatValues = append([]uint64(nil), predicate.FloatValues...)
+		if predicate.DecimalValues != nil {
+			copied.DecimalValues = make([]ResolvedDecimalValue, len(predicate.DecimalValues))
+			for position, value := range predicate.DecimalValues {
+				copied.DecimalValues[position] = ResolvedDecimalValue{Coefficient: new(big.Int).Set(value.Coefficient), Scale: value.Scale}
+			}
+		}
 		copied.Values = make([]*big.Int, len(predicate.Values))
 		for position, value := range predicate.Values {
 			copied.Values[position] = new(big.Int).Set(value)

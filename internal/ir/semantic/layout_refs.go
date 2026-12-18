@@ -44,6 +44,8 @@ type LayoutRecord struct {
 	// FieldOffsets are the stored-field byte offsets of a struct layout, in
 	// declaration order.
 	FieldOffsets []*big.Int `json:",omitempty"`
+	// FieldSizes are the matching field byte sizes (non-overlap, § 43).
+	FieldSizes []*big.Int `json:",omitempty"`
 	// ElementCount and ElementStride describe a fixed array: N and the
 	// element stride AlignUp(Size(T), Align(T)) (layout.md § 9).
 	ElementCount  *big.Int `json:",omitempty"`
@@ -153,6 +155,11 @@ func (b *builder) attachLayoutRefs() {
 			if fact.Validity != nil {
 				record.Admission = fact.Validity.Admission
 				record.Obligations = append([]string(nil), fact.Validity.Obligations...)
+			}
+			if len(record.FieldOffsets) != 0 && len(fact.FieldSizes) == len(record.FieldOffsets) {
+				for _, size := range fact.FieldSizes {
+					record.FieldSizes = append(record.FieldSizes, new(big.Int).Set(size))
+				}
 			}
 			if record.Kind == layout.LayoutArray && fact.Layout.Count != nil && fact.ElementStride != nil {
 				record.ElementCount = new(big.Int).Set(fact.Layout.Count)
@@ -500,6 +507,23 @@ func verifyLayoutIdentities(module *Module, record LayoutRecord) error {
 	for _, definition := range module.Structs {
 		if definition.TypeID == record.Type && record.Kind == layout.LayoutStruct && len(record.FieldOffsets) != len(definition.Fields) {
 			return fmt.Errorf("layout #%d has %d field offsets for %d fields of !%d", record.ID, len(record.FieldOffsets), len(definition.Fields), record.Type)
+		}
+	}
+	// Fields never overlap: each ends at or before the next declared field
+	// and inside the extent (layout.md §§ 13, 47.3; struct.md § 15A(5)).
+	if len(record.FieldSizes) != 0 {
+		if len(record.FieldSizes) != len(record.FieldOffsets) {
+			return fmt.Errorf("layout #%d has %d field sizes for %d field offsets", record.ID, len(record.FieldSizes), len(record.FieldOffsets))
+		}
+		for index, offset := range record.FieldOffsets {
+			end := new(big.Int).Add(offset, record.FieldSizes[index])
+			limit := record.SizeBytes
+			if index+1 < len(record.FieldOffsets) {
+				limit = record.FieldOffsets[index+1]
+			}
+			if limit != nil && end.Cmp(limit) > 0 {
+				return fmt.Errorf("layout #%d field %d ends at %s, beyond %s", record.ID, index, end, limit)
+			}
 		}
 	}
 	for _, definition := range module.Unions {

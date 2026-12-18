@@ -67,6 +67,12 @@ func planAnalysisSchedule(passes []analysisPass, initialFacts []string) ([]analy
 		byID[pass.id] = pass
 	}
 	ordered := append([]analysisPass(nil), passes...)
+	// Freeze graph edges before executing any producer. A callback retaining
+	// the registration slices cannot change validated prerequisite provenance.
+	// Rules: rules/compiler/compiler_analysis.md §§8,10(5),62.
+	for index := range ordered {
+		ordered[index].dependencies = append([]string(nil), ordered[index].dependencies...)
+	}
 	sort.Slice(ordered, func(i, j int) bool {
 		if ordered[i].priority != ordered[j].priority {
 			return ordered[i].priority < ordered[j].priority

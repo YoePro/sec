@@ -44,7 +44,7 @@ fn TryConvert(raw: int) Result[Percent, ConversionError] {
     return Ok(try Percent(raw))
 }
 
-fn AssignConvert(raw: int) Result[void, ContractError] {
+fn AssignConvert(raw: int) Result[void, ConversionError] {
     let mut percent: Percent := 0
     try percent = Percent(raw)
     discard percent

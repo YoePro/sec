@@ -1,0 +1,35 @@
+module sys
+
+// The shape of sec/platform/linux/amd64/raw_syscall.sec with the fixed-width
+// operands inline_assembly.md § 25 requires: the syscall number in rax, the
+// arguments in rdi/rsi/rdx, the raw result in rax, and exactly the clobbers
+// the syscall instruction destroys (§ 40).
+
+enum SysCall {
+    Read = 0,
+    Write = 1,
+}
+
+unsafe fn RawSyscall(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64) int64 {
+    unsafe {
+        asm {
+            "syscall"
+
+            inputs:
+                rax(number)
+                rdi(arg1)
+                rsi(arg2)
+                rdx(arg3)
+
+            outputs:
+                rax(result)
+
+            clobbers:
+                rcx
+                r11
+                memory
+        }
+
+        return result
+    }
+}

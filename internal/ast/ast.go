@@ -230,6 +230,11 @@ type Program struct {
 	SourceProvenance map[string]SourceProvenance
 	Documentation    []DocumentationAttachment
 	Comments         []CommentAttachment
+	// RecoveredSyntax retains original production identities whose syntax
+	// needed recovery, including virtual delimiters on otherwise typed nodes.
+	// It is syntax provenance, never permission to evaluate the retained node.
+	// Rules: rules/compiler/parser_recovery.md §§11,14–15,76.2–76.4.
+	RecoveredSyntax []Node
 }
 
 // CommentPlacement identifies the parser-established relationship between a

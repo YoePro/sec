@@ -12,7 +12,7 @@ import (
 // Rules: rules/compiler/parser_recovery.md §§7.2,21,63; rules/foundations/grammar.md — Expressions.
 func (p *Parser) nextStartsIndependentStatement(anchor lexer.Token) bool {
 	return p.peekStartsEnclosingDeclaration(anchor) ||
-		p.peekToken.Line > anchor.Line && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type)
+		startsLaterSourceLine(anchor, p.peekToken) && p.isStatementStart(p.peekToken.Type) && !p.isExpressionStart(p.peekToken.Type)
 }
 
 // retainFailedExpression turns an internal failure sentinel into the public

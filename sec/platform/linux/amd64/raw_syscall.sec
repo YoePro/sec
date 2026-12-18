@@ -12,18 +12,20 @@ module amd64
     argument 5        r8
     argument 6        r9
     result            rax
-*/ 
+*/
 
-/**
- * Raw syscall with no Parameters. OS: Linux Arch: AMD64
- * PARAM: "number" uint 
- */
-unsafe fn RawSyscall(number: uint) int {
+// The asm boundary uses the fixed-width machine operands inline_assembly.md
+// § 25 requires (uint64 in, int64 out). The public RawSyscall forms keep
+// their target-sized uint/int signatures and convert exactly at the call,
+// since uint/int have the register width on this target.
+
+unsafe fn rawSyscall0(number: uint64) int64 {
     unsafe {
         asm {
             "syscall"
+
             inputs:
-                rax(uint(number))
+                rax(number)
 
             outputs:
                 rax(result)
@@ -37,14 +39,13 @@ unsafe fn RawSyscall(number: uint) int {
     }
 }
 
-// Call with 1 argument
-unsafe fn RawSyscall(number: uint, arg1: uint) int {
+unsafe fn rawSyscall1(number: uint64, arg1: uint64) int64 {
     unsafe {
         asm {
             "syscall"
 
             inputs:
-                rax(uint(number))
+                rax(number)
                 rdi(arg1)
 
             outputs:
@@ -55,19 +56,17 @@ unsafe fn RawSyscall(number: uint, arg1: uint) int {
                 r11
                 memory
         }
-
         return result
     }
 }
 
-// Call with 2 arguments
-unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint) int {
+unsafe fn rawSyscall2(number: uint64, arg1: uint64, arg2: uint64) int64 {
     unsafe {
         asm {
             "syscall"
 
             inputs:
-                rax(uint(number))
+                rax(number)
                 rdi(arg1)
                 rsi(arg2)
 
@@ -79,19 +78,17 @@ unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint) int {
                 r11
                 memory
         }
-
         return result
     }
 }
 
-// Call with 3 arguments
-unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
+unsafe fn rawSyscall3(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64) int64 {
     unsafe {
         asm {
             "syscall"
 
             inputs:
-                rax(uint(number))
+                rax(number)
                 rdi(arg1)
                 rsi(arg2)
                 rdx(arg3)
@@ -104,19 +101,17 @@ unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
                 r11
                 memory
         }
-
         return result
     }
 }
 
-// Call with 4 arguments
-unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint) int {
+unsafe fn rawSyscall4(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, arg4: uint64) int64 {
     unsafe {
         asm {
             "syscall"
 
             inputs:
-                rax(uint(number))
+                rax(number)
                 rdi(arg1)
                 rsi(arg2)
                 rdx(arg3)
@@ -130,19 +125,17 @@ unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uin
                 r11
                 memory
         }
-
         return result
     }
 }
 
-// Call with 5 arguments
-unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint, arg5: uint) int {
+unsafe fn rawSyscall5(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, arg4: uint64, arg5: uint64) int64 {
     unsafe {
         asm {
             "syscall"
 
             inputs:
-                rax(uint(number))
+                rax(number)
                 rdi(arg1)
                 rsi(arg2)
                 rdx(arg3)
@@ -161,14 +154,13 @@ unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uin
     }
 }
 
-// Call with 6 arguments
-unsafe fn RawSyscall6(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint, arg5: uint, arg6: uint) int {
+unsafe fn rawSyscall6(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, arg4: uint64, arg5: uint64, arg6: uint64) int64 {
     unsafe {
         asm {
             "syscall"
 
             inputs:
-                rax(uint(number))
+                rax(number)
                 rdi(arg1)
                 rsi(arg2)
                 rdx(arg3)
@@ -185,5 +177,57 @@ unsafe fn RawSyscall6(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: ui
                 memory
         }
         return result
+    }
+}
+
+/**
+ * Raw syscall with 0 arguments. OS: Linux Arch: AMD64
+ * PARAM: "number" uint
+ */
+unsafe fn RawSyscall(number: uint) int {
+    unsafe {
+        return int(rawSyscall0(uint64(number)))
+    }
+}
+
+// Call with 1 argument
+unsafe fn RawSyscall(number: uint, arg1: uint) int {
+    unsafe {
+        return int(rawSyscall1(uint64(number), uint64(arg1)))
+    }
+}
+
+// Call with 2 arguments
+unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint) int {
+    unsafe {
+        return int(rawSyscall2(uint64(number), uint64(arg1), uint64(arg2)))
+    }
+}
+
+// Call with 3 arguments
+unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
+    unsafe {
+        return int(rawSyscall3(uint64(number), uint64(arg1), uint64(arg2), uint64(arg3)))
+    }
+}
+
+// Call with 4 arguments
+unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint) int {
+    unsafe {
+        return int(rawSyscall4(uint64(number), uint64(arg1), uint64(arg2), uint64(arg3), uint64(arg4)))
+    }
+}
+
+// Call with 5 arguments
+unsafe fn RawSyscall(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint, arg5: uint) int {
+    unsafe {
+        return int(rawSyscall5(uint64(number), uint64(arg1), uint64(arg2), uint64(arg3), uint64(arg4), uint64(arg5)))
+    }
+}
+
+// Call with 6 arguments
+unsafe fn RawSyscall6(number: uint, arg1: uint, arg2: uint, arg3: uint, arg4: uint, arg5: uint, arg6: uint) int {
+    unsafe {
+        return int(rawSyscall6(uint64(number), uint64(arg1), uint64(arg2), uint64(arg3), uint64(arg4), uint64(arg5), uint64(arg6)))
     }
 }

@@ -1,0 +1,73 @@
+module main
+
+// Typed raw-pointer access natively (raw_pointers.md §§ 7, 9, 11-12, 14, 17):
+// each failing case returns its own status.
+fn main() int {
+    let text := "abc"
+    let mut number := 40
+    let mut ratio: float := 1.5
+    let two: float := 2.0
+    let three: float := 3.0
+    let mut count := 7u
+    let mut small: int32 := int32(5)
+    let mut flag := byte(1u)
+    unsafe {
+        let p := text.Ptr
+        if p.Offset(1i).Read() != byte(98u) {
+            return 1
+        }
+        let r := p.AddBytes(2i)
+        if r.Difference(p) != 2i {
+            return 2
+        }
+        if RawPtr[byte](uint(p)) != p {
+            return 3
+        }
+        let n := number.Ptr
+        n.Write(n.Read() + 2)
+        if n.Offset(3i).Difference(n) != 3i {
+            return 4
+        }
+        if uint(n.Offset(1i)) - uint(n) != 8u {
+            return 5
+        }
+        let f := ratio.Ptr
+        f.Write(f.Read() * two)
+        let c := count.Ptr
+        c.Write(c.Read() * 6u)
+        let s := small.Ptr
+        s.Write(s.Read() - int32(9))
+        if uint(s.Offset(1i)) - uint(s) != 4u {
+            return 6
+        }
+        let b := flag.Ptr
+        b.Write(byte(200u))
+        let mut none: RawPtr[byte] := null
+        if none is not null {
+            return 12
+        }
+        if uint(none) != 0u {
+            return 13
+        }
+        none = p
+        if none is null {
+            return 14
+        }
+    }
+    if number != 42 {
+        return 7
+    }
+    if ratio != three {
+        return 8
+    }
+    if count != 42u {
+        return 9
+    }
+    if small != int32(-4) {
+        return 10
+    }
+    if flag != byte(200u) {
+        return 11
+    }
+    return 0
+}

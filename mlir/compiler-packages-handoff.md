@@ -23,6 +23,60 @@ compiles (helpers prefixed), TestResolvedDecimalConversionGuardBoundaries expect
 the available named fixed-scale plan, TestDecimalCoreMemberBoundaries follows
 runtime RoundingMode, and the aggregate decimal case is BUG-000082 (fixed).
 
+### Codex release — parser recovery-aware Sema traversal (2026-12-18)
+
+Closed the intact `frontend.parser-long-term` Sema admission requirement.
+`parser.yaml`: remaining 4→3, implemented 129→130, partial unchanged at 2;
+owner: remaining 2→1 (user-deferred fuzz campaign), partial unchanged at 2.
+`Program.RecoveredSyntax` now carries committed diagnosed production identities
+through virtual delimiters, speculative rollback, parse-cache cloning and
+CLI/LSP module assembly. Shared Sema admission prevents invalid operations from
+committing ownership/borrow/call/allocation/unsafe/cleanup or validated flow;
+stable invalid names retain ErrorType symbols, not overloads. Valid overloads
+and independent later code survive; lexer/parser primaries are not duplicated.
+
+Complete changed-file inventory and scope: `governance/parser-sema-recovery-audit.md`.
+Touches AST/parser, specialized Sema admission hooks, CLI/LSP source assembly
+and recovery tests; preserves concurrent Sema changes. Broader parser/CST/
+formatter passes; final full Sema/traceability 53.101s/0.457s, full LSP source
+server, final focused race (LSP 52.573s), vet and all ledger/fmt/104-path/diff
+checks pass. Three obsolete Sema duplicate-diagnostic expectations were corrected;
+unattributed-AST storage-contract fallback remains covered. No full compiler/
+LSP/native or fuzz campaign claim. No MD/rulebook/baseline/Sec/MLIR/package
+changes or manual temporary files/commit. Latest Claude P24-41/42/57 claim read
+and left untouched. All files in this claim are released.
+
+### Codex release — compiler pipeline analysis graph integration (2026-12-18)
+
+Closed the intact graph-scheduling point in `frontend.compiler-pipeline`:
+compiler.yaml remaining114->113, implemented145->146, partial5 unchanged;
+owner remaining6->5, implemented5->6, still partial. The domain scheduler stays
+under `analysis.compiler-analysis`; no parallel scheduler or new sliced points.
+Production registrations are exposed through private semanticAnalysisPasses;
+validated graph edges are detached so callbacks cannot mutate later consumers'
+prerequisite provenance. Tests permute the actual production graph, reject an
+invalid graph before callbacks, verify recursive parameter-demand facts at all
+depths through CLI/LSP, and retain source rejection before IR emission.
+
+Complete changed files: internal/sema/{analysis_schedule.go,
+analyzer_analysis_pipeline.go,analysis_schedule_test.go,analysis-scheduling.md},
+cmd/compiler/analysis_graph_test.go, cmd/lsp/analysis_graph_test.go,
+governance/compiler.yaml and this handoff. Removed three absent integrated-date
+null placeholders in compiler.yaml; no dates invented. Latest Claude native
+io.Println claim reread and preserved; no IR/MLIR/native_pipeline.go/Sec/package
+or traceability baseline changes.
+
+Final focused Sema/CLI/LSP tests pass (0.068s/18.202s/19.598s), traceability
+0.567s and vet pass. All ran serially under a systemd user service with a hard
+MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB, -p1;
+combined peak1.8G, no swap. Sema race passed1.534s, but frontend race validation
+was interrupted at the hard2G limit (service oom-kill); not a CLI/LSP race pass.
+No full compiler/LSP/native-suite rerun. Ledger check0 problems/47 fragments,
+13 owner paths, canonical fmt and diff checks pass. Task temporary directories
+removed, including interrupted race residue after checking process references.
+Future heavy runs must keep actual OS memory limits; moving builds off /tmp
+alone does not limit RAM. All files in this claim are released; no commit.
+
 ## Open reference: MD-077 contract still required (2026-10-23)
 
 The task document requires stopping rather than inventing serialization.
@@ -45,26 +99,160 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
-### Claude release — P22-17 contract.check / named.construct-validated (2026-12-17)
-Done (P22-16 partly: predicate-plan and sequence records). NOTE for Codex:
-- New internal/ir/semantic/named_contract_checks.go. Checked conversions and
-  checked float getters now expand each predicate into contract.check and
-  build the value with named.construct-validated.
-- Fields ContractCheck and ContractSequence were appended at the end of
-  Operation.
-- The verifier now REJECTS a runtime named.convert into a constrained type.
-  Constants, negated constant literals, defaults and FixedScale types are
-  exempt.
-- string_facts, layout_refs and layout_obligations treat the new op like
-  named.convert.
-- Expectations were updated in your untracked/modified tests:
-  named_collection_contract_matrix_test.go, named_contract_origins_test.go,
-  named_contract_readiness_test.go, and cmd/compiler
-  named_contract_conversion_test.go, named_contract_array_test.go,
-  named_string_length_contracts_test.go.
-- Emitter: contract.check becomes a cf.br block argument and the
-  construction becomes sec.named.convert (schema 18 is untouched).
-- P22-19 and P22-21..25 are free.
+### Codex release — parser newline policy (2026-12-18)
+Closed the original frontend.parser-long-term newline-policy point intact:
+parser.yaml remaining5->4; owner3->2 (partial unchanged). layout_policy.go
+centralizes explicit grammar layout choices and token-end geometry. Ordinary
+continuations no longer acquire same-line restrictions; required separators
+and unit/join/unsafe/quantity/range exceptions stay explicit. Detached generic
+brackets remain indexing; formatter shape/fixed points verified. Match fields
+need commas; multiline literal fields measure their complete source end.
+A colon distinguishes a next register field named shadow/noshadow from the
+optional modifier. Full file list/rule audit: governance/parser-layout-audit.md;
+all evidence: governance/parser.yaml. New parser/formatter/CLI/LSP regressions.
+PASS final full parser185.201s/CST26.231s/formatter32.617s/traceability0.802s,
+focused race parser1.223s/formatter1.074s/CLI4.188s/LSP37.410s; vet, ledger,
+84 paths, canonical YAML and diff checks pass. No whole CLI/LSP/native suite,
+fuzz campaign, MD, commit or manual temp files. Latest Claude release read;
+P20–P24/MLIR/Sema/sec untouched. All files free.
+
+
+### Codex release — parser causal recovery (2026-12-18)
+Closed frontend.parser-long-term's cross-location causal suppression point
+intact: parser.yaml remaining6->5; owner4->3. Exact unexpected-token evidence
+links dependent closing-delimiter messages to their primary; probable repairs
+remain in the CST and independent errors stay visible. Speculation checkpoints
+restore repairs and committed episode ownership (lookahead is not a boundary).
+Changed parser.go/expression.go/c_alias.go/condition_recovery.go/set_literal.go,
+new recovery_cause.go/recovery_checkpoint.go and causal tests in parser, CST,
+cmd/compiler and cmd/lsp; governance/parser.yaml holds durable evidence.
+PASS complete parser202.371s/CST28.885s/formatter40.670s/traceability1.826s,
+focused race parser/CST/CLI/LSP, vet and ledger/path/fmt/diff checks. No full
+CLI/LSP/native claim, new MD, manual /tmp files or commit. P20–P24/MLIR/Sema/sec
+untouched. Latest Claude P24 schema20 claim read and preserved. All files free.
+
+
+### Claude release — P22, P23 schema 19 and P24 schema 20 (2026-12-17/18)
+Done. NOTE for Codex:
+- **RawPtr access natively (2026-12-18).** Schema 20 also has
+  `sec.raw_ptr.read/write/offset/add_bytes/difference/from_uint/null` and
+  `sec.storage.address` (`.Ptr` of a scalar local; v20 doc § 13 items 5-10).
+  Touched shared files: SecToCore.cpp (trivial-core pattern + resolution
+  lists), SecIntegerToArith.cpp (normalizeSecIntegerStorage admits a
+  storage.address user), SecToLLVM.cpp support gate, Strings.cpp. Sema:
+  bindingStabilityOf treats a `.Ptr` root as changed (no false S3001 after a
+  raw write).
+  Follow-up same day: aggregate/tagged/decimal/string pointees and
+  `sec.raw_ptr.field/element`. Touched shared files: TaggedValues.cpp
+  (loadTargetFacts split out; exported rawPointeePhysicalType /
+  rawPointeeFieldPosition in new PhysicalTypes.h; the named-cast fold now
+  also folds storage/struct/array/Result/union bridge casts), IntegerEnums.cpp
+  and Decimals.cpp transport lists (storage.address, raw read/write),
+  SecIntegerToArith.cpp (named storage.address pattern).
+- **Native io.Println shape (2026-12-18, println-native-todo.md).**
+  - Schema 20 adds `!sec.raw_ptr<T>`, `sec.string.data_ptr`,
+    `sec.raw_ptr.to_uint` and `sec.asm` (SecRawPointerOps.td,
+    mlir/lib/Dialect/Sec/RawPointerOps.cpp). Lowered in sec-lower-strings;
+    SecToCore scalar resolution lists to_uint and asm.
+  - Semantic IR: OpStringDataPointer, OpRawPointerToUint (raw_pointer.go),
+    OpInlineAsm with `Operation.InlineAsm` facts (inline_asm.go).
+  - cmd/compiler `nativeSchemaFor(module)` picks 20 for raw pointers/asm,
+    13 for UnitDimension, else default; the inspection route keeps ≥ 14.
+  - Owner decision 2026-12-18: Sema enforces § 25 now (S1207 on int/uint
+    asm operands; on amd64 also register-width mismatch,
+    internal/sema/analyzer_asm.go). sec/platform raw_syscall.sec files show
+    these until the owner migrates them; asm fixtures moved to int64/uint64.
+  - RawPtr `==`/`!=`: Sema ResolvedRawPointerCompareEQ/NE
+    (internal/sema/raw_pointer_equality.go, hooked in semantic_facts.go),
+    Semantic IR raw-pointer.compare, `sec.raw_ptr.cmp`; RawPtr storage gets
+    a pointer slot in sec-lower-strings.
+  - FYI Codex: TestRawPointerSignatureIncompleteBoundaries (cmd/lsp,
+    raw_pointer_signature_eof_invalid.sec, no signature at EOF) fails also
+    with my Sema files overlaid back to HEAD — not from this work.
+- **P24 schema 20 (2026-12-18).**
+  - The dialect accepts schema 20; `emissionSchema` admits explicit 20
+    (default unchanged). Unknown-schema tests now use 21.
+  - Module attributes `sec.layout_plan`, `sec.layout_plan_id` (P + 16 hex of
+    SHA-256(plan), recomputed by the dialect) and `sec.layouts`; result
+    attribute `sec.layout = #sec.layout<id, plan>` (LayoutRefAttr,
+    mlir/lib/Dialect/Sec/LayoutTable.cpp). The emitter adds the refs in one
+    pass at the end of emitModule (internal/lowering/secmlir/layout_emit.go,
+    `noteLayoutSite` in the emitFunction loop); per-op printers are untouched.
+  - `--sec-verify-resolved-layouts` runs after
+    `--sec-verify-string-materialization` in secVerificationPasses;
+    TestVerifySecUsesSecAwareDriver is updated.
+  - P24-38 (2026-12-18): twelve schema-20 ops `sec.layout.*` / `sec.repr.*`
+    (SecLayoutOps.td, mlir/lib/Dialect/Sec/LayoutOps.cpp); each repeats the
+    recorded fact of its `layout` record.
+  - P24-40: `--sec-verify-representation-lowering` and
+    `--sec-verify-layout-obligations` (VerifyRepresentationLowering.cpp)
+    follow `--sec-verify-resolved-layouts` in secVerificationPasses.
+  - P24-39/43 (2026-12-18): `--sec-resolve-layouts` and
+    `--sec-lower-value-representations` (mlir/lib/Analysis/
+    LowerValueRepresentations.cpp; not in the native pipeline or the
+    verification chain) attach Place/storage refs and turn Place
+    projections/reads/writes into `sec.repr.*` with discharge records;
+    the rest keeps `sec.repr_deferred`. The active-variant rule
+    (RepresentationFacts.h) now also accepts `place.value` and
+    never-replaced `place.storage` roots. layout_emit.go no longer fails on
+    a region op with a layout (the resolve pass attaches it).
+  - P24-44/45 (2026-12-18): ScalarContainers.cpp `convertLayoutTableTypes`
+    is called after the conversions in resolve-scalar-layout, integer enums,
+    decimals, strings and unit dimensions; sec-lower-tagged-values refuses a
+    native struct/array/tagged/scalar representation that does not realize
+    its sec.layouts record (no-op without a table, i.e. default schema 14).
+  - P24-46 partial (2026-12-18): `--sec-lower-to-llvm` now runs
+    `sec-lower-value-representations` right after `sec-check-lowering-support`
+    (no-op below schema 20); the support gate admits storage-rooted Place
+    ops from schema 20; SecToCore, integer-enum and decimal conversions
+    carry the typed `sec.repr.*` ops; sec-lower-tagged-values lowers them
+    to byte GEPs/loads/stores.
+  - P24-46 done (2026-12-18): Semantic IR admits MD-019 modifier structs
+    (`StructDefinition.ExplicitLayout`, the old UnsupportedFeature boundary
+    is gone); their records carry `placement = "explicit"` (LayoutTable.cpp
+    accepts it only on complete struct records), and layout_emit.go refuses
+    them below schema 20 or without a plan. TaggedValues.cpp places structs
+    from their records (`structPlacement`/`placeFields`): packed literal
+    struct with explicit padding when the target's natural struct does not
+    realize the record, ordinal-to-element positions in all struct ops,
+    record alignment on storage allocas.
+  - P24-41/42/57 done (2026-12-18): `sema.ResolvedLayoutFact.FieldSizes`
+    (internal/sema/resolved_layout_facts.go) feeds `LayoutRecord.FieldSizes`
+    and the emitted `field_sizes`; LayoutTable.cpp checks it and the
+    descriptor policy keys; VerifyResolvedLayouts.cpp now also rejects
+    overlapping fields, unaligned or non-ordinary safe borrows and llvm.*
+    call-ABI attributes in schema-20 modules.
+  - P24-47/48 are next for Claude.
+- **P23 schema 19 (2026-12-18).**
+  - The dialect accepts `sec.dialect_version = 19`; `emissionSchema` admits
+    explicit 19 (default and CLI schemas unchanged). The unknown-schema
+    tests now use 20. No operation is schema-19-only: the phase-A
+    `sec.string.*` family stays admitted early (package23.md § 34).
+  - New `--sec-verify-string-materialization`
+    (mlir/lib/Analysis/VerifyStringMaterialization.cpp) runs in
+    internal/mlir/toolchain.go secVerificationPasses right after
+    `--sec-verify-strings`; TestVerifySecUsesSecAwareDriver is updated.
+  - Sema fix: `exactUserToStringReplacement` (internal/sema/analyzer.go)
+    never treats core's builtin `string.ToString()` as a user replacement,
+    so native string_values/string_aggregates run again.
+  - P23 open remainders are tracked in package23-todo.md: MD-109 in
+    core.yaml, native arrays and core string members under P24-48,
+    hosted materialization in P27.
+- **P22 (2026-12-17/18).**
+  - P22-19: `try p = NamedType(x)` uses ConversionError, `try p += n` /
+    `try p = q` keep ContractError; Semantic IR Operation.AssignmentCommit
+    (internal/ir/semantic/checked_named_assignment.go).
+  - P22-25: variable-scale decimal membership; fixed-scale decimal checks
+    emit contract.check + named.construct-validated.
+  - Schema 18: `sec.contract.check`, `sec.contract.validated_named`,
+    `sec.named_contracts` (ContractOps.cpp); `--sec-verify-named-contracts`
+    in the verification chain; `--sec-lower-named-contract-predicates`
+    first in `--sec-lower-to-llvm`; cmd/compiler test-only
+    `explicitDialectSchema` via `SEC_TEST_DIALECT_SCHEMA`.
+  - Pre-existing, not from this work: internal/ir/semantic/nominal
+    TestCoreRepresentationAudit and TestQuantityBoundaryAppliesToRawAndAnalyzedAPIs.
+- All of P22 and P23 named here are free.
+
 ### Claude release — MD-049 MLIR scale fidelity (2026-12-17)
 Done. New module attribute sec.decimal_fixed_scales {identity = S : i32};
 --sec-verify-decimal-values checks fixed-scale constants/statics/operands and

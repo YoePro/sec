@@ -65,6 +65,19 @@ def Sec_StructFieldAttr : Sec_Attr<"StructField", "struct_field"> {
   let genVerifyDecl = 1;
 }
 
+// Schema 20 (SEC-MLIR-P24, dialect v20 § 2): the typed plan-scoped reference
+// to one immutable canonical ResolvedLayout of the module table sec.layouts.
+// It names the record; it never carries a second field list.
+def Sec_LayoutRefAttr : Sec_Attr<"LayoutRef", "layout"> {
+  let summary = "Plan-scoped reference to one resolved layout record";
+  let parameters = (ins
+    "uint32_t":$id,
+    "::mlir::StringAttr":$plan
+  );
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+}
+
 // MD-114 §§2–3,7: one typed module registry and independent field-write proof.
 def Sec_RegisterFieldAttr : Sec_Attr<"RegisterField", "register_field"> {
   let parameters = (ins "uint32_t":$ordinal, "::mlir::StringAttr":$name,

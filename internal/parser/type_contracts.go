@@ -68,8 +68,8 @@ func (p *Parser) parseCurrentContract() ast.Contract {
 //   - rules/types/contracts.md — "String and collection contracts"
 //   - rules/foundations/grammar.md — "Type contracts" (sequential contracts)
 //
-// A pattern missing at the end of the type declaration (end of file, a new
-// line, or a following statement start) is retained as an invalid expression
+// A pattern missing at the end of the type declaration (end of file or a following
+// statement start) is retained as an invalid expression
 // so the declaration and its later siblings survive. A following contract
 // word or `default` is a synchronization point, never a pattern.
 //
@@ -77,7 +77,7 @@ func (p *Parser) parseCurrentContract() ast.Contract {
 func (p *Parser) parseRegexContract() ast.Contract {
 	defer p.withRecoveryContext(RecoveryContextContract)()
 	contract := &ast.RegexContract{Token: p.curToken}
-	if p.isAtTypeDeclEnd() || p.peekToken.Line > p.curToken.Line || p.isContractStart(p.peekToken) || !p.isExpressionStart(p.peekToken.Type) {
+	if p.isAtTypeDeclEnd() || p.isContractStart(p.peekToken) || !p.isExpressionStart(p.peekToken.Type) {
 		unexpected := p.peekToken
 		message := fmt.Sprintf("missing regex contract pattern at %d:%d", unexpected.Line, unexpected.Column)
 		p.addDiagnostic(compilerdiagnostics.ParserInvalidExpression, unexpected, nil, &unexpected, "%s", message)
@@ -141,7 +141,7 @@ func (p *Parser) parseMembershipContract() ast.Contract {
 func (p *Parser) parseScaleContract() ast.Contract {
 	defer p.withRecoveryContext(RecoveryContextContract)()
 	contract := &ast.MarkerContract{Token: p.curToken, Name: p.curToken.Lexeme}
-	if p.isAtTypeDeclEnd() || p.peekToken.Line > p.curToken.Line || p.peekToken.Type == lexer.DEFAULT ||
+	if p.isAtTypeDeclEnd() || p.peekToken.Type == lexer.DEFAULT ||
 		p.peekToken.Type == lexer.RANGE_KW || p.isContractStart(p.peekToken) || !p.isExpressionStart(p.peekToken.Type) {
 		unexpected := p.peekToken
 		message := fmt.Sprintf("missing scale contract argument at %d:%d", unexpected.Line, unexpected.Column)
@@ -224,7 +224,7 @@ func (p *Parser) parseRangeContract() ast.Contract {
 
 	contract.Exclusive = p.curToken.Type == lexer.RANGE_EXCLUSIVE
 
-	if !p.isAtTypeDeclEnd() && p.peekToken.Line == p.curToken.Line && p.isRangeContractBoundStart(p.peekToken) {
+	if !p.isAtTypeDeclEnd() && allowsGrammarLayout(layoutRangeUpperBound, p.curToken, p.peekToken) && p.isRangeContractBoundStart(p.peekToken) {
 		p.nextToken()
 		contract.Max = p.parseExpression(LOWEST)
 		if contract.Max == nil {

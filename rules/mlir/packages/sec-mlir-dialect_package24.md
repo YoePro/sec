@@ -269,6 +269,21 @@ Keep existing high-level `!sec.struct`, `!sec.array`, `!sec.union`, `!sec.ref`, 
 
 `!sec.layout_value<T, layout_ref>` is a **recommended high-level transition wrapper**, not a second Sec source type; repository implementer may use typed attrs on ops or an existing equivalent. Do not make a runtime token from LayoutID.
 
+**Implemented spelling (2026-12-18).** Schema 20 is installed. The dialect accepts `sec.dialect_version = 20 : i32` and the emitter writes it on explicit request; the default output schema is unchanged. A schema-20 module carries three attributes:
+
+- `sec.layout_plan`: the full `CompilationPlanLayoutKey`.
+- `sec.layout_plan_id`: its fingerprint, `"P"` followed by the first 16 lowercase hex digits of SHA-256(key). The dialect recomputes it.
+- `sec.layouts = {L<id> = {...}}`: the module's layout table, copied from the Semantic IR `LayoutRecord`s.
+
+A table record holds `type`, `kind`, `completeness`, and `proof` (`resolved` exactly when the layout is complete). A complete record has i64 `size`, `align` and `stride`, and may also have:
+
+- `field_offsets` in declaration order;
+- `element_count` and `element_stride`;
+- `variants` as `{index, tag, offset}`;
+- `reference_policy`, `address_domain`, `admission` and `obligations`.
+
+An unresolved record carries only `missing`, never a guessed size. A layout-sensitive operation result carries `sec.layout = #sec.layout<id = N, plan = "P…">`, the typed reference of § 33. No `!sec.layout_value` wrapper is introduced: the existing high-level types plus the typed reference suffice until representation lowering needs a transition. Place storages do not carry references yet. Layout attributes exist only from schema 20.
+
 ## § 34. Schema v20 operation families
 
 Recommended Sec MLIR ops (avoid duplicating earlier canonical spellings):
@@ -290,6 +305,28 @@ sec.repr.discharge
 
 Each operation carries a typed layout ref and concrete semantic type/Place facts. `project_variant` requires P12 variant proof and an active payload; `project_element` requires P14/P16/P18 bounds proof. `load_validated` cannot bypass ownership and active variant checks.
 
+**Implemented spelling (2026-12-18).** All twelve operations exist from schema 20 (`SecLayoutOps.td`). Each operation except `sec.repr.discharge` has an inherent `layout` attribute, a `#sec.layout<id, plan>` naming a complete record, and repeats the fact it relies on; the verifier compares that fact with the record.
+
+| Operation | Repeated fact and checks |
+|---|---|
+| `sec.layout.size_of`, `.align_of`, `.stride_of` | `value : i64`; result is `!sec.uint` |
+| `sec.layout.field_offset` | `field : i32` and `value : i64` |
+| `sec.repr.materialize` | keeps the value type |
+| `sec.repr.project_field` | `field` and `offset` |
+| `sec.repr.project_element` | `stride`, plus the P14 `bounds_kind`/`bounds_proof`; never for N = 0 |
+| `sec.repr.project_variant` | `variant`, `tag` and `offset`, plus `active_proof` (`guarded` or `proven`) |
+| `sec.repr.load_validated` | `admission`, the recorded load admission |
+| `sec.repr.store_validated` | needs a read/write Place |
+| `sec.repr.check_validity` | only for a layout that is not trivially valid |
+
+`sec.repr.discharge` has `obligation` (the Semantic IR ledger vocabulary), `outcome`, `proof`, `lower_op` and `contract`, plus a variadic `i1` guard:
+
+- `statically-discharged` names its proof;
+- `runtime-materialized` has exactly one guard;
+- `transferred-to-lower-level` names its lower operation and contract.
+
+Representation lowering produces these operations; the high-level emitter keeps the Place and value operations of earlier schemas.
+
 ## § 35. Representation-lowering stages
 
 Use precise, separately testable stages:
@@ -307,9 +344,24 @@ Use precise, separately testable stages:
 
 Do not put ABI or LLVM-finalization decisions into stage (4). Pure scalar/aggregate value operations may use standard MLIR Arith/MemRef/CF/Func operations where representation/effects are exactly equivalent. A later LLVM-oriented lowering can use `LLVM` dialect after ABIs are resolved.
 
+**Implemented spelling (2026-12-18).** Stages (1)-(2), (4)-(5) for Places, (7) and (8) are two passes over schema-20 modules; schema < 20 modules are unchanged.
+
+- `--sec-resolve-layouts` indexes the complete records of `sec.layouts` by semantic type. Two complete records for one type are an error. Every Sec result without `sec.layout` gets the reference of the type it denotes: the element type of a `!sec.place` or `!sec.storage`, otherwise an aggregate (non-scalar) result type. `--sec-verify-resolved-layouts` checks a Place or storage reference against that element type.
+- `--sec-lower-value-representations` maps `sec.place.field` → `sec.repr.project_field`, `sec.place.array_element` → `sec.repr.project_element`, `sec.place.union_payload` → `sec.repr.project_variant` (`active_proof = "guarded"`), `sec.place.read` → `sec.repr.load_validated` (trivial admission only) and `sec.place.write` → `sec.repr.store_validated`. Each erased bounds or active-variant obligation gets a `sec.repr.discharge`: `runtime-materialized` on its dominating test, or `statically-discharged` with the bounds proof of a proven element.
+- An operation the pass keeps high-level carries the discardable string `sec.repr_deferred`: `no-layout`, `zero-length-array`, `no-dominating-guard` or `validating-load`. The dialect admits it only on those five Place operations from schema 20.
+- An active-variant test proves the variant of a base Place when it tests a value read from that Place, the SSA value under a `sec.place.value` root, or a `sec.storage.load` of a storage that has one initialization, no store, and only projecting, reading or sharing Places. The lowering and `--sec-verify-representation-lowering` share this rule.
+
 ## § 36. Concrete field address computation
 
 From a verified base Place and `ResolvedFieldLayout` compute the field location using **the recorded offset** in the correct address space and alignment. A field may be accessed only after prove/store/borrow validity. Do not compute offset from declaration ordinal at backend time. Zero-sized fields have semantic identity even if their physical address coincides. Do not fabricate a writable pointer to a zero-length/nonaddressable object.
+
+**Implemented (2026-12-18, partial).** From schema 20 the native track lowers a Place rooted in ordinary local storage of a represented aggregate:
+- `sec.place.storage` becomes the storage slot address;
+- `sec.repr.project_field` / `project_variant` become a byte GEP at the recorded offset;
+- `sec.repr.project_element` becomes a byte GEP at index × recorded stride, on its bounds edge;
+- trivial `sec.repr.load_validated` / `sec.repr.store_validated` become loads and stores.
+
+Each access claims the alignment the chain proves: the slot's ABI alignment reduced by every offset and stride, and at most the type's own alignment. Other roots stop at a capability error. MD-019 structs (implemented 2026-12-18): their records carry `placement = "explicit"` and are realized by a packed literal struct with explicit padding at the recorded offsets, aligned by the record; a natural record holding one is padded at its natural offsets; any other unrealized record stays a refusal, and below schema 20 the emitter refuses modifier structs.
 
 ## § 37. Concrete fixed array addressing
 
@@ -318,6 +370,14 @@ Compute element byte displacement as checked `index * stride`; use P14/P15 valid
 ## § 38. Variant materialization and tag
 
 Select tag/payload according to resolved union/Result/Option layout and current active-variant state; emit tag representation with verified discriminant domain, initialize only active payload, leave inactive bytes unobservable. Destruction uses P17 plan and active state, not raw tag equality guessed by backend. If a niche optimization is not proven and selected by `ResolvedLayout`, retain explicit discriminant. Do not cast inactive payload bytes into another type.
+
+**Implemented (2026-12-18, native realization).** On the native track the type-resolving passes keep each `sec.layouts` record type in step with the IR. `sec-lower-tagged-values` accepts its literal LLVM struct/array/tagged representation only when it exactly realizes every complete record under `sec.target_data_layout`:
+- alignment and stride;
+- each field at its recorded offset;
+- the recorded element count and stride;
+- each variant at the tag equal to its index, with its payload at the recorded offset.
+
+Anything else is refused before lowering. Modules without `sec.layouts` (schemas below 20) are unchanged.
 
 ## § 39. Materializing references and descriptors
 
@@ -354,6 +414,27 @@ Register at least:
 ```
 
 Layout verifier checks plan/type/cache identity, completeness, checked sizes/alignment, field non-overlap (where required), native order, array stride/count, tag/payload fit, descriptor policy, validity and explicit contract provenance. Representation verifier checks offsets, address space/alignment, typed load/store and no premature ABI. Obligation verifier checks no required obligation is erased without one of the three discharge proofs.
+
+**Implemented spelling (2026-12-18).** `--sec-verify-resolved-layouts` is registered and runs in the shared verification chain after the string verifiers. The dialect checks the table's shape, the plan fingerprint, and that each reference names a record of the module plan. The pass then checks three things.
+
+- Each complete record: a power-of-two alignment; stride = AlignUp(size, align); struct field offsets in declaration order within the extent; fixed-array size = count × element stride; distinct variant indexes and tags with payloads inside the extent.
+- That every referenced layout is complete.
+- That the layout describes exactly the result type it annotates.
+
+**Implemented spelling (2026-12-18, extended).** `--sec-verify-representation-lowering` and `--sec-verify-layout-obligations` are registered in the same chain after `--sec-verify-resolved-layouts`.
+
+- The representation verifier places guarded projections on their test's edge. A `runtime-check` element projection needs the true edge of `sec.place.array_index_in_bounds` on the same base and index. A `guarded` variant projection needs the proving edge of `sec.union.is_variant` or `sec.result.is_err` over a value read from the same base Place.
+- The obligation verifier requires a `sec.repr.discharge` record in the function for every erased bounds, active-variant or representation-validity obligation, and rejects a runtime discharge guard that is a raw read from a Place.
+
+**Implemented (2026-12-18, P24-41).** Struct records carry `field_sizes` from the resolver, and Semantic IR and `--sec-verify-resolved-layouts` reject a field that overlaps the next field or the extent. The record verifier checks descriptor policy:
+
+- `reference_policy` and `address_domain` appear only on descriptors;
+- the policy is `proven` or `dynamic-epoch`;
+- a complete ref or slice descriptor names its policy;
+- no complete dynamic-epoch slice exists (MD-167);
+- an address domain belongs to a RawPtr descriptor without a policy.
+
+`--sec-verify-resolved-layouts` derives the proven alignment and address space of every Place chain borrowed by `sec.ref.borrow_shared`/`borrow_mut` from the records (root alignment reduced by each field offset, element stride and variant offset). It rejects a safe reference below the referent's resolved alignment (§ 15A(7)) or outside ordinary memory (layout.md § 23(5)). It also rejects `llvm.*` call-ABI attributes on schema-20 functions, arguments and results (§ 49). Reference validity and provenance stay with the P15 reference and borrow verifiers in the same chain.
 
 ## § 44. Compiler diagnostics
 

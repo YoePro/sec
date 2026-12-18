@@ -21,14 +21,12 @@ func (p *Parser) braceOpensStatementBlock() bool {
 	curToken := p.curToken
 	peekToken := p.peekToken
 	lexerState := p.l.Snapshot()
-	errorCount := len(p.errors)
-	warningCount := len(p.warnings)
+	checkpoint := p.checkpointRecovery()
 	defer func() {
 		p.curToken = curToken
 		p.peekToken = peekToken
 		p.l.Restore(lexerState)
-		p.rollbackErrors(errorCount)
-		p.warnings = p.warnings[:warningCount]
+		p.restoreRecovery(checkpoint)
 	}()
 
 	depth := 0
@@ -185,7 +183,7 @@ func (p *Parser) recoverSetLiteral(literal *ast.SetLiteral) ast.Expression {
 	literal.Invalid = true
 	depth := 0
 	for p.peekToken.Type != lexer.EOF {
-		if depth == 0 && p.peekToken.Line > p.curToken.Line && isDeclarationStart(p.peekToken.Type) && p.peekToken.Type != lexer.LET {
+		if depth == 0 && startsLaterSourceLine(p.curToken, p.peekToken) && isDeclarationStart(p.peekToken.Type) && p.peekToken.Type != lexer.LET {
 			return literal
 		}
 		p.nextToken()

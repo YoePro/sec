@@ -15,7 +15,10 @@
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
 #include "../SecToCore/ScalarContainers.h"
+#include "PhysicalTypes.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Func/Transforms/FuncConversions.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
@@ -23,6 +26,7 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Parser/Parser.h"
 #include "mlir/Transforms/DialectConversion.h"
+#include "llvm/ADT/StringExtras.h"
 #include "sec/Dialect/Sec/SecDialect.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
@@ -64,6 +68,12 @@ bool isStringCarrier(Type type) {
   return isa<sec::StringType>(type);
 }
 
+// Whether a storage element is a value this pass gives a stack slot: a
+// string descriptor or a raw pointer (raw_pointers.md § 33).
+bool isSlotCarrier(Type type) {
+  return isStringCarrier(type) || isa<sec::RawPtrType>(type);
+}
+
 bool isStringOperation(Operation *op) {
   if (auto convert = dyn_cast<sec::NamedConvertOp>(op))
     return isStringCarrier(convert.getValue().getType());
@@ -73,7 +83,11 @@ bool isStringOperation(Operation *op) {
     return true;
   if (auto runes = dyn_cast<sec::StringRuneLenOp>(op))
     return isa<sec::StringType>(runes.getSource().getType());
-  return false;
+  // The schema-20 raw-pointer boundary (raw_pointers.md §§ 9, 32-33).
+  return isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp, sec::AsmOp,
+             sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
+             sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
+             sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp>(op);
 }
 
 // Bridge a signless count to the op's semantic uint result; the checked
@@ -535,6 +549,348 @@ public:
   }
 };
 
+// string.Ptr is the descriptor's data field; the address of an empty string
+// is the null pointer that is never read (layout.md § 20(6)).
+class DataPtrLowering : public StringPattern<sec::StringDataPtrOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::StringDataPtrOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<LLVM::ExtractValueOp>(op, adaptor.getSource(), ArrayRef<int64_t>{0});
+    return success();
+  }
+};
+
+// uint(ptr) is ptrtoint at the index width, which is the target-sized uint
+// and the pointer width of every admitted plan (raw_pointers.md § 9(2), (4)).
+class RawPtrToUIntLowering : public StringPattern<sec::RawPtrToUIntOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrToUIntOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Value address = rewriter.create<LLVM::PtrToIntOp>(loc, shared.plan.count, adaptor.getPointer());
+    rewriter.replaceOp(op, bridge(rewriter, loc, address, op.getAddress().getType()));
+    return success();
+  }
+};
+
+// Raw-pointer equality is pointer icmp (raw_pointers.md § 16).
+class RawPtrCmpLowering : public StringPattern<sec::RawPtrCmpOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrCmpOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto predicate = op.getPredicate() == "eq" ? LLVM::ICmpPredicate::eq : LLVM::ICmpPredicate::ne;
+    rewriter.replaceOpWithNewOp<LLVM::ICmpOp>(op, predicate, adaptor.getLhs(), adaptor.getRhs());
+    return success();
+  }
+};
+
+// The signless machine type of a scalar raw-pointer pointee: target-sized
+// int/uint at the index width, float as f64, a raw pointer as ptr.
+Type rawPointee(Type pointee, const StringPlan &plan, Operation *op) {
+  MLIRContext *context = pointee.getContext();
+  while (auto named = dyn_cast<sec::NamedType>(pointee))
+    pointee = named.getBase();
+  // char and rune are their unsigned code units; a string is its
+  // descriptor; a decimal its {coefficient, scale} carrier (layout.md § 19).
+  if (isa<sec::CharType>(pointee))
+    return IntegerType::get(context, 8);
+  if (isa<sec::RuneType>(pointee))
+    return IntegerType::get(context, 32);
+  if (isa<sec::StringType>(pointee))
+    return plan.descriptor;
+  if (isa<sec::DecimalType, sec::Decimal128Type>(pointee))
+    return LLVM::LLVMStructType::getLiteral(
+        context, {IntegerType::get(context, isa<sec::DecimalType>(pointee) ? 64 : 128), IntegerType::get(context, 32)});
+  // An integer enum moves as its carrier (layout.md § 14(6)).
+  if (auto enumType = dyn_cast<sec::EnumType>(pointee))
+    return rawPointee(enumType.getUnderlying(), plan, op);
+  // A struct, fixed array, Result or union moves as its placed physical value.
+  if (isa<sec::StructType, sec::ArrayType, sec::ResultType, sec::UnionType>(pointee)) {
+    Type physical = sec::rawPointeePhysicalType(op->getParentOfType<ModuleOp>(), pointee);
+    if (!physical)
+      op->emitError() << "[unsupported-lowering] raw pointee " << pointee
+                      << " has no represented layout on this track";
+    return physical;
+  }
+  if (isa<sec::IntType, sec::UIntType>(pointee))
+    return plan.count;
+  if (isa<sec::FloatType>(pointee))
+    return Float64Type::get(context);
+  if (isa<sec::RawPtrType>(pointee))
+    return plan.pointer;
+  // bool occupies one byte in memory (layout.md); i1 is only its value.
+  if (auto integer = dyn_cast<IntegerType>(pointee))
+    return IntegerType::get(context, integer.getWidth() == 1 ? 8 : integer.getWidth());
+  return pointee;
+}
+
+bool isBoolPointee(Type pointee) {
+  while (auto named = dyn_cast<sec::NamedType>(pointee))
+    pointee = named.getBase();
+  auto integer = dyn_cast<IntegerType>(pointee);
+  return integer && integer.getWidth() == 1;
+}
+
+// A signed/unsigned builtin integer crosses as the signless integer of its
+// width; bridges fold with the finalize pass's own.
+Value signlessValue(OpBuilder &builder, Location loc, Value value) {
+  if (auto integer = dyn_cast<IntegerType>(value.getType()); integer && !integer.isSignless())
+    return bridge(builder, loc, value, builder.getIntegerType(integer.getWidth()));
+  return value;
+}
+
+Type pointeeOf(Value pointer) {
+  return cast<sec::RawPtrType>(pointer.getType()).getElementType();
+}
+
+// Read/Write load and store the pointee at its ABI alignment with no
+// non-null, dereferenceable or alias facts (raw_pointers.md §§ 11-12, 33).
+class RawPtrReadLowering : public StringPattern<sec::RawPtrReadOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrReadOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Type machine = rawPointee(pointeeOf(op.getPointer()), shared.plan, op);
+    if (!machine)
+      return failure();
+    Value value = rewriter.create<LLVM::LoadOp>(loc, machine, adaptor.getPointer());
+    if (isBoolPointee(pointeeOf(op.getPointer())))
+      value = rewriter.create<LLVM::TruncOp>(loc, rewriter.getI1Type(), value);
+    Type semantic = getTypeConverter()->convertType(op.getValue().getType());
+    rewriter.replaceOp(op, bridge(rewriter, loc, value, semantic));
+    return success();
+  }
+};
+
+class RawPtrWriteLowering : public StringPattern<sec::RawPtrWriteOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrWriteOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Type machine = rawPointee(pointeeOf(op.getPointer()), shared.plan, op);
+    if (!machine)
+      return failure();
+    Value value;
+    if (isBoolPointee(pointeeOf(op.getPointer())))
+      value = rewriter.create<LLVM::ZExtOp>(loc, machine, bridge(rewriter, loc, adaptor.getValue(), rewriter.getI1Type()));
+    else
+      value = bridge(rewriter, loc, adaptor.getValue(), machine);
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, value, adaptor.getPointer());
+    return success();
+  }
+};
+
+// Offset scales by the pointee's target size through a GEP over it; the GEP
+// is not inbounds, so no in-allocation fact is assumed (§§ 14-15, 33(5)).
+class RawPtrOffsetLowering : public StringPattern<sec::RawPtrOffsetOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrOffsetOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Type machine = rawPointee(pointeeOf(op.getPointer()), shared.plan, op);
+    if (!machine)
+      return failure();
+    Value count = bridge(rewriter, loc, adaptor.getCount(), shared.plan.count);
+    rewriter.replaceOpWithNewOp<LLVM::GEPOp>(op, shared.plan.pointer, machine, adaptor.getPointer(), ValueRange{count});
+    return success();
+  }
+};
+
+class RawPtrAddBytesLowering : public StringPattern<sec::RawPtrAddBytesOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrAddBytesOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Value count = bridge(rewriter, loc, adaptor.getCount(), shared.plan.count);
+    rewriter.replaceOpWithNewOp<LLVM::GEPOp>(op, shared.plan.pointer, rewriter.getI8Type(), adaptor.getPointer(), ValueRange{count});
+    return success();
+  }
+};
+
+// Difference is the address distance divided by the pointee's target size.
+class RawPtrDifferenceLowering : public StringPattern<sec::RawPtrDifferenceOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrDifferenceOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Type machine = rawPointee(pointeeOf(op.getLhs()), shared.plan, op);
+    if (!machine)
+      return failure();
+    Value lhs = rewriter.create<LLVM::PtrToIntOp>(loc, shared.plan.count, adaptor.getLhs());
+    Value rhs = rewriter.create<LLVM::PtrToIntOp>(loc, shared.plan.count, adaptor.getRhs());
+    Value distance = rewriter.create<LLVM::SubOp>(loc, lhs, rhs);
+    if (isa<LLVM::LLVMStructType, LLVM::LLVMArrayType>(machine)) {
+      // The aggregate's stride is exactly Offset's GEP stride: the address of
+      // element 1 from null, folded by LLVM under the target data layout.
+      Value null = rewriter.create<LLVM::ZeroOp>(loc, shared.plan.pointer);
+      Value one = constantCount(rewriter, loc, shared.plan.count, 1);
+      Value next = rewriter.create<LLVM::GEPOp>(loc, shared.plan.pointer, machine, null, ValueRange{one});
+      Value stride = rewriter.create<LLVM::PtrToIntOp>(loc, shared.plan.count, next);
+      distance = rewriter.create<LLVM::SDivOp>(loc, distance, stride);
+    } else {
+      uint64_t size = DataLayout::closest(op).getTypeSize(machine).getFixedValue();
+      if (size != 1)
+        distance = rewriter.create<LLVM::SDivOp>(loc, distance, constantCount(rewriter, loc, shared.plan.count, size));
+    }
+    rewriter.replaceOp(op, bridge(rewriter, loc, distance, getTypeConverter()->convertType(op.getResult().getType())));
+    return success();
+  }
+};
+
+// `.Ptr` of a scalar local is the aligned address of its memref slot. The
+// address leaves through ptrtoint/inttoptr, so LLVM treats the slot as
+// escaped and keeps every raw write visible to later reads (§§ 17, 33).
+class StorageAddressLowering : public StringPattern<sec::StorageAddressOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::StorageAddressOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    // Struct and array storage is allocated by sec-lower-tagged-values; its
+    // slot pointer replaces this cast there (raw_pointers.md § 17(7)).
+    if (auto storage = dyn_cast<sec::StorageType>(adaptor.getStorage().getType());
+        storage && !isSlotCarrier(storage.getElementType())) {
+      rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), adaptor.getStorage(), shared.plan.pointer));
+      return success();
+    }
+    // A slot this pass allocates (RawPtr, string) is already the address.
+    if (isa<LLVM::LLVMPointerType>(adaptor.getStorage().getType())) {
+      rewriter.replaceOp(op, adaptor.getStorage());
+      return success();
+    }
+    if (!isa<MemRefType>(adaptor.getStorage().getType()))
+      return failure();
+    Location loc = op.getLoc();
+    Value index = rewriter.create<memref::ExtractAlignedPointerAsIndexOp>(loc, adaptor.getStorage());
+    Value address = rewriter.create<arith::IndexCastOp>(loc, shared.plan.count, index);
+    rewriter.replaceOpWithNewOp<LLVM::IntToPtrOp>(op, shared.plan.pointer, address);
+    return success();
+  }
+};
+
+// Field and element addresses are GEPs over the pointee's placed physical
+// type (not inbounds; § 33(5)), so they agree with tagged-value placement.
+class RawPtrFieldLowering : public StringPattern<sec::RawPtrFieldOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrFieldOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Type pointee = pointeeOf(op.getPointer());
+    Type machine = rawPointee(pointee, shared.plan, op);
+    int64_t position = sec::rawPointeeFieldPosition(op->getParentOfType<ModuleOp>(), pointee, op.getField());
+    if (!machine || position < 0)
+      return op.emitError("[unsupported-lowering] raw field address without a placed struct");
+    rewriter.replaceOpWithNewOp<LLVM::GEPOp>(op, shared.plan.pointer, machine, adaptor.getPointer(),
+                                             ArrayRef<LLVM::GEPArg>{0, static_cast<int32_t>(position)});
+    return success();
+  }
+};
+
+class RawPtrElementLowering : public StringPattern<sec::RawPtrElementOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrElementOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Type machine = rawPointee(pointeeOf(op.getPointer()), shared.plan, op);
+    if (!machine)
+      return failure();
+    Value index = bridge(rewriter, op.getLoc(), adaptor.getIndex(), shared.plan.count);
+    rewriter.replaceOpWithNewOp<LLVM::GEPOp>(op, shared.plan.pointer, machine, adaptor.getPointer(),
+                                             ArrayRef<LLVM::GEPArg>{0, index});
+    return success();
+  }
+};
+
+class RawPtrNullLowering : public StringPattern<sec::RawPtrNullOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrNullOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<LLVM::ZeroOp>(op, shared.plan.pointer);
+    return success();
+  }
+};
+
+class RawPtrFromUIntLowering : public StringPattern<sec::RawPtrFromUIntOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrFromUIntOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Value address = bridge(rewriter, loc, adaptor.getAddress(), shared.plan.count);
+    rewriter.replaceOpWithNewOp<LLVM::IntToPtrOp>(op, shared.plan.pointer, address);
+    return success();
+  }
+};
+
+// sec.asm becomes one side-effecting llvm.inline_asm in AT&T syntax, the
+// canonical dialect of linux/amd64 (inline_assembly.md § 10). Constraints
+// are generated from the Sec contract: "={reg}" per output, "{reg}" per
+// input, "~{x}" per declared clobber and nothing else (§ 40). A literal `$`
+// of the text is escaped, since it would otherwise name an LLVM operand.
+class AsmLowering : public StringPattern<sec::AsmOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::AsmOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    SmallVector<std::string> constraints;
+    for (Attribute output : op.getOutputs())
+      constraints.push_back("={" + cast<StringAttr>(output).getValue().str() + "}");
+    for (Attribute input : op.getInputs())
+      constraints.push_back("{" + cast<StringAttr>(input).getValue().str() + "}");
+    for (Attribute clobber : op.getClobbers())
+      constraints.push_back("~{" + cast<StringAttr>(clobber).getValue().str() + "}");
+    std::string text;
+    for (char c : op.getText()) {
+      text.push_back(c);
+      if (c == '$')
+        text.push_back('$');
+    }
+    // Signed/unsigned carriers cross as signless integers of the same width;
+    // bridges are folded with the finalize pass's own.
+    auto signless = [&](Type type) -> Type {
+      if (auto integer = dyn_cast<IntegerType>(type); integer && !integer.isSignless())
+        return rewriter.getIntegerType(integer.getWidth());
+      return type;
+    };
+    SmallVector<Value> operands;
+    for (Value operand : adaptor.getOperands())
+      operands.push_back(bridge(rewriter, loc, operand, signless(operand.getType())));
+    SmallVector<Type> semantic, results;
+    if (failed(getTypeConverter()->convertTypes(op.getResultTypes(), semantic)))
+      return failure();
+    for (Type type : semantic)
+      results.push_back(signless(type));
+    Type result;
+    if (results.size() == 1)
+      result = results.front();
+    else if (results.size() > 1)
+      result = LLVM::LLVMStructType::getLiteral(rewriter.getContext(), results);
+    auto dialect = LLVM::AsmDialectAttr::get(rewriter.getContext(), LLVM::AsmDialect::AD_ATT);
+    auto inline_ = rewriter.create<LLVM::InlineAsmOp>(
+        loc, result, operands, text, llvm::join(constraints, ","),
+        /*has_side_effects=*/true, /*is_align_stack=*/false, LLVM::tailcallkind::TailCallKind::None,
+        dialect, /*operand_attrs=*/ArrayAttr());
+    SmallVector<Value> values;
+    if (results.size() == 1)
+      values.push_back(inline_.getRes());
+    for (int64_t index = 0; results.size() > 1 && index < int64_t(results.size()); ++index)
+      values.push_back(rewriter.create<LLVM::ExtractValueOp>(loc, inline_.getRes(), ArrayRef<int64_t>{index}));
+    for (auto [value, type] : llvm::zip_equal(values, semantic))
+      value = bridge(rewriter, loc, value, type);
+    rewriter.replaceOp(op, values);
+    return success();
+  }
+};
+
 class RuneLenLowering : public StringPattern<sec::StringRuneLenOp> {
 public:
   using StringPattern::StringPattern;
@@ -723,7 +1079,7 @@ public:
                                 ConversionPatternRewriter &rewriter) const override {
     auto storage = cast<sec::StorageType>(op.getStorage().getType());
     auto function = op->getParentOfType<func::FuncOp>();
-    if (!isStringCarrier(storage.getElementType()) || !function)
+    if (!isSlotCarrier(storage.getElementType()) || !function)
       return failure();
     Type descriptor = getTypeConverter()->convertType(storage.getElementType());
     OpBuilder::InsertionGuard guard(rewriter);
@@ -743,7 +1099,7 @@ public:
   LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
     auto storage = cast<sec::StorageType>(op.getStorage().getType());
-    if (!isStringCarrier(storage.getElementType()))
+    if (!isSlotCarrier(storage.getElementType()))
       return failure();
     rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, adaptor.getValue(), adaptor.getStorage());
     return success();
@@ -755,7 +1111,7 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::StorageLoadOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    if (!isStringCarrier(op.getResult().getType()))
+    if (!isSlotCarrier(op.getResult().getType()))
       return failure();
     rewriter.replaceOpWithNewOp<LLVM::LoadOp>(
         op, getTypeConverter()->convertType(op.getResult().getType()), adaptor.getStorage());
@@ -807,6 +1163,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     TypeConverter converter;
     converter.addConversion([](Type type) { return type; });
     converter.addConversion([plan](sec::StringType) -> Type { return plan.descriptor; });
+    // A raw pointer is an opaque address (raw_pointers.md § 33).
+    converter.addConversion([plan](sec::RawPtrType) -> Type { return plan.pointer; });
     // A Result or union carrying a string payload converts that payload.
     sec::addScalarContainerConversions(converter, context);
     // A named string is the base descriptor; registered after the container
@@ -819,7 +1177,7 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     // String storage is its descriptor slot; storage of a container keeps its
     // identity with the converted element for sec-lower-tagged-values.
     converter.addConversion([&converter, context](sec::StorageType type) -> std::optional<Type> {
-      if (isStringCarrier(type.getElementType()))
+      if (isSlotCarrier(type.getElementType()))
         return Type(LLVM::LLVMPointerType::get(context));
       Type element = converter.convertType(type.getElementType());
       if (!element)
@@ -859,7 +1217,10 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
 
     RewritePatternSet patterns(context);
     patterns.add<ConstStringLowering, ByteLenLowering, RuneLenLowering, EqualsLowering,
-                 CompareLowering>(converter, context, shared);
+                 CompareLowering, DataPtrLowering, RawPtrToUIntLowering, RawPtrCmpLowering, AsmLowering, RawPtrReadLowering,
+                 RawPtrWriteLowering, RawPtrOffsetLowering, RawPtrAddBytesLowering,
+                 RawPtrDifferenceLowering, RawPtrFromUIntLowering, StorageAddressLowering,
+                 RawPtrNullLowering, RawPtrFieldLowering, RawPtrElementLowering>(converter, context, shared);
     patterns.add<NeedleLowering<sec::StringStartsWithOp>>(converter, context, shared, "__sec_string_starts_with");
     patterns.add<NeedleLowering<sec::StringEndsWithOp>>(converter, context, shared, "__sec_string_ends_with");
     patterns.add<NeedleLowering<sec::StringContainsOp>>(converter, context, shared, "__sec_string_contains");
@@ -901,6 +1262,7 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     if (failed(applyPartialConversion(module, target, std::move(patterns))))
       return signalPassFailure();
     foldBridgePairs(module);
+    sec::convertLayoutTableTypes(module, converter);
   }
 };
 

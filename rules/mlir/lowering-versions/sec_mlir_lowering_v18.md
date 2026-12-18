@@ -1,8 +1,8 @@
 # Sec MLIR Lowering — Version 18: Named Contracts
 
-- **Status:** Target lowering specification; gated on v17 prerequisite
+- **Status:** Partly implemented (2026-12-18, P22-21..24; see § 15): the passes of § 11 are registered; predicate expansion stays in Semantic IR
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
+- **Last updated:** 2026-12-18 (verification and marker lowering passes)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/lowering-versions/sec_mlir_lowering_v18.md`
@@ -71,3 +71,19 @@ Test complete source→Sema→Semantic IR→schema v18→standard CF/Arith for c
 ## § 14. Deferred boundaries
 
 No regex execution (MD-010), no fabricated UTF-8 invalid policy (MD-050), no broad collection iteration if P16/P18 not implemented, no general LLVM nominal ABI and no mandatory runtime. Report each case as a testable unsupported capability.
+
+## § 15. Implementation notes (2026-12-18)
+
+1. **Verification.** `--sec-verify-named-contracts` runs with every Sec
+   verification on the track (dialect v18 § 12(7)).
+2. **Lowering.** `--sec-lower-named-contract-predicates` runs first in
+   `--sec-lower-to-llvm`.
+   - Range, parity, `multipleOf`, finite, integer membership, string
+     rune/byte counts and the collection predicates arrive already expanded
+     into ordinary operations by Semantic IR (P22-18, P22-26).
+   - The pass therefore replaces each `sec.contract.check` with its
+     `accepted` flag and each `sec.contract.validated_named` with the nominal
+     `sec.named.convert` on the verified success edge.
+3. **Still open: float membership.** It remains unavailable (P22-25).
+4. **Still open: plan-driven predicate lowering.** Lowering a predicate inside
+   this pass from the plan, instead of in Semantic IR, is not implemented.

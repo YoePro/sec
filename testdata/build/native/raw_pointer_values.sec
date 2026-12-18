@@ -1,0 +1,41 @@
+module main
+
+type Named struct {
+    label: string,
+    amount: decimal,
+    mark: rune,
+}
+
+// Raw Read/Write of decimal, rune and string-carrying pointees natively
+// (raw_pointers.md §§ 11-12, 17(7)): a decimal moves as its {coefficient,
+// scale} carrier, a rune as its code unit and a string field as its
+// immutable descriptor (layout.md §§ 19, 20(6)). Each failing case returns
+// its own status.
+fn main() int {
+    let mut d := 1.5
+    let mut r := 'x'
+    let mut c := Named { label: "a", amount: 2.25, mark: 'm' }
+    unsafe {
+        d.Ptr.Write(d.Ptr.Read() + 1.0)
+        if r.Ptr.Read() != 'x' {
+            return 1
+        }
+        r.Ptr.Write('y')
+        let cp := c.Ptr
+        if cp.Read().label != "a" || cp.Read().amount != 2.25 {
+            return 2
+        }
+        cp.Write(Named { label: "qu", amount: 7.5, mark: 'z' })
+        c.amount.Ptr.Write(c.amount.Ptr.Read() * 2.0)
+    }
+    if d != 2.5 {
+        return 3
+    }
+    if r != 'y' {
+        return 4
+    }
+    if c.label != "qu" || c.amount != 15.0 || c.mark != 'z' {
+        return 5
+    }
+    return 0
+}

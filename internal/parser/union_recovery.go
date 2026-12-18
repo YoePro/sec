@@ -62,7 +62,7 @@ func (p *Parser) recoverUnionVariantPayload(variantToken lexer.Token, payload *a
 	for p.peekToken.Type != lexer.EOF &&
 		p.peekToken.Type != lexer.RBRACE &&
 		p.peekToken.Type != lexer.COMMA &&
-		!(p.peekToken.Type == lexer.IDENT && p.peekToken.Line > variantToken.Line) {
+		!(p.peekToken.Type == lexer.IDENT && startsLaterSourceLine(variantToken, p.peekToken)) {
 		p.nextToken()
 		end = p.curToken
 		skipped++

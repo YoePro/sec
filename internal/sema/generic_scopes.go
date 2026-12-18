@@ -62,6 +62,9 @@ func (a *Analyzer) withGenericTypeParameters(parameters []*ast.GenericParameter,
 // rules/compiler/monomorphization.md — §§5.1–5.3;
 // rules/foundations/names_scopes_visibility.md — §§8,15.
 func (a *Analyzer) analyzeFunctionBodyNamed(fn *ast.FunctionDeclaration, name string) {
+	if a.recoveryInvalid(fn, false) {
+		return
+	}
 	if a.rejectUnavailableTypePackExpansion(fn) {
 		a.validateGenericParameterTypeShadowing(fn.GenericParameters)
 		return

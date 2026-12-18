@@ -631,8 +631,10 @@ const (
 // ResolvedTryAssignment records whether a fallible assignment propagates or
 // uses local handlers and preserves the exact error-channel decision for IR.
 type ResolvedTryAssignment struct {
-	// Failures preserves the protected RHS checks of a string append; the
-	// append materialization's StringError is recorded by ErrorType.
+	// Failures preserves the protected RHS checks of a string append (the
+	// append materialization's StringError is recorded by ErrorType) and the
+	// intrinsic and contract points of a checked conversion assigned into a
+	// constrained target, which share its ConversionError channel.
 	Failures            []TryFailurePoint
 	Callable            CallableID
 	Kind                ResolvedTryAssignmentKind
@@ -1850,6 +1852,10 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		}
 		if boolean, ok := resolvedBooleanEquality(expression.Operator, left, right, result); ok {
 			resolved = boolean
+			break
+		}
+		if pointers, ok := resolvedRawPointerEquality(expression.Operator, left, right, result); ok {
+			resolved = pointers
 			break
 		}
 		if text, ok := resolvedStringEquality(expression.Operator, left, right, result); ok {

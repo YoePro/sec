@@ -1,0 +1,130 @@
+module main
+
+// Checked assignment commit (package22 § 20; contracts.md §§ 12(2), 13;
+// errorhandling.md § 23): `try target = Percent(raw)` fails through the
+// conversion's ConversionError channel, intrinsic failures included, and a
+// failed check never stores, so the destination keeps its previous value.
+// A local, a field and a constant element are covered, with propagation and
+// local handlers; the native track does not lower references yet, so the
+// referent form is checked through Semantic IR only
+// (cmd/compiler/checked_named_assignment_native_test.go). main returns 42
+// only when every case holds.
+
+type Percent int8 range 0..100 even
+
+type Gauge struct {
+    level: Percent
+}
+
+// Reason encodes the failure: 1 for an intrinsic OutOfRange, otherwise the
+// ContractKind ordinal times 10 plus the DeclarationIndex.
+fn Reason(error: ConversionError) int {
+    match error {
+        ConversionError.OutOfRange => return 1
+        ConversionError.Contract(contract) => return Violation(contract)
+        _ => return 9999
+    }
+}
+
+fn Violation(contract: ContractError) int {
+    match contract {
+        ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+            let mut code := 900
+            if kind == ContractKind.Range {
+                code = 0
+            }
+            if kind == ContractKind.Even {
+                code = 30
+            }
+            if index == 1 {
+                code += 1
+            }
+            return code + 100
+        }
+    }
+}
+
+fn Propagate(raw: int) Result[Percent, ConversionError] {
+    let mut p: Percent := 6
+    try p = Percent(raw)
+    return Ok(p)
+}
+
+// Local returns the failure reason, or 999 when the local does not end as
+// expected.
+fn Local(raw: int, expected: Percent) int {
+    let mut p: Percent := 2
+    let mut reason := 0
+    try p = Percent(raw) {
+        Err(error) => {
+            reason = Reason(error)
+        }
+    }
+    if p != expected {
+        return 999
+    }
+    return reason
+}
+
+fn Field(raw: int, expected: Percent) int {
+    let mut g := Gauge { level: 8 }
+    let mut reason := 0
+    try g.level = Percent(raw) {
+        Err(error) => {
+            reason = Reason(error)
+        }
+    }
+    if g.level != expected {
+        return 999
+    }
+    return reason
+}
+
+fn Element(raw: int, expected: Percent) int {
+    let mut levels: Percent[3] := [2, 4, 6]
+    let mut reason := 0
+    try levels[1] = Percent(raw) {
+        Err(error) => {
+            reason = Reason(error)
+        }
+    }
+    if levels[1] != expected {
+        return 999
+    }
+    return reason
+}
+
+fn main() int {
+    // A local: success stores, each failure keeps the old value.
+    if Local(40, 40) != 0 { return 1 }
+    if Local(102, 2) != 100 { return 2 }
+    if Local(7, 2) != 131 { return 3 }
+    if Local(1000, 2) != 1 { return 4 }
+    // A field of a local struct.
+    if Field(10, 10) != 0 { return 5 }
+    if Field(-2, 8) != 100 { return 6 }
+    if Field(11, 8) != 131 { return 7 }
+    // Propagation.
+    match Propagate(12) {
+        Ok(p) => {
+            if p != 12 { return 8 }
+        }
+        Err(_) => return 9
+    }
+    match Propagate(13) {
+        Ok(_) => return 10
+        Err(error) => {
+            if Reason(error) != 131 { return 11 }
+        }
+    }
+    match Propagate(300) {
+        Ok(_) => return 12
+        Err(error) => {
+            if Reason(error) != 1 { return 13 }
+        }
+    }
+    // A constant element.
+    if Element(20, 20) != 0 { return 16 }
+    if Element(21, 4) != 131 { return 17 }
+    return 42
+}

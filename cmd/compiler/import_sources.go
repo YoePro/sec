@@ -89,6 +89,7 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 				module = programModulePath(sourceProgram)
 			}
 			imported.Statements = append(imported.Statements, sourceProgram.Statements...)
+			imported.RecoveredSyntax = append(imported.RecoveredSyntax, sourceProgram.RecoveredSyntax...)
 		}
 		if len(imported.Statements) == 0 {
 			importStmt.ResolvedQualifier = module
@@ -108,6 +109,7 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 		rewriteImportQualifier(program, importQualifier(importStmt), module)
 		qualifyImportedModule(imported, module)
 		program.Statements = append(program.Statements, imported.Statements...)
+		program.RecoveredSyntax = append(program.RecoveredSyntax, imported.RecoveredSyntax...)
 	}
 }
 

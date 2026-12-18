@@ -191,7 +191,7 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 		}
 	}
 
-	if err := fb.emitFixedScaleChecksWith(value, carrier, scale, plan.DecimalChecks, loc, func(check sema.FixedScaleDecimalCheck) error {
+	return fb.emitFixedScaleChecksWith(value, carrier, targetType, scale, plan.DecimalChecks, loc, func(check sema.FixedScaleDecimalCheck) error {
 		predicate := sema.ResolvedContractPredicate{Kind: check.Kind, DeclarationIndex: check.DeclarationIndex}
 		violation, err := fb.contractViolationError(point.ErrorType, predicate, token, loc)
 		if err != nil {
@@ -199,8 +199,5 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 		}
 		fb.routeFailure(call, violation, loc)
 		return nil
-	}); err != nil {
-		return builtValue{}, err
-	}
-	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, targetType), nil
+	})
 }

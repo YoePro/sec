@@ -40,11 +40,7 @@ func (p *Parser) recoverMissingSeparator(after lexer.Token, next lexer.Token, cl
 // the previous item's last token, the layout that proves a forgotten comma
 // rather than a same-line token sequence.
 func nextItemOnLaterLine(after lexer.Token, next lexer.Token) bool {
-	end := after.EndLine
-	if end < after.Line {
-		end = after.Line
-	}
-	return next.Line > end
+	return startsLaterSourceLine(after, next)
 }
 
 // peekPastComments returns the first non-comment token after the peek token

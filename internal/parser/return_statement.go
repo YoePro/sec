@@ -21,7 +21,7 @@ func (p *Parser) parseReturnStatement() ast.Statement {
 	if p.peekToken.Type == lexer.RBRACE || p.peekToken.Type == lexer.EOF || isSwitchClauseStart(p.peekToken) {
 		return stmt
 	}
-	if p.peekToken.Line > p.curToken.Line && p.isReturnTerminatorToken(p.peekToken) {
+	if p.nextStartsIndependentStatement(p.curToken) {
 		return stmt
 	}
 
@@ -29,7 +29,7 @@ func (p *Parser) parseReturnStatement() ast.Statement {
 	if p.curToken.Type == lexer.MOVE_ASSIGN {
 		stmt.MoveToken = p.curToken
 		if isMissingOperandBoundary(p.peekToken.Type) || isSwitchClauseStart(p.peekToken) ||
-			p.peekToken.Line > p.curToken.Line && p.isReturnTerminatorToken(p.peekToken) {
+			p.nextStartsIndependentStatement(p.curToken) {
 			stmt.Value = p.missingOperandExpression(p.curToken, p.peekToken)
 			return stmt
 		}
@@ -45,7 +45,7 @@ func (p *Parser) parseReturnStatement() ast.Statement {
 		invalid.Recovery.End = p.curToken
 		stmt.Value = invalid
 	}
-	if p.peekToken.Type == lexer.COMMA && p.peekToken.Line == p.curToken.Line {
+	if p.peekToken.Type == lexer.COMMA {
 		// rules/foundations/grammar.md — "Return statement": one optional
 		// Expression. Keep the first value and the statement.
 		comma := p.peekToken

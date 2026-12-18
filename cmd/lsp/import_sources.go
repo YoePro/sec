@@ -123,6 +123,7 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 				module = programModulePath(imported)
 			}
 			importedStatements = append(importedStatements, imported.Statements...)
+			program.RecoveredSyntax = append(program.RecoveredSyntax, imported.RecoveredSyntax...)
 		}
 		if !resolved {
 			issues = append(issues, unresolvedImportError(importStmt))

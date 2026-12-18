@@ -9,6 +9,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   Strings.cpp
   UnitDimensions.cpp
   StructProjections.cpp
+  NamedContracts.cpp
   ProvenBranches.cpp
   TestHarness.cpp
 

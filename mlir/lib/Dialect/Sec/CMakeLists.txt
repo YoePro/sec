@@ -11,11 +11,15 @@ add_mlir_dialect_library(SecMLIRDialect
   DynamicArrayOps.cpp
   ArenaOps.cpp
   StructOps.cpp
+  ContractOps.cpp
+  LayoutTable.cpp
+  LayoutOps.cpp
   ConversionProof.cpp
   RegisterContracts.cpp
   RegisterWriteEvidence.cpp
   RegisterConversions.cpp
   HardwareBindings.cpp
+  RawPointerOps.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/sec/Dialect/Sec

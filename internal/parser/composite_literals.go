@@ -198,6 +198,7 @@ func (p *Parser) parseStructLiteralWithType(ref *ast.TypeReference) ast.Expressi
 			}
 		}
 
+		fieldEnd := p.curToken
 		lit.Fields = append(lit.Fields, field)
 		for p.peekToken.Type == lexer.COMMENT {
 			p.nextToken()
@@ -218,7 +219,7 @@ func (p *Parser) parseStructLiteralWithType(ref *ast.TypeReference) ast.Expressi
 			// without commas. Newlines are trivia to the lexer, so the next
 			// field identifier and its source line are the separator visible
 			// to the parser.
-			if p.peekToken.Line > expressionToken(field.Value).Line {
+			if allowsGrammarLayout(layoutStructLiteralItem, fieldEnd, p.peekToken) {
 				continue
 			}
 			p.addError("expected ',' or '}' after struct literal field")

@@ -10,13 +10,18 @@ import (
 // condition on the coefficient c. A Range check admits Low <= c <= High (a nil
 // side is vacuous: the coefficient width already enforces it); a Membership
 // check admits c in Members (members off the grid can never match and are
-// left out). DeclarationIndex is the contract's position among T's
-// contracts, Kind its ContractKind spelling.
+// left out). DeclarationIndex is the public ContractError ordinal: the
+// contract's source position in its declaring type (its origin, so an
+// inherited clause keeps its owner's ordinal and the scale clause counts in
+// source order). FactIndex is its position among T's contracts without the
+// scale clauses, which is the Semantic IR ContractFacts index. Kind is its
+// ContractKind spelling.
 // Rules: rules/types/contracts.md — §§ 4, 5, 16(4); rules/types/default_values.md — § 65A(2);
 // rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — §§ 12(1), 12(4).
 type FixedScaleDecimalCheck struct {
 	Kind             string
 	DeclarationIndex int
+	FactIndex        int
 	Low, High        *big.Int
 	Members          []*big.Int
 }
@@ -41,11 +46,17 @@ func FixedScaleDecimalChecksOf(typ Type) ([]FixedScaleDecimalCheck, string) {
 	limitMax, limitMin := decimalCoefficientLimits(width)
 	lowest := new(big.Int).Neg(limitMin)
 	var checks []FixedScaleDecimalCheck
+	facts := 0
 	for index, contract := range typ.Contracts {
+		declaration := index
+		if origin, ok := ResolvedContractOriginOf(typ, index); ok {
+			declaration = origin.DeclarationIndex
+		}
 		switch c := contract.(type) {
 		case ScaleContract:
+			continue
 		case RangeContract:
-			check := FixedScaleDecimalCheck{Kind: "Range", DeclarationIndex: index}
+			check := FixedScaleDecimalCheck{Kind: "Range", DeclarationIndex: declaration, FactIndex: facts}
 			if c.ExactMin != nil {
 				if low := ratCeil(scaledRat(c.ExactMin, scale.Value)); low.Cmp(lowest) > 0 {
 					check.Low = low
@@ -62,8 +73,9 @@ func FixedScaleDecimalChecksOf(typ Type) ([]FixedScaleDecimalCheck, string) {
 				}
 			}
 			checks = append(checks, check)
+			facts++
 		case MembershipContract:
-			check := FixedScaleDecimalCheck{Kind: "In", DeclarationIndex: index}
+			check := FixedScaleDecimalCheck{Kind: "In", DeclarationIndex: declaration, FactIndex: facts}
 			for _, member := range c.Values {
 				if member.Exact == nil {
 					return nil, "membership value without an exact decimal value"
@@ -79,6 +91,7 @@ func FixedScaleDecimalChecksOf(typ Type) ([]FixedScaleDecimalCheck, string) {
 				check.Members = append(check.Members, coefficient)
 			}
 			checks = append(checks, check)
+			facts++
 		default:
 			return nil, fmt.Sprintf("%T on a fixed-scale decimal", contract)
 		}

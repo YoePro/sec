@@ -736,7 +736,7 @@ integrations:
     area: platform-inline-assembly
     status: partial
     reviewed: "2026-09-03"
-    revised: "2026-12-03"
+    revised: "2026-12-18"
     document_revision: "1.0"
     repository_baseline: 998d8d1
     summary: Tracks Sec 0.1 source-level inline assembly as an explicit unsafe, target-specific machine-operation boundary with typed fixed-width operands, RawPtr address operands, explicit clobbers/effects, observable-by-default execution, structured control-flow and stack boundaries, compiler-visible symbol dependencies, target/privilege validation, syscall and execution-environment transition contracts, Semantic IR/Sec MLIR preservation, LLVM/backend materialization, and compiler/LSP diagnostics.
@@ -769,7 +769,17 @@ integrations:
       - internal/diagnostics/diagnostics.go
       - internal/parser/asm.go
       - internal/sema/unsafe_operations.go
+      - internal/ir/semantic/inline_asm.go
+      - internal/lowering/secmlir/inline_asm.go
+      - mlir/include/sec/Dialect/Sec/SecRawPointerOps.td
+      - mlir/lib/Dialect/Sec/RawPointerOps.cpp
+      - mlir/lib/Conversion/SecToLLVM/Strings.cpp
     tests:
+      - cmd/compiler/println_native_test.go
+      - testdata/build/native/println
+      - testdata/build/native/asm_rawptr.sec
+      - mlir/test/Conversion/SecToLLVM/inline-asm.mlir
+      - mlir/test/Dialect/Sec/invalid-inline-asm.mlir
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/asm_operand_types_test.go
@@ -783,6 +793,7 @@ integrations:
       - testdata/parser/asm_volatile_invalid.sec
       - testdata/parser/asm_volatile_identifier_valid.sec
       - internal/sema/asm_unsafe_context_test.go
+      - internal/sema/asm_operand_width_test.go
       - internal/sema/unsafe_function_body_test.go
       - cmd/compiler/unsafe_function_body_test.go
       - cmd/lsp/unsafe_function_body_test.go
@@ -796,14 +807,17 @@ integrations:
       - Direct register inputs and inferred outputs reject high-level, nominal, constrained, enum, aggregate, reference, resource-owning, collection, shaped and callable types with registered mandatory S1207 asm.invalid-register-operand-type and explicit representation-extraction guidance. Primitive integer/float and RawPtr carriers retain their existing behavior; width, target operand-class and ABI validation remain separately tracked. Source-backed tests cover eighteen invalid input types, two invalid output types, explicit primitive conversion and invalid-IR suppression (2026-11-09)
       - C-style asm volatile, volatile asm and @volatile asm forms are rejected with canonical P2012 parser.reserved-syntax and guidance to ordinary asm in explicit unsafe context. Invalid AST nodes retain diagnosed recovery and preserve following declarations without dependent Sema errors; ordinary volatile identifiers and existing asm forms remain valid. Parser, CLI and LSP share the rejection, and invalid forms cannot emit IR artifacts (2026-11-10).
       - "Explicit asm unsafe boundary verified 2026-12-03 (inline_assembly.md §12; unsafe.md §§7,11,47,50,52): both string spellings and structured asm use the existing canonical authorizeUnsafe operation registry. Every asm requires a lexical unsafe block even inside an unsafe fn; the callable safety contract itself grants no body permission. The 108-case source-backed matrix covers ordinary/unsafe functions, explicit and nested blocks, scope entry/restoration and deferred bodies under linux-armv7, macos-amd64 and baremetal-cortex-m4 plans. Denied sites retain mandatory S1241, exact source spans and actionable help; authorized and denied trust sites retain obligations. This closes a stale Remaining item and consolidates the older classification-only Implemented entry; no production behavior was changed. Target operands, effects, control-flow contracts and executable asm lowering remain separately open."
+      - "Fixed-width exact-width asm operands replace the old target-sized/int64 coercion model on the native track (inline_assembly.md §§ 22-25, 2026-12-18): Semantic IR OpInlineAsm keeps each input's Sema type and each output's bound type, with no conversion. Schema-20 sec.asm verification resolves every register against linux/amd64 and requires a fixed-width integer or RawPtr of exactly the register's width (64-bit rax..r15, 32-bit eax..r15d); target-sized !sec.int/!sec.uint are refused with § 25 and the source location, a ui32 in rdi is refused as an implicit width conversion, rsp is never an operand. The old AST-to-LLVM asm path with i64 coercion and rcx/r11 defaults no longer exists. Tests: mlir/test/Dialect/Sec/invalid-inline-asm.mlir (12 cases), TestUnsafeNamedAsmOutputCLI (uint operands refused at unsafe_named_asm_output.sec:5:3). Sema-side diagnosis stays a separate remaining item."
+      - "RawPtr[T] is the canonical raw-address asm operand without an integer semantic conversion (inline_assembly.md § 29; raw_pointers.md §§ 32-33, 2026-12-18): a RawPtr input reaches sec.asm as !sec.raw_ptr<T>, is accepted at the plan's pointer width and lowers to an opaque !llvm.ptr operand of llvm.inline_asm. testdata/build/native/asm_rawptr.sec passes text.Ptr directly in rsi to a write syscall and checks the raw result; mlir/test/Conversion/SecToLLVM/inline-asm.mlir checks the ptr operand."
+      - "Ordinary asm is observable by default (inline_assembly.md §§ 42-43, 2026-12-18): sec.asm has no Pure trait (unknown side effects) and lowers to llvm.inline_asm has_side_effects, so an asm without outputs or with unused outputs is kept on live paths; the containing function gets no LinkRoot or export because of it. inline-asm.mlir keeps a no-output pause; the io.Println-shaped native test discards the syscall results and still writes."
+      - "Sec constraints lower to the LLVM inline-asm representation without exposing LLVM constraint syntax as the source contract (inline_assembly.md §§ 5-6, 10, 18, 37-40, 2026-12-18): the source keeps register names and clobber names only; sec-lower-strings generates ={reg} per output, {reg} per input and ~{x} per declared clobber, nothing implied, in the target's canonical AT&T dialect, escapes a literal $ of the text, and returns several outputs through one struct. Tested by inline-asm.mlir and by TestPrintlnShapeRunsNatively, which prints Hej, an empty line and non-ASCII text through syscall asm and compares stdout."
+      - "Sema diagnoses target-sized and width-mismatched asm register operands (owner decision 2026-12-18 to enforce now; inline_assembly.md §§ 18, 23-25, 29): validateAsmOperandWidth reports S1207 asm.invalid-register-operand-type for int/uint inputs and outputs on every target (an output takes the enclosing return type, so `rax(result)` in a function returning int is refused too), and on amd64 compares an integer or RawPtr operand of a general-purpose register (64-bit rax..r15, 32-bit eax..r15d) with the register width, with conversion guidance. Unknown registers (xmm0, other targets) keep their separate target validation. The owner's sec/platform/linux/*/raw_syscall.sec now report these until migrated; TestUnsafePlatformSyscallBodiesRemainValid admits only those diagnostics. Tests: TestAsmOperandWidths (amd64 and arm64), updated fixed-width fixtures (unsafe_function_asm_valid.sec, asm_volatile_identifier_valid.sec, analyzer tests). The CLI, LSP and sec.asm verification agree."
     remaining:
       - synchronize grammar, unsafe, effects, platform, FFI, ISR, stack, linking, Semantic IR, MLIR, diagnostics, formatter, and LSP references
       - retain target applicability scope in its owning target rulebook; asm must only consume the already resolved CompilationPlan
       - define the canonical target assembler dialect per resolved target and reject block-local dialect switching that escapes the target contract
       - keep real target assembly, multiple instructions, local labels, and target-approved local directives legal
-      - replace current target-sized/int64 asm coercion model with fixed-width direct integer operands and exact logical width matching
       - support float32/float64 only for compatible target operand classes
-      - support RawPtr[T] as the canonical raw-address operand without silently converting it into an integer semantic type
       - reserve future target-defined SIMD/GPU machine operand categories without making Sec vectors/tensors direct asm operands
       - resolve fixed registers, register classes, immediates, address/memory operands, and target-defined constraints against target knowledge rather than LLVM spelling
       - validate immediate width/range and known operand-form restrictions before final backend emission where practical
@@ -811,7 +825,6 @@ integrations:
       - support same physical register as input and output without conflating Sec value identity or implying in-place mutation
       - remove implicit architecture-specific default clobbers and require every destroyed undeclared machine resource to be represented explicitly
       - support target machine resources beyond general registers where the target contract defines them
-      - make ordinary asm observable by default and preserve its occurrence on live execution paths without turning containing declarations into LinkRoots
       - represent memory as compiler-visible unknown memory interaction rather than hardware ordering/synchronization/completion
       - support precise known memory footprints where practical instead of forcing every asm operation to unknown memory
       - represent external/system effects separately from ordinary memory effects
@@ -838,7 +851,6 @@ integrations:
       - propagate inline asm effects and trust provenance through canonical effect analysis
       - introduce a first-class resolved inline-assembly Semantic IR operation carrying all correctness-relevant contracts and source provenance
       - preserve the complete asm contract through Sec MLIR until dependent analyses consume it or equivalent lower-level facts are frozen
-      - lower Sec constraints to LLVM/backend inline-asm representation without exposing LLVM constraint syntax as the source contract
       - reject backend materialization that would weaken clobber, width, observability, target, control-flow, ordering, completion, or symbol semantics
       - make LTO/inlining preserve live asm observability and target/context legality while still permitting unreachable containing code to be removed
       - export compatible separate-compilation summaries for functions containing asm without requiring consumers to reparse assembly text
@@ -941,16 +953,12 @@ integrations:
       - a specific future GPU/SIMD machine-vector operand design
       - "target applicability scope syntax such as the exact ownership of #target versus @target"
     evidence:
-      - current LLVM asm block lowering supports exactly one output and hardcodes the result type to i64
-      - current LLVM lowering coerces every asm input to i64, including implicit integer extension/truncation, contrary to the exact-width rule
-      - current LLVM lowering permits pointer-to-i64 coercion rather than preserving RawPtr as a target-aware raw-address operand contract
-      - current LLVM lowering supplies rcx and r11 as implicit default clobbers when none are declared; canonical inline asm has no architecture-specific hidden default clobber set
       - current Sema requires at least one output for structured asm blocks, while canonical instruction-only/side-effect asm must be legal without artificial outputs
       - current Sema derives asm output type from the enclosing function return or defaults to int64 instead of resolving an explicit low-level output type contract
-      - current source platform syscall functions use target-sized int/uint at the asm boundary and require migration to explicit fixed-width machine ABI values
+      - since 2026-12-18 (owner permission) the linux amd64/arm64/armv7 raw_syscall.sec asm cores take uint64/int64 (uint32/int32 on armv7) in private rawSyscallN functions; the public RawSyscall forms keep uint/int and convert exactly; TestUnsafePlatformSyscallBodiesRemainValid requires zero diagnostics again and TestPlatformRawSyscallRunsNatively writes through the real amd64 module
       - current platform syscall source places asm directly in unsafe fn bodies and must be synchronized with unsafe.md's rule that unsafe fn bodies are not implicitly unsafe contexts
       - current frontend does not yet model register width/class compatibility, target register identity, target feature requirements, privilege, or assembler dialect through CompilationPlan
-      - current lowering goes from AST-level asm directly toward LLVM constraint strings rather than preserving a first-class complete Semantic IR/Sec MLIR asm contract
+      - since 2026-12-18 asm goes Semantic IR OpInlineAsm -> schema-20 sec.asm -> llvm.inline_asm; the retained contract is registers, clobbers, text and unsafe authorization only, without effect, stack, symbol, target-feature or privilege facts
       - current model does not yet distinguish precise memory effects, unknown memory, external effects, machine-state effects, atomic/order/completion contracts, or stack effects
       - current model does not yet carry compiler-visible global symbol dependencies/relocations for asm
       - current model does not yet enforce object-model directive restrictions or general control-flow/stack boundary requirements

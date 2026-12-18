@@ -212,6 +212,14 @@ def Sec_RefMutType : Sec_Type<"RefMut", "ref_mut"> {
   let genVerifyDecl = 1;
 }
 
+// Schema 20: an unchecked raw address with its pointee interpretation only
+// (raw_pointers.md §§ 2, 32-33). It lowers to an opaque pointer.
+def Sec_RawPtrType : Sec_Type<"RawPtr", "raw_ptr"> {
+  let summary = "Sec unsafe raw pointer (schema 20)";
+  let parameters = (ins "::mlir::Type":$elementType);
+  let assemblyFormat = "`<` $elementType `>`";
+}
+
 // Schema 12 (SEC-MLIR-P16): bounded non-owning reference values. Runtime
 // length, origin and epoch are value facts, never type parameters.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md sections 88-90;

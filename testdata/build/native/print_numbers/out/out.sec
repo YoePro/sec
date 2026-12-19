@@ -1,0 +1,55 @@
+module out
+
+// Println is the io.Println shape of ../println; PrintInt formats a signed
+// integer into a stack byte buffer from the back and writes the used tail
+// through buffer.Ptr.Offset(i), so printing needs no allocation.
+
+import "sys"
+
+let STDOUT := 1i
+
+unsafe fn _sysWrite(fd: int, ptr: RawPtr[byte], len: uint) int64 {
+    unsafe {
+        return sys.RawSyscall(uint64(uint(sys.SysCall.Write)), uint64(uint(bit[64](fd))), uint64(uint(ptr)), uint64(len))
+    }
+}
+
+fn Println(value: string) void {
+    unsafe {
+        _sysWrite(STDOUT, value.Ptr, value.SizeOf)
+
+        let nl := "\n"
+        _sysWrite(STDOUT, nl.Ptr, 1u)
+    }
+}
+
+fn PrintInt(value: int) void {
+    let mut buffer: byte[24]
+    let digits: byte[10] := [byte(48u), byte(49u), byte(50u), byte(51u), byte(52u), byte(53u), byte(54u), byte(55u), byte(56u), byte(57u)]
+    let mut n := value
+    let negative := n < 0
+    let mut i := 24
+    if n == 0 {
+        i = i - 1
+        buffer[i] = byte(48u)
+    }
+    while n != 0 {
+        let digit := n % 10
+        let mut d := digit
+        if digit < 0 {
+            d = -digit
+        }
+        i = i - 1
+        buffer[i] = digits[d]
+        n = n / 10
+    }
+    if negative {
+        i = i - 1
+        buffer[i] = byte(45u)
+    }
+    unsafe {
+        _sysWrite(STDOUT, buffer.Ptr.Offset(i), try uint(24 - i) { Err(_) => 0u })
+        let nl := "\n"
+        _sysWrite(STDOUT, nl.Ptr, 1u)
+    }
+}

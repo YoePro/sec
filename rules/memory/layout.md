@@ -283,6 +283,8 @@ selected descriptor representation
 
 § 14(3) Bit-backed enums use their canonical bit width and representation rules.
 
+§ 14(3a) Outside a register layout (owner decision 2026-12-19), a bit-backed enum `enum E bit[N]` is stored in the smallest unsigned integer storage of 8, 16, 32, 64, 128 or 256 bits that holds `N` bits, with that storage's size and alignment. The value occupies the low `N` bits; every carrier bit above `N` is zero in a valid value. The valid bit patterns are therefore exactly `0 ..= 2^N - 1`, the complete open domain of the enum (`enums.md` § 10), not only its declared members. A register field keeps its own bit placement under the register layout rules.
+
 § 14(4) String-underlying enums are semantic enum values and do not imply that the enum is represented as a C integer.
 
 § 14(5) Layout of string-underlying or otherwise non-integer enum representations must follow the canonical enum/type representation contract.
@@ -412,6 +414,8 @@ decimal128:
 § 21(6) **Slice descriptor (owner decision 2026-12-15).** On the `hosted`, `freestanding` and `rtos` plans a safe slice `ref T[]`/`ref mut T[]` is exactly two fields in this order: `data`, the address of the first element, then `len`, the element count as an unsigned integer of the plan's index (pointer) width. There is no capacity, owner or byte-length field; a zero-length slice has `len` 0 and its `data` is never dereferenced. The element layout does not change the descriptor's size or alignment.
 
 § 21(7) **Owning dynamic-array descriptor (owner decision 2026-12-15).** On the same plans an owning dynamic array `T[]` (P18, move-only) is exactly four fields in this order: `data` (address of the first element of the separate backing, § 21(3)), `len` and `capacity` (unsigned integers of the plan's index width; `.Len` and `.Capacity` are distinct observations, MD-058), then `allocator`, the address of the allocation context that owns the backing. An empty array with no backing has `capacity` 0 and its `data` is never dereferenced.
+
+§ 21(8) **Arena value and domain record (owner decision 2026-12-19, MD-168).** On the `hosted`, `freestanding` and `rtos` plans an `Arena` value is exactly four fields in this order: `base` (the address of the first usable byte of its current backing), `cursor` (the next allocation offset from `base`) and `capacity` (the usable bytes from `base`), both unsigned integers of the plan's index width, then `allocator`, the address of the allocation context that owns or lent the backing. The ArenaDomain record is separate, stable storage at the start of the backing: exactly one field `epoch`, the current epoch as an unsigned integer of the plan's logical epoch width (`reference_model.md` §§ 33–34, MD-140). Its address is the domain identity that a dynamic reference's `domain` (§ 22(6)) and an `Owner`'s `domain` (§ 25(7)) hold. The record's size and alignment are Arena metadata that consume backing capacity (`arena.md` § 114A); `capacity` excludes it. Moving an Arena copies only the value and never moves the record (`arena.md` § 7(5)–(7)). A default Arena without backing (`arena.md` § 131(3)) has `capacity` 0, a `base` that is never dereferenced and no domain record until its first backing. The form is the same on all three plans; epoch metadata elimination stays governed by `arena.md` §§ 38(7), 105.
 
 ---
 

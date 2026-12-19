@@ -178,3 +178,22 @@ func.func @task(%a: !sec.string) -> i1 {
   return %c : i1
 }
 }
+
+// -----
+
+// The payload reads byte_at and decode_next call the private walkers over the
+// descriptor's data and byte count; their {has, value, next} triple becomes
+// the op results, and a rune decodes the 1-4 byte UTF-8 sequence at the
+// offset (P23 §§ 5, 10-11).
+module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+// CHECK-LABEL: llvm.func @reads(
+// CHECK: llvm.call @__sec_string_byte_at(%{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, i64) -> !llvm.struct<(i1, i8, i64)>
+// CHECK: llvm.call @__sec_string_decode_next(%{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, i64) -> !llvm.struct<(i1, i32, i64)>
+// CHECK-DAG: llvm.func private @__sec_string_decode_next(%{{.*}}: !llvm.ptr, %{{.*}}: i64, %{{.*}}: i64) -> !llvm.struct<(i1, i32, i64)>
+// CHECK-DAG: llvm.func private @__sec_string_byte_at(%{{.*}}: !llvm.ptr, %{{.*}}: i64, %{{.*}}: i64) -> !llvm.struct<(i1, i8, i64)>
+func.func @reads(%s: !sec.string, %at: !sec.uint) -> (i1, ui8, !sec.uint, i1, !sec.rune, !sec.uint) {
+  %h, %b, %n = "sec.string.byte_at"(%s, %at) : (!sec.string, !sec.uint) -> (i1, ui8, !sec.uint)
+  %h2, %r, %n2 = "sec.string.decode_next"(%s, %n) : (!sec.string, !sec.uint) -> (i1, !sec.rune, !sec.uint)
+  return %h, %b, %n, %h2, %r, %n2 : i1, ui8, !sec.uint, i1, !sec.rune, !sec.uint
+}
+}

@@ -72,6 +72,7 @@ func assembleCLIModuleSources(program *ast.Program, target CompilerTarget) diagn
 			summary.Warnings += counts.Warnings
 			printParserWarningsForFile(file, source.Warnings)
 			cliDiagnostics.parserDiagnostics(file, source.Diagnostics, source.Errors)
+			recordInputStatements(file, source.Program.Statements)
 			program.Statements = append(program.Statements, source.Program.Statements...)
 			program.RecoveredSyntax = append(program.RecoveredSyntax, source.Program.RecoveredSyntax...)
 		}

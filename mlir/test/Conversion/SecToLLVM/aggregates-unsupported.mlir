@@ -1,9 +1,10 @@
 // RUN: sec-mlir-opt %s --split-input-file --verify-diagnostics --sec-check-lowering-support
 // Aggregates without a selected representation stop at the track entry.
 
-!A = !sec.array<!sec.int, "2">
+!A = !sec.array<!sec.string, "2">
 
-// The element default of array.default is not lowered by this track.
+// array.default lowers only plain numeric elements (array-default.mlir); a
+// string element default is not lowered by this track.
 func.func @defaulted() -> !A {
   // expected-error @+1 {{does not lower 'sec.array.default' yet}}
   %a = "sec.array.default"() : () -> !A

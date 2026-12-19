@@ -58,6 +58,12 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		return requirement
 	}
 
+	if isBuiltinArenaType(typ) {
+		// The selected {base, cursor, capacity, allocator} value; its
+		// ArenaDomain record lives in the backing (layout.md § 21(8)).
+		requirement.Kind, requirement.Descriptor = layout.LayoutDescriptor, "arena"
+		return requirement
+	}
 	if isAtomicType(typ) {
 		// MD-095: Atomic[T] is atomic storage over T, never a fieldless
 		// struct; the resolver applies the target's atomic minimum
@@ -131,11 +137,29 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 			}
 			return requirement
 		}
-		if typ.AssociatedEnum || typ.BitWidth != 0 || (carrier.Kind != IntType && carrier.Kind != UintType) {
-			return requirement
+		if !typ.AssociatedEnum && typ.BitWidth > 0 && typ.BitWidth <= 65535 {
+			// A bit-backed enum selects its own unsigned storage in the
+			// resolver and is open over its complete bit domain
+			// (layout.md § 14(3a); enums.md § 10).
+			requirement.EnumBitWidth = uint16(typ.BitWidth)
+		} else {
+			// A named integer carrier (`type Code uint8; enum E: Code`) is
+			// its base integer storage; nominal identity has no bits
+			// (layout.md §§ 14(1), 18).
+			carrierType := carrier
+			if typ.EnumCarrier != nil && typ.EnumCarrier.Named {
+				carrierType = *typ.EnumCarrier
+			}
+			base := carrierType
+			for base.Named && base.NamedBase != nil {
+				base = *base.NamedBase
+			}
+			if typ.AssociatedEnum || typ.BitWidth != 0 || (base.Kind != IntType && base.Kind != UintType) {
+				return requirement
+			}
+			underlying := m.of(carrierType, visiting)
+			requirement.Carrier = &underlying
 		}
-		underlying := m.of(carrier, visiting)
-		requirement.Carrier = &underlying
 		for _, name := range typ.EnumValues {
 			member := typ.EnumConsts[name]
 			value := member.Value

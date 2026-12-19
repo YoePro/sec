@@ -1,0 +1,60 @@
+module main
+
+// Plain by-value iteration over fixed arrays (flowcontrol_for.md §§ 5, 12,
+// 15, 19): an index binding over a call result evaluated once, struct
+// elements, an identifier source read live while the body writes it,
+// nested arrays and a discarded binding. Each status names a failing case.
+
+type Pair struct {
+    a: int,
+    b: int,
+}
+
+fn make() int[3] {
+    return [10, 20, 30]
+}
+
+fn main() int {
+    let mut weighted := 0
+    for i, v in make() {
+        weighted += i * v
+    }
+    if weighted != 80 {
+        return 1
+    }
+    let pairs: Pair[2] := [Pair{a: 1, b: 2}, Pair{a: 3, b: 4}]
+    let mut s := 0
+    for p in pairs {
+        s += p.a * p.b
+    }
+    if s != 14 {
+        return 2
+    }
+    let mut values: int[4] := [1, 2, 3, 4]
+    let mut seen := 0
+    for v in values {
+        values[3] = 100
+        seen += v
+    }
+    if seen != 106 {
+        return 3
+    }
+    let grid: int[2][2] := [[1, 2], [3, 4]]
+    let mut g := 0
+    for row in grid {
+        for cell in row {
+            g = g * 10 + cell
+        }
+    }
+    if g != 1234 {
+        return 4
+    }
+    let mut count := 0
+    for _ in values {
+        count += 1
+    }
+    if count != 4 {
+        return 5
+    }
+    return 0
+}

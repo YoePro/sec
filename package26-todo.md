@@ -148,6 +148,13 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
 - [ ] P26-17 — Lower selected P23 string materialization/view descriptor
   without inventing materialization API (book § 25). Blocked on P23; MD-109
   stays a separate gate.
+
+  Moved from P24-48 (owner decision 2026-12-19, originally P23-22): native
+  calls of the core string members `Trim`, `TrimStart`, `TrimEnd`, `Split`,
+  `SplitToArray`, `SplitOnce` and `SplitLines`. Their Semantic IR exists; they
+  stop at the package-14 native ceiling ("instance method call") until
+  references, slices and string views lower physically (P26-07/08/14).
+  MD-109 was decided 2026-10-25 and is no longer a gate.
 - [ ] P26-18 — Validate zero-sized elements, zero-length slices and wrong
   address-space rejection (book §§ 15–16, 30).
 

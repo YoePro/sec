@@ -106,9 +106,11 @@ func (r *Resolver) checkScalar(layout ResolvedLayout, path string, bytes []byte)
 	return RepresentationCheck{Verdict: RepresentationValid}
 }
 
-// checkEnum accepts only a declared discriminant of an integer enum; a
-// string enum's value lives in referenced bytes and stays unproven.
-// Rules: rules/memory/layout.md — § 14; rules/declarations/enums.md — § 14.1.
+// checkEnum accepts only a declared discriminant of a closed integer enum and
+// every value of an open bit-backed enum's bit domain; a string enum's value
+// lives in referenced bytes and stays unproven.
+// Rules: rules/memory/layout.md — § 14, § 14(3a); rules/declarations/enums.md
+// — §§ 10, 14.1.
 func (r *Resolver) checkEnum(layout ResolvedLayout, path string, bytes []byte) RepresentationCheck {
 	carrier, _ := r.Layout(layout.Carrier)
 	if carrier.Kind != LayoutScalar {
@@ -119,6 +121,14 @@ func (r *Resolver) checkEnum(layout ResolvedLayout, path string, bytes []byte) R
 		return check
 	}
 	value := r.unsigned(bytes)
+	if layout.OpenBitWidth != 0 {
+		// An open bit-backed enum accepts its complete bit domain; carrier
+		// bits above N must be zero (layout.md § 14(3a)).
+		if value.BitLen() <= int(layout.OpenBitWidth) {
+			return RepresentationCheck{Verdict: RepresentationValid}
+		}
+		return RepresentationCheck{Verdict: RepresentationInvalid, Path: path, Reason: fmt.Sprintf("value %s sets carrier bits above bit[%d] of %s", value, layout.OpenBitWidth, layout.TypeIdentity)}
+	}
 	if carrier.Scalar == ScalarSigned && len(bytes) > 0 && value.Bit(len(bytes)*8-1) == 1 {
 		value.Sub(value, new(big.Int).Lsh(big.NewInt(1), uint(len(bytes)*8)))
 	}
@@ -188,7 +198,7 @@ func (r *Resolver) checkFields(layout ResolvedLayout, path string, bytes []byte)
 // address with a nonzero count, a count beyond the extent, len > capacity, a
 // backing without an allocator and a null reference address are invalid;
 // referenced payload bytes and epoch liveness stay unproven here.
-// Rules: rules/memory/layout.md — §§ 20(6), 20(9), 21(6)–(7), 22(6), 23(5), 25(7).
+// Rules: rules/memory/layout.md — §§ 20(6), 20(9), 21(6)–(8), 22(6), 23(5), 25(7).
 func (r *Resolver) checkDescriptor(layout ResolvedLayout, path string, bytes []byte) RepresentationCheck {
 	values := map[string]*big.Int{}
 	for _, field := range layout.Fields {
@@ -251,7 +261,22 @@ func (r *Resolver) checkDescriptor(layout ResolvedLayout, path string, bytes []b
 			return invalid("domain", "null ArenaDomain address")
 		}
 		return RepresentationCheck{Verdict: RepresentationUnproven, Path: path, Reason: "payload initialization and ownership authority are outside the bytes"}
-	case "rawptr":
+	case "arena":
+		switch {
+		case values["cursor"].Cmp(values["capacity"]) > 0:
+			return invalid("cursor", fmt.Sprintf("cursor %s exceeds capacity %s", values["cursor"], values["capacity"]))
+		case values["capacity"].Cmp(maximum) > 0:
+			return invalid("capacity", fmt.Sprintf("capacity %s exceeds the target maximum extent", values["capacity"]))
+		case values["capacity"].Sign() == 0:
+			return RepresentationCheck{Verdict: RepresentationValid}
+		case values["base"].Sign() == 0:
+			return invalid("base", fmt.Sprintf("null base address with capacity %s", values["capacity"]))
+		case values["allocator"].Sign() == 0:
+			return invalid("allocator", "backing without an owning or lending allocation context")
+		}
+		return RepresentationCheck{Verdict: RepresentationUnproven, Path: path, Reason: "backing bytes and the ArenaDomain record are outside the value"}
+	case "rawptr", "arena-domain":
+		// Every address, and every epoch below 2^width, is a valid pattern.
 		return RepresentationCheck{Verdict: RepresentationValid}
 	}
 	return RepresentationCheck{Verdict: RepresentationUnproven, Path: path, Reason: "descriptor family has no byte-level validity check"}

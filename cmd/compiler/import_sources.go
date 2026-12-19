@@ -22,14 +22,15 @@ var cliCompilationMode = sema.CompilationProduction
 func resolveStdlibImportsWithSources(program *ast.Program, target CompilerTarget, sourceFiles []string) {
 	// TODO: Replace this source-level stdlib inclusion with compiled library metadata/artifacts.
 	seen := map[string]bool{}
-	resolveStdlibImportsInto(program, target, seen, sourceFiles)
+	resolveStdlibImportsInto(program, program, map[ast.Statement]bool{}, target, seen, sourceFiles)
 }
 
 // resolveStdlibImportsInto validates source/import layout before recursive
-// loading, qualification and declaration visibility.
+// loading, qualification and declaration visibility. Input files that an
+// import at any depth loads leave root, so each file enters once (removed).
 // Rules: rules/projects/projects.md — §15; rules/projects/modules.md — §§9,13;
 // rules/tooling/testing.md — §§4.3,25,28.4 (production dependencies only).
-func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen map[string]bool, sourceFiles []string) {
+func resolveStdlibImportsInto(root, program *ast.Program, removed map[ast.Statement]bool, target CompilerTarget, seen map[string]bool, sourceFiles []string) {
 	if issues := cliProjectModuleErrors(program); len(issues) != 0 {
 		for _, issue := range issues {
 			printSemaError(os.Stderr, issue)
@@ -40,7 +41,7 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 	identities := map[[2]string]*ast.ImportStatement{}
 	for _, stmt := range append([]ast.Statement{}, program.Statements...) {
 		importStmt, ok := stmt.(*ast.ImportStatement)
-		if !ok {
+		if !ok || removed[stmt] {
 			continue
 		}
 
@@ -74,6 +75,7 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 			printDiagnosticSummary(diagnosticSummary{Errors: len(issues)})
 			exitCLI(3)
 		}
+		dropImportedInputFiles(root, sourcePaths, removed)
 		imported := &ast.Program{}
 		module := ""
 		for _, sourcePath := range sourcePaths {
@@ -101,7 +103,7 @@ func resolveStdlibImportsInto(program *ast.Program, target CompilerTarget, seen 
 		// keep the entry directory (the anonymous root of a source outside a
 		// Project, modules.md § 2.2) available to nested imports, independent
 		// of the working directory.
-		resolveStdlibImportsInto(imported, target, seen, append(append([]string{}, sourcePaths...), sourceFiles...))
+		resolveStdlibImportsInto(root, imported, removed, target, seen, append(append([]string{}, sourcePaths...), sourceFiles...))
 		if module == "" {
 			module = programModulePath(imported)
 		}

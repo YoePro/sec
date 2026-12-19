@@ -710,7 +710,7 @@ public:
         sec::ResultIsErrOp, sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
         sec::UnitDimensionAxisCountOp, sec::StringByteLenOp, sec::StringRuneLenOp,
         sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
-        sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp,
+        sec::StringByteAtOp, sec::StringDecodeNextOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp,
         sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp, sec::RawPtrDifferenceOp,
         sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::RawPtrFieldOp,
         sec::RawPtrElementOp>(
@@ -799,6 +799,9 @@ public:
              sec::StringCompareOp::getOperationName(),
              sec::StringIndexOfOp::getOperationName(),
              sec::StringLastIndexOfOp::getOperationName(),
+             // The payload reads' byte offsets are the plan's uint.
+             sec::StringByteAtOp::getOperationName(),
+             sec::StringDecodeNextOp::getOperationName(),
              // uint(ptr) yields the plan's uint (raw_pointers.md § 9).
              sec::RawPtrToUIntOp::getOperationName(),
              // Asm operands and outputs resolve to their carriers.

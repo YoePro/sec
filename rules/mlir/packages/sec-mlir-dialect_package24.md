@@ -17,6 +17,8 @@
 
 **New decisions:** none identified; MD-019 and P23-D1–D3 remain existing gates.
 
+**Decision status (2026-12-19, P24-04).** Every decision this package names as a gate is now decided; none remains in `missing-decisions.yaml`. MD-019 (2026-11-05) fixes the struct modifiers `pack(N)`, `minAlign(N)` and `byteOffset(N)` (`rules/declarations/struct.md` § 15A, `rules/memory/layout.md` §§ 27–30); they are parsed, validated by Sema and consumed by the resolver (P24-23). MD-050, MD-071 (P23-D1) and MD-072 (P23-D2) were decided 2026-10-17, MD-073 (P23-D3) 2026-10-31 and MD-109 2026-10-25, as recorded in `sec-mlir-dialect_package23.md`. P21-D1–D3 map to the decided MD-066–MD-068; MD-012 and MD-014 are October authority. Where §§ 28, 40 and the acceptance checklist below call one of these a gate or "undecided", the decided rule applies and the remaining work is implementation only. Bit-backed enum storage outside registers was decided by the owner 2026-12-19 (`layout.md` § 14(3a)). The Arena value representation was decided the same day (MD-168, `layout.md` § 21(8)); the dynamic-epoch slice (MD-167) is the one open decision that gates P24 work.
+
 ---
 
 ## § 1. Mission and exact boundary
@@ -230,6 +232,8 @@ Padding is not semantic content. Equality/hash/serialization must not read/compa
 
 Existing **MD-019** covers the still-undecided source spelling for packing, explicit alignments and offsets. Do not create `P24-D1` to duplicate it. The resolver must accept **already validated** explicit constraints through its plan API (e.g. platform/FFI metadata) and reject impossible combinations, but **must not** invent new source `@packed`, `alignas`, or offset syntax. No implementation should count parser support for explicit layout as complete until MD-019 is approved and integrated.
 
+*Status 2026-12-19:* MD-019 is decided and integrated: the contextual modifiers `pack(N)`, `minAlign(N)` and `byteOffset(N)` are parsed and validated, and the resolver consumes them (P24-23).
+
 ## § 29. Unaligned storage
 
 For packed or otherwise unaligned accesses, a safe `ref T` requiring stricter alignment cannot be formed. Materialize target-supported unaligned **value** reads/writes or reject the operation; do not lie about alignment on a safe reference. Hardware MMIO and volatile rules may require exact access size and prohibit replacing one access with bytewise operations; those details stay in platform lowering, with physical requirements recorded now.
@@ -387,6 +391,8 @@ If a selected `CompilationPlan` supplies a representation policy with fully reso
 
 P24 can resolve **physical layout** for known-valid static and materialized string values under a chosen plan; it does not resolve MD-050, P23-D1 (public offset unit), P23-D2 (materialization ownership/errors), P23-D3 (char conversion). Any physical string operation relying on these remains gated. `.Len` scalar count is semantic and value `.SizeOf` byte count is not the descriptor `SizeOf` query. Preserve MD-004 one runtime materialization; no hidden intermediate allocations while building the descriptor.
 
+*Status 2026-12-19:* MD-050, MD-071, MD-072, MD-073 and MD-109 are decided (see the decision status at the top). A physical string operation is gated only by its implementation and the selected descriptor policy, never by those decisions.
+
 ## § 41. P20–P22 cross-package synchronization
 
 Use October plain `float` width (MD-014), the MD-012 `ConversionError` family rather than obsolete P20 `NumericConversionError`, and P21's actual approved decimal status. P22 named-type contracts require runtime validation before constructing the constrained value; physical storage allocation is not evidence of validity. If predecessor artifacts disagree, canonical October rules and mapped MD decisions win; record a targeted compatibility correction, do not silently rewrite predecessor files.
@@ -515,7 +521,7 @@ P24 explicitly excludes: final foreign/internal callable ABI, sret/register/stac
 [ ] obligations discharged only with static/runtime/lower proof
 [ ] no implicit `reinterpret` or padding comparison/leak introduced
 [ ] no ABI classification performed in P24
-[ ] MD-019 source syntax remains gated; P23-D1–D3 untouched
+[ ] MD-019 source syntax integrated as decided; P23-D1–D3 contracts unchanged by descriptor choice
 [ ] correct governance IDs updated, no duplicate fragment
 [ ] compiler/LSP/sec analyse layout query parity
 [ ] target matrix, cache mutation, negative/legacy tests run and recorded

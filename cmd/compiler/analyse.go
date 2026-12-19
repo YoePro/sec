@@ -310,6 +310,7 @@ func buildAnalyseReport(analyzer *sema.Analyzer, selected map[string]bool, targe
 		report.addIterators(analyzer, inSelection)
 		report.addSchedulingPoints(analyzer, inSelection)
 		report.addRawPointers(analyzer, inSelection)
+		report.addLayoutQueries(analyzer, inSelection)
 		report.addOwnership(analyzer, inSelection)
 		report.addLifetimes(analyzer, inSelection)
 		report.addArenas(analyzer, inSelection)

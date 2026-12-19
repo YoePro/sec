@@ -1,0 +1,88 @@
+module main
+
+// A benchmark-shaped program that prints its results natively: recursion,
+// range and while loops, break and continue, a bool sieve declared without
+// an initializer, struct field updates, fixed-array iteration with an index
+// binding, and integer printing through out.PrintInt.
+
+import "out"
+
+type Point struct {
+    x: int,
+    y: int,
+}
+
+fn fib(n: int) int {
+    if n < 2 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn collatz(start: int) int {
+    let mut n := start
+    let mut steps := 0
+    while n != 1 {
+        if n % 2 == 0 {
+            n = n / 2
+        } else {
+            n = 3 * n + 1
+        }
+        steps += 1
+    }
+    return steps
+}
+
+fn countPrimes() int {
+    let mut sieve: bool[1000]
+    let mut count := 0
+    for i in 2..999 {
+        if sieve[i] {
+            continue
+        }
+        count += 1
+        let mut j := i * i
+        while j < 1000 {
+            sieve[j] = true
+            j += i
+        }
+    }
+    return count
+}
+
+fn weighted(values: int[4]) int {
+    let mut total := 0
+    for i, v in values {
+        total += i * v
+    }
+    return total
+}
+
+fn main() int {
+    out.Println("start")
+    let mut sum := 0
+    for i in 0..1000 {
+        sum += i
+    }
+    out.PrintInt(sum)
+    out.PrintInt(fib(25))
+    out.PrintInt(collatz(27))
+    out.PrintInt(countPrimes())
+    let mut p := Point{x: 3, y: 4}
+    p.x = p.x * 10
+    out.PrintInt(p.x + p.y)
+    let mut nested := 0
+    for a in 0..10 {
+        for b in 0..10 {
+            if b > a {
+                break
+            }
+            nested += a * b
+        }
+    }
+    out.PrintInt(nested)
+    out.PrintInt(weighted([5, 6, 7, 8]))
+    out.PrintInt(-1234)
+    out.PrintInt(0)
+    return 0
+}

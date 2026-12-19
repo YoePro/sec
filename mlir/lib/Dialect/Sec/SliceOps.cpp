@@ -408,7 +408,8 @@ LogicalResult StringLastIndexOfOp::verify() {
 }
 // The payload reads take a string value and a uint byte offset and yield a
 // next offset of the same type; byte_at yields ui8 or !sec.char and
-// decode_next !sec.rune (core-library.md § 5.3; P23 §§ 5, 10-11).
+// decode_next !sec.rune, or its resolved ui32 carrier after scalar layout
+// (core-library.md § 5.3; P23 §§ 5, 10-11).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 5, 10-11.
 namespace {
 LogicalResult verifyPayloadRead(Operation *op, Value source, Value offset, Value next) {
@@ -430,7 +431,9 @@ LogicalResult StringByteAtOp::verify() {
 LogicalResult StringDecodeNextOp::verify() {
   if (failed(verifyPayloadRead(*this, getSource(), getOffset(), getNext())))
     return failure();
-  if (!isa<RuneType>(getValue().getType()))
+  // Scalar layout resolution leaves the rune's ui32 carrier.
+  auto integer = dyn_cast<IntegerType>(getValue().getType());
+  if (!isa<RuneType>(getValue().getType()) && !(integer && integer.getWidth() == 32 && integer.isUnsigned()))
     return emitOpError("decode_next must yield !sec.rune");
   return success();
 }

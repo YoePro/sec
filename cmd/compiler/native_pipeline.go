@@ -118,7 +118,15 @@ func emitSecDialect(analyzed analyzedProgram, inputFile string, target CompilerT
 // module. export gives its definitions their module-independent symbols, as
 // an imported module's object needs (linking.md §§ 9, 15).
 func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target CompilerTarget, maxPackage uint8, requested string, export bool) ([]byte, *semantic.Module) {
-	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export})
+	module := buildSemanticUnit(analyzed, inputFile, maxPackage, requested, export, nil)
+	return emitSecDialectModule(module, analyzed, target, maxPackage, export), module
+}
+
+// buildSemanticUnit builds one module's verified Semantic IR; demanded, when
+// non-nil, limits an exported unit to the functions its importers call
+// (semantic.BuildOptions.Demanded).
+func buildSemanticUnit(analyzed analyzedProgram, inputFile string, maxPackage uint8, requested string, export bool, demanded func(semantic.FunctionID) bool) *semantic.Module {
+	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export, Demanded: demanded})
 	if err != nil {
 		reportPipelineError("semantic IR", physicalReferenceBoundary(analyzed, inputFile, maxPackage, err))
 		exitCLI(4)
@@ -127,6 +135,11 @@ func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target Compi
 		reportPipelineError("semantic IR", err)
 		exitCLI(4)
 	}
+	return module
+}
+
+// emitSecDialectModule emits verified Sec dialect MLIR for a built module.
+func emitSecDialectModule(module *semantic.Module, analyzed analyzedProgram, target CompilerTarget, maxPackage uint8, export bool) []byte {
 	targetDefinition, ok := findTargetDefinition(target)
 	if !ok {
 		reportToolError("target", "unsupported target %s", target.String())
@@ -151,7 +164,7 @@ func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target Compi
 		reportPipelineError("Sec MLIR lowering", err)
 		exitCLI(4)
 	}
-	return append([]byte(mlirEmissionHeader("Sec dialect MLIR", target)), mlirText...), module
+	return append([]byte(mlirEmissionHeader("Sec dialect MLIR", target)), mlirText...)
 }
 
 // commandEntryIdentity is the Sec function identity of `main` in the input

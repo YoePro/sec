@@ -236,6 +236,8 @@ its prerequisites.
   iterator/ownership prerequisites. Keep unsupported iterator forms rejected.
 
   Partial 2026-12-18: `Trim`/`TrimStart`/`TrimEnd`/`Split*` build in Semantic IR and Sec MLIR as resolved core calls with a shared-reference receiver. Native execution stops at the package-14 ceiling ("instance method call"), which needs the reference lowering of P24-48 (moved there). The `for` traversal over `StringSplitIterator` (an `Iterator[string]`) waits on the compiler-known `Iterator[T]` loop lowering already tracked in governance/control_flow.yaml.
+
+  2026-12-19: plain string traversal (`for r in text`, `for i, r in text`) builds at package 14 with `string.decode-next` and runs natively (`sec.string.byte_at`/`decode_next` lower in sec-lower-strings; testdata/build/native/string_traversal.sec; governance/types.yaml frontend.types-core).
 - [x] P23-23 — Build runtime concat/interpolation CFG from `StringConcatPlan`:
   compute required lengths with overflow checks, defer exactly one allocation
   until all pre-allocation failures are resolved, write segments in source

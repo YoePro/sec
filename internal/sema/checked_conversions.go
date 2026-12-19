@@ -121,6 +121,39 @@ func (a *Analyzer) integerFamilyConversionMayFail(target, source Type, argument 
 	if sameConcreteType(target, source) {
 		return "", false
 	}
+	// A target-sized int or uint without a domain of its own (an inferred
+	// `int` local) takes the selected plan's width, or must fit at every
+	// supported width without one; it is never assumed to fit.
+	widths := []uint16{32, 64}
+	if a.scalarPlanWidthBits != 0 {
+		widths = []uint16{a.scalarPlanWidthBits}
+	}
+	for _, width := range widths {
+		if failure, mayFail := a.integerFamilyConversionMayFailAt(domainAtWidth(target, width), domainAtWidth(source, width), argument); mayFail {
+			return failure, true
+		}
+	}
+	return "", false
+}
+
+// domainAtWidth gives a target-sized int or uint that lacks a domain the
+// domain of one pointer width; a type with a domain keeps it.
+//
+// Rules:
+//   - rules/types/types.md — "Exact integer conversion proof"
+func domainAtWidth(typ Type, width uint16) Type {
+	if _, _, ok := scalarIntegerDomain(typ); ok {
+		return typ
+	}
+	return portableDomainType(typ, width)
+}
+
+// integerFamilyConversionMayFailAt compares the argument's proven interval
+// with the target domain at one pointer width.
+//
+// Rules:
+//   - rules/types/types.md — § 25(5) "Explicit conversions", "Exact integer conversion proof"
+func (a *Analyzer) integerFamilyConversionMayFailAt(target, source Type, argument ast.Expression) (ConversionFailureKind, bool) {
 	targetMin, targetMax, targetIsInteger := scalarIntegerDomain(target)
 	if _, _, sourceIsInteger := scalarIntegerDomain(source); targetIsInteger && sourceIsInteger {
 		valueMin, valueMax, known := a.scalarValueInterval(argument, source)

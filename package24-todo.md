@@ -138,26 +138,53 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
 
 ## A. Establish baseline and synchronize authority
 
-- [ ] P24-01 — Record exact HEAD, dirty/untracked inventory, installed schema
+- [x] P24-01 — Record exact HEAD, dirty/untracked inventory, installed schema
   and lowering versions, toolchain versions, `SEC_MLIR_BIN` setting and actual
   P15–P23 executable status. Do not equate planning documents with installed
   predecessors.
-- [ ] P24-02 — Run and record focused layout/target/Sema/IR/lowering tests,
+
+  Recorded 2026-12-19: HEAD `6a0df88efd51db22521ad8fd942eba44caa78912` with 41 uncommitted entries (10 untracked: new string/fixed-array loop builders, bit-enum and inferred-int tests, native fixtures `fixed_array_for`, `string_traversal`, `try_discard_heterogeneous`, `print_numbers/`, and `array-default.mlir`). Installed rulebooks: dialect v20–v22 and lowering v21–v23 under `rules/mlir/`; the emitter default stays schema 11 with schema 18 named contracts, schema 20 layout refs and inline assembly selectable. Toolchain: Go 1.26.8 linux/amd64, LLVM 24.0.0git (assertions) under `/home/jonas/mlir/llvm-project/build`, `SEC_MLIR_BIN=build/sec-mlir/bin`. Executable truth: the native track lowers Semantic IR up to package 14 (`nativeTrackMaxPackage`); P15 references/registers, P16 slices, P17 ownership and P18 dynamic arrays are built and verified in IR/MLIR but not lowered physically. P15–P19 and P21 TODOs are closed; P20 has P20-35, P22 has 11 open items and P23 has 9 (split/trim, materializers, runtime concat). The capability matrix is P24-05.
+- [x] P24-02 — Run and record focused layout/target/Sema/IR/lowering tests,
   `go vet`, dialect controls and full repository checks; separate existing
   failures from P24 failures.
-- [ ] P24-03 — Map actual repository paths for memory/layout/storage/reference,
+
+  Recorded 2026-12-19 on the P24-01 snapshot (GOTMPDIR/TMPDIR on disk, `SEC_MLIR_BIN=build/sec-mlir/bin`, `go test -p 4`): `go vet ./internal/... ./cmd/...` clean; `./internal/layout/...`, `./internal/sema/...` (14 packages), `./internal/ir/semantic`, `./internal/lowering/...`, `./internal/mlir/...`, `./internal/platform/...` pass; `./cmd/compiler -run 'Layout|Enum|Arena|Repr|SizeOf|Struct|FixedArray|Union|Option|Result'` passes (215 s); lit 376/376. Existing failures, not from P24: `internal/ir/semantic/nominal` TestCoreRepresentationAudit and TestQuantityBoundaryAppliesToRawAndAnalyzedAPIs; cmd/lsp TestArenaHover (shown pre-existing with `go -overlay` to the pre-P24-21 files); `TestStringMaterializationConsumers/url|io` (stdlib, not a compile target). Not run: the full cmd/compiler and cmd/lsp suites (owner rule: targeted subsets only) and `go test ./...`.
+- [x] P24-03 — Map actual repository paths for memory/layout/storage/reference,
   target plan, type identity, defaults, ownership/destruction, Semantic IR,
   Sec MLIR tablegen/pass registration, codegen and platform ABI documentation.
   Do not invent a missing rulebook or assume a file name.
-- [ ] P24-04 — Reconcile P24's package documents and governance wording with
+
+  Mapped 2026-12-19 (all paths verified to exist). Rules: `rules/memory/{layout,storage,reference_model,ownership,destruction,arena}.md`, `rules/platform/{abi,target_profiles,platform_model}.md`, `rules/declarations/struct.md` § 15A. Target plan: `internal/layout/scalar_plan.go`, `internal/platform/target/target.go`, `internal/codegen/targetplan/plan.go`, `internal/sema/analyzer_target_plan.go`. Resolver: `internal/layout/{resolved_layout,resolver,resolver_cache,layout_cache,enum_layout,variant_layout,descriptor_layout,explicit_layout,padding_layout,representation_validity,size_arithmetic}.go`. Type identity: `internal/sema/type_carrier_identity.go` and `instantiation_identity.go` feed `TypeIdentity`; requirements come from `internal/sema/layout_requirements.go`. Defaults/ownership/destruction: `internal/sema/{defaults,destruction_plans,static_destruction,deferred_ownership}.go` and `internal/ir/semantic/{defaults,ownership_ops,ownership_state,static_ownership}.go`. Semantic IR layout: `internal/ir/semantic/{layout_refs,layout_projection,layout_obligations}.go`. Emission: `internal/lowering/secmlir/{emitter,layout_emit}.go`. Sec MLIR: `mlir/include/sec/Dialect/Sec/SecLayoutOps.td`, `mlir/lib/Dialect/Sec/{LayoutOps,LayoutTable}.cpp`, `mlir/lib/Analysis/{VerifyResolvedLayouts,LowerValueRepresentations,VerifyRepresentationLowering}.cpp`; passes are registered by `mlir/tools/sec-mlir-opt/sec-mlir-opt.cpp`; conversions in `mlir/lib/Conversion/{SecToCore,SecIntegerToArith,SecToLLVM}`. The native driver is `cmd/compiler/native_pipeline.go`. No platform ABI rulebook beyond `rules/platform/abi.md` exists and none is assumed.
+- [x] P24-04 — Reconcile P24's package documents and governance wording with
   October corrections: MD-014/MD-012 authority, P21 mapped decisions and the
   settled P23 MD-050/071/072 state. Keep only MD-019 and MD-109 (MD-073 decided 2026-10-31) as
   string/layout-adjacent decision gates where their behavior actually matters.
-- [ ] P24-05 — Define the preflight predecessor/capability matrix: scalar and
+
+  Reconciled 2026-12-19: every gate this package named is decided and absent from `missing-decisions.yaml` (MD-019 2026-11-05; MD-050/071/072 2026-10-17; MD-073 2026-10-31; MD-109 2026-10-25; P21-D1–D3 = MD-066–068; MD-012/MD-014 October authority). Added dated status notes, without renumbering, to `sec-mlir-dialect_package24.md` (header, §§ 28 and 40, acceptance checklist), `sec-mlir-dialect_package24.yaml` (`previous_decisions`, `deferred`), `sec_layout_sync_package24.md` §§ 7–8 and the decision index §§ 3–6. The open decision that now gates P24 work is MD-167 (dynamic-epoch slices); MD-168 (Arena value) was decided later the same day (`layout.md` § 21(8)). The owner's bit-enum storage choice is `layout.md` § 14(3a).
+- [x] P24-05 — Define the preflight predecessor/capability matrix: scalar and
   fixed aggregate first; P15 refs/P16 slices/P17 ownership/P18 arrays/P19 Arena
   /P21 decimal/P22 contracts/P23 strings only when their exact plan facts and
   lowering prerequisites are executable.
 
+
+  Matrix 2026-12-19 (layout = canonical `ResolvedLayout`; native = runs through `sec build`):
+
+  | Capability | Layout | Native | Gate |
+  |---|---|---|---|
+  | Scalars, fixed widths, plain `int`/`uint`/`float` | complete | yes | — |
+  | Structs, fixed arrays `T[N]` | complete | yes (trivial values, places, `for`) | — |
+  | Integer enums, named carriers | complete | yes | — |
+  | Bit-backed enums | complete (P24-21) | no (`unsupported_bit_enum.sec`) | lowering |
+  | Unions/`Option`/`Result` | complete | yes, tagged values; payload destruction no | P24-47 |
+  | P21 decimal/decimal128 | complete | yes | — |
+  | P22 named contracts | complete | yes | — |
+  | P23 strings (static/value descriptor) | complete | yes: search, positions, size, traversal | runtime concat P27 |
+  | Raw pointers | complete | yes | — |
+  | P15 refs/places | descriptor policy selected | no (package 15 > 14) | P24-48 → P26 |
+  | P16 slices | proven-epoch selected | no | MD-167, P26 |
+  | P17 ownership/destruction | facts | no | package 17 lowering |
+  | P18 dynamic arrays | descriptor | no | P24-48 |
+  | P19 Arena values | complete (§ 21(8), decided 2026-12-19) | no | `lowering.arena`, P24-48 |
 ## B. Credit existing target and frontend foundations
 
 - [x] P24-06 — Use `layout.ResolvedScalarPlan` and platform target definitions
@@ -329,9 +356,16 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   target maximum. Tests: `TestArrayLayouts` (N=0/1/3, padded stride,
   zero-sized element, nested arrays), `TestMaximumExtent`,
   `TestSizeArithmetic*`.
-- [ ] P24-21 — Resolve fieldless/bit-backed/string-backed enum representation
+- [x] P24-21 — Resolve fieldless/bit-backed/string-backed enum representation
   from canonical definitions and record discriminant validity. Do not hardcode
   i32, truncate values or treat zero-filled storage as automatically valid.
+
+  2026-12-19: bit-backed enums resolve under the owner decision recorded as
+  layout.md § 14(3a) (smallest unsigned 8..256-bit storage holding N, low N
+  bits, open domain 0..2^N-1; `resolveBitEnum`, `OpenBitWidth`), and enums
+  over a named integer carrier use its base storage (Sema already proves the
+  declared values against any carrier contract, S1068). Left: the
+  Arena/MD-167/MD-168 descriptors.
 
   Partial 2026-12-14: string-backed enums resolve over the selected string
   descriptor with their closed declared string values as validity
@@ -346,6 +380,8 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   discriminants are invalid, and cache graphs retain the carrier and values.
   Bit-backed, string-backed, payload and nonprimitive carrier representations
   remain unsupported here; no native string/tag ABI or bit alignment is guessed.
+
+  Closed 2026-12-19: fieldless, bit-backed and string-backed enums and enums over named carriers all resolve. The descriptor leftovers once listed here belong to P24-25: the Arena value is done (§ 21(8)) and the dynamic-epoch slice waits on MD-167.
 - [x] P24-22 — Resolve tagged unions, `Result` and `Option` with one selected
   discriminator/tag encoding, maximal aligned payload, total padding and
   active-state validity. Permit niche/tag elision only when selected and proven
@@ -419,8 +455,14 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   an allocator, a null Owner and a missing domain. Every registered target
   profile is covered (only the planned rtems/zephyr targets have none).
   Remaining:
-  - the Arena value descriptor and its identity test (MD-168; moved here
-    from P24-56);
+  - ~~the Arena value descriptor and its identity test (MD-168; moved here
+    from P24-56)~~ done 2026-12-19: owner decision layout.md § 21(8); Arena
+    is {base, cursor, capacity, allocator}, the separate `arena-domain`
+    record {epoch} at the start of the backing is the domain identity a
+    dynamic reference or Owner holds; validity and source placement tested
+    (TestDescriptorPolicies, TestDescriptorRepresentationValidity,
+    TestSourceArenaValueLayout). The former empty-struct mapping gave
+    `Arena.SizeOf` = 0;
   - the dynamic-epoch Arena-backed slice (MD-167), which stays unsupported
     rather than widening {data, len}.
 - [x] P24-26 — Preserve P23's distinctions: string type `SizeOf` is descriptor
@@ -965,20 +1007,34 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
     `TrimEnd`, `Split`, `SplitToArray`, `SplitOnce`, `SplitLines`), which
     stop at the package-14 native ceiling ("instance method call") until
     references lower physically.
-- [ ] P24-49 — Fold plan-resolved static type layout queries to exact `uint`
+
+  Reference part moved to P26 (owner decision 2026-12-19): physical refs,
+  slices, string views and Arena-backed refs/slices are P26-07/08/14/16/17,
+  and the core string member calls above follow them (P26-17;
+  `lowering.reference-model`). P24-48 keeps the owning P18 dynamic-array
+  descriptor with the P23-33 conversions, materialized string descriptors
+  that need no reference, and the Arena value descriptor (MD-168, with
+  P24-25).
+- [x] P24-49 — Fold plan-resolved static type layout queries to exact `uint`
   constants and route LSP/`sec analyse` through the same facts. Preserve the
   semantic distinction between string value payload size and descriptor type
   size.
-- [ ] P24-50 — Keep call ABI, foreign ABI/FFI marshalling, sret/register/stack
+
+  Done 2026-12-19. Semantic IR already folded `T.SizeOf` to an exact `uint` constant through `Analyzer.ResolvedTypeSizeOf` (P24-26 kept string's descriptor size apart from value SizeOf). New `sema.LayoutQueryFact` (`internal/sema/layout_query_tooling.go`) answers each recorded `T.SizeOf` from the same resolver with size, alignment, stride, struct field offsets, plan os-arch and stability, or `unresolved (no target plan is selected)` / the missing facts. LSP hover on the `SizeOf` token and the new `layout queries` section of `sec analyse --verbose` print its `Display()`; no new public member was added (book § 45). Generic `T.SizeOf` in modifiers is not a static query and is not listed. Tests: TestLayoutQueryFactsFollowThePlan, TestLayoutQueryHover, TestAnalyseLayoutQueriesMatchTheFold (fixture `testdata/tooling/analyse_cli/layout_queries.sec`).
+- [x] P24-50 — Keep call ABI, foreign ABI/FFI marshalling, sret/register/stack
   decisions, final LLVM lowering, MMIO/volatile strategy and source packing
   syntax out of all P24 passes.
 
+
+  Audited 2026-12-19: `internal/layout`, `internal/ir/semantic/layout_*.go`, `internal/lowering/secmlir/layout_emit.go` and the MLIR passes `LowerValueRepresentations`, `VerifyResolvedLayouts`, `VerifyRepresentationLowering`, `LayoutOps`, `LayoutTable` contain no call-argument classification, CallABIPlan, FFI marshalling, MMIO/volatile strategy or source parsing; `c_abi.go` only publishes `c::` scalar facts that enter the plan key. MD-019 modifiers reach the resolver as validated Sema facts. `TestP24PassesStayOutOfCallABI` (internal/layout) keeps it that way.
 ## I. Required test matrix
 
-- [ ] P24-51 — Test plan keys, snapshot IDs, cache invalidation and cold/warm
+- [x] P24-51 — Test plan keys, snapshot IDs, cache invalidation and cold/warm
   equivalence across 32/64-bit widths, endian, pointer alignment/address space,
   descriptor/reference policy, explicit contract, generic substitution and
   malformed cache injection.
+
+  Done 2026-12-19: `TestResolverCacheIsolation` (P24-15) covers plan-key misses for width, endian, target, ABI, profile, reference policy, address domain, alignment, generic substitution, field order and explicit contract, each equal to a cold resolve, plus corrupted graph injection and incomplete graphs. New `TestResolverWarmHitsAndSnapshotIDsAreStable` adds warm-hit = cold equality and stable IDs/printer order across identical runs on 32/64-bit plans for struct, bit-backed enum, fixed array and tagged union.
 - [x] P24-52 — Test scalar sizes/alignments/validity for bool/byte/char/rune,
   signed/unsigned 8–256 bits, target-sized ints, plain/fixed floats, decimal/
   decimal128 and named carriers. Include invalid bool/rune/enum/reference bit
@@ -1089,11 +1145,13 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   `sec.repr.project_field`) and the ownership verifier still refuses the
   second destroy.
 
-- [ ] P24-58 — Test source/LSP/`sec analyse` layout-query parity, deterministic
+- [x] P24-58 — Test source/LSP/`sec analyse` layout-query parity, deterministic
   printer output and target mock matrix. Run focused Go/vet/dialect/lowering/
   lit suites plus full repository checks, recording exact commands/results and
   clearly marking work not run.
 
+
+  Done 2026-12-19. Parity: `TestLayoutQueryParityAcrossTargets` (cmd/compiler) runs `sec analyse --verbose` and `sec emit-ir` on linux-amd64, linux-arm64 and linux-armv7 and requires every reported `T.SizeOf` to equal the Semantic IR `uint` constant at the same position, with the target label, and two runs to print identical reports; `TestLayoutQueryHover` (cmd/lsp) shows the same `LayoutQueryFact.Display` text; `TestLayoutQueryFactsFollowThePlan` (internal/sema) covers amd64/armv7 and the planless case. Deterministic printing: P24-42 parse/print fixtures and `TestResolverWarmHitsAndSnapshotIDsAreStable`. Mock target matrix: the internal/layout tests use `layoutTestPlan` with 32/64-bit, big-endian, address-domain, alignment and reference-policy variants (P24-15/51). Commands run 2026-12-19: see P24-02 plus `go test ./internal/sema -run TestLayoutQueryFacts`, `./internal/layout`, `./cmd/compiler -run 'Analyse|SizeOf|StringSize|LayoutQuery'`, `./cmd/lsp -run 'Hover|Layout|SizeOf|Analyse'`, traceability and vet. Not run: full cmd/compiler, full cmd/lsp and `go test ./...` (owner rule: targeted subsets only).
 ## J. Acceptance, governance and handoff
 
 - [ ] P24-59 — Reconcile P24 acceptance by phase. Existing scalar-plan and

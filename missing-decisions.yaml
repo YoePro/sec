@@ -1,5 +1,5 @@
 schema_version: 1
-updated: "2026-12-16"
+updated: "2026-12-19"
 last_id: MD-169
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
@@ -906,35 +906,6 @@ decisions:
       contract from physical descriptor realization. Repro:
       testdata/lowering/package19_discard_mixed_origin.sec. Tracked by
       lowering.sec-mlir-package19; no duplicate open MD covers this case.
-    classification: localized
-    status: open
-
-  - id: MD-168
-    area: arena-value-physical-representation
-    rulebooks:
-      - rules/memory/layout.md
-      - rules/memory/arena.md
-      - rules/mlir/packages/sec-mlir-dialect_package19.md
-      - rules/mlir/packages/sec-mlir-dialect_package24.md
-    description: >-
-      Open representation question (2026-12-15, Claude, P24-25/P24-56). The
-      owner fixed the slice {data, len}, dynamic-array {data, len, capacity,
-      allocator} and dynamic epoch reference {address, domain, epoch}
-      descriptors (layout.md §§ 21(6)-(7), 22(6)), but an ordinary Arena
-      value has no selected physical form, so the canonical resolver keeps
-      it unsupported and P24-56 cannot test Arena identity. Arena state
-      includes at least its domain identity (the target of a dynamic
-      reference's `domain` field), the current epoch at the plan's logical
-      width (MD-140), the allocation cursor/remaining capacity, the backing
-      reference and its allocation context; default construction allocates
-      no backing (arena.md § 131(3)) and Reset/exhaustion ordering is fixed
-      by arena.md § 42(5). Decide: (1) which fields an Arena value stores
-      inline and in which order; (2) whether the domain record a reference
-      points to is the Arena value itself, a separate stable record (Arena
-      values may move) or the backing header; (3) how the epoch is stored
-      when proof elimination removes dynamic checks (arena.md § 105(4));
-      (4) whether the form differs on hosted, freestanding and rtos plans.
-      No runtime registry, handle table or GC may be assumed (§ 130(21)).
     classification: localized
     status: open
 

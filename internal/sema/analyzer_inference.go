@@ -823,6 +823,9 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 	if staticType, ok := a.inferStaticMemberExpression(expr); ok {
 		return staticType, true
 	}
+	if variableType, ok := a.inferModuleVariableMember(expr); ok {
+		return variableType, variableType.Kind != InvalidType
+	}
 
 	objectType, _ := a.inferPlaceBase(expr.Object)
 	if objectType.Kind == InvalidType {

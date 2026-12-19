@@ -778,6 +778,7 @@ func parseSourceInputs(inputs []string, target CompilerTarget, filterTarget bool
 				continue
 			}
 		}
+		recordInputStatements(file, program.Program.Statements)
 		combined.Statements = append(combined.Statements, program.Program.Statements...)
 		included++
 	}

@@ -87,6 +87,13 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 				}
 				result.Contents.Value += suffix
 			}
+			if fact, ok := analyzer.LayoutQueryFactAt(token.File, token.Line, token.Column); ok {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += "\n\n" + fact.Display()
+			}
 			if suffix := compileTimeValueHover(analyzer, token); suffix != "" {
 				if !found {
 					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Compile-time value"}, Range: tokenRange(text, token)}

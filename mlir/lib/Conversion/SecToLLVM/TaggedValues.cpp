@@ -916,6 +916,45 @@ public:
   }
 };
 
+// Plain numeric data: integers and floats, and fixed arrays and structs of
+// them. Their all-zero bit pattern is every scalar's representation default
+// (default_values.md §§ 5.1-5.5: 0, false, 0.0, zero char and rune).
+bool plainNumericData(Type type) {
+  if (isa<IntegerType, FloatType>(type))
+    return true;
+  if (auto array = dyn_cast<LLVM::LLVMArrayType>(type))
+    return plainNumericData(array.getElementType());
+  if (auto structure = dyn_cast<LLVM::LLVMStructType>(type))
+    return llvm::all_of(structure.getBody(), plainNumericData);
+  return false;
+}
+
+// array.default (P14 § 25): without an operand every element takes its
+// representation default, the zero bit pattern; the template form copies its
+// one plain element default into every element in increasing index order.
+class ArrayDefaultLowering : public OpConversionPattern<sec::ArrayDefaultOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ArrayDefaultOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = dyn_cast_or_null<LLVM::LLVMArrayType>(physicalType(op.getResult().getType()));
+    if (!type || !plainNumericData(type))
+      return failure();
+    Location location = op.getLoc();
+    if (!adaptor.getElementDefault()) {
+      rewriter.replaceOpWithNewOp<LLVM::ZeroOp>(op, type);
+      return success();
+    }
+    Value item = bridge(rewriter, location, adaptor.getElementDefault(), type.getElementType());
+    Value value = rewriter.create<LLVM::UndefOp>(location, type);
+    for (uint64_t index = 0; index < type.getNumElements(); ++index)
+      value = rewriter.create<LLVM::InsertValueOp>(
+          location, value, item, ArrayRef<int64_t>{static_cast<int64_t>(index)});
+    rewriter.replaceOp(op, value);
+    return success();
+  }
+};
+
 // A semantic integer as its signless carrier.
 Value signless(OpBuilder &builder, Location location, Value value) {
   auto integer = dyn_cast<IntegerType>(value.getType());
@@ -1333,7 +1372,7 @@ bool isTaggedOperation(Operation *op) {
              sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
              sec::StructConstructOp, sec::StructExtractOp,
              sec::StructReplaceFieldOp, sec::StructSpreadFieldsOp,
-             sec::ArrayConstructOp, sec::ArrayFillOp, sec::ArrayLenOp,
+             sec::ArrayConstructOp, sec::ArrayDefaultOp, sec::ArrayFillOp, sec::ArrayLenOp,
              sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
              sec::UnionConstructOp, sec::UnionIsVariantOp,
              sec::UnionUnwrapPayloadOp, sec::UnionUnwrapFieldOp, sec::PlaceStorageOp,
@@ -1489,7 +1528,7 @@ struct LowerTaggedValuesPass
                  TaggedStorageLoadLowering, TaggedFunctionLowering,
                  StructConstructLowering, StructExtractLowering,
                  StructReplaceFieldLowering, StructSpreadFieldsLowering,
-                 ArrayConstructLowering, ArrayFillLowering, ArrayLenLowering,
+                 ArrayConstructLowering, ArrayDefaultLowering, ArrayFillLowering, ArrayLenLowering,
                  ArrayIndexInBoundsLowering, ArrayExtractLowering,
                  ArrayReplaceLowering, NamedArrayConvertLowering, PlaceStorageLowering,
                  PlaceArrayIndexInBoundsLowering, ReprProjectFieldLowering,

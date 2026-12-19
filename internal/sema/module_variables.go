@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"strings"
+
+	"sec/internal/ast"
+)
 
 // Module variables are module-scoped (names_scopes_visibility.md: a module's
 // declarations are visible in that module; another module reaches them only
@@ -73,4 +77,39 @@ func (a *Analyzer) analyzeModuleStatement(stmt ast.Statement) {
 		}
 		a.moduleVariables[symbol.Module][name] = symbol
 	}
+}
+
+// inferModuleVariableMember reads a module-level variable of an imported
+// module through its module-qualified name (`linux.STDOUT`). The import
+// rewrite has replaced the local qualifier by the module identity, so the
+// object names a module whose variables were recorded when its module-level
+// statements were analyzed. A module-internal (`_name`) or private
+// (`__name`) variable stays invisible to other modules. The property is bound
+// to the declaration, so tooling and Semantic IR resolve the same static.
+// Rules:
+//   - rules/declarations/static.md — § 166 cross-module roots
+//   - rules/foundations/names_scopes_visibility.md — §§ 3, 12
+func (a *Analyzer) inferModuleVariableMember(expr *ast.MemberExpression) (Type, bool) {
+	module, ok := expr.Object.(*ast.Identifier)
+	if !ok || expr.Property == nil {
+		return Type{}, false
+	}
+	if symbol, local := a.symbols.lookup(module.Value); local && symbol.Module != module.Value {
+		// A lexical value of that name wins over a module path.
+		return Type{}, false
+	}
+	variables, known := a.moduleVariables[module.Value]
+	if !known {
+		return Type{}, false
+	}
+	symbol, exists := variables[expr.Property.Value]
+	if !exists {
+		return Type{}, false
+	}
+	if module.Value != a.currentModule && strings.HasPrefix(expr.Property.Value, "_") {
+		a.addErrorAtToken(expr.Property.Token, "%s.%s is not visible outside module %s", module.Value, expr.Property.Value, module.Value)
+		return Type{Kind: InvalidType}, true
+	}
+	a.bindDefinition(expr.Property.Token, symbol.Token)
+	return symbol.Type, true
 }

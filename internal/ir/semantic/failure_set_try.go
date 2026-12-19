@@ -230,6 +230,12 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 		return success, nil
 	}
 	if resolved.Kind == sema.ResolvedTryHandledFailureSet {
+		if len(router.targets) > 1 {
+			continuation := fb.current
+			if joined, ok := fb.joinDiscardedFailureTargets(plan, router.targets); ok {
+				return fb.buildLocalTryHandlers(expr, plan, continuation, success, joined, builtValue{typ: router.targets[0].errorType})
+			}
+		}
 		if len(router.targets) != 1 {
 			return builtValue{}, fb.unsupported("handlers over a heterogeneous failure set (error widening)", expr.Token)
 		}
@@ -337,4 +343,36 @@ func (fb *functionBuilder) routeCarrierValue(resultValue builtValue, point sema.
 		return builtValue{typ: resultType.Success}, nil
 	}
 	return fb.unwrapOk(resultValue, resultType.Success, location(token)), nil
+}
+
+// joinDiscardedFailureTargets lets a handled failure-set try whose first
+// handler is an unguarded `Err(_)` (or `Err`) catch-all recover from a
+// heterogeneous failure set without error widening: the handler never
+// observes the error value, so every member error type's failure edge
+// branches to one shared handler entry. Owned errors keep the widening
+// boundary, since their cleanup depends on the concrete error type.
+// The returned block has no error value; the catch-all binds none.
+//
+// Rules:
+//   - rules/errors/errorhandling.md — §15 "Local try handlers", §17 "Err(_)"
+func (fb *functionBuilder) joinDiscardedFailureTargets(plan sema.ResolvedTryPlan, targets []*failureTarget) (*Block, bool) {
+	if len(plan.Handlers) == 0 {
+		return nil, false
+	}
+	first := plan.Handlers[0]
+	if first.PatternKind != sema.TryHandlerErrCatchAll || first.Guarded || first.FieldBindings ||
+		(first.BindingName != "" && first.BindingName != "_") {
+		return nil, false
+	}
+	for _, target := range targets {
+		if !trivialDestruction(fb.owner.module, target.errorType) {
+			return nil, false
+		}
+	}
+	joined := fb.newBlock()
+	for _, target := range targets {
+		fb.current = target.block
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: joined.ID}}})
+	}
+	return joined, true
 }

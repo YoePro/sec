@@ -121,6 +121,28 @@ bool isRepresentedArray(sec::ArrayType array) {
          isScalarTaggedPayload(array.getElementType());
 }
 
+// Plain numeric data whose default is its zero representation: integers,
+// floats, char, rune, integer enums, and fixed arrays and structs of them
+// (default_values.md §§ 5.1-5.5; array.default, P14 § 25).
+bool plainArrayDefaultElement(Type type) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  if (auto array = dyn_cast<sec::ArrayType>(type))
+    return plainArrayDefaultElement(array.getElementType());
+  if (auto structType = dyn_cast<sec::StructType>(type))
+    return llvm::all_of(structType.getFields(), [](Attribute attribute) {
+      return plainArrayDefaultElement(cast<sec::StructFieldAttr>(attribute).getType());
+    });
+  if (auto enumType = dyn_cast<sec::EnumType>(type))
+    return enumType.getRepresentation() == "integer";
+  return isa<IntegerType, FloatType, sec::IntType, sec::UIntType, sec::FloatType,
+             sec::CharType, sec::RuneType>(type);
+}
+
+bool plainArrayDefault(sec::ArrayType array) {
+  return plainArrayDefaultElement(array.getElementType());
+}
+
 // A struct value whose stored fields are all represented values (layout.md
 // § 13; sec-lower-tagged-values).
 bool isRepresentedStruct(Type type) {
@@ -279,7 +301,8 @@ bool isLoweredSecOperation(Operation *operation) {
   // P23 phase-A string values on the recorded descriptor (sec-lower-strings,
   // layout.md § 20(6)); the MD-126 Place form of rune_len is not lowered.
   // Hosted, freestanding and rtos plans record it (layout.md § 20(6), (8)).
-  // A named string reads or publishes the same descriptor.
+  // A named string reads or publishes the same descriptor. The payload
+  // reads byte_at and decode_next walk the descriptor's bytes (P23 §§ 10-11).
   if (auto convert = dyn_cast<sec::NamedConvertOp>(operation);
       convert && taggedCarriesString(convert.getValue().getType()))
     return descriptorProfile(operation);
@@ -295,7 +318,7 @@ bool isLoweredSecOperation(Operation *operation) {
   if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
           sec::StringRuneLenOp, sec::StringCompareOp, sec::StringStartsWithOp,
           sec::StringEndsWithOp, sec::StringContainsOp, sec::StringIndexOfOp,
-          sec::StringLastIndexOfOp>(operation)) {
+          sec::StringLastIndexOfOp, sec::StringByteAtOp, sec::StringDecodeNextOp>(operation)) {
     if (!descriptorProfile(operation))
       return false;
     if (auto runes = dyn_cast<sec::StringRuneLenOp>(operation))
@@ -338,8 +361,13 @@ bool isLoweredSecOperation(Operation *operation) {
     return isRepresentedStruct(aggregate) &&
            (!taggedCarriesString(aggregate) || descriptorProfile(operation));
   }
-  // Fixed arrays of represented elements (sec-lower-tagged-values); the
-  // element default of array.default is not lowered here.
+  // array.default of plain numeric elements (sec-lower-tagged-values): the
+  // zero representation default or a copied plain template element.
+  if (auto defaults = dyn_cast<sec::ArrayDefaultOp>(operation)) {
+    auto array = dyn_cast<sec::ArrayType>(defaults.getResult().getType());
+    return array && isRepresentedArray(array) && plainArrayDefault(array);
+  }
+  // Fixed arrays of represented elements (sec-lower-tagged-values).
   if (isa<sec::ArrayConstructOp, sec::ArrayFillOp, sec::ArrayLenOp,
           sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp>(operation)) {
     Type aggregate = isa<sec::ArrayConstructOp, sec::ArrayFillOp>(operation)

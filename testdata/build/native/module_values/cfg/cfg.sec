@@ -1,0 +1,30 @@
+module cfg
+
+// Module-level values another module reads as cfg.LIMIT (static.md § 166),
+// mutable state only cfg's own functions touch, a sibling function that only
+// a demanded function reaches, and a public function nothing calls whose
+// dynamic-array growth package 14 cannot lower: the build materializes only
+// what the entry reaches (linking.md §§ 13, 35).
+
+let LIMIT := 7i
+let mut Counter := 40i
+let _hidden := 1i
+
+fn _twice(value: int) int {
+    return value * 2
+}
+
+fn Scale(value: int) int {
+    return _twice(value) + LIMIT + _hidden
+}
+
+fn Bump() int {
+    Counter += 1
+    return Counter
+}
+
+fn Unused() uint {
+    let mut values: int[] := []
+    discard values.Append(1)
+    return values.Len
+}

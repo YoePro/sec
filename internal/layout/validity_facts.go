@@ -217,7 +217,10 @@ func (c *validityCollector) visit(layout ResolvedLayout, base int64) error {
 		case "owner":
 			c.obligations[ObligationDescriptorInvariant] = true
 			c.obligations[ObligationOwnerAuthority] = true
-		case "rawptr":
+		case "arena":
+			c.obligations[ObligationDescriptorInvariant] = true
+			c.obligations[ObligationElementBacking] = true
+		case "rawptr", "arena-domain":
 		default:
 			c.obligations[obligationUncheckedFamilyProof] = true
 		}

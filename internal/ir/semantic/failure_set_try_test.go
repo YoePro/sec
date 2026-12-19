@@ -93,15 +93,31 @@ fn Pick(values: int[3], index: int) Result[int, IndexError] {
 }
 
 // A heterogeneous failure set needs widening to the open error root, which
-// Semantic IR does not represent yet; its handlers are rejected instead of
-// lowered with a lost error identity or a panic. (Heterogeneous propagation
-// can only target Result[T, error], whose signature is already rejected.)
+// Semantic IR does not represent yet; handlers that test or observe the
+// error are rejected instead of lowered with a lost error identity or a
+// panic. (Heterogeneous propagation can only target Result[T, error], whose
+// signature is already rejected.) A leading Err(_) observes no error, so its
+// member edges join one handler entry without widening.
+// Rules: rules/errors/errorhandling.md — §§ 11.1, 15, 17.
 func TestFailureSetTryRejectsHeterogeneousSets(t *testing.T) {
+	discard := `module main
+
+fn Pick(values: int[3], index: int) int {
+    let value := try values[index] + 1 {
+        Err(_) => 0
+    }
+    return value
+}
+`
+	if module, err := analyzedModule(t, discard, 14); module == nil || err != nil {
+		t.Fatalf("Err(_) over a heterogeneous set: module=%t err=%v, want lowered", module != nil, err)
+	}
 	for name, test := range map[string]struct{ source, want string }{
 		"handlers": {`module main
 
 fn Pick(values: int[3], index: int) int {
     let value := try values[index] + 1 {
+        Err(_) where index > 1 => 1
         Err(_) => 0
     }
     return value

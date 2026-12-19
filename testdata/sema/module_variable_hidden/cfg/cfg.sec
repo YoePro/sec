@@ -1,0 +1,9 @@
+module cfg
+
+let _hidden := 1i
+let Visible := 2i
+let mut Counter := 3i
+
+fn Read() int {
+    return _hidden + Visible
+}

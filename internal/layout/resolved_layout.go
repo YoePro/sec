@@ -123,6 +123,9 @@ type LayoutRequirement struct {
 	Count   *big.Int
 	// EnumMembers retains the closed declared value domain, including aliases.
 	EnumMembers []EnumMemberRequirement
+	// EnumBitWidth is N of a bit-backed enum `enum E bit[N]`; zero for every
+	// other enum. Such an enum is open over 0 ..= 2^N - 1 (layout.md § 14(3a)).
+	EnumBitWidth uint16
 	// Descriptor names the descriptor family of a LayoutDescriptor
 	// requirement: "string", "slice", "dynamic-array", "reference" or
 	// "rawptr" (layout.md §§ 20(6), 21(6)-(7), 22(6), 23(5)); any other
@@ -202,6 +205,10 @@ type ResolvedLayout struct {
 	NamedContract string
 	Variants      []ResolvedVariantLayout
 	Descriptor    string
+	// OpenBitWidth is N of a bit-backed enum stored outside a register
+	// layout: every value 0 ..= 2^N - 1 in the low N carrier bits is valid
+	// (layout.md § 14(3a)); zero for every other layout.
+	OpenBitWidth uint16 `json:",omitempty"`
 	// ReferencePolicy and AddressDomain record the selected reference
 	// representation and RawPtr address domain (layout.md §§ 22(6), 23(5)).
 	ReferencePolicy string
@@ -317,7 +324,7 @@ func (a ScalarAlignments) canonical() string {
 
 // LayoutRevision is the compiler layout-rule revision folded into every plan
 // key, so a rule change can never reuse an older cached result.
-const LayoutRevision = "p24-resolver-4-tagged-unions-string-descriptor"
+const LayoutRevision = "p24-resolver-6-arena-value"
 
 // CompilationPlanLayoutKey converges every plan fact that can change a layout
 // result (P24-11): target identity, pointer width, endianness, ABI and C ABI

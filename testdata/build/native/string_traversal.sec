@@ -1,0 +1,136 @@
+module main
+
+// Rune-by-value string traversal (flowcontrol_for.md § 19; P23 §§ 10-11):
+// ASCII digits through a fallible helper with try, multibyte and non-BMP
+// scalars decoded from 2-4 UTF-8 bytes, the sequential index binding (a rune
+// position, not a byte offset), continue and break, an empty string, a
+// named string, a call result evaluated once and a string reassigned inside
+// its own loop. Each status names a failing case.
+
+enum ParseError error {
+    Empty,
+    BadDigit,
+}
+
+type Label string
+
+fn digitValue(c: rune) Result[int, ParseError] {
+    if c < '0' || c > '9' {
+        return Err(ParseError.BadDigit)
+    }
+    let zero: rune := '0'
+    return Ok(int(uint32(c)) - int(uint32(zero)))
+}
+
+fn parse(text: string) Result[int, ParseError] {
+    if text.SizeOf == 0u {
+        return Err(ParseError.Empty)
+    }
+    let mut total := 0
+    for c in text {
+        let d := try digitValue(c)
+        total = total * 10 + d
+    }
+    return Ok(total)
+}
+
+fn parsedOr(text: string, fallback: int) int {
+    return try parse(text) { Err(_) => fallback }
+}
+
+fn countWords(text: string) int {
+    let mut words := 0
+    let mut inWord := false
+    for c in text {
+        if c == ' ' {
+            inWord = false
+            continue
+        }
+        if !inWord {
+            words += 1
+            inWord = true
+        }
+    }
+    return words
+}
+
+fn firstNonAscii(text: string) int {
+    for i, c in text {
+        if uint32(c) > uint32(127u) {
+            return i
+        }
+    }
+    return -1
+}
+
+let mut calls := 0
+
+fn source() string {
+    calls += 1
+    return "abc"
+}
+
+fn main() int {
+    if parsedOr("12345", -1) != 12345 {
+        return 1
+    }
+    if parsedOr("", -1) != -1 || parsedOr("12x", -2) != -2 {
+        return 2
+    }
+    if countWords("  hej på   dig sec ") != 4 {
+        return 3
+    }
+    if firstNonAscii("abcé😀") != 3 || firstNonAscii("plain") != -1 {
+        return 4
+    }
+    let mut runes := 0
+    for _ in "h€llo 😀" {
+        runes += 1
+    }
+    if runes != 7 {
+        return 5
+    }
+    let mut sum := 0
+    for c in "😀é€ab" {
+        sum += int(uint32(c))
+        if c == 'a' {
+            break
+        }
+    }
+    if sum != 137206 {
+        return 6
+    }
+    for _ in "" {
+        return 7
+    }
+    let label: Label := Label("ÅÄÖ")
+    let mut letters := 0
+    for c in label {
+        if c == 'Å' || c == 'Ä' || c == 'Ö' {
+            letters += 1
+        }
+    }
+    if letters != 3 {
+        return 8
+    }
+    let mut seen := 0
+    for _ in source() {
+        seen += 1
+    }
+    if seen != 3 || calls != 1 {
+        return 9
+    }
+    let mut text := "xyz"
+    let mut steps := 0
+    for c in text {
+        text = "much longer text"
+        steps += 1
+        if c == 'z' {
+            steps += 10
+        }
+    }
+    if steps != 13 {
+        return 10
+    }
+    return 0
+}

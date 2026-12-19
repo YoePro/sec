@@ -39,9 +39,13 @@ Padding is not semantic. A valid aligned bit pattern is not automatically a vali
 
 The source syntax of explicit packing/offset/align constraints belongs to **existing MD-019**, not a new P24-D#. The service accepts already approved validated constraints but cannot invent parser spelling.
 
+*Status 2026-12-19:* MD-019 was decided 2026-11-05 (`pack(N)`, `minAlign(N)`, `byteOffset(N)`; `rules/declarations/struct.md` § 15A) and is integrated through Sema into the resolver.
+
 ## § 8. Existing P23 dependencies
 
 Public string offsets/signatures/char conversions remain P23-D1, P23-D2, P23-D3. Invalid UTF-8 remains MD-050. Do not resolve these by choosing a descriptor layout.
+
+*Status 2026-12-19:* MD-050, MD-071 and MD-072 were decided 2026-10-17 and MD-073 2026-10-31 (`sec-mlir-dialect_package23.md`). The rule above still holds: descriptor choice never changes those contracts.
 
 ## § 9. Governance sync
 

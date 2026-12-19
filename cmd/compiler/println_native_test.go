@@ -155,3 +155,46 @@ func TestPlatformRawSyscallRunsNatively(t *testing.T) {
 		t.Fatalf("run: %v %q", err, output)
 	}
 }
+
+// A benchmark-shaped program prints its results natively through
+// out.PrintInt: a stack byte[24] default-initialized, digits written from the
+// back, the tail written with buffer.Ptr.Offset(i) and a handled checked
+// uint conversion of the length, plus recursion, loops, a bool sieve, struct
+// updates and fixed-array iteration.
+// Rules: rules/memory/raw_pointers.md — §§ 9, 33; rules/types/default_values.md — § 5;
+// rules/control-flow/flowcontrol_for.md — § 15; rules/errors/errorhandling.md — §§ 15, 17.
+func TestPrintNumbersRunsNatively(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	program := filepath.Join(t.TempDir(), "program")
+	if _, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/print_numbers/main.sec", "-o", program); code != 0 {
+		t.Fatalf("build: %d %s", code, stderr)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, program).Output()
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if got, want := string(output), "start\n500500\n75025\n111\n168\n34\n1705\n44\n-1234\n0\n"; got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+}
+
+// Fixed-array for loops, a heterogeneous Err(_) try and rune-by-value string
+// traversal run natively.
+// Rules: rules/control-flow/flowcontrol_for.md — §§ 5, 12, 15, 19;
+// rules/errors/errorhandling.md — §§ 15, 17; rules/types/types.md — § 25(5).
+func TestFixedArrayForAndDiscardTryRun(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	for _, fixture := range []string{"fixed_array_for", "try_discard_heterogeneous", "string_traversal"} {
+		if err := runNativeProgram(t, "../../testdata/build/native/"+fixture+".sec"); err != nil {
+			t.Fatalf("%s: status = %v, want 0 (another status names the failing case)", fixture, err)
+		}
+	}
+}

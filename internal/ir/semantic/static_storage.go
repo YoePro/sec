@@ -198,7 +198,8 @@ func resultTypeOf(op Operation) TypeID {
 // staticRegistry maps Sema static bindings to module statics.
 type staticRegistry struct {
 	ids        map[sema.StaticBindingID]StaticID
-	moduleLets map[*ast.LetStatement]bool
+	// moduleLets maps each module-level binding to its declaring module.
+	moduleLets map[*ast.LetStatement]string
 }
 
 // registerStatic adds a Sema static binding to the module once, with its
@@ -217,8 +218,15 @@ func (b *builder) registerStatic(static sema.ResolvedStatic) (StaticID, error) {
 		return 0, &UnsupportedFeatureError{Feature: "static " + static.Name + " whose type or initializer has no resolved compile-time value", Package: b.maxPackage, Location: location(declaration.Token)}
 	}
 	token := declaration.Name.Token
-	if static.Function == "" && !b.statics.moduleLets[declaration] {
+	declaringModule, moduleLevel := b.statics.moduleLets[declaration]
+	if static.Function == "" && !moduleLevel {
 		return 0, &UnsupportedFeatureError{Feature: "static storage of another module", Package: b.maxPackage, Location: location(token)}
+	}
+	if static.Function == "" && static.Mutable && declaringModule != "" && declaringModule != b.module.Identity {
+		// An immutable value of another module is read from this module's own
+		// constant copy; mutable storage must be the defining module's one
+		// location, which needs separately compiled module surfaces.
+		return 0, &UnsupportedFeatureError{Feature: "mutable static " + declaringModule + "." + static.Name + " of another module (shared storage across separately compiled modules)", Package: b.maxPackage, Location: location(token)}
 	}
 	// MD-081: a static initialized with `ref S` is valid source, but a static
 	// holding a reference needs a module-lifetime borrow in the P15 reference
@@ -235,6 +243,10 @@ func (b *builder) registerStatic(static sema.ResolvedStatic) (StaticID, error) {
 		return 0, &UnsupportedFeatureError{Feature: "static " + static.Name + " whose type or initializer has no resolved compile-time value", Package: b.maxPackage, Location: location(token)}
 	}
 	name := b.module.Identity + "::" + static.Name
+	if static.Function == "" && declaringModule != "" && declaringModule != b.module.Identity {
+		// Another module's binding keeps its own module identity.
+		name = declaringModule + "::" + static.Name
+	}
 	if static.Function != "" {
 		name = b.module.Identity + "::" + static.Function + "::" + static.Name
 	}

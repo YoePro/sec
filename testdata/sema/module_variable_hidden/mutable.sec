@@ -1,0 +1,7 @@
+module main
+
+import "cfg"
+
+fn main() int {
+    return cfg.Counter
+}

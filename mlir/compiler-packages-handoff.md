@@ -134,6 +134,83 @@ untouched. Latest Claude P24 schema20 claim read and preserved. All files free.
 
 ### Claude release — P22, P23 schema 19 and P24 schema 20 (2026-12-17/18)
 Done. NOTE for Codex:
+- **Module values, demand-built imports, check <dir> (2026-12-19).**
+  `cfg.LIMIT` (immutable module-level let of another module) now works
+  natively; a mutable one fails closed ("mutable static X.Y of another
+  module"); `_name` of another module is rejected. Imported module units
+  are built only for demanded functions (fixpoint across units), so
+  io.Println no longer trips on io.ReadAll allocation. `sec check <dir>`
+  loads imported subdirectory modules once. Touched shared files: Sema
+  module_variables.go, analyzer_inference.go (inferMemberExpression),
+  allocation_lowering_readiness.go (ValidateAllocationLoweringReadinessOf);
+  Semantic IR builder.go (BuildOptions.Demanded, deferred own functions),
+  static_storage.go (moduleLets keyed by declaring module), new
+  demanded_functions.go; cmd/compiler native_pipeline.go
+  (buildSemanticUnit/emitSecDialectModule), module_objects.go,
+  import_sources.go (root + removed threaded through recursion), main.go,
+  module_sources.go, new input_statement_files.go. Traceability baseline
+  shrank by two decimal entries (NegateDecimal, decimalValueRat) via -update.
+- **Printing programs natively (2026-12-19).** testdata/build/native/print_numbers
+  prints integers via a stack byte buffer. Touched shared files: Sema
+  checked_conversions.go (domain-less inferred `int` is checked per plan
+  width, so `uint(i)` after a loop now needs try) and index_plans.go (a
+  mutable local's current constant index is an `analysis` proof, not
+  `constant`); Semantic IR failure_set_try.go (leading unguarded `Err(_)`
+  over a heterogeneous failure set joins its member edges), new
+  fixed_array_loops.go (`for v in T[N]`, LoopForArray; for_loops.go,
+  loops.go); TaggedValues.cpp/SecToLLVM.cpp (`sec.array.default` of plain
+  numeric elements). Tests updated: failure_set_try_test.go and
+  testdata/semantic_ir/slice_try_mixed.sec use a guarded catch-all to keep
+  the widening boundary; aggregates-unsupported.mlir uses a string element.
+  Follow-up same day: string traversal (`for r in text`, P23-22). New
+  internal/ir/semantic/string_loops.go (LoopForString; for_loops.go,
+  loops.go); Strings.cpp lowers `sec.string.byte_at`/`decode_next`;
+  SecToCore.cpp resolves their uint offsets; SliceOps.cpp decode_next also
+  accepts the resolved ui32 rune carrier; strings-profile-gate.mlir now
+  gates byte_at only on an unregistered profile.
+- **P24-21 enum layouts (2026-12-19).** Owner decision recorded as layout.md
+  § 14(3a): bit-backed enums use the smallest unsigned 8..256-bit storage
+  holding N, open over 0..2^N-1. Enums over named integer carriers (with or
+  without contract) use the base storage. Touched shared files:
+  internal/layout/{enum_layout.go,resolved_layout.go
+  (EnumBitWidth, OpenBitWidth, LayoutRevision p24-resolver-5-bit-enums),
+  representation_validity.go}, internal/sema/layout_requirements.go.
+  cmd/compiler/layout_failure_test.go and
+  testdata/sema/layout_failure_unsupported.sec were removed (no source type
+  reaches an unsupported Arena.New layout any more). cmd/lsp TestArenaHover
+  fails independently of this (verified with -overlay to the old files).
+- **P24 baseline, P24-49/50/51/58 and MD-168 (2026-12-19).** P24-01..05
+  recorded; P24 package docs carry dated decision-status notes (all named
+  gates decided). New shared `sema.LayoutQueryFact`
+  (internal/sema/layout_query_tooling.go): LSP hover on `T.SizeOf`
+  (cmd/lsp/hover.go) and a `layout queries` section in `sec analyse
+  --verbose` (cmd/compiler/analyse.go, analyse_layout_queries.go) print the
+  same text as the Semantic IR fold. Owner decision MD-168 = layout.md
+  § 21(8): Arena is {base, cursor, capacity, allocator}; the separate
+  `arena-domain` record {epoch} at the start of the backing is the domain
+  identity. Touched shared files: internal/layout/{descriptor_layout.go,
+  representation_validity.go, validity_facts.go, resolved_layout.go
+  (LayoutRevision p24-resolver-6-arena-value)}, internal/sema/
+  layout_requirements.go (builtin Arena → "arena" descriptor; it was an
+  empty struct with SizeOf 0). MD-168 left missing-decisions.yaml. Guard
+  test internal/layout TestP24PassesStayOutOfCallABI fails on any
+  sret/byval/CallABIPlan/volatile/MMIO/parser mention in P24 layout
+  sources. The P24-48 reference part and the core string member calls moved
+  to P26 (P26-17, lowering.reference-model).
+  Pre-existing at HEAD (checked with `go -overlay` mapping every dirty Go
+  file to HEAD): cmd/lsp TestArenaHover, TestBorrowHover,
+  TestGenericErrorInterfaceHoverAndSignatures,
+  TestReturnedReferenceSummaryHover,
+  TestHoverReportsCallableOutsideActiveRootReachability,
+  TestParameterInsightHoverUsesResolvedIdentity, TestTrustProvenance(Unknown)Hover,
+  TestOwnershipCodeActionsRequireProof/SourceOverlays and
+  TestOwnershipCallSiteMoveRequiresConsumingIntent fail without any of this work.
+  Also pre-existing at HEAD (2026-12-19, same overlay check): cmd/compiler
+  TestValidFixturesPassCheck fails for basic_types_valid.sec (int16 return
+  gets int64), formatter/syntax_nodes/valid.sec (unresolved import alpha),
+  sema/numeric_unit/valid.sec (unit s duplicates sec/core), and
+  sema/arena_terminal + sema/raw_nonnull valid.sec (module-directory sibling
+  assembly pulls the *_invalid.sec files of the same directory into check).
 - **RawPtr access natively (2026-12-18).** Schema 20 also has
   `sec.raw_ptr.read/write/offset/add_bytes/difference/from_uint/null` and
   `sec.storage.address` (`.Ptr` of a scalar local; v20 doc § 13 items 5-10).

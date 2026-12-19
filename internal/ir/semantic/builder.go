@@ -37,6 +37,11 @@ type BuildOptions struct {
 	// limit or part of specialization identity. Zero selects the documented
 	// implementation default. Rules: rules/compiler/monomorphization.md §18.7.
 	SpecializationLimit int
+	// Demanded, when non-nil, limits an Exported module to the functions its
+	// importers call and everything they reach in this module: a public
+	// declaration need not be materialized when no link root requires it
+	// (linking.md §§ 13, 35). Nil builds every function.
+	Demanded func(FunctionID) bool
 }
 
 // Build consumes resolved semantics for the requested module, requiring its
@@ -83,8 +88,10 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 			return analyzer.IsDynamicArrayAppendGrowth(fact) || analyzer.IsLowerableArenaAllocation(fact) || analyzer.IsLowerableStringMaterialization(fact)
 		}
 	}
-	if err := analyzer.ValidateAllocationLoweringReadinessPreserving(program, identity, preserved); err != nil {
-		return nil, err
+	if options.Demanded == nil {
+		if err := analyzer.ValidateAllocationLoweringReadinessPreserving(program, identity, preserved); err != nil {
+			return nil, err
+		}
 	}
 	if err := validateOwnershipLoweringCapabilities(program, analyzer, identity, options.MaxPackage); err != nil {
 		return nil, err
@@ -96,19 +103,23 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		return nil, &UnsupportedFeatureError{Feature: "custom free lifecycle destruction", Package: options.MaxPackage, Location: location(free.Token)}
 	}
 	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
-	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}}
+	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded}
 	if err := b.prepareSliceLowering(program); err != nil {
 		return nil, err
 	}
-	b.statics.moduleLets = map[*ast.LetStatement]bool{}
+	b.statics.moduleLets = map[*ast.LetStatement]string{}
 	var moduleLets []*ast.LetStatement
 	declaringModule := ""
 	for _, statement := range program.Statements {
 		if declaration, ok := statement.(*ast.ModuleStatement); ok {
 			declaringModule = declaration.Path
-		} else if let, ok := statement.(*ast.LetStatement); ok && declaringModule == identity && let.Name != nil {
-			b.statics.moduleLets[let] = true
-			moduleLets = append(moduleLets, let)
+		} else if let, ok := statement.(*ast.LetStatement); ok && let.Name != nil {
+			// Every module's module-level bindings are statics; an imported
+			// module's one is registered on first use (static.md § 166).
+			b.statics.moduleLets[let] = declaringModule
+			if declaringModule == identity {
+				moduleLets = append(moduleLets, let)
+			}
 		}
 	}
 	// Hardware register bindings are register.hw.bind roots, not statics
@@ -167,6 +178,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		}
 	}
 	currentModule = ""
+	b.deferOwn = b.demanded != nil
 	for _, statement := range program.Statements {
 		if declaration, ok := statement.(*ast.ModuleStatement); ok {
 			currentModule = declaration.Path
@@ -186,6 +198,17 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 			continue
 		}
 		if err := b.buildFunction(fn); err != nil {
+			return nil, err
+		}
+	}
+	b.deferOwn = false
+	if err := b.buildReachedDeferred(); err != nil {
+		return nil, err
+	}
+	if options.Demanded != nil {
+		// The demanded unit is gated on exactly the functions it built.
+		built := append([]*ast.FunctionDeclaration{}, b.builtDecls...)
+		if err := analyzer.ValidateAllocationLoweringReadinessOf(program, identity, preserved, built); err != nil {
 			return nil, err
 		}
 	}
@@ -227,6 +250,14 @@ func firstCustomFreeDeclaration(program *ast.Program) (*ast.FreeDeclaration, boo
 }
 
 type builder struct {
+	// demanded, deferOwn and deferred implement BuildOptions.Demanded: own
+	// functions not demanded yet wait in deferred until a built body calls
+	// them.
+	demanded func(FunctionID) bool
+	deferOwn bool
+	deferred map[FunctionID]deferredFunction
+	// builtDecls are the declarations whose functions this build defined.
+	builtDecls []*ast.FunctionDeclaration
 	// allocationKnowledge caches Sema allocation knowledge by declaration.
 	allocationKnowledge map[string]string
 	// semaTypes maps each interned type to the resolved type it came from.
@@ -459,12 +490,22 @@ func (b *builder) buildResolvedFunction(decl *ast.FunctionDeclaration, resolved 
 		b.registerGenericTemplate(decl, resolved)
 		return nil
 	}
+	if b.deferOwn {
+		if id := functionID(resolved, b.module.Types); !b.demanded(id) {
+			if b.deferred == nil {
+				b.deferred = map[FunctionID]deferredFunction{}
+			}
+			b.deferred[id] = deferredFunction{decl: decl, resolved: resolved}
+			return nil
+		}
+	}
 	return b.buildConcreteFunction(decl, resolved, nil)
 }
 
 // buildConcreteFunction builds one function with concrete signature types: an
 // ordinary function, or with spec one type-pack specialization.
 func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved sema.Function, spec *specialization) error {
+	b.builtDecls = append(b.builtDecls, decl)
 	returnType, err := b.internSignatureType(resolved.ReturnType)
 	if err != nil {
 		token := decl.Token
@@ -2465,6 +2506,16 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		}
 		return builtValue{id: bind.value, typ: bind.typ}, nil
 	case *ast.MemberExpression:
+		if _, moduleQualified := e.Object.(*ast.Identifier); moduleQualified && e.Property != nil {
+			// `module.Name` of an imported module's variable reads that
+			// module's static (static.md § 166).
+			if static, isStatic, err := fb.staticOfIdentifier(e.Property); isStatic {
+				if err != nil {
+					return builtValue{}, err
+				}
+				return fb.result(Operation{Kind: OpStaticLoad, Static: static.ID, Location: loc}, static.Type), nil
+			}
+		}
 		if value, handled, err := fb.buildUnitMetadataMember(e, typeID); handled {
 			return value, err
 		}

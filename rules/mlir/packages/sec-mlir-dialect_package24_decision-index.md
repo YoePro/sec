@@ -21,19 +21,19 @@ Explicit source syntax for packing/align/field offsets. The layout service can a
 
 ## § 3. Existing MD-071 (P23-D1)
 
-Public string offsets/rune vs byte boundaries: no assumption from physical string descriptor choice.
+Public string offsets/rune vs byte boundaries: no assumption from physical string descriptor choice. **Decided 2026-10-17:** rune positions for `IndexOf`/`LastIndexOf`/`Slice`/`GetRune`/`RuneAt`, byte indexes for `GetByte`/`ByteAt`/`CharAt` (`core-library.md` § 5.7).
 
 ## § 4. Existing MD-072 (P23-D2)
 
-String/array materializing constructor signatures/ownership/error contracts: no implicit ABI/descriptor inference.
+String/array materializing constructor signatures/ownership/error contracts: no implicit ABI/descriptor inference. **Decided 2026-10-17** (MD-072), with the core allocation route of MD-109 (decided 2026-10-25).
 
 ## § 5. Existing MD-073 (P23-D3)
 
-Char domain conversion policy: no byte-level truncation shortcut.
+Char domain conversion policy: no byte-level truncation shortcut. **Decided 2026-10-31:** `ToCharArray` is byte-preserving, one `char` per UTF-8 byte, returning `Result[char[], CollectionError]`.
 
 ## § 6. Existing MD-050 and P21
 
-Invalid UTF-8 remains MD-050. Decimal precision/scale/API decision status P21-D1–D3 must be checked against mapped MD numbers (MD-066, MD-067, MD-068); no re-decision. October MD-012/MD-014 override obsolete P20 text.
+Invalid UTF-8 was MD-050, **decided 2026-10-17:** every `string` is valid UTF-8 and validation happens at decoding boundaries. Decimal precision/scale/API decision status P21-D1–D3 must be checked against mapped MD numbers (MD-066, MD-067, MD-068); no re-decision. October MD-012/MD-014 override obsolete P20 text.
 
 ## § 7. Decision file policy going forward
 

@@ -56,6 +56,17 @@ func (a *Analyzer) ValidateAllocationLoweringReadiness(program *ast.Program, mod
 // Rules: rules/memory/allocation.md — §§25(1)–(5),26(1)–(3);
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 56, 63–67.
 func (a *Analyzer) ValidateAllocationLoweringReadinessPreserving(program *ast.Program, module string, preserved func(AllocationContextFact) bool) error {
+	return a.ValidateAllocationLoweringReadinessOf(program, module, preserved, nil)
+}
+
+// ValidateAllocationLoweringReadinessOf is the same check limited to the
+// callables declared inside built (a function or method declaration and
+// its nested lambdas and defers); nil checks the whole program. A unit that
+// materializes only demanded functions (linking.md §§ 13, 35) is gated on
+// exactly what it lowers.
+// Rules: rules/memory/allocation.md — §§25(1)–(5),26(1)–(3);
+// rules/compiler/linking.md — §§ 13, 35.
+func (a *Analyzer) ValidateAllocationLoweringReadinessOf(program *ast.Program, module string, preserved func(AllocationContextFact) bool, built []*ast.FunctionDeclaration) error {
 	if a == nil || program == nil || a.iteratorLoweringProgram == nil {
 		return &AllocationLoweringError{Reason: "completed allocation facts for this program are required"}
 	}
@@ -69,7 +80,11 @@ func (a *Analyzer) ValidateAllocationLoweringReadinessPreserving(program *ast.Pr
 		}
 	}
 	selected := map[CallableID]bool{}
-	walkASTValue(reflect.ValueOf(program), func(value any) {
+	var root any = program
+	if built != nil {
+		root = built
+	}
+	walkASTValue(reflect.ValueOf(root), func(value any) {
 		var token lexer.Token
 		switch value := value.(type) {
 		case *ast.FunctionDeclaration:

@@ -78,11 +78,11 @@ locked_rules:
   zero_sized_valid: true
   representation_validity_distinct: true
 previous_decisions:
-  MD-019: explicit layout source syntax open
-  MD-050: invalid UTF-8 string policy
-  P23-D1: public string offset units and boundaries (MD-071)
-  P23-D2: materialization signatures (MD-072)
-  P23-D3: char conversion policy (MD-073)
+  MD-019: explicit layout source syntax decided 2026-11-05 (pack/minAlign/byteOffset)
+  MD-050: invalid UTF-8 string policy (decided 2026-10-17)
+  P23-D1: public string offset units and boundaries (MD-071, decided 2026-10-17)
+  P23-D2: materialization signatures (MD-072, decided 2026-10-17)
+  P23-D3: char conversion policy (MD-073, decided 2026-10-31)
   P21-D1-D3: mapped to MD-066, MD-067, MD-068
   MD-012: ConversionError canonical
   MD-014: platform-width plain float
@@ -142,8 +142,6 @@ acceptance_phases:
 - G tooling/caches/governance/evidence
 deferred:
 - call ABI and foreign FFI classification
-- MD-019 source spelling
-- P23-D1-D3 and MD-050
 - missing selected descriptor policies
 - full LLVM dialect convergence
 - hardware MMIO/volatile physical access

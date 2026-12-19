@@ -1,0 +1,19 @@
+module main
+
+import "cfg"
+
+fn main() int {
+    if cfg.LIMIT != 7 {
+        return 1
+    }
+    if cfg.Scale(3) != 14 {
+        return 2
+    }
+    if cfg.Bump() != 41 {
+        return 3
+    }
+    if cfg.Bump() != 42 {
+        return 4
+    }
+    return 0
+}

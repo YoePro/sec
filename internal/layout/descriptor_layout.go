@@ -12,12 +12,14 @@ import "fmt"
 //   - reference: proven {address}, dynamic-epoch {address, domain, epoch}
 //     with the plan's logical epoch width (§ 22(6));
 //   - owner (Owner/PreparedOwner) {address, domain} (§ 25(7));
+//   - arena {base, cursor, capacity, allocator} and the ArenaDomain record
+//     {epoch} with the plan's logical epoch width (§ 21(8));
 //   - rawptr: the data address, or exactly a plan address domain's width
 //     (§ 23(5)).
 //
 // Every other family, an unselected reference policy and another profile
 // stay unsupported; nothing is guessed or truncated.
-// Rules: rules/memory/layout.md — §§ 20(2)–(9), 21(2)–(7), 22(6), 23(5), 25(7).
+// Rules: rules/memory/layout.md — §§ 20(2)–(9), 21(2)–(8), 22(6), 23(5), 25(7).
 func (r *Resolver) resolveDescriptor(base ResolvedLayout, key string, requirement LayoutRequirement) LayoutID {
 	base.Descriptor = requirement.Descriptor
 	family := requirement.Descriptor
@@ -50,6 +52,18 @@ func (r *Resolver) resolveDescriptor(base ResolvedLayout, key string, requiremen
 		base.ValidBitPattern = "non-null payload address in the backing of the non-null ArenaDomain at domain"
 		return r.resolveAggregate(base, key, []FieldRequirement{field("address", address), field("domain", address)},
 			"Owner descriptor placement (layout.md § 25(7))")
+	case "arena":
+		base.Provenance = "Arena value {base, cursor, capacity, allocator} (layout.md § 21(8))"
+		base.ValidBitPattern = "cursor <= capacity; capacity usable bytes at base owned or lent through allocator; base is never dereferenced when capacity is 0"
+		return r.resolveAggregate(base, key, []FieldRequirement{field("base", address), field("cursor", index), field("capacity", index), field("allocator", address)},
+			"Arena value placement (layout.md § 21(8))")
+	case "arena-domain":
+		epochBits := r.plan.References.EpochBits()
+		epoch := LayoutRequirement{TypeIdentity: fmt.Sprintf("uint%d", epochBits), Kind: LayoutScalar, Scalar: ScalarUnsigned, WidthBits: epochBits}
+		base.Provenance = fmt.Sprintf("ArenaDomain record {epoch:uint%d} at the start of the backing (layout.md § 21(8))", epochBits)
+		base.ValidBitPattern = "the domain's current epoch"
+		return r.resolveAggregate(base, key, []FieldRequirement{field("epoch", epoch)},
+			"ArenaDomain record placement (layout.md § 21(8))")
 	case "slice":
 		base.ReferencePolicy = requirement.ReferencePolicy
 		if requirement.ReferencePolicy == ReferencePolicyDynamicEpoch {

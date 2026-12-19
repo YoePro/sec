@@ -406,6 +406,13 @@ func (a *Analyzer) sequenceIndexProof(expr *ast.IndexExpression, indexType Type,
 	}
 	if known {
 		if constant.Sign() >= 0 && constant.Cmp(length) < 0 {
+			// A mutable local's current value is a flow fact, not a
+			// constant operand: Semantic IR loads it, so the proof is the
+			// analysis's (semantic_ir.md § 126.17 checks constant proofs
+			// against a const.int index).
+			if a.constantConditionReferencesMutableBinding(expr.Index) {
+				return constant, ArrayIndexProofOther
+			}
 			return constant, ArrayIndexProofConstant
 		}
 		return constant, ""

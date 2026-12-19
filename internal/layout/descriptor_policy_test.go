@@ -34,7 +34,7 @@ func descriptor(family, policy, domain string) LayoutRequirement {
 }
 
 // TestDescriptorPolicies covers P24-56: each enabled descriptor policy on
-// 32- and 64-bit plans (layout.md §§ 20(6), 21(6)-(7), 22(6), 23(5)).
+// 32- and 64-bit plans (layout.md §§ 20(6), 21(6)-(8), 22(6), 23(5)).
 func TestDescriptorPolicies(t *testing.T) {
 	for _, check := range []struct {
 		width                  uint16
@@ -57,6 +57,11 @@ func TestDescriptorPolicies(t *testing.T) {
 		{64, "reference", "dynamic-epoch", "", "address@0 domain@8 epoch@16", 24, 8},
 		// The 64-bit logical epoch is kept on 32-bit targets (P15 § 24).
 		{32, "reference", "dynamic-epoch", "", "address@0 domain@4 epoch@8", 16, 8},
+		{64, "arena", "", "", "base@0 cursor@8 capacity@16 allocator@24", 32, 8},
+		{32, "arena", "", "", "base@0 cursor@4 capacity@8 allocator@12", 16, 4},
+		// The ArenaDomain record keeps the 64-bit logical epoch (§ 21(8)).
+		{64, "arena-domain", "", "", "epoch@0", 8, 8},
+		{32, "arena-domain", "", "", "epoch@0", 8, 8},
 		{64, "rawptr", "", "", "address@0", 8, 8},
 		{32, "rawptr", "", "io", "address@0", 2, 2},
 	} {
@@ -86,7 +91,7 @@ func TestDescriptorPolicies(t *testing.T) {
 		{descriptor("reference", "", ""), "policy \"\" is not selected"},
 		{descriptor("rawptr", "", "wide"), "24-bit addresses with no integer storage representation; never truncated"},
 		{descriptor("rawptr", "", "flash"), "\"flash\" is not supplied"},
-		{descriptor("arena", "", ""), "arena descriptor representation"},
+		{descriptor("pool", "", ""), "pool descriptor representation"},
 		{descriptor("slice", "dynamic-epoch", ""), "MD-167"},
 	} {
 		layout := r.Resolve(check.requirement)
@@ -128,6 +133,8 @@ func TestDescriptorRepresentationValidity(t *testing.T) {
 	raw := r.Resolve(descriptor("rawptr", "", ""))
 	view := r.Resolve(descriptor("string-view", "", ""))
 	owner := r.Resolve(descriptor("owner", "", ""))
+	arena := r.Resolve(descriptor("arena", "", ""))
+	domain := r.Resolve(descriptor("arena-domain", "", ""))
 	for _, check := range []struct {
 		label  string
 		id     LayoutID
@@ -155,6 +162,12 @@ func TestDescriptorRepresentationValidity(t *testing.T) {
 		{"null Owner", owner.ID, words(0, 0x3000), RepresentationInvalid, "null Owner payload address"},
 		{"Owner without domain", owner.ID, words(0x1000, 0), RepresentationInvalid, "null ArenaDomain"},
 		{"Owner", owner.ID, words(0x1000, 0x3000), RepresentationUnproven, "ownership authority"},
+		{"default Arena", arena.ID, words(0, 0, 0, 0), RepresentationValid, ""},
+		{"Arena cursor beyond capacity", arena.ID, words(0x1000, 9, 8, 0x2000), RepresentationInvalid, "cursor 9 exceeds capacity 8"},
+		{"Arena backing without base", arena.ID, words(0, 0, 8, 0x2000), RepresentationInvalid, "null base address with capacity 8"},
+		{"Arena backing without allocator", arena.ID, words(0x1000, 0, 8, 0), RepresentationInvalid, "allocation context"},
+		{"Arena", arena.ID, words(0x1000, 4, 8, 0x2000), RepresentationUnproven, "ArenaDomain record"},
+		{"ArenaDomain epoch", domain.ID, words(1 << 63), RepresentationValid, ""},
 	} {
 		expectVerdict(t, check.label, r.CheckRepresentation(check.id, check.bytes), check.want, check.reason)
 	}

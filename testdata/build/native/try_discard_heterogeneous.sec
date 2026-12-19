@@ -1,0 +1,33 @@
+module main
+
+// A local try whose only handler is Err(_) recovers from a failure set with
+// more than one error type without error widening: `24 - i` can fail with
+// ArithmeticError and uint(...) with ConversionError (errorhandling.md
+// §§ 15, 17). The loop leaves i at a runtime value, so the conversion is a
+// checked one (types.md § 25(5)).
+
+fn take(n: uint) uint {
+    return n
+}
+
+fn main() int {
+    let mut i := 24
+    let mut n := 1234
+    while n != 0 {
+        i = i - 1
+        n = n / 10
+    }
+    let k := try uint(24 - i) { Err(_) => 0u }
+    if take(k) != 4u {
+        return 1
+    }
+    let mut j := 0
+    while j < 30 {
+        j = j + 7
+    }
+    let low := try uint(3 - j) { Err(_) => 99u }
+    if low != 99u {
+        return 2
+    }
+    return 0
+}

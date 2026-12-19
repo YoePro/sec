@@ -712,7 +712,6 @@ internal/parser:splitLambdaBodyAttributes
 internal/parser:trimCharQuotes
 internal/parser:trimStringQuotes
 internal/parser:typeReferenceSpelling
-internal/sema/constant:NegateDecimal
 internal/sema/constant:abs
 internal/sema/constant:coefficientFits
 internal/sema/constant:decimalRat
@@ -1723,7 +1722,6 @@ internal/sema:decimalCoreErrorType
 internal/sema:decimalCoreReceiver
 internal/sema:decimalDefault
 internal/sema:decimalLiteralValue
-internal/sema:decimalValueRat
 internal/sema:defaultConstantCompatible
 internal/sema:defaultConstantExpression
 internal/sema:defaultConstantFromExpression

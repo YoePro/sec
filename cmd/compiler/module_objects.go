@@ -22,19 +22,15 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 			_ = os.Remove(path)
 		}
 	}
-	built := map[string]bool{entry.Identity: true}
-	pending := importedModulesOf(entry, built)
+	units := demandedModuleUnits(analyzed, inputFile, entry)
+	names := make([]string, 0, len(units))
+	for name := range units {
+		names = append(names, name)
+	}
+	sort.Strings(names)
 	objects := []string{}
-	for len(pending) > 0 {
-		sort.Strings(pending)
-		name := pending[0]
-		pending = pending[1:]
-		if built[name] {
-			continue
-		}
-		built[name] = true
-		secMLIR, module := emitSecDialectUnit(analyzed, inputFile, target, nativeTrackMaxPackage, name, true)
-		pending = append(pending, importedModulesOf(module, built)...)
+	for _, name := range names {
+		secMLIR := emitSecDialectModule(units[name], analyzed, target, nativeTrackMaxPackage, true)
 		llvmDialectPath, removeDialect := lowerToLLVMDialect(secMLIR, "", mlirBin, "")
 		llvmPath, removeLLVM, err := createTempOutputPath(".ll")
 		if err != nil {
@@ -80,4 +76,47 @@ func importedModulesOf(module *semantic.Module, built map[string]bool) []string 
 	}
 	sort.Strings(modules)
 	return modules
+}
+
+// demandedModuleUnits builds the Semantic IR of every module the entry
+// reaches through imported calls, each limited to the functions its
+// importers demand. A module is rebuilt whenever a later importer demands
+// more, until no demand grows; the result is independent of visiting order.
+// Rules: rules/compiler/linking.md — §§ 13, 35, 40; rules/compiler/semantic_ir.md — § 5(1).
+func demandedModuleUnits(analyzed analyzedProgram, inputFile string, entry *semantic.Module) map[string]*semantic.Module {
+	demands := map[string]map[semantic.FunctionID]bool{}
+	record := func(module *semantic.Module) {
+		for _, function := range module.Functions {
+			if !function.Imported || function.DefiningModule == "" || function.DefiningModule == entry.Identity {
+				continue
+			}
+			if demands[function.DefiningModule] == nil {
+				demands[function.DefiningModule] = map[semantic.FunctionID]bool{}
+			}
+			demands[function.DefiningModule][function.ID] = true
+		}
+	}
+	record(entry)
+	units := map[string]*semantic.Module{}
+	builtWith := map[string]int{}
+	for {
+		var stale []string
+		for name, wanted := range demands {
+			if units[name] == nil || builtWith[name] != len(wanted) {
+				stale = append(stale, name)
+			}
+		}
+		if len(stale) == 0 {
+			return units
+		}
+		sort.Strings(stale)
+		name := stale[0]
+		wanted := map[semantic.FunctionID]bool{}
+		for id := range demands[name] {
+			wanted[id] = true
+		}
+		builtWith[name] = len(wanted)
+		units[name] = buildSemanticUnit(analyzed, inputFile, nativeTrackMaxPackage, name, true, func(id semantic.FunctionID) bool { return wanted[id] })
+		record(units[name])
+	}
 }

@@ -79,7 +79,8 @@ bool isStringOperation(Operation *op) {
     return isStringCarrier(convert.getValue().getType());
   if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
           sec::StringCompareOp, sec::StringStartsWithOp, sec::StringEndsWithOp,
-          sec::StringContainsOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp>(op))
+          sec::StringContainsOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
+          sec::StringByteAtOp, sec::StringDecodeNextOp>(op))
     return true;
   if (auto runes = dyn_cast<sec::StringRuneLenOp>(op))
     return isa<sec::StringType>(runes.getSource().getType());
@@ -237,6 +238,11 @@ public:
   // beyond the rune count is not found, an empty needle matches at start (at
   // the rune count for the last match), and a byte match is translated by
   // counting leading bytes before it (core _RuneIndexAtByte).
+  // __sec_string_byte_at and __sec_string_decode_next return {has, value,
+  // next offset} for the payload reads: one byte, or the Unicode scalar of
+  // the 1-4 byte UTF-8 sequence that starts at the offset (every string is
+  // valid UTF-8, so the lead byte gives the length); at the end has is false
+  // and the offset is returned unchanged (P23 §§ 5, 10-11).
   LLVM::LLVMFuncOp search(StringRef name) {
     if (auto existing = module.lookupSymbol<LLVM::LLVMFuncOp>(name))
       return existing;
@@ -478,6 +484,108 @@ llvm.func private @__sec_string_last_index_of(%a: !llvm.ptr, %an: IN, %b: !llvm.
   %n0 = llvm.insertvalue %zero, %v[0] : !llvm.struct<(IN, i1)>
   %n1 = llvm.insertvalue %f, %n0[1] : !llvm.struct<(IN, i1)>
   llvm.return %n1 : !llvm.struct<(IN, i1)>
+}
+llvm.func private @__sec_string_byte_at(%a: !llvm.ptr, %n: IN, %o: IN) -> !llvm.struct<(i1, i8, IN)> {
+  %more = llvm.icmp "ult" %o, %n : IN
+  llvm.cond_br %more, ^read, ^end
+^read:
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %p = llvm.getelementptr %a[%o] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %b = llvm.load %p : !llvm.ptr -> i8
+  %next = llvm.add %o, %one : IN
+  %u = llvm.mlir.undef : !llvm.struct<(i1, i8, IN)>
+  %t = llvm.mlir.constant(true) : i1
+  %s0 = llvm.insertvalue %t, %u[0] : !llvm.struct<(i1, i8, IN)>
+  %s1 = llvm.insertvalue %b, %s0[1] : !llvm.struct<(i1, i8, IN)>
+  %s2 = llvm.insertvalue %next, %s1[2] : !llvm.struct<(i1, i8, IN)>
+  llvm.return %s2 : !llvm.struct<(i1, i8, IN)>
+^end:
+  %v = llvm.mlir.undef : !llvm.struct<(i1, i8, IN)>
+  %f = llvm.mlir.constant(false) : i1
+  %z = llvm.mlir.constant(0 : i8) : i8
+  %e0 = llvm.insertvalue %f, %v[0] : !llvm.struct<(i1, i8, IN)>
+  %e1 = llvm.insertvalue %z, %e0[1] : !llvm.struct<(i1, i8, IN)>
+  %e2 = llvm.insertvalue %o, %e1[2] : !llvm.struct<(i1, i8, IN)>
+  llvm.return %e2 : !llvm.struct<(i1, i8, IN)>
+}
+llvm.func private @__sec_string_decode_next(%a: !llvm.ptr, %n: IN, %o: IN) -> !llvm.struct<(i1, i32, IN)> {
+  %more = llvm.icmp "ult" %o, %n : IN
+  llvm.cond_br %more, ^read, ^end
+^read:
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %low6 = llvm.mlir.constant(63 : i32) : i32
+  %six = llvm.mlir.constant(6 : i32) : i32
+  %twelve = llvm.mlir.constant(12 : i32) : i32
+  %eighteen = llvm.mlir.constant(18 : i32) : i32
+  %p0 = llvm.getelementptr %a[%o] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %b0 = llvm.load %p0 : !llvm.ptr -> i8
+  %w0 = llvm.zext %b0 : i8 to i32
+  %o1 = llvm.add %o, %one : IN
+  %c80 = llvm.mlir.constant(128 : i32) : i32
+  %ascii = llvm.icmp "ult" %w0, %c80 : i32
+  llvm.cond_br %ascii, ^done(%w0, %o1 : i32, IN), ^lead2
+^lead2:
+  %p1 = llvm.getelementptr %a[%o1] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %b1 = llvm.load %p1 : !llvm.ptr -> i8
+  %w1 = llvm.zext %b1 : i8 to i32
+  %t1 = llvm.and %w1, %low6 : i32
+  %o2 = llvm.add %o1, %one : IN
+  %cE0 = llvm.mlir.constant(224 : i32) : i32
+  %two = llvm.icmp "ult" %w0, %cE0 : i32
+  llvm.cond_br %two, ^bytes2, ^lead3
+^bytes2:
+  %m2 = llvm.mlir.constant(31 : i32) : i32
+  %h2 = llvm.and %w0, %m2 : i32
+  %s2 = llvm.shl %h2, %six : i32
+  %r2 = llvm.or %s2, %t1 : i32
+  llvm.br ^done(%r2, %o2 : i32, IN)
+^lead3:
+  %p2 = llvm.getelementptr %a[%o2] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %b2 = llvm.load %p2 : !llvm.ptr -> i8
+  %w2 = llvm.zext %b2 : i8 to i32
+  %t2 = llvm.and %w2, %low6 : i32
+  %o3 = llvm.add %o2, %one : IN
+  %cF0 = llvm.mlir.constant(240 : i32) : i32
+  %three = llvm.icmp "ult" %w0, %cF0 : i32
+  llvm.cond_br %three, ^bytes3, ^bytes4
+^bytes3:
+  %m3 = llvm.mlir.constant(15 : i32) : i32
+  %h3 = llvm.and %w0, %m3 : i32
+  %s3 = llvm.shl %h3, %twelve : i32
+  %k3 = llvm.shl %t1, %six : i32
+  %q3 = llvm.or %s3, %k3 : i32
+  %r3 = llvm.or %q3, %t2 : i32
+  llvm.br ^done(%r3, %o3 : i32, IN)
+^bytes4:
+  %p3 = llvm.getelementptr %a[%o3] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %b3 = llvm.load %p3 : !llvm.ptr -> i8
+  %w3 = llvm.zext %b3 : i8 to i32
+  %t3 = llvm.and %w3, %low6 : i32
+  %o4 = llvm.add %o3, %one : IN
+  %m4 = llvm.mlir.constant(7 : i32) : i32
+  %h4 = llvm.and %w0, %m4 : i32
+  %s4 = llvm.shl %h4, %eighteen : i32
+  %k4 = llvm.shl %t1, %twelve : i32
+  %j4 = llvm.shl %t2, %six : i32
+  %q4 = llvm.or %s4, %k4 : i32
+  %x4 = llvm.or %q4, %j4 : i32
+  %r4 = llvm.or %x4, %t3 : i32
+  llvm.br ^done(%r4, %o4 : i32, IN)
+^done(%rune: i32, %next: IN):
+  %u = llvm.mlir.undef : !llvm.struct<(i1, i32, IN)>
+  %t = llvm.mlir.constant(true) : i1
+  %d0 = llvm.insertvalue %t, %u[0] : !llvm.struct<(i1, i32, IN)>
+  %d1 = llvm.insertvalue %rune, %d0[1] : !llvm.struct<(i1, i32, IN)>
+  %d2 = llvm.insertvalue %next, %d1[2] : !llvm.struct<(i1, i32, IN)>
+  llvm.return %d2 : !llvm.struct<(i1, i32, IN)>
+^end:
+  %v = llvm.mlir.undef : !llvm.struct<(i1, i32, IN)>
+  %f = llvm.mlir.constant(false) : i1
+  %z = llvm.mlir.constant(0 : i32) : i32
+  %e0 = llvm.insertvalue %f, %v[0] : !llvm.struct<(i1, i32, IN)>
+  %e1 = llvm.insertvalue %z, %e0[1] : !llvm.struct<(i1, i32, IN)>
+  %e2 = llvm.insertvalue %o, %e1[2] : !llvm.struct<(i1, i32, IN)>
+  llvm.return %e2 : !llvm.struct<(i1, i32, IN)>
 }
 })mlir";
     for (size_t at = text.find("IN"); at != std::string::npos; at = text.find("IN", at + count.size()))
@@ -1004,6 +1112,37 @@ private:
   std::string helper;
 };
 
+// The payload reads byte_at and decode_next: the helper's {has, value,
+// next} triple becomes the op's i1, byte/char or rune, and uint next offset
+// (P23 §§ 5, 10-11; core-library.md § 5.3).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 5, 10-11.
+template <typename Op>
+class PayloadReadLowering : public StringPattern<Op> {
+public:
+  PayloadReadLowering(const TypeConverter &converter, MLIRContext *context, Shared &shared, StringRef helper)
+      : StringPattern<Op>(converter, context, shared), helper(helper.str()) {}
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    LLVM::LLVMFuncOp function = this->shared.helpers.search(helper);
+    if (!function)
+      return failure();
+    Location loc = op.getLoc();
+    Value data = rewriter.create<LLVM::ExtractValueOp>(loc, adaptor.getSource(), ArrayRef<int64_t>{0});
+    Value bytes = rewriter.create<LLVM::ExtractValueOp>(loc, adaptor.getSource(), ArrayRef<int64_t>{1});
+    Value offset = bridge(rewriter, loc, adaptor.getOffset(), this->shared.plan.count);
+    auto call = rewriter.create<LLVM::CallOp>(loc, function, ValueRange{data, bytes, offset});
+    Value has = rewriter.create<LLVM::ExtractValueOp>(loc, call.getResult(), ArrayRef<int64_t>{0});
+    Value value = rewriter.create<LLVM::ExtractValueOp>(loc, call.getResult(), ArrayRef<int64_t>{1});
+    Value next = rewriter.create<LLVM::ExtractValueOp>(loc, call.getResult(), ArrayRef<int64_t>{2});
+    rewriter.replaceOp(op, ValueRange{has, bridge(rewriter, loc, value, op.getValue().getType()),
+                                      bridge(rewriter, loc, next, op.getNext().getType())});
+    return success();
+  }
+
+private:
+  std::string helper;
+};
+
 // Reading or publishing a named string is the identity on the descriptor.
 class StringNamedConvertLowering : public OpConversionPattern<sec::NamedConvertOp> {
 public:
@@ -1226,6 +1365,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     patterns.add<NeedleLowering<sec::StringContainsOp>>(converter, context, shared, "__sec_string_contains");
     patterns.add<PositionLowering<sec::StringIndexOfOp>>(converter, context, shared, "__sec_string_index_of");
     patterns.add<PositionLowering<sec::StringLastIndexOfOp>>(converter, context, shared, "__sec_string_last_index_of");
+    patterns.add<PayloadReadLowering<sec::StringByteAtOp>>(converter, context, shared, "__sec_string_byte_at");
+    patterns.add<PayloadReadLowering<sec::StringDecodeNextOp>>(converter, context, shared, "__sec_string_decode_next");
     patterns.add<StringFunctionLowering, StringNamedConvertLowering>(converter, context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);

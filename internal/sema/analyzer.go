@@ -246,6 +246,9 @@ type Analyzer struct {
 	// allocationContextRequirements caches the P19 § 77 summary of the
 	// last analysis.
 	allocationContextRequirements map[CallableID]AllocationContextRequirement
+	// stringContextRequirements caches the same summary seeded only by
+	// runtime string materialization (RequiresStringContextOf).
+	stringContextRequirements map[CallableID]bool
 	// buildInfoCalls are the BuildInfo.Current() calls Semantic IR
 	// materializes from the snapshot (MD-143 § 113B(2)).
 	buildInfoCalls                map[*ast.CallExpression]bool
@@ -1177,6 +1180,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedNamedContractConversions = map[*ast.CallExpression]ResolvedNamedContractConversion{}
 	a.decimalConstantConversions = nil
 	a.allocationContextRequirements = nil
+	a.stringContextRequirements = nil
 	a.buildInfoCalls = nil
 	a.resolvedIntegerConversions = map[*ast.CallExpression]ResolvedIntegerConversion{}
 	a.resolvedNamedConversions = map[*ast.CallExpression]ResolvedNamedConversion{}
@@ -8164,12 +8168,29 @@ func (a *Analyzer) exactUserToStringReplacement(typ Type) (Function, bool) {
 	if typ.Name == "" {
 		return Function{}, false
 	}
-	// Only trusted core may implement the builtin string, and core's
-	// `ToString() { return Ok(self) }` spells the compiler-known identity
-	// CKM-TOSTRING-STRING rather than replacing it (P23 § 26).
-	if !typ.Named && typ.Kind == StringType {
+	// Only trusted core may implement the builtin string, bool, integer,
+	// float, decimal and char types. Core's `ToString() { return Ok(self) }`
+	// spells the compiler-known identity CKM-TOSTRING-STRING (P23 § 26), its
+	// bool, integer and decimal bodies the canonical "true"/"false", decimal
+	// and R formatters (compiler_known_members.md §§ 55-56; core-library.md
+	// § 10.7), the float text is § 56(7), and a char's text is the code
+	// point U+0000 + c (§ 57(7), owner 2026-12-20). The exact compiler-known
+	// member precedes the privileged core member (§ 12(1)), a replacement is
+	// only permitted on user-owned nominal types (§ 11(4)), and core bodies
+	// are helper implementations (§§ 52.1(5), 79(1)). Overloads with
+	// arguments, such as a code-page ToString, stay ordinary core methods.
+	if !typ.Named && (typ.Kind == StringType || typ.Kind == BoolType || typ.Kind == IntType || typ.Kind == UintType || typ.Kind == FloatType || typ.Kind == DecimalType || typ.Kind == CharType) {
 		return Function{}, false
 	}
+	return a.exactToStringDeclaration(typ)
+}
+
+// exactToStringDeclaration finds the one accessible shared no-argument
+// `ToString() Result[string, StringError]` declared for typ, whether it
+// replaces the fallback or, on a builtin scalar, is core's helper
+// implementation of the compiler-known member (§ 52.1(5)).
+// Rules: rules/compiler/compiler_known_members.md — §§ 11(4), 12(1), 52.1(5).
+func (a *Analyzer) exactToStringDeclaration(typ Type) (Function, bool) {
 	functions := a.accessibleFunctions(a.functions[typ.Name+".ToString"])
 	matches := make([]Function, 0, 1)
 	for _, function := range functions {

@@ -211,7 +211,7 @@ func (b *builder) buildTestEntry(test *ast.TestDeclaration, metadata sema.Resolv
 	block := fb.newBlock()
 	fn.Entry = block.ID
 	fb.current = block
-	if b.maxPackage >= arenaLoweringPackage && b.analyzer.RequiresAllocationContextAt(test.Token) {
+	if b.lowersAllocationContexts() && b.analyzer.RequiresAllocationContextAt(test.Token) {
 		capabilities := b.analyzer.AllocationCapabilities()
 		if !capabilities.HasActiveArenaContext() {
 			return fb.unsupported("test entry requiring an allocation context without a target-provided context (profile "+capabilities.Profile+")", test.Token)

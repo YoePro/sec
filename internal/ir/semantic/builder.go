@@ -42,6 +42,17 @@ type BuildOptions struct {
 	// declaration need not be materialized when no link root requires it
 	// (linking.md §§ 13, 35). Nil builds every function.
 	Demanded func(FunctionID) bool
+	// NativeStringMaterialization admits, below package 19, exactly the
+	// hidden allocation context and runtime string materialization (concat,
+	// interpolation and string +=) that the native track lowers through the
+	// hosted implicit Arena, on targets with a target-provided context; every
+	// other Arena/allocation form keeps its package boundary (allocation.md § 28A(4); P19 §§ 51-64; P23 § 21).
+	NativeStringMaterialization bool
+	// NativeDefer admits, below package 17, defer registration and its
+	// cleanup.run-scope/run-function execution points, which the native track
+	// lowers to registration flags and inlined bodies. Owned-value tracking
+	// keeps its package-17 boundary (defer.md §§ 8-13; P17 §§ 41-44).
+	NativeDefer bool
 }
 
 // Build consumes resolved semantics for the requested module, requiring its
@@ -81,11 +92,19 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		// reclamation authority on dynamic-array.grow-backing.
 		preserved = analyzer.IsDynamicArrayAppendGrowth
 	}
+	if options.NativeStringMaterialization && options.MaxPackage < arenaLoweringPackage && analyzer.AllocationCapabilities().HasActiveArenaContext() {
+		// Only runtime string materialization joins the native track early,
+		// next to whatever the package level already preserves (P18 growth).
+		earlier := preserved
+		preserved = func(fact sema.AllocationContextFact) bool {
+			return analyzer.IsLowerableStringMaterialization(fact) || earlier != nil && earlier(fact)
+		}
+	}
 	if options.MaxPackage >= arenaLoweringPackage {
 		// P19-20: a completely planned Arena New/Alloc carries its domain,
 		// epoch, layout, default and capacity on arena.new/arena.alloc.
 		preserved = func(fact sema.AllocationContextFact) bool {
-			return analyzer.IsDynamicArrayAppendGrowth(fact) || analyzer.IsLowerableArenaAllocation(fact) || analyzer.IsLowerableStringMaterialization(fact)
+			return analyzer.IsDynamicArrayAppendGrowth(fact) || analyzer.IsLowerableArenaAllocation(fact) || analyzer.IsLowerableArenaCreation(fact) || analyzer.IsLowerableStringMaterialization(fact)
 		}
 	}
 	if options.Demanded == nil {
@@ -103,7 +122,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		return nil, &UnsupportedFeatureError{Feature: "custom free lifecycle destruction", Package: options.MaxPackage, Location: location(free.Token)}
 	}
 	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
-	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded}
+	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer}
 	if err := b.prepareSliceLowering(program); err != nil {
 		return nil, err
 	}
@@ -254,8 +273,12 @@ type builder struct {
 	// functions not demanded yet wait in deferred until a built body calls
 	// them.
 	demanded func(FunctionID) bool
-	deferOwn bool
-	deferred map[FunctionID]deferredFunction
+	// nativeStrings is BuildOptions.NativeStringMaterialization.
+	nativeStrings bool
+	// nativeDefer is BuildOptions.NativeDefer.
+	nativeDefer bool
+	deferOwn    bool
+	deferred    map[FunctionID]deferredFunction
 	// builtDecls are the declarations whose functions this build defined.
 	builtDecls []*ast.FunctionDeclaration
 	// allocationKnowledge caches Sema allocation knowledge by declaration.
@@ -424,6 +447,9 @@ type functionBuilder struct {
 	// arenaDefaults marks the MD-136 default Arenas created in this
 	// function (no backing borrow to retain).
 	arenaDefaults map[sema.InvalidationDomainID]bool
+	// arenaOwned keeps the growth kind and provider plan of each
+	// Arena.WithCapacity/Growable owner created in this function.
+	arenaOwned map[sema.InvalidationDomainID]ownedArenaCreation
 	// arenaDefaultProviders keeps the frozen provider plan of an MD-136
 	// default created here for later read-only observations (MD-153).
 	arenaDefaultProviders map[sema.InvalidationDomainID]string

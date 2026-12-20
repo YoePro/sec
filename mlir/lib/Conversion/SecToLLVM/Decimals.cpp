@@ -2189,6 +2189,9 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
                            cf::CondBranchOp::getOperationName(),
                            // sec-lower-decimal-core selects whole decimals.
                            arith::SelectOp::getOperationName(),
+                           // A decimal ToString segment takes the carrier
+                           // (sec-lower-strings writes its R text).
+                           sec::StringMaterializeOp::getOperationName(),
                            sec::ResultOkOp::getOperationName(),
                            sec::ResultErrOp::getOperationName(),
                            sec::ResultIsErrOp::getOperationName(),

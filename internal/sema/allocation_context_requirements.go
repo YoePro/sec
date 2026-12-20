@@ -53,13 +53,32 @@ func (a *Analyzer) AllocationContextRequirements() map[CallableID]AllocationCont
 	if a.allocationContextRequirements != nil {
 		return maps.Clone(a.allocationContextRequirements)
 	}
+	required := a.requiredContextClosure(func(site ArenaEffectSite) bool {
+		return (site.MayAllocate || site.UnknownAllocation) && ambientAllocationEffect(site.Kind) || site.OpenDispatch
+	})
+	result := map[CallableID]AllocationContextRequirement{}
+	for _, node := range a.callGraph.Nodes() {
+		result[node.ID] = AllocationContextNone
+		if required[node.ID] {
+			result[node.ID] = AllocationContextRequired
+		}
+	}
+	a.allocationContextRequirements = result
+	return maps.Clone(result)
+}
+
+// requiredContextClosure is the least fixed point of § 77 seeded by the
+// callables with an arena-effect site that seed accepts, propagated to
+// every synchronous or deferred caller.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56-58, 63-64, 77.
+func (a *Analyzer) requiredContextClosure(seed func(ArenaEffectSite) bool) map[CallableID]bool {
 	required := map[CallableID]bool{}
 	for _, node := range a.callGraph.Nodes() {
 		if node.Extern {
 			continue
 		}
 		for _, site := range a.callGraph.arenaEffects[node.ID] {
-			if (site.MayAllocate || site.UnknownAllocation) && ambientAllocationEffect(site.Kind) || site.OpenDispatch {
+			if seed(site) {
 				required[node.ID] = true
 				break
 			}
@@ -87,15 +106,35 @@ func (a *Analyzer) AllocationContextRequirements() map[CallableID]AllocationCont
 			}
 		}
 	}
-	result := map[CallableID]AllocationContextRequirement{}
-	for _, node := range a.callGraph.Nodes() {
-		result[node.ID] = AllocationContextNone
-		if required[node.ID] {
-			result[node.ID] = AllocationContextRequired
+	return required
+}
+
+// RequiresStringContextOf reports that function needs the ambient context
+// for runtime string materialization (concatenation, interpolation, string
+// += or a materializing compiler-known ToString), itself or through a
+// synchronous callee. Below package 19 the native track gives exactly these
+// callables the hidden context, so every other ambient allocation keeps its
+// earlier package shape (allocation.md § 28A(4)).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 52-58, 77;
+// rules/memory/allocation.md — § 28A(4).
+func (a *Analyzer) RequiresStringContextOf(function Function) bool {
+	if a == nil || a.callGraph == nil {
+		return false
+	}
+	if a.stringContextRequirements == nil {
+		a.stringContextRequirements = a.requiredContextClosure(func(site ArenaEffectSite) bool {
+			return (site.MayAllocate || site.UnknownAllocation) && site.Kind == ArenaEffectStringMaterialization
+		})
+	}
+	if _, exists := a.callGraph.Node(callableID(function)); exists {
+		return a.stringContextRequirements[callableID(function)]
+	}
+	for _, node := range a.callGraph.NodesForDeclaration(function.Token) {
+		if a.stringContextRequirements[node.ID] {
+			return true
 		}
 	}
-	a.allocationContextRequirements = result
-	return maps.Clone(result)
+	return false
 }
 
 // RequiresAllocationContextAt reports the summary of the callable declared

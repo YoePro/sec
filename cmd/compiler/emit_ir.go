@@ -23,7 +23,7 @@ func runEmitIRCommand(args []string) {
 		exitCLI(1)
 	}
 	analyzed := parseAndAnalyzeSourceForTargetWithAnalyzerMode(string(input), inputFile, target, false)
-	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{SourceFiles: []string{inputFile}, MaxPackage: inspectionMaxPackage})
+	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{SourceFiles: []string{inputFile}, MaxPackage: inspectionMaxPackage, NativeStringMaterialization: true})
 	if err == nil {
 		err = canonicalizeIRSources(module, inputFile)
 	}

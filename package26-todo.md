@@ -143,8 +143,19 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   owner/epoch/range facts (book § 22). Depends on P16 completion and P24.
 - [ ] P26-15 — Preserve P18 owned array backing and P17 cleanup without
   descriptor ownership duplication (book §§ 23–24). **Blocked on P17/P18.**
+
+  Moved from P24-47 (2026-12-20): Result/union/Option payloads holding an
+  Owner or other owned backing lower, with P17 destruction of the active
+  variant, together with that descriptor.
 - [ ] P26-16 — Lower P19 Arena-backed refs/slices and reset/release boundary
   only on ready substrate (book § 26). **Blocked on P19.**
+
+  Moved from P24-25 (2026-12-20, under the owner decision of 2026-12-19 that
+  Arena-backed refs/slices are P26): the dynamic-epoch Arena-backed slice
+  descriptor. MD-167 (open decision) must fix where its domain and expected
+  epoch live before layout.md § 21(6) {data, len} can be extended; until
+  then the resolver and `--sec-verify-resolved-layouts` reject a complete
+  dynamic-epoch slice.
 - [ ] P26-17 — Lower selected P23 string materialization/view descriptor
   without inventing materialization API (book § 25). Blocked on P23; MD-109
   stays a separate gate.

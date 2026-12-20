@@ -455,8 +455,16 @@ static bool isFormattedScalar(Type type) {
     element = slice.getElementType();
   else if (auto owner = dyn_cast<DynamicArrayType>(type))
     element = owner.getElementType();
+  // After scalar resolution a char or rune element is its unsigned 8- or
+  // 32-bit carrier (layout.md § 20; SecToCore).
   if (element)
-    return isa<sec::CharType, sec::RuneType>(element);
+    return isa<sec::CharType, sec::RuneType>(element) || element.isUnsignedInteger(8) ||
+           element.isUnsignedInteger(32);
+  // A decimal keeps its kind after sec-lower-decimals resolves it to the
+  // {coefficient, scale} LLVM carrier (layout.md § 19); sec-lower-strings
+  // checks the exact carrier shape.
+  if (type.getDialect().getNamespace() == "llvm")
+    return true;
   return isa<IntegerType, mlir::FloatType, sec::IntType, sec::UIntType, sec::FloatType, sec::DecimalType,
              sec::Decimal128Type, sec::CharType, sec::RuneType, sec::StringType>(type);
 }
@@ -488,10 +496,12 @@ LogicalResult StringMaterializeOp::verify() {
     else if (name == "constant-string" || name == "string" || name == "fallible-text" ||
              name == "materialized-string")
       matches = isa<StringType>(type);
+    // A char or rune keeps its kind after scalar resolution to its unsigned
+    // 8- or 32-bit carrier (layout.md § 20; SecToCore).
     else if (name == "char")
-      matches = isa<CharType>(type);
+      matches = isa<CharType>(type) || type.isUnsignedInteger(8);
     else if (name == "rune")
-      matches = isa<RuneType>(type);
+      matches = isa<RuneType>(type) || type.isUnsignedInteger(32);
     else
       return emitOpError("has unsupported segment kind '") << name << "'";
     if (!matches)

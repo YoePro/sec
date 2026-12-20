@@ -94,6 +94,14 @@ func TestPackage19Profiles(t *testing.T) {
 							t.Fatal(errors)
 						}
 						module, err := semantic.Build(parsed.Program, analyzer, semantic.BuildOptions{RequestedModule: "main", SourceFiles: []string{path}, MaxPackage: 19})
+						if fixture == "owned" && mode == "hosted" {
+							// Owned backing comes from the interim hosted
+							// provider (arena.md § 12(10); target_profiles.md § 41A(10)).
+							if err != nil || !strings.Contains(semantic.Format(module), "arena.create-owned-fixed") {
+								t.Fatalf("hosted owned creation: %v", err)
+							}
+							return
+						}
 						if fixture == "owned" {
 							var boundary *sema.AllocationLoweringError
 							if module != nil || !stderrors.As(err, &boundary) || boundary.Fact.CreatedDomain == "" || boundary.Fact.SelectedDomain != "" || boundary.Fact.Context.Profile != mode {

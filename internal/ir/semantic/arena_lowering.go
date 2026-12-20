@@ -38,8 +38,12 @@ func (fb *functionBuilder) buildArenaCall(call *ast.CallExpression) (builtValue,
 	}
 	switch plan.Operation {
 	case sema.ArenaOperationCreate:
+		if plan.Constructor == "WithCapacity" || plan.Constructor == "Growable" {
+			value, err := fb.buildArenaOwnedCreation(call, plan)
+			return value, true, err
+		}
 		if plan.Constructor != "FromBuffer" {
-			return builtValue{}, true, fb.unsupported("owned Arena creation "+plan.Constructor+" (provider catalogs, MD-151)", token)
+			return builtValue{}, true, fb.unsupported("owned Arena creation "+plan.Constructor, token)
 		}
 		value, err := fb.buildArenaFromBuffer(call, plan)
 		return value, true, err
@@ -275,8 +279,11 @@ func (fb *functionBuilder) buildArenaReset(call *ast.CallExpression, plan sema.R
 	if plan.BackingKind == sema.ArenaBackingCallerSupplied {
 		known, backing, retained = true, sema.ArenaBackingCallerSupplied, 0
 	}
+	if _, owned := fb.arenaOwned[plan.InvalidationDomain]; owned && plan.BackingKind == "owned" {
+		known, backing = true, "owned"
+	}
 	if plan.DependencyProof == "" || !known || plan.BackingKind != backing || plan.StateTransition != sema.ArenaStateAdvance || plan.EpochBefore == 0 || plan.EpochAfter == plan.EpochBefore {
-		return builtValue{}, fb.unsupported("Arena Reset of an Arena not created by FromBuffer or default in this function", token)
+		return builtValue{}, fb.unsupported("Arena Reset of an Arena not created by FromBuffer, WithCapacity, Growable or default in this function", token)
 	}
 	place, ok, err := fb.arenaReceiverPlace(member.Object, plan, token)
 	if err != nil || !ok {
@@ -336,8 +343,11 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 	if fb.arenaDefaults[plan.InvalidationDomain] && plan.BackingKind == "none" {
 		known, backing = true, "none"
 	}
+	if _, owned := fb.arenaOwned[plan.InvalidationDomain]; owned && plan.BackingKind == "owned" {
+		known, backing = true, "owned"
+	}
 	if plan.DependencyProof == "" || !named || !known || plan.BackingKind != backing || plan.EpochBefore == 0 || plan.EpochAfter != 0 {
-		return builtValue{}, fb.unsupported("Arena Release of an Arena not created by FromBuffer or default in this function", token)
+		return builtValue{}, fb.unsupported("Arena Release of an Arena not created by FromBuffer, WithCapacity, Growable or default in this function", token)
 	}
 	fact, bound := fb.owner.analyzer.ResolvedBindingOf(identifier)
 	if !bound {
@@ -408,4 +418,97 @@ func (fb *functionBuilder) capturedArenaOwner(receiver ast.Expression) (builtVal
 	}
 	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: bound.typ, Mutable: true})
 	return builtValue{id: bound.capture, typ: placeType}, true
+}
+
+// ownedArenaCreation is the frozen growth kind and provider plan of an
+// Arena.WithCapacity/Growable owner created in the current function.
+type ownedArenaCreation struct {
+	growth, provider string
+}
+
+// buildArenaOwnedCreation lowers Arena.WithCapacity(n) and Arena.Growable(n):
+// the checked create-owned-fixed/create-growable over the byte request and
+// the selected allocation context yields (Arena, failed, AllocationError); the
+// fresh owner is published as Ok on the success edge, the failure edge
+// builds Err and has acquired nothing (arena.md §§ 12, 13, 29-31; MD-151).
+// Rules: rules/memory/arena.md — §§ 12(1)–(10), 13(1)–(7), 29–31;
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 10, 111–112.
+func (fb *functionBuilder) buildArenaOwnedCreation(call *ast.CallExpression, plan sema.ResolvedArenaOperationPlan) (builtValue, error) {
+	token := call.Token
+	if member, ok := call.Callee.(*ast.MemberExpression); ok && member.Property != nil {
+		token = member.Property.Token
+	}
+	if len(call.Arguments) != 1 || plan.BackingKind != "owned" || plan.ProviderPlan == "" || plan.CapacityPlan == "" || plan.InvalidationDomain == 0 || plan.EpochAfter == 0 || !plan.Fallible {
+		return builtValue{}, fb.unsupported("Arena."+plan.Constructor+" without a resolved owned-backing provider plan", token)
+	}
+	if fb.allocationContext == nil || !fb.owner.lowersAllocationContexts() {
+		return builtValue{}, fb.unsupported("Arena."+plan.Constructor+" without a resolved allocation capability", token)
+	}
+	resultSema, ok := fb.owner.analyzer.ResolvedTypeOf(call)
+	if !ok {
+		return builtValue{}, fmt.Errorf("Arena.%s has no resolved result type", plan.Constructor)
+	}
+	resultType, err := fb.owner.internType(resultSema)
+	if err != nil {
+		return builtValue{}, err
+	}
+	errorType, err := fb.owner.internType(plan.ErrorType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	boolType, err := fb.boolType()
+	if err != nil {
+		return builtValue{}, err
+	}
+	// The capacity parameter is uint bytes (arena.md §§ 12(2), 13(1)).
+	capacityType, err := fb.owner.internType(sema.Type{Name: "uint", Kind: sema.UintType})
+	if err != nil {
+		return builtValue{}, err
+	}
+	capacity, err := fb.buildExpr(call.Arguments[0], capacityType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	loc := location(token)
+	kind := OpArenaCreateOwnedFixed
+	if plan.Constructor == "Growable" {
+		kind = OpArenaCreateGrowable
+	}
+	arenaType := fb.owner.module.Types.InternArena()
+	arena := fb.newValue(arenaType, OwnershipOwned, loc)
+	failed := fb.newValue(boolType, OwnershipImmediate, loc)
+	allocationError := fb.newValue(errorType, OwnershipImmediate, loc)
+	context := *fb.allocationContext
+	fb.emit(Operation{
+		Kind: kind, Operands: []ValueID{capacity.id}, Results: []Value{arena, failed, allocationError}, Location: loc,
+		Arena: &ArenaOperationFacts{StateAfter: uint32(plan.StateAfter), EpochAfter: uint32(plan.EpochAfter),
+			BackingKind: "owned", GrowthKind: plan.GrowthKind, ProviderPlan: plan.ProviderPlan, CapacityPlan: plan.CapacityPlan, FailureAtomic: plan.FailureAtomic},
+		Backing:           arenaBackingFacts(plan, sema.BackingTransitionEstablishDomain),
+		AllocationContext: &context,
+	})
+	success, failure, join := fb.newBlock(), fb.newBlock(), fb.newBlock()
+	failureError := fb.newValue(errorType, OwnershipImmediate, loc)
+	failure.Parameters = []Value{failureError}
+	joined := fb.newValue(resultType, OwnershipOwned, loc)
+	join.Parameters = []Value{joined}
+	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{failed.ID}, Successors: []BranchTarget{{Block: failure.ID, Arguments: []ValueID{allocationError.ID}}, {Block: success.ID}}, Location: loc})
+
+	fb.current = success
+	okResult := fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{arena.ID}, Location: loc}, resultType)
+	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{okResult.id}}}, Location: loc})
+
+	fb.current = failure
+	errResult := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{failureError.ID}, Location: loc}, resultType)
+	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{errResult.id}}}, Location: loc})
+
+	fb.current = join
+	if fb.arenaOwned == nil {
+		fb.arenaOwned = map[sema.InvalidationDomainID]ownedArenaCreation{}
+	}
+	fb.arenaOwned[plan.InvalidationDomain] = ownedArenaCreation{growth: plan.GrowthKind, provider: plan.ProviderPlan}
+	if fb.arenaStates == nil {
+		fb.arenaStates = map[sema.InvalidationDomainID]uint32{}
+	}
+	fb.arenaStates[plan.InvalidationDomain] = uint32(plan.StateAfter)
+	return builtValue{id: joined.ID, typ: resultType}, nil
 }

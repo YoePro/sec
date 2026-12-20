@@ -1,0 +1,110 @@
+package semantic
+
+import (
+	"fmt"
+
+	"sec/internal/ast"
+	"sec/internal/sema"
+)
+
+// buildScalarToString builds the compiler-known no-argument ToString of a
+// builtin bool, integer, float, decimal or char receiver, or of a char or
+// rune sequence (§§ 59-61). bool selects the
+// static "true"/"false" text without allocating (§ 55). An integer, float or
+// decimal is one try materialization with a single builtin-formatted segment
+// (§ 56; core-library.md § 10.7), and a char one
+// with a single char segment (U+0000 + c, § 57(7)); its Result is the call's
+// value, so the caller's try or match handles it like any Result (§§ 52.1,
+// 56). handled is false for every other ToString form, which keeps its
+// boundary.
+// Rules: rules/compiler/compiler_known_members.md — §§ 12(1), 52.1, 55-57, 59-61;
+// rules/library/core-library.md — § 10.7;
+// rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 19, 21.
+func (fb *functionBuilder) buildScalarToString(call *ast.CallExpression, member *ast.MemberExpression, id string) (builtValue, bool, error) {
+	if len(call.Arguments) != 0 || (id != "CKM-TOSTRING-BOOL" && id != "CKM-TOSTRING-SIGNED-INTEGER" && id != "CKM-TOSTRING-UNSIGNED-INTEGER" && id != "CKM-TOSTRING-FLOAT" && id != "CKM-TOSTRING-DECIMAL" && id != "CKM-TOSTRING-CHAR" &&
+		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE") {
+		return builtValue{}, false, nil
+	}
+	token := member.Property.Token
+	loc := location(token)
+	resultSema, typed := fb.owner.analyzer.TypeOf(call)
+	receiverSema, receiverTyped := fb.owner.analyzer.TypeOf(member.Object)
+	if !typed || !receiverTyped {
+		return builtValue{}, true, fmt.Errorf("ToString call without Sema types")
+	}
+	resultType, err := fb.owner.internType(resultSema)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	carrier, known := fb.owner.module.Types.Lookup(resultType)
+	if !known || carrier.Kind != TypeResult || !typeHasKind(fb.owner.module.Types, carrier.Success, TypeString) {
+		return builtValue{}, true, fmt.Errorf("ToString must return Result[string, StringError]")
+	}
+	receiverType, err := fb.owner.internType(receiverSema)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	scalar := TypeInt
+	switch id {
+	case "CKM-TOSTRING-BOOL":
+		scalar = TypeBool
+	case "CKM-TOSTRING-UNSIGNED-INTEGER":
+		scalar = TypeUint
+	case "CKM-TOSTRING-FLOAT":
+		scalar = TypeFloat
+	case "CKM-TOSTRING-DECIMAL":
+		scalar = TypeDecimal
+	case "CKM-TOSTRING-CHAR":
+		scalar = TypeChar
+	}
+	sequence := id == "CKM-TOSTRING-CHAR-SEQUENCE" || id == "CKM-TOSTRING-RUNE-SEQUENCE"
+	if sequence && !isFormattedSequence(fb.owner.module.Types, receiverType) {
+		return builtValue{}, true, fb.unsupported("ToString of a "+receiverSema.Name+" sequence receiver", token)
+	}
+	if !sequence && !typeHasKind(fb.owner.module.Types, receiverType, scalar) && !(scalar == TypeDecimal && typeHasKind(fb.owner.module.Types, receiverType, TypeDecimal128)) {
+		return builtValue{}, true, fb.unsupported("ToString of a "+receiverSema.Name+" receiver", token)
+	}
+	if scalar != TypeBool && (fb.allocationContext == nil || !fb.owner.lowersAllocationContexts()) {
+		return builtValue{}, true, fb.unsupported(receiverSema.Name+" ToString without a resolved allocation capability", token)
+	}
+	value, err := fb.buildExpr(member.Object, receiverType)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	if scalar == TypeBool {
+		return fb.buildBoolToString(value, carrier.Success, resultType, loc), true, nil
+	}
+	context := *fb.allocationContext
+	facts := &StringMaterializationFacts{
+		Segments:   []sema.StringConcatSegmentKind{sema.StringConcatBuiltinFormatted},
+		Formatters: []string{id},
+		Failure:    sema.StringMaterializationTry,
+		ErrorType:  carrier.Error,
+	}
+	if scalar == TypeChar {
+		facts.Segments = []sema.StringConcatSegmentKind{sema.StringConcatChar}
+		facts.Formatters = nil
+	}
+	op := Operation{Kind: OpStringMaterialize, Operands: []ValueID{context.Value, value.id}, StringMaterialization: facts, AllocationContext: &context, Location: loc}
+	return fb.result(op, resultType), true, nil
+}
+
+// buildBoolToString joins Ok("true") and Ok("false") on the receiver.
+// Rules: rules/compiler/compiler_known_members.md — § 55.
+func (fb *functionBuilder) buildBoolToString(value builtValue, stringType, resultType TypeID, loc Location) builtValue {
+	whenTrue, whenFalse, done := fb.newBlock(), fb.newBlock(), fb.newBlock()
+	joined := fb.newValue(resultType, OwnershipImmediate, loc)
+	done.Parameters = []Value{joined}
+	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{value.id}, Successors: []BranchTarget{{Block: whenTrue.ID}, {Block: whenFalse.ID}}, Location: loc})
+	for _, branch := range []struct {
+		block *Block
+		text  string
+	}{{whenTrue, "true"}, {whenFalse, "false"}} {
+		fb.current = branch.block
+		text := fb.result(Operation{Kind: OpConstString, String: branch.text, Location: loc}, stringType)
+		ok := fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{text.id}, Location: loc}, resultType)
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: done.ID, Arguments: []ValueID{ok.id}}}, Location: loc})
+	}
+	fb.current = done
+	return builtValue{id: joined.ID, typ: resultType}
+}

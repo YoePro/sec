@@ -281,7 +281,10 @@ struct LowerIntegerEnumsPass
                            // carrier; storage.address follows its storage.
                            sec::StorageAddressOp::getOperationName(),
                            sec::RawPtrReadOp::getOperationName(),
-                           sec::RawPtrWriteOp::getOperationName()})
+                           sec::RawPtrWriteOp::getOperationName(),
+                           // A try materialization's StringError carries
+                           // the AllocationError and FormatError enums.
+                           sec::StringMaterializeOp::getOperationName()})
       patterns.add<EnumTransportLowering>(converter, context, name);
     if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
       return signalPassFailure();

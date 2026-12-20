@@ -1865,6 +1865,25 @@ inherit it (MD-093): `Name(number)` is unavailable. Prefer the explicit sequence
 independent `ConversionError.Contract` validation under the ordinary `try`
 boundary (`types.md`, "Numeric-to-text conversion").
 
+**§ 56(7)** Owner decision 2026-12-20: the canonical text of no-argument binary
+floating-point `ToString()` (`float`, `float32`, `float64`) is:
+
+```text
+digits:      the fewest significant decimal digits that read back to exactly
+             the same value in the receiver's format (shortest round trip);
+plain form:  when 1E-6 <= |x| < 1E+21, digits with a '.' and at least one
+             digit on each side, so an integral value keeps ".0":
+             1.0 -> "1.0", 0.1 -> "0.1", 1e20 -> "100000000000000000000.0";
+exponent:    otherwise d[.ddd]E<+|-><exponent>, as in decimal R text
+             (core-library.md § 10.7): 1e21 -> "1E+21", 1e-7 -> "1E-7",
+             1.5e300 -> "1.5E+300";
+sign:        a leading '-' for a negative value, including "-0.0";
+special:     "NaN", "Infinity" and "-Infinity".
+```
+
+The text is culture-independent and only materialization can fail. Decimal
+`ToString()` is the R text of core-library.md § 10.7.
+
 ---
 
 ## § 57 `char.ToString()` and `rune.ToString()`
@@ -1892,6 +1911,15 @@ must preserve the exact scalar value.
 
 **§ 57(6)** A CompilationPlan that cannot provide the required materialization strategy must
 reject the operation rather than silently select an unrelated heap.
+
+**§ 57(7)** Owner decision 2026-12-20: the canonical text of `char.ToString()` without a
+code page is the code point `U+0000 + c` encoded as UTF-8, the same text a `char`
+contributes to concatenation (`rules/foundations/operators.md` § 29.1(3)) and to an
+interpolation hole. Values `0..127` give one byte and `128..255` give two, so
+`233t.ToString()` is `Ok("é")`; only materialization can fail. A different code page
+is selected through a core `ToString` overload that takes the code page (a
+`CodePages` value); that overload is an ordinary core method, not this compiler-known
+member.
 
 ---
 

@@ -19,6 +19,12 @@ func (a *Analyzer) recordArenaBackingFacts(plan *ResolvedArenaOperationPlan) {
 	default:
 		plan.ReclamationAuthority = ReclamationUnknown
 		plan.MemorySpace = AddressSpaceNone
+		if plan.ProviderPlan != "" {
+			// Owned backing from a resolved provider: the Arena value
+			// returns every chunk through it (arena.md §§ 12(9), 45(1)).
+			plan.ReclamationAuthority = ReclamationOwningValue
+			plan.MemorySpace = AddressSpaceOrdinary
+		}
 	}
 	if plan.Operation != ArenaOperationCreate && plan.BackingKind == "borrowed" {
 		for _, creation := range a.arenaOperationPlans {

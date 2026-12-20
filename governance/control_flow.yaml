@@ -526,6 +526,8 @@ integrations:
       - internal/formatter/formatter.go
       - internal/sema/expression_statements.go
       - internal/sema/analyzer_try_assignment.go
+      - mlir/lib/Conversion/SecToLLVM/Defers.cpp
+      - internal/ir/semantic/defer_producer.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -543,6 +545,9 @@ integrations:
       - cmd/compiler/defer_arena_continuation_test.go
       - cmd/lsp/defer_arena_continuation_test.go
       - testdata/control_flow/defer_arena_continuation/release_body_invalid.sec
+      - cmd/compiler/defer_native_test.go
+      - testdata/build/native/defer/main.sec
+      - mlir/test/Conversion/SecToLLVM/defers.mlir
     implemented:
       - block-form defer syntax and dedicated AST statement
       - registration represented when execution reaches the defer statement
@@ -568,8 +573,9 @@ integrations:
       - "verified 2026-11-07 (TestDeferIsPermittedInEveryCallableBody): defer is valid in ordinary and static functions and methods, lambdas, property accessors and init; rejection inside free is frontend.destruction"
       - "Local fallible cleanup handling completed 2026-11-21 (defer.md §15, errorhandling.md §§7,12,15–16,22,32): ordinary Result/Option recovery with exhaustive local handlers, match, retained bindings and legal explicit discard works without a cleanup-specific discard requirement. Discardable ordinary call results remain legal implicitly. Bare Result/Option try, partial and guarded handlers, failures raised inside handlers, and naked or partially handled fallible assignment cannot escape cleanup even when the enclosing return channel matches. Nested lambda invocation keeps its own propagation boundary. Naked try assignment now reports registered S1093 with cleanup-local repair text; S1005 ignored-result help no longer suggests the forbidden enclosing return. Paired source matrices verify seven mandatory errors and valid replacement in Sema, CLI JSON and unsaved LSP; rejected bodies publish no executable defer/assignment plan. Physical cleanup lowering and panic policy remain separate points."
       - "Deferred Reset/Release registration-state isolation closed by verification 2026-11-21 (defer.md §§2–3,9,29; arena.md §§35–38,43–44): existing child symbols and copied assignment, ownership/move reasons, resource-close, borrow, reference-container and epoch state validate cleanup separately and restore ordinary continuation, including on deferred-body errors. The new Release-body rejection fixture keeps only its cleanup-local stale-use error while subsequent Arena allocation and reference use remain valid. Paired existing Reset/Release, conditional/multiple registrations and immediate invalidations pass at all three mandatory analysis depths on 32/64-bit plans; CLI JSON and unsaved LSP preserve the single cleanup error without continuation cascades. Broader mutable-domain auditing, future resource effects and cleanup-edge execution remain under frontend.defer-cleanup-state-isolation; no runtime cleanup lowering is claimed."
+      - "2026-12-20 native defer, capture-free and outside loops (defer.md §§ 5-15; P17 §§ 39-44, 101-102): BuildOptions.NativeDefer admits defer registration and scope/function cleanup exits below package 17 on the native track (owned-value tracking keeps its package-17 boundary); modules with a registration emit at schema 13; the new sec-lower-defers pass (mlir/lib/Conversion/SecToLLVM/Defers.cpp, first after the contract pass) turns each cleanup.defer_register into an i1 registration flag and each cleanup.run_function into the registered bodies latest-first behind their flags, erases cleanup.run_scope (function-scoped defers, P17 § 101) and leaves functions with track_owned/cancel, a registration on a CFG cycle or non-dominating captures untouched for the gate. Tests: cmd/compiler TestDeferRuns (testdata/build/native/defer: reverse order, early return, branch registration, return value before defers, try propagation), TestDeferNativeBoundaries (loop and capture stop at named boundaries), lit mlir/test/Conversion/SecToLLVM/defers.mlir"
     remaining:
-      - lower cleanup.defer-register, cleanup.run-scope and cleanup.run-function physically through the Sec MLIR to LLVM track, including one runtime instance per loop registration and owners of a loop body that a defer reads (the native track stops at 'physical representation of ... ownership cleanup' today)
+      - "lower the remaining defer forms physically through the Sec MLIR to LLVM track (narrowed 2026-12-20; capture-free defers outside loops lower natively, see implemented): one runtime instance per loop registration (the native track keeps one flag per registration and rejects 'defer inside a loop'), defer bodies that capture local bindings (Places of scalar locals have no native representation yet; 'defer capturing a local binding'), and owners of a loop body that a defer reads"
       - define and lower defer behavior only on panic or abnormal paths where the canonical panic/unwind policy requires cleanup
       - complete the revision-2.0 parser, Sema, ownership, borrow, destruction, formatter, diagnostics, LSP, Semantic IR, and backend regression matrix
     required_tests:

@@ -11,6 +11,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   StructProjections.cpp
   NamedContracts.cpp
   ProvenBranches.cpp
+  Cleanups.cpp
   TestHarness.cpp
 
   ADDITIONAL_HEADER_DIRS

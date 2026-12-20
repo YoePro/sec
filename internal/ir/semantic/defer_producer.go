@@ -18,11 +18,25 @@ import (
 // rules/mlir/packages/sec-mlir-dialect_package17.md — §§41–44,74,77; rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 58 (allocation context input).
 func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	plan, ok := fb.owner.analyzer.ResolvedDeferPlanOf(stmt)
-	if !ok || fb.owner.maxPackage < ownershipLoweringPackage {
+	if !ok || fb.owner.maxPackage < ownershipLoweringPackage && !fb.owner.nativeDefer {
 		return fb.unsupported("defer without a resolved plan", stmt.Token)
 	}
 	if fb.inDeferBody {
 		return fb.unsupported("defer inside a defer body", stmt.Token)
+	}
+	if fb.owner.maxPackage < ownershipLoweringPackage && len(fb.loops) != 0 {
+		// The native track keeps one registration flag per defer; a loop
+		// registers one instance per iteration (defer.md § 13).
+		return fb.unsupported("defer inside a loop (one registration instance per iteration)", stmt.Token)
+	}
+	if fb.owner.maxPackage < ownershipLoweringPackage {
+		// Captures are Places, which the native track represents only for
+		// schema-20 aggregates (P24 representation lowering, P26 references).
+		for _, capture := range plan.Captures {
+			if capture.Binding != 0 {
+				return fb.unsupported("defer capturing a local binding (native Places of scalar locals)", capture.Use)
+			}
+		}
 	}
 	if body, ok := fb.cleanupPlan(); !ok || len(body.Registrations) == 0 {
 		return fb.unsupported("defer without a resolved cleanup plan", stmt.Token)

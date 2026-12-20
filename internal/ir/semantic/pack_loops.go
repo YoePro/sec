@@ -438,7 +438,7 @@ func verifyPackForwardFacts(fn *Function, op *Operation) error {
 			return fmt.Errorf("function %s forwards pack position %d outside its pack", fn.ID, position)
 		}
 		if facts.Consuming {
-			if fn.TypePack.Positions[position].Mode != TypePackOwned || op.Operands[index] != fn.Parameters[fn.TypePack.FixedCount+position].Value.ID {
+			if fn.TypePack.Positions[position].Mode != TypePackOwned || op.Operands[index] != fn.Parameters[hiddenParameterCount(fn)+fn.TypePack.FixedCount+position].Value.ID {
 				return fmt.Errorf("function %s moves pack position %d, which it does not own", fn.ID, position)
 			}
 		}

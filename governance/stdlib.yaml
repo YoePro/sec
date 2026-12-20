@@ -259,6 +259,28 @@ integrations:
       - define temporal parsing (sec/stdlib/temporal/parse)
       - define temporal serialization
 
+  - id: stdlib.char-codepage-text
+    area: standard-library
+    status: planned
+    integrated: "2026-12-20"
+    summary: >-
+      Explicit code-page text conversion. String concatenation reads a char as
+      the code point U+0000 + c (operators.md § 29.1(3), owner 2026-12-20); on
+      the same day the owner asked for a function where the code page can be
+      specified; the answer on the same day made it a char.ToString overload
+      that takes the code page, while ToString() without one is U+0000 + c.
+      core/char.sec already has the CodePages enum and IsLetterCP(codePage),
+      so the overload is core library API written by the owner, not compiler
+      work.
+    rules:
+      - rules/foundations/operators.md
+      - rules/compiler/compiler_known_members.md
+      - rules/types/types.md
+    code:
+      - sec/core/char.sec
+    remaining:
+      - "Write the core overload char.ToString(codePage: CodePages) Result[string, StringError] (owner 2026-12-20; compiler_known_members.md § 57(7)) and the matching decoding of char sequences, including the result for bytes a code page leaves unmapped; the no-argument ToString stays U+0000 + c. Spelling of the parameter and the failure variant are the owner's"
+
   - id: stdlib.fmt
     area: native-formatting-library-dependency
     status: planned

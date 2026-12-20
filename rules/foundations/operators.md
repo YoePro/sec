@@ -1856,6 +1856,14 @@ rune   + char   -> string
 **§ 29.1(2)** A `char` or `rune` already represents one textual element and does not require
 an explicit conversion.
 
+**§ 29.1(3)** A `char` operand contributes the UTF-8 encoding of the Unicode scalar
+`U+0000 + c`, the Latin-1 reading of its value (owner decision 2026-12-20). Values `0..127`
+contribute one byte and `128..255` contribute two, so `"x" + 'é'` as a `char` (233) is `"xé"`.
+This is the operator's fixed interpretation, not an ambient locale (types.md § 9.3(2)), and
+the same text `char.ToString()` gives (compiler_known_members.md § 57(7)). Text in another
+code page is converted explicitly before concatenation, through the core `ToString`
+overload that takes a `CodePages` value; that conversion is not part of the operator.
+
 ### § 29.2 No hidden general conversion
 
 **§ 29.2(1)** The operator does not convert arbitrary operands to string. Numbers, `bool`,

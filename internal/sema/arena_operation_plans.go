@@ -202,8 +202,15 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 				copy := snapshotArenaPlanPlace(place)
 				plan.Backing = &copy
 			}
-		} else {
+		} else if plan.ProviderPlan = a.ownedArenaProvider(); plan.ProviderPlan == "" {
 			plan.Unresolved = append(plan.Unresolved, "provider/reclamation contract")
+		} else {
+			// arena.md §§ 12(5), 13(2), 13(7): one fixed owned chunk of the
+			// requested bytes, or fresh nonrelocating chunks from it on.
+			plan.CapacityPlan = "owned-fixed-bytes"
+			if constructor == "Growable" {
+				plan.CapacityPlan = "owned-growable-chunks"
+			}
 		}
 	} else {
 		plan.Context = AllocationContext{Available: true, Origin: StorageOriginArena, Profile: a.targetProfile}
@@ -222,9 +229,11 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 			case "WithCapacity":
 				plan.BackingKind, plan.GrowthKind = "owned", "fixed"
 				plan.BackingRelation = BackingRelationOwned
+				plan.ProviderPlan = a.ownedArenaProvider()
 			case "Growable":
 				plan.BackingKind, plan.GrowthKind = "owned", "growable-nonrelocating"
 				plan.BackingRelation = BackingRelationOwned
+				plan.ProviderPlan = a.ownedArenaProvider()
 			case ArenaDefaultConstructor:
 				// MD-136: the empty default owns its domain, no backing;
 				// its growth policy was frozen at creation.
@@ -362,7 +371,7 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		// arena.md §§ 45, 131(7): Release of borrowed backing ends the loan
 		// and of an empty default reclaims nothing; owned backing needs its
 		// provider's reclamation contract (MD-151).
-		if plan.BackingKind != "borrowed" && plan.BackingKind != "none" {
+		if plan.BackingKind != "borrowed" && plan.BackingKind != "none" && plan.ProviderPlan == "" {
 			plan.Unresolved = append(plan.Unresolved, "backing release/implicit destruction plan (owned backing: provider catalogs, MD-151)")
 		}
 	}

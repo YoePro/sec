@@ -1,0 +1,128 @@
+module main
+
+// Native defer (defer.md §§ 5-15; P17 §§ 41-44): registered bodies run in
+// reverse registration order at every function exit (return, early return,
+// error propagation), a defer registered in a branch is not block-scoped and
+// runs only when registered, and the returned value is computed before the
+// defers run. Bodies here capture no local binding (native Places of scalar
+// locals are a later step). The exit status names the
+// failing case.
+
+static let mut trace: int := 0
+
+fn Push(digit: int) void {
+    trace = trace * 10 + digit
+}
+
+fn Reverse() void {
+    defer {
+        Push(1)
+    }
+    defer {
+        Push(2)
+    }
+    Push(3)
+}
+
+fn Early(flag: bool) int {
+    defer {
+        Push(1)
+    }
+    if flag {
+        defer {
+            Push(2)
+        }
+        Push(3)
+        return 7
+    }
+    Push(4)
+    return 8
+}
+
+fn Block(flag: bool) void {
+    if flag {
+        defer {
+            Push(1)
+        }
+        Push(2)
+    }
+    Push(3)
+}
+
+fn Returned() int {
+    let mut value := 5
+    defer {
+        Push(9)
+    }
+    return value
+}
+
+fn Fails(flag: bool) Result[int, IndexError] {
+    if flag {
+        return Err(IndexError.OutOfBounds)
+    }
+    return Ok(3)
+}
+
+fn Propagate(flag: bool) Result[int, IndexError] {
+    defer {
+        Push(1)
+    }
+    let value := try Fails(flag)
+    Push(value)
+    return Ok(value)
+}
+
+fn main() int {
+    Reverse()
+    if trace != 321 {
+        return 1
+    }
+    trace = 0
+    if Early(true) != 7 || trace != 321 {
+        return 2
+    }
+    trace = 0
+    if Early(false) != 8 || trace != 41 {
+        return 3
+    }
+    trace = 0
+    Block(true)
+    if trace != 231 {
+        return 4
+    }
+    trace = 0
+    Block(false)
+    if trace != 3 {
+        return 5
+    }
+    trace = 0
+    if Returned() != 5 || trace != 9 {
+        return 7
+    }
+    trace = 0
+    match Propagate(true) {
+        Ok(_) => {
+            return 8
+        }
+        Err(_) => {}
+    }
+    if trace != 1 {
+        return 9
+    }
+    trace = 0
+    match Propagate(false) {
+        Ok(v) => {
+            if v != 3 {
+                return 10
+            }
+        }
+        Err(_) => {
+            return 11
+        }
+    }
+    if trace != 31 {
+        return 12
+    }
+    return 0
+}

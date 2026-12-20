@@ -225,9 +225,12 @@ public:
     auto actions = op->getAttrOfType<ArrayAttr>("sec.argument_actions");
     if (!actions || actions.size() != adaptor.getArguments().size())
       return rewriter.notifyMatchFailure(op, "invalid argument action count");
+    // The hidden allocation context is passed like a trivial value: it
+    // names the caller's selected Arena state (P19 §§ 56, 108, 119).
     if (llvm::any_of(actions, [](Attribute action) {
           auto text = dyn_cast<StringAttr>(action);
-          return !text || text.getValue() != "copy-trivial";
+          return !text || (text.getValue() != "copy-trivial" &&
+                           text.getValue() != "allocation-context");
         }))
       return rewriter.notifyMatchFailure(op,
                                          "unsupported argument action");
@@ -710,7 +713,7 @@ public:
         sec::ResultIsErrOp, sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
         sec::UnitDimensionAxisCountOp, sec::StringByteLenOp, sec::StringRuneLenOp,
         sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
-        sec::StringByteAtOp, sec::StringDecodeNextOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp,
+        sec::StringByteAtOp, sec::StringDecodeNextOp, sec::StringMaterializeOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp,
         sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp, sec::RawPtrDifferenceOp,
         sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::RawPtrFieldOp,
         sec::RawPtrElementOp>(
@@ -802,6 +805,8 @@ public:
              // The payload reads' byte offsets are the plan's uint.
              sec::StringByteAtOp::getOperationName(),
              sec::StringDecodeNextOp::getOperationName(),
+             // A try materialization's StringError carries uint payloads.
+             sec::StringMaterializeOp::getOperationName(),
              // uint(ptr) yields the plan's uint (raw_pointers.md § 9).
              sec::RawPtrToUIntOp::getOperationName(),
              // Asm operands and outputs resolve to their carriers.

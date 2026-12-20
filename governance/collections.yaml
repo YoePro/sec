@@ -372,7 +372,7 @@ integrations:
       - array literal inference, bounds, indexing, slicing, assignment, equality, and ownership validation
       - full borrow and lifetime validation for slice creation, reborrowing, and returned sub-slices
       - compiler-defined layout, overflow, alignment, and length validation
-      - explicit array, slice, and list operations in Semantic IR and lowering through MLIR and LLVM
+      - "explicit array, slice, and list operations in Semantic IR and lowering through MLIR and LLVM, including char/rune slice and owning dynamic-array ToString (CKM-TOSTRING-CHAR/RUNE-SEQUENCE) segments, which sec-lower-strings formats natively today only for fixed arrays (allocation.yaml lowering.allocation, 2026-12-20)"
       - focused valid, invalid, recovery, analysis, and backend test coverage
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/diagnostics ./internal/traceability -count=1; go test ./internal/parser -run "SetLiteral|Recovery"; go test -p 4 ./cmd/compiler ./cmd/lsp -run "SetLiteral|Set|TryExpression|Diagnostic" -count=1; go vet ./internal/sema ./internal/parser ./internal/diagnostics ./cmd/lsp

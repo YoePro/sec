@@ -35,7 +35,8 @@ func buildPackage19Source(t *testing.T, source string, arch string, width uint16
 // schema 15 on 32- and 64-bit plans: a fresh domain retaining the slice
 // borrow, state/epoch steps per Reset, and implicit destruction through the
 // Arena resource cleanup plan. Operations without complete plans stop at
-// named package-19 boundaries.
+// named package-19 boundaries (owned WithCapacity/Growable creation lowers
+// since 2026-12-20, TestOwnedArenaCreationEmission).
 func TestPackage19ArenaSourceLowering(t *testing.T) {
 	tool := testsupport.RequireSecMLIROptPath(t)
 	source := "module main\n\nfn F() void {\n    let mut buffer: byte[64]\n    let mut arena := Arena.FromBuffer(ref mut buffer[..])\n    arena.Reset()\n    arena.Reset()\n}\n\nfn main() int {\n    F()\n    return 0\n}\n"
@@ -72,8 +73,7 @@ func TestPackage19ArenaSourceLowering(t *testing.T) {
 		})
 	}
 	for name, test := range map[string]struct{ body, want string }{
-		"WithCapacity": {"fn F() Result[void, AllocationError] {\n    let mut arena := try Arena.WithCapacity(64)\n    discard arena\n    return Ok()\n}", "Arena"},
-		"New":          {"fn F() Result[int, AllocationError] {\n    let mut buffer: byte[64]\n    let mut arena := Arena.FromBuffer(ref mut buffer[..])\n    let value := try arena.New[int]()\n    *value = 4\n    return Ok(0)\n}", "Arena"},
+		"New": {"fn F() Result[int, AllocationError] {\n    let mut buffer: byte[64]\n    let mut arena := Arena.FromBuffer(ref mut buffer[..])\n    let value := try arena.New[int]()\n    *value = 4\n    return Ok(0)\n}", "Arena"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			module, err := buildPackage19Source(t, "module main\n\n"+test.body+"\n", "amd64", 64)

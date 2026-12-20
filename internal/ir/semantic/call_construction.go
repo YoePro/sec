@@ -109,6 +109,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-STRING-FROMBYTEARRAY" || known.ID == "CKM-STRING-FROMRUNEARRAY") {
 				return builtValue{}, fb.unsupported("string."+known.Name+" materialization requires P23 allocation/string lowering", site)
 			} else if ok && strings.HasPrefix(known.ID, "CKM-TOSTRING") {
+				if value, handled, err := fb.buildScalarToString(call, member, known.ID); handled {
+					return value, err
+				}
 				return builtValue{}, fb.unsupported("ToString() needs P23 allocation/string lowering and per-specialization selection of a user ToString", site)
 			}
 		}

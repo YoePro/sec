@@ -197,7 +197,7 @@ func resultTypeOf(op Operation) TypeID {
 
 // staticRegistry maps Sema static bindings to module statics.
 type staticRegistry struct {
-	ids        map[sema.StaticBindingID]StaticID
+	ids map[sema.StaticBindingID]StaticID
 	// moduleLets maps each module-level binding to its declaring module.
 	moduleLets map[*ast.LetStatement]string
 }

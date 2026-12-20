@@ -74,6 +74,15 @@ bool isSlotCarrier(Type type) {
   return isStringCarrier(type) || isa<sec::RawPtrType>(type);
 }
 
+// Whether a Place operation names a string local's slot itself, with no
+// field, element or payload projection (operators.md § 29.9; MD-039).
+bool isStringSlotPlace(Operation *op) {
+  Value place = isa<sec::PlaceStorageOp>(op) ? op->getResult(0) : op->getOperand(0);
+  auto type = dyn_cast<sec::PlaceType>(place.getType());
+  auto root = place.getDefiningOp<sec::PlaceStorageOp>();
+  return type && root && isStringCarrier(type.getElementType()) && root.getAddressSpace() == "ordinary";
+}
+
 bool isStringOperation(Operation *op) {
   if (auto convert = dyn_cast<sec::NamedConvertOp>(op))
     return isStringCarrier(convert.getValue().getType());
@@ -84,6 +93,13 @@ bool isStringOperation(Operation *op) {
     return true;
   if (auto runes = dyn_cast<sec::StringRuneLenOp>(op))
     return isa<sec::StringType>(runes.getSource().getType());
+  // Runtime concatenation through the hosted implicit Arena.
+  if (isa<sec::AllocContextTargetOp, sec::StringMaterializeOp>(op))
+    return true;
+  // A Place directly on a string local (string += reads and writes it).
+  if (isa<sec::PlaceStorageOp, sec::PlaceReadOp, sec::PlaceWriteOp, sec::ReprLoadValidatedOp,
+          sec::ReprStoreValidatedOp>(op))
+    return isStringSlotPlace(op);
   // The schema-20 raw-pointer boundary (raw_pointers.md §§ 9, 32-33).
   return isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp, sec::AsmOp,
              sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
@@ -588,6 +604,777 @@ llvm.func private @__sec_string_decode_next(%a: !llvm.ptr, %n: IN, %o: IN) -> !l
   llvm.return %e2 : !llvm.struct<(i1, i32, IN)>
 }
 })mlir";
+    for (size_t at = text.find("IN"); at != std::string::npos; at = text.find("IN", at + count.size()))
+      text.replace(at, 2, count);
+    OwningOpRef<ModuleOp> parsed = parseSourceString<ModuleOp>(text, ParserConfig(module.getContext()));
+    if (!parsed)
+      return LLVM::LLVMFuncOp();
+    OpBuilder builder(module.getBodyRegion());
+    builder.setInsertionPointToEnd(module.getBody());
+    for (Operation &op : llvm::make_early_inc_range(parsed->getBody()->getOperations()))
+      if (auto func = dyn_cast<LLVM::LLVMFuncOp>(op); func && !module.lookupSymbol(func.getSymName()))
+        builder.clone(op);
+    return module.lookupSymbol<LLVM::LLVMFuncOp>(name);
+  }
+
+  // The hosted implicit Arena (allocation.md § 28A(4); target_profiles.md
+  // § 41A): a context is a pointer to the state {head, cursor, end}.
+  // Storage comes from fresh nonrelocating sec.system-heap.v1 chunks of at
+  // least 64 KiB obtained with malloc; each chunk starts with a 16-byte
+  // header whose first word links the previous chunk, so destroy passes
+  // every original base to free exactly once (§ 41A(6)). The adapter never
+  // calls realloc and never moves published storage.
+  // __sec_arena_alloc(state, n > 0, align power of two) returns aligned
+  // storage, or null for an unrepresentable extent or a null malloc result
+  // (§ 41A(7) InvalidSize / OutOfMemory).
+  // __sec_string_concat_try(state, parts, count) materializes one maximal
+  // concatenation (P23 §§ 19, 21; MD-004): it sums the segment byte counts
+  // with an overflow check, allocates once and copies the segments in
+  // order, returning {data, bytes, status}; status 1 is an unrepresentable
+  // total (InvalidSize), 2 a failed allocation (OutOfMemory). An empty
+  // result needs no storage (null data, zero bytes). __sec_string_concat is
+  // the panic policy over it: any failure is the native panic endpoint
+  // (trap). __sec_utf8_encode writes the 1-4 byte UTF-8 form of a Unicode
+  // scalar (P23 § 27) and returns its length. __sec_format_u64(buf, v, neg)
+  // writes an optional '-' and the decimal digits of v; __sec_format_i64
+  // splits a signed value into sign and magnitude (int.Min included) and
+  // __sec_format_bool writes "true" or "false": the canonical no-argument
+  // ToString text (compiler_known_members.md §§ 55-56), at most 20 bytes.
+  // __sec_format_float writes the shortest round-trip float text (§ 56(7))
+  // through libc snprintf/strtod; __sec_format_decimal writes the R text of
+  // core-library.md § 10.7 from an i128 coefficient, whose digits
+  // __sec_digits_u128 extracts with 32-bit limbs and 64-bit division only.
+  // __sec_encode_scalars writes the UTF-8 text of n chars (each the code
+  // point U+0000 + c) or runes (§§ 57(7), 59-61).
+  LLVM::LLVMFuncOp arena(StringRef name) {
+    if (auto existing = module.lookupSymbol<LLVM::LLVMFuncOp>(name))
+      return existing;
+    std::string count = "i" + std::to_string(plan.count.getWidth());
+    std::string text = R"mlir(module {
+llvm.func @malloc(IN) -> !llvm.ptr
+llvm.func @free(!llvm.ptr)
+llvm.func private @__sec_arena_alloc(%s: !llvm.ptr, %n: IN, %align: IN) -> !llvm.ptr {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %am1 = llvm.sub %align, %one : IN
+  %mask = llvm.sub %zero, %align : IN
+  llvm.br ^try
+^try:
+  %curp = llvm.getelementptr %s[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, ptr, ptr)>
+  %endp = llvm.getelementptr %s[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, ptr, ptr)>
+  %cur = llvm.load %curp : !llvm.ptr -> !llvm.ptr
+  %end = llvm.load %endp : !llvm.ptr -> !llvm.ptr
+  %ci = llvm.ptrtoint %cur : !llvm.ptr to IN
+  %ei = llvm.ptrtoint %end : !llvm.ptr to IN
+  %bumped = llvm.add %ci, %am1 : IN
+  %ai = llvm.and %bumped, %mask : IN
+  %nowrap = llvm.icmp "uge" %ai, %ci : IN
+  %inside = llvm.icmp "ule" %ai, %ei : IN
+  %room = llvm.sub %ei, %ai : IN
+  %enough = llvm.icmp "uge" %room, %n : IN
+  %live = llvm.icmp "ne" %ci, %zero : IN
+  %ok1 = llvm.and %nowrap, %inside : i1
+  %ok2 = llvm.and %ok1, %enough : i1
+  %ok = llvm.and %ok2, %live : i1
+  llvm.cond_br %ok, ^take, ^grow
+^take:
+  %pad = llvm.sub %ai, %ci : IN
+  %aligned = llvm.getelementptr %cur[%pad] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %next = llvm.getelementptr %aligned[%n] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %next, %curp : !llvm.ptr, !llvm.ptr
+  llvm.return %aligned : !llvm.ptr
+^grow:
+  %header = llvm.mlir.constant(16 : IN) : IN
+  %extra = llvm.add %align, %header : IN
+  %need = llvm.add %n, %extra : IN
+  %wrapped = llvm.icmp "ult" %need, %n : IN
+  llvm.cond_br %wrapped, ^fail, ^size
+^size:
+  %min = llvm.mlir.constant(65536 : IN) : IN
+  %small = llvm.icmp "ult" %need, %min : IN
+  %bytes = llvm.select %small, %min, %need : i1, IN
+  %chunk = llvm.call @malloc(%bytes) : (IN) -> !llvm.ptr
+  %null = llvm.mlir.zero : !llvm.ptr
+  %failed = llvm.icmp "eq" %chunk, %null : !llvm.ptr
+  llvm.cond_br %failed, ^fail, ^link
+^link:
+  %headp = llvm.getelementptr %s[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, ptr, ptr)>
+  %head = llvm.load %headp : !llvm.ptr -> !llvm.ptr
+  llvm.store %head, %chunk : !llvm.ptr, !llvm.ptr
+  llvm.store %chunk, %headp : !llvm.ptr, !llvm.ptr
+  %first = llvm.getelementptr %chunk[%header] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %last = llvm.getelementptr %chunk[%bytes] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %first, %curp : !llvm.ptr, !llvm.ptr
+  llvm.store %last, %endp : !llvm.ptr, !llvm.ptr
+  llvm.br ^try
+^fail:
+  %none = llvm.mlir.zero : !llvm.ptr
+  llvm.return %none : !llvm.ptr
+}
+llvm.func private @__sec_arena_destroy(%s: !llvm.ptr) {
+  %headp = llvm.getelementptr %s[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, ptr, ptr)>
+  %h = llvm.load %headp : !llvm.ptr -> !llvm.ptr
+  llvm.br ^loop(%h : !llvm.ptr)
+^loop(%c: !llvm.ptr):
+  %null = llvm.mlir.zero : !llvm.ptr
+  %done = llvm.icmp "eq" %c, %null : !llvm.ptr
+  llvm.cond_br %done, ^end, ^body
+^body:
+  %next = llvm.load %c : !llvm.ptr -> !llvm.ptr
+  llvm.call @free(%c) : (!llvm.ptr) -> ()
+  llvm.br ^loop(%next : !llvm.ptr)
+^end:
+  %empty = llvm.mlir.zero : !llvm.struct<(ptr, ptr, ptr)>
+  llvm.store %empty, %s : !llvm.struct<(ptr, ptr, ptr)>, !llvm.ptr
+  llvm.return
+}
+llvm.func private @__sec_string_concat_try(%s: !llvm.ptr, %parts: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN, i8)> {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %ok = llvm.mlir.constant(0 : i8) : i8
+  %invalid = llvm.mlir.constant(1 : i8) : i8
+  %oom = llvm.mlir.constant(2 : i8) : i8
+  %nullp = llvm.mlir.zero : !llvm.ptr
+  llvm.br ^sum(%zero, %zero : IN, IN)
+^sum(%i: IN, %total: IN):
+  %more = llvm.icmp "ult" %i, %count : IN
+  llvm.cond_br %more, ^add, ^sized
+^add:
+  %lp = llvm.getelementptr %parts[%i, 1] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN)>
+  %len = llvm.load %lp : !llvm.ptr -> IN
+  %grown = llvm.add %total, %len : IN
+  %over = llvm.icmp "ult" %grown, %total : IN
+  %ni = llvm.add %i, %one : IN
+  llvm.cond_br %over, ^fail(%invalid : i8), ^sum(%ni, %grown : IN, IN)
+^sized:
+  %empty = llvm.icmp "eq" %total, %zero : IN
+  llvm.cond_br %empty, ^done(%nullp, %zero : !llvm.ptr, IN), ^allocate
+^allocate:
+  %data = llvm.call @__sec_arena_alloc(%s, %total, %one) : (!llvm.ptr, IN, IN) -> !llvm.ptr
+  %failed = llvm.icmp "eq" %data, %nullp : !llvm.ptr
+  llvm.cond_br %failed, ^fail(%oom : i8), ^copy(%zero, %zero : IN, IN)
+^copy(%j: IN, %at: IN):
+  %left = llvm.icmp "ult" %j, %count : IN
+  llvm.cond_br %left, ^piece, ^done(%data, %total : !llvm.ptr, IN)
+^piece:
+  %sp = llvm.getelementptr %parts[%j, 0] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN)>
+  %np = llvm.getelementptr %parts[%j, 1] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN)>
+  %src = llvm.load %sp : !llvm.ptr -> !llvm.ptr
+  %n = llvm.load %np : !llvm.ptr -> IN
+  %dst = llvm.getelementptr %data[%at] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  "llvm.intr.memcpy"(%dst, %src, %n) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %nat = llvm.add %at, %n : IN
+  %nj = llvm.add %j, %one : IN
+  llvm.br ^copy(%nj, %nat : IN, IN)
+^done(%p: !llvm.ptr, %bytes: IN):
+  %u = llvm.mlir.undef : !llvm.struct<(ptr, IN, i8)>
+  %d0 = llvm.insertvalue %p, %u[0] : !llvm.struct<(ptr, IN, i8)>
+  %d1 = llvm.insertvalue %bytes, %d0[1] : !llvm.struct<(ptr, IN, i8)>
+  %d2 = llvm.insertvalue %ok, %d1[2] : !llvm.struct<(ptr, IN, i8)>
+  llvm.return %d2 : !llvm.struct<(ptr, IN, i8)>
+^fail(%status: i8):
+  %f = llvm.mlir.zero : !llvm.struct<(ptr, IN, i8)>
+  %f2 = llvm.insertvalue %status, %f[2] : !llvm.struct<(ptr, IN, i8)>
+  llvm.return %f2 : !llvm.struct<(ptr, IN, i8)>
+}
+llvm.func private @__sec_string_concat(%s: !llvm.ptr, %parts: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN)> {
+  %r = llvm.call @__sec_string_concat_try(%s, %parts, %count) : (!llvm.ptr, !llvm.ptr, IN) -> !llvm.struct<(ptr, IN, i8)>
+  %status = llvm.extractvalue %r[2] : !llvm.struct<(ptr, IN, i8)>
+  %zero = llvm.mlir.constant(0 : i8) : i8
+  %good = llvm.icmp "eq" %status, %zero : i8
+  llvm.cond_br %good, ^ok, ^trap
+^ok:
+  %p = llvm.extractvalue %r[0] : !llvm.struct<(ptr, IN, i8)>
+  %n = llvm.extractvalue %r[1] : !llvm.struct<(ptr, IN, i8)>
+  %u = llvm.mlir.undef : !llvm.struct<(ptr, IN)>
+  %d0 = llvm.insertvalue %p, %u[0] : !llvm.struct<(ptr, IN)>
+  %d1 = llvm.insertvalue %n, %d0[1] : !llvm.struct<(ptr, IN)>
+  llvm.return %d1 : !llvm.struct<(ptr, IN)>
+^trap:
+  "llvm.intr.trap"() : () -> ()
+  llvm.unreachable
+}
+llvm.func private @__sec_utf8_encode(%buf: !llvm.ptr, %r: i32) -> IN {
+  %c80 = llvm.mlir.constant(128 : i32) : i32
+  %c800 = llvm.mlir.constant(2048 : i32) : i32
+  %c10000 = llvm.mlir.constant(65536 : i32) : i32
+  %low6 = llvm.mlir.constant(63 : i32) : i32
+  %cont = llvm.mlir.constant(128 : i32) : i32
+  %six = llvm.mlir.constant(6 : i32) : i32
+  %twelve = llvm.mlir.constant(12 : i32) : i32
+  %eighteen = llvm.mlir.constant(18 : i32) : i32
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %two = llvm.mlir.constant(2 : IN) : IN
+  %three = llvm.mlir.constant(3 : IN) : IN
+  %four = llvm.mlir.constant(4 : IN) : IN
+  %p1 = llvm.getelementptr %buf[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %p2 = llvm.getelementptr %buf[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  %p3 = llvm.getelementptr %buf[3] : (!llvm.ptr) -> !llvm.ptr, i8
+  %t1 = llvm.and %r, %low6 : i32
+  %o1 = llvm.or %t1, %cont : i32
+  %b_last = llvm.trunc %o1 : i32 to i8
+  %s6 = llvm.lshr %r, %six : i32
+  %t2 = llvm.and %s6, %low6 : i32
+  %o2 = llvm.or %t2, %cont : i32
+  %b_mid = llvm.trunc %o2 : i32 to i8
+  %s12 = llvm.lshr %r, %twelve : i32
+  %t3 = llvm.and %s12, %low6 : i32
+  %o3 = llvm.or %t3, %cont : i32
+  %b_hi = llvm.trunc %o3 : i32 to i8
+  %is1 = llvm.icmp "ult" %r, %c80 : i32
+  llvm.cond_br %is1, ^one, ^not1
+^one:
+  %b = llvm.trunc %r : i32 to i8
+  llvm.store %b, %buf : i8, !llvm.ptr
+  llvm.return %one : IN
+^not1:
+  %is2 = llvm.icmp "ult" %r, %c800 : i32
+  llvm.cond_br %is2, ^two, ^not2
+^two:
+  %lead2m = llvm.mlir.constant(192 : i32) : i32
+  %l2 = llvm.or %s6, %lead2m : i32
+  %l2b = llvm.trunc %l2 : i32 to i8
+  llvm.store %l2b, %buf : i8, !llvm.ptr
+  llvm.store %b_last, %p1 : i8, !llvm.ptr
+  llvm.return %two : IN
+^not2:
+  %is3 = llvm.icmp "ult" %r, %c10000 : i32
+  llvm.cond_br %is3, ^three, ^four
+^three:
+  %lead3m = llvm.mlir.constant(224 : i32) : i32
+  %l3 = llvm.or %s12, %lead3m : i32
+  %l3b = llvm.trunc %l3 : i32 to i8
+  llvm.store %l3b, %buf : i8, !llvm.ptr
+  llvm.store %b_mid, %p1 : i8, !llvm.ptr
+  llvm.store %b_last, %p2 : i8, !llvm.ptr
+  llvm.return %three : IN
+^four:
+  %lead4m = llvm.mlir.constant(240 : i32) : i32
+  %s18 = llvm.lshr %r, %eighteen : i32
+  %l4 = llvm.or %s18, %lead4m : i32
+  %l4b = llvm.trunc %l4 : i32 to i8
+  llvm.store %l4b, %buf : i8, !llvm.ptr
+  llvm.store %b_hi, %p1 : i8, !llvm.ptr
+  llvm.store %b_mid, %p2 : i8, !llvm.ptr
+  llvm.store %b_last, %p3 : i8, !llvm.ptr
+  llvm.return %four : IN
+}
+llvm.func private @__sec_format_u64(%buf: !llvm.ptr, %v: i64, %neg: i1) -> IN {
+  %zero = llvm.mlir.constant(0 : i64) : i64
+  %ten = llvm.mlir.constant(10 : i64) : i64
+  %digit0 = llvm.mlir.constant(48 : i64) : i64
+  %minus = llvm.mlir.constant(45 : i8) : i8
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %none = llvm.mlir.constant(0 : IN) : IN
+  %lead = llvm.select %neg, %one, %none : i1, IN
+  llvm.cond_br %neg, ^sign, ^count(%v, %lead : i64, IN)
+^sign:
+  llvm.store %minus, %buf : i8, !llvm.ptr
+  llvm.br ^count(%v, %lead : i64, IN)
+^count(%q: i64, %n: IN):
+  %n1 = llvm.add %n, %one : IN
+  %q1 = llvm.udiv %q, %ten : i64
+  %more = llvm.icmp "ne" %q1, %zero : i64
+  llvm.cond_br %more, ^count(%q1, %n1 : i64, IN), ^write(%v, %n1 : i64, IN)
+^write(%w: i64, %at: IN):
+  %pos = llvm.sub %at, %one : IN
+  %d = llvm.urem %w, %ten : i64
+  %ch = llvm.add %d, %digit0 : i64
+  %b = llvm.trunc %ch : i64 to i8
+  %p = llvm.getelementptr %buf[%pos] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %b, %p : i8, !llvm.ptr
+  %w1 = llvm.udiv %w, %ten : i64
+  %again = llvm.icmp "ne" %w1, %zero : i64
+  llvm.cond_br %again, ^write(%w1, %pos : i64, IN), ^done
+^done:
+  llvm.return %n1 : IN
+}
+llvm.func private @__sec_format_i64(%buf: !llvm.ptr, %v: i64) -> IN {
+  %zero = llvm.mlir.constant(0 : i64) : i64
+  %neg = llvm.icmp "slt" %v, %zero : i64
+  %flipped = llvm.sub %zero, %v : i64
+  %magnitude = llvm.select %neg, %flipped, %v : i1, i64
+  %n = llvm.call @__sec_format_u64(%buf, %magnitude, %neg) : (!llvm.ptr, i64, i1) -> IN
+  llvm.return %n : IN
+}
+llvm.func private @__sec_format_bool(%buf: !llvm.ptr, %v: i1) -> IN {
+  %t = llvm.mlir.constant(116 : i8) : i8
+  %r = llvm.mlir.constant(114 : i8) : i8
+  %u = llvm.mlir.constant(117 : i8) : i8
+  %e = llvm.mlir.constant(101 : i8) : i8
+  %f = llvm.mlir.constant(102 : i8) : i8
+  %a = llvm.mlir.constant(97 : i8) : i8
+  %l = llvm.mlir.constant(108 : i8) : i8
+  %s = llvm.mlir.constant(115 : i8) : i8
+  %four = llvm.mlir.constant(4 : IN) : IN
+  %five = llvm.mlir.constant(5 : IN) : IN
+  %p1 = llvm.getelementptr %buf[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %p2 = llvm.getelementptr %buf[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  %p3 = llvm.getelementptr %buf[3] : (!llvm.ptr) -> !llvm.ptr, i8
+  %p4 = llvm.getelementptr %buf[4] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.cond_br %v, ^yes, ^no
+^yes:
+  llvm.store %t, %buf : i8, !llvm.ptr
+  llvm.store %r, %p1 : i8, !llvm.ptr
+  llvm.store %u, %p2 : i8, !llvm.ptr
+  llvm.store %e, %p3 : i8, !llvm.ptr
+  llvm.return %four : IN
+^no:
+  llvm.store %f, %buf : i8, !llvm.ptr
+  llvm.store %a, %p1 : i8, !llvm.ptr
+  llvm.store %l, %p2 : i8, !llvm.ptr
+  llvm.store %s, %p3 : i8, !llvm.ptr
+  llvm.store %e, %p4 : i8, !llvm.ptr
+  llvm.return %five : IN
+}
+llvm.func private @__sec_encode_scalars(%out: !llvm.ptr, %src: !llvm.ptr, %n: IN, %wide: i1) -> IN {
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %none = llvm.mlir.constant(0 : IN) : IN
+  llvm.br ^loop(%none, %none : IN, IN)
+^loop(%i: IN, %pos: IN):
+  %done = llvm.icmp "uge" %i, %n : IN
+  llvm.cond_br %done, ^exit, ^step
+^step:
+  llvm.cond_br %wide, ^rune, ^char
+^rune:
+  %rp = llvm.getelementptr %src[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i32
+  %r = llvm.load %rp : !llvm.ptr -> i32
+  llvm.br ^encode(%r : i32)
+^char:
+  %cp = llvm.getelementptr %src[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %c = llvm.load %cp : !llvm.ptr -> i8
+  %cw = llvm.zext %c : i8 to i32
+  llvm.br ^encode(%cw : i32)
+^encode(%scalar: i32):
+  %dst = llvm.getelementptr %out[%pos] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %k = llvm.call @__sec_utf8_encode(%dst, %scalar) : (!llvm.ptr, i32) -> IN
+  %pos1 = llvm.add %pos, %k : IN
+  %i1 = llvm.add %i, %one : IN
+  llvm.br ^loop(%i1, %pos1 : IN, IN)
+^exit:
+  llvm.return %pos : IN
+}
+llvm.func private @__sec_len_to_i64(%v: IN) -> i64 {
+@@len_to_i64@@
+}
+llvm.func private @__sec_len_from_i64(%v: i64) -> IN {
+@@len_from_i64@@
+}
+llvm.func private @__sec_len_from_i32(%v: i32) -> IN {
+@@len_from_i32@@
+}
+llvm.func @snprintf(!llvm.ptr, IN, !llvm.ptr, ...) -> i32
+llvm.func @strtod(!llvm.ptr, !llvm.ptr) -> f64
+llvm.func @strtof(!llvm.ptr, !llvm.ptr) -> f32
+llvm.func private @__sec_put3(%p: !llvm.ptr, %a: i8, %b: i8, %c: i8) {
+  %p1 = llvm.getelementptr %p[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %p2 = llvm.getelementptr %p[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %a, %p : i8, !llvm.ptr
+  llvm.store %b, %p1 : i8, !llvm.ptr
+  llvm.store %c, %p2 : i8, !llvm.ptr
+  llvm.return
+}
+llvm.func private @__sec_format_float(%buf: !llvm.ptr, %x: f64, %single: i1) -> IN {
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %two = llvm.mlir.constant(2 : IN) : IN
+  %three = llvm.mlir.constant(3 : IN) : IN
+  %none = llvm.mlir.constant(0 : IN) : IN
+  %zero64 = llvm.mlir.constant(0 : i64) : i64
+  %fzero = llvm.mlir.constant(0.0 : f64) : f64
+  %finf = llvm.mlir.constant(0x7FF0000000000000 : f64) : f64
+  %cminus = llvm.mlir.constant(45 : i8) : i8
+  %cdot = llvm.mlir.constant(46 : i8) : i8
+  %c0 = llvm.mlir.constant(48 : i8) : i8
+  %cplus = llvm.mlir.constant(43 : i8) : i8
+  %cE = llvm.mlir.constant(69 : i8) : i8
+  %cN = llvm.mlir.constant(78 : i8) : i8
+  %ca = llvm.mlir.constant(97 : i8) : i8
+  %isnan = llvm.fcmp "uno" %x, %x : f64
+  llvm.cond_br %isnan, ^nan, ^number
+^nan:
+  llvm.call @__sec_put3(%buf, %cN, %ca, %cN) : (!llvm.ptr, i8, i8, i8) -> ()
+  llvm.return %three : IN
+^number:
+  %bits = llvm.bitcast %x : f64 to i64
+  %neg = llvm.icmp "slt" %bits, %zero64 : i64
+  %a = llvm.intr.fabs(%x) : (f64) -> f64
+  %lead = llvm.select %neg, %one, %none : i1, IN
+  llvm.cond_br %neg, ^minus, ^body
+^minus:
+  llvm.store %cminus, %buf : i8, !llvm.ptr
+  llvm.br ^body
+^body:
+  %out = llvm.getelementptr %buf[%lead] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %isinf = llvm.fcmp "oeq" %a, %finf : f64
+  llvm.cond_br %isinf, ^infinite, ^finite
+^infinite:
+  %ci = llvm.mlir.constant(73 : i8) : i8
+  %cn = llvm.mlir.constant(110 : i8) : i8
+  %cf = llvm.mlir.constant(102 : i8) : i8
+  %cty = llvm.mlir.constant(116 : i8) : i8
+  %cy = llvm.mlir.constant(121 : i8) : i8
+  %ci2 = llvm.mlir.constant(105 : i8) : i8
+  %o3 = llvm.getelementptr %out[3] : (!llvm.ptr) -> !llvm.ptr, i8
+  %o6 = llvm.getelementptr %out[6] : (!llvm.ptr) -> !llvm.ptr, i8
+  %o7 = llvm.getelementptr %out[7] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.call @__sec_put3(%out, %ci, %cn, %cf) : (!llvm.ptr, i8, i8, i8) -> ()
+  llvm.call @__sec_put3(%o3, %ci2, %cn, %ci2) : (!llvm.ptr, i8, i8, i8) -> ()
+  llvm.store %cty, %o6 : i8, !llvm.ptr
+  llvm.store %cy, %o7 : i8, !llvm.ptr
+  %eight = llvm.mlir.constant(8 : IN) : IN
+  %infn = llvm.add %lead, %eight : IN
+  llvm.return %infn : IN
+^finite:
+  %iszero = llvm.fcmp "oeq" %a, %fzero : f64
+  llvm.cond_br %iszero, ^zero, ^digits
+^zero:
+  llvm.call @__sec_put3(%out, %c0, %cdot, %c0) : (!llvm.ptr, i8, i8, i8) -> ()
+  %zn = llvm.add %lead, %three : IN
+  llvm.return %zn : IN
+^digits:
+  %i1c = llvm.mlir.constant(1 : i32) : i32
+  %tmp = llvm.alloca %i1c x !llvm.array<40 x i8> : (i32) -> !llvm.ptr
+  %dig = llvm.alloca %i1c x !llvm.array<24 x i8> : (i32) -> !llvm.ptr
+  %fmt = llvm.alloca %i1c x !llvm.array<8 x i8> : (i32) -> !llvm.ptr
+  %cpct = llvm.mlir.constant(37 : i8) : i8
+  %cstar = llvm.mlir.constant(42 : i8) : i8
+  %ce = llvm.mlir.constant(101 : i8) : i8
+  %cnul = llvm.mlir.constant(0 : i8) : i8
+  %f3 = llvm.getelementptr %fmt[3] : (!llvm.ptr) -> !llvm.ptr, i8
+  %f4 = llvm.getelementptr %fmt[4] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.call @__sec_put3(%fmt, %cpct, %cdot, %cstar) : (!llvm.ptr, i8, i8, i8) -> ()
+  llvm.store %ce, %f3 : i8, !llvm.ptr
+  llvm.store %cnul, %f4 : i8, !llvm.ptr
+  %size = llvm.mlir.constant(40 : IN) : IN
+  %null = llvm.mlir.zero : !llvm.ptr
+  %p0 = llvm.mlir.constant(0 : i32) : i32
+  %pmax = llvm.mlir.constant(16 : i32) : i32
+  llvm.br ^attempt(%p0 : i32)
+^attempt(%p: i32):
+  %w = llvm.call @snprintf(%tmp, %size, %fmt, %p, %a) vararg(!llvm.func<i32 (ptr, IN, ptr, ...)>) : (!llvm.ptr, IN, !llvm.ptr, i32, f64) -> i32
+  %back64 = llvm.call @strtod(%tmp, %null) : (!llvm.ptr, !llvm.ptr) -> f64
+  %back32 = llvm.call @strtof(%tmp, %null) : (!llvm.ptr, !llvm.ptr) -> f32
+  %wide32 = llvm.fpext %back32 : f32 to f64
+  %back = llvm.select %single, %wide32, %back64 : i1, f64
+  %same = llvm.fcmp "oeq" %back, %a : f64
+  %last = llvm.icmp "sge" %p, %pmax : i32
+  %stop = llvm.or %same, %last : i1
+  %pnext = llvm.add %p, %i1c : i32
+  llvm.cond_br %stop, ^scan(%none, %none : IN, IN), ^attempt(%pnext : i32)
+^scan(%i: IN, %n: IN):
+  %at = llvm.getelementptr %tmp[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %ch = llvm.load %at : !llvm.ptr -> i8
+  %inext = llvm.add %i, %one : IN
+  %isexp = llvm.icmp "eq" %ch, %ce : i8
+  llvm.cond_br %isexp, ^exponent, ^scandigit
+^scandigit:
+  %off = llvm.sub %ch, %c0 : i8
+  %ten8 = llvm.mlir.constant(10 : i8) : i8
+  %isdigit = llvm.icmp "ult" %off, %ten8 : i8
+  llvm.cond_br %isdigit, ^keep, ^scan(%inext, %n : IN, IN)
+^keep:
+  %slot = llvm.getelementptr %dig[%n] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %ch, %slot : i8, !llvm.ptr
+  %nnext = llvm.add %n, %one : IN
+  llvm.br ^scan(%inext, %nnext : IN, IN)
+^exponent:
+  %signat = llvm.getelementptr %tmp[%inext] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %signch = llvm.load %signat : !llvm.ptr -> i8
+  %eneg = llvm.icmp "eq" %signch, %cminus : i8
+  %efirst = llvm.add %inext, %one : IN
+  llvm.br ^edigit(%efirst, %p0 : IN, i32)
+^edigit(%k: IN, %e: i32):
+  %kat = llvm.getelementptr %tmp[%k] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %kch = llvm.load %kat : !llvm.ptr -> i8
+  %kch32 = llvm.zext %kch : i8 to i32
+  %c48 = llvm.mlir.constant(48 : i32) : i32
+  %ten32 = llvm.mlir.constant(10 : i32) : i32
+  %kd = llvm.sub %kch32, %c48 : i32
+  %kis = llvm.icmp "ult" %kd, %ten32 : i32
+  %knext = llvm.add %k, %one : IN
+  %e10 = llvm.mul %e, %ten32 : i32
+  %eacc = llvm.add %e10, %kd : i32
+  llvm.cond_br %kis, ^edigit(%knext, %eacc : IN, i32), ^strip(%n : IN)
+^strip(%m: IN):
+  %mlast = llvm.sub %m, %one : IN
+  %lastat = llvm.getelementptr %dig[%mlast] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %lastch = llvm.load %lastat : !llvm.ptr -> i8
+  %iszerod = llvm.icmp "eq" %lastch, %c0 : i8
+  %many = llvm.icmp "ugt" %m, %one : IN
+  %drop = llvm.and %iszerod, %many : i1
+  llvm.cond_br %drop, ^strip(%mlast : IN), ^layout
+^layout:
+  %eflip = llvm.sub %p0, %e : i32
+  %E = llvm.select %eneg, %eflip, %e : i1, i32
+  %lowlim = llvm.mlir.constant(-7 : i32) : i32
+  %highlim = llvm.mlir.constant(21 : i32) : i32
+  %small = llvm.icmp "sle" %E, %lowlim : i32
+  %large = llvm.icmp "sge" %E, %highlim : i32
+  %sci = llvm.or %small, %large : i1
+  llvm.cond_br %sci, ^scientific, ^plain
+^scientific:
+  %d0 = llvm.load %dig : !llvm.ptr -> i8
+  llvm.store %d0, %out : i8, !llvm.ptr
+  %hasrest = llvm.icmp "ugt" %m, %one : IN
+  llvm.cond_br %hasrest, ^rest, ^mark(%one : IN)
+^rest:
+  %o1 = llvm.getelementptr %out[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %o2 = llvm.getelementptr %out[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  %d1 = llvm.getelementptr %dig[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %cdot, %o1 : i8, !llvm.ptr
+  "llvm.intr.memcpy"(%o2, %d1, %mlast) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %restn = llvm.add %m, %one : IN
+  llvm.br ^mark(%restn : IN)
+^mark(%pos: IN):
+  %markat = llvm.getelementptr %out[%pos] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %below = llvm.icmp "slt" %E, %p0 : i32
+  %signc = llvm.select %below, %cminus, %cplus : i1, i8
+  %markat1 = llvm.getelementptr %markat[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %markat2 = llvm.getelementptr %markat[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %cE, %markat : i8, !llvm.ptr
+  llvm.store %signc, %markat1 : i8, !llvm.ptr
+  %Eflip = llvm.sub %p0, %E : i32
+  %Emag = llvm.select %below, %Eflip, %E : i1, i32
+  %Emag64 = llvm.zext %Emag : i32 to i64
+  %false = llvm.mlir.constant(false) : i1
+  %elen = llvm.call @__sec_format_u64(%markat2, %Emag64, %false) : (!llvm.ptr, i64, i1) -> IN
+  %sn1 = llvm.add %lead, %pos : IN
+  %sn2 = llvm.add %sn1, %two : IN
+  %sn = llvm.add %sn2, %elen : IN
+  llvm.return %sn : IN
+^plain:
+  %Enonneg = llvm.icmp "sge" %E, %p0 : i32
+  llvm.cond_br %Enonneg, ^whole, ^fraction
+^whole:
+  %E1 = llvm.add %E, %i1c : i32
+  %intlen = llvm.call @__sec_len_from_i32(%E1) : (i32) -> IN
+  %covers = llvm.icmp "ule" %m, %intlen : IN
+  llvm.cond_br %covers, ^padded, ^split
+^padded:
+  "llvm.intr.memcpy"(%out, %dig, %m) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %padat = llvm.getelementptr %out[%m] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %padn = llvm.sub %intlen, %m : IN
+  "llvm.intr.memset"(%padat, %c0, %padn) <{isVolatile = false}> : (!llvm.ptr, i8, IN) -> ()
+  %tailat = llvm.getelementptr %out[%intlen] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %tailat1 = llvm.getelementptr %tailat[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %cdot, %tailat : i8, !llvm.ptr
+  llvm.store %c0, %tailat1 : i8, !llvm.ptr
+  %pn1 = llvm.add %lead, %intlen : IN
+  %pn = llvm.add %pn1, %two : IN
+  llvm.return %pn : IN
+^split:
+  "llvm.intr.memcpy"(%out, %dig, %intlen) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %dotat = llvm.getelementptr %out[%intlen] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %cdot, %dotat : i8, !llvm.ptr
+  %fracat = llvm.getelementptr %dotat[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %fracsrc = llvm.getelementptr %dig[%intlen] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %fracn = llvm.sub %m, %intlen : IN
+  "llvm.intr.memcpy"(%fracat, %fracsrc, %fracn) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %sp1 = llvm.add %lead, %m : IN
+  %sp = llvm.add %sp1, %one : IN
+  llvm.return %sp : IN
+^fraction:
+  %zeros32 = llvm.sub %lowlim, %E : i32
+  %minus1 = llvm.mlir.constant(-1 : i32) : i32
+  %zc32 = llvm.sub %minus1, %E : i32
+  %zc = llvm.call @__sec_len_from_i32(%zc32) : (i32) -> IN
+  %fo1 = llvm.getelementptr %out[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %fo2 = llvm.getelementptr %out[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %c0, %out : i8, !llvm.ptr
+  llvm.store %cdot, %fo1 : i8, !llvm.ptr
+  "llvm.intr.memset"(%fo2, %c0, %zc) <{isVolatile = false}> : (!llvm.ptr, i8, IN) -> ()
+  %digat = llvm.getelementptr %fo2[%zc] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  "llvm.intr.memcpy"(%digat, %dig, %m) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %fn1 = llvm.add %lead, %two : IN
+  %fn2 = llvm.add %fn1, %zc : IN
+  %fn = llvm.add %fn2, %m : IN
+  llvm.return %fn : IN
+}
+llvm.func private @__sec_digits_u128(%buf: !llvm.ptr, %v: i128) -> IN {
+  %i1c = llvm.mlir.constant(1 : i32) : i32
+  %tmp = llvm.alloca %i1c x !llvm.array<48 x i8> : (i32) -> !llvm.ptr
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %none = llvm.mlir.constant(0 : IN) : IN
+  %zero128 = llvm.mlir.constant(0 : i128) : i128
+  %s32 = llvm.mlir.constant(32 : i128) : i128
+  %s64 = llvm.mlir.constant(64 : i128) : i128
+  %s96 = llvm.mlir.constant(96 : i128) : i128
+  %sh32 = llvm.mlir.constant(32 : i64) : i64
+  %mask = llvm.mlir.constant(4294967295 : i64) : i64
+  %ten = llvm.mlir.constant(10 : i64) : i64
+  %digit0 = llvm.mlir.constant(48 : i64) : i64
+  llvm.br ^loop(%v, %none : i128, IN)
+^loop(%x: i128, %n: IN):
+  %x3w = llvm.lshr %x, %s96 : i128
+  %x3 = llvm.trunc %x3w : i128 to i64
+  %x2w = llvm.lshr %x, %s64 : i128
+  %x2t = llvm.trunc %x2w : i128 to i64
+  %x2 = llvm.and %x2t, %mask : i64
+  %x1w = llvm.lshr %x, %s32 : i128
+  %x1t = llvm.trunc %x1w : i128 to i64
+  %x1 = llvm.and %x1t, %mask : i64
+  %x0t = llvm.trunc %x : i128 to i64
+  %x0 = llvm.and %x0t, %mask : i64
+  %q3 = llvm.udiv %x3, %ten : i64
+  %r3 = llvm.urem %x3, %ten : i64
+  %r3s = llvm.shl %r3, %sh32 : i64
+  %c2 = llvm.or %r3s, %x2 : i64
+  %q2 = llvm.udiv %c2, %ten : i64
+  %r2 = llvm.urem %c2, %ten : i64
+  %r2s = llvm.shl %r2, %sh32 : i64
+  %c1 = llvm.or %r2s, %x1 : i64
+  %q1 = llvm.udiv %c1, %ten : i64
+  %r1 = llvm.urem %c1, %ten : i64
+  %r1s = llvm.shl %r1, %sh32 : i64
+  %c0 = llvm.or %r1s, %x0 : i64
+  %q0 = llvm.udiv %c0, %ten : i64
+  %r0 = llvm.urem %c0, %ten : i64
+  %w3 = llvm.zext %q3 : i64 to i128
+  %w2 = llvm.zext %q2 : i64 to i128
+  %w1 = llvm.zext %q1 : i64 to i128
+  %w0 = llvm.zext %q0 : i64 to i128
+  %p3 = llvm.shl %w3, %s96 : i128
+  %p2 = llvm.shl %w2, %s64 : i128
+  %p1 = llvm.shl %w1, %s32 : i128
+  %o32 = llvm.or %p3, %p2 : i128
+  %o21 = llvm.or %o32, %p1 : i128
+  %q = llvm.or %o21, %w0 : i128
+  %ch64 = llvm.add %r0, %digit0 : i64
+  %ch = llvm.trunc %ch64 : i64 to i8
+  %at = llvm.getelementptr %tmp[%n] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %ch, %at : i8, !llvm.ptr
+  %n1 = llvm.add %n, %one : IN
+  %more = llvm.icmp "ne" %q, %zero128 : i128
+  llvm.cond_br %more, ^loop(%q, %n1 : i128, IN), ^reverse(%none : IN)
+^reverse(%i: IN):
+  %done = llvm.icmp "uge" %i, %n1 : IN
+  llvm.cond_br %done, ^exit, ^copy
+^copy:
+  %last = llvm.sub %n1, %one : IN
+  %from = llvm.sub %last, %i : IN
+  %src = llvm.getelementptr %tmp[%from] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %b = llvm.load %src : !llvm.ptr -> i8
+  %dst = llvm.getelementptr %buf[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %b, %dst : i8, !llvm.ptr
+  %inext = llvm.add %i, %one : IN
+  llvm.br ^reverse(%inext : IN)
+^exit:
+  llvm.return %n1 : IN
+}
+llvm.func private @__sec_format_decimal(%buf: !llvm.ptr, %c: i128, %scale: i32) -> IN {
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %two = llvm.mlir.constant(2 : IN) : IN
+  %none = llvm.mlir.constant(0 : IN) : IN
+  %zero64 = llvm.mlir.constant(0 : i64) : i64
+  %one64 = llvm.mlir.constant(1 : i64) : i64
+  %cminus = llvm.mlir.constant(45 : i8) : i8
+  %cplus = llvm.mlir.constant(43 : i8) : i8
+  %cdot = llvm.mlir.constant(46 : i8) : i8
+  %c0 = llvm.mlir.constant(48 : i8) : i8
+  %cE = llvm.mlir.constant(69 : i8) : i8
+  %false = llvm.mlir.constant(false) : i1
+  %i1c = llvm.mlir.constant(1 : i32) : i32
+  %dig = llvm.alloca %i1c x !llvm.array<48 x i8> : (i32) -> !llvm.ptr
+  %zero128 = llvm.mlir.constant(0 : i128) : i128
+  %neg = llvm.icmp "slt" %c, %zero128 : i128
+  %flipped = llvm.sub %zero128, %c : i128
+  %mag = llvm.select %neg, %flipped, %c : i1, i128
+  %n = llvm.call @__sec_digits_u128(%dig, %mag) : (!llvm.ptr, i128) -> IN
+  %lead = llvm.select %neg, %one, %none : i1, IN
+  llvm.cond_br %neg, ^minus, ^body
+^minus:
+  llvm.store %cminus, %buf : i8, !llvm.ptr
+  llvm.br ^body
+^body:
+  %out = llvm.getelementptr %buf[%lead] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %n64 = llvm.call @__sec_len_to_i64(%n) : (IN) -> i64
+  %s64 = llvm.sext %scale : i32 to i64
+  %nm1 = llvm.sub %n64, %one64 : i64
+  %adj = llvm.sub %nm1, %s64 : i64
+  %limit = llvm.mlir.constant(-6 : i64) : i64
+  %scalepos = llvm.icmp "sge" %s64, %zero64 : i64
+  %adjok = llvm.icmp "sge" %adj, %limit : i64
+  %isplain = llvm.and %scalepos, %adjok : i1
+  llvm.cond_br %isplain, ^plain, ^scientific
+^plain:
+  %noscale = llvm.icmp "eq" %s64, %zero64 : i64
+  llvm.cond_br %noscale, ^whole, ^fraction
+^whole:
+  "llvm.intr.memcpy"(%out, %dig, %n) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %wn = llvm.add %lead, %n : IN
+  llvm.return %wn : IN
+^fraction:
+  %bigger = llvm.icmp "sgt" %n64, %s64 : i64
+  llvm.cond_br %bigger, ^split, ^small
+^split:
+  %ip64 = llvm.sub %n64, %s64 : i64
+  %ip = llvm.call @__sec_len_from_i64(%ip64) : (i64) -> IN
+  "llvm.intr.memcpy"(%out, %dig, %ip) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %dotat = llvm.getelementptr %out[%ip] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  llvm.store %cdot, %dotat : i8, !llvm.ptr
+  %fracat = llvm.getelementptr %dotat[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %fracsrc = llvm.getelementptr %dig[%ip] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %fracn = llvm.sub %n, %ip : IN
+  "llvm.intr.memcpy"(%fracat, %fracsrc, %fracn) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %sp1 = llvm.add %lead, %n : IN
+  %sp = llvm.add %sp1, %one : IN
+  llvm.return %sp : IN
+^small:
+  %z64 = llvm.sub %s64, %n64 : i64
+  %z = llvm.call @__sec_len_from_i64(%z64) : (i64) -> IN
+  %o1 = llvm.getelementptr %out[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %o2 = llvm.getelementptr %out[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %c0, %out : i8, !llvm.ptr
+  llvm.store %cdot, %o1 : i8, !llvm.ptr
+  "llvm.intr.memset"(%o2, %c0, %z) <{isVolatile = false}> : (!llvm.ptr, i8, IN) -> ()
+  %digat = llvm.getelementptr %o2[%z] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  "llvm.intr.memcpy"(%digat, %dig, %n) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %smn1 = llvm.add %lead, %two : IN
+  %smn2 = llvm.add %smn1, %z : IN
+  %smn = llvm.add %smn2, %n : IN
+  llvm.return %smn : IN
+^scientific:
+  %d0 = llvm.load %dig : !llvm.ptr -> i8
+  llvm.store %d0, %out : i8, !llvm.ptr
+  %hasrest = llvm.icmp "ugt" %n, %one : IN
+  llvm.cond_br %hasrest, ^rest, ^mark(%one : IN)
+^rest:
+  %r1 = llvm.getelementptr %out[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %r2 = llvm.getelementptr %out[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  %d1 = llvm.getelementptr %dig[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %cdot, %r1 : i8, !llvm.ptr
+  %restlen = llvm.sub %n, %one : IN
+  "llvm.intr.memcpy"(%r2, %d1, %restlen) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %restn = llvm.add %n, %one : IN
+  llvm.br ^mark(%restn : IN)
+^mark(%pos: IN):
+  %markat = llvm.getelementptr %out[%pos] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %markat1 = llvm.getelementptr %markat[1] : (!llvm.ptr) -> !llvm.ptr, i8
+  %markat2 = llvm.getelementptr %markat[2] : (!llvm.ptr) -> !llvm.ptr, i8
+  %below = llvm.icmp "slt" %adj, %zero64 : i64
+  %signc = llvm.select %below, %cminus, %cplus : i1, i8
+  llvm.store %cE, %markat : i8, !llvm.ptr
+  llvm.store %signc, %markat1 : i8, !llvm.ptr
+  %adjflip = llvm.sub %zero64, %adj : i64
+  %adjmag = llvm.select %below, %adjflip, %adj : i1, i64
+  %elen = llvm.call @__sec_format_u64(%markat2, %adjmag, %false) : (!llvm.ptr, i64, i1) -> IN
+  %sn1 = llvm.add %lead, %pos : IN
+  %sn2 = llvm.add %sn1, %two : IN
+  %sn = llvm.add %sn2, %elen : IN
+  llvm.return %sn : IN
+}
+})mlir";
+    // The length conversions are the identity or a sign/zero extension or
+    // truncation depending on the index width (32 or 64 bits).
+    bool wide = plan.count.getWidth() == 64;
+    auto fill = [&](StringRef marker, StringRef body) {
+      size_t at = text.find(marker.str());
+      if (at != std::string::npos)
+        text.replace(at, marker.size(), body.str());
+    };
+    fill("@@len_to_i64@@", wide ? "  llvm.return %v : i64" : "  %w = llvm.zext %v : i32 to i64\n  llvm.return %w : i64");
+    fill("@@len_from_i64@@", wide ? "  llvm.return %v : i64" : "  %w = llvm.trunc %v : i64 to i32\n  llvm.return %w : i32");
+    fill("@@len_from_i32@@", wide ? "  %w = llvm.sext %v : i32 to i64\n  llvm.return %w : i64" : "  llvm.return %v : i32");
     for (size_t at = text.find("IN"); at != std::string::npos; at = text.find("IN", at + count.size()))
       text.replace(at, 2, count);
     OwningOpRef<ModuleOp> parsed = parseSourceString<ModuleOp>(text, ParserConfig(module.getContext()));
@@ -1156,6 +1943,315 @@ public:
   }
 };
 
+// The state {head, cursor, end} of the implicit Arena an entry root's
+// target-provided context names (P19 §§ 53, 60; allocation.md § 28A(4)).
+LLVM::LLVMStructType arenaState(MLIRContext *context) {
+  auto pointer = LLVM::LLVMPointerType::get(context);
+  return LLVM::LLVMStructType::getLiteral(context, {pointer, pointer, pointer});
+}
+
+// One stack slot at the start of the function's entry block, so a slot of
+// an operation inside a loop is allocated once.
+Value entrySlot(ConversionPatternRewriter &rewriter, Operation *op, Type element, const StringPlan &plan) {
+  auto function = op->getParentOfType<FunctionOpInterface>();
+  Block &entry = function->getRegion(0).front();
+  OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPointToStart(&entry);
+  Location loc = op->getLoc();
+  Value one = constantCount(rewriter, loc, plan.count, 1);
+  return rewriter.create<LLVM::AllocaOp>(loc, plan.pointer, element, one);
+}
+
+// Whether a returned value may still point into the entry's implicit Arena.
+bool mayCarryAddress(Type type) {
+  bool found = false;
+  type.walk([&](Type nested) {
+    if (isa<sec::StringType, sec::RawPtrType, LLVM::LLVMPointerType>(nested))
+      found = true;
+  });
+  return found;
+}
+
+// sec.alloc_context.target (hosted): an empty implicit Arena in the entry
+// root's frame. Every return of the root destroys it, releasing each chunk
+// once (target_profiles.md § 41A(6)); a root whose result could still name
+// Arena storage keeps it until process exit instead.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 53, 60, 119;
+// rules/memory/allocation.md — § 28A(4); rules/platform/target_profiles.md — § 41A.
+class AllocContextTargetLowering : public StringPattern<sec::AllocContextTargetOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::AllocContextTargetOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (op.getOriginPlan() != "target-provided:hosted")
+      return failure();
+    LLVM::LLVMFuncOp destroy = shared.helpers.arena("__sec_arena_destroy");
+    if (!destroy)
+      return failure();
+    Location loc = op.getLoc();
+    MLIRContext *context = op->getContext();
+    LLVM::LLVMStructType state = arenaState(context);
+    Value slot = entrySlot(rewriter, op, state, shared.plan);
+    rewriter.create<LLVM::StoreOp>(loc, rewriter.create<LLVM::ZeroOp>(loc, state), slot);
+    auto function = op->getParentOfType<func::FuncOp>();
+    bool escapes = function && llvm::any_of(function.getResultTypes(), mayCarryAddress);
+    if (function && !escapes) {
+      SmallVector<func::ReturnOp> returns;
+      function.walk([&](func::ReturnOp ret) { returns.push_back(ret); });
+      for (func::ReturnOp ret : returns) {
+        OpBuilder::InsertionGuard guard(rewriter);
+        rewriter.setInsertionPoint(ret);
+        rewriter.create<LLVM::CallOp>(ret.getLoc(), destroy, ValueRange{slot});
+      }
+    }
+    rewriter.replaceOp(op, slot);
+    return success();
+  }
+};
+
+// sec.string.materialize: the already evaluated segments, in source order,
+// become descriptors in one entry-frame slot (a rune is first encoded as
+// UTF-8 into its own 4-byte slot) and one concatenation call allocates once
+// in the selected context (P23 §§ 19, 21-22, 27; MD-004; MD-039 §§ 2-4). The
+// panic policy traps on failure; the try policy yields Ok(text) or
+// Err(StringError.Allocation(InvalidSize | OutOfMemory)) (allocation.md
+// § 10(7); target_profiles.md § 41A(7)).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 19, 21-22, 27, 34;
+// rules/foundations/operators.md — §§ 29.3, 29.6, 29.8.
+class StringMaterializeLowering : public StringPattern<sec::StringMaterializeOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::StringMaterializeOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    bool tryPolicy = op.getFailure() == "try";
+    if (!tryPolicy && op.getFailure() != "panic")
+      return failure();
+    for (auto [index, kind] : llvm::enumerate(op.getSegmentKinds())) {
+      StringRef name = cast<StringAttr>(kind).getValue();
+      if (name == "builtin-formatted") {
+        if (!formatted(op, index))
+          return failure();
+        continue;
+      }
+      if (!llvm::is_contained({StringRef("constant-string"), StringRef("string"), StringRef("fallible-text"),
+                               StringRef("materialized-string"), StringRef("char"), StringRef("rune")},
+                              name))
+        return failure();
+    }
+    LLVM::LLVMFuncOp concat = shared.helpers.arena(tryPolicy ? "__sec_string_concat_try" : "__sec_string_concat");
+    LLVM::LLVMFuncOp encode = shared.helpers.arena("__sec_utf8_encode");
+    if (!concat || !encode)
+      return failure();
+    Location loc = op.getLoc();
+    MLIRContext *context = op->getContext();
+    const StringPlan &plan = shared.plan;
+    ValueRange segments = adaptor.getSegments();
+    auto parts = LLVM::LLVMArrayType::get(plan.descriptor, segments.size());
+    Value slot = entrySlot(rewriter, op, parts, plan);
+    for (auto [index, segment] : llvm::enumerate(segments)) {
+      Value descriptor = segment;
+      StringRef kind = cast<StringAttr>(op.getSegmentKinds()[index]).getValue();
+      if (kind == "rune" || kind == "char") {
+        // A char is the code point U+0000 + c (owner 2026-12-20), so it
+        // widens to the scalar and encodes like a rune (1-2 bytes).
+        Type i8 = IntegerType::get(context, 8);
+        Type i32 = IntegerType::get(context, 32);
+        Value bytes = entrySlot(rewriter, op, LLVM::LLVMArrayType::get(i8, 4), plan);
+        Value scalar = kind == "rune"
+                           ? bridge(rewriter, loc, segment, i32)
+                           : rewriter.create<LLVM::ZExtOp>(loc, i32, bridge(rewriter, loc, segment, i8)).getResult();
+        Value length = rewriter.create<LLVM::CallOp>(loc, encode, ValueRange{bytes, scalar}).getResult();
+        descriptor = rewriter.create<LLVM::UndefOp>(loc, plan.descriptor);
+        descriptor = rewriter.create<LLVM::InsertValueOp>(loc, descriptor, bytes, ArrayRef<int64_t>{0});
+        descriptor = rewriter.create<LLVM::InsertValueOp>(loc, descriptor, length, ArrayRef<int64_t>{1});
+      } else if (kind == "builtin-formatted") {
+        // The canonical text of the compiler-known ToString is written into
+        // an entry slot: bool and decimal integers (§§ 55-56), shortest
+        // round-trip float text (§ 56(7)) and decimal R text (core-library.md
+        // § 10.7).
+        Formatted format = *formatted(op, index);
+        Type i8 = IntegerType::get(context, 8);
+        Type i64 = IntegerType::get(context, 64);
+        Value bytes = format.kind == Formatted::Sequence ? Value() : entrySlot(rewriter, op, LLVM::LLVMArrayType::get(i8, 64), plan);
+        Value length;
+        switch (format.kind) {
+        case Formatted::Bool:
+          length = rewriter.create<LLVM::CallOp>(loc, shared.helpers.arena("__sec_format_bool"),
+                                                 ValueRange{bytes, bridge(rewriter, loc, segment, rewriter.getI1Type())}).getResult();
+          break;
+        case Formatted::Signed:
+        case Formatted::Unsigned: {
+          Value scalar = bridge(rewriter, loc, segment, IntegerType::get(context, format.width));
+          bool isSigned = format.kind == Formatted::Signed;
+          if (format.width < 64)
+            scalar = isSigned ? rewriter.create<LLVM::SExtOp>(loc, i64, scalar).getResult()
+                              : rewriter.create<LLVM::ZExtOp>(loc, i64, scalar).getResult();
+          if (isSigned) {
+            length = rewriter.create<LLVM::CallOp>(loc, shared.helpers.arena("__sec_format_i64"), ValueRange{bytes, scalar}).getResult();
+          } else {
+            Value positive = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(), rewriter.getBoolAttr(false));
+            length = rewriter.create<LLVM::CallOp>(loc, shared.helpers.arena("__sec_format_u64"), ValueRange{bytes, scalar, positive}).getResult();
+          }
+          break;
+        }
+        case Formatted::Float: {
+          Value value = segment;
+          if (format.width == 32)
+            value = rewriter.create<LLVM::FPExtOp>(loc, rewriter.getF64Type(), value);
+          Value single = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(), rewriter.getBoolAttr(format.width == 32));
+          length = rewriter.create<LLVM::CallOp>(loc, shared.helpers.arena("__sec_format_float"), ValueRange{bytes, value, single}).getResult();
+          break;
+        }
+        case Formatted::Sequence: {
+          auto elements = LLVM::LLVMArrayType::get(IntegerType::get(context, format.width), format.length);
+          Value source = entrySlot(rewriter, op, elements, plan);
+          rewriter.create<LLVM::StoreOp>(loc, bridge(rewriter, loc, segment, elements), source);
+          uint64_t room = std::max<uint64_t>(1, format.length * (format.width == 8 ? 2 : 4));
+          bytes = entrySlot(rewriter, op, LLVM::LLVMArrayType::get(i8, room), plan);
+          Value count = constantCount(rewriter, loc, plan.count, format.length);
+          Value wide = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(), rewriter.getBoolAttr(format.width == 32));
+          length = rewriter.create<LLVM::CallOp>(loc, shared.helpers.arena("__sec_encode_scalars"), ValueRange{bytes, source, count, wide}).getResult();
+          break;
+        }
+        case Formatted::Decimal: {
+          Value coefficient = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{0});
+          Value scale = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{1});
+          if (format.width < 128)
+            coefficient = rewriter.create<LLVM::SExtOp>(loc, IntegerType::get(context, 128), coefficient);
+          length = rewriter.create<LLVM::CallOp>(loc, shared.helpers.arena("__sec_format_decimal"), ValueRange{bytes, coefficient, scale}).getResult();
+          break;
+        }
+        }
+        descriptor = rewriter.create<LLVM::UndefOp>(loc, plan.descriptor);
+        descriptor = rewriter.create<LLVM::InsertValueOp>(loc, descriptor, bytes, ArrayRef<int64_t>{0});
+        descriptor = rewriter.create<LLVM::InsertValueOp>(loc, descriptor, length, ArrayRef<int64_t>{1});
+      }
+      Value at = rewriter.create<LLVM::GEPOp>(loc, plan.pointer, parts, slot,
+                                              ArrayRef<LLVM::GEPArg>{0, static_cast<int32_t>(index)});
+      rewriter.create<LLVM::StoreOp>(loc, descriptor, at);
+    }
+    Value count = constantCount(rewriter, loc, plan.count, segments.size());
+    Value called = rewriter.create<LLVM::CallOp>(loc, concat, ValueRange{adaptor.getContext(), slot, count}).getResult();
+    if (!tryPolicy) {
+      rewriter.replaceOp(op, called);
+      return success();
+    }
+    return replaceWithResult(op, called, rewriter);
+  }
+
+private:
+  // Formatted describes a builtin-formatted segment this pattern writes: a
+  // resolved integer carrier of at most 64 bits under the signed or unsigned
+  // integer formatter, i1 under the bool formatter, f32/f64 under the float
+  // formatter and the {i64|i128, i32} decimal carrier under the decimal
+  // formatter. Every other formatter (char/rune sequences) stays unlowered.
+  struct Formatted {
+    enum Kind { Bool, Signed, Unsigned, Float, Decimal, Sequence } kind;
+    unsigned width;
+    uint64_t length = 0;
+  };
+  static std::optional<Formatted> formatted(sec::StringMaterializeOp op, size_t index) {
+    std::optional<ArrayAttr> formatters = op.getFormatters();
+    if (!formatters || index >= formatters->size())
+      return std::nullopt;
+    StringRef formatter = cast<StringAttr>((*formatters)[index]).getValue();
+    Type type = op.getSegments()[index].getType();
+    if (formatter == "CKM-TOSTRING-FLOAT") {
+      if (auto real = dyn_cast<mlir::FloatType>(type); real && (real.getWidth() == 32 || real.getWidth() == 64))
+        return Formatted{Formatted::Float, real.getWidth()};
+      return std::nullopt;
+    }
+    if (formatter == "CKM-TOSTRING-CHAR-SEQUENCE" || formatter == "CKM-TOSTRING-RUNE-SEQUENCE") {
+      // A fixed char or rune array; slices and owning dynamic arrays need
+      // the native reference representation first.
+      auto array = dyn_cast<sec::ArrayType>(type);
+      uint64_t length = 0;
+      if (!array || array.getLength().getValue().getAsInteger(10, length))
+        return std::nullopt;
+      Type element = array.getElementType();
+      bool chars = formatter == "CKM-TOSTRING-CHAR-SEQUENCE";
+      if (chars ? !(isa<sec::CharType>(element) || element.isUnsignedInteger(8))
+                : !(isa<sec::RuneType>(element) || element.isUnsignedInteger(32)))
+        return std::nullopt;
+      return Formatted{Formatted::Sequence, chars ? 8u : 32u, length};
+    }
+    if (formatter == "CKM-TOSTRING-DECIMAL") {
+      auto carrier = dyn_cast<LLVM::LLVMStructType>(type);
+      if (!carrier || carrier.getBody().size() != 2 || !carrier.getBody()[1].isInteger(32))
+        return std::nullopt;
+      Type coefficient = carrier.getBody()[0];
+      if (coefficient.isInteger(64) || coefficient.isInteger(128))
+        return Formatted{Formatted::Decimal, cast<IntegerType>(coefficient).getWidth()};
+      return std::nullopt;
+    }
+    auto integer = dyn_cast<IntegerType>(type);
+    if (!integer || integer.getWidth() > 64)
+      return std::nullopt;
+    bool isBool = integer.getWidth() == 1 && integer.isSignless();
+    if (formatter == "CKM-TOSTRING-BOOL" && isBool)
+      return Formatted{Formatted::Bool, 1};
+    if (formatter == "CKM-TOSTRING-SIGNED-INTEGER" && !isBool)
+      return Formatted{Formatted::Signed, integer.getWidth()};
+    if (formatter == "CKM-TOSTRING-UNSIGNED-INTEGER" && !isBool)
+      return Formatted{Formatted::Unsigned, integer.getWidth()};
+    return std::nullopt;
+  }
+
+  // Ok(text) when the status is 0, otherwise Err(StringError.Allocation(e))
+  // with e the AllocationError carrier: InvalidSize (2) for status 1 and
+  // OutOfMemory (0) for status 2 (the builtin AllocationError ordinals).
+  LogicalResult replaceWithResult(sec::StringMaterializeOp op, Value called,
+                                  ConversionPatternRewriter &rewriter) const {
+    Location loc = op.getLoc();
+    const StringPlan &plan = shared.plan;
+    auto resultType = dyn_cast_or_null<sec::ResultType>(getTypeConverter()->convertType(op.getResult().getType()));
+    auto errorType = resultType ? dyn_cast<sec::UnionType>(resultType.getErrorType()) : sec::UnionType();
+    if (!errorType)
+      return failure();
+    int32_t variant = -1;
+    Type payload;
+    for (auto [index, attribute] : llvm::enumerate(errorType.getVariants())) {
+      auto candidate = cast<sec::UnionVariantAttr>(attribute);
+      if (candidate.getName() == "Allocation") {
+        variant = static_cast<int32_t>(index);
+        payload = candidate.getPayload();
+      }
+    }
+    auto payloadInteger = dyn_cast_or_null<IntegerType>(payload);
+    if (variant < 0 || !payloadInteger)
+      return failure();
+    Type i8 = rewriter.getI8Type();
+    Value data = rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{0});
+    Value bytes = rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{1});
+    Value status = rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{2});
+    Value descriptor = rewriter.create<LLVM::UndefOp>(loc, plan.descriptor);
+    descriptor = rewriter.create<LLVM::InsertValueOp>(loc, descriptor, data, ArrayRef<int64_t>{0});
+    descriptor = rewriter.create<LLVM::InsertValueOp>(loc, descriptor, bytes, ArrayRef<int64_t>{1});
+    Value ok = rewriter.create<sec::ResultOkOp>(loc, resultType, ValueRange{descriptor});
+    Type carrier = IntegerType::get(op->getContext(), payloadInteger.getWidth());
+    Value invalid = rewriter.create<LLVM::ICmpOp>(
+        loc, LLVM::ICmpPredicate::eq, status, rewriter.create<LLVM::ConstantOp>(loc, i8, rewriter.getI8IntegerAttr(1)));
+    Value code = rewriter.create<LLVM::SelectOp>(
+        loc, invalid, rewriter.create<LLVM::ConstantOp>(loc, carrier, rewriter.getIntegerAttr(carrier, 2)),
+        rewriter.create<LLVM::ConstantOp>(loc, carrier, rewriter.getIntegerAttr(carrier, 0)));
+    Value reason = bridge(rewriter, loc, code, payload);
+    Value error = rewriter.create<sec::UnionConstructOp>(
+        loc, errorType, rewriter.getI32IntegerAttr(variant), rewriter.getStrArrayAttr({"copy-trivial"}),
+        rewriter.getStrArrayAttr({}), ValueRange{reason});
+    Value err = rewriter.create<sec::ResultErrOp>(loc, resultType, ValueRange{error});
+    Value good = rewriter.create<LLVM::ICmpOp>(
+        loc, LLVM::ICmpPredicate::eq, status, rewriter.create<LLVM::ConstantOp>(loc, i8, rewriter.getI8IntegerAttr(0)));
+    Block *before = op->getBlock();
+    Block *rest = rewriter.splitBlock(before, std::next(op->getIterator()));
+    Block *join = rewriter.createBlock(rest, TypeRange{resultType}, {loc});
+    rewriter.create<cf::BranchOp>(loc, rest);
+    rewriter.setInsertionPointToEnd(before);
+    rewriter.create<cf::CondBranchOp>(loc, good, join, ValueRange{ok}, join, ValueRange{err});
+    rewriter.replaceOp(op, join->getArgument(0));
+    return success();
+  }
+};
+
 class StringFunctionLowering : public OpConversionPattern<func::FuncOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
@@ -1245,6 +2341,74 @@ public:
   }
 };
 
+// A Place on a string local is the local's descriptor slot; reading and
+// writing it load and store the descriptor (MD-039 §§ 3-4).
+// Rules: rules/foundations/operators.md — § 29.9; rules/memory/layout.md — § 20(6).
+class StringPlaceStorageLowering : public OpConversionPattern<sec::PlaceStorageOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::PlaceStorageOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isStringSlotPlace(op))
+      return failure();
+    rewriter.replaceOp(op, adaptor.getStorage());
+    return success();
+  }
+};
+
+class StringPlaceReadLowering : public OpConversionPattern<sec::PlaceReadOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::PlaceReadOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isStringSlotPlace(op))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(
+        op, getTypeConverter()->convertType(op.getResult().getType()), adaptor.getPlace());
+    return success();
+  }
+};
+
+// sec-lower-value-representations admits a string slot write (and a
+// trivially admitted read) as its layout-validated form; the descriptor
+// itself is the whole value (layout.md § 20(6)).
+class StringReprLoadLowering : public OpConversionPattern<sec::ReprLoadValidatedOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprLoadValidatedOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isStringSlotPlace(op))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(
+        op, getTypeConverter()->convertType(op.getResult().getType()), adaptor.getPlace());
+    return success();
+  }
+};
+
+class StringReprStoreLowering : public OpConversionPattern<sec::ReprStoreValidatedOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ReprStoreValidatedOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isStringSlotPlace(op))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, adaptor.getValue(), adaptor.getPlace());
+    return success();
+  }
+};
+
+class StringPlaceWriteLowering : public OpConversionPattern<sec::PlaceWriteOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::PlaceWriteOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isStringSlotPlace(op))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, adaptor.getValue(), adaptor.getPlace());
+    return success();
+  }
+};
+
 class StringStorageLoadLowering : public OpConversionPattern<sec::StorageLoadOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
@@ -1304,6 +2468,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     converter.addConversion([plan](sec::StringType) -> Type { return plan.descriptor; });
     // A raw pointer is an opaque address (raw_pointers.md § 33).
     converter.addConversion([plan](sec::RawPtrType) -> Type { return plan.pointer; });
+    // An allocation context names its Arena state (P19 § 119).
+    converter.addConversion([plan](sec::AllocContextType) -> Type { return plan.pointer; });
     // A Result or union carrying a string payload converts that payload.
     sec::addScalarContainerConversions(converter, context);
     // A named string is the base descriptor; registered after the container
@@ -1312,6 +2478,13 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
       if (!isStringCarrier(type))
         return std::nullopt;
       return Type(plan.descriptor);
+    });
+    // A Place on a string local is its slot address; registered after the
+    // container conversions so it outranks their element rewrite.
+    converter.addConversion([plan](sec::PlaceType type) -> std::optional<Type> {
+      if (!isStringCarrier(type.getElementType()))
+        return std::nullopt;
+      return Type(plan.pointer);
     });
     // String storage is its descriptor slot; storage of a container keeps its
     // identity with the converted element for sec-lower-tagged-values.
@@ -1359,7 +2532,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                  CompareLowering, DataPtrLowering, RawPtrToUIntLowering, RawPtrCmpLowering, AsmLowering, RawPtrReadLowering,
                  RawPtrWriteLowering, RawPtrOffsetLowering, RawPtrAddBytesLowering,
                  RawPtrDifferenceLowering, RawPtrFromUIntLowering, StorageAddressLowering,
-                 RawPtrNullLowering, RawPtrFieldLowering, RawPtrElementLowering>(converter, context, shared);
+                 RawPtrNullLowering, RawPtrFieldLowering, RawPtrElementLowering,
+                 AllocContextTargetLowering, StringMaterializeLowering>(converter, context, shared);
     patterns.add<NeedleLowering<sec::StringStartsWithOp>>(converter, context, shared, "__sec_string_starts_with");
     patterns.add<NeedleLowering<sec::StringEndsWithOp>>(converter, context, shared, "__sec_string_ends_with");
     patterns.add<NeedleLowering<sec::StringContainsOp>>(converter, context, shared, "__sec_string_contains");
@@ -1398,7 +2572,9 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
       patterns.add<StringTransportLowering>(converter, context, name);
     // The string slot outranks the generic container transport.
     patterns.add<StringStorageDeclareLowering, StringStorageWriteLowering<sec::StorageInitOp>,
-                 StringStorageWriteLowering<sec::StorageStoreOp>, StringStorageLoadLowering>(
+                 StringStorageWriteLowering<sec::StorageStoreOp>, StringStorageLoadLowering,
+                 StringPlaceStorageLowering, StringPlaceReadLowering, StringPlaceWriteLowering,
+                 StringReprLoadLowering, StringReprStoreLowering>(
         converter, context, /*benefit=*/2);
     if (failed(applyPartialConversion(module, target, std::move(patterns))))
       return signalPassFailure();

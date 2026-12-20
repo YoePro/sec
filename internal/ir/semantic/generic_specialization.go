@@ -390,7 +390,9 @@ func formatTypePackFacts(facts *TypePackFacts) string {
 
 // verifyTypePackFacts checks the § 27A facts against the concrete signature:
 // each position receives exactly its element type in its recorded mode, and
-// the sequence, positions and parameters agree in length and authority.
+// the sequence, positions and source parameters agree in length and
+// authority. A leading compiler-hidden allocation context is not a source
+// parameter (P19 §§ 51-64).
 // Rules: rules/compiler/semantic_ir.md §27A(1–2);
 // rules/declarations/functions.md §38A(3)(2–5),(9).
 func verifyTypePackFacts(module *Module, fn *Function) error {
@@ -398,18 +400,19 @@ func verifyTypePackFacts(module *Module, fn *Function) error {
 	if facts == nil {
 		return nil
 	}
-	if facts.Parameter == "" || facts.FixedCount < 0 || len(facts.Positions) != len(facts.Types) || facts.FixedCount+len(facts.Types) != len(fn.Parameters) {
+	hidden := hiddenParameterCount(fn)
+	if facts.Parameter == "" || facts.FixedCount < 0 || len(facts.Positions) != len(facts.Types) || hidden+facts.FixedCount+len(facts.Types) != len(fn.Parameters) {
 		return fmt.Errorf("function %s has inconsistent type-pack facts", fn.ID)
 	}
 	for index, element := range facts.Types {
 		if _, ok := module.Types.Lookup(element); !ok {
 			return fmt.Errorf("function %s type-pack position %d has an invalid type", fn.ID, index)
 		}
-		value := fn.Parameters[facts.FixedCount+index].Value
+		value := fn.Parameters[hidden+facts.FixedCount+index].Value
 		received, ok := module.Types.Lookup(value.Type)
 		mode := facts.Positions[index].Mode
 		if mode == TypePackOwned {
-			if !ok || value.Type != element || (value.Ownership != OwnershipImmediate && value.Ownership != OwnershipRawPointer) || !package14TrivialValue(module, element) || !trivialDestruction(module, element) || fn.Parameters[facts.FixedCount+index].Reference != nil {
+			if !ok || value.Type != element || (value.Ownership != OwnershipImmediate && value.Ownership != OwnershipRawPointer) || !package14TrivialValue(module, element) || !trivialDestruction(module, element) || fn.Parameters[hidden+facts.FixedCount+index].Reference != nil {
 				return fmt.Errorf("function %s type-pack position %d does not receive a trivial owned value", fn.ID, index)
 			}
 			continue
@@ -423,6 +426,17 @@ func verifyTypePackFacts(module *Module, fn *Function) error {
 		}
 	}
 	return nil
+}
+
+// hiddenParameterCount is the number of leading compiler-hidden parameters
+// (the allocation context) before a function's source parameters.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 51-64.
+func hiddenParameterCount(fn *Function) int {
+	hidden := 0
+	for hidden < len(fn.Parameters) && fn.Parameters[hidden].HiddenAllocationContext {
+		hidden++
+	}
+	return hidden
 }
 
 // qualifiedCallableName is a callable's name qualified by its owner: methods

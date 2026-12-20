@@ -141,6 +141,11 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		if len(expr.Arguments) > 0 {
 			return Type{}, expressionValue{}, false
 		}
+		// The compiler-known member keeps core's declaration as its real
+		// source, so navigation reaches the helper implementation (§ 52.1(5)).
+		if declaration, declared := a.exactToStringDeclaration(lookupType); declared {
+			a.bindDefinition(memberExpr.Property.Token, declaration.Token)
+		}
 	}
 	a.compilerKnownMemberFacts[sourceTokenLocation(memberExpr.Property.Token)] = member
 	if isProcessObserverType(lookupType) && member.Name == "Wait" {

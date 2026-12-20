@@ -14,6 +14,10 @@ fn main() int {
 }
 ```
 
+With the same patch, runtime concatenation also prints (2026-12-20):
+`io.Println("Hej " + name + "!")`, `line += " tick"` in a loop and
+`io.Println(a + " " + b)` build and run.
+
 The compiler side needed two changes (done 2026-12-19): reading another
 module's public module-level value as `linux.STDOUT`, and building an imported
 module only for the functions the program reaches (so `io.ReadAll`'s dynamic
@@ -32,10 +36,15 @@ array growth no longer blocks `io.Println`).
 
 ## Patch used for the check
 
+Generated with `diff -u` on 2026-12-20; `git apply --check` accepts it on the
+current tree (apply with `git apply` from the repository root). The earlier
+hand-written version of this block had wrong hunk headers and did not apply.
+
 ```diff
 --- a/sec/stdlib/io/write.linux.amd64.sec
 +++ b/sec/stdlib/io/write.linux.amd64.sec
 @@ -21,16 +21,16 @@
+ 
  fn WriteString(value: string) void {
      unsafe {
 -        _sysWrite(STDOUT, value.Ptr, value.Len)
@@ -53,9 +62,12 @@ array growth no longer blocks `io.Println`).
 +        _sysWrite(linux.STDOUT, nl.Ptr, 1)
      }
  }
+ 
 --- a/sec/stdlib/io/transfer.sec
 +++ b/sec/stdlib/io/transfer.sec
 @@ -78,8 +78,7 @@
+             // std-io.md § 8.5 leaves the IOError identity of allocation
+             // failure open (MD-026); it is reported as NativeFailure.
              try result.Append(chunk[int(index)]) {
 -                Err(error) => {
 -                    discard error
@@ -66,28 +78,60 @@ array growth no longer blocks `io.Println`).
 --- a/sec/platform/linux/file.sec
 +++ b/sec/platform/linux/file.sec
 @@ -71,7 +71,7 @@
+         index += 1
+     }
      destination[index] = 0
 -    return Ok(uint(index))
 +    return Ok(try uint(index) { Err(_) => 0u })
  }
+ 
+ /*
 --- a/sec/stdlib/io/file.linux.amd64.sec
 +++ b/sec/stdlib/io/file.linux.amd64.sec
 @@ -377,6 +377,7 @@
+     // Full-file reads require owned dynamic byte storage and a reviewed
+     // byte-array-to-string materialization path. The API is present now so
      // bootstrap code can type-check against the intended shape.
 +    discard path
      return Err(IOErrorLegacy.Unsupported)
+ }
+ 
 @@ -452,7 +453,7 @@
+ 
+         let mut read := 0u
+         while read < buffer.Len {
 -            match _readFd(self.fd, ref mut buffer[int(read)..]) {
 +            match _readFd(self.fd, ref mut buffer[read..]) {
+                 Err(error) => {
+                     if error != IOErrorLegacy.Interrupted {
+                         return Err(error)
 @@ -487,7 +488,7 @@
+ 
+         let mut written := 0u
+         while written < data.Len {
 -            match _writeFd(self.fd, ref data[int(written)..]) {
 +            match _writeFd(self.fd, ref data[written..]) {
+                 Err(error) => {
+                     if error != IOErrorLegacy.Interrupted {
+                         return Err(error)
 @@ -600,7 +601,7 @@
+ 
+         let mut read := 0u
+         while read < buffer.Len {
 -            match _readFd(self.fd, ref mut buffer[int(read)..]) {
 +            match _readFd(self.fd, ref mut buffer[read..]) {
+                 Err(error) => {
+                     if error != IOErrorLegacy.Interrupted {
+                         return Err(error)
 @@ -778,7 +779,7 @@
+                     discard entry
+                     return Err(IOErrorLegacy.TooLarge)
+                 }
 -                entries[int(count)] = entry
 +                entries[count] = entry
+                 count += 1
+             }
+             None => return Ok(count)
 ```
 
 ## `fmt` is further away

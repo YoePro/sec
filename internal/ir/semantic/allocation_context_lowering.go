@@ -16,21 +16,34 @@ import (
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 51-64, 107-109.
 func (fb *functionBuilder) declareAllocationContext(decl *ast.FunctionDeclaration, resolved sema.Function) (string, error) {
 	b := fb.owner
-	if b.maxPackage < arenaLoweringPackage || decl.Name == nil || resolved.Extern || !b.analyzer.RequiresAllocationContextOf(resolved) {
+	if decl.Name == nil || !b.takesAllocationContext(resolved) {
 		return "", nil
 	}
 	token := decl.Name.Token
+	// The native track's early string admission adds a context only where
+	// one exists; elsewhere a function keeps its pre-P19 shape and a runtime
+	// materialization in it stops at its own named boundary.
+	nativeOnly := b.maxPackage < arenaLoweringPackage
 	switch b.analyzer.CallRootKindAt(token) {
 	case sema.CallRootProgramEntry, sema.CallRootTestEntry:
 		capabilities := b.analyzer.AllocationCapabilities()
 		if !capabilities.HasActiveArenaContext() {
+			if nativeOnly {
+				return "", nil
+			}
 			return "", fb.unsupported("entry root requiring an allocation context without a target-provided context (profile "+capabilities.Profile+")", token)
 		}
 		return capabilities.Profile, nil
 	case sema.CallRootTaskEntry, sema.CallRootThreadEntry:
+		if nativeOnly {
+			return "", nil
+		}
 		return "", fb.unsupported("task/thread entry requiring an allocation context (a spawned execution does not inherit its parent's context, P19 § 63)", token)
 	}
 	if resolved.ABI != "" {
+		if nativeOnly {
+			return "", nil
+		}
 		return "", fb.unsupported("exported function requiring an allocation context (needs a wrapper or Sec-aware ABI contract, P19 § 64)", token)
 	}
 	context := b.module.Types.InternAllocationContext()
@@ -39,6 +52,20 @@ func (fb *functionBuilder) declareAllocationContext(decl *ast.FunctionDeclaratio
 	fb.fn.RequiresAllocationContext = true
 	fb.allocationContext = &AllocationContextFacts{Value: value.ID, Origin: ContextPropagated}
 	return "", nil
+}
+
+// takesAllocationContext reports that function has (and its callers pass)
+// the hidden allocation context: from package 19 every Sec callable that
+// requires ambient context, and below it, on the native track's early string
+// admission, only those that require it for runtime string materialization,
+// so that P18 dynamic-array growth and other forms keep their earlier shape.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 51-58, 77;
+// rules/memory/allocation.md — § 28A(4).
+func (b *builder) takesAllocationContext(function sema.Function) bool {
+	if !b.lowersAllocationContexts() || function.Extern || !b.analyzer.RequiresAllocationContextOf(function) {
+		return false
+	}
+	return b.maxPackage >= arenaLoweringPackage || b.analyzer.RequiresStringContextOf(function)
 }
 
 // produceTargetAllocationContext creates the target-provided context of an
@@ -69,8 +96,12 @@ func callableDeclarationToken(decl *ast.FunctionDeclaration, resolved sema.Funct
 // Method, property-accessor and ordinary calls share it.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 58, 108.
 func (fb *functionBuilder) forwardAllocationContext(op *Operation, callee sema.Function, token lexer.Token) error {
-	if fb.owner.maxPackage < arenaLoweringPackage || op.Kind != OpDirectCall || callee.Extern ||
-		!fb.owner.analyzer.RequiresAllocationContextOf(callee) {
+	if op.Kind != OpDirectCall || !fb.owner.takesAllocationContext(callee) {
+		return nil
+	}
+	// Before package 19 an exported callee keeps its ABI without a context
+	// (declareAllocationContext), so none is passed.
+	if fb.owner.maxPackage < arenaLoweringPackage && callee.ABI != "" {
 		return nil
 	}
 	if fb.allocationContext == nil {

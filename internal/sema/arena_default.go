@@ -108,6 +108,20 @@ func (a *Analyzer) defaultArenaGrows() bool {
 		capabilities.ContextProvider == layout.AllocationCompilerContext
 }
 
+// ownedArenaProvider is the provider of Arena.WithCapacity/Growable backing:
+// the one of the canonical active context (MD-151, arena.md §§ 12(10),
+// 13(7)). Until the qualified catalogs exist that is the interim hosted
+// mapping the implicit and default Arenas use (target_profiles.md
+// § 41A(10)); without an enabled compiler-managed capability it is empty and
+// the creation stays unresolved.
+// Rules: rules/memory/arena.md — §§ 12(7)–(10), 13(7); rules/platform/target_profiles.md — § 41A(10).
+func (a *Analyzer) ownedArenaProvider() string {
+	if a.defaultArenaGrows() {
+		return defaultArenaInterimProvider
+	}
+	return ""
+}
+
 // isDefaultArenaDomain reports a domain created by the builtin default.
 // Rules: rules/memory/arena.md — § 131(10).
 func (a *Analyzer) isDefaultArenaDomain(domain string) bool {

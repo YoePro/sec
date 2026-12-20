@@ -41,7 +41,9 @@ func signatureHelpForSource(uri string, text string, pos position, overlays ...s
 						return help, true
 					}
 				}
-				if found && known.Kind == sema.CompilerKnownMethod && strings.HasPrefix(known.ID, "CKM-RAWPTR-") {
+				// A compiler-known ToString on a builtin scalar has the registry
+				// signature (compiler_known_members.md §§ 52.1, 55-57).
+				if found && known.Kind == sema.CompilerKnownMethod && (strings.HasPrefix(known.ID, "CKM-RAWPTR-") || strings.HasPrefix(known.ID, "CKM-TOSTRING-")) {
 					parameters := make([]parameterInformation, 0, len(known.Parameters))
 					for _, parameter := range known.Parameters {
 						parameters = append(parameters, parameterInformation{Label: initializerParameterLabel(parameter)})

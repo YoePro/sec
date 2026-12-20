@@ -95,6 +95,18 @@ bool isLoweredSecFloatOperation(Operation *operation) {
 // union (layout.md §§ 15-16; sec-lower-tagged-values).
 bool isScalarTaggedPayload(Type type);
 
+// A fixed char (chars) or rune array, the sequence form sec-lower-strings
+// formats natively (compiler_known_members.md §§ 59-61).
+bool fixedSequence(Type type, bool chars) {
+  auto array = dyn_cast<sec::ArrayType>(type);
+  uint64_t length = 0;
+  if (!array || array.getLength().getValue().getAsInteger(10, length))
+    return false;
+  Type element = array.getElementType();
+  return chars ? isa<sec::CharType>(element) || element.isUnsignedInteger(8)
+               : isa<sec::RuneType>(element) || element.isUnsignedInteger(32);
+}
+
 bool isScalarTaggedType(Type type) {
   if (auto result = dyn_cast<sec::ResultType>(type))
     return isScalarTaggedPayload(result.getSuccessType()) &&
@@ -325,6 +337,46 @@ bool isLoweredSecOperation(Operation *operation) {
       return isa<sec::StringType>(runes.getSource().getType());
     return true;
   }
+  // Runtime concatenation through the hosted implicit Arena
+  // (sec-lower-strings; allocation.md § 28A(4); P23 §§ 19, 21): the
+  // target-provided hosted context and panic- or try-policy materialization
+  // of string, char and rune segments and of bool, integer, float and
+  // decimal builtin-formatted segments (compiler_known_members.md §§ 55-56;
+  // core-library.md § 10.7) and fixed char/rune arrays (§§ 59-61). Slice and
+  // dynamic-array sequences and every other context origin remain unlowered.
+  if (auto target = dyn_cast<sec::AllocContextTargetOp>(operation))
+    return target.getOriginPlan() == "target-provided:hosted" && descriptorProfile(operation);
+  if (auto materialize = dyn_cast<sec::StringMaterializeOp>(operation)) {
+    if (!descriptorProfile(operation))
+      return false;
+    std::optional<ArrayAttr> formatters = materialize.getFormatters();
+    for (auto [index, kind] : llvm::enumerate(materialize.getSegmentKinds())) {
+      StringRef name = cast<StringAttr>(kind).getValue();
+      if (name == "builtin-formatted") {
+        StringRef formatter = formatters ? cast<StringAttr>((*formatters)[index]).getValue() : StringRef();
+        Type type = materialize.getSegments()[index].getType();
+        bool isBool = type.isSignlessInteger(1);
+        bool integer = isa<sec::IntType, sec::UIntType>(type) ||
+                       (isa<IntegerType>(type) && !isBool && cast<IntegerType>(type).getWidth() <= 64);
+        bool real = isa<sec::FloatType>(type) || type.isF32() || type.isF64();
+        if (formatter == "CKM-TOSTRING-BOOL" ? isBool
+            : formatter == "CKM-TOSTRING-SIGNED-INTEGER" || formatter == "CKM-TOSTRING-UNSIGNED-INTEGER" ? integer
+            : formatter == "CKM-TOSTRING-FLOAT" ? real
+            : formatter == "CKM-TOSTRING-DECIMAL" ? isa<sec::DecimalType, sec::Decimal128Type>(type)
+            : formatter == "CKM-TOSTRING-CHAR-SEQUENCE" ? fixedSequence(type, true)
+            : formatter == "CKM-TOSTRING-RUNE-SEQUENCE" ? fixedSequence(type, false)
+            : false)
+          continue;
+        return false;
+      }
+      if (!llvm::is_contained({StringRef("constant-string"), StringRef("string"), StringRef("fallible-text"),
+                               StringRef("materialized-string"), StringRef("char"), StringRef("rune")},
+                              name))
+        return false;
+    }
+    // The try result is Result[string, StringError] over scalar payloads.
+    return materialize.getFailure() == "panic" || isScalarTaggedType(materialize.getResult().getType());
+  }
   // The raw-pointer boundary over the recorded string descriptor
   // (sec-lower-strings; raw_pointers.md §§ 9, 32-33).
   if (isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp>(operation))
@@ -381,6 +433,18 @@ bool isLoweredSecOperation(Operation *operation) {
     // A fill is unrolled into one insert per element.
     return !isa<sec::ArrayFillOp>(operation) ||
            (!array.getLength().getValue().getAsInteger(10, length) && length <= 1024);
+  }
+  // A Place directly on a string local is its descriptor slot (string +=,
+  // MD-039; sec-lower-strings).
+  if (isa<sec::PlaceStorageOp, sec::PlaceReadOp, sec::PlaceWriteOp>(operation)) {
+    Value place = isa<sec::PlaceStorageOp>(operation) ? operation->getResult(0) : operation->getOperand(0);
+    auto type = dyn_cast<sec::PlaceType>(place.getType());
+    auto root = place.getDefiningOp<sec::PlaceStorageOp>();
+    Type element = type ? type.getElementType() : Type();
+    while (auto named = dyn_cast_or_null<sec::NamedType>(element))
+      element = named.getBase();
+    if (element && isa<sec::StringType>(element) && root && root.getAddressSpace() == "ordinary")
+      return descriptorProfile(operation);
   }
   if (isa<sec::PlaceStorageOp, sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp,
           sec::PlaceArrayIndexInBoundsOp, sec::PlaceReadOp, sec::PlaceWriteOp>(operation))
@@ -889,6 +953,9 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(sec::createSecFoldStructProjections());
         // package22 § 25: verified contract markers become ordinary values.
         manager.addPass(sec::createSecLowerNamedContractPredicates());
+        // P17 §§ 38-44, 99-102: cleanup registrations become flags, defers
+        // inlined bodies and owned values explicit destroy operations.
+        manager.addPass(sec::createSecLowerCleanups());
         manager.addPass(sec::createSecCheckLoweringSupport());
         // P24-46: schema-20 Places become sec.repr operations while the
         // types are still semantic (a no-op below schema 20); each names its

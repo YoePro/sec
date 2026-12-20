@@ -379,7 +379,7 @@ type cleanupExitKey struct {
 // without owned locals keep their predecessor IR.
 func (fb *functionBuilder) scopeCleanupExit(kind sema.CleanupExitKind, source lexer.Token) (sema.ResolvedCleanupExit, bool) {
 	plan, ok := fb.cleanupPlan()
-	if !ok || fb.owner.maxPackage < ownershipLoweringPackage {
+	if !ok || fb.owner.maxPackage < ownershipLoweringPackage && !fb.owner.nativeDefer {
 		return sema.ResolvedCleanupExit{}, false
 	}
 	registered := map[sema.CleanupScopeID]bool{}

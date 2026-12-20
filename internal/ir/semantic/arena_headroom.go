@@ -28,15 +28,16 @@ func (fb *functionBuilder) buildArenaHeadroom(e *ast.MemberExpression, plan sema
 	retained, borrowed := fb.arenaBorrows[plan.InvalidationDomain]
 	provider, defaulted := fb.arenaDefaultProviders[plan.InvalidationDomain]
 	defaulted = defaulted && fb.arenaDefaults[plan.InvalidationDomain]
+	owned, ownedHere := fb.arenaOwned[plan.InvalidationDomain]
 	// P19-20: an Arena reached through a reference parameter observes its
 	// caller-supplied domain through its current holder's referent Place.
 	parameter, named := e.Object.(*ast.Identifier)
 	callerSupplied := plan.CallerSupplied && named
-	if !borrowed && !defaulted && !callerSupplied {
-		return builtValue{}, fb.unsupported("Arena.HasResetHeadroom of an Arena not created by FromBuffer or default in this function", token)
+	if !borrowed && !defaulted && !ownedHere && !callerSupplied {
+		return builtValue{}, fb.unsupported("Arena.HasResetHeadroom of an Arena not created by FromBuffer, WithCapacity, Growable or default in this function", token)
 	}
 	var place builtValue
-	if callerSupplied && !borrowed && !defaulted {
+	if callerSupplied && !borrowed && !defaulted && !ownedHere {
 		referent, _, _, err := fb.derefWholeHolder(parameter)
 		if err != nil {
 			return builtValue{}, err
@@ -71,6 +72,10 @@ func (fb *functionBuilder) buildArenaHeadroom(e *ast.MemberExpression, plan sema
 	}, sema.BackingTransitionNone)
 	if callerSupplied {
 		facts.BackingKind, facts.GrowthKind, facts.RetainedBorrow = sema.ArenaBackingCallerSupplied, sema.ArenaBackingCallerSupplied, 0
+	} else if ownedHere {
+		// An Arena.WithCapacity/Growable owner reclaims its chunks itself.
+		facts.BackingKind, facts.GrowthKind, facts.RetainedBorrow, facts.ProviderPlan = "owned", owned.growth, 0, owned.provider
+		backing.Relation, backing.Authority = string(sema.BackingRelationOwned), string(sema.ReclamationOwningValue)
 	} else if !borrowed {
 		facts.BackingKind, facts.RetainedBorrow, facts.ProviderPlan = "none", 0, provider
 		backing.Relation, backing.Authority = string(sema.BackingRelationOwned), string(sema.ReclamationNone)
@@ -110,8 +115,10 @@ func verifyArenaHeadroomObservation(module *Module, op Operation, values map[Val
 		if f.GrowthKind != sema.ArenaBackingCallerSupplied || b.Relation != string(sema.BackingRelationBorrowed) || f.RetainedBorrow != 0 || f.ProviderPlan != "" {
 			return fmt.Errorf("arena.has-reset-headroom with caller-supplied backing observes a borrowed domain without a loan or provider")
 		}
-	} else if f.BackingKind != "borrowed" && f.BackingKind != "none" || f.GrowthKind != "fixed" && f.GrowthKind != "growable-nonrelocating" {
+	} else if f.BackingKind != "borrowed" && f.BackingKind != "owned" && f.BackingKind != "none" || f.GrowthKind != "fixed" && f.GrowthKind != "growable-nonrelocating" {
 		return fmt.Errorf("arena.has-reset-headroom requires resolved backing and growth policies")
+	} else if f.BackingKind == "owned" && (b.Relation != string(sema.BackingRelationOwned) || b.Authority != string(sema.ReclamationOwningValue) || f.RetainedBorrow != 0 || f.ProviderPlan == "") {
+		return fmt.Errorf("arena.has-reset-headroom of owned backing observes an owning domain with its provider and no loan")
 	}
 	if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(module.Types, op.Results[0].Type, TypeBool) {
 		return fmt.Errorf("arena.has-reset-headroom reads one Arena Place and produces one bool")

@@ -99,6 +99,142 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude release — native P17 cleanup lowering, part 2: owned tracking (2026-12-20)
+Defers.cpp is now Cleanups.cpp; pass sec-lower-defers is renamed
+sec-lower-cleanups (Passes.td, CMakeLists.txt, SecToLLVM.cpp pipeline).
+It expands track_owned/defer_register/cancel/replace_place and every
+run_scope/run_function into flag-guarded destroys and defer bodies. New lit
+test cleanups.mlir. Governance: memory.yaml lowering.destruction.
+
+### Claude release — native defer (P17 cleanup part 1, 2026-12-20)
+Codex, note: in your governance/control_flow.yaml frontend.defer-v2 I split the
+remaining item "lower cleanup.defer-register, cleanup.run-scope and
+cleanup.run-function physically ..." into an implemented entry (capture-free
+defers outside loops run natively) and a narrowed remaining item (loop
+instances, captured local bindings, owners read by a defer); counts 23
+remaining unchanged, implemented 390 -> 391. Please keep it when you edit
+that file.
+Touched shared files: internal/ir/semantic builder.go (BuildOptions.NativeDefer),
+defer_producer.go (native gate, loop and capture boundaries),
+cleanup_producers.go (scopeCleanupExit admits NativeDefer); cmd/compiler
+native_pipeline.go (flag; deferSchemaVersion 13 in nativeSchemaFor),
+test_execution.go (flag); new mlir/lib/Conversion/SecToLLVM/Defers.cpp
+(sec-lower-defers, Passes.td, CMakeLists, pipeline entry in SecToLLVM.cpp
+before the support gate); tests cmd/compiler/defer_native_test.go,
+testdata/build/native/defer, lit defers.mlir. Owned-value tracking natively
+(track_owned/cancel/run_scope with destruction plans) is the next part;
+custom free additionally needs P26 references for self.
+
+### Claude release — owned Arena creation in Semantic IR (2026-12-20)
+allocation.yaml lowering.allocation: Semantic IR part of the 2/5 split done
+(new implemented entry); the native part stays remaining and waits for native
+P17 cleanup lowering (memory.yaml lowering.destruction). Touched shared
+files: internal/sema arena_operation_plans.go (owned provider/capacity plan),
+arena_backing_facts.go (OwningValue), arena_default.go (ownedArenaProvider),
+arena_allocation_layout.go (IsLowerableArenaCreation); internal/ir/semantic
+builder.go (P19 preserved predicate, arenaOwned field), arena_lowering.go
+(buildArenaOwnedCreation; Reset/Release accept owned), arena_headroom.go
+(builder + verifier accept owned); internal/lowering/secmlir new
+arena_owned_creation_test.go, package19_profiles_test.go and
+package19_source_test.go now expect hosted owned creation to build.
+Bookkeeping: P24-25 and P24-47 closed; MD-167 slice moved to P26-16 and
+destructible tagged payloads to P24-48/P26-15 (memory.yaml frontend.layout,
+lowering.layout, lowering.reference-model; package24/26-todo.md;
+sec-mlir-dialect_package24.md header). cmd/lsp TestArenaHover fails
+identically with the pre-change Sema (go -overlay), so it is pre-existing.
+
+### Claude release — native char/rune sequence ToString (2026-12-20)
+Done for fixed arrays (slices/dynamic arrays wait for collections.yaml native
+lowering). Touched shared files: internal/ir/semantic/scalar_tostring.go,
+string_materialization.go (comment), mlir/lib/Conversion/SecToLLVM/Strings.cpp
+(__sec_encode_scalars, Sequence formatted kind), SecToLLVM.cpp
+(fixedSequence gate), Dialect/Sec/SliceOps.cpp (verifier admits ui8/ui32
+elements), lit strings-concat.mlir / strings-profile-gate.mlir, string_tostring
+fixture, governance/collections.yaml (wording of the slice-lowering item).
+Also fixed a regression from the earlier native-concat release: below
+package 19 the native string admission replaced the P18 preserved predicate
+and gave dynamic-array growth functions a hidden context
+(TestDynamicArraysReachTheInspectionBoundaries). Now internal/ir/semantic
+builder.go keeps the earlier predicate, and allocation_context_lowering.go
+takesAllocationContext gives the hidden context below package 19 only to
+callables that need it for string materialization (new Sema
+RequiresStringContextOf in allocation_context_requirements.go, analyzer.go cache).
+
+### Claude release — native float/decimal ToString (2026-12-20)
+Done: float, float32/64, decimal and decimal128 no-argument ToString natively
+(compiler_known_members.md § 56(7), owner decision). Touched shared files:
+internal/sema/analyzer.go (exactToStringDeclaration split),
+internal/sema/compiler_known_calls.go (core declaration bound as definition),
+cmd/lsp/signature_help.go (CKM-TOSTRING signatures),
+internal/ir/semantic/scalar_tostring.go and string_materialization.go
+(decimal128 formatted kind), mlir/lib/Conversion/SecToLLVM/Strings.cpp
+(__sec_format_float via libc snprintf/strtod, __sec_format_decimal,
+__sec_digits_u128, width-selected length helpers), Decimals.cpp
+(materialize in the transport list), SecToLLVM.cpp (gate),
+Dialect/Sec/SliceOps.cpp (verifier admits the lowered decimal carrier), lit
+strings-concat.mlir / strings-profile-gate.mlir, string_tostring fixture.
+Pre-existing at HEAD Go code (go -overlay check): cmd/lsp
+TestInitializerSignatureRecovery, TestInitializerSignatureOverlayAndExplicitDefault,
+TestInitializerSignatureSelectionAndBoundaries, TestRawPointerSignatureIncompleteBoundaries,
+TestSelectCandidateCompletion, TestStateTestCompletionOffersSubjectVariants,
+TestTypePackMethodTemplateSignatureHelp.
+
+### Claude release — native bool/integer/char ToString (2026-12-20)
+Done: allocation.yaml split 5/5 closed. Touched shared files:
+internal/sema/analyzer.go (exactUserToStringReplacement: unnamed bool,
+integer and char receivers use the compiler-known ToString like string,
+§ 12(1)), internal/ir/semantic/call_construction.go and new
+scalar_tostring.go(+_test), mlir/lib/Conversion/SecToLLVM/Strings.cpp
+(__sec_format_i64/u64/bool, builtin-formatted segments) and SecToLLVM.cpp
+(gate), lit strings-concat.mlir / strings-profile-gate.mlir,
+cmd/compiler/string_concat_native_test.go, testdata/build/native/string_tostring,
+rules compiler_known_members.md § 57(7) and operators.md § 29.1(3) (owner's
+char decision). Pre-existing at HEAD Go code (go -overlay check): cmd/lsp
+TestArenaHover, TestBorrowHover, TestGenericErrorInterfaceHoverAndSignatures,
+TestReturnedReferenceSummaryHover, TestHoverReportsCallableOutsideActiveRootReachability,
+TestParameterInsightHoverUsesResolvedIdentity, TestTrustProvenance(Unknown)Hover.
+
+### Claude release — try concatenation and rune/char segments (2026-12-20)
+Done: allocation.yaml split 4/5 closed (try policy, rune and char segments;
+char = U+0000 + c, operators.md § 29.1(3)). Touched shared files:
+mlir/lib/Conversion/SecToLLVM/Strings.cpp and SecToLLVM.cpp
+(isLoweredSecOperation admits try and char/rune), SecToCore/SecToCore.cpp and
+SecToLLVM/IntegerEnums.cpp (StringMaterializeOp in the scalar/enum transport
+lists), Dialect/Sec/SliceOps.cpp (verifier accepts ui8/ui32 char/rune
+carriers), lit strings-concat.mlir and strings-profile-gate.mlir,
+cmd/compiler/string_concat_native_test.go, testdata/build/native/string_concat,
+cmd/compiler/allocation_lowering_test.go (the context fixture now emits on every
+route). Pre-existing at HEAD Go code (go -overlay check): internal/ir/semantic/nominal
+TestCoreRepresentationAudit and TestQuantityBoundaryAppliesToRawAndAnalyzedAPIs
+(expect Samples/int<Meter>/decimal<Meter> to stay unsupported).
+
+### Claude release — native string concatenation (2026-12-20)
+Done: allocation.yaml splits 1/5 and 4/5 (panic policy); 2/5 narrowed (needs
+P26 references), 4/5 try policy + char/rune segments remain. Touched shared
+files: internal/ir/semantic builder.go (BuildOptions.NativeStringMaterialization,
+preserved gate), arena_types.go (lowersAllocationContexts), and the gates in
+allocation_context_lowering.go, string_materialization.go, string_append.go,
+failure_set_try.go, test_entries.go; cmd/compiler native_pipeline.go
+(flag + schema 20 for alloc-context modules), test_execution.go;
+SecToCore.cpp (allocation-context call action); SecToLLVM.cpp
+(isLoweredSecOperation admits alloc_context.target hosted, panic
+string.materialize, Places on a string local); Strings.cpp (implicit Arena
+helpers __sec_arena_alloc/__sec_arena_destroy/__sec_string_concat, malloc/free
+declarations, context and string-Place conversions). Lit:
+strings-profile-gate.mlir now expects the panic form to pass and the rune
+form to stop; new strings-concat.mlir.
+Also: generic_specialization.go/pack_loops.go skip the leading hidden
+context parameter (hiddenParameterCount) in type-pack checks; emit_ir.go
+uses the same flag; allocation_lowering_test.go context case now expects the
+inspection routes to emit and the LLVM routes to stop at the try
+materialization. The flag is only active on targets with a target-provided
+context; there, exported/task/thread roots get no context (no new failure).
+Pre-existing at HEAD 64693450 (go -overlay check): cmd/compiler
+TestStringMaterializationConsumers fails on owner stdlib sources (url S3101,
+io S1139; see stdlib-io-println-fixes.md), and
+TestSharedTypePackSpecializationCLI (shared_unused.sec emit-ir now exits 0
+where the test expects the "non-trivial call argument" boundary).
+
 ### Codex release — parser newline policy (2026-12-18)
 Closed the original frontend.parser-long-term newline-policy point intact:
 parser.yaml remaining5->4; owner3->2 (partial unchanged). layout_policy.go

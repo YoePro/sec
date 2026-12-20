@@ -435,7 +435,7 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
     Arena references on amd64/armv7: 8/16/24 and 4/8/16 bytes) and
     `TestReferencePolicyRequiresClosedFacts`. The Arena-backed
     (dynamic-epoch) slice stays unsupported under MD-167, tracked in P24-25.
-- [ ] P24-25 — Add P16 non-owning slice, P18 owning dynamic-array, P19 Arena
+- [x] P24-25 — Add P16 non-owning slice, P18 owning dynamic-array, P19 Arena
   and P23 string descriptor layouts only for explicit selected plan policies.
   Keep descriptor size separate from backing storage/ownership and reject
   missing policies instead of selecting universal pointer tuples.
@@ -463,8 +463,13 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
     (TestDescriptorPolicies, TestDescriptorRepresentationValidity,
     TestSourceArenaValueLayout). The former empty-struct mapping gave
     `Arena.SizeOf` = 0;
-  - the dynamic-epoch Arena-backed slice (MD-167), which stays unsupported
-    rather than widening {data, len}.
+  - ~~the dynamic-epoch Arena-backed slice (MD-167), which stays unsupported
+    rather than widening {data, len}~~ moved to P26-16 2026-12-20 (owner
+    decision 2026-12-19: Arena-backed refs/slices are P26). Its descriptor is
+    the representation of an Arena-backed slice, so it follows that slice;
+    the resolver keeps rejecting a complete dynamic-epoch slice until then.
+
+  Closed 2026-12-20: every P24-owned descriptor policy resolves.
 - [x] P24-26 — Preserve P23's distinctions: string type `SizeOf` is descriptor
   bytes; value `SizeOf` is UTF-8 payload bytes; `Len` is scalar count. A byte
   pointer in a descriptor is not a C NUL-string guarantee, and concat retains
@@ -981,7 +986,7 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   TestExplicitLayoutRecordsRunNatively), invalid-layout-realization.mlir,
   testdata/codegen/explicit_layout/packed.sec
   (TestExplicitLayoutStructsRunAtSchema20). Reference roots are P26.
-- [ ] P24-47 — Lower selected union/Result/Option tag and payload layouts with
+- [x] P24-47 — Lower selected union/Result/Option tag and payload layouts with
   guards, active payload initialization and P17 destruction facts. Preserve
   explicit discriminant unless `ResolvedLayout` contains a complete selected
   niche proof.
@@ -990,8 +995,18 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   from the target data layout carried as `sec.target_data_layout` (the same
   facts as the resolver): `{iN tag, anchor, bytes}`, one shared payload area,
   explicit tag, no niche; payload writes/reads go through the area on the
-  guarded edge. Remaining: payloads needing P17 destruction (not admitted by
-  the SecToLLVM gate yet).
+  guarded edge. ~~Remaining: payloads needing P17 destruction (not admitted by
+  the SecToLLVM gate yet).~~
+
+  Closed 2026-12-20: every payload type with a native representation is
+  placed and runs (scalars, enums, decimals, strings, structs, fixed arrays,
+  nested Result/union/Option; native probe of Option[int] and
+  Result[struct, E] exits 0). The gate rejects only payload types that have
+  no native representation at all (owning dynamic arrays, Arena, Owner,
+  references, slices), and only those carry P17 destruction. Their tagged
+  placement and destruction move with their own physical lowering: owning
+  dynamic arrays and the Arena value to P24-48, Owner/owned backing to
+  P26-15, references and slices to P26-07/08/14/16.
 - [ ] P24-48 — Lower refs, slices, dynamic arrays, strings and Arenas only when
   their selected descriptor policy plus runtime protection/lifetime/provider
   form exists. Do not synthesize `(ptr,epoch)` or `(ptr,len)` defaults, hidden
@@ -1015,6 +1030,31 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   descriptor with the P23-33 conversions, materialized string descriptors
   that need no reference, and the Arena value descriptor (MD-168, with
   P24-25).
+
+  Moved from P24-47 (2026-12-20): a Result/union/Option payload that is an
+  owning dynamic array or an Arena value lowers, with its P17 destruction on
+  the active variant, together with that descriptor.
+
+  Remaining steps (2026-12-20), each tracked by one governance item:
+  1. Arena value natively, creation: `Arena.WithCapacity`/`Growable` in
+     Semantic IR over the MD-151 system heap, and LLVM lowering of
+     create_owned_fixed/create_growable/create_default to {base, cursor,
+     capacity, allocator} (allocation.yaml `lowering.allocation`, split
+     from 2/5 on 2026-12-20).
+     Semantic IR part done 2026-12-20 (TestOwnedArenaCreationEmission).
+     The native part needs native P17 cleanup lowering first: an owned
+     Arena is destroyed exactly once at every scope exit, and the native
+     track lowers no cleanup.*/own.* operation yet (memory.yaml
+     `lowering.destruction`).
+  2. Arena value natively, lifecycle: Reset with the MD-140 exhaustion
+     panic, HasResetHeadroom, Release and implicit destruction freeing every
+     chunk exactly once (allocation.yaml split 3/5).
+  3. Owning dynamic arrays natively over {data, len, capacity, allocator}
+     (collections.yaml `frontend.collections`, the array/slice/list lowering
+     item); explicit New/Alloc stays P26 (allocation.yaml split 2/5).
+  4. The P23-33 string-to-array conversions on top of step 3 (memory.yaml
+     `frontend.layout`).
+  Tagged payloads of these types land with steps 1-3.
 - [x] P24-49 — Fold plan-resolved static type layout queries to exact `uint`
   constants and route LSP/`sec analyse` through the same facts. Preserve the
   semantic distinction between string value payload size and descriptor type

@@ -8,7 +8,8 @@ import (
 )
 
 // TestAllocationLoweringSelectionCLI distinguishes valid source from missing
-// allocator routing and preserves an existing output file on every emit route.
+// allocator routing and preserves an existing output file on every failing
+// emit route; the hosted implicit context of runtime concatenation is routed.
 // Rules: rules/memory/allocation.md — §§25(5),26(1)–(3),28(4);
 // rules/compiler/compiler_pipeline.md — §§32–34,58(3).
 func TestAllocationLoweringSelectionCLI(t *testing.T) {
@@ -23,6 +24,17 @@ func TestAllocationLoweringSelectionCLI(t *testing.T) {
 				t.Fatal(err)
 			}
 			stdout, stderr, code := runCLIForDiagnostics(t, command, file, "-o", path, "--diagnostic-format=json")
+			// The hosted implicit context routes runtime try concatenation
+			// (allocation.md § 28A(4)), so every route emits it.
+			if name == "context" {
+				if code != 0 {
+					t.Fatal(command, name, code, stdout, stderr)
+				}
+				if contents, err := os.ReadFile(path); err != nil || string(contents) == "existing output" {
+					t.Fatal(command, contents, err)
+				}
+				continue
+			}
 			doc := decodeOccurrenceDocument(t, stderr)
 			if code != 4 || stdout != "" || len(doc.Occurrences) != 1 {
 				t.Fatal(command, name, code, stdout, stderr)

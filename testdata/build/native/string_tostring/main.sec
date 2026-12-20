@@ -1,0 +1,152 @@
+module main
+
+// Native compiler-known ToString of bool, integers, char, float, decimal and
+// fixed char/rune arrays (§§ 59-61),
+// called directly and as interpolation holes: each exit status names the
+// failing case. A char is the code point U+0000 + c (compiler_known_members.md
+// § 57(7)), a float the shortest round-trip text (§ 56(7)) and a decimal or
+// decimal128 its R text (core-library.md § 10.7).
+
+fn show(n: int, u: uint, ok: bool) Result[string, StringError] {
+    let s := try $"n={n} u={u} ok={ok}"
+    return Ok(s)
+}
+
+fn direct(n: int) Result[string, StringError] {
+    let text := try n.ToString()
+    return Ok(text)
+}
+
+fn flag(ok: bool) Result[string, StringError] {
+    let text := try ok.ToString()
+    return Ok(try "flag=" + text)
+}
+
+fn sized(a: int8, b: uint8, c: int16, d: uint64, e: int32) Result[string, StringError] {
+    let s := try $"{a} {b} {c} {d} {e}"
+    return Ok(s)
+}
+
+fn label(n: int) Result[string, StringError] {
+    let s := try "n=" + n.ToString() + "!"
+    return Ok(s)
+}
+
+fn letter(c: char) Result[string, StringError] {
+    let text := try c.ToString()
+    return Ok(text)
+}
+
+fn bracket(c: char, n: int) Result[string, StringError] {
+    let s := try $"[{c}{n}]"
+    return Ok(s)
+}
+
+fn real(x: float) Result[string, StringError] {
+    let text := try x.ToString()
+    return Ok(text)
+}
+
+fn single(y: float32) Result[string, StringError] {
+    let s := try $"{y}"
+    return Ok(s)
+}
+
+fn exact(d: decimal) Result[string, StringError] {
+    let text := try d.ToString()
+    return Ok(text)
+}
+
+fn wide(d: decimal128) Result[string, StringError] {
+    let text := try d.ToString()
+    return Ok(try "[" + text + "]")
+}
+
+fn runeText(rs: rune[4]) Result[string, StringError] {
+    let text := try rs.ToString()
+    return Ok(text)
+}
+
+fn charText(cs: char[3]) Result[string, StringError] {
+    let s := try $"<{cs}>"
+    return Ok(s)
+}
+
+fn noRunes() Result[string, StringError] {
+    let rs: rune[0] := []
+    let s := try "[" + rs.ToString() + "]"
+    return Ok(s)
+}
+
+fn mixed(x: float, d: decimal) Result[string, StringError] {
+    let s := try $"x={x} d={d}"
+    return Ok(s)
+}
+
+fn check(r: Result[string, StringError], want: string) bool {
+    match r {
+        Ok(s) => {
+            return s == want
+        }
+        Err(_) => {
+            return false
+        }
+    }
+}
+
+fn main() int {
+    if !check(show(-42, 7u, true), "n=-42 u=7 ok=true") {
+        return 1
+    }
+    if !check(direct(0), "0") || !check(direct(1234567890), "1234567890") {
+        return 2
+    }
+    if !check(direct(int.Min), "-9223372036854775808") || !check(direct(int.Max), "9223372036854775807") {
+        return 3
+    }
+    if !check(flag(false), "flag=false") || !check(flag(true), "flag=true") {
+        return 4
+    }
+    if !check(sized(int8.Min, uint8.Max, int16(-300), uint64.Max, int32.Min), "-128 255 -300 18446744073709551615 -2147483648") {
+        return 5
+    }
+    if !check(label(-5), "n=-5!") {
+        return 6
+    }
+    if !check(letter('a'), "a") || !check(letter(233t), "é") || !check(bracket(255t, 3), "[ÿ3]") {
+        return 7
+    }
+    if !check(real(1.0), "1.0") || !check(real(0.1), "0.1") || !check(real(-2.5), "-2.5") || !check(real(123456.789), "123456.789") {
+        return 8
+    }
+    if !check(real(1e21), "1E+21") || !check(real(1e-7), "1E-7") || !check(real(0.000001), "0.000001") || !check(real(1e20), "100000000000000000000.0") {
+        return 9
+    }
+    if !check(real(float.NaN), "NaN") || !check(real(float.Infinity), "Infinity") || !check(real(float.NegativeInfinity), "-Infinity") || !check(real(-0.0), "-0.0") {
+        return 10
+    }
+    let tenth: float := 0.1
+    let fifth: float := 0.2
+    if !check(real(tenth + fifth), "0.30000000000000004") || !check(real(5e-324), "5E-324") || !check(real(float.Max), "1.7976931348623157E+308") {
+        return 11
+    }
+    if !check(single(0.1), "0.1") || !check(single(16777216.0), "16777216.0") {
+        return 12
+    }
+    if !check(exact(1234.4560m), "1234.4560") || !check(exact(0.000001m), "0.000001") || !check(exact(-12.50m), "-12.50") {
+        return 13
+    }
+    if !check(exact(0m), "0") || !check(exact(0.00m), "0.00") || !check(exact(-0.0000001m), "-1E-7") || !check(exact(12345678901234567.89m), "12345678901234567.89") {
+        return 14
+    }
+    if !check(mixed(0.5, 1.25m), "x=0.5 d=1.25") {
+        return 15
+    }
+    if !check(wide(123456789012345678901234567.890), "[123456789012345678901234567.890]") || !check(wide(-99999999999999999999999999999999999.9), "[-99999999999999999999999999999999999.9]") || !check(wide(0), "[0]") {
+        return 16
+    }
+    if !check(runeText(['A', 'é', '€', '🙂']), "Aé€🙂") || !check(charText([97t, 233t, 255t]), "<aéÿ>") || !check(noRunes(), "[]") {
+        return 17
+    }
+    return 0
+}

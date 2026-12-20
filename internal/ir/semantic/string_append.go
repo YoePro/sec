@@ -16,7 +16,7 @@ import (
 // rules/errors/errorhandling.md — §§23,35; MD-039 §§3–4.
 func (fb *functionBuilder) buildStringAppend(stmt *ast.AssignmentStatement, protected *ast.TryAssignmentStatement) error {
 	resolved, ok := fb.owner.analyzer.ResolvedStringAppendOf(stmt.Value)
-	if !ok || stmt.Operator != "+=" || fb.owner.maxPackage < arenaLoweringPackage {
+	if !ok || stmt.Operator != "+=" || !fb.owner.lowersAllocationContexts() {
 		return fb.unsupported("string append before explicit allocation-context IR", stmt.Token)
 	}
 	var fact sema.ResolvedTryAssignment

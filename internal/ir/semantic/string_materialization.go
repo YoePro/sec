@@ -43,7 +43,7 @@ type StringMaterializationFacts struct {
 // rules/compiler/semantic_ir.md — §17(6); MD-039 §§2–5.
 func (fb *functionBuilder) buildRuntimeStringConcat(expr ast.Expression, resultType TypeID) (builtValue, bool, error) {
 	plan, known := fb.owner.analyzer.StringConcatPlanOf(expr)
-	if !known || !plan.Runtime || fb.owner.maxPackage < arenaLoweringPackage {
+	if !known || !plan.Runtime || !fb.owner.lowersAllocationContexts() {
 		return builtValue{}, false, nil
 	}
 	value, err := fb.buildPlannedStringMaterialization(expr, resultType, plan, nil, locationFromExpression(expr))
@@ -243,7 +243,7 @@ func (fb *functionBuilder) buildFallibleTextSegment(root ast.Expression, segment
 // interpolation hole formats directly into the materialization. Char and rune
 // sequences are admitted by isFormattedSequence; list, map and set values have
 // no Semantic IR representation yet and stop in buildFormattedSegment.
-var formattedSegmentKinds = []TypeKind{TypeBool, TypeByte, TypeChar, TypeRune, TypeString, TypeDecimal, TypeInt, TypeUint, TypeFloat}
+var formattedSegmentKinds = []TypeKind{TypeBool, TypeByte, TypeChar, TypeRune, TypeString, TypeDecimal, TypeDecimal128, TypeInt, TypeUint, TypeFloat}
 
 // buildFormattedSegment evaluates one compiler-known ToString hole exactly
 // once as its own value; the formatter identity stays with the segment.
@@ -265,10 +265,10 @@ func (fb *functionBuilder) buildFormattedSegment(segment sema.StringConcatSegmen
 
 // isFormattedSequence admits the char and rune sequences whose compiler-known
 // ToString (CKM-TOSTRING-CHAR-SEQUENCE, -RUNE-SEQUENCE) formats them: fixed
-// arrays, shared or mutable slices and owning dynamic arrays. A char sequence
-// may fail UTF-8 validation; that failure joins the materialization's
-// StringError channel, which interpolation always protects with try.
-// Rules: rules/compiler/compiler_known_members.md — § 8(4), "ToString()";
+// arrays, shared or mutable slices and owning dynamic arrays. Each char is
+// the code point U+0000 + c like char.ToString() and each rune its scalar,
+// so only the materialization itself can fail (§§ 57(7), 60-61).
+// Rules: rules/compiler/compiler_known_members.md — §§ 8(4), 57(7), 59-61;
 // rules/foundations/operators.md — §§ 29.4, 29.6(6).
 func isFormattedSequence(types *TypeTable, id TypeID) bool {
 	typ, ok := types.Lookup(id)

@@ -70,3 +70,24 @@ func (a *Analyzer) IsLowerableArenaAllocation(fact AllocationContextFact) bool {
 	}
 	return false
 }
+
+// IsLowerableArenaCreation reports whether an owned Arena.WithCapacity or
+// Arena.Growable creation fact has a complete plan: an owned domain whose
+// backing comes from the resolved provider of the active context and is
+// reclaimed by the Arena value (arena.md §§ 12, 13; MD-151). FromBuffer has
+// no context fact and the default Arena allocates nothing.
+// Rules: rules/memory/arena.md — §§ 12(3)–(10), 13(1)–(7); rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 111–112.
+func (a *Analyzer) IsLowerableArenaCreation(fact AllocationContextFact) bool {
+	if a == nil || fact.Kind != ArenaEffectCreateOwned && fact.Kind != ArenaEffectCreateGrowable {
+		return false
+	}
+	for call, plan := range a.arenaOperationPlans {
+		if call == nil || plan.Operation != ArenaOperationCreate || plan.BackingKind != "owned" {
+			continue
+		}
+		if plan.Source.File == fact.Source.File && plan.Source.Line == fact.Source.Line && plan.Source.Column == fact.Source.Column {
+			return len(plan.Unresolved) == 0 && plan.ProviderPlan != "" && plan.ReclamationAuthority == ReclamationOwningValue && plan.Fallible
+		}
+	}
+	return false
+}

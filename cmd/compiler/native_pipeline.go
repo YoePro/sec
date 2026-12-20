@@ -79,8 +79,8 @@ func usesUnitDimensionValues(module *semantic.Module) bool {
 const rawPointerSchemaVersion = 20
 
 // nativeSchemaFor is the schema the native track emits a module at: the
-// first schema that holds its raw pointers, inline asm or UnitDimension values, or 0 for
-// the default schema.
+// first schema that holds its raw pointers, inline asm, UnitDimension values
+// or defer registrations, or 0 for the default schema.
 // Rules: rules/memory/raw_pointers.md — § 32;
 // rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 1.
 func nativeSchemaFor(module *semantic.Module) uint32 {
@@ -101,8 +101,31 @@ func nativeSchemaFor(module *semantic.Module) uint32 {
 	if usesUnitDimensionValues(module) {
 		return unitDimensionSchemaVersion
 	}
+	// The hidden allocation context of runtime string materialization
+	// (BuildOptions.NativeStringMaterialization) is a schema-15 type and
+	// string.materialize a schema-19 operation; the raw-pointer schema holds both.
+	for _, typ := range module.Types.All() {
+		if typ.Kind == semantic.TypeAllocationContext {
+			return rawPointerSchemaVersion
+		}
+	}
+	// Defer registration and its cleanup execution points
+	// (BuildOptions.NativeDefer) are schema-13 operations.
+	for _, function := range module.Functions {
+		for _, block := range function.Blocks {
+			for _, operation := range block.Operations {
+				if operation.Kind == semantic.OpCleanupDeferRegister {
+					return deferSchemaVersion
+				}
+			}
+		}
+	}
 	return 0
 }
+
+// deferSchemaVersion is the first Sec MLIR schema with cleanup.defer-register,
+// cleanup.run-scope and cleanup.run-function (P17 §§ 41-44).
+const deferSchemaVersion = 13
 
 // emitSecDialect builds verified-ready Sec dialect MLIR text for one analyzed
 // source file and reports the Sec function identity of its command entry, or
@@ -126,7 +149,7 @@ func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target Compi
 // non-nil, limits an exported unit to the functions its importers call
 // (semantic.BuildOptions.Demanded).
 func buildSemanticUnit(analyzed analyzedProgram, inputFile string, maxPackage uint8, requested string, export bool, demanded func(semantic.FunctionID) bool) *semantic.Module {
-	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export, Demanded: demanded})
+	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export, Demanded: demanded, NativeStringMaterialization: true, NativeDefer: true})
 	if err != nil {
 		reportPipelineError("semantic IR", physicalReferenceBoundary(analyzed, inputFile, maxPackage, err))
 		exitCLI(4)

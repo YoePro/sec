@@ -93,6 +93,28 @@ def SecLowerTaggedValues : Pass<"sec-lower-tagged-values", "mlir::ModuleOp"> {
   ];
 }
 
+def SecLowerCleanups : Pass<"sec-lower-cleanups", "mlir::ModuleOp"> {
+  let summary = "Lower the unified P17 cleanup plan to registration flags and explicit destruction";
+  let description = [{
+    Before the support gate, give every cleanup registration (defer or
+    tracked owned value/Place) an i1 flag cleared at function entry, set
+    where it registers and cleared by cleanup.cancel. cleanup.run_scope runs
+    the owned registrations of its exited scopes and cleanup.run_function
+    every registration, latest first, each behind its flag: a defer body is
+    cloned, an owned value becomes sec.own.destroy_value/destroy_place with
+    its destruction plan. Functions whose cleanup state is not one flag per
+    registration (loop instances, if_owned, unless_active, per_execution) or
+    whose live registrations do not dominate a run point are left for the
+    support gate (destruction.md sections 6-13, 35; defer.md sections 5-15;
+    P17 sections 38-44, 99-102).
+  }];
+  let dependentDialects = [
+    "mlir::LLVM::LLVMDialect",
+    "mlir::arith::ArithDialect",
+    "mlir::cf::ControlFlowDialect"
+  ];
+}
+
 def SecLowerStrings : Pass<"sec-lower-strings", "mlir::ModuleOp"> {
   let summary = "Select the hosted string descriptor and lower P23 phase-A string values";
   let description = [{

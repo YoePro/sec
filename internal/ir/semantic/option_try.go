@@ -29,7 +29,7 @@ func (fb *functionBuilder) buildOptionTry(expr *ast.TryExpression, resolved sema
 	// The success payload leaves the Option as Sema resolved it (P17-35).
 	action := UnionPayloadCopyTrivial
 	if resolved.SuccessTransfer != sema.TransferCopyTrivial {
-		if fb.owner.maxPackage < ownershipLoweringPackage {
+		if !fb.owner.lowersOwnership() {
 			return builtValue{}, fb.unsupported("ownership-sensitive Option try payload", expr.Token)
 		}
 		action = UnionPayloadMove

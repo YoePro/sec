@@ -878,10 +878,11 @@ LogicalResult NamedConvertOp::verify() {
   // fixed-scale decimal type reads and publishes its decimal carrier (MD-049
   // section 12(4)); a named string reads and publishes its builtin string
   // (P23 section 6); a constrained named fixed array reads and publishes its
-  // array (contracts.md section 9).
+  // array (contracts.md section 9); a constrained named enum reads and
+  // publishes its enum (contracts.md section 5).
   Type carrier = namedIntegerCarrier(source);
   if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier) ||
-        isa<DecimalType, Decimal128Type, StringType, ArrayType>(carrier)) ||
+        isa<DecimalType, Decimal128Type, StringType, ArrayType, EnumType>(carrier)) ||
       carrier != namedIntegerCarrier(result))
     return emitOpError("operand and result must share one builtin Sec integer or float carrier");
   return success();
@@ -1156,7 +1157,8 @@ LogicalResult EnumToIntegerOp::verify() {
 }
 
 LogicalResult EnumCmpOp::verify() {
-  if (!isa<EnumType>(getLeft().getType()) ||
+  // A constrained named enum compares as its enum (contracts.md section 5).
+  if (!isa<EnumType>(namedIntegerCarrier(getLeft().getType())) ||
       getLeft().getType() != getRight().getType())
     return emitOpError("operands must have the same !sec.enum type");
   if (getPredicate() != "eq" && getPredicate() != "ne")

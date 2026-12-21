@@ -209,7 +209,7 @@ func (fb *functionBuilder) storedPayloadPlace(owned ownedStorage, place builtVal
 // both edges, so a tracked local moves out and its registration ends first.
 // Rules: rules/memory/destruction.md — §§ 9.1, 16.
 func (fb *functionBuilder) buildTryOperand(expr ast.Expression) (builtValue, error) {
-	if _, chain, stored := fb.storedSubject(expr); stored && len(chain) != 0 && fb.owner.maxPackage >= ownershipLoweringPackage {
+	if _, chain, stored := fb.storedSubject(expr); stored && len(chain) != 0 && fb.owner.lowersOwnership() {
 		// A tried stored field leaves; its owner keeps the remaining fields.
 		if typ, ok := fb.owner.analyzer.ResolvedTypeOf(expr); ok && !fb.owner.triviallyDestructible(typ) {
 			place, element, err := fb.storedSubjectPlace(expr)
@@ -232,7 +232,7 @@ func (fb *functionBuilder) buildTryOperand(expr ast.Expression) (builtValue, err
 		return moved, nil
 	}
 	value, err := fb.buildExpr(expr, 0)
-	if err != nil || fb.owner.maxPackage < ownershipLoweringPackage || trivialDestruction(fb.owner.module, value.typ) {
+	if err != nil || !fb.owner.lowersOwnership() || trivialDestruction(fb.owner.module, value.typ) {
 		return value, err
 	}
 	identifier, ok := expr.(*ast.Identifier)
@@ -271,7 +271,7 @@ func (fb *functionBuilder) endFreshMatchSubject(subjectExpr ast.Expression, subj
 		}
 		return nil
 	}
-	if fb.owner.maxPackage < ownershipLoweringPackage || !isFreshOwner(subjectExpr) || fb.owner.triviallyDestructible(plan.SubjectType) || arm.BindingAction == sema.MatchBindingMove {
+	if !fb.owner.lowersOwnership() || !isFreshOwner(subjectExpr) || fb.owner.triviallyDestructible(plan.SubjectType) || arm.BindingAction == sema.MatchBindingMove {
 		return nil
 	}
 	if arm.BindingAction == sema.MatchBindingBorrowShared || arm.BindingAction == sema.MatchBindingBorrowMutable {
@@ -340,7 +340,7 @@ func activePayloadTrivial(subject sema.Type, arm sema.ResolvedMatchArm) bool {
 // destroys it in place (destruction.md § 8(8)) after the arm's borrows end.
 func (fb *functionBuilder) materializeMatchSubject(expr *ast.MatchExpression, plan sema.ResolvedMatchPlan) (builtValue, *matchSubjectPlace, bool, error) {
 	borrows := matchBorrowsPayload(plan)
-	if fb.owner.maxPackage < ownershipLoweringPackage || !isFreshOwner(expr.Subject) || fb.owner.triviallyDestructible(plan.SubjectType) && !borrows {
+	if !fb.owner.lowersOwnership() || !isFreshOwner(expr.Subject) || fb.owner.triviallyDestructible(plan.SubjectType) && !borrows {
 		return builtValue{}, nil, false, nil
 	}
 	needed := borrows || movesFieldPayload(fb.owner.analyzer, expr)

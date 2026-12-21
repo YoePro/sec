@@ -37,7 +37,7 @@ func TestNamedContractCapabilities(t *testing.T) {
 		{"singleton", Type{Kind: TypeArray, Element: text, Length: "1"}, nil, []string{"MinLen", "MaxLen", "ExactLen", "NotEmpty", "Unique"}, ""},
 		{"text elements", Type{Kind: TypeArray, Element: text, Length: "3"}, nil, []string{"MinLen", "MaxLen", "ExactLen", "NotEmpty"}, "semantic equality"},
 		{"bad extent", Type{Kind: TypeArray, Element: integer, Length: "-1"}, nil, nil, "nonnegative extent"},
-		{"string", Type{Kind: TypeString}, []string{"MinLen", "MaxLen", "ExactLen", "NotEmpty", "MinByteLen", "MaxByteLen", "ExactByteLen"}, nil, "text equality"},
+		{"string", Type{Kind: TypeString}, []string{"In", "MinLen", "MaxLen", "ExactLen", "NotEmpty", "MinByteLen", "MaxByteLen", "ExactByteLen"}, nil, ""},
 		{"slice", Type{Kind: TypeSharedSlice, Element: integer}, nil, nil, "failure-ownership"},
 		{"mut slice", Type{Kind: TypeMutableSlice, Element: integer}, nil, nil, "failure-ownership"},
 		{"dynamic", Type{Kind: TypeDynamicArray, Element: integer}, nil, nil, "failure-ownership"},

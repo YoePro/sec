@@ -182,9 +182,9 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   | Raw pointers | complete | yes | — |
   | P15 refs/places | descriptor policy selected | no (package 15 > 14) | P24-48 → P26 |
   | P16 slices | proven-epoch selected | no | MD-167, P26 |
-  | P17 ownership/destruction | facts | no | package 17 lowering |
+  | P17 ownership/destruction | facts | defers and owned Arenas (2026-12-21); other plan kinds no | package 17 lowering |
   | P18 dynamic arrays | descriptor | no | P24-48 |
-  | P19 Arena values | complete (§ 21(8), decided 2026-12-19) | no | `lowering.arena`, P24-48 |
+  | P19 Arena values | complete (§ 21(8), decided 2026-12-19) | owned WithCapacity/Growable and default Arena{}, also received by value or through ref/ref mut Arena (P26-07 slice), with Reset, HasResetHeadroom, Release, destruction (2026-12-21); New of a scalar, integer enum, fixed array or struct of them on a fixed, growable, default, received or caller-supplied Arena (P26-08/16 slice, 2026-12-21); FromBuffer, New of unions/strings/other T, Alloc (MD-167) no | `lowering.arena`, P24-48 |
 ## B. Credit existing target and frontend foundations
 
 - [x] P24-06 — Use `layout.ResolvedScalarPlan` and platform target definitions
@@ -1036,19 +1036,19 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   the active variant, together with that descriptor.
 
   Remaining steps (2026-12-20), each tracked by one governance item:
-  1. Arena value natively, creation: `Arena.WithCapacity`/`Growable` in
+  1. [done 2026-12-21] Arena value natively, creation: `Arena.WithCapacity`/`Growable` in
      Semantic IR over the MD-151 system heap, and LLVM lowering of
      create_owned_fixed/create_growable/create_default to {base, cursor,
      capacity, allocator} (allocation.yaml `lowering.allocation`, split
      from 2/5 on 2026-12-20).
      Semantic IR part done 2026-12-20 (TestOwnedArenaCreationEmission).
-     The native part needs native P17 cleanup lowering first: an owned
-     Arena is destroyed exactly once at every scope exit, and the native
-     track lowers no cleanup.*/own.* operation yet (memory.yaml
-     `lowering.destruction`).
-  2. Arena value natively, lifecycle: Reset with the MD-140 exhaustion
-     panic, HasResetHeadroom, Release and implicit destruction freeing every
-     chunk exactly once (allocation.yaml split 3/5).
+     WithCapacity/Growable done natively 2026-12-21 (TestOwnedArenaRuns,
+     lit arena-owned.mlir); create_default done natively 2026-12-21
+     (TestNativeDefaultArenaWithoutContext, also noalloc/freestanding).
+  2. [done 2026-12-21] Arena value natively, lifecycle: Reset with the
+     MD-140 exhaustion panic, HasResetHeadroom, Release and implicit
+     destruction freeing every backing exactly once (allocation.yaml split
+     3/5, closed).
   3. Owning dynamic arrays natively over {data, len, capacity, allocator}
      (collections.yaml `frontend.collections`, the array/slice/list lowering
      item); explicit New/Alloc stays P26 (allocation.yaml split 2/5).

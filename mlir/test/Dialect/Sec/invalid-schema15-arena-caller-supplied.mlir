@@ -47,7 +47,7 @@ module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 :
 
 // -----
 
-// CHECK: requires resolved backing (borrowed|owned|none|caller-supplied)
+// CHECK: requires resolved backing (borrowed|owned|none|caller-supplied|received)
 module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "arenas", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @case4(%r: !sec.ref_mut<!sec.arena>) {
     %p = "sec.place.deref"(%r) : (!sec.ref_mut<!sec.arena>) -> !sec.place<!sec.arena, "rw">

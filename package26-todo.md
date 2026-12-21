@@ -108,8 +108,21 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   and a complete cache key (book §§ 7, 12, 37).
 - [ ] P26-07 — Implement fully proven address-only direct-ref vertical slice
   with positive and negative tests (book § 13).
+
+  Partial credit (owner decision 2026-12-21, taken before the rest of P24):
+  whole `ref Arena`/`ref mut Arena` parameters and proven borrows of Arena
+  locals lower natively as the slot address (Reset and HasResetHeadroom
+  through them; memory.yaml `lowering.reference-model`). Other referents,
+  projections, returned references and receivers remain.
 - [ ] P26-08 — Implement target-selected checked-epoch direct-ref vertical
   slice with checked failure and tests (book §§ 17–18).
+
+  Partial credit (owner decision 2026-12-21: Arena.New now, Alloc waits for
+  MD-167): the `ref mut T` of a native Arena.New[T] of a scalar T on a fixed
+  owned, default, received or caller-supplied Arena lowers as {address, domain, epoch:u64} (layout.md § 22(6)),
+  each use validated by `sec.ref.is_valid` against the domain record
+  (memory.yaml `lowering.reference-model`). Other referents, references
+  crossing calls or held in storage, and 32-bit plans remain.
 
 ## C. Validity and invalidation
 
@@ -131,6 +144,10 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   `sec.fail.reference_generation`, and the trap endpoint in
   `sec-lower-failure-endpoints`. Missing: admission to
   `sec-check-lowering-support` and lowering of `sec.ref.is_valid` (P26-28).
+
+  Partial credit (2026-12-21): both are admitted and lowered for the
+  dynamic-epoch Arena.New references of the P26-08 slice (the stale edge is
+  the native panic endpoint); the bounds distinction remains.
 
 - [ ] P26-12 — Ensure check success dominates access and invalidating
   operations prevent unsound hoisting (book §§ 32, 46).
@@ -156,6 +173,16 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   epoch live before layout.md § 21(6) {data, len} can be extended; until
   then the resolver and `--sec-verify-resolved-layouts` reject a complete
   dynamic-epoch slice.
+
+  Partial credit (2026-12-21): Arena.New[T] of a scalar T on a fixed owned
+  Arena lowers natively (bump allocation inside the backing, OutOfMemory on
+  exhaustion; allocation.yaml `lowering.allocation`), also on a Growable
+  Arena with fresh nonrelocating chunks reused after Reset, on the growable
+  default (its first backing), on a received Arena and through `ref mut
+  Arena` (the creator's growth policy, read from the chunk header at run
+  time), and for integer enums, fixed arrays and structs of them with any
+  canonical default (fields and bounds-checked elements projected below the
+  validated referent). Unions, strings and other T, and Alloc remain.
 - [ ] P26-17 — Lower selected P23 string materialization/view descriptor
   without inventing materialization API (book § 25). Blocked on P23; MD-109
   stays a separate gate.

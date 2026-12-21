@@ -57,7 +57,10 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::EnumCmpOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    if (!isOrdinaryIntegerEnum(cast<sec::EnumType>(op.getLeft().getType())))
+    Type carrier = op.getLeft().getType();
+    while (auto named = dyn_cast<sec::NamedType>(carrier))
+      carrier = named.getBase();
+    if (!isOrdinaryIntegerEnum(cast<sec::EnumType>(carrier)))
       return failure();
     rewriter.replaceOpWithNewOp<sec::IntCmpOp>(
         op, rewriter.getI1Type(), op.getPredicate(), adaptor.getLeft(),
@@ -148,6 +151,9 @@ public:
     if (auto declaration = dyn_cast<sec::StorageDeclareOp>(op)) {
       auto element = cast<sec::StorageType>(declaration.getStorage().getType())
                          .getElementType();
+      // A constrained named enum is stored as its enum's carrier.
+      while (auto named = dyn_cast<sec::NamedType>(element))
+        element = named.getBase();
       if (auto type = dyn_cast<sec::EnumType>(element);
           type && isOrdinaryIntegerEnum(type)) {
         auto integer = cast<IntegerType>(type.getUnderlying());
@@ -284,7 +290,20 @@ struct LowerIntegerEnumsPass
                            sec::RawPtrWriteOp::getOperationName(),
                            // A try materialization's StringError carries
                            // the AllocationError and FormatError enums.
-                           sec::StringMaterializeOp::getOperationName()})
+                           sec::StringMaterializeOp::getOperationName(),
+                           // Owned Arena creation and New yield an AllocationError.
+                           sec::ArenaCreateOwnedFixedOp::getOperationName(),
+                           sec::ArenaCreateGrowableOp::getOperationName(),
+                           sec::ArenaNewOp::getOperationName(),
+                           // The dynamic-epoch reference of a native New and
+                           // its uses carry an enum referent as its carrier.
+                           sec::PlaceValueOp::getOperationName(),
+                           sec::PlaceReadOp::getOperationName(),
+                           sec::PlaceWriteOp::getOperationName(),
+                           sec::PlaceDerefOp::getOperationName(),
+                           sec::PlaceFieldOp::getOperationName(),
+                           sec::PlaceArrayElementOp::getOperationName(),
+                           sec::RefIsValidOp::getOperationName()})
       patterns.add<EnumTransportLowering>(converter, context, name);
     if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
       return signalPassFailure();

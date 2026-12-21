@@ -1,0 +1,56 @@
+module main
+
+// A named integer converts explicitly to and from integers of another width
+// (types.md §§ 22.1, 25). The carrier's domain decides whether try is needed;
+// a declared contract on the source never narrows that domain. main returns
+// 42 only when every case holds.
+
+type Percent int8 range 0..100
+type Small   uint8
+type Large   int64
+type Offset  int16
+
+fn Widen(p: Percent) int {
+    return int(p)
+}
+
+fn Narrow(value: Large) int {
+    let small := try int8(value) {
+        Err(ConversionError.OutOfRange) => return -1
+        Err(other) => {
+            discard other
+            return -2
+        }
+    }
+    return int(small)
+}
+
+fn IntoNamed(value: int) int {
+    let small := try Small(value) {
+        Err(error) => {
+            discard error
+            return -1
+        }
+    }
+    return int(small)
+}
+
+fn BetweenNamed(value: Small) Offset {
+    return Offset(value)
+}
+
+fn main() int {
+    if Widen(Percent(42)) != 42 {
+        return 1
+    }
+    if Narrow(Large(-128)) != -128 || Narrow(Large(128)) != -1 || Narrow(Large(4294967296)) != -1 {
+        return 2
+    }
+    if IntoNamed(255) != 255 || IntoNamed(256) != -1 || IntoNamed(-1) != -1 {
+        return 3
+    }
+    if BetweenNamed(Small(200)) != Offset(200) {
+        return 4
+    }
+    return Widen(Percent(42))
+}

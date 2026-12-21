@@ -99,6 +99,143 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude claim — P22 closure and the P20-35 known failures (2026-12-21)
+
+- Points: P22-01, 02, 05, 31, 34–40 (tests, acceptance, report) and the test
+  functions listed under P20-35 in governance/lowering.yaml.
+- Files: cmd/compiler named-contract tests, testdata/build/native
+  named_contract_*, package20/22-todo.md, the P22 report, governance/types.yaml
+  and governance/lowering.yaml.
+
+### Claude release — native Arena.New of fixed arrays and enums (2026-12-21)
+internal/ir/semantic native_owned_arena.go (enum/fixed-array referents,
+index projections, array defaults). Strings.cpp: isEpochReferentElement
+admits integer enums and fixed arrays; EpochPlaceElementLowering
+(place.array_element / repr.project_element), EpochIndexInBoundsLowering.
+IntegerEnums.cpp transports enum carriers through place.value/read/write/
+deref/field/array_element and ref.is_valid. Tests: arena-new fixture Arrays
+plus out-of-bounds trap variant, TestNativeArenaNew enum/array case, lit
+arena-new.mlir @cells.
+
+### Claude release — native Arena.New of structs of scalars (2026-12-21)
+internal/ir/semantic native_owned_arena.go (struct referents, field-projected
+uses, arenaDefaultIsZero), arena_allocation.go (writeNativeArenaDefault:
+non-zero canonical default written on the success edge). Strings.cpp:
+sec::isEpochReferentElement (OwnedArenas.h), EpochPlaceFieldLowering for
+sec.place.field / sec.repr.project_field (placed physical layout GEP),
+referent read/write through rawPointee (bool as one byte). Tests: arena-new
+fixture Structs, TestNativeArenaNew struct case, boundary new-array-field,
+lit arena-new.mlir @record.
+
+### Claude release — native New on default, received and ref mut Arenas (2026-12-21)
+Strings.cpp: the owned chunk header gains a growth-policy flags word at
+base-40 (header 40 bytes, first chunk record + 40); create takes a growable
+flag; __sec_arena_owned_new(slot, size, align, mode, defaultgrows) with mode
+0 fixed / 1 growable / 2 read from the value, acquiring a growable default's
+first backing (allocator @__sec_arena_system_heap); the arena helper copier
+now also copies helper globals. A growable default's Reset/headroom/Release
+use the helpers. Sema: capacity plans default-growable-chunks and received;
+ArenaOps.cpp admits received Allocate under its run-time policy
+(invalid-arena-received.mlir message updated). Tests: arena-new fixture
+Received/Default/Through, TestNativeArenaNew cases, lit arena-new @first/@through.
+
+### Claude release — native New on Growable Arena (2026-12-21)
+Strings.cpp: every owned Arena chunk keeps a 32-byte header below its base
+{next, capacity, first, record}; the first chunk starts with the epoch
+record (create now acquires 40 + capacity). reset/headroom/release read the
+record through base-8, Reset rewinds to the first chunk, Release walks the
+chain; __sec_arena_owned_new takes a grow flag and returns {address,
+domain, epoch, status}. internal/ir/semantic arena_lowering.go admits New on
+a growable owned Arena. Tests: arena-new fixture Grows/Rounds, lit
+arena-new.mlir @growable.
+
+### Claude release — native Arena.New (2026-12-21)
+Owner decision 2026-12-21: Arena.New now, Alloc waits for MD-167. Shared
+files touched: internal/sema arena_operation_plans.go (owned New/Alloc get
+owned-fixed-bytes/owned-growable-chunks capacity plans when the provider is
+resolved, so they also build at P19), arena_allocation_layout.go
+(IsLowerableArenaAllocation accepts owned, new IsLowerableArenaNew); internal/ir/semantic builder.go
+(readiness preserves owned New natively; native reference write gate;
+nativeArenaReferents), arena_allocation.go (owned receivers, ProviderPlan on
+arena.new), arena_lowering.go (native New gate), reference_lowering.go
+(internReferenceType), reference_use.go (holder read facts use
+lowersOwnership), native_owned_arena.go. MLIR: Strings.cpp
+(__sec_arena_owned_new, ArenaNewLowering, EpochValidLowering, epoch
+Place read/write incl. sec.repr forms, `ref mut <scalar>` ->
+!llvm.struct<(ptr, ptr, i64)>, holder-read fold), OwnedArenas.h,
+SecToLLVM.cpp (epoch refs are tagged payloads; sec.fail.reference_generation
+admitted after a lowered ref.is_valid), SecToCore.cpp and IntegerEnums.cpp
+(ArenaNewOp in the type-transport lists).
+
+### Claude release — native ref mut Arena (2026-12-21)
+Owner decision 2026-12-21: narrow P26-07 slice before the rest of P24.
+Shared files touched: internal/ir/semantic builder.go (parameter reference
+facts and buildExpr reference gate admit Arena references when
+NativeOwnedArena), reference_lowering.go internReferenceType,
+native_owned_arena.go (arenaReference, arenaReferenceParameter,
+nativeArenaReference), arena_lowering/arena_headroom gates (caller-supplied
+Reset/headroom). MLIR: Strings.cpp (ref/ref_mut<arena> -> !llvm.ptr after
+the container conversions; ArenaAddressLowering for ref.borrow_*/place.deref;
+isArenaReferentPlace; sec.reference arg attrs dropped once converted),
+OwnedArenas.h, SecToCore.cpp (a call whose only references are Arena
+references lowers to func.call; `mutable-reference`/`shared-reference`
+actions of Arena references accepted), Dialect LayoutTable.cpp (a proven
+reference record realized as an LLVM-dialect type keeps its policy).
+cmd/compiler native_pipeline.go unchanged.
+
+### Claude release — received Arenas (2026-12-21)
+(Not claimed beforehand by mistake; recorded here in full.) New backing/growth
+kind `received` for an Arena held by value from another function (call
+result, moved parameter): internal/sema arena_operation_plans.go
+(ArenaBackingReceived), arena_parameter_origins.go (receivedArenaReceiver,
+ReceivedArenaProvider), arena_reset_headroom.go (observation Received flag);
+internal/ir/semantic arena_lowering.go (Reset/Release + startReceivedArenaState),
+arena_headroom.go, arena_operations.go verifier; Dialect ArenaOps.cpp verifier
+(message now lists `received`; invalid-schema15-arena-caller-supplied.mlir
+updated); Strings.cpp: release helper takes (base, allocator), known defaults
+lower inline, arenaReleaseReclaims keeps unhosted modules free of malloc/free.
+P19 rulebook § 106 note added. Applies at package 19 too.
+
+### Claude release — native default Arena (2026-12-21)
+Arena{} / omitted Arena initialization lowers natively to the all-zero
+{base, cursor, capacity, allocator} value. builder.go: nativeOwnedArena no
+longer requires an active Arena context (default is valid on noalloc/
+freestanding and in @noAlloc). Gates in arena_allocation.go
+(buildArenaDefault), arena_lowering.go, arena_headroom.go; native_pipeline.go
+nativeSchemaFor maps TypeArena to schema 20. Strings.cpp: null-base-aware
+reset/release helpers, new __sec_arena_has_reset_headroom (HasResetHeadroom
+now always calls it), ArenaCreateDefaultLowering. Tests: new
+internal/ir/semantic/native_default_arena_test.go, owned-arena main.sec cases
+19-21, TestOwnedArenaNativeBoundaries "default" case replaced by "foreign"
+(Reset of another function's Arena stays P19), lit arena-owned.mlir @default.
+
+### Claude release — owned Arena natively (2026-12-21)
+(Not claimed beforehand by mistake; recorded here in full.) New
+BuildOptions.NativeOwnedArena (set in cmd/compiler native_pipeline.go and
+test_execution.go): in a program that names an Arena it admits
+WithCapacity/Growable, HasResetHeadroom, Reset, Release and P17 ownership
+below 17/19. Touched shared files: internal/ir/semantic — the package-17
+gates `fb.owner.maxPackage </>= ownershipLoweringPackage` are now
+`fb.owner.lowersOwnership()` in array_construction, builder, cleanup_producers,
+defaults, discard, iterator_loops, match_*, option_try,
+owned_element_assignment, property_lowering, slice_source_try, temporaries,
+union_empty_state (defer, volatile, reference and custom-free gates kept);
+ownershipForParameter takes a lowersOwnership flag; new native_owned_arena.go;
+arena_lowering/arena_headroom/arena_types/allocation_context_lowering gates.
+internal/sema: RequiresOwnedArenaContextOf (+ analyzer cache field).
+MLIR: Strings.cpp (Arena = MD-168 value {base, cursor, capacity, allocator},
+owned create/reset/release helpers, own.* on Arena slots), new OwnedArenas.h,
+SecToLLVM.cpp support gate, SecToCore.cpp (create ops in the type lists;
+DirectCallLowering accepts a `move` argument of !sec.arena),
+IntegerEnums.cpp (create ops), Dialect ArenaOps.cpp (create verifier accepts
+the resolved uint capacity and integer AllocationError carrier),
+Analysis/VerifyOwnership.cpp (the creation candidate ends on the failure
+edge), cmd/compiler/allocation_lowering_test.go (backing fixture
+expectations). Tests:
+cmd/compiler/owned_arena_native_test.go, testdata/build/native/owned-arena,
+lit arena-owned.mlir. Governance: allocation.yaml lowering.allocation,
+memory.yaml lowering.destruction and lowering.arena.
+
 ### Claude release — native P17 cleanup lowering, part 2: owned tracking (2026-12-20)
 Defers.cpp is now Cleanups.cpp; pass sec-lower-defers is renamed
 sec-lower-cleanups (Passes.td, CMakeLists.txt, SecToLLVM.cpp pipeline).

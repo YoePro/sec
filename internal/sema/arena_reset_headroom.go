@@ -80,7 +80,9 @@ func (a *Analyzer) recordArenaHeadroomObservation(expr *ast.MemberExpression) {
 type ResolvedArenaHeadroomObservation struct {
 	// CallerSupplied preserves a parameter domain through local reference moves.
 	// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §106.
-	CallerSupplied     bool
+	CallerSupplied bool
+	// Received marks a by-value Arena from another function (ArenaBackingReceived).
+	Received           bool
 	Domain             string
 	InvalidationDomain InvalidationDomainID
 	Epoch              EpochDependencyID
@@ -108,6 +110,7 @@ func (a *Analyzer) recordArenaHeadroomPlan(expr *ast.MemberExpression, domain st
 		return
 	}
 	plan := ResolvedArenaHeadroomObservation{Domain: domain, CallerSupplied: a.callerSuppliedArenaReceiver(expr.Object, domain),
+		Received:           a.receivedArenaReceiver(expr.Object, domain),
 		InvalidationDomain: a.placeIdentities.invalidationDomain("arena:" + domain),
 		Epoch:              a.placeIdentities.epochDependency(fmt.Sprintf("arena:%s@%d", domain, generation)),
 		Generation:         generation, Proof: arenaHeadroomProofID(expr.Property.Token), Query: "runtime-predicate", Source: expr.Property.Token}

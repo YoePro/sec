@@ -90,10 +90,14 @@ runtime, or any new public error/source syntax.
 
 ## A. Establish baseline and synchronize authority
 
-- [ ] P22-01 — Record the exact execution snapshot, untracked inventory,
+- [x] P22-01 — Record the exact execution snapshot, untracked inventory,
   predecessor matrix, toolchain versions and `SEC_MLIR_BIN` setting.
-- [ ] P22-02 — Run and record relevant predecessor Go, vet, dialect/lowering
+  Done 2026-12-22: snapshot, untracked inventory, toolchain and predecessor
+  matrix in the report, "Closure (2026-12-22)".
+- [x] P22-02 — Run and record relevant predecessor Go, vet, dialect/lowering
   and native-track controls; separate pre-existing failures.
+  Done 2026-12-22: predecessor controls recorded in the report, "Closure (2026-12-22)";
+  the only pre-existing failures are the stdlib-source ones owned by P20-35.
 - [x] P22-03 — Reconcile the package inputs with current contracts, types,
   defaults, CTE, errors, runtime checks, collections, Semantic IR, dialect and
   lowering rulebooks without renumbering canonical paragraphs.
@@ -107,9 +111,11 @@ runtime, or any new public error/source syntax.
   Done 2026-12-17: canonical registry retains MD-010/169; applied corrections
   resolve MD-050 and P21-D1–D3 via MD-066–068. Removed false policy blockers and
   synchronized decision references without duplicating or reopening decisions.
-- [ ] P22-05 — Update the existing `frontend.type-contracts-v2` governance
+- [x] P22-05 — Update the existing `frontend.type-contracts-v2` governance
   entry in `governance/types.yaml` with P22's accurate partial/dependency
   status. Do not create a duplicate integration ID; validate via `yamlstatus`.
+  Done 2026-12-22: frontend.type-contracts-v2 holds the P22 result; its open
+  items are regex (MD-010) and collections that need later packages.
 
 ## B. Credit the existing frontend contract foundation
 
@@ -370,11 +376,15 @@ runtime, or any new public error/source syntax.
   retain P22-32 differential coverage. Proven checks preserve later local indices.
   Decimal Scale metadata keeps its P21 owner; decimal contract origins and
   schema-18 transport are done (P22-25, 2026-12-18).
-- [ ] P22-31 — Test scalar range, membership, parity, multipleOf and finite
+- [x] P22-31 — Test scalar range, membership, parity, multipleOf and finite
   predicates across target-sized and 8–256-bit integers plus selected floats/
   decimals, without host-width truncation (§14, 29).
   Partial 2026-11-20: native runs cover integer and f64 carriers; the
   8–256-bit/target-width sweep and decimals remain.
+  Completed 2026-12-22: TestNamedContractWidthSweep checks range, membership,
+  parity and multipleOf for int, uint and every 8–256-bit width against an
+  arbitrary-precision oracle, natively at the default schema and schema 18,
+  plus deterministic 32-bit emission; floats and decimals keep their fixtures.
 - [x] P22-32 — Test string logical scalar and UTF-8 byte lengths, embedded NUL,
   non-BMP, ordered byte/scalar failures and the string lowering boundary
   (§§14–15, 30).
@@ -396,7 +406,7 @@ runtime, or any new public error/source syntax.
   after extent proofs, 32-bit emission and explicit unavailable equality/owner
   gates. Fixed nominal-container transport in enum/string leaf conversion;
   dedicated lit regressions preserve the checked wrapper.
-- [ ] P22-34 — Test Result/naked try/local handlers, exact nested error
+- [x] P22-34 — Test Result/naked try/local handlers, exact nested error
   payloads, candidate failure isolation and transactional assignment once P15/
   P17 prerequisites are present (§§18–20, 31).
   Partial 2026-11-20: Result, local handler and panic paths with exact nested
@@ -406,22 +416,40 @@ runtime, or any new public error/source syntax.
   natively (testdata/build/native/checked_named_assignment.sec). An owned
   carrier (a named string) is checked through Semantic IR only, because a
   constant named-string conversion does not lower yet.
-- [ ] P22-35 — Add Semantic IR/MLIR negative tests, deterministic print/parse,
+  Completed 2026-12-22: TestNamedContractControlFlowRuns (specific and
+  catch-all handlers, transactional assignment of an owned named string, enum
+  membership, wrong error channel S1093) and TestNamedStringMembershipRuns
+  (ordered string failures, proven literals, the untried trap).
+- [x] P22-35 — Add Semantic IR/MLIR negative tests, deterministic print/parse,
   target 32/64/noalloc checks and differential native-track controls (§§32–33).
-- [ ] P22-36 — Run focused Go/vet/dialect/lowering/lit suites and full
+  Completed 2026-12-22: invalid-named-contracts.mlir,
+  invalid-named-contract-ops.mlir and named_contract_checks_test.go hold the
+  negatives; named-contracts.mlir and named-enum.mlir round-trip; the sweep adds
+  the 32-bit deterministic emission and TestNamedContractTargetNoAlloc the @noAlloc
+  controls.
+- [x] P22-36 — Run focused Go/vet/dialect/lowering/lit suites and full
   repository checks; record exact commands/results in governance.
+  Done 2026-12-22 as focused suites plus lit and vet, as for P21-37 (owner
+  instruction: cmd/compiler and cmd/lsp are not run whole). The complete
+  repository run is owned by P20-35. Commands and results: report, "Closure (2026-12-22)".
 
 ## H. Acceptance, governance and handoff
 
-- [ ] P22-37 — Reconcile acceptance gate A with current source facts and do
+- [x] P22-37 — Reconcile acceptance gate A with current source facts and do
   not count parsing/frontend diagnostics as runtime-lowering completion (§36).
-- [ ] P22-38 — Enable dependent acceptance gate B only after actual v17,
+  Done 2026-12-22: every gate A line is mapped to evidence in the report, "Closure (2026-12-22)".
+- [x] P22-38 — Enable dependent acceptance gate B only after actual v17,
   P15/P17 and family-specific predicate prerequisites are installed (§36).
-- [ ] P22-39 — Synchronize governance, rulebook status, decision references,
+  Done 2026-12-22: gate B is mapped in the report, "Closure (2026-12-22)"; the
+  whole-repository line is met only by the focused suites and stays with P20-35.
+- [x] P22-39 — Synchronize governance, rulebook status, decision references,
   capability boundaries and implementation evidence without duplicate IDs.
-- [ ] P22-40 — Produce the required implementation report with snapshot,
+  Done 2026-12-22: governance, rulebook status and decision references agree;
+  no duplicate ID.
+- [x] P22-40 — Produce the required implementation report with snapshot,
   prerequisites, plan/IR/schema/lowering behavior, tests, deviations and the
   next-package boundary (§37–40).
+  Done 2026-12-22: report, "Closure (2026-12-22)".
 
 ## Recommended execution order
 

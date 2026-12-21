@@ -1119,8 +1119,9 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		// The carrier is a built-in integer or, since P22, a binary float;
 		// a fixed-scale decimal type reads and publishes its decimal carrier
 		// (MD-049 § 12(4)); a named string its builtin string (P23 § 6); a
-		// constrained named fixed array its array (contracts.md § 9).
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString, TypeArray) ||
+		// constrained named fixed array its array (contracts.md § 9); a
+		// constrained named enum its enum (contracts.md § 5).
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString, TypeArray, TypeEnum) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
 			return fmt.Errorf("invalid named.convert")
@@ -1257,7 +1258,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return fmt.Errorf("invalid enum.to-integer: %w", err)
 		}
 	case OpEnumCompare:
-		if len(op.Operands) != 2 || len(op.Results) != 1 || (op.IntegerCompare != IntegerCompareEQ && op.IntegerCompare != IntegerCompareNE) || values[op.Operands[0]].Type != values[op.Operands[1]].Type || !typeHasKind(module.Types, values[op.Operands[0]].Type, TypeEnum) || !typeHasKind(module.Types, resultType, TypeBool) {
+		if len(op.Operands) != 2 || len(op.Results) != 1 || (op.IntegerCompare != IntegerCompareEQ && op.IntegerCompare != IntegerCompareNE) || values[op.Operands[0]].Type != values[op.Operands[1]].Type || !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeEnum) || !typeHasKind(module.Types, resultType, TypeBool) {
 			return fmt.Errorf("invalid enum.compare")
 		}
 	case OpUnionConstruct:

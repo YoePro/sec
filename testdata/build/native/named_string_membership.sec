@@ -1,0 +1,89 @@
+module main
+
+// Runtime membership of a constrained string (contracts.md §§ 5, 13.1): the
+// decoded members compare by content, in declaration order with the length
+// contracts, and the payload names the first violated contract. main returns
+// 42 only when every case holds.
+
+type Unit  string in ["m", "", "å\0b", "a\"q"]
+type Short string maxLen 3
+type Mixed Short  in ["ab", "år"] minByteLen 2
+type Inner string in ["one", "two", "three"]
+type Outer Inner  minLen 3 maxLen 5
+
+fn Fails(error: ConversionError, wanted: ContractKind, index: uint) bool {
+    match error {
+        ConversionError.Contract(contract) => {
+            match contract {
+                ContractError.Violation { Kind: kind, DeclarationIndex: declared } => {
+                    return kind == wanted && declared == index
+                }
+            }
+        }
+        _ => return false
+    }
+}
+
+fn IsUnit(text: string) int {
+    let label := try Unit(text) {
+        Err(error) => {
+            if Fails(error, ContractKind.In, 0) {
+                return 1
+            }
+            return 9
+        }
+    }
+    if string(label) != text {
+        return 8
+    }
+    return 0
+}
+
+fn IsMixed(text: string) int {
+    let mixed := try Mixed(text) {
+        Err(error) => {
+            if Fails(error, ContractKind.MaxLen, 0) {
+                return 1
+            }
+            if Fails(error, ContractKind.In, 0) {
+                return 2
+            }
+            return 9
+        }
+    }
+    discard mixed
+    return 0
+}
+
+fn IsOuter(text: string) int {
+    let outer := try Outer(text) {
+        Err(error) => {
+            if Fails(error, ContractKind.In, 0) {
+                return 1
+            }
+            return 9
+        }
+    }
+    discard outer
+    return 0
+}
+
+fn main() int {
+    if IsUnit("m") != 0 || IsUnit("") != 0 || IsUnit("å\0b") != 0 || IsUnit("a\"q") != 0 {
+        return 1
+    }
+    if IsUnit("M") != 1 || IsUnit("mm") != 1 || IsUnit("å") != 1 || IsUnit("å\0c") != 1 {
+        return 2
+    }
+    if IsMixed("abcd") != 1 || IsMixed("xyz") != 2 || IsMixed("a") != 2 || IsMixed("ab") != 0 || IsMixed("år") != 0 {
+        return 3
+    }
+    if IsOuter("four") != 1 || IsOuter("one") != 0 || IsOuter("three") != 0 {
+        return 4
+    }
+    let fixed := Unit("m")
+    if IsUnit(string(fixed)) != 0 {
+        return 5
+    }
+    return 42
+}

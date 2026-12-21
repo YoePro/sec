@@ -31,7 +31,7 @@ func (fb *functionBuilder) buildIteratorFor(stmt *ast.ForStatement) (bool, error
 	if !ok || plan.Kind != sema.ForIterationCompilerKnownIterator {
 		return false, nil
 	}
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return true, fb.unsupported("Iterator[T] for loop", stmt.Token)
 	}
 	switch plan.Source {

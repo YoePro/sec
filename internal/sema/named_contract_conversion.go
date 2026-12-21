@@ -44,6 +44,9 @@ type ResolvedContractPredicate struct {
 	// decimal carrier, each at its smallest exact scale; the check compares
 	// numerically, so a member matches every scale of its value.
 	DecimalValues []ResolvedDecimalValue
+	// Texts are the escape-decoded members of an In check on a string
+	// carrier, in declaration order; the check is ordinal content equality.
+	Texts []string
 }
 
 // ResolvedDecimalValue is the exact value Coefficient × 10^(-Scale).
@@ -91,6 +94,9 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 	}
 	delete(a.resolvedNamedContractConversions, call)
 	runtime := a.runtimeContractConversion(call)
+	if !runtime && a.recordStringLiteralContractConversion(call, target, source) {
+		return
+	}
 	if !runtime {
 		// A constant argument was already proved against every contract
 		// (contracts.md § 12(1)); its plan has no runtime predicate.

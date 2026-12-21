@@ -38,23 +38,21 @@ func TestTypePackDeclarationCLI(t *testing.T) {
 }
 
 // Shared packs check successfully and calls emit concrete specializations in
-// Semantic IR. Forms Semantic IR cannot represent yet stay named capability
-// boundaries with no emitted artifact.
+// Semantic IR.
 // Rules: rules/declarations/functions.md §38A(3–4),(9); rules/compiler/semantic_ir.md §27A.
 func TestSharedTypePackSpecializationCLI(t *testing.T) {
-	for _, test := range []struct{ name, boundary string }{
-		{"shared_unused.sec", "non-trivial call argument"},
-		{"printf_stub.sec", "non-trivial call argument"},
-		{"shared_length.sec", "borrowed temporary of a non-trivial type"},
+	// Text arguments of a specialization are Semantic IR values (P23).
+	for name, want := range map[string]string{
+		"shared_unused.sec": `"main::Printf[...Types<int>](string,ref int)"`,
+		"printf_stub.sec":   "type-pack(Types=",
+		"shared_length.sec": "type-pack(Types=",
 	} {
-		file := typePackCLIFixture(t, test.name)
-		_, output, code := runCLIForDiagnostics(t, "check", file, "--target", "linux-amd64")
-		if code != 0 {
-			t.Fatal(test.name, code, output)
+		if _, output, code := runCLIForDiagnostics(t, "check", typePackCLIFixture(t, name), "--target", "linux-amd64"); code != 0 {
+			t.Fatal(name, code, output)
 		}
-		stdout, output, code := runCLIForDiagnostics(t, "emit-ir", file, "--target", "linux-amd64", "-o", "-")
-		if code != 4 || stdout != "" || !strings.Contains(output, test.boundary) {
-			t.Fatal(test.name, code, stdout, output)
+		stdout, output, code := runCLIForDiagnostics(t, "emit-ir", typePackCLIFixture(t, name), "--target", "linux-amd64", "-o", "-")
+		if code != 0 || !strings.Contains(stdout, want) {
+			t.Fatal(name, code, stdout, output)
 		}
 	}
 	file := typePackCLIFixture(t, "shared_specialization.sec")

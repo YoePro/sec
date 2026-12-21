@@ -16,6 +16,7 @@
 #include "sec/Conversion/SecToLLVM/Passes.h"
 #include "../SecToCore/ScalarContainers.h"
 #include "PhysicalTypes.h"
+#include "OwnedArenas.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
@@ -60,6 +61,12 @@ StringPlan stringPlan(ModuleOp module) {
   return plan;
 }
 
+// The MD-168 Arena value {base, cursor, capacity, allocator} of the plan's
+// address and index widths (layout.md § 21(8)).
+LLVM::LLVMStructType arenaValue(const StringPlan &plan) {
+  return LLVM::LLVMStructType::getLiteral(plan.pointer.getContext(), {plan.pointer, plan.count, plan.count, plan.pointer});
+}
+
 // Whether a type is builtin string or a named chain over it: nominal
 // identity has no bits, so it is the same descriptor (layout.md § 18).
 bool isStringCarrier(Type type) {
@@ -69,9 +76,10 @@ bool isStringCarrier(Type type) {
 }
 
 // Whether a storage element is a value this pass gives a stack slot: a
-// string descriptor or a raw pointer (raw_pointers.md § 33).
+// string descriptor, a raw pointer (raw_pointers.md § 33) or an owned Arena
+// value (layout.md § 21(8)).
 bool isSlotCarrier(Type type) {
-  return isStringCarrier(type) || isa<sec::RawPtrType>(type);
+  return isStringCarrier(type) || isa<sec::RawPtrType, sec::ArenaType>(type);
 }
 
 // Whether a Place operation names a string local's slot itself, with no
@@ -83,7 +91,78 @@ bool isStringSlotPlace(Operation *op) {
   return type && root && isStringCarrier(type.getElementType()) && root.getAddressSpace() == "ordinary";
 }
 
+// The interim provider plan of owned Arena backing until the MD-151
+// catalogs exist (target_profiles.md § 41A(10)).
+constexpr llvm::StringLiteral kInterimHostedProvider = "interim-hosted-profile (pending MD-151)";
+
+// Whether any operation of the module names the interim hosted provider:
+// only an enabled compiler-managed allocation capability puts it there, the
+// same program-wide plan that lets a default Arena grow (arena.md
+// § 131(8)-(11); target_profiles.md § 41A(10)).
+// Rules: rules/memory/arena.md — § 131(8)-(11); rules/platform/target_profiles.md — § 41A(10).
+bool moduleNamesInterimProvider(ModuleOp module) {
+  WalkResult found = module.walk([](Operation *nested) {
+    auto plan = nested->getAttrOfType<StringAttr>("provider_plan");
+    return plan && plan.getValue() == kInterimHostedProvider ? WalkResult::interrupt() : WalkResult::advance();
+  });
+  return found.wasInterrupted();
+}
+
+// Whether a known default ("none") Arena operation sees a growable default:
+// its frozen growth policy acquires a first backing on demand (arena.md
+// § 131(9)), so Reset, the headroom and Release consult the value.
+// Rules: rules/memory/arena.md — § 131(7)-(9).
+bool arenaDefaultGrows(Operation *op) {
+  auto growth = op->getAttrOfType<StringAttr>("growth_kind");
+  auto provider = op->getAttrOfType<StringAttr>("provider_plan");
+  return growth && growth.getValue() == "growable-nonrelocating" && provider &&
+         provider.getValue() == kInterimHostedProvider;
+}
+
+// Whether a terminal Release or implicit destruction may have system-heap
+// backing to return. A known default ("none") has only when it grows; a received Arena
+// with an absent provider holds none it owns; an implicit destruction
+// carries no backing facts, so it reclaims where the module is hosted or
+// names the interim provider anywhere, the only way owned backing arises
+// (arena.md §§ 12(9), 46, 131(7)). Elsewhere no heap symbol is referenced.
+bool arenaReleaseReclaims(Operation *op) {
+  auto backing = op->getAttrOfType<StringAttr>("backing_kind");
+  auto provider = op->getAttrOfType<StringAttr>("provider_plan");
+  if (backing && backing.getValue() == "none")
+    return arenaDefaultGrows(op);
+  if (backing)
+    return !(backing.getValue() == "received" && provider && provider.getValue() == "absent");
+  auto module = op->getParentOfType<ModuleOp>();
+  if (!module)
+    return true;
+  if (auto profile = module->getAttrOfType<StringAttr>("sec.target_profile"); profile && profile.getValue() == "hosted")
+    return true;
+  return moduleNamesInterimProvider(module);
+}
+
+// Whether the module's destruction plan `id` is the compiler-known Arena
+// resource plan, whose implicit destruction is the terminal Release
+// (arena.md § 46; P17 destruction-plan table).
+bool isArenaDestructionPlan(Operation *op, StringRef id) {
+  auto module = op->getParentOfType<ModuleOp>();
+  auto plans = module ? module->getAttrOfType<ArrayAttr>("sec.destruction_plans") : ArrayAttr();
+  if (!plans)
+    return false;
+  for (Attribute attribute : plans) {
+    auto plan = dyn_cast<DictionaryAttr>(attribute);
+    auto identity = plan ? plan.getAs<StringAttr>("id") : StringAttr();
+    if (!identity || identity.getValue() != id)
+      continue;
+    auto kind = plan.getAs<StringAttr>("kind");
+    auto resource = plan.getAs<StringAttr>("resource");
+    return kind && resource && kind.getValue() == "compiler-known-resource" && resource.getValue() == "Arena";
+  }
+  return false;
+}
+
 bool isStringOperation(Operation *op) {
+  if (sec::isLoweredOwnedArenaOperation(op))
+    return true;
   if (auto convert = dyn_cast<sec::NamedConvertOp>(op))
     return isStringCarrier(convert.getValue().getType());
   if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
@@ -99,7 +178,7 @@ bool isStringOperation(Operation *op) {
   // A Place directly on a string local (string += reads and writes it).
   if (isa<sec::PlaceStorageOp, sec::PlaceReadOp, sec::PlaceWriteOp, sec::ReprLoadValidatedOp,
           sec::ReprStoreValidatedOp>(op))
-    return isStringSlotPlace(op);
+    return isStringSlotPlace(op) || sec::isArenaSlotPlace(isa<sec::PlaceStorageOp>(op) ? op->getResult(0) : op->getOperand(0));
   // The schema-20 raw-pointer boundary (raw_pointers.md §§ 9, 32-33).
   return isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp, sec::AsmOp,
              sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
@@ -622,8 +701,58 @@ llvm.func private @__sec_string_decode_next(%a: !llvm.ptr, %n: IN, %o: IN) -> !l
   // Storage comes from fresh nonrelocating sec.system-heap.v1 chunks of at
   // least 64 KiB obtained with malloc; each chunk starts with a 16-byte
   // header whose first word links the previous chunk, so destroy passes
-  // every original base to free exactly once (§ 41A(6)). The adapter never
-  // calls realloc and never moves published storage.
+  // every original base to free exactly once (§ 41A(6)), and whose second
+  // word is the chunk's end. The adapter never calls realloc and never
+  // moves published storage.
+  // An owned Arena (Arena.WithCapacity/Growable, arena.md §§ 12-13) is the
+  // MD-168 value {base, cursor, capacity, allocator} (layout.md § 21(8)); a
+  // move copies the value. Its backing is a list of system-heap chunks. The
+  // first chunk starts with the ArenaDomain record {epoch:u64}, starting at
+  // 0; every chunk keeps a 32-byte header directly below its base: next
+  // (the base of the following retained chunk, or null), the chunk's usable
+  // capacity, first (the first chunk's base) and record (the record's
+  // address), so the value alone reaches the record, the reset target and
+  // every chunk. The header is backing metadata outside `capacity`
+  // (§ 114A); a flags word below `next` records the growth policy the
+  // creator froze (1 growable, 0 fixed; § 14(2)), so a received or
+  // caller-supplied value carries it. __sec_arena_owned_create(capacity,
+  // growable) acquires the first chunk of 48 + capacity bytes and returns {base, status}; status 1 is an
+  // unrepresentable capacity (InvalidSize), 2 a failed malloc (OutOfMemory),
+  // with nothing acquired (target_profiles.md § 41A(7)).
+  // __sec_arena_owned_reset(slot, checked) advances the record's epoch and
+  // rewinds the value to the first chunk with cursor 0, so retained chunks
+  // are reused (arena.md § 35(5)); a checked advance at the maximal epoch is
+  // the panic.arena-epoch-exhaustion endpoint (trap) before anything changes
+  // (arena.md §§ 35(6), 39, 40(1), 42(5)). __sec_arena_owned_release(base,
+  // allocator) returns every chunk, record included, to the system heap
+  // exactly once (§§ 12(9), 35(5), 43, 46); a null base or a null allocator
+  // (no backing, or backing the value does not own) frees nothing.
+  // __sec_arena_has_reset_headroom(slot) is epoch < max (§ 132(4)). The
+  // MD-136 default Arena is {null, 0, 0, null}: without backing it has no
+  // domain record (layout.md § 21(8)), so its epoch mechanism is
+  // eliminated, Reset changes nothing, the headroom is true (§ 132(5)) and
+  // Release frees nothing (§ 131(7)); a statically known default lowers
+  // inline without these helpers unless the program's frozen default plan
+  // grows (§ 131(9)). A received Arena (backing "received") is either kind,
+  // so the helpers decide from the value.
+  // __sec_arena_owned_new(slot, size, align power of two, mode,
+  // defaultgrows) bump-allocates one T. Mode 0 is fixed, 1 growable, 2 the
+  // policy read from the value's flags word. An empty value (null base)
+  // acquires a first backing of max(64, size + align) usable bytes with
+  // its record only when it grows (mode 1, or mode 2 with defaultgrows: the
+  // program's growable default, § 131(9)) and then names the system heap
+  // (@__sec_arena_system_heap) as its allocator so Release returns it. It
+  // aligns base + cursor and checks the end against
+  // capacity without wrapping; a growable Arena that is full moves on to
+  // its next retained chunk, or acquires a fresh nonrelocating chunk of
+  // max(2 * capacity, size + align) usable bytes linked after the last one
+  // (§§ 13(2)-(7)). Only a fitting allocation commits {base, cursor,
+  // capacity}; it zeroes the bytes (the all-zero canonical default of a
+  // scalar T) and returns the dynamic-epoch reference {address, domain
+  // record, current epoch, 0} (layout.md § 22(6)). A fixed Arena that is
+  // full, or a refused chunk, returns status 2 (OutOfMemory) and an
+  // unrepresentable chunk size status 1 (InvalidSize), both with a null
+  // address and nothing changed (§§ 20, 29, 32).
   // __sec_arena_alloc(state, n > 0, align power of two) returns aligned
   // storage, or null for an unrepresentable extent or a null malloc result
   // (§ 41A(7) InvalidSize / OutOfMemory).
@@ -727,6 +856,270 @@ llvm.func private @__sec_arena_destroy(%s: !llvm.ptr) {
   %empty = llvm.mlir.zero : !llvm.struct<(ptr, ptr, ptr)>
   llvm.store %empty, %s : !llvm.struct<(ptr, ptr, ptr)>, !llvm.ptr
   llvm.return
+}
+llvm.func private @__sec_arena_owned_create(%cap: IN, %growable: i1) -> !llvm.struct<(ptr, i8)> {
+  %null = llvm.mlir.zero : !llvm.ptr
+  %overhead = llvm.mlir.constant(48 : IN) : IN
+  %need = llvm.add %cap, %overhead : IN
+  %wrapped = llvm.icmp "ult" %need, %cap : IN
+  %none = llvm.mlir.undef : !llvm.struct<(ptr, i8)>
+  %noneptr = llvm.insertvalue %null, %none[0] : !llvm.struct<(ptr, i8)>
+  llvm.cond_br %wrapped, ^invalid, ^acquire
+^acquire:
+  %start = llvm.call @malloc(%need) : (IN) -> !llvm.ptr
+  %failed = llvm.icmp "eq" %start, %null : !llvm.ptr
+  llvm.cond_br %failed, ^oom, ^ready
+^ready:
+  %zero64 = llvm.mlir.constant(0 : i64) : i64
+  llvm.store %zero64, %start : i64, !llvm.ptr
+  %base = llvm.getelementptr %start[48] : (!llvm.ptr) -> !llvm.ptr, i8
+  %flagsp = llvm.getelementptr %base[-40] : (!llvm.ptr) -> !llvm.ptr, i8
+  %flags = llvm.zext %growable : i1 to IN
+  llvm.store %flags, %flagsp : IN, !llvm.ptr
+  %nextp = llvm.getelementptr %base[-32] : (!llvm.ptr) -> !llvm.ptr, i8
+  %capp = llvm.getelementptr %base[-24] : (!llvm.ptr) -> !llvm.ptr, i8
+  %firstp = llvm.getelementptr %base[-16] : (!llvm.ptr) -> !llvm.ptr, i8
+  %recordp = llvm.getelementptr %base[-8] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %null, %nextp : !llvm.ptr, !llvm.ptr
+  llvm.store %cap, %capp : IN, !llvm.ptr
+  llvm.store %base, %firstp : !llvm.ptr, !llvm.ptr
+  llvm.store %start, %recordp : !llvm.ptr, !llvm.ptr
+  %okstatus = llvm.mlir.constant(0 : i8) : i8
+  %r0 = llvm.insertvalue %base, %none[0] : !llvm.struct<(ptr, i8)>
+  %r1 = llvm.insertvalue %okstatus, %r0[1] : !llvm.struct<(ptr, i8)>
+  llvm.return %r1 : !llvm.struct<(ptr, i8)>
+^invalid:
+  %invalidstatus = llvm.mlir.constant(1 : i8) : i8
+  %i1 = llvm.insertvalue %invalidstatus, %noneptr[1] : !llvm.struct<(ptr, i8)>
+  llvm.return %i1 : !llvm.struct<(ptr, i8)>
+^oom:
+  %oomstatus = llvm.mlir.constant(2 : i8) : i8
+  %o1 = llvm.insertvalue %oomstatus, %noneptr[1] : !llvm.struct<(ptr, i8)>
+  llvm.return %o1 : !llvm.struct<(ptr, i8)>
+}
+llvm.func private @__sec_arena_owned_reset(%slot: !llvm.ptr, %checked: i1) {
+  %basep = llvm.getelementptr %slot[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %cursorp = llvm.getelementptr %slot[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %capp = llvm.getelementptr %slot[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %base = llvm.load %basep : !llvm.ptr -> !llvm.ptr
+  %nobacking = llvm.mlir.zero : !llvm.ptr
+  %empty = llvm.icmp "eq" %base, %nobacking : !llvm.ptr
+  llvm.cond_br %empty, ^done, ^record
+^done:
+  llvm.return
+^record:
+  %recordp = llvm.getelementptr %base[-8] : (!llvm.ptr) -> !llvm.ptr, i8
+  %record = llvm.load %recordp : !llvm.ptr -> !llvm.ptr
+  %e = llvm.load %record : !llvm.ptr -> i64
+  %max = llvm.mlir.constant(-1 : i64) : i64
+  %full = llvm.icmp "eq" %e, %max : i64
+  %stop = llvm.and %checked, %full : i1
+  llvm.cond_br %stop, ^exhausted, ^reset
+^exhausted:
+  "llvm.intr.trap"() : () -> ()
+  llvm.unreachable
+^reset:
+  %one64 = llvm.mlir.constant(1 : i64) : i64
+  %next = llvm.add %e, %one64 : i64
+  llvm.store %next, %record : i64, !llvm.ptr
+  %firstp = llvm.getelementptr %base[-16] : (!llvm.ptr) -> !llvm.ptr, i8
+  %first = llvm.load %firstp : !llvm.ptr -> !llvm.ptr
+  %firstcapp = llvm.getelementptr %first[-24] : (!llvm.ptr) -> !llvm.ptr, i8
+  %firstcap = llvm.load %firstcapp : !llvm.ptr -> IN
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  llvm.store %first, %basep : !llvm.ptr, !llvm.ptr
+  llvm.store %zero, %cursorp : IN, !llvm.ptr
+  llvm.store %firstcap, %capp : IN, !llvm.ptr
+  llvm.return
+}
+llvm.func private @__sec_arena_owned_release(%base: !llvm.ptr, %allocator: !llvm.ptr) {
+  %nobacking = llvm.mlir.zero : !llvm.ptr
+  %nobase = llvm.icmp "eq" %base, %nobacking : !llvm.ptr
+  %noprovider = llvm.icmp "eq" %allocator, %nobacking : !llvm.ptr
+  %empty = llvm.or %nobase, %noprovider : i1
+  llvm.cond_br %empty, ^done, ^chain
+^chain:
+  %firstp = llvm.getelementptr %base[-16] : (!llvm.ptr) -> !llvm.ptr, i8
+  %first = llvm.load %firstp : !llvm.ptr -> !llvm.ptr
+  %recordp = llvm.getelementptr %base[-8] : (!llvm.ptr) -> !llvm.ptr, i8
+  %record = llvm.load %recordp : !llvm.ptr -> !llvm.ptr
+  llvm.br ^loop(%first : !llvm.ptr)
+^loop(%c: !llvm.ptr):
+  %end = llvm.icmp "eq" %c, %nobacking : !llvm.ptr
+  llvm.cond_br %end, ^done, ^free
+^free:
+  %nextp = llvm.getelementptr %c[-32] : (!llvm.ptr) -> !llvm.ptr, i8
+  %after = llvm.load %nextp : !llvm.ptr -> !llvm.ptr
+  %header = llvm.getelementptr %c[-40] : (!llvm.ptr) -> !llvm.ptr, i8
+  %isfirst = llvm.icmp "eq" %c, %first : !llvm.ptr
+  %start = llvm.select %isfirst, %record, %header : i1, !llvm.ptr
+  llvm.call @free(%start) : (!llvm.ptr) -> ()
+  llvm.br ^loop(%after : !llvm.ptr)
+^done:
+  llvm.return
+}
+llvm.mlir.global private constant @__sec_arena_system_heap(0 : i8) : i8
+llvm.func private @__sec_arena_owned_new(%slot: !llvm.ptr, %size: IN, %align: IN, %mode: i8, %defaultgrows: i1) -> !llvm.struct<(ptr, ptr, i64, i8)> {
+  %basep = llvm.getelementptr %slot[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %cursorp = llvm.getelementptr %slot[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %capp = llvm.getelementptr %slot[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %allocatorp = llvm.getelementptr %slot[0, 3] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %base = llvm.load %basep : !llvm.ptr -> !llvm.ptr
+  %cursor = llvm.load %cursorp : !llvm.ptr -> IN
+  %cap = llvm.load %capp : !llvm.ptr -> IN
+  %none = llvm.mlir.zero : !llvm.struct<(ptr, ptr, i64, i8)>
+  %null = llvm.mlir.zero : !llvm.ptr
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %true = llvm.mlir.constant(true) : i1
+  %grows = llvm.mlir.constant(1 : i8) : i8
+  %fromvalue = llvm.mlir.constant(2 : i8) : i8
+  %always = llvm.icmp "eq" %mode, %grows : i8
+  %runtime = llvm.icmp "eq" %mode, %fromvalue : i8
+  %am1 = llvm.sub %align, %one : IN
+  %mask = llvm.sub %zero, %align : IN
+  %nobase = llvm.icmp "eq" %base, %null : !llvm.ptr
+  llvm.cond_br %nobase, ^empty, ^fit(%base, %cursor, %cap : !llvm.ptr, IN, IN)
+^empty:
+  %runtimedefault = llvm.and %runtime, %defaultgrows : i1
+  %firstgrows = llvm.or %always, %runtimedefault : i1
+  llvm.cond_br %firstgrows, ^first, ^oom
+^first:
+  %fsa = llvm.add %size, %align : IN
+  %fwrapsa = llvm.icmp "ult" %fsa, %size : IN
+  %fmin = llvm.mlir.constant(64 : IN) : IN
+  %fsmall = llvm.icmp "ult" %fsa, %fmin : IN
+  %fusable = llvm.select %fsmall, %fmin, %fsa : i1, IN
+  %foverhead = llvm.mlir.constant(48 : IN) : IN
+  %fneed = llvm.add %fusable, %foverhead : IN
+  %fwrapneed = llvm.icmp "ult" %fneed, %fusable : IN
+  %finvalid = llvm.or %fwrapsa, %fwrapneed : i1
+  llvm.cond_br %finvalid, ^invalid, ^firstmalloc
+^firstmalloc:
+  %fstart = llvm.call @malloc(%fneed) : (IN) -> !llvm.ptr
+  %frefused = llvm.icmp "eq" %fstart, %null : !llvm.ptr
+  llvm.cond_br %frefused, ^oom, ^firstlink
+^firstlink:
+  %zero64 = llvm.mlir.constant(0 : i64) : i64
+  llvm.store %zero64, %fstart : i64, !llvm.ptr
+  %fb = llvm.getelementptr %fstart[48] : (!llvm.ptr) -> !llvm.ptr, i8
+  %fflagsp = llvm.getelementptr %fb[-40] : (!llvm.ptr) -> !llvm.ptr, i8
+  %fnextp = llvm.getelementptr %fb[-32] : (!llvm.ptr) -> !llvm.ptr, i8
+  %fcapp = llvm.getelementptr %fb[-24] : (!llvm.ptr) -> !llvm.ptr, i8
+  %ffirstp = llvm.getelementptr %fb[-16] : (!llvm.ptr) -> !llvm.ptr, i8
+  %frecordp = llvm.getelementptr %fb[-8] : (!llvm.ptr) -> !llvm.ptr, i8
+  llvm.store %one, %fflagsp : IN, !llvm.ptr
+  llvm.store %null, %fnextp : !llvm.ptr, !llvm.ptr
+  llvm.store %fusable, %fcapp : IN, !llvm.ptr
+  llvm.store %fb, %ffirstp : !llvm.ptr, !llvm.ptr
+  llvm.store %fstart, %frecordp : !llvm.ptr, !llvm.ptr
+  %heap = llvm.mlir.addressof @__sec_arena_system_heap : !llvm.ptr
+  llvm.store %heap, %allocatorp : !llvm.ptr, !llvm.ptr
+  llvm.br ^fit(%fb, %zero, %fusable : !llvm.ptr, IN, IN)
+^fit(%b: !llvm.ptr, %c: IN, %k: IN):
+  %bi = llvm.ptrtoint %b : !llvm.ptr to IN
+  %at = llvm.add %bi, %c : IN
+  %bumped = llvm.add %at, %am1 : IN
+  %ai = llvm.and %bumped, %mask : IN
+  %nowrap = llvm.icmp "uge" %ai, %at : IN
+  %off = llvm.sub %ai, %bi : IN
+  %end = llvm.add %off, %size : IN
+  %nowrapend = llvm.icmp "uge" %end, %off : IN
+  %inside = llvm.icmp "ule" %end, %k : IN
+  %ok1 = llvm.and %nowrap, %nowrapend : i1
+  %ok = llvm.and %ok1, %inside : i1
+  llvm.cond_br %ok, ^take(%b, %off, %end, %k : !llvm.ptr, IN, IN, IN), ^full(%b, %k : !llvm.ptr, IN)
+^full(%gb: !llvm.ptr, %gk: IN):
+  %gflagsp = llvm.getelementptr %gb[-40] : (!llvm.ptr) -> !llvm.ptr, i8
+  %gflags = llvm.load %gflagsp : !llvm.ptr -> IN
+  %gflag = llvm.icmp "ne" %gflags, %zero : IN
+  %grun = llvm.and %runtime, %gflag : i1
+  %grow = llvm.or %always, %grun : i1
+  llvm.cond_br %grow, ^walk(%gb, %gk : !llvm.ptr, IN), ^oom
+^walk(%wb: !llvm.ptr, %wk: IN):
+  %nextp = llvm.getelementptr %wb[-32] : (!llvm.ptr) -> !llvm.ptr, i8
+  %n = llvm.load %nextp : !llvm.ptr -> !llvm.ptr
+  %last = llvm.icmp "eq" %n, %null : !llvm.ptr
+  llvm.cond_br %last, ^acquire(%wb, %wk : !llvm.ptr, IN), ^retained(%n : !llvm.ptr)
+^retained(%rb: !llvm.ptr):
+  %rcapp = llvm.getelementptr %rb[-24] : (!llvm.ptr) -> !llvm.ptr, i8
+  %rk = llvm.load %rcapp : !llvm.ptr -> IN
+  llvm.br ^fit(%rb, %zero, %rk : !llvm.ptr, IN, IN)
+^acquire(%lb: !llvm.ptr, %lk: IN):
+  %sa = llvm.add %size, %align : IN
+  %wrapsa = llvm.icmp "ult" %sa, %size : IN
+  %dk = llvm.add %lk, %lk : IN
+  %wrapdk = llvm.icmp "ult" %dk, %lk : IN
+  %bigger = llvm.icmp "ugt" %dk, %sa : IN
+  %nodk = llvm.xor %wrapdk, %true : i1
+  %usedk = llvm.and %bigger, %nodk : i1
+  %usable = llvm.select %usedk, %dk, %sa : i1, IN
+  %headersize = llvm.mlir.constant(40 : IN) : IN
+  %need = llvm.add %usable, %headersize : IN
+  %wrapneed = llvm.icmp "ult" %need, %usable : IN
+  %invalidsize = llvm.or %wrapsa, %wrapneed : i1
+  llvm.cond_br %invalidsize, ^invalid, ^malloc
+^malloc:
+  %chunk = llvm.call @malloc(%need) : (IN) -> !llvm.ptr
+  %refused = llvm.icmp "eq" %chunk, %null : !llvm.ptr
+  llvm.cond_br %refused, ^oom, ^link
+^link:
+  %nb = llvm.getelementptr %chunk[40] : (!llvm.ptr) -> !llvm.ptr, i8
+  %nnextp = llvm.getelementptr %chunk[8] : (!llvm.ptr) -> !llvm.ptr, i8
+  %ncapp = llvm.getelementptr %chunk[16] : (!llvm.ptr) -> !llvm.ptr, i8
+  %nfirstp = llvm.getelementptr %chunk[24] : (!llvm.ptr) -> !llvm.ptr, i8
+  %nrecordp = llvm.getelementptr %chunk[32] : (!llvm.ptr) -> !llvm.ptr, i8
+  %lfirstp = llvm.getelementptr %lb[-16] : (!llvm.ptr) -> !llvm.ptr, i8
+  %lrecordp = llvm.getelementptr %lb[-8] : (!llvm.ptr) -> !llvm.ptr, i8
+  %lnextp = llvm.getelementptr %lb[-32] : (!llvm.ptr) -> !llvm.ptr, i8
+  %lfirst = llvm.load %lfirstp : !llvm.ptr -> !llvm.ptr
+  %lrecord = llvm.load %lrecordp : !llvm.ptr -> !llvm.ptr
+  llvm.store %one, %chunk : IN, !llvm.ptr
+  llvm.store %null, %nnextp : !llvm.ptr, !llvm.ptr
+  llvm.store %usable, %ncapp : IN, !llvm.ptr
+  llvm.store %lfirst, %nfirstp : !llvm.ptr, !llvm.ptr
+  llvm.store %lrecord, %nrecordp : !llvm.ptr, !llvm.ptr
+  llvm.store %nb, %lnextp : !llvm.ptr, !llvm.ptr
+  llvm.br ^fit(%nb, %zero, %usable : !llvm.ptr, IN, IN)
+^take(%tb: !llvm.ptr, %toff: IN, %tend: IN, %tk: IN):
+  llvm.store %tb, %basep : !llvm.ptr, !llvm.ptr
+  llvm.store %tend, %cursorp : IN, !llvm.ptr
+  llvm.store %tk, %capp : IN, !llvm.ptr
+  %p = llvm.getelementptr %tb[%toff] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %z8 = llvm.mlir.constant(0 : i8) : i8
+  "llvm.intr.memset"(%p, %z8, %size) <{isVolatile = false}> : (!llvm.ptr, i8, IN) -> ()
+  %trecordp = llvm.getelementptr %tb[-8] : (!llvm.ptr) -> !llvm.ptr, i8
+  %domain = llvm.load %trecordp : !llvm.ptr -> !llvm.ptr
+  %epoch = llvm.load %domain : !llvm.ptr -> i64
+  %r0 = llvm.insertvalue %p, %none[0] : !llvm.struct<(ptr, ptr, i64, i8)>
+  %r1 = llvm.insertvalue %domain, %r0[1] : !llvm.struct<(ptr, ptr, i64, i8)>
+  %r2 = llvm.insertvalue %epoch, %r1[2] : !llvm.struct<(ptr, ptr, i64, i8)>
+  llvm.return %r2 : !llvm.struct<(ptr, ptr, i64, i8)>
+^oom:
+  %oomstatus = llvm.mlir.constant(2 : i8) : i8
+  %o1 = llvm.insertvalue %oomstatus, %none[3] : !llvm.struct<(ptr, ptr, i64, i8)>
+  llvm.return %o1 : !llvm.struct<(ptr, ptr, i64, i8)>
+^invalid:
+  %invalidstatus = llvm.mlir.constant(1 : i8) : i8
+  %i1v = llvm.insertvalue %invalidstatus, %none[3] : !llvm.struct<(ptr, ptr, i64, i8)>
+  llvm.return %i1v : !llvm.struct<(ptr, ptr, i64, i8)>
+}
+llvm.func private @__sec_arena_has_reset_headroom(%slot: !llvm.ptr) -> i1 {
+  %basep = llvm.getelementptr %slot[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %base = llvm.load %basep : !llvm.ptr -> !llvm.ptr
+  %nobacking = llvm.mlir.zero : !llvm.ptr
+  %empty = llvm.icmp "eq" %base, %nobacking : !llvm.ptr
+  %yes = llvm.mlir.constant(true) : i1
+  llvm.cond_br %empty, ^done(%yes : i1), ^record
+^record:
+  %recordp = llvm.getelementptr %base[-8] : (!llvm.ptr) -> !llvm.ptr, i8
+  %record = llvm.load %recordp : !llvm.ptr -> !llvm.ptr
+  %e = llvm.load %record : !llvm.ptr -> i64
+  %max = llvm.mlir.constant(-1 : i64) : i64
+  %room = llvm.icmp "ne" %e, %max : i64
+  llvm.br ^done(%room : i1)
+^done(%result: i1):
+  llvm.return %result : i1
 }
 llvm.func private @__sec_string_concat_try(%s: !llvm.ptr, %parts: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN, i8)> {
   %zero = llvm.mlir.constant(0 : IN) : IN
@@ -1383,7 +1776,7 @@ llvm.func private @__sec_format_decimal(%buf: !llvm.ptr, %c: i128, %scale: i32) 
     OpBuilder builder(module.getBodyRegion());
     builder.setInsertionPointToEnd(module.getBody());
     for (Operation &op : llvm::make_early_inc_range(parsed->getBody()->getOperations()))
-      if (auto func = dyn_cast<LLVM::LLVMFuncOp>(op); func && !module.lookupSymbol(func.getSymName()))
+      if (auto symbol = dyn_cast<SymbolOpInterface>(op); symbol && !module.lookupSymbol(symbol.getName()))
         builder.clone(op);
     return module.lookupSymbol<LLVM::LLVMFuncOp>(name);
   }
@@ -2252,6 +2645,479 @@ private:
   }
 };
 
+// sec.arena.create_owned_fixed / create_growable over the hosted provider:
+// the Arena value, the failure flag and the AllocationError carrier,
+// InvalidSize (2) for status 1 and OutOfMemory (0) for status 2 (arena.md
+// §§ 12, 13, 29; target_profiles.md § 41A(7)).
+// Rules: rules/memory/arena.md — §§ 12(1)-(10), 13(1)-(7), 29;
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 111-112.
+template <typename Op>
+class ArenaCreateLowering : public StringPattern<Op> {
+public:
+  using StringPattern<Op>::StringPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    LLVM::LLVMFuncOp create = this->shared.helpers.arena("__sec_arena_owned_create");
+    Type errorType = this->getTypeConverter()->convertType(op->getResult(2).getType());
+    auto carrier = dyn_cast_or_null<IntegerType>(errorType);
+    if (!create || !carrier)
+      return failure();
+    Location loc = op.getLoc();
+    const StringPlan &plan = this->shared.plan;
+    Value capacity = bridge(rewriter, loc, adaptor.getOperands()[0], plan.count);
+    // The value's first chunk records its frozen growth policy (§ 14(2)).
+    Value growable = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(),
+                                                       rewriter.getBoolAttr(isa<sec::ArenaCreateGrowableOp>(op)));
+    Value called = rewriter.create<LLVM::CallOp>(loc, create, ValueRange{capacity, growable}).getResult();
+    Value base = rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{0});
+    Value status = rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{1});
+    // {base, cursor 0, capacity, allocator = the selected context}.
+    Value state = rewriter.create<LLVM::UndefOp>(loc, arenaValue(plan));
+    state = rewriter.create<LLVM::InsertValueOp>(loc, state, base, ArrayRef<int64_t>{0});
+    state = rewriter.create<LLVM::InsertValueOp>(loc, state, constantCount(rewriter, loc, plan.count, 0), ArrayRef<int64_t>{1});
+    state = rewriter.create<LLVM::InsertValueOp>(loc, state, capacity, ArrayRef<int64_t>{2});
+    state = rewriter.create<LLVM::InsertValueOp>(loc, state, adaptor.getOperands()[1], ArrayRef<int64_t>{3});
+    Type i8 = rewriter.getI8Type();
+    Value failed = rewriter.create<LLVM::ICmpOp>(
+        loc, LLVM::ICmpPredicate::ne, status, rewriter.create<LLVM::ConstantOp>(loc, i8, rewriter.getI8IntegerAttr(0)));
+    Value invalid = rewriter.create<LLVM::ICmpOp>(
+        loc, LLVM::ICmpPredicate::eq, status, rewriter.create<LLVM::ConstantOp>(loc, i8, rewriter.getI8IntegerAttr(1)));
+    Type signless = IntegerType::get(op->getContext(), carrier.getWidth());
+    Value code = rewriter.create<LLVM::SelectOp>(
+        loc, invalid, rewriter.create<LLVM::ConstantOp>(loc, signless, rewriter.getIntegerAttr(signless, 2)),
+        rewriter.create<LLVM::ConstantOp>(loc, signless, rewriter.getIntegerAttr(signless, 0)));
+    rewriter.replaceOp(op, {state, failed, bridge(rewriter, loc, code, errorType)});
+    return success();
+  }
+};
+
+// sec.arena.create_default: the MD-136 empty default Arena {null, 0, 0,
+// null}, infallible and allocation-free (arena.md § 131(1)-(4)).
+// Rules: rules/memory/arena.md — § 131(1)-(4), (12); rules/memory/layout.md — § 21(8).
+class ArenaCreateDefaultLowering : public StringPattern<sec::ArenaCreateDefaultOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::ArenaCreateDefaultOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::ZeroOp>(op, arenaValue(shared.plan));
+    return success();
+  }
+};
+
+// sec.arena.reset of an owned Arena local: the checked (or proven-bounded)
+// epoch advance and cursor restart of the value in the local's slot
+// (arena.md §§ 35, 38-42; MD-140).
+// Rules: rules/memory/arena.md — §§ 35(1)-(6), 39(1)-(5), 40(1), 40(4), 42(5).
+class ArenaResetLowering : public StringPattern<sec::ArenaResetOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::ArenaResetOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    Location loc = op.getLoc();
+    if (op.getBackingKind() == "none" && !arenaDefaultGrows(op)) {
+      // A known default has no record: Reset only restarts the cursor.
+      Value cursor = rewriter.create<LLVM::GEPOp>(loc, shared.plan.pointer, arenaValue(shared.plan), adaptor.getOperands()[0],
+                                                  ArrayRef<LLVM::GEPArg>{0, 1});
+      rewriter.create<LLVM::StoreOp>(loc, rewriter.create<LLVM::ConstantOp>(loc, shared.plan.count, 0), cursor);
+      rewriter.eraseOp(op);
+      return success();
+    }
+    LLVM::LLVMFuncOp reset = shared.helpers.arena("__sec_arena_owned_reset");
+    if (!reset)
+      return failure();
+    bool checked = op->getAttrOfType<StringAttr>("epoch_advance").getValue() == "checked";
+    Value flag = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(), rewriter.getBoolAttr(checked));
+    rewriter.create<LLVM::CallOp>(loc, reset, ValueRange{adaptor.getOperands()[0], flag});
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
+// sec.arena.has_reset_headroom: whether the 64-bit epoch can still advance
+// (arena.md § 132; MD-153).
+// Rules: rules/memory/arena.md — § 132(3)-(5), (11).
+class ArenaHeadroomLowering : public StringPattern<sec::ArenaHasResetHeadroomOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::ArenaHasResetHeadroomOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    Location loc = op.getLoc();
+    Value room;
+    if (op.getBackingKind() == "none" && !arenaDefaultGrows(op)) {
+      // A known default's epoch mechanism is eliminated (§ 132(5)).
+      room = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(), rewriter.getBoolAttr(true));
+    } else {
+      LLVM::LLVMFuncOp headroom = shared.helpers.arena("__sec_arena_has_reset_headroom");
+      if (!headroom)
+        return failure();
+      room = rewriter.create<LLVM::CallOp>(loc, headroom, ValueRange{adaptor.getOperands()[0]}).getResult();
+    }
+    Type result = getTypeConverter()->convertType(op->getResult(0).getType());
+    rewriter.replaceOp(op, bridge(rewriter, loc, room, result));
+    return success();
+  }
+};
+
+// The terminal Release of an owned Arena: sec.arena.release and
+// sec.arena.destroy of a value, and own.destroy_value/own.destroy_place
+// under the Arena resource plan, the implicit destruction the cleanup
+// expansion placed (arena.md §§ 43-46; destruction.md § 7).
+// Rules: rules/memory/arena.md — §§ 12(9), 35(5), 43(5), 45(1), 46(1)-(5).
+template <typename Op>
+class ArenaReleaseLowering : public StringPattern<Op> {
+public:
+  using StringPattern<Op>::StringPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    if (!arenaReleaseReclaims(op)) {
+      // No backing this value may own exists here: nothing to return.
+      rewriter.eraseOp(op);
+      return success();
+    }
+    LLVM::LLVMFuncOp release = this->shared.helpers.arena("__sec_arena_owned_release");
+    if (!release)
+      return failure();
+    Location loc = op.getLoc();
+    // Base and allocator are the value's first and last fields, read from
+    // the slot for a Place.
+    Value value = isa<sec::OwnDestroyPlaceOp>(op)
+                      ? rewriter.create<LLVM::LoadOp>(loc, arenaValue(this->shared.plan), adaptor.getOperands()[0]).getResult()
+                      : adaptor.getOperands()[0];
+    Value base = rewriter.create<LLVM::ExtractValueOp>(loc, value, ArrayRef<int64_t>{0});
+    Value allocator = rewriter.create<LLVM::ExtractValueOp>(loc, value, ArrayRef<int64_t>{3});
+    rewriter.create<LLVM::CallOp>(loc, release, ValueRange{base, allocator});
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
+// The slot of an owned Arena local: initialization stores the value and a
+// move reads it out (P17 own.initialize_place / own.move_from_place).
+// Rules: rules/memory/arena.md — §§ 7(3), 43(6); rules/memory/destruction.md — § 13.
+class ArenaInitializePlaceLowering : public StringPattern<sec::OwnInitializePlaceOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::OwnInitializePlaceOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, adaptor.getValue(), adaptor.getPlace());
+    return success();
+  }
+};
+
+class ArenaMoveFromPlaceLowering : public StringPattern<sec::OwnMoveFromPlaceOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::OwnMoveFromPlaceOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(op, arenaValue(shared.plan), adaptor.getPlace());
+    return success();
+  }
+};
+
+// own.move of an Arena value: ownership transfers, the bits do not change
+// (arena.md § 7(3)-(7)).
+// P26-07 slice: an address-only Arena reference is the referent slot's
+// address, so a proven borrow and a dereference both pass that address on
+// unchanged (reference_model.md § 13; arena.md §§ 4.2, 51, 68). The
+// dereference of a dynamic-epoch reference is its address field (layout.md
+// § 22(6)); its validity was checked by the dominating ref.is_valid.
+// Rules: rules/memory/reference_model.md — § 13; rules/memory/arena.md — §§ 51, 68;
+// rules/memory/layout.md — § 22(6).
+template <typename Op>
+class ArenaAddressLowering : public StringPattern<Op> {
+public:
+  using StringPattern<Op>::StringPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    Value reference = adaptor.getOperands()[0];
+    if (isa<LLVM::LLVMStructType>(reference.getType()))
+      reference = rewriter.create<LLVM::ExtractValueOp>(op.getLoc(), reference, ArrayRef<int64_t>{0});
+    rewriter.replaceOp(op, reference);
+    return success();
+  }
+};
+
+// sec.arena.new of a scalar T on a fixed or growable owned Arena local: the
+// bump allocation (and growth) of __sec_arena_owned_new, its dynamic-epoch
+// reference, the failure flag (a null address) and AllocationError
+// OutOfMemory (0) or InvalidSize (2) (arena.md §§ 13, 20, 29, 32;
+// layout.md § 22(6)).
+// Rules: rules/memory/arena.md — §§ 13, 16-17, 20, 24-25, 29, 32;
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 113-114.
+class ArenaNewLowering : public StringPattern<sec::ArenaNewOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::ArenaNewOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    // layout_plan "resolved:<type>:size=<bytes>:align=<bytes>:plan=<key>".
+    uint64_t size = 0, align = 0;
+    bool sized = false, aligned = false;
+    SmallVector<StringRef> parts;
+    StringRef(*op.getLayoutPlan()).split(parts, ':');
+    for (StringRef part : parts) {
+      if (part.consume_front("size="))
+        sized = !part.getAsInteger(10, size);
+      else if (part.consume_front("align="))
+        aligned = !part.getAsInteger(10, align);
+    }
+    LLVM::LLVMFuncOp allocate = shared.helpers.arena("__sec_arena_owned_new");
+    Type errorType = getTypeConverter()->convertType(op.getError().getType());
+    auto carrier = dyn_cast_or_null<IntegerType>(errorType);
+    if (!sized || !aligned || align == 0 || (align & (align - 1)) != 0 || !allocate || !carrier)
+      return failure();
+    Location loc = op.getLoc();
+    const StringPlan &plan = shared.plan;
+    // Mode 0 fixed, 1 growable (an owned Growable, or a growable default
+    // whose first backing this may acquire), 2 the policy the value's
+    // creator froze, read from its first chunk at run time (§ 14(2)); an
+    // empty received value grows only under the program's growable default.
+    StringRef backing = op.getBackingKind();
+    bool growable = op.getGrowthKind() == "growable-nonrelocating";
+    int mode = backing == "owned" || backing == "none" ? (growable ? 1 : 0) : 2;
+    auto module = op->getParentOfType<ModuleOp>();
+    bool defaultGrows = module && moduleNamesInterimProvider(module);
+    Value sizeValue = constantCount(rewriter, loc, plan.count, size);
+    Value alignValue = constantCount(rewriter, loc, plan.count, align);
+    Value modeValue = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI8Type(), rewriter.getI8IntegerAttr(mode));
+    Value grows = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(), rewriter.getBoolAttr(defaultGrows));
+    Value called =
+        rewriter
+            .create<LLVM::CallOp>(loc, allocate, ValueRange{adaptor.getArena(), sizeValue, alignValue, modeValue, grows})
+            .getResult();
+    // {address, domain, epoch} of the dynamic-epoch reference (§ 22(6)).
+    Type referenceType = getTypeConverter()->convertType(op.getReference().getType());
+    Value reference = rewriter.create<LLVM::UndefOp>(loc, referenceType);
+    for (int64_t field = 0; field < 3; ++field)
+      reference = rewriter.create<LLVM::InsertValueOp>(
+          loc, reference, rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{field}),
+          ArrayRef<int64_t>{field});
+    Value address = rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{0});
+    Value status = rewriter.create<LLVM::ExtractValueOp>(loc, called, ArrayRef<int64_t>{3});
+    Value failed = rewriter.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::eq, address,
+                                                 rewriter.create<LLVM::ZeroOp>(loc, plan.pointer));
+    // Status 1 is InvalidSize (2), anything else OutOfMemory (0).
+    Type signless = IntegerType::get(op->getContext(), carrier.getWidth());
+    Value invalid = rewriter.create<LLVM::ICmpOp>(
+        loc, LLVM::ICmpPredicate::eq, status,
+        rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI8Type(), rewriter.getI8IntegerAttr(1)));
+    Value code = rewriter.create<LLVM::SelectOp>(
+        loc, invalid, rewriter.create<LLVM::ConstantOp>(loc, signless, rewriter.getIntegerAttr(signless, 2)),
+        rewriter.create<LLVM::ConstantOp>(loc, signless, rewriter.getIntegerAttr(signless, 0)));
+    rewriter.replaceOp(op, {reference, failed, bridge(rewriter, loc, code, errorType)});
+    return success();
+  }
+};
+
+// sec.ref.is_valid of a dynamic-epoch reference: its domain record still
+// holds the expected epoch (reference_model.md §§ 33-34, 45).
+// Rules: rules/memory/reference_model.md — §§ 33-34, 45; rules/memory/layout.md — § 22(6).
+class EpochValidLowering : public StringPattern<sec::RefIsValidOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RefIsValidOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    Location loc = op.getLoc();
+    Value reference = adaptor.getOperands()[0];
+    Value domain = rewriter.create<LLVM::ExtractValueOp>(loc, reference, ArrayRef<int64_t>{1});
+    Value expected = rewriter.create<LLVM::ExtractValueOp>(loc, reference, ArrayRef<int64_t>{2});
+    Value current = rewriter.create<LLVM::LoadOp>(loc, rewriter.getI64Type(), domain);
+    Value valid = rewriter.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::eq, current, expected);
+    rewriter.replaceOp(op, bridge(rewriter, loc, valid, getTypeConverter()->convertType(op.getResult().getType())));
+    return success();
+  }
+};
+
+// The referent read and write through a validated dynamic-epoch reference
+// are an ordinary load and store at its address (P15 §§ 44-46), also in
+// their schema-20 trivial-admission representation form (P24 § 36).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 44-46;
+// rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 35-37.
+template <typename Op>
+class EpochPlaceReadLowering : public StringPattern<Op> {
+public:
+  using StringPattern<Op>::StringPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isEpochReferentPlace(op->getOperand(0)))
+      return failure();
+    Type result = this->getTypeConverter()->convertType(op->getResult(0).getType());
+    // The referent holds the placed physical value raw Read moves (a bool
+    // is one byte, a struct its placed layout; layout.md §§ 13, 22(6)).
+    auto placeType = dyn_cast<sec::PlaceType>(op->getOperand(0).getType());
+    if (!placeType || !result)
+      return failure();
+    Type element = placeType.getElementType();
+    Type machine = rawPointee(element, this->shared.plan, op);
+    if (!machine)
+      return failure();
+    Value loaded = rewriter.create<LLVM::LoadOp>(op.getLoc(), machine, adaptor.getOperands()[0]);
+    if (isBoolPointee(element))
+      loaded = rewriter.create<LLVM::TruncOp>(op.getLoc(), rewriter.getI1Type(), loaded);
+    rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), loaded, result));
+    return success();
+  }
+};
+
+template <typename Op>
+class EpochPlaceWriteLowering : public StringPattern<Op> {
+public:
+  using StringPattern<Op>::StringPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isEpochReferentPlace(op->getOperand(0)))
+      return failure();
+    auto placeType = dyn_cast<sec::PlaceType>(op->getOperand(0).getType());
+    if (!placeType)
+      return failure();
+    Type element = placeType.getElementType();
+    Type machine = rawPointee(element, this->shared.plan, op);
+    if (!machine)
+      return failure();
+    Value value = adaptor.getOperands()[1];
+    if (isBoolPointee(element))
+      value = rewriter.create<LLVM::ZExtOp>(op.getLoc(), machine, bridge(rewriter, op.getLoc(), value, rewriter.getI1Type()));
+    else
+      value = bridge(rewriter, op.getLoc(), value, machine);
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, value, adaptor.getOperands()[0]);
+    return success();
+  }
+};
+
+// sec.place.field (or its schema-20 sec.repr.project_field) below the
+// referent of a dynamic-epoch reference: the field's address in the
+// struct's placed physical layout, the same GEP raw field addresses use, so
+// it agrees with whole-referent loads and stores (layout.md §§ 13, 22(6);
+// raw_pointers.md § 33(5)).
+// Rules: rules/memory/layout.md — §§ 11-13, 22(6); rules/memory/reference_model.md — § 45.
+template <typename Op>
+class EpochPlaceFieldLowering : public StringPattern<Op> {
+public:
+  using StringPattern<Op>::StringPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isEpochReferentPlace(op.getBase()))
+      return failure();
+    auto placeType = dyn_cast<sec::PlaceType>(op.getBase().getType());
+    if (!placeType)
+      return failure();
+    Type aggregate = placeType.getElementType();
+    Type machine = rawPointee(aggregate, this->shared.plan, op);
+    int64_t position = sec::rawPointeeFieldPosition(op->template getParentOfType<ModuleOp>(), aggregate, op.getField());
+    if (!machine || position < 0)
+      return op.emitError("[unsupported-lowering] Arena referent field without a placed struct");
+    rewriter.replaceOpWithNewOp<LLVM::GEPOp>(op, this->shared.plan.pointer, machine, adaptor.getBase(),
+                                             ArrayRef<LLVM::GEPArg>{0, static_cast<int32_t>(position)});
+    return success();
+  }
+};
+
+// sec.place.array_element (or its schema-20 sec.repr.project_element)
+// below the referent of a dynamic-epoch reference: element `index` of the
+// fixed array's placed physical type. Its bounds were proven or tested by
+// the dominating guard, so the index is used zero-extended (layout.md
+// §§ 12, 22(6); raw_pointers.md § 33(5)).
+// Rules: rules/memory/layout.md — §§ 12, 22(6); rules/collections/arrays.md — bounds checks.
+template <typename Op>
+class EpochPlaceElementLowering : public StringPattern<Op> {
+public:
+  using StringPattern<Op>::StringPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isEpochReferentPlace(op.getBase()))
+      return failure();
+    auto placeType = dyn_cast<sec::PlaceType>(op.getBase().getType());
+    if (!placeType)
+      return failure();
+    Type machine = rawPointee(placeType.getElementType(), this->shared.plan, op);
+    auto index = dyn_cast<IntegerType>(adaptor.getIndex().getType());
+    if (!machine || !index)
+      return op.emitError("[unsupported-lowering] Arena referent element without a placed array");
+    Location loc = op.getLoc();
+    Value position = signlessValue(rewriter, loc, adaptor.getIndex());
+    IntegerType count = this->shared.plan.count;
+    if (index.getWidth() < count.getWidth())
+      position = rewriter.create<LLVM::ZExtOp>(loc, count, position);
+    else if (index.getWidth() > count.getWidth())
+      position = rewriter.create<LLVM::TruncOp>(loc, count, position);
+    rewriter.replaceOpWithNewOp<LLVM::GEPOp>(op, this->shared.plan.pointer, machine, adaptor.getBase(),
+                                             ArrayRef<LLVM::GEPArg>{0, position});
+    return success();
+  }
+};
+
+// sec.place.array_index_in_bounds on a fixed array below the referent of a
+// dynamic-epoch reference: 0 <= index < length, compared in the index's own
+// width (a length it cannot reach admits every non-negative index); the
+// failing edge is the guard's fail.bounds (arrays.md bounds checks).
+// Rules: rules/collections/arrays.md — bounds checks; rules/memory/layout.md — § 12.
+class EpochIndexInBoundsLowering : public StringPattern<sec::PlaceArrayIndexInBoundsOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::PlaceArrayIndexInBoundsOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isEpochReferentPlace(op.getBase()))
+      return failure();
+    Type element = cast<sec::PlaceType>(op.getBase().getType()).getElementType();
+    while (auto named = dyn_cast<sec::NamedType>(element))
+      element = named.getBase();
+    auto array = dyn_cast<sec::ArrayType>(element);
+    uint64_t length = 0;
+    Location loc = op.getLoc();
+    Value index = signlessValue(rewriter, loc, adaptor.getIndex());
+    auto carrier = dyn_cast<IntegerType>(index.getType());
+    if (!array || array.getLength().getValue().getAsInteger(10, length) || !carrier)
+      return failure();
+    bool fits = carrier.getWidth() >= 64 ||
+                length < (uint64_t(1) << (carrier.getWidth() - (op.getIndexSigned() ? 1 : 0)));
+    Value inBounds;
+    if (fits)
+      inBounds = rewriter.create<LLVM::ICmpOp>(
+          loc, LLVM::ICmpPredicate::ult, index,
+          rewriter.create<LLVM::ConstantOp>(loc, carrier, rewriter.getIntegerAttr(carrier, length)));
+    else
+      inBounds = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI1Type(), rewriter.getBoolAttr(true));
+    if (op.getIndexSigned())
+      inBounds = rewriter.create<LLVM::AndOp>(
+          loc, inBounds,
+          rewriter.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::sge, index,
+                                        rewriter.create<LLVM::ConstantOp>(loc, carrier, rewriter.getIntegerAttr(carrier, 0))));
+    rewriter.replaceOp(op, inBounds);
+    return success();
+  }
+};
+
+class ArenaMoveLowering : public StringPattern<sec::OwnMoveOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::OwnMoveOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    rewriter.replaceOp(op, adaptor.getOperands()[0]);
+    return success();
+  }
+};
+
 class StringFunctionLowering : public OpConversionPattern<func::FuncOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
@@ -2349,7 +3215,7 @@ public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::PlaceStorageOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    if (!isStringSlotPlace(op))
+    if (!isStringSlotPlace(op) && !sec::isArenaSlotPlace(op.getResult()))
       return failure();
     rewriter.replaceOp(op, adaptor.getStorage());
     return success();
@@ -2453,6 +3319,188 @@ public:
   }
 };
 
+} // namespace
+
+// Whether a Place is an ordinary local Arena slot with no projection.
+bool sec::isArenaSlotPlace(Value place) {
+  auto type = dyn_cast<sec::PlaceType>(place.getType());
+  auto root = place.getDefiningOp<sec::PlaceStorageOp>();
+  return type && root && isa<sec::ArenaType>(type.getElementType()) && root.getAddressSpace() == "ordinary";
+}
+
+// Whether a type is `ref Arena` or `ref mut Arena`.
+bool sec::isArenaReferenceType(Type type) {
+  if (auto shared = dyn_cast<sec::RefType>(type))
+    return isa<sec::ArenaType>(shared.getElementType());
+  if (auto exclusive = dyn_cast<sec::RefMutType>(type))
+    return isa<sec::ArenaType>(exclusive.getElementType());
+  return false;
+}
+
+// Whether a Place is an Arena slot reached whole: a local's own slot or the
+// referent of an address-only Arena reference (P26-07 slice;
+// reference_model.md § 13), whose address is that slot.
+bool sec::isArenaReferentPlace(Value place) {
+  if (isArenaSlotPlace(place))
+    return true;
+  auto deref = place.getDefiningOp<sec::PlaceDerefOp>();
+  auto type = dyn_cast<sec::PlaceType>(place.getType());
+  return deref && type && isa<sec::ArenaType>(type.getElementType()) && isArenaReferenceType(deref.getReference().getType());
+}
+
+// Whether a type is the dynamic-epoch `ref mut T` of a native Arena.New[T]:
+// a bool, integer, float, char or rune referent, semantic or already
+// resolved to its carrier, or a struct of such fields. No other `ref mut` of such a referent reaches the
+// native track, so the type selects the {address, domain, epoch} value of
+// layout.md § 22(6) (P26-08/P26-16 slice).
+bool sec::isEpochReferenceType(Type type) {
+  auto reference = dyn_cast<sec::RefMutType>(type);
+  return reference && isEpochReferentElement(reference.getElementType());
+}
+
+// Whether a type may be the referent of a native Arena.New[T], or a stored
+// field or element of one: a bool, integer, float, char or rune (a named
+// one through its base), an integer enum (its carrier), or a non-empty fixed
+// array or struct whose elements or fields all are such types.
+// Rules: rules/memory/arena.md — §§ 19, 24-25; rules/memory/layout.md — §§ 13, 18, 22(6).
+bool sec::isEpochReferentElement(Type element) {
+  while (auto named = dyn_cast<sec::NamedType>(element))
+    element = named.getBase();
+  if (auto structType = dyn_cast<sec::StructType>(element))
+    return !structType.getFields().empty() && llvm::all_of(structType.getFields(), [](Attribute attribute) {
+             return isEpochReferentElement(cast<sec::StructFieldAttr>(attribute).getType());
+           });
+  if (auto enumType = dyn_cast<sec::EnumType>(element))
+    return enumType.getRepresentation() == "integer" &&
+           isa<IntegerType, sec::IntType, sec::UIntType>(enumType.getUnderlying());
+  if (auto array = dyn_cast<sec::ArrayType>(element)) {
+    uint64_t length = 0;
+    return !array.getLength().getValue().getAsInteger(10, length) && length > 0 &&
+           isEpochReferentElement(array.getElementType());
+  }
+  return isa<IntegerType, Float32Type, Float64Type, sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
+             sec::RuneType>(element);
+}
+
+// Whether a Place is the referent of a dynamic-epoch reference, or a stored
+// field path below it.
+bool sec::isEpochReferentPlace(Value place) {
+  if (auto field = place.getDefiningOp<sec::PlaceFieldOp>())
+    return isEpochReferentPlace(field.getBase());
+  if (auto field = place.getDefiningOp<sec::ReprProjectFieldOp>())
+    return isEpochReferentPlace(field.getBase());
+  if (auto element = place.getDefiningOp<sec::PlaceArrayElementOp>())
+    return isEpochReferentPlace(element.getBase());
+  if (auto element = place.getDefiningOp<sec::ReprProjectElementOp>())
+    return isEpochReferentPlace(element.getBase());
+  auto deref = place.getDefiningOp<sec::PlaceDerefOp>();
+  return deref && isEpochReferenceType(deref.getReference().getType());
+}
+
+// Whether a Place is the read-only value root of a dynamic-epoch reference
+// holder, which sec-lower-strings folds into the held value itself.
+static bool isEpochHolderPlace(Value place) {
+  auto root = place.getDefiningOp<sec::PlaceValueOp>();
+  return root && sec::isEpochReferenceType(root->getOperand(0).getType());
+}
+
+// The owned-Arena subset sec-lower-strings lowers natively: owned backing
+// from the interim hosted provider (MD-151 catalog pending) or the MD-136
+// empty default without backing, the 64-bit
+// runtime epoch with a checked or proven-bounded advance, and handles held
+// in ordinary local slots. Borrowed, static and target-provided
+// Arenas, New/Alloc and every other plan stay at the lowering-support gate.
+// Rules: rules/memory/arena.md — §§ 12-13, 35-46, 132;
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 111-117.
+bool sec::isLoweredOwnedArenaOperation(Operation *op) {
+  auto text = [op](StringRef name) {
+    auto attribute = op->getAttrOfType<StringAttr>(name);
+    return attribute ? attribute.getValue() : StringRef();
+  };
+  auto width = op->getAttrOfType<IntegerAttr>("epoch_width");
+  // An empty default (backing "none") needs no provider (arena.md § 131(3));
+  // a received Arena returns backing through the interim hosted provider,
+  // or holds none that it could return where that provider is absent.
+  StringRef provider = text("provider_plan");
+  bool hosted = (text("backing_kind") == "owned" && provider == kInterimHostedProvider) || text("backing_kind") == "none" ||
+                (text("backing_kind") == "received" && (provider == kInterimHostedProvider || provider == "absent"));
+  if (isa<sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp>(op))
+    return text("backing_kind") == "owned" && hosted && isa<sec::ArenaType>(op->getResult(0).getType());
+  if (isa<sec::ArenaCreateDefaultOp>(op))
+    return text("backing_kind") == "none" && isa<sec::ArenaType>(op->getResult(0).getType());
+  if (isa<sec::ArenaReleaseOp, sec::ArenaDestroyOp>(op))
+    return hosted && isa<sec::ArenaType>(op->getOperand(0).getType());
+  // P26-07 slice: Reset and the headroom read through an address-only
+  // `ref mut Arena` reach the caller's slot; the value says at run time
+  // whether it is a default or owns its backing.
+  if (text("backing_kind") == "caller-supplied" && text("growth_kind") == "caller-supplied")
+    hosted = true;
+  if (isa<sec::ArenaResetOp>(op))
+    return hosted && width && width.getInt() == 64 && isArenaReferentPlace(op->getOperand(0)) &&
+           (text("epoch_advance") == "checked" || text("epoch_advance") == "proven-bounded");
+  if (isa<sec::ArenaHasResetHeadroomOp>(op))
+    return hosted && width && width.getInt() == 64 && isArenaReferentPlace(op->getOperand(0)) &&
+           text("headroom_query") == "runtime-predicate";
+  if (auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op))
+    return !destroy.getIfOwned() && !destroy.getSkipped() && isArenaSlotPlace(destroy.getPlace()) &&
+           isArenaDestructionPlan(op, destroy.getDestructionPlan());
+  if (auto destroy = dyn_cast<sec::OwnDestroyValueOp>(op))
+    return isa<sec::ArenaType>(destroy.getValue().getType()) && isArenaDestructionPlan(op, destroy.getDestructionPlan());
+  if (auto initialize = dyn_cast<sec::OwnInitializePlaceOp>(op))
+    return isArenaSlotPlace(initialize.getPlace());
+  if (auto move = dyn_cast<sec::OwnMoveFromPlaceOp>(op))
+    return isArenaSlotPlace(move.getPlace());
+  // A value move transfers the Arena value unchanged (arena.md § 7(3)).
+  if (auto move = dyn_cast<sec::OwnMoveOp>(op))
+    return isa<sec::ArenaType>(move->getOperand(0).getType());
+  // P26-07 slice: a proven borrow of an Arena slot is its address, and the
+  // referent of such a reference is that slot again.
+  if (isa<sec::RefBorrowMutOp, sec::RefBorrowSharedOp>(op)) {
+    auto policy = op->getAttrOfType<StringAttr>("validity_policy");
+    return policy && policy.getValue() == "proven" && isArenaReferentPlace(op->getOperand(0));
+  }
+  if (auto deref = dyn_cast<sec::PlaceDerefOp>(op))
+    return isArenaReferentPlace(deref.getPlace()) || isEpochReferenceType(deref.getReference().getType());
+  // P26-08/P26-16 slice: Arena.New[T] of a scalar T on a fixed or growable
+  // owned Arena local with the interim hosted provider yields a dynamic-epoch reference;
+  // every use reads its holder, validates it with ref.is_valid and reads or
+  // writes the referent only on the valid edge (reference_model.md § 45).
+  if (auto allocate = dyn_cast<sec::ArenaNewOp>(op)) {
+    auto facts = op->getAttrOfType<DictionaryAttr>("sec.reference");
+    auto policy = facts ? facts.getAs<StringAttr>("validity_policy") : StringAttr();
+    StringRef backing = text("backing_kind");
+    bool admitted =
+        (backing == "owned" && (text("growth_kind") == "fixed" || text("growth_kind") == "growable-nonrelocating") &&
+         provider == kInterimHostedProvider && isArenaSlotPlace(allocate.getArena())) ||
+        (backing == "none" && arenaDefaultGrows(op) && isArenaSlotPlace(allocate.getArena())) ||
+        (backing == "received" && provider == kInterimHostedProvider && isArenaReferentPlace(allocate.getArena())) ||
+        (backing == "caller-supplied" && isArenaReferentPlace(allocate.getArena()));
+    return admitted && isEpochReferenceType(allocate.getReference().getType()) && policy &&
+           policy.getValue() == "dynamic-epoch";
+  }
+  if (isa<sec::RefIsValidOp>(op))
+    return isEpochReferenceType(op->getOperand(0).getType());
+  if (isa<sec::PlaceValueOp>(op))
+    return isEpochReferenceType(op->getOperand(0).getType());
+  if (auto read = dyn_cast<sec::PlaceReadOp>(op))
+    return isEpochHolderPlace(read.getPlace()) || isEpochReferentPlace(read.getPlace());
+  if (auto write = dyn_cast<sec::PlaceWriteOp>(op))
+    return isEpochReferentPlace(write.getPlace());
+  if (auto field = dyn_cast<sec::PlaceFieldOp>(op))
+    return isEpochReferentPlace(field.getBase());
+  if (auto field = dyn_cast<sec::ReprProjectFieldOp>(op))
+    return isEpochReferentPlace(field.getBase());
+  if (auto element = dyn_cast<sec::PlaceArrayElementOp>(op))
+    return isEpochReferentPlace(element.getBase());
+  if (auto element = dyn_cast<sec::ReprProjectElementOp>(op))
+    return isEpochReferentPlace(element.getBase());
+  if (auto bounds = dyn_cast<sec::PlaceArrayIndexInBoundsOp>(op))
+    return isEpochReferentPlace(bounds.getBase());
+  return false;
+}
+
+namespace {
+
 struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
   void runOnOperation() override {
     ModuleOp module = getOperation();
@@ -2470,6 +3518,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     converter.addConversion([plan](sec::RawPtrType) -> Type { return plan.pointer; });
     // An allocation context names its Arena state (P19 § 119).
     converter.addConversion([plan](sec::AllocContextType) -> Type { return plan.pointer; });
+    // An Arena value is {base, cursor, capacity, allocator} (layout.md § 21(8)).
+    converter.addConversion([plan](sec::ArenaType) -> Type { return arenaValue(plan); });
     // A Result or union carrying a string payload converts that payload.
     sec::addScalarContainerConversions(converter, context);
     // A named string is the base descriptor; registered after the container
@@ -2479,10 +3529,32 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
         return std::nullopt;
       return Type(plan.descriptor);
     });
-    // A Place on a string local is its slot address; registered after the
+    // A Place on a string or Arena local is its slot address; registered after the
     // container conversions so it outranks their element rewrite.
     converter.addConversion([plan](sec::PlaceType type) -> std::optional<Type> {
-      if (!isStringCarrier(type.getElementType()))
+      if (!isStringCarrier(type.getElementType()) && !isa<sec::ArenaType>(type.getElementType()))
+        return std::nullopt;
+      return Type(plan.pointer);
+    });
+    // An address-only Arena reference is its referent slot's address (P26-07);
+    // registered after the container conversions so it outranks them.
+    converter.addConversion([plan](sec::RefType type) -> std::optional<Type> {
+      if (!isa<sec::ArenaType>(type.getElementType()))
+        return std::nullopt;
+      return Type(plan.pointer);
+    });
+    converter.addConversion([plan, context](sec::RefMutType type) -> std::optional<Type> {
+      // A dynamic-epoch reference is {address, domain, epoch:u64}
+      // (layout.md § 22(6); P26-08/P26-16 slice).
+      if (sec::isEpochReferenceType(type))
+        return Type(LLVM::LLVMStructType::getLiteral(context, {plan.pointer, plan.pointer, IntegerType::get(context, 64)}));
+      if (!isa<sec::ArenaType>(type.getElementType()))
+        return std::nullopt;
+      return Type(plan.pointer);
+    });
+    // The referent Place of such a reference is its address.
+    converter.addConversion([plan](sec::PlaceType type) -> std::optional<Type> {
+      if (!sec::isEpochReferenceType(sec::RefMutType::get(type.getContext(), type.getElementType())))
         return std::nullopt;
       return Type(plan.pointer);
     });
@@ -2513,6 +3585,28 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     if (!any && !signatures)
       return;
 
+    // A dynamic-epoch reference holder read is the held value itself: fold
+    // sec.place.read(sec.place.value(%r)) to %r before conversion.
+    SmallVector<sec::PlaceReadOp> holderReads;
+    module.walk([&](sec::PlaceReadOp read) {
+      if (isEpochHolderPlace(read.getPlace()))
+        holderReads.push_back(read);
+    });
+    for (sec::PlaceReadOp read : holderReads) {
+      Operation *root = read.getPlace().getDefiningOp();
+      read.getResult().replaceAllUsesWith(root->getOperand(0));
+      read.erase();
+      if (root->use_empty())
+        root->erase();
+    }
+    // The verified sec.reference facts of a transported dynamic-epoch value
+    // (the Ok unwrap of New) are discharged by its ref.is_valid uses; the
+    // converted {address, domain, epoch} carries them physically.
+    module.walk([](sec::ResultUnwrapOkOp unwrap) {
+      if (sec::isEpochReferenceType(unwrap.getResult().getType()))
+        unwrap->removeAttr("sec.reference");
+    });
+
     LiteralTable literals(module);
     Helpers helpers(module, plan);
     Shared shared{plan, literals, helpers};
@@ -2533,7 +3627,19 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                  RawPtrWriteLowering, RawPtrOffsetLowering, RawPtrAddBytesLowering,
                  RawPtrDifferenceLowering, RawPtrFromUIntLowering, StorageAddressLowering,
                  RawPtrNullLowering, RawPtrFieldLowering, RawPtrElementLowering,
-                 AllocContextTargetLowering, StringMaterializeLowering>(converter, context, shared);
+                 AllocContextTargetLowering, StringMaterializeLowering, ArenaResetLowering,
+                 ArenaHeadroomLowering, ArenaCreateDefaultLowering, ArenaInitializePlaceLowering, ArenaMoveFromPlaceLowering, ArenaMoveLowering,
+                 ArenaCreateLowering<sec::ArenaCreateOwnedFixedOp>, ArenaCreateLowering<sec::ArenaCreateGrowableOp>,
+                 ArenaReleaseLowering<sec::ArenaReleaseOp>, ArenaReleaseLowering<sec::ArenaDestroyOp>,
+                 ArenaReleaseLowering<sec::OwnDestroyValueOp>, ArenaReleaseLowering<sec::OwnDestroyPlaceOp>,
+                 ArenaAddressLowering<sec::RefBorrowMutOp>, ArenaAddressLowering<sec::RefBorrowSharedOp>,
+                 ArenaAddressLowering<sec::PlaceDerefOp>, ArenaNewLowering, EpochValidLowering,
+                 EpochPlaceReadLowering<sec::PlaceReadOp>, EpochPlaceReadLowering<sec::ReprLoadValidatedOp>,
+                 EpochPlaceWriteLowering<sec::PlaceWriteOp>, EpochPlaceWriteLowering<sec::ReprStoreValidatedOp>,
+                 EpochPlaceFieldLowering<sec::PlaceFieldOp>, EpochPlaceFieldLowering<sec::ReprProjectFieldOp>,
+                 EpochPlaceElementLowering<sec::PlaceArrayElementOp>,
+                 EpochPlaceElementLowering<sec::ReprProjectElementOp>, EpochIndexInBoundsLowering>(
+        converter, context, shared);
     patterns.add<NeedleLowering<sec::StringStartsWithOp>>(converter, context, shared, "__sec_string_starts_with");
     patterns.add<NeedleLowering<sec::StringEndsWithOp>>(converter, context, shared, "__sec_string_ends_with");
     patterns.add<NeedleLowering<sec::StringContainsOp>>(converter, context, shared, "__sec_string_contains");
@@ -2580,6 +3686,15 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
       return signalPassFailure();
     foldBridgePairs(module);
     sec::convertLayoutTableTypes(module, converter);
+    // P26-07 slice: a proven Arena reference parameter is now its referent
+    // slot's address; its sec.reference facts were discharged statically.
+    module.walk([](func::FuncOp func) {
+      // A declaration has no entry block: read the signature, not its arguments.
+      ArrayRef<Type> inputs = func.getFunctionType().getInputs();
+      for (unsigned index = 0; index < inputs.size(); ++index)
+        if (isa<LLVM::LLVMPointerType>(inputs[index]) && func.getArgAttr(index, "sec.reference"))
+          func.removeArgAttr(index, "sec.reference");
+    });
   }
 };
 

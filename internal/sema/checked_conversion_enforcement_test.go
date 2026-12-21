@@ -58,3 +58,22 @@ fn Good(small: int8, wide: int64, count: uint, scalar: uint) uint64 {
 		t.Fatalf("only the four unprotected conversions in Bad are errors, got:\n%s", joined)
 	}
 }
+
+// The three conversion layers stay distinct: no relation is a compile-time
+// error, an intrinsic failure of an unconstrained target requires try, and a
+// declared contract may be left untried, for strings as for numbers.
+// Rules: rules/types/contracts.md — §§ 12(2)–(3), 13(1); rules/types/types.md — §§ 25(5), 45A(3).
+func TestConversionFailureLayersStayDistinct(t *testing.T) {
+	const source = "module main\ntype Percent int8 range 0..100\ntype Label string minLen 2\ntype Point struct {\n    X: int\n}\n"
+	for _, test := range []struct{ body, want string }{
+		{"fn F(v: Point) void { discard Percent(v) }\n", "cannot convert Point to Percent"},
+		{"fn F(v: int64) void { discard int8(v) }\n", "ConversionError.OutOfRange and requires try"},
+		{"fn F(v: int8) void { discard Percent(v) }\n", ""},
+		{"fn F(v: string) void { discard Label(v) }\n", ""},
+	} {
+		_, errs := analyzeSourceWithAnalyzerRaw(t, source+test.body)
+		if test.want == "" && len(errs) != 0 || test.want != "" && (len(errs) != 1 || !strings.Contains(errs[0].Error(), test.want)) {
+			t.Errorf("%s: %v, want %q", test.body, errs, test.want)
+		}
+	}
+}

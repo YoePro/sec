@@ -32,7 +32,11 @@ LogicalResult requireArenaSchema(Operation *op) {
 bool nonZero(std::optional<uint32_t> value) { return value && *value != 0; }
 bool present(std::optional<StringRef> value) { return value && !value->empty(); }
 
+// core::AllocationError, or after sec-lower-integer-enums its unsigned (or
+// signless) integer carrier.
 bool isAllocationErrorType(Type type) {
+  if (isa<IntegerType>(type))
+    return !type.isSignedInteger();
   auto error = dyn_cast<EnumType>(type);
   return error && error.getIdentity().getValue() == "core::AllocationError";
 }
@@ -64,8 +68,19 @@ LogicalResult verifyArenaFacts(Op op, Shape shape) {
   if (callerSupplied && (shape == Shape::Create || shape == Shape::Terminal || growth != "caller-supplied" || !relation ||
                          *relation != "Borrowed" || nonZero(op.getRetainedBorrow()) || present(op.getProviderPlan())))
     return op.emitOpError("caller-supplied backing only allocates, observes or resets a borrowed domain, without a retained loan or provider");
-  if (!callerSupplied && ((backing != "borrowed" && backing != "owned" && backing != "none") || (growth != "fixed" && growth != "growable-nonrelocating")))
-    return op.emitOpError("requires resolved backing (borrowed|owned|none|caller-supplied) and growth (fixed|growable-nonrelocating) policies");
+  // A by-value Arena received from another function owns its domain and the
+  // backing its creator gave it, read from the value at run time: it is
+  // never created here, allocates only under that run-time policy (capacity
+  // plan "received"), retains no loan and names the provider its backing
+  // may return through.
+  bool received = backing == "received";
+  bool runtimePolicy = shape == Shape::Allocate && op->template getAttrOfType<StringAttr>("capacity_plan") &&
+                       op->template getAttrOfType<StringAttr>("capacity_plan").getValue() == "received";
+  if (received && (shape == Shape::Create || (shape == Shape::Allocate && !runtimePolicy) || growth != "received" || !relation ||
+                   *relation != "Owned" || nonZero(op.getRetainedBorrow()) || !present(op.getProviderPlan())))
+    return op.emitOpError("received backing only allocates under its run-time policy, observes, resets or ends an owned domain, without a retained loan and with its provider");
+  if (!callerSupplied && !received && ((backing != "borrowed" && backing != "owned" && backing != "none") || (growth != "fixed" && growth != "growable-nonrelocating")))
+    return op.emitOpError("requires resolved backing (borrowed|owned|none|caller-supplied|received) and growth (fixed|growable-nonrelocating) policies");
   if (backing == "borrowed" && (growth != "fixed" || !relation || *relation != "Borrowed" || !nonZero(op.getRetainedBorrow())))
     return op.emitOpError("borrowed backing is fixed, Borrowed and retains its incoming borrow");
   if (backing == "owned" && (!relation || *relation != "Owned" || !present(op.getProviderPlan())))
@@ -185,11 +200,17 @@ LogicalResult ArenaCreateBorrowedOp::verify() {
   return success();
 }
 
+// The byte capacity is uint, or after scalar-layout resolution the plan's
+// unsigned (or checked-integer signless) carrier of it.
+static bool isCapacityType(Type type) {
+  return isa<UIntType>(type) || (isa<IntegerType>(type) && !type.isSignedInteger());
+}
+
 template <typename Op>
 static LogicalResult verifyOwnedCreation(Op op, bool growable) {
   if (failed(verifyArenaFacts(op, Shape::Create)) || failed(verifyChecked(op)))
     return failure();
-  if (!isa<UIntType>(op.getCapacity().getType()) || !isa<AllocContextType>(op.getContext().getType()) ||
+  if (!isCapacityType(op.getCapacity().getType()) || !isa<AllocContextType>(op.getContext().getType()) ||
       op.getBackingKind() != "owned" || !present(op.getCapacityPlan()))
     return op.emitOpError("takes a uint byte capacity, the selected !sec.alloc_context and a capacity plan");
   if (growable != (op.getGrowthKind() == "growable-nonrelocating"))

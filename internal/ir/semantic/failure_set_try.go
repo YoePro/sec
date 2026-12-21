@@ -224,9 +224,10 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 		return builtValue{}, fb.unsupported("failure-set try without a success continuation", expr.Token)
 	}
 
-	if resolved.Kind == sema.ResolvedTryHandledFailureSet && len(router.targets) == 0 && len(router.points) == 0 && len(router.contracts) == 0 && carrier == nil {
+	if resolved.Kind == sema.ResolvedTryHandledFailureSet && len(router.targets) == 0 && carrier == nil {
 		// Every protected failure is statically unreachable (a fully folded
-		// concatenation), so no handler can run (operators.md § 29.5(2)).
+		// concatenation, or a conversion whose contracts are all proven), so
+		// no handler can run (operators.md § 29.5(2); package22.md § 17).
 		return success, nil
 	}
 	if resolved.Kind == sema.ResolvedTryHandledFailureSet {

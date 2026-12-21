@@ -30,7 +30,11 @@ func (fb *functionBuilder) buildIntegerConversion(call *ast.CallExpression, conv
 		fb.failures.routed[call] = true
 	}
 	if !exact {
-		return fb.buildCheckedIntegerConversion(call, conversion, point)
+		candidate, err := fb.buildCheckedIntegerConversion(call, conversion, point)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.namedConversionTarget(call, conversion, candidate)
 	}
 	sourceType, err := fb.owner.internType(conversion.SourceType)
 	if err != nil {
@@ -40,14 +44,53 @@ func (fb *functionBuilder) buildIntegerConversion(call *ast.CallExpression, conv
 	if err != nil {
 		return builtValue{}, err
 	}
-	value, err := fb.buildExpr(call.Arguments[0], sourceType)
+	value, err := fb.integerConversionOperand(call, conversion, sourceType)
 	if err != nil {
 		return builtValue{}, err
 	}
-	if value.typ == targetType {
+	if value.typ != targetType {
+		value = fb.result(Operation{Kind: OpNumericConvertExact, Operands: []ValueID{value.id}, ConversionProof: conversionProofOf(conversion.Proof), Location: location(call.Token)}, targetType)
+	}
+	return fb.namedConversionTarget(call, conversion, value)
+}
+
+// integerConversionOperand evaluates the argument once in its own source
+// type; a named source first gives up its nominal identity, so the numeric
+// conversion sees only the carrier.
+//
+// Rules:
+//   - rules/types/types.md — § 22.1 named types, § 25 "Explicit conversions"
+//   - rules/compiler/semantic_ir.md — §§ 7(4), 59(2)–(3)
+func (fb *functionBuilder) integerConversionOperand(call *ast.CallExpression, conversion sema.ResolvedIntegerConversion, carrier TypeID) (builtValue, error) {
+	if conversion.NamedSource == nil {
+		return fb.buildExpr(call.Arguments[0], carrier)
+	}
+	named, err := fb.owner.internType(*conversion.NamedSource)
+	if err != nil {
+		return builtValue{}, err
+	}
+	value, err := fb.buildExpr(call.Arguments[0], named)
+	if err != nil || value.typ == carrier {
+		return value, err
+	}
+	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: location(call.Token)}, carrier), nil
+}
+
+// namedConversionTarget gives the converted carrier the nominal identity of an
+// unconstrained named target.
+//
+// Rules:
+//   - rules/types/types.md — § 22.1 named types, § 25 "Explicit conversions"
+//   - rules/compiler/semantic_ir.md — §§ 7(4), 59(2)–(3)
+func (fb *functionBuilder) namedConversionTarget(call *ast.CallExpression, conversion sema.ResolvedIntegerConversion, value builtValue) (builtValue, error) {
+	if conversion.NamedTarget == nil {
 		return value, nil
 	}
-	return fb.result(Operation{Kind: OpNumericConvertExact, Operands: []ValueID{value.id}, ConversionProof: conversionProofOf(conversion.Proof), Location: location(call.Token)}, targetType), nil
+	named, err := fb.owner.internType(*conversion.NamedTarget)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: location(call.Token)}, named), nil
 }
 
 // buildNamedConversion lowers `Meters(1)` or `int(distance)`: the operand keeps
@@ -111,7 +154,7 @@ const OpNumericConvertChecked OpKind = "numeric.convert-checked"
 // failure-set try; the success edge continues with the candidate.
 func (fb *functionBuilder) buildCheckedIntegerConversion(call *ast.CallExpression, conversion sema.ResolvedIntegerConversion, point sema.TryFailurePoint) (builtValue, error) {
 	return fb.buildCheckedIntegerConversionOperand(call, conversion, point, func(source TypeID) (builtValue, error) {
-		return fb.buildExpr(call.Arguments[0], source)
+		return fb.integerConversionOperand(call, conversion, source)
 	})
 }
 

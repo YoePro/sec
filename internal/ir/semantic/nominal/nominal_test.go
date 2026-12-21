@@ -53,7 +53,7 @@ func analyzeText(t *testing.T, source, triple string) (*ast.Program, *sema.Analy
 // rules/mlir/packages/sec-mlir-dialect_package14.md — §6 named arrays.
 func TestCoreRepresentationAudit(t *testing.T) {
 	for _, triple := range []string{"x86_64-pc-linux-gnu", "armv7-unknown-linux-gnueabihf"} {
-		for _, typ := range []string{"Child", "ID[int]", "ID[string]", "Wrapped[int32]", "Box[int]", "Box[ID[int]]", "Result[int,Failure]", "Option[int]", "Choice[int]", "Failure", "int[2]"} {
+		for _, typ := range []string{"Child", "ID[int]", "ID[string]", "Wrapped[int32]", "Box[int]", "Box[ID[int]]", "Result[int,Failure]", "Option[int]", "Choice[int]", "Failure", "int[2]", "Samples", "int<Meter>", "decimal<Meter>"} {
 			t.Run(triple+"/"+typ, func(t *testing.T) {
 				program, a := analyze(t, typ, triple)
 				module, err := semantic.Build(program, a, semantic.BuildOptions{RequestedModule: "main"})
@@ -83,7 +83,7 @@ func TestCoreRepresentationAudit(t *testing.T) {
 				}
 			})
 		}
-		for _, typ := range []string{"Outcome", "Samples", "Task[int]", "Thread[int]", "Reader", "Registers", "any", "Instant", "date", "int<Meter>", "decimal<Meter>"} {
+		for _, typ := range []string{"Outcome", "Task[int]", "Thread[int]", "Reader", "Registers", "any", "Instant", "date"} {
 			t.Run(triple+"/unsupported/"+typ, func(t *testing.T) {
 				program, a := analyze(t, typ, triple)
 				module, err := semantic.Build(program, a, semantic.BuildOptions{RequestedModule: "main"})
@@ -111,13 +111,35 @@ func TestNamedArgumentReferencesAreVerified(t *testing.T) {
 }
 
 // TestQuantityBoundaryAppliesToRawAndAnalyzedAPIs ensures a valid quantity
-// cannot silently turn into an ordinary integer through alternate entry points.
+// cannot silently turn into an ordinary integer: it stays a named type over
+// its carrier with the resolved unit facts, and a module whose quantity lost
+// its unit is rejected.
 // Rules: rules/compiler/semantic_ir.md — §20; semantic-ir-units correction — Erasure boundary.
 func TestQuantityBoundaryAppliesToRawAndAnalyzedAPIs(t *testing.T) {
 	program, a := analyze(t, "int<Meter>", "x86_64-pc-linux-gnu")
 	module, err := semantic.Build(program, a, semantic.BuildOptions{RequestedModule: "main"})
-	var unsupported *semantic.UnsupportedFeatureError
-	if module != nil || !errors.As(err, &unsupported) || !strings.Contains(unsupported.Feature, "unit quantity") || unsupported.Location.Line == 0 {
-		t.Fatalf("quantity boundary: %v %v", module, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, fn := range module.Functions {
+		if fn.Name != "Hold" {
+			continue
+		}
+		found = true
+		quantity, _ := module.Types.Lookup(fn.Parameters[0].Value.Type)
+		base, _ := module.Types.Lookup(quantity.Base)
+		if quantity.Kind != semantic.TypeNamed || quantity.Quantity == nil || quantity.Quantity.Unit != "Meter" || base.Kind != semantic.TypeInt {
+			t.Fatalf("quantity erased: %#v over %#v", quantity, base)
+		}
+	}
+	if !found {
+		t.Fatal("missing Hold")
+	}
+	table := semantic.NewTypeTable()
+	base := table.Intern(semantic.Type{Kind: semantic.TypeInt, Name: "int", TargetSize: true})
+	table.Intern(semantic.Type{Kind: semantic.TypeNamed, Name: "int<Meter>", Identity: "unit::int<Meter>", Base: base, Quantity: &semantic.QuantityFacts{}})
+	if err := semantic.Verify(&semantic.Module{Version: semantic.Version, Identity: "main", Types: table}); err == nil || !strings.Contains(err.Error(), "quantity facts") {
+		t.Fatalf("quantity without a unit accepted: %v", err)
 	}
 }

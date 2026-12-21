@@ -178,7 +178,7 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 			branch(value, item.Token, next, body)
 			return nil
 		}
-		if fb.typeHasKind(subject.typ, TypeEnum) {
+		if _, enum := fb.enumCarrier(subject.typ); enum {
 			// § 24: an enum case alternative is same-enum value equality.
 			equal := fb.result(Operation{Kind: OpEnumCompare, IntegerCompare: IntegerCompareEQ, Operands: []ValueID{subject.id, value.id}, Location: location(item.Token)}, boolType)
 			branch(equal, item.Token, body, next)

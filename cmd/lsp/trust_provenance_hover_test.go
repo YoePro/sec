@@ -11,6 +11,7 @@ import (
 // Rules: rules/memory/unsafe.md §§13–14,52(1);
 // rules/analysis/call_graph.md §§44–45.
 func TestTrustProvenanceUnknownHover(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/analysis/trust_graph.sec")
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +55,7 @@ func TestTrustProvenanceUnknownHover(t *testing.T) {
 // Rules:
 //   - rules/memory/unsafe.md — § 3.4 "Trusted declaration"; § 14 "Trust provenance"; § 52(1) LSP and tooling
 func TestTrustProvenanceHover(t *testing.T) {
+	withDeepHover(t)
 	source := `module main
 
 extern "C" fn foreign_add(left: int32, right: int32) int32

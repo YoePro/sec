@@ -1,0 +1,158 @@
+module main
+
+// Control flow around checked named conversions (package22 §§ 29, 31):
+// specific and catch-all local handlers with the exact nested payload, the
+// operand evaluated once on success and on failure, transactional assignment
+// of an owned carrier (a named string keeps its old value when a check
+// fails), membership of an enum alias
+// with constants, defaults, comparison and match of the constrained enum, and the signed minimum under
+// multipleOf -1. main returns 42 only when every case holds.
+
+type Percent int8   range 0..100 even
+type Name    string minLen 2 maxLen 4
+type Unity   int8   multipleOf -1
+
+enum Color {
+    Red     = 1
+    Green   = 2
+    Crimson = 1
+    Blue    = 4
+}
+
+type Warm Color in [Color.Crimson, Color.Blue]
+
+fn Classify(contract: ContractError) int {
+    match contract {
+        ContractError.Violation { Kind: kind, DeclarationIndex: index } => {
+            if kind == ContractKind.Even && index == 1 {
+                return 2
+            }
+            if kind == ContractKind.Range && index == 0 {
+                return 3
+            }
+            if kind == ContractKind.MinLen && index == 0 {
+                return 4
+            }
+            if kind == ContractKind.MaxLen && index == 1 {
+                return 5
+            }
+            if kind == ContractKind.In && index == 0 {
+                return 6
+            }
+            return 9
+        }
+    }
+}
+
+fn Specific(x: int) int {
+    let p := try Percent(x) {
+        Err(ConversionError.OutOfRange) => return 1
+        Err(ConversionError.Contract(contract)) => return Classify(contract)
+        Err(_) => return 8
+    }
+    return int(int8(p)) + 100
+}
+
+fn Handler(x: int) Percent {
+    return try Percent(x) {
+        Err(_) => Percent(4)
+    }
+}
+
+fn Reason(error: ConversionError) int {
+    match error {
+        ConversionError.Contract(contract) => return Classify(contract)
+        _ => return 8
+    }
+}
+
+fn Assign(value: string, expected: string) int {
+    let mut name: Name := "old"
+    let mut reason := 0
+    try name = Name(value) {
+        Err(error) => {
+            reason = Reason(error)
+        }
+    }
+    if string(name) != expected {
+        return 999
+    }
+    return reason
+}
+
+fn IsWarm(value: Color) int {
+    let warm := try Warm(value) {
+        Err(error) => return Reason(error)
+    }
+    if Color(warm) != value {
+        return 7
+    }
+    match warm {
+        Warm.Crimson => return 0
+        Warm.Blue    => return 0
+        _            => return 10
+    }
+}
+
+fn EnumValues() int {
+    let warm := Warm(Color.Blue)
+    let mut fallback: Warm
+    if warm == Warm.Red || fallback != Warm.Crimson {
+        return 1
+    }
+    fallback = warm
+    if fallback != Warm(Color.Blue) {
+        return 2
+    }
+    return 0
+}
+
+fn ToUnity(value: int8) int {
+    let unity := try Unity(value) {
+        Err(_) => return 1
+    }
+    if int8(unity) != value {
+        return 2
+    }
+    return 0
+}
+
+fn main() int {
+    if Specific(1000) != 1 {
+        return 1
+    }
+    if Specific(7) != 2 {
+        return 2
+    }
+    if Specific(102) != 3 {
+        return 3
+    }
+    if Specific(8) != 108 {
+        return 4
+    }
+    if Handler(12) != 12 || Handler(13) != 4 {
+        return 5
+    }
+    if Assign("Åsa", "Åsa") != 0 {
+        return 6
+    }
+    if Assign("x", "old") != 4 {
+        return 7
+    }
+    if Assign("Kajsa", "old") != 5 {
+        return 8
+    }
+    if IsWarm(Color.Red) != 0 || IsWarm(Color.Crimson) != 0 || IsWarm(Color.Blue) != 0 {
+        return 9
+    }
+    if IsWarm(Color.Green) != 6 {
+        return 10
+    }
+    if ToUnity(int8.Min) != 0 || ToUnity(int8.Max) != 0 || ToUnity(0) != 0 {
+        return 11
+    }
+    if EnumValues() != 0 {
+        return 12
+    }
+    return 42
+}

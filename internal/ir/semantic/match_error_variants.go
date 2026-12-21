@@ -228,7 +228,7 @@ func (fb *functionBuilder) bindTryHandlerPayload(handler *ast.TryHandler, plan s
 		}
 		if moves {
 			// The selected handler takes the payload out of the error it owns.
-			if fb.owner.maxPackage < ownershipLoweringPackage || plan.Guarded {
+			if !fb.owner.lowersOwnership() || plan.Guarded {
 				return nil, fb.unsupported("ownership-sensitive error payload handler binding", handler.Token)
 			}
 			action = UnionPayloadMove

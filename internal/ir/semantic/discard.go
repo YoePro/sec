@@ -79,7 +79,7 @@ func (fb *functionBuilder) buildDiscard(stmt *ast.DiscardStatement) error {
 func (fb *functionBuilder) discardOwnedField(stmt *ast.DiscardStatement, member *ast.MemberExpression, loc Location) (bool, error) {
 	typ, typed := fb.owner.analyzer.ResolvedTypeOf(member)
 	convergence, resolved := fb.owner.analyzer.ResolvedDiscardConvergenceOf(stmt)
-	if !typed || !resolved || fb.owner.triviallyDestructible(typ) || fb.owner.maxPackage < ownershipLoweringPackage {
+	if !typed || !resolved || fb.owner.triviallyDestructible(typ) || !fb.owner.lowersOwnership() {
 		return false, nil
 	}
 	root, chain := memberRoot(member)
@@ -139,7 +139,7 @@ func (fb *functionBuilder) discardExpression(expr ast.Expression, provenance Dis
 // a legal no-op. A binding moved on only some paths needs path-exact state.
 // Rules: rules/control-flow/discard.md — §§5,7; rules/memory/destruction.md — §§6.1,12.
 func (fb *functionBuilder) discardOwnedBinding(stmt *ast.DiscardStatement, fact sema.ResolvedBinding, loc Location) error {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return fb.unsupported("discard of a binding that needs destruction", stmt.Token)
 	}
 	convergence, resolved := fb.owner.analyzer.ResolvedDiscardConvergenceOf(stmt)
@@ -194,7 +194,7 @@ func (fb *functionBuilder) discardFreshOwned(expr ast.Expression, typ sema.Type,
 	// A block expression's result is a fresh value its result edges
 	// transferred into the merge parameter (grammar.md § 67A(6)).
 	_, block := expr.(*ast.BlockExpression)
-	if !call && !tried && !literal && !array && !block || fb.owner.maxPackage < ownershipLoweringPackage {
+	if !call && !tried && !literal && !array && !block || !fb.owner.lowersOwnership() {
 		return fb.unsupported(fmt.Sprintf("discard of %s, which needs destruction", typ.Name), token)
 	}
 	planID, err := fb.owner.importDestructionPlans(sema.ResolveDestructionPlans(typ), typ)

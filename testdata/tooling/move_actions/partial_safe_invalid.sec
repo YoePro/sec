@@ -2,7 +2,7 @@ module main
 @noCopy
 type Resource struct { Raw: int }
 type Pair struct { First: Resource, Second: Resource }
-fn Use(value: ref Resource) void { }
+fn Use(value: ref Resource) void { discard value }
 fn Transfer() void {
     let source := Pair { First: Resource { Raw: 1 }, Second: Resource { Raw: 2 } }
     let destination := source.First

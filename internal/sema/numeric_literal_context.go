@@ -52,3 +52,31 @@ func numericLiteralSource(expression ast.Expression) string {
 func literalShapesToContext(target Type) bool {
 	return target.Kind == FloatType || target.Kind == DecimalType && decimalCoefficientBits(target) == 128
 }
+
+// shapeIntegerLiteralOperand gives an untyped integer literal beside a plain
+// typed integer operand of an arithmetic operator that operand's type, before
+// mixed widths are widened: `v + 1` with v of int32 is int32, never the wider
+// type of int32 and int. Named, constrained and unit-bearing operands and two
+// literals keep their own rules. It reports false after diagnosing a literal
+// the operand type cannot represent.
+// Rules: rules/foundations/operators.md — §§ 17(2)–(4), 17(7), 17(11), 97.
+func (a *Analyzer) shapeIntegerLiteralOperand(expr *ast.InfixExpression, left, right Type) (Type, Type, bool) {
+	leftLiteral, rightLiteral := isUntypedNumericExpression(expr.Left), isUntypedNumericExpression(expr.Right)
+	if !isArithmeticOperator(expr.Operator) || leftLiteral == rightLiteral || !isIntegerType(left) || !isIntegerType(right) {
+		return left, right, true
+	}
+	operand := left
+	if leftLiteral {
+		operand = right
+	}
+	if operand.Named || operand.Declared || len(operand.Contracts) > 0 || hasUnitSemantics(operand) || !operand.Dimension.IsZero() {
+		return left, right, true
+	}
+	var valid bool
+	if leftLiteral {
+		left, valid = a.contextualNumericLiteralType(expr.Left, left, right)
+	} else {
+		right, valid = a.contextualNumericLiteralType(expr.Right, right, left)
+	}
+	return left, right, valid
+}

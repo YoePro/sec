@@ -231,6 +231,9 @@ func (a *Analyzer) runtimeContractConversion(call *ast.CallExpression) bool {
 	if _, constant := a.integerConstantValue(call.Arguments[0]); constant {
 		return false
 	}
+	if a.constantEnumConversion(target, call.Arguments[0]) {
+		return false
+	}
 	// MD-049 § 15(3): a decimal constant proven on the target's grid and
 	// against its contracts (including a negated literal) is a constant.
 	if _, constant := a.decimalConstantConversions[call]; constant {

@@ -95,9 +95,12 @@ fn main() int {
 // interpolation holes, sized and extreme integers, shortest round-trip float
 // text with its exponent and special forms, decimal R text and a ToString
 // inside a concatenation. On builtin types the compiler-known member precedes
-// the privileged core declaration.
+// the privileged core declaration. The explicit string(numericValue)
+// conversion yields the same text as ToString for int, byte, uint, float,
+// decimal and a named numeric type, with a uint len, and a named string
+// materializes its text with an inner or outer try (types.md § 25.2).
 // Rules: rules/compiler/compiler_known_members.md — §§ 11(4), 12(1), 52.1, 55-57, 59-61;
-// rules/library/core-library.md — § 10.7;
+// rules/library/core-library.md — § 10.7; rules/types/types.md — § 25.2;
 // rules/foundations/operators.md — § 29.6(6);
 // rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 19, 21.
 func TestScalarToStringRuns(t *testing.T) {

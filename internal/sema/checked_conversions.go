@@ -53,16 +53,8 @@ type checkedConversion struct {
 //   - rules/platform/ffi.md — §8 "C-to-Sec and Sec-to-C scalar conversions"
 //   - rules/corrections/applied/md012-md022-conversion-errors-ffi-literals-correction-20261008.md — §2.5, §4.1–4.8
 func (a *Analyzer) recordCheckedConversion(call *ast.CallExpression, target, source Type) {
-	// MD-093: a separately fallible named-string conversion needs its own
-	// protection; an inner try around ToString does not protect this call.
-	if call != nil && target.Kind == StringType && target.Named && len(target.Contracts) > 0 {
-		if a.runtimeContractConversion(call) {
-			a.checkedConversions[call] = checkedConversion{source: source, target: target, failure: ConversionFailureContract}
-		} else {
-			delete(a.checkedConversions, call)
-		}
-		return
-	}
+	// Without try, a contract failure panics (contracts.md § 12(2)–(3),
+	// types.md § 45A(3), MD-131); the conversion effect records it.
 	if call == nil || len(call.Arguments) != 1 || len(target.Contracts) > 0 ||
 		hasUnitSemantics(target) || hasUnitSemantics(source) {
 		return

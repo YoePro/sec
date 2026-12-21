@@ -6,19 +6,19 @@ import (
 )
 
 // MD-053: inside an interface body `@` before a method requirement offers
-// only the verified effect guarantees, and hover on a written guarantee
+// only the verified effect guarantees with @stackBound and @noReentry, and hover on a written guarantee
 // presents it as the requirement's conformance contract rather than a
 // verified body (MD053-T45).
 //
 // Rules:
-//   - rules/foundations/attributes.md — § 68(7), "LSP completion", "LSP behavior"
+//   - rules/foundations/attributes.md — § 68(7), (9), "LSP completion", "LSP behavior"
 //   - rules/declarations/interfaces.md — §§ 2, 6 Amendment MD-053
 func TestInterfaceMethodEffectGuaranteeTooling(t *testing.T) {
 	for source, want := range map[string]string{
-		"module main\n\ninterface Counter {\n    @|\n    fn Value() int\n}\n":          "noAlloc,noPanic,noBlock",
-		"module main\n\ninterface Counter {\n    @|\n    mut fn Reset() void\n}\n":     "noAlloc,noPanic,noBlock",
-		"module main\n\ninterface Counter {\n    @|\n    static fn Create() Self\n}\n": "noAlloc,noPanic,noBlock",
-		"module main\n\nimpl Reader {\n    @|\n    fn Read() void {}\n}\n":             "target,when,interrupt,isr,interruptSafe,noAlloc,noPanic,noBlock",
+		"module main\n\ninterface Counter {\n    @|\n    fn Value() int\n}\n":          "noAlloc,noPanic,noBlock,stackBound,noReentry",
+		"module main\n\ninterface Counter {\n    @|\n    mut fn Reset() void\n}\n":     "noAlloc,noPanic,noBlock,stackBound,noReentry",
+		"module main\n\ninterface Counter {\n    @|\n    static fn Create() Self\n}\n": "noAlloc,noPanic,noBlock,stackBound,noReentry",
+		"module main\n\nimpl Reader {\n    @|\n    fn Read() void {}\n}\n":             "target,when,interrupt,isr,interruptSafe,noAlloc,noPanic,noBlock,stackBound,noReentry",
 	} {
 		offset := strings.Index(source, "|")
 		text := source[:offset] + source[offset+1:]

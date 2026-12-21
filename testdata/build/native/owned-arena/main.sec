@@ -1,0 +1,298 @@
+module main
+
+// Owned Arenas run natively (arena.md §§ 12-13, 35-46; layout.md § 21(8)).
+// The exit status names the first failing case; every creation's backing
+// is returned exactly once on each path: explicit Release, scope or
+// function exit, early return, error propagation after a failed creation,
+// loop continue/break, a move into a callee and a return to the caller.
+// The default Arena{} (MD-136) is allocation-free, also inside @noAlloc.
+// An Arena received by value from another function (a call result or a
+// moved parameter) is observed, reset and released from its own value.
+// A `ref mut Arena` / `ref Arena` parameter is the caller's slot address.
+
+fn Fixed() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64)
+    if arena.HasResetHeadroom {
+        arena.Reset()
+        arena.Reset()
+        return Ok(0)
+    }
+    return Ok(1)
+}
+
+fn Early(stop: bool) Result[int, AllocationError] {
+    let mut outer := try Arena.Growable(32)
+    if stop {
+        return Ok(0)
+    }
+    let mut inner := try Arena.WithCapacity(16)
+    inner.Release()
+    outer.Reset()
+    return Ok(0)
+}
+
+fn TooLarge() Result[int, AllocationError] {
+    let mut kept := try Arena.WithCapacity(8)
+    let mut huge := try Arena.WithCapacity(18446744073709551615)
+    huge.Reset()
+    kept.Reset()
+    return Ok(5)
+}
+
+fn Loop() Result[uint, AllocationError] {
+    let mut index: uint := 0
+    while index < 5 {
+        index = index + 1
+        let mut scratch := try Arena.Growable(index)
+        if index == 2 {
+            continue
+        }
+        if index == 4 {
+            break
+        }
+        scratch.Reset()
+    }
+    return Ok(index)
+}
+
+fn Consume(arena: Arena) int {
+    return 3
+}
+
+fn Make(size: uint) Result[Arena, AllocationError] {
+    let arena := try Arena.Growable(size)
+    return Ok(arena)
+}
+
+fn Maybe(release: bool) Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(32)
+    if release {
+        arena.Release()
+        return Ok(1)
+    }
+    return Ok(2)
+}
+
+fn Passed() Result[int, AllocationError] {
+    let arena := try Arena.WithCapacity(8)
+    return Ok(Consume(<-arena))
+}
+
+fn Built() Result[int, AllocationError] {
+    let made := try Make(24)
+    return Ok(4)
+}
+
+@noAlloc
+fn Defaulted() int {
+    let mut arena := Arena {}
+    if !arena.HasResetHeadroom {
+        return 1
+    }
+    arena.Reset()
+    arena.Reset()
+    arena.Release()
+    return 0
+}
+
+@noAlloc
+fn Omitted(rounds: uint) int {
+    let mut index: uint := 0
+    while index < rounds {
+        index = index + 1
+        let mut scratch: Arena
+        if index == 2 {
+            continue
+        }
+        scratch.Reset()
+    }
+    return 0
+}
+
+fn GiveDefault() Arena {
+    let arena := Arena {}
+    return arena
+}
+
+fn Recycle(given: Arena) int {
+    let mut arena :<- given
+    if !arena.HasResetHeadroom {
+        return 1
+    }
+    arena.Reset()
+    arena.Reset()
+    arena.Release()
+    return 0
+}
+
+fn Retain(given: Arena) int {
+    let mut arena :<- given
+    arena.Reset()
+    return 0
+}
+
+fn Received() Result[int, AllocationError] {
+    let mut got := try Make(32)
+    got.Reset()
+    if !got.HasResetHeadroom {
+        return Ok(1)
+    }
+    if Recycle(<-got) != 0 {
+        return Ok(2)
+    }
+    let kept := try Make(16)
+    return Ok(Retain(<-kept))
+}
+
+fn ClearThrough(arena: ref mut Arena) int {
+    if arena.HasResetHeadroom {
+        arena.Reset()
+    }
+    arena.Reset()
+    return 0
+}
+
+fn ForwardThrough(arena: ref mut Arena) int {
+    return ClearThrough(arena) + ClearThrough(arena)
+}
+
+fn RoomThrough(arena: ref Arena) bool {
+    return arena.HasResetHeadroom
+}
+
+fn Referenced() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64)
+    if ForwardThrough(ref mut arena) != 0 || !RoomThrough(ref arena) {
+        return Ok(1)
+    }
+    arena.Reset()
+    arena.Release()
+    return Ok(0)
+}
+
+fn main() int {
+    match Fixed() {
+        Ok(code) => {
+            if code != 0 {
+                return 1
+            }
+        }
+        Err(_) => {
+            return 2
+        }
+    }
+    match Early(true) {
+        Ok(_) => {
+        }
+        Err(_) => {
+            return 3
+        }
+    }
+    match Early(false) {
+        Ok(_) => {
+        }
+        Err(_) => {
+            return 4
+        }
+    }
+    match TooLarge() {
+        Ok(_) => {
+            return 5
+        }
+        Err(error) => {
+            if error != AllocationError.InvalidSize {
+                return 6
+            }
+        }
+    }
+    match Loop() {
+        Ok(count) => {
+            if count != 4 {
+                return 7
+            }
+        }
+        Err(_) => {
+            return 8
+        }
+    }
+    match Maybe(true) {
+        Ok(code) => {
+            if code != 1 {
+                return 11
+            }
+        }
+        Err(_) => {
+            return 12
+        }
+    }
+    match Maybe(false) {
+        Ok(code) => {
+            if code != 2 {
+                return 13
+            }
+        }
+        Err(_) => {
+            return 14
+        }
+    }
+    match Passed() {
+        Ok(code) => {
+            if code != 3 {
+                return 15
+            }
+        }
+        Err(_) => {
+            return 16
+        }
+    }
+    match Built() {
+        Ok(code) => {
+            if code != 4 {
+                return 17
+            }
+        }
+        Err(_) => {
+            return 18
+        }
+    }
+    if Defaulted() != 0 {
+        return 19
+    }
+    if Omitted(3) != 0 {
+        return 20
+    }
+    let given := GiveDefault()
+    if Consume(<-given) != 3 {
+        return 21
+    }
+    let mut empty := GiveDefault()
+    empty.Reset()
+    if Recycle(<-empty) != 0 {
+        return 22
+    }
+    match Received() {
+        Ok(code) => {
+            if code != 0 {
+                return 23
+            }
+        }
+        Err(_) => {
+            return 24
+        }
+    }
+    let mut scratch := Arena {}
+    if ClearThrough(ref mut scratch) != 0 || !RoomThrough(ref scratch) {
+        return 25
+    }
+    match Referenced() {
+        Ok(code) => {
+            if code != 0 {
+                return 26
+            }
+        }
+        Err(_) => {
+            return 27
+        }
+    }
+    return 0
+}

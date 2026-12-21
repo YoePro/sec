@@ -50,7 +50,9 @@ func (a *Analyzer) arenaElementLayout(element Type, operation string) (*ArenaEle
 }
 
 // IsLowerableArenaAllocation reports an Arena New/Alloc allocation site whose
-// plan is complete on a borrowed fixed FromBuffer Arena: Semantic IR
+// plan is complete on a borrowed fixed FromBuffer Arena, a caller-supplied
+// `ref mut Arena`, an owned Arena with its resolved provider, a received
+// Arena under its run-time policy or a growable default: Semantic IR
 // represents it as a checked arena.new/arena.alloc carrying the selected
 // domain, epoch, layout, default and capacity plans, so the allocation
 // readiness gate may admit exactly that operation (P19-20).
@@ -65,7 +67,24 @@ func (a *Analyzer) IsLowerableArenaAllocation(fact AllocationContextFact) bool {
 			continue
 		}
 		if plan.Source.File == fact.Source.File && plan.Source.Line == fact.Source.Line && plan.Source.Column == fact.Source.Column {
-			return len(plan.Unresolved) == 0 && (plan.BackingKind == "borrowed" || plan.BackingKind == ArenaBackingCallerSupplied) && plan.HasResolvedAllocationChecks() && plan.Reference != nil
+			return len(plan.Unresolved) == 0 && (plan.BackingKind == "borrowed" || plan.BackingKind == ArenaBackingCallerSupplied || plan.BackingKind == "owned" && plan.ProviderPlan != "" || plan.CapacityPlan == ArenaBackingReceived || plan.CapacityPlan == "default-growable-chunks") && plan.HasResolvedAllocationChecks() && plan.Reference != nil
+		}
+	}
+	return false
+}
+
+// IsLowerableArenaNew is IsLowerableArenaAllocation restricted to New[T],
+// the only typed allocation the native build represents below package 19:
+// Alloc yields a dynamic-epoch slice whose descriptor waits for MD-167, so
+// it keeps this readiness boundary there.
+// Rules: rules/memory/arena.md — §§ 18, 20; rules/memory/allocation.md — §§ 25(1)–(5), 26(1)–(3).
+func (a *Analyzer) IsLowerableArenaNew(fact AllocationContextFact) bool {
+	if !a.IsLowerableArenaAllocation(fact) {
+		return false
+	}
+	for call, plan := range a.arenaOperationPlans {
+		if call != nil && plan.Operation == ArenaOperationNew && plan.Source.File == fact.Source.File && plan.Source.Line == fact.Source.Line && plan.Source.Column == fact.Source.Column {
+			return true
 		}
 	}
 	return false

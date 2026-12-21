@@ -128,6 +128,15 @@ type ResolvedArenaOperationPlan struct {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 9-10, 106.
 const ArenaBackingCallerSupplied = "caller-supplied"
 
+// ArenaBackingReceived is the backing and growth kind of an Arena value a
+// function received by value, as a call result or a moved parameter, without
+// creating it: the value owns its domain and whatever backing its creator
+// gave it (none or owned; a FromBuffer Arena never leaves its function,
+// § 10(8)), observed only at run time from the value itself (arena.md
+// §§ 35, 43-46; layout.md § 21(8)).
+// Rules: rules/memory/arena.md — §§ 10(8), 35, 43-46, 131(7).
+const ArenaBackingReceived = "received"
+
 // ArenaEpochAdvanceForm is how a Reset advances its retained validity epoch
 // (MD-140). Checked is the default for every width, including 64 bits; the
 // two elimination forms need proof provenance from an owning analysis and
@@ -251,6 +260,12 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 			// 44, 68; P19 § 106). Its capacity is checked at run time.
 			plan.BackingKind, plan.GrowthKind = ArenaBackingCallerSupplied, ArenaBackingCallerSupplied
 			plan.BackingRelation = BackingRelationBorrowed
+		} else if member, ok := call.Callee.(*ast.MemberExpression); ok && a.receivedArenaReceiver(member.Object, domain) {
+			// A by-value Arena from another function owns its domain; its
+			// backing is the creator's, read from the value at run time.
+			plan.BackingKind, plan.GrowthKind = ArenaBackingReceived, ArenaBackingReceived
+			plan.BackingRelation = BackingRelationOwned
+			plan.ProviderPlan = a.ReceivedArenaProvider()
 		} else {
 			plan.Unresolved = append(plan.Unresolved, "Arena backing state (parameter or unspecified creation)")
 		}
@@ -323,8 +338,27 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		} else if plan.BackingKind == "none" && plan.Count != nil && plan.Count.Sign() == 0 {
 			// MD-136 § 131(10): a zero-element allocation needs no backing.
 			plan.CapacityPlan = "zero-storage"
+		} else if plan.BackingKind == "none" && plan.GrowthKind == "growable-nonrelocating" && plan.ProviderPlan == defaultArenaInterimProvider {
+			// arena.md § 131(9): the frozen growable plan acquires the
+			// default's first backing, and then fresh nonrelocating chunks,
+			// from the interim hosted provider (MD-151 catalogs pending).
+			plan.CapacityPlan = "default-growable-chunks"
 		} else if plan.BackingKind == "none" {
 			plan.Unresolved = append(plan.Unresolved, "capacity/growth plan (default Arena growth: provider catalogs, MD-151)")
+		} else if plan.BackingKind == ArenaBackingReceived && plan.ProviderPlan != "absent" {
+			// arena.md §§ 10(8), 14(2): a received Arena keeps the growth
+			// policy its creator froze; the allocation reads it from the
+			// value at run time, like a caller-supplied one (P19 § 35).
+			plan.CapacityPlan = ArenaBackingReceived
+		} else if plan.BackingKind == ArenaBackingReceived {
+			plan.Unresolved = append(plan.Unresolved, "capacity/growth plan (received Arena: the creator's policy at run time)")
+		} else if plan.BackingKind == "owned" && plan.ProviderPlan != "" {
+			// arena.md §§ 12(5), 13(2), 13(7): the creation's own fixed
+			// chunk, or fresh nonrelocating chunks from its provider.
+			plan.CapacityPlan = "owned-fixed-bytes"
+			if plan.GrowthKind == "growable-nonrelocating" {
+				plan.CapacityPlan = "owned-growable-chunks"
+			}
 		} else {
 			plan.Unresolved = append(plan.Unresolved, "capacity/growth plan (owned backing: provider catalogs, MD-151)")
 		}

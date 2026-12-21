@@ -205,7 +205,7 @@ func (fb *functionBuilder) emptyStateStorage(subject ast.Expression) (StorageID,
 // declareEmptyUnion lowers `let mut p: U` of a NonDefaultable union: a
 // storage that begins `empty` (default_values.md § 33(4)–(5)).
 func (fb *functionBuilder) declareEmptyUnion(stmt *ast.LetStatement) error {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return fb.unsupported("mutable local declaration without initializer (empty union state)", stmt.Token)
 	}
 	fact, ok := fb.owner.analyzer.ResolvedBindingOf(stmt.Name)

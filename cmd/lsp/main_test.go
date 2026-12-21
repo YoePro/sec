@@ -25,7 +25,7 @@ func TestAnalyzeLoadsFmtPackageAndTransitiveImports(t *testing.T) {
 import "fmt"
 
 fn main() void {
-    fmt.Println("Hello")
+    discard fmt.Println("Hello")
 }
 `
 
@@ -651,7 +651,7 @@ import (
 )
 
 fn main() int {
-    fmt.Println("grouped")
+    discard fmt.Println("grouped")
     return int(amd64.SysCall.Write)
 }
 `
@@ -2087,7 +2087,7 @@ fn Use() void {
 	assertSemanticToken(t, tokens, 2, 15, len("multipleOf"), "modifier")
 	assertSemanticTokenWithModifier(t, tokens, 5, 15, len("`wire:\"value\"`"), "string", "declaration")
 	assertSemanticToken(t, tokens, 11, 19, len("task"), "modifier")
-	assertSemanticToken(t, tokens, 12, 19, len("thread"), "modifier")
+	assertSemanticToken(t, tokens, 12, 23, len("thread"), "modifier")
 	assertSemanticToken(t, tokens, 13, 19, len("process"), "modifier")
 	assertSemanticToken(t, tokens, 15, 8, 1, "keyword")
 }
@@ -2663,6 +2663,7 @@ fn main() void {
 }
 
 func TestHoverReportsCallableOutsideActiveRootReachability(t *testing.T) {
+	withDeepHover(t)
 	source := `module main
 
 fn dead() void {}

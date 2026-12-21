@@ -43,6 +43,10 @@ func NamedContractCapabilities(types *TypeTable, carrier TypeID) []ContractCapab
 				case "Range", "In", "Odd", "Even", "MultipleOf":
 					c.Runtime, c.Dependency = true, ""
 				}
+			case TypeEnum:
+				if kind == "In" {
+					c.Runtime, c.Dependency = true, ""
+				}
 			case TypeFloat:
 				if typ.BitWidth == 32 || typ.BitWidth == 64 {
 					switch kind {
@@ -72,10 +76,8 @@ func NamedContractCapabilities(types *TypeTable, carrier TypeID) []ContractCapab
 				}
 			case TypeString:
 				switch kind {
-				case "MinLen", "MaxLen", "ExactLen", "NotEmpty", "MinByteLen", "MaxByteLen", "ExactByteLen":
+				case "MinLen", "MaxLen", "ExactLen", "NotEmpty", "MinByteLen", "MaxByteLen", "ExactByteLen", "In":
 					c.Runtime, c.Dependency = true, ""
-				case "In":
-					c.Dependency = "string membership contract requires resolved text equality lowering"
 				}
 			case TypeSharedSlice, TypeMutableSlice, TypeDynamicArray:
 				c.Dependency = "collection contract requires named-carrier length/equality and failure-ownership plans"
@@ -140,6 +142,12 @@ func namedContractReadiness(types *TypeTable, carrier TypeID, plan sema.Resolved
 		}
 		if typ.Kind == TypeFloat && predicate.FormatBits != typ.BitWidth || typ.Kind != TypeFloat && predicate.FormatBits != 0 {
 			return predicate.Kind + ": predicate format does not match the carrier"
+		}
+		if typ.Kind == TypeString && predicate.Kind == "In" {
+			if len(predicate.Texts) == 0 {
+				return "In: missing resolved text members"
+			}
+			continue
 		}
 		if typ.Kind == TypeString && predicate.Kind != "NotEmpty" && (predicate.Length == nil || predicate.Length.Sign() < 0) {
 			return predicate.Kind + ": missing resolved nonnegative length bound"

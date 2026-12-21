@@ -71,3 +71,38 @@ func TestResolvedNamedStringLengthContracts(t *testing.T) {
 		}
 	}
 }
+
+// Membership members reach the plan decoded and in source order with the
+// other string contracts, detached from the analyzer; a literal that Sema has
+// already checked is proven and one that is not a member is a source error.
+// Rules: rules/types/contracts.md — §§ 5, 12(1), 13.1.
+func TestResolvedNamedStringMembership(t *testing.T) {
+	const types = "module main\ntype Unit string in [\"m\", \"a\\\"q\"] minLen 1\n"
+	analyzer, errs := analyzeSourceWithAnalyzerRaw(t, types+"fn Read(text: string) Result[Unit, ConversionError] {\n    discard Unit(\"m\")\n    return Ok(try Unit(text))\n}\n")
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	runtime, proven := 0, 0
+	for call := range analyzer.resolvedNamedContractConversions {
+		plan, _ := analyzer.ResolvedNamedContractConversionOf(call)
+		if plan.Unavailable != "" || len(plan.Predicates) != 2 || len(plan.Predicates[0].Texts) != 2 || plan.Predicates[0].Texts[1] != "a\"q" || plan.Predicates[1].Kind != "MinLen" {
+			t.Fatalf("plan: %+v", plan)
+		}
+		switch plan.ContractProofs[0].Class {
+		case ContractRuntimeCheck:
+			runtime++
+		case ContractProvenTrue:
+			proven++
+		}
+		plan.Predicates[0].Texts[0] = "changed"
+		if fresh, _ := analyzer.ResolvedNamedContractConversionOf(call); fresh.Predicates[0].Texts[0] != "m" {
+			t.Fatal("query mutates analyzer plan")
+		}
+	}
+	if runtime != 1 || proven != 1 {
+		t.Fatalf("runtime %d proven %d", runtime, proven)
+	}
+	if _, errs := analyzeSourceWithAnalyzerRaw(t, types+"fn Read() void {\n    discard Unit(\"x\")\n}\n"); len(errs) == 0 {
+		t.Fatal("accepted a literal outside the membership")
+	}
+}

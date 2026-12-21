@@ -553,9 +553,11 @@ func (fb *functionBuilder) referenceArgumentAction(parameter TypeID) (ArgumentAc
 }
 
 // internReferenceType maps a resolved `ref T` / `ref mut T` source type to the
-// P15 Semantic IR reference type; earlier packages reject it.
+// P15 Semantic IR reference type; earlier packages reject it, except the
+// native address-only `ref Arena`/`ref mut Arena` slice (P26-07) and the
+// dynamic-epoch `ref mut T` of a native Arena.New[T] (P26-08/P26-16).
 func (b *builder) internReferenceType(t sema.Type) (TypeID, error) {
-	if b.maxPackage < referenceLoweringPackage || t.Element == nil {
+	if b.maxPackage < referenceLoweringPackage && !(b.nativeOwnedArena && arenaReference(t)) && !b.nativeArenaNewReference(t) || t.Element == nil {
 		return 0, &UnsupportedFeatureError{Feature: "reference type " + t.Name, Package: b.maxPackage}
 	}
 	element, err := b.internType(*t.Element)

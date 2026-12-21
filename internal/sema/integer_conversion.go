@@ -22,6 +22,11 @@ type ResolvedIntegerConversion struct {
 	TargetType Type
 	Exact      bool
 	Proof      IntegerConversionProof
+	// NamedSource and NamedTarget are set when an endpoint is a named integer
+	// with another carrier than the opposite endpoint (`int(percent)` for a
+	// Percent over int8). SourceType and TargetType are then the carriers the
+	// proof compares; nominal identity is left and introduced around them.
+	NamedSource, NamedTarget *Type
 }
 
 // IntegerConversionProofBasis names what an exactness proof rests on.
@@ -63,8 +68,17 @@ func (p IntegerConversionProof) Proven() bool {
 // recordIntegerConversion publishes the plan of an integer-family conversion
 // call: between built-in integers, and since P20 also to or from char and
 // rune, whose numeric domains are 0..255 and the Unicode scalar values.
+//
+// Rules:
+//   - rules/types/types.md — § 22.1 named types, § 25 "Explicit conversions"
+//   - rules/types/contracts.md — §§ 12, 13
 func (a *Analyzer) recordIntegerConversion(call *ast.CallExpression, target, source Type) {
-	if call == nil || len(call.Arguments) != 1 || !isIntegerFamilyConversion(target, source) {
+	delete(a.resolvedIntegerConversions, call)
+	if call == nil || len(call.Arguments) != 1 {
+		return
+	}
+	target, source, namedTarget, namedSource, ok := a.integerConversionCarriers(call, target, source)
+	if !ok || !isIntegerFamilyConversion(target, source) {
 		return
 	}
 	var constant *big.Int
@@ -75,7 +89,40 @@ func (a *Analyzer) recordIntegerConversion(call *ast.CallExpression, target, sou
 	if a.resolvedIntegerConversions == nil {
 		a.resolvedIntegerConversions = map[*ast.CallExpression]ResolvedIntegerConversion{}
 	}
-	a.resolvedIntegerConversions[call] = ResolvedIntegerConversion{SourceType: source, TargetType: target, Exact: proof.Proven(), Proof: proof}
+	a.resolvedIntegerConversions[call] = ResolvedIntegerConversion{SourceType: source, TargetType: target, Exact: proof.Proven(), Proof: proof, NamedSource: namedSource, NamedTarget: namedTarget}
+}
+
+// integerConversionCarriers replaces a named integer endpoint by its built-in
+// carrier when the carriers differ. Conversions that share a carrier, and a
+// constant that shapes directly into a named target, stay with
+// ResolvedNamedConversion; a constrained target keeps its contract plan.
+//
+// Rules:
+//   - rules/types/types.md — § 22.1 named types, § 25 "Explicit conversions"
+//   - rules/types/contracts.md — §§ 12, 13
+func (a *Analyzer) integerConversionCarriers(call *ast.CallExpression, target, source Type) (Type, Type, *Type, *Type, bool) {
+	if !target.Named && !source.Named {
+		return target, source, nil, nil, true
+	}
+	if !isIntegerType(target) || !isIntegerType(source) || !namedConversionEndpoint(target) || !namedConversionSource(source) {
+		return target, source, nil, nil, false
+	}
+	targetCarrier, targetOK := a.namedScalarCarrier(target)
+	sourceCarrier, sourceOK := a.namedScalarCarrier(source)
+	if !targetOK || !sourceOK || sameConcreteType(targetCarrier, sourceCarrier) {
+		return target, source, nil, nil, false
+	}
+	var namedTarget, namedSource *Type
+	if target.Named {
+		if _, constant := a.integerConstantValue(call.Arguments[0]); constant && !source.Named {
+			return target, source, nil, nil, false
+		}
+		namedTarget = &target
+	}
+	if source.Named {
+		namedSource = &source
+	}
+	return targetCarrier, sourceCarrier, namedTarget, namedSource, true
 }
 
 // integerConversionProof proves a conversion exact for the selected

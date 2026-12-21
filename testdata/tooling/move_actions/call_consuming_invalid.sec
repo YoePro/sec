@@ -2,6 +2,7 @@ module main
 @noCopy
 type Resource struct { Raw: int }
 fn Take(first: int, ->value: Resource) void {
+    discard first
     discard value
 }
 fn Transfer() void {

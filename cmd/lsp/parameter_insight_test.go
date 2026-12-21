@@ -29,7 +29,8 @@ func TestParameterInsightHoverUsesResolvedIdentity(t *testing.T) {
 	uri := uriFromPath(filepath.Join(t.TempDir(), "main.sec"))
 	checks := []struct{ marker, want, absent string }{
 		{"Read(frame", "read access, call-only lifetime, borrow-sufficient", "unused by"},
-		{"Unused(frame", "unused by this function", "read access"},
+		// The fixture discards the parameter, as S3103 requires, which is a read.
+		{"Unused(frame", "read access, call-only lifetime, borrow-sufficient", "unused by"},
 		{"frame.a", "read access, call-only lifetime, borrow-sufficient", "unused by"},
 		{"ForwardRead(frame", "read access, call-only lifetime, borrow-sufficient", "unused by"},
 	}

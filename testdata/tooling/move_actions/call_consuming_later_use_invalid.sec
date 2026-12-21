@@ -1,7 +1,7 @@
 module main
 @noCopy
 type Resource struct { Raw: int }
-fn Use(value: ref Resource) void { }
+fn Use(value: ref Resource) void { discard value }
 fn Take(->value: Resource) void {
     discard value
 }

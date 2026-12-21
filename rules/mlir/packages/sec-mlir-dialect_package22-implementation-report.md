@@ -1048,3 +1048,112 @@ Closes P22-25.
   as index 2 instead of 0.
 - Tests: `TestFixedScaleDecimalContractChecks` and the native
   `decimal_fixed_scale_origins` at the default schema and at schema 18.
+
+## Closure (2026-12-22)
+
+Closes P22-01, 02, 05, 31 and 34–40. All 40 checklist points are done.
+
+### Snapshot and toolchain (P22-01)
+
+- HEAD `be901f2f` plus an uncommitted working tree of about 110 entries. It
+  holds this closure and the finished native Arena and MD-051 work of
+  2026-12-20 and 2026-12-21.
+- Untracked P22 files: `internal/sema/enum_contract_conversion.go`,
+  `internal/ir/semantic/named_contract_enum.go`,
+  `cmd/compiler/named_contract_width_sweep_test.go`,
+  `mlir/test/Conversion/SecToLLVM/named-enum.mlir` and three native fixtures,
+  `named_contract_control_flow.sec`, `named_string_membership.sec` and
+  `named_integer_width_conversion.sec`.
+- Go 1.26.8, clang 21.1.8, LLVM/MLIR 24.0.0git with assertions, linux-amd64.
+- `SEC_MLIR_BIN` is `build/sec-mlir/bin` of the checkout. Without it the
+  native tests skip.
+
+### Predecessors (P22-02)
+
+| Package | State |
+| --- | --- |
+| P13–P19, P21 | Every checklist point closed |
+| P20 | One point open: P20-35, one complete green repository run |
+| Schemas | 17 and 18 installed; the emitter default stays 14 |
+
+The only pre-existing failures in the runs below are `url` and `io` in
+`TestStringMaterializationConsumers`. They come from `sec/stdlib` sources,
+which are not yet a compile target.
+
+### New behaviour
+
+- **Constrained named enums** (§ 29). A constrained enum is `sec.named` over
+  its enum. Runtime membership compares integer values, so an alias matches
+  every case of the same value. Constants, defaults, comparison and `match`
+  work.
+- **Runtime string membership** (§§ 14–15). `in` compares decoded content
+  through `string.equals`, in declaration order with the length contracts. A
+  string literal conversion is proven by Sema and lowers without a check.
+- **Handlers of proven conversions** (§ 18). A handled `try` whose contracts
+  are all proven yields the value without a failure edge.
+- **Untried named-string conversions** (contracts.md § 12(2)–(3)). They panic
+  with `ContractFailure` like every other constrained conversion. Sema still
+  demanded `try`, contrary to MD-131.
+- **Named integers of another width** (types.md § 25). `int(percent)` over
+  `int8` was accepted by Sema and stopped in Semantic IR. It now converts on
+  the carriers.
+- **Literal shaping** (operators.md § 17(7)). The sweep showed that `v + 1`
+  with `v: int32` became `int64`. The literal now takes the operand's type.
+
+### Supported matrix
+
+| Carrier | Runtime contracts |
+| --- | --- |
+| Integer, byte | Range, In, Odd, Even, MultipleOf |
+| Float32, float64 | Range, In, Finite |
+| Decimal, fixed scale | Value contracts on the grid (P21, MD-049) |
+| Decimal, variable scale | In |
+| Enum (integer) | In |
+| String | In, notEmpty, rune and byte lengths |
+| Fixed array | Unique; lengths are proven from the extent |
+| Slice, dynamic array | Named boundary: needs the collection ownership plans of later packages |
+| Any, regex | Undefined until MD-010 |
+
+A conversion outside `try` whose *intrinsic* step can fail is also a named
+boundary.
+
+### Acceptance gate A (P22-37)
+
+| Criterion | Evidence |
+| --- | --- |
+| Repository SHA, reused governance | Snapshot above; `frontend.type-contracts-v2`, no new ID |
+| Read-only plan, ordering and origins | P22-07 to 13, P22-30; detached-query tests |
+| Compiled operands reused | Plans take Sema's resolved values |
+| Exact error model, first failure | P22-34 payload tests, P22-30 origin matrix |
+| Intrinsic first | `TestNamedContractWidthSweep`, P22-30 |
+| Scalar checker and provenance | P22-13, P22-25, P22-31 |
+| No regex placeholder | The readiness map refuses `Regex`; S1058 in Sema |
+| No hidden allocation or side effect | `TestNamedContractTargetNoAlloc`; source evaluated once |
+
+Frontend diagnostics are not counted as runtime lowering.
+
+### Acceptance gate B (P22-38)
+
+| Criterion | Evidence |
+| --- | --- |
+| String predicates end to end | P22-26, 32, `TestNamedStringMembershipRuns` |
+| Fixed arrays | P22-27, 33 |
+| Transactional assignment | P22-19, `TestNamedContractControlFlowRuns` |
+| Schema 17, schema 18 round trip | P21-25, P22-21 to 24 |
+| Result and `try` payloads kept | P22-34 at the default schema and schema 18 |
+| Family verifiers | `--sec-verify-named-contracts`, invalid-named-contract*.mlir |
+| 32/64-bit and differential tests | Width sweep against a big-integer oracle |
+| lit and `go test ./...` | lit passes; the complete run is **not done** and stays with P20-35 |
+| Governance synchronized | P22-05, P22-39 |
+
+### Verification (P22-36)
+
+@@RESULTS@@
+
+`cmd/compiler` and `cmd/lsp` were not run whole, by owner instruction.
+
+### Next package
+
+P23. Its open points mostly wait for P24-48 (references and owning dynamic
+arrays above the native ceiling), P27 and MD-109, so P24-48 is the work that
+unblocks most.

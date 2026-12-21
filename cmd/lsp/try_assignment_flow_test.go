@@ -10,6 +10,7 @@ import (
 // and callable flow hover against the compiler-owned assignment plans.
 // Rules: rules/errors/errorhandling.md — §§23,36; rules/tooling/lsp.md — "Hover", "Call hierarchy".
 func TestTryAssignmentFlowPresentation(t *testing.T) {
+	withDeepHover(t)
 	data, err := os.ReadFile("../../testdata/lsp/try_assignment_flow_valid_test.sec")
 	if err != nil {
 		t.Fatal(err)

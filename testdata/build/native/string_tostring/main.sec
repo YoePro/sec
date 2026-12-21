@@ -5,7 +5,10 @@ module main
 // called directly and as interpolation holes: each exit status names the
 // failing case. A char is the code point U+0000 + c (compiler_known_members.md
 // § 57(7)), a float the shortest round-trip text (§ 56(7)) and a decimal or
-// decimal128 its R text (core-library.md § 10.7).
+// decimal128 its R text (core-library.md § 10.7). The explicit
+// string(numericValue) conversion is the same ToString under another spelling
+// (types.md § 25.2), also for byte and named numeric values, and a named
+// string materializes its text explicitly (§ 25.2(4)-(5)).
 
 fn show(n: int, u: uint, ok: bool) Result[string, StringError] {
     let s := try $"n={n} u={u} ok={ok}"
@@ -94,6 +97,55 @@ fn check(r: Result[string, StringError], want: string) bool {
     }
 }
 
+type Name string
+
+type Count int range 0..1000
+
+fn conversions() Result[int, StringError] {
+    let number    := -123
+    let preferred := try number.ToString()
+    let explicit  := try string(number)
+    let size: uint := len(explicit)
+    if preferred != explicit || explicit != "-123" || size != 4 {
+        return Ok(1)
+    }
+    let b: byte := 200
+    let bt := try string(b)
+    let bs := try b.ToString()
+    if bt != "200" || bt != bs {
+        return Ok(2)
+    }
+    let u: uint := 18446744073709551615
+    let ut := try string(u)
+    if ut != "18446744073709551615" {
+        return Ok(3)
+    }
+    let f  := 2.5
+    let ft := try string(f)
+    let fs := try f.ToString()
+    if ft != fs || ft != "2.5" {
+        return Ok(4)
+    }
+    let d: decimal := 1.25
+    let dt := try string(d)
+    let ds := try d.ToString()
+    if dt != ds || dt != "1.25" {
+        return Ok(5)
+    }
+    let c: Count := 42
+    let ct := try string(c)
+    let cs := try c.ToString()
+    if ct != "42" || ct != cs {
+        return Ok(6)
+    }
+    let inner := Name(try number.ToString())
+    let outer := try Name(number.ToString())
+    if inner != Name("-123") || outer != inner {
+        return Ok(7)
+    }
+    return Ok(0)
+}
+
 fn main() int {
     if !check(show(-42, 7u, true), "n=-42 u=7 ok=true") {
         return 1
@@ -147,6 +199,16 @@ fn main() int {
     }
     if !check(runeText(['A', 'é', '€', '🙂']), "Aé€🙂") || !check(charText([97t, 233t, 255t]), "<aéÿ>") || !check(noRunes(), "[]") {
         return 17
+    }
+    match conversions() {
+        Ok(code) => {
+            if code != 0 {
+                return 20 + code
+            }
+        }
+        Err(_) => {
+            return 19
+        }
     }
     return 0
 }

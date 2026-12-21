@@ -111,3 +111,46 @@ func TestTargetSizedWideningBoundaries(t *testing.T) {
 		}
 	}
 }
+
+// An untyped integer literal takes the type of the other operand before mixed
+// widths widen, so it never changes the result type, and a literal outside
+// that type is diagnosed instead of widening the operator.
+// Rules: rules/foundations/operators.md — §§ 17(2)–(4), 17(7), 97.
+func TestIntegerLiteralOperandKeepsTypedOperand(t *testing.T) {
+	for _, width := range []uint16{0, 32, 64} {
+		for _, typ := range []string{"int", "int8", "int16", "int32", "int64", "int128", "int256", "uint", "uint8", "uint16", "uint32", "uint64", "uint256"} {
+			for _, expression := range []string{"v + 1", "1 + v", "v * 2", "v - 1", "7 % v", "v / 3"} {
+				body := fmt.Sprintf("fn F(v: %s) %s {\n    return %s\n}\n", typ, typ, expression)
+				if errors := analyzeOnPlan(t, width, body); len(errors) != 0 {
+					t.Errorf("%s with %s on %d-bit: %v", expression, typ, width, errors)
+				}
+			}
+		}
+	}
+	if errors := analyzeOnPlan(t, 64, "fn F(v: int8) int8 {\n    return v + 1000\n}\n"); len(errors) == 0 {
+		t.Error("a literal outside int8 widened the operator")
+	}
+}
+
+// A named integer converts by its carrier: a carrier that always fits needs
+// no try, and one that may not fit does, whatever its declared contracts say.
+// Rules: rules/types/types.md — §§ 22.1, 25; rules/types/contracts.md — §§ 12, 13.
+func TestNamedIntegerConversionUsesCarrierDomain(t *testing.T) {
+	const types = "type Percent int8 range 0..100\ntype Large int64\ntype Offset int16\n"
+	for _, body := range []string{
+		"fn F(p: Percent) int {\n    return int(p)\n}\n",
+		"fn F(p: Percent) Offset {\n    return Offset(p)\n}\n",
+	} {
+		if errors := analyzeOnPlan(t, 64, types+body); len(errors) != 0 {
+			t.Errorf("%s: %v", body, errors)
+		}
+	}
+	for _, body := range []string{
+		"fn F(v: Large) int8 {\n    return int8(v)\n}\n",
+		"fn F(v: Large) Offset {\n    return Offset(v)\n}\n",
+	} {
+		if errors := analyzeOnPlan(t, 64, types+body); len(errors) == 0 {
+			t.Errorf("accepted a conversion that can fail without try: %s", body)
+		}
+	}
+}

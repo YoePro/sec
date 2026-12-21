@@ -9,7 +9,9 @@ import (
 
 // TestAllocationLoweringSelectionCLI distinguishes valid source from missing
 // allocator routing and preserves an existing output file on every failing
-// emit route; the hosted implicit context of runtime concatenation is routed.
+// emit route; the hosted implicit context of runtime concatenation is routed,
+// and so is a hosted owned Arena creation on the native routes, whose
+// unchecked Result[Arena] local then stops at its variant destruction.
 // Rules: rules/memory/allocation.md — §§25(5),26(1)–(3),28(4);
 // rules/compiler/compiler_pipeline.md — §§32–34,58(3).
 func TestAllocationLoweringSelectionCLI(t *testing.T) {
@@ -26,6 +28,19 @@ func TestAllocationLoweringSelectionCLI(t *testing.T) {
 			stdout, stderr, code := runCLIForDiagnostics(t, command, file, "-o", path, "--diagnostic-format=json")
 			// The hosted implicit context routes runtime try concatenation
 			// (allocation.md § 28A(4)), so every route emits it.
+			if name == "backing" && command == "emit-sec-mlir" {
+				if code != 0 {
+					t.Fatal(command, name, code, stdout, stderr)
+				}
+				continue
+			}
+			if name == "backing" && (command == "emit-llvm" || command == "emit-mlir") {
+				doc := decodeOccurrenceDocument(t, stderr)
+				if code != 4 || len(doc.Occurrences) != 1 || doc.Occurrences[0].Arguments["category"] != "unsupported-lowering" || !strings.Contains(doc.Occurrences[0].Message.Text, "sec.own.destroy_value") {
+					t.Fatal(command, name, code, stdout, stderr)
+				}
+				continue
+			}
 			if name == "context" {
 				if code != 0 {
 					t.Fatal(command, name, code, stdout, stderr)

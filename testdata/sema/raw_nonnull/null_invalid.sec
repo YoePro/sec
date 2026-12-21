@@ -1,4 +1,4 @@
-module raw_nonnull
+module raw_nonnull_invalid
 fn Invalid(pointer: RawPtr[int]) void {
     unsafe {
         if pointer is null {

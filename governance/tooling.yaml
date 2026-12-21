@@ -850,7 +850,7 @@ integrations:
         - testdata/tooling/check_parse_invalid.sec
         - cmd/compiler/capability_diagnostics_test.go
         - cmd/compiler/pipeline_diagnostics_test.go
-        - testdata/tooling/capability_float_static.sec
+        - testdata/tooling/capability_slice_contract.sec
         - internal/sema/test_selection_test.go
         - cmd/lsp/test_discovery_test.go
         - testdata/tooling/identity_selection_valid_test.sec

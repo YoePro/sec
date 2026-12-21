@@ -27,7 +27,7 @@ interface Reader {
 fn Caller(value: ref Reader, divisor: int) int {
 `
 	for _, tc := range []struct{ body, id string }{
-		{"return value.Read(1)", ""},
+		{"discard divisor\nreturn value.Read(1)", ""},
 		{"return value.Read(100 / divisor)", diagnostics.NoPanicViolation},
 	} {
 		if err := os.WriteFile(path, []byte(prelude+tc.body+"\n}\n"), 0644); err != nil {

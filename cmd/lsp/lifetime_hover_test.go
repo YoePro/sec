@@ -69,6 +69,7 @@ fn Scratch() Result[int, AllocationError] {
 // parameter names.
 // Rules: rules/memory/references.md — returned-reference summaries; rules/tooling/lsp.md — "Hover".
 func TestReturnedReferenceSummaryHover(t *testing.T) {
+	withDeepHover(t)
 	text := `module main
 
 type Pair struct {

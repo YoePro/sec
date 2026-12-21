@@ -19,7 +19,7 @@ func (fb *functionBuilder) buildArrayLiteral(expr *ast.ArrayLiteral, resultType 
 		return builtValue{}, fb.unsupported("unresolved array literal", expr.Token)
 	}
 	nontrivial := fb.owner.copyClassificationOf(plan.ElementType) != sema.CopyTrivial || !fb.owner.triviallyDestructible(plan.ElementType)
-	if nontrivial && fb.owner.maxPackage < ownershipLoweringPackage {
+	if nontrivial && !fb.owner.lowersOwnership() {
 		return builtValue{}, fb.unsupported("non-trivial array literal element", expr.Token)
 	}
 	// A failing element leaves through the exit cleanup of the elements
@@ -83,7 +83,7 @@ func (fb *functionBuilder) buildArrayLiteral(expr *ast.ArrayLiteral, resultType 
 			case sema.ArrayTransferCopyTrivial:
 				action = ArrayActionCopyTrivial
 			case sema.ArrayTransferMove:
-				if fb.owner.maxPackage < ownershipLoweringPackage {
+				if !fb.owner.lowersOwnership() {
 					return builtValue{}, fb.unsupported("array element move requires P17", expressionToken(source))
 				}
 				action = ArrayActionMove

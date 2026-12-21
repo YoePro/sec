@@ -11,6 +11,7 @@
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
+#include "OwnedArenas.h"
 
 #include "mlir/Conversion/ArithToLLVM/ArithToLLVM.h"
 #include "mlir/Conversion/ControlFlowToLLVM/ControlFlowToLLVM.h"
@@ -18,6 +19,7 @@
 #include "mlir/Conversion/MemRefToLLVM/MemRefToLLVM.h"
 #include "mlir/Conversion/ReconcileUnrealizedCasts/ReconcileUnrealizedCasts.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/Builders.h"
@@ -180,9 +182,14 @@ bool isScalarTaggedPayload(Type type) {
            isa<IntegerType, sec::IntType, sec::UIntType>(enumType.getUnderlying());
   // A string payload is its descriptor (layout.md § 20(6)); string
   // producers stay gated on a profile that records one.
+  // An owned Arena payload is its MD-168 value (layout.md § 21(8)); the
+  // dynamic-epoch reference of a native Arena.New[T] is {address, domain,
+  // epoch} (§ 22(6)).
+  if (sec::isEpochReferenceType(type))
+    return true;
   return isa<sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
              sec::DecimalType, sec::Decimal128Type, sec::StringType,
-             sec::RuneType, IntegerType, Float32Type, Float64Type>(type) ||
+             sec::RuneType, sec::ArenaType, IntegerType, Float32Type, Float64Type>(type) ||
          isScalarTaggedType(type);
 }
 
@@ -296,14 +303,33 @@ bool isAddressablePlaceOperation(Operation *operation) {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§63–75,79–84;
 // rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback.
 bool isLoweredSecOperation(Operation *operation) {
+  // An owned Arena over the hosted provider (sec-lower-strings; arena.md
+  // §§ 12-13, 35-46): creation, HasResetHeadroom, Reset, Release, its local
+  // slot and its implicit destruction under the Arena resource plan.
+  if (sec::isLoweredOwnedArenaOperation(operation))
+    return true;
+  // The stale-reference endpoint of a dynamic-epoch reference use is a
+  // trap (sec-lower-failure-endpoints; reference_model.md § 45; P26-11),
+  // reached only from the false edge of a lowered sec.ref.is_valid.
+  if (isa<sec::FailReferenceGenerationOp>(operation)) {
+    Block *block = operation->getBlock();
+    return llvm::any_of(block->getPredecessors(), [](Block *predecessor) {
+      auto branch = dyn_cast<cf::CondBranchOp>(predecessor->getTerminator());
+      auto valid = branch ? branch.getCondition().getDefiningOp<sec::RefIsValidOp>() : sec::RefIsValidOp();
+      return valid && sec::isLoweredOwnedArenaOperation(valid);
+    });
+  }
   // Only ordinary integer enums have their representation discharged by this
   // slice (rules/memory/layout.md § 14; lowering v7 sections 1–6).
   if (isa<sec::EnumConstantOp, sec::EnumCmpOp, sec::EnumToIntegerOp>(operation)) {
     Type valueType = isa<sec::EnumConstantOp>(operation)
                          ? operation->getResult(0).getType()
                          : operation->getOperand(0).getType();
-    auto type = cast<sec::EnumType>(valueType);
-    return type.getRepresentation() == "integer";
+    // A constrained named enum compares as its enum (contracts.md § 5).
+    while (auto named = dyn_cast<sec::NamedType>(valueType))
+      valueType = named.getBase();
+    auto type = dyn_cast<sec::EnumType>(valueType);
+    return type && type.getRepresentation() == "integer";
   }
   // try over checked arithmetic (sec-lower-integer-enums maps the reason).
   if (auto mapping = dyn_cast<sec::ArithmeticErrorFromReasonOp>(operation)) {
@@ -445,6 +471,9 @@ bool isLoweredSecOperation(Operation *operation) {
       element = named.getBase();
     if (element && isa<sec::StringType>(element) && root && root.getAddressSpace() == "ordinary")
       return descriptorProfile(operation);
+    // The slot of an owned Arena local holds its value.
+    if (isa<sec::PlaceStorageOp>(operation) && sec::isArenaSlotPlace(place))
+      return true;
   }
   if (isa<sec::PlaceStorageOp, sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp,
           sec::PlaceArrayIndexInBoundsOp, sec::PlaceReadOp, sec::PlaceWriteOp>(operation))
@@ -463,6 +492,9 @@ bool isLoweredSecOperation(Operation *operation) {
       carrier = named.getBase();
     if (isa<sec::StringType>(carrier))
       return descriptorProfile(operation);
+    // An owned Arena local is a slot holding its value (sec-lower-strings).
+    if (isa<sec::ArenaType>(carrier))
+      return true;
     if (isa<sec::ResultType, sec::UnionType>(element))
       return isScalarTaggedType(element) && strings;
     if (isa<sec::StructType>(element))

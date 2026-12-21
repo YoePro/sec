@@ -127,7 +127,7 @@ func (fb *functionBuilder) projectMatchPayload(subject builtValue, arm sema.Reso
 		// Package 12 deliberately supports only payload copies that need no
 		// ownership commit or cleanup when a later guard rejects the arm.
 	case sema.MatchBindingMove:
-		if fb.owner.maxPackage < ownershipLoweringPackage {
+		if !fb.owner.lowersOwnership() {
 			return builtValue{}, false, fb.unsupported("ownership-sensitive match payload binding "+string(arm.BindingAction), token)
 		}
 		action = UnionPayloadMove

@@ -1,0 +1,11 @@
+module main
+
+// A checked conversion whose contract has no lowered predicate yet (a length
+// contract on a named slice waits for the collection ownership plans) fails
+// with a compiler-capability diagnostic, not a source error.
+
+type Samples int[] minLen 1
+
+fn Read(values: int[]) Result[Samples, ConversionError] {
+    return Ok(try Samples(values))
+}

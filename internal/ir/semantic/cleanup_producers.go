@@ -165,7 +165,7 @@ func (b *builder) importDestructionPlans(set sema.DestructionPlanSet, typ sema.T
 		case sema.DestructionResource:
 			// P19 §§ 46-47, 96: an Arena owner's implicit destruction is
 			// its terminal Release; other resources keep their boundary.
-			if plan.Resource != "Arena" || b.maxPackage < arenaLoweringPackage {
+			if plan.Resource != "Arena" || b.maxPackage < arenaLoweringPackage && !b.nativeOwnedArena {
 				return &UnsupportedFeatureError{Feature: "P17 " + string(plan.Kind) + " destruction plan for " + plan.Resource + " (later P17 producer slice)", Package: b.maxPackage}
 			}
 			record.Resource = plan.Resource
@@ -228,7 +228,7 @@ func (fb *functionBuilder) trackOwnedLocal(stmt *ast.LetStatement, registration 
 // trackOwnedParameters registers the function's owned by-value parameters
 // on entry (Sema's at-function-entry registrations), before the body runs.
 func (fb *functionBuilder) trackOwnedParameters(decl *ast.FunctionDeclaration) error {
-	if fb.owner.maxPackage < ownershipLoweringPackage || fb.resolved == nil {
+	if !fb.owner.lowersOwnership() || fb.resolved == nil {
 		return nil
 	}
 	for index, parameter := range fb.resolved.Parameters {
@@ -473,7 +473,7 @@ type sourceKey struct{ line, column int }
 // cleanup no longer destroy it (package17 §§ 38, 40, 55). It reports false
 // when the identifier is not such a move.
 func (fb *functionBuilder) moveOwnedLocal(identifier *ast.Identifier, binding sema.BindingID, value builtValue) (builtValue, bool, error) {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return builtValue{}, false, nil
 	}
 	plan, ok := fb.owner.analyzer.ResolvedTransferPlanOf(identifier)
@@ -535,7 +535,7 @@ func (fb *functionBuilder) notePropagationReturn(loc Location) {
 // P17 producers pass by move: a moved whole owned local (`<-h`, own.move +
 // cleanup.cancel) or a fresh temporary forwarded into the parameter.
 func (fb *functionBuilder) ownedArgumentLowerable(argument ast.Expression) bool {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return false
 	}
 	// MD-136 / P19 §166: a canonical compact default creates a fresh owner,
@@ -926,7 +926,7 @@ func (fb *functionBuilder) markPartialRoots(body *ast.BlockStatement) {
 // its field Place. The owner's registration stays: scope cleanup destroys only
 // its remaining fields (package17 §§ 12, 58–59).
 func (fb *functionBuilder) moveOwnedField(member *ast.MemberExpression) (builtValue, bool, error) {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return builtValue{}, false, nil
 	}
 	plan, planned := fb.owner.analyzer.ResolvedTransferPlanOf(member)
@@ -976,7 +976,7 @@ func (fb *functionBuilder) storedFieldPlace(owned ownedStorage, root *ast.Identi
 // covering the field (package17 §§ 13, 64; destruction.md § 13).
 func (fb *functionBuilder) assignOwnedField(stmt *ast.AssignmentStatement, target *ast.MemberExpression) (bool, error) {
 	// `p.f <- v` replaces the field like `p.f = v` with an explicit move.
-	if fb.owner.maxPackage < ownershipLoweringPackage || stmt.Operator != "=" && stmt.Operator != "<-" {
+	if !fb.owner.lowersOwnership() || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return false, nil
 	}
 	root, chain := memberRoot(target)
@@ -1175,7 +1175,7 @@ func (fb *functionBuilder) ownedStorageOf(expr ast.Expression) (ownedStorage, bo
 // assignOwnedStorageTarget lowers an assignment whose target is an owned
 // mutable local; it reports false for every other assignment.
 func (fb *functionBuilder) assignOwnedStorageTarget(stmt *ast.AssignmentStatement) (bool, error) {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return false, nil
 	}
 	assignment, ok := fb.ownedCleanupAssignmentOf(stmt)
@@ -1233,7 +1233,7 @@ func (fb *functionBuilder) enterBuildScope(block *ast.BlockStatement) func() {
 // subobject is observed in place and never copied out (package17 § 12;
 // destruction.md § 8).
 func (fb *functionBuilder) readNestedOwnedField(expr *ast.MemberExpression, typeID TypeID) (builtValue, bool, error) {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return builtValue{}, false, nil
 	}
 	root, chain := memberRoot(expr)
@@ -1303,7 +1303,7 @@ func (fb *functionBuilder) deferredResult(op Operation, typ TypeID) builtValue {
 // verifier reads: a value no registration covers is still held to one
 // terminal ownership action (package17 §§ 53, 112–116).
 func (b *builder) completeDestructionPlans() error {
-	if b.maxPackage < ownershipLoweringPackage {
+	if !b.lowersOwnership() {
 		return nil
 	}
 	planned := map[TypeID]bool{}

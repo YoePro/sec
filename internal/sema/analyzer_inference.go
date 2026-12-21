@@ -1394,6 +1394,9 @@ func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (re
 		if a.checkNominalMembershipValue(targetType, expr.Value) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
+		if converted, ok := a.enumNominalConversionType(nil, targetType, valueType); ok {
+			return converted, expressionValue{Display: expr.String()}
+		}
 		conversionType, valid := a.enumConversionResultType(targetType, valueType, expr.Value)
 		if !valid {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -2824,6 +2827,9 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 		if a.checkNominalMembershipValue(targetType, expr.Arguments[0]) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
+		if converted, ok := a.enumNominalConversionType(expr, targetType, valueType); ok {
+			return converted, expressionValue{Display: expr.String()}
+		}
 		conversionType, valid := a.enumConversionResultType(targetType, valueType, expr.Arguments[0])
 		if !valid {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -3349,6 +3355,10 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 		return a.inferPlainArithmeticExpression(expr, leftType, rightType)
 	}
 
+	leftType, rightType, valid := a.shapeIntegerLiteralOperand(expr, leftType, rightType)
+	if !valid {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	// operators.md § 17(7): mixed widths of one plain numeric family widen
 	// to the wider type; the operator is typed as if both operands had it.
 	if wide, ok := a.widenedNumericOperandType(expr.Operator, leftType, rightType); ok && isArithmeticOperator(expr.Operator) {

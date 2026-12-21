@@ -44,5 +44,34 @@ func (a *Analyzer) numericStringConversionType(expr ast.Expression, target, valu
 		result = compilerKnownResult(builtinType("string"), failure)
 	}
 	a.expressionTypes[expr] = result
+	if a.numericStringConversions == nil {
+		a.numericStringConversions = map[ast.Expression]string{}
+	}
+	a.numericStringConversions[expr] = numericToStringIdentity(value)
 	return result, true
+}
+
+// numericToStringIdentity names the compiler-known no-argument ToString a
+// numeric value's text conversion spells: signed or unsigned integer (byte
+// included), float or decimal, a named numeric type through its family.
+// Rules: rules/types/types.md — § 25.2(1)-(2); rules/compiler/compiler_known_members.md — § 56.
+func numericToStringIdentity(value Type) string {
+	switch value.Kind {
+	case UintType:
+		return "CKM-TOSTRING-UNSIGNED-INTEGER"
+	case FloatType:
+		return "CKM-TOSTRING-FLOAT"
+	case DecimalType:
+		return "CKM-TOSTRING-DECIMAL"
+	}
+	return "CKM-TOSTRING-SIGNED-INTEGER"
+}
+
+// ResolvedNumericStringConversionOf returns the compiler-known ToString
+// identity an explicit string(numericValue) spells (MD-051): the conversion
+// is exactly that numeric type's no-argument ToString.
+// Rules: rules/types/types.md — § 25.2(1)-(2).
+func (a *Analyzer) ResolvedNumericStringConversionOf(expr ast.Expression) (string, bool) {
+	id, ok := a.numericStringConversions[expr]
+	return id, ok
 }

@@ -96,6 +96,10 @@ func (fb *functionBuilder) buildResolvedMatch(expr *ast.MatchExpression, resultT
 		fb.matchSubjectPlace = subjectPlace
 	}
 	defer func() { fb.matchSubjectPlace = outerSubjectPlace }()
+	if carrier, enum := fb.enumCarrier(subject.typ); enum && subject.id != 0 && carrier != subject.typ {
+		// A constrained named enum is matched as its carrier value, read once.
+		subject = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{subject.id}, Location: location(expr.Token)}, carrier)
+	}
 	if subject.typ == 0 || valueContext && resultType == 0 {
 		return builtValue{}, fb.unsupported("untyped match", expr.Token)
 	}
@@ -185,15 +189,15 @@ func (fb *functionBuilder) buildResolvedMatch(expr *ast.MatchExpression, resultT
 			payload, hasPayload, err = fb.lowerPayloadBorrow(expr.Subject, subject, subjectPlace, arm, armPlan, fb.variantGuard)
 		} else {
 			// A guarded arm commits a move only once its guard holds.
-			guardedMove := armPlan.Guarded && armPlan.BindingAction == sema.MatchBindingMove && fb.owner.maxPackage >= ownershipLoweringPackage
-			guardedCopy := armPlan.Guarded && armPlan.BindingAction == sema.MatchBindingCopyTrivial && !observed && fb.owner.maxPackage >= ownershipLoweringPackage &&
+			guardedMove := armPlan.Guarded && armPlan.BindingAction == sema.MatchBindingMove && fb.owner.lowersOwnership()
+			guardedCopy := armPlan.Guarded && armPlan.BindingAction == sema.MatchBindingCopyTrivial && !observed && fb.owner.lowersOwnership() &&
 				isFreshOwner(expr.Subject) && !fb.owner.triviallyDestructible(plan.SubjectType)
 			switch {
 			case guardedMove || guardedCopy:
 				if payload, err = fb.guardPayload(subject, subjectPlace, arm, armPlan, arm.Token); err == nil {
 					hasPayload = true
 				}
-			case armPlan.BindingAction == sema.MatchBindingMove && fb.owner.maxPackage >= ownershipLoweringPackage:
+			case armPlan.BindingAction == sema.MatchBindingMove && fb.owner.lowersOwnership():
 				err = fb.prepareOwnedPayload(expr.Subject, arm.Token)
 				if err == nil && observed {
 					payload, hasPayload, err = fb.storedMatchPayload(expr.Subject, subjectPlace.place, subject, armPlan, arm.Token)
@@ -217,7 +221,7 @@ func (fb *functionBuilder) buildResolvedMatch(expr *ast.MatchExpression, resultT
 		}
 		ownedScopes := len(fb.cleanupScopes)
 		commitOwned := func() error {
-			if registration, owned := fb.ownedCleanupMatchBindingOf(arm); owned && armPlan.BindingAction == sema.MatchBindingMove && fb.owner.maxPackage >= ownershipLoweringPackage {
+			if registration, owned := fb.ownedCleanupMatchBindingOf(arm); owned && armPlan.BindingAction == sema.MatchBindingMove && fb.owner.lowersOwnership() {
 				if fb.ownerInStorage(registration.Binding) {
 					// A field moves out of the binding, so it keeps its state in storage.
 					if err := fb.declareOwnedStorageAt(armPlan.BindingName, arm.Token, registration.Binding, registration, payload, armPlan.BindingType); err != nil {
@@ -267,7 +271,7 @@ func (fb *functionBuilder) buildResolvedMatch(expr *ast.MatchExpression, resultT
 		newBodyBlocksFrom := len(fb.fn.Blocks)
 		outerArmDepth := fb.armTemporaryDepth
 		fb.armTemporaryDepth = len(fb.armTemporaries)
-		if armPlan.Guarded && armPlan.BindingAction == sema.MatchBindingMove && fb.owner.maxPackage >= ownershipLoweringPackage {
+		if armPlan.Guarded && armPlan.BindingAction == sema.MatchBindingMove && fb.owner.lowersOwnership() {
 			// The selected arm now takes the payload and rebinds it as its owner.
 			err = fb.prepareOwnedPayload(expr.Subject, arm.Token)
 			if err == nil && observed {

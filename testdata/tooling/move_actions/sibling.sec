@@ -1,2 +1,2 @@
 module main
-fn Observe(value: ref Resource) void { }
+fn Observe(value: ref Resource) void { discard value }

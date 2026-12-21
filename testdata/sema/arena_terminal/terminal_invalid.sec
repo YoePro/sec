@@ -1,4 +1,4 @@
-module arena_terminal
+module arena_terminal_invalid
 
 fn DoubleRelease() void {
     let mut backing: byte[8]

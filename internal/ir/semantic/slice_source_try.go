@@ -46,7 +46,7 @@ func (fb *functionBuilder) completeSliceTryMerge(expr *ast.TryExpression, merge 
 					// block parameter, and each use reads the joined holder with
 					// Sema's facts, which cover every incoming origin (P17;
 					// lifetime_analysis.md § 11).
-					if fb.owner.maxPackage >= ownershipLoweringPackage && len(merge.Parameters) == 1 {
+					if fb.owner.lowersOwnership() && len(merge.Parameters) == 1 {
 						return builtValue{id: merge.Parameters[0].ID, typ: merge.Parameters[0].Type}, nil
 					}
 					return builtValue{}, fb.unsupported("slice recovery holder joins (P16-26/P16-36)", expr.Token)
@@ -60,7 +60,7 @@ func (fb *functionBuilder) completeSliceTryMerge(expr *ast.TryExpression, merge 
 		// from P17 the merge keeps its block parameter and each use reads it
 		// with Sema's holder facts, checked against the incoming facts like
 		// a recovery join (package15 § 101; P19 § 35).
-		if fb.owner.maxPackage >= ownershipLoweringPackage && len(merge.Parameters) == 1 && incoming != nil && fb.okUnwrapped(incoming.Arguments[0]) {
+		if fb.owner.lowersOwnership() && len(merge.Parameters) == 1 && incoming != nil && fb.okUnwrapped(incoming.Arguments[0]) {
 			return builtValue{id: merge.Parameters[0].ID, typ: merge.Parameters[0].Type}, nil
 		}
 		return builtValue{}, fb.unsupported("slice try success without its original holder facts", expr.Token)

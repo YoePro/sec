@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 )
 
@@ -21,14 +22,36 @@ import (
 // rules/library/core-library.md — § 10.7;
 // rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 19, 21.
 func (fb *functionBuilder) buildScalarToString(call *ast.CallExpression, member *ast.MemberExpression, id string) (builtValue, bool, error) {
-	if len(call.Arguments) != 0 || (id != "CKM-TOSTRING-BOOL" && id != "CKM-TOSTRING-SIGNED-INTEGER" && id != "CKM-TOSTRING-UNSIGNED-INTEGER" && id != "CKM-TOSTRING-FLOAT" && id != "CKM-TOSTRING-DECIMAL" && id != "CKM-TOSTRING-CHAR" &&
-		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE") {
+	if len(call.Arguments) != 0 {
 		return builtValue{}, false, nil
 	}
-	token := member.Property.Token
+	return fb.buildScalarToStringOf(call, member.Object, member.Property.Token, id)
+}
+
+// buildNumericStringConversion builds an explicit string(numericValue): it
+// is exactly the operand's no-argument ToString under another spelling, the
+// same materialization, Result[string, StringError] and failure contract
+// (types.md § 25.2(1)-(2); MD-051).
+// Rules: rules/types/types.md — § 25.2(1)-(2); rules/compiler/compiler_known_members.md — § 56.
+func (fb *functionBuilder) buildNumericStringConversion(call *ast.CallExpression, id string) (builtValue, error) {
+	if len(call.Arguments) != 1 {
+		return builtValue{}, fmt.Errorf("string(numericValue) takes one operand")
+	}
+	value, _, err := fb.buildScalarToStringOf(call, call.Arguments[0], call.Token, id)
+	return value, err
+}
+
+// buildScalarToStringOf builds the ToString `id` of receiver `object` whose
+// value is the result of `call`.
+// Rules: rules/compiler/compiler_known_members.md — §§ 12(1), 52.1, 55-57, 59-61.
+func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast.Expression, token lexer.Token, id string) (builtValue, bool, error) {
+	if id != "CKM-TOSTRING-BOOL" && id != "CKM-TOSTRING-SIGNED-INTEGER" && id != "CKM-TOSTRING-UNSIGNED-INTEGER" && id != "CKM-TOSTRING-FLOAT" && id != "CKM-TOSTRING-DECIMAL" && id != "CKM-TOSTRING-CHAR" &&
+		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE" {
+		return builtValue{}, false, nil
+	}
 	loc := location(token)
 	resultSema, typed := fb.owner.analyzer.TypeOf(call)
-	receiverSema, receiverTyped := fb.owner.analyzer.TypeOf(member.Object)
+	receiverSema, receiverTyped := fb.owner.analyzer.TypeOf(object)
 	if !typed || !receiverTyped {
 		return builtValue{}, true, fmt.Errorf("ToString call without Sema types")
 	}
@@ -61,15 +84,25 @@ func (fb *functionBuilder) buildScalarToString(call *ast.CallExpression, member 
 	if sequence && !isFormattedSequence(fb.owner.module.Types, receiverType) {
 		return builtValue{}, true, fb.unsupported("ToString of a "+receiverSema.Name+" sequence receiver", token)
 	}
-	if !sequence && !typeHasKind(fb.owner.module.Types, receiverType, scalar) && !(scalar == TypeDecimal && typeHasKind(fb.owner.module.Types, receiverType, TypeDecimal128)) {
+	if !sequence && !typeHasKind(fb.owner.module.Types, receiverType, scalar) && !(scalar == TypeDecimal && typeHasKind(fb.owner.module.Types, receiverType, TypeDecimal128)) &&
+		!(scalar == TypeUint && typeHasKind(fb.owner.module.Types, receiverType, TypeByte)) {
 		return builtValue{}, true, fb.unsupported("ToString of a "+receiverSema.Name+" receiver", token)
 	}
 	if scalar != TypeBool && (fb.allocationContext == nil || !fb.owner.lowersAllocationContexts()) {
 		return builtValue{}, true, fb.unsupported(receiverSema.Name+" ToString without a resolved allocation capability", token)
 	}
-	value, err := fb.buildExpr(member.Object, receiverType)
+	value, err := fb.buildExpr(object, receiverType)
 	if err != nil {
 		return builtValue{}, true, err
+	}
+	// A named numeric receiver formats its carrier value (types.md
+	// § 25.2(1); layout.md § 18): the nominal wrapper is dropped first.
+	for {
+		named, ok := fb.owner.module.Types.Lookup(value.typ)
+		if !ok || named.Kind != TypeNamed {
+			break
+		}
+		value = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, named.Base)
 	}
 	if scalar == TypeBool {
 		return fb.buildBoolToString(value, carrier.Success, resultType, loc), true, nil

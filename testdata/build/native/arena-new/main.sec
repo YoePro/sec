@@ -1,0 +1,379 @@
+module main
+
+// Arena.New[T] runs natively on a fixed owned Arena (arena.md §§ 16-31;
+// layout.md § 22(6)): every result is a zero-initialized T behind a
+// dynamic-epoch reference, checked before each use; exhausted capacity is
+// AllocationError.OutOfMemory and changes nothing; Reset restarts the
+// cursor so later allocations reuse the backing. A Growable Arena acquires
+// fresh nonrelocating chunks without moving earlier results and, after
+// Reset, reuses its retained chunks (arena.md §§ 13, 32, 35(5)). The
+// default Arena{} acquires its first backing under the growable default
+// plan (§ 131(9)); an Arena received from another function or reached
+// through `ref mut Arena` allocates under the policy its creator froze
+// (§ 14(2)). A struct of scalar fields gets its canonical default, a
+// range lower bound included, and its fields are read and written through
+// the reference (§§ 24-25). An integer enum gets its default member, and a
+// fixed array's elements, also nested in a struct, are read and written at
+// constant and run-time indices. The exit status names the first failing
+// case.
+
+fn Scalars() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(128)
+    let count     := try arena.New[int]()
+    let flag      := try arena.New[bool]()
+    let ratio     := try arena.New[float64]()
+    let small     := try arena.New[byte]()
+    let wide      := try arena.New[uint64]()
+    let letter    := try arena.New[rune]()
+    if *count != 0 || *flag || *ratio != 0.0 || *small != 0 || *wide != 0 || uint32(*letter) != 0 {
+        return Ok(1)
+    }
+    *count = 41
+    *flag = true
+    *ratio = 2.5
+    *small = 255
+    *wide = 18446744073709551615
+    *count = *count + 1
+    if *count != 42 || !*flag || *ratio != 2.5 || *small != 255 || *wide != 18446744073709551615 {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+fn Exhausted() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(16)
+    let first     := try arena.New[int]()
+    let second    := try arena.New[int]()
+    *first = 1
+    *second = 2
+    match arena.New[int]() {
+        Ok(_) => {
+            return Ok(3)
+        }
+        Err(error) => {
+            if error != AllocationError.OutOfMemory {
+                return Ok(4)
+            }
+        }
+    }
+    if *first != 1 || *second != 2 {
+        return Ok(5)
+    }
+    return Ok(0)
+}
+
+fn Reused() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(8)
+    let mut round := 0
+    let mut total := 0
+    while round < 5 {
+        let value := try arena.New[int]()
+        *value = round
+        total = total + *value
+        if arena.HasResetHeadroom {
+            arena.Reset()
+        }
+        round = round + 1
+    }
+    return Ok(total)
+}
+
+fn Propagated() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(4)
+    let value     := try arena.New[int]()
+    *value = 7
+    return Ok(*value)
+}
+
+fn Grows() Result[int, AllocationError] {
+    let mut arena := try Arena.Growable(16)
+    let a         := try arena.New[int]()
+    let b         := try arena.New[int]()
+    let c         := try arena.New[byte]()
+    let d         := try arena.New[int]()
+    let e         := try arena.New[int]()
+    *a = 1
+    *b = 2
+    *c = 3
+    *d = 4
+    *e = 5
+    let mut index := 0
+    while index < 100 {
+        let filler := try arena.New[uint64]()
+        *filler = 18446744073709551615
+        index = index + 1
+    }
+    if *a != 1 || *b != 2 || *c != 3 || *d != 4 || *e != 5 {
+        return Ok(1)
+    }
+    return Ok(0)
+}
+
+fn Rounds() Result[int, AllocationError] {
+    let mut arena := try Arena.Growable(0)
+    let mut round := 0
+    let mut total := 0
+    while round < 4 {
+        let mut index := 0
+        while index < 50 {
+            let value := try arena.New[int]()
+            if *value != 0 {
+                return Ok(2)
+            }
+            *value = index
+            total = total + *value
+            index = index + 1
+        }
+        if arena.HasResetHeadroom {
+            arena.Reset()
+        }
+        round = round + 1
+    }
+    return Ok(total)
+}
+
+fn Fill(arena: ref mut Arena) Result[int, AllocationError] {
+    let value := try arena.New[int]()
+    *value = 5
+    let mut index := 0
+    while index < 40 {
+        let filler := try arena.New[int]()
+        *filler = index
+        index = index + 1
+    }
+    return Ok(*value)
+}
+
+fn Give() Result[Arena, AllocationError] {
+    let arena := try Arena.Growable(8)
+    return Ok(<-arena)
+}
+
+fn Received() Result[int, AllocationError] {
+    let mut arena := try Give()
+    let value     := try arena.New[int]()
+    let other     := try arena.New[int]()
+    *value = 3
+    *other = 4
+    return Ok(*value + *other)
+}
+
+fn Default() Result[int, AllocationError] {
+    let mut arena := Arena {}
+    let value     := try arena.New[int]()
+    *value = 1
+    let mut index := 0
+    while index < 30 {
+        let filler := try arena.New[uint64]()
+        *filler = 7
+        index = index + 1
+    }
+    if *value != 1 {
+        return Ok(1)
+    }
+    if arena.HasResetHeadroom {
+        arena.Reset()
+    }
+    let again := try arena.New[int]()
+    *again = 2
+    return Ok(*again)
+}
+
+fn Through() Result[int, AllocationError] {
+    let mut fixed := try Arena.WithCapacity(64)
+    let mut empty := Arena {}
+    let mut grows := try Arena.Growable(8)
+    let a         := try Fill(ref mut empty)
+    let b         := try Fill(ref mut grows)
+    match Fill(ref mut fixed) {
+        Ok(_) => {
+            return Ok(100)
+        }
+        Err(error) => {
+            if error != AllocationError.OutOfMemory {
+                return Ok(101)
+            }
+        }
+    }
+    return Ok(a + b)
+}
+
+type Score int range 3..10
+
+type Inner struct {
+    x:    int,
+    flag: bool,
+}
+
+type Record struct {
+    a:     int,
+    b:     Score,
+    small: byte,
+    inner: Inner,
+    ratio: float64,
+}
+
+fn Structs() Result[int, AllocationError] {
+    let mut arena := try Arena.Growable(16)
+    let value     := try arena.New[Record]()
+    if value.a != 0 || value.b != 3 || value.small != 0 || value.inner.x != 0 || value.inner.flag || value.ratio != 0.0 {
+        return Ok(1)
+    }
+    value.a = 40
+    value.small = 255
+    value.inner.x = 2
+    value.inner.flag = true
+    value.ratio = 1.5
+    let other := try arena.New[Record]()
+    other.inner = value.inner
+    let copy := *value
+    *value = Record { a: 1, b: 4, small: 0, inner: Inner { x: 0, flag: false }, ratio: 0.0 }
+    if copy.a != 40 || copy.small != 255 || !copy.inner.flag || copy.ratio != 1.5 || other.inner.x != 2 || value.b != 4 || value.a != 1 {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+enum Level uint16 {
+    Low  = 5
+    High = 300
+}
+
+type Cell struct {
+    level: Level,
+    values: int[3],
+}
+
+fn Arrays(at: int) Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let level     := try arena.New[Level]()
+    let numbers   := try arena.New[int[4]]()
+    let cell      := try arena.New[Cell]()
+    if *level != Level.Low || numbers[0] != 0 || numbers[3] != 0 || cell.level != Level.Low || cell.values[2] != 0 {
+        return Ok(1)
+    }
+    *level = Level.High
+    numbers[1] = 7
+    numbers[at] = 9
+    cell.values[0] = numbers[1] + numbers[at]
+    cell.level = *level
+    let whole := *numbers
+    if uint16(*level) != 300 || whole[1] != 7 || whole[at] != 9 || cell.values[0] != 16 || cell.level != Level.High {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    match Scalars() {
+        Ok(code) => {
+            if code != 0 {
+                return 10 + code
+            }
+        }
+        Err(_) => {
+            return 20
+        }
+    }
+    match Exhausted() {
+        Ok(code) => {
+            if code != 0 {
+                return 20 + code
+            }
+        }
+        Err(_) => {
+            return 30
+        }
+    }
+    match Reused() {
+        Ok(total) => {
+            if total != 10 {
+                return 31
+            }
+        }
+        Err(_) => {
+            return 32
+        }
+    }
+    match Propagated() {
+        Ok(_) => {
+            return 33
+        }
+        Err(error) => {
+            if error != AllocationError.OutOfMemory {
+                return 34
+            }
+        }
+    }
+    match Grows() {
+        Ok(code) => {
+            if code != 0 {
+                return 40 + code
+            }
+        }
+        Err(_) => {
+            return 42
+        }
+    }
+    match Rounds() {
+        Ok(total) => {
+            if total != 4900 {
+                return 43
+            }
+        }
+        Err(_) => {
+            return 44
+        }
+    }
+    match Received() {
+        Ok(total) => {
+            if total != 7 {
+                return 50
+            }
+        }
+        Err(_) => {
+            return 51
+        }
+    }
+    match Default() {
+        Ok(value) => {
+            if value != 2 {
+                return 60
+            }
+        }
+        Err(_) => {
+            return 61
+        }
+    }
+    match Through() {
+        Ok(total) => {
+            if total != 10 {
+                return 70
+            }
+        }
+        Err(_) => {
+            return 71
+        }
+    }
+    match Structs() {
+        Ok(code) => {
+            if code != 0 {
+                return 80 + code
+            }
+        }
+        Err(_) => {
+            return 89
+        }
+    }
+    match Arrays(2) {
+        Ok(code) => {
+            if code != 0 {
+                return 90 + code
+            }
+        }
+        Err(_) => {
+            return 99
+        }
+    }
+    return 0
+}

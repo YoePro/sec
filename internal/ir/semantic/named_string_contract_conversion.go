@@ -48,3 +48,21 @@ func (fb *functionBuilder) buildStringLengthContract(predicate sema.ResolvedCont
 	failIf(fb.result(Operation{Kind: OpIntCompare, IntegerCompare: comparison, Operands: []ValueID{count.id, limit.id}, Location: loc}, boolean))
 	return nil
 }
+
+// buildStringMembershipPredicate compares the already evaluated string with
+// each declared member in source order by ordinal content equality; the first
+// match passes. No member is copied and nothing is allocated.
+// Rules: rules/types/contracts.md — §§ 5, 13.1; rules/types/types.md — § 9.5;
+// rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 14–15, 25.
+func (fb *functionBuilder) buildStringMembershipPredicate(predicate sema.ResolvedContractPredicate, value builtValue, carrierType, boolType TypeID, rejected *Block, loc Location) {
+	passed := fb.newBlock()
+	for _, member := range predicate.Texts {
+		constant := fb.result(Operation{Kind: OpConstString, String: member, Location: loc}, carrierType)
+		equal := fb.result(Operation{Kind: OpStringEquals, Operands: []ValueID{value.id, constant.id}, Location: loc}, boolType)
+		next := fb.newBlock()
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: passed.ID}, {Block: next.ID}}, Location: loc})
+		fb.current = next
+	}
+	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: rejected.ID}}, Location: loc})
+	fb.current = passed
+}

@@ -32,11 +32,12 @@ func (t *TypeTable) InternAllocationContext() TypeID {
 
 // lowersAllocationContexts reports whether this build gives functions their
 // hidden allocation context and materializes runtime strings: from package
-// 19, or earlier for the native track's string materialization only.
+// 19, or earlier for the native track's string materialization and owned
+// Arena creation only.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 51-64;
 // rules/memory/allocation.md — § 28A(4).
 func (b *builder) lowersAllocationContexts() bool {
-	return b.maxPackage >= arenaLoweringPackage || b.nativeStrings
+	return b.maxPackage >= arenaLoweringPackage || b.nativeStrings || b.nativeOwnedArena
 }
 
 // internArenaType maps Sema's builtin separately from ordinary empty structs;
@@ -44,7 +45,7 @@ func (b *builder) lowersAllocationContexts() bool {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§4,84;
 // rules/compiler/semantic_ir.md — unsupported lowerings.
 func (b *builder) internArenaType(t sema.Type) (TypeID, error) {
-	if b.maxPackage < arenaLoweringPackage {
+	if b.maxPackage < arenaLoweringPackage && !b.nativeOwnedArena {
 		return 0, &UnsupportedFeatureError{Feature: "Arena type (P19)", Package: b.maxPackage}
 	}
 	return b.module.Types.InternArena(), nil

@@ -137,6 +137,33 @@ func (a *Analyzer) RequiresStringContextOf(function Function) bool {
 	return false
 }
 
+// RequiresOwnedArenaContextOf reports that function needs the ambient
+// context to create an owned Arena (Arena.WithCapacity or Arena.Growable
+// obtain backing from the provider of the active context), itself or through
+// a synchronous callee. Below package 19 the native owned-Arena admission
+// gives exactly these callables the hidden context (arena.md § 12(10)).
+// Rules: rules/memory/arena.md — §§ 12(4), 12(10), 13(7);
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 52-58, 77, 111-112.
+func (a *Analyzer) RequiresOwnedArenaContextOf(function Function) bool {
+	if a == nil || a.callGraph == nil {
+		return false
+	}
+	if a.ownedArenaContextRequirements == nil {
+		a.ownedArenaContextRequirements = a.requiredContextClosure(func(site ArenaEffectSite) bool {
+			return (site.MayAllocate || site.UnknownAllocation) && (site.Kind == ArenaEffectCreateOwned || site.Kind == ArenaEffectCreateGrowable)
+		})
+	}
+	if _, exists := a.callGraph.Node(callableID(function)); exists {
+		return a.ownedArenaContextRequirements[callableID(function)]
+	}
+	for _, node := range a.callGraph.NodesForDeclaration(function.Token) {
+		if a.ownedArenaContextRequirements[node.ID] {
+			return true
+		}
+	}
+	return false
+}
+
 // RequiresAllocationContextAt reports the summary of the callable declared
 // at token; any specialization requiring context makes it required.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — § 77.

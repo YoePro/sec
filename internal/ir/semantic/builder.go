@@ -53,6 +53,14 @@ type BuildOptions struct {
 	// lowers to registration flags and inlined bodies. Owned-value tracking
 	// keeps its package-17 boundary (defer.md §§ 8-13; P17 §§ 41-44).
 	NativeDefer bool
+	// NativeOwnedArena admits, below packages 17 and 19, an owned Arena:
+	// Arena.WithCapacity/Growable creation on a target with the hosted
+	// provider, the empty default Arena{} on every profile (arena.md
+	// § 131(3)), HasResetHeadroom, Reset and Release of the local, and its P17
+	// cleanup tracking with the implicit destruction at scope or function exit.
+	// Every other owned type keeps its package-17 boundary (arena.md §§ 12-13,
+	// 35, 43, 46; P17 §§ 38-44; P19 §§ 111-117).
+	NativeOwnedArena bool
 }
 
 // Build consumes resolved semantics for the requested module, requiring its
@@ -100,6 +108,16 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 			return analyzer.IsLowerableStringMaterialization(fact) || earlier != nil && earlier(fact)
 		}
 	}
+	if options.NativeOwnedArena && options.MaxPackage < arenaLoweringPackage {
+		// An owned Arena's creation joins the native track early, and so
+		// does a planned New: Semantic IR lowers it or stops it at a named
+		// boundary. Alloc keeps this readiness boundary (MD-167). Its other
+		// operations carry no allocation context.
+		earlier := preserved
+		preserved = func(fact sema.AllocationContextFact) bool {
+			return analyzer.IsLowerableArenaCreation(fact) || analyzer.IsLowerableArenaNew(fact) || earlier != nil && earlier(fact)
+		}
+	}
 	if options.MaxPackage >= arenaLoweringPackage {
 		// P19-20: a completely planned Arena New/Alloc carries its domain,
 		// epoch, layout, default and capacity on arena.new/arena.alloc.
@@ -122,7 +140,10 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		return nil, &UnsupportedFeatureError{Feature: "custom free lifecycle destruction", Package: options.MaxPackage, Location: location(free.Token)}
 	}
 	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
-	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer}
+	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer, nativeOwnedArena: options.NativeOwnedArena && programMentionsArena(program)}
+	if b.nativeOwnedArena {
+		b.nativeArenaReferents = nativeArenaNewReferents(program, analyzer)
+	}
 	if err := b.prepareSliceLowering(program); err != nil {
 		return nil, err
 	}
@@ -277,8 +298,13 @@ type builder struct {
 	nativeStrings bool
 	// nativeDefer is BuildOptions.NativeDefer.
 	nativeDefer bool
-	deferOwn    bool
-	deferred    map[FunctionID]deferredFunction
+	// nativeOwnedArena is BuildOptions.NativeOwnedArena.
+	nativeOwnedArena bool
+	// nativeArenaReferents names the element types of the native
+	// Arena.New[T] references (nativeArenaNewReferents).
+	nativeArenaReferents map[string]bool
+	deferOwn             bool
+	deferred             map[FunctionID]deferredFunction
 	// builtDecls are the declarations whose functions this build defined.
 	builtDecls []*ast.FunctionDeclaration
 	// allocationKnowledge caches Sema allocation knowledge by declaration.
@@ -582,7 +608,7 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	}
 	for i, parameter := range resolved.Parameters {
 		var referenceFacts *ReferenceMetadata
-		if b.maxPackage >= referenceLoweringPackage {
+		if b.maxPackage >= referenceLoweringPackage || b.nativeOwnedArena && arenaReferenceParameter(parameter) {
 			position := -1
 			if spec != nil && spec.facts != nil && i >= spec.facts.FixedCount {
 				position = i - spec.facts.FixedCount
@@ -656,7 +682,7 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	// defer owned parameter cleanup for arrays whose elements are not trivially
 	// destructible. Reject after the body so a more specific unsupported array
 	// operation encountered there remains the primary boundary diagnostic.
-	if b.maxPackage >= 14 && b.maxPackage < ownershipLoweringPackage && !resolved.Extern {
+	if b.maxPackage >= 14 && !b.lowersOwnership() && !resolved.Extern {
 		for _, parameter := range resolved.Parameters {
 			if _, fixed := sema.FixedArrayLength(parameter.Type); fixed && !sema.TriviallyDestructible(parameter.Type) {
 				return fb.unsupported("non-trivial fixed-array parameter destruction", decl.Token)
@@ -755,6 +781,9 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	if t.Kind == sema.EnumType {
 		if b.maxPackage < 11 {
 			return 0, &UnsupportedFeatureError{Feature: "type " + t.Name, Package: b.maxPackage}
+		}
+		if constrainedEnum(t) {
+			return b.internNamedScalar(t)
 		}
 		return b.internEnumType(t)
 	}
@@ -1419,7 +1448,7 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		if fb.owner.maxPackage < 3 {
 			return fb.unsupported("mutable local storage", stmt.Token)
 		}
-		if fb.owner.maxPackage >= ownershipLoweringPackage {
+		if fb.owner.lowersOwnership() {
 			if registration, ok := fb.ownedCleanupInitializationOf(stmt); ok {
 				return fb.declareOwnedStorage(stmt, fact.ID, registration, value, fact.Type)
 			}
@@ -1437,7 +1466,7 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		return nil
 	}
 	fb.bindings[fact.ID] = binding{value: value.id, typ: value.typ}
-	if fb.owner.maxPackage >= ownershipLoweringPackage {
+	if fb.owner.lowersOwnership() {
 		if registration, ok := fb.ownedCleanupInitializationOf(stmt); ok {
 			if fb.ownerInStorage(fact.ID) {
 				return fb.declareOwnedStorage(stmt, fact.ID, registration, value, fact.Type)
@@ -1476,6 +1505,11 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 			if plan, ok := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(index); ok {
 				return fb.lowerDynamicArrayIndexWrite(stmt, index, plan)
 			}
+		}
+	}
+	if fb.owner.maxPackage < referenceLoweringPackage && fb.nativeArenaNewUse(stmt.Target) {
+		if use, ok := fb.owner.referenceUseOf(stmt.Target); ok && use.Kind == sema.ReferenceUseWrite && use.Facts.Checkable() {
+			return fb.lowerReferenceWrite(stmt, use)
 		}
 	}
 	if fb.owner.maxPackage >= referenceLoweringPackage {
@@ -2131,7 +2165,7 @@ func (fb *functionBuilder) buildOptionBindingIf(stmt *ast.IfStatement) error {
 	if !ok {
 		return fb.unsupported("unresolved Option presence binding", stmt.Token)
 	}
-	owned := plan.BindingAction == sema.MatchBindingMove && fb.owner.maxPackage >= ownershipLoweringPackage
+	owned := plan.BindingAction == sema.MatchBindingMove && fb.owner.lowersOwnership()
 	if plan.BindingAction != sema.MatchBindingCopyTrivial && !owned {
 		return fb.unsupported("ownership-sensitive Option presence binding "+string(plan.BindingAction), stmt.OptionBinding.Token)
 	}
@@ -2311,7 +2345,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	if value, handled, err := fb.p16SliceExpression(expr); handled {
 		return value, err
 	}
-	if fb.owner.maxPackage >= referenceLoweringPackage {
+	if fb.owner.maxPackage >= referenceLoweringPackage || fb.nativeArenaReference(expr) || fb.nativeArenaNewUse(expr) {
 		if value, err := fb.p15Reference(expr); err != errNotReference {
 			return value, err
 		}
@@ -2512,7 +2546,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		if !ok {
 			return builtValue{}, fmt.Errorf("binding %d has no IR value", fact.ID)
 		}
-		if _, fixed := sema.FixedArrayLength(fact.Type); fixed && fb.owner.copyClassificationOf(fact.Type) != sema.CopyTrivial && fb.owner.maxPackage < ownershipLoweringPackage {
+		if _, fixed := sema.FixedArrayLength(fact.Type); fixed && fb.owner.copyClassificationOf(fact.Type) != sema.CopyTrivial && !fb.owner.lowersOwnership() {
 			return builtValue{}, fb.unsupported("non-trivial fixed-array value transfer", e.Token)
 		}
 		if bind.capture != 0 {
@@ -2624,7 +2658,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 				}
 				// A field read does not end a fresh owner: it stays alive to the end of
 				// the full expression (destruction.md § 8), which has no cleanup yet.
-				if objectType, typed := fb.owner.analyzer.ResolvedTypeOf(e.Object); typed && fb.owner.maxPackage >= ownershipLoweringPackage && !fb.owner.triviallyDestructible(objectType) {
+				if objectType, typed := fb.owner.analyzer.ResolvedTypeOf(e.Object); typed && fb.owner.lowersOwnership() && !fb.owner.triviallyDestructible(objectType) {
 					switch e.Object.(type) {
 					case *ast.Identifier, *ast.MemberExpression, *ast.IndexExpression:
 						// A binding, or a projection whose own read names its boundary.
@@ -2649,7 +2683,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		}
 		if fb.owner.maxPackage >= 11 {
 			if enumCase, resolved := fb.owner.analyzer.ResolvedEnumCaseOf(e); resolved {
-				return fb.result(Operation{Kind: OpEnumConstant, EnumCase: EnumCaseID(enumCase.Ordinal), Location: loc}, typeID), nil
+				return fb.enumConstant(EnumCaseID(enumCase.Ordinal), typeID, e.Token)
 			}
 			if plan, resolved := fb.owner.analyzer.ResolvedUnionConstructionOf(e); resolved {
 				return fb.buildUnionConstruction(e, plan, typeID)
@@ -2707,6 +2741,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		if plan, resolved := fb.owner.analyzer.ResolvedNumericConversionPlanOf(e); resolved && len(e.Arguments) == 1 {
 			return fb.buildNumericConversion(e, plan)
 		}
+		if id, resolved := fb.owner.analyzer.ResolvedNumericStringConversionOf(e); resolved {
+			return fb.buildNumericStringConversion(e, id)
+		}
 		if plan, resolved := fb.owner.analyzer.ResolvedDecimalConversionPlanOf(e); resolved {
 			if value, handled, err := fb.buildDecimalConversion(e, plan); handled {
 				return value, err
@@ -2738,7 +2775,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		}
 		return fb.buildCall(e)
 	case *ast.PrefixExpression, *ast.InfixExpression:
-		if prefix, ok := expr.(*ast.PrefixExpression); ok && prefix.Operator == "<-" && fb.owner.maxPackage >= ownershipLoweringPackage {
+		if prefix, ok := expr.(*ast.PrefixExpression); ok && prefix.Operator == "<-" && fb.owner.lowersOwnership() {
 			// The explicit move marker (copy_move.md § 8.2): the operand's
 			// own transfer plan lowers the move.
 			return fb.buildExpr(prefix.Right, typeID)
@@ -2844,7 +2881,7 @@ func (fb *functionBuilder) buildFixedArrayLength(expr *ast.MemberExpression, res
 		}
 		return builtValue{}, fb.unsupported("non-fixed array Len", expr.Token)
 	}
-	if fb.owner.maxPackage >= ownershipLoweringPackage && !fb.owner.triviallyDestructible(receiverType) {
+	if fb.owner.lowersOwnership() && !fb.owner.triviallyDestructible(receiverType) {
 		if _, binding := expr.Object.(*ast.Identifier); !binding {
 			_, literal := expr.Object.(*ast.ArrayLiteral)
 			if !isFreshOwner(expr.Object) && !literal {
@@ -3546,7 +3583,7 @@ func (fb *functionBuilder) buildTryHandler(expr *ast.TryExpression, plan sema.Re
 // ownedTryError reports the error a handler receives when it needs destruction,
 // with its Sema type.
 func (fb *functionBuilder) ownedTryError(expr *ast.TryExpression, input builtValue) (sema.Type, bool) {
-	if fb.owner.maxPackage < ownershipLoweringPackage || input.id == 0 || trivialDestruction(fb.owner.module, input.typ) {
+	if !fb.owner.lowersOwnership() || input.id == 0 || trivialDestruction(fb.owner.module, input.typ) {
 		return sema.Type{}, false
 	}
 	operand, typed := fb.owner.analyzer.ResolvedTypeOf(expr.Expression)
@@ -3997,7 +4034,7 @@ func (fb *functionBuilder) storageAllowed(id TypeID) bool {
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package13.md — sections 83-86
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 88-89, 103
-func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8) (OwnershipClass, error) {
+func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8, lowersOwnership bool) (OwnershipClass, error) {
 	if p.MutableRef || p.Type.Kind == sema.ReferenceType && p.Type.ReferenceMutable {
 		return OwnershipMutableReference, nil
 	}
@@ -4046,7 +4083,7 @@ func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8) (Ownershi
 		}
 		// An owned by-value parameter is the callee's to destroy
 		// (functions.md § 6; P17 owned-parameter registration).
-		if maxPackage >= ownershipLoweringPackage {
+		if lowersOwnership {
 			return OwnershipOwned, nil
 		}
 	}

@@ -40,6 +40,7 @@ func cloneContractPredicates(source []ResolvedContractPredicate) []ResolvedContr
 				copied.DecimalValues[position] = ResolvedDecimalValue{Coefficient: new(big.Int).Set(value.Coefficient), Scale: value.Scale}
 			}
 		}
+		copied.Texts = append([]string(nil), predicate.Texts...)
 		copied.Values = make([]*big.Int, len(predicate.Values))
 		for position, value := range predicate.Values {
 			copied.Values[position] = new(big.Int).Set(value)

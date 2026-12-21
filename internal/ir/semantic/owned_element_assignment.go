@@ -13,7 +13,7 @@ import (
 // `holder.tokens[i]`), by `=` or `<-`. It reports false for other roots.
 // Rules: rules/collections/collections.md — §§ 8.3–8.4; rules/memory/destruction.md — §§ 4, 13.
 func (fb *functionBuilder) assignOwnedElement(stmt *ast.AssignmentStatement, target *ast.IndexExpression, fallible *fallibleElementWrite) (bool, error) {
-	if fb.owner.maxPackage < ownershipLoweringPackage || stmt.Operator != "=" && stmt.Operator != "<-" {
+	if !fb.owner.lowersOwnership() || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return false, nil
 	}
 	if _, stored := fb.ownedStorageOf(elementPathRoot(target)); !stored {

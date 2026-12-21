@@ -27,7 +27,7 @@ func (fb *functionBuilder) buildArenaCall(call *ast.CallExpression) (builtValue,
 	if member, ok := call.Callee.(*ast.MemberExpression); ok && member.Property != nil {
 		token = member.Property.Token
 	}
-	if fb.owner.maxPackage < arenaLoweringPackage {
+	if fb.owner.maxPackage < arenaLoweringPackage && !fb.nativeOwnedArenaOperation(plan) {
 		return builtValue{}, true, fb.unsupported("Arena operations require package 19", token)
 	}
 	if plan.StateTransition == "" || plan.StateTransition != sema.ArenaStateTransitionOf(plan.Operation) {
@@ -58,6 +58,49 @@ func (fb *functionBuilder) buildArenaCall(call *ast.CallExpression) (builtValue,
 		return value, true, err
 	}
 	return builtValue{}, true, fb.unsupported("Arena "+string(plan.Operation), token)
+}
+
+// nativeOwnedArenaOperation reports whether BuildOptions.NativeOwnedArena
+// admits this Arena operation below package 19: the WithCapacity or Growable
+// creation, Reset/Release of an owned or default Arena this function
+// created (arena.md § 131(7)), and New of a scalar T (§§ 13, 20, 131(9)).
+// Rules: rules/memory/arena.md — §§ 12-13, 20, 35, 43; P19 §§ 111-117.
+func (fb *functionBuilder) nativeOwnedArenaOperation(plan sema.ResolvedArenaOperationPlan) bool {
+	if !fb.owner.nativeOwnedArena {
+		return false
+	}
+	if plan.Operation == sema.ArenaOperationCreate {
+		return plan.Constructor == "WithCapacity" || plan.Constructor == "Growable"
+	}
+	_, owned := fb.arenaOwned[plan.InvalidationDomain]
+	owned = owned || fb.arenaDefaults[plan.InvalidationDomain] || plan.BackingKind == sema.ArenaBackingReceived
+	if plan.Operation == sema.ArenaOperationNew {
+		// P26-08/P26-16 slice: New[T] of a scalar T yields a dynamic-epoch
+		// reference {address, domain, epoch} (layout.md § 22(6)) on an owned
+		// Arena created here (fixed, or growable by fresh nonrelocating
+		// chunks, arena.md § 13), a growable default (its first backing,
+		// § 131(9)), and an Arena received by value or through `ref mut
+		// Arena`, whose growth policy is read from the value at run time.
+		// Alloc (MD-167) stays a boundary.
+		if !nativeArenaNewReferent(plan.ElementType) {
+			return false
+		}
+		_, created := fb.arenaOwned[plan.InvalidationDomain]
+		switch plan.BackingKind {
+		case "owned":
+			return created && (plan.GrowthKind == "fixed" || plan.GrowthKind == "growable-nonrelocating")
+		case "none":
+			return fb.arenaDefaults[plan.InvalidationDomain] && plan.CapacityPlan == "default-growable-chunks"
+		case sema.ArenaBackingReceived, sema.ArenaBackingCallerSupplied:
+			return plan.CapacityPlan == plan.BackingKind
+		}
+		return false
+	}
+	if plan.BackingKind == sema.ArenaBackingCallerSupplied {
+		// P26-07 slice: Reset through an address-only `ref mut Arena`.
+		return plan.Operation == sema.ArenaOperationReset
+	}
+	return owned && (plan.Operation == sema.ArenaOperationReset || plan.Operation == sema.ArenaOperationRelease)
 }
 
 // nextArenaState advances the owner state version of a domain created in
@@ -133,6 +176,9 @@ func (fb *functionBuilder) arenaReceiverPlace(receiver ast.Expression, plan sema
 		owned, stored := fb.ownedStorageOf(receiver)
 		if !stored {
 			return builtValue{}, false, fb.unsupported("Arena "+string(plan.Operation)+" on an owner without local storage", token)
+		}
+		if plan.BackingKind == sema.ArenaBackingReceived {
+			fb.startReceivedArenaState(plan.InvalidationDomain)
 		}
 		return fb.ownedStoragePlace(owned, token), true, nil
 	}
@@ -282,8 +328,11 @@ func (fb *functionBuilder) buildArenaReset(call *ast.CallExpression, plan sema.R
 	if _, owned := fb.arenaOwned[plan.InvalidationDomain]; owned && plan.BackingKind == "owned" {
 		known, backing = true, "owned"
 	}
+	if plan.BackingKind == sema.ArenaBackingReceived {
+		known, backing, retained = true, sema.ArenaBackingReceived, 0
+	}
 	if plan.DependencyProof == "" || !known || plan.BackingKind != backing || plan.StateTransition != sema.ArenaStateAdvance || plan.EpochBefore == 0 || plan.EpochAfter == plan.EpochBefore {
-		return builtValue{}, fb.unsupported("Arena Reset of an Arena not created by FromBuffer, WithCapacity, Growable or default in this function", token)
+		return builtValue{}, fb.unsupported("Arena Reset of an Arena neither created in this function nor received by value or reference", token)
 	}
 	place, ok, err := fb.arenaReceiverPlace(member.Object, plan, token)
 	if err != nil || !ok {
@@ -346,8 +395,12 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 	if _, owned := fb.arenaOwned[plan.InvalidationDomain]; owned && plan.BackingKind == "owned" {
 		known, backing = true, "owned"
 	}
+	if plan.BackingKind == sema.ArenaBackingReceived {
+		known, backing, retained = true, sema.ArenaBackingReceived, 0
+		fb.startReceivedArenaState(plan.InvalidationDomain)
+	}
 	if plan.DependencyProof == "" || !named || !known || plan.BackingKind != backing || plan.EpochBefore == 0 || plan.EpochAfter != 0 {
-		return builtValue{}, fb.unsupported("Arena Release of an Arena not created by FromBuffer, WithCapacity, Growable or default in this function", token)
+		return builtValue{}, fb.unsupported("Arena Release of an Arena neither created in this function nor received by value", token)
 	}
 	fact, bound := fb.owner.analyzer.ResolvedBindingOf(identifier)
 	if !bound {
@@ -511,4 +564,17 @@ func (fb *functionBuilder) buildArenaOwnedCreation(call *ast.CallExpression, pla
 	}
 	fb.arenaStates[plan.InvalidationDomain] = uint32(plan.StateAfter)
 	return builtValue{id: joined.ID, typ: resultType}, nil
+}
+
+// startReceivedArenaState numbers the first state version of a domain this
+// function received by value: its creator's history is not visible here, so
+// the chain starts at 1 like a caller-supplied domain (P19 § 121).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 106, 121.
+func (fb *functionBuilder) startReceivedArenaState(domain sema.InvalidationDomainID) {
+	if fb.arenaStates == nil {
+		fb.arenaStates = map[sema.InvalidationDomainID]uint32{}
+	}
+	if fb.arenaStates[domain] == 0 {
+		fb.arenaStates[domain] = fb.freshArenaState(domain, 0)
+	}
 }

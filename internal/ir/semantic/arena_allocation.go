@@ -8,7 +8,9 @@ import (
 )
 
 // buildArenaAllocation lowers Arena New[T]() and Alloc[T](count) on a
-// borrowed FromBuffer Arena created in this function. The checked
+// borrowed FromBuffer, owned WithCapacity/Growable or growable default Arena
+// created in this function, a received Arena, or through a `ref mut Arena`
+// parameter. The checked
 // arena.new/arena.alloc yields (candidate, failed, AllocationError); the
 // candidate is a dynamic-epoch reference/slice of the current domain epoch
 // and is published only on the success edge as Ok, the failure edge builds
@@ -21,8 +23,14 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	token := member.Property.Token
 	retained, known := fb.arenaBorrows[plan.InvalidationDomain]
 	callerSupplied := plan.BackingKind == sema.ArenaBackingCallerSupplied
-	if !callerSupplied && (!known || plan.BackingKind != "borrowed") || !plan.HasResolvedAllocationChecks() || plan.AllocationChecks.OffsetBits != fb.owner.module.PointerWidthBits || plan.Reference == nil || plan.DefaultPlan == "" || plan.CapacityPlan == "" || !plan.Fallible {
-		return builtValue{}, fb.unsupported("Arena "+string(plan.Operation)+" outside a FromBuffer Arena created in this function or a ref mut Arena parameter", token)
+	creation, ownedHere := fb.arenaOwned[plan.InvalidationDomain]
+	owned := ownedHere && plan.BackingKind == "owned" && creation.provider == plan.ProviderPlan
+	// A growable default created here and a received Arena allocate under
+	// their frozen or run-time growth policy (arena.md §§ 14(2), 131(9)).
+	owned = owned || plan.BackingKind == "none" && fb.arenaDefaults[plan.InvalidationDomain] && plan.CapacityPlan == "default-growable-chunks" ||
+		plan.BackingKind == sema.ArenaBackingReceived && plan.CapacityPlan == sema.ArenaBackingReceived
+	if !callerSupplied && !owned && (!known || plan.BackingKind != "borrowed") || !plan.HasResolvedAllocationChecks() || plan.AllocationChecks.OffsetBits != fb.owner.module.PointerWidthBits || plan.Reference == nil || plan.DefaultPlan == "" || plan.CapacityPlan == "" || !plan.Fallible {
+		return builtValue{}, fb.unsupported("Arena "+string(plan.Operation)+" outside a FromBuffer, WithCapacity, Growable or growable default Arena created in this function, a received Arena or a ref mut Arena parameter", token)
 	}
 	place, ok, err := fb.arenaReceiverPlace(member.Object, plan, token)
 	if err != nil || !ok {
@@ -83,7 +91,7 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 			StateBefore: stateBefore, StateAfter: stateAfter,
 			EpochBefore: uint32(plan.EpochBefore), EpochAfter: uint32(plan.EpochAfter),
 			BackingKind: plan.BackingKind, GrowthKind: plan.GrowthKind, RetainedBorrow: retained,
-			CapacityPlan: plan.CapacityPlan, DefaultPlan: plan.DefaultPlan,
+			CapacityPlan: plan.CapacityPlan, DefaultPlan: plan.DefaultPlan, ProviderPlan: plan.ProviderPlan,
 			LayoutPlan:    arenaLayoutPlan(plan.ElementLayout),
 			FailureAtomic: plan.FailureAtomic,
 		},
@@ -99,6 +107,9 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 
 	fb.current = success
 	fb.recordReference(candidate.ID, metadata)
+	if err := fb.writeNativeArenaDefault(plan, candidate, metadata, loc); err != nil {
+		return builtValue{}, err
+	}
 	okResult := fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{candidate.ID}, Location: loc}, resultType)
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{okResult.id}}}, Location: loc})
 
@@ -112,6 +123,35 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	}
 	fb.okReferences[joined.ID] = metadata
 	return builtValue{id: joined.ID, typ: resultType}, nil
+}
+
+// writeNativeArenaDefault completes the canonical initialization of a native
+// Arena.New[T] whose default is not all-zero bytes: the native allocation
+// only zeroes the storage, so the canonical default value is written through
+// the fresh reference (validated against its own epoch) before the
+// reference is published (arena.md §§ 19, 24-25; default_values.md).
+// Rules: rules/memory/arena.md — §§ 19, 24-25; rules/types/default_values.md — §§ 20-23.
+func (fb *functionBuilder) writeNativeArenaDefault(plan sema.ResolvedArenaOperationPlan, candidate Value, metadata *ReferenceMetadata, loc Location) error {
+	if fb.owner.maxPackage >= referenceLoweringPackage || !fb.owner.nativeOwnedArena || plan.Operation != sema.ArenaOperationNew || plan.ElementDefault == nil || arenaDefaultIsZero(*plan.ElementDefault) {
+		return nil
+	}
+	reference := builtValue{id: candidate.ID, typ: candidate.Type}
+	guard, err := fb.validateReference(reference, metadata, loc)
+	if err != nil {
+		return err
+	}
+	refType, ok := fb.owner.module.Types.Lookup(candidate.Type)
+	if !ok || refType.Kind != TypeReference {
+		return fmt.Errorf("Arena New result is not a reference")
+	}
+	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: refType.Element, Mutable: refType.Mutable})
+	place := fb.placeResult(Operation{Kind: OpReferenceDerefPlace, Operands: []ValueID{candidate.ID}, Reference: metadata, ReferenceGuard: guard, Location: loc}, placeType)
+	value, err := fb.buildResolvedDefault(plan.ElementType, *plan.ElementDefault, loc)
+	if err != nil {
+		return err
+	}
+	fb.emit(Operation{Kind: OpPlaceWrite, Operands: []ValueID{place.id, value.id}, Location: loc})
+	return nil
 }
 
 // arenaLayoutPlan names the resolved element layout: the canonical type
@@ -128,7 +168,8 @@ func arenaLayoutPlan(layout *sema.ArenaElementLayout) string {
 // Rules: rules/memory/arena.md — §§ 131(1)–(5), 131(8)–(15);
 // rules/mlir/packages/sec-mlir-dialect_package19.md — § 166.
 func (fb *functionBuilder) buildArenaDefault(literal *ast.StructLiteral, plan sema.ResolvedArenaOperationPlan) (builtValue, error) {
-	if fb.owner.maxPackage < arenaLoweringPackage {
+	// BuildOptions.NativeOwnedArena admits the empty default natively too.
+	if fb.owner.maxPackage < arenaLoweringPackage && !fb.owner.nativeOwnedArena {
 		return builtValue{}, fb.unsupported("Arena operations require package 19", literal.Token)
 	}
 	if plan.StateTransition != sema.ArenaStateEstablish || plan.Constructor != sema.ArenaDefaultConstructor || plan.InvalidationDomain == 0 || plan.EpochAfter == 0 || len(plan.Unresolved) != 0 {

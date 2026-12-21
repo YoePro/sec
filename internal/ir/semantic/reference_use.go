@@ -95,7 +95,7 @@ func (fb *functionBuilder) referenceHolder(holder *ast.Identifier) (builtValue, 
 		// A holder bound out of an aggregate (a pattern payload) carries no
 		// reference facts of its own: it is read with Sema's facts for this
 		// use (package15 § 101).
-		if facts, resolved := fb.owner.analyzer.ResolvedHolderReadOf(holder); resolved && facts.Checkable() && held.storage == 0 && held.capture == 0 && fb.owner.maxPackage >= ownershipLoweringPackage {
+		if facts, resolved := fb.owner.analyzer.ResolvedHolderReadOf(holder); resolved && facts.Checkable() && held.storage == 0 && held.capture == 0 && fb.owner.lowersOwnership() {
 			root, rooted := fb.owner.analyzer.ResolvedPlaceOf(holder)
 			if !rooted {
 				return builtValue{}, nil, fb.unsupported("reference holder "+holder.Value+" without a resolved Place", holder.Token)

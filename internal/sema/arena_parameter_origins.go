@@ -35,3 +35,30 @@ func (a *Analyzer) callerSuppliedArenaReceiver(expr ast.Expression, domain strin
 	}
 	return true
 }
+
+// receivedArenaReceiver reports a by-value Arena binding whose domain this
+// function did not create and that no reference parameter supplies: a call
+// result or a moved parameter, which owns its domain (arena.md § 43).
+// Rules: rules/memory/arena.md — §§ 4.2, 43-46.
+func (a *Analyzer) receivedArenaReceiver(expr ast.Expression, domain string) bool {
+	identifier, named := expr.(*ast.Identifier)
+	if !named || domain == "" {
+		return false
+	}
+	if _, created := a.arenaCreations[domain]; created {
+		return false
+	}
+	symbol, found := a.symbols.lookup(identifier.Value)
+	return found && symbol.Type.Kind != ReferenceType && symbol.Type.Name == "Arena" && symbol.Type.ArenaDomainID == domain
+}
+
+// ReceivedArenaProvider is the reclamation provider a received Arena may
+// return backing through: the interim hosted mapping where owned backing
+// exists, otherwise absent (only empty defaults can be received there).
+// Rules: rules/memory/arena.md — §§ 12(9), 131(7); target_profiles.md — § 41A.
+func (a *Analyzer) ReceivedArenaProvider() string {
+	if provider := a.ownedArenaProvider(); provider != "" {
+		return provider
+	}
+	return "absent"
+}

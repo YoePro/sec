@@ -5,7 +5,6 @@ import (
 	"math/big"
 	"sec/internal/lexer"
 	"sec/internal/sema"
-	"strings"
 )
 
 // resolvedDefaultSupported selects canonical scalar defaults and the aggregate
@@ -59,6 +58,8 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 		case sema.BoolType:
 			value := resolution.Value.Bool
 			return fb.result(Operation{Kind: OpConstBool, Bool: &value, Location: loc}, typeID), nil
+		case sema.EnumType:
+			return fb.enumDefault(typ, resolution, typeID, loc)
 		case sema.StringType:
 			return fb.result(Operation{Kind: OpConstString, String: resolution.Value.String, Location: loc}, typeID), nil
 		case sema.IntType, sema.UintType, sema.CharType, sema.RuneType:
@@ -81,19 +82,7 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 	case sema.EnumDefault:
 		// default_values.md § 32: the member marked default, otherwise the
 		// first declared member, by identity rather than underlying value.
-		definition, ok := fb.owner.enumDefinition(typeID)
-		if !ok {
-			break
-		}
-		member := resolution.Value.Lexeme
-		if dot := strings.LastIndexByte(member, '.'); dot >= 0 {
-			member = member[dot+1:]
-		}
-		caseID, ok := enumCaseIDByName(definition, member)
-		if !ok {
-			return builtValue{}, fmt.Errorf("enum default member %q is not a case of %s", member, typ.Name)
-		}
-		return fb.result(Operation{Kind: OpEnumConstant, EnumCase: caseID, Location: loc}, typeID), nil
+		return fb.enumDefault(typ, resolution, typeID, loc)
 	case sema.StructDefault:
 		definition, ok := fb.owner.structDefinition(typeID)
 		if !ok {
@@ -129,7 +118,7 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 			return builtValue{}, fmt.Errorf("array default length fact mismatch for %s", typ.Name)
 		}
 		if length.Sign() != 0 {
-			if resolution.ArrayElementDefault == nil || (fb.owner.maxPackage < ownershipLoweringPackage && (fb.owner.copyClassificationOf(*typ.Element) != sema.CopyTrivial || !fb.owner.triviallyDestructible(*typ.Element))) {
+			if resolution.ArrayElementDefault == nil || (!fb.owner.lowersOwnership() && (fb.owner.copyClassificationOf(*typ.Element) != sema.CopyTrivial || !fb.owner.triviallyDestructible(*typ.Element))) {
 				return builtValue{}, fb.unsupported("non-trivial fixed-array default for "+typ.Name, lexer.Token{})
 			}
 		}
@@ -175,7 +164,7 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 			Kind: OpArrayDefault, ArrayElementType: elementType,
 			ArrayLength: length.String(), Location: loc,
 		}
-		if fb.owner.maxPackage >= ownershipLoweringPackage && (fb.owner.copyClassificationOf(typ) != sema.CopyTrivial || !fb.owner.triviallyDestructible(typ)) {
+		if fb.owner.lowersOwnership() && (fb.owner.copyClassificationOf(typ) != sema.CopyTrivial || !fb.owner.triviallyDestructible(typ)) {
 			value := fb.newValue(typeID, OwnershipOwned, loc)
 			op.Results = []Value{value}
 			fb.emit(op)

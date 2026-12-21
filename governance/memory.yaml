@@ -568,16 +568,21 @@ integrations:
       - rules/mlir/sec_mlir.md
     code:
       - mlir/lib/Conversion/SecToLLVM/Cleanups.cpp
+      - internal/ir/semantic/native_owned_arena.go
+      - mlir/lib/Conversion/SecToLLVM/Strings.cpp
     tests:
       - testdata/ir
       - mlir/test/Conversion/SecToLLVM/cleanups.mlir
       - mlir/test/Conversion/SecToLLVM/defers.mlir
+      - cmd/compiler/owned_arena_native_test.go
+      - testdata/build/native/owned-arena/main.sec
+      - mlir/test/Conversion/SecToLLVM/arena-owned.mlir
     implemented:
       - MLIR currently emits multiple statically represented deferred blocks in reverse registration order and has selected cleanup-adjacent return/error behavior.
       - Existing SEC MLIR packages lower broad control-flow, Result/Option/union/struct, and typed-error semantics, providing infrastructure for explicit destruction lowering.
       - "2026-12-20 one unified cleanup plan in the native pipeline: the sec-lower-cleanups pass expands P17 cleanup.track_owned, cleanup.defer_register, cleanup.cancel and own.replace_place into one i1 liveness flag per action and expands every cleanup.run_scope/cleanup.run_function (ordinary return, error propagation, branches, loops, break, continue, invocation exit) into flag-guarded own.destroy_value/own.destroy_place (cause scope-exit/function-exit) and cloned defer bodies, latest registration first; run_scope never runs defers; moved values are cancelled; functions needing per-execution state, unless_active or if_owned are left untouched for CheckLoweringSupport"
+      - "2026-12-21 owned tracking and Arena destruction natively (the 2026-12-20 split from the unified cleanup plan): with semantic.BuildOptions.NativeOwnedArena in a program that names an Arena, the builder's P17 ownership producers run below package 17 (builder.lowersOwnership replaces the package-17 gates; parameter ownership follows it), so owned Arena locals and parameters get storage, cleanup.track_owned, cancel on Release/move and the run points that sec-lower-cleanups expands; sec-lower-strings lowers own.destroy_value/own.destroy_place under the compiler-known Arena resource plan to the terminal Release, and own.initialize_place/move_from_place/move of the Arena value. Every other plan kind (struct fields, active variants, a discarded Result[Arena]) reaches the lowering-support gate as a named boundary instead of a skipped destruction; those kinds are the items below. Verified by testdata/build/native/owned-arena under an LD_PRELOAD malloc/free counter (13/13), cmd/compiler TestOwnedArenaRuns/TestOwnedArenaNativeBoundaries and lit arena-owned.mlir"
     remaining:
-      - "Split 2026-12-20 from the unified cleanup plan: admit cleanup.track_owned natively (Semantic IR gate below package 17) and lower the expanded own.destroy_value/own.destroy_place to LLVM per destruction-plan kind, starting with compiler-known resources such as an owned Arena; custom free and aggregate fields follow their own items here"
       - preserve earliest legal destruction for unrelated locals while extending values retained by defer/borrows
       - lower partial aggregate destruction and active variant destruction without touching moved/discarded payloads
       - lower conditional destruction using static control-flow facts first and hidden runtime state only when permitted/required
@@ -1169,14 +1174,35 @@ integrations:
     rules:
       - rules/mlir/packages/sec-mlir-dialect_package26.md
       - rules/corrections/applied/md015-md061-duration-reborrow-correction-20261015.md
+    code:
+      - internal/ir/semantic/native_owned_arena.go
+      - internal/ir/semantic/reference_lowering.go
+      - internal/ir/semantic/reference_use.go
+      - mlir/lib/Conversion/SecToLLVM/SecToLLVM.cpp
+      - mlir/lib/Conversion/SecToLLVM/Strings.cpp
+      - mlir/lib/Conversion/SecToCore/SecToCore.cpp
+      - mlir/lib/Dialect/Sec/LayoutTable.cpp
+    tests:
+      - internal/ir/semantic/native_default_arena_test.go
+      - cmd/compiler/owned_arena_native_test.go
+      - testdata/build/native/owned-arena/main.sec
+      - mlir/test/Conversion/SecToLLVM/arena-reference.mlir
+      - mlir/test/Conversion/SecToCore/arena-reference-call.mlir
+      - mlir/test/Analysis/resolved-layouts-realized-address.mlir
+      - mlir/test/Analysis/invalid-resolved-layouts.mlir
+      - testdata/build/native/arena-new/main.sec
+      - mlir/test/Conversion/SecToLLVM/arena-new.mlir
+    implemented:
+      - "2026-12-21 native dynamic-epoch Arena.New references (owner decision 2026-12-21; package26-todo.md P26-08/P26-16 slice; layout.md § 22(6); reference_model.md §§ 33-34, 45): the `ref mut T` result of a native Arena.New[T] of a scalar T is the three-field value {address, domain, epoch:u64}; its holder read is the held value, sec.ref.is_valid loads the domain record's epoch and compares it with the expected one, and the dereferenced Place is the address field, read and written (also in the schema-20 sec.repr trivial form) as an ordinary load/store of the signless carrier. sec.result.ok/err/unwrap carry it as a tagged payload (isScalarTaggedPayload). Tests: internal/ir/semantic TestNativeArenaNew, cmd/compiler TestArenaNewRuns, lit arena-new.mlir"
+      - "2026-12-21 stale-reference panic natively (reference_model.md § 45; package26-todo.md P26-11): sec-check-lowering-support admits sec.fail.reference_generation exactly where its block is the false edge of a lowered sec.ref.is_valid, and sec-lower-failure-endpoints turns it into the native panic endpoint (trap), so every dynamically checked reference use the native track lowers keeps its defined failure instead of an unchecked access. Tests: lit arena-new.mlir (the stale edge stays a trap), cmd/compiler TestArenaNewRuns"
+      - "2026-12-21 native address-only Arena references (owner decision 2026-12-21: narrow P26-07 slice before the rest of P24; package26-todo.md P26-07; reference_model.md § 13; arena.md §§ 4.2, 51, 68, 132): below package 15 the native build (BuildOptions.NativeOwnedArena) interns `ref Arena`/`ref mut Arena` parameters with their reference facts and lowers a proven, non-temporary, projection-free borrow of a whole Arena Place (nativeArenaReference); every other reference keeps the named `reference type` package boundary. Reset and HasResetHeadroom through the dereferenced parameter use the caller-supplied plan natively (New/Alloc stay at the allocation boundary). sec-lower-strings converts the reference to !llvm.ptr (the referent slot's address), lowers sec.ref.borrow_mut/borrow_shared of an Arena slot and sec.place.deref of an Arena reference to that address, calls the Reset/headroom helpers on it and drops the discharged sec.reference parameter facts; SecToCore lowers a call whose only references are Arena references to func.call; the layout table accepts a proven reference record realized as an LLVM-dialect address. Tests: internal/ir/semantic TestNativeArenaReference (and a `ref mut int` keeping its boundary), testdata/build/native/owned-arena cases 25-27 (default and owned Arena reset and observed through ref mut/ref parameters, forwarded to a second call; 16 mallocs and 16 frees), TestOwnedArenaNativeBoundaries (Arena field projection and non-Arena reference stay boundaries), lit arena-reference.mlir, arena-reference-call.mlir, resolved-layouts-realized-address.mlir and a dynamic-epoch case in invalid-resolved-layouts.mlir"
     remaining:
       - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): MD-140 stage 4b, physical lowering and executable conformance (P19 §§ 39, 41-42, 152; v15 § 11): physical Arena lowering materializes the checked advance of sec.arena.reset as a full-width exhaustion test ordered before the transition with a failing edge to sec.fail.panic panic.arena-epoch-exhaustion and no normal successor; until then no conversion accepts sec.arena.reset (T46 fail-closed holds); executable vectors once physical lowering exists: per-profile panic before commit (T01-T03, T41-T42), maximum reached without panic and next Reset panics (T10-T11), allocation at maximum (T12), full-width 64-bit advance and no wrap on narrow targets (T13-T14), fixed/borrowed/growable success and exhaustion (T15-T20), stale-capable handles (T24-T25), allocation-free minimum path (T40), non-Arena exhaustion policies unchanged (T48). Also T45: the materialized test precedes every part of the transition, and its failing edge has no normal successor. MD-153 (arena.md § 132(11)): the headroom observation lowers to the full-width predicate E < MaxEpoch (multiword on narrow targets) without materializing a counter when metadata is eliminated, and a proven-bounded Reset may omit the exhaustion test (MD-153 T57, T61-T65)."
       - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-34 remainder (§ 152 row \"epoch metadata elimination when proven\"; arena.md §§ 38(7), 105): choosing an absent runtime epoch representation after proof belongs to physical Arena lowering; P19 Sec MLIR carries epochs only as logical attributes and no runtime epoch value (TestPackage19ResetMatrix)"
-      - lower proven direct refs to address-only where valid
-      - lower dynamic epoch/generation checks where required
+      - "Narrowed 2026-12-21 after the native Arena slice (see implemented; package26-todo.md P26-07): lower proven direct refs to address-only where valid for every other referent type, field/element projections, returned references and receivers, with the positive and negative P26-07 vertical-slice tests"
+      - "Narrowed 2026-12-21 after the native Arena.New slice (see implemented; package26-todo.md P26-08): lower dynamic epoch/generation checks for every dynamic-epoch reference other than the Arena.New result held in an immutable local with a scalar, integer-enum, fixed-array or struct referent built from them (field and element projections included, see the 2026-12-21 allocation.yaml entries): union, string and other referents, references passed to or returned from functions, held in mutable storage or aggregates, payload projections through them, Alloc slices (MD-167) and the 32-bit plan with a 64-bit epoch"
       - lower stable/weak handle resolution with domain/slot/generation identity
       - preserve address-space/capability semantics
-      - preserve defined panic/trap for dynamically detected stale ordinary refs
       - "MD-061 physical optimization safety (correction §§6,7(5); P26 §§13,32,46,53): avoid backend nonnull/noalias/dereferenceable/lifetime assumptions stronger than Sec proof and implement differential plus mutated-IR verification for each enabled physical/LLVM reference transformation. Preserve last-use/parent mutation, overlapping and disjoint reborrows, return/capture/defer retention, matching epoch guards at accesses, relocation and structural invalidation, cleanup/free/destruction/Arena reset/release/pool reuse, MMIO/volatile/atomics/synchronization and opaque FFI retention; reject missing dependencies or forged alias/lifetime promises. Each consuming stage proves its own introduced lowering or keeps an explicit unsupported gate. P15 high-level acceptance does not depend on completing this later physical matrix; no requirement is waived or claimed implemented by the P15 scope correction."
       - omit unused handle/generation runtime support
       - "Moved from P18 (owner decision 2026-11-30): explicit storage.end-domain / storage.reclaim emission when the T[] destruction plan (destroy-elements-reverse, end-domain, reclaim-per-allocation-plan) is expanded physically; P18 keeps the plan and its transitions as logical facts with no physical choices (P18 section F; P18 §§ 30-32; P26 §§ 20, 24)"
@@ -1253,15 +1279,22 @@ integrations:
 
   - id: lowering.arena
     area: arena-mlir-physical-planning
-    status: planned
+    status: partial
     repository_baseline: 814a584
+    code:
+      - mlir/lib/Conversion/SecToLLVM/Strings.cpp
+      - internal/ir/semantic/native_owned_arena.go
+    tests:
+      - cmd/compiler/owned_arena_native_test.go
+      - mlir/test/Conversion/SecToLLVM/arena-owned.mlir
+    implemented:
+      - "2026-12-21 owned fixed Arenas lowered through the target provider (arena.md § 12; layout.md § 21(8); target_profiles.md § 41A): Arena.WithCapacity on a target whose active context has a provider (hosted: the system-heap mapping, pending the MD-151 catalogs) lowers natively to one backing of record + capacity bytes and the MD-168 value, with Reset, HasResetHeadroom, Release and implicit destruction (allocation.yaml lowering.allocation, 2026-12-21 entries); without a provider the constructor stays unavailable (§ 12(7), TestOwnedArenaCreationNeedsProvider). Tests: cmd/compiler TestOwnedArenaRuns, lit arena-owned.mlir"
     remaining:
       - "Owner construction lowering (Sec 0.1.1; rules/memory/owner.md §§ 5, 11(1)): lower NewOwner direct placement with partial-construction cleanup, PrepareOwner reservation, infallible Commit/Take movement from resolved facts; unsupported provider/target combinations fail closed"
       - "Owner reservation cleanup lowering (Sec 0.1.1; rules/memory/owner.md §§ 6(8)-(13), 10(2)): exact-once token termination, mandatory eligible-tail capacity restoration including padding when § 6(10) holds, mutation-free termination otherwise without hidden controller authority; zero-sized and segmented cases; normal/error/defer/panic exits per policy"
       - add high-level Sec MLIR Arena types/operations or equivalent
       - integrate ArenaDomain-aware MLIR effects/resources
       - lower borrowed fixed Arenas
-      - lower owned fixed Arenas through target provider
       - lower growable Arenas using non-relocating stable segments/reservation
       - preserve Result/failure atomicity and provider effects
       - lower/erase epoch metadata only after proof

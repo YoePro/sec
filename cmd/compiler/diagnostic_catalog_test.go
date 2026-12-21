@@ -79,9 +79,10 @@ func TestBuildDiagnosticCatalogContainsEveryRegisteredDefinition(t *testing.T) {
 		t.Fatalf("status counts do not cover every definition: active=%d retired=%d total=%d", catalog.Summary.Active, catalog.Summary.Retired, catalog.Summary.Total)
 	}
 	// S1020 and the associated-static advisory, S1152 retired by MD-029 and
-	// S1069 retired by MD-131.
-	if catalog.Summary.Retired != 4 {
-		t.Fatalf("retired definitions = %d, want 4", catalog.Summary.Retired)
+	// S1069 retired by MD-131, and the implicit-discard advisory retired by the
+	// owner on 2026-12-10.
+	if catalog.Summary.Retired != 5 {
+		t.Fatalf("retired definitions = %d, want 5", catalog.Summary.Retired)
 	}
 }
 

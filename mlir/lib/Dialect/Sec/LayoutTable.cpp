@@ -141,7 +141,11 @@ LogicalResult verifyRecord(Operation *operation, StringRef key, DictionaryAttr r
     return fail() << "has a reference policy or address domain but is not a descriptor";
   if (policy && !sec::detail::isOneOf(policy.getValue(), {"proven", "dynamic-epoch"}))
     return fail() << "has unknown reference_policy \"" << policy.getValue() << "\"";
-  if (policy && !reference && !slice)
+  // P26-07 slice: once a lowering pass realized a proven (address-only)
+  // reference as its target address, the record names that LLVM-dialect
+  // type and keeps the policy it was selected under.
+  bool realizedAddress = policy && policy.getValue() == "proven" && described.getDialect().getNamespace() == "llvm";
+  if (policy && !reference && !slice && !realizedAddress)
     return fail() << "names a reference policy for a type that is not a reference or slice";
   if (complete && (reference || slice) && !policy)
     return fail() << "is a complete reference descriptor without its selected reference_policy";

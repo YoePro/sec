@@ -226,9 +226,22 @@ public:
     if (!actions || actions.size() != adaptor.getArguments().size())
       return rewriter.notifyMatchFailure(op, "invalid argument action count");
     // The hidden allocation context is passed like a trivial value: it
-    // names the caller's selected Arena state (P19 §§ 56, 108, 119).
-    if (llvm::any_of(actions, [](Attribute action) {
-          auto text = dyn_cast<StringAttr>(action);
+    // names the caller's selected Arena state (P19 §§ 56, 108, 119). A moved
+    // owned Arena passes its value; the callee's parameter registration
+    // destroys it (arena.md § 7(3); P17 owned-parameter registration).
+    if (llvm::any_of(llvm::enumerate(actions), [&](auto entry) {
+          auto text = dyn_cast<StringAttr>(entry.value());
+          if (text && text.getValue() == "move")
+            return !isa<sec::ArenaType>(op.getArguments()[entry.index()].getType());
+          // P26-07 slice: an address-only Arena reference passes the
+          // referent slot's address (arena.md §§ 51, 68).
+          if (text && (text.getValue() == "mutable-reference" || text.getValue() == "shared-reference")) {
+            Type type = op.getArguments()[entry.index()].getType();
+            auto exclusive = dyn_cast<sec::RefMutType>(type);
+            auto shared = dyn_cast<sec::RefType>(type);
+            return !(exclusive && isa<sec::ArenaType>(exclusive.getElementType())) &&
+                   !(shared && isa<sec::ArenaType>(shared.getElementType()));
+          }
           return !text || (text.getValue() != "copy-trivial" &&
                            text.getValue() != "allocation-context");
         }))
@@ -509,9 +522,21 @@ public:
     // A call passing or returning a direct reference keeps its argument
     // actions and reference facts until reference ABI lowering
     // (sec-mlir-dialect_package15.md section 87; MD-087).
+    // P26-07 slice: a call whose only references are address-only Arena
+    // references (arena.md §§ 51, 68) needs no reference ABI and lowers now.
     target.addDynamicallyLegalOp<sec::CallDirectOp>(
         [](sec::CallDirectOp op) {
-          return sec::hasPlaceOrReferenceType(op);
+          auto arenaReference = [](Type type) {
+            auto exclusive = dyn_cast<sec::RefMutType>(type);
+            auto shared = dyn_cast<sec::RefType>(type);
+            return (exclusive && isa<sec::ArenaType>(exclusive.getElementType())) ||
+                   (shared && isa<sec::ArenaType>(shared.getElementType()));
+          };
+          bool arenaOnly = llvm::none_of(op->getResultTypes(), [](Type type) { return isa<sec::PlaceType, sec::RefType, sec::RefMutType>(type); }) &&
+                           llvm::all_of(op->getOperandTypes(), [&](Type type) {
+                             return !isa<sec::PlaceType, sec::RefType, sec::RefMutType>(type) || arenaReference(type);
+                           });
+          return sec::hasPlaceOrReferenceType(op) && !arenaOnly;
         });
     target.addDynamicallyLegalOp<sec::StorageDeclareOp>(
         [](sec::StorageDeclareOp op) {
@@ -716,7 +741,7 @@ public:
         sec::StringByteAtOp, sec::StringDecodeNextOp, sec::StringMaterializeOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp,
         sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp, sec::RawPtrDifferenceOp,
         sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::RawPtrFieldOp,
-        sec::RawPtrElementOp>(
+        sec::RawPtrElementOp, sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp, sec::ArenaNewOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
 
     RewritePatternSet patterns(context);
@@ -807,6 +832,13 @@ public:
              sec::StringDecodeNextOp::getOperationName(),
              // A try materialization's StringError carries uint payloads.
              sec::StringMaterializeOp::getOperationName(),
+             // Owned Arena creation takes a uint capacity and yields the
+             // AllocationError over the plan's uint (arena.md §§ 12-13).
+             sec::ArenaCreateOwnedFixedOp::getOperationName(),
+             sec::ArenaCreateGrowableOp::getOperationName(),
+             // Arena.New yields a reference to a scalar and the same
+             // AllocationError (arena.md § 20).
+             sec::ArenaNewOp::getOperationName(),
              // uint(ptr) yields the plan's uint (raw_pointers.md § 9).
              sec::RawPtrToUIntOp::getOperationName(),
              // Asm operands and outputs resolve to their carriers.

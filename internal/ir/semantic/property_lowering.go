@@ -172,7 +172,7 @@ func (fb *functionBuilder) propertyReceiver(expr ast.Expression, accessor sema.F
 // propertyAccess is the Sema property operation of expr when it calls a
 // source accessor that Semantic IR builds.
 func (fb *functionBuilder) propertyAccess(expr ast.Expression) (sema.ResolvedPropertyAccess, *sema.Function, *sema.Function, bool) {
-	if fb.owner.maxPackage < ownershipLoweringPackage {
+	if !fb.owner.lowersOwnership() {
 		return sema.ResolvedPropertyAccess{}, nil, nil, false
 	}
 	access, ok := fb.owner.analyzer.ResolvedPropertyAccessOf(expr)

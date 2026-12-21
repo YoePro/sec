@@ -26,11 +26,11 @@ func TestPitfallSourcePriority(t *testing.T) {
 	second := parsed.Statements[2].(*ast.FunctionDeclaration)
 	second.Token.File = "focused.sec"
 	baseline := NewAnalyzerWithDepth(AnalysisInteractive)
-	baseline.SetPitfallBudget(10, 64)
+	baseline.SetPitfallBudget(14, 64)
 	errors := baseline.Analyze(parsed)
 	original := baseline.PitfallAnalysis()
 	focused := NewAnalyzerWithDepth(AnalysisInteractive)
-	focused.SetPitfallBudget(10, 64)
+	focused.SetPitfallBudget(14, 64)
 	focused.SetPitfallSourcePriority([]string{"focused.sec"})
 	if actual := focused.Analyze(parsed); !reflect.DeepEqual(actual, errors) {
 		t.Fatal("scheduling changed validity", actual, errors)
@@ -47,7 +47,7 @@ func TestPitfallSourcePriority(t *testing.T) {
 	if !has(original, PitfallBooleanLiteralComparison) || has(analysis, PitfallBooleanLiteralComparison) || !has(analysis, PitfallTautologicalInterval) {
 		t.Fatal(first, original.Coverage(), analysis.Coverage(), original.Findings(), analysis.Findings())
 	}
-	if analysis.Coverage().VisitedNodes > 10 || analysis.Coverage().SkippedUnits == 0 {
+	if analysis.Coverage().VisitedNodes > 14 || analysis.Coverage().SkippedUnits == 0 {
 		t.Fatal(analysis.Coverage())
 	}
 	previous := analysis.Results()

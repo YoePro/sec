@@ -104,8 +104,10 @@ func nativeSchemaFor(module *semantic.Module) uint32 {
 	// The hidden allocation context of runtime string materialization
 	// (BuildOptions.NativeStringMaterialization) is a schema-15 type and
 	// string.materialize a schema-19 operation; the raw-pointer schema holds both.
+	// An Arena value (BuildOptions.NativeOwnedArena) is schema-15 and its
+	// MD-168 layout record schema 20; a default Arena has no context.
 	for _, typ := range module.Types.All() {
-		if typ.Kind == semantic.TypeAllocationContext {
+		if typ.Kind == semantic.TypeAllocationContext || typ.Kind == semantic.TypeArena {
 			return rawPointerSchemaVersion
 		}
 	}
@@ -149,7 +151,7 @@ func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target Compi
 // non-nil, limits an exported unit to the functions its importers call
 // (semantic.BuildOptions.Demanded).
 func buildSemanticUnit(analyzed analyzedProgram, inputFile string, maxPackage uint8, requested string, export bool, demanded func(semantic.FunctionID) bool) *semantic.Module {
-	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export, Demanded: demanded, NativeStringMaterialization: true, NativeDefer: true})
+	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export, Demanded: demanded, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true})
 	if err != nil {
 		reportPipelineError("semantic IR", physicalReferenceBoundary(analyzed, inputFile, maxPackage, err))
 		exitCLI(4)

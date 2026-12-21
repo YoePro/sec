@@ -120,30 +120,33 @@ type Analyzer struct {
 	// whose borrows stay live in every callable (MD-081 § 6(3)).
 	functionStaticHolders []functionStaticHolder
 	// addressDomains are the selected plan's hardware address domains (MD-111).
-	addressDomains               []layout.AddressDomain
-	legacyDefaultAST             bool
-	types                        map[string]Type
-	units                        map[string]UnitDefinition
-	unitTypeNames                map[string]bool             // type-table entries a unit declaration owns
-	shadowedUnitTypes            map[string]Type             // unit entries hidden by a same-spelled ordinary type of another module (rules/types/units.md)
-	shadowedUnitImpls            map[*ast.ImplStatement]bool // impl blocks that target a shadowed unit
-	implementsClauseTokens       map[string]lexer.Token      // type\x00interface -> its implements reference
-	functions                    map[string][]Function
-	declaredCallableGuarantees   map[sourceTokenKey]DeclaredCallableGuarantees
-	externSymbols                map[string]Function
-	implBlocks                   map[string]lexer.Token
-	implBlockModules             map[string]string
-	validImplStatements          map[*ast.ImplStatement]bool
-	currentImplTarget            string
-	currentModule                string
-	currentSourceFile            string
-	genericTypes                 map[string]Type
-	genericTypeInstances         map[genericInstanceKey]Type
-	genericFuncInstances         map[genericInstanceKey]Function
-	symbols                      *symbolTable
-	completionSymbols            *symbolTable
-	predeclaredStatic            map[sourceTokenKey]bool
-	expressionTypes              map[ast.Expression]Type
+	addressDomains             []layout.AddressDomain
+	legacyDefaultAST           bool
+	types                      map[string]Type
+	units                      map[string]UnitDefinition
+	unitTypeNames              map[string]bool             // type-table entries a unit declaration owns
+	shadowedUnitTypes          map[string]Type             // unit entries hidden by a same-spelled ordinary type of another module (rules/types/units.md)
+	shadowedUnitImpls          map[*ast.ImplStatement]bool // impl blocks that target a shadowed unit
+	implementsClauseTokens     map[string]lexer.Token      // type\x00interface -> its implements reference
+	functions                  map[string][]Function
+	declaredCallableGuarantees map[sourceTokenKey]DeclaredCallableGuarantees
+	externSymbols              map[string]Function
+	implBlocks                 map[string]lexer.Token
+	implBlockModules           map[string]string
+	validImplStatements        map[*ast.ImplStatement]bool
+	currentImplTarget          string
+	currentModule              string
+	currentSourceFile          string
+	genericTypes               map[string]Type
+	genericTypeInstances       map[genericInstanceKey]Type
+	genericFuncInstances       map[genericInstanceKey]Function
+	symbols                    *symbolTable
+	completionSymbols          *symbolTable
+	predeclaredStatic          map[sourceTokenKey]bool
+	expressionTypes            map[ast.Expression]Type
+	// numericStringConversions maps an explicit string(numericValue) to the
+	// compiler-known ToString identity it spells (MD-051).
+	numericStringConversions     map[ast.Expression]string
 	rawPointerToolingFacts       map[sourceTokenKey]RawPointerFact
 	rawReferenceConversions      map[*ast.MemberExpression]ResolvedRawReferenceConversion
 	rawAccessRequirements        map[sourceTokenKey][]rawAccessRequirement
@@ -249,6 +252,9 @@ type Analyzer struct {
 	// stringContextRequirements caches the same summary seeded only by
 	// runtime string materialization (RequiresStringContextOf).
 	stringContextRequirements map[CallableID]bool
+	// ownedArenaContextRequirements caches the summary seeded only by owned
+	// Arena creation (RequiresOwnedArenaContextOf).
+	ownedArenaContextRequirements map[CallableID]bool
 	// buildInfoCalls are the BuildInfo.Current() calls Semantic IR
 	// materializes from the snapshot (MD-143 § 113B(2)).
 	buildInfoCalls                map[*ast.CallExpression]bool
@@ -1089,6 +1095,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.predeclaredStatic = map[sourceTokenKey]bool{}
 	a.moduleVariables = nil
 	a.expressionTypes = map[ast.Expression]Type{}
+	a.numericStringConversions = map[ast.Expression]string{}
 	a.expectedExpressionTypes = map[ast.Expression]Type{}
 	a.bindingIDs = map[sourceTokenKey]BindingID{}
 	a.bindingFacts = map[sourceTokenKey]ResolvedBinding{}
@@ -1181,6 +1188,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.decimalConstantConversions = nil
 	a.allocationContextRequirements = nil
 	a.stringContextRequirements = nil
+	a.ownedArenaContextRequirements = nil
 	a.buildInfoCalls = nil
 	a.resolvedIntegerConversions = map[*ast.CallExpression]ResolvedIntegerConversion{}
 	a.resolvedNamedConversions = map[*ast.CallExpression]ResolvedNamedConversion{}

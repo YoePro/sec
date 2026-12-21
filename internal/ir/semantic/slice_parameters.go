@@ -30,7 +30,7 @@ func (b *builder) parameterType(parameter sema.FunctionParameter) (TypeID, Owner
 	if err != nil {
 		return 0, "", locateUnsupportedType(err, parameter.Token)
 	}
-	ownership, err := ownershipForParameter(parameter, b.maxPackage)
+	ownership, err := ownershipForParameter(parameter, b.maxPackage, b.lowersOwnership())
 	return typeID, ownership, err
 }
 

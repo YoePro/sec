@@ -17,6 +17,7 @@ var validFixtureExceptions = map[string]string{
 	"arrays_valid.sec":                          "read by its own Sema test",
 	"cst/groups_valid.sec":                      "CST-only input",
 	"errorhandling_valid.sec":                   "read by its own Sema test",
+	"formatter/syntax_nodes/valid.sec":          "formatter-, parser- and CST-only input with unresolved imports",
 	"lexer/interpolation_balanced_valid.sec":    "lexer-only input",
 	"match_valid.sec":                           "read by its own Sema test",
 	"parser/documentation_attachment_valid.sec": "parser-only input",
@@ -28,6 +29,7 @@ var validFixtureExceptions = map[string]string{
 	"sema/call_graph_effect_domains_valid.sec":  "read by its own Sema test with expected diagnostics",
 	"sema/checked_unreachable_valid.sec":        "read by its own Sema test with expected diagnostics",
 	"sema/membership/valid.sec":                 "read by its own Sema test",
+	"sema/numeric_unit/valid.sec":               "declares its own units; read by its Sema and Semantic IR tests without core",
 	"sema/switch_partial_relations_valid.sec":   "read by its own Sema test with expected diagnostics",
 	"sema/try_handler_direct_valid.sec":         "read by its own Sema test with expected diagnostics",
 	"units_advanced_valid.sec":                  "read by its own unit tests",
@@ -59,11 +61,16 @@ func TestValidFixturesPassCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	sort.Strings(fixtures)
+	// Each check is its own process of up to about 1 GB; four at a time.
+	slots := make(chan struct{}, 4)
 	for _, fixture := range fixtures {
 		if _, excepted := validFixtureExceptions[fixture]; excepted {
 			continue
 		}
 		t.Run(fixture, func(t *testing.T) {
+			t.Parallel()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			if _, stderr, code := runCLIForDiagnostics(t, "check", filepath.Join(root, fixture)); code != 0 {
 				t.Fatalf("valid fixture fails sec check (exit %d):\n%s", code, stderr)
 			}

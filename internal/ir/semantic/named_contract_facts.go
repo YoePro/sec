@@ -71,6 +71,12 @@ func namedContractFacts(t sema.Type) ([]ContractFact, error) {
 				switch {
 				case member.Kind == sema.StringType || member.NominalText:
 					fact.Texts = append(fact.Texts, member.String)
+				case member.Kind == sema.EnumType:
+					value, ok := sema.EnumMemberInteger(t, member)
+					if !ok {
+						return nil, fmt.Errorf("membership value %s of %s without an integer value", member.Lexeme, t.Name)
+					}
+					fact.Values = append(fact.Values, value.String())
 				case member.Kind == sema.BoolType:
 					fact.Values = append(fact.Values, fmt.Sprint(member.Bool))
 				case member.Kind == sema.FloatType && member.Exact == nil:

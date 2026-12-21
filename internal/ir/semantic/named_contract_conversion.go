@@ -140,6 +140,10 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 		fb.current = next
 	}
 	if typ, _ := fb.owner.module.Types.Lookup(carrierType); typ.Kind == TypeString {
+		if predicate.Kind == "In" {
+			fb.buildStringMembershipPredicate(predicate, value, carrierType, boolType, rejected, loc)
+			return finish()
+		}
 		if err := fb.buildStringLengthContract(predicate, value, boolType, failIf, call.Token, loc); err != nil {
 			return err
 		}
@@ -153,6 +157,12 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 	}
 	if typ, _ := fb.owner.module.Types.Lookup(carrierType); typ.Kind == TypeDecimal || typ.Kind == TypeDecimal128 {
 		if err := fb.buildDecimalMembershipPredicate(predicate, value, carrierType, boolType, rejected, call.Token, loc); err != nil {
+			return err
+		}
+		return finish()
+	}
+	if typ, _ := fb.owner.module.Types.Lookup(carrierType); typ.Kind == TypeEnum {
+		if err := fb.buildEnumMembershipPredicate(predicate, value, carrierType, boolType, rejected, call.Token, loc); err != nil {
 			return err
 		}
 		return finish()

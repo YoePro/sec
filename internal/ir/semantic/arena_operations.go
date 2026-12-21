@@ -171,6 +171,14 @@ func verifyArenaOperation(module *Module, op Operation, values map[ValueID]Value
 			f.RetainedBorrow != 0 || f.ProviderPlan != "" || (arenaCheckedOperation(op.Kind) && f.CapacityPlan != sema.ArenaBackingCallerSupplied) {
 			return fmt.Errorf("%s with caller-supplied backing only allocates or resets a borrowed domain, without a retained loan or provider", op.Kind)
 		}
+	} else if f.BackingKind == sema.ArenaBackingReceived {
+		// A by-value Arena from another function owns its domain; it is
+		// never created here and allocates only under the creator's policy,
+		// read from the value at run time (capacity plan "received").
+		if create || arenaCheckedOperation(op.Kind) && f.CapacityPlan != sema.ArenaBackingReceived || f.GrowthKind != sema.ArenaBackingReceived || b.Relation != string(sema.BackingRelationOwned) ||
+			f.RetainedBorrow != 0 || f.ProviderPlan == "" {
+			return fmt.Errorf("%s with received backing only allocates under its run-time policy, observes, resets or ends an owning domain with its provider and no loan", op.Kind)
+		}
 	} else if f.BackingKind != "borrowed" && f.BackingKind != "owned" && f.BackingKind != "none" || f.GrowthKind != "fixed" && f.GrowthKind != "growable-nonrelocating" {
 		return fmt.Errorf("%s requires resolved backing and growth policies", op.Kind)
 	}

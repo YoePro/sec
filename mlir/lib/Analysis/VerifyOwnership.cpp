@@ -384,6 +384,19 @@ private:
       set(state, read.getResult(), "", Available);
   }
 
+  // P19 §§ 111-112: a checked owned-Arena creation yields its candidate only
+  // on success. On the edge its `failed` result selects, no Arena was
+  // created, so the candidate needs no terminal ownership action.
+  // Rules: rules/memory/arena.md — §§ 12(6), 29, 31; rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 111-112.
+  void refineCheckedCreationEdge(Block &block, unsigned successor, State &edge) {
+    auto test = dyn_cast<cf::CondBranchOp>(block.getTerminator());
+    Operation *creation = test ? test.getCondition().getDefiningOp() : nullptr;
+    if (successor != 0 || !isa_and_nonnull<sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp>(creation) ||
+        test.getCondition() != creation->getResult(1))
+      return;
+    set(edge, creation->getResult(0), "", Gone);
+  }
+
   // flow moves a terminator's state along each edge. Exclusive successors may
   // transfer the same owner; each edge consumes only its own operands.
   bool flow(Block &block, const State &state) {
@@ -401,6 +414,7 @@ private:
         continue;
       if (!refineEmptyStorageEdge(block, index, edge))
         continue;
+      refineCheckedCreationEdge(block, index, edge);
       if (branch)
         for (Value operand : branch.getSuccessorOperands(index).getForwardedOperands())
           if (facts.needsDestruction(operand.getType()))

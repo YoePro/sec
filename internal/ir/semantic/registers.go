@@ -180,6 +180,18 @@ func (fb *functionBuilder) buildRegisterFieldAssignment(stmt *ast.AssignmentStat
 			return fb.lowerHardwareFieldWrite(instance, stmt, []sema.ResolvedRegisterFieldPlan{plan})
 		}
 	}
+	if base, plans := fb.registerFieldPath(target); len(plans) > 0 && aggregatePathContainsIndex(base) {
+		// A register in an array element: its guarded Place, updated once.
+		proof, ok := fb.owner.analyzer.ResolvedRegisterWriteOf(stmt)
+		if !ok {
+			return fmt.Errorf("missing resolved register write proof")
+		}
+		place, err := fb.elementChainPlace(base)
+		if err != nil {
+			return err
+		}
+		return fb.writeRegisterPlace(stmt, place, plans, proof)
+	}
 	var reversed []registerAssignmentStep
 	var root *ast.Identifier
 	for expression := ast.Expression(target); root == nil; {
@@ -592,6 +604,13 @@ func (fb *functionBuilder) lowerReceiverRegisterRead(expr ast.Expression, plans 
 	if err != nil {
 		return builtValue{}, err
 	}
+	return fb.readRegisterPlace(root, plans, loc)
+}
+
+// readRegisterPlace reads the whole register at root once and extracts the
+// field path.
+// Rules: rules/declarations/registers.md — §§ 10, 13.
+func (fb *functionBuilder) readRegisterPlace(root builtValue, plans []sema.ResolvedRegisterFieldPlan, loc Location) (builtValue, error) {
 	placeType, _ := fb.owner.module.Types.Lookup(root.typ)
 	current := fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{root.id}, Location: loc}, placeType.Element)
 	for _, plan := range plans {
@@ -623,6 +642,16 @@ func (fb *functionBuilder) lowerReceiverRegisterWrite(stmt *ast.AssignmentStatem
 	if !mutable {
 		return fb.unsupported("write through a shared receiver", stmt.Token)
 	}
+	return fb.writeRegisterPlace(stmt, root, plans, proof)
+}
+
+// writeRegisterPlace writes one field path of the register at root: the fitted
+// value, then one read of the whole register, the leaf-to-root updates and one
+// write.
+// Rules: rules/declarations/registers.md — §§ 10, 12.1; rules/foundations/operators.md
+// — "Assignment evaluation order".
+func (fb *functionBuilder) writeRegisterPlace(stmt *ast.AssignmentStatement, root builtValue, plans []sema.ResolvedRegisterFieldPlan, proof sema.ResolvedRegisterWriteProof) error {
+	loc := location(stmt.Token)
 	replacement, err := fb.buildRegisterFieldValue(stmt, plans[len(plans)-1], proof)
 	if err != nil {
 		return err
@@ -650,6 +679,44 @@ func (fb *functionBuilder) lowerReceiverRegisterWrite(stmt *ast.AssignmentStatem
 	return nil
 }
 
+// registerFieldPath splits a detached register field path into the expression
+// that holds the outermost register and the field plans below it.
+// Rules: rules/declarations/registers.md — §§ 10, 13.
+func (fb *functionBuilder) registerFieldPath(expr ast.Expression) (ast.Expression, []sema.ResolvedRegisterFieldPlan) {
+	var plans []sema.ResolvedRegisterFieldPlan
+	for {
+		member, ok := expr.(*ast.MemberExpression)
+		if !ok {
+			return expr, plans
+		}
+		plan, ok := fb.owner.analyzer.ResolvedRegisterFieldOf(member)
+		if !ok || plan.Root == sema.RegisterRootHardware {
+			return expr, plans
+		}
+		plans = append([]sema.ResolvedRegisterFieldPlan{plan}, plans...)
+		expr = member.Object
+	}
+}
+
+// referencedRegisterPlace is the Place of the register that a field path below
+// a reference holder reads or writes: the holder is validated and dereferenced
+// once and only the steps above the register are projected.
+// Rules: rules/memory/reference_model.md — reference-mediated Place access;
+// rules/declarations/registers.md — § 13.
+func (fb *functionBuilder) referencedRegisterPlace(base ast.Expression, fields int, use sema.ResolvedReferenceUse) (builtValue, bool, error) {
+	if holder, whole := base.(*ast.Identifier); whole {
+		place, mutable, _, err := fb.derefWholeHolder(holder)
+		return place, mutable, err
+	}
+	resolved := use.Place
+	if len(resolved.Projections) < fields {
+		return builtValue{}, false, fmt.Errorf("register field path longer than its resolved projections")
+	}
+	resolved.Projections = resolved.Projections[:len(resolved.Projections)-fields]
+	place, mutable, _, err := fb.derefHolderPlace(base, use.Facts.Validity, resolved, "register behind a reference holder")
+	return place, mutable, err
+}
+
 // Register bit-pattern conversions (MD-110 §§ 3–5, 7; semantic_ir.md
 // § 21(6)). register.value.fits-bits is the runtime fit predicate,
 // register.value.from-bits the exact construction under a constant,
@@ -670,8 +737,10 @@ type RegisterConversionFacts struct {
 }
 
 // buildRegisterConversion lowers an explicit `T(x)` or `IntegerType(r)` that
-// Sema resolved. The checked form (guarded) needs the try failure lowering
-// that checked integer conversions also wait for.
+// Sema resolved. The checked form tests register.value.fits-bits and routes
+// ConversionError.OutOfRange to the enclosing try; its from-bits is on the
+// fitting edge.
+// Rules: rules/declarations/registers.md — § 12.3.
 func (fb *functionBuilder) buildRegisterConversion(call *ast.CallExpression, conversion sema.ResolvedRegisterConversion) (builtValue, error) {
 	loc := location(call.Token)
 	registerType, err := fb.owner.internType(conversion.Register)
@@ -691,7 +760,10 @@ func (fb *functionBuilder) buildRegisterConversion(call *ast.CallExpression, con
 			RegisterConversion: &RegisterConversionFacts{Register: registerType, Signed: conversion.Signed}, Location: loc}, integerType), nil
 	}
 	if conversion.Basis == sema.RegisterFitGuarded {
-		return builtValue{}, fb.unsupported("checked integer-to-register conversion "+conversion.Register.Name+"(...) (needs try, as checked integer conversions)", call.Token)
+		return fb.buildCheckedRegisterConversion(call, registerType, integerType)
+	}
+	if literal, ok := call.Arguments[0].(*ast.IntegerLiteral); ok && conversion.Basis == sema.RegisterFitConstant {
+		integerType = fb.wideLiteralType(literal, integerType)
 	}
 	value, err := fb.buildExpr(call.Arguments[0], integerType)
 	if err != nil {
@@ -699,6 +771,62 @@ func (fb *functionBuilder) buildRegisterConversion(call *ast.CallExpression, con
 	}
 	return fb.result(Operation{Kind: OpRegisterValueFromBits, Operands: []ValueID{value.id},
 		RegisterConversion: &RegisterConversionFacts{Register: registerType, Basis: string(conversion.Basis)}, Location: loc}, registerType), nil
+}
+
+// buildCheckedRegisterConversion evaluates the operand once, tests whether its
+// bit pattern fits and builds the register on the fitting edge only.
+// Rules: rules/declarations/registers.md — § 12.3; rules/types/types.md — § 25(11).
+func (fb *functionBuilder) buildCheckedRegisterConversion(call *ast.CallExpression, registerType, integerType TypeID) (builtValue, error) {
+	point, protected := fb.failurePoint(call)
+	if !protected {
+		return builtValue{}, fb.unsupported("checked integer-to-register conversion without its try", call.Token)
+	}
+	errorType, variant, err := fb.conversionErrorVariant(call, point, sema.ConversionFailureOutOfRange)
+	if err != nil {
+		return builtValue{}, err
+	}
+	boolType, err := fb.boolType()
+	if err != nil {
+		return builtValue{}, err
+	}
+	value, err := fb.buildExpr(call.Arguments[0], integerType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	loc := location(call.Token)
+	fits := fb.result(Operation{Kind: OpRegisterValueFitsBits, Operands: []ValueID{value.id},
+		RegisterConversion: &RegisterConversionFacts{Register: registerType}, Location: loc}, boolType)
+	success, failure := fb.newBlock(), fb.newBlock()
+	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{fits.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: loc})
+	fb.current = failure
+	errorValue := fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: variant, Location: loc}, errorType)
+	fb.routeFailure(call, errorValue, loc)
+	fb.current = success
+	return fb.result(Operation{Kind: OpRegisterValueFromBits, Operands: []ValueID{value.id},
+		RegisterConversion: &RegisterConversionFacts{Register: registerType, Basis: string(sema.RegisterFitGuarded)}, Location: loc}, registerType), nil
+}
+
+// wideLiteralType keeps integerType for a literal it can represent and gives
+// a wider one, which only a wide register can take, the smallest standard
+// unsigned type of 64..256 bits that holds it.
+// Rules: rules/declarations/registers.md — § 12.3.
+func (fb *functionBuilder) wideLiteralType(literal *ast.IntegerLiteral, integerType TypeID) TypeID {
+	value, ok := ast.ParseIntegerLiteralLexeme(literal.Token.Lexeme)
+	signed, width, shaped := integerShape(fb.owner.module, integerType)
+	if !ok || !shaped {
+		return integerType
+	}
+	if signed {
+		width--
+	}
+	if value.BitLen() <= int(width) || value.BitLen() > 256 {
+		return integerType
+	}
+	wide := uint16(64)
+	for int(wide) < value.BitLen() {
+		wide *= 2
+	}
+	return fb.owner.module.Types.Intern(Type{Kind: TypeUint, Name: fmt.Sprintf("uint%d", wide), BitWidth: wide})
 }
 
 // integerShape is the signedness and bit width of a Semantic IR integer.

@@ -66,6 +66,7 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 				a.validateRawAccessGenericRequirements()
 				a.validateOwnerGenericRequirements()
 				a.linkGenericSpecializations()
+				a.validateForeignCallbackContexts()
 			})},
 		{id: "no-panic", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 50,
 			run: once(func() { a.validateNoPanicGuarantees(program) })},

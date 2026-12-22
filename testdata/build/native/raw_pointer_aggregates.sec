@@ -1,0 +1,74 @@
+module main
+
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[c::int]
+
+type Block struct {
+    data: RawPtr[c::int],
+    size: int,
+}
+
+type Slot union {
+    Empty,
+    Used(RawPtr[c::int]),
+}
+
+fn Make(size: int) Block {
+    unsafe {
+        return Block{ data: malloc(64), size: size }
+    }
+}
+
+fn Find(block: Block, use: bool) Slot {
+    if use {
+        return Slot.Used(block.data)
+    }
+    return Slot.Empty
+}
+
+fn First(block: Block) Option[RawPtr[c::int]] {
+    if block.size > 0 {
+        return Some(block.data)
+    }
+    return None
+}
+
+fn main() int {
+    let mut block := Make(3)
+    let table: RawPtr[c::int][2] := [block.data, unsafe block.data.Offset(1)]
+    unsafe {
+        block.data.Write(5)
+        table[1].Write(6)
+        if block.data.Read() != 5 || block.data.Offset(1).Read() != 6 {
+            return 1
+        }
+    }
+    match Find(block, true) {
+        Used(found) => {
+            unsafe {
+                if found.Read() != 5 {
+                    return 2
+                }
+            }
+        }
+        Empty => {
+            return 3
+        }
+    }
+    match First(block) {
+        Some(found) => {
+            if found != block.data {
+                return 4
+            }
+        }
+        None => {
+            return 5
+        }
+    }
+    block.data = table[1]
+    unsafe {
+        if block.data.Read() != 6 {
+            return 6
+        }
+    }
+    return 0
+}

@@ -115,6 +115,24 @@ def SecLowerCleanups : Pass<"sec-lower-cleanups", "mlir::ModuleOp"> {
   ];
 }
 
+def SecLowerDestruction : Pass<"sec-lower-destruction", "mlir::ModuleOp"> {
+  let summary = "Expand structural destruction plans to Arena releases";
+  let description = [{
+    Directly after the support gate, turn every destruction, discard,
+    replacement and dynamic_array.clear whose plan reaches an Arena through a
+    struct, fixed array, active variant or owning dynamic array into a call
+    of one private function per plan. Fields run in reverse declaration
+    order, elements in reverse index order and only the active payload of a
+    variant type (destruction.md sections 7, 13, 16-17; P17 sections 19-27).
+    Each leaf is sec.own.destroy_value under the Arena resource plan.
+  }];
+  let dependentDialects = [
+    "mlir::LLVM::LLVMDialect",
+    "mlir::cf::ControlFlowDialect",
+    "mlir::func::FuncDialect"
+  ];
+}
+
 def SecLowerStrings : Pass<"sec-lower-strings", "mlir::ModuleOp"> {
   let summary = "Select the hosted string descriptor and lower P23 phase-A string values";
   let description = [{
@@ -128,6 +146,58 @@ def SecLowerStrings : Pass<"sec-lower-strings", "mlir::ModuleOp"> {
   }];
   let dependentDialects = [
     "mlir::LLVM::LLVMDialect",
+    "mlir::func::FuncDialect"
+  ];
+}
+
+def SecLowerRegisters : Pass<"sec-lower-registers", "mlir::ModuleOp"> {
+  let summary = "Give detached registers and bit-backed enums their storage";
+  let description = [{
+    Directly after the support gate, a detached !sec.register<T> of N bits
+    becomes !sec.array<ui8, "ceil(N/8)">: alignment 1, no padding, bytes in
+    the declared byte order or the target's, unused high bits zero (layout.md
+    section 17(6)-(8)). Field reads, updates and integer conversions become
+    shifts and masks over the logical value. A bit-backed enum of N bits is
+    the integer enum over its smallest unsigned storage (section 14(3a)).
+    Registers without a layout table or beside hardware instances never
+    pass the gate.
+  }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
+def SecLowerReferences : Pass<"sec-lower-references", "mlir::ModuleOp"> {
+  let summary = "Give proven references, slices and string views their physical values";
+  let description = [{
+    Directly after the support gate, a proven !sec.ref/!sec.ref_mut becomes
+    its referent's address, a slice {ptr data, iN len} and a StringView the
+    string descriptor of the text it borrows (layout.md sections 20-22).
+    Places rooted in them, in immutable values and in addressed locals become
+    typed raw accesses at offsets and strides from sec.layouts. Dynamic-epoch
+    references, whole-Arena references and referents that carry an owner keep
+    their Place form for the passes that own them.
+  }];
+  let dependentDialects = [
+    "mlir::LLVM::LLVMDialect",
+    "mlir::cf::ControlFlowDialect",
+    "mlir::func::FuncDialect"
+  ];
+}
+
+def SecLowerDynamicArrays : Pass<"sec-lower-dynamic-arrays", "mlir::ModuleOp"> {
+  let summary = "Select the owning dynamic-array descriptor and lower the P18 operations";
+  let description = [{
+    Directly after the support gate, replace !sec.dynamic_array<T> values with
+    the descriptor {ptr data, iN len, iN capacity, ptr allocator}
+    (layout.md section 21(7)) in slots, calls, branches, signatures and
+    aggregate payloads. Element addresses use the stride and field offsets of
+    the resolved sec.layouts records; elements move with
+    sec.raw_ptr.read/write. Growth keeps one sec.lowered.grow_dynamic_array
+    for sec-lower-strings, which owns the hosted Arena helpers. Storage-domain
+    transitions and destruction plans that need no code are erased.
+  }];
+  let dependentDialects = [
+    "mlir::LLVM::LLVMDialect",
+    "mlir::cf::ControlFlowDialect",
     "mlir::func::FuncDialect"
   ];
 }
@@ -269,6 +339,63 @@ def SecLowerStaticStorage : Pass<"sec-lower-static-storage", "mlir::ModuleOp"> {
     and sec.static.load/store become loads and stores through its address.
   }];
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
+// Rules: rules/platform/ffi.md — §§ 26-27;
+// rules/mlir/packages/sec-mlir-dialect_package25.md — §§ 22, 44.
+def SecExpandCVariadics : Pass<"sec-expand-c-variadics", "mlir::ModuleOp"> {
+  let summary = "Give every kind of C variadic call a declaration with all its arguments";
+  let description = [{
+    A call with extra arguments gets a private declaration of the same foreign
+    symbol whose parameters are the declared ones and the promoted extras, and
+    whose sec.abi.call_plan is the call's own. Later passes convert types and
+    lower the call like any other; sec-bind-foreign-symbols turns the copies
+    back into variadic calls of the one symbol.
+  }];
+  let dependentDialects = ["mlir::func::FuncDialect"];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — §§ 33-40, 44;
+// rules/mlir/lowering-versions/sec_mlir_lowering_v21.md — §§ 3-6, 11.
+def SecLowerCallABI : Pass<"sec-lower-call-abi", "mlir::ModuleOp"> {
+  let summary = "Give functions, calls, entries and returns the physical contract of their call plans";
+  let description = [{
+    Rewrites every function with a resolved sec.abi.call_plan, and every call
+    of it, to the physical parameters and results of that plan: hidden return
+    storage first, then the allocation context, then the source parameters in
+    order. The sec.abi operations move values between the two forms. No type
+    is classified here; a plan that disagrees with a value's size is an error.
+    A function whose plan is unresolved keeps its value signature.
+  }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect", "mlir::func::FuncDialect"];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — § 44.
+def SecVerifyABILowering : Pass<"sec-verify-abi-lowering", "mlir::ModuleOp"> {
+  let summary = "Verify that lowered signatures, calls, entries and returns have exactly the transport of their plans";
+}
+
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v21.md — §§ 5-9, 13.
+def SecLowerABITransport : Pass<"sec-lower-abi-transport", "mlir::ModuleOp"> {
+  let summary = "Expand sec.abi transport operations to stack storage, loads and stores";
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
+// Rules: rules/platform/abi.md — §§ 13-14.
+// Rules: rules/platform/ffi.md — §§ 3, 9; rules/compiler/linking.md — § 24.
+def SecBindForeignSymbols : Pass<"sec-bind-foreign-symbols", "mlir::ModuleOp"> {
+  let summary = "Give each foreign declaration the symbol its source names";
+  let description = [{
+    A foreign declaration takes its sec.link_name, or its source name, as
+    symbol. A second declaration of the same symbol, such as one the runtime
+    lowering created, is shared when both have one type and an error
+    otherwise.
+  }];
+  let dependentDialects = ["mlir::arith::ArithDialect", "mlir::LLVM::LLVMDialect"];
+}
+
+def SecAttachCallTransport : Pass<"sec-attach-call-transport", "mlir::ModuleOp"> {
+  let summary = "Repeat the byval, sret, alignment and extension attributes of each callee on its LLVM calls";
 }
 
 def SecFinalizeForLLVM : Pass<"sec-finalize-for-llvm", "mlir::ModuleOp"> {

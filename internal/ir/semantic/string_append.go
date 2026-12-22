@@ -45,7 +45,7 @@ func (fb *functionBuilder) buildStringAppend(stmt *ast.AssignmentStatement, prot
 	} else if resolved.Plan.Failure != sema.StringMaterializationPanic {
 		return fmt.Errorf("ordinary string append lacks its panic mode")
 	}
-	current, commit, err := fb.stringAppendDestination(stmt.Target)
+	current, commit, err := fb.stringAppendDestination(stmt.Target, protected != nil)
 	if err != nil {
 		return err
 	}
@@ -80,9 +80,9 @@ func (fb *functionBuilder) buildStringAppend(stmt *ast.AssignmentStatement, prot
 // their canonical Place producers; property setters require their own protocol.
 // Rules: rules/foundations/operators.md — §29.9(2);
 // rules/compiler/semantic_ir.md — §§26,31; rules/memory/references.md — explicit dereference.
-func (fb *functionBuilder) stringAppendDestination(target ast.Expression) (builtValue, func(builtValue), error) {
+func (fb *functionBuilder) stringAppendDestination(target ast.Expression, protected bool) (builtValue, func(builtValue), error) {
 	loc := locationFromExpression(target)
-	if id, ok := target.(*ast.Identifier); ok {
+	if id, ok := fb.staticTargetName(target); ok {
 		if global, isStatic, err := fb.staticOfIdentifier(id); isStatic {
 			if err != nil {
 				return builtValue{}, nil, err
@@ -132,7 +132,7 @@ func (fb *functionBuilder) stringAppendDestination(target ast.Expression) (built
 			continue
 		case *ast.IndexExpression:
 			plan, known := fb.owner.analyzer.ResolvedArrayIndexPlanOf(step)
-			if !known || plan.CheckKind != sema.ArrayIndexProvenSafe {
+			if !known || plan.CheckKind != sema.ArrayIndexProvenSafe && protected {
 				return builtValue{}, nil, fb.unsupported("runtime-checked string append destination", step.Token)
 			}
 			steps = append([]ast.Expression{step}, steps...)
@@ -140,6 +140,19 @@ func (fb *functionBuilder) stringAppendDestination(target ast.Expression) (built
 			continue
 		}
 		break
+	}
+	if _, stored := fb.trivialPathLeaf(target); stored {
+		// A stored field or fixed-array element of a local, a static or the
+		// receiver: each index is evaluated and checked once, before the text.
+		place, _, err := fb.elementPathPlace(target, nil)
+		if err != nil {
+			return builtValue{}, nil, err
+		}
+		typ, _ := fb.owner.module.Types.Lookup(place.typ)
+		current := fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, typ.Element)
+		return current, func(value builtValue) {
+			fb.emit(Operation{Kind: OpPlaceWrite, Operands: []ValueID{place.id, value.id}, Location: loc})
+		}, nil
 	}
 	if id, named := root.(*ast.Identifier); named && len(steps) > 0 {
 		resolved, known := fb.owner.analyzer.ResolvedPlaceOf(target)
@@ -195,7 +208,7 @@ func (fb *functionBuilder) finishStringAppendTry(stmt *ast.TryAssignmentStatemen
 		fb.current = success
 		return nil
 	}
-	enclosing, err := fb.owner.internType(fact.EnclosingResultType)
+	enclosing, err := fb.enclosingResult(fact.EnclosingResultType)
 	if err != nil {
 		return err
 	}

@@ -66,7 +66,7 @@ func (a *Analyzer) contextualArgumentAccepts(argument ast.Expression, parameter 
 	case isEmptyArrayLiteral(argument):
 		return acceptsEmptyArrayLiteral(parameter)
 	case a.isNullSentinel(argument):
-		return parameter.Kind == RawPtrType
+		return isNullablePointerType(parameter)
 	case isContextualSetLiteral(argument):
 		return isDefaultableEmptySetType(parameter)
 	}

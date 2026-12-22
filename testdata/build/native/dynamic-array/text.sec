@@ -1,0 +1,166 @@
+module main
+
+// ToByteArray, ToCharArray, ToRuneArray, FromRuneArray and the text of char and rune arrays; the exit status names the failing case.
+fn Bytes(text: string) Result[int, CollectionError] {
+    let bytes := try text.ToByteArray()
+    if bytes.Len != 4 {
+        return Ok(1)
+    }
+    if bytes[0] != 97 {
+        return Ok(2)
+    }
+    if bytes[3] != 98 {
+        return Ok(3)
+    }
+    return Ok(0)
+}
+
+fn Runes(text: string) Result[int, CollectionError] {
+    let bytes := try text.ToRuneArray()
+    if bytes.Len != 3 {
+        return Ok(1)
+    }
+    if bytes[0] != 'a' {
+        return Ok(2)
+    }
+    if bytes[2] != 'b' {
+        return Ok(3)
+    }
+    return Ok(0)
+}
+
+fn Chars(text: string) Result[int, CollectionError] {
+    let bytes := try text.ToCharArray()
+    if bytes.Len != 4 {
+        return Ok(1)
+    }
+    if bytes.IsEmpty {
+        return Ok(2)
+    }
+    if bytes.Len == 3 {
+        return Ok(3)
+    }
+    return Ok(0)
+}
+
+fn FixedRunes() Result[int, StringError] {
+    let data: rune[2] := [65r, 0x1F600r]
+    let text := try string.FromRuneArray(data)
+    if text.Len != 2 {
+        return Ok(1)
+    }
+    if text != "A😀" {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+fn Sequences(text: string) Result[int, StringError] {
+    let runes := try text.ToRuneArray() {
+        Err(_) => {
+            return Ok(50)
+        }
+    }
+    let back := try runes.ToString()
+    if back != text {
+        return Ok(1)
+    }
+    let chars := try "abc".ToCharArray() {
+        Err(_) => {
+            return Ok(51)
+        }
+    }
+    let again := try chars.ToString()
+    if again != "abc" {
+        return Ok(2)
+    }
+    let empty := try "".ToCharArray() {
+        Err(_) => {
+            return Ok(52)
+        }
+    }
+    let none := try empty.ToString()
+    if none != "" {
+        return Ok(3)
+    }
+    let mixed := try ("<" + again + $"{back}>")
+    if mixed != "<abcaå😀b>" {
+        return Ok(4)
+    }
+    return Ok(0)
+}
+
+fn Borrowed(text: string) Result[int, StringError] {
+    let mut runes := try text.ToRuneArray() {
+        Err(_) => {
+            return Ok(50)
+        }
+    }
+    let first := try string.FromRuneArray(ref runes)
+    try runes.Append('!') {
+        Err(_) => {
+            return Ok(51)
+        }
+    }
+    let second := try string.FromRuneArray(runes)
+    if first != text {
+        return Ok(1)
+    }
+    if second != "aå!" {
+        return Ok(2)
+    }
+    if runes.Len != 3 {
+        return Ok(3)
+    }
+    let shown := try $"[{runes}|{runes}]"
+    if shown != "[aå!|aå!]" {
+        return Ok(4)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    if (try Bytes("aåb") {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 1
+    }
+    if (try Runes("aåb") {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 2
+    }
+    if (try Chars("aåb") {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 3
+    }
+    if (try FixedRunes() {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 4
+    }
+    if (try Sequences("aå😀b") {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 5
+    }
+    if (try Borrowed("aå") {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 6
+    }
+    return 0
+}

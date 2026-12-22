@@ -1,0 +1,40 @@
+// Imported owners: their free lives in, and is demanded from, this module.
+module res
+
+type Handle struct {
+    id: int,
+    log: RawPtr[int],
+}
+
+type Box[T] struct {
+    item: T,
+    log: RawPtr[int],
+}
+
+fn Note(log: RawPtr[int], digit: int) void {
+    unsafe {
+        log.Write(log.Read() * 10 + digit)
+    }
+}
+
+impl Handle {
+    free {
+        Note(self.log, self.id)
+    }
+}
+
+impl Box[T] {
+    free {
+        unsafe {
+            self.log.Write(self.log.Read() * 10 + 6)
+        }
+    }
+}
+
+fn Make(id: int, log: RawPtr[int]) Handle {
+    return Handle { id: id, log: log }
+}
+
+fn Local(log: RawPtr[int]) void {
+    let h := Make(8, log)
+}

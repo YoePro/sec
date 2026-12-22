@@ -95,26 +95,37 @@ func (fb *functionBuilder) demandAccessor(accessor sema.Function, owner sema.Typ
 		}
 		return id, accessor, nil
 	}
-	if len(owner.TypeArgs) != len(parameters) {
+	target, err := genericOwnerTarget(accessor, owner, parameters)
+	if err != nil {
 		return "", accessor, fb.unsupported("property of a generic owner without concrete type arguments", token)
 	}
-	substitution := make(map[string]sema.Type, len(parameters))
-	for index, name := range parameters {
-		substitution[name] = owner.TypeArgs[index]
-	}
-	target := accessor
-	target.GenericSubstitution = substitution
-	target.GenericParameters = nil
-	target.Parameters = append([]sema.FunctionParameter(nil), accessor.Parameters...)
-	for index := range target.Parameters {
-		target.Parameters[index].Type = sema.SubstituteGenericType(target.Parameters[index].Type, substitution)
-	}
-	target.ReturnType = sema.SubstituteGenericType(accessor.ReturnType, substitution)
 	spec, err := b.demandSpecialization(&ast.CallExpression{Token: token}, target)
 	if err != nil {
 		return "", accessor, err
 	}
 	return spec.id, spec.function, nil
+}
+
+// genericOwnerTarget is a member of a generic implementation as a call target
+// for one concrete instance of its owner.
+// Rules: rules/compiler/monomorphization.md — §§ 6.1, 9.3.
+func genericOwnerTarget(member sema.Function, owner sema.Type, parameters []string) (sema.Function, error) {
+	if len(owner.TypeArgs) != len(parameters) || len(parameters) == 0 {
+		return member, fmt.Errorf("member of the generic owner %s without concrete type arguments", owner.Name)
+	}
+	substitution := make(map[string]sema.Type, len(parameters))
+	for index, name := range parameters {
+		substitution[name] = owner.TypeArgs[index]
+	}
+	target := member
+	target.GenericSubstitution = substitution
+	target.GenericParameters = nil
+	target.Parameters = append([]sema.FunctionParameter(nil), member.Parameters...)
+	for index := range target.Parameters {
+		target.Parameters[index].Type = sema.SubstituteGenericType(target.Parameters[index].Type, substitution)
+	}
+	target.ReturnType = sema.SubstituteGenericType(member.ReturnType, substitution)
+	return target, nil
 }
 
 func accessorSignature(accessor sema.Function) string {
@@ -157,7 +168,7 @@ func (fb *functionBuilder) propertyReceiver(expr ast.Expression, accessor sema.F
 				return value, action, err
 			}
 		}
-		value, err := fb.buildExpr(access.Object, referenceType)
+		value, err := fb.buildCallReference(access.Object, referenceType)
 		if err != nil {
 			return builtValue{}, "", err
 		}
@@ -204,12 +215,15 @@ func (fb *functionBuilder) callAccessor(kind PropertyAccessKind, access sema.Res
 	if owner.Kind == sema.ReferenceType && owner.Element != nil {
 		owner = *owner.Element
 	}
-	op := Operation{Kind: OpDirectCall, Callee: callee, Operands: operands, ArgumentActions: actions, Property: &PropertyFacts{Kind: kind, Owner: canonicalSemaType(owner), Name: access.Name, Static: access.Static}, Location: location(token)}
-	if err := fb.forwardAllocationContext(&op, accessor, token); err != nil {
-		return builtValue{}, err
-	}
 	ret, err := fb.owner.internSignatureType(accessor.ReturnType)
 	if err != nil {
+		return builtValue{}, err
+	}
+	if err := fb.settleCallReferences(callBoundary{arguments: operands, returned: ret}, token); err != nil {
+		return builtValue{}, err
+	}
+	op := Operation{Kind: OpDirectCall, Callee: callee, Operands: operands, ArgumentActions: actions, Property: &PropertyFacts{Kind: kind, Owner: canonicalSemaType(owner), Name: access.Name, Static: access.Static}, Location: location(token)}
+	if err := fb.forwardAllocationContext(&op, accessor, token); err != nil {
 		return builtValue{}, err
 	}
 	if accessor.ReturnType.Kind == sema.VoidType {
@@ -350,9 +364,15 @@ func (fb *functionBuilder) lowerPropertyCompound(stmt *ast.AssignmentStatement, 
 		if !known || !facts.Checkable() {
 			return builtValue{}, fb.unsupported("compound property update without its getter reborrow", stmt.Token)
 		}
-		read, readAction, err := fb.reborrowReceiver(receiver, facts, getTarget.ReceiverMutable, loc)
-		if err != nil {
-			return builtValue{}, err
+		read, bounded := fb.secondCallReference(receiver, getTarget.ReceiverMutable)
+		readAction := ArgumentSharedReference
+		if getTarget.ReceiverMutable {
+			readAction = ArgumentMutableReference
+		}
+		if !bounded {
+			if read, readAction, err = fb.reborrowReceiver(receiver, facts, getTarget.ReceiverMutable, loc); err != nil {
+				return builtValue{}, err
+			}
 		}
 		setOperands, setActions = []ValueID{receiver.id}, []ArgumentAction{action}
 		getOperands, getActions = []ValueID{read.id}, []ArgumentAction{readAction}
@@ -471,7 +491,7 @@ func (fb *functionBuilder) lowerFallibleProperty(stmt *ast.TryAssignmentStatemen
 		fb.current = successBlock
 		return true, nil
 	}
-	enclosing, err := fb.owner.internType(fact.EnclosingResultType)
+	enclosing, err := fb.enclosingResult(fact.EnclosingResultType)
 	if err != nil {
 		return true, err
 	}
@@ -549,7 +569,9 @@ func (b *builder) declareImportedAccessor(decl *ast.FunctionDeclaration, accesso
 
 // demandOwnAccessors demands every registered accessor of this module's
 // non-generic types, in source order, under the identity property
-// operations use, so an exported unit defines what importers declare.
+// operations use, so an exported unit defines what importers declare. A
+// demand-limited unit builds only the accessors its importers read.
+// Rules: rules/compiler/linking.md — §§ 13, 35.
 func (b *builder) demandOwnAccessors() {
 	keys := make([]string, 0, len(b.specializations.templates))
 	for key := range b.specializations.templates {
@@ -563,6 +585,11 @@ func (b *builder) demandOwnAccessors() {
 		}
 		id := FunctionID(accessor.Module + "::" + qualifiedCallableName(accessor) + "(" + accessorSignature(accessor) + ")")
 		if _, seen := b.specializations.demanded[id]; seen {
+			continue
+		}
+		if b.demanded != nil && !b.demanded(id) {
+			// No importer reads it; a body of this module that does demands
+			// it itself (linking.md §§ 13, 35).
 			continue
 		}
 		spec := &specialization{id: id, function: accessor, token: accessor.Token}

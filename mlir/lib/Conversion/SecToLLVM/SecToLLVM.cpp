@@ -11,6 +11,10 @@
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
+#include "Destruction.h"
+#include "DynamicArrays.h"
+#include "References.h"
+#include "Registers.h"
 #include "OwnedArenas.h"
 
 #include "mlir/Conversion/ArithToLLVM/ArithToLLVM.h"
@@ -34,6 +38,7 @@
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "sec/Dialect/Sec/TypeTraversal.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringSwitch.h"
 
 namespace sec {
@@ -97,9 +102,11 @@ bool isLoweredSecFloatOperation(Operation *operation) {
 // union (layout.md §§ 15-16; sec-lower-tagged-values).
 bool isScalarTaggedPayload(Type type);
 
-// A fixed char (chars) or rune array, the sequence form sec-lower-strings
+// A fixed or owning char (chars) or rune array, the sequence forms sec-lower-strings
 // formats natively (compiler_known_members.md §§ 59-61).
-bool fixedSequence(Type type, bool chars) {
+bool nativeSequence(Type type, bool chars) {
+  if (auto owner = dyn_cast<sec::DynamicArrayType>(type))
+    return chars ? isa<sec::CharType>(owner.getElementType()) : isa<sec::RuneType>(owner.getElementType());
   auto array = dyn_cast<sec::ArrayType>(type);
   uint64_t length = 0;
   if (!array || array.getLength().getValue().getAsInteger(10, length))
@@ -111,7 +118,7 @@ bool fixedSequence(Type type, bool chars) {
 
 bool isScalarTaggedType(Type type) {
   if (auto result = dyn_cast<sec::ResultType>(type))
-    return isScalarTaggedPayload(result.getSuccessType()) &&
+    return (isa<NoneType>(result.getSuccessType()) || isScalarTaggedPayload(result.getSuccessType())) &&
            isScalarTaggedPayload(result.getErrorType());
   auto union_ = dyn_cast<sec::UnionType>(type);
   if (!union_)
@@ -147,9 +154,10 @@ bool plainArrayDefaultElement(Type type) {
     return llvm::all_of(structType.getFields(), [](Attribute attribute) {
       return plainArrayDefaultElement(cast<sec::StructFieldAttr>(attribute).getType());
     });
+  // The first text of a string-backed enum is not a zero representation.
   if (auto enumType = dyn_cast<sec::EnumType>(type))
-    return enumType.getRepresentation() == "integer";
-  return isa<IntegerType, FloatType, sec::IntType, sec::UIntType, sec::FloatType,
+    return !isa<sec::StringType>(enumType.getUnderlying());
+  return isa<IntegerType, FloatType, sec::RegisterType, sec::IntType, sec::UIntType, sec::FloatType,
              sec::CharType, sec::RuneType>(type);
 }
 
@@ -178,8 +186,10 @@ bool isScalarTaggedPayload(Type type) {
   if (auto array = dyn_cast<sec::ArrayType>(type))
     return isRepresentedArray(array);
   if (auto enumType = dyn_cast<sec::EnumType>(type))
-    return enumType.getRepresentation() == "integer" &&
-           isa<IntegerType, sec::IntType, sec::UIntType>(enumType.getUnderlying());
+    return isa<IntegerType, sec::IntType, sec::UIntType, sec::StringType>(enumType.getUnderlying());
+  // A detached register is its exact bytes (layout.md § 17(6)-(8)).
+  if (isa<sec::RegisterType>(type))
+    return true;
   // A string payload is its descriptor (layout.md § 20(6)); string
   // producers stay gated on a profile that records one.
   // An owned Arena payload is its MD-168 value (layout.md § 21(8)); the
@@ -187,18 +197,26 @@ bool isScalarTaggedPayload(Type type) {
   // epoch} (§ 22(6)).
   if (sec::isEpochReferenceType(type))
     return true;
+  // A proven reference or slice is its address value (layout.md §§ 21-22).
+  if (Type borrowed = type; sec::isBorrowedViewType(borrowed))
+    return true;
+  // An owning dynamic array is its descriptor (layout.md § 21(7)).
+  if (auto array = dyn_cast<sec::DynamicArrayType>(type))
+    return isScalarTaggedPayload(array.getElementType());
   return isa<sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
              sec::DecimalType, sec::Decimal128Type, sec::StringType,
-             sec::RuneType, sec::ArenaType, IntegerType, Float32Type, Float64Type>(type) ||
+             sec::RuneType, sec::ArenaType, sec::RawPtrType, IntegerType, Float32Type, Float64Type>(type) ||
          isScalarTaggedType(type);
 }
 
-// Whether a tagged type carries a string payload anywhere, which only the
-// recorded descriptor represents (layout.md § 20(6)-(8)).
+// Whether a tagged type carries a string or raw pointer anywhere, which only
+// a target profile represents (layout.md § 20(6)-(8); raw_pointers.md § 33).
 bool taggedCarriesString(Type type) {
   while (auto named = dyn_cast<sec::NamedType>(type))
     type = named.getBase();
-  if (isa<sec::StringType>(type))
+  if (auto enumType = dyn_cast<sec::EnumType>(type))
+    type = enumType.getUnderlying();
+  if (isa<sec::StringType, sec::RawPtrType>(type))
     return true;
   if (auto result = dyn_cast<sec::ResultType>(type))
     return taggedCarriesString(result.getSuccessType()) ||
@@ -298,6 +316,28 @@ bool isAddressablePlaceOperation(Operation *operation) {
   return true;
 }
 
+// Whether the true edge of an enum.is_declared test of the same operand and
+// enum dominates the conversion.
+template <typename Conversion>
+bool guardedByDeclaredValue(Conversion conversion) {
+  auto function = conversion->template getParentOfType<func::FuncOp>();
+  if (!function)
+    return false;
+  DominanceInfo dominance(function);
+  for (Operation *user : conversion.getValue().getUsers()) {
+    auto test = dyn_cast<sec::EnumIsDeclaredOp>(user);
+    if (!test || test.getEnumType() != conversion.getResult().getType())
+      continue;
+    for (Operation *consumer : test.getResult().getUsers())
+      if (auto branch = dyn_cast<cf::CondBranchOp>(consumer);
+          branch && branch.getTrueDest() != branch.getFalseDest() &&
+          branch.getTrueDest()->getSinglePredecessor() == branch->getBlock() &&
+          dominance.dominates(branch.getTrueDest(), conversion->getBlock()))
+        return true;
+  }
+  return false;
+}
+
 // The Sec operations the track lowers today. Adding lowering for a construct
 // adds its operations here; nothing outside this set reaches conversion.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§63–75,79–84;
@@ -307,6 +347,18 @@ bool isLoweredSecOperation(Operation *operation) {
   // §§ 12-13, 35-46): creation, HasResetHeadroom, Reset, Release, its local
   // slot and its implicit destruction under the Arena resource plan.
   if (sec::isLoweredOwnedArenaOperation(operation))
+    return true;
+  // Proven references, slices, string views and the Places below them
+  // (sec-lower-references; layout.md §§ 20-22; P26 §§ 13-25).
+  if (sec::isLoweredReferenceOperation(operation))
+    return true;
+  // An owning dynamic array in an Arena allocation context
+  // (sec-lower-dynamic-arrays; layout.md § 21; P18 §§ 63-67, 81-97).
+  if (sec::isLoweredDynamicArrayOperation(operation))
+    return true;
+  // A structural destruction plan that ends in Arena releases
+  // (sec-lower-destruction; destruction.md §§ 7, 16-17).
+  if (sec::isExpandedDestruction(operation))
     return true;
   // The stale-reference endpoint of a dynamic-epoch reference use is a
   // trap (sec-lower-failure-endpoints; reference_model.md § 45; P26-11),
@@ -319,8 +371,13 @@ bool isLoweredSecOperation(Operation *operation) {
       return valid && sec::isLoweredOwnedArenaOperation(valid);
     });
   }
-  // Only ordinary integer enums have their representation discharged by this
-  // slice (rules/memory/layout.md § 14; lowering v7 sections 1–6).
+  // Fields and integer conversions of detached register values
+  // (sec-lower-registers; layout.md § 17(6)-(8)).
+  if (isa<sec::RegisterExtractOp, sec::RegisterUpdateOp, sec::RegisterFromBitsOp, sec::RegisterToBitsOp,
+          sec::RegisterFitsBitsOp>(operation))
+    return true;
+  // Integer enums, and bit-backed enums over their selected storage
+  // (rules/memory/layout.md § 14, § 14(3a); lowering v7 sections 1–6).
   if (isa<sec::EnumConstantOp, sec::EnumCmpOp, sec::EnumToIntegerOp>(operation)) {
     Type valueType = isa<sec::EnumConstantOp>(operation)
                          ? operation->getResult(0).getType()
@@ -328,9 +385,27 @@ bool isLoweredSecOperation(Operation *operation) {
     // A constrained named enum compares as its enum (contracts.md § 5).
     while (auto named = dyn_cast<sec::NamedType>(valueType))
       valueType = named.getBase();
-    auto type = dyn_cast<sec::EnumType>(valueType);
-    return type && type.getRepresentation() == "integer";
+    return isa<sec::EnumType>(valueType);
   }
+  if (isa<sec::EnumIsDeclaredOp>(operation))
+    return true;
+  // A known integer, a value of an open bit enum, or one on the true edge of
+  // its own declared-value test becomes an enum (enums.md §§ 12.2-12.4).
+  if (auto conversion = dyn_cast<sec::EnumFromIntegerOp>(operation))
+    return conversion.getValue().getDefiningOp<sec::ConstIntOp>() ||
+           cast<sec::EnumType>(conversion.getResult().getType()).getRepresentation() == "bit-backed" ||
+           guardedByDeclaredValue(conversion);
+  // A string-backed enum: a declared constant or a tested string becomes the
+  // enum, and the enum is its string (enums.md §§ 12.5-12.6, 19).
+  if (auto conversion = dyn_cast<sec::EnumFromStringOp>(operation)) {
+    if (auto known = conversion.getValue().getDefiningOp<sec::ConstStringOp>())
+      return llvm::any_of(cast<sec::EnumType>(conversion.getResult().getType()).getCases(), [&](Attribute attribute) {
+        return cast<sec::EnumCaseAttr>(attribute).getValue().getValue() == known.getValue();
+      });
+    return guardedByDeclaredValue(conversion);
+  }
+  if (isa<sec::EnumToStringOp>(operation))
+    return true;
   // try over checked arithmetic (sec-lower-integer-enums maps the reason).
   if (auto mapping = dyn_cast<sec::ArithmeticErrorFromReasonOp>(operation)) {
     auto type = dyn_cast<sec::EnumType>(mapping.getResult().getType());
@@ -353,7 +428,7 @@ bool isLoweredSecOperation(Operation *operation) {
     if (auto array = dyn_cast<sec::ArrayType>(carrier))
       return isRepresentedArray(array);
   }
-  if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
+  if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringSubrangeUncheckedOp, sec::StringEqualsOp,
           sec::StringRuneLenOp, sec::StringCompareOp, sec::StringStartsWithOp,
           sec::StringEndsWithOp, sec::StringContainsOp, sec::StringIndexOfOp,
           sec::StringLastIndexOfOp, sec::StringByteAtOp, sec::StringDecodeNextOp>(operation)) {
@@ -368,8 +443,8 @@ bool isLoweredSecOperation(Operation *operation) {
   // target-provided hosted context and panic- or try-policy materialization
   // of string, char and rune segments and of bool, integer, float and
   // decimal builtin-formatted segments (compiler_known_members.md §§ 55-56;
-  // core-library.md § 10.7) and fixed char/rune arrays (§§ 59-61). Slice and
-  // dynamic-array sequences and every other context origin remain unlowered.
+  // core-library.md § 10.7) and fixed or owning char/rune arrays (§§ 59-61, 73).
+  // Slice sequences and every other context origin remain unlowered.
   if (auto target = dyn_cast<sec::AllocContextTargetOp>(operation))
     return target.getOriginPlan() == "target-provided:hosted" && descriptorProfile(operation);
   if (auto materialize = dyn_cast<sec::StringMaterializeOp>(operation)) {
@@ -380,7 +455,10 @@ bool isLoweredSecOperation(Operation *operation) {
       StringRef name = cast<StringAttr>(kind).getValue();
       if (name == "builtin-formatted") {
         StringRef formatter = formatters ? cast<StringAttr>((*formatters)[index]).getValue() : StringRef();
-        Type type = materialize.getSegments()[index].getType();
+        Value segment = materialize.getSegments()[index];
+        Type type = segment.getType();
+        if (sec::isOwnedArrayPlace(segment))
+          type = cast<sec::PlaceType>(type).getElementType();
         bool isBool = type.isSignlessInteger(1);
         bool integer = isa<sec::IntType, sec::UIntType>(type) ||
                        (isa<IntegerType>(type) && !isBool && cast<IntegerType>(type).getWidth() <= 64);
@@ -389,8 +467,8 @@ bool isLoweredSecOperation(Operation *operation) {
             : formatter == "CKM-TOSTRING-SIGNED-INTEGER" || formatter == "CKM-TOSTRING-UNSIGNED-INTEGER" ? integer
             : formatter == "CKM-TOSTRING-FLOAT" ? real
             : formatter == "CKM-TOSTRING-DECIMAL" ? isa<sec::DecimalType, sec::Decimal128Type>(type)
-            : formatter == "CKM-TOSTRING-CHAR-SEQUENCE" ? fixedSequence(type, true)
-            : formatter == "CKM-TOSTRING-RUNE-SEQUENCE" ? fixedSequence(type, false)
+            : formatter == "CKM-TOSTRING-CHAR-SEQUENCE" ? nativeSequence(type, true)
+            : formatter == "CKM-TOSTRING-RUNE-SEQUENCE" ? nativeSequence(type, false)
             : false)
           continue;
         return false;
@@ -410,8 +488,12 @@ bool isLoweredSecOperation(Operation *operation) {
   // Typed raw-pointer access and arithmetic (raw_pointers.md §§ 9, 11-14).
   if (isa<sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
           sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
-          sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp>(operation))
+          sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
+          sec::ABICallbackAddressOp>(operation))
     return descriptorProfile(operation);
+  // The checked record of a callback bridge ends at sec-bind-foreign-symbols.
+  if (isa<sec::ABICallbackBridgeOp>(operation))
+    return true;
   // Structured inline asm (sec-lower-strings; inline_assembly.md §§ 15, 40).
   if (isa<sec::AsmOp>(operation))
     return true;
@@ -480,7 +562,7 @@ bool isLoweredSecOperation(Operation *operation) {
     return isAddressablePlaceOperation(operation);
   // Storage of a Result or union needs its value representation too.
   if (isa<sec::StorageDeclareOp, sec::StorageInitOp, sec::StorageLoadOp,
-          sec::StorageStoreOp>(operation)) {
+          sec::StorageStoreOp, sec::StorageInitEmptyOp, sec::StorageIsEmptyOp>(operation)) {
     Value storage = isa<sec::StorageDeclareOp>(operation)
                         ? operation->getResult(0)
                         : operation->getOperand(0);
@@ -511,13 +593,20 @@ bool isLoweredSecOperation(Operation *operation) {
           sec::UnitDimensionAxisCountOp, sec::UnitDimensionIsDimensionlessOp>(
           operation))
     return true;
+  // A static holding strings needs the plan's string descriptor.
+  if (isa<sec::StaticGlobalOp, sec::StaticLoadOp, sec::StaticStoreOp>(operation)) {
+    Type held = isa<sec::StaticGlobalOp>(operation) ? cast<sec::StaticGlobalOp>(operation).getType()
+                : isa<sec::StaticLoadOp>(operation) ? operation->getResult(0).getType()
+                                                    : operation->getOperand(0).getType();
+    return !taggedCarriesString(held) || descriptorProfile(operation);
+  }
   return isLoweredSecFloatOperation(operation) ||
          isa<sec::ConstIntOp, sec::ConstBoolOp, sec::StorageDeclareOp,
              sec::StorageInitOp, sec::StorageLoadOp, sec::StorageStoreOp,
-             sec::CallDirectOp, sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
+             sec::CallDirectOp, sec::CallForeignOp, sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
              sec::IntBinaryCheckedOp, sec::IntBitNotOp, sec::IntBitwiseOp,
              sec::IntShiftCheckedOp, sec::IntCmpOp, sec::IntBitExtractOp,
-             sec::NumericConvertExactOp,
+             sec::NumericConvertExactOp, sec::ABIVarargPromoteOp,
              sec::NumericConvertCheckedOp, sec::NamedConvertOp,
              sec::ArithmeticFailureReasonConstantOp, sec::FailArithmeticOp, sec::FailBoundsOp,
              sec::FailPanicOp, sec::StaticGlobalOp, sec::StaticLoadOp,
@@ -525,10 +614,16 @@ bool isLoweredSecOperation(Operation *operation) {
              sec::UnreachableOp>(operation);
 }
 
+} // namespace
+
+bool sec::isRepresentedPayloadType(Type type) { return isScalarTaggedPayload(type); }
+
+namespace {
 struct CheckLoweringSupportPass
     : sec::impl::SecCheckLoweringSupportBase<CheckLoweringSupportPass> {
   void runOnOperation() override {
     bool failed = false;
+    bool registers = sec::hasRegisterStorage(getOperation());
     getOperation().walk([&](Operation *operation) {
       // Recognizing the MD-077 type syntax does not select a physical
       // representation or enable hardware lowering. Check signatures, nested
@@ -537,8 +632,8 @@ struct CheckLoweringSupportPass
       // Rules: rules/mlir/sec_mlir_dialect.md, v11.41.1 "Types" and
       // "Effects and verification"; codex.md, "One compilation track".
       Type unsupportedRegisterType = sec::findOperationType(
-          operation, [](Type type) {
-            return isa<sec::RegisterType, sec::HardwareInstanceType>(type);
+          operation, [&](Type type) {
+            return isa<sec::HardwareInstanceType>(type) || (!registers && isa<sec::RegisterType>(type));
           });
       if (unsupportedRegisterType) {
         operation->emitError()
@@ -776,6 +871,9 @@ struct LowerCommandEntryPass
 // width (rules/memory/layout.md; the data layout carries the plan).
 Type resolvedStaticType(Type type, unsigned indexBits) {
   MLIRContext *context = type.getContext();
+  // A named scalar is stored as its base (layout.md § 18).
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
   if (auto integer = dyn_cast<IntegerType>(type))
     return IntegerType::get(context, integer.getWidth());
   if (isa<sec::IntType, sec::UIntType>(type))
@@ -788,6 +886,40 @@ Type resolvedStaticType(Type type, unsigned indexBits) {
   return Type();
 }
 
+// Whether every leaf of an aggregate static is a resolved integer, bool,
+// binary32, binary64 or string, so its initializer tree is plain constant data.
+bool isPlainStaticAggregate(Type type) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  if (auto array = dyn_cast<sec::ArrayType>(type))
+    return isRepresentedArray(array) && isPlainStaticAggregate(array.getElementType());
+  if (auto structType = dyn_cast<sec::StructType>(type))
+    return llvm::all_of(structType.getFields(), [](Attribute attribute) {
+      return isPlainStaticAggregate(cast<sec::StructFieldAttr>(attribute).getType());
+    });
+  // The active variant and its payload are plain data too.
+  if (auto result = dyn_cast<sec::ResultType>(type))
+    return (isa<NoneType>(result.getSuccessType()) || isPlainStaticAggregate(result.getSuccessType())) &&
+           isPlainStaticAggregate(result.getErrorType());
+  if (auto unionType = dyn_cast<sec::UnionType>(type))
+    return llvm::all_of(unionType.getVariants(), [](Attribute attribute) {
+      auto variant = cast<sec::UnionVariantAttr>(attribute);
+      return (!variant.getPayload() || isPlainStaticAggregate(variant.getPayload())) &&
+             llvm::all_of(variant.getFields(), [](Attribute field) {
+               return isPlainStaticAggregate(cast<sec::UnionFieldAttr>(field).getType());
+             });
+    });
+  return isa<IntegerType, sec::StringType>(type) || type.isF32() || type.isF64();
+}
+
+// Statics whose physical value a later pass selects: arrays, structs,
+// strings, Results and unions.
+bool isStaticAggregate(Type type) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  return isa<sec::ArrayType, sec::StructType, sec::StringType, sec::ResultType, sec::UnionType>(type);
+}
+
 struct LowerStaticStoragePass
     : sec::impl::SecLowerStaticStorageBase<LowerStaticStoragePass> {
   void runOnOperation() override {
@@ -797,15 +929,26 @@ struct LowerStaticStoragePass
     auto pointer = LLVM::LLVMPointerType::get(context);
     SmallVector<sec::StaticGlobalOp> globals;
     module.walk([&](sec::StaticGlobalOp op) { globals.push_back(op); });
+    llvm::StringSet<> constants;
+    llvm::StringSet<> placed;
+    module.walk([&](sec::PlaceStaticOp op) { placed.insert(op.getGlobal()); });
     for (sec::StaticGlobalOp global : globals) {
-      // A reference-dependent static keeps its Place until the physical
-      // reference representation exists; it is rejected, never erased
+      // sec-lower-references turned every Place it can represent into an
+      // address. A static that still has one is rejected, never erased
       // (MD-116 § 7(6)).
-      auto addressTaken = global->getAttrOfType<BoolAttr>("sec.address_taken");
-      if (addressTaken && addressTaken.getValue()) {
+      if (placed.contains(global.getSymName())) {
         global.emitError() << "the Sec MLIR -> LLVM track does not lower "
                               "reference-dependent static storage yet";
         return signalPassFailure();
+      }
+      // An aggregate of plain data keeps its declaration, loads and stores for
+      // sec-lower-tagged-values, which selects its physical type (layout.md
+      // §§ 11-13); a load of an immutable one is marked so an element read
+      // addresses the element instead of copying the whole table.
+      if (isPlainStaticAggregate(global.getType()) && isStaticAggregate(global.getType())) {
+        if (!global.getIsMutable())
+          constants.insert(global.getSymName());
+        continue;
       }
       Type type = resolvedStaticType(global.getType(), indexBits);
       if (!type) {
@@ -841,6 +984,12 @@ struct LowerStaticStoragePass
     });
     for (Operation *op : accesses) {
       OpBuilder builder(op);
+      Type accessed = isa<sec::StaticLoadOp>(op) ? op->getResult(0).getType() : op->getOperand(0).getType();
+      if (isStaticAggregate(accessed)) {
+        if (auto load = dyn_cast<sec::StaticLoadOp>(op); load && constants.contains(load.getGlobal()))
+          load->setAttr("sec.static_constant", builder.getUnitAttr());
+        continue;
+      }
       if (auto load = dyn_cast<sec::StaticLoadOp>(op)) {
         Value address = builder.create<LLVM::AddressOfOp>(load.getLoc(), pointer, load.getGlobal());
         Value value = builder.create<LLVM::LoadOp>(load.getLoc(), load.getResult().getType(), address);
@@ -859,6 +1008,14 @@ struct FinalizeForLLVMPass
     : sec::impl::SecFinalizeForLLVMBase<FinalizeForLLVMPass> {
   void runOnOperation() override {
     ModuleOp module = getOperation();
+    // The address of a static named through a Place (sec-lower-references).
+    SmallVector<sec::LoweredStaticAddressOp> addresses;
+    module.walk([&](sec::LoweredStaticAddressOp op) { addresses.push_back(op); });
+    for (sec::LoweredStaticAddressOp op : addresses) {
+      Value address = OpBuilder(op).create<LLVM::AddressOfOp>(op.getLoc(), op.getAddress().getType(), op.getGlobalAttr());
+      op.getAddress().replaceAllUsesWith(address);
+      op.erase();
+    }
     bool failed = false;
     auto reject = [&](Operation *operation, const Twine &what) {
       operation->emitError() << "the Sec MLIR -> LLVM track does not "
@@ -899,6 +1056,10 @@ struct FinalizeForLLVMPass
     MLIRContext *context = module.getContext();
     if (auto triple = module->getAttrOfType<StringAttr>("sec.target_triple"))
       module->setAttr(LLVM::LLVMDialect::getTargetTripleAttrName(), triple);
+    // LLVM folds constant addresses with the module's data layout; without
+    // the target's it would use its own default offsets (layout.md § 47.5).
+    if (auto layout = module->getAttrOfType<StringAttr>("sec.target_data_layout"))
+      module->setAttr(LLVM::LLVMDialect::getDataLayoutAttrName(), layout);
     // The LLVM module keeps the Sec module identity as its ModuleID and
     // source_filename, so each object of a multi-module program names the
     // module it was compiled from (compiler_pipeline.md § 86).
@@ -982,6 +1143,7 @@ void sec::registerSecToLLVMPipelines() {
         if (options.testHarness)
           manager.addPass(sec::createSecOutlineTestEvents());
         // MD-143: constant BuildInfo projections fold before the entry gate.
+        manager.addPass(sec::createSecExpandCVariadics());
         manager.addPass(sec::createSecFoldStructProjections());
         // package22 § 25: verified contract markers become ordinary values.
         manager.addPass(sec::createSecLowerNamedContractPredicates());
@@ -989,6 +1151,21 @@ void sec::registerSecToLLVMPipelines() {
         // inlined bodies and owned values explicit destroy operations.
         manager.addPass(sec::createSecLowerCleanups());
         manager.addPass(sec::createSecCheckLoweringSupport());
+        // The type conversions visit reachable blocks only; the join of a
+        // match or if expression whose arms all leave has no predecessor.
+        manager.addPass(sec::createSecEraseUnreachableBlocks());
+        // layout.md §§ 14(3a), 17(6)-(8): bit-backed enums and detached
+        // registers become their storage.
+        manager.addPass(sec::createSecLowerRegisters());
+        // P17 §§ 19-27: destruction plans become one function each. A custom
+        // free borrows the value, so the borrow is lowered below.
+        manager.addPass(sec::createSecLowerDestruction());
+        // P26 §§ 13-25: proven references and slices become addresses and
+        // {data, len} values at the recorded offsets and strides.
+        manager.addPass(sec::createSecLowerReferences());
+        // P24-48: owning arrays become descriptors and raw element accesses
+        // while their layout records still name the semantic types.
+        manager.addPass(sec::createSecLowerDynamicArrays());
         // P24-46: schema-20 Places become sec.repr operations while the
         // types are still semantic (a no-op below schema 20); each names its
         // record by id, the type passes carry the types and the tagged pass
@@ -1016,11 +1193,18 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(sec::createSecLowerStrings());
         manager.addPass(sec::createSecLowerTaggedValues());
         manager.addPass(sec::createSecPruneProvenBranches());
+        // P25 §§ 33-44: every value has its physical type now, so the call
+        // plans of schema 21 decide how it crosses each call (a no-op below).
+        manager.addPass(sec::createSecLowerCallABI());
+        manager.addPass(sec::createSecVerifyABILowering());
+        manager.addPass(sec::createSecLowerABITransport());
+        manager.addPass(sec::createSecBindForeignSymbols());
         manager.addPass(sec::createSecFinalizeForLLVM());
         manager.addPass(createArithToLLVMConversionPass());
         manager.addPass(createConvertControlFlowToLLVMPass());
         manager.addPass(createFinalizeMemRefToLLVMConversionPass());
         manager.addPass(createConvertFuncToLLVMPass());
+        manager.addPass(sec::createSecAttachCallTransport());
         manager.addPass(createReconcileUnrealizedCastsPass());
       });
   (void)pipeline;

@@ -4,36 +4,31 @@
 // is destroyed at function exit; an early return destroys the inner local,
 // runs the defer and destroys the outer local, latest registration first; a
 // moved local is cancelled and never destroyed; a loop-body local is
-// destroyed at continue, break and the end of each iteration; a registration
+// destroyed at continue, break and the end of each iteration. Every state here
+// is known on every path, so none keeps a runtime flag (§ 11.1(3)); a registration
 // whose state is not one flag (per_execution) leaves its function untouched.
 
 // CHECK-LABEL: func.func @sec_fn_2(
-// CHECK: llvm.store %true, %[[P:[0-9]+]]
-// CHECK: %[[L:[0-9]+]] = llvm.load %[[P]] : !llvm.ptr -> i1
-// CHECK: cf.cond_br %[[L]]
+// CHECK-NOT: llvm.alloca
+// CHECK-NOT: cf.cond_br
 // CHECK: "sec.own.destroy_value"(%arg0) <{cause = "function-exit", destruction_plan = "destroy:main:struct:Handle"}>
 // CHECK-NOT: sec.cleanup
 
 // CHECK-LABEL: func.func @sec_fn_4(
-// CHECK: %[[OUTER:[0-9]+]] = llvm.alloca
-// CHECK: %[[DEFER:[0-9]+]] = llvm.alloca
-// CHECK: %[[INNER:[0-9]+]] = llvm.alloca
-// CHECK: %[[MOVED:[0-9]+]] = llvm.alloca
+// CHECK-NOT: llvm.alloca
+// CHECK: %[[OUTER:[0-9]+]] = "sec.call.direct"
 // CHECK: cf.cond_br %arg0, ^[[THEN:bb[0-9]+]], ^[[ELSE:bb[0-9]+]]
 // CHECK: ^[[THEN]]:
-// CHECK: llvm.load %[[INNER]]
-// CHECK: "sec.own.destroy_value"
-// CHECK: llvm.load %[[DEFER]]
+// CHECK: %[[INNER:[0-9]+]] = "sec.call.direct"
+// CHECK: "sec.own.destroy_value"(%[[INNER]])
 // CHECK: "sec.call.direct"
-// CHECK: llvm.load %[[OUTER]]
-// CHECK: "sec.own.destroy_value"
+// CHECK: "sec.own.destroy_value"(%[[OUTER]])
 // CHECK: return
 // CHECK: ^[[ELSE]]:
-// CHECK: llvm.store %true{{.*}}, %[[MOVED]]
-// CHECK: llvm.store %false{{.*}}, %[[MOVED]]
-// CHECK-NOT: llvm.load %[[MOVED]]
-// CHECK: llvm.load %[[DEFER]]
-// CHECK: llvm.load %[[OUTER]]
+// CHECK: %[[MOVED:[0-9]+]] = "sec.call.direct"
+// CHECK: "sec.own.move"(%[[MOVED]])
+// CHECK-NOT: "sec.own.destroy_value"(%[[MOVED]])
+// CHECK: "sec.own.destroy_value"(%[[OUTER]])
 // CHECK: return
 
 // CHECK-LABEL: func.func @sec_fn_5(

@@ -33,6 +33,19 @@ func.func @counts(%text: !sec.string) -> (!sec.uint, !sec.uint) {
   return %bytes, %runes : !sec.uint, !sec.uint
 }
 
+// Schema 19 § 8: a core-proven subrange shares the backing: {data + start,
+// end - start}, with no call and no allocation.
+// CHECK-LABEL: llvm.func @subrange(
+// CHECK: %[[DATA:.*]] = llvm.extractvalue %{{.*}}[0] : !llvm.struct<(ptr, i64)>
+// CHECK: %[[AT:.*]] = llvm.getelementptr %[[DATA]][%[[START:.*]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+// CHECK: %[[BYTES:.*]] = llvm.sub %{{.*}}, %[[START]] : i64
+// CHECK: llvm.insertvalue %[[AT]], %{{.*}}[0] : !llvm.struct<(ptr, i64)>
+// CHECK: llvm.insertvalue %[[BYTES]], %{{.*}}[1] : !llvm.struct<(ptr, i64)>
+func.func @subrange(%text: !sec.string, %start: !sec.uint, %end: !sec.uint) -> !sec.string {
+  %part = "sec.string.subrange_unchecked"(%text, %start, %end) : (!sec.string, !sec.uint, !sec.uint) -> !sec.string
+  return %part : !sec.string
+}
+
 // CHECK-LABEL: llvm.func @same(%{{.*}}: !llvm.struct<(ptr, i64)>, %{{.*}}: !llvm.struct<(ptr, i64)>) -> i1
 // CHECK: llvm.call @__sec_string_equals(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, !llvm.ptr, i64) -> i1
 func.func @same(%a: !sec.string, %b: !sec.string) -> i1 {

@@ -1,0 +1,33 @@
+module main
+
+fn Digits(text: string, separator: string) uint {
+    let mut n := 0u
+    let mut parts := text.Split(separator)
+    for part in parts {
+        n = n * 10u + part.Len
+    }
+    return n
+}
+
+fn main() int {
+    if Digits("a,bb,ccc", ",") != 123u {
+        return 1
+    }
+    if Digits("åäö", "") != 111u {
+        return 2
+    }
+    if Digits("x--yy--", "--") != 120u {
+        return 3
+    }
+    match "key=va=l".SplitOnce("=") {
+        Some(pair) => {
+            if pair[0] != "key" || pair[1] != "va=l" {
+                return 4
+            }
+        }
+        None => {
+            return 5
+        }
+    }
+    return 0
+}

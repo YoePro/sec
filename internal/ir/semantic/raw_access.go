@@ -78,10 +78,13 @@ func rawPointeeAdmittedAt(module *Module, id TypeID, depth int) bool {
 		// A constrained named pointee is admitted: a valid T representation
 		// is the programmer's Read/Write obligation (§§ 11(4), 12(2)).
 		return rawPointeeAdmittedAt(module, typ.Base, depth+1)
+	case TypeRegister:
+		// Exact bytes in the declared byte order (layout.md § 17(6)-(8)).
+		return true
 	case TypeEnum:
 		for _, definition := range module.Enums {
 			if definition.TypeID == id {
-				return definition.RepresentationKind == EnumRepresentationInteger
+				return definition.RepresentationKind == EnumRepresentationInteger || definition.RepresentationKind == EnumRepresentationBitBacked
 			}
 		}
 	case TypeResult:
@@ -166,8 +169,8 @@ func (fb *functionBuilder) buildRawPointerCall(call *ast.CallExpression) (builtV
 		return builtValue{}, false, nil
 	}
 	source, ok := fb.owner.analyzer.ResolvedTypeOf(member.Object)
-	if !ok || source.Kind != sema.RawPtrType || source.Named || source.Declared {
-		return builtValue{}, true, fb.unsupported("raw-pointer member on a named or unresolved receiver", site)
+	if !ok || source.Kind != sema.RawPtrType {
+		return builtValue{}, true, fb.unsupported("raw-pointer member on an unresolved receiver", site)
 	}
 	pointerType, err := fb.owner.internType(source)
 	if err != nil {
@@ -185,6 +188,7 @@ func (fb *functionBuilder) buildRawPointerCall(call *ast.CallExpression) (builtV
 	if err != nil {
 		return builtValue{}, true, err
 	}
+	pointer = fb.pointerCarrier(pointer, site)
 	operation := Operation{Kind: kind, Operands: []ValueID{pointer.id}, UnsafeAuthorization: &authorizedAt, Location: location(site)}
 	intType, err := fb.owner.internType(sema.Type{Name: "int", Kind: sema.IntType})
 	if err != nil {
@@ -207,7 +211,7 @@ func (fb *functionBuilder) buildRawPointerCall(call *ast.CallExpression) (builtV
 		if err != nil {
 			return builtValue{}, true, err
 		}
-		operation.Operands = append(operation.Operands, argument.id)
+		operation.Operands = append(operation.Operands, fb.pointerArgument(kind, argument, site).id)
 	}
 	switch kind {
 	case OpRawPointerWrite:
@@ -218,7 +222,28 @@ func (fb *functionBuilder) buildRawPointerCall(call *ast.CallExpression) (builtV
 	case OpRawPointerDifference:
 		return fb.result(operation, intType), true, nil
 	}
-	return fb.result(operation, pointerType), true, nil
+	// Arithmetic on a named pointer yields the type Sema gave the call.
+	resultType := pointer.typ
+	if typ, known := fb.owner.analyzer.ResolvedTypeOf(call); known && typ.Kind == sema.RawPtrType {
+		if resultType, err = fb.owner.internType(typ); err != nil {
+			return builtValue{}, true, err
+		}
+	}
+	moved := fb.result(operation, pointer.typ)
+	if resultType != pointer.typ {
+		moved = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{moved.id}, Location: location(site)}, resultType)
+	}
+	return moved, true, nil
+}
+
+// pointerArgument reads the address of Difference's named operand; the
+// argument of every other operation keeps its own type.
+// Rules: rules/memory/raw_pointers.md — § 14.
+func (fb *functionBuilder) pointerArgument(kind OpKind, argument builtValue, at lexer.Token) builtValue {
+	if kind != OpRawPointerDifference {
+		return argument
+	}
+	return fb.pointerCarrier(argument, at)
 }
 
 // verifyRawPointerAccess checks operand and result types of the typed raw
@@ -302,6 +327,9 @@ func (fb *functionBuilder) buildLocalPlacePointer(receiver ast.Expression, typeI
 	if !ok {
 		return builtValue{}, false, nil
 	}
+	if value, handled, err := fb.referencePointer(identifier, typeID); handled {
+		return value, true, err
+	}
 	bind, ok := fb.bindings[fact.ID]
 	if !ok || bind.storage == 0 || bind.capture != 0 || bind.referent != 0 {
 		return builtValue{}, false, nil
@@ -344,7 +372,7 @@ func (fb *functionBuilder) buildRawPointerNull(expr ast.Expression, expected Typ
 			return builtValue{}, false, nil
 		}
 		typeID := expected
-		if typ, ok := fb.owner.analyzer.TypeOf(expr); ok && typ.Kind == sema.RawPtrType {
+		if typ, ok := fb.owner.analyzer.TypeOf(expr); ok && (typ.Kind == sema.RawPtrType || typ.Kind == sema.ForeignFunctionType) {
 			id, err := fb.owner.internType(typ)
 			if err != nil {
 				return builtValue{}, true, err
@@ -358,7 +386,7 @@ func (fb *functionBuilder) buildRawPointerNull(expr ast.Expression, expected Typ
 		return value, true, err
 	case *ast.NullTestExpression:
 		subjectType, ok := fb.owner.analyzer.TypeOf(expr.Subject)
-		if !ok || subjectType.Kind != sema.RawPtrType {
+		if !ok || subjectType.Kind != sema.RawPtrType && subjectType.Kind != sema.ForeignFunctionType {
 			return builtValue{}, true, fb.unsupported("null test without a RawPtr subject", expr.Token)
 		}
 		typeID, err := fb.owner.internType(subjectType)
@@ -369,7 +397,8 @@ func (fb *functionBuilder) buildRawPointerNull(expr ast.Expression, expected Typ
 		if err != nil {
 			return builtValue{}, true, err
 		}
-		null, err := fb.nullPointer(typeID, expr.NullToken)
+		subject = fb.pointerCarrier(subject, expr.NullToken)
+		null, err := fb.nullPointer(subject.typ, expr.NullToken)
 		if err != nil {
 			return builtValue{}, true, err
 		}
@@ -386,6 +415,18 @@ func (fb *functionBuilder) buildRawPointerNull(expr ast.Expression, expected Typ
 	return builtValue{}, false, nil
 }
 
+// pointerCarrier reads the address of a named raw or C function pointer; any
+// other value is returned unchanged.
+// Rules: rules/memory/raw_pointers.md — § 3; rules/types/types.md — § 22.1.
+func (fb *functionBuilder) pointerCarrier(value builtValue, at lexer.Token) builtValue {
+	types := fb.owner.module.Types
+	carrier := integerCarrierOf(types, value.typ)
+	if carrier == value.typ || !typeHasKind(types, carrier, TypeRawPointer) {
+		return value
+	}
+	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: location(at)}, carrier)
+}
+
 // nullPointer is the null sentinel under the innermost unsafe authorization.
 // Rules: rules/memory/raw_pointers.md — § 7(9a); rules/memory/unsafe.md — § 7.
 func (fb *functionBuilder) nullPointer(typeID TypeID, at lexer.Token) (builtValue, error) {
@@ -393,7 +434,12 @@ func (fb *functionBuilder) nullPointer(typeID TypeID, at lexer.Token) (builtValu
 	if !ok {
 		return builtValue{}, fb.unsupported("null outside an unsafe context", at)
 	}
-	return fb.result(Operation{Kind: OpRawPointerNull, UnsafeAuthorization: &authorizedAt, Location: location(at)}, typeID), nil
+	carrier := integerCarrierOf(fb.owner.module.Types, typeID)
+	null := fb.result(Operation{Kind: OpRawPointerNull, UnsafeAuthorization: &authorizedAt, Location: location(at)}, carrier)
+	if carrier != typeID {
+		null = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{null.id}, Location: location(at)}, typeID)
+	}
+	return null, nil
 }
 
 // `.Ptr` of a field or element Place rooted in a plain-data local: the
@@ -416,7 +462,15 @@ func (fb *functionBuilder) buildPlacePointer(place ast.Expression) (builtValue, 
 		return fb.owner.module.Types.Intern(Type{Kind: TypeRawPointer, Element: element})
 	}
 	switch place := place.(type) {
+	case *ast.PrefixExpression:
+		// `(*r).Ptr` and `r.Ptr` name the same referent.
+		if holder, ok := place.Right.(*ast.Identifier); ok && place.Operator == "*" {
+			return fb.referencePointer(holder, 0)
+		}
 	case *ast.Identifier:
+		if value, handled, err := fb.referencePointer(place, 0); handled {
+			return value, true, err
+		}
 		fact, ok := fb.owner.analyzer.ResolvedBindingOf(place)
 		if !ok {
 			return builtValue{}, false, nil

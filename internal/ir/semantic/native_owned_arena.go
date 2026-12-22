@@ -34,15 +34,16 @@ func programMentionsArena(program *ast.Program) bool {
 
 // lowersOwnership reports whether this build produces the P17 ownership and
 // cleanup operations: from package 17, or earlier with
-// BuildOptions.NativeOwnedArena in a program that names an Arena. Below
+// BuildOptions.NativeOwnedArena in a program that names an Arena or with
+// BuildOptions.NativeDynamicArrays in a module that spells `T[]`. Below
 // package 17 every other destructible type keeps its own package boundary,
-// so the only owned values the early admission meets are Arenas; a
+// so the only owned values the early admission meets are Arenas and arrays; a
 // destruction the native track cannot lower stops at the lowering-support
 // gate instead of being skipped.
 // Rules: rules/memory/arena.md — § 46; rules/memory/destruction.md — §§ 6, 13;
 // rules/mlir/packages/sec-mlir-dialect_package17.md — §§ 38-44.
 func (b *builder) lowersOwnership() bool {
-	return b.maxPackage >= ownershipLoweringPackage || b.nativeOwnedArena
+	return b.maxPackage >= ownershipLoweringPackage || b.nativeOwnedArena || b.nativeDynamicArrays
 }
 
 // arenaReference reports a `ref Arena` or `ref mut Arena` source type.
@@ -80,9 +81,10 @@ func (fb *functionBuilder) nativeArenaReference(expr ast.Expression) bool {
 }
 
 // nativeArenaNewReferent reports an element type whose Arena.New the native
-// build lowers: a bool, integer, float, char or rune, a payload-free enum
-// (its integer carrier), or a non-empty fixed array or non-generic struct
-// whose elements or fields are such referents in turn. The allocation zeroes
+// build lowers: a bool, integer, float, decimal, char, rune or string, a
+// payload-free enum (its integer carrier), or a non-empty fixed array or a
+// struct or union whose elements, fields or payloads are such
+// referents in turn. The allocation zeroes
 // the bytes; a canonical default that is not the all-zero representation is
 // written over them before the reference is published (arena.md §§ 19,
 // 24-25; default_values.md).
@@ -96,7 +98,24 @@ func nativeArenaNewReferent(t sema.Type) bool {
 // Rules: rules/memory/arena.md — §§ 19, 24-26.
 func nativeArenaNewReferentVisiting(t sema.Type, visiting map[string]bool) bool {
 	switch t.Kind {
-	case sema.BoolType, sema.IntType, sema.UintType, sema.FloatType, sema.CharType, sema.RuneType:
+	case sema.BoolType, sema.IntType, sema.UintType, sema.FloatType, sema.CharType, sema.RuneType, sema.StringType, sema.DecimalType:
+		return true
+	case sema.UnionType:
+		if len(t.UnionVariants) == 0 || visiting[t.Name] {
+			return false
+		}
+		visiting[t.Name] = true
+		defer delete(visiting, t.Name)
+		for _, variant := range t.UnionVariants {
+			if variant.Payload != nil && !nativeArenaNewReferentVisiting(*variant.Payload, visiting) {
+				return false
+			}
+			for _, field := range variant.PayloadFields {
+				if !nativeArenaNewReferentVisiting(field.Type, visiting) {
+					return false
+				}
+			}
+		}
 		return true
 	case sema.EnumType:
 		return !t.AssociatedEnum && len(t.UnionVariants) == 0 && (t.EnumCarrier == nil || t.EnumCarrier.Kind == sema.IntType || t.EnumCarrier.Kind == sema.UintType)
@@ -104,7 +123,7 @@ func nativeArenaNewReferentVisiting(t sema.Type, visiting map[string]bool) bool 
 		length, fixed := sema.FixedArrayLength(t)
 		return fixed && length.Sign() > 0 && t.Element != nil && nativeArenaNewReferentVisiting(*t.Element, visiting)
 	case sema.StructType:
-		if len(t.Fields) == 0 || len(t.TypeArgs) != 0 || visiting[t.Name] {
+		if len(t.Fields) == 0 || visiting[t.Name] {
 			return false
 		}
 		visiting[t.Name] = true
@@ -121,7 +140,7 @@ func nativeArenaNewReferentVisiting(t sema.Type, visiting map[string]bool) bool 
 
 // arenaDefaultIsZero reports a canonical default whose representation is
 // all-zero bytes, which the zeroing allocation already establishes: false,
-// integer zero, a positive float zero, and structs and fixed arrays of
+// integer zero, a positive float zero, the empty string, and structs and fixed arrays of
 // such values. Any other default (a range or membership lower bound, an
 // explicit type default, an enum member) is written after the allocation
 // (arena.md §§ 24-25).
@@ -137,6 +156,9 @@ func arenaDefaultIsZero(resolution sema.DefaultResolution) bool {
 			return value.Integer != nil && value.Integer.Sign() == 0
 		case sema.FloatType:
 			return value.Exact != nil && value.Exact.Sign() == 0 && !strings.HasPrefix(value.Lexeme, "-")
+		case sema.StringType:
+			// An empty string needs no storage: null data and zero bytes.
+			return value.String == ""
 		}
 		return false
 	case sema.StructDefault:

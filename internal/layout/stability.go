@@ -21,6 +21,8 @@ func (r *Resolver) layoutStability(value ResolvedLayout) (LayoutStability, strin
 		// Primitive storage and decimal coefficient/scale representation are
 		// canonical; alignment/decimal placement are resolved under PlanKey.
 		return LayoutTargetStable, "canonical scalar representation and resolved target storage facts"
+	case LayoutRegister:
+		return LayoutTargetStable, "exact register bytes in the resolved byte order"
 	case LayoutArray:
 		dependency = value.Element
 	case LayoutNamed, LayoutEnum, LayoutAtomic:

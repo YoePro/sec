@@ -183,6 +183,8 @@ func (r *Resolver) resolve(requirement LayoutRequirement) LayoutID {
 		return r.resolveEnum(base, key, requirement)
 	case LayoutArray:
 		return r.resolveArray(base, key, requirement)
+	case LayoutRegister:
+		return r.resolveRegister(base, key, requirement)
 	case LayoutAtomic:
 		return r.resolveAtomic(base, key, requirement)
 	case LayoutVariant:

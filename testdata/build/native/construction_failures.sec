@@ -1,0 +1,115 @@
+// When a later operand fails, exactly the completed ones are freed, last first,
+// and the outer value never exists (destruction.md §§ 9, 14).
+module main
+
+type Handle struct {
+    id: int,
+    log: RawPtr[int],
+}
+
+fn Note(log: RawPtr[int], digit: int) void {
+    unsafe {
+        log.Write(log.Read() * 10 + digit)
+    }
+}
+
+impl Handle {
+    free {
+        Note(self.log, self.id)
+    }
+}
+
+fn Make(id: int, log: RawPtr[int]) Handle {
+    return Handle { id: id, log: log }
+}
+
+
+enum Failure error {
+    Refused,
+}
+
+type Trio struct {
+    first: Handle,
+    second: Handle,
+    third: Handle,
+    log: RawPtr[int],
+}
+
+impl Trio {
+    free {
+        Note(self.log, 9)
+    }
+}
+
+type Figure union {
+    Two { a: Handle, b: Handle }
+}
+
+fn Find(id: int, log: RawPtr[int]) Result[Handle, Failure] {
+    if id == 0 {
+        return Err(Failure.Refused)
+    }
+    return Ok(Make(id, log))
+}
+
+fn Build(third: int, log: RawPtr[int]) Result[int, Failure] {
+    let trio := Trio { first: try Find(1, log), second: Make(2, log), third: try Find(third, log), log: log }
+    Note(log, 5)
+    return Ok(0)
+}
+
+fn Variant(second: int, log: RawPtr[int]) Result[int, Failure] {
+    let figure := Figure.Two { a: Make(3, log), b: try Find(second, log) }
+    return Ok(0)
+}
+
+fn Row(second: int, log: RawPtr[int]) Result[int, Failure] {
+    let row := [Make(6, log), Make(7, log), try Find(second, log)]
+    return Ok(0)
+}
+
+fn Take(a: Handle, b: Handle) void {
+}
+
+fn Call(second: int, log: RawPtr[int]) Result[int, Failure] {
+    Take(Make(8, log), try Find(second, log))
+    return Ok(0)
+}
+
+fn Run(log: RawPtr[int], part: int) int {
+    unsafe {
+        discard Build(part, log)
+        let built := log.Read()
+        log.Write(0)
+        discard Variant(part, log)
+        let variant := log.Read()
+        log.Write(0)
+        discard Row(part, log)
+        let row := log.Read()
+        log.Write(0)
+        discard Call(part, log)
+        let called := log.Read()
+        log.Write(0)
+        if part == 0 {
+            if built != 21 { return 1 }
+            if variant != 3 { return 2 }
+            if row != 76 { return 3 }
+            if called != 8 { return 4 }
+            return 0
+        }
+        if built != 59421 { return 5 }
+        if variant != 43 { return 6 }
+        if row != 476 { return 7 }
+        if called != 48 { return 8 }
+    }
+    return 0
+}
+
+fn main() int {
+    let mut log := 0
+    unsafe {
+        let failed := Run(log.Ptr, 0)
+        if failed != 0 { return failed }
+        return Run(log.Ptr, 4)
+    }
+}

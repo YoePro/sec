@@ -53,7 +53,7 @@ bool isPlaceConsumer(Operation *operation) {
              sec::PlaceReadOp, sec::PlaceWriteOp, sec::RefBorrowSharedOp,
              sec::RefBorrowMutOp, sec::RefReborrowSharedOp,
              sec::RefReborrowMutOp, sec::SliceBorrowSharedOp,
-             sec::SliceBorrowMutOp, sec::StringViewBorrowOp, sec::StringRuneLenOp>(operation) ||
+             sec::SliceBorrowMutOp, sec::StringViewBorrowOp, sec::StringRuneLenOp, sec::RawPtrFromPlaceOp>(operation) ||
          // P18 sections 74-77, 85-96: the owning dynamic array is observed and
          // changed only through its owner Place.
          isa<sec::DynamicArrayLenOp, sec::DynamicArrayLenIntOp, sec::DynamicArrayCapacityInternalOp,
@@ -63,6 +63,8 @@ bool isPlaceConsumer(Operation *operation) {
              sec::DynamicArrayGrowBackingOp, sec::DynamicArrayClearOp, sec::DynamicArrayRemoveAtOp, sec::DynamicArrayPayloadSizeOp,
              sec::StorageEstablishDomainOp, sec::StorageAdvanceEpochOp,
              sec::StorageEndDomainOp, sec::StorageReclaimOp>(operation) ||
+         // A materialization borrows an owning char or rune array segment.
+         isa<sec::StringMaterializeOp>(operation) ||
          // P19 sections 113-115, 118: the Arena owner is allocated from,
          // reset and selected as context through its writable Place.
          isa<sec::ArenaNewOp, sec::ArenaAllocOp, sec::ArenaResetOp,

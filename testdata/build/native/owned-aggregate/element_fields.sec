@@ -1,0 +1,40 @@
+// Field and element writes below an owning array's element.
+module main
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+
+type Line struct {
+    from: Point,
+    marks: int[3],
+}
+
+fn Go() Result[int, CollectionError] {
+    let mut points: Point[]
+    try points.Append(Point{X: 1, Y: 2})
+    points[0].X = 7
+    if points[0].X != 7 {
+        return Ok(1)
+    }
+    let mut lines: Line[]
+    try lines.Append(Line{from: Point{X: 1, Y: 2}, marks: [1, 2, 3]})
+    lines[0].from.Y = 9
+    lines[0].marks[1] = 8
+    if lines[0].from.Y + lines[0].marks[1] != 17 {
+        return Ok(2)
+    }
+    points[0].Y += 5
+    if points[0].Y != 7 {
+        return Ok(3)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return match Go() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

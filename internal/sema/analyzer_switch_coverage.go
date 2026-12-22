@@ -176,12 +176,21 @@ func (a *Analyzer) switchEnumCaseVariant(expr ast.Expression, subjectType Type) 
 		key, ok := enumValueClassKey(layout.EnumConsts[member.Property.Value])
 		return member.Property.Value, key, ok
 	}
-	typeName, ok := typePathFromExpression(member.Object)
+	owner := member.Object
+	if indexed, ok := owner.(*ast.IndexExpression); ok && len(member.OwnerGenericArguments) > 0 {
+		owner = indexed.Left
+	}
+	typeName, ok := typePathFromExpression(owner)
 	if !ok {
 		return "", "", false
 	}
 	typeName = a.resolveTypeName(typeName)
 	typ, ok := a.types[typeName]
+	if ok && len(member.OwnerGenericArguments) > 0 {
+		// `Mode[string].A` names a member of one concrete enum, whose type
+		// the case expression already carries (enums.md "Generic enums").
+		typ, ok = a.expressionTypes[member]
+	}
 	if !ok || typ.Kind != EnumType || !sameConcreteType(subjectType, typ) {
 		return "", "", false
 	}

@@ -961,7 +961,7 @@ func TestEmittedModuleLowersScalarCoreFor32And64BitPlans(t *testing.T) {
 			for _, expected := range []string{
 				fmt.Sprintf("memref<si%d>", width),
 				"call @sec_fn_1",
-				`"sec.call.foreign"`,
+				"call @sec_fn_0",
 			} {
 				if !strings.Contains(text, expected) {
 					t.Errorf("missing %q in:\n%s", expected, text)

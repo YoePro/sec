@@ -11,14 +11,14 @@ import (
 // Rules: rules/memory/raw_pointers.md §§5.1,7(6–8),32,34(2–4).
 func (a *Analyzer) recordRawPointerNullBinding(name string, value ast.Expression) {
 	symbol, ok := a.symbols.lookup(name)
-	if !ok || symbol.Mutable || symbol.Volatile || symbol.Type.Kind != RawPtrType {
+	if !ok || symbol.Mutable || symbol.Volatile || !isNullablePointerType(symbol.Type) {
 		return
 	}
 	proven := a.isNullSentinel(value)
 	if source, identifier := value.(*ast.Identifier); !proven && identifier {
 		_, proven = a.provenNullRawPointerBinding(source.Value)
 	}
-	nonNull := false
+	nonNull := isForeignCallback(value)
 	if source, identifier := value.(*ast.Identifier); identifier {
 		_, nonNull = a.provenNonNullRawPointerBinding(source.Value)
 	}
@@ -36,7 +36,7 @@ func (a *Analyzer) recordRawPointerNullBinding(name string, value ast.Expression
 // Rules: rules/memory/raw_pointers.md §§7(6–8),32(2),34(2–4).
 func (a *Analyzer) provenNullRawPointerBinding(name string) (Symbol, bool) {
 	symbol, ok := a.symbols.lookup(name)
-	if !ok || symbol.Volatile || dereferenceType(symbol.Type).Kind != RawPtrType {
+	if !ok || symbol.Volatile || !isNullablePointerType(dereferenceType(symbol.Type)) {
 		return Symbol{}, false
 	}
 	return symbol, symbol.RawPointerNull && !symbol.Mutable || a.currentStableBindings[name] && a.activeFactsProveNull(name)

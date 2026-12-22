@@ -1,6 +1,9 @@
 package sema
 
-import "sec/internal/layout"
+import (
+	"sec/internal/abi"
+	"sec/internal/layout"
+)
 
 // parameterCostModel answers by-value copy size from the canonical
 // ResolvedLayout of the analyzer's plan. Size is cost evidence only: it never
@@ -12,6 +15,9 @@ type parameterCostModel struct {
 	resolver *layout.Resolver
 	// analyzer supplies MD-019 struct modifiers to layout requirements.
 	analyzer *Analyzer
+	// callABI is the plan's ABI model over resolver (call_abi_facts.go).
+	callABI      *abi.Model
+	callABIError error
 }
 
 // parameterCostModel binds one resolver to the analyzer's plan, created once
@@ -81,7 +87,7 @@ func estimatedTypeSizeBytes(typ Type, visiting map[string]bool) (int64, bool) {
 			return maxParameterSize(1, (typ.RegisterWidth+7)/8), true
 		}
 		return 4, true
-	case StringType, ReferenceType, RawPtrType, SliceType, FunctionType:
+	case StringType, ReferenceType, RawPtrType, SliceType, FunctionType, ForeignFunctionType:
 		return 16, true
 	case ArrayType:
 		length, ok := legacyArrayLength(typ)

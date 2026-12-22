@@ -40,7 +40,7 @@ func TestStatementTryValueRuns(t *testing.T) {
 func TestStatementTryValueDiscardIR(t *testing.T) {
 	for fixture, want := range map[string]string{
 		"../../testdata/build/native/statement_try_value.sec": "discard.value %",
-		"../../testdata/semantic_ir/statement_try_owned.sec":  `own.discard %4 plan="destroy:array:dynamic::int:int" origin=implicit-call-result`,
+		"../../testdata/semantic_ir/statement_try_owned.sec":  `own.discard %5 plan="destroy:array:dynamic::int:int" origin=implicit-call-result`,
 	} {
 		stdout, stderr, code := runCLIForDiagnostics(t, "emit-ir", fixture, "-o", "-")
 		if code != 0 {

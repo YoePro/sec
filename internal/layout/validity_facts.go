@@ -26,6 +26,7 @@ const (
 	ObligationBoolDomain           = "bool-domain"
 	ObligationRuneDomain           = "rune-domain"
 	ObligationEnumDiscriminant     = "enum-discriminant"
+	ObligationRegisterUnusedBits   = "register-unused-bits"
 	ObligationActiveVariant        = "active-variant"
 	ObligationDescriptorInvariant  = "descriptor-invariant"
 	ObligationUTF8Payload          = "utf8-payload-proof"
@@ -121,6 +122,11 @@ func (c *validityCollector) visit(layout ResolvedLayout, base int64) error {
 			c.obligations[ObligationBoolDomain] = true
 		case ScalarRune:
 			c.obligations[ObligationRuneDomain] = true
+		}
+		c.add(base, size)
+	case LayoutRegister:
+		if layout.OpenBitWidth%8 != 0 {
+			c.obligations[ObligationRegisterUnusedBits] = true
 		}
 		c.add(base, size)
 	case LayoutStruct:
@@ -220,7 +226,7 @@ func (c *validityCollector) visit(layout ResolvedLayout, base int64) error {
 		case "arena":
 			c.obligations[ObligationDescriptorInvariant] = true
 			c.obligations[ObligationElementBacking] = true
-		case "rawptr", "arena-domain":
+		case "rawptr", "c-function", "arena-domain":
 		default:
 			c.obligations[obligationUncheckedFamilyProof] = true
 		}

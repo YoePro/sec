@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-11-28 (§ 33(6) Arena reset headroom query, MD-153); 2026-11-25 (§ 40 Arena epoch exhaustion, MD-140); 2026-10-19 (P16-04 slice facts, § 14(8)–(12))
+- Last updated: 2026-12-22 (§ 45(6)–(7) validation for one call); 2026-11-28 (§ 33(6) Arena reset headroom query, MD-153); 2026-11-25 (§ 40 Arena epoch exhaustion, MD-140); 2026-10-19 (P16-04 slice facts, § 14(8)–(12))
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/memory/reference_model.md`
@@ -976,6 +976,28 @@ mapping/domain validation.
 § 45(4) `try` does not catch this panic under Sec 0.1 panic semantics.
 
 § 45(5) A profile may statically prove the stale path impossible and remove the check.
+
+§ 45(6) **Validation for one call (owner decision 2026-12-22).** A dynamically checked reference passed as an argument or receiver may be validated once at the call and count as proven until the callee returns:
+
+- the callee receives an ordinary proven reference and is compiled once;
+- the validation holds for that call only. The caller validates the reference again at its next use, and a reference the callee hands back is again a dynamically checked reference, in the domain and epoch of the argument it came from;
+- it must hold when the callee starts. When evaluating a later argument may have ended the epoch, the reference is validated again before the call;
+- it is allowed only when the callee cannot end the epoch: no other argument gives it an Arena it may reset, release or destroy (§ 45(7)).
+
+§ 45(7) **Arena and dependent reference in one call (owner decision 2026-12-22).** A call that passes a reference into an Arena together with that Arena is an error when the callee, or anything it calls, may reset or release the Arena:
+
+```sec
+fn Clear(cell: ref mut int, arena: ref mut Arena) void {
+    arena.Reset()
+    *cell = 3
+}
+
+Clear(cell, ref mut arena)       // error: Clear may reset arena while cell refers to it
+```
+
+- a callee that only allocates more in the Arena is allowed;
+- a callee whose body is not known, such as a function value, an interface method or a foreign function, counts as one that may reset every Arena it receives as `ref mut`;
+- the rule covers the receiver and a reference held inside an aggregate argument.
 
 ---
 

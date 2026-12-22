@@ -54,9 +54,11 @@ func (b *builder) lifetimeEndsBefore() map[string][]sema.ReferenceLifetimeEnd {
 		b.borrowEnds[key] = append(b.borrowEnds[key], end)
 	}
 	// Sema releases several holders before one statement in map order; the
-	// emitted markers follow binding identity so the module is deterministic.
+	// emitted markers follow binding identity so the module is deterministic. A
+	// holder derived from another is declared after it and ends before it: its
+	// own end still names a borrow that depends on the parent's.
 	for _, ends := range b.borrowEnds {
-		sort.Slice(ends, func(i, j int) bool { return ends[i].Binding < ends[j].Binding })
+		sort.Slice(ends, func(i, j int) bool { return ends[i].Binding > ends[j].Binding })
 	}
 	return b.borrowEnds
 }

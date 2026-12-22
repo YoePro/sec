@@ -58,7 +58,10 @@ const (
 	// distinct from arrays and slices because it has no source-visible layout.
 	VariadicPackType TypeKind = "variadic-pack"
 	FunctionType     TypeKind = "function"
-	GenericType      TypeKind = "generic"
+	// ForeignFunctionType is a C function pointer, c::fn(...) R. It is not a
+	// native callable and may be null (rules/platform/ffi.md § 24).
+	ForeignFunctionType TypeKind = "c-function"
+	GenericType         TypeKind = "generic"
 	// GenericTypePackType is a compile-time ordered sequence, never one T or a runtime container.
 	// Rules: rules/declarations/generics.md — §16A(1–5).
 	GenericTypePackType TypeKind = "generic-type-pack"
@@ -182,6 +185,9 @@ type Type struct {
 	// FunctionVariadic preserves native variadic shape for function values.
 	// The final FunctionParameterTypes item is the element type when true.
 	FunctionVariadic bool
+	// FunctionCVariadic is the bare final `...` of a C function-pointer type;
+	// the extra arguments have no element type (rules/platform/ffi.md § 26).
+	FunctionCVariadic bool
 	// FunctionRequirements is the normalized declared execution-requirement
 	// contract of the function type (task subsumes cancellable), part of its
 	// canonical identity. FunctionRequirementBody names the callable body whose
@@ -706,20 +712,26 @@ type Function struct {
 	Token                    lexer.Token
 	// DeclarationEnd retains parser provenance for exact focused-analysis ownership.
 	// Rules: rules/tooling/cli.md — §5.3; rules/analysis/call_graph.md — Callable node.
-	DeclarationEnd    lexer.Token
-	Extern            bool
-	Unsafe            bool
-	Static            bool
-	ABI               string
-	LinkName          string
-	AllocationEffect  AllocationEffect
-	ImplTarget        string
-	ReceiverMutable   bool
-	Initializer       bool
-	ConstructionType  *Type
-	ConstructionError *Type
-	ReturnOrigin      localReferenceOrigin
-	HasReturnOrigin   bool
+	DeclarationEnd lexer.Token
+	Extern         bool
+	// CVariadic marks a declaration with a bare final `...`. The function a
+	// call resolved to also has one parameter per extra argument, the last
+	// CVariadicArguments ones.
+	// Rules: rules/platform/ffi.md — §§ 26–27.
+	CVariadic          bool
+	CVariadicArguments int
+	Unsafe             bool
+	Static             bool
+	ABI                string
+	LinkName           string
+	AllocationEffect   AllocationEffect
+	ImplTarget         string
+	ReceiverMutable    bool
+	Initializer        bool
+	ConstructionType   *Type
+	ConstructionError  *Type
+	ReturnOrigin       localReferenceOrigin
+	HasReturnOrigin    bool
 	// ArenaParameterResets lists, in ascending order, the indexes of
 	// ref/ref mut Arena parameters whose Arena the function may Reset,
 	// directly or by forwarding the parameter (arena_parameter_effects.go).
@@ -1120,9 +1132,12 @@ type Symbol struct {
 	// initialized from with `.Ptr` (nil when unknown); MD-070 conversions
 	// check it against live borrows and availability.
 	RawPointerOrigin *Place
-	Name             string
-	Type             Type
-	Mutable          bool
+	// RawReference marks a holder initialized with a reference formed from a
+	// raw pointer (raw_pointers.md § 18A).
+	RawReference bool
+	Name         string
+	Type         Type
+	Mutable      bool
 	// ImplicitMember marks the short-name alias injected for an impl member.
 	// A lexical declaration may shadow such an alias without redeclaring the
 	// underlying field, property or event.
@@ -1725,6 +1740,7 @@ func triviallyDestructible(typ Type, visiting map[string]bool) bool {
 		RawPtrType,
 		ReferenceType,
 		FunctionType,
+		ForeignFunctionType,
 		InterfaceType,
 		RegisterType,
 		// MD-062 § 7(5): a UnitDimension has no destructor or owned resource.

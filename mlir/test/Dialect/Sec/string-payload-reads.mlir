@@ -63,3 +63,20 @@ func.func @decode_char(%s: !sec.string, %at: !sec.uint) -> i1 {
   %h, %c, %n = "sec.string.decode_next"(%s, %at) : (!sec.string, !sec.uint) -> (i1, !sec.char, !sec.uint)
   return %h : i1
 }
+
+// -----
+
+// Schema 19 § 8: the core-private subrange takes uint byte offsets.
+func.func @subrange_offsets(%s: !sec.string, %start: !sec.int, %end: !sec.uint) -> !sec.string {
+  // expected-error @+1 {{string subrange requires uint byte offsets}}
+  %part = "sec.string.subrange_unchecked"(%s, %start, %end) : (!sec.string, !sec.int, !sec.uint) -> !sec.string
+  return %part : !sec.string
+}
+
+// -----
+
+func.func @subrange_view(%s: !sec.string_view, %start: !sec.uint, %end: !sec.uint) -> !sec.string {
+  // expected-error @+1 {{string subrange requires a !sec.string value and result}}
+  %part = "sec.string.subrange_unchecked"(%s, %start, %end) : (!sec.string_view, !sec.uint, !sec.uint) -> !sec.string
+  return %part : !sec.string
+}

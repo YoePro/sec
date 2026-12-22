@@ -40,6 +40,14 @@ type layoutMapper struct {
 // of maps one Sema type to its plan-independent layout requirement.
 // Rules: rules/memory/layout.md — §§ 4, 11–16, 18–20, 25, 39, 47.
 func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequirement {
+	if m.analyzer != nil && typ.BitWidth == 0 && !typ.Named && strings.HasPrefix(typ.Name, "c::") {
+		// A detached snapshot drops the width the target's C ABI gives a
+		// foreign scalar. The resolver keeps one answer per type identity,
+		// so an incomplete request would also decide every later one.
+		if scalar, known := m.analyzer.types[typ.Name]; known && scalar.Kind == typ.Kind {
+			typ = scalar
+		}
+	}
 	identity := canonicalTypeIdentity(typ)
 	requirement := layout.LayoutRequirement{TypeIdentity: identity}
 	if visiting[identity] {
@@ -168,6 +176,12 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 			}
 			requirement.EnumMembers = append(requirement.EnumMembers, layout.EnumMemberRequirement{Name: name, Value: value})
 		}
+	case RegisterType:
+		// Exact bytes in the declared byte order (layout.md § 17(6)-(8)).
+		requirement.Kind, requirement.RegisterByteOrder = layout.LayoutRegister, typ.RegisterByteOrder
+		if typ.RegisterWidth > 0 && typ.RegisterWidth <= 65535 {
+			requirement.RegisterBitWidth = uint16(typ.RegisterWidth)
+		}
 	case StructType:
 		requirement.Kind = layout.LayoutStruct
 		var modifiers StructLayoutModifiers
@@ -193,7 +207,7 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		}
 		element := m.of(*typ.Element, visiting)
 		requirement.Kind, requirement.Element, requirement.Count = layout.LayoutArray, &element, count
-	case ReferenceType, SliceType, StringType, StringViewType, RawPtrType, FunctionType:
+	case ReferenceType, SliceType, StringType, StringViewType, RawPtrType, FunctionType, ForeignFunctionType:
 		// Indirection: never a by-value containment edge (layout.md § 13(7)).
 		requirement.Kind = layout.LayoutDescriptor
 		switch typ.Kind {
@@ -209,6 +223,9 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		case RawPtrType:
 			// The default data address space (layout.md § 23(5)).
 			requirement.Descriptor = "rawptr"
+		case ForeignFunctionType:
+			// One code address of the target (abi.md § 22).
+			requirement.Descriptor = "c-function"
 		case ReferenceType:
 			if typ.Element != nil && typ.Element.Kind == SliceType {
 				// ref T[] / ref mut T[] is the safe slice (layout.md § 21(6)).

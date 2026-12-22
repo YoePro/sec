@@ -283,6 +283,8 @@ type ResolvedConstruction struct {
 	Target      Type
 	ErrorType   *Type
 	Implicit    bool
+	// Call is the call of Initializer this construction makes.
+	Call *ast.CallExpression
 }
 
 type ResolvedOperatorKind string
@@ -332,6 +334,10 @@ const (
 	// field-by-field plan is ResolvedStructEqualityOf.
 	ResolvedStructCompareEQ          ResolvedOperatorKind = "struct-compare-eq"
 	ResolvedStructCompareNE          ResolvedOperatorKind = "struct-compare-ne"
+	ResolvedUnionCompareEQ           ResolvedOperatorKind = "union-compare-eq"
+	ResolvedUnionCompareNE           ResolvedOperatorKind = "union-compare-ne"
+	ResolvedArrayCompareEQ           ResolvedOperatorKind = "array-compare-eq"
+	ResolvedArrayCompareNE           ResolvedOperatorKind = "array-compare-ne"
 	ResolvedMembershipCompare        ResolvedOperatorKind = "membership-compare"
 	ResolvedBoolNot                  ResolvedOperatorKind = "bool-not"
 	ResolvedNegatedMembershipCompare ResolvedOperatorKind = "negated-membership-compare"
@@ -860,6 +866,10 @@ type ResolvedEnumConversionKind string
 const (
 	ResolvedIntegerToEnum ResolvedEnumConversionKind = "integer-to-enum"
 	ResolvedEnumToInteger ResolvedEnumConversionKind = "enum-to-integer"
+	// A string-backed enum converts from and to its string values
+	// (rules/declarations/enums.md §§ 12.5-12.6).
+	ResolvedStringToEnum ResolvedEnumConversionKind = "string-to-enum"
+	ResolvedEnumToString ResolvedEnumConversionKind = "enum-to-string"
 )
 
 // ResolvedEnumConversion retains the analyzed direction, fallibility and proof.
@@ -867,8 +877,10 @@ const (
 // declaration bodies remain owned by their separate Sema plans.
 // Rules: rules/compiler/semantic_ir.md — §124; rules/types/types.md — Exact integer conversion proof.
 type ResolvedEnumConversion struct {
-	Kind        ResolvedEnumConversionKind
-	EnumType    Type
+	Kind     ResolvedEnumConversionKind
+	EnumType Type
+	// IntegerType is the other side: the integer type, or the string type of
+	// a string-backed enum's conversion.
 	IntegerType Type
 	Fallible    bool
 	// Proof is the exactness contract of an infallible enum-to-integer

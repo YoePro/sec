@@ -61,6 +61,13 @@ type BuildOptions struct {
 	// Every other owned type keeps its package-17 boundary (arena.md §§ 12-13,
 	// 35, 43, 46; P17 §§ 38-44; P19 §§ 111-117).
 	NativeOwnedArena bool
+	// NativeDynamicArrays admits, below package 18, owning dynamic arrays
+	// `T[]` of trivially destructible elements (and of such arrays) whose
+	// backing the active implicit Arena context owns, in a module that spells
+	// one: Append, Clear, RemoveAt, Fill, Len, indexing, moves and returns.
+	// It produces the P17 ownership operations as NativeOwnedArena does
+	// (layout.md § 21(7); P18 §§ 4-7, 52, 63-67).
+	NativeDynamicArrays bool
 }
 
 // Build consumes resolved semantics for the requested module, requiring its
@@ -108,6 +115,15 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 			return analyzer.IsLowerableStringMaterialization(fact) || earlier != nil && earlier(fact)
 		}
 	}
+	nativeDynamicArrays := options.NativeDynamicArrays && options.MaxPackage < arenaLoweringPackage && analyzer.AllocationCapabilities().HasActiveArenaContext() && moduleMentionsDynamicArray(program, identity)
+	if nativeDynamicArrays {
+		// Growth of an owning array joins the native track early in the
+		// active implicit Arena context; other sites keep their boundary.
+		earlier := preserved
+		preserved = func(fact sema.AllocationContextFact) bool {
+			return analyzer.IsDynamicArrayAppendGrowth(fact) || earlier != nil && earlier(fact)
+		}
+	}
 	if options.NativeOwnedArena && options.MaxPackage < arenaLoweringPackage {
 		// An owned Arena's creation joins the native track early, and so
 		// does a planned New: Semantic IR lowers it or stops it at a named
@@ -140,7 +156,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		return nil, &UnsupportedFeatureError{Feature: "custom free lifecycle destruction", Package: options.MaxPackage, Location: location(free.Token)}
 	}
 	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
-	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer, nativeOwnedArena: options.NativeOwnedArena && programMentionsArena(program)}
+	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer, nativeOwnedArena: options.NativeOwnedArena && programMentionsArena(program), nativeDynamicArrays: nativeDynamicArrays}
 	if b.nativeOwnedArena {
 		b.nativeArenaReferents = nativeArenaNewReferents(program, analyzer)
 	}
@@ -160,6 +176,14 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 			if declaringModule == identity {
 				moduleLets = append(moduleLets, let)
 			}
+		} else if impl, ok := statement.(*ast.ImplStatement); ok {
+			// A `static let` of an impl has module storage under its
+			// owner's name and is registered on first use (static.md § 6).
+			for _, member := range impl.Members {
+				if let, ok := member.(*ast.LetStatement); ok && let.Static && let.Name != nil {
+					b.statics.moduleLets[let] = declaringModule
+				}
+			}
 		}
 	}
 	// Hardware register bindings are register.hw.bind roots, not statics
@@ -171,7 +195,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	// they are declared in source order with their compile-time initializers.
 	for _, let := range moduleLets {
 		if static, ok := analyzer.ResolvedStaticOf(let.Name); ok {
-			if _, err := b.registerStatic(static); err != nil {
+			if _, err := b.registerStatic(static, ""); err != nil {
 				return nil, err
 			}
 		}
@@ -206,6 +230,14 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 							}
 						}
 					}
+					if free, ok := member.(*ast.FreeDeclaration); ok && impl.Target != nil && b.maxPackage >= ownershipLoweringPackage {
+						if _, err := b.registerCustomFree(impl, free); err != nil {
+							return nil, err
+						}
+					}
+					if initializer, ok := member.(*ast.InitDeclaration); ok && impl.Target != nil {
+						b.registerInitializer(impl.Target.Name, initializer, true)
+					}
 					if property, ok := member.(*ast.PropertyDeclaration); ok && impl.Target != nil {
 						if len(impl.Target.TypeArgs) == 0 {
 							b.registerImportedAccessors(impl.Target.Name, property)
@@ -215,6 +247,14 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 					}
 				}
 			}
+		}
+	}
+	currentModule = ""
+	for _, statement := range program.Statements {
+		if declaration, ok := statement.(*ast.ModuleStatement); ok {
+			currentModule = declaration.Path
+		} else if impl, ok := statement.(*ast.ImplStatement); ok && currentModule == identity {
+			b.registerImplAccessors(impl)
 		}
 	}
 	currentModule = ""
@@ -260,7 +300,9 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if options.Exported {
 		b.demandOwnAccessors()
 	}
-	if err := b.buildSpecializations(); err != nil {
+	// A specialization or accessor body may reach a function the demand left
+	// deferred, and that function may demand another specialization.
+	if err := b.buildPendingFunctions(); err != nil {
 		return nil, err
 	}
 	if err := b.completeDestructionPlans(); err != nil {
@@ -269,9 +311,30 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if err := b.bindCustomFrees(); err != nil {
 		return nil, err
 	}
+	if err := b.separateStaticInstances(); err != nil {
+		return nil, err
+	}
 	DeriveStringFacts(module)
 	b.attachLayoutRefs()
+	if err := b.attachCallABIs(); err != nil {
+		return nil, err
+	}
 	return module, nil
+}
+
+// buildPendingFunctions builds every demanded specialization and accessor, and
+// the deferred functions their bodies reach.
+// Rules: rules/compiler/monomorphization.md — § 9.3; rules/compiler/linking.md — §§ 13, 35.
+func (b *builder) buildPendingFunctions() error {
+	for len(b.specializations.pending) != 0 {
+		if err := b.buildSpecializations(); err != nil {
+			return err
+		}
+		if err := b.buildReachedDeferred(); err != nil {
+			return err
+		}
+	}
+	return b.buildReachedDeferred()
 }
 
 func firstCustomFreeDeclaration(program *ast.Program) (*ast.FreeDeclaration, bool) {
@@ -300,6 +363,9 @@ type builder struct {
 	nativeDefer bool
 	// nativeOwnedArena is BuildOptions.NativeOwnedArena.
 	nativeOwnedArena bool
+	// nativeDynamicArrays is the early owning dynamic-array admission of
+	// BuildOptions.NativeDynamicArrays in this module.
+	nativeDynamicArrays bool
 	// nativeArenaReferents names the element types of the native
 	// Arena.New[T] references (nativeArenaNewReferents).
 	nativeArenaReferents map[string]bool
@@ -327,8 +393,8 @@ type builder struct {
 	slicePlans       *sliceLoweringPlans
 	// borrowEnds indexes Sema's last-required-use borrow ends (MD-065).
 	borrowEnds map[string][]sema.ReferenceLifetimeEnd
-	// customFrees maps a type to its built custom `free` (P17).
-	customFrees map[string]FunctionID
+	// customFrees maps a type to its custom `free` (P17).
+	customFrees map[string]*customFree
 	// importedDeclarations are the function declarations of other modules in
 	// the assembled program, by their name token; importedBuilt records the
 	// imported callees already declared in this module.
@@ -344,6 +410,8 @@ type functionBuilder struct {
 	unsafeScopes []Location
 	// emptyStorages are union storages that began in the `empty` state.
 	emptyStorages map[StorageID]bool
+	// initializer is the instance under construction in an init body.
+	initializer *initializerBuild
 	// inDeferBody marks building a defer region. bodyCleanupPlan is that
 	// body's own cleanup plan: a defer body is its own invocation, so its
 	// owned locals register and are destroyed inside the region (P17-41).
@@ -369,6 +437,9 @@ type functionBuilder struct {
 	pathDependent map[sema.BindingID]bool
 	// partialRoots marks owners a stored field moves out of (P17-27).
 	partialRoots map[sema.BindingID]bool
+	// addressedBindings are the locals whose own address `.Ptr` takes; an
+	// immutable one then lives in storage instead of being an SSA value.
+	addressedBindings map[sema.BindingID]bool
 	// deferConsumed marks owners a defer body consumes; they live in storage
 	// so the body can move them out of a writable capture Place.
 	deferConsumed map[sema.BindingID]bool
@@ -399,6 +470,12 @@ type functionBuilder struct {
 	// pendingArgumentCancels are argument moves and their cancels, emitted
 	// when their call commits.
 	pendingArgumentCancels []Operation
+	// callArgument is the reference argument of a call being built;
+	// callReferences are those validated for a call not yet emitted.
+	callArgument   ast.Expression
+	callReferences []callReference
+	callBorrows    uint32
+	epochEndings   int
 	// ownedStorages are the owned mutable locals held in storage (P17).
 	ownedStorages map[sema.BindingID]ownedStorage
 	// cleanupScopes is the stack of lexical cleanup scopes being built.
@@ -482,6 +559,8 @@ type functionBuilder struct {
 	// okReferences holds the facts of the Ok reference inside an Arena
 	// New/Alloc Result, keyed by that Result value (P19 § 35).
 	okReferences map[ValueID]*ReferenceMetadata
+	// unwrappedReferences are the facts a Result unwrap states for its reference.
+	unwrappedReferences map[ValueID]*ReferenceMetadata
 	// receiver is the implicit `self` reference parameter of the instance
 	// method being built (reference_receiver.go); zero otherwise.
 	receiver builtValue
@@ -566,16 +645,19 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 		}
 		return locateUnsupportedType(err, token)
 	}
-	fn := &Function{ID: functionID(resolved, b.module.Types), Name: resolved.Name, LinkName: resolved.LinkName, ReturnType: returnType, Unsafe: decl.Unsafe, Extern: resolved.Extern, ABI: resolved.ABI, Location: location(decl.Token)}
+	fn := &Function{ID: functionID(resolved, b.module.Types), Name: resolved.Name, LinkName: resolved.LinkName, ReturnType: returnType, Unsafe: decl.Unsafe, Extern: resolved.Extern, ABI: resolved.ABI, CVariadic: resolved.CVariadic, Location: location(decl.Token)}
 	if decl.Name != nil {
 		fn.MayAllocate = b.allocationKnowledgeOf(callableDeclarationToken(decl, resolved))
 	}
 	_, fn.NoAlloc = sema.EffectiveGuaranteeOf(decl.Attributes, sema.GuaranteeNoAlloc)
-	if b.maxPackage >= arenaLoweringPackage {
-		fn.ArenaDemand = arenaDemandFactsOf(b.analyzer.ArenaDemandSummariesOf(decl.Body))
+	// A function of another module is declared here, never defined. A foreign
+	// declaration has no Sec definition in any module: it is the same foreign
+	// symbol wherever it is written (ffi.md § 2; linking.md § 15).
+	fn.Imported = spec == nil && resolved.Module != b.module.Identity && !resolved.Extern
+	if fn.Extern {
+		// Without a link name the declared name is the symbol, unqualified.
+		fn.Name = declarationName(resolved.Module, resolved.Name)
 	}
-	// A function of another module is declared here, never defined.
-	fn.Imported = spec == nil && resolved.Module != b.module.Identity
 	if fn.Imported {
 		fn.DefiningModule = resolved.Module
 	}
@@ -589,7 +671,9 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	if err != nil {
 		return err
 	}
-	if !resolved.Static && resolved.ImplTarget != "" && spec != nil && spec.hardware {
+	if resolved.Initializer {
+		// An init has no receiver: it builds and returns the instance.
+	} else if !resolved.Static && resolved.ImplTarget != "" && spec != nil && spec.hardware {
 		if err := fb.addHardwareReceiverParameter(resolved, decl); err != nil {
 			return err
 		}
@@ -643,8 +727,17 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 		}
 		fn.ReturnOrigins = origins
 	}
+	dynamic, mixed := sema.ReturnedArenaReference(resolved)
+	if mixed {
+		return fb.unsupported("a function that returns both an Arena reference and an ordinary one", decl.Token)
+	}
+	fn.ReturnsArenaReference = dynamic
 	if resolved.Extern || fn.Imported {
 		return nil
+	}
+	// P19 §130: creation-domain demand belongs to the defining body.
+	if b.maxPackage >= arenaLoweringPackage {
+		fn.ArenaDemand = arenaDemandFactsOf(b.analyzer.ArenaDemandSummariesOf(decl.Body))
 	}
 	entry := fb.newBlock()
 	fn.Entry = entry.ID
@@ -659,11 +752,26 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	fb.markPartialRoots(decl.Body)
 	fb.markDeferReadOwners(decl.Body)
 	fb.markDeferConsumedOwners(decl.Body)
+	fb.addressedBindings = fb.findAddressedBindings(decl.Body)
+	fb.storeChangedParameters(decl)
 	if err := fb.trackOwnedParameters(decl); err != nil {
 		return err
 	}
+	if resolved.Initializer {
+		if err := fb.enterInitializer(decl); err != nil {
+			return err
+		}
+	}
 	if err := fb.buildStatements(decl.Body.Statements); err != nil {
 		return err
+	}
+	if fb.current != nil && resolved.Initializer {
+		value, err := fb.completeInitializer(decl.Token)
+		if err != nil {
+			return err
+		}
+		fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{value.id}, Location: location(decl.Token)})
+		fb.current = nil
 	}
 	if fb.current != nil && resolved.ReturnType.Kind == sema.VoidType {
 		fb.emit(Operation{Kind: OpReturn, Location: location(decl.Token)})
@@ -758,6 +866,9 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	if t.Kind == sema.HardwareInstanceType {
 		return 0, &UnsupportedFeatureError{Feature: "hardware register instance " + t.Name + " (register.hw.bind, MD-077 § 18(3)-(4))", Package: b.maxPackage}
 	}
+	if t.Kind == sema.ForeignFunctionType {
+		return b.internCFunctionPointer(t)
+	}
 	if t.Kind == sema.RawPtrType {
 		return b.internRawPointerType(t)
 	}
@@ -839,8 +950,11 @@ func (b *builder) internArrayType(t sema.Type) (TypeID, error) {
 	length, fixed := sema.FixedArrayLength(t)
 	if !fixed {
 		// Owning `T[]` is a Package 18 type of its own (§ 52).
-		if b.maxPackage < dynamicArrayLoweringPackage {
+		if !b.lowersDynamicArrays() {
 			return 0, &UnsupportedFeatureError{Feature: "dynamic array type " + t.Name, Package: b.maxPackage}
+		}
+		if b.maxPackage < dynamicArrayLoweringPackage && !b.nativeDynamicArrayElement(*t.Element) {
+			return 0, &UnsupportedFeatureError{Feature: "native dynamic array " + t.Name + " whose element needs destruction or is a reference", Package: b.maxPackage}
 		}
 		element, err := b.internType(*t.Element)
 		if err != nil {
@@ -947,6 +1061,8 @@ func (b *builder) internEnumType(t sema.Type) (TypeID, error) {
 	representation := EnumRepresentationInteger
 	if t.BitWidth > 0 {
 		representation = EnumRepresentationBitBacked
+	} else if underlyingSema.Kind == sema.StringType {
+		representation = EnumRepresentationString
 	}
 	definition := EnumDefinition{TypeID: typeID, SymbolID: SymbolID(identity), Name: t.Name, Underlying: underlying, RepresentationKind: representation, BitWidth: uint16(t.BitWidth)}
 	if token, ok := b.analyzer.ResolvedTypeDeclarationLocation(t); ok {
@@ -954,6 +1070,11 @@ func (b *builder) internEnumType(t sema.Type) (TypeID, error) {
 	}
 	for ordinal, name := range t.EnumValues {
 		value, ok := t.EnumConsts[name]
+		if representation == EnumRepresentationString && ok && value.StringValue != nil {
+			text := *value.StringValue
+			definition.Cases = append(definition.Cases, EnumCase{ID: EnumCaseID(ordinal), Name: name, Text: &text, Location: location(value.Token)})
+			continue
+		}
 		if !ok || value.Value == nil {
 			return 0, fmt.Errorf("enum %s case %s has no resolved value", identity, name)
 		}
@@ -1057,6 +1178,9 @@ func (b *builder) internUnionType(t sema.Type) (TypeID, error) {
 
 func builtinType(t sema.Type) (TypeKind, bool, uint16, bool, bool) {
 	name := t.Name
+	// A c:: scalar has the width the selected C data model gives it and keeps
+	// its own name as identity (ffi.md § 5, abi.md § 19).
+	foreign := t.Intrinsic && strings.HasPrefix(name, "c::")
 	switch t.Kind {
 	case sema.VoidType:
 		return TypeVoid, false, 0, false, true
@@ -1089,12 +1213,18 @@ func builtinType(t sema.Type) (TypeKind, bool, uint16, bool, bool) {
 		if name == "float" && (t.FloatBits == 32 || t.FloatBits == 64) {
 			w = uint16(t.FloatBits)
 		}
+		if foreign {
+			w = uint16(t.FloatBits)
+		}
 		return TypeFloat, true, w, name == "float", true
 	case sema.IntType:
 		if name == "byte" {
 			return TypeByte, false, 8, false, true
 		}
 		w, target := numericWidth(name), name == "int"
+		if foreign {
+			w = uint16(t.BitWidth)
+		}
 		return TypeInt, true, w, target, true
 	case sema.UintType:
 		if name == "uint" {
@@ -1151,6 +1281,19 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 			}
 			if fact, ok := fb.owner.analyzer.ResolvedBindingOf(stmt.Name); ok {
 				fb.setHolderHome(fact.ID, list)
+			}
+		case *ast.LetGroupStatement:
+			// A group is its declarations in source order.
+			for _, let := range stmt.Lets {
+				if err := fb.endFullExpression(); err != nil {
+					return err
+				}
+				if err := fb.buildLet(let); err != nil {
+					return err
+				}
+				if fact, ok := fb.owner.analyzer.ResolvedBindingOf(let.Name); ok {
+					fb.setHolderHome(fact.ID, list)
+				}
 			}
 		case *ast.AssignmentStatement:
 			if err := fb.buildAssignment(stmt); err != nil {
@@ -1423,9 +1566,10 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		// A decimal literal bound to a fixed-scale type T is placed on T's
 		// grid as a T constant (MD-049 § 12(3); semantic_ir.md § 128(2)).
 		var bindingType TypeID
-		// A string literal bound to a named string keeps the named identity.
+		// A string or array literal bound to a named string or fixed array
+		// keeps the named identity.
 		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType ||
-			fact.Type.Named && sema.IsStringValueType(fact.Type) {
+			fact.Type.Named && sema.IsStringValueType(fact.Type) || fb.namedArrayLiteral(stmt.Value, fact.Type) {
 			bindingType, err = fb.owner.internType(fact.Type)
 			if err != nil {
 				return err
@@ -1444,7 +1588,7 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		initialization = InitializationDefault
 	}
 	defer fb.markDeclarationInitialization(value.id, initialization)
-	if stmt.Mutable {
+	if stmt.Mutable || fb.addressedBindings[fact.ID] && fb.owner.maxPackage >= 3 && rawPointeeAdmitted(fb.owner.module, value.typ) && fb.storageAllowed(value.typ) {
 		if fb.owner.maxPackage < 3 {
 			return fb.unsupported("mutable local storage", stmt.Token)
 		}
@@ -1458,9 +1602,9 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		}
 		id := fb.nextStorage
 		fb.nextStorage++
-		storage := Storage{ID: id, Name: stmt.Name.Value, Type: value.typ, Mutable: true, Class: StorageLocalAutomatic, Location: location(stmt.Token)}
+		storage := Storage{ID: id, Name: stmt.Name.Value, Type: value.typ, Mutable: stmt.Mutable, Class: StorageLocalAutomatic, Location: location(stmt.Token)}
 		fb.fn.Storages = append(fb.fn.Storages, storage)
-		fb.bindings[fact.ID] = binding{storage: id, typ: value.typ, mutable: true}
+		fb.bindings[fact.ID] = binding{storage: id, typ: value.typ, mutable: stmt.Mutable}
 		fb.emit(Operation{Kind: OpStorageDeclare, Storage: id, Location: location(stmt.Token)})
 		fb.emit(Operation{Kind: OpStorageInit, Storage: id, Operands: []ValueID{value.id}, Location: location(stmt.Token)})
 		return nil
@@ -1500,11 +1644,14 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 			}
 		}
 	}
-	if fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+	if fb.owner.lowersDynamicArrays() {
 		if index, ok := stmt.Target.(*ast.IndexExpression); ok {
 			if plan, ok := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(index); ok {
 				return fb.lowerDynamicArrayIndexWrite(stmt, index, plan)
 			}
+		}
+		if handled, err := fb.assignBelowElement(stmt); handled {
+			return err
 		}
 	}
 	if fb.owner.maxPackage < referenceLoweringPackage && fb.nativeArenaNewUse(stmt.Target) {
@@ -1519,7 +1666,14 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 		if use, ok := fb.owner.referenceUseOf(stmt.Target); ok && use.Kind == sema.ReferenceUseWrite && use.Facts.Checkable() {
 			return fb.lowerReferenceWrite(stmt, use)
 		}
+		if handled, err := fb.writeReferenceValuePlace(stmt); handled {
+			return err
+		}
 		if handled, err := fb.p15ReferenceBoundary(stmt.Target); handled {
+			if err == nil {
+				// The target lowered as a value, so nothing would be written.
+				err = fb.unsupported("assignment to this reference expression", stmt.Token)
+			}
 			return err
 		}
 	}
@@ -1542,11 +1696,14 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 			return err
 		}
 	}
+	if handled, err := fb.assignThroughPlace(stmt, nil); handled {
+		return err
+	}
 	if stmt.Operator != "=" {
 		return fb.buildCompoundAssignment(stmt)
 	}
 	if index, ok := stmt.Target.(*ast.IndexExpression); ok && fb.owner.maxPackage >= 14 {
-		if _, simple := index.Left.(*ast.Identifier); !simple {
+		if _, simple := fb.pathStep(index.Left).(*ast.Identifier); !simple {
 			return fb.buildNestedAggregateAssignment(stmt, nil)
 		}
 		return fb.buildArrayIndexAssignment(stmt, index, nil)
@@ -1556,14 +1713,14 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 			return fb.buildRegisterFieldAssignment(stmt, member)
 		}
 	}
-	if member, ok := stmt.Target.(*ast.MemberExpression); ok && fb.owner.maxPackage >= 13 {
+	id, named := fb.staticTargetName(stmt.Target)
+	if member, ok := stmt.Target.(*ast.MemberExpression); ok && !named && fb.owner.maxPackage >= 13 {
 		if fb.owner.maxPackage >= 14 && aggregatePathContainsIndex(member) {
 			return fb.buildNestedAggregateAssignment(stmt, nil)
 		}
 		return fb.buildStructFieldAssignment(stmt, member)
 	}
-	id, ok := stmt.Target.(*ast.Identifier)
-	if !ok {
+	if !named {
 		return fb.unsupported("non-local assignment", stmt.Token)
 	}
 	if static, isStatic, err := fb.staticOfIdentifier(id); isStatic {
@@ -1635,7 +1792,7 @@ func aggregatePathContainsIndex(expr ast.Expression) bool {
 // buildNestedAggregateAssignment implements the leaf-to-root rebuild required
 // by rules/mlir/packages/sec-mlir-dialect_package14.md section 47. It supports
 // stored struct fields and fixed-array indexes rooted in one trivial mutable
-// local. Each index is evaluated and guarded once before the RHS; reverse
+// local or static. Each index is evaluated and guarded once before the RHS; reverse
 // replacement commits the exact root type through one storage.store.
 func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentStatement, fallible *fallibleElementWrite) error {
 	root, projections, err := fb.resolveAggregateAssignmentPath(stmt.Target)
@@ -1645,18 +1802,12 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 	if root == nil || len(projections) < 2 {
 		return fb.unsupported("non-nested aggregate assignment", statementToken(stmt))
 	}
-	fact, ok := fb.owner.analyzer.ResolvedBindingOf(root)
-	if !ok {
-		// A receiver root such as `self.items[i]` has no local binding;
-		// its element writes are a named boundary, not an internal error.
-		return fb.unsupported("nested element assignment through a receiver root", root.Token)
-	}
-	bind, ok := fb.bindings[fact.ID]
-	if !ok || bind.storage == 0 || !bind.mutable || !fb.storageAllowed(bind.typ) {
-		return fb.unsupported("nested assignment without trivial mutable root storage", root.Token)
+	storage, err := fb.aggregateRootOf(root, "nested assignment")
+	if err != nil {
+		return err
 	}
 
-	current := fb.result(Operation{Kind: OpStorageLoad, Storage: bind.storage, Location: location(stmt.Token)}, bind.typ)
+	current := fb.loadAggregateRoot(storage, location(stmt.Token))
 	for index := range projections {
 		projection := &projections[index]
 		projection.parent = current
@@ -1775,7 +1926,7 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 			}, projection.parent.typ)
 		}
 	}
-	fb.emit(Operation{Kind: OpStorageStore, Storage: bind.storage, Operands: []ValueID{replacement.id}, Location: location(stmt.Token)})
+	fb.storeAggregateRoot(storage, replacement, location(stmt.Token))
 	fb.finishFallibleElementWrite(fallible)
 	return nil
 }
@@ -1784,7 +1935,7 @@ func (fb *functionBuilder) resolveAggregateAssignmentPath(target ast.Expression)
 	projections := []aggregateAssignmentProjection{}
 	var walk func(ast.Expression) (*ast.Identifier, error)
 	walk = func(expression ast.Expression) (*ast.Identifier, error) {
-		switch current := expression.(type) {
+		switch current := fb.pathStep(expression).(type) {
 		case *ast.Identifier:
 			return current, nil
 		case *ast.MemberExpression:
@@ -1823,7 +1974,7 @@ func (fb *functionBuilder) resolveAggregateAssignmentPath(target ast.Expression)
 // and successful replacement commits through exactly one storage.store.
 // Nested aggregate paths remain the separate P14-52 boundary.
 func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStatement, target *ast.IndexExpression, fallible *fallibleElementWrite) error {
-	root, ok := target.Left.(*ast.Identifier)
+	root, ok := fb.pathStep(target.Left).(*ast.Identifier)
 	if !ok {
 		return fb.unsupported("nested fixed-array index assignment", target.Token)
 	}
@@ -1831,19 +1982,15 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 	if !ok || plan.UseKind != sema.ArrayIndexWrite || plan.Action != sema.ArrayTransferConstructDirect {
 		return fb.unsupported("unresolved or non-trivial fixed-array index assignment", target.Token)
 	}
-	fact, ok := fb.owner.analyzer.ResolvedBindingOf(root)
-	if !ok {
-		return fmt.Errorf("missing resolved array assignment root binding")
-	}
-	bind, ok := fb.bindings[fact.ID]
-	if !ok || bind.storage == 0 || !bind.mutable || !fb.storageAllowed(bind.typ) {
-		return fb.unsupported("fixed-array assignment without trivial mutable root storage", root.Token)
+	storage, err := fb.aggregateRootOf(root, "fixed-array assignment")
+	if err != nil {
+		return err
 	}
 	arrayType, err := fb.owner.internType(plan.ArrayType)
 	if err != nil {
 		return err
 	}
-	if bind.typ != arrayType {
+	if storage.typ != arrayType {
 		return fmt.Errorf("fixed-array assignment root type mismatch")
 	}
 	indexType, err := fb.owner.internType(plan.IndexType)
@@ -1868,7 +2015,7 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 		if (fallible != nil) != (plan.FailureMode == sema.ArrayIndexFailureFallible) || fallible == nil && plan.FailureMode != sema.ArrayIndexFailureOrdinary {
 			return fb.unsupported("fixed-array assignment failure mode without its resolved try boundary", target.Token)
 		}
-		current = fb.result(Operation{Kind: OpStorageLoad, Storage: bind.storage, Location: loc}, bind.typ)
+		current = fb.loadAggregateRoot(storage, loc)
 		boolType, boolErr := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
 		if boolErr != nil {
 			return boolErr
@@ -1910,13 +2057,13 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 	if plan.CheckKind == sema.ArrayIndexProvenSafe {
 		// With no runtime predicate, defer the whole-array load until the RHS is
 		// complete as required by Package 14 section 46.
-		current = fb.result(Operation{Kind: OpStorageLoad, Storage: bind.storage, Location: loc}, bind.typ)
+		current = fb.loadAggregateRoot(storage, loc)
 	}
 	updated := fb.result(Operation{
 		Kind: OpArrayReplace, Operands: []ValueID{current.id, index.id, replacement.id},
 		ArrayCheckKind: checkKind, ArrayProofKind: proofKind, ArrayGuard: guard, Location: loc,
-	}, bind.typ)
-	fb.emit(Operation{Kind: OpStorageStore, Storage: bind.storage, Operands: []ValueID{updated.id}, Location: location(stmt.Token)})
+	}, storage.typ)
+	fb.storeAggregateRoot(storage, updated, location(stmt.Token))
 	fb.finishFallibleElementWrite(fallible)
 	return nil
 }
@@ -1931,7 +2078,7 @@ func (fb *functionBuilder) buildStructFieldAssignment(stmt *ast.AssignmentStatem
 	var reversed []sema.ResolvedStructMemberPlan
 	var root *ast.Identifier
 	for expression := ast.Expression(target); ; {
-		switch current := expression.(type) {
+		switch current := fb.pathStep(expression).(type) {
 		case *ast.MemberExpression:
 			plan, ok := fb.owner.analyzer.ResolvedStructMemberOf(current)
 			if !ok || plan.Kind != sema.MemberStoredField || plan.Action != sema.StructFieldCopyTrivial {
@@ -1955,30 +2102,9 @@ func (fb *functionBuilder) buildStructFieldAssignment(stmt *ast.AssignmentStatem
 	if len(plans) == 0 {
 		return fb.unsupported("empty struct field assignment", target.Token)
 	}
-	// A mutable static aggregate is rebuilt through its static storage
-	// (static.md; compile_time_evaluation.md § 32).
-	var staticRoot *Static
-	if static, isStatic, err := fb.staticOfIdentifier(root); isStatic {
-		if err != nil {
-			return err
-		}
-		if !static.Mutable || !fb.storageAllowed(static.Type) {
-			return fb.unsupported("struct field assignment to an immutable or non-trivial static", root.Token)
-		}
-		staticRoot = &static
-	}
-	var bind binding
-	if staticRoot == nil {
-		fact, ok := fb.owner.analyzer.ResolvedBindingOf(root)
-		if !ok {
-			return fmt.Errorf("missing resolved struct root binding")
-		}
-		bind, ok = fb.bindings[fact.ID]
-		if !ok || bind.storage == 0 || !bind.mutable || !fb.storageAllowed(bind.typ) {
-			return fb.unsupported("struct field assignment without trivial mutable root storage", root.Token)
-		}
-	} else {
-		bind = binding{typ: staticRoot.Type, mutable: true}
+	storage, err := fb.aggregateRootOf(root, "struct field assignment")
+	if err != nil {
+		return err
 	}
 	leafType, err := fb.owner.internType(plans[len(plans)-1].MemberType)
 	if err != nil {
@@ -1988,11 +2114,7 @@ func (fb *functionBuilder) buildStructFieldAssignment(stmt *ast.AssignmentStatem
 	if err != nil {
 		return err
 	}
-	rootLoad := Operation{Kind: OpStorageLoad, Storage: bind.storage, Location: location(stmt.Token)}
-	if staticRoot != nil {
-		rootLoad = Operation{Kind: OpStaticLoad, Static: staticRoot.ID, Location: location(stmt.Token)}
-	}
-	rootValue := fb.result(rootLoad, bind.typ)
+	rootValue := fb.loadAggregateRoot(storage, location(stmt.Token))
 	parents := make([]builtValue, len(plans))
 	current := rootValue
 	for index := 0; index < len(plans)-1; index++ {
@@ -2007,11 +2129,7 @@ func (fb *functionBuilder) buildStructFieldAssignment(stmt *ast.AssignmentStatem
 	for index := len(plans) - 1; index >= 0; index-- {
 		replacement = fb.result(Operation{Kind: OpStructReplaceField, Operands: []ValueID{parents[index].id, replacement.id}, StructField: StructFieldID(plans[index].FieldID), Location: location(stmt.Token)}, parents[index].typ)
 	}
-	if staticRoot != nil {
-		fb.emit(Operation{Kind: OpStaticStore, Static: staticRoot.ID, Operands: []ValueID{replacement.id}, Location: location(stmt.Token)})
-		return nil
-	}
-	fb.emit(Operation{Kind: OpStorageStore, Storage: bind.storage, Operands: []ValueID{replacement.id}, Location: location(stmt.Token)})
+	fb.storeAggregateRoot(storage, replacement, location(stmt.Token))
 	return nil
 }
 
@@ -2041,6 +2159,12 @@ func (fb *functionBuilder) buildReturn(stmt *ast.ReturnStatement) error {
 	op := Operation{Kind: OpReturn, Location: location(stmt.Token)}
 	if stmt.Value != nil {
 		value, err := fb.buildExpr(stmt.Value, fb.fn.ReturnType)
+		if err != nil {
+			return err
+		}
+		op.Operands = []ValueID{value.id}
+	} else if fb.initializer != nil && !fb.inDeferBody {
+		value, err := fb.completeInitializer(stmt.Token)
 		if err != nil {
 			return err
 		}
@@ -2079,7 +2203,7 @@ func (fb *functionBuilder) buildReturnTryResultForwarding(expr *ast.TryExpressio
 	if err != nil {
 		return err
 	}
-	resultType, err := fb.owner.internType(resolved.EnclosingResultType)
+	resultType, err := fb.enclosingResult(resolved.EnclosingResultType)
 	if err != nil {
 		return err
 	}
@@ -2350,7 +2474,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			return value, err
 		}
 	}
-	if arrayLiteral, ok := expr.(*ast.ArrayLiteral); ok && fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+	if arrayLiteral, ok := expr.(*ast.ArrayLiteral); ok && fb.owner.lowersDynamicArrays() {
 		if _, dynamic := fb.owner.analyzer.ResolvedDynamicArrayPlanOf(arrayLiteral); dynamic {
 			if len(arrayLiteral.Elements) != 0 {
 				return builtValue{}, fb.unsupported("non-empty dynamic-array literal needs allocation (P18-16)", arrayLiteral.Token)
@@ -2566,9 +2690,10 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		}
 		return builtValue{id: bind.value, typ: bind.typ}, nil
 	case *ast.MemberExpression:
-		if _, moduleQualified := e.Object.(*ast.Identifier); moduleQualified && e.Property != nil {
+		if e.Property != nil {
 			// `module.Name` of an imported module's variable reads that
-			// module's static (static.md § 166).
+			// module's static (static.md § 166); `Type.Name` reads the
+			// static storage of the type's impl (§ 8).
 			if static, isStatic, err := fb.staticOfIdentifier(e.Property); isStatic {
 				if err != nil {
 					return builtValue{}, err
@@ -2588,7 +2713,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			if resolved && (member.ID == "CKM-LEN-STRING" || member.ID == "CKM-SIZEOF-VALUE") && fb.receiverIsStringValue(e.Object) {
 				return fb.buildStringValueLength(e.Object, e.Token, member.ID == "CKM-SIZEOF-VALUE")
 			}
-			if resolved && fb.owner.maxPackage >= dynamicArrayLoweringPackage && fb.receiverIsDynamicArray(e.Object) {
+			if resolved && fb.owner.lowersDynamicArrays() && fb.receiverIsDynamicArray(e.Object) {
 				switch member.ID {
 				case "CKM-ISEMPTY-ARRAY":
 					return fb.buildDynamicArrayIsEmpty(e)
@@ -2653,6 +2778,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 				if owned, isOwned := fb.ownedStorageOf(e.Object); isOwned {
 					return fb.readOwnedStorageField(e, owned, plan)
 				}
+				if read, handled, err := fb.readBelowElement(e, typeID); handled {
+					return read, err
+				}
 				if read, handled, err := fb.readNestedOwnedField(e, typeID); handled {
 					return read, err
 				}
@@ -2712,6 +2840,8 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			}
 		}
 		return builtValue{}, fb.unsupported("member expression", e.Token)
+	case *ast.NewExpression:
+		return fb.buildNew(e)
 	case *ast.CallExpression:
 		if fb.owner.maxPackage >= 11 {
 			if conversion, resolved := fb.owner.analyzer.ResolvedEnumConversionOf(e); resolved {
@@ -2830,7 +2960,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		if fb.owner.maxPackage < 14 {
 			return builtValue{}, fb.unsupported("fixed-array index", e.Token)
 		}
-		if fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+		if fb.owner.lowersDynamicArrays() {
 			if plan, ok := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(e); ok {
 				return fb.lowerDynamicArrayIndexRead(e, plan)
 			}
@@ -2876,7 +3006,7 @@ func (fb *functionBuilder) buildFixedArrayLength(expr *ast.MemberExpression, res
 	}
 	length, fixed := sema.FixedArrayLength(receiverType)
 	if !fixed {
-		if _, dynamic := sema.ResolveDynamicArrayPlan(receiverType); dynamic && fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+		if _, dynamic := sema.ResolveDynamicArrayPlan(receiverType); dynamic && fb.owner.lowersDynamicArrays() {
 			return fb.buildDynamicArrayLength(expr.Object, expr.Property.Token)
 		}
 		return builtValue{}, fb.unsupported("non-fixed array Len", expr.Token)
@@ -2948,6 +3078,7 @@ func (fb *functionBuilder) buildArrayIndexRead(expr *ast.IndexExpression, result
 	if array.typ != arrayType || index.typ != indexType {
 		return builtValue{}, fmt.Errorf("fixed-array index operand type mismatch")
 	}
+	array = fb.readArrayCarrier(array, expr.Token)
 
 	op := Operation{
 		Kind: OpArrayExtract, Operands: []ValueID{array.id, index.id},
@@ -3311,7 +3442,7 @@ func (fb *functionBuilder) buildBoundsTryExpression(expr *ast.TryExpression, res
 		fb.current = successBlock
 		return successValue, nil
 	}
-	enclosingResult, err := fb.owner.internType(resolved.EnclosingResultType)
+	enclosingResult, err := fb.enclosingResult(resolved.EnclosingResultType)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -3387,7 +3518,7 @@ func (fb *functionBuilder) buildTryResidualPropagation(expr *ast.TryExpression, 
 		// errorhandling.md § 41: an unhandled Err fails the test invocation.
 		return fb.failAtTestBoundary(errorValue, Operation{TryHandlerKind: TryHandlerResidual, TryHandlerIndex: -1, TryResidualPropagates: true, Location: location(expr.Token)})
 	}
-	enclosing, err := fb.owner.internType(plan.EnclosingResultType)
+	enclosing, err := fb.enclosingResult(plan.EnclosingResultType)
 	if err != nil {
 		return err
 	}
@@ -3690,7 +3821,7 @@ func (fb *functionBuilder) buildResultPropagation(expr *ast.TryExpression, resol
 			return builtValue{}, err
 		}
 	} else {
-		enclosingResult, err := fb.owner.internType(resolved.EnclosingResultType)
+		enclosingResult, err := fb.enclosingResult(resolved.EnclosingResultType)
 		if err != nil {
 			return builtValue{}, err
 		}
@@ -3721,7 +3852,7 @@ func (fb *functionBuilder) buildResolvedOperator(expr ast.Expression) (builtValu
 // package14DeferredArrayOperator identifies source-valid fixed-array operators
 // whose exact-once aggregate lowering is deliberately deferred beyond P14.
 // The check consumes Sema's resolved operand types and does not reinterpret
-// equality or membership typing in the Semantic IR builder.
+// membership typing in the Semantic IR builder.
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 82-83, 103
@@ -3733,17 +3864,9 @@ func (fb *functionBuilder) package14DeferredArrayOperator(expr ast.Expression) (
 	if !ok {
 		return "", false
 	}
-	left, leftResolved := fb.owner.analyzer.ResolvedTypeOf(infix.Left)
-	right, rightResolved := fb.owner.analyzer.ResolvedTypeOf(infix.Right)
-	_, leftArray := sema.FixedArrayLength(left)
-	_, rightArray := sema.FixedArrayLength(right)
-	switch infix.Operator {
-	case "==", "!=":
-		if leftResolved && rightResolved && (leftArray || rightArray) {
-			return "fixed-array equality lowering", true
-		}
-	case "in", "not in":
-		if rightResolved && rightArray {
+	if infix.Operator == "in" || infix.Operator == "not in" {
+		right, resolved := fb.owner.analyzer.ResolvedTypeOf(infix.Right)
+		if _, array := sema.FixedArrayLength(right); resolved && array {
 			return "fixed-array membership lowering", true
 		}
 	}
@@ -3894,7 +4017,7 @@ func (fb *functionBuilder) emitCheckedOperator(op Operation, resultType TypeID, 
 			fb.current = success
 			return builtValue{id: result.ID, typ: result.Type}, nil
 		}
-		resultContainer, err := fb.owner.internType(arithmeticTry.EnclosingResultType)
+		resultContainer, err := fb.enclosingResult(arithmeticTry.EnclosingResultType)
 		if err != nil {
 			return builtValue{}, err
 		}
@@ -3951,6 +4074,9 @@ func (fb *functionBuilder) emit(op Operation) {
 			fb.loopStorages = map[StorageID]bool{}
 		}
 		fb.loopStorages[op.Storage] = true
+	}
+	if endsEpochs(op.Kind) {
+		fb.epochEndings++
 	}
 	fb.current.Operations = append(fb.current.Operations, op)
 }
@@ -4047,7 +4173,7 @@ func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8, lowersOwn
 		if maxPackage >= sliceLoweringPackage {
 			return OwnershipSharedReference, nil
 		}
-	case sema.RawPtrType:
+	case sema.RawPtrType, sema.ForeignFunctionType:
 		return OwnershipRawPointer, nil
 	case sema.StringType:
 		// P23 § 7: an immutable string value is implicitly copyable without
@@ -4229,6 +4355,8 @@ func statementToken(s ast.Statement) lexer.Token {
 		return x.Token
 	case *ast.LetStatement:
 		return x.Token
+	case *ast.LetGroupStatement:
+		return x.Token
 	case *ast.AssignmentStatement:
 		return x.Token
 	case *ast.ReturnStatement:
@@ -4260,7 +4388,12 @@ func statementLocation(s ast.Statement) Location { return location(statementToke
 // declaration in the assembled program; a callable without one (such as a
 // property accessor) stays an explicit boundary.
 func (b *builder) declareImportedCallee(function sema.Function, site lexer.Token) error {
-	if function.Module == b.module.Identity || function.Module == "" || function.CompilerKnownID != "" {
+	if function.Module == b.module.Identity || function.Module == "" {
+		return nil
+	}
+	if function.CompilerKnownID != "" && b.importedDeclarations[function.Token] == nil {
+		// A source method that satisfies a compiler-known requirement (an
+		// Iterator's Next) carries its identity and still has a declaration.
 		return nil
 	}
 	id := functionID(function, b.module.Types)
@@ -4272,6 +4405,8 @@ func (b *builder) declareImportedCallee(function sema.Function, site lexer.Token
 		return &UnsupportedFeatureError{Feature: "call to imported callable " + string(id) + " without a module-level declaration", Package: b.maxPackage, Location: location(site)}
 	}
 	b.importedBuilt[id] = true
+	// The declaration has no parameters for one call's extra C arguments.
+	function.Parameters, function.CVariadicArguments = sema.DeclaredParameters(function), 0
 	substitution := b.substitution
 	b.substitution = nil
 	defer func() { b.substitution = substitution }()

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -19,7 +20,30 @@ func TestVerifySecUsesSecAwareDriver(t *testing.T) {
 		t.Fatal(err)
 	}
 	tool := filepath.Join(dir, "sec-mlir-opt")
-	script := fmt.Sprintf("#!/bin/sh\n[ \"$1\" = %q ] && [ \"$2\" = --sec-verify-checked-integer-guards ] && [ \"$3\" = --sec-verify-result-guards ] && [ \"$4\" = --sec-verify-try-handlers ] && [ \"$5\" = --sec-verify-union-guards ] && [ \"$6\" = --sec-verify-match-cfg ] && [ \"$7\" = --sec-verify-numeric-conversions ] && [ \"$8\" = --sec-verify-strings ] && [ \"$9\" = --sec-verify-string-materialization ] && [ \"${10}\" = --sec-verify-resolved-layouts ] && [ \"${11}\" = --sec-verify-representation-lowering ] && [ \"${12}\" = --sec-verify-layout-obligations ] && [ \"${13}\" = --sec-verify-decimal-values ] && [ \"${14}\" = --sec-verify-decimal-guards ] && [ \"${15}\" = --sec-verify-decimal-conversions ] && [ \"${16}\" = --sec-verify-named-contracts ] && [ \"${17}\" = -o ] && [ \"${18}\" = %q ]\n", input, os.DevNull)
+	expected := strings.Join([]string{input,
+		"--sec-verify-checked-integer-guards",
+		"--sec-verify-result-guards",
+		"--sec-verify-try-handlers",
+		"--sec-verify-union-guards",
+		"--sec-verify-match-cfg",
+		"--sec-verify-numeric-conversions",
+		"--sec-verify-strings",
+		"--sec-verify-string-materialization",
+		"--sec-verify-resolved-layouts",
+		"--sec-verify-representation-lowering",
+		"--sec-verify-layout-obligations",
+		"--sec-verify-physical-references",
+		"--sec-verify-physical-descriptors",
+		"--sec-verify-reference-discharges",
+		"--sec-verify-call-abi-plans",
+		"--sec-verify-ffi-boundaries",
+		"--sec-verify-abi-compatibility",
+		"--sec-verify-decimal-values",
+		"--sec-verify-decimal-guards",
+		"--sec-verify-decimal-conversions",
+		"--sec-verify-named-contracts",
+		"-o", os.DevNull}, " ")
+	script := fmt.Sprintf("#!/bin/sh\n[ \"$*\" = %q ]\n", expected)
 	if err := os.WriteFile(tool, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}

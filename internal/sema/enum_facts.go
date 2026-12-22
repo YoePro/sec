@@ -86,6 +86,23 @@ func (a *Analyzer) ResolvedEnumConversionOf(call *ast.CallExpression) (ResolvedE
 	if result.Kind == EnumType && isIntegerType(operand) {
 		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedIntegerToEnum, EnumType: result, IntegerType: operand}), true
 	}
+	if a.enumConversionCalls[call] && result.Kind == ResultType && len(result.TypeArgs) == 2 && result.TypeArgs[0].Kind == EnumType && isIntegerType(operand) {
+		// The checked form is a Result over EnumValueError (enums.md § 12.3).
+		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedIntegerToEnum, EnumType: result.TypeArgs[0], IntegerType: operand, Fallible: true}), true
+	}
+	if !a.enumConversionCalls[call] {
+		return ResolvedEnumConversion{}, false
+	}
+	// A string-backed enum: a declared constant is the enum, any other string
+	// is checked, and the enum's own string is always exact (§§ 12.5-12.6).
+	switch {
+	case operand.Kind == EnumType && result.Kind == StringType:
+		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedEnumToString, EnumType: operand, IntegerType: result}), true
+	case operand.Kind == StringType && result.Kind == EnumType:
+		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedStringToEnum, EnumType: result, IntegerType: operand}), true
+	case operand.Kind == StringType && result.Kind == ResultType && len(result.TypeArgs) == 2 && result.TypeArgs[0].Kind == EnumType:
+		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedStringToEnum, EnumType: result.TypeArgs[0], IntegerType: operand, Fallible: true}), true
+	}
 
 	return ResolvedEnumConversion{}, false
 }

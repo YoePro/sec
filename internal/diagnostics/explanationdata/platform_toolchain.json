@@ -799,5 +799,38 @@
       "S1292"
     ],
     "since": "Sec 0.1.1"
+  },
+  "S1308": {
+    "description": "A C function pointer is called where it may still be null.",
+    "explanation": "A C function pointer is called where it may still be null. rules/platform/ffi.md §24 — C function-pointer types. The pointer came from foreign data or a parameter, and no test on this path shows that it is not null.",
+    "common_causes": [
+      "The pointer came from foreign data or a parameter, and no test on this path shows that it is not null."
+    ],
+    "valid_alternatives": [
+      "Bind the pointer to a name and call it where `is not null` holds inside unsafe, or make it with c::callback."
+    ],
+    "example": "unsafe { if callback is not null { callback(value) } }",
+    "related": [
+      "S1142",
+      "S1309"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1309": {
+    "description": "The callable cannot be adapted to a C function pointer with c::callback.",
+    "explanation": "The callable cannot be adapted to a C function pointer with c::callback. rules/platform/ffi.md §25 — C callbacks. The callable captures state, can only be called once or through a mutable environment, is not known at compile time, has a signature that cannot cross the C ABI, or needs an allocation context that a C caller does not provide.",
+    "common_causes": [
+      "The callable captures state, can only be called once or through a mutable environment, is not known at compile time, has a signature that cannot cross the C ABI, or needs an allocation context that a C caller does not provide."
+    ],
+    "valid_alternatives": [
+      "Adapt a function or a lambda without captures whose parameters and result are C types, and pass state through the C API's userdata pointer."
+    ],
+    "example": "let callback := c::callback(OnValue)",
+    "related": [
+      "S1079",
+      "S1141",
+      "S1308"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
   }
 }

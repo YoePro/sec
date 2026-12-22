@@ -205,3 +205,38 @@ fn main() int {
 		t.Fatalf("%v\n%s\n%s", err, result, output)
 	}
 }
+
+// TestPackage19DeferredArenaDemand checks that a domain created in a defer
+// body is visible to the function-level demand verifier.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v15.md §10;
+// rules/mlir/packages/sec-mlir-dialect_package19.md §§127,130.
+func TestPackage19DeferredArenaDemand(t *testing.T) {
+	tool := testsupport.RequireSecMLIROptPath(t)
+	source, err := os.ReadFile("../../../testdata/semantic_ir/arena_defer_local.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	module, err := buildPackage19TargetSource(t, string(source), "linux", "amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition, _ := target.Find(target.Target{OS: "linux", Arch: "amd64"})
+	plan, err := definition.ScalarPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := EmitWithOptions(module, plan, EmitOptions{DialectVersion: 15})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"sec.arena_demand_summary", "sec.cleanup.defer_register", "sec.arena.create_borrowed", `bytes = "11"`, `capacity_bytes = "64"`} {
+		if !bytes.Contains(output, []byte(want)) {
+			t.Fatalf("missing %q:\n%s", want, output)
+		}
+	}
+	verify := exec.Command(tool, "--sec-verify-arenas", "-", "-o", os.DevNull)
+	verify.Stdin = bytes.NewReader(output)
+	if result, err := verify.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, result)
+	}
+}

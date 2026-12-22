@@ -77,6 +77,15 @@ def Sec_StringByteLenOp : Sec_Op<"string.byte_len", [Pure]> {
   let results = (outs AnyType:$length);
   let hasVerifier = 1;
 }
+// Schema 19 § 8: the core-private subrange behind Trim and Split. Core proves
+// start <= end <= byte length and scalar alignment; the result shares the
+// source's backing, so nothing is checked, copied or allocated.
+def Sec_StringSubrangeUncheckedOp : Sec_Op<"string.subrange_unchecked", [Pure]> {
+  let summary = "Core-proven byte subrange sharing a string value's backing";
+  let arguments = (ins AnyType:$source, AnyType:$start, AnyType:$end);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
 def Sec_StringEqualsOp : Sec_Op<"string.equals", [Pure]> {
   let summary = "Ordinal content equality of two string values";
   let arguments = (ins AnyType:$left, AnyType:$right);

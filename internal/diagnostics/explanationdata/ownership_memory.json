@@ -496,9 +496,10 @@
   },
   "S1126": {
     "description": "Arena.Reset would invalidate a live dependency.",
-    "explanation": "Reset ends the current allocation epoch. A surviving reference, view, Owner, prepared reservation or retained dependency must not continue to require that epoch. Headroom proof does not discharge these lifetime obligations. Rules: rules/memory/arena.md §§35–38.",
+    "explanation": "Reset ends the current allocation epoch. A surviving reference, view, Owner, prepared reservation or retained dependency must not continue to require that epoch. Headroom proof does not discharge these lifetime obligations. The same holds for a call: a function that may Reset or Release an Arena cannot receive that Arena together with a reference into it. A function that only allocates more is allowed. Rules: rules/memory/arena.md §§35–38; rules/memory/reference_model.md §45(7).",
     "common_causes": [
-      "Resetting while a later use still depends on an Arena allocation."
+      "Resetting while a later use still depends on an Arena allocation.",
+      "Passing an Arena and a reference into it to a function that may Reset the Arena."
     ],
     "valid_alternatives": [
       "End every dependent use before Reset or move Reset after those dependencies have ended."
@@ -1272,6 +1273,37 @@
     "example": "Unwrapping Arena.Alloc[int64](4) with try on a 16-byte backing cannot yield a successful allocation.",
     "related": [
       "S1305"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1310": {
+    "description": "The operand of prefix * is not a safe reference.",
+    "explanation": "Prefix * names the whole value a ref T or ref mut T refers to. A plain value has no referent, a slice view has no single referent, an Option must first be opened, and RawPtr[T] is read with its own unsafe operations. Rules: rules/memory/references.md, explicit whole-value dereference.",
+    "common_causes": [
+      "Writing * in front of a value, slice, Option or RawPtr."
+    ],
+    "valid_alternatives": [
+      "Use the value directly, index or iterate the slice, match the Option first, or call Read() on the RawPtr inside unsafe."
+    ],
+    "example": "fn Get(value: int) int { return *value }",
+    "related": [
+      "S1165"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1311": {
+    "description": "An init reads a field before setting it, or completes without setting it.",
+    "explanation": "init must leave a complete instance. A field whose type has a default value holds that value when the body starts. A field without one holds nothing until init assigns it, so it cannot be read before that, the instance cannot be used as a whole, and every path that completes init must have assigned it. A path that returns Err need not. Rules: rules/declarations/impl.md, completion requirement and partial initialization.",
+    "common_causes": [
+      "An early return, or one branch of an if, leaves a field without a value.",
+      "A field is read, or a method is called on self, before the assignment that sets the field."
+    ],
+    "valid_alternatives": [
+      "Assign the field on every path that completes init, or give its type a default value."
+    ],
+    "example": "type State union { Idle, Active(int) }  type Job struct { state: State }  impl Job { init(on: bool) { if on { self.state = State.Idle } } }",
+    "related": [
+      "S1088"
     ],
     "since": "Sec 0.1.1"
   }

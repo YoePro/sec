@@ -137,7 +137,7 @@ func TestPackage18CoreMaterializationValueReads(t *testing.T) {
 // form is a package-18 unsupported error with no partial module; a struct
 // field, union/Result/Option payloads and by-value parameters and results
 // nest T[] through P17 ownership, with the struct plan stepping to the
-// dynamic-array plan; the iterator and membership boundaries stay named
+// dynamic-array plan; the membership boundaries stay named
 // (FFI and equality are rejected by Sema, TestPackage18BoundarySurface); and
 // zero-sized elements keep length, destruction and index semantics.
 //
@@ -154,7 +154,6 @@ func TestPackage18NestingAndBoundaries(t *testing.T) {
 		}
 	}
 	for name, test := range map[string]struct{ body, want string }{
-		"for over T[] (§ 108)":               {"fn F() int {\n    let mut values: int[]\n    let mut total := 0\n    for value in values {\n        total += value\n    }\n    return total\n}", "for iteration over a collection"},
 		"membership string equality (§ 110)": {"fn F(values: string[]) bool {\n    return \"x\" in values\n}", "dynamic-array membership element equality"},
 		"unsafe Ptr (§ 107)":                 {"fn F() RawPtr[int] {\n    let mut values: int[]\n    unsafe {\n        return values.Ptr\n    }\n}", "raw pointer to dynamic-array backing"},
 	} {

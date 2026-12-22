@@ -1,0 +1,117 @@
+// Fields and whole owners that move out on some paths only.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+type Pair struct {
+    left: Holder,
+    right: Holder,
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+fn Both() Result[Pair, AllocationError] {
+    let left := try Make(1)
+    let right := try Make(2)
+    return Ok(Pair{left: <-left, right: <-right})
+}
+
+fn Take(value: Holder) int {
+    return value.id
+}
+
+fn MovedSometimes(flag: bool) Result[int, AllocationError] {
+    let mut pair := try Both()
+    let mut sum := 0
+    if flag {
+        sum = Take(<-pair.left)
+    }
+    return Ok(sum + pair.right.id)
+}
+
+fn DeepField(flag: bool) Result[int, AllocationError] {
+    let mut pair := try Both()
+    if flag {
+        discard pair.left.memory
+    }
+    return Ok(0)
+}
+
+fn Refill(flag: bool) Result[int, AllocationError] {
+    let mut pair := try Both()
+    if flag {
+        discard Take(<-pair.left)
+    }
+    let fresh := try Make(5)
+    pair.left <- fresh
+    return Ok(pair.left.id)
+}
+
+fn WholeSometimes(flag: bool) Result[int, AllocationError] {
+    let mut one := try Make(1)
+    if flag {
+        discard Take(<-one)
+    }
+    let two := try Make(2)
+    one <- two
+    return Ok(one.id)
+}
+
+fn DiscardSometimes(flag: bool) Result[int, AllocationError] {
+    let one := try Make(1)
+    if flag {
+        discard Take(<-one)
+    }
+    discard one
+    return Ok(1)
+}
+
+fn PartialReplace(flag: bool) Result[int, AllocationError] {
+    let mut pair := try Both()
+    if flag {
+        discard Take(<-pair.left)
+    }
+    pair = try Both()
+    return Ok(pair.left.id + pair.right.id)
+}
+
+fn Loops(count: int) Result[int, AllocationError] {
+    let mut kept := try Make(0)
+    for i in 0..<count {
+        if i % 2 == 0 {
+            discard Take(<-kept)
+        }
+        let next := try Make(i)
+        kept <- next
+    }
+    return Ok(kept.id)
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut total := 0
+    for step in 0..<2 {
+        let flag := step == 1
+        let a := try MovedSometimes(flag)
+        let b := try DeepField(flag)
+        let c := try Refill(flag)
+        let d := try WholeSometimes(flag)
+        let e := try DiscardSometimes(flag)
+        let f := try PartialReplace(flag)
+        total = total + a + b + c + d + e + f
+    }
+    let g := try Loops(5)
+    return Ok(total + g - 31)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

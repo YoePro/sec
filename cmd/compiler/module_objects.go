@@ -28,9 +28,13 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	if err := verifyModuleCallABIs(entry, units, names); err != nil {
+		reportPipelineError("module ABI compatibility", err)
+		exitCLI(4)
+	}
 	objects := []string{}
 	for _, name := range names {
-		secMLIR := emitSecDialectModule(units[name], analyzed, target, nativeTrackMaxPackage, true)
+		secMLIR := emitSecDialectModule(units[name], analyzed, target, true)
 		llvmDialectPath, removeDialect := lowerToLLVMDialect(secMLIR, "", mlirBin, "")
 		llvmPath, removeLLVM, err := createTempOutputPath(".ll")
 		if err != nil {
@@ -61,6 +65,24 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 		objects = append(objects, objectPath)
 	}
 	return objects, cleanup
+}
+
+// verifyModuleCallABIs compares the physical contract of every imported
+// declaration with the module that defines it before any object is written.
+// Rules: rules/platform/abi.md — §§ 31, 35-37; rules/compiler/linking.md — § 18.
+func verifyModuleCallABIs(entry *semantic.Module, units map[string]*semantic.Module, names []string) error {
+	importers := []*semantic.Module{entry}
+	for _, name := range names {
+		importers = append(importers, units[name])
+	}
+	for _, importer := range importers {
+		for _, name := range names {
+			if err := semantic.VerifyCallABICompatibility(importer, units[name]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // importedModulesOf lists the defining modules of a module's imported

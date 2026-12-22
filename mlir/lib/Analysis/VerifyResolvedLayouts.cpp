@@ -270,6 +270,11 @@ class VerifyResolvedLayoutsPass final
       if (auto borrow = dyn_cast<sec::RefBorrowMutOp>(operation);
           borrow && failed(verifyBorrow(operation, borrow.getPlace(), records)))
         return WalkResult::interrupt();
+      // A slice addresses its elements from the source Place, so the same two
+      // conditions hold for it (package26 §§ 15-16, 30).
+      if (isa<sec::SliceBorrowSharedOp, sec::SliceBorrowMutOp>(operation) &&
+          failed(verifyBorrow(operation, operation->getOperand(0), records)))
+        return WalkResult::interrupt();
       return WalkResult::advance();
     });
     if (result.wasInterrupted())

@@ -25,8 +25,8 @@ fn Owned() Result[void, AllocationError] {
 }
 
 fn Borrowed() Result[void, AllocationError] {
-    let mut buffer: byte[32] := [0u8; 32]
-    let mut scratch := Arena.FromBuffer(buffer)
+    let mut buffer: byte[32]
+    let mut scratch := Arena.FromBuffer(ref mut buffer[..])
     let value := try scratch.New[byte]()
     discard value
     return Ok()
@@ -47,7 +47,7 @@ fn Fill(pool: ref mut Arena) Result[void, AllocationError] {
 		{"arena := try", 0, []string{"**Arena**", "created by: `Arena.WithCapacity` at 4:", "backing: owned backing", "provider: the selected target/profile backing provider", "capacity: `64u` = 64 bytes requested", "epoch: 0", "profile: "}},
 		{"arena.New[byte]()\n    discard first", 0, []string{"epoch: 0"}},
 		{"arena.New[byte]()\n    discard second", 0, []string{"epoch: 1 (Reset calls"}},
-		{"scratch :=", 0, []string{"created by: `Arena.FromBuffer`", "backing: borrowed `buffer`", "no provider"}},
+		{"scratch :=", 0, []string{"created by: `Arena.FromBuffer`", "backing: borrowed `ref mut buffer[..]`", "no provider"}},
 		{"pool.New", 0, []string{"created by: the caller"}},
 	}
 	for _, test := range cases {
@@ -61,7 +61,7 @@ fn Fill(pool: ref mut Arena) Result[void, AllocationError] {
 		}
 		for _, want := range test.want {
 			if !strings.Contains(hover.Contents.Value, want) {
-				t.Errorf("%q: hover lacks %q", test.marker, want)
+				t.Errorf("%q: hover lacks %q:\n%s", test.marker, want, hover.Contents.Value)
 			}
 		}
 	}

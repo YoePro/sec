@@ -130,7 +130,8 @@ func (fb *functionBuilder) buildDynamicArrayLength(source ast.Expression, token 
 
 // dynamicArrayOwnerPlace is the Place of a dynamic-array owner held by a
 // binding: its owned storage, a defer capture, or the read-only root of an
-// SSA value. Other owners are a named boundary.
+// SSA value; or by a stored field of the receiver. Other owners are a named
+// boundary.
 // Rules: rules/foundations/operators.md — §67(2);
 // rules/memory/reference_model.md — reference-mediated Place access;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§49-50,74.
@@ -144,6 +145,29 @@ func (fb *functionBuilder) dynamicArrayOwnerPlace(source ast.Expression) (builtV
 		element, _ := fb.owner.module.Types.Lookup(typ.Element)
 		if typ.Kind != TypePlace || element.Kind != TypeDynamicArray {
 			return builtValue{}, fb.unsupported("reference observation without a dynamic-array owner Place (P18-23)", expressionToken(source))
+		}
+		return place, nil
+	}
+	if plans, steps, rooted, ok := fb.receiverFieldPath(source); rooted && ok {
+		// `self.items`: the owner stays with the receiver's own storage.
+		place, _, err := fb.receiverPlace(plans, steps)
+		if err != nil {
+			return builtValue{}, err
+		}
+		typ, _ := fb.owner.module.Types.Lookup(place.typ)
+		if element, _ := fb.owner.module.Types.Lookup(typ.Element); element.Kind != TypeDynamicArray {
+			return builtValue{}, fb.unsupported("receiver field that is not a dynamic-array owner (P18-23)", expressionToken(source))
+		}
+		return place, nil
+	}
+	if belowElement(source) {
+		place, err := fb.elementChainPlace(source)
+		if err != nil {
+			return builtValue{}, err
+		}
+		typ, _ := fb.owner.module.Types.Lookup(place.typ)
+		if element, _ := fb.owner.module.Types.Lookup(typ.Element); element.Kind != TypeDynamicArray {
+			return builtValue{}, fb.unsupported("element path that is not a dynamic-array owner (P18-23)", expressionToken(source))
 		}
 		return place, nil
 	}
@@ -262,7 +286,8 @@ func (fb *functionBuilder) isOwnedStorage(id sema.BindingID) bool {
 // backing domain; an empty owner has no valid index (§ 79).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40–41, 74–79.
 func (fb *functionBuilder) lowerDynamicArrayElementPlace(expr *ast.IndexExpression, plan sema.ResolvedDynamicArrayIndexPlan) (builtValue, error) {
-	if plan.Owner == nil || plan.Owner.BackingDomain == 0 {
+	published, known := fb.dynamicElementOwner(expr, plan)
+	if !known {
 		return builtValue{}, fb.unsupported("dynamic-array index of an owner without a published Place (P18-23)", expr.Token)
 	}
 	proven := plan.CheckKind == sema.ArrayIndexProvenSafe
@@ -290,8 +315,8 @@ func (fb *functionBuilder) lowerDynamicArrayElementPlace(expr *ast.IndexExpressi
 	}
 	loc := location(expr.Token)
 	ownerType, _ := fb.owner.module.Types.Lookup(owner.typ)
-	facts := placeMetadataOf(plan.Owner.Place)
-	facts.BackingDomain = uint32(plan.Owner.BackingDomain)
+	facts := placeMetadataOf(published.Place)
+	facts.BackingDomain = uint32(published.BackingDomain)
 	elementPlaceType := func() TypeID {
 		return fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: element, Mutable: ownerType.Mutable})
 	}
@@ -368,43 +393,11 @@ func (fb *functionBuilder) lowerDynamicArrayIndexWrite(stmt *ast.AssignmentState
 	if plan.UseKind != sema.ArrayIndexWrite {
 		return fb.unsupported("dynamic-array element replacement without a write plan", stmt.Token)
 	}
-	trivial := fb.owner.triviallyDestructible(plan.ElementType) && fb.owner.copyClassificationOf(plan.ElementType) == sema.CopyTrivial
-	if !trivial && stmt.Operator != "=" && stmt.Operator != "<-" {
-		return fb.unsupported("compound assignment of a non-trivial dynamic-array element", stmt.Token)
-	}
 	place, err := fb.lowerDynamicArrayElementPlace(index, plan)
 	if err != nil {
 		return err
 	}
-	typ, _ := fb.owner.module.Types.Lookup(place.typ)
-	if !typ.Mutable {
-		return fmt.Errorf("dynamic-array element write through a read-only owner Place")
-	}
-	if !trivial {
-		// An owned element: the replacement is evaluated after the guarded
-		// Place and installed by own.replace-place, which destroys the old
-		// element exactly once (collections.md § 8.4; destruction.md § 13).
-		return fb.replaceOwnedElementPlace(stmt, place, typ.Element, plan.ElementType)
-	}
-	if !package14TrivialValue(fb.owner.module, typ.Element) {
-		return fb.unsupported("dynamic-array element replacement outside the trivial value surface", stmt.Token)
-	}
-	var value builtValue
-	if stmt.Operator == "=" {
-		value, err = fb.buildExpr(stmt.Value, typ.Element)
-	} else {
-		resolved, ok := fb.owner.analyzer.ResolvedCompoundAssignmentOf(stmt)
-		if !ok {
-			return fb.unsupported("dynamic-array compound assignment without a resolved integer operator", stmt.Token)
-		}
-		current := fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: location(stmt.Token)}, typ.Element)
-		value, err = fb.buildCompoundValue(stmt, resolved, current)
-	}
-	if err != nil {
-		return err
-	}
-	fb.emit(Operation{Kind: OpPlaceWrite, Operands: []ValueID{place.id, value.id}, Location: location(stmt.Token)})
-	return nil
+	return fb.writeElementPlace(stmt, place, plan.ElementType)
 }
 
 // dynamicArrayElementBorrowPlace is the guarded element Place a direct
@@ -471,7 +464,7 @@ func (fb *functionBuilder) buildDynamicArrayIsEmpty(expr *ast.MemberExpression) 
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 81, 131–132.
 func (fb *functionBuilder) dynamicArrayMemberBoundary(call *ast.CallExpression) (error, bool) {
 	member, ok := call.Callee.(*ast.MemberExpression)
-	if !ok || member.Property == nil || fb.owner.maxPackage < dynamicArrayLoweringPackage || !fb.receiverIsDynamicArray(member.Object) {
+	if !ok || member.Property == nil || !fb.owner.lowersDynamicArrays() || !fb.receiverIsDynamicArray(member.Object) {
 		return nil, false
 	}
 	if member.Property.Value == "ToString" || member.Property.Value == "Clear" || member.Property.Value == "RemoveAt" {

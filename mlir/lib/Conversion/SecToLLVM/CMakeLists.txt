@@ -12,6 +12,11 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   NamedContracts.cpp
   ProvenBranches.cpp
   Cleanups.cpp
+  CallABI.cpp
+  Destruction.cpp
+  DynamicArrays.cpp
+  References.cpp
+  Registers.cpp
   TestHarness.cpp
 
   ADDITIONAL_HEADER_DIRS

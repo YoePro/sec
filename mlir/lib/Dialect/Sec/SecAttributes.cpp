@@ -18,15 +18,10 @@ LogicalResult EnumCaseAttr::verify(
     StringAttr name, StringAttr value) {
   if (!name || name.getValue().empty())
     return emitError() << "enum case name must not be empty";
-  if (!value || value.getValue().empty())
-    return emitError() << "enum case value must be a base-10 integer string";
-  StringRef spelling = value.getValue();
-  spelling.consume_front("-");
-  spelling.consume_front("+");
-  if (spelling.empty() || !llvm::all_of(spelling, [](char c) {
-        return c >= '0' && c <= '9';
-      }))
-    return emitError() << "enum case value must be a base-10 integer string";
+  // The enum type checks the spelling against its representation: digits, or
+  // the declared text of a string-backed case.
+  if (!value)
+    return emitError() << "enum case value must be present";
   return success();
 }
 
@@ -101,6 +96,17 @@ LogicalResult LayoutRefAttr::verify(
     return emitError() << "layout reference id must be nonzero";
   if (!plan || plan.getValue().empty())
     return emitError() << "layout reference plan key must not be empty";
+  return success();
+}
+
+// An unresolved contract has no fingerprint; every other one has the stable
+// spelling of internal/abi.
+LogicalResult CallPlanRefAttr::verify(
+    function_ref<InFlightDiagnostic()> emitError, uint32_t id, StringAttr fingerprint) {
+  if (id == 0)
+    return emitError() << "call ABI plan id must be nonzero";
+  if (!fingerprint || (!fingerprint.getValue().empty() && !fingerprint.getValue().starts_with("abi1:")))
+    return emitError() << "call ABI plan fingerprint must be empty or start with abi1:";
   return success();
 }
 

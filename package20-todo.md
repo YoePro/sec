@@ -592,7 +592,7 @@ longer type silently as invalid. CTE parity is not audited yet.
   `invalid-numeric-conversions.mlir`, `invalid-conversion-proof.mlir`,
   `schema16-float-constants.mlir`. Native: `float_core`, `float_conversion_
   {exact,checked}`, `float_literals`, `float_statics`, `float_cte_*`.
-- [ ] P20-35 — Run focused Go tests, `go vet`, Sec MLIR verification, relevant
+- [x] P20-35 — Run focused Go tests, `go vet`, Sec MLIR verification, relevant
   MLIR lit tests, target-plan 32/64 checks and the complete repository suite;
   record exact commands and results in governance (§§85–90, 93).
   2026-12-14: complete repository run attempted; 51 packages passed, while
@@ -609,6 +609,11 @@ longer type silently as invalid. CTE parity is not audited yet.
   P24-47 regression and are fixed. The rest stays open: S3103 fixtures,
   stdlib sources, string instance calls, stale expectations, Sema match
   typing, ownership actions, LSP presentation, nominal audit. Still unchecked.
+  2026-12-22: complete rerun. 55 packages, all 833 `cmd/lsp` and 703 of 707
+  `cmd/compiler` test functions pass, none skipped. The four failures analyse
+  `sec/stdlib`/`sec/platform` sources only (named in governance/lowering.yaml).
+  Closed 2026-12-22: the owner accepts P20 without those four, because the
+  sources are not a compile target yet.
 
 ## H. Acceptance, governance and handoff
 

@@ -104,7 +104,7 @@ func (b *parameterWorkBudget) typeFits(typ Type, depth int, transport bool, acti
 	if depth > b.maxDepth || !b.take(1) {
 		return false
 	}
-	if !transport && (typ.Kind == ReferenceType || typ.Kind == SliceType || typ.Kind == RawPtrType || typ.Kind == FunctionType) {
+	if !transport && (typ.Kind == ReferenceType || typ.Kind == SliceType || typ.Kind == RawPtrType || typ.Kind == FunctionType || typ.Kind == ForeignFunctionType) {
 		return true
 	}
 	pointer := func(child *Type) bool {

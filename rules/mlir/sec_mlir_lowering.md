@@ -1264,7 +1264,7 @@ Added 2026-10-27 (`rules/corrections/applied/MD-116-static-place-root-mlir-corre
 - **Emission.** The Go emitter lowers Semantic IR `place.static-root` to `sec.place.static`, with `global` naming the static's `sec.static.global` and Place root, storage identity and address space copied from the producer.
 - **Static declarations.** Every emitted `sec.static.global` carries `sec.static_id` (the Semantic IR `StaticID`) and mirrors `Static.AddressTaken` as `sec.address_taken = true`. `sec.static.load`, `sec.static.store` and `sec.place.static` resolve through the same declaration.
 - **Returned origins.** A returned reference borrowed from a static Place is summarized as `static@N`, with `N` the explicit ID.
-- **Reference-dependent statics.** They stay high-level through P5, P6 and P8 (MD-087). `sec-lower-static-storage` lowers scalar-only statics as before and rejects any reference-dependent static it cannot represent. It never erases the Place, synthesizes a raw pointer or duplicates storage.
+- **Reference-dependent statics.** They stay high-level through P5, P6 and P8 (MD-087). `sec-lower-static-storage` lowers scalar-only statics as before and rejects any reference-dependent static it cannot represent. It never erases the Place, synthesizes a raw pointer or duplicates storage. In the LLVM track `sec-lower-references` runs first (2026-12-22): it turns a static Place root it can represent into `sec.lowered.static_address`, which `sec-finalize-for-llvm` replaces with the address of the static's global. A static whose Place it left behind is still rejected.
 - **Failure.** Unsupported emission fails closed with no partial output.
 - **Inheritance.** Schema 12 inherits this section unchanged.
 

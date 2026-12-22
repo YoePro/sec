@@ -220,6 +220,14 @@ def Sec_RawPtrType : Sec_Type<"RawPtr", "raw_ptr"> {
   let assemblyFormat = "`<` $elementType `>`";
 }
 
+// Schema 21: the pointee of a C function pointer, named by its canonical
+// source signature (ffi.md § 24; abi.md § 22). No value has this type.
+def Sec_CSignatureType : Sec_Type<"CSignature", "c_signature"> {
+  let summary = "C signature behind a C function pointer (schema 21)";
+  let parameters = (ins "::mlir::StringAttr":$signature);
+  let assemblyFormat = "`<` $signature `>`";
+}
+
 // Schema 12 (SEC-MLIR-P16): bounded non-owning reference values. Runtime
 // length, origin and epoch are value facts, never type parameters.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md sections 88-90;

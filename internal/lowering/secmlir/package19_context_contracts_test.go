@@ -29,6 +29,7 @@ func package19LocalContextContract(t *testing.T, arch string) (*semantic.Module,
 	if err != nil {
 		t.Fatal(err)
 	}
+	withoutCallABIs(m)
 	fn := m.Functions[0]
 	fn.ReturnType = fn.Parameters[0].Value.Type
 	fn.ReturnOrigins = []semantic.ReturnOrigin{{Kind: semantic.ReturnOriginParameter, Parameter: 0}}
@@ -92,6 +93,21 @@ func package19LocalContextReborrow(t *testing.T, fn *semantic.Function, escape b
 		}
 	}
 	t.Fatal("fixture has no successful local Arena dereference")
+}
+
+// withoutCallABIs drops the call ABI table of a module whose signatures a test
+// rewrites; the table describes the signatures the builder produced.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — § 38.
+func withoutCallABIs(module *semantic.Module) {
+	module.CallABIs = nil
+	for _, fn := range module.Functions {
+		fn.CallABI = 0
+		for bi := range fn.Blocks {
+			for oi := range fn.Blocks[bi].Operations {
+				fn.Blocks[bi].Operations[oi].CallABI = 0
+			}
+		}
+	}
 }
 
 // package19UncheckedDialect deliberately bypasses only the Go admission gate in

@@ -33,6 +33,11 @@ bool isOrdinaryIntegerEnum(sec::EnumType type) {
          isa<IntegerType>(type.getUnderlying());
 }
 
+// A string-backed enum is its declared string value (enums.md § 19).
+bool isStringEnum(sec::EnumType type) { return type.getRepresentation() == "string"; }
+
+bool hasEnumCarrier(sec::EnumType type) { return isOrdinaryIntegerEnum(type) || isStringEnum(type); }
+
 // Use the case's exact value, including aliases and negative/wide values,
 // rather than its declaration ordinal (enums.md sections 7, 8, 13).
 class EnumConstantLowering : public OpConversionPattern<sec::EnumConstantOp> {
@@ -41,9 +46,13 @@ public:
   LogicalResult matchAndRewrite(sec::EnumConstantOp op, OpAdaptor,
                                 ConversionPatternRewriter &rewriter) const override {
     auto type = cast<sec::EnumType>(op.getResult().getType());
-    if (!isOrdinaryIntegerEnum(type))
-      return rewriter.notifyMatchFailure(op, "requires a resolved ordinary integer enum");
+    if (!hasEnumCarrier(type))
+      return rewriter.notifyMatchFailure(op, "requires a resolved enum carrier");
     auto member = cast<sec::EnumCaseAttr>(type.getCases()[op.getCaseOrdinal()]);
+    if (isStringEnum(type)) {
+      rewriter.replaceOpWithNewOp<sec::ConstStringOp>(op, type.getUnderlying(), member.getValue());
+      return success();
+    }
     rewriter.replaceOpWithNewOp<sec::ConstIntOp>(
         op, type.getUnderlying(), member.getValue());
     return success();
@@ -60,6 +69,15 @@ public:
     Type carrier = op.getLeft().getType();
     while (auto named = dyn_cast<sec::NamedType>(carrier))
       carrier = named.getBase();
+    if (isStringEnum(cast<sec::EnumType>(carrier))) {
+      Value equal = rewriter.create<sec::StringEqualsOp>(op.getLoc(), rewriter.getI1Type(), adaptor.getLeft(), adaptor.getRight());
+      if (op.getPredicate() == "ne") {
+        Value one = rewriter.create<arith::ConstantIntOp>(op.getLoc(), 1, 1);
+        equal = rewriter.create<arith::XOrIOp>(op.getLoc(), equal, one);
+      }
+      rewriter.replaceOp(op, equal);
+      return success();
+    }
     if (!isOrdinaryIntegerEnum(cast<sec::EnumType>(carrier)))
       return failure();
     rewriter.replaceOpWithNewOp<sec::IntCmpOp>(
@@ -81,6 +99,110 @@ IntegerType enumToIntegerTarget(sec::EnumToIntegerOp op) {
     return IntegerType();
   return target;
 }
+
+// The declared values of a closed enum as ascending ranges, so a dense enum
+// costs one range test (enums.md §§ 12.3, 13). An alias adds no value.
+class EnumIsDeclaredLowering : public OpConversionPattern<sec::EnumIsDeclaredOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::EnumIsDeclaredOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = cast<sec::EnumType>(op.getEnumType());
+    if (isStringEnum(type)) {
+      // One content comparison per declared text; an alias adds none.
+      Value declared;
+      llvm::SmallPtrSet<Attribute, 8> seen;
+      for (Attribute attribute : type.getCases()) {
+        StringAttr text = cast<sec::EnumCaseAttr>(attribute).getValue();
+        if (!seen.insert(text).second)
+          continue;
+        Value known = rewriter.create<sec::ConstStringOp>(op.getLoc(), type.getUnderlying(), text);
+        Value equal = rewriter.create<sec::StringEqualsOp>(op.getLoc(), rewriter.getI1Type(), adaptor.getValue(), known);
+        declared = declared ? rewriter.create<arith::OrIOp>(op.getLoc(), declared, equal).getResult() : equal;
+      }
+      if (!declared)
+        return failure();
+      rewriter.replaceOp(op, declared);
+      return success();
+    }
+    auto carrier = dyn_cast<IntegerType>(adaptor.getValue().getType());
+    if (!carrier || carrier.isSignless())
+      return failure();
+    SmallVector<APInt> values;
+    for (Attribute attribute : cast<sec::EnumType>(op.getEnumType()).getCases()) {
+      APInt value(300, 0);
+      StringRef digits = cast<sec::EnumCaseAttr>(attribute).getValue().getValue();
+      bool negative = digits.consume_front("-");
+      if (digits.getAsInteger(10, value))
+        return failure();
+      value = value.zextOrTrunc(300);
+      values.push_back(negative ? -value : value);
+    }
+    llvm::sort(values, [](const APInt &left, const APInt &right) { return left.slt(right); });
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+    Location loc = op.getLoc();
+    auto compare = [&](StringRef predicate, const APInt &value) -> Value {
+      SmallString<80> text;
+      value.toStringSigned(text);
+      Value known = rewriter.create<sec::ConstIntOp>(loc, carrier, rewriter.getStringAttr(text));
+      return rewriter.create<sec::IntCmpOp>(loc, rewriter.getI1Type(), rewriter.getStringAttr(predicate), adaptor.getValue(), known);
+    };
+    Value declared;
+    for (size_t first = 0; first < values.size();) {
+      size_t last = first;
+      while (last + 1 < values.size() && values[last + 1] == values[last] + 1)
+        ++last;
+      Value member = compare(first == last ? "eq" : "ge", values[first]);
+      if (first != last) {
+        Value below = compare("le", values[last]);
+        member = rewriter.create<arith::AndIOp>(loc, member, below);
+      }
+      declared = declared ? rewriter.create<arith::OrIOp>(loc, declared, member).getResult() : member;
+      first = last + 1;
+    }
+    if (!declared)
+      return failure();
+    rewriter.replaceOp(op, declared);
+    return success();
+  }
+};
+
+// An integer conversion that Sema admitted without a Result has a known value
+// inside the enum's semantic domain (enums.md § 12.2; layout.md § 14(4)): the
+// enum value is that constant in the enum's carrier. Any other operand was
+// tested before the conversion (sec-check-lowering-support) and is the value.
+class EnumFromIntegerLowering : public OpConversionPattern<sec::EnumFromIntegerOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::EnumFromIntegerOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto type = cast<sec::EnumType>(op.getResult().getType());
+    auto known = op.getValue().getDefiningOp<sec::ConstIntOp>();
+    if (!isOrdinaryIntegerEnum(type))
+      return failure();
+    if (!known) {
+      if (adaptor.getValue().getType() != type.getUnderlying())
+        return failure();
+      rewriter.replaceOp(op, adaptor.getValue());
+      return success();
+    }
+    rewriter.replaceOpWithNewOp<sec::ConstIntOp>(op, type.getUnderlying(), known.getValue());
+    return success();
+  }
+};
+
+// The value of a string-backed enum is its string: admission was tested, and
+// reading it back is the same descriptor.
+template <typename Op>
+class StringEnumConversionLowering : public OpConversionPattern<Op> {
+public:
+  using OpConversionPattern<Op>::OpConversionPattern;
+  LogicalResult matchAndRewrite(Op op, typename Op::Adaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOp(op, adaptor.getValue());
+    return success();
+  }
+};
 
 class EnumToIntegerLowering : public OpConversionPattern<sec::EnumToIntegerOp> {
 public:
@@ -128,6 +250,21 @@ public:
         op.getLoc(), type.getUnderlying(), adaptor.getReason());
     replacement->setAttr("sec.arithmetic_error_cases", rewriter.getDictionaryAttr(cases));
     rewriter.replaceOp(op, replacement.getResult());
+    return success();
+  }
+};
+
+// A register field joins an enum to its carrier with a cast
+// (sec-lower-registers); both sides are the carrier from here on.
+class EnumStorageCastLowering : public OpConversionPattern<UnrealizedConversionCastOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(UnrealizedConversionCastOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (op.getNumOperands() != 1 || op.getNumResults() != 1 ||
+        adaptor.getInputs()[0].getType() != getTypeConverter()->convertType(op.getResult(0).getType()))
+      return failure();
+    rewriter.replaceOp(op, adaptor.getInputs()[0]);
     return success();
   }
 };
@@ -194,6 +331,82 @@ public:
   }
 };
 
+// Rewrites a static initializer tree so every enum case leaf is the case's
+// integer value; the tree follows its semantic type (enums.md § 14).
+Attribute resolveEnumLeaves(Type type, Attribute tree) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  if (auto enumType = dyn_cast<sec::EnumType>(type)) {
+    auto leaf = dyn_cast<DictionaryAttr>(tree);
+    auto name = leaf ? leaf.getAs<StringAttr>("enum") : StringAttr();
+    if (!name || !hasEnumCarrier(enumType))
+      return tree;
+    Builder builder(tree.getContext());
+    for (Attribute attribute : enumType.getCases())
+      if (auto enumCase = dyn_cast<sec::EnumCaseAttr>(attribute); enumCase && enumCase.getName() == name)
+        return isStringEnum(enumType)
+                   ? Attribute(builder.getDictionaryAttr(builder.getNamedAttr("string", enumCase.getValue())))
+                   : Attribute(enumCase.getValue());
+    return tree;
+  }
+  // The payload of an active variant follows that variant's type.
+  if (auto leaf = dyn_cast<DictionaryAttr>(tree); leaf && leaf.get("payload")) {
+    auto name = leaf.getAs<StringAttr>("variant");
+    Attribute payload = leaf.get("payload");
+    if (auto result = dyn_cast<sec::ResultType>(type)) {
+      payload = resolveEnumLeaves(name && name == "Ok" ? result.getSuccessType() : result.getErrorType(), payload);
+    } else if (auto unionType = dyn_cast<sec::UnionType>(type)) {
+      for (Attribute attribute : unionType.getVariants()) {
+        auto variant = cast<sec::UnionVariantAttr>(attribute);
+        if (variant.getName() != name)
+          continue;
+        if (variant.getPayload()) {
+          payload = resolveEnumLeaves(variant.getPayload(), payload);
+        } else if (auto items = dyn_cast<ArrayAttr>(payload); items && items.size() == variant.getFields().size()) {
+          SmallVector<Attribute> resolved;
+          for (auto [field, item] : llvm::zip(variant.getFields(), items))
+            resolved.push_back(resolveEnumLeaves(cast<sec::UnionFieldAttr>(field).getType(), item));
+          payload = ArrayAttr::get(tree.getContext(), resolved);
+        }
+      }
+    }
+    NamedAttrList fields(leaf);
+    fields.set("payload", payload);
+    return fields.getDictionary(tree.getContext());
+  }
+  auto items = dyn_cast<ArrayAttr>(tree);
+  auto structType = dyn_cast<sec::StructType>(type);
+  auto array = dyn_cast<sec::ArrayType>(type);
+  if (!items || (!structType && !array) || (structType && structType.getFields().size() != items.size()))
+    return tree;
+  SmallVector<Attribute> resolved;
+  for (auto [index, item] : llvm::enumerate(items))
+    resolved.push_back(resolveEnumLeaves(
+        array ? array.getElementType() : cast<sec::StructFieldAttr>(structType.getFields()[index]).getType(), item));
+  return ArrayAttr::get(tree.getContext(), resolved);
+}
+
+// Gives every enum-carrying static its integer representation, together with
+// its loads and stores.
+void convertEnumStatics(ModuleOp module, const TypeConverter &converter) {
+  module.walk([&](sec::StaticGlobalOp global) {
+    Type converted = converter.convertType(global.getType());
+    Attribute tree = global->getAttr("sec.static_initializer");
+    if (!converted || converted == global.getType() || !tree)
+      return;
+    Attribute resolved = resolveEnumLeaves(global.getType(), tree);
+    if (auto value = dyn_cast<StringAttr>(resolved)) {
+      global.setInitial(value.getValue());
+      global->removeAttr("sec.static_initializer");
+    } else {
+      global->setAttr("sec.static_initializer", resolved);
+      if (global.getInitial() == "enum")
+        global.setInitial("string");
+    }
+    global.setType(converted);
+  });
+}
+
 // Erase ordinary integer enums after target resolution and before P5/P8
 // storage/integer lowering, keeping all other package representation boundaries
 // intact (lowering v7 sections 1–6; compiler_pipeline.md §§ 32–34).
@@ -208,7 +421,7 @@ struct LowerIntegerEnumsPass
     // sec-lower-tagged-values (layout.md §§ 14-16).
     sec::addScalarContainerConversions(converter, context);
     converter.addConversion([](sec::EnumType type) -> Type {
-      return isOrdinaryIntegerEnum(type) ? type.getUnderlying() : type;
+      return hasEnumCarrier(type) ? type.getUnderlying() : type;
     });
     converter.addConversion([&](sec::StorageType type) -> Type {
       return sec::StorageType::get(context, converter.convertType(type.getElementType()));
@@ -221,8 +434,9 @@ struct LowerIntegerEnumsPass
              converter.isLegal(&op.getBody());
     });
     target.addDynamicallyLegalOp<sec::EnumConstantOp>([](sec::EnumConstantOp op) {
-      return !isOrdinaryIntegerEnum(cast<sec::EnumType>(op.getResult().getType()));
+      return !hasEnumCarrier(cast<sec::EnumType>(op.getResult().getType()));
     });
+    target.addIllegalOp<sec::EnumIsDeclaredOp, sec::EnumFromStringOp, sec::EnumToStringOp>();
     // Missing proof or unsupported representation is named before conversion.
     bool unsupported = false;
     getOperation().walk([&](sec::EnumToIntegerOp op) {
@@ -239,14 +453,20 @@ struct LowerIntegerEnumsPass
       return signalPassFailure();
     RewritePatternSet patterns(context);
     patterns.add<EnumConstantLowering, EnumCompareLowering, EnumFunctionLowering,
-                 EnumToIntegerLowering, ArithmeticErrorFromReasonLowering>(converter, context);
+                 EnumToIntegerLowering, EnumFromIntegerLowering, EnumIsDeclaredLowering, EnumStorageCastLowering,
+                 StringEnumConversionLowering<sec::EnumFromStringOp>, StringEnumConversionLowering<sec::EnumToStringOp>, ArithmeticErrorFromReasonLowering>(converter, context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
     for (StringRef name : {sec::StorageDeclareOp::getOperationName(),
                            sec::StorageInitOp::getOperationName(),
                            sec::StorageLoadOp::getOperationName(),
                            sec::StorageStoreOp::getOperationName(),
+                           sec::StorageInitEmptyOp::getOperationName(),
+                           sec::StorageIsEmptyOp::getOperationName(),
+                           sec::StaticLoadOp::getOperationName(),
+                           sec::StaticStoreOp::getOperationName(),
                            sec::CallDirectOp::getOperationName(),
+                           sec::CallForeignOp::getOperationName(),
                            cf::BranchOp::getOperationName(),
                            cf::CondBranchOp::getOperationName(),
                            sec::ResultOkOp::getOperationName(),
@@ -303,10 +523,12 @@ struct LowerIntegerEnumsPass
                            sec::PlaceDerefOp::getOperationName(),
                            sec::PlaceFieldOp::getOperationName(),
                            sec::PlaceArrayElementOp::getOperationName(),
+                           sec::LoweredTypedAddressOp::getOperationName(), sec::LoweredRebaseReferenceOp::getOperationName(),
                            sec::RefIsValidOp::getOperationName()})
       patterns.add<EnumTransportLowering>(converter, context, name);
     if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
       return signalPassFailure();
+    convertEnumStatics(getOperation(), converter);
     sec::convertLayoutTableTypes(getOperation(), converter);
   }
 };

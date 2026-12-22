@@ -29,6 +29,7 @@ var rawAccessMnemonics = map[semantic.OpKind]string{
 	semantic.OpRawPointerDifference: "sec.raw_ptr.difference",
 	semantic.OpRawPointerFromUint:   "sec.raw_ptr.from_uint",
 	semantic.OpRawPointerNull:       "sec.raw_ptr.null",
+	semantic.OpRawPointerFromPlace:  "sec.raw_ptr.from_place",
 	semantic.OpRawPointerField:      "sec.raw_ptr.field",
 	semantic.OpRawPointerElement:    "sec.raw_ptr.element",
 }

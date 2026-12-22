@@ -4,20 +4,38 @@ import (
 	"sec/internal/ast"
 )
 
-// ResolvedStructEquality is Sema's detached plan of a derived struct `==` or
-// `!=`: the stored fields of the one nominal struct type in declaration
-// order, each compared with its own normal equality. A scalar field carries
-// the resolved operator of that equality, a nested struct field its own
-// plan. Unavailable names a field whose equality has no runtime plan yet;
-// the comparison is still valid source and stays a named lowering boundary.
+// ResolvedStructEquality is Sema's detached plan of a derived `==` or `!=`
+// of one aggregate type. A struct lists its stored fields in declaration
+// order, a union its variants with their payload, and a fixed array its one
+// element comparison; each part compares with its own normal equality. A
+// scalar part carries the resolved operator of that equality, a nested
+// aggregate its own plan. Unavailable names a part whose equality has no
+// runtime plan yet; the comparison is still valid source and stays a named
+// lowering boundary.
 //
 // Rules:
 //   - rules/declarations/struct.md — § 13
+//   - rules/declarations/unions.md — § 14
+//   - rules/collections/collections.md — § 10
 //   - rules/foundations/operators.md — § 51(1)–(5)
 type ResolvedStructEquality struct {
 	Type        Type
 	Fields      []ResolvedStructEqualityField
+	Variants    []ResolvedUnionEqualityVariant
+	Element     *ResolvedStructEqualityField
 	Unavailable string
+}
+
+// ResolvedUnionEqualityVariant is one variant of a derived union equality:
+// two values are equal only when both hold this variant and every part of
+// its payload is equal. A single payload is one part without a name, a
+// struct-like payload one part per field, and a bare variant has none.
+// Rules: rules/declarations/unions.md — § 14.
+type ResolvedUnionEqualityVariant struct {
+	Index       int
+	Name        string
+	Parts       []ResolvedStructEqualityField
+	NamedFields bool
 }
 
 // ResolvedStructEqualityField is one stored field of a derived struct
@@ -36,14 +54,22 @@ type ResolvedStructEqualityField struct {
 // are already rejected (S1055), so this only guards malformed input.
 const structEqualityDepthLimit = 64
 
-// recordStructEquality records the derived equality plan of a struct `==` or
-// `!=` operator and returns its resolved operator kind.
-// Rules: rules/declarations/struct.md — § 13; rules/foundations/operators.md — § 51.
+// recordStructEquality records the derived equality plan of an aggregate `==`
+// or `!=` operator and returns its resolved operator kind.
+// Rules: rules/declarations/struct.md — § 13; rules/declarations/unions.md — § 14;
+// rules/collections/collections.md — § 10; rules/foundations/operators.md — § 51.
 func (a *Analyzer) recordStructEquality(expr *ast.InfixExpression, left, right, result Type) (ResolvedOperatorKind, bool) {
-	if left.Kind != StructType || right.Kind != StructType || result.Kind != BoolType || !sameConcreteType(left, right) {
+	if !derivesEquality(left) || result.Kind != BoolType || !sameConcreteType(left, right) {
 		return "", false
 	}
-	kind, ok := map[string]ResolvedOperatorKind{"==": ResolvedStructCompareEQ, "!=": ResolvedStructCompareNE}[expr.Operator]
+	kinds := map[string]ResolvedOperatorKind{"==": ResolvedStructCompareEQ, "!=": ResolvedStructCompareNE}
+	switch left.Kind {
+	case UnionType:
+		kinds = map[string]ResolvedOperatorKind{"==": ResolvedUnionCompareEQ, "!=": ResolvedUnionCompareNE}
+	case ArrayType:
+		kinds = map[string]ResolvedOperatorKind{"==": ResolvedArrayCompareEQ, "!=": ResolvedArrayCompareNE}
+	}
+	kind, ok := kinds[expr.Operator]
 	if !ok {
 		return "", false
 	}
@@ -54,30 +80,65 @@ func (a *Analyzer) recordStructEquality(expr *ast.InfixExpression, left, right, 
 	return kind, true
 }
 
-// structEqualityPlan derives the field comparisons of one struct type. A
-// field's equality is resolved exactly as `field == field` would be, so a
-// field compares with its own normal equality (operators.md § 51(5)).
-// Rules: rules/foundations/operators.md — § 51(5).
+// derivesEquality reports whether equality of typ is derived from its parts:
+// a struct, a union or a fixed array. Duration compares as one count.
+// Rules: rules/foundations/operators.md — § 51(5); rules/types/temporal.md — § 5.5.
+func derivesEquality(typ Type) bool {
+	switch typ.Kind {
+	case StructType:
+		return !isCoreDurationType(typ)
+	case UnionType:
+		return true
+	case ArrayType:
+		_, fixed := exactFixedArrayLength(typ)
+		return fixed && typ.Element != nil
+	}
+	return false
+}
+
+// structEqualityPlan derives the part comparisons of one aggregate type. A
+// part's equality is resolved exactly as `part == part` would be, so it
+// compares with its own normal equality (operators.md § 51(5)).
+// Rules: rules/foundations/operators.md — § 51(5); rules/declarations/unions.md — § 14.
 func (a *Analyzer) structEqualityPlan(typ Type, depth int) ResolvedStructEquality {
 	plan := ResolvedStructEquality{Type: typ}
 	if depth > structEqualityDepthLimit {
 		plan.Unavailable = "nested struct equality deeper than the supported limit"
 		return plan
 	}
-	for index, field := range typ.Fields {
-		entry := ResolvedStructEqualityField{Index: index, Name: field.Name, Type: field.Type}
-		if field.Type.Kind == StructType && !isCoreDurationType(field.Type) {
-			nested := a.structEqualityPlan(field.Type, depth+1)
+	part := func(index int, name string, partType Type) ResolvedStructEqualityField {
+		entry := ResolvedStructEqualityField{Index: index, Name: name, Type: partType}
+		if derivesEquality(partType) {
+			nested := a.structEqualityPlan(partType, depth+1)
 			if nested.Unavailable != "" && plan.Unavailable == "" {
 				plan.Unavailable = nested.Unavailable
 			}
 			entry.Nested = &nested
-		} else if leaf, ok := a.fieldEqualityOperator(field.Type); ok {
+		} else if leaf, ok := a.fieldEqualityOperator(partType); ok {
 			entry.Leaf = &leaf
 		} else if plan.Unavailable == "" {
-			plan.Unavailable = "equality of field " + field.Name + " of type " + typeDisplayName(field.Type)
+			plan.Unavailable = "equality of field " + name + " of type " + typeDisplayName(partType)
 		}
-		plan.Fields = append(plan.Fields, entry)
+		return entry
+	}
+	for index, field := range typ.Fields {
+		plan.Fields = append(plan.Fields, part(index, field.Name, field.Type))
+	}
+	for index, variant := range typ.UnionVariants {
+		entry := ResolvedUnionEqualityVariant{Index: index, Name: variant.Name}
+		if variant.Payload != nil {
+			entry.Parts = append(entry.Parts, part(0, variant.Name, *variant.Payload))
+		} else {
+			entry.NamedFields = len(variant.PayloadFields) != 0
+			for fieldIndex, field := range variant.PayloadFields {
+				entry.Parts = append(entry.Parts, part(fieldIndex, field.Name, field.Type))
+			}
+		}
+		plan.Variants = append(plan.Variants, entry)
+	}
+	if typ.Kind == ArrayType {
+		element := part(0, "element", *typ.Element)
+		plan.Element = &element
 	}
 	return plan
 }

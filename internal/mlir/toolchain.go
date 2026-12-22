@@ -138,6 +138,16 @@ var secVerificationPasses = []string{
 	// record of every erased obligation.
 	"--sec-verify-representation-lowering",
 	"--sec-verify-layout-obligations",
+	// P26 §§ 42-46: representation policy, descriptor words and the validity
+	// discharge of every reference use.
+	"--sec-verify-physical-references",
+	"--sec-verify-physical-descriptors",
+	"--sec-verify-reference-discharges",
+	// P25 §§ 43, 45-46: call plans against layouts, resources and
+	// fingerprints; foreign legality; one signature per callable (schema 21).
+	"--sec-verify-call-abi-plans",
+	"--sec-verify-ffi-boundaries",
+	"--sec-verify-abi-compatibility",
 	// P21 § 33 and MD-049 § 44(2): no binary-float route or lost decimal
 	// kind, fixed-scale values on their grid, success-only decimal
 	// candidates and ordered ConversionError reasons.

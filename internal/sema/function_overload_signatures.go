@@ -6,7 +6,7 @@ package sema
 // Rules: rules/declarations/functions.md — §§11,19;
 // rules/declarations/generics.md — §§9,29–30.
 func sameFunctionSignature(left Function, right Function) bool {
-	if len(left.Parameters) != len(right.Parameters) {
+	if len(left.Parameters) != len(right.Parameters) || left.CVariadic != right.CVariadic {
 		return false
 	}
 	leftTypes, rightTypes := genericOverloadParameterTypes(left), genericOverloadParameterTypes(right)

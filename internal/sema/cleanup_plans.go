@@ -76,6 +76,12 @@ func (a *Analyzer) ResolvedCleanupPlanOf(function Function) (ResolvedCleanupPlan
 	if a == nil {
 		return ResolvedCleanupPlan{}, false
 	}
+	if function.Initializer {
+		// Callers may hold the init under the signature its `new` sees.
+		if declared, ok := a.lookupFunctionByToken(initFunctionName(function.ImplTarget), function.Token); ok {
+			function = declared
+		}
+	}
 	return a.resolvedCleanupPlanOfInvocation(callableID(function))
 }
 
@@ -108,6 +114,13 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 			plan.Registrations = append(plan.Registrations, site(CleanupRegisterParameter, parameter.registration, parameter.source))
 		}
 	}
+	for _, fields := range a.initializerFields {
+		for _, field := range fields {
+			if field.Owned && field.Defaulted && field.Registration.Invocation == invocation {
+				plan.Registrations = append(plan.Registrations, site(CleanupRegisterParameter, field.Registration, field.Place.RootToken))
+			}
+		}
+	}
 	for _, captures := range a.subtestOwnedCaptures {
 		for _, capture := range captures {
 			if capture.registration.Invocation == invocation {
@@ -128,6 +141,11 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 	for handler, registration := range a.ownedCleanupHandlerBindings {
 		if registration.Invocation == invocation {
 			plan.Registrations = append(plan.Registrations, site(CleanupRegisterMatchBinding, registration, handler.Token))
+		}
+	}
+	for stmt, registration := range a.ownedCleanupLoopBindings {
+		if registration.Invocation == invocation {
+			plan.Registrations = append(plan.Registrations, site(CleanupRegisterMatchBinding, registration, stmt.Bindings[0].Token))
 		}
 	}
 	for stmt, assignment := range a.ownedCleanupAssignments {

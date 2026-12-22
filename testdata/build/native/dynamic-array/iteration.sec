@@ -1,0 +1,51 @@
+module main
+
+// A for loop over an owning dynamic array reads its initialized elements in
+// order; the exit status names the failing case.
+
+type Pair struct {
+    Left: int,
+    Name: string,
+}
+
+fn Run() Result[int, CollectionError] {
+    let mut values: int[]
+    for value in values {
+        return Ok(1 + value)
+    }
+    for number in 1..100 {
+        try values.Append(number)
+    }
+    let mut total := 0
+    for value in values {
+        if value == 50 {
+            continue
+        }
+        if value > 90 {
+            break
+        }
+        total += value
+    }
+    if total != 4045 {
+        return Ok(2)
+    }
+    let mut pairs: Pair[]
+    try pairs.Append(Pair { Left: 3, Name: "a" })
+    try pairs.Append(Pair { Left: 4, Name: "bc" })
+    let mut text := ""
+    let mut sum := 0
+    for index, pair in pairs {
+        text += pair.Name
+        sum += pair.Left * (index + 1)
+    }
+    if text != "abc" || sum != 11 {
+        return Ok(3)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return try Run() {
+        Err(_) => { return 9 }
+    }
+}

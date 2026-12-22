@@ -195,9 +195,17 @@ func resultTypeOf(op Operation) TypeID {
 	return op.Results[0].Type
 }
 
+// staticInstance is one storage location of a static binding: the binding, and
+// the concrete generic type or function instance that owns it, if any.
+// Rules: rules/declarations/static.md — § 14.
+type staticInstance struct {
+	binding sema.StaticBindingID
+	owner   string
+}
+
 // staticRegistry maps Sema static bindings to module statics.
 type staticRegistry struct {
-	ids map[sema.StaticBindingID]StaticID
+	ids map[staticInstance]StaticID
 	// moduleLets maps each module-level binding to its declaring module.
 	moduleLets map[*ast.LetStatement]string
 }
@@ -206,8 +214,9 @@ type staticRegistry struct {
 // compile-time initializer. Module-level statics of other modules and
 // statics whose type or initializer Semantic IR cannot represent yet are
 // package boundaries.
-func (b *builder) registerStatic(static sema.ResolvedStatic) (StaticID, error) {
-	if id, ok := b.statics.ids[static.ID]; ok {
+func (b *builder) registerStatic(static sema.ResolvedStatic, owner string) (StaticID, error) {
+	instance := staticInstance{binding: static.ID, owner: owner}
+	if id, ok := b.statics.ids[instance]; ok {
 		return id, nil
 	}
 	declaration := static.Declaration
@@ -250,15 +259,18 @@ func (b *builder) registerStatic(static sema.ResolvedStatic) (StaticID, error) {
 	if static.Function != "" {
 		name = b.module.Identity + "::" + static.Function + "::" + static.Name
 	}
+	if owner != "" {
+		name = owner + "::" + static.Name[strings.LastIndex(static.Name, ".")+1:]
+	}
 	id := StaticID(len(b.module.Statics) + 1)
 	b.module.Statics = append(b.module.Statics, Static{
 		ID: id, Name: name, Type: typeID, Mutable: static.Mutable, Function: static.Function,
 		Initializer: initializer, Location: location(token),
 	})
 	if b.statics.ids == nil {
-		b.statics.ids = map[sema.StaticBindingID]StaticID{}
+		b.statics.ids = map[staticInstance]StaticID{}
 	}
-	b.statics.ids[static.ID] = id
+	b.statics.ids[instance] = id
 	return id, nil
 }
 
@@ -343,11 +355,74 @@ func (fb *functionBuilder) staticOfIdentifier(identifier *ast.Identifier) (Stati
 	if !ok {
 		return Static{}, false, nil
 	}
-	id, err := fb.owner.registerStatic(static)
+	static, owner, err := fb.staticInstanceOf(identifier, static)
+	if err != nil {
+		return Static{}, true, err
+	}
+	id, err := fb.owner.registerStatic(static, owner)
 	if err != nil {
 		return Static{}, true, err
 	}
 	return fb.owner.module.Statics[id-1], true, nil
+}
+
+// staticInstanceOf selects the storage location of a static used here. The
+// static of a generic type belongs to the concrete type written at the use,
+// and a function-local static of a generic function to its specialization;
+// neither is shared between instances.
+// Rules: rules/declarations/static.md — § 14; rules/declarations/generics.md — § 17.
+func (fb *functionBuilder) staticInstanceOf(identifier *ast.Identifier, static sema.ResolvedStatic) (sema.ResolvedStatic, string, error) {
+	b := fb.owner
+	if static.Function != "" {
+		if fb.specialization == nil {
+			return static, "", nil
+		}
+		static.Type = b.concreteType(static.Type)
+		return static, string(fb.specialization.id), nil
+	}
+	owner, generic := b.analyzer.StaticMemberOwner(identifier)
+	if !generic {
+		return static, "", nil
+	}
+	owner = b.concreteType(owner)
+	if len(owner.TypeArgs) == 0 || !concreteSemaType(owner) {
+		return static, "", fb.unsupported("static "+static.Name+" without its owner's concrete type arguments", identifier.Token)
+	}
+	substitution := map[string]sema.Type{}
+	for index, parameter := range b.analyzer.GenericTypeParameters(owner.Name) {
+		if index < len(owner.TypeArgs) {
+			substitution[parameter] = owner.TypeArgs[index]
+		}
+	}
+	static.Type = sema.SubstituteGenericType(static.Type, substitution)
+	_, identity := b.semanticIdentity(owner)
+	return static, identity, nil
+}
+
+// staticTargetName is the identifier an assignment target names: the target
+// itself, or the member of a qualified static such as `Counter.Total`, which
+// is that static and not a field of a value.
+// Rules: rules/declarations/static.md — §§ 15-16, 166.
+func (fb *functionBuilder) staticTargetName(target ast.Expression) (*ast.Identifier, bool) {
+	if member, ok := target.(*ast.MemberExpression); ok && member.Property != nil {
+		if _, static := fb.owner.analyzer.ResolvedStaticOf(member.Property); static {
+			return member.Property, true
+		}
+	}
+	identifier, ok := target.(*ast.Identifier)
+	return identifier, ok
+}
+
+// pathStep is one step of a storage path: the qualified name of a static ends
+// the path at that static's identifier, any other expression is itself.
+// Rules: rules/declarations/static.md — §§ 5A, 6-8.
+func (fb *functionBuilder) pathStep(expr ast.Expression) ast.Expression {
+	if _, member := expr.(*ast.MemberExpression); member {
+		if name, static := fb.staticTargetName(expr); static {
+			return name
+		}
+	}
+	return expr
 }
 
 // lowerStaticRootPlace forms the Place root of a static binding (P15-42,
@@ -377,11 +452,19 @@ func (fb *functionBuilder) lowerStaticRootPlace(reference *ast.RefExpression, pl
 	if reference.Mutable && !static.Mutable {
 		return builtValue{}, fb.unsupported("mutable borrow of an immutable static", reference.Token)
 	}
+	return fb.staticRootPlace(static, plan.Place, location(identifier.Token)), nil
+}
+
+// staticRootPlace emits the Place root of a static with the static's own
+// authority and marks it address-taken.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — § 64.
+func (fb *functionBuilder) staticRootPlace(static Static, resolved sema.Place, loc Location) builtValue {
 	fb.owner.module.Statics[static.ID-1].AddressTaken = true
-	facts := placeMetadataOf(plan.Place)
+	resolved.Projections = nil
+	facts := placeMetadataOf(resolved)
 	facts.RootKind = PlaceRootStatic
 	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: static.Type, Mutable: static.Mutable})
-	return fb.placeResult(Operation{Kind: OpPlaceStaticRoot, Static: static.ID, Place: facts, Location: location(identifier.Token)}, placeType), nil
+	return fb.placeResult(Operation{Kind: OpPlaceStaticRoot, Static: static.ID, Place: facts, Location: loc}, placeType)
 }
 
 // moduleStaticNamed returns the module-level static declared with name.

@@ -91,7 +91,7 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 	if scalar != TypeBool && (fb.allocationContext == nil || !fb.owner.lowersAllocationContexts()) {
 		return builtValue{}, true, fb.unsupported(receiverSema.Name+" ToString without a resolved allocation capability", token)
 	}
-	value, err := fb.buildExpr(object, receiverType)
+	value, err := fb.buildFormattedOperand(object, receiverType)
 	if err != nil {
 		return builtValue{}, true, err
 	}

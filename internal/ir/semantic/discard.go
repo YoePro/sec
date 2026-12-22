@@ -187,7 +187,7 @@ func (fb *functionBuilder) discardOwnedBinding(stmt *ast.DiscardStatement, fact 
 // prepared, and moved sources cancelled, before it is destroyed
 // (rules/control-flow/discard.md §§ 5, 9, aggregate temporary discard; dialect v13 § 11).
 func (fb *functionBuilder) discardFreshOwned(expr ast.Expression, typ sema.Type, provenance DiscardProvenance, token lexer.Token) error {
-	_, call := expr.(*ast.CallExpression)
+	call := callsForValue(expr)
 	_, tried := expr.(*ast.TryExpression)
 	_, literal := expr.(*ast.StructLiteral)
 	_, array := expr.(*ast.ArrayLiteral)

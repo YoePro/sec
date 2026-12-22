@@ -1,0 +1,5 @@
+module main
+type Checked int[] $CONTRACTS
+fn Convert(values: int[]) Result[Checked, ConversionError] {
+    return Ok(try Checked(values))
+}

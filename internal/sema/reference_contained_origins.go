@@ -2,6 +2,7 @@ package sema
 
 import (
 	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,6 +129,10 @@ func (a *Analyzer) containedReferenceOrigins(expr ast.Expression) map[string]loc
 		return out
 	}
 	switch expr := expr.(type) {
+	case *ast.PrefixExpression:
+		if expr.Operator == "<-" {
+			return a.containedReferenceOrigins(expr.Right)
+		}
 	case *ast.Identifier:
 		if origin, ok := a.localRefContainers[expr.Value]; ok {
 			prefixContainedOrigins("", origin.Contained, out)
@@ -191,4 +196,39 @@ func (a *Analyzer) containedReferenceOrigins(expr ast.Expression) map[string]loc
 		}
 	}
 	return out
+}
+
+// arenaOriginAlternatives keeps the origins of a reference type that lie in
+// Arena storage, with their domains and epochs.
+// Rules: rules/memory/arena.md — §§ 38, 44.
+func arenaOriginAlternatives(typ Type) []ReferenceOriginAlternative {
+	var origins []ReferenceOriginAlternative
+	for _, origin := range referenceOriginAlternatives(typ) {
+		if origin.Storage == StorageOriginArena && origin.Name != "" {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
+}
+
+// checkStaleHeldReference rejects reading a reference stored in a field or
+// element after the Reset or Release that ended the epoch it was stored in.
+// Rules: rules/memory/arena.md — §§ 38(1–4), 44(1); rules/memory/reference_model.md — § 30(2–6).
+func (a *Analyzer) checkStaleHeldReference(expr ast.Expression, token lexer.Token) bool {
+	held, ok := a.containedOriginForAccess(expr)
+	if !ok {
+		return false
+	}
+	for _, origin := range held.Arena {
+		if a.arenaGenerationCurrent(origin.Name, origin.Generation) {
+			continue
+		}
+		display := origin.DisplayName
+		if display == "" {
+			display = origin.Name
+		}
+		a.reportArenaUseAfterInvalidation(Symbol{Name: expr.String()}, origin.Name, display, origin.Token, origin.Generation, token)
+		return true
+	}
+	return false
 }

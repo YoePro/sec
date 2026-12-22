@@ -29,5 +29,9 @@ module {
 // -----
 module {
   // expected-error@+1 {{does not lower reference-dependent decimal static storage yet}}
-  "sec.static.global"() <{initial = "decimal", is_mutable = false, sym_name = "d", type = !sec.decimal}> {sec.address_taken = true, sec.static_initializer = {decimal = {coefficient = "1", scale = 2 : i32}}} : () -> ()
+  "sec.static.global"() <{initial = "decimal", is_mutable = false, sym_name = "d", type = !sec.decimal}> {sec.address_taken = true, sec.static_id = 1 : i32, sec.static_initializer = {decimal = {coefficient = "1", scale = 2 : i32}}} : () -> ()
+  func.func @place() {
+    %root = "sec.place.static"() <{global = @d, place_root_id = 1 : i32, storage_identity = 1 : i32, address_space = "ordinary"}> : () -> !sec.place<!sec.decimal, "ro">
+    return
+  }
 }

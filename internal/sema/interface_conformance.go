@@ -34,8 +34,15 @@ func (a *Analyzer) bindInterfaceSelfType() func() {
 }
 
 // substituteInterfaceSelf replaces `Self` in a requirement's parameters and
-// result with the conforming type.
+// result with the conforming type. A generic implementation conforms as the
+// instance of its own parameters: `Self` of `impl Pair[T]` is `Pair[T]`.
 func substituteInterfaceSelf(required Function, conforming Type) Function {
+	if len(conforming.TypeArgs) == 0 && len(conforming.GenericParameters) != 0 && conforming.Kind != GenericType {
+		conforming.TypeArgs = make([]Type, len(conforming.GenericParameters))
+		for index, name := range conforming.GenericParameters {
+			conforming.TypeArgs[index] = Type{Name: name, Kind: GenericType}
+		}
+	}
 	substitution := map[string]Type{interfaceSelfTypeName: conforming}
 	out := required
 	out.Parameters = make([]FunctionParameter, len(required.Parameters))

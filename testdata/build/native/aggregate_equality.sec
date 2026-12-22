@@ -1,0 +1,38 @@
+// Derived equality of structs, unions and fixed arrays, nested in each other
+// (unions.md § 14, struct.md § 13, collections.md § 10).
+module main
+type Point struct { x: int, tag: string, }
+type Item union { Num(int), Pt(Point), Text(string), Pair { a: int, b: bool }, Three(int[3]), None, }
+type Grid struct { cells: int[4], kind: Item, ratio: float64, }
+fn Same(a: Item, b: Item) bool { return a == b }
+fn main() int {
+    let a := [1, 2, 3]
+    let b := [1, 2, 3]
+    if a != b { return 1 }
+    if a == [1, 2, 4] { return 2 }
+    let names := ["a", "bc"]
+    if names != ["a", "bc"] { return 3 }
+    if !Same(Item.Pt(Point{ x: 1, tag: "t" }), Item.Pt(Point{ x: 1, tag: "t" })) { return 4 }
+    if Same(Item.Pt(Point{ x: 1, tag: "t" }), Item.Pt(Point{ x: 1, tag: "u" })) { return 5 }
+    if Same(Item.Num(1), Item.None) { return 6 }
+    if !Same(Item.None, Item.None) { return 7 }
+    if !Same(Item.Pair{ a: 1, b: true }, Item.Pair{ a: 1, b: true }) { return 8 }
+    if Same(Item.Pair{ a: 1, b: true }, Item.Pair{ a: 1, b: false }) { return 9 }
+    if !Same(Item.Three([1, 2, 3]), Item.Three([1, 2, 3])) { return 10 }
+    if Same(Item.Three([1, 2, 3]), Item.Three([1, 0, 3])) { return 11 }
+    let g := Grid{ cells: [1, 2, 3, 4], kind: Item.Text("q"), ratio: 1.5 }
+    let h := Grid{ cells: [1, 2, 3, 4], kind: Item.Text("q"), ratio: 1.5 }
+    if g != h { return 12 }
+    let o: Option[int] := Some(3)
+    let p: Option[int] := None
+    if o == p { return 13 }
+    if o != Some(3) { return 14 }
+    let mut big: int8[200]
+    let mut other: int8[200]
+    if big != other { return 15 }
+    other[199] = 1
+    if big == other { return 16 }
+    let nested := [[1, 2], [3, 4]]
+    if nested != [[1, 2], [3, 4]] { return 17 }
+    return 0
+}

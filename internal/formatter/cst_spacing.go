@@ -140,6 +140,11 @@ func cstRoleEdits(text string, parsed cst.ParsedDocument, maxPadding int) []form
 				document.Elements[previous].Token.Type == lexer.COMMA {
 				continue
 			}
+			// A parameter list that ends in the bare `...` of a C variadic
+			// signature has nothing after it (ffi.md §§ 26, 51).
+			if document.Elements[previous].Token.Type == lexer.SPREAD && document.Elements[listGroup.Open].HasRole(cst.CallableParameterListOpen) {
+				continue
+			}
 			// §11(3): a parameter, type-argument, argument, element, or field
 			// list is multiline only when its closing delimiter sits on its own
 			// line; a single item that hugs the delimiters, such as

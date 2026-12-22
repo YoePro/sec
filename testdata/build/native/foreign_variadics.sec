@@ -1,0 +1,56 @@
+module main
+
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[c::char]
+@link_name("free")
+unsafe extern "C" fn release(block: RawPtr[c::char]) void
+unsafe extern "C" fn snprintf(buffer: RawPtr[c::char], size: c::ulong, format: RawPtr[c::char], ...) c::int
+unsafe extern "C" fn strcmp(left: RawPtr[c::char], right: RawPtr[c::char]) c::int
+
+// Text copies ASCII text into a new C string.
+fn Text(text: string) RawPtr[c::char] {
+    unsafe {
+        let block := malloc(128)
+        let mut index: int := 0
+        for letter in text {
+            block.Offset(index).Write(try c::char(letter) {
+                Err(_) => 63
+            })
+            index = index + 1
+        }
+        return block
+    }
+}
+
+fn main() int {
+    let small: c::schar     := -7
+    let short: c::ushort    := 65000
+    let ratio: c::float     := 1.5
+    let wide:  c::long_long := -9000000000
+    let yes:   c::bool      := true
+    unsafe {
+        let buffer  := malloc(128)
+        let format  := Text("%d %d %.2f %lld %d %s")
+        let written := snprintf(buffer, 128, format, small, short, ratio, wide, yes, format)
+        if written != 49 {
+            return 1
+        }
+        if strcmp(buffer, Text("-7 65000 1.50 -9000000000 1 %d %d %.2f %lld %d %s")) != 0 {
+            return 2
+        }
+    }
+    // Without extra arguments the call is still a C variadic call, and the
+    // compiler's own float formatting shares the symbol.
+    unsafe {
+        let buffer := malloc(128)
+        if snprintf(buffer, 128, Text("plain")) != 5 {
+            return 3
+        }
+    }
+    let shown := try (2.25).ToString() {
+        Err(_) => ""
+    }
+    if shown != "2.25" {
+        return 4
+    }
+    return 0
+}

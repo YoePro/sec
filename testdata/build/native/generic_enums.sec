@@ -1,0 +1,14 @@
+// A switch over one concrete instance of a generic enum (enums.md, Generic enums).
+module main
+fn Id[T](x: T) T { return x }
+enum Mode[T] { A, B, }
+fn Pick[T](b: bool) Mode[T] { if b { return Mode[T].A }
+    return Mode[T].B }
+fn main() int {
+    if Pick[int](true) != Mode[int].A { return 1 }
+    switch Pick[string](false) { case Mode[string].A:
+ return 2
+ case Mode[string].B:
+ return Id(0)
+ }
+}

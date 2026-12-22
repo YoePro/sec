@@ -82,10 +82,11 @@ LogicalResult verifyFunction(func::FuncOp function) {
     op->emitOpError(message);
     failed = true;
   };
-  // Fresh domains and per-block state/epoch chains.
-  for (Block &block : function.getBody()) {
+  // P19 §§126–127: deferred bodies also establish domains and have
+  // their own per-block state/epoch chains.
+  function->walk([&](Block *block) {
     llvm::DenseMap<uint32_t, ArenaStep> last;
-    for (Operation &op : block) {
+    for (Operation &op : *block) {
       auto step = arenaStep(&op);
       if (!step)
         continue;
@@ -104,7 +105,7 @@ LogicalResult verifyFunction(func::FuncOp function) {
       }
       last[step->domain] = *step;
     }
-  }
+  });
   // Section 130: sec.arena_demand_summary is compile-time metadata, one
   // entry per Arena domain this function creates.
   if (Attribute summary = function->getAttr("sec.arena_demand_summary")) {
@@ -118,9 +119,12 @@ LogicalResult verifyFunction(func::FuncOp function) {
         auto domain = fields ? fields.getAs<IntegerAttr>("domain") : IntegerAttr();
         auto kind = fields ? fields.getAs<StringAttr>("kind") : StringAttr();
         auto expression = fields ? fields.getAs<StringAttr>("expression") : StringAttr();
-        if (!domain || domain.getInt() <= 0 || !kind || !expression || expression.getValue().empty() ||
+        // Dialect v15 §10: read the nonzero i32 identity without narrowing
+        // another integer type or treating the identity as a signed count.
+        if (!domain || !domain.getType().isSignlessInteger(32) || domain.getValue().isZero() ||
+            !kind || !expression || expression.getValue().empty() ||
             (kind.getValue() != "constant" && kind.getValue() != "unknown" && kind.getValue() != "unbounded")) {
-          fail(function, "an Arena demand summary needs a domain, kind constant|unknown|unbounded and an expression");
+          fail(function, "an Arena demand summary needs a nonzero i32 domain, kind constant|unknown|unbounded and an expression");
           continue;
         }
         if ((kind.getValue() == "constant") != static_cast<bool>(fields.get("bytes")) ||
@@ -129,7 +133,7 @@ LogicalResult verifyFunction(func::FuncOp function) {
           fail(function, "constant Arena demand carries decimal bytes; unknown or unbounded demand carries none");
         if (mlir::failed(sec::verifyArenaDemandWitness(function, fields)))
           failed = true;
-        uint32_t id = static_cast<uint32_t>(domain.getInt());
+        uint32_t id = static_cast<uint32_t>(domain.getValue().getZExtValue());
         if (!summarized.insert(id).second)
           fail(function, "summarizes an Arena domain twice");
         if (!created.count(id))

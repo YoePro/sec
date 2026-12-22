@@ -1,0 +1,89 @@
+// String-backed enums over the canonical string representation: constants,
+// aliases, equality, switch, match, conversions both ways, and storage in
+// structs, arrays, unions and statics.
+module main
+
+enum Program string {
+    OneCare = "Zebra OneCare",
+    Basic = "Basic",
+    Alias = "Basic",
+    Empty = "",
+}
+
+type Order struct {
+    count: int,
+    program: Program,
+}
+
+type Choice union {
+    None2,
+    Picked(Program),
+}
+
+let mut current: Program := Program.Basic
+let table: Program[2] := [Program.OneCare, Program.Empty]
+let held: Order := Order { count: 3, program: Program.OneCare }
+
+fn Pick(p: Program) int {
+    switch p {
+    case Program.OneCare:
+        return 1
+    case Program.Basic:
+        return 2
+    case Program.Empty:
+        return 3
+    }
+}
+
+fn Match(p: Program) int {
+    return match p {
+        OneCare => 1
+        Basic => 2
+        Empty => 3
+    }
+}
+
+fn Parse(text: string) int {
+    return match Program(text) {
+        Ok(p) => Pick(p)
+        Err(_) => 40
+    }
+}
+
+fn Try(text: string) Result[Program, EnumValueError] {
+    let p := try Program(text)
+    return Ok(p)
+}
+
+fn Same(a: Program, b: Program) bool { return a == b }
+
+fn Text(p: Program) string { return string(p) }
+
+fn main() int {
+    let one := Program("Zebra OneCare")
+    if Pick(one) != 1 || Match(one) != 1 { return 1 }
+    if !Same(Program.Alias, Program.Basic) || Same(one, Program.Basic) { return 2 }
+    let both := one
+    if Text(both) == Text(Program.Basic) { return 3 }
+    if Text(one) != "Zebra OneCare" || Text(Program.Alias) != "Basic" { return 4 }
+    if Parse("Basic") != 2 || Parse("") != 3 || Parse("basic") != 40 { return 5 }
+    let back := match Try("Zebra OneCare") {
+        Ok(p) => string(p) == "Zebra OneCare"
+        Err(_) => false
+    }
+    if !back { return 6 }
+    if Pick(current) != 2 { return 7 }
+    current = Program.Empty
+    if Match(current) != 3 { return 8 }
+    if Pick(table[0]) != 1 || Pick(table[1]) != 3 { return 9 }
+    if held.count != 3 || held.program != one { return 10 }
+    let mut order := Order { count: 1, program: Program.Basic }
+    order.program = Program.OneCare
+    if string(order.program) != string(held.program) { return 11 }
+    let choice := Choice.Picked(order.program)
+    let c := match choice {
+        None2 => 0
+        Picked(p) => Pick(p)
+    }
+    return c - 1
+}

@@ -1,0 +1,113 @@
+module main
+
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[c::int]
+unsafe extern "C" fn qsort(base: RawPtr[c::int], count: c::ulong, size: c::ulong, compare: c::fn(RawPtr[c::int], RawPtr[c::int]) c::int) void
+
+@link_name("malloc")
+unsafe extern "C" fn mallocText(size: c::ulong) RawPtr[c::char]
+
+// The symbol is looked up at run time, so the call goes through a pointer.
+@link_name("dlsym")
+unsafe extern "C" fn formatter(handle: RawPtr[void], name: RawPtr[c::char]) c::fn(RawPtr[c::char], c::ulong, RawPtr[c::char], ...) c::int
+
+fn Descending(left: RawPtr[c::int], right: RawPtr[c::int]) c::int {
+    unsafe {
+        let a := left.Read()
+        let b := right.Read()
+        if a > b {
+            return -1
+        }
+        if a < b {
+            return 1
+        }
+    }
+    return 0
+}
+
+// Nine arguments: some travel on the stack on every target.
+fn Mixed(a: c::int, b: c::double, c: c::schar, d: c::ushort, e: c::long_long, f: c::float, g: c::int, h: c::int, i: c::int) c::double {
+    if a == 1 && c == -3 && d == 60000 && e == -5000000000 && g == 7 && h == 8 && i == 9 && f == 0.5 {
+        return b
+    }
+    return 0.0
+}
+
+fn Twice(value: c::int) c::int {
+    return value * 2
+}
+
+fn Negated(value: c::int) c::int {
+    return -value
+}
+
+fn Chosen(negated: bool) c::fn(c::int) c::int {
+    if negated {
+        return c::callback(Negated)
+    }
+    return c::callback(Twice)
+}
+
+fn Apply(callback: c::fn(c::int) c::int, value: c::int) c::int {
+    unsafe {
+        if callback is null {
+            return 0
+        }
+        return callback(value)
+    }
+}
+
+fn Text(text: string) RawPtr[c::char] {
+    unsafe {
+        let block := mallocText(64)
+        let mut index: int := 0
+        for letter in text {
+            block.Offset(index).Write(try c::char(letter) {
+                Err(_) => 63
+            })
+            index = index + 1
+        }
+        return block
+    }
+}
+
+fn main() int {
+    unsafe {
+        let numbers := malloc(16)
+        numbers.Write(3)
+        numbers.Offset(1).Write(-4)
+        numbers.Offset(2).Write(12)
+        numbers.Offset(3).Write(5)
+        qsort(numbers, 4, 4, c::callback(Descending))
+        if numbers.Read() != 12 || numbers.Offset(1).Read() != 5 || numbers.Offset(2).Read() != 3 || numbers.Offset(3).Read() != -4 {
+            return 1
+        }
+    }
+    if Apply(Chosen(true), 21) != -21 || Apply(Chosen(false), 21) != 42 {
+        return 2
+    }
+    unsafe {
+        if Apply(null, 21) != 0 {
+            return 3
+        }
+    }
+    let mixed := c::callback(Mixed)
+    if mixed(1, 2.25, -3, 60000, -5000000000, 0.5, 7, 8, 9) != 2.25 {
+        return 4
+    }
+    unsafe {
+        let print := formatter(null, Text("snprintf"))
+        if print is null {
+            return 5
+        }
+        let buffer := mallocText(64)
+        let small: c::schar := -7
+        let ratio: c::float := 1.5
+        if print(buffer, 64, Text("%d %.1f"), small, ratio) != 6 {
+            return 6
+        }
+        if buffer.Offset(3).Read() != 49 || buffer.Offset(5).Read() != 53 {
+            return 7
+        }
+    }
+    return 0
+}

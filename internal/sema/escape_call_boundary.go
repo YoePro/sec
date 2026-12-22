@@ -190,7 +190,7 @@ func (e *EscapeAnalysis) addForeignRetention(function Function, argument EscapeC
 // typeContainsAddress reports raw pointers and callables stored anywhere in
 // a value, including C-compatible struct fields (ffi.md § 14).
 func typeContainsAddress(typ Type, visiting map[string]bool) bool {
-	if typ.Kind == RawPtrType || typ.Kind == FunctionType {
+	if typ.Kind == RawPtrType || typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
 		return true
 	}
 	identity := typeDeclarationIdentity(typ)

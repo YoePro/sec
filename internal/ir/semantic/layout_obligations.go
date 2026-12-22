@@ -250,7 +250,11 @@ func (ctx obligationContext) representationObligation(block BlockID, op Operatio
 					record.Outcome, record.Proof = StaticallyDischarged, obligationProofConstCase
 				}
 			}
+			return record, true
 		}
+		return runtimeObligation(ObligationRepresentation, record.Detail, ctx.dominatingGuard(block, func(test Operation) bool {
+			return test.Kind == OpEnumIsDeclared && len(test.Operands) == 1 && test.Operands[0] == op.Operands[0] && test.EnumType == op.Results[0].Type
+		})), true
 	case OpNamedConvert, OpNamedConstructValidated:
 		// Only a named type with declared contracts adds an obligation; Sema's
 		// conversion plan checks every contract before the nominal value (a

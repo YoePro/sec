@@ -255,8 +255,7 @@ func (fb *functionBuilder) buildTryOperand(expr ast.Expression) (builtValue, err
 
 // isFreshOwner reports a subject expression nothing else owns.
 func isFreshOwner(expr ast.Expression) bool {
-	_, call := expr.(*ast.CallExpression)
-	return call
+	return callsForValue(expr)
 }
 
 // endFreshMatchSubject destroys a fresh subject in an arm that does not take its

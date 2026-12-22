@@ -1,0 +1,109 @@
+module main
+
+static let mut log: int := 0
+
+type Handle struct { id: int }
+impl Handle {
+    free { log = log * 10 + self.id }
+}
+
+type State union { Idle, Held(Handle) }
+
+enum E error { First, Second, Late }
+
+type Pair struct {
+    left: Handle,
+    right: Handle,
+    state: State,
+    items: int[],
+    size: int,
+}
+
+fn Open(id: int, fail: bool) Result[Handle, E] {
+    if fail { return Err(E.Second) }
+    return Ok(Handle{ id: id })
+}
+
+impl Pair {
+    init(failAt: int) E {
+        if failAt == 1 { return Err(E.First) }
+        self.right = Handle{ id: 2 }
+        self.left = try Open(1, failAt == 2)
+        self.size = 4
+        if failAt == 3 { return Err(E.Late) }
+        self.state = State.Held(Handle{ id: 3 })
+        if failAt == 4 { return Err(E.Late) }
+    }
+    init(-> left: Handle, swap: bool) {
+        if swap {
+            self.left = Handle{ id: 5 }
+            self.right <- left
+        } else {
+            self.left <- left
+            self.right = Handle{ id: 6 }
+        }
+        self.left = Handle{ id: 7 }
+        self.state = State.Idle
+    }
+}
+
+type Guard struct { inner: Handle }
+impl Guard {
+    init(fail: bool) E {
+        self.inner = Handle{ id: 8 }
+        if fail { return Err(E.Late) }
+    }
+    free { log = log * 10 + 9 }
+}
+
+fn MakePair(failAt: int) Result[Pair, E] {
+    return Ok(try new Pair(failAt))
+}
+
+fn MakeGuard(fail: bool) Result[Guard, E] {
+    let made := try new Guard(fail)
+    return Ok(<-made)
+}
+
+fn Try(failAt: int) int {
+    match MakePair(failAt) {
+        Ok(p) => { return p.size }
+        Err(e) => {
+            if e == E.First { return 100 }
+            if e == E.Second { return 200 }
+            return 300
+        }
+    }
+}
+
+fn TryGuard(fail: bool) int {
+    match MakeGuard(fail) {
+        Ok(_) => { return 1 }
+        Err(_) => { return 2 }
+    }
+}
+
+fn main() int {
+    if Try(1) != 100 || log != 0 { return 1 }
+    if Try(2) != 200 || log != 2 { return 2 }
+    log = 0
+    if Try(3) != 300 || log != 12 { return 3 }
+    log = 0
+    if Try(4) != 300 || log != 312 { return 4 }
+    log = 0
+    if Try(0) != 4 { return 5 }
+    let whole := log
+    if whole != 321 { return 6 }
+    log = 0
+    if true {
+        let p := new Pair(Handle{ id: 4 }, true)
+        if log != 5 { return 7 }
+        if p.size != 0 { return 8 }
+    }
+    if log != 547 { return 9 }
+    log = 0
+    if TryGuard(true) != 2 || log != 8 { return 10 }
+    log = 0
+    if TryGuard(false) != 1 || log != 98 { return 11 }
+    return 0
+}

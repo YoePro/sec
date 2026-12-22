@@ -1,0 +1,97 @@
+module main
+
+type Node struct {
+    value: int,
+    other: int
+}
+
+type Holder struct {
+    count: int
+}
+
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}
+
+fn Same(cell: ref mut int) ref mut int {
+    return cell
+}
+
+fn Other(node: ref mut Node) ref mut int {
+    return ref mut node.other
+}
+
+fn Pick(cell: ref mut int, ordinary: ref mut int) ref mut int {
+    *cell = 1
+    return ordinary
+}
+
+fn Second(first: ref mut int, second: ref mut int) ref mut int {
+    *first = 2
+    return second
+}
+
+fn Read(cell: ref int) ref int {
+    return cell
+}
+
+fn Fresh(arena: ref mut Arena, cell: ref mut int) Result[int, AllocationError] {
+    let next := try arena.New[int]()
+    *next = *cell + 1
+    return Ok(*next)
+}
+
+impl Holder {
+    fn Through(cell: ref mut int) ref mut int {
+        self.count += 1
+        return cell
+    }
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let node := try arena.New[Node]()
+    node.value = 3
+    let field := Other(node)
+    *field = 7
+    if node.other != 7 || node.value != 3 {
+        return Ok(1)
+    }
+    let cell := try arena.New[int]()
+    let same := Same(cell)
+    *same = 11
+    if *Read(same) != 11 {
+        return Ok(2)
+    }
+    let mut ordinary := 5
+    let picked := Pick(same, ref mut ordinary)
+    *picked += 1
+    if ordinary != 6 {
+        return Ok(3)
+    }
+    let chained := Same(Same(same))
+    *chained = 21
+    let fresh := try Fresh(ref mut arena, chained)
+    if fresh != 22 {
+        return Ok(4)
+    }
+    let mut holder := Holder{count: 0}
+    let last := holder.Through(chained)
+    *last += 1
+    if *last != 22 || holder.count != 1 {
+        return Ok(5)
+    }
+    let mut second := try Arena.WithCapacity(64)
+    let foreign := try second.New[int]()
+    *foreign = 30
+    let chosen := Second(chained, foreign)
+    arena.Reset()
+    *chosen += 1
+    if *foreign != 31 {
+        return Ok(6)
+    }
+    return Ok(0)
+}

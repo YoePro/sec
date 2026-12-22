@@ -1,0 +1,29 @@
+module main
+
+fn Pick(o: Option[uint], t: string) Option[string] {
+    return match o {
+        Some(i) => {
+            if i > 2u {
+                return None()
+            }
+            return Some(t)
+        }
+        None => {
+            return Some("x")
+        }
+    }
+}
+
+fn main() int {
+    match Pick(Some(1u), "ab") {
+        Some(s) => {
+            if s.Len != 2u {
+                return 1
+            }
+            return 0
+        }
+        None => {
+            return 9
+        }
+    }
+}

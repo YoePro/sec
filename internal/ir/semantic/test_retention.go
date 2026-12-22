@@ -65,6 +65,36 @@ func RetainReachable(modules []*Module, root func(*Function) bool) {
 			module.Functions[index] = nil
 		}
 		module.Functions = kept
+		module.retainCallABIs()
+	}
+}
+
+// retainCallABIs drops the call ABI records of removed functions and numbers
+// the remaining ones anew, so that every record still belongs to a function.
+// Rules: rules/tooling/testing.md — § 28.7; package25 §§ 35, 38.
+func (m *Module) retainCallABIs() {
+	functions := map[FunctionID]bool{}
+	for _, function := range m.Functions {
+		functions[function.ID] = true
+	}
+	renumbered := map[CallABIRefID]CallABIRefID{}
+	kept := m.CallABIs[:0]
+	for _, record := range m.CallABIs {
+		if !functions[record.Function] {
+			continue
+		}
+		old := record.ID
+		record.ID = CallABIRefID(len(kept) + 1)
+		renumbered[old] = record.ID
+		kept = append(kept, record)
+	}
+	m.CallABIs = kept
+	for _, function := range m.Functions {
+		function.CallABI = renumbered[function.CallABI]
+		_ = eachOperation(function.Blocks, func(op *Operation) error {
+			op.CallABI = renumbered[op.CallABI]
+			return nil
+		})
 	}
 }
 

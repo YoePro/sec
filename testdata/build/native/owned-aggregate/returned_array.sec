@@ -1,0 +1,42 @@
+// An owning array of Arena holders grows in a callee and returns in Result.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+fn Many(count: int) Result[Holder[], AllocationError] {
+    let mut all: Holder[]
+    for i in 0..<count {
+        let one := try Make(i)
+        match all.Append(<-one) {
+            Ok(_) => {}
+            Err(_) => return Err(AllocationError.OutOfMemory)
+        }
+    }
+    return Ok(<-all)
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut got := try Many(4)
+    let mut sum := 0
+    for i in 0..<4 {
+        sum = sum + got[i].id
+    }
+    got[1].id = 10
+    got[3] = try Make(7)
+    return Ok(sum + got[1].id + got[3].id - 23)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

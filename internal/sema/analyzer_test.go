@@ -2280,15 +2280,18 @@ module main
 type Packet12 register[12] { Value: bit[12] }
 
 fn Exact(raw: uint8) Packet12 { return Packet12(raw) }
-fn Checked(raw: uint16) Result[Packet12, ArithmeticError] { return Ok(try Packet12(raw)) }
-fn Handled(raw: uint16) Result[Packet12, ArithmeticError] { return Ok(try Packet12(raw)) }
+fn Checked(raw: uint16) Result[Packet12, ConversionError] { return Ok(try Packet12(raw)) }
+fn Handled(raw: uint16) Result[Packet12, ConversionError] { return Ok(try Packet12(raw)) }
+
+fn Unprotected(raw: uint16) Packet12 { return Packet12(raw) }
 
 let valid := Packet12(0xFFF)
 let invalid := Packet12(0x1000)
 `
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"integer value 4096 does not fit register Packet12: its bit pattern needs more than 12 bits at 11:25",
+		"integer value 4096 does not fit register Packet12: its bit pattern needs more than 12 bits at 13:25",
+		"converting uint16 to Packet12 may fail with ConversionError.OutOfRange and requires try at 10:47",
 	})
 }
 

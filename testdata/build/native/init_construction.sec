@@ -1,0 +1,68 @@
+module main
+
+type Mode union { Off, On(int) }
+
+type Counter struct {
+    start: int,
+    step: int,
+    mode: Mode,
+}
+
+enum E error { Bad, Worse }
+
+impl Counter {
+    init(start: int, step: int) {
+        self.start = start
+        self.step = step
+        mode = Mode.On(start + step)
+    }
+    init(start: int) {
+        self.start = start
+        if start > 10 {
+            self.mode = Mode.Off
+            return
+        }
+        self.step += 2
+        self.mode = Mode.On(1)
+    }
+    init(text: bool) E {
+        if text {
+            return Err(E.Worse)
+        }
+        self.start = 7
+        self.mode = Mode.Off
+    }
+    fn Sum() int {
+        match self.mode {
+            Mode.On(n) => { return self.start + self.step + n }
+            Mode.Off => { return self.start + self.step }
+        }
+    }
+}
+
+type Plain struct { a: int, b: int }
+
+fn Make(fail: bool) Result[Counter, E] {
+    let c := try new Counter(fail)
+    return Ok(c)
+}
+
+fn main() int {
+    let a := new Counter(1, 2)
+    if a.Sum() != 6 { return 1 }
+    let b := new Counter(11)
+    if b.Sum() != 11 { return 2 }
+    let c := new Counter(3)
+    if c.Sum() != 6 { return 3 }
+    match Make(true) {
+        Ok(_) => { return 4 }
+        Err(e) => { if e != E.Worse { return 5 } }
+    }
+    match Make(false) {
+        Ok(k) => { if k.Sum() != 7 { return 6 } }
+        Err(_) => { return 7 }
+    }
+    let p := new Plain()
+    if p.a != 0 || p.b != 0 { return 8 }
+    return 0
+}

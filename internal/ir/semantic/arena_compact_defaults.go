@@ -45,47 +45,9 @@ func (fb *functionBuilder) buildCompactArenaDefault(typ sema.Type, value sema.De
 		return builtValue{id: result.ID, typ: typeID}, nil
 	}
 	if value.Kind == sema.UnionDefault && sema.DefaultResolutionHasArena(value) {
-		definition, ok := fb.owner.unionDefinition(typeID)
-		if !ok {
-			return builtValue{}, fmt.Errorf("compact union default has no definition")
-		}
-		var variant sema.UnionVariant
-		var index int
-		found := false
-		for i, candidate := range typ.UnionVariants {
-			if candidate.Name == value.Variant {
-				variant, index, found = candidate, i, true
-				break
-			}
-		}
-		if !found {
-			return builtValue{}, fmt.Errorf("compact union default has no selected variant")
-		}
-		op := Operation{Kind: OpUnionConstruct, UnionVariant: UnionVariantIndex(index), Location: loc}
-		add := func(v builtValue) {
-			op.Operands = append(op.Operands, v.id)
-			action := UnionPayloadConstructDirect
-			if ownedCopyClass(fb.owner.module, v.typ) == "trivial" && trivialDestruction(fb.owner.module, v.typ) {
-				action = UnionPayloadCopyTrivial
-			}
-			op.PayloadActions = append(op.PayloadActions, action)
-		}
-		if value.Payload != nil && variant.Payload != nil {
-			child, err := fb.buildCompactArenaDefault(*variant.Payload, *value.Payload, plan, path+"/payload")
-			if err != nil {
-				return builtValue{}, err
-			}
-			add(child)
-		}
-		for i, field := range value.Fields {
-			child, err := fb.buildCompactArenaDefault(variant.PayloadFields[i].Type, field.Value, plan, fmt.Sprintf("%s/field%d", path, i))
-			if err != nil {
-				return builtValue{}, err
-			}
-			add(child)
-			op.UnionFields = append(op.UnionFields, definition.Variants[index].PayloadFields[i].Name)
-		}
-		return fb.result(op, typeID), nil
+		return fb.buildUnionDefault(typ, value, loc, func(child sema.Type, resolved sema.DefaultResolution, step string) (builtValue, error) {
+			return fb.buildCompactArenaDefault(child, resolved, plan, path+"/"+step)
+		})
 	}
 	if value.Kind == sema.StructDefault && sema.DefaultResolutionHasArena(value) {
 		op := Operation{Kind: OpStructConstruct, Location: loc}

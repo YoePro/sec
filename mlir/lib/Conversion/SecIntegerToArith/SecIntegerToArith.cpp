@@ -70,7 +70,7 @@ bool isCheckedIntegerOperation(Operation *operation) {
   // A named string keeps its descriptor for sec-lower-strings (P23 § 6).
   // A named fixed array keeps its array for sec-lower-tagged-values.
   if (isa<sec::NamedConvertOp>(operation) &&
-      isa<sec::StringType, sec::ArrayType>(namedCarrier(operation->getOperand(0).getType())))
+      isa<sec::StringType, sec::ArrayType, sec::RawPtrType>(namedCarrier(operation->getOperand(0).getType())))
     return false;
   return isa<sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
              sec::IntBinaryCheckedOp, sec::IntBitNotOp, sec::IntBitwiseOp,
@@ -157,6 +157,10 @@ bool scalarKindMatchesInteger(StringRef kind, IntegerType type) {
     return isSigned && (width == 32 || width == 64);
   if (kind == "uint")
     return !isSigned && (width == 32 || width == 64);
+  // A C scalar's width and signedness follow the selected C data model, which
+  // chose the type (abi.md § 19).
+  if (kind.starts_with("c::"))
+    return width == 8 || width == 16 || width == 32 || width == 64;
 
   struct FixedKind {
     StringLiteral name;
@@ -570,6 +574,25 @@ public:
       result =
           arith::TruncIOp::create(rewriter, op.getLoc(), to, value).getResult();
     rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
+// The C default argument promotion Sema chose (ffi.md § 27; dialect v21 § 13).
+class VarargPromoteLowering final : public OpConversionPattern<sec::ABIVarargPromoteOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult matchAndRewrite(sec::ABIVarargPromoteOp op, OpAdaptor adaptor, ConversionPatternRewriter &rewriter) const override {
+    Value value = adaptor.getValue();
+    Type to = getTypeConverter()->convertType(op.getResult().getType());
+    if (op.getPromotion() == "float-to-double")
+      value = arith::ExtFOp::create(rewriter, op.getLoc(), to, value);
+    else if (op.getPromotion() == "signed-to-int")
+      value = arith::ExtSIOp::create(rewriter, op.getLoc(), to, value);
+    else if (op.getPromotion() != "none")
+      value = arith::ExtUIOp::create(rewriter, op.getLoc(), to, value);
+    rewriter.replaceOp(op, value);
     return success();
   }
 };
@@ -1246,7 +1269,7 @@ public:
              !isPlainSemanticInteger(storage.getElementType()) ||
              sec::isReferenceDependentStorage(op.getStorage());
     });
-    target.addIllegalOp<sec::NumericConvertExactOp,
+    target.addIllegalOp<sec::ABIVarargPromoteOp, sec::NumericConvertExactOp,
                         sec::NumericConvertCheckedOp>();
     target.addDynamicallyLegalOp<sec::StaticLoadOp, sec::StaticStoreOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
@@ -1256,7 +1279,7 @@ public:
                         sec::IntCmpOp>();
     // A named string conversion stays for sec-lower-strings (P23 § 6).
     target.addDynamicallyLegalOp<sec::NamedConvertOp>([](Operation *op) {
-      return isa<sec::StringType, sec::ArrayType>(namedCarrier(op->getOperand(0).getType()));
+      return isa<sec::StringType, sec::ArrayType, sec::RawPtrType>(namedCarrier(op->getOperand(0).getType()));
     });
     target.addDynamicallyLegalOp<sec::IntBitExtractOp>(
         [](Operation *op) { return feedsRegisterConversion(op); });
@@ -1290,7 +1313,7 @@ public:
                  SecIntegerStoreLowering,
                  SecCallTypeLowering<sec::CallDirectOp>,
                  SecCallTypeLowering<sec::CallForeignOp>, SecConstIntLowering,
-                 ArithConstantTypeLowering, NumericConvertExactLowering,
+                 ArithConstantTypeLowering, NumericConvertExactLowering, VarargPromoteLowering,
                  NumericConvertCheckedLowering>(
         typeConverter, context);
     for (StringRef name : {sec::StaticLoadOp::getOperationName(),
@@ -1328,6 +1351,11 @@ public:
         if ((isa<sec::NamedType>(fromType) || isa<sec::NamedType>(toType)) &&
             isa<FloatType>(namedCarrier(fromType)) &&
             namedCarrier(fromType) == namedCarrier(toType))
+          return WalkResult::advance();
+        // The string descriptor behind a view (sec-lower-references);
+        // sec-lower-strings gives both sides the same type and folds it.
+        if ((isa<sec::StringType>(fromType) && toType.getDialect().getNamespace() == "llvm") ||
+            (isa<sec::StringType>(toType) && fromType.getDialect().getNamespace() == "llvm"))
           return WalkResult::advance();
       }
       // A named integer storage boundary bridges like its carrier.

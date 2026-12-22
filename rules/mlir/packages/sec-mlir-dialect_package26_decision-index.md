@@ -16,7 +16,7 @@ Consult current checkout `missing-decisions.yaml` plus locally uncommitted corre
 
 ## § 2. MD-070 already open
 
-Existing decision on source-level `RawPtr` ↔ `ref` conversion spelling and proof facts. (Note 2026-10-22: MD-070 has since been decided and applied: `RawPtr[T].AsRef` / `AsRefMut`, `raw_pointers.md` § 18A. Its Semantic IR operation remains a capability boundary.) Do not create P26-D1 for it; block only exposed conversion API, not P25-proven internal foreign call adapters.
+Existing decision on source-level `RawPtr` ↔ `ref` conversion spelling and proof facts. (Note 2026-10-22: MD-070 has since been decided and applied: `RawPtr[T].AsRef` / `AsRefMut`, `raw_pointers.md` § 18A. Its Semantic IR operation is `ref.from-raw` since 2026-12-22.) Do not create P26-D1 for it; block only exposed conversion API, not P25-proven internal foreign call adapters.
 
 ## § 3. MD-019 already open
 
@@ -33,6 +33,8 @@ MD-061 reborrow of referent through safe reference holder; recent corrected slic
 ## § 6. New P26-D#
 
 **None created.** If implementation reveals a genuinely new normative fork, create one standalone `P26-D1.md`, then sequential IDs, with authority, alternatives, recommendation, impact, and explicit no-implementation gate, for later user migration to MD-###.
+
+**Implementation decision 2026-12-22.** Schema 22 is not installed. The existing schema-21 operations and attributes carry the P26 contracts (package book §§ 40-41), so new names would only be synonyms.
 
 ## § 7. Additional open gate (installation note 2026-10-20)
 

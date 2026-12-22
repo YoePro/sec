@@ -1,0 +1,58 @@
+module main
+
+type Color enum {
+    Red   = 3,
+    Green = 5,
+}
+
+type Entry struct {
+    name:  string,
+    color: Color,
+    value: int,
+}
+
+let hello: string := "hej"
+let single: Color := Color.Green
+let names: string[3] := ["ett", "två", ""]
+let entries: Entry[2] := [
+    Entry { name: "a", color: Color.Red, value: 1 },
+    Entry { name: "bc", color: Color.Green, value: 2 },
+]
+let mut current: string := "first"
+let mut slots: Entry[2] := [
+    Entry { name: "", color: Color.Red, value: 0 },
+    Entry { name: "x", color: Color.Red, value: 0 },
+]
+
+fn NameAt(i: uint) string {
+    return names[i]
+}
+
+fn ColorAt(i: uint) Color {
+    return entries[i].color
+}
+
+fn Update(i: uint) void {
+    current = names[i]
+    slots[i] = entries[i]
+}
+
+fn main() int {
+    if hello != "hej" || NameAt(1u) != "två" || NameAt(2u).Len != 0u {
+        return 1
+    }
+    if single != Color.Green || ColorAt(0u) != Color.Red || ColorAt(1u) != Color.Green {
+        return 2
+    }
+    if entries[1].name != "bc" || entries[1].value != 2 {
+        return 3
+    }
+    if current != "first" {
+        return 4
+    }
+    Update(1u)
+    if current != "två" || slots[1].name != "bc" || slots[1].color != Color.Green || slots[0].name.Len != 0u {
+        return 5
+    }
+    return 0
+}

@@ -5,6 +5,7 @@ include "mlir/IR/OpBase.td"
 include "mlir/IR/SymbolInterfaces.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
 include "sec/Dialect/Sec/SecDialect.td"
+include "sec/Dialect/Sec/SecAttributes.td"
 
 class Sec_Op<string mnemonic, list<Trait> traits = []>
     : Op<Sec_Dialect, mnemonic, traits>;
@@ -597,6 +598,15 @@ def Sec_EnumFromIntegerOp : Sec_Op<"enum.from_integer", [Pure]> {
   let hasVerifier = 1;
 }
 
+// Whether an integer of the closed enum's carrier is one of its declared
+// values (enums.md section 12.3); the true edge admits enum.from_integer.
+def Sec_EnumIsDeclaredOp : Sec_Op<"enum.is_declared", [Pure]> {
+  let summary = "Test an integer against the declared values of a closed enum";
+  let arguments = (ins TypeAttr:$enum_type, AnyType:$value);
+  let results = (outs I1:$result);
+  let hasVerifier = 1;
+}
+
 def Sec_EnumToIntegerOp : Sec_Op<"enum.to_integer", [Pure]> {
   let summary = "Explicit validated enum-to-integer conversion";
   let arguments = (ins AnyType:$value);
@@ -604,8 +614,25 @@ def Sec_EnumToIntegerOp : Sec_Op<"enum.to_integer", [Pure]> {
   let hasVerifier = 1;
 }
 
+// A string-backed enum and its declared string value (enums.md sections
+// 12.5-12.6, 19). from_string takes a declared constant or a string on the
+// true edge of its enum.is_declared test.
+def Sec_EnumFromStringOp : Sec_Op<"enum.from_string", [Pure]> {
+  let summary = "Admit a declared string value as its enum";
+  let arguments = (ins AnyType:$value);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
+def Sec_EnumToStringOp : Sec_Op<"enum.to_string", [Pure]> {
+  let summary = "The declared string value of a string-backed enum";
+  let arguments = (ins AnyType:$value);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
 def Sec_EnumCmpOp : Sec_Op<"enum.cmp", [Pure]> {
-  let summary = "Same-enum numeric equality comparison";
+  let summary = "Same-enum value equality comparison";
   let arguments = (ins StrAttr:$predicate, AnyType:$left, AnyType:$right);
   let results = (outs I1:$result);
   let hasVerifier = 1;
@@ -881,6 +908,16 @@ def Sec_RefReborrowMutOp : Sec_Op<"ref.reborrow_mut"> {
   let hasVerifier = 1;
 }
 
+// RawPtr.AsRef and RawPtr.AsRefMut: the only raw-to-safe conversion. The
+// validity proof names the unsafe caller's contract; no check is emitted.
+// Rules: rules/memory/raw_pointers.md sections 18, 18A.
+def Sec_RefFromRawOp : Sec_Op<"ref.from_raw"> {
+  let summary = "Form a direct reference from a raw pointer under the unsafe caller's contract";
+  let arguments = !con(Sec_ReferenceMetadata, (ins AnyType:$pointer));
+  let results = (outs AnyType:$reference);
+  let hasVerifier = 1;
+}
+
 // Schema 12 reuses the direct-reference predicate for shared/mutable slices.
 // Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v12.md section 21.
 def Sec_RefIsValidOp : Sec_Op<"ref.is_valid"> {
@@ -970,6 +1007,7 @@ include "sec/Dialect/Sec/SecOwnershipOps.td"
 include "sec/Dialect/Sec/SecDynamicArrayOps.td"
 include "sec/Dialect/Sec/SecArenaOps.td"
 include "sec/Dialect/Sec/SecLayoutOps.td"
+include "sec/Dialect/Sec/SecCallABIOps.td"
 include "sec/Dialect/Sec/SecRawPointerOps.td"
 
 // MD-114 §6: pure detached values; no hardware or physical representation.

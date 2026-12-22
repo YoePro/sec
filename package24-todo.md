@@ -174,17 +174,17 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   | Scalars, fixed widths, plain `int`/`uint`/`float` | complete | yes | — |
   | Structs, fixed arrays `T[N]` | complete | yes (trivial values, places, `for`) | — |
   | Integer enums, named carriers | complete | yes | — |
-  | Bit-backed enums | complete (P24-21) | no (`unsupported_bit_enum.sec`) | lowering |
-  | Unions/`Option`/`Result` | complete | yes, tagged values; payload destruction no | P24-47 |
+  | Bit-backed enums | complete (P24-21) | yes, 2026-12-22 (`bit_enum.sec`) | lowering |
+  | Unions/`Option`/`Result` | complete | yes, tagged values, with destruction of owned payloads (2026-12-22) | — |
   | P21 decimal/decimal128 | complete | yes | — |
   | P22 named contracts | complete | yes | — |
   | P23 strings (static/value descriptor) | complete | yes: search, positions, size, traversal | runtime concat P27 |
   | Raw pointers | complete | yes | — |
   | P15 refs/places | descriptor policy selected | no (package 15 > 14) | P24-48 → P26 |
   | P16 slices | proven-epoch selected | no | MD-167, P26 |
-  | P17 ownership/destruction | facts | defers and owned Arenas (2026-12-21); other plan kinds no | package 17 lowering |
-  | P18 dynamic arrays | descriptor | no | P24-48 |
-  | P19 Arena values | complete (§ 21(8), decided 2026-12-19) | owned WithCapacity/Growable and default Arena{}, also received by value or through ref/ref mut Arena (P26-07 slice), with Reset, HasResetHeadroom, Release, destruction (2026-12-21); New of a scalar, integer enum, fixed array or struct of them on a fixed, growable, default, received or caller-supplied Arena (P26-08/16 slice, 2026-12-21); FromBuffer, New of unions/strings/other T, Alloc (MD-167) no | `lowering.arena`, P24-48 |
+  | P17 ownership/destruction | facts | defers, owned Arenas and every structural plan over them, with partial and conditional moves (2026-12-22); custom `free` and per-execution registrations no | memory.yaml `lowering.destruction` |
+  | P18 dynamic arrays | descriptor | yes (2026-12-22), except elements with a custom `free`: growth, reads, writes, range append, RemoveAt, Clear, fill, membership, moves, payloads, element fields | P26 |
+  | P19 Arena values | complete (§ 21(8), decided 2026-12-19) | owned WithCapacity/Growable and default Arena{}, also received by value or through ref/ref mut Arena (P26-07 slice), with Reset, HasResetHeadroom, Release, destruction (2026-12-21); New of a scalar, integer enum, fixed array or struct of them on a fixed, growable, default, received or caller-supplied Arena (P26-08/16 slice, 2026-12-21); FromBuffer, New of unions/strings/other T, Alloc (MD-167) no | `lowering.arena`, P26 |
 ## B. Credit existing target and frontend foundations
 
 - [x] P24-06 — Use `layout.ResolvedScalarPlan` and platform target definitions
@@ -1007,7 +1007,7 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   placement and destruction move with their own physical lowering: owning
   dynamic arrays and the Arena value to P24-48, Owner/owned backing to
   P26-15, references and slices to P26-07/08/14/16.
-- [ ] P24-48 — Lower refs, slices, dynamic arrays, strings and Arenas only when
+- [x] P24-48 — Lower refs, slices, dynamic arrays, strings and Arenas only when
   their selected descriptor policy plus runtime protection/lifetime/provider
   form exists. Do not synthesize `(ptr,epoch)` or `(ptr,len)` defaults, hidden
   heap allocation or C-string contracts. Extend `VerifyExecutableLayout` to
@@ -1049,12 +1049,29 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
      MD-140 exhaustion panic, HasResetHeadroom, Release and implicit
      destruction freeing every backing exactly once (allocation.yaml split
      3/5, closed).
-  3. Owning dynamic arrays natively over {data, len, capacity, allocator}
+  3. [done 2026-12-22] Owning dynamic arrays natively over {data, len, capacity, allocator}
      (collections.yaml `frontend.collections`, the array/slice/list lowering
      item); explicit New/Alloc stays P26 (allocation.yaml split 2/5).
-  4. The P23-33 string-to-array conversions on top of step 3 (memory.yaml
+     Pass `sec-lower-dynamic-arrays` (sec_mlir_dialect_v20.md § 14); also as
+     Result/Option/union payload, struct field, owned parameter and return.
+     Tests: TestDynamicArraysRun, TestDynamicArrayRefusedAllocation,
+     TestDynamicArrayNativeBoundaries, lit dynamic-arrays.mlir.
+  4. [done 2026-12-22] The P23-33 string-to-array conversions on top of step 3 (memory.yaml
      `frontend.layout`).
-  Tagged payloads of these types land with steps 1-3.
+  5. [done 2026-12-22] Elements, fields and payloads that need their own
+     destruction (an Arena in an array, struct, union, Result or Option), and
+     `VerifyExecutableLayout` over the owned descriptors (string, dynamic
+     array, Arena) from schema 20; references and slices join it in P26.
+     Pass `sec-lower-destruction` and the moved-part flags of
+     `sec-lower-cleanups` (sec_mlir_dialect_v20.md § 15); reads and writes
+     below an owning array's element (`grid[0][1]`, `points[0].X = 1`).
+     Tests: TestOwnedAggregatesRunAndReleaseOnce (exit status and allocation
+     balance), TestExecutableLayoutGateCoversOwnedDescriptors, lit
+     owned-destruction.mlir. Outside this item, tracked in governance:
+     recursive types through an owning array (lowering.yaml
+     `semantic-ir.compiler-pipeline`), Arena members on a field Place
+     (memory.yaml `frontend.arena`) and custom `free` (memory.yaml
+     `lowering.destruction`).
 - [x] P24-49 — Fold plan-resolved static type layout queries to exact `uint`
   constants and route LSP/`sec analyse` through the same facts. Preserve the
   semantic distinction between string value payload size and descriptor type
@@ -1194,7 +1211,7 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   Done 2026-12-19. Parity: `TestLayoutQueryParityAcrossTargets` (cmd/compiler) runs `sec analyse --verbose` and `sec emit-ir` on linux-amd64, linux-arm64 and linux-armv7 and requires every reported `T.SizeOf` to equal the Semantic IR `uint` constant at the same position, with the target label, and two runs to print identical reports; `TestLayoutQueryHover` (cmd/lsp) shows the same `LayoutQueryFact.Display` text; `TestLayoutQueryFactsFollowThePlan` (internal/sema) covers amd64/armv7 and the planless case. Deterministic printing: P24-42 parse/print fixtures and `TestResolverWarmHitsAndSnapshotIDsAreStable`. Mock target matrix: the internal/layout tests use `layoutTestPlan` with 32/64-bit, big-endian, address-domain, alignment and reference-policy variants (P24-15/51). Commands run 2026-12-19: see P24-02 plus `go test ./internal/sema -run TestLayoutQueryFacts`, `./internal/layout`, `./cmd/compiler -run 'Analyse|SizeOf|StringSize|LayoutQuery'`, `./cmd/lsp -run 'Hover|Layout|SizeOf|Analyse'`, traceability and vet. Not run: full cmd/compiler, full cmd/lsp and `go test ./...` (owner rule: targeted subsets only).
 ## J. Acceptance, governance and handoff
 
-- [ ] P24-59 — Reconcile P24 acceptance by phase. Existing scalar-plan and
+- [x] P24-59 — Reconcile P24 acceptance by phase. Existing scalar-plan and
   recursive-layout source analysis do not satisfy the canonical resolver,
   layout-sensitive IR, schema 20 or representation-lowering boundary.
 
@@ -1202,14 +1219,19 @@ packing syntax, MMIO/volatile access strategy, raw serialization, implicit
   schema 14, which has no `sec.layouts`; the layout realization check of
   P24-44/45 applies to schema-20 modules (explicit, test-selected).
   Promoting the native default to schema 20 belongs to this acceptance.
-- [ ] P24-60 — Update only `frontend.layout`, `semantic-ir.layout`,
+- [x] P24-60 — Update only `frontend.layout`, `semantic-ir.layout`,
   `lowering.layout`, `platform.layout` and `tooling.layout` in
   `governance/memory.yaml`, plus `language-rulebook-status.md`, with exact
   evidence, capability boundaries and no duplicate IDs.
-- [ ] P24-61 — Produce the required implementation report: snapshot,
+- [x] P24-61 — Produce the required implementation report: snapshot,
   predecessor truth, source authority, resolver/key/cache inventory, supported
   layouts/policies, IR/schema/pass behavior, verifier and test evidence,
   unresolved MD-019/MD-109 gates, deviations and P25 handoff.
+
+  Evidence (2026-12-22): `rules/mlir/packages/sec-mlir-dialect_package24-implementation-report.md`
+  (P24-59 acceptance by phase, P24-61 report), the five `*.layout` entries of
+  `governance/memory.yaml` and the layout row of the rulebook status (P24-60).
+  Every CLI route emits schema 20.
 
 ## Recommended execution order
 

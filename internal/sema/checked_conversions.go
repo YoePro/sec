@@ -53,7 +53,7 @@ type checkedConversion struct {
 //   - rules/platform/ffi.md — §8 "C-to-Sec and Sec-to-C scalar conversions"
 //   - rules/corrections/applied/md012-md022-conversion-errors-ffi-literals-correction-20261008.md — §2.5, §4.1–4.8
 func (a *Analyzer) recordCheckedConversion(call *ast.CallExpression, target, source Type) {
-	// Without try, a contract failure panics (contracts.md § 12(2)–(3),
+	// Without try, a contract failure panics (contracts.md § 12(2)–(4),
 	// types.md § 45A(3), MD-131); the conversion effect records it.
 	if call == nil || len(call.Arguments) != 1 || len(target.Contracts) > 0 ||
 		hasUnitSemantics(target) || hasUnitSemantics(source) {

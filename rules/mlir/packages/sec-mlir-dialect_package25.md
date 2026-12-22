@@ -1,8 +1,8 @@
 # Sec MLIR Program — Package 25: Callable ABI Classification and Foreign Representation Boundary
 
-- **Status:** Implementation specification; not an implementation claim
+- **Status:** Implemented for package 25 (2026-12-22); the implementation report names what stays refused
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
+- **Last updated:** 2026-12-22
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/packages/sec-mlir-dialect_package25.md`

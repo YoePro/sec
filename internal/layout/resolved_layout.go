@@ -50,6 +50,9 @@ const (
 	// LayoutAtomic is the storage of Atomic[T] over its contained carrier
 	// (MD-095; layout.md § 47.6).
 	LayoutAtomic LayoutKind = "atomic"
+	// LayoutRegister is the exact-byte storage of a detached register[N]
+	// value (layout.md § 17(6)-(8)).
+	LayoutRegister LayoutKind = "register"
 )
 
 // LayoutStability states the scope of a proven representation guarantee.
@@ -126,9 +129,13 @@ type LayoutRequirement struct {
 	// EnumBitWidth is N of a bit-backed enum `enum E bit[N]`; zero for every
 	// other enum. Such an enum is open over 0 ..= 2^N - 1 (layout.md § 14(3a)).
 	EnumBitWidth uint16
+	// RegisterBitWidth is N of a register[N] type and RegisterByteOrder its
+	// written "little-endian" or "big-endian"; empty is the plan's own order.
+	RegisterBitWidth  uint16
+	RegisterByteOrder string
 	// Descriptor names the descriptor family of a LayoutDescriptor
 	// requirement: "string", "slice", "dynamic-array", "reference" or
-	// "rawptr" (layout.md §§ 20(6), 21(6)-(7), 22(6), 23(5)); any other
+	// "rawptr", "c-function" (layout.md §§ 20(6), 21(6)-(7), 22(6), 23(5)); any other
 	// family stays unsupported until its representation is selected.
 	Descriptor string
 	// ReferencePolicy selects a "reference" descriptor's representation:
@@ -207,8 +214,12 @@ type ResolvedLayout struct {
 	Descriptor    string
 	// OpenBitWidth is N of a bit-backed enum stored outside a register
 	// layout: every value 0 ..= 2^N - 1 in the low N carrier bits is valid
-	// (layout.md § 14(3a)); zero for every other layout.
+	// (layout.md § 14(3a)), and N of a register[N] value (§ 17(8)); zero for
+	// every other layout.
 	OpenBitWidth uint16 `json:",omitempty"`
+	// ByteOrder orders the stored bytes of a register[N] value: its declared
+	// order, or the plan's; empty for every other layout (§ 17(7)).
+	ByteOrder Endianness `json:",omitempty"`
 	// ReferencePolicy and AddressDomain record the selected reference
 	// representation and RawPtr address domain (layout.md §§ 22(6), 23(5)).
 	ReferencePolicy string

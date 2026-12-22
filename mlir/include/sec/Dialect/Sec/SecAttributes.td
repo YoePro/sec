@@ -78,6 +78,18 @@ def Sec_LayoutRefAttr : Sec_Attr<"LayoutRef", "layout"> {
   let genVerifyDecl = 1;
 }
 
+// Schema 21 (SEC-MLIR-P25, dialect v21 § 3): the typed reference of a function
+// or direct call to one immutable call contract of sec.abi.call_plans.
+def Sec_CallPlanRefAttr : Sec_Attr<"CallPlanRef", "abi.call_plan"> {
+  let summary = "Plan-scoped reference to one physical call contract";
+  let parameters = (ins
+    "uint32_t":$id,
+    "::mlir::StringAttr":$fingerprint
+  );
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+}
+
 // MD-114 §§2–3,7: one typed module registry and independent field-write proof.
 def Sec_RegisterFieldAttr : Sec_Attr<"RegisterField", "register_field"> {
   let parameters = (ins "uint32_t":$ordinal, "::mlir::StringAttr":$name,

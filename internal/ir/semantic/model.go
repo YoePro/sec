@@ -113,12 +113,17 @@ type EnumRepresentationKind string
 const (
 	EnumRepresentationInteger   EnumRepresentationKind = "integer"
 	EnumRepresentationBitBacked EnumRepresentationKind = "bit-backed"
+	// EnumRepresentationString is a closed enum over the canonical string
+	// representation (rules/declarations/enums.md § 19).
+	EnumRepresentationString EnumRepresentationKind = "string"
 )
 
 type EnumCase struct {
-	ID       EnumCaseID
-	Name     string
-	Value    *big.Int
+	ID    EnumCaseID
+	Name  string
+	Value *big.Int
+	// Text is the declared value of a string-backed case; Value is nil then.
+	Text     *string `json:",omitempty"`
 	Location Location
 }
 
@@ -316,6 +321,9 @@ type Module struct {
 	// module materializes, copied from Sema's resolver under LayoutPlan.
 	LayoutPlan *layout.CompilationPlanLayoutKey `json:",omitempty"`
 	Layouts    []LayoutRecord                   `json:",omitempty"`
+	// CallABIs is the read-only call ABI table of the same plan
+	// (P25-28; call_abi.go): one record per function.
+	CallABIs []CallABIRecord `json:",omitempty"`
 }
 
 // ConversionProof is the Sema-established exactness contract carried by
@@ -364,11 +372,24 @@ type Function struct {
 	// imported declaration; empty otherwise.
 	DefiningModule string
 	ABI            string
-	Entry          BlockID
-	Blocks         []*Block
-	Storages       []Storage
-	Matches        []MatchRecord
-	Loops          []LoopRecord
+	// CVariadic marks a foreign declaration with a bare final `...`; its calls
+	// may have more operands than it has parameters.
+	// Rules: rules/platform/ffi.md — §§ 26–27.
+	CVariadic bool `json:",omitempty"`
+	// CPointerCallee marks the declaration that stands for the callee of a
+	// call through one C function-pointer type: its first parameter is the
+	// pointer, and it has no symbol. CallbackOf names the callable a private
+	// C callback bridge calls (c_function_pointers.go).
+	CPointerCallee bool       `json:",omitempty"`
+	CallbackOf     FunctionID `json:",omitempty"`
+	// CallABI names the function's call ABI record; the source signature
+	// above is never rewritten to it (package25 § 38).
+	CallABI  CallABIRefID `json:",omitzero"`
+	Entry    BlockID
+	Blocks   []*Block
+	Storages []Storage
+	Matches  []MatchRecord
+	Loops    []LoopRecord
 	// BlockExpressions are the local result continuations of the
 	// function's block expressions (grammar.md § 67A).
 	BlockExpressions []BlockExpressionRecord
@@ -380,6 +401,11 @@ type Function struct {
 	// whose result is a direct reference: the finite set of external roots
 	// and projection paths the result may refer to (package15.md § 62).
 	ReturnOrigins []ReturnOrigin
+	// ReturnsArenaReference reports that the success value of the returned
+	// Result is a dynamic-epoch reference into an Arena the caller lends, so
+	// caller and callee agree on its representation in every module.
+	// Rules: rules/memory/layout.md — § 22(6); rules/compiler/semantic_ir.md — § 5(1).
+	ReturnsArenaReference bool `json:",omitempty"`
 	// StringValues and StringOperations are the P23 StringValueFacts of
 	// every string value and the ResolvedStringOperationPlan of every string
 	// value operation (string_facts.go).
@@ -556,6 +582,8 @@ const (
 	LoopEdgeContinue LoopEdge = "continue"
 	// LoopEdgeBreak is a source `break` leaving the loop.
 	LoopEdgeBreak LoopEdge = "break"
+	// LoopEdgeExhausted leaves the exhausted block of an iterator loop.
+	LoopEdgeExhausted LoopEdge = "exhausted"
 )
 
 // LoopRecord makes the regions of one loop explicit: its condition block
@@ -574,6 +602,10 @@ type LoopRecord struct {
 	ConditionBlock BlockID
 	BodyBlock      BlockID
 	ExitBlock      BlockID
+	// ExhaustedBlock is where the condition leaves an iterator loop whose
+	// last, empty Option still needs its terminal ownership action. It leads
+	// only to ExitBlock and is zero for every other loop.
+	ExhaustedBlock BlockID
 	ConditionKnown bool
 	ConditionValue bool
 	ContinuesAfter bool
@@ -673,6 +705,9 @@ type Storage struct {
 	// new instance that lives until the defer registered in its iteration has
 	// run (defer.md §§ 8, 13). Its physical storage is a lowering concern.
 	DeferInstance bool
+	// Staged marks the storage of a field an init sets later; Sema proved it
+	// set before every read and before completion (impl.md §§ 15.5, 18).
+	Staged bool `json:",omitzero"`
 	// Layout is the layout record of the storage type (P24-31).
 	Layout LayoutRefID `json:",omitzero"`
 }
@@ -692,12 +727,16 @@ const (
 	OpStorageStore   OpKind = "storage.store"
 	OpDirectCall     OpKind = "call.direct"
 	OpForeignCall    OpKind = "call.foreign"
-	OpBranch         OpKind = "branch"
-	OpCondBranch     OpKind = "conditional-branch"
-	OpUnreachable    OpKind = "unreachable"
-	OpIntUnaryPlus   OpKind = "int.unary-plus"
-	OpIntNegChecked  OpKind = "int.neg-checked"
-	OpIntBitNot      OpKind = "int.bit-not"
+	// OpVarArgPromote applies the C default argument promotion Sema chose for
+	// one extra argument of a C variadic call.
+	// Rules: rules/platform/ffi.md — § 27; package25 § 22.
+	OpVarArgPromote OpKind = "abi.vararg-promote"
+	OpBranch        OpKind = "branch"
+	OpCondBranch    OpKind = "conditional-branch"
+	OpUnreachable   OpKind = "unreachable"
+	OpIntUnaryPlus  OpKind = "int.unary-plus"
+	OpIntNegChecked OpKind = "int.neg-checked"
+	OpIntBitNot     OpKind = "int.bit-not"
 	// OpNumericConvertExact is P20's NumericConvertExactOp, admitted early for
 	// built-in integer conversions Sema proved exact (MD-104).
 	OpNumericConvertExact OpKind = "numeric.convert-exact"
@@ -726,21 +765,29 @@ const (
 	OpCoreErrorIsVariant              OpKind = "core-error.is-variant"
 	OpEnumConstant                    OpKind = "enum.constant"
 	OpEnumFromInteger                 OpKind = "enum.from-integer"
-	OpEnumToInteger                   OpKind = "enum.to-integer"
-	OpEnumCompare                     OpKind = "enum.compare"
-	OpUnionConstruct                  OpKind = "union.construct"
-	OpUnionIsVariant                  OpKind = "union.is-variant"
-	OpUnionUnwrapPayload              OpKind = "union.unwrap-payload"
-	OpUnionUnwrapField                OpKind = "union.unwrap-field"
-	OpStructConstruct                 OpKind = "struct.construct"
-	OpStructSpreadFields              OpKind = "struct.spread-fields"
-	OpStructExtractField              OpKind = "struct.extract-field"
-	OpStructReplaceField              OpKind = "struct.replace-field"
-	OpRegisterValueExtract            OpKind = "register.value.extract"
-	OpRegisterValueUpdate             OpKind = "register.value.update"
-	OpArrayConstruct                  OpKind = "array.construct"
-	OpArrayDefault                    OpKind = "array.default"
-	OpArrayDefaultEach                OpKind = "array.default-each"
+	// OpEnumIsDeclared tests whether an integer of the enum's own carrier is
+	// a declared value of the closed enum EnumType (enums.md § 12.3).
+	OpEnumIsDeclared OpKind = "enum.is-declared"
+	OpEnumToInteger  OpKind = "enum.to-integer"
+	OpEnumCompare    OpKind = "enum.compare"
+	// OpEnumFromString admits a string proven to be a declared value of a
+	// string-backed enum, by a constant case or a dominating is-declared
+	// test; OpEnumToString is its declared string value.
+	OpEnumFromString       OpKind = "enum.from-string"
+	OpEnumToString         OpKind = "enum.to-string"
+	OpUnionConstruct       OpKind = "union.construct"
+	OpUnionIsVariant       OpKind = "union.is-variant"
+	OpUnionUnwrapPayload   OpKind = "union.unwrap-payload"
+	OpUnionUnwrapField     OpKind = "union.unwrap-field"
+	OpStructConstruct      OpKind = "struct.construct"
+	OpStructSpreadFields   OpKind = "struct.spread-fields"
+	OpStructExtractField   OpKind = "struct.extract-field"
+	OpStructReplaceField   OpKind = "struct.replace-field"
+	OpRegisterValueExtract OpKind = "register.value.extract"
+	OpRegisterValueUpdate  OpKind = "register.value.update"
+	OpArrayConstruct       OpKind = "array.construct"
+	OpArrayDefault         OpKind = "array.default"
+	OpArrayDefaultEach     OpKind = "array.default-each"
 	// OpArrayFill constructs a fixed array whose every element is a trivial
 	// copy of its one operand (contextual fill(value)).
 	OpArrayFill          OpKind = "array.fill"
@@ -963,6 +1010,8 @@ type Operation struct {
 
 	Kind     OpKind
 	Location Location
+	// EnumType is the closed enum an OpEnumIsDeclared tests.
+	EnumType TypeID `json:",omitzero"`
 	// Layout is the layout record of the result of a layout-sensitive
 	// construction, descriptor creation, copy or move (P24-31).
 	Layout      LayoutRefID `json:",omitzero"`
@@ -990,12 +1039,22 @@ type Operation struct {
 	Storage   StorageID
 	Static    StaticID
 	Callee    FunctionID
+	// CallABI names the callee's call ABI record on a call (P25-28).
+	CallABI CallABIRefID `json:",omitzero"`
+	// PreservedArenas lists the operands of a direct call that lend the callee
+	// an Arena it is proven not to reset, in ascending order.
+	// Rules: rules/memory/reference_model.md — § 45(6).
+	PreservedArenas []int `json:",omitempty"`
 	// Property marks a call.direct as a property accessor operation
 	// (semantic_ir.md § 26; property_ops.go).
 	Property *PropertyFacts
 	// ConversionProof is required on numeric.convert-exact and
 	// enum.to-integer (MD-104).
 	ConversionProof *ConversionProof
+	// Promotion names the C default argument promotion of abi.vararg-promote.
+	// VarArg is that argument's position in the call.
+	Promotion string `json:",omitempty"`
+	VarArg    int    `json:",omitempty"`
 	// ConversionFailure is the ConversionError variant of a
 	// numeric.convert-checked failure edge (package20.md § 72).
 	ConversionFailure string

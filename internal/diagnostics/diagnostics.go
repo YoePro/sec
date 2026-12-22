@@ -300,6 +300,18 @@ const (
 	ArenaAllocationSuccessImpossible = "S1306"
 	// ArenaCapacityExceeded is a mandatory strict proven capacity violation (MD-152).
 	ArenaCapacityExceeded = "S1307"
+	// ForeignFunctionPointerMayBeNull rejects a call through a C function
+	// pointer without a non-null proof (rules/platform/ffi.md § 24).
+	ForeignFunctionPointerMayBeNull = "S1308"
+	// InvalidForeignCallback rejects a callable that c::callback cannot adapt
+	// (rules/platform/ffi.md § 25).
+	InvalidForeignCallback = "S1309"
+	// InvalidDereferenceOperand rejects prefix `*` on a value that is not a
+	// safe direct reference (rules/memory/references.md, MD-063).
+	InvalidDereferenceOperand = "S1310"
+	// InitializerFieldNotSet rejects an init that reads a field it has not set,
+	// or completes without giving a field a value (impl.md §§ 15.5, 18).
+	InitializerFieldNotSet = "S1311"
 	// CollectionGrowthWithoutAllocationContext rejects a reachable collection
 	// growth or core array materialization, a nonempty set literal, or an
 	// escaping closure environment, on a target profile that provides no
@@ -994,6 +1006,10 @@ var registry = map[string]Definition{
 	ForeignUnknownCFundamentalType:                {ID: ForeignUnknownCFundamentalType, Name: "ffi.unknown-c-fundamental-type", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	ForeignCABIModelUnavailable:                   {ID: ForeignCABIModelUnavailable, Name: "ffi.c-abi-model-unavailable", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	ForeignUnresolvedCBindingType:                 {ID: ForeignUnresolvedCBindingType, Name: "ffi.unresolved-c-binding-type", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	ForeignFunctionPointerMayBeNull:               {ID: ForeignFunctionPointerMayBeNull, Name: "ffi.function-pointer-may-be-null", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	InvalidDereferenceOperand:                     {ID: InvalidDereferenceOperand, Name: "reference.invalid-dereference-operand", Family: "reference", DefaultSeverity: SeverityError, Mandatory: true},
+	InitializerFieldNotSet:                        {ID: InitializerFieldNotSet, Name: "construction.field-not-set", Family: "construction", DefaultSeverity: SeverityError, Mandatory: true},
+	InvalidForeignCallback:                        {ID: InvalidForeignCallback, Name: "ffi.invalid-callback", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	IllegalForeignType:                            {ID: IllegalForeignType, Name: "ffi.illegal-foreign-type", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	NullOutsideUnsafe:                             {ID: NullOutsideUnsafe, Name: "ffi.null-outside-unsafe", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	NullWithoutRawPointerContext:                  {ID: NullWithoutRawPointerContext, Name: "ffi.null-without-raw-pointer-context", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},

@@ -629,8 +629,12 @@ type TypeReference struct {
 	FunctionParameterConsuming []bool
 	FunctionVariadic           bool
 	FunctionReturnType         *TypeReference
-	ExecutionRequirements      *ExecutionRequirementClause
-	Grouping                   []TypeGrouping
+	// ForeignFunction marks a C function-pointer type `c::fn(...) R`; its
+	// CVariadic is the bare final `...` (rules/platform/ffi.md §§ 24, 26).
+	ForeignFunction       bool
+	CVariadic             *lexer.Token
+	ExecutionRequirements *ExecutionRequirementClause
+	Grouping              []TypeGrouping
 }
 
 // UnitExpressionKind classifies the source structure of a unit annotation.
@@ -1137,13 +1141,16 @@ func (es *ExpressionStatement) TokenLiteral() string {
 type FunctionDeclaration struct {
 	// EndToken is the parser-owned final signature/body token, including the closing brace.
 	// Rules: rules/tooling/cli.md — §5.3; rules/analysis/call_graph.md — Callable node.
-	EndToken              lexer.Token
-	Token                 lexer.Token
-	Attributes            []*Attribute
-	Name                  *Identifier
-	GenericParameters     []*GenericParameter
-	ParameterOpen         lexer.Token
-	Parameters            []*Parameter
+	EndToken          lexer.Token
+	Token             lexer.Token
+	Attributes        []*Attribute
+	Name              *Identifier
+	GenericParameters []*GenericParameter
+	ParameterOpen     lexer.Token
+	Parameters        []*Parameter
+	// CVariadic is the bare final `...` of a C variadic signature, or nil.
+	// Rules: rules/platform/ffi.md — §§ 26, 51.
+	CVariadic             *lexer.Token
 	ReturnType            *TypeReference
 	ExecutionRequirements *ExecutionRequirementClause
 	Body                  *BlockStatement
@@ -2645,6 +2652,10 @@ type ImplStatement struct {
 	Target     *TypeReference
 	Implements []*TypeReference
 	Members    []ImplMember
+	// NestedOwner names the enclosing type of an impl written inside another
+	// impl. The parser places such an impl directly after its owner's, with
+	// the qualified target name `Owner.Name` (impl.md § 10).
+	NestedOwner string
 	// ConformanceRecovery records an already diagnosed implements clause on
 	// an extension; Sema must not repeat the parser diagnostic (parser_recovery.md §17).
 	ConformanceRecovery *RecoveryInfo

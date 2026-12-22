@@ -259,7 +259,7 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 		fb.current = continuation
 		return success, nil
 	}
-	enclosing, err := fb.owner.internType(resolved.EnclosingResultType)
+	enclosing, err := fb.enclosingResult(resolved.EnclosingResultType)
 	if err != nil {
 		return builtValue{}, err
 	}

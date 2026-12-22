@@ -14,41 +14,58 @@ import (
 // cleanup producers.
 const ownershipLoweringPackage = 17
 
-// buildCustomFree builds a resolved custom `free` as the type's
+// customFree is the `free` of a type as this module can use it: built here,
+// specialized here from a generic implementation, or declared from the module
+// that defines the type.
+type customFree struct {
+	decl     *ast.FunctionDeclaration
+	resolved sema.Function
+	generic  bool
+	bound    bool
+}
+
+// registerCustomFree records a type's resolved custom `free` as its
 // destruction implementation: a non-callable lifecycle function over a
 // mutable `self` receiver, identified by destruction plans (Semantic IR
 // ownership amendment § 17; destruction.md §§ 15.2–15.7).
-func (b *builder) buildCustomFree(impl *ast.ImplStatement, free *ast.FreeDeclaration) error {
+// Rules: rules/compiler/monomorphization.md — §§ 4, 9.3; rules/compiler/semantic_ir.md — § 5(1).
+func (b *builder) registerCustomFree(impl *ast.ImplStatement, free *ast.FreeDeclaration) (*customFree, error) {
 	if free == nil || free.Body == nil {
-		return nil
+		return nil, nil
 	}
-	var resolved sema.Function
-	found := false
 	for _, function := range b.analyzer.Functions()[sema.CustomFreeFunctionName(impl.Target.Name)] {
-		if function.CustomFree && sameToken(function.Token, free.Token) {
-			resolved, found = function, true
+		if !function.CustomFree || !sameToken(function.Token, free.Token) {
+			continue
 		}
+		entry := &customFree{resolved: function, generic: len(impl.Target.TypeArgs) != 0, decl: &ast.FunctionDeclaration{
+			Token: free.Token,
+			// The body's own attributes carry its verified contract (MD-030
+			// § 9(5)): @noPanic on `free` reaches the destruction function.
+			Attributes: free.Attributes,
+			Name:       &ast.Identifier{Token: free.Token, Value: "free"},
+			ReturnType: &ast.TypeReference{Token: free.Token, Name: "void"},
+			Body:       free.Body,
+		}}
+		if entry.generic {
+			b.registerGenericTemplate(entry.decl, function)
+		}
+		if b.customFrees == nil {
+			b.customFrees = map[string]*customFree{}
+		}
+		b.customFrees[impl.Target.Name] = entry
+		return entry, nil
 	}
-	if !found {
-		return fmt.Errorf("missing resolved custom free of %s", impl.Target.Name)
-	}
-	declaration := &ast.FunctionDeclaration{
-		Token: free.Token,
-		// The body's own attributes carry its verified contract (MD-030
-		// § 9(5)): @noPanic on `free` reaches the destruction function.
-		Attributes: free.Attributes,
-		Name:       &ast.Identifier{Token: free.Token, Value: "free"},
-		ReturnType: &ast.TypeReference{Token: free.Token, Name: "void"},
-		Body:       free.Body,
-	}
-	if err := b.buildResolvedFunction(declaration, resolved); err != nil {
+	return nil, fmt.Errorf("missing resolved custom free of %s", impl.Target.Name)
+}
+
+// buildCustomFree builds the `free` of a non-generic type of this module.
+// Rules: rules/memory/destruction.md — §§ 15.2–15.7.
+func (b *builder) buildCustomFree(impl *ast.ImplStatement, free *ast.FreeDeclaration) error {
+	entry, err := b.registerCustomFree(impl, free)
+	if err != nil || entry == nil {
 		return err
 	}
-	if b.customFrees == nil {
-		b.customFrees = map[string]FunctionID{}
-	}
-	b.customFrees[impl.Target.Name] = b.module.Functions[len(b.module.Functions)-1].ID
-	return nil
+	return b.buildResolvedFunction(entry.decl, entry.resolved)
 }
 
 func sameToken(left, right lexer.Token) bool {
@@ -113,7 +130,7 @@ func (b *builder) importDestructionPlans(set sema.DestructionPlanSet, typ sema.T
 			}
 			record.Element, record.ElementCount = string(plan.Element), plan.ElementCount
 		case sema.DestructionDynamicArray:
-			if b.maxPackage < dynamicArrayLoweringPackage {
+			if !b.lowersDynamicArrays() {
 				return &UnsupportedFeatureError{Feature: "owning dynamic array destruction (P18)", Package: b.maxPackage}
 			}
 			if typ.Element == nil {
@@ -200,21 +217,66 @@ func variantPayloadOf(typ sema.Type, step sema.DestructionVariantStep) (sema.Typ
 	return *typ.UnionVariants[step.Index].Payload, true
 }
 
-// bindCustomFrees gives every custom-free destruction plan the identity of
-// its built lifecycle function, once all impls are built.
+// bindCustomFrees gives every custom-free destruction plan the identity of its
+// lifecycle function, once all impls are built. A generic owner's `free` is
+// specialized for the destroyed instance and an imported type's is declared;
+// a body built on the way may need further plans.
+// Rules: rules/memory/destruction.md — § 15.2; rules/compiler/monomorphization.md — §§ 9.3, 11.2.
 func (b *builder) bindCustomFrees() error {
-	for index := range b.module.DestructionPlans {
-		plan := &b.module.DestructionPlans[index]
+	for index := 0; index < len(b.module.DestructionPlans); index++ {
+		plan := b.module.DestructionPlans[index]
 		if !plan.CustomFree || plan.FreeFunction != "" {
 			continue
 		}
-		free, ok := b.customFrees[plan.FreeType]
-		if !ok {
+		free := b.customFrees[plan.FreeType]
+		if free == nil {
 			return fmt.Errorf("destruction plan %q has no built custom free for %s", plan.ID, plan.FreeType)
 		}
-		plan.FreeFunction = free
+		id, err := b.customFreeFunction(free, b.semaTypes[plan.Type])
+		if err != nil {
+			return err
+		}
+		b.module.DestructionPlans[index].FreeFunction = id
+		if err := b.buildPendingFunctions(); err != nil {
+			return err
+		}
+		if err := b.completeDestructionPlans(); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// customFreeFunction returns the function that destroys a value of the type,
+// building or declaring it when no body has yet.
+// Rules: rules/compiler/monomorphization.md — §§ 4, 9.3; rules/compiler/semantic_ir.md — § 5(1);
+// rules/compiler/linking.md — §§ 13, 35.
+func (b *builder) customFreeFunction(free *customFree, owner sema.Type) (FunctionID, error) {
+	token := free.resolved.Token
+	if free.generic {
+		target, err := genericOwnerTarget(free.resolved, owner, b.analyzer.GenericTypeParameters(owner.Name))
+		if err != nil {
+			return "", &UnsupportedFeatureError{Feature: err.Error(), Package: b.maxPackage, Location: location(token)}
+		}
+		spec, err := b.demandSpecialization(&ast.CallExpression{Token: token}, target)
+		if err != nil {
+			return "", err
+		}
+		return spec.id, nil
+	}
+	id := functionID(free.resolved, b.module.Types)
+	if free.bound {
+		return id, nil
+	}
+	free.bound = true
+	if pending, waits := b.deferred[id]; waits {
+		delete(b.deferred, id)
+		return id, b.buildConcreteFunction(pending.decl, pending.resolved, nil)
+	}
+	if free.resolved.Module != b.module.Identity {
+		return id, b.buildConcreteFunction(free.decl, free.resolved, nil)
+	}
+	return id, nil
 }
 
 // trackOwnedLocal registers an owned local after its successful
@@ -551,14 +613,13 @@ func (fb *functionBuilder) ownedArgumentLowerable(argument ast.Expression) bool 
 			(plan.Site == sema.TransferSiteArgument || plan.Site == sema.TransferSiteConstruction || plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteBranch)
 	case *ast.PrefixExpression:
 		return argument.Operator == "<-" && fb.ownedArgumentLowerable(argument.Right)
-	case *ast.CallExpression, *ast.StructLiteral, *ast.BlockExpression:
+	case *ast.CallExpression, *ast.NewExpression, *ast.StructLiteral, *ast.BlockExpression:
 		// A block expression's result is a fresh value its result edges
 		// transferred into the merge parameter (grammar.md § 67A(6)).
 		return true
 	case *ast.TryExpression:
 		// The success value of a try over a fresh call is itself fresh.
-		_, call := argument.Expression.(*ast.CallExpression)
-		return call
+		return callsForValue(argument.Expression)
 	case *ast.MemberExpression:
 		if _, constructed := fb.owner.analyzer.ResolvedUnionConstructionOf(argument); constructed {
 			// `E.Empty` constructs a fresh union value (P17-16).
@@ -578,11 +639,21 @@ func (fb *functionBuilder) freshArgument(argument ast.Expression) bool {
 		return true
 	}
 	switch argument := argument.(type) {
-	case *ast.CallExpression, *ast.StructLiteral, *ast.BlockExpression:
+	case *ast.CallExpression, *ast.NewExpression, *ast.StructLiteral, *ast.BlockExpression:
 		return true
 	case *ast.TryExpression:
-		_, call := argument.Expression.(*ast.CallExpression)
-		return call
+		return callsForValue(argument.Expression)
+	}
+	return false
+}
+
+// callsForValue reports a call or a construction, whose result is a fresh
+// value.
+// Rules: rules/declarations/impl.md — § 16; rules/memory/copy_move.md — §§ 9–10.
+func callsForValue(expr ast.Expression) bool {
+	switch expr.(type) {
+	case *ast.CallExpression, *ast.NewExpression:
+		return true
 	}
 	return false
 }
@@ -715,7 +786,7 @@ func (fb *functionBuilder) assignOwnedStorage(stmt *ast.AssignmentStatement, bin
 		return nil
 	case sema.CleanupPreviousConditional:
 		old, tracked := fb.trackedActions[binding]
-		if !tracked && fb.emptyStorages[owned.storage] && assignment.EmptyDeclaration != 0 {
+		if !tracked && (fb.emptyStorages[owned.storage] || fb.initializer != nil) && assignment.EmptyDeclaration != 0 {
 			// The first assignment of a union declared empty inherits the
 			// declaration's never-registered incarnation; in a loop its own
 			// earlier instance stays live in its position (MD-125).
@@ -1059,6 +1130,12 @@ func (fb *functionBuilder) markPathDependentBindings(body *ast.BlockStatement) {
 				if fact, ok := fb.owner.analyzer.ResolvedBindingOf(statement.Name); ok {
 					declared[fact.ID] = block
 				}
+			case *ast.LetGroupStatement:
+				for _, let := range statement.Lets {
+					if fact, ok := fb.owner.analyzer.ResolvedBindingOf(let.Name); ok {
+						declared[fact.ID] = block
+					}
+				}
 			case *ast.AssignmentStatement:
 				if identifier, ok := statement.Target.(*ast.Identifier); ok {
 					if fact, ok := fb.owner.analyzer.ResolvedBindingOf(identifier); ok {
@@ -1180,6 +1257,10 @@ func (fb *functionBuilder) assignOwnedStorageTarget(stmt *ast.AssignmentStatemen
 	}
 	assignment, ok := fb.ownedCleanupAssignmentOf(stmt)
 	if !ok {
+		return false, nil
+	}
+	if _, _, field, _ := fb.receiverFieldPath(stmt.Target); field && fb.initializer != nil {
+		// A field of the instance an init builds (initializers.go).
 		return false, nil
 	}
 	identifier, ok := stmt.Target.(*ast.Identifier)

@@ -48,7 +48,7 @@ func (g *cteMaterializationGraph) value(value DefaultConstant, typ Type, path st
 	switch typ.Kind {
 	case "", InvalidType, GenericType, GenericTypePackType, AnyType, InterfaceType, ErrorRootType:
 		return g.reject(cteImplementationGap, path, "no concrete static value representation for "+typeDisplayName(typ))
-	case ReferenceType, RawPtrType, SliceType, StringViewType:
+	case ReferenceType, RawPtrType, ForeignFunctionType, SliceType, StringViewType:
 		return g.reject(cteResultNotMaterializable, path, "reference, pointer or view has no validated program storage identity or target relocation; transient backing storage cannot escape")
 	case FunctionType, VariadicPackType:
 		return g.reject(cteImplementationGap, path, "static materialization of "+typeDisplayName(typ)+" is not represented by the evaluator")
@@ -100,7 +100,7 @@ func (g *cteMaterializationGraph) value(value DefaultConstant, typ Type, path st
 			return g.reject(cteCompilerInvariantFailure, path, "aggregate value supplied for scalar "+typeDisplayName(typ))
 		}
 		switch value.Kind {
-		case "", InvalidType, ReferenceType, RawPtrType, SliceType, StringViewType, FunctionType, VariadicPackType, ArrayType, StructType, ResultType, UnionType:
+		case "", InvalidType, ReferenceType, RawPtrType, SliceType, StringViewType, FunctionType, ForeignFunctionType, VariadicPackType, ArrayType, StructType, ResultType, UnionType:
 			return g.reject(cteCompilerInvariantFailure, path, "non-scalar evaluator value supplied for scalar "+typeDisplayName(typ))
 		}
 		// Scalar validation/nominal legality belongs to typed Sema and the

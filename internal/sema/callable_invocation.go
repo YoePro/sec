@@ -74,6 +74,9 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 	a.recordFunctionValueCall(expr, calleeType)
 	a.recordFunctionValueCallEscapeFacts(expr, calleeType, sourceArgs, prepared)
 	a.recordCallReferencePlans(function, sourceArgs, prepared)
+	if !a.applyCalleeArenaParameterResets(a.functionValueArenaResets(expr, function), nil, sourceArgs, prepared) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	a.markMovedCallArguments(function, sourceArgs, prepared, false)
 	a.markConsumedPackSpreads(expr)
 

@@ -34,8 +34,9 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	defer func() { a.terminalReturnDepth-- }()
 	defer a.recordReferenceReturnUse(stmt.Value, returnType)
 
-	if a.currentFunctionMetadata.Initializer {
+	if a.currentFunctionMetadata.Initializer && functionName != "lambda" {
 		if stmt.Value == nil {
+			a.checkInitializerComplete(stmt.Token)
 			return
 		}
 		if _, ok := stmt.Value.(*ast.ErrExpression); ok && a.currentFunctionMetadata.ConstructionError != nil {

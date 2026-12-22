@@ -5,13 +5,17 @@ import (
 	"sec/internal/sema"
 )
 
+// MatchStageStateTest marks a result.is-err that only answers which state is
+// active, without projecting the payload of either edge.
+const MatchStageStateTest = "state-test"
+
 // buildStateTest lowers `value is Variant` and `value is not Variant` in any
 // value position. The subject is evaluated once, its active variant is tested,
 // and the two edges carry the constant results to a merge. A Result tests Err;
 // both of its edges unwrap the projected payload first, as the Result guard
-// verifier requires. Only trivially copyable subjects are read this way; a
-// binding that may still be empty is tested with storage.is-empty first
-// (union_empty_state.go).
+// verifier requires. A subject that needs ownership is only observed, never
+// copied or taken. A binding that may still be empty is tested with
+// storage.is-empty first (union_empty_state.go).
 //
 // Rules:
 //   - rules/declarations/unions.md — state tests; MD-006 (`is not`)
@@ -29,28 +33,38 @@ func (fb *functionBuilder) buildStateTest(expr *ast.StateTestExpression) (builtV
 
 // buildValueStateTest tests the active variant of a subject holding a value.
 func (fb *functionBuilder) buildValueStateTest(expr *ast.StateTestExpression, fact sema.ResolvedStateTest) (builtValue, error) {
-	if fb.owner.copyClassificationOf(fact.SubjectType) != sema.CopyTrivial {
-		return builtValue{}, fb.unsupported("state test of a subject that needs ownership", expr.Token)
-	}
 	boolType, err := fb.boolType()
 	if err != nil {
 		return builtValue{}, err
 	}
-	subject, err := fb.buildExpr(expr.Subject, 0)
-	if err != nil {
-		return builtValue{}, err
-	}
 	loc := location(expr.Token)
+	// A subject held in owner storage is observed in place; a fresh one that
+	// needs destruction ends after its test (destruction.md § 8(8)).
+	trivial := fb.owner.copyClassificationOf(fact.SubjectType) == sema.CopyTrivial
+	subject, _, observed := fb.observeOwnedSubject(expr.Subject)
+	if !observed {
+		if subject, err = fb.buildExpr(expr.Subject, 0); err != nil {
+			return builtValue{}, err
+		}
+	}
+	destroy := !observed && !fb.owner.triviallyDestructible(fact.SubjectType) && isFreshOwner(expr.Subject)
 	typ, _ := fb.owner.module.Types.Lookup(subject.typ)
 	matched, other := fb.newBlock(), fb.newBlock()
 	switch typ.Kind {
 	case TypeResult:
-		isErr := fb.result(Operation{Kind: OpResultIsErr, Operands: []ValueID{subject.id}, Location: loc}, boolType)
+		test := Operation{Kind: OpResultIsErr, Operands: []ValueID{subject.id}, Location: loc}
+		if !trivial {
+			test.MatchStage = MatchStageStateTest
+		}
+		isErr := fb.result(test, boolType)
 		errBlock, okBlock := matched, other
 		if fact.Variant == "Ok" {
 			errBlock, okBlock = other, matched
 		}
 		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{isErr.id}, Successors: []BranchTarget{{Block: errBlock.ID}, {Block: okBlock.ID}}, Location: loc})
+		if !trivial {
+			break
+		}
 		fb.current = errBlock
 		fb.result(Operation{Kind: OpResultUnwrapErr, Operands: []ValueID{subject.id}, Location: loc}, typ.Error)
 		if !fb.owner.isVoidType(typ.Success) {
@@ -89,5 +103,10 @@ func (fb *functionBuilder) buildValueStateTest(expr *ast.StateTestExpression, fa
 		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: merge.ID, Arguments: []ValueID{constant.id}}}, Location: loc})
 	}
 	fb.current = merge
+	if destroy {
+		if err := fb.destroyFreshSubject(subject, fact.SubjectType, expr.Token); err != nil {
+			return builtValue{}, err
+		}
+	}
 	return builtValue{id: result.ID, typ: boolType}, nil
 }

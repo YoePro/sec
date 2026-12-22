@@ -17,6 +17,25 @@ import (
 //   - rules/declarations/impl.md — § 8 "self", § 11 "Methods", § 13 "Static members", § 25
 //   - rules/compiler/semantic_ir.md — § 60 "Function representation", § 61 "Calls"
 
+// registerImplAccessors registers the property accessors and initializers of an
+// impl, which the operations that call them build on demand. Every impl is
+// registered before the first body is built, so its place in the source does
+// not matter.
+// Rules: rules/declarations/impl.md — §§ 12, 16; rules/compiler/monomorphization.md — § 9.3.
+func (b *builder) registerImplAccessors(impl *ast.ImplStatement) {
+	if impl == nil || impl.Target == nil {
+		return
+	}
+	for _, member := range impl.Members {
+		if property, ok := member.(*ast.PropertyDeclaration); ok {
+			b.registerPropertyAccessors(impl.Target.Name, property)
+		}
+		if initializer, ok := member.(*ast.InitDeclaration); ok {
+			b.registerInitializer(impl.Target.Name, initializer, false)
+		}
+	}
+}
+
 // buildStaticMethods builds every static method of one non-generic impl block
 // and, from package 15, every instance method with a shared or mutable
 // receiver (reference_receiver.go). Method-owned generic parameters register a
@@ -30,14 +49,14 @@ func (b *builder) buildStaticMethods(impl *ast.ImplStatement) error {
 	// The methods of a generic implementation are templates; each selected
 	// call on a concrete instance demands one specialization
 	// (generic_specialization.go; monomorphization.md § 9.3).
-	// Property accessors are built on demand by the operations that call them.
-	for _, member := range impl.Members {
-		if property, ok := member.(*ast.PropertyDeclaration); ok {
-			b.registerPropertyAccessors(impl.Target.Name, property)
-		}
-	}
 	if len(impl.Target.TypeArgs) != 0 {
 		for _, member := range impl.Members {
+			if free, ok := member.(*ast.FreeDeclaration); ok && b.maxPackage >= ownershipLoweringPackage {
+				if _, err := b.registerCustomFree(impl, free); err != nil {
+					return err
+				}
+				continue
+			}
 			decl, ok := member.(*ast.FunctionDeclaration)
 			if !ok || decl == nil || decl.Name == nil {
 				continue

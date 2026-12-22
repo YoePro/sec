@@ -43,7 +43,9 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 	if len(resolved.ResultType.Contracts) > 0 && resolved.ResultType.Kind != sema.BoolType {
 		return builtValue{}, fb.unsupported("operator result of constrained type "+resolved.ResultType.Name+" without a contract check", expressionToken(expr))
 	}
-	if resolved.Kind == sema.ResolvedStructCompareEQ || resolved.Kind == sema.ResolvedStructCompareNE {
+	switch resolved.Kind {
+	case sema.ResolvedStructCompareEQ, sema.ResolvedStructCompareNE, sema.ResolvedUnionCompareEQ, sema.ResolvedUnionCompareNE,
+		sema.ResolvedArrayCompareEQ, sema.ResolvedArrayCompareNE:
 		return fb.buildStructEquality(expr, resolved)
 	}
 	if predicate, ok := durationComparePredicate(resolved.Kind); ok {

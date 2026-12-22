@@ -1,0 +1,30 @@
+module main
+
+import "res"
+
+fn Literal(log: RawPtr[int]) void {
+    let two := res.Handle { id: 2, log: log }
+}
+
+fn Work(log: RawPtr[int]) void {
+    let one := res.Make(1, log)
+    let two := res.Handle { id: 2, log: log }
+    let box := res.Box[res.Handle] { item: res.Make(3, log), log: log }
+    res.Local(log)
+}
+
+fn main() int {
+    let mut log := 0
+    unsafe {
+        Literal(log.Ptr)
+        if log != 2 {
+            return 1
+        }
+        log = 0
+        Work(log.Ptr)
+    }
+    if log != 86321 {
+        return 2
+    }
+    return 0
+}

@@ -26,7 +26,7 @@ func TestReviewedDropSites(t *testing.T) {
 		"parseFunctionDeclarationCore":    5,
 		"parseExternFunctionDeclaration":  4,
 		"parseFunctionSignature":          4,
-		"parseParameters":                 11,
+		"parseSignatureParameters":        11,
 		"parseStructStatement":            2,
 		"parseImplStatement":              3,
 		"parseEventDeclaration":           1,

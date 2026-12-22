@@ -1,0 +1,62 @@
+module main
+
+// A mutable local that holds an Arena reference and is bound to another one
+// (references.md § 3.4(5)): each use tests the reference held then
+// (reference_model.md §§ 33-34, 45). The exit status names the failing case.
+
+type Entry struct {
+    name: string,
+    count: int,
+}
+
+fn Rebind(second: bool) Result[int, AllocationError] {
+    let mut arena := try Arena.Growable(16)
+    let mut current := try arena.New[Entry]()
+    current.name = "left"
+    if second {
+        current = try arena.New[Entry]()
+        current.name = "right"
+    }
+    current.count = 7
+    if second && current.name != "right" {
+        return Ok(1)
+    }
+    if !second && current.name != "left" {
+        return Ok(2)
+    }
+    return Ok(current.count - 7)
+}
+
+fn Loop() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(128)
+    let mut last := try arena.New[int]()
+    let mut total := 0
+    for step in 1..5 {
+        *last = step
+        total += *last
+        last = try arena.New[int]()
+    }
+    if *last != 0 {
+        return Ok(3)
+    }
+    return Ok(total - 15)
+}
+
+fn Status(outcome: Result[int, AllocationError]) int {
+    match outcome {
+        Ok(status) => return status
+        Err(_) => return 9
+    }
+}
+
+fn main() int {
+    let first := Status(Rebind(false))
+    if first != 0 {
+        return first
+    }
+    let second := Status(Rebind(true))
+    if second != 0 {
+        return second + 10
+    }
+    return Status(Loop())
+}

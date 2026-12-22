@@ -1,0 +1,27 @@
+// Compound assignment through a fallible property setter keeps the old value on failure.
+module main
+enum LevelError error { TooHigh, }
+type Meter struct { raw: int, }
+impl Meter {
+    property Level: int {
+        get { return self.raw }
+        try set value LevelError {
+            if value > 10 { return Err(LevelError.TooHigh) }
+            self.raw = value
+        }
+    }
+}
+fn Bump(m: ref mut Meter, by: int) Result[void, LevelError] {
+    try m.Level += by
+    return Ok()
+}
+fn main() int {
+    let mut m := Meter{ raw: 4 }
+    let r := Bump(ref mut m, 3)
+    if r is Err { return 1 }
+    if m.Level != 7 { return 2 }
+    let q := Bump(ref mut m, 30)
+    if q is Ok { return 3 }
+    if m.Level != 7 { return 4 }
+    return 0
+}

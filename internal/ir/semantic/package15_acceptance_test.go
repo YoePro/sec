@@ -198,9 +198,6 @@ fn First(values: int[]) int {
     return 0
 }
 `, "type int[]"},
-		"foreign reference parameter": {`
-extern "C" fn Fill(value: ref mut int) void
-`, "reference parameter"},
 		"move-only referent write": {moveOnly + `
 fn Set(holder: ref mut Holder) int {
     holder.inner = Handle { id: 2 }

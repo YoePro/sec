@@ -1,0 +1,220 @@
+// References into an Arena passed to functions and methods: each is validated
+// once at the call and is an ordinary reference in the callee
+// (reference_model.md § 45(6)).
+module main
+
+type Counter struct {
+    count: int,
+    step: int,
+}
+
+impl Counter {
+    fn Bump(amount: int) void {
+        self.count += amount * self.step
+    }
+    fn Total() int {
+        return count + step
+    }
+}
+
+fn Add(target: ref mut int, amount: int) void {
+    *target = *target + amount
+}
+
+fn Read(target: ref int) int {
+    return *target
+}
+
+fn Both(left: ref int, right: ref int) int {
+    return *left * 10 + *right
+}
+
+fn Next(value: ref mut int) int {
+    *value += 1
+    return *value
+}
+
+fn Twice(target: ref mut int) void {
+    Add(target, 1)
+    Add(target, Read(target))
+}
+
+fn Run(counter: ref mut Counter) int {
+    counter.Bump(2)
+    return counter.Total()
+}
+
+enum Mode {
+    Off,
+    On,
+}
+
+type Entry struct {
+    mode: Mode,
+    price: decimal,
+    name: string,
+    slots: int[3],
+}
+
+fn Switch(mode: ref mut Mode) void {
+    *mode = Mode.On
+}
+
+fn Raise(price: ref mut decimal) void {
+    *price = *price + 0.5
+}
+
+fn Fill(entry: ref mut Entry) void {
+    entry.name = "filled"
+    entry.slots[1] = 7
+    Raise(ref mut entry.price)
+}
+
+fn Entries() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(512)
+    let count := try arena.New[int]()
+    let entry := try arena.New[Entry]()
+    *entry = Entry { mode: Mode.Off, price: 1.5, name: "", slots: [0, 0, 0] }
+    Switch(ref mut entry.mode)
+    Fill(entry)
+    if entry.mode != Mode.On {
+        return Ok(20)
+    }
+    if entry.price != 2.0 {
+        return Ok(21)
+    }
+    if entry.name != "filled" {
+        return Ok(22)
+    }
+    if entry.slots[1] != 7 {
+        return Ok(23)
+    }
+    *count = 0
+    // The second argument runs after the first was validated.
+    Add(ref mut entry.slots[2], Next(count))
+    if entry.slots[2] != 1 {
+        return Ok(24)
+    }
+    return Ok(0)
+}
+
+fn Work() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let cell := try arena.New[int]()
+    *cell = 0
+    Add(cell, 3)
+    if *cell != 3 {
+        return Ok(1)
+    }
+    if Read(cell) != 3 {
+        return Ok(2)
+    }
+    if Both(cell, cell) != 33 {
+        return Ok(3)
+    }
+    Add(cell, Next(cell))
+    if *cell != 8 {
+        return Ok(4)
+    }
+    Twice(cell)
+    if *cell != 18 {
+        return Ok(5)
+    }
+    Add(ref mut *cell, 1)
+    if Read(ref *cell) != 19 {
+        return Ok(6)
+    }
+    let counter := try arena.New[Counter]()
+    *counter = Counter { count: 1, step: 3 }
+    Add(ref mut counter.count, 4)
+    if counter.count != 5 {
+        return Ok(7)
+    }
+    if Run(counter) != 14 {
+        return Ok(8)
+    }
+    counter.Bump(1)
+    if counter.Total() != 17 {
+        return Ok(9)
+    }
+    return Ok(0)
+}
+
+type Cell struct {
+    value: int,
+}
+
+type Pair struct {
+    left: Cell,
+    right: Cell,
+}
+
+impl Cell {
+    property Value: int {
+        get {
+            return self.value
+        }
+        set value {
+            self.value = value
+        }
+    }
+    fn ToString() Result[string, StringError] {
+        return Ok("cell")
+    }
+}
+
+fn Properties() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64)
+    let cell := try arena.New[Cell]()
+    *cell = Cell { value: 4 }
+    cell.Value = cell.Value + 1
+    cell.Value += 2
+    let pair := try arena.New[Pair]()
+    *pair = Pair { left: Cell { value: 1 }, right: Cell { value: 2 } }
+    pair.right.Value += cell.Value
+    if pair.right.Value != 9 {
+        return Ok(30)
+    }
+    return Ok(cell.Value - 7)
+}
+
+unsafe extern "C" fn frexp(value: c::double, exponent: ref mut c::int) c::double
+
+fn Foreign() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64)
+    let exponent := try arena.New[c::int]()
+    *exponent = 0
+    discard unsafe frexp(8.0, exponent)
+    if *exponent != 4 {
+        return Ok(40)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    let foreign := match Foreign() {
+        Ok(status) => status
+        Err(_) => 103
+    }
+    if foreign != 0 {
+        return foreign
+    }
+    let properties := match Properties() {
+        Ok(status) => status
+        Err(_) => 102
+    }
+    if properties != 0 {
+        return properties
+    }
+    let entries := match Entries() {
+        Ok(status) => status
+        Err(_) => 101
+    }
+    if entries != 0 {
+        return entries
+    }
+    return match Work() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}

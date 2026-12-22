@@ -1,0 +1,14 @@
+// A program whose only addressed memory is a static struct (static.md §§ 3,
+// 15): its field is updated in place.
+module main
+
+type Position struct {
+    x: int,
+}
+
+let mut current: Position := Position { x: 1 }
+
+fn main() int {
+    current.x += 2
+    return current.x - 3
+}

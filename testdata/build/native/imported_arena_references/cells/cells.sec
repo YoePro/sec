@@ -1,0 +1,11 @@
+module cells
+
+fn Make(arena: ref mut Arena, start: int) Result[ref mut int, AllocationError] {
+    let cell := try arena.New[int]()
+    *cell = start
+    return Ok(cell)
+}
+
+fn Same(cell: ref mut int) ref mut int {
+    return cell
+}

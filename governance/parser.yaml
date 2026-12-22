@@ -466,7 +466,7 @@ integrations:
   - id: frontend.parser-long-term
     area: frontend-parser-long-term
     status: partial
-    revised: "2026-12-18"
+    revised: "2026-12-22"
     summary: Long-term parser robustness and maintainability work. Shared grammar metadata, scoped recovery, invalid-node retention audits, evidence-based causal suppression, centralized grammar-owned newline policy and recovery-aware Sema admission are implemented. Diagnosed production identities survive virtual delimiters and source assembly; invalid inputs cannot commit executable ownership/effect or validated flow facts. Specialized invalid-type and unterminated-construct retention remain partial; long-running fuzz campaigns remain deferred by user decision.
     rules:
       - rules/compiler/parser_recovery.md
@@ -517,6 +517,7 @@ integrations:
       - internal/parser/struct_field_recovery.go
       - governance/parser-layout-audit.md
       - internal/sema/recovery_admission.go
+      - internal/sema/recovery_previews.go
       - internal/sema/analyzer.go
       - internal/sema/analyzer_inference.go
       - internal/sema/analyzer_let_bindings.go
@@ -531,6 +532,7 @@ integrations:
       - cmd/compiler/import_sources.go
       - governance/parser-sema-recovery-audit.md
     tests:
+      - internal/sema/recovery_previews_test.go
       - internal/parser/stray_brace_recovery_test.go
       - internal/parser/condition_recovery_test.go
       - internal/parser/grammar_metadata_test.go
@@ -601,6 +603,8 @@ integrations:
     remaining:
       - long-running fuzz campaigns and corpus minimization beyond the in-tree fuzz target and deterministic mutation sweep
     verification:
+      - command: go test ./internal/sema -run Recover; cmd/lsp complete in 2 shards
+        result: "Passed 2026-12-22: valid places, construction declarations and uniquely named callees inside a quarantined statement keep effect-free editor previews (recovery_previews.go, stored apart from analysis facts); this repairs the 2026-12-18 admission's loss of signature help and completion in incomplete statements. recovery_admission tests unchanged and green; cmd/lsp 833/833. A regression repair, no point closed or added."
       - command: go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/parser.yaml; go run ./cmd/yamlstatus -paths -id frontend.parser-long-term; git diff --check
         result: "Passed final closure checks 2026-12-18: 0 problems in 47 fragments, canonical parser YAML with 0 type hazards, all 104 owner paths present and no whitespace errors. Verified file counts: implemented 130, remaining 3, partial 2; owner: implemented 19, remaining 1, partial 2. Latest Claude P24-41/42/57 claim read and preserved; handoff releases only this Sema/parser claim."
       - command: go vet ./internal/parser ./internal/cst ./internal/formatter ./internal/sema ./internal/lsp/server ./cmd/compiler ./cmd/lsp

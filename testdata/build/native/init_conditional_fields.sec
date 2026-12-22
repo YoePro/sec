@@ -1,0 +1,38 @@
+module main
+static let mut freed: int := 0
+type Handle struct { id: int }
+impl Handle { free { freed = freed * 10 + self.id } }
+type S struct { a: Handle, b: Handle, n: int, opt: Option[int] }
+impl S {
+    init(k: int) {
+        self.opt = None
+        for i in 1..<k {
+            self.a = Handle { id: i }
+        }
+        self.a = Handle { id: 7 }
+        if k == 2 {
+            self.b = Handle { id: 8 }
+        } else {
+            if k > 5 { n = 9 }
+            b = Handle { id: 9 }
+        }
+        defer { freed = freed * 10 + 5 }
+        let local := Handle { id: 4 }
+        self.opt = Some(local.id)
+    }
+}
+fn main() int {
+    if true {
+        let s := new S(2)
+        if freed != 154 && freed != 145 { return freed }
+        if s.a.id != 7 || s.b.id != 8 { return 2 }
+        freed = 0
+    }
+    if freed != 87 { return 3 }
+    freed = 0
+    if true {
+        let s := new S(6)
+        if s.n != 9 { return 4 }
+    }
+    return 0
+}

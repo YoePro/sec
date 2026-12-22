@@ -27,21 +27,11 @@ func TestAllocationLoweringSelectionCLI(t *testing.T) {
 			}
 			stdout, stderr, code := runCLIForDiagnostics(t, command, file, "-o", path, "--diagnostic-format=json")
 			// The hosted implicit context routes runtime try concatenation
-			// (allocation.md § 28A(4)), so every route emits it.
-			if name == "backing" && command == "emit-sec-mlir" {
-				if code != 0 {
-					t.Fatal(command, name, code, stdout, stderr)
-				}
-				continue
-			}
-			if name == "backing" && (command == "emit-llvm" || command == "emit-mlir") {
-				doc := decodeOccurrenceDocument(t, stderr)
-				if code != 4 || len(doc.Occurrences) != 1 || doc.Occurrences[0].Arguments["category"] != "unsupported-lowering" || !strings.Contains(doc.Occurrences[0].Message.Text, "sec.own.destroy_value") {
-					t.Fatal(command, name, code, stdout, stderr)
-				}
-				continue
-			}
-			if name == "context" {
+			// (allocation.md § 28A(4)) and an owned Arena in a field is
+			// destroyed by its plan, so every route emits both. Alloc
+			// reaches verified Semantic IR and Sec MLIR (P19); its slice has
+			// no physical form until MD-167.
+			if name == "context" || name == "backing" || name == "domain" && (command == "emit-ir" || command == "emit-sec-mlir") {
 				if code != 0 {
 					t.Fatal(command, name, code, stdout, stderr)
 				}
@@ -55,7 +45,7 @@ func TestAllocationLoweringSelectionCLI(t *testing.T) {
 				t.Fatal(command, name, code, stdout, stderr)
 			}
 			failure := doc.Occurrences[0]
-			if failure.Arguments["category"] != "unsupported-lowering" || !strings.Contains(failure.Message.Text, "allocation") || failure.Primary == nil || failure.Primary.Span.Start.Line == 0 {
+			if failure.Arguments["category"] != "unsupported-lowering" || !strings.Contains(failure.Message.Text, "alloc") || failure.Primary == nil || failure.Primary.Span.Start.Line == 0 {
 				t.Fatal(failure)
 			}
 			contents, err := os.ReadFile(path)

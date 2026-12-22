@@ -1,0 +1,78 @@
+// Statics holding unions, Options and Results: the constant spells the active
+// variant's own bytes, also inside structs and arrays.
+module main
+
+enum Level byte {
+    Low = 3,
+    High = 200,
+}
+
+enum Fault error {
+    Lost,
+}
+
+type Mark union {
+    Dot,
+    Line(int),
+    Box { tag: byte, w: int, name: string },
+    Of(Level),
+}
+
+type Holder struct {
+    small: byte,
+    mark: Mark,
+    last: int,
+}
+
+let mut current: Mark := Mark.Line(4)
+let fixed: Mark := Mark.Box { tag: 7, w: 5, name: "hey" }
+let mut maybe: Option[int] := Some(3)
+let outcome: Result[int, Fault] := Err(Fault.Lost)
+let held: Holder := Holder { small: 1, mark: Mark.Of(Level.High), last: 9 }
+let table: Mark[3] := [Mark.Dot, Mark.Line(-2), Mark.Box { tag: 1, w: 2, name: "" }]
+
+fn Size(s: Mark) int {
+    return match s {
+        Dot => 0
+        Line(n) => n
+        Box { tag, w, name } => int(tag) + w + Letters(name)
+        Of(l) => int(l)
+    }
+}
+
+fn Letters(text: string) int {
+    let mut count := 0
+    for _ in text {
+        count += 1
+    }
+    return count
+}
+
+fn Read() int {
+    return match maybe {
+        Some(v) => v
+        None => 7
+    }
+}
+
+fn main() int {
+    if Size(current) != 4 { return 1 }
+    current = Mark.Box { tag: 1, w: 2, name: "abcd" }
+    if Size(current) != 7 { return 2 }
+    if Size(fixed) != 15 { return 3 }
+    if Read() != 3 { return 4 }
+    maybe = None
+    if Read() != 7 { return 5 }
+    let r := match outcome {
+        Ok(v) => v
+        Err(_) => 40
+    }
+    if r != 40 { return 6 }
+    if held.small != 1 || held.last != 9 { return 7 }
+    if Size(held.mark) != 200 { return 8 }
+    let mut total := 0
+    for i in 0..<3 {
+        total += Size(table[i])
+    }
+    return total - 1
+}

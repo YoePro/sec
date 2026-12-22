@@ -1,0 +1,53 @@
+// Matching moves an owned payload out of a received union.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+type Store union {
+    None
+    Held(Holder)
+    Named { first: Holder, code: int }
+}
+
+fn Pick(which: int) Result[Store, AllocationError] {
+    if which == 0 {
+        return Ok(Store.None)
+    }
+    let one := try Make(which)
+    if which == 1 {
+        return Ok(Store.Held(<-one))
+    }
+    return Ok(Store.Named{first: <-one, code: 5})
+}
+
+fn Use(store: Store) int {
+    return match store {
+        None => 0
+        Held(h) => h.id
+        Named(n) => n.first.id + n.code
+    }
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut sum := 0
+    for which in 0..<3 {
+        let store := try Pick(which)
+        sum = sum + Use(<-store)
+    }
+    return Ok(sum - 8)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

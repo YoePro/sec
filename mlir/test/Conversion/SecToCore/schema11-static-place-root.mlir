@@ -2,13 +2,14 @@
 // RUN: sec-mlir-opt %s --sec-lower-scalar-core --sec-verify-places --sec-verify-reference-guards --sec-verify-borrow-semantics | FileCheck %s --check-prefix=SCALAR
 // RUN: sec-mlir-opt %s --sec-lower-scalar-core --sec-lower-integer-core --sec-verify-places --sec-verify-borrow-semantics | FileCheck %s --check-prefix=INTEGER
 // RUN: not sec-mlir-opt %s --sec-lower-scalar-core --sec-lower-integer-core --sec-lower-static-storage 2>&1 | FileCheck %s --check-prefix=STATIC
-// RUN: not sec-mlir-opt %s --sec-lower-to-llvm=entry= 2>&1 | FileCheck %s --check-prefix=LLVM
+// RUN: sec-mlir-opt %s --sec-lower-to-llvm=entry= | FileCheck %s --check-prefix=LLVM
 
 // MD-116 §§ 3(3), 7(5)-(6): a reference-dependent static keeps its declaration,
 // identity, address-taken marker and Place root through P5, P6 and P8. P6
 // resolves a target-sized declaration and its Place roots together to the
-// plan's width. Physical static lowering rejects the
-// static instead of erasing the Place.
+// plan's width. Physical static lowering alone rejects the static instead of
+// erasing the Place; the whole track gives the reference its address
+// (sec-lower-references).
 
 module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.source_files = ["main.sec"], dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   "sec.static.global"() <{initial = "10", is_mutable = false, sym_name = "sec_static_1", type = si32}> {sec.static_id = 1 : i32, sec.address_taken = true, sec.source_name = "main::Count"} : () -> ()
@@ -34,4 +35,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // INTEGER: "sec.place.static"() {{.*}}global = @sec_static_1
 // INTEGER: "sec.place.static"() {{.*}}global = @sec_static_2
 // STATIC: error: the Sec MLIR -> LLVM track does not lower reference-dependent static storage yet
-// LLVM: error: [unsupported-lowering] the Sec MLIR -> LLVM track does not lower 'sec.place.static' yet
+// LLVM: llvm.func @sec_fn_0() -> !llvm.ptr
+// LLVM-NEXT: llvm.mlir.addressof @sec_static_1
+// LLVM: llvm.func @sec_fn_1() -> !llvm.ptr
+// LLVM-NEXT: llvm.mlir.addressof @sec_static_2

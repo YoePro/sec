@@ -25,11 +25,7 @@ func (fb *functionBuilder) buildCompoundAssignment(stmt *ast.AssignmentStatement
 	if !ok || fb.owner.maxPackage < 13 {
 		return fb.unsupported("compound assignment "+stmt.Operator, stmt.Token)
 	}
-	fixedScale := resolved.Decimal != nil && resolved.Decimal.FixedScale != nil
-	if len(resolved.LeftType.Contracts) > 0 && !fixedScale {
-		return fb.unsupported("compound assignment to constrained type "+resolved.LeftType.Name+" without a contract check", stmt.Token)
-	}
-	id, ok := stmt.Target.(*ast.Identifier)
+	id, ok := fb.staticTargetName(stmt.Target)
 	if !ok {
 		return fb.unsupported("compound assignment to a non-local place", stmt.Token)
 	}
@@ -70,6 +66,10 @@ func (fb *functionBuilder) buildCompoundAssignment(stmt *ast.AssignmentStatement
 // Rules: rules/foundations/operators.md — § 17(7)-(11), "Compound assignment", "Compound arithmetic failure";
 // rules/compiler/semantic_ir.md — §58 "Arithmetic".
 func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, resolved sema.ResolvedOperator, current builtValue) (builtValue, error) {
+	fixedScale := resolved.Decimal != nil && resolved.Decimal.FixedScale != nil
+	if len(resolved.LeftType.Contracts) > 0 && !fixedScale {
+		return builtValue{}, fb.unsupported("compound assignment to constrained type "+resolved.LeftType.Name+" without a contract check", stmt.Token)
+	}
 	leftType, err := fb.owner.internType(resolved.LeftType)
 	if err != nil {
 		return builtValue{}, err

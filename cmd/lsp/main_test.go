@@ -583,7 +583,9 @@ type Flags register[4] { Ready: bit read-only, _: bit[3] }
 fn Inspect(value: ref Outer, raw: uint16) void {
     let ready := value.Flags.Ready
     discard ready
-    let checked := Outer(raw)
+    let checked := try Outer(raw) {
+        Err(_) => { return }
+    }
     discard checked
 }
 `
@@ -594,7 +596,7 @@ fn Inspect(value: ref Outer, raw: uint16) void {
 	}
 	checkedOffset := strings.Index(source, "checked")
 	checked, ok := hoverForSource("", source, offsetPosition(source, checkedOffset))
-	if !ok || !strings.Contains(checked.Contents.Value, "checked: Result[Outer, ArithmeticError]") {
+	if !ok || !strings.Contains(checked.Contents.Value, "checked: Outer\n") {
 		t.Fatalf("checked conversion hover = %+v, %v", checked, ok)
 	}
 }
@@ -1120,24 +1122,16 @@ func TestImmutableRequiresInitializerDiagnosticReachesLSP(t *testing.T) {
 	t.Fatalf("missing %s in %+v", diagnostics.ImmutableRequiresInitializer, items)
 }
 
-// Obsolete storage-site contracts retain one stable Sema/LSP diagnostic and a
-// migration hint toward named constrained types.
+// Obsolete storage-site contracts reach the editor as one parser diagnostic
+// with a migration hint toward named constrained types.
 //
-// Rule: rules/types/contracts.md — "Core rule".
+// Rule: rules/types/contracts.md — "Core rule"; MD-002/MD-003.
 func TestStorageSiteContractDiagnosticReachesLSP(t *testing.T) {
 	items := analyze("", "module main\nfn Test() void {\n    let mut score: int range 0..100 := 50\n}\n")
-	for _, item := range items {
-		if item.Code != diagnostics.StorageSiteContract {
-			continue
-		}
-		if item.Severity != 1 || item.Range.Start.Line != 2 ||
-			!strings.Contains(item.Message, "contracts belong to named types") ||
-			!strings.Contains(item.Message, "help: declare a named constrained type") {
-			t.Fatalf("storage-site contract LSP diagnostic = %+v", item)
-		}
-		return
+	if len(items) != 1 || items[0].Code != "P2025" || items[0].Severity != 1 || items[0].Range.Start.Line != 2 ||
+		!strings.Contains(items[0].Message, "declare a named constrained type") {
+		t.Fatalf("storage-site contract LSP diagnostic = %+v", items)
 	}
-	t.Fatalf("missing %s in %+v", diagnostics.StorageSiteContract, items)
 }
 
 func TestUnattachedAttributeDiagnosticReachesLSP(t *testing.T) {

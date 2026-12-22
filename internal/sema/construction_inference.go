@@ -65,6 +65,7 @@ func (a *Analyzer) inferNewExpression(expr *ast.NewExpression, handled bool) (Ty
 		Initializer: selected,
 		Target:      target,
 		ErrorType:   selected.ConstructionError,
+		Call:        call,
 	}
 	if selected.ConstructionError == nil {
 		return target, result

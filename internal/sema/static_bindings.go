@@ -31,6 +31,76 @@ type ResolvedStatic struct {
 // recordStaticBinding publishes the static resolution of a let statement
 // whose binding has static storage duration (not an addressed register).
 func (a *Analyzer) recordStaticBinding(stmt *ast.LetStatement, symbol Symbol) {
+	a.recordOwnedStaticBinding("", stmt, symbol)
+}
+
+// recordAssociatedStatic publishes a `static let` of an impl as one static
+// storage location named by its owner, `Counter.Total`. A generic owner's
+// binding is the template of one location for each concrete specialization
+// (StaticMemberOwner).
+// Rules: rules/declarations/static.md — §§ 6-8, 14; rules/declarations/impl.md — "Static members".
+func (a *Analyzer) recordAssociatedStatic(owner string, stmt *ast.LetStatement, symbol Symbol) {
+	a.recordOwnedStaticBinding(owner, stmt, symbol)
+}
+
+// staticMemberTypeName is the declared name of the type `T` in a `T.Name` or
+// `T[A].Name` member path.
+// Rules: rules/declarations/static.md — §§ 8, 14.
+func (a *Analyzer) staticMemberTypeName(expr *ast.MemberExpression) (string, bool) {
+	object := expr.Object
+	if indexed, ok := object.(*ast.IndexExpression); ok && len(expr.OwnerGenericArguments) > 0 {
+		object = indexed.Left
+	}
+	path, ok := typePathFromExpression(object)
+	if !ok {
+		return "", false
+	}
+	name := a.resolveTypeName(path)
+	_, known := a.types[name]
+	return name, known
+}
+
+// staticMemberTypeOf is the type a static member has in the owner's concrete
+// instance.
+// Rules: rules/declarations/static.md — § 14; rules/declarations/generics.md — § 17.
+func (a *Analyzer) staticMemberTypeOf(typeName string, owner, declared Type) Type {
+	substitution := make(map[string]Type)
+	for index, parameter := range a.types[typeName].GenericParameters {
+		if index < len(owner.TypeArgs) {
+			substitution[parameter] = owner.TypeArgs[index]
+		}
+	}
+	return substituteGenericType(declared, substitution)
+}
+
+// recordStaticMemberOwner publishes which instance of a generic type a static
+// member use names.
+// Rules: rules/declarations/static.md — § 14.
+func (a *Analyzer) recordStaticMemberOwner(expr *ast.MemberExpression, owner Type) {
+	if expr == nil || expr.Property == nil || len(owner.TypeArgs) == 0 && len(owner.GenericParameters) == 0 {
+		return
+	}
+	if a.staticMemberOwners == nil {
+		a.staticMemberOwners = map[*ast.Identifier]Type{}
+	}
+	a.staticMemberOwners[expr.Property] = semanticSnapshotType(owner)
+}
+
+// StaticMemberOwner is the generic owner type written at a use of its static
+// storage; every concrete instance has its own location.
+// Rules: rules/declarations/static.md — § 14.
+func (a *Analyzer) StaticMemberOwner(member *ast.Identifier) (Type, bool) {
+	if a == nil {
+		return Type{}, false
+	}
+	owner, ok := a.staticMemberOwners[member]
+	return semanticSnapshotType(owner), ok
+}
+
+// recordOwnedStaticBinding records one static binding, named by the type that
+// owns it when it has one.
+// Rules: rules/declarations/static.md — §§ 2-4, 8.
+func (a *Analyzer) recordOwnedStaticBinding(owner string, stmt *ast.LetStatement, symbol Symbol) {
 	if a.summaryPass || stmt == nil || stmt.Name == nil || stmt.Address != nil || symbol.Storage != StorageOriginStatic || !validDefinitionToken(stmt.Name.Token) {
 		return
 	}
@@ -45,8 +115,12 @@ func (a *Analyzer) recordStaticBinding(stmt *ast.LetStatement, symbol Symbol) {
 	if a.inFunctionBody {
 		function = a.currentFunctionName
 	}
+	name := stmt.Name.Value
+	if owner != "" {
+		name = owner + "." + name
+	}
 	a.staticBindings[key] = ResolvedStatic{
-		ID: StaticBindingID(len(a.staticBindings) + 1), Name: stmt.Name.Value, Type: symbol.Type,
+		ID: StaticBindingID(len(a.staticBindings) + 1), Name: name, Type: symbol.Type,
 		Mutable: symbol.Mutable, Module: a.currentModule, Function: function, Declaration: stmt,
 	}
 }
@@ -78,4 +152,16 @@ func (a *Analyzer) ResolvedStaticDeclarations() []ResolvedStatic {
 		statics[static.ID-1] = cloneResolvedStaticInitializer(static)
 	}
 	return statics
+}
+
+// qualifiedStaticName is the member identifier of `Type.Name` or
+// `module.Name` when it names static storage.
+// Rules: rules/declarations/static.md — §§ 8, 166.
+func (a *Analyzer) qualifiedStaticName(expr ast.Expression) (*ast.Identifier, bool) {
+	member, ok := expr.(*ast.MemberExpression)
+	if !ok || member.Property == nil {
+		return nil, false
+	}
+	_, static := a.ResolvedStaticOf(member.Property)
+	return member.Property, static
 }

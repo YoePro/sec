@@ -194,6 +194,19 @@ module attributes {sec.dialect_version = 20 : i32, sec.layout_plan = "test-plan"
 
 // -----
 
+// The same holds for a slice: it addresses its elements from the source Place
+// (package26 §§ 15-16, 30).
+module attributes {sec.dialect_version = 20 : i32, sec.layout_plan = "test-plan", sec.layout_plan_id = "Pe45b022999ae1252", sec.semantic_ir_version = 1 : i32, sec.module_id = "layouts", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.layouts = {L1 = {admission = "trivial", align = 4 : i64, completeness = "complete", element_count = 4 : i64, element_stride = 4 : i64, kind = "array", proof = "resolved", size = 16 : i64, stride = 16 : i64, type = !sec.array<ui32, "4">}, L2 = {admission = "trivial", align = 4 : i64, completeness = "complete", kind = "scalar", proof = "resolved", size = 4 : i64, stride = 4 : i64, type = ui32}}} {
+  func.func @mmio_slice(%s: !sec.storage<!sec.array<ui32, "4">>, %from: !sec.uint, %count: !sec.uint) {
+    %root = "sec.place.storage"(%s) <{address_space = "mmio", place_root_id = 1 : i32, storage_identity = 1 : i32}> : (!sec.storage<!sec.array<ui32, "4">>) -> !sec.place<!sec.array<ui32, "4">, "rw">
+    // expected-error @+1 {{borrows a safe reference to a Place in address space "mmio"}}
+    %r = "sec.slice.borrow_shared"(%root, %from, %count) <{borrow_id = 1 : i32, lifetime_id = 1 : i32, address_stability = "Stable", provenance = "local", validity_policy = "proven", validity_proof = "lexical-borrow"}> {sec.origin_storages = [1 : i32], sec.slice_static_start = "0", sec.slice_static_end_exclusive = "4"} : (!sec.place<!sec.array<ui32, "4">, "rw">, !sec.uint, !sec.uint) -> !sec.slice<ui32>
+    return
+  }
+}
+
+// -----
+
 // P24-42/57 premature ABI: no call-ABI metadata before final lowering.
 module attributes {sec.dialect_version = 20 : i32, sec.layout_plan = "test-plan", sec.layout_plan_id = "Pe45b022999ae1252", sec.semantic_ir_version = 1 : i32, sec.module_id = "layouts", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.layouts = {L2 = {admission = "trivial", align = 4 : i64, completeness = "complete", kind = "scalar", proof = "resolved", size = 4 : i64, stride = 4 : i64, type = ui32}}} {
   // expected-error @+1 {{argument 0 carries call-ABI metadata 'llvm.byval' before final lowering}}

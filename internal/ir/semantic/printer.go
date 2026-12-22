@@ -25,13 +25,14 @@ func Format(module *Module) string {
 	}
 	out.WriteString("  }\n")
 	formatLayoutTable(&out, module)
+	formatCallABITable(&out, module)
 	formatObligationLedger(&out, module)
 	if len(module.Enums) > 0 {
 		out.WriteString("\n  enums {\n")
 		for _, definition := range module.Enums {
 			fmt.Fprintf(&out, "    !%d %q underlying=!%d representation=%s width=%d {\n", definition.TypeID, definition.SymbolID, definition.Underlying, definition.RepresentationKind, definition.BitWidth)
 			for _, enumCase := range definition.Cases {
-				fmt.Fprintf(&out, "      #%d %s = %s %s\n", enumCase.ID, enumCase.Name, enumCase.Value.String(), formatLocation(enumCase.Location))
+				fmt.Fprintf(&out, "      #%d %s = %s %s\n", enumCase.ID, enumCase.Name, enumCase.spelling(), formatLocation(enumCase.Location))
 			}
 			out.WriteString("    }\n")
 		}
@@ -80,6 +81,9 @@ func Format(module *Module) string {
 func formatType(t Type) string {
 	if t.Kind == TypeRawPointer {
 		return fmt.Sprintf("rawptr<!%d>", t.Element)
+	}
+	if t.Kind == TypeCSignature {
+		return formatCSignature(t)
 	}
 	if t.Kind == TypeAtomic {
 		return fmt.Sprintf("atomic<!%d>", t.Element)
@@ -178,12 +182,24 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.DefaultFactory {
 		out.WriteString(" default-factory")
 	}
+	if fn.CallbackOf != "" {
+		fmt.Fprintf(out, " callback-of=%q", fn.CallbackOf)
+	}
+	if fn.CPointerCallee {
+		out.WriteString(" c-pointer-callee")
+	}
 	if fn.Extern {
+		if fn.CVariadic {
+			out.WriteString(" c-variadic")
+		}
 		fmt.Fprintf(out, " extern abi=%q link=%q %s\n", fn.ABI, fn.LinkName, formatLocation(fn.Location))
 		return
 	}
 	if len(fn.ReturnOrigins) > 0 {
 		out.WriteString(formatReturnOrigins(fn.ReturnOrigins))
+	}
+	if fn.ReturnsArenaReference {
+		out.WriteString(" returns-arena-reference")
 	}
 	if fn.Specialization != nil {
 		out.WriteString(formatSpecializationFacts(fn.Specialization))
@@ -212,6 +228,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 			if s.DeferInstance {
 				addressTaken += " defer-instance"
 			}
+			if s.Staged {
+				addressTaken += " staged"
+			}
 			if s.Layout != 0 {
 				addressTaken += fmt.Sprintf(" layout=#%d", s.Layout)
 			}
@@ -230,6 +249,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 		out.WriteString("    loops {\n")
 		for _, loop := range fn.Loops {
 			fmt.Fprintf(out, "      @%d %s condition=^%d body=%s exit=%s", loop.ID, loop.Kind, loop.ConditionBlock, formatOptionalBlock(loop.BodyBlock), formatOptionalBlock(loop.ExitBlock))
+			if loop.ExhaustedBlock != 0 {
+				fmt.Fprintf(out, " exhausted=^%d", loop.ExhaustedBlock)
+			}
 			if loop.ConditionKnown {
 				fmt.Fprintf(out, " constant=%t", loop.ConditionValue)
 			}
@@ -375,6 +397,8 @@ func formatOperation(out *strings.Builder, op Operation) {
 			}
 			fmt.Fprintf(out, " %%%d", operand)
 		}
+	case OpRawPointerFromPlace:
+		fmt.Fprintf(out, " %%%d", op.Operands[0])
 	case OpRawPointerField:
 		fmt.Fprintf(out, " %%%d field=#%d", op.Operands[0], op.StructField)
 	case OpRawPointerElement:
@@ -499,6 +523,8 @@ func formatOperation(out *strings.Builder, op Operation) {
 		formatTarget(out, op.Successors[0])
 		out.WriteString(",")
 		formatTarget(out, op.Successors[1])
+	case OpVarArgPromote:
+		fmt.Fprintf(out, " %%%d %s", op.Operands[0], op.Promotion)
 	case OpNumericConvertExact:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		formatConversionProof(out, op.ConversionProof)
@@ -551,7 +577,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %s %%%d", op.Variant, op.Operands[0])
 	case OpEnumConstant:
 		fmt.Fprintf(out, " case=#%d", op.EnumCase)
-	case OpEnumFromInteger, OpEnumToInteger:
+	case OpEnumIsDeclared:
+		fmt.Fprintf(out, " %%%d enum=%%t%d", op.Operands[0], op.EnumType)
+	case OpEnumFromInteger, OpEnumToInteger, OpEnumFromString, OpEnumToString:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		formatConversionProof(out, op.ConversionProof)
 	case OpEnumCompare:

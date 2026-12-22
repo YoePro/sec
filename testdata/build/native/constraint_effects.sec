@@ -1,0 +1,72 @@
+// Constraint calls that allocate, propagate errors or use a generic interface.
+module main
+
+interface Maker {
+    fn Text(n: int) Result[string, StringError]
+}
+
+type Bang struct {
+    c: string,
+}
+
+impl Bang implements Maker {
+    fn Text(n: int) Result[string, StringError] {
+        return Ok(self.c + try n.ToString())
+    }
+}
+
+interface Sink[E: error] {
+    mut fn Put(n: int) Result[int, E]
+}
+
+enum Bad error {
+    Neg,
+}
+
+type Sum struct {
+    t: int,
+}
+
+impl Sum implements Sink[Bad] {
+    fn Put(n: int) Result[int, Bad] {
+        if n < 0 {
+            return Err(Bad.Neg)
+        }
+        self.t += n
+        return Ok(self.t)
+    }
+}
+
+fn Say[T: Maker](m: ref T, n: int) Result[string, StringError] {
+    return m.Text(n)
+}
+
+fn All[S: Sink[Bad]](s: ref mut S) Result[int, Bad] {
+    try s.Put(2)
+    let last := try s.Put(3)
+    return Ok(last)
+}
+
+fn Put3[E: error, S: Sink[E]](s: ref mut S) Result[int, E] {
+    return s.Put(3)
+}
+
+fn main() int {
+    let b := Bang { c: "n" }
+    let t := match Say(ref b, 12) {
+        Ok(v) => v == "n12"
+        Err(_) => false
+    }
+    if !t { return 1 }
+    let mut s := Sum { t: 0 }
+    let r := match All(ref mut s) {
+        Ok(v) => v
+        Err(_) => 0
+    }
+    if r != 5 { return 2 }
+    let q := match Put3[Bad, Sum](ref mut s) {
+        Ok(v) => v
+        Err(_) => 0
+    }
+    return q - 8
+}

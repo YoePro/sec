@@ -1,0 +1,94 @@
+module main
+
+// A runtime integer becomes an enum value only when it is one (enums.md
+// §§ 12.3-12.4); the exit status names the failing case.
+
+enum State uint8 {
+    Off = 0,
+    On = 1,
+    Lost = 7,
+}
+
+enum Level int {
+    Low = -5,
+    Mid = 0,
+    High = 40,
+}
+
+// Values with gaps and an alias.
+enum Wide int64 {
+    A = 1,
+    B = 2,
+    C = 3,
+    AlsoC = 3,
+    Far = 9000000000,
+}
+
+enum Phase bit[3] {
+    Idle = 0,
+    Busy = 1,
+}
+
+fn ReadPhase(raw: uint16) int {
+    let phase := try Phase(raw) {
+        Err(EnumValueError.UndeclaredValue) => { return -1 }
+        Err(EnumValueError.OutOfRange) => { return -2 }
+    }
+    return int(phase)
+}
+
+fn IsWide(raw: int64) bool {
+    let wide := try Wide(raw) {
+        Err(_) => { return false }
+    }
+    return int64(wide) == raw
+}
+
+fn Read(raw: uint8) int {
+    let state := try State(raw) {
+        Err(EnumValueError.UndeclaredValue) => { return -1 }
+        Err(EnumValueError.OutOfRange) => { return -2 }
+    }
+    return int(state)
+}
+
+fn ReadWide(raw: int32) int {
+    let state := try State(raw) {
+        Err(EnumValueError.UndeclaredValue) => { return -1 }
+        Err(EnumValueError.OutOfRange) => { return -2 }
+    }
+    return int(state)
+}
+
+fn Pass(raw: int) Result[Level, EnumValueError] {
+    return Ok(try Level(raw))
+}
+
+fn Carry(raw: int) Result[Level, EnumValueError] {
+    return Level(raw)
+}
+
+fn main() int {
+    if Read(0) != 0 || Read(7) != 7 || Read(2) != -1 {
+        return 1
+    }
+    if ReadWide(1) != 1 || ReadWide(300) != -2 || ReadWide(-1) != -2 || ReadWide(8) != -1 {
+        return 2
+    }
+    let low := try Pass(-5) {
+        Err(_) => { return 3 }
+    }
+    let high := try Carry(40) {
+        Err(_) => { return 4 }
+    }
+    if low != Level.Low || high != Level.High {
+        return 5
+    }
+    if ReadPhase(6) != 6 || ReadPhase(8) != -2 || ReadPhase(1) != 1 {
+        return 6
+    }
+    if IsWide(0) || !IsWide(1) || !IsWide(2) || !IsWide(3) || IsWide(4) || !IsWide(9000000000) || IsWide(8999999999) {
+        return 7
+    }
+    return 0
+}

@@ -1,0 +1,73 @@
+module main
+
+// A call may pass a reference into an Arena together with the Arena itself
+// when the callee only allocates from it (reference_model.md § 45(6)).
+
+type Counter struct {
+    value: int
+}
+
+impl Counter {
+    fn Add(arena: ref mut Arena, step: int) Result[void, AllocationError] {
+        let extra := try arena.New[int]()
+        *extra = step
+        self.value += *extra
+        return Ok()
+    }
+}
+
+fn Grow(cell: ref mut int, arena: ref mut Arena) Result[void, AllocationError] {
+    let more := try arena.New[int]()
+    *more = *cell
+    let mut own := try Arena.WithCapacity(64)
+    let mine := try own.New[int]()
+    *mine = 1
+    let step := *mine
+    own.Reset()
+    *cell = *more + step
+    return Ok()
+}
+
+fn Twice(arena: ref mut Arena, cell: ref mut int) Result[void, AllocationError] {
+    try Grow(cell, arena)
+    try Grow(cell, arena)
+    return Ok()
+}
+
+fn Clear(arena: ref mut Arena) void {
+    arena.Reset()
+}
+
+fn Work() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let cell := try arena.New[int]()
+    *cell = 40
+    try Grow(cell, ref mut arena)
+    if *cell != 41 {
+        return Ok(1)
+    }
+    try Twice(ref mut arena, cell)
+    if *cell != 43 {
+        return Ok(2)
+    }
+    let counter := try arena.New[Counter]()
+    try counter.Add(ref mut arena, 5)
+    try counter.Add(ref mut arena, 6)
+    if counter.value != 11 {
+        return Ok(3)
+    }
+    Clear(ref mut arena)
+    let fresh := try arena.New[int]()
+    try Grow(fresh, ref mut arena)
+    if *fresh != 1 {
+        return Ok(4)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return match Work() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}

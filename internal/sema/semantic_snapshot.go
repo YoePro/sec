@@ -75,13 +75,14 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 		element := semanticSnapshotTypeSeen(*typ.Element, seen)
 		result.Element = &element
 	}
-	if typ.Kind == FunctionType {
+	if typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
 		// Callable signatures are semantic type facts, not mutable declaration
 		// bodies. Keep argument modes independent of environment authority.
 		// Rules: rules/declarations/lambda-functions.md — §11; cancellation.md — §24A(7).
 		result.FunctionCapability = typ.FunctionCapability
 		result.FunctionEnvironmentMoveOnly = typ.FunctionEnvironmentMoveOnly
 		result.FunctionVariadic = typ.FunctionVariadic
+		result.FunctionCVariadic = typ.FunctionCVariadic
 		result.FunctionParameterConsuming = slices.Clone(typ.FunctionParameterConsuming)
 		result.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
 		result.FunctionRequirementBody = typ.FunctionRequirementBody

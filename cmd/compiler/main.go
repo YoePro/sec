@@ -2567,7 +2567,7 @@ func printASTFunction(stmt *ast.FunctionDeclaration, prefix string, last bool) {
 	}
 	printASTLeaf(childrenPrefix, false, "Name: "+stmt.Name.Value)
 	printASTLeaf(childrenPrefix, false, "GenericParameters: "+formatGenericParameters(stmt.GenericParameters))
-	printASTLeaf(childrenPrefix, false, "Parameters: "+formatParameters(stmt.Parameters))
+	printASTLeaf(childrenPrefix, false, "Parameters: "+formatSignatureParameters(stmt))
 	printASTLeaf(childrenPrefix, stmt.Body == nil, "Return: "+formatTypeRef(stmt.ReturnType))
 	if stmt.Body == nil {
 		return
@@ -3054,7 +3054,7 @@ func printFunction(stmt *ast.FunctionDeclaration) {
 	if stmt.LinkName != "" {
 		fmt.Printf("@link_name(%q)\n", stmt.LinkName)
 	}
-	fmt.Printf("%s %s%s(%s) %s\n", prefix, stmt.Name.Value, formatGenericParameters(stmt.GenericParameters), formatParameters(stmt.Parameters), formatTypeRef(stmt.ReturnType))
+	fmt.Printf("%s %s%s(%s) %s\n", prefix, stmt.Name.Value, formatGenericParameters(stmt.GenericParameters), formatSignatureParameters(stmt), formatTypeRef(stmt.ReturnType))
 	if stmt.Body == nil {
 		return
 	}
@@ -3185,6 +3185,20 @@ func formatEnumValue(value *ast.EnumValue) string {
 	return out
 }
 
+// formatSignatureParameters renders a function's parameters and the bare `...`
+// of a C variadic declaration.
+// Rules: rules/platform/ffi.md — § 26.
+func formatSignatureParameters(fn *ast.FunctionDeclaration) string {
+	parameters := formatParameters(fn.Parameters)
+	if fn.CVariadic == nil {
+		return parameters
+	}
+	if parameters == "" {
+		return "..."
+	}
+	return parameters + ", ..."
+}
+
 func formatParameters(parameters []*ast.Parameter) string {
 	out := ""
 	for i, param := range parameters {
@@ -3303,11 +3317,17 @@ func formatTypeRef(ref *ast.TypeReference) string {
 
 	if ref.Name == "fn" || ref.FunctionReturnType != nil {
 		out := "fn("
+		if ref.ForeignFunction {
+			out = "c::fn("
+		}
 		for i, param := range ref.FunctionParameterTypes {
 			if i > 0 {
 				out += ", "
 			}
 			out += formatTypeRef(param)
+		}
+		if ref.CVariadic != nil {
+			out += ", ..."
 		}
 		out += ") " + formatTypeRef(ref.FunctionReturnType)
 		return refPrefix + out

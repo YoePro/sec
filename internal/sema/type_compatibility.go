@@ -47,6 +47,10 @@ func canInitialize(target Type, value Type, expr ast.Expression) bool {
 		return target.Kind == ErrorRootType && (value.Kind == ErrorRootType || value.ErrorAssignable)
 	}
 
+	if target.Kind == ForeignFunctionType || value.Kind == ForeignFunctionType {
+		return sameConcreteType(target, value)
+	}
+
 	if target.Kind == FunctionType || value.Kind == FunctionType {
 		// lambda-functions.md §10: a callable may strengthen, never weaken,
 		// the authority its invocation requires.
@@ -224,7 +228,7 @@ func (a *Analyzer) canExplicitConvert(target, value Type) bool {
 		}
 		return sameConcreteType(a.namedRepresentation(target), a.namedRepresentation(value))
 	}
-	if target.Kind == ArrayType || value.Kind == ArrayType || target.Kind == SliceType || value.Kind == SliceType || target.Kind == ReferenceType || value.Kind == ReferenceType || target.Kind == FunctionType || value.Kind == FunctionType {
+	if target.Kind == ArrayType || value.Kind == ArrayType || target.Kind == SliceType || value.Kind == SliceType || target.Kind == ReferenceType || value.Kind == ReferenceType || target.Kind == FunctionType || value.Kind == FunctionType || target.Kind == ForeignFunctionType || value.Kind == ForeignFunctionType {
 		if target.Kind != value.Kind {
 			return false
 		}
@@ -257,7 +261,7 @@ func (a *Analyzer) namedRepresentation(typ Type) Type {
 		}
 		typ = base
 	}
-	if typ.Named && (typ.Kind == ArrayType || typ.Kind == SliceType || typ.Kind == ReferenceType || typ.Kind == FunctionType) {
+	if typ.Named && (typ.Kind == ArrayType || typ.Kind == SliceType || typ.Kind == ReferenceType || typ.Kind == FunctionType || typ.Kind == ForeignFunctionType) {
 		// These families carry complete component/shape facts directly; their
 		// anonymous base is not a nominal declaration in the type table.
 		typ.Named = false
@@ -423,6 +427,9 @@ func sameConcreteType(left Type, right Type) bool {
 	}
 	if left.Kind == SliceType {
 		return left.ReferenceMutable == right.ReferenceMutable && left.Element != nil && right.Element != nil && sameConcreteType(*left.Element, *right.Element)
+	}
+	if left.Kind == ForeignFunctionType || right.Kind == ForeignFunctionType {
+		return sameForeignFunctionType(left, right)
 	}
 	if left.Kind == FunctionType || right.Kind == FunctionType {
 		return sameFunctionType(left, right)
@@ -596,6 +603,15 @@ func canonicalTypeIdentity(typ Type) string {
 			return "variadic-pack:<nil>"
 		}
 		return "variadic-pack:" + canonicalTypeIdentity(*typ.Element)
+	case ForeignFunctionType:
+		params := make([]string, 0, len(typ.FunctionParameterTypes)+1)
+		for _, param := range typ.FunctionParameterTypes {
+			params = append(params, canonicalTypeIdentity(param))
+		}
+		if typ.FunctionCVariadic {
+			params = append(params, "...")
+		}
+		return "c-function:(" + strings.Join(params, ",") + ")->" + canonicalTypeIdentity(functionReturnType(typ))
 	case FunctionType:
 		params := make([]string, 0, len(typ.FunctionParameterTypes))
 		for i, param := range typ.FunctionParameterTypes {

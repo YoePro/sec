@@ -48,9 +48,15 @@ func arenaDemandFactsOf(summaries []sema.ArenaDemandSummary) []ArenaDemandFacts 
 }
 
 // verifyArenaDemand checks the summary shape: a domain, a known kind, bytes
-// exactly for constant demand, an expression, and no duplicate domain.
-// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 79, 130.
+// exactly for constant demand, an expression, and no duplicate domain. Each
+// entry must name a domain created in the function.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 79, 130;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v15.md — §10.
 func verifyArenaDemand(fn *Function) error {
+	created := map[uint32]bool{}
+	if err := collectArenaCreationDomains(fn.Blocks, created); err != nil {
+		return fmt.Errorf("function %s: %w", fn.ID, err)
+	}
 	seen := map[uint32]bool{}
 	for _, fact := range fn.ArenaDemand {
 		if fact.Domain == 0 || seen[fact.Domain] || fact.Expression == "" ||
@@ -64,7 +70,36 @@ func verifyArenaDemand(fn *Function) error {
 		if err := verifyArenaPayloadWitness(fact); err != nil {
 			return fmt.Errorf("function %s domain %d: %w", fn.ID, fact.Domain, err)
 		}
+		if !created[fact.Domain] {
+			return fmt.Errorf("function %s summarizes Arena domain %d that it does not create", fn.ID, fact.Domain)
+		}
 		seen[fact.Domain] = true
+	}
+	return nil
+}
+
+// collectArenaCreationDomains records creation operations in the current
+// function, including deferred bodies, rejecting duplicate creation identities.
+// Parameter, allocation and reset operations do not create a domain.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§121,127,130.
+func collectArenaCreationDomains(blocks []*Block, created map[uint32]bool) error {
+	for _, block := range blocks {
+		for _, op := range block.Operations {
+			switch op.Kind {
+			case OpArenaCreateBorrowed, OpArenaCreateDefault, OpArenaCreateOwnedFixed, OpArenaCreateGrowable:
+				if op.Backing != nil && op.Backing.Domain != 0 {
+					if created[op.Backing.Domain] {
+						return fmt.Errorf("establishes Arena domain %d twice across function regions", op.Backing.Domain)
+					}
+					created[op.Backing.Domain] = true
+				}
+			}
+			if op.Region != nil {
+				if err := collectArenaCreationDomains(op.Region.Blocks, created); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }

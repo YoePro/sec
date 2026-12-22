@@ -19,6 +19,9 @@ using namespace sec;
 
 namespace {
 LogicalResult requireRawPointerSchema(Operation *op, StringRef what = "raw-pointer operations") {
+  // An access through a lowering pass's typed address is no source operation.
+  if (isa<RawPtrReadOp, RawPtrWriteOp>(op) && op->getOperand(0).getDefiningOp<LoweredTypedAddressOp>())
+    return success();
   auto module = op->getParentOfType<ModuleOp>();
   auto version = module
       ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr{};
@@ -105,10 +108,10 @@ bool isScalarPointee(Type type) {
   // Plain-data structs and fixed arrays move as their placed bytes; the
   // Semantic IR admits only those whose every part is plain data.
   if (isa<StructType, ArrayType, ResultType, UnionType, CharType, RuneType, StringType,
-          DecimalType, Decimal128Type>(type))
+          DecimalType, Decimal128Type, ArenaType>(type))
     return true;
-  if (auto enumType = dyn_cast<EnumType>(type))
-    return enumType.getRepresentation().getValue() == "integer";
+  if (isa<EnumType, RegisterType>(type))
+    return true;
   return isa<IntType, UIntType, sec::FloatType, IntegerType, Float32Type, Float64Type, RawPtrType>(type);
 }
 
@@ -329,11 +332,52 @@ LogicalResult StorageAddressOp::verify() {
   return success();
 }
 
+LogicalResult LoweredTypedAddressOp::verify() {
+  // The address a source raw pointer holds, for a reference formed from it.
+  if (isa<RawPtrType>(getAddress().getType()) && getPointer().getType().getDialect().getNamespace() == "llvm")
+    return success();
+  // The bare address of a dynamic-epoch reference, or of a Place below its
+  // referent, validated for one call.
+  if (isa<RefType, RefMutType, PlaceType>(getAddress().getType()) && getPointer().getType().getDialect().getNamespace() == "llvm")
+    return success();
+  // An Arena or a value that carries an owning array keeps its Place form for
+  // the operations of its owner.
+  auto place = dyn_cast<PlaceType>(getPointer().getType());
+  bool owner = false;
+  if (place)
+    place.getElementType().walk([&](Type nested) { owner = owner || isa<ArenaType, DynamicArrayType>(nested); });
+  if (getAddress().getType().getDialect().getNamespace() != "llvm" || (!isa<RawPtrType>(getPointer().getType()) && !owner))
+    return emitOpError("views a lowered address as a !sec.raw_ptr or an owning !sec.place");
+  return success();
+}
+
+LogicalResult LoweredRebaseReferenceOp::verify() {
+  auto reference = [](Value value) { return isa<RefType, RefMutType>(value.getType()); };
+  if (getAddress().getType().getDialect().getNamespace() != "llvm" || !reference(getReference()))
+    return emitOpError("rebuilds a reference around a lowered address");
+  return success();
+}
+
 LogicalResult RawPtrNullOp::verify() {
   if (failed(requireRawPointerSchema(*this)))
     return failure();
   if (!isa<RawPtrType>(getPointer().getType()))
     return emitOpError("yields a !sec.raw_ptr");
+  return success();
+}
+
+LogicalResult RawPtrFromPlaceOp::verify() {
+  if (failed(requireRawPointerSchema(*this)))
+    return failure();
+  auto place = dyn_cast<PlaceType>(getPlace().getType());
+  auto pointer = dyn_cast<RawPtrType>(getPointer().getType());
+  if (!place || !pointer)
+    return emitOpError("takes a !sec.place and yields a !sec.raw_ptr");
+  auto array = dyn_cast<ArrayType>(place.getElementType());
+  if (pointer.getElementType() != place.getElementType() && (!array || pointer.getElementType() != array.getElementType()))
+    return emitOpError("points at the Place element type, or at the first element of a fixed array");
+  if (!getPlace().getDefiningOp<PlaceDerefOp>())
+    return emitOpError("addresses the referent of a safe reference; local storage uses sec.storage.address");
   return success();
 }
 

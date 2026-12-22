@@ -55,5 +55,5 @@ func.func @error_on_success(%ctx: !sec.alloc_context, %a: !sec.string) -> !serr 
 
 // Schema 21 does not exist yet (dialect v20 § 1 is the newest schema).
 // expected-error @+1 {{unsupported Sec dialect schema version}}
-module attributes {sec.dialect_version = 21 : i32} {
+module attributes {sec.dialect_version = 22 : i32} {
 }

@@ -46,6 +46,8 @@ func (r *Resolver) padding(layout ResolvedLayout, base int64) ([]ByteRange, erro
 		}
 	}
 	switch layout.Kind {
+	case LayoutRegister: // exact bytes; unused high bits are zero, not padding
+		return nil, nil
 	case LayoutNamed:
 		carrier, _ := r.Layout(layout.Carrier)
 		return r.padding(carrier, base)

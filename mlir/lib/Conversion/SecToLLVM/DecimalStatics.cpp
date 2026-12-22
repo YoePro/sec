@@ -1,8 +1,10 @@
 #include "DecimalStatics.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
+#include "llvm/ADT/StringSet.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/SymbolTable.h"
+
 using namespace mlir;
 
 namespace {
@@ -87,10 +89,13 @@ struct DecimalStaticStore : OpConversionPattern<sec::StaticStoreOp> {
 // Rules: static.md §§15-16; MD-116 §7(6); sec_mlir_dialect.md §44(3).
 LogicalResult sec::prepareDecimalStaticLowering(ModuleOp module,
     TypeConverter &converter, ConversionTarget &target, RewritePatternSet &patterns) {
+  // A Place that sec-lower-references did not turn into an address.
+  llvm::StringSet<> placed;
+  module.walk([&](sec::PlaceStaticOp op) { placed.insert(op.getGlobal()); });
   WalkResult checked = module.walk([&](Operation *operation) -> WalkResult {
     if (auto global = dyn_cast<sec::StaticGlobalOp>(operation)) {
       if (decimalBits(global.getType())) {
-        if (auto taken = global->getAttrOfType<BoolAttr>("sec.address_taken"); taken && taken.getValue()) {
+        if (placed.contains(global.getSymName())) {
           global.emitOpError("the Sec MLIR -> LLVM track does not lower reference-dependent decimal static storage yet");
           return WalkResult::interrupt();
         }

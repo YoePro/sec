@@ -41,7 +41,7 @@ func (fb *functionBuilder) buildOrdinaryCallArgument(arg ast.Expression, paramet
 	if action, isReference := fb.referenceArgumentAction(expected); isReference {
 		// package 15 §§ 59-60: the argument is the reference value its
 		// resolved implicit borrow, explicit borrow or pass produces.
-		v, err := fb.buildExpr(arg, expected)
+		v, err := fb.buildCallReference(arg, expected)
 		if err != nil {
 			return builtValue{}, "", err
 		}

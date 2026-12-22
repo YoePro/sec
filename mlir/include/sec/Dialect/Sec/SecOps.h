@@ -1,6 +1,7 @@
 #ifndef SEC_DIALECT_SEC_SECOPS_H
 #define SEC_DIALECT_SEC_SECOPS_H
 
+#include "sec/Dialect/Sec/SecAttributes.h"
 #include "mlir/Bytecode/BytecodeOpInterface.h"
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/SymbolTable.h"

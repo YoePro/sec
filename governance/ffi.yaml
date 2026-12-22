@@ -6,7 +6,7 @@ integrations:
     area: frontend-and-lowering
     status: partial
     integrated: "2026-08-16"
-    revised: "2026-11-28"
+    revised: "2026-12-22"
     updated: "2026-10-02"
     summary: >-
       Tracks the revision-2.0 foreign interface model. Existing frontend and
@@ -53,6 +53,8 @@ integrations:
       - internal/sema/raw_pointer_null_proof.go
       - internal/sema/raw_pointer_references.go
       - internal/sema/raw_pointer_tooling.go
+      - internal/sema/c_function_pointers.go
+      - internal/sema/named_function_values.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -73,6 +75,9 @@ integrations:
       - cmd/compiler/raw_access_ownership_test.go
       - cmd/lsp/raw_access_ownership_test.go
       - testdata/sema/raw_nonnull
+      - internal/sema/c_function_pointers_test.go
+      - internal/sema/c_variadics_test.go
+      - cmd/lsp/c_function_pointer_test.go
     implemented:
       - "Implemented 2026-11-22 (MD-021 module identities, correction § 8.6(1); cbindingplan.ModuleIdentityProblems): a selected binding environment is rejected when two selected module directories declare the same module or a binding module has the identity of a program module from another directory (c-bindings.module-collision); the CLI reports it before analysis with exit 3 and the LSP leaves the surface empty, so nothing is merged by name. Files of one module directory may share their module. TestModuleIdentityProblems."
       - "Implemented 2026-11-20 (MD-021 model; internal/platform/cbindings/package.go, version.go): schema v1 of .sec/platform/c-bindings.toml with unknown-key and unknown-schema rejection, required identity fields, MAJOR.MINOR.PATCH package versions, MAJOR.MINOR[.PATCH] runtime versions, comparator-conjunction constraints without OR/caret/tilde/wildcards, safe normalized relative paths, canonical os/arch spelling, duplicate-module and zero-environment draft detection (TestParseAndValidate, TestVersionConstraints)."
@@ -106,15 +111,20 @@ integrations:
       - "MD-023 partial (2026-10-10): closed Sec enums (integer-backed or not) and int128/uint128/int256/uint256 are rejected in every extern \"C\"/\"system\" position, including as reference referents, because no C ABI model declares foreign enum or wide-integer support (fail closed per §4.5)"
       - "2026-10-10 follow-up: the checked c:: conversion diagnostic is the general S1139 types.checked-conversion-requires-try, and its proofs use path conditions, immutable binding intervals and bitwise masks, so for example c::uchar(value & 0xFF) and a conversion after an early range-check return need no try"
       - record is null branch refinement as a non-null proof fact for raw-to-safe conversion once that conversion exists; record is not null as the symmetric canonical test
+      - "SEC-MLIR-P25 foreign representation boundary (2026-12-22): foreign positions have their own plans, foreign calls and callback bridges are distinct in Semantic IR and schema 21, and --sec-verify-ffi-boundaries refuses hidden contexts and native-only values; see lowering.abi-model"
+      - "add C::fn foreign function-pointer types, nullable-call proof, ABI classification, and lowering distinct from native callable types (2026-12-22: type form, layout, null and is null flow, call through the pointer, all model families; TestCFunctionPointersAndCallbacks, foreign_callbacks.sec)"
+      - "implement C::callback for exact environment-free reusable callables and reject capturing, mut fn, and consuming callables (2026-12-22: free functions of this or another module with the exact signature; capturing, mut and consuming callables are refused; TestCFunctionPointersAndCallbacks, TestCCallbackOfAnotherModule)"
+      - "implement final bare C varargs only for unsafe extern C and C::fn, including default promotions and target classification (2026-12-22: declaration rules, default promotions and target transport; TestCVariadicDeclarationsAndArguments, TestCVariadicCallsPerTarget, foreign_variadics.sec)"
+      - "MD-117 native/foreign boundary: keep C varargs distinct from homogeneous and heterogeneous native typed packs, Sec spread and ref parameters; reject implicit pack-to-C-vararg adaptation, boxing and native-format privileges, retaining unsafe foreign promotion and ABI legality (ffi.md §26; correction §11(3)) (2026-12-22: spread, packs, ref arguments and native descriptors are refused in C varargs and nothing is boxed; TestCVariadicDeclarationsAndArguments)"
+      - "target-specific calling-convention availability and ABI-model-dependent classification of aggregates, variadic arguments and function pointers before backend lowering, with per-position type legality S1079 (2026-12-22: abi.Model per plan; TestCallTransportPerTarget, TestForeignPositions)"
+      - "Function names of an imported module are values where a function value or c::callback is expected (2026-12-22): internal/sema/named_function_values.go; TestFunctionValueOfAnotherModule"
     partial:
       - "Started (moved to partial 2026-11-20): MD-021 resolution. cbindings.Resolve implements correction § 8.5 steps 3-8 (validation of requested packages, identity conflicts and deduplication, id/version filtering, exact os/arch/abi/c_runtime and runtime-version filtering with unknown versions never satisfying a range, explicit environment key, exactly-one selection with sorted ambiguity lists) and an order-independent semantic fingerprint; Variant selectors are read by project.ReadVariantCBindings (TestResolveSelectsOneEnvironment, TestResolveSelectionAndConflicts, TestResolutionFingerprintIsOrderIndependent). Since 2026-11-21 the result is bound into each Variant's analysis before Sema (internal/platform/cbindingplan, CLI and LSP). Remaining: the compiler-distributed package registry (remaining item below), and recording the plan identity plus the resolved alias surface (sema CAliasFacts) in the binding fingerprint and plan/cache keys (correction § 8.8)."
       - "Started (moved to partial 2026-11-20): MD-021 c:: binding types through the platform C binding environment selected by the CompilationPlan. Since 2026-11-21 resolved c::namespace::name aliases work end to end through @cAlias (see the implemented entry); a name no selected environment defines still reports S1078. Open: the registry and fingerprint parts of MD-021 resolution above, and alias targets that are extern C structs, unions or callbacks, which wait for those FFI forms (remaining items below)"
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): add target-specific calling-convention availability and ABI-model-dependent classification (aggregate, variadic, and function-pointer forms) before backend lowering; per-position type legality is implemented (S1079)"
     remaining:
       - "MD-021 compiler-distributed binding packages (correction § 8.2(1)-(3)): choose the installation location and layout (for example a sec/platform tree beside sec/core, one root per id@version, found relative to the compiler, never a host search path), a trust/provenance record distinguishing shipped from project packages (§ 8.8(1) origin), the initial package set (for example sec.hosted-c with linux glibc/musl, windows ucrt, macos and freebsd environments and their @cAlias modules), and the § 8.2(3) conflict report for a project package reusing a shipped id with different content. Implementation/distribution detail decided by the implementer; was briefly MD-148 (withdrawn 2026-11-21)"
       - "MD-021 conformance matrix (correction §§ 8.7(3), 9(2)): cases not yet covered by the cbindings, CLI, Sema and LSP tests: C aggregate and function-pointer alias targets (with the extern C struct/union/C::fn items), multiple matching package versions and project-versus-compiler duplicate identities (with the distributed packages item), cross-compilation without a host C runtime, a multi-Variant build whose Variants resolve independently, and stale cache rejection once the binding fingerprint is part of plan/cache keys"
       - "MD-019 foreign layout validation (decided 2026-11-05; ffi.md § 23): check `pack`/`minAlign`/`byteOffset` on complete `extern \"C\"` structs against the selected target's C ABI and reject unrealizable or contradictory layouts (including a nested type minimum the ABI cannot honor), reject modifiers on bodyless foreign structs, and keep C bitfield placement ABI-owned"
-      - "SEC-MLIR-P25 (callable ABI classification and foreign representation boundary, schema/lowering v21) installed 2026-10-16, not implemented: one immutable ABIModel per CompilationPlan, CallABIPlan, Semantic IR callable/foreign ABI intent and v21 sec.abi.* dialect/lowering (rules/mlir/packages/sec-mlir-dialect_package25.md, sec_callable_abi_sync_package25.md, sec_semantic_ir_callable_abi_package25.md, sec_mlir_dialect_v21.md, sec_mlir_lowering_v21.md); depends on P24 resolved layouts; no new P25 decision; gated by MD-019, MD-021, MD-045 and MD-052; applied MD-020, MD-023 and MD-024 are to be implemented, not reopened"
       - "MD-023 (rules/corrections/applied/md020-md021-md023-md024-ffi-c-bindings-null-correction-20261008.md § 4): accept target-sized int/uint in a foreign signature only where the selected ABI model proves size, signedness, alignment and argument/return classification for that exact position (currently accepted whenever the target plan resolves their width), accept 128/256-bit integers only once a C ABI model declares explicit support, and accept extern \"C\" enums once they exist; cover Windows and non-Windows ABI profiles"
       - parse and validate complete and incomplete extern C structs with ABI layout and no implicit Defaultable construction
       - implement untagged extern C unions with ABI layout and foreign-unsafe member-access facts
@@ -122,10 +132,6 @@ integrations:
       - parse, lay out, range-check, and lower C bitfields including unnamed and zero-width rules and non-addressability
       - implement final-field-only descriptor-free C::flex flexible-array members
       - validate foreign references as non-retained call-bounded borrows and connect them to borrow, lifetime, escape, and effect analyses
-      - add C::fn foreign function-pointer types, nullable-call proof, ABI classification, and lowering distinct from native callable types
-      - implement C::callback for exact environment-free reusable callables and reject capturing, mut fn, and consuming callables
-      - implement final bare C varargs only for unsafe extern C and C::fn, including default promotions and target classification
-      - "MD-117 native/foreign boundary: keep C varargs distinct from homogeneous and heterogeneous native typed packs, Sec spread and ref parameters; reject implicit pack-to-C-vararg adaptation, boxing and native-format privileges, retaining unsafe foreign promotion and ABI legality (ffi.md §26; correction §11(3))"
       - add explicit string encoding, termination, embedded-zero, buffer length, and incoming foreign-text wrapper support without hidden string ABI conversion
       - model foreign resources through nominal Sec owners, explicit retain/clone, transfer-on-success, and fallible-close contracts
       - keep raw foreign status/null/error protocols distinct from Result and Option until wrappers normalize them
@@ -184,6 +190,8 @@ integrations:
         result: passed on 2026-10-02 with six legal multi-type signatures and nineteen rejected forms across parameter, referent, and return positions for C and system
       - command: go test ./internal/parser ./internal/sema -run 'TestParseNullTestCondition|TestNullSentinel' -count=1
         result: passed on 2026-10-02 with if/while is null, annotation/assignment/return/argument contexts, shadowing, missing unsafe, missing context, equality in both operand orders, non-pointer subjects, and the rejected negated form
+      - command: "go test ./internal/abi ./internal/sema ./internal/ir/... ./internal/lowering/...; llvm-lit build/sec-mlir/test; go test ./cmd/compiler -run \"TestNativeTrack|TestCallTransport|TestCVariadic|TestCFunctionPointers|TestCCallback|TestStructuresCrossModules\""
+        result: "Passed 2026-12-22: lit 404/404, all named Go suites, and native execution on linux-amd64. Other targets were checked as LLVM IR and against clang for C transports."
     excluded:
       - C or C++ header parsing, preprocessing, typedef syntax, macros, and static-inline import
       - general named Sec-to-C symbol export

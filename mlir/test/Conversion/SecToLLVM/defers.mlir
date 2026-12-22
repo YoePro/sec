@@ -1,7 +1,8 @@
 // RUN: sec-mlir-opt --sec-lower-cleanups %s | FileCheck %s
 // Native defer (defer.md §§ 5-15; P17 §§ 39-44, 101-102): each registration
 // gets an i1 flag cleared at entry and set where it executes; run_function
-// runs the bodies latest-first behind their flags and clears each flag; a
+// runs the bodies latest-first, a body registered on every path directly and one
+// registered on some paths behind its flag (destruction.md § 11.1(3)); a
 // function-scoped defer is not run by run_scope, which is erased. A
 // registration on a CFG cycle (a loop) is left for the support gate.
 
@@ -11,23 +12,19 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
   }
 
   // CHECK-LABEL: func.func @run(
-  // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1 : i64)
-  // CHECK: %[[F1:.*]] = llvm.alloca %[[ONE]] x i1
-  // CHECK: llvm.store %{{.*}}, %[[F1]]
-  // CHECK: %[[F2:.*]] = llvm.alloca %[[ONE]] x i1
+  // CHECK: %[[F2:.*]] = llvm.alloca %{{.*}} x i1
   // CHECK: llvm.store %{{.*}}, %[[F2]]
-  // CHECK: %[[T1:.*]] = arith.constant true
-  // CHECK: llvm.store %[[T1]], %[[F1]]
+  // CHECK-NOT: llvm.alloca
+  // CHECK: cf.cond_br %arg0
+  // CHECK: llvm.store %{{.*}}, %[[F2]]
   // CHECK-NOT: sec.cleanup
   // CHECK: %[[L2:.*]] = llvm.load %[[F2]] : !llvm.ptr -> i1
   // CHECK: cf.cond_br %[[L2]], ^[[B2:.*]], ^[[N2:bb[0-9]+]]
   // CHECK: ^[[B2]]:
   // CHECK: sec.const.int"() <{value = "2"}>
-  // CHECK: llvm.store %{{.*}}, %[[F2]]
   // CHECK: cf.br ^[[N2]]
   // CHECK: ^[[N2]]:
-  // CHECK: %[[L1:.*]] = llvm.load %[[F1]] : !llvm.ptr -> i1
-  // CHECK: cf.cond_br %[[L1]]
+  // CHECK-NOT: llvm.load
   // CHECK: sec.const.int"() <{value = "1"}>
   // CHECK: return
   func.func @run(%v0: i1 {sec.scalar_kind = "bool"}) attributes {sec.function_id = "main::Run(bool)", sec.source_name = "Run", sec.extern = false, sec.unsafe = false, sec.parameter_names = ["flag"]} {

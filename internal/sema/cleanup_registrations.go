@@ -29,6 +29,11 @@ func (a *Analyzer) ownedCleanupRegistrationForBinding(binding BindingID) (Resolv
 			return registration, true
 		}
 	}
+	for _, registration := range a.ownedCleanupLoopBindings {
+		if registration.Binding == binding {
+			return registration, true
+		}
+	}
 	if registration, exists := a.ownedCleanupEmptyDeclarations[binding]; exists {
 		return registration, true
 	}

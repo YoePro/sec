@@ -43,6 +43,15 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"switch_partial_relations", 0, false},
 		{"switch_loop_control", 0, false},
 		{"logical_contexts", 0, false},
+		{"call_transport", 0, false},
+		{"foreign_scalars", 0, false},
+		{"foreign_runtime_symbols", 0, false},
+		{"foreign_variadics", 0, false},
+		{"foreign_variadic_no_fixed", 0, false},
+		{"foreign_callbacks", 0, false},
+		{"registers", 0, false},
+		{"raw_pointer_aggregates", 0, false},
+		{"raw_pointer_named", 0, false},
 		{"overload_identity", 0, false},
 		{"overload_specialization_identity", 0, false},
 		{"overload_nominal_identity", 0, false},
@@ -56,6 +65,31 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"bool_switch", 0, false},
 		{"discard", 0, false},
 		{"statics", 0, false},
+		{"associated_statics", 0, false},
+		{"generic_statics", 0, false},
+		{"constraint_calls", 0, false},
+		{"constraint_effects", 0, false},
+		{"static_fields", 0, false},
+		{"static_tagged_values", 0, false},
+		{"string_enums", 0, false},
+		{"aggregate_equality", 0, false},
+		{"generic_owned_unions", 0, false},
+		{"generic_enums", 0, false},
+		{"owned_state_tests", 0, false},
+		{"union_empty_state", 0, false},
+		{"union_empty_owned", 0, false},
+		{"init_construction", 0, false},
+		{"init_owned_fields", 0, false},
+		{"init_generic", 0, false},
+		{"init_temporaries", 0, false},
+		{"init_conditional_fields", 0, false},
+		{"loop_reinitialization", 0, false},
+		{"static_order", 0, false},
+		{"nested_impl", 0, false},
+		{"nested_partial_moves", 0, false},
+		{"generic_structs", 0, false},
+		{"impl_source_order", 0, false},
+		{"fallible_property_compound", 0, false},
 		{"static_cte", 0, false},
 		{"panic_trap", 0, true},
 		{"assert_trap", 0, true},
@@ -84,6 +118,42 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"match_loop_control", 0, false},
 		{"state_tests", 0, false},
 		{"static_initialization", 0, false},
+		{"enum_from_integer", 0, false},
+		{"bit_enum", 0, false},
+		{"slice_branches", 0, false},
+		{"slice_owned_arrays", 0, false},
+		{"view_ranges", 0, false},
+		{"sequence_for", 0, false},
+		{"sequence_for_ref", 0, false},
+		{"foreign_references", 0, false},
+		{"static_tables", 0, false},
+		{"static_values", 0, false},
+		{"string_trim", 0, false},
+		{"place_assignment", 0, false},
+		{"register_checked_conversion", 0, false},
+		{"enum_checked_conversion", 0, false},
+		{"reference_places", 0, false},
+		{"string_append_places", 0, false},
+		{"iterator_temporaries", 19, false},
+		{"iterator_owned_values", 0, false},
+		{"parameter_mutation", 0, false},
+		{"raw_references", 26, false},
+		{"receiver_collections", 0, false},
+		{"arena_new_values", 0, false},
+		{"arena_reference_rebinding", 0, false},
+		{"slice_zero_sizes", 0, false},
+		{"arena_reference_arguments", 0, false},
+		{"arena_preserving_calls", 0, false},
+		{"arena_returned_references", 0, false},
+		{"arena_returned_arguments", 0, false},
+		{"arena_derived_references", 0, false},
+		{"result_references", 0, false},
+		{"construction_failures", 0, false},
+		{"implicit_field_reborrow", 0, false},
+		{"union_defaults", 0, false},
+		{"slice_range_trap", 0, true},
+		{"string_split", 0, false},
+		{"match_diverging", 0, false},
 	} {
 		t.Run(test.fixture, func(t *testing.T) {
 			program := filepath.Join(t.TempDir(), test.fixture)
@@ -121,13 +191,14 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 // program using a construct the track does not lower yet fails as an
 // implementation capability limit naming the construct and its source
 // position, with no output and no fallback backend. A string payload is
-// represented (layout.md § 20(6)); an owning dynamic-array payload is not yet.
+// represented (layout.md § 20(6)) and so are an owning dynamic array and
+// an Arena, also beside a custom free; an Arena over a caller's buffer is not yet.
 func TestNativeTrackNamesUnloweredConstructs(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
-	program := filepath.Join(t.TempDir(), "union")
-	stdout, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/unsupported_union.sec", "-o", program)
+	program := filepath.Join(t.TempDir(), "buffer")
+	stdout, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/unsupported_arena_buffer.sec", "-o", program)
 	if code != 4 || stdout != "" || !strings.Contains(stderr, "[unsupported-lowering]") ||
-		!strings.Contains(stderr, "dynamic array type int[]") || !strings.Contains(stderr, "unsupported_union.sec:8:9") {
+		!strings.Contains(stderr, "sec.arena.create_borrowed") || !strings.Contains(stderr, "unsupported_arena_buffer.sec:") {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
 	if _, err := exec.LookPath(program); err == nil {

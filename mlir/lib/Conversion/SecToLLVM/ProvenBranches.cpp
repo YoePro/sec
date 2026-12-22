@@ -93,6 +93,23 @@ struct PruneProvenBranchesPass
     });
   }
 };
+
+// Erase the blocks no path from the function entry reaches, after the native
+// support gate checked them and before the type conversions, which convert
+// reachable blocks only.
+// Rules: rules/compiler/compiler_pipeline.md -- one compilation track;
+// rules/errors/panic.md -- §2(4).
+struct EraseUnreachableBlocksPass
+    : PassWrapper<EraseUnreachableBlocksPass, OperationPass<ModuleOp>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(EraseUnreachableBlocksPass)
+  void runOnOperation() override {
+    IRRewriter rewriter(&getContext());
+    getOperation().walk([&](func::FuncOp function) {
+      if (!function.isExternal())
+        (void)eraseUnreachableBlocks(rewriter, function.getBody());
+    });
+  }
+};
 } // namespace
 
 // Keep this proof-only simplification within the single native pipeline.
@@ -100,4 +117,8 @@ struct PruneProvenBranchesPass
 // rules/errors/panic.md -- §24(4).
 std::unique_ptr<Pass> sec::createSecPruneProvenBranches() {
   return std::make_unique<PruneProvenBranchesPass>();
+}
+
+std::unique_ptr<Pass> sec::createSecEraseUnreachableBlocks() {
+  return std::make_unique<EraseUnreachableBlocksPass>();
 }

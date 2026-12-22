@@ -1,0 +1,73 @@
+module main
+
+// Proven references to fields, elements and union payloads, returned
+// references, receivers and a user iterator; the exit status names the case.
+
+type Countdown struct {
+    left: int,
+}
+
+impl Countdown implements Iterator[string] {
+    fn Next() Option[string] {
+        if self.left == 0 {
+            return None
+        }
+        self.left = self.left - 1
+        if self.left == 1 {
+            return Some("one")
+        }
+        return Some("many")
+    }
+}
+
+type Figure union {
+    Dot(int)
+    Text(string)
+}
+
+type Holder struct {
+    Name: string,
+    Figure: Figure,
+}
+
+impl Holder {
+    fn NameRef() ref string {
+        return ref self.Name
+    }
+}
+
+fn Pick(values: ref mut string[2], index: uint) ref mut string {
+    return ref mut values[index]
+}
+
+fn main() int {
+    let mut counter := Countdown { left: 3 }
+    let mut text := ""
+    for word in counter {
+        text += word
+    }
+    if text != "manyonemany" {
+        return 1
+    }
+    let holder := Holder { Name: "n", Figure: Figure.Text("t") }
+    let name := holder.NameRef()
+    if *name != "n" {
+        return 2
+    }
+    let mut words: string[2] := ["a", "b"]
+    let word := Pick(ref mut words, 1u)
+    *word = "c"
+    if words[1] != "c" {
+        return 3
+    }
+    let figure := ref holder.Figure
+    match *figure {
+        Dot(_) => { return 4 }
+        Text(value) => {
+            if value != "t" {
+                return 5
+            }
+        }
+    }
+    return 0
+}

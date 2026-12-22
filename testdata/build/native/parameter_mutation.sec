@@ -1,0 +1,133 @@
+module main
+
+// An owned by-value parameter is a mutable local of the callee: whole, field
+// and element writes, mutating calls, borrows and iteration change only the
+// callee's value. The exit status names the failing case.
+
+type Counter struct {
+    At:  int,
+    End: int,
+}
+
+impl Counter implements Iterator[int] {
+    fn Next() Option[int] {
+        if self.At == self.End {
+            return None()
+        }
+        self.Bump()
+        return Some(self.At)
+    }
+
+    fn Bump() void {
+        self.At += 1
+    }
+}
+
+fn Clamp(value: int) int {
+    if value < 0 {
+        value = 0
+    }
+    return value
+}
+
+fn Countdown(n: uint) uint {
+    let mut steps: uint := 0
+    while n != 0u {
+        n -= 1
+        steps += 1
+    }
+    return steps
+}
+
+fn Fields(c: Counter, n: int) int {
+    c.Bump()
+    c.End += n
+    n += 1
+    return c.At + c.End + n
+}
+
+fn Elements(values: int[3], index: uint) int {
+    values[index] = 9
+    values[0] += 1
+    return values[0] + values[1] + values[2]
+}
+
+fn Add(target: ref mut int) void {
+    *target += 5
+}
+
+fn Borrow(value: int) int {
+    Add(ref mut value)
+    return value
+}
+
+fn Sum(source: Counter) int {
+    let mut total := 0
+    for value in source {
+        total += value
+    }
+    return total
+}
+
+fn Text(text: string) string {
+    text += "!"
+    return text
+}
+
+fn Grow(values: int[]) uint {
+    try values.Append(7) {
+        Err(_) => {
+            return 99u
+        }
+    }
+    values[0] = 3
+    return values.Len
+}
+
+fn Later(value: int) int {
+    let first := value
+    defer {
+        value = 0
+    }
+    value *= 2
+    return first + value
+}
+
+fn main() int {
+    if Clamp(-4) != 0 || Clamp(4) != 4 {
+        return 1
+    }
+    if Countdown(5u) != 5u {
+        return 2
+    }
+    let c := Counter { At: 1, End: 3 }
+    if Fields(c, 2) != 10 || c.At != 1 || c.End != 3 {
+        return 3
+    }
+    let values: int[3] := [1, 2, 3]
+    if Elements(values, 2u) != 13 || values[2] != 3 {
+        return 4
+    }
+    if Borrow(1) != 6 {
+        return 5
+    }
+    if Sum(c) != 5 || c.At != 1 {
+        return 6
+    }
+    if Text("a") != "a!" {
+        return 7
+    }
+    let mut owned: int[] := []
+    try owned.Append(1) {
+        Err(_) => {
+            return 8
+        }
+    }
+    if Grow(<-owned) != 2u {
+        return 9
+    }
+    if Later(4) != 12 {
+        return 10
+    }
+    return 0
+}

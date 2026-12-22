@@ -1,0 +1,251 @@
+module main
+
+// A custom `free` runs once for each completed value that is still owned,
+// before the value's owned fields (destruction.md §§ 7, 10-13, 15-17). Every
+// free appends its digit to a log, so each case checks count and order.
+
+enum Failure error {
+    Refused,
+}
+
+type Handle struct {
+    id: int,
+    log: RawPtr[int],
+}
+
+fn Note(log: RawPtr[int], digit: int) void {
+    unsafe {
+        log.Write(log.Read() * 10 + digit)
+    }
+}
+
+impl Handle {
+    free {
+        if self.id == 0 {
+            return
+        }
+        Note(self.log, self.id)
+    }
+}
+
+// The outer free runs first and may change the fields destroyed after it.
+type Pair struct {
+    left: Handle,
+    right: Handle,
+    log: RawPtr[int],
+}
+
+impl Pair {
+    free {
+        Note(self.log, 9)
+        self.left.id = 7
+    }
+}
+
+type Plain struct {
+    first: Handle,
+    second: Handle,
+}
+
+type Figure union {
+    Empty
+    One(Handle)
+    Two { a: Handle, b: Handle }
+}
+
+type Door union {
+    Closed
+    Open(Handle)
+}
+
+impl Door {
+    free {
+    }
+}
+
+fn Make(id: int, log: RawPtr[int]) Handle {
+    return Handle { id: id, log: log }
+}
+
+fn Find(id: int, log: RawPtr[int]) Option[Handle] {
+    if id > 0 {
+        return Some(Make(id, log))
+    }
+    return None
+}
+
+fn Open(id: int, log: RawPtr[int]) Result[Handle, Failure] {
+    if id > 0 {
+        return Ok(Make(id, log))
+    }
+    return Err(Failure.Refused)
+}
+
+fn Locals(log: RawPtr[int]) void {
+    let a := Make(1, log)
+    let b := Make(2, log)
+    let zero := Make(0, log)
+}
+
+fn Options(log: RawPtr[int]) void {
+    let some := Find(1, log)
+    let none := Find(0, log)
+    let other := Find(2, log)
+}
+
+fn Results(log: RawPtr[int]) void {
+    let good := Open(1, log)
+    let bad := Open(0, log)
+    let other := Open(2, log)
+}
+
+fn MatchedOut(log: RawPtr[int]) int {
+    let some := Find(3, log)
+    let id := match some {
+        Some(h) => h.id
+        None => 0
+    }
+    Note(log, 4)
+    return id
+}
+
+fn Tried(id: int, log: RawPtr[int]) Result[int, Failure] {
+    let first := try Open(1, log)
+    let second := try Open(id, log)
+    return Ok(first.id + second.id)
+}
+
+fn Nested(log: RawPtr[int]) void {
+    let pair := Pair { left: Make(1, log), right: Make(2, log), log: log }
+}
+
+fn Fields(log: RawPtr[int]) void {
+    let plain := Plain { first: Make(1, log), second: Make(2, log) }
+}
+
+fn Unions(log: RawPtr[int]) void {
+    let empty := Figure.Empty
+    let one := Figure.One(Make(1, log))
+    let two := Figure.Two { a: Make(2, log), b: Make(3, log) }
+    let door := Door.Open(Make(4, log))
+}
+
+fn Consume(h: Handle) int {
+    return h.id
+}
+
+fn Moved(log: RawPtr[int], give: bool) int {
+    let h := Make(5, log)
+    if give {
+        let id := Consume(<-h)
+        Note(log, 1)
+        return id
+    }
+    Note(log, 2)
+    return 5
+}
+
+fn Discarded(log: RawPtr[int]) void {
+    let h := Make(6, log)
+    discard h
+    Note(log, 1)
+    discard Find(3, log)
+    Note(log, 2)
+}
+
+fn Replaced(log: RawPtr[int]) void {
+    let mut h := Make(1, log)
+    h = Make(2, log)
+    Note(log, 8)
+    let mut slot := Find(3, log)
+    slot = Find(0, log)
+    Note(log, 8)
+}
+
+fn Fixed(log: RawPtr[int]) void {
+    let many := [Make(1, log), Make(2, log), Make(3, log)]
+}
+
+fn Loop(log: RawPtr[int]) void {
+    for i in 1..4 {
+        let h := Make(i, log)
+        if i == 2 {
+            continue
+        }
+        if i == 3 {
+            break
+        }
+    }
+}
+
+fn Fill(log: RawPtr[int]) Result[int, CollectionError] {
+    let mut many: Handle[] := []
+    try many.Append(Make(1, log))
+    try many.Append(Make(2, log))
+    try many.Append(Make(3, log))
+    let last := many.RemoveAt(1)
+    Note(log, 5)
+    return Ok(1)
+}
+
+fn Check(log: RawPtr[int], want: int, number: int) int {
+    unsafe {
+        let got := log.Read()
+        log.Write(0)
+        if got != want {
+            return number
+        }
+    }
+    return 0
+}
+
+fn Run(log: RawPtr[int]) int {
+    Locals(log)
+    let mut failed := Check(log, 21, 1)
+    Options(log)
+    failed += Check(log, 21, 2)
+    Results(log)
+    failed += Check(log, 21, 4)
+    if MatchedOut(log) != 3 {
+        return 101
+    }
+    failed += Check(log, 34, 8)
+    discard Tried(2, log)
+    failed += Check(log, 21, 16)
+    discard Tried(0, log)
+    failed += Check(log, 1, 32)
+    Nested(log)
+    failed += Check(log, 927, 64)
+    if failed != 0 {
+        return failed
+    }
+    Fields(log)
+    failed += Check(log, 21, 1)
+    Unions(log)
+    failed += Check(log, 4321, 2)
+    discard Moved(log, true)
+    failed += Check(log, 51, 4)
+    discard Moved(log, false)
+    failed += Check(log, 25, 8)
+    Discarded(log)
+    failed += Check(log, 6132, 16)
+    Replaced(log)
+    failed += Check(log, 18382, 32)
+    Fixed(log)
+    failed += Check(log, 321, 64)
+    if failed != 0 {
+        return failed + 128
+    }
+    Loop(log)
+    failed += Check(log, 123, 1)
+    discard Fill(log)
+    failed += Check(log, 5231, 2)
+    return failed
+}
+
+fn main() int {
+    let mut log := 0
+    unsafe {
+        return Run(log.Ptr)
+    }
+}

@@ -1,0 +1,53 @@
+module main
+
+static let mut freed: int := 0
+type Handle struct { id: int }
+impl Handle {
+    init(id: int) { self.id = id }
+    free { freed += self.id }
+}
+type Point struct { x: int, y: int, grid: int[3] }
+impl Point {
+    init(x: int, y: int) {
+        self.x = x
+        self.y = y
+        self.grid[0] = x
+        self.grid[1] = y
+        grid[2] = self.grid[0] + self.grid[1]
+        self.grid[2] += 1
+    }
+    fn Sum() int { return self.x + self.y + self.grid[2] }
+}
+type Line struct { a: Point, b: Point, tag: string }
+impl Line {
+    init(n: int) {
+        self.a = new Point(n, n)
+        self.b = new Point(n + 1, n + 1)
+        self.a.x = 10
+        self.tag = "line"
+        if self.tag.Len != 4 { self.b.x = 0 }
+    }
+}
+fn Use(p: Point) int { return p.Sum() }
+fn Eat(-> h: Handle) int { return h.id }
+fn Give(n: int) Handle { return new Handle(n) }
+type Two struct { l: Handle, r: Handle }
+fn main() int {
+    if Use(new Point(1, 2)) != 7 { return 1 }
+    if Eat(new Handle(5)) != 5 { return 2 }
+    if freed != 5 { return 3 }
+    let l := new Line(1)
+    if l.a.x != 10 || l.b.y != 2 || l.tag.Len != 4 { return 4 }
+    if true {
+        let t := Two { l: new Handle(1), r: Give(2) }
+        if t.l.id + t.r.id != 3 { return 5 }
+    }
+    if freed != 8 { return 6 }
+    let mut m := new Point(0, 0)
+    m = new Point(3, 4)
+    if m.Sum() != 15 { return 7 }
+    if new Point(1, 1).Sum() != 5 { return 8 }
+    discard new Handle(2)
+    if freed != 10 { return 9 }
+    return 0
+}

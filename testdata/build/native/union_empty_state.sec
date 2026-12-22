@@ -1,0 +1,25 @@
+// A union binding declared without a value is empty until its first assignment
+// (default_values.md § 33; unions.md §§ 7-10).
+module main
+type Shade union { Num(int), Tag(string), Dark, }
+fn Kind(n: int) int {
+    let mut s: Shade
+    let mut k := 0
+    while k < n {
+        if s is empty { s = Shade.Num(k) } else { s = Shade.Tag("t") }
+        k += 1
+    }
+    match s {
+        empty => { return 0 }
+        Num(v) => { return v + 1 }
+        Tag(t) => { if t == "t" { return 7 }
+            return 8 }
+        Dark => { return 9 }
+    }
+}
+fn main() int {
+    if Kind(0) != 0 { return 1 }
+    if Kind(1) != 1 { return 2 }
+    if Kind(2) != 7 { return 3 }
+    return 0
+}

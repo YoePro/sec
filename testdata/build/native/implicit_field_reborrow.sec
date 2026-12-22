@@ -1,0 +1,33 @@
+// A field behind a reference is borrowed as an argument or receiver without
+// naming the borrow (package15 § 59).
+module main
+
+type Cell struct {
+    value: int,
+}
+
+type Pair struct {
+    left: Cell,
+    right: Cell,
+}
+
+impl Cell {
+    fn Bump(amount: int) int {
+        self.value += amount
+        return self.value
+    }
+}
+
+fn Read(cell: ref Cell) int {
+    return cell.value
+}
+
+fn Use(pair: ref mut Pair) int {
+    discard pair.left.Bump(2)
+    return pair.right.Bump(3) * 10 + Read(pair.left)
+}
+
+fn main() int {
+    let mut pair := Pair { left: Cell { value: 1 }, right: Cell { value: 2 } }
+    return Use(ref mut pair) - 53
+}

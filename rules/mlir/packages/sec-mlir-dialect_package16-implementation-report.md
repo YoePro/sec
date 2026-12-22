@@ -92,7 +92,6 @@ identified in their corresponding sections. This report itself is a new file.
 - `testdata/semantic_ir/package16_boundaries/equality_invalid.sec`
 - `testdata/semantic_ir/package16_boundaries/ffi_parameter_invalid.sec`
 - `testdata/semantic_ir/package16_boundaries/ffi_return_invalid.sec`
-- `testdata/semantic_ir/package16_boundaries/iteration.sec`
 - `testdata/semantic_ir/package16_boundaries/membership.sec`
 - `testdata/semantic_ir/package16_boundaries/move_only_read_invalid.sec`
 - `testdata/semantic_ir/package16_boundaries/ordering_invalid.sec`

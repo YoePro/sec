@@ -1,0 +1,150 @@
+module main
+
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[uint8]
+
+enum Mode bit[2] {
+    Off = 0,
+    On = 1,
+    Auto = 2,
+}
+
+type Flags register[4] {
+    Ready: bit,
+    Mode:  Mode,
+    Fault: bit,
+}
+
+type Header register[24] msb-first big-endian {
+    Version: bit[4],
+    Flags:   Flags,
+    Length:  bit[16],
+}
+
+type Device register[24] little-endian {
+    Low:  bit[8],
+    High: bit[16],
+}
+
+type Odd register[12] big-endian {
+    A: bit[5],
+    B: bit[7],
+}
+
+type Address register[160] big-endian {
+    Tail: bit[32],
+    Mid:  bit[64],
+    Head: bit[64],
+}
+
+type Frame struct {
+    Kind:    uint8,
+    Header:  Header,
+    Device:  Device,
+    Odd:     Odd,
+    Count:   uint16,
+    Address: Address,
+}
+
+fn Change(header: ref mut Header) void {
+    header.Length = 0x0102
+    header.Flags.Mode = Mode.Auto
+}
+
+fn Signed(value: Device) int32 {
+    return int32(value)
+}
+
+// An encoding without a name keeps its bits through a read and a write.
+enum Phase bit[2] {
+    Idle = 0,
+    Busy = 1,
+}
+
+type Control register[8] {
+    Low:   bit[3],
+    Phase: Phase,
+    High:  bit[3],
+}
+
+fn CopyPhase(from: Control, to: ref mut Control) void {
+    to.Phase = from.Phase
+}
+
+fn main() int {
+    if Frame.SizeOf != 32 {
+        return 1
+    }
+    let mut header := Header(0x5A1234)
+    if header.Version != 5 {
+        return 2
+    }
+    if header.Length != 0x1234 {
+        return 3
+    }
+    if header.Flags.Mode != Mode.On {
+        return 4
+    }
+    if header.Flags.Ready {
+        return 5
+    }
+    if !header.Flags.Fault {
+        return 6
+    }
+    Change(ref mut header)
+    let mut uneven := Odd(0xABC)
+    uneven.A = 3
+    let address := Address(0x0102030405060708090A0B0C0D0E0F1011121314)
+    let mut frame := Frame { Kind: 9, Header: header, Device: Device(0x030201), Odd: uneven, Count: 770, Address: address }
+    frame.Device.High = 0xBEEF
+    if frame.Address.Tail != 0x11121314 {
+        return 7
+    }
+    unsafe {
+        let raw := malloc(32)
+        let typed := RawPtr[Frame](raw)
+        typed.Write(frame)
+        let back := typed.Read()
+        if uint32(back.Header) != 0x5C0102 {
+            return 8
+        }
+        if raw.Offset(1).Read() != 0x5C {
+            return 9
+        }
+        if raw.Offset(3).Read() != 2 {
+            return 10
+        }
+        if raw.Offset(4).Read() != 1 {
+            return 11
+        }
+        if raw.Offset(6).Read() != 0xBE {
+            return 12
+        }
+        if raw.Offset(7).Read() != 0x0A {
+            return 13
+        }
+        if raw.Offset(8).Read() != 0xA3 {
+            return 14
+        }
+        if raw.Offset(12).Read() != 1 {
+            return 15
+        }
+        if raw.Offset(31).Read() != 0x14 {
+            return 16
+        }
+    }
+    let mut many: Header[3] := [Header(1), Header(2), Header(3)]
+    many[1].Length = 77
+    if many[1].Length + many[2].Length != 80 {
+        return 17
+    }
+    if Signed(Device(-1)) != -1 {
+        return 18
+    }
+    let source := Control(0x18)
+    let mut target := Control(0x87)
+    CopyPhase(source, ref mut target)
+    if target.Phase == Phase.Idle || target.Phase == Phase.Busy || uint8(target) != 0x9F {
+        return 19
+    }
+    return 0
+}

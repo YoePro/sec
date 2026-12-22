@@ -1,0 +1,154 @@
+// Structs, unions, fixed arrays and owning arrays that hold Arenas: each is released once.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+type Pair struct {
+    left: Holder,
+    right: Holder,
+    tag: int,
+}
+
+type Store union {
+    None
+    Memory(Arena)
+    Held(Holder)
+    Named { first: Arena, code: int, second: Arena }
+}
+
+type Tree struct {
+    memory: Arena,
+    children: Tree[],
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+fn Structs() Result[int, AllocationError] {
+    let left := try Make(1)
+    let right := try Make(2)
+    let pair := Pair{left: <-left, right: <-right, tag: 5}
+    if pair.left.id + pair.right.id + pair.tag != 8 {
+        return Ok(1)
+    }
+    return Ok(0)
+}
+
+fn Partial(give: bool) Result[int, AllocationError] {
+    let left := try Make(1)
+    let right := try Make(2)
+    let mut pair := Pair{left: <-left, right: <-right, tag: 5}
+    let taken :<- pair.left
+    if taken.id != 1 {
+        return Ok(1)
+    }
+    if give {
+        return Ok(0)
+    }
+    let third := try Make(3)
+    if third.id != 3 {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+fn Unions(which: int) Result[int, AllocationError] {
+    let mut store := Store.None
+    if which == 1 {
+        let memory := try Arena.WithCapacity(8)
+        store = Store.Memory(<-memory)
+    }
+    if which == 2 {
+        let held := try Make(4)
+        store = Store.Held(<-held)
+    }
+    if which == 3 {
+        let one := try Arena.WithCapacity(8)
+        let two := try Arena.WithCapacity(8)
+        store = Store.Named{first: <-one, code: 3, second: <-two}
+    }
+    return Ok(0)
+}
+
+fn Arrays(count: int) Result[int, AllocationError] {
+    let mut all: Holder[]
+    for i in 0..<count {
+        let one := try Make(i)
+        match all.Append(<-one) {
+            Ok(_) => {}
+            Err(_) => return Ok(1)
+        }
+    }
+    match all.RemoveAt(1) {
+        Some(removed) => {
+            if removed.id != 1 {
+                return Ok(2)
+            }
+        }
+        None => return Ok(6)
+    }
+    let fresh := try Make(9)
+    all[0] <- fresh
+    if all[0].id != 9 {
+        return Ok(3)
+    }
+    all.Clear()
+    if all.Len != 0 {
+        return Ok(4)
+    }
+    let last := try Make(7)
+    match all.Append(<-last) {
+        Ok(_) => {}
+        Err(_) => return Ok(5)
+    }
+    return Ok(0)
+}
+
+fn Fixed() Result[int, AllocationError] {
+    let a := try Make(1)
+    let b := try Make(2)
+    let both: Holder[2] := [<-a, <-b]
+    if both[0].id + both[1].id != 3 {
+        return Ok(1)
+    }
+    return Ok(0)
+}
+
+fn Run() Result[int, AllocationError] {
+    let structs := try Structs()
+    if structs != 0 {
+        return Ok(1)
+    }
+    let first := try Partial(true)
+    let second := try Partial(false)
+    if first + second != 0 {
+        return Ok(2)
+    }
+    for which in 0..<4 {
+        let unions := try Unions(which)
+        if unions != 0 {
+            return Ok(3)
+        }
+    }
+    let arrays := try Arrays(3)
+    if arrays != 0 {
+        return Ok(10 + arrays)
+    }
+    let fixed := try Fixed()
+    if fixed != 0 {
+        return Ok(5)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

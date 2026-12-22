@@ -1,0 +1,21 @@
+// Generic structs: nesting, spread, equality, properties and methods.
+module main
+type Pair[A, B] struct { a: A, b: B }
+impl Pair[A, B] {
+    fn Swap() Pair[B, A] { return Pair[B, A] { a: self.b, b: self.a } }
+    property First: A { get { return self.a } }
+}
+type Wrap[T] struct { p: Pair[T, T], arr: T[2], o: Option[T] }
+fn Make[T](v: T, w: T, x: T, y: T, z: T) Wrap[T] { return Wrap[T] { p: Pair[T, T] { a: v, b: w }, arr: [x, y], o: Some(z) } }
+fn main() int {
+    let q := Pair[int, bool] { a: 3, b: true }
+    let s := q.Swap()
+    if !s.a || s.b != 3 { return 1 }
+    if q.First != 3 { return 2 }
+    let w := Make[int](4, 4, 4, 4, 4)
+    if w.p.a + w.arr[1] != 8 { return 3 }
+    let v := w
+    if v.p.b != 4 || v.arr[0] != 4 { return 4 }
+    if q == Pair[int, bool] { a: 3, b: false } { return 5 }
+    return 0
+}

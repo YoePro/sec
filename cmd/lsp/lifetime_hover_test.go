@@ -45,8 +45,8 @@ fn Scratch() Result[int, AllocationError] {
 		marker string
 		want   []string
 	}{
-		{"first := First", []string{"**Lifetime**", "returned reference: `First` returns a reference into `pair.a`", "retained by: `first`; the dependency ends after its last required use, before 16:5"}},
-		{"slot := try", []string{"generation: valid in Arena epoch 0", "invalidation: ends the reference's validity at reset at 25:"}},
+		{"first := First", []string{"**Lifetime**", "returned reference: `First` returns a reference into `pair.a`", "retained by: `first`; the dependency ends after its last required use, before 16:5", "guarantee: every accepted use reaches the live referent; proven at compile time", "representation: one address"}},
+		{"slot := try", []string{"generation: valid in Arena epoch 0", "invalidation: ends the reference's validity at reset at 25:", "guarantee: every use reaches the live referent or panics with `InvalidReferenceGeneration`", "representation: an address, the location of the Arena's current epoch and the expected 64-bit epoch"}},
 	}
 	for _, test := range cases {
 		idx := strings.Index(text, test.marker)

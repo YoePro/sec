@@ -206,10 +206,14 @@ LogicalResult EnumType::verify(
     ArrayAttr cases) {
   if (!identity || identity.getValue().empty())
     return emitError() << "sec.enum identity must not be empty";
-  if (!isEnumUnderlying(underlying))
-    return emitError() << "sec.enum underlying type must be a semantic integer";
   if (!representation)
     return emitError() << "sec.enum representation must be present";
+  // A string-backed enum is closed over its declared texts (enums.md § 19).
+  bool text = representation.getValue() == "string";
+  if (text && (!isa<StringType>(underlying) || bitWidth != 0))
+    return emitError() << "string sec.enum requires underlying !sec.string and bitWidth = 0";
+  if (!text && !isEnumUnderlying(underlying))
+    return emitError() << "sec.enum underlying type must be a semantic integer";
   if (representation.getValue() == "integer") {
     if (bitWidth != 0)
       return emitError() << "integer sec.enum requires bit_width = 0";
@@ -221,8 +225,8 @@ LogicalResult EnumType::verify(
       return emitError()
              << "bit-backed sec.enum underlying type must be unsigned and "
                 "match bitWidth";
-  } else {
-    return emitError() << "sec.enum representation must be integer or bit-backed";
+  } else if (!text) {
+    return emitError() << "sec.enum representation must be integer, bit-backed or string";
   }
   llvm::StringSet<> names;
   for (auto [ordinal, attribute] : llvm::enumerate(cases)) {
@@ -233,6 +237,13 @@ LogicalResult EnumType::verify(
       return emitError() << "sec.enum case ordinals must be contiguous from zero";
     if (!names.insert(enumCase.getName().getValue()).second)
       return emitError() << "sec.enum case names must be unique";
+    if (text)
+      continue;
+    StringRef digits = enumCase.getValue().getValue();
+    if (!digits.consume_front("-"))
+      digits.consume_front("+");
+    if (digits.empty() || !llvm::all_of(digits, [](char c) { return c >= '0' && c <= '9'; }))
+      return emitError() << "enum case value must be a base-10 integer string";
     if (!enumValueFits(enumCase.getValue().getValue(), underlying, bitWidth))
       return emitError() << "sec.enum case value is not representable";
   }

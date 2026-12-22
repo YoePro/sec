@@ -37,7 +37,7 @@ func (b *builder) parameterType(parameter sema.FunctionParameter) (TypeID, Owner
 // internSourceSliceType interns a source `ref T[]` / `ref mut T[]` (or the
 // bare slice type) as the P16 slice type of its element and authority.
 func (b *builder) internSourceSliceType(t sema.Type) (TypeID, bool, error) {
-	mutable := false
+	mutable, source := false, t
 	if t.Kind == sema.ReferenceType && t.Element != nil {
 		mutable = t.ReferenceMutable
 		t = *t.Element
@@ -50,7 +50,38 @@ func (b *builder) internSourceSliceType(t sema.Type) (TypeID, bool, error) {
 		return 0, false, err
 	}
 	typeID, err := b.module.Types.InternSlice(element, mutable)
+	if _, seen := b.semaTypes[typeID]; err == nil && !seen {
+		// The descriptor's layout record and call transport are requested for
+		// the source type, as for every other interned type.
+		b.semaTypes[typeID] = source
+	}
 	return typeID, mutable, err
+}
+
+// sourceTypeOf returns the resolved source type of an interned type. Lowering
+// interns the reference types of implicit borrows, such as receivers and
+// iterator views, from their element alone; their source type is the reference
+// to that element's source type, so they get the same layout record as a
+// written `ref T`.
+// Rules: rules/memory/layout.md — § 21(6);
+// rules/mlir/packages/sec-mlir-dialect_package26.md — § 7.
+func (b *builder) sourceTypeOf(id TypeID) (sema.Type, bool) {
+	if source, ok := b.semaTypes[id]; ok {
+		return source, true
+	}
+	typ, ok := b.module.Types.Lookup(id)
+	if !ok || typ.Kind != TypeReference {
+		return sema.Type{}, false
+	}
+	element, ok := b.sourceTypeOf(typ.Element)
+	if !ok {
+		return sema.Type{}, false
+	}
+	name := "ref " + element.Name
+	if typ.Mutable {
+		name = "ref mut " + element.Name
+	}
+	return sema.Type{Name: name, Kind: sema.ReferenceType, Element: &element, ReferenceMutable: typ.Mutable}, true
 }
 
 // lowerSliceArgument produces the argument for a slice parameter of type

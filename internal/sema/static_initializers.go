@@ -158,7 +158,8 @@ func staticMaterializable(typ Type) bool {
 		return !typ.CustomFree
 	}
 	switch typ.Kind {
-	case IntType, UintType, CharType, RuneType, BoolType, StringType:
+	case IntType, UintType, CharType, RuneType, BoolType, StringType, EnumType:
+		// An enum value is its declared case, a nominal scalar constant.
 		return true
 	case FloatType, DecimalType:
 		// P20 § 74 / P21: resolved scalar values are static data; decimals

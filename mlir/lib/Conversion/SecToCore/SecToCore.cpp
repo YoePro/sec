@@ -214,15 +214,18 @@ public:
   }
 };
 
+// A native or foreign call becomes one func.call; the callee's call plan, not
+// this pass, decides its physical form (package25 §§ 39, 45).
+template <typename Op>
 class DirectCallLowering final
-    : public OpConversionPattern<sec::CallDirectOp> {
+    : public OpConversionPattern<Op> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using OpConversionPattern<Op>::OpConversionPattern;
 
   LogicalResult
-  matchAndRewrite(sec::CallDirectOp op, OpAdaptor adaptor,
+  matchAndRewrite(Op op, typename Op::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    auto actions = op->getAttrOfType<ArrayAttr>("sec.argument_actions");
+    auto actions = op->template getAttrOfType<ArrayAttr>("sec.argument_actions");
     if (!actions || actions.size() != adaptor.getArguments().size())
       return rewriter.notifyMatchFailure(op, "invalid argument action count");
     // The hidden allocation context is passed like a trivial value: it
@@ -524,8 +527,8 @@ public:
     // (sec-mlir-dialect_package15.md section 87; MD-087).
     // P26-07 slice: a call whose only references are address-only Arena
     // references (arena.md §§ 51, 68) needs no reference ABI and lowers now.
-    target.addDynamicallyLegalOp<sec::CallDirectOp>(
-        [](sec::CallDirectOp op) {
+    target.addDynamicallyLegalOp<sec::CallDirectOp, sec::CallForeignOp>(
+        [](Operation *op) {
           auto arenaReference = [](Type type) {
             auto exclusive = dyn_cast<sec::RefMutType>(type);
             auto shared = dyn_cast<sec::RefType>(type);
@@ -563,7 +566,7 @@ public:
     patterns.add<ConstBoolLowering, StorageDeclareLowering,
                  StorageInitLowering, StorageLoadLowering,
                  StorageStoreLowering, StorageAddressLowering,
-                 DirectCallLowering>(typeConverter,
+                 DirectCallLowering<sec::CallDirectOp>, DirectCallLowering<sec::CallForeignOp>>(typeConverter,
                                                             context);
     if (failed(applyPartialConversion(getOperation(), target,
                                       std::move(patterns))))
@@ -703,7 +706,7 @@ public:
         sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp, sec::PlaceDerefOp,
         sec::PlaceReadOp, sec::PlaceWriteOp, sec::RefBorrowSharedOp,
         sec::RefBorrowMutOp, sec::RefCopySharedOp, sec::RefMoveOp,
-        sec::RefReborrowSharedOp, sec::RefReborrowMutOp, sec::RefIsValidOp,
+        sec::RefReborrowSharedOp, sec::RefReborrowMutOp, sec::RefFromRawOp, sec::RefIsValidOp, sec::LoweredTypedAddressOp, sec::LoweredRebaseReferenceOp,
         sec::RefCompareOp, sec::RefEndBorrowOp,
         sec::SliceRangeNormalizeOp, sec::SliceRangeCheckOp,
         sec::SliceBorrowSharedOp, sec::SliceBorrowMutOp,
@@ -717,7 +720,7 @@ public:
     target.addDynamicallyLegalOp<
         sec::RegisterExtractOp, sec::RegisterUpdateOp,
         sec::RegisterFromBitsOp, sec::RegisterToBitsOp,
-        sec::RegisterFitsBitsOp, sec::IntBitExtractOp,
+        sec::RegisterFitsBitsOp, sec::EnumIsDeclaredOp, sec::IntBitExtractOp,
         sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
         sec::IntBinaryCheckedOp, sec::IntBitNotOp, sec::IntBitwiseOp,
         sec::IntShiftCheckedOp, sec::IntCmpOp, sec::NumericConvertExactOp,
@@ -728,6 +731,7 @@ public:
         sec::FloatClampCheckedOp,
         sec::StaticLoadOp, sec::StaticStoreOp, sec::EnumConstantOp,
         sec::EnumFromIntegerOp, sec::EnumToIntegerOp, sec::EnumCmpOp,
+        sec::EnumFromStringOp, sec::EnumToStringOp,
         sec::UnionConstructOp, sec::UnionIsVariantOp,
         sec::UnionUnwrapPayloadOp, sec::UnionUnwrapFieldOp,
         sec::StructConstructOp, sec::StructSpreadFieldsOp,
@@ -736,12 +740,12 @@ public:
         sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
         sec::ArithmeticErrorFromReasonOp, sec::ResultOkOp, sec::ResultErrOp,
         sec::ResultIsErrOp, sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
-        sec::UnitDimensionAxisCountOp, sec::StringByteLenOp, sec::StringRuneLenOp,
+        sec::UnitDimensionAxisCountOp, sec::StringSubrangeUncheckedOp, sec::StringByteLenOp, sec::StringRuneLenOp,
         sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
         sec::StringByteAtOp, sec::StringDecodeNextOp, sec::StringMaterializeOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp,
         sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp, sec::RawPtrDifferenceOp,
-        sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::RawPtrFieldOp,
-        sec::RawPtrElementOp, sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp, sec::ArenaNewOp>(
+        sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::StorageInitEmptyOp, sec::StorageIsEmptyOp, sec::RawPtrFromPlaceOp, sec::RawPtrFieldOp,
+        sec::RawPtrElementOp, sec::LoweredIntCarrierOp, sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp, sec::ArenaNewOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
 
     RewritePatternSet patterns(context);
@@ -793,6 +797,9 @@ public:
              sec::StaticStoreOp::getOperationName(),
              sec::EnumConstantOp::getOperationName(),
              sec::EnumFromIntegerOp::getOperationName(),
+             sec::EnumIsDeclaredOp::getOperationName(),
+             sec::EnumFromStringOp::getOperationName(),
+             sec::EnumToStringOp::getOperationName(),
              sec::EnumToIntegerOp::getOperationName(),
              sec::EnumCmpOp::getOperationName(),
              sec::UnionConstructOp::getOperationName(),
@@ -823,6 +830,7 @@ public:
              sec::UnitDimensionAxisCountOp::getOperationName(),
              // P23 phase A: string counts yield the plan's uint.
              sec::StringByteLenOp::getOperationName(),
+             sec::StringSubrangeUncheckedOp::getOperationName(),
              sec::StringRuneLenOp::getOperationName(),
              sec::StringCompareOp::getOperationName(),
              sec::StringIndexOfOp::getOperationName(),
@@ -851,8 +859,14 @@ public:
              sec::RawPtrDifferenceOp::getOperationName(),
              sec::RawPtrFromUIntOp::getOperationName(),
              sec::StorageAddressOp::getOperationName(),
+             // The empty state of a union follows its storage type.
+             sec::StorageInitEmptyOp::getOperationName(),
+             sec::StorageIsEmptyOp::getOperationName(),
+             sec::RawPtrFromPlaceOp::getOperationName(),
              sec::RawPtrFieldOp::getOperationName(),
              sec::RawPtrElementOp::getOperationName(),
+             // An array index or length crosses to its carrier (P24-48).
+             sec::LoweredIntCarrierOp::getOperationName(),
              // SEC-MLIR Package 15 section 32: Place and reference operations
              // take part in scalar resolution unchanged apart from types.
              sec::PlaceValueOp::getOperationName(),
@@ -877,6 +891,8 @@ public:
              sec::RefMoveOp::getOperationName(),
              sec::RefReborrowSharedOp::getOperationName(),
              sec::RefReborrowMutOp::getOperationName(),
+             sec::RefFromRawOp::getOperationName(),
+             sec::LoweredTypedAddressOp::getOperationName(), sec::LoweredRebaseReferenceOp::getOperationName(),
              sec::RefIsValidOp::getOperationName(),
              sec::RefCompareOp::getOperationName(),
              sec::RefEndBorrowOp::getOperationName(),

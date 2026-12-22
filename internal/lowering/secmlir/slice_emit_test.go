@@ -115,7 +115,15 @@ func TestPackage16EmitSourceSlices(t *testing.T) {
 				artifact := filepath.Join(t.TempDir(), "unsupported.mlir")
 				gate := exec.Command(tool, "--sec-check-lowering-support", "-o", artifact, "-")
 				gate.Stdin = bytes.NewReader(output)
-				if diagnosis, err := gate.CombinedOutput(); err == nil || !bytes.Contains(diagnosis, []byte("does not lower 'sec.slice.")) {
+				diagnosis, err := gate.CombinedOutput()
+				if file == "slice_source_branch_ends.sec" {
+					// Every slice of this fixture is proven, which P26 lowers.
+					if err != nil {
+						t.Fatalf("proven slices failed the physical gate: %v\n%s", err, diagnosis)
+					}
+					return
+				}
+				if err == nil || !bytes.Contains(diagnosis, []byte("does not lower 'sec.slice.")) {
 					t.Fatalf("physical lowering boundary lost: %v\n%s", err, diagnosis)
 				}
 				if _, err := os.Stat(artifact); !os.IsNotExist(err) {

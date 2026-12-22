@@ -123,7 +123,7 @@ func TestProjectionModelsUseRecordedLayout(t *testing.T) {
 			if variant.Tag.Int64() != 1 || variant.Offset.Int64() != 8 || variant.Proof != ProjectionProofActiveVariant || variant.Action != UnionPayloadCopyTrivial {
 				t.Fatalf("variant model = %+v", variant)
 			}
-			if err := VerifyExecutableLayout(module, layoutGateKey(t, c.arch)); err != nil {
+			if err := VerifyExecutableLayout(module, layoutGateKey(t, c.arch), true); err != nil {
 				t.Fatal(err)
 			}
 		})

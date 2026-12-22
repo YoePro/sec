@@ -5,8 +5,32 @@ import (
 	"math/big"
 
 	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 )
+
+// readArrayCarrier reads a value of a named fixed-array type as its base
+// array with named.convert; the nominal identity has no bits. Any other
+// value is returned unchanged.
+// Rules: rules/types/types.md — §§ 22.1, 26; rules/memory/layout.md — § 18.
+func (fb *functionBuilder) readArrayCarrier(value builtValue, at lexer.Token) builtValue {
+	for {
+		named, ok := fb.owner.module.Types.Lookup(value.typ)
+		if !ok || named.Kind != TypeNamed {
+			return value
+		}
+		value = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: location(at)}, named.Base)
+	}
+}
+
+// namedArrayLiteral reports an array literal bound to an unconstrained named
+// fixed-array type, whose value takes the nominal identity where it is built.
+// Rules: rules/types/types.md — §§ 22.1, 26; rules/types/contracts.md — § 12.
+func (fb *functionBuilder) namedArrayLiteral(expr ast.Expression, target sema.Type) bool {
+	_, literal := expr.(*ast.ArrayLiteral)
+	_, fixed := sema.FixedArrayLength(target)
+	return literal && fixed && (target.Named || target.Declared) && len(target.Contracts) == 0
+}
 
 // buildArrayLiteral consumes the compact compiler-owned plan required by
 // rules/mlir/packages/sec-mlir-dialect_package14.md sections 14-23 and 62-63.
@@ -27,6 +51,15 @@ func (fb *functionBuilder) buildArrayLiteral(expr *ast.ArrayLiteral, resultType 
 	depth := len(fb.prepared)
 	defer fb.takePrepared(depth)
 	resolvedResult, resultOK := fb.owner.module.Types.Lookup(resultType)
+	if resultOK && resolvedResult.Kind == TypeNamed {
+		// A literal of a named array is the base array given the name: the
+		// identity has no bits (types.md § 22.1; layout.md § 18).
+		value, err := fb.buildArrayLiteral(expr, resolvedResult.Base)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: location(expr.Token)}, resultType), nil
+	}
 	if !resultOK || resolvedResult.Kind != TypeArray || resolvedResult.Length != plan.Length.String() {
 		return builtValue{}, fmt.Errorf("array literal result type disagrees with resolved plan")
 	}

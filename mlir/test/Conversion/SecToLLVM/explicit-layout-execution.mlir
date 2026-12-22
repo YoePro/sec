@@ -11,14 +11,17 @@
 // failing case ID or 0.
 // CHECK-NOT: "sec.
 // CHECK-LABEL: llvm.func @header
-// CHECK: llvm.alloca %{{.*}} x !llvm.struct<packed (i8, i32, i16)> {alignment = 1 : i64}
-// CHECK: %[[ONE:.*]] = llvm.mlir.constant(1 : i64) : i64
-// CHECK: %[[SIZE:.*]] = llvm.getelementptr %{{.*}}[%[[ONE]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
+// CHECK: %[[H:.*]] = llvm.alloca %{{.*}} x i8 {alignment = 1 : i64}
+// CHECK: llvm.store %{{.*}}, %[[H]] : !llvm.struct<packed (i8, i32, i16)>, !llvm.ptr
+// CHECK: %[[SIZE:.*]] = llvm.getelementptr %[[H]][1] : (!llvm.ptr) -> !llvm.ptr, i8
 // CHECK: llvm.store %{{.*}}, %[[SIZE]] {alignment = 1 : i64} : i32, !llvm.ptr
-// CHECK: llvm.load %{{.*}} {alignment = 1 : i64} : !llvm.ptr -> i16
+// CHECK: %[[FLAGS:.*]] = llvm.getelementptr %[[H]][5] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK: llvm.load %[[FLAGS]] {alignment = 1 : i64} : !llvm.ptr -> i16
 // CHECK-LABEL: llvm.func @wide
-// CHECK: llvm.alloca %{{.*}} x !llvm.struct<packed (i8, array<7 x i8>, i64)> {alignment = 16 : i64}
-// CHECK: llvm.store %{{.*}}, %{{.*}} {alignment = 8 : i64} : i64, !llvm.ptr
+// CHECK: %[[W:.*]] = llvm.alloca %{{.*}} x i8 {alignment = 16 : i64}
+// CHECK: llvm.store %{{.*}}, %[[W]] : !llvm.struct<packed (i8, array<7 x i8>, i64)>, !llvm.ptr
+// CHECK: %[[B:.*]] = llvm.getelementptr %[[W]][8] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK: llvm.store %{{.*}}, %[[B]] : i64, !llvm.ptr
 // CHECK-LABEL: llvm.func @outer
 // CHECK: llvm.alloca %{{.*}} x !llvm.struct<packed (i8, array<15 x i8>, struct<packed (i8, array<7 x i8>, i64)>)> {alignment = 16 : i64}
 

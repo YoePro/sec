@@ -13,6 +13,9 @@ func TypeName(ref *ast.TypeReference) string {
 		return ""
 	}
 	name := ref.Name
+	if ref.FunctionReturnType != nil {
+		name = functionTypeName(ref)
+	}
 	if name == "" && ref.Unit != "" {
 		name = ref.Unit
 	}
@@ -42,4 +45,21 @@ func TypeName(ref *ast.TypeReference) string {
 		name += "[" + strings.Join(args, ", ") + "]"
 	}
 	return name
+}
+
+// functionTypeName renders fn(...) R and c::fn(...) R.
+// Rules: rules/declarations/functions.md — Function types; rules/platform/ffi.md — § 24.
+func functionTypeName(ref *ast.TypeReference) string {
+	parameters := make([]string, 0, len(ref.FunctionParameterTypes)+1)
+	for _, parameter := range ref.FunctionParameterTypes {
+		parameters = append(parameters, TypeName(parameter))
+	}
+	if ref.CVariadic != nil {
+		parameters = append(parameters, "...")
+	}
+	form := "fn("
+	if ref.ForeignFunction {
+		form = "c::fn("
+	}
+	return form + strings.Join(parameters, ", ") + ") " + TypeName(ref.FunctionReturnType)
 }

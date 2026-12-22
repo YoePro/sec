@@ -1,0 +1,23 @@
+module main
+
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[int64]
+@link_name("free")
+unsafe extern "C" fn release(block: RawPtr[int64]) void
+
+fn main() int {
+    let mut items: int[] := []
+    discard items.Append(4)
+    unsafe {
+        let block := malloc(8)
+        block.Write(42)
+        let value := block.Read()
+        release(block)
+        if value != 42 {
+            return 1
+        }
+    }
+    if items.Len != 1 {
+        return 2
+    }
+    return 0
+}

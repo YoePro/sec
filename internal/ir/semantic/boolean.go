@@ -24,7 +24,7 @@ func (fb *functionBuilder) buildBooleanOperator(expr ast.Expression) (builtValue
 			(resolved.Kind == sema.ResolvedMembershipCompare || resolved.Kind == sema.ResolvedNegatedMembershipCompare) {
 			if resolved.RightType != nil {
 				if _, dynamic := sema.ResolveDynamicArrayPlan(*resolved.RightType); dynamic {
-					if fb.owner.maxPackage < dynamicArrayLoweringPackage {
+					if !fb.owner.lowersDynamicArrays() {
 						return builtValue{}, true, fb.unsupported("membership over an owning dynamic array before P18", expression.Token)
 					}
 					value, handled, err := fb.buildSequenceMembership(expression, resolved)

@@ -33,7 +33,7 @@ func TestPrintlnShapeRunsNatively(t *testing.T) {
 		t.Fatalf("emit-sec-mlir sys: %d %s", code, stderr)
 	}
 	for _, want := range []string{
-		"sec.dialect_version = 20 : i32",
+		"sec.dialect_version = 21 : i32",
 		`"sec.asm"(%v0, %v1, %v2, %v3) {text = "syscall", inputs = ["rax", "rdi", "rsi", "rdx"], outputs = ["rax"], clobbers = ["rcx", "r11", "memory"]} : (ui64, ui64, ui64, ui64) -> si64`,
 	} {
 		if !strings.Contains(text, want) {

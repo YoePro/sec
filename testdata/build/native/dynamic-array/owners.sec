@@ -1,0 +1,178 @@
+module main
+
+// Moves, conditional moves, returns, payloads and scope ends of owning arrays; the exit status names the failing case.
+fn Make(n: int) Result[int[], CollectionError] {
+    let mut values: int[]
+    let mut i := 0
+    while i < n {
+        try values.Append(i)
+        i += 1
+    }
+    return Ok(values)
+}
+
+fn Take(values: int[]) int {
+    return values[values.Len - 1]
+}
+
+fn Moves() Result[int, CollectionError] {
+    let mut a := try Make(5)
+    let mut b := try Make(3)
+    try a.Append(77)
+    if b.Len != 3 {
+        return Ok(1)
+    }
+    let c :<- a
+    if c[5] != 77 {
+        return Ok(2)
+    }
+    return Ok(Take(<-b) + 1)
+}
+
+fn Loops() Result[int, CollectionError] {
+    let mut total := 0
+    for i in 0..4 {
+        let mut values: int[]
+        try values.Append(i)
+        try values.Append(i)
+        total += values[0] + values[1]
+    }
+    total += 3
+    let mut all: int[]
+    try all.Append(3)
+    if 3 in all {
+        total += 100
+    }
+    return Ok(total)
+}
+
+type Bag struct {
+    Items: int[],
+    Id: int,
+}
+
+fn MakeBag() Result[Bag, CollectionError] {
+    let mut items: int[]
+    try items.Append(6)
+    return Ok(Bag { Items: <-items, Id: 3 })
+}
+
+fn Held() int {
+    let bag := try MakeBag() {
+        Err(_) => {
+            return 99
+        }
+    }
+    return bag.Items[0] + bag.Id
+}
+
+fn Pick(on: bool) Option[int[]] {
+    let mut items: int[]
+    if on {
+        return Some(<-items)
+    }
+    return None
+}
+
+fn Optional() int {
+    match Pick(true) {
+        Some(items) => {
+            if items.IsEmpty {
+                return 21
+            }
+            return 4
+        }
+        None => {
+            return 5
+        }
+    }
+}
+
+fn Eat(values: int[]) int {
+    return values[0]
+}
+
+fn Conditional(on: bool) Result[int, CollectionError] {
+    let mut a: int[]
+    try a.Append(8)
+    let mut got := 1
+    if on {
+        got = Eat(<-a)
+    }
+    let mut b: int[]
+    try b.Append(1)
+    let mut c: int[]
+    try c.Append(2)
+    b <- c
+    let mut i := 0
+    while i < 3 {
+        let mut inner: int[]
+        try inner.Append(i)
+        if i == 1 {
+            break
+        }
+        i += 1
+    }
+    return Ok(got * 10 + b[0] + i)
+}
+
+fn At(values: int[], i: int) Result[int, IndexError] {
+    return Ok(try values[i])
+}
+
+fn Caught() Result[int, CollectionError] {
+    let mut a: int[]
+    try a.Append(8)
+    let got := try At(<-a, 3) {
+        Err(e) => {
+            match e {
+                OutOfBounds => {
+                    return Ok(44)
+                }
+            }
+        }
+    }
+    return Ok(got)
+}
+
+fn main() int {
+    if (try Moves() {
+        Err(_) => {
+            return 99
+        }
+    }) != 3 {
+        return 1
+    }
+    if (try Loops() {
+        Err(_) => {
+            return 99
+        }
+    }) != 123 {
+        return 2
+    }
+    if Held() != 9 {
+        return 3
+    }
+    if Optional() != 21 {
+        return 4
+    }
+    if (try Conditional(true) {
+        Err(_) => {
+            return 99
+        }
+    }) + (try Conditional(false) {
+        Err(_) => {
+            return 99
+        }
+    }) != 96 {
+        return 5
+    }
+    if (try Caught() {
+        Err(_) => {
+            return 99
+        }
+    }) != 44 {
+        return 6
+    }
+    return 0
+}

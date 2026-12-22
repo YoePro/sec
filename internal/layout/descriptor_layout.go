@@ -14,6 +14,7 @@ import "fmt"
 //   - owner (Owner/PreparedOwner) {address, domain} (§ 25(7));
 //   - arena {base, cursor, capacity, allocator} and the ArenaDomain record
 //     {epoch} with the plan's logical epoch width (§ 21(8));
+//   - c-function: one code address, null included (abi.md § 22);
 //   - rawptr: the data address, or exactly a plan address domain's width
 //     (§ 23(5)).
 //
@@ -98,6 +99,10 @@ func (r *Resolver) resolveDescriptor(base ResolvedLayout, key string, requiremen
 				"dynamic epoch reference placement (layout.md § 22(6))")
 		}
 		base.Completeness, base.Missing = LayoutUnsupported, []string{fmt.Sprintf("reference representation policy %q is not selected for this reference (layout.md § 22(6))", requirement.ReferencePolicy)}
+	case "c-function":
+		base.Provenance = "C function pointer: one code address of the target (ffi.md § 24; abi.md § 22)"
+		base.ValidBitPattern = "null or the address of a C function"
+		return r.resolveAggregate(base, key, []FieldRequirement{field("address", address)}, "C function-pointer placement (abi.md § 22)")
 	case "rawptr":
 		base.AddressDomain = requirement.AddressDomain
 		base.ValidBitPattern = "any address bit pattern"

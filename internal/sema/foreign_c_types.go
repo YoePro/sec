@@ -76,6 +76,10 @@ func canInitializeForeignCScalar(target, value Type, literal bool) (bool, bool) 
 	if target.Kind == BoolType {
 		return value.Kind == BoolType, true
 	}
+	if isIntegerType(target) && !isIntegerType(value) {
+		// Shaping gives a literal its C type; it never drops a fraction.
+		return false, true
+	}
 	return isNumericType(target) && isNumericType(value), true
 }
 

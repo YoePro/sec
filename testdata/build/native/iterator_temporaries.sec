@@ -1,0 +1,135 @@
+module main
+
+// A fresh iterator is evaluated once into loop-owned storage; an owning one is
+// destroyed when the loop ends and on every return out of it. The exit status
+// names the failing case.
+
+type Counter struct {
+    At:  int,
+    End: int,
+}
+
+impl Counter implements Iterator[int] {
+    fn Next() Option[int] {
+        if self.At == self.End {
+            return None()
+        }
+        self.At += 1
+        return Some(self.At)
+    }
+}
+
+type Queue struct {
+    Items: int[],
+    At: uint,
+}
+
+impl Queue implements Iterator[int] {
+    fn Next() Option[int] {
+        if self.At == self.Items.Len {
+            return None()
+        }
+        let item := self.Items[self.At]
+        self.At += 1
+        return Some(item)
+    }
+}
+
+let mut made: int := 0
+
+fn Upto(end: int) Counter {
+    made += 1
+    return Counter { At: 0, End: end }
+}
+
+fn Fill(count: int) Queue {
+    made += 1
+    let mut items: int[] := []
+    for value in Upto(count) {
+        try items.Append(value) {
+            Err(_) => {
+                panic "append"
+            }
+        }
+    }
+    return Queue { Items: <-items, At: 0u }
+}
+
+fn Find(count: int, wanted: int) int {
+    for value in Fill(count) {
+        for inner in Fill(2) {
+            if value == wanted && inner == 2 {
+                return value * 10
+            }
+        }
+    }
+    return -1
+}
+
+fn Sum(count: int) int {
+    let mut total := 0
+    for value in Fill(count) {
+        if value == 2 {
+            continue
+        }
+        if value == 5 {
+            break
+        }
+        total += value
+    }
+    return total
+}
+
+fn Parts(text: string) int {
+    let mut count := 0
+    for part in text.Split(",") {
+        if part.Contains(",") {
+            return -1
+        }
+        count += 1
+    }
+    return count
+}
+
+fn main() int {
+    let mut total := 0
+    for value in Upto(4) {
+        total += value
+    }
+    if total != 10 || made != 1 {
+        return 1
+    }
+    if Sum(9) != 8 {
+        return 2
+    }
+    if Find(3, 2) != 20 || Find(3, 7) != -1 {
+        return 3
+    }
+    if Parts("a,b,c") != 3 || Parts("") != 1 {
+        return 4
+    }
+    match "x=1;y=2".SplitToArray(";") {
+        Ok(parts) => {
+            if parts.Len != 2u || parts[1] != "y=2" {
+                return 5
+            }
+        }
+        Err(_) => {
+            return 6
+        }
+    }
+    for _ in Upto(3) {
+        made += 100
+    }
+    if made < 300 {
+        return 7
+    }
+    let mut round := 0
+    while round < 20000 {
+        if Find(40, 2) != 20 {
+            return 8
+        }
+        round += 1
+    }
+    return 19
+}

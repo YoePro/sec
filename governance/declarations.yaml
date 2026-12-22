@@ -6,7 +6,7 @@ integrations:
     area: frontend-analysis-and-tooling
     status: partial
     integrated: "2026-08-13"
-    revised: "2026-11-21"
+    revised: "2026-12-22"
     document_revision: "2.1"
     summary: >-
       Tracks the canonical closed ordinary and open bit-backed enum model,
@@ -59,6 +59,7 @@ integrations:
       - cmd/lsp/enum_document_symbols.go
       - internal/sema/enum_integer_conversion.go
       - internal/sema/integer_conversion.go
+      - internal/ir/semantic/enum_from_integer.go
     tests:
       - testdata/sema/atomic_orders_valid.sec
       - cmd/lsp/atomic_orders_test.go
@@ -141,15 +142,15 @@ integrations:
       - "String enum frontend/tooling conformance completed 2026-10-30: one shared source fixture verifies precise type/member definitions, alias-specific references with and without declarations, enum/enumMember semantic tokens, complete hierarchical document-symbol ranges including default markers and UTF-16 string initializer endpoints, explicit and implicit semantic defaults, alias-normalized exhaustive switch flow and duplicate-alias errors, plus exact idempotent formatter output. Fixed two reproduced tooling gaps: Sema enum type facts now select the enum token class, and parser-retained real enum body/member endpoints supply outline ranges that contain every child instead of ending at the enum name. Enum symbol projection is extracted into a focused LSP file. CLI JSON preserves the duplicate-case identity and earlier-case source link. Runtime string enum representation and lowering remain separately tracked."
       - "Enum domain and conversion tooling (2026-11-03): type/member hover exposes the compiler-owned underlying representation and closed/open domain, with unnamed hardware encodings explicitly valid. Conversion-callee hover presents accepted source/target/result types, checked EnumValueError versus ConversionError channels, and retained numeric exactness evidence in readable terms, including constant, closed-domain and full-bit-domain bounds and plan width when present. Selected user/indirect calls and rejected constant conversions cannot masquerade as accepted casts. Detached Sema presentation queries reuse resolved types and retained proofs without new inference, caches or language semantics. LSP regression fixtures verify the existing canonical closed/open match diagnostics, fallback guidance, alias-normalized exhaustive coverage and complete named bit-domain coverage. Runtime/lowering support remains separately tracked."
       - "Enum-to-integer representability acceptance completed 2026-11-21 (enums.md §12.1, types.md §§25(11),25.1, MD-012/MD-104): the existing retained proof uses the exact known value, complete closed value-class domain or full open bit domain under the selected CompilationPlan. Unproven narrowing produces Result[target, ConversionError]; known overflow stays a compile-time error. Dedicated frontend.enum-to-integer-checked-conversion tests cover 32/64-bit and unresolved plans, aliases, sparse/negative domains, invalid inventories, open widths through 256 bits, try and CLI/LSP parity. New public acceptance checks the canonical Result/propagation/local-handler source, preserves the P18 checked IR rejection with no output, and executes exact sparse/alias/known-value conversions with int256/uint256 carriers natively. This closes the proof/Result-selection point; the separate general conversion/lowering item remains open."
+      - "preserve unnamed bit-backed enum register encodings through register extraction and insertion lowering (2026-12-22: registers.sec: an undeclared encoding is read from one register field and written to another with its bits unchanged)"
+      - "synchronize Semantic IR and Sec MLIR conversion operations with checked EnumValueError control flow and runtime validation (2026-12-22: try State(n) of a runtime integer builds Result over EnumValueError: a checked conversion to the carrier, then enum.is-declared for a closed enum or a 2^N-1 bound for an open one, and from-integer only on the admitted edge; sec.enum.is_declared, enum_checked_conversion.sec, enum-is-declared.mlir, invalid-enum-from-integer.mlir. String-backed enums are the separate items above)"
+      - "represent string-backed enum types, constants, value classes, conversions, equality, switch, and match plans in Semantic IR (2026-12-22: EnumRepresentationString, enum.from-string and enum.to-string with exact case texts; internal/ir/semantic/string_enums.go, native string_enums.sec)"
+      - "add Sec MLIR types, attributes, operations, or canonical lowering needed to preserve nominal string-enum identity and checked construction (2026-12-22: sec.enum with representation \"string\", sec.enum.from_string and sec.enum.to_string; string-enums.mlir, invalid-string-enums.mlir)"
+      - "lower string-enum constants, comparisons, switches, matches, conversions, and failure flow through supported backends (2026-12-22: native string_enums.sec covers constants, equality, switch, match, checked conversion and its failure)"
+      - "preserve concrete generic enum owner and member provenance through Semantic IR, Sec MLIR, deterministic symbol formation, ABI, FFI, and executable backend lowering (2026-12-22: a concrete generic enum keeps its complete identity through Semantic IR, Sec MLIR, symbols and the call ABI; native generic_enums.sec compares, switches and passes several instances. Foreign enums are never generic)"
+      - "revalidate concrete-dependent enum representation and generic constraints before representation-dependent lowering (2026-12-22: enums.md § 16.1: a type argument contributes identity only and never the representation, and an underlying type T is rejected when the template is declared; TestGenericEnum tests and native generic_enums.sec)"
     remaining:
-      - preserve concrete generic enum owner and member provenance through Semantic IR, Sec MLIR, deterministic symbol formation, ABI, FFI, and executable backend lowering
-      - revalidate concrete-dependent enum representation and generic constraints before representation-dependent lowering
       - extend runtime string membership proofs beyond the implemented canonical compile-time string constants and checked fallback for unknown runtime strings
-      - represent string-backed enum types, constants, value classes, conversions, equality, switch, and match plans in Semantic IR
-      - add Sec MLIR types, attributes, operations, or canonical lowering needed to preserve nominal string-enum identity and checked construction
-      - lower string-enum constants, comparisons, switches, matches, conversions, and failure flow through supported backends
-      - preserve unnamed bit-backed enum register encodings through register extraction and insertion lowering
-      - synchronize Semantic IR and Sec MLIR conversion operations with checked EnumValueError control flow and runtime validation
       - add complete valid, invalid, recovery, LSP, Semantic IR, and end-to-end enum coverage
     required_tests:
       - generic enum declaration, concrete member access, same-instantiation canonicalization, distinct-instantiation rejection, impl owner scope, arity, constraints, and concrete representation validation
@@ -235,7 +236,7 @@ integrations:
     area: frontend-analysis-and-lowering
     status: partial
     integrated: "2026-08-13"
-    revised: "2026-10-28"
+    revised: "2026-12-22"
     summary: >-
       Tracks canonical nominal register types independently from fixed-address
       storage, including exact bit layouts, field types, access semantics,
@@ -263,6 +264,7 @@ integrations:
       - testdata/register_valid.sec
       - testdata/register8_valid.sec
       - testdata/register_invalid.sec
+      - internal/sema/register_conversions_test.go
     implemented:
       - "Register layouts survive post-Sema snapshots (2026-10-31): semanticSnapshotType keeps allocation order, byte order, shadow policy and fields, so an impl method of a register with a reserved field builds the same definition as a direct use; place.read accepts detached register referents (TestRegisterReceiverKeepsReservedFields)"
       - "MD-077 steps 1-2 (2026-10-22, rules/corrections/applied/md077-register-semantic-ir-final-decision-20261022.md): detached bit[N] carriers, proven field writes and the no-truncation rules are locked by tests. @address bindings resolve to the compiler-known HardwareInstance[T] (types.go, hardware_instances.go), which is non-copyable, trivially destructible and only for register T. The type-owned primary impl is mandatory. Physical fields resolve only inside impl T, with a diagnostic naming the public members. ref/ref mut of physical bits (through an instance or self) are rejected, while ref of the instance is ref HardwareInstance[T] and never crosses with ref T. LSP completion offers impl members, not fields. Fixtures register_valid, register2/3/5, register_invalid, bit_enum_*, allocation_physical_storage_valid and the pitfall fixtures were migrated to the impl API (register_md077_test.go, cmd/lsp/hardware_instance_test.go)."
@@ -280,16 +282,18 @@ integrations:
       - direct frontend access rejects reads from write-only fields, writes to read-only fields, and compound read-modify-write operations on write-only or special-effect fields
       - formatter preservation plus LSP hover and completion expose compiler-owned register access facts without editor-side language reconstruction
       - finite source-order-independent nested register fields occupy the nested nominal width and preserve inner layout, nominal field types, and access semantics across every projection; recursive storage and unsafe whole-nested writes are diagnosed
-      - explicit integer-to-register conversion rejects statically out-of-range values, converts proven fitting integer domains directly, and exposes uncertain runtime narrowing as Result[Register, ArithmeticError] for try handling
+      - explicit integer-to-register conversion rejects statically out-of-range values, converts proven fitting integer domains directly, and requires try for uncertain runtime narrowing (ConversionError) for try handling
       - parser AST preserves width expressions while Sema owns evaluation, and LSP renders nested nominal fields plus checked conversion result types from the same semantic facts
       - "plain bit[N] field writes (MD-046 partial, 2026-10-12, registers.md § 12.1): an explicit `bit[M](value)` with M not above the width of a unit-free register field proves the fit and is accepted as the field write; any other unproven wider integer is still rejected (never silently truncated), and unit-annotated fields keep their current behavior pending the open part of MD-046"
       - "register field observations and unit-annotated fields (MD-046, 2026-10-13, registers.md § 12.2, rules/corrections/applied/md040-md046-md047-md056-units-register-bits-rounding-correction-20261013.md): a multi-bit `bit[N]` field reads as the smallest unsigned carrier of N bits and `bit[N]<U>` as that carrier with the unit preserved (bit[12]<rpm> reads as uint16<rpm>), both keeping the field range 0..2^N-1; a one-bit plain field stays bool. A write to such a field proves the exact unit identity (no unit for a plain field; an untyped integer literal takes the field unit) and the 0..2^N-1 range from a constant or a clamped proven value range, is never truncated or fallible, and a compound assignment is rejected; explicit narrowing is bit[N](value) or bit[N](value)<U>. Before, a unit field had the unit's own type and accepted unbounded unit values (TestRegisterValidFixture, TestRegisterValidationErrors, TestBitExtractionRejections)"
+      - "preserve unnamed open bit-backed enum encodings through field extraction and insertion (2026-12-22: registers.sec (Phase))"
+      - "semantics-preserving masks, shifts, extraction, insertion and reserved-bit handling of detached registers (2026-12-22: sec-lower-registers; storage is exactly ceil(N/8) bytes with alignment 1 in the declared byte order, owner decision 2026-12-22; internal/layout/register_layout.go, registers.sec)"
+      - "MD-110 checked integer-to-register conversions (2026-12-22): try T(x) tests register.value.fits-bits and builds the register on the fitting edge; the failure is ConversionError.OutOfRange like every checked conversion (types.md § 25(11)), no longer ArithmeticError. register_checked_conversion.sec covers -129, -128, -1, 0, 128, 255 and 256"
     remaining:
-      - preserve unnamed open bit-backed enum encodings through field extraction and insertion
       - carry ordinary, the complete write-one/write-zero clear/set/toggle family, canonical read-clear, and canonical read-set field operations through Semantic IR and semantics-preserving lowering without unsafe read-modify-write, duplication, reordering, or speculation
-      - provide semantics-preserving masks, shifts, extraction, insertion, and reserved-bit handling
       - add complete Semantic IR, MLIR, special-access lowering, and end-to-end coverage beyond the completed parser, Sema, diagnostics, and compiler-fact-driven LSP slice
-      - "MD-110 checked integer-to-register conversions (correction §§ 9(3), 11(3), 11(5), 11(6)): lower the try-checked T(x) path through Semantic IR register.value.fits-bits and a guarded from-bits with its failure edge once checked conversions have their try failure lowering (Semantic IR currently stops at \"checked integer-to-register conversion ... needs try\"); add the runtime success/failure tests (-128, -1, 0, 128, 255 / -129, 256) and the register[16] msb-first big-endian byte-order contract test on both endiannesses. The MLIR spelling (fits_bits register_type, guarded dominance) is already implemented."
+      - "compile-time register values: T(x) in the CTE executor and a static initializer of a register type or of an aggregate holding one (today S1101 or a named Semantic IR boundary)"
+      - "the register[16] msb-first big-endian byte-order contract test of MD-110 § 11(6) on both endiannesses"
     verification:
       - command: go test ./internal/parser -run Register -count=1
         result: passed
@@ -406,9 +410,10 @@ integrations:
       - "recursive union through Owner (unions.md § 18 Amendment Owner; resolves MD-018 decision 2026-12-01): accept `next: Owner[List[T]]` once Owner types and the layout boundary exist, keep a user-declared by-value Box rejected, and restore testdata/union_valid.sec to the canonical § 18 form"
       - "union empty initialization state formalized (2026-12-11; unions.md §§ 7.1–7.3, 12, 26) — a mutable NonDefaultable union binding declared without an initializer is published as ResolvedBinding.EmptyInitialization (Option and Result excluded, a Defaultable union receives its default), and every read, pass, return, store, borrow or capture of such a binding where a union value is required reports S1286 naming the empty state (\"union binding state may still be empty here; empty is initialization state, not a State value\", related label \"declared here empty, without a union value\", help to assign a variant or handle `is empty`/an `empty` arm) instead of the legacy generic unassigned-variable wording; state tests, refinement, empty match arms and moved-from (S1088) behaviour are unchanged (TestUnionEmptyInitializationState, updated union_state, if/switch/while flow, borrow and must-use diagnostic tests)"
       - "union state facts in diagnostics and LSP (2026-12-11; unions.md §§ 7.1, 8.1, 8.3, 10.1–10.4, flowcontrol_match.md § 5, lsp.md Hover) — diagnostics name the empty initialization state at every read/pass/return/store/borrow/capture, impossible and inactive state tests, and empty-aware exhaustiveness; Sema records ResolvedUnionState at binding uses (possibly empty with its declaration, proven active variant with construction/state-test provenance, or initialized without a proven variant) and LSP hover presents it as Union state next to the ownership Availability section, while hover on `match` presents the match plan's exhaustiveness verdict, unguarded cases, catch-all, reachable empty state and its arm, and the reachable-state proof"
+      - "provide complete backend layout metadata, equality lowering, construction, match, destruction, and runtime-dependent empty-state lowering (2026-12-22: native tagged_values.sec, owned-aggregate/union_payloads.sec, union_defaults.sec, static_tagged_values.sec and union equality; aggregate_equality.sec)"
+      - "lower the runtime-dependent empty state of a union binding (sec.storage.init_empty and sec.storage.is_empty) below Sec MLIR (2026-12-22: the tag one past the last variant, written and tested by sec-lower-tagged-values; union-empty-state.mlir and native union_empty_state.sec, union_empty_owned.sec)"
     remaining:
       - record active-variant refinement for later member and payload analyses (beyond match exhaustiveness and impossible state tests), and keep a proof across calls that provably cannot reach the binding (today every call invalidates mutable-binding proofs)
-      - provide complete backend layout metadata, equality lowering, construction, match, destruction, and runtime-dependent empty-state lowering
       - add complete parser recovery, formatter, valid/invalid, dataflow, LSP, Semantic IR, MLIR, and end-to-end coverage
     verification:
       - command: "go test ./internal/sema; go test ./cmd/lsp -run 'PlaceUse|InactiveArm|UnionState|MatchCoverage|SomeConstructor|CompareExchange|ErrorPattern|Union'"
@@ -525,10 +530,10 @@ integrations:
       - Source property getters, setters and fallible setters have distinct canonical callable identities even without attributes. Validated reads and stores publish synchronous generated accessor edges in the shared call graph; compound updates retain separate getter and setter sites. Ordinary effect, foreign uncertainty, nested property and deferred-cleanup propagation reaches callers and @noPanic verification without treating member syntax as pure. Accessor allocation coverage inspects real bodies and setter parameter cleanup, preserving allocation-free proofs and conservative unknowns. Compiler-semantic members retain their owning intrinsic effect producers; property operation lowering remains separately tracked (2026-11-10).
       - Instance getter receiver mutability is inferred together with ordinary methods to a fixed point, including direct writes, mutable borrows, self-qualified and implicit property reads, and method/property dependency chains. Local, parameter and match-binding shadowing does not fabricate receiver mutation. Mutating getter access requires writable storage, ref mut or a fresh owned temporary; S1219 properties.mutable-receiver-required carries declaration provenance and help. Reads use canonical receiver-wide shared/mutable borrow conflict checks and publish receiver reference plans/facts. Property setter Places preserve the authority of their receiver instead of gaining mutability merely from setter availability. Broader receiver/returned-reference closure remains explicit in remaining (2026-11-10).
       - "Fallible compound assignment completed (2026-11-11; properties.md § 7, contracts.md § 12(2)-(3), errorhandling.md § 23, MD-131): a compound update of a field or infallible property whose type is a constrained named type is a run-time contract check. `try target op= value` uses the ContractError channel with local handlers or Result propagation (previously rejected with S1096), qualified, through self and as an unqualified impl property; without try the update is valid, panics with ContractFailure and reports A2011 like a constrained local (previously accepted silently with no check effect). A fallible `try set` property of constrained type rejects compound updates that would merge ContractError with the setter error instead of dropping one channel. Plain fallible setters keep their declared error. TestConstrainedMemberCompoundAssignment"
+      - "explicit property read/write operation implementation in Semantic IR and lowering through MLIR and LLVM (2026-12-22: a read calls the getter and a write the setter, each built on demand, wherever its impl stands; native fallible_property_compound.sec, static_order.sec, nested_impl.sec, impl_source_order.sec)"
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): Complete accessor receiver/borrow propagation through all control-flow and indirect/nested receiver paths, and retained or returned reference dependency summaries. Direct method/getter fixed-point inference, receiver authority, conservative receiver-wide live-borrow checks and callee reference facts are implemented (2026-11-10); do not treat a reference-valued property as independent stored backing."
     remaining:
-      - explicit property read/write operation implementation in Semantic IR and lowering through MLIR and LLVM
       - property overriding semantics and complete interface receiver/static-category conformance
     verification:
       - command: go vet -p 4 ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
@@ -604,13 +609,13 @@ integrations:
       - compound assignment requires both getter and setter before RHS analysis
       - simple assignment to write-only properties remains valid when receiver and setter rules permit it
       - resolved Sema facts distinguish PropertyRead, PropertyWrite, FalliblePropertyWrite, and PropertyCompoundUpdate while preserving owner type, property type, static category, fallibility, and source operator
+      - "carry resolved property access facts into Semantic IR and semantics-preserving lowering (2026-12-22: property_lowering.go builds from the resolved access; native fallible_property_compound.sec, generic_structs.sec)"
+      - "complete fallible compound-assignment execution and lowering behavior (2026-12-22: native fallible_property_compound.sec: a failing setter keeps the old value)"
     partial:
       - Semantic IR and lowering do not yet consume the explicit resolved property access facts
       - future interface-runtime property reads must consume the same readable-property boundary when that access path is implemented
     remaining:
-      - carry resolved property access facts into Semantic IR and semantics-preserving lowering
       - apply readable-property validation to future interface-runtime access paths
-      - complete fallible compound-assignment execution and lowering behavior
     required_tests:
       - read-write property member read accepted
       - getter-only property member read accepted
@@ -807,7 +812,7 @@ integrations:
     area: frontend-analysis-and-lowering
     status: partial
     integrated: "2026-08-14"
-    revised: "2026-11-10"
+    revised: "2026-12-22"
     summary: >-
       Tracks revision-2.0 ordinary functions, parameter ownership contracts,
       deterministic call entry, overloads, and native typed variadics. The
@@ -859,6 +864,8 @@ integrations:
       - internal/cst/header_roles.go
       - internal/ir/semantic/reference_receiver.go
       - internal/diagnostics/diagnostics.go
+      - internal/ir/semantic/parameter_storage.go
+      - internal/sema/receiver_mutability.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -882,6 +889,9 @@ integrations:
       - testdata/sema/ordinary_receiver_contract_valid.sec
       - testdata/sema/ordinary_receiver_contract_invalid.sec
       - internal/ir/semantic/receiver_value_copy_test.go
+      - internal/sema/receiver_mutability_paths_test.go
+      - testdata/build/native/parameter_mutation.sec
+      - testdata/build/native/receiver_collections.sec
     implemented:
       - "Implemented 2026-11-21 (MD-117 static pack methods of an explicit generic owner): Box[int].Make(...) and Box[int].Count(...) already resolve, so the recorded `Box.Make is not generic` gap no longer exists; the owner arguments are fixed before the method's own parameters and the ordered pack joins the specialization identity (Box.Count[T=int,...Types<int,bool>], Box.Take[T=bool,...Types<int,uint>], empty pack). Native execution of the struct-returning form waits for struct lowering (P24). TestTypePackStaticMethodsOfExplicitGenericOwner (testdata/generics/type_pack_declarations/generic_owner_explicit_args.sec)."
       - "Implemented 2026-11-21 (MD-117 pack methods on interface owners): confirmed against interfaces.md § 9 and functions.md § 38A(1),(9)(2): a type pack is a method-level generic parameter, which an interface requirement may not introduce because dispatch must stay finite and there is no runtime generic or pack dispatch. The ordinary interface rule already rejects shared, exclusive and owned pack requirements (not S1177), and the parser rejects interface- and type-level packs; TestInterfaceRequirementRejectsTypePack covers the requirement forms."
@@ -937,13 +947,15 @@ integrations:
       - "MD-117 concrete-owner pack-only methods (2026-10-31; functions.md §§21-24,38A): instance and static methods with [...Types] and unused/Len-only bodies support owned non-reference, shared and exclusive pack arguments, including empty tails and implicit self. Ordinary receiver authority and receiver/argument loan or move conflicts are checked before call-entry commit. Returned references retain canonical receiver provenance; local receivers pass and temporary receiver escapes fail. Generic-instance cache hits refresh late-bound reference/reset summaries without changing specialization identities, extracted into internal/sema/generic_function_instances.go. Source-backed 32/64-bit Sema, CLI and LSP tests cover the subset. Generic/interface owners, additional scalar method generics, element bodies and method IR specialization remain explicit boundaries; no executable method-pack support is claimed."
       - Resolved ordinary Function and open interface-call contracts no longer carry a consuming-receiver mode; obsolete receiver-consuming overload checks, call-site moves, callable projection, pack-forwarding gates and Semantic IR exclusions are removed. Constructed ordinary declarations using the legacy receiver marker fail with S1212 functions.consuming-receiver before registration; interface declarations retain their independent S1211/P2039 rejection. Shared receiver copies and mutable/exclusive member transfers remain valid, and consuming callable types, ordinary consuming parameters and compiler-owned terminal lifecycle operations keep their separate ownership models (2026-11-10).
       - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) named function-type contract enforcement (2026-12-10; functions.md §§ 24-25; T34-T36): nominal compatibility makes an explicit conversion (call form and ConversionExpression) the single value introduction into a named function type, so both conversion sites record the obligation; function values, capturing and non-capturing closures, assignments, arguments, returns and imported types all reach the type only through it. Componentwise strength: a guarantee already declared by the source function type is carried, every other one is proven from each closed target's complete transitive summary (a capturing closure's body summary includes its environment access, not construction/destruction); an open, unknown or unsummarized target, an unsafe context or a merely compatible name cannot strengthen the contract (ProofUnproven); weakening to a type with fewer guarantees forgets them and calls through it see unknown effects again. Stack/reentry components stay behind the S1239 gate and are tracked by analysis.yaml MD-045 named callable-type propagation (TestNamedFunctionTypeIntroductionProvesGuarantees)"
+      - "Changed owned by-value parameters run natively (2026-12-22; functions.md § 6): one the body assigns, borrows mutably, iterates or changes through a mutating call, whole or through a field or element, lives in local storage from entry; others stay SSA values. internal/ir/semantic/parameter_storage.go; testdata/build/native/parameter_mutation.sec"
+      - "Receiver capability follows every member effect (2026-12-22; impl.md § 8, borrowing.md § 7): a mutating method or collection operation on a stored field or element, a bare call on the implicit self, iteration of a stored iterator, and writes in try handlers, matches and block expressions need a mutable receiver; Append, Clear, Reserve, Insert, Remove, RemoveAt, Reverse, Sort, SortBy and Fill need mutable authority over the collection (S1165). Collections in receiver fields run natively (receiver_collections.sec)"
     partial:
       - "Started (moved to partial 2026-11-21; the text records the done part and what remains): MD-117 call/Sema completion. Done: a runtime-length source (slice, dynamic array, homogeneous pack) spread into a heterogeneous pack is reported at the spread with that reason instead of a misleading arity mismatch (functions.md § 38A(4)(3), (10)(1); TestTypePackFixedArraySpreadRejections). Remaining: complete contextual literal rules, once-only argument preparation and concrete position/type diagnostics for the remaining forms; runtime-length heterogeneous inference stays rejected. Forwarding targets are tracked under frontend.spread (functions.md §38A; correction §§3,4,10)."
     remaining:
       - "MD-117 reference-holder positions in Semantic IR: an owned pack with a reference element, and for ref or ref values[k] over it which must reborrow instead of forming ref ref T (references.md §3.4(10); correction MD-119 §6(2)), stop at the named boundary shared with ordinary T = ref int; both need reference-typed generic arguments under compiler.monomorphization."
       - preserve forced-consuming parameter modes in Semantic IR parameter ownership, call ArgumentActions, Sec MLIR, and LLVM lowering; first-class callable type identity and source invocation are complete under frontend.lambda-functions-v2
       - implement per-element copy or move transfer for direct variadic arguments and destruction of remaining owned pack elements
-      - make receiver-capability inference distinguish shared and mutable/exclusive ordinary methods, member ownership effects, and complete interface conformance for every parameter ownership and variadic contract
+      - "complete interface conformance for every parameter ownership and variadic contract (receiver capability is inferred from every member effect since 2026-12-22)"
       - represent parameter modes, strict argument order, delayed transfer commit, cleanup edges, and native packs explicitly in Semantic IR
       - lower calls and native packs through Sec MLIR and LLVM without hidden heap allocation or confusion with foreign varargs; homogeneous native ...T calls currently stop at the source-located homogeneous native variadic pack call boundary, including zero/one/many arguments. Their pack representation, argument expansion and read/index/iteration/spread behavior remain here; ordinary and concrete heterogeneous-pack overload identity is complete under frontend.function-overload-backend-identity
       - add exact revision-2.0 diagnostics and the full parser, Sema, ownership, formatter, LSP, Semantic IR, ABI, and backend test matrix from functions.md
@@ -996,6 +1008,8 @@ integrations:
         result: passed
       - command: go test ./internal/parser ./internal/sema -run 'Test(ParseExplicitMoveCallArgument|CallArgumentsRequireVisibleReusableSourceTransfer|ConsumingParameterConsumesCopyableArgument)' -count=1
         result: passed
+      - command: "go test ./internal/sema ./internal/ir/semantic; go test ./cmd/compiler -run \"TestNativeTrackBuildsAndRuns/(parameter|receiver)\""
+        result: "passed 2026-12-22"
     excluded:
       - ordinary bodyless prototypes
       - multiple return values
@@ -1352,8 +1366,9 @@ integrations:
       - LSP document-symbol distinction between primary impl and impl extends blocks
       - "Bidirectional impl-block definition navigation (2026-11-03; impl.md §§4–5,22): Go to Definition on an extension impl keyword resolves to the validated primary impl keyword; on the primary keyword it returns all valid same-module extensions in deterministic file/line/column order. Ordinary and generic targets work across files and discovery order. Target identifiers keep their type declarations as definitions. Sema publishes the links through the existing DefinitionsAt surface; LSP reuses its normal source locations and unsaved overlays, without another resolver or workspace index. Orphan, duplicate, foreign-module and malformed generic headers do not receive links. Navigation creates no production dependency on test-only extensions, returned token slices are detached and fresh analysis clears old links. Backend member lowering remains separate; workspace extension inventory is covered by the dedicated implemented item."
       - "Workspace extension inventory (2026-11-03; impl.md §§4–5, lsp.md Workspace symbols): the existing per-file workspace index retains separate impl extends target header entries from the shared document-symbol projection, searchable through workspace/symbol, including unopened files, generic targets and multiple same-file fragments. Same names in different modules retain distinct containers and locations; lazy resolution uses the existing per-entry snapshot identity. Header visibility derives from the strongest qualified target-name prefix, and lookup and resolve apply the same scope checks, so the impl extends display prefix cannot expose private targets. Regression coverage includes unsaved retargeting, content-stale resolve rejection, open-only sources after disk deletion and removed-file inventory invalidation. This is the existing bounded source-declaration inventory, not a second Sema validator; primary/extension validity remains compiler-owned. Standard workspace source selection, result limits and future shared-workspace migration keep their existing tooling owners."
+      - "complete method, property, event, static-member, and generic backend lowering inherited from the primary impl pipeline (2026-12-22: methods, properties, static members and generics of extensions lower natively; native nested_impl.sec, static_order.sec, generic_structs.sec, imported_free)"
     remaining:
-      - complete method, property, event, static-member, and generic backend lowering inherited from the primary impl pipeline
+      - "backend lowering of events declared in an impl extension, with the ordinary event pipeline"
       - explicit visibility policy if future nested module scopes become finer than the current module identity
     verification:
       - command: GOCACHE=/tmp/sec-go-cache go test -race ./cmd/lsp -run 'WorkspaceSymbol|WorkspaceImplExtension|DocumentSymbol' -count=1 -timeout=180s
@@ -1445,12 +1460,13 @@ integrations:
       - "custom free integration (verified 2026-11-04; MD-025 applied 2026-10-15; destruction.md § 15): impl and `impl extends` blocks accept `free`, Sema analyzes it as the lifecycle member (MoveOnly classification, no partial moves or field discards of custom-free values, including union payloads), and Semantic IR builds it and binds it to the struct or union destruction plan (custom_free, free_function). Tests: custom_free_test.go, custom_free_md025_test.go, TestCustomFreeUnionForbidsPayloadMoves, CustomFreeUnion in ownership_variants.sec."
       - "2026-11-17: targeted migration diagnostics for `new` as a name (lexical_structure.md § 7.2; impl.md revision 2.0 source-compatibility change): every declaration position that previously accepted `new` as an identifier reports one P2011 parser.misplaced-keyword diagnostic naming the role and that `new` became a hard keyword with lifecycle construction - function, method, type, unit and interface names and member access through expectPeek, function and lambda parameters, struct fields, enum values, generic parameters, property names, loop bindings and match payload bindings - instead of a generic missing-identifier, missing-iterable or payload-shape error; let bindings keep their reserved-keyword message and other keywords keep their existing diagnostics (Parser.reportNewKeywordName; internal/parser/parser.go, generic_parameters.go, expression.go; TestNewKeywordNameMigrationDiagnostics)."
       - "2026-11-19: Complete initializer signature help and overload previews for incomplete or unresolved new expressions. Sema records detached ConstructionSignaturesOf declaration previews before argument validation, including extension overloads, parameter authority and construction errors; queries perform no inference or overload selection. Parser-owned ArgumentsClose distinguishes recovered empty arguments from completed construction. LSP uses the shared innermost call selector, preserves a completed Sema selection and presents unresolved candidates explicitly without claiming a winner. Implicit default construction is offered only when defaultable and no explicit zero-argument init exists. Active argument tracking respects nested calls, comments, Unicode positions and statement boundaries. Unsaved sibling overload changes participate in the existing snapshot cache identity. Generic initializer specialization and later IR/runtime construction remain under their existing separate points."
+      - "full field-sensitive definite initialization and partial-self escape analysis in init (2026-12-22: S1311: every field without a default is set on every successful path, and neither an unset field nor an incomplete self may be used; TestInitializerSetsEveryFieldWithoutADefault)"
+      - "construction resource-balance and failure-cleanup analysis (2026-12-22: each field is owned separately until completion, a failing exit destroys only the fields set so far and never runs the free of the instance; native init_owned_fields.sec, init_conditional_fields.sec)"
+      - "nested impl declarations and qualified nested-target ownership (2026-12-22: parsed at every depth and kept as the qualified impl; TestNestedImplBecomesQualifiedImpl, TestNestedImplementations, native nested_impl.sec)"
+      - "complete generic initializer specialization (2026-12-22: an init is specialized with its owner on demand; native init_generic.sec, TestGenericImplComposition)"
+      - "Semantic IR and lowering owned by their dedicated pipeline (2026-12-22: initializers.go builds init and new; native init_construction.sec, init_temporaries.sec)"
     remaining:
-      - full field-sensitive definite initialization and partial-self escape analysis in init
-      - construction resource-balance and failure-cleanup analysis
-      - nested impl declarations and qualified nested-target ownership
-      - complete generic initializer specialization
-      - Semantic IR and lowering owned by their dedicated pipeline
+      - "inside init, a method call on the complete self and a move of a field out of self stop at a named Semantic IR boundary"
     verification:
       - command: go vet ./internal/ast ./internal/parser ./internal/sema ./cmd/lsp
         result: Passed 2026-11-19 after initializer preview integration and behavior-preserving construction inference/signature presentation extractions.
@@ -1893,8 +1909,6 @@ integrations:
       - instance and qualified static interface calls share their invocation identity with call-graph target sets
       - rejected and ambiguous interface calls publish no resolved target
       - Semantic IR explicitly rejects interface dispatch before emitting an incorrect direct call
-    remaining:
-      - add future dynamic-dispatch lowering coverage once that backend contract is implemented
     required_tests:
       - direct interface same-name different-type overloads accepted
       - direct interface same-name different-arity overloads accepted
@@ -2115,22 +2129,23 @@ integrations:
       - "MD-081 function-local holders and referent validity (2026-10-30; rules/corrections/applied/MD-081-static-reference-initializers-approved-20261030.md §§ 6(3), 7, 10(3)): every function-local `static let` initialized with a reference is collected before any callable body is analyzed and its borrow is live in every callable, including its own function before the declaration, so conflicting access to the same static anywhere is rejected (S1159-S1162); a borrowed static cannot be replaced or moved (S1162, S1163); a computed reference target keeps the stable non-addressable identity S1168 as its only diagnostic (TestFunctionLocalStaticReferenceHolders, TestStaticReferenceReferentStaysValid)."
       - "Default-initialized static materialization (2026-11-27; default_values.md §§40-41; static.md §§15-16; semantic_ir.md §28): synthesized fixed-array and struct defaults are materialized from the canonical DefaultResolution through the shared CTE default value service, not from the bounded AST preview or an ordinary source array-literal plan. Arrays retain exact lengths, nested element defaults, zero-length behavior and elements beyond the 4096-entry compatibility preview. Immutable initializer facts participate in static dependency evaluation and survive snapshotting and Semantic IR serialization. Named scalar static initializers keep their nominal TypeID while resolving the physical base for constant conversion/verification (missing/cyclic bases fail closed); contracted defaults retain their selected value rather than invented zero. Existing CTE storage/step/materialization budgets bound expansion before publication; exhaustion reports a compiler resource limit and publishes no partial static facts. Source-backed Sema/IR/Sec-MLIR emission tests cover 32/64-bit plans, byte[64], byte[4097], nested/empty arrays, structs, a range default of 2, a dependent static copy, detached facts, preview mutation and no hidden initialization calls. Existing representation boundaries remain explicit; no runtime initializer, new schema or default constructor was added."
       - "Associated immutable identity conformance (2026-12-03; static.md §§6,8,14; impl.md §§9-10,22): focused tests cover qualified nested targets at two depths, extension-owned nested types and values, reversed source-file order, same-named values under distinct owners, exact declaration navigation, concrete Option[int]/Option[string] reads, repeated specialization without template mutation, type-mismatch rejection, no unqualified leaks and rejection of a foreign-module primary impl. These tests exposed and fixed owner-surface registration after dependent headers, missing impl generic scope for associated declarations and missing concrete substitution on reads. Validated owner names now publish before deeper qualified impl headers, preserve defining-module authority and retain primary-before-extension validation. Literal nested impl block syntax, physical generic static-storage specialization and associated-value IR/lowering remain under their existing open points; this closes the complete focused identity-test point only."
+      - "represent associated immutable values unambiguously in Semantic IR and retain one representation with explicit static identity (2026-12-22: associated statics keep one storage identity per owner (TestTypeAssociatedStaticStorage, static_associated_storage_test.go))"
+      - "lower compile-time associated values and addressable immutable associated storage consistently through Sec MLIR and every backend (2026-12-22: native associated_statics.sec, static_fields.sec, static_tagged_values.sec)"
+      - "materialize function-local static declarations as one persistent storage location in Semantic IR and backend lowering (2026-12-22: native statics.sec and static_values.sec keep one persistent location across calls)"
+      - "specialize generic static storage independently for every concrete monomorphization (2026-12-22: one storage per concrete instance; native generic_statics.sec (a shared location was a miscompile, fixed 2026-12-22))"
+      - "preserve dependency- and use-constrained shutdown order without promising destruction after forced termination (2026-12-22: TestStaticDestructionOrderFollowsUse, TestProgramShutdownPlanRecordsStaticDestruction)"
+      - "lower static properties through Semantic IR, Sec MLIR, and the backend (2026-12-22: native static_order.sec reads and writes a static property)"
+      - "extend source-order-independent dependency inference to untyped static declarations and generic specializations (2026-12-22: untyped module and type-owned statics read storage declared later, cycles are still reported; TestUntypedStaticsReadLaterStatics, native static_order.sec)"
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete every remaining static storage edge case (targeted instance-qualified access diagnostics for static fn and static let are implemented, S1210)"
     remaining:
       - "static reference initializers beyond Sema (rules/corrections/applied/MD-081-static-reference-initializers-approved-20261030.md §§ 4(3), 9, 12(3)): cross-module static roots with module-qualified identity once module statics are accessible across modules (today `cfg.Limit` from an importer is an undefined variable, so such references are rejected); thread-local and non-address-stable backing negative tests once a module-level ThreadLocal or dynamic collection static can be constructed; static-held borrow materialization is tracked under lowering.sec-mlir-package15 P15-42"
       - implement per-instance impl let and let mut storage, construction-time initialization, self/instance lookup, ownership, destruction, layout and lowering before accepting those declarations
-      - represent associated immutable values unambiguously in Semantic IR and retain one representation with explicit static identity
-      - lower compile-time associated values and addressable immutable associated storage consistently through Sec MLIR and every backend
-      - lower static properties through Semantic IR, Sec MLIR, and the backend
-      - materialize function-local static declarations as one persistent storage location in Semantic IR and backend lowering
       - extend static compile-time evaluation from known runtime-call and local-capture rejection to the complete compiler-known evaluator contract
-      - extend source-order-independent dependency inference to untyped static declarations and generic specializations
-      - specialize generic static storage independently for every concrete monomorphization
+      - "source-order-independent inference of untyped static declarations in a generic owner"
       - analyze statically provable unsynchronized shared mutable access and unsafe mutable-reference escape
       - represent StaticStorage, StaticLoad, StaticStore, StaticMethod, StaticProperty, StaticInitialize, and StaticDestroy explicitly or unambiguously in Semantic IR
       - lower static storage, initialization, access, mutation, specialization, and target-supported deterministic destruction through Sec MLIR and LLVM
-      - preserve dependency- and use-constrained shutdown order without promising destruction after forced termination
       - add the revision-2.0 parser, Sema, formatter, LSP, concurrency, Semantic IR, and backend regression matrix recorded by the static rulebook
     required_tests:
       - static let resolves as Type.Name and is not offered on instance receivers
@@ -2264,12 +2279,12 @@ integrations:
       - "derived struct equality (2026-12-11; struct.md § 13, operators.md § 51(1)–(5)) — Sema records ResolvedStructCompareEQ/NE with a ResolvedStructEquality plan (stored fields in declaration order, each field's own equality resolved exactly as field == field, nested structs as nested plans, Unavailable naming a field without a runtime equality such as a string field until P23); Semantic IR evaluates both operands once, compares field by field through struct.extract-field with int/char/enum/float (oeq, NaN unequal, -0.0 equal) compare, a typed bool merge and duration nanoseconds, leaves at the first unequal field and negates for !=; the result reaches verified Sec MLIR. Comparisons of constrained named integers and floats now resolve over the carrier (a bool result cannot violate a contract). Physical struct values reach LLVM with SEC-MLIR-P24 (lowering.layout P24-45), so native execution follows that package (TestStructEqualityPlan, TestStructEqualityLowersFieldByField, TestStructEqualityNamesUnloweredFieldEquality, TestStructEqualityEmitsVerifiedSecMLIR)"
       - "associated declarations in dependency ordering and recursive-layout validation (2026-12-11; struct.md, layout.md, union.md) — the by-value layout graph now collects impl-member type declarations as `Owner.Name` nodes with their owner scope, and field references resolve through the owner's associated types first (walking outward to module scope), so S1055 reports paths such as Tree.root -> Tree.Node.parent -> Tree; mixed struct/union containment, wrapper/array mediation, finite nominal reference cycles, and forward ordering were verified unchanged before every field-dependent analysis"
       - "MD-019 generic-dependent layout modifier arguments (2026-12-11; compile_time_evaluation.md § 4(6), struct.md § 15A) — a pack/minAlign/byteOffset argument naming a generic parameter of its struct is no longer rejected: the declaration records it as dependent, and every concrete specialization formed by a type reference evaluates it once with the generic arguments substituted under the active plan (type-form X.SizeOf now folds in layout arguments for named and substituted types). The evaluated facts are recorded per specialization (StructLayoutSpecializationOf; StructLayoutModifiersOf returns them for a concrete instance and nothing for the unspecialized template), field placement is revalidated for the specialization, and S1301/S1303 are reported at the instantiating type reference with the modifier as related location; references formed before declaration validation are validated afterwards. LSP hover on a dependent modifier lists each specialization's evaluated value"
+      - "lower generic structs across all supported operations (2026-12-22: nesting, literals, spread, equality, methods and properties of generic structs run natively; native generic_structs.sec, init_generic.sec)"
+      - "complete partial-move and partial-initialization masks for nested aggregates (2026-12-22: native nested_partial_moves.sec, init_conditional_fields.sec, owned-aggregate/conditional_moves.sec)"
+      - "represent and lower construction-failure cleanup for already initialized nontrivial fields (2026-12-22: native init_owned_fields.sec, construction_failures.sec)"
     remaining:
-      - lower generic structs across all supported operations
       - extend the implemented schema-9 copy-trivial struct path with later-package move, semantic-copy, borrow, cleanup, and ownership-sensitive spread cases
       - support reference and slice fields consistently across every backend path
-      - complete partial-move and partial-initialization masks for nested aggregates
-      - represent and lower construction-failure cleanup for already initialized nontrivial fields
       - validate explicit foreign-compatible struct layout contracts
       - synchronize remaining struct diagnostics and valid, invalid, recovery, ownership, cleanup, FFI, and end-to-end tests
     verification:

@@ -27,16 +27,14 @@ func TestDeferRuns(t *testing.T) {
 	}
 }
 
-// TestDeferNativeBoundaries keeps the two forms one registration flag cannot
-// represent at named capability boundaries instead of miscompiling them: a
-// defer in a loop registers one instance per iteration, and a captured local
-// binding is a Place without a native representation yet.
-// Rules: rules/control-flow/defer.md — §§ 9, 13; rules/compiler/compiler_pipeline.md — no hidden fallback.
+// TestDeferNativeBoundaries keeps the form one registration flag cannot
+// represent at a named capability boundary instead of miscompiling it: a
+// defer in a loop registers one instance per iteration.
+// Rules: rules/control-flow/defer.md — § 13; rules/compiler/compiler_pipeline.md — no hidden fallback.
 func TestDeferNativeBoundaries(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	for name, test := range map[string]struct{ body, want string }{
-		"loop":    {"fn Run() void {\n    let mut index := 0\n    while index < 3 {\n        index = index + 1\n        defer {\n            Note(1)\n        }\n    }\n}\n", "defer inside a loop"},
-		"capture": {"fn Run() void {\n    let mut value := 1\n    defer {\n        Note(value)\n    }\n    value = 2\n}\n", "defer capturing a local binding"},
+		"loop": {"fn Run() void {\n    let mut index := 0\n    while index < 3 {\n        index = index + 1\n        defer {\n            Note(1)\n        }\n    }\n}\n", "sec.cleanup.defer_register"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

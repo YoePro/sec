@@ -28,7 +28,6 @@ internal/ir/semantic:(*builder).concreteType
 internal/ir/semantic:(*builder).copyClassificationOf
 internal/ir/semantic:(*builder).declareImportedAccessor
 internal/ir/semantic:(*builder).demandHardwareVariant
-internal/ir/semantic:(*builder).demandOwnAccessors
 internal/ir/semantic:(*builder).enumDefinition
 internal/ir/semantic:(*builder).importDestructionPlans
 internal/ir/semantic:(*builder).instanceMethodLowerable
@@ -82,7 +81,6 @@ internal/ir/semantic:(*functionBuilder).buildLet
 internal/ir/semantic:(*functionBuilder).buildPackPosition
 internal/ir/semantic:(*functionBuilder).buildPropertyRead
 internal/ir/semantic:(*functionBuilder).buildReceiverArgument
-internal/ir/semantic:(*functionBuilder).buildRegisterConversion
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldAssignment
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldRead
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldValue
@@ -1033,7 +1031,6 @@ internal/sema:(*Analyzer).integerExpressionInt64
 internal/sema:(*Analyzer).integerFamilyConversionMayFail
 internal/sema:(*Analyzer).integerInterval
 internal/sema:(*Analyzer).integerRepresentation
-internal/sema:(*Analyzer).integerToRegisterConversion
 internal/sema:(*Analyzer).interfaceClauseAnchor
 internal/sema:(*Analyzer).interfaceMember
 internal/sema:(*Analyzer).intrinsicGenericType
@@ -1046,7 +1043,6 @@ internal/sema:(*Analyzer).isContractCheckableExpression
 internal/sema:(*Analyzer).isCurrentParameter
 internal/sema:(*Analyzer).isDiscardable
 internal/sema:(*Analyzer).isDurationType
-internal/sema:(*Analyzer).isExplicitConversionExpression
 internal/sema:(*Analyzer).isRegisterBitField
 internal/sema:(*Analyzer).isRoundingModeArgument
 internal/sema:(*Analyzer).isTestTypeMember
@@ -1126,7 +1122,6 @@ internal/sema:(*Analyzer).recordDynamicArrayOwner
 internal/sema:(*Analyzer).recordFixedArrayIndexPlan
 internal/sema:(*Analyzer).recordHardwareBinding
 internal/sema:(*Analyzer).recordImplicitReceiverUse
-internal/sema:(*Analyzer).recordIntegerConversion
 internal/sema:(*Analyzer).recordLifetimeBinding
 internal/sema:(*Analyzer).recordMoveSource
 internal/sema:(*Analyzer).recordNamedConversion

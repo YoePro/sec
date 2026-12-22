@@ -1,0 +1,12 @@
+module main
+
+fn main() int {
+    defer {
+        let mut buffer: byte[64]
+        let mut arena := Arena.FromBuffer(ref mut buffer[..])
+        let scratch := arena.Alloc[int32](2u)
+        discard scratch
+        arena.Release()
+    }
+    return 0
+}

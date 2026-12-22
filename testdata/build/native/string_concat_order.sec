@@ -1,0 +1,88 @@
+// Runtime concatenation and interpolation evaluate their segments left to
+// right exactly once; a failing segment stops the rest (operators.md
+// section 29.3; P23 sections 19, 21-22). Each exit status names a case.
+module main
+
+let mut trace: int := 0
+
+fn Step(value: int, text: string) string {
+    trace = trace * 10 + value
+    return text
+}
+
+fn Checked(value: int, text: string) Result[string, StringError] {
+    trace = trace * 10 + value
+    if value == 9 {
+        return Err(StringError.Format(FormatError.InvalidFormat))
+    }
+    return Ok(text)
+}
+
+fn Join(second: int) Result[string, StringError] {
+    let text := try Step(1, "å") + Checked(second, "🙂") + Step(3, "z")
+    return Ok(text)
+}
+
+fn Holes() Result[string, StringError] {
+    let text := try $"{Step(4, "x")}-{Step(5, "y")}"
+    return Ok(text)
+}
+
+fn main() int {
+    // Left to right, each operand exactly once, one valid UTF-8 result.
+    let plain := Step(1, "a") + Step(2, "ö") + Step(3, "€")
+    if plain != "aö€" || trace != 123 || plain.Len != 3 || plain.SizeOf != 6 {
+        return 1
+    }
+    trace = 0
+    match Join(2) {
+        Ok(text) => {
+            if text != "å🙂z" || trace != 123 {
+                return 2
+            }
+        }
+        Err(_) => {
+            return 3
+        }
+    }
+    // A failing segment stops the later ones and nothing is materialized.
+    trace = 0
+    match Join(9) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if trace != 19 {
+                return 5
+            }
+            match e {
+                StringError.Format(reason) => {
+                    if reason != FormatError.InvalidFormat {
+                        return 6
+                    }
+                }
+                _ => {
+                    return 7
+                }
+            }
+        }
+    }
+    // Interpolation holes follow the same order.
+    trace = 0
+    match Holes() {
+        Ok(text) => {
+            if text != "x-y" || trace != 45 {
+                return 8
+            }
+        }
+        Err(_) => {
+            return 8
+        }
+    }
+    // Constant segments fold without a runtime operand.
+    let folded := "a" + "b" + 'c'
+    if folded != "abc" {
+        return 9
+    }
+    return 0
+}

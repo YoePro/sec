@@ -48,6 +48,11 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	if err != nil {
 		return builtValue{}, err
 	}
+	// The Result names the element with its resolved width (a C scalar's is the
+	// target's), so its payload type is the candidate's.
+	if result, ok := fb.owner.module.Types.Lookup(resultType); ok && result.Kind == TypeResult {
+		candidateType = result.Success
+	}
 	errorType, err := fb.owner.internType(plan.ErrorType)
 	if err != nil {
 		return builtValue{}, err
@@ -58,11 +63,9 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	}
 	operands := []ValueID{place.id}
 	if plan.Operation == sema.ArenaOperationAlloc {
-		countSema, typed := fb.owner.analyzer.ResolvedTypeOf(call.Arguments[0])
-		if !typed {
-			return builtValue{}, fb.unsupported("Arena Alloc count without a resolved type", token)
-		}
-		countType, err := fb.owner.internType(countSema)
+		// The count is a uint element count, also for a literal whose own
+		// type is the untyped-integer default (arena.md § 18).
+		countType, err := fb.owner.internType(sema.Type{Name: "uint", Kind: sema.UintType})
 		if err != nil {
 			return builtValue{}, err
 		}
@@ -118,11 +121,18 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{errResult.id}}}, Location: loc})
 
 	fb.current = join
+	fb.recordOkReference(joined.ID, metadata)
+	return builtValue{id: joined.ID, typ: resultType}, nil
+}
+
+// recordOkReference records the facts of the reference a Result carries as its
+// success value; unwrapping it states them.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 35, 151.
+func (fb *functionBuilder) recordOkReference(result ValueID, metadata *ReferenceMetadata) {
 	if fb.okReferences == nil {
 		fb.okReferences = map[ValueID]*ReferenceMetadata{}
 	}
-	fb.okReferences[joined.ID] = metadata
-	return builtValue{id: joined.ID, typ: resultType}, nil
+	fb.okReferences[result] = metadata
 }
 
 // writeNativeArenaDefault completes the canonical initialization of a native
@@ -132,7 +142,7 @@ func (fb *functionBuilder) buildArenaAllocation(call *ast.CallExpression, plan s
 // reference is published (arena.md §§ 19, 24-25; default_values.md).
 // Rules: rules/memory/arena.md — §§ 19, 24-25; rules/types/default_values.md — §§ 20-23.
 func (fb *functionBuilder) writeNativeArenaDefault(plan sema.ResolvedArenaOperationPlan, candidate Value, metadata *ReferenceMetadata, loc Location) error {
-	if fb.owner.maxPackage >= referenceLoweringPackage || !fb.owner.nativeOwnedArena || plan.Operation != sema.ArenaOperationNew || plan.ElementDefault == nil || arenaDefaultIsZero(*plan.ElementDefault) {
+	if !fb.owner.nativeOwnedArena || plan.Operation != sema.ArenaOperationNew || plan.ElementDefault == nil || arenaDefaultIsZero(*plan.ElementDefault) {
 		return nil
 	}
 	reference := builtValue{id: candidate.ID, typ: candidate.Type}

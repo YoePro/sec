@@ -920,8 +920,7 @@ func TestPackage14RejectsDeferredArraySpreadActions(t *testing.T) {
 }
 
 // TestPackage14RejectsDeferredArrayOperatorsAtSemanticIRBoundary proves that
-// equality and membership remain valid frontend semantics but cannot fall
-// through the generic operator path or expose partial Package 14 IR.
+// membership remains valid frontend semantics but cannot fall through the generic operator path or expose partial Package 14 IR.
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 82-83, 103
@@ -931,22 +930,6 @@ func TestPackage14RejectsDeferredArrayOperatorsAtSemanticIRBoundary(t *testing.T
 		source     string
 		wantDetail string
 	}{
-		{
-			name: "equality",
-			source: `module main
-fn Equal(left: int[2], right: int[2]) bool {
-    return left == right
-}`,
-			wantDetail: "fixed-array equality lowering",
-		},
-		{
-			name: "inequality",
-			source: `module main
-fn Different(left: int[2], right: int[2]) bool {
-    return left != right
-}`,
-			wantDetail: "fixed-array equality lowering",
-		},
 		{
 			name: "membership",
 			source: `module main

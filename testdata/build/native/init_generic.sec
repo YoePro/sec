@@ -1,0 +1,45 @@
+module main
+
+type Cell[T] struct { value: T, count: int }
+
+impl Cell[T] {
+    init(-> value: T) {
+        self.value <- value
+        count = 1
+    }
+}
+
+static let mut freed: int := 0
+type Handle struct { id: int }
+impl Handle { free { freed += self.id } }
+
+type Buf struct { items: int[], name: string }
+enum E error { Full }
+impl Buf {
+    init(n: int) CollectionError {
+        self.name = "abc"
+        for i in 0..<n {
+            try self.items.Append(i)
+        }
+    }
+}
+
+fn MakeBuf(n: int) Result[Buf, CollectionError] {
+    return Ok(try new Buf(n))
+}
+
+fn main() int {
+    let c := new Cell[int](5)
+    if c.value + c.count != 6 { return 1 }
+    if true {
+        let h := new Cell[Handle](Handle{ id: 3 })
+        if h.value.id != 3 { return 2 }
+        if freed != 0 { return 3 }
+    }
+    if freed != 3 { return 4 }
+    match MakeBuf(4) {
+        Ok(b) => { if b.items.Len != 4 || b.name.Len != 3 { return 5 } }
+        Err(_) => { return 6 }
+    }
+    return 0
+}

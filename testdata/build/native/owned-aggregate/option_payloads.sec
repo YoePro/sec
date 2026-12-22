@@ -1,0 +1,50 @@
+// Matching moves an owned payload out of Option.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+fn Find(want: int) Result[Option[Holder], AllocationError] {
+    if want == 0 {
+        return Ok(None)
+    }
+    let one := try Make(want)
+    return Ok(Some(<-one))
+}
+
+fn Run() Result[int, AllocationError] {
+    let none := try Find(0)
+    let some := try Find(3)
+    let mut sum := 0
+    match some {
+        Some(h) => {
+            sum = sum + h.id
+        }
+        None => {
+            sum = 50
+        }
+    }
+    match none {
+        Some(_) => {
+            sum = 60
+        }
+        None => {
+            sum = sum + 1
+        }
+    }
+    return Ok(sum - 4)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

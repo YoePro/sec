@@ -1,0 +1,70 @@
+// Calls through a generic parameter's interface constraint are direct calls
+// of the concrete method, also for generic owners, Self and mutable receivers.
+module main
+
+interface Named {
+    fn Id() int
+}
+
+interface Figure implements Named {
+    fn Area() int
+    fn Same(other: ref Self) bool
+    mut fn Grow(by: int) void
+}
+
+type Square struct {
+    s: int,
+}
+
+impl Square implements Figure {
+    fn Id() int { return 1 }
+    fn Area() int { return self.s * self.s }
+    fn Same(other: ref Square) bool { return self.s == other.s }
+    fn Grow(by: int) void { self.s += by }
+}
+
+type Pair[T] struct {
+    a: T,
+    n: int,
+}
+
+impl Pair[T] implements Figure {
+    fn Id() int { return 2 }
+    fn Area() int { return self.n }
+    fn Same(other: ref Pair[T]) bool { return self.n == other.n }
+    fn Grow(by: int) void { discard by }
+}
+
+fn Value[T: Figure](v: T) int { return v.Area() + v.Id() }
+
+fn Twice[T: Figure](s: ref T) int { return s.Area() * 2 }
+
+fn Up[T: Figure](s: ref mut T) int {
+    s.Grow(2)
+    return s.Area()
+}
+
+fn Eq[T: Figure](a: ref T, b: ref T) bool { return a.Same(b) }
+
+
+type Box[T: Figure] struct {
+    v: T,
+}
+
+impl Box[T] {
+    fn Total() int { return self.v.Area() + Twice(ref self.v) }
+}
+
+fn main() int {
+    let mut q := Square { s: 3 }
+    let mut p := Pair[string] { a: "x", n: 5 }
+    if Value(q) != 10 { return 1 }
+    if Value(p) != 7 { return 2 }
+    if Up(ref mut q) != 25 { return 3 }
+    if Up(ref mut p) != 5 { return 4 }
+    let o := Square { s: 5 }
+    if !Eq(ref q, ref o) { return 5 }
+    let b := Box[Square] { v: o }
+    if b.Total() != 75 { return 7 }
+    return 0
+}

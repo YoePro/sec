@@ -61,16 +61,19 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: location(call.Token)}, typeID), nil
 		}
 	}
+	if fb.owner.analyzer.IsStringSubrangeCall(call) && fb.owner.maxPackage >= stringValuePackage {
+		return fb.buildStringSubrange(call)
+	}
 	if fb.owner.analyzer.IsStringLengthCall(call) && fb.owner.maxPackage >= stringValuePackage && len(call.Arguments) == 1 {
 		return fb.buildStringValueLength(call.Arguments[0], call.Token, false)
 	}
-	if fb.owner.analyzer.IsDynamicArrayLengthCall(call) && fb.owner.maxPackage >= dynamicArrayLoweringPackage && len(call.Arguments) == 1 {
+	if fb.owner.analyzer.IsDynamicArrayLengthCall(call) && fb.owner.lowersDynamicArrays() && len(call.Arguments) == 1 {
 		return fb.buildDynamicArrayLength(call.Arguments[0], call.Token)
 	}
 	if plan, fill := fb.owner.analyzer.ResolvedDynamicArrayFillOf(call); fill {
 		return fb.buildDynamicArrayFill(call, plan)
 	}
-	if plan, allocating := fb.owner.analyzer.ResolvedAllocationPlanOf(call); allocating && fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+	if plan, allocating := fb.owner.analyzer.ResolvedAllocationPlanOf(call); allocating && fb.owner.lowersDynamicArrays() {
 		if member, ok := call.Callee.(*ast.MemberExpression); ok && member.Property != nil {
 			return fb.buildDynamicArrayAppend(call, member, plan)
 		}
@@ -95,6 +98,12 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			return fb.buildStringOperationCall(call, operation)
 		}
 	}
+	if callback, ok := fb.owner.analyzer.ForeignCallbackOf(call); ok {
+		return fb.buildForeignCallback(call, callback)
+	}
+	if function, ok := fb.owner.analyzer.ForeignPointerCallOf(call); ok {
+		return fb.buildCPointerCall(call, function)
+	}
 	resolved, ok := fb.owner.analyzer.ResolvedCallTarget(call)
 	if !ok {
 		// Public lookup is implemented, but checked materialization needs
@@ -105,6 +114,13 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			site := member.Property.Token
 			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-RESULT-OK" || known.ID == "CKM-RESULT-ERR") {
 				return fb.buildResultProjection(call, member, known.ID == "CKM-RESULT-OK")
+			}
+			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && known.ID == "CKM-STRING-FROMRUNEARRAY" && len(call.Arguments) == 1 {
+				// The borrowed runes encode exactly like a rune sequence's
+				// ToString (compiler_known_members.md § 73; core-library.md § 5.2).
+				if value, handled, err := fb.buildScalarToStringOf(call, borrowedArgument(call.Arguments[0]), site, "CKM-TOSTRING-RUNE-SEQUENCE"); handled {
+					return value, err
+				}
 			}
 			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-STRING-FROMBYTEARRAY" || known.ID == "CKM-STRING-FROMRUNEARRAY") {
 				return builtValue{}, fb.unsupported("string."+known.Name+" materialization requires P23 allocation/string lowering", site)
@@ -128,6 +144,10 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	if resolved.Kind == sema.ResolvedInterfaceMethodCall {
 		return builtValue{}, fb.unsupported("interface method dispatch", call.Token)
 	}
+	receiverMutable := resolved.Function.ReceiverMutable
+	if err := fb.constraintCall(call, &resolved); err != nil {
+		return builtValue{}, err
+	}
 	// An unexpanded homogeneous pack is neither one scalar parameter nor C
 	// varargs. Until its representation exists, stop before a call with a
 	// mismatched physical arity can enter executable IR. Heterogeneous packs
@@ -143,17 +163,30 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	callee := functionID(resolved.Function, fb.owner.module.Types)
 	parameters := resolved.Function.Parameters
-	if !isGenericInstance(resolved.Function) {
+	concrete := resolved.Function
+	if resolved.Function.Initializer {
+		id, function, err := fb.demandInitializer(resolved.Function, call.Token)
+		if err != nil {
+			return builtValue{}, err
+		}
+		// The function builds the instance itself: it has no receiver.
+		callee, parameters, concrete = id, function.Parameters, function
+		resolved.Function = function
+		resolved.Function.Static, resolved.Function.GenericSubstitution = true, nil
+	}
+	if resolved.Function.Initializer {
+		// Demanded above.
+	} else if !isGenericInstance(resolved.Function) {
 		if err := fb.owner.declareImportedCallee(resolved.Function, call.Token); err != nil {
 			return builtValue{}, err
 		}
 	}
-	if isGenericInstance(resolved.Function) && resolved.Kind != sema.ResolvedInterfaceMethodCall {
+	if !resolved.Function.Initializer && isGenericInstance(resolved.Function) && resolved.Kind != sema.ResolvedInterfaceMethodCall {
 		spec, err := fb.owner.demandSpecialization(call, resolved.Function)
 		if err != nil {
 			return builtValue{}, err
 		}
-		callee, parameters = spec.id, spec.function.Parameters
+		callee, parameters, concrete = spec.id, spec.function.Parameters, spec.function
 	}
 	instanceMethod := !resolved.Function.Static && resolved.Function.ImplTarget != "" && resolved.Kind != sema.ResolvedInterfaceMethodCall
 	if instanceMethod && !fb.owner.instanceMethodLowerable(resolved.Function) {
@@ -177,7 +210,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		args = append(args, instance.id)
 		actions = append(actions, ArgumentHardwareInstance)
 	} else if instanceMethod {
-		receiver, action, err := fb.buildReceiverArgument(call, resolved.Function)
+		receiver, action, err := fb.constraintReceiver(call, resolved.Function, receiverMutable)
 		if err != nil {
 			return builtValue{}, err
 		}
@@ -194,10 +227,17 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	if err != nil {
 		return builtValue{}, err
 	}
+	if argumentValues, err = fb.promoteVarArgs(call, resolved.Function, argumentValues); err != nil {
+		return builtValue{}, err
+	}
 	args = append(args, argumentValues...)
 	actions = append(actions, argumentActions...)
 	ret, err := fb.owner.internSignatureType(resolved.Function.ReturnType)
 	if err != nil {
+		return builtValue{}, err
+	}
+	preserved := preservedArenas(resolved.Function, len(args)-len(argumentValues), len(args))
+	if err := fb.settleCallReferences(callBoundary{arguments: args, preserved: preserved, returned: ret, callee: &resolved.Function, first: len(args) - len(argumentValues)}, call.Token); err != nil {
 		return builtValue{}, err
 	}
 	kind := OpDirectCall
@@ -208,8 +248,8 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		fb.emit(cancel)
 	}
 	fb.pendingArgumentCancels = fb.pendingArgumentCancels[:pendingCancels]
-	op := Operation{Kind: kind, Callee: callee, Operands: args, ArgumentActions: actions, Location: location(call.Token)}
-	if err := fb.forwardAllocationContext(&op, resolved.Function, call.Token); err != nil {
+	op := Operation{Kind: kind, Callee: callee, Operands: args, ArgumentActions: actions, PreservedArenas: preserved, Location: location(call.Token)}
+	if err := fb.forwardAllocationContext(&op, concrete, call.Token); err != nil {
 		return builtValue{}, err
 	}
 	if call.HasUnsafePrefix() {
@@ -240,5 +280,22 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		fb.recordReference(value.ID, metadata)
 		return builtValue{id: value.ID, typ: ret}, nil
 	}
-	return fb.result(op, ret), nil
+	value := fb.result(op, ret)
+	if facts, known := fb.owner.analyzer.ResolvedCallOkReferenceOf(call); known && facts.Checkable() {
+		// The success value refers to storage the caller lent.
+		fb.recordOkReference(value.id, referenceMetadataOf(facts))
+	}
+	return value, nil
+}
+
+// borrowedArgument is the borrowed operand itself when the argument spells an
+// explicit shared `ref`: a consumer that only reads the value for the call
+// needs no reference.
+// Rules: rules/types/types.md — § 9.5(11);
+// rules/compiler/compiler_known_members.md — § 73.
+func borrowedArgument(argument ast.Expression) ast.Expression {
+	if reference, ok := argument.(*ast.RefExpression); ok && !reference.Mutable {
+		return reference.Value
+	}
+	return argument
 }

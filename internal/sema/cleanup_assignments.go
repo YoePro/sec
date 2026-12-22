@@ -103,7 +103,7 @@ func (a *Analyzer) prepareOwnedCleanupAssignment(stmt *ast.AssignmentStatement, 
 		case isConditionallyUnavailable(a.availabilityStates[key]):
 			previous = CleanupPreviousConditional
 		default:
-			previous = CleanupPreviousUnavailable
+			previous = a.reassignedPerIteration(key, CleanupPreviousUnavailable)
 		}
 	}
 	// A union declared empty may hold a value on some paths only; a value

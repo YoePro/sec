@@ -65,7 +65,8 @@ func TestParseRejectsMalformedRemovedAndUnsupportedForeignForms(t *testing.T) {
 		{"let x: c:: int := 0", compilerdiagnostics.ParserMalformedForeignQualification, "contains no whitespace inside or around ::"},
 		{"let x: c::stddef ::size_t := 0", compilerdiagnostics.ParserMalformedForeignQualification, "contains no whitespace inside or around ::"},
 		{"let x: c::(1) := 0", compilerdiagnostics.ParserMalformedForeignQualification, "expected a name immediately after c::"},
-		{"let f: c::fn() void := 0", compilerdiagnostics.ParserUnsupportedForeignForm, "c::fn is a distinct foreign form"},
+		{"let f := c::fn(1)", compilerdiagnostics.ParserUnsupportedForeignForm, "c::fn(...) R is a type, not a value"},
+		{"let f: c::callback(F) := 0", compilerdiagnostics.ParserInvalidTypeReference, "is an expression, not a type"},
 		{"let f: c::flex[int] := 0", compilerdiagnostics.ParserUnsupportedForeignForm, "c::flex is a distinct foreign form"},
 	}
 	for _, test := range tests {
@@ -136,5 +137,41 @@ fn F(raw: RawPtr[int32]) void {
 	reserved.ParseProgram()
 	if !strings.Contains(strings.Join(reserved.Errors(), "\n"), "`null` is a reserved keyword") {
 		t.Fatalf("let null errors = %v", reserved.Errors())
+	}
+}
+
+// c::fn(...) R is a type of its own with a C signature, including the bare
+// final `...`, and c::callback(callable) is an ordinary call shape.
+//
+// Rules: rules/platform/ffi.md — §§ 24, 25, 26, 51; rules/foundations/grammar.md — ForeignTypeReference.
+func TestParseForeignFunctionPointersAndCallbacks(t *testing.T) {
+	p := New(lexer.New(`module main
+fn Use(compare: c::fn(RawPtr[void], c::int) c::int, log: c::fn(RawPtr[c::char], ...) c::int) c::fn() void {
+    let made := c::callback(Handler)
+    return made
+}`))
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+	use := program.Statements[1].(*ast.FunctionDeclaration)
+	compare, log := use.Parameters[0].Type, use.Parameters[1].Type
+	if !compare.ForeignFunction || compare.Name != "c::fn" || len(compare.FunctionParameterTypes) != 2 || compare.CVariadic != nil || compare.FunctionReturnType.Name != "c::int" {
+		t.Fatalf("compare type = %+v", compare)
+	}
+	if !log.ForeignFunction || len(log.FunctionParameterTypes) != 1 || log.CVariadic == nil {
+		t.Fatalf("log type = %+v", log)
+	}
+	if !use.ReturnType.ForeignFunction || use.ReturnType.FunctionReturnType.Name != "void" {
+		t.Fatalf("return type = %+v", use.ReturnType)
+	}
+	call := use.Body.Statements[0].(*ast.LetStatement).Value.(*ast.CallExpression)
+	if callee, ok := call.Callee.(*ast.Identifier); !ok || callee.Value != "c::callback" || len(callee.ForeignSeparators) != 1 || len(call.Arguments) != 1 {
+		t.Fatalf("callback = %#v", call)
+	}
+	for _, source := range []string{"c::fn(..., c::int) void", "c::fn(c::int", "c::fn c::int", "c::fn()"} {
+		p := New(lexer.New("module main\nfn F(f: " + source + ") void {\n}\n"))
+		p.ParseProgram()
+		if len(p.Diagnostics()) == 0 {
+			t.Fatalf("%q was accepted", source)
+		}
 	}
 }

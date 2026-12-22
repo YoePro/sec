@@ -178,16 +178,42 @@ fn main() int {
 	}
 }
 
-// MD-077 § 9(4), § 11(4) and MD-110: operations without an admitted
-// Semantic IR representation fail closed with a specific diagnostic.
-func TestRegisterValueBoundariesFailClosed(t *testing.T) {
-	for name, body := range map[string]string{
-		"conversion": `
-fn Make(raw: uint64) Result[bool, ArithmeticError] {
+// The checked form tests the bit pattern once and builds the register only on
+// the fitting edge; the other edge is ConversionError.OutOfRange.
+// Rules: rules/declarations/registers.md — § 12.3; rules/types/types.md — § 25(11).
+func TestCheckedRegisterConversionIsGuarded(t *testing.T) {
+	module, err := analyzedModule(t, registerValueSource+`
+// The test harness loads no core library; this mirrors sec/core/error.sec.
+type ConversionError union error {
+    OutOfRange,
+}
+
+fn Make(raw: uint64) Result[bool, ConversionError] {
     let h := try Header(raw)
     return Ok(h.Flag)
 }
-`,
+fn main() int {
+    return 0
+}
+`, 19)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	text := Format(module)
+	for _, want := range []string{"register.value.fits-bits", "register.value.from-bits", "guarded"} {
+		if strings.Count(text, want) != 1 {
+			t.Errorf("%s occurs %d times, want once:\n%s", want, strings.Count(text, want), text)
+		}
+	}
+}
+
+// MD-077 § 9(4) and § 11(4): operations without an admitted
+// Semantic IR representation fail closed with a specific diagnostic.
+func TestRegisterValueBoundariesFailClosed(t *testing.T) {
+	for name, body := range map[string]string{
 		"hardware": `
 impl Header {
     property IsSet: bool {
@@ -234,7 +260,7 @@ hardware endpoint StatusEndpoint {
 }
 `,
 	} {
-		want := map[string]string{"conversion": "checked integer-to-register conversion Header(...)", "hardware": "MD-077"}
+		want := map[string]string{"hardware": "MD-077"}
 		t.Run(name, func(t *testing.T) {
 			triple := ""
 			if name == "hardware" {

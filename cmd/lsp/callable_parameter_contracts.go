@@ -12,7 +12,7 @@ import (
 // rules/declarations/lambda-functions.md — §§7,11,30.
 func callableValueSignatureHelp(analyzer *sema.Analyzer, call *ast.CallExpression, active int) (signatureHelp, bool) {
 	typ, known := analyzer.ResolvedTypeOf(call.Callee)
-	if !known || typ.Kind != sema.FunctionType {
+	if !known || typ.Kind != sema.FunctionType && typ.Kind != sema.ForeignFunctionType {
 		return signatureHelp{}, false
 	}
 	parameters := make([]parameterInformation, len(typ.FunctionParameterTypes))
@@ -25,6 +25,10 @@ func callableValueSignatureHelp(analyzer *sema.Analyzer, call *ast.CallExpressio
 			label = "..." + label
 		}
 		parameters[i] = parameterInformation{Label: label}
+	}
+	if typ.FunctionCVariadic {
+		// Every extra argument belongs to the bare `...` (ffi.md § 26).
+		parameters = append(parameters, parameterInformation{Label: "..."})
 	}
 	if len(parameters) == 0 {
 		active = 0

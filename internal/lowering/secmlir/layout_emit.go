@@ -174,10 +174,18 @@ func layoutRecordText(record semantic.LayoutRecord, typeText string, explicit bo
 
 // noteLayoutSite records the text of one emitted operation whose result has
 // a layout ref in the emitted table (schema 20).
-// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 39.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 39;
+// rules/memory/layout.md — §§ 17, 37.
 func (e *emitter) noteLayoutSite(operation semantic.Operation, start int) {
 	if e.layoutRecords == nil || operation.Layout == 0 || !e.layoutRecords[operation.Layout] || len(operation.Results) == 0 {
 		return
+	}
+	// A register value is a logical bit pattern: its storage unit is a target
+	// fact that no operation materializes yet (layout.md §§ 17(3), 37).
+	if operation.Kind == semantic.OpRegisterValueFromBits {
+		if record, ok := e.module.LayoutRecordOf(operation.Layout); ok && record.Proof != semantic.LayoutProofResolved {
+			return
+		}
 	}
 	e.layoutSites = append(e.layoutSites, layoutSite{start: start, end: e.out.Len(), ref: operation.Layout})
 }

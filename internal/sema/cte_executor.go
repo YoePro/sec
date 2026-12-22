@@ -466,6 +466,10 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 		if value, ok := x.a.nominalMemberConstant(expr, Type{}); ok {
 			return value, compileTimeEvaluated, true
 		}
+		if name, ok := x.a.qualifiedStaticName(expr); ok {
+			value, outcome := x.identifier(name)
+			return value, outcome, true
+		}
 		if owner, ok := expr.Object.(*ast.Identifier); ok {
 			if typ, exists := x.a.types[owner.Value]; exists && typ.Kind == EnumType {
 				return DefaultConstant{}, compileTimeNotConstant, false

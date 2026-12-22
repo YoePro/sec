@@ -580,3 +580,19 @@ still discards an unresolved Task owner. That fixture and complete compiler/LSP
 acceptance remain open. No P20 point was closed, subdivided or moved merely to
 reduce counts (Remaining 2, Partial 1). No physical provider or unit-quantity
 support is claimed by this acceptance work.
+
+## P20-35 closure — 2026-12-22
+
+The complete repository run of 2026-12-22 covered 55 packages. All 833
+`cmd/lsp` and 703 of 707 `cmd/compiler` test functions passed, none skipped;
+`go vet ./...` was clean and lit passed 387 of 387. The four failures analyse
+`sec/stdlib` and `sec/platform` sources, which are not a compile target yet:
+`TestCompilerLoadsIOWriteSeekAndDirectoryAPIs`,
+`TestCompilerLoadsIOReadFileIntoAPI`,
+`TestTemporalArithmeticErrorKeepsCoreIdentity` and
+`TestStringMaterializationConsumers` (`url`, `io`).
+
+The owner accepted P20 without those four on 2026-12-22, which closes P20-35
+and the P20 checklist. The run was not completely green; the four tests stay
+in the repository and pass when the sources are updated. Statements above that
+P20-35 is open describe their own dates.

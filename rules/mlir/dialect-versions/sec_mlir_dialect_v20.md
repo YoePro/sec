@@ -1,8 +1,8 @@
 # Sec MLIR Dialect Amendment — Schema v20
 
-- **Status:** Implementation specification; not an implementation claim
+- **Status:** Implemented for package 24 (2026-12-22); the sections below name what stays refused
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
+- **Last updated:** 2026-12-22
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/packages/sec_mlir_dialect_package24.md`
@@ -76,5 +76,25 @@ Implemented 2026-12-18 (raw_pointers.md §§ 9, 17(7), 32-33; inline_assembly.md
 9. `sec.raw_ptr.null` → `!sec.raw_ptr<T>`: the unsafe `null` sentinel, lowered to the zero pointer; `is null` / `is not null` are `sec.raw_ptr.cmp eq/ne` against it (§ 7(9a)).
 10. `sec.storage.address` (`!sec.storage<T>` of a plain-data local, or after trivial-core lowering its rank-0 memref → `!sec.raw_ptr<T>`, or for a fixed array also `!sec.raw_ptr` of its first element): `.Ptr` of a local binding (§ 17(7)-(9)). A memref slot's address leaves through `ptrtoint`/`inttoptr`, so LLVM treats the slot as escaped and every raw write stays visible to later reads of the binding; a RawPtr slot (sec-lower-strings) and a struct/array slot (sec-lower-tagged-values) are their `llvm.alloca` directly. Sema likewise never treats such a binding as a stable constant.
 11. `sec.raw_ptr.field {field = ordinal}` (`!sec.raw_ptr<struct>` → `!sec.raw_ptr` of that field's type) and `sec.raw_ptr.element` (`!sec.raw_ptr<array>`, target-sized `int`/`uint` index → `!sec.raw_ptr` of the element): `.Ptr` of a field or element Place, chained from the root's `sec.storage.address`. They lower to non-`inbounds` GEPs over the placed physical type, at the field's placed position. Neither checks anything; the Semantic IR keeps the source index's ordinary bounds check before the element address is formed.
+12. `sec.raw_ptr.from_place` (amendment 2026-12-22; a `!sec.place` dereferenced from a safe reference → `!sec.raw_ptr` of its type, or for a fixed array also of its first element): `.Ptr` through a safe reference (§ 17(7)). It keeps no borrow authority. The address of local storage stays `sec.storage.address`.
+13. `sec.ref.from_raw` (amendment 2026-12-22; `!sec.raw_ptr<T>` → `!sec.ref<T>` or `!sec.ref_mut<T>`): `RawPtr[T].AsRef` and `AsRefMut` (§ 18A). It carries the ordinary reference metadata with `validity_policy = "proven"`, `validity_proof = "unsafe-caller-contract"` and `provenance = "raw-pointer"`. The proof names the unsafe caller's assertion and must never be read as a compiler proof, so no other proof text is accepted. Semantic IR spells the operation `ref.from-raw` and also requires the unsafe authorization. Lowering gives the same bare address and adds no null, alignment or liveness check.
 
-The native track emits a module at schema 20 when it uses a raw pointer or `sec.asm`. `AsRef`/`AsRefMut` (physical references, P26) are not part of schema 20 yet.
+Every CLI route emits schema 20 since 2026-12-22 (P24-59), so each module carries `sec.layouts`; a test may still select an older schema explicitly.
+
+## § 14. Owning dynamic arrays in native lowering
+
+Implemented 2026-12-22 (layout.md § 21(7); package 18 §§ 20-37, 49-54, 63-73, 85-97; compiler_known_members.md §§ 59-61, 73).
+
+1. `--sec-lower-dynamic-arrays` runs after `--sec-check-lowering-support` and `--sec-lower-destruction` (§ 15). It replaces `!sec.dynamic_array<T>` in slots, signatures, calls, branches and aggregate payloads with the descriptor `{data, len, capacity, allocator}`, and the package 18 operations with address arithmetic over the strides and field offsets of `sec.layouts`.
+2. Three operations are internal to that lowering: `sec.lowered.typed_address` (a computed address with its semantic pointee), `sec.lowered.int_carrier` (a source integer as its signless carrier) and `sec.lowered.grow_dynamic_array` (growth status 0 success, 1 OutOfMemory, 2 InvalidSize). Only this pass creates them and `--sec-lower-strings` discharges them. The emitter never writes them, and the support gate refuses them as input.
+3. The backing belongs to the Arena of the allocation context, so ending or reclaiming a domain and destroying an array whose elements need no destruction emit no code. Elements with their own destruction plan are handled by § 15.
+4. `sec.string.materialize` accepts a `builtin-formatted` segment that is a `!sec.place` of an owning char or rune array. It only reads through the Place: the array is neither moved nor copied. The text is measured first and encoded directly into the single allocation.
+
+## § 15. Destruction plans in native lowering
+
+Implemented 2026-12-22 (destruction.md §§ 6-13, 16-17; package 17 §§ 19-27, 38-44; package 18 §§ 28-31).
+
+1. `--sec-lower-destruction` runs directly after `--sec-check-lowering-support`. It expands `sec.own.destroy_value`, `sec.own.destroy_place`, `sec.own.discard`, `sec.own.replace_place` and `sec.dynamic_array.clear` whose plan in `sec.destruction_plans` reaches an owned Arena through a struct, a fixed array, the active variant of a union or Result, or an owning dynamic array. Each plan becomes one module-private function `__sec_destroy_<n>(value)`: fields in reverse declaration order, elements in reverse index order, only the active payload. The leaves are `sec.own.destroy_value` of the Arena itself, which `--sec-lower-strings` lowers to its Release.
+2. A plan with a custom `free` or another resource is refused at the gate.
+3. `--sec-lower-cleanups` keeps one `i1` flag per moved path below a tracked owner (`field#i`, `payload#k`), beside the owner's registration flag. The cleanup destroys the parts whose flag is clear. The same flags decide `if_owned` destruction, discard and replacement and the `unless_active` registrations. A `per_execution` registration is still refused.
+4. A payload Place of a stored tagged value addresses a copy of the active payload. It may be read, moved out of or destroyed; a write or borrow through it is refused at the gate.

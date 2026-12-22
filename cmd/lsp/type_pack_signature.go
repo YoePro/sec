@@ -169,7 +169,11 @@ func typePackTemplateCallee(analyzer *sema.Analyzer, call *ast.CallExpression) (
 		if indexed, generic := object.(*ast.IndexExpression); generic {
 			object = indexed.Left
 		}
-		if typ, typed := analyzer.ResolvedTypeOf(callee.Object); typed {
+		typ, typed := analyzer.ResolvedTypeOf(callee.Object)
+		if !typed {
+			typ, typed = analyzer.RecoveredTypeOf(callee.Object)
+		}
+		if typed {
 			for typ.Kind == sema.ReferenceType && typ.Element != nil {
 				typ = *typ.Element
 			}

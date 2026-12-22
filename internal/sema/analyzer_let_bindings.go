@@ -73,25 +73,8 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 	if ok && !a.validateThreadLocalKeyStorage(stmt, declaredType) {
 		ok = false
 	}
-	if ok && stmt.Value == nil && stmt.Mutable && stmt.Address == nil {
-		resolution := DefaultValueOf(declaredType)
-		stmt.Value = a.defaultExpression(resolution, declaredType, stmt.Name.Token)
-		stmt.SynthesizedDefault = stmt.Value != nil
-		a.recordSynthesizedDefaultTypes(stmt.Value, declaredType)
-		if stmt.Value == nil {
-			if declaredType.Kind != UnionType {
-				start := len(a.errors)
-				// rules/types/default_values.md, "Diagnostics": an ambiguous
-				// nearest-to-zero tie keeps types.ambiguous-implicit-default.
-				if id, help, reason, ambiguous := noDefaultDiagnostic(declaredType); ambiguous {
-					a.addErrorAtTokenWithMetadata(stmt.Name.Token, id, "provide an explicit initializer or "+help, "mutable variable %s requires an initializer because %s", stmt.Name.Value, reason)
-				} else {
-					a.addErrorAtTokenWithMetadata(stmt.Name.Token, diagnostics.NoDefaultValue, "provide an explicit initializer", "mutable variable %s of type %s requires an initializer because the type has no default value", stmt.Name.Value, typeDisplayName(declaredType))
-				}
-				a.relateMissingDefault(start, declaredType, lexer.Token{})
-				ok = false
-			}
-		}
+	if ok && stmt.Value == nil && stmt.Mutable && stmt.Address == nil && !a.synthesizeMutableDefault(stmt, declaredType) {
+		ok = false
 	}
 
 	defined := false
@@ -264,4 +247,27 @@ func (a *Analyzer) materializedArenaArrayDefault(value ast.Expression, declared 
 		return false
 	}
 	return length.IsInt64() && int64(len(literal.Elements)) == length.Int64()
+}
+
+// synthesizeMutableDefault gives a mutable declaration without an initializer
+// its type's default value. It reports a type that has none, except a union,
+// which starts empty.
+// Rules: rules/types/default_values.md — "Diagnostics", § 33.
+func (a *Analyzer) synthesizeMutableDefault(stmt *ast.LetStatement, declaredType Type) bool {
+	stmt.Value = a.defaultExpression(DefaultValueOf(declaredType), declaredType, stmt.Name.Token)
+	stmt.SynthesizedDefault = stmt.Value != nil
+	a.recordSynthesizedDefaultTypes(stmt.Value, declaredType)
+	if stmt.Value != nil || declaredType.Kind == UnionType {
+		return true
+	}
+	start := len(a.errors)
+	// rules/types/default_values.md, "Diagnostics": an ambiguous
+	// nearest-to-zero tie keeps types.ambiguous-implicit-default.
+	if id, help, reason, ambiguous := noDefaultDiagnostic(declaredType); ambiguous {
+		a.addErrorAtTokenWithMetadata(stmt.Name.Token, id, "provide an explicit initializer or "+help, "mutable variable %s requires an initializer because %s", stmt.Name.Value, reason)
+	} else {
+		a.addErrorAtTokenWithMetadata(stmt.Name.Token, diagnostics.NoDefaultValue, "provide an explicit initializer", "mutable variable %s of type %s requires an initializer because the type has no default value", stmt.Name.Value, typeDisplayName(declaredType))
+	}
+	a.relateMissingDefault(start, declaredType, lexer.Token{})
+	return false
 }

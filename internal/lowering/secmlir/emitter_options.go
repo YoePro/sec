@@ -34,13 +34,15 @@ type EmitOptions struct {
 // rules/mlir/dialect-versions/sec_mlir_dialect_v19.md — § 1 (explicit
 // schema 19 for the P23 string family; default unchanged);
 // rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 1 (explicit
-// schema 20 with the P24 layout table and #sec.layout refs; default unchanged).
+// schema 20 with the P24 layout table and #sec.layout refs; default unchanged);
+// rules/mlir/dialect-versions/sec_mlir_dialect_v21.md — § 1 (explicit
+// schema 21 with the P25 call ABI table; default unchanged).
 func emissionSchema(version uint32) (uint32, error) {
 	if version == 0 {
 		return dialectSchemaVersion, nil
 	}
-	if version < 11 || version > 20 {
-		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through 20", version)
+	if version < 11 || version > callABISchema {
+		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through %d", version, callABISchema)
 	}
 	return version, nil
 }
@@ -94,7 +96,7 @@ func EmitWithOptions(module *semantic.Module, plan layout.ResolvedScalarPlan, op
 	if module.Version != semantic.Version {
 		return nil, fmt.Errorf("Semantic IR version %d is not supported", module.Version)
 	}
-	if err := verifyExecutableLayout(module, plan); err != nil {
+	if err := verifyExecutableLayout(module, plan, schema); err != nil {
 		return nil, err
 	}
 	e := &emitter{

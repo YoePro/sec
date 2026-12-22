@@ -171,6 +171,13 @@ func (a *Analyzer) IsDynamicArrayLengthCall(call *ast.CallExpression) bool {
 	return a != nil && a.dynamicArrayLengthCalls[call]
 }
 
+// IsStringSubrangeCall reports whether a call is the validated core-private
+// __StringSliceUnchecked(value, start, end).
+// Rules: rules/compiler/compiler_known_members.md — "Internal core string-slice helper".
+func (a *Analyzer) IsStringSubrangeCall(call *ast.CallExpression) bool {
+	return a != nil && a.stringSubrangeCalls[call]
+}
+
 // IsStringLengthCall reports whether a call is the compiler-known len(...)
 // of a builtin string value: the same Unicode scalar count as `.Len`.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — § 5.

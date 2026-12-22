@@ -117,20 +117,27 @@ func interfaceCallHover(text string, program *ast.Program, analyzer *sema.Analyz
 }
 
 // interfaceSignatureHelp presents the already selected requirement while the
-// cursor is inside its argument list. Unknown/invalid calls claim no selection.
+// cursor is inside its argument list. An incomplete call shows the receiver's
+// only requirement of that name as a preview; other calls claim nothing.
 // Rules: rules/tooling/lsp.md — "Signature help"; MD-120 §11(6).
 func interfaceSignatureHelp(analyzer *sema.Analyzer, call *ast.CallExpression, active int) (signatureHelp, bool) {
-	target, ok := analyzer.ResolvedCallTarget(call)
-	if !ok || target.Kind != sema.ResolvedInterfaceMethodCall {
+	var requirement sema.Function
+	documentation := "Selected interface requirement with the receiver's exact type arguments."
+	if target, ok := analyzer.ResolvedCallTarget(call); ok && target.Kind == sema.ResolvedInterfaceMethodCall {
+		requirement = target.Function
+	} else if preview, ok := analyzer.RecoveredCallPreviewOf(call); ok && preview.Requirement != nil {
+		requirement = *preview.Requirement
+		documentation = "Interface requirement of the receiver's exact type; the call is incomplete."
+	} else {
 		return signatureHelp{}, false
 	}
-	label, params := interfaceMethodLabel(target.Function)
+	label, params := interfaceMethodLabel(requirement)
 	if len(params) == 0 {
 		active = 0
 	} else if active >= len(params) {
 		active = len(params) - 1
 	}
-	return signatureHelp{Signatures: []signatureInformation{{Label: label, Parameters: params, Documentation: markupContent{Kind: "markdown", Value: "Selected interface requirement with the receiver's exact type arguments."}}}, ActiveParameter: active}, true
+	return signatureHelp{Signatures: []signatureInformation{{Label: label, Parameters: params, Documentation: markupContent{Kind: "markdown", Value: documentation}}}, ActiveParameter: active}, true
 }
 
 // interfaceCompletionMethods projects the instantiated interface requirement

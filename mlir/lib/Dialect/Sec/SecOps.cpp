@@ -218,7 +218,12 @@ LogicalResult verifyCall(CallOp call, bool requireExtern) {
                                 ? "foreign call target must be extern"
                                 : "direct call target must not be extern");
   FunctionType signature = target.getFunctionType();
-  if (!llvm::equal(call->getOperandTypes(), signature.getInputs()))
+  // A C variadic callee takes more operands than its declaration names
+  // (ffi.md §§ 26-27).
+  auto variadic = target->template getAttrOfType<BoolAttr>("sec.c_variadic");
+  if (variadic && variadic.getValue() ? call->getNumOperands() < signature.getNumInputs() : call->getNumOperands() != signature.getNumInputs())
+    return call.emitOpError("operand types must match callee inputs");
+  if (!llvm::equal(call->getOperands().take_front(signature.getNumInputs()).getTypes(), signature.getInputs()))
     return call.emitOpError("operand types must match callee inputs");
   if (!llvm::equal(call->getResultTypes(), signature.getResults()))
     return call.emitOpError("result types must match callee results");
@@ -879,10 +884,11 @@ LogicalResult NamedConvertOp::verify() {
   // section 12(4)); a named string reads and publishes its builtin string
   // (P23 section 6); a constrained named fixed array reads and publishes its
   // array (contracts.md section 9); a constrained named enum reads and
-  // publishes its enum (contracts.md section 5).
+  // publishes its enum (contracts.md section 5); a named raw pointer its
+  // address (raw_pointers.md section 3).
   Type carrier = namedIntegerCarrier(source);
   if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier) ||
-        isa<DecimalType, Decimal128Type, StringType, ArrayType, EnumType>(carrier)) ||
+        isa<DecimalType, Decimal128Type, StringType, ArrayType, EnumType, RawPtrType>(carrier)) ||
       carrier != namedIntegerCarrier(result))
     return emitOpError("operand and result must share one builtin Sec integer or float carrier");
   return success();
@@ -1145,6 +1151,20 @@ LogicalResult EnumFromIntegerOp::verify() {
   return success();
 }
 
+LogicalResult EnumIsDeclaredOp::verify() {
+  auto type = dyn_cast<EnumType>(getEnumType());
+  if (type && type.getRepresentation() == "string") {
+    if (!isa<StringType>(getValue().getType()))
+      return emitOpError("operand of a string-backed enum must be !sec.string");
+    return success();
+  }
+  if (!type || type.getRepresentation() != "integer")
+    return emitOpError("enum_type must be a closed !sec.enum");
+  if (!isBuiltinIntegerSemanticType(getValue().getType()))
+    return emitOpError("operand must have an integer semantic type");
+  return success();
+}
+
 LogicalResult EnumToIntegerOp::verify() {
   if (!isa<EnumType>(getValue().getType()))
     return emitOpError("operand must have !sec.enum type");
@@ -1154,6 +1174,24 @@ LogicalResult EnumToIntegerOp::verify() {
   auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr();
   // Schema 7–10 remain readable, but binary lowering still requires proof.
   return verifyConversionProof(*this, version && version.getInt() < 11);
+}
+
+LogicalResult EnumFromStringOp::verify() {
+  auto type = dyn_cast<EnumType>(getResult().getType());
+  if (!type || type.getRepresentation() != "string")
+    return emitOpError("result must be a string-backed !sec.enum");
+  if (!isa<StringType>(getValue().getType()))
+    return emitOpError("operand must be !sec.string");
+  return success();
+}
+
+LogicalResult EnumToStringOp::verify() {
+  auto type = dyn_cast<EnumType>(getValue().getType());
+  if (!type || type.getRepresentation() != "string")
+    return emitOpError("operand must be a string-backed !sec.enum");
+  if (!isa<StringType>(getResult().getType()))
+    return emitOpError("result must be !sec.string");
+  return success();
 }
 
 LogicalResult EnumCmpOp::verify() {
@@ -1704,7 +1742,7 @@ LogicalResult PlaceReadOp::verify() {
     if (!(*this)->getAttrOfType<DictionaryAttr>("sec.reference"))
       return emitOpError("a holder read carries the sec.reference facts of its point");
     for (Operation *user : getResult().getUsers())
-      if (!isa<RefIsValidOp, PlaceDerefOp, RefReborrowSharedOp, RefReborrowMutOp,
+      if (!isa<RefIsValidOp, PlaceDerefOp, LoweredTypedAddressOp, LoweredRebaseReferenceOp, RefReborrowSharedOp, RefReborrowMutOp,
                RefCopySharedOp, RefCompareOp, RefEndBorrowOp, SliceLenOp, SliceFillOp,
                SliceIndexInBoundsOp, SliceElementPlaceOp, SliceReborrowSharedOp,
                SliceReborrowMutOp, SliceCopySharedOp, StringViewByteLenOp,
@@ -1835,6 +1873,21 @@ LogicalResult RefReborrowMutOp::verify() {
   return verifyReferenceMetadata(*this);
 }
 
+LogicalResult RefFromRawOp::verify() {
+  auto module = (*this)->getParentOfType<ModuleOp>();
+  auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr();
+  if (!version || version.getInt() < 20)
+    return emitOpError("raw-pointer operations require schema 20");
+  auto pointer = dyn_cast<RawPtrType>(getPointer().getType());
+  bool isMutable = false;
+  auto referent = referentOf(getReference().getType(), &isMutable);
+  if (!pointer || failed(referent) || *referent != pointer.getElementType())
+    return emitOpError("forms a direct reference to the pointee type of a !sec.raw_ptr");
+  if (getValidityPolicy() != "proven" || getValidityProof().value_or("") != "unsafe-caller-contract")
+    return emitOpError("validity rests on the unsafe caller: validity_proof must be \"unsafe-caller-contract\"");
+  return verifyReferenceMetadata(*this);
+}
+
 LogicalResult RefCompareOp::verify() {
   if (getPredicate() != "eq" && getPredicate() != "ne")
     return emitOpError("predicate must be eq or ne");
@@ -1868,12 +1921,29 @@ static LogicalResult verifyStaticFloatBits(Operation *op, Type type, StringRef t
   return success();
 }
 
+// After sec-lower-strings a string static is the plan's descriptor struct and
+// its leaf names the literal global: {bytes, literal}, or {bytes = 0}.
+static bool isStringDescriptorType(Type type) {
+  return type.getDialect().getNamespace() == "llvm" && !sec::staticDecimalBits(type);
+}
+
+static LogicalResult verifyStaticStringDescriptor(Operation *op, Attribute value) {
+  auto leaf = dyn_cast<DictionaryAttr>(value);
+  auto bytes = leaf ? leaf.getAs<IntegerAttr>("bytes") : IntegerAttr{};
+  auto literal = leaf ? leaf.getAs<FlatSymbolRefAttr>("literal") : FlatSymbolRefAttr{};
+  if (!bytes || bytes.getInt() < 0 || leaf.size() != (literal ? 2u : 1u) || static_cast<bool>(literal) != (bytes.getInt() != 0))
+    return op->emitOpError("string descriptor static carries its byte count and its literal global");
+  return success();
+}
+
 static LogicalResult verifyStaticComponent(Operation *op, Type type, Attribute value) {
   // semantic_ir.md §§ 7(4)-(5), 28: validate the selected representation
   // without erasing the declaration's nominal identity from the global.
   if (sec::staticDecimalBits(type))
     return sec::verifyStaticDecimalInitializer(op, type, value);
   type = unwrapIdentityType(type);
+  if (isStringDescriptorType(type))
+    return verifyStaticStringDescriptor(op, value);
   if (auto structType = dyn_cast<StructType>(type)) {
     auto components = dyn_cast<ArrayAttr>(value);
     if (!components || components.size() != structType.getFields().size())
@@ -1967,8 +2037,9 @@ static LogicalResult verifyStaticComponent(Operation *op, Type type, Attribute v
                : op->emitOpError("bool static component must be true or false");
   if (isStaticFloatType(type))
     return verifyStaticFloatBits(op, type, leaf.getValue());
-  if (!isBuiltinIntegerSemanticType(type))
-    return op->emitOpError("static aggregate components are builtin integers, bools or aggregates of them");
+  // A char or rune leaf is its numeric value (static.md; layout.md § 20).
+  if (!isBuiltinIntegerSemanticType(type) && !isa<CharType, RuneType>(type))
+    return op->emitOpError("static aggregate components are builtin integers, characters, bools or aggregates of them");
   StringRef digits = leaf.getValue().starts_with("-") ? leaf.getValue().drop_front() : leaf.getValue();
   if (digits.empty() || !llvm::all_of(digits, [](char c) { return c >= '0' && c <= '9'; }))
     return op->emitOpError("integer static component requires a decimal value");
@@ -2036,7 +2107,7 @@ LogicalResult StaticGlobalOp::verify() {
                        : isa<StructType, ArrayType>(type)      ? "aggregate"
                        : isa<UnionType, ResultType>(type) ? "variant"
                        : isa<EnumType>(type)              ? "enum"
-                       : isa<StringType>(type)            ? "string"
+                       : isa<StringType>(type) || isStringDescriptorType(type) ? "string"
                                                           : "";
   if (!treeKind.empty()) {
     if (getInitial() != treeKind)
@@ -2052,8 +2123,8 @@ LogicalResult StaticGlobalOp::verify() {
     if (failed(verifyStaticFloatBits(*this, type, getInitial())))
       return failure();
   } else {
-  if (!isBool && !isBuiltinIntegerSemanticType(type))
-    return emitOpError("static storage supports builtin integer and bool types");
+  if (!isBool && !isBuiltinIntegerSemanticType(type) && !isa<CharType, RuneType>(type))
+    return emitOpError("static storage supports builtin integer, character and bool types");
   StringRef initial = getInitial();
   if (isBool && initial != "true" && initial != "false")
     return emitOpError("bool static requires initial value true or false");

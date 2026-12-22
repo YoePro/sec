@@ -28,7 +28,7 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 		}
 		return typ
 	}
-	if typ.Kind == FunctionType {
+	if typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
 		out := typ
 		out.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
 		out.FunctionParameterConsuming = slices.Clone(typ.FunctionParameterConsuming)

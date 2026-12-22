@@ -1,0 +1,32 @@
+module main
+
+// Views of text and of other views count and iterate code points
+// (strings.md; collections.md § 7.5). The exit status names the failing case.
+
+fn Points(text: ref string, from: uint) uint {
+    let view := text[from..]
+    let nested := view[1..]
+    return view.Len * 100 + nested.Len * 10 + nested.SizeOf
+}
+
+fn main() int {
+    let text := "Aπ😀b"
+    let mut total: uint := 0
+    let view := text[1..]
+    let nested := view[1..]
+    for ch in nested {
+        if ch == '😀' {
+            total = total + 1
+        }
+        if ch == 'b' {
+            total = total + 2
+        }
+    }
+    if total != 3 {
+        return 1
+    }
+    if Points(ref text, 1) != 325 {
+        return 2
+    }
+    return 0
+}

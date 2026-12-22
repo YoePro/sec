@@ -1,0 +1,46 @@
+// A struct of text, an Arena and an owning array, whose array field moves out.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+type Named struct {
+    name: string,
+    memory: Arena,
+    counts: int[],
+}
+
+fn Run() Result[int, AllocationError] {
+    let memory := try Arena.WithCapacity(8)
+    let mut counts: int[]
+    match counts.Append(4) {
+        Ok(_) => {}
+        Err(_) => return Ok(1)
+    }
+    let mut n := Named{name: "abc", memory: <-memory, counts: <-counts}
+    if n.name != "abc" {
+        return Ok(2)
+    }
+    if n.counts[0] != 4 {
+        return Ok(3)
+    }
+    let taken :<- n.counts
+    if taken.Len != 1 {
+        return Ok(4)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

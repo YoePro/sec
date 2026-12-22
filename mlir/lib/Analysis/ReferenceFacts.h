@@ -4,6 +4,7 @@
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Dominance.h"
+#include "sec/Dialect/Sec/ReturnOrigins.h"
 #include "sec/Dialect/Sec/SecOps.h"
 
 namespace sec::detail {
@@ -38,6 +39,8 @@ struct ReferenceFacts {
   bool dynamic = false;
   uint32_t invalidationDomain = 0;
   uint32_t epochDependency = 0;
+  // The static proof of a proven reference; empty for a dynamic one.
+  StringRef proof;
 };
 
 // Read canonical operation-owned P15 reference facts.
@@ -47,7 +50,8 @@ inline ReferenceFacts factsOf(OpT op) {
   return ReferenceFacts{true, op.getBorrowId(), op.getLifetimeId(),
                         op.getValidityPolicy() == "dynamic-epoch",
                         op.getInvalidationDomain().value_or(0),
-                        op.getEpochDependency().value_or(0)};
+                        op.getEpochDependency().value_or(0),
+                        op.getValidityProof().value_or(StringRef())};
 }
 
 // Facts recorded as a `sec.reference` dictionary on a reference function
@@ -59,6 +63,7 @@ inline ReferenceFacts dictionaryFacts(DictionaryAttr facts) {
   auto borrow = facts.getAs<IntegerAttr>("borrow_id");
   auto lifetime = facts.getAs<IntegerAttr>("lifetime_id");
   auto policy = facts.getAs<StringAttr>("validity_policy");
+  auto proof = facts.getAs<StringAttr>("validity_proof");
   auto domain = facts.getAs<IntegerAttr>("invalidation_domain");
   auto epoch = facts.getAs<IntegerAttr>("epoch_dependency");
   if (!borrow || !lifetime || !policy)
@@ -67,7 +72,8 @@ inline ReferenceFacts dictionaryFacts(DictionaryAttr facts) {
                         static_cast<uint32_t>(lifetime.getInt()),
                         policy.getValue() == "dynamic-epoch",
                         domain ? static_cast<uint32_t>(domain.getInt()) : 0,
-                        epoch ? static_cast<uint32_t>(epoch.getInt()) : 0};
+                        epoch ? static_cast<uint32_t>(epoch.getInt()) : 0,
+                        proof ? proof.getValue() : StringRef()};
 }
 
 // Resolve canonical facts of a reference/slice SSA definition or parameter.
@@ -90,6 +96,8 @@ inline ReferenceFacts referenceFacts(Value reference) {
   if (auto op = dyn_cast_or_null<sec::RefBorrowSharedOp>(definition))
     return factsOf(op);
   if (auto op = dyn_cast_or_null<sec::RefBorrowMutOp>(definition))
+    return factsOf(op);
+  if (auto op = dyn_cast_or_null<sec::RefFromRawOp>(definition))
     return factsOf(op);
   if (auto op = dyn_cast_or_null<sec::RefCopySharedOp>(definition))
     return factsOf(op);
@@ -116,6 +124,33 @@ inline ReferenceFacts referenceFacts(Value reference) {
   if (auto op = dyn_cast_or_null<sec::SliceMoveMutOp>(definition))
     return factsOf(op);
   return ReferenceFacts{};
+}
+
+// The operands of `call` its callee's return origins name, one entry per
+// origin and null for static storage; nullopt when they are not all known.
+// Rules: rules/memory/reference_model.md — § 45(6); lifetime_analysis.md — § 28.
+inline std::optional<SmallVector<Value>> returnedOperands(Operation *call) {
+  auto direct = dyn_cast<sec::CallDirectOp>(call);
+  auto callee = direct ? SymbolTable::lookupNearestSymbolFrom<func::FuncOp>(call, direct.getCalleeAttr()) : func::FuncOp();
+  auto origins = callee ? callee->getAttrOfType<ArrayAttr>("sec.return_origins") : ArrayAttr();
+  if (!origins || origins.empty())
+    return std::nullopt;
+  SmallVector<Value> operands;
+  for (Attribute attribute : origins) {
+    auto text = dyn_cast<StringAttr>(attribute);
+    auto origin = text ? sec::parseReturnOrigin(text.getValue()) : std::nullopt;
+    if (!origin)
+      return std::nullopt;
+    if (origin->root == sec::ReturnOrigin::Root::Static) {
+      operands.push_back({});
+      continue;
+    }
+    unsigned index = origin->root == sec::ReturnOrigin::Root::Parameter ? origin->rootIndex : 0;
+    if (index >= call->getNumOperands())
+      return std::nullopt;
+    operands.push_back(call->getOperand(index));
+  }
+  return operands;
 }
 
 } // namespace sec::detail

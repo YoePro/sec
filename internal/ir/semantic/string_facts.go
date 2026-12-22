@@ -38,6 +38,8 @@ const (
 	StringOriginAggregate     StringOrigin = "aggregate-projection"
 	StringOriginCopy          StringOrigin = "copy"
 	StringOriginMaterialized  StringOrigin = "materialized"
+	// StringOriginSubrange shares the backing of its Source value.
+	StringOriginSubrange StringOrigin = "subrange"
 )
 
 // StringLifetime is the lifetime dependency of the backing: static literal
@@ -118,17 +120,18 @@ type ResolvedStringOperationPlan struct {
 
 // stringOperationUnits gives the unit tags of each string value operation.
 var stringOperationUnits = map[OpKind]struct{ operands, results []StringUnit }{
-	OpStringByteLength:  {[]StringUnit{StringUnitString}, []StringUnit{StringUnitByteCount}},
-	OpStringRuneLength:  {[]StringUnit{StringUnitString}, []StringUnit{StringUnitRuneCount}},
-	OpStringEquals:      {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
-	OpStringCompare:     {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitOrdinalSign}},
-	OpStringStartsWith:  {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
-	OpStringEndsWith:    {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
-	OpStringContains:    {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
-	OpStringIndexOf:     {[]StringUnit{StringUnitString, StringUnitString, StringUnitRuneIndex}, []StringUnit{StringUnitRuneIndex, StringUnitFoundFlag}},
-	OpStringLastIndexOf: {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitRuneIndex, StringUnitFoundFlag}},
-	OpStringByteAt:      {[]StringUnit{StringUnitString, StringUnitByteOffset}, []StringUnit{StringUnitFoundFlag, StringUnitCodeUnit, StringUnitByteOffset}},
-	OpStringDecodeNext:  {[]StringUnit{StringUnitString, StringUnitByteOffset}, []StringUnit{StringUnitFoundFlag, StringUnitScalar, StringUnitByteOffset}},
+	OpStringByteLength:        {[]StringUnit{StringUnitString}, []StringUnit{StringUnitByteCount}},
+	OpStringRuneLength:        {[]StringUnit{StringUnitString}, []StringUnit{StringUnitRuneCount}},
+	OpStringEquals:            {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
+	OpStringCompare:           {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitOrdinalSign}},
+	OpStringStartsWith:        {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
+	OpStringEndsWith:          {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
+	OpStringContains:          {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitPredicate}},
+	OpStringIndexOf:           {[]StringUnit{StringUnitString, StringUnitString, StringUnitRuneIndex}, []StringUnit{StringUnitRuneIndex, StringUnitFoundFlag}},
+	OpStringLastIndexOf:       {[]StringUnit{StringUnitString, StringUnitString}, []StringUnit{StringUnitRuneIndex, StringUnitFoundFlag}},
+	OpStringByteAt:            {[]StringUnit{StringUnitString, StringUnitByteOffset}, []StringUnit{StringUnitFoundFlag, StringUnitCodeUnit, StringUnitByteOffset}},
+	OpStringDecodeNext:        {[]StringUnit{StringUnitString, StringUnitByteOffset}, []StringUnit{StringUnitFoundFlag, StringUnitScalar, StringUnitByteOffset}},
+	OpStringSubrangeUnchecked: {[]StringUnit{StringUnitString, StringUnitByteOffset, StringUnitByteOffset}, []StringUnit{StringUnitString}},
 }
 
 // stringProducerOrigins classifies the operations that may define a string
@@ -146,11 +149,14 @@ var stringProducerOrigins = map[OpKind]StringOrigin{
 	OpUnionUnwrapField:   StringOriginAggregate,
 	OpResultUnwrapOk:     StringOriginAggregate,
 	OpResultUnwrapErr:    StringOriginAggregate,
-	OpOwnCopy:            StringOriginCopy,
-	OpOwnMove:            StringOriginCopy,
-	OpOwnCopyFromPlace:   StringOriginPlaceRead,
-	OpOwnMoveFromPlace:   StringOriginPlaceRead,
-	OpStringMaterialize:  StringOriginMaterialized,
+	// The declared string value inside a string-backed enum.
+	OpEnumToString:            StringOriginAggregate,
+	OpOwnCopy:                 StringOriginCopy,
+	OpOwnMove:                 StringOriginCopy,
+	OpOwnCopyFromPlace:        StringOriginPlaceRead,
+	OpOwnMoveFromPlace:        StringOriginPlaceRead,
+	OpStringMaterialize:       StringOriginMaterialized,
+	OpStringSubrangeUnchecked: StringOriginSubrange,
 }
 
 // isStringValueTypeID reports builtin string or a named chain over it.
@@ -243,7 +249,7 @@ func DeriveStringFacts(module *Module) {
 						record(fact)
 					case stringProducerOrigins[op.Kind] != "":
 						fact := inherited(result, stringProducerOrigins[op.Kind])
-						if fact.Origin == StringOriginCopy && len(op.Operands) == 1 {
+						if fact.Origin == StringOriginSubrange || (fact.Origin == StringOriginCopy && len(op.Operands) == 1) {
 							fact.Source = op.Operands[0]
 						}
 						record(fact)
@@ -427,6 +433,9 @@ func verifyFunctionStringFacts(module *Module, fn *Function, used map[uint32]boo
 					if origin == StringOriginMaterialized {
 						want = StringBackingImmutableMaterialized
 					}
+					if origin == StringOriginSubrange && fact.Source != op.Operands[0] {
+						return fmt.Errorf("string subrange %%%d must name the backing source %%%d", result.ID, op.Operands[0])
+					}
 					if fact.Backing != want {
 						return fmt.Errorf("string %%%d from %s claims a %s backing", result.ID, op.Kind, fact.Backing)
 					}
@@ -498,7 +507,7 @@ func formatStringFacts(out *strings.Builder, fn *Function) {
 		if fact.Literal != 0 {
 			fmt.Fprintf(out, " literal=#%d bytes=%d runes=%d", fact.Literal, fact.ByteCount, fact.RuneCount)
 		}
-		if fact.Origin == StringOriginNamedConvert || fact.Origin == StringOriginCopy {
+		if fact.Origin == StringOriginNamedConvert || fact.Origin == StringOriginCopy || fact.Origin == StringOriginSubrange {
 			fmt.Fprintf(out, " source=%%%d", fact.Source)
 		}
 		out.WriteByte('\n')

@@ -42,13 +42,11 @@ func TestStringRangesCompilerCLI(t *testing.T) {
 				}
 				native := filepath.Join(root, "out.ll")
 				_, stderr, code = runCLIForDiagnostics(t, "emit-llvm", path, "-o", native)
-				// The native track stops at its first unsupported physical
-				// representation (references before P23 strings/views).
-				if code == 0 || !strings.Contains(stderr, "unsupported-lowering") {
-					t.Fatalf("missing native lowering gate: %d %s", code, stderr)
+				if code != 0 {
+					t.Fatalf("native lowering rejected valid string ranges: %d %s", code, stderr)
 				}
-				if _, err := os.Stat(native); !os.IsNotExist(err) {
-					t.Fatalf("partial artifact: %v", err)
+				if _, err := os.Stat(native); err != nil {
+					t.Fatalf("missing LLVM IR: %v", err)
 				}
 			} else if code == 0 || !strings.Contains(stderr, "S1200") || !strings.Contains(stderr, "S1201") {
 				t.Fatalf("missing range diagnostics: %d %s", code, stderr)

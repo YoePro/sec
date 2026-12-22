@@ -133,7 +133,7 @@ func executeTestPlan(units []testPlanUnit, command testCommand) []testexec.Execu
 func compileTestObject(toolchain mlirtoolchain.Toolchain, module *semantic.Module, plan layout.ResolvedScalarPlan, triple, base string, role *mlirtoolchain.TestHarnessRole) (string, error) {
 	plan.BoundedMemory = module.BoundedMemory
 	options := secmlirlowering.EmitOptions{ExportSymbols: true}
-	options.DialectVersion = nativeSchemaFor(module)
+	options.DialectVersion = dialectSchemaVersion
 	text, err := secmlirlowering.EmitWithOptions(module, plan, options)
 	if err != nil {
 		return "", err
@@ -196,7 +196,7 @@ func buildTestPlanArtifact(units []testPlanUnit, definition TargetDefinition, pl
 			chosen[testIdentityKey(metadata.Identity)] = true
 		}
 		built, err := semantic.Build(unit.program, unit.analyzer, semantic.BuildOptions{
-			RequestedModule: unit.selected[0].Identity.Module, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true,
+			RequestedModule: unit.selected[0].Identity.Module, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true, NativeDynamicArrays: true,
 			Tests: true, Exported: true, TestIDBase: unit.base,
 			TestSelection: func(identity sema.TestIdentity) bool { return chosen[testIdentityKey(identity)] },
 		})
@@ -340,7 +340,7 @@ func buildImportedTestModules(unit testPlanUnit, entry *semantic.Module, modules
 		visited[name] = true
 		module := modules[name]
 		if module == nil {
-			built, err := semantic.Build(unit.program, unit.analyzer, semantic.BuildOptions{RequestedModule: name, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, Exported: true, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true})
+			built, err := semantic.Build(unit.program, unit.analyzer, semantic.BuildOptions{RequestedModule: name, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, Exported: true, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true, NativeDynamicArrays: true})
 			if err != nil {
 				return err
 			}

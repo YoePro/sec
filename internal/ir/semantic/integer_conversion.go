@@ -185,24 +185,9 @@ func (fb *functionBuilder) buildCheckedIntegerConversionOperand(call *ast.CallEx
 	if !checkedConversionInteger(fb.owner.module, sourceType) || !checkedConversionInteger(fb.owner.module, targetType) {
 		return builtValue{}, fb.unsupported("checked conversion between "+conversion.SourceType.Name+" and "+conversion.TargetType.Name, call.Token)
 	}
-	errorType, err := fb.owner.internType(point.ErrorType)
+	errorType, variant, err := fb.conversionErrorVariant(call, point, failure)
 	if err != nil {
 		return builtValue{}, err
-	}
-	// ConversionError is a closed union error (sec/core/error.sec); the
-	// intrinsic failures are its payload-less variants.
-	definition, ok := fb.owner.unionDefinition(errorType)
-	if !ok {
-		return builtValue{}, fb.unsupported("ConversionError union definition", call.Token)
-	}
-	variantIndex := -1
-	for index, variant := range definition.Variants {
-		if variant.Name == string(failure) && variant.Kind == UnionVariantEmpty {
-			variantIndex = index
-		}
-	}
-	if variantIndex < 0 {
-		return builtValue{}, fb.unsupported("ConversionError."+string(failure), call.Token)
 	}
 	boolType, err := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
 	if err != nil {
@@ -219,10 +204,30 @@ func (fb *functionBuilder) buildCheckedIntegerConversionOperand(call *ast.CallEx
 	errorBlock, successBlock := fb.newBlock(), fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{failed.ID}, Successors: []BranchTarget{{Block: errorBlock.ID}, {Block: successBlock.ID}}, Location: loc})
 	fb.current = errorBlock
-	errorValue := fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: UnionVariantIndex(variantIndex), Location: loc}, errorType)
+	errorValue := fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: variant, Location: loc}, errorType)
 	fb.routeFailure(call, errorValue, loc)
 	fb.current = successBlock
 	return builtValue{id: candidate.ID, typ: targetType}, nil
+}
+
+// conversionErrorVariant finds the payload-less ConversionError variant of an
+// intrinsic failure: the type is a closed union error (sec/core/error.sec).
+// Rules: rules/types/types.md — § 25(11).
+func (fb *functionBuilder) conversionErrorVariant(call *ast.CallExpression, point sema.TryFailurePoint, failure sema.ConversionFailureKind) (TypeID, UnionVariantIndex, error) {
+	errorType, err := fb.owner.internType(point.ErrorType)
+	if err != nil {
+		return 0, 0, err
+	}
+	definition, ok := fb.owner.unionDefinition(errorType)
+	if !ok {
+		return 0, 0, fb.unsupported("ConversionError union definition", call.Token)
+	}
+	for index, variant := range definition.Variants {
+		if variant.Name == string(failure) && variant.Kind == UnionVariantEmpty {
+			return errorType, UnionVariantIndex(index), nil
+		}
+	}
+	return 0, 0, fb.unsupported("ConversionError."+string(failure), call.Token)
 }
 
 // checkedConversionInteger reports whether id is an integer-family type a

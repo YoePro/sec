@@ -341,6 +341,12 @@ selected descriptor representation
 
 § 17(5) Addressed register storage uses platform hardware-access contracts in addition to layout.
 
+§ 17(6) A detached `register[N]` value is stored in exactly the whole bytes that hold `N` bits, `ceil(N / 8)`, with alignment 1 (owner decision 2026-12-22: such values describe file headers and network packets, where the compiler may add no space). `register[24]` is 3 bytes. No padding is placed before, inside or after it; `register[N][M]` has stride `ceil(N / 8)`. A field after it is still placed at its own type's alignment (§ 47.3(2)).
+
+§ 17(7) The bytes hold the complete `N`-bit value in the register's declared byte order (registers.md § 8). Without a declared byte order the byte order of the `CompilationPlan` applies.
+
+§ 17(8) When `N` is not a multiple of 8 the unused high bits of the most-significant byte are zero in every valid value. Every pattern of the low `N` bits is valid.
+
 ---
 
 ## § 18 Scalar layout

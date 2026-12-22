@@ -27,7 +27,7 @@ func (a *Analyzer) inferNullSentinel(expr *ast.Identifier) (Type, expressionValu
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	expected, ok := a.expectedExpressionTypes[expr]
-	if ok && expected.Kind == RawPtrType {
+	if ok && isNullablePointerType(expected) {
 		return expected, expressionValue{Display: expr.String()}
 	}
 	if ok && isOptionType(expected) {
@@ -67,9 +67,9 @@ func (a *Analyzer) inferNullTestExpression(expr *ast.NullTestExpression) (Type, 
 	if subject.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
-	if subject.Kind != RawPtrType {
+	if !isNullablePointerType(subject) {
 		a.addErrorAtTokenWithMetadata(expressionToken(expr.Subject), diagnostics.NullTestRequiresRawPointer,
-			"Only RawPtr[T] values can be null; safe references and other values are never null.",
+			"Only RawPtr[T] values and C function pointers can be null; safe references and other values are never null.",
 			"%s requires a RawPtr[T] subject, got %s", test, typeDisplayName(subject))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
@@ -109,7 +109,7 @@ func (a *Analyzer) bindNullArgumentContexts(functions []Function, arguments []as
 		var family func(Type) bool
 		switch {
 		case a.isNullSentinel(argument):
-			family = func(typ Type) bool { return typ.Kind == RawPtrType }
+			family = isNullablePointerType
 		case a.isContextualOptionArgument(argument):
 			family = isOptionType
 		case isEmptyArrayLiteral(argument):
@@ -120,6 +120,10 @@ func (a *Analyzer) bindNullArgumentContexts(functions []Function, arguments []as
 			// units.md § 16(5): an agreed unit-bearing parameter is the
 			// expected type whose carrier a same-unit literal takes.
 			family = func(typ Type) bool { return isNumericType(typ) && hasUnitSemantics(typ) }
+		case isForeignCallbackArgument(argument):
+			// The wanted C signature selects an overload and a declared
+			// function-pointer type of the same signature (ffi.md § 25).
+			family = func(typ Type) bool { return typ.Kind == ForeignFunctionType }
 		default:
 			continue
 		}

@@ -519,6 +519,9 @@ func unionPayloadPlace(subject Place, variant string, payloadType Type, token le
 func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 	switch expr := expr.(type) {
 	case *ast.Identifier:
+		if place, ok := a.initializerMemberPlace(expr); ok {
+			return place, true
+		}
 		return a.rootPlace(expr.Value)
 	case *ast.MemberExpression:
 		// A type-qualified static member (`Registry.Default`) is its own
@@ -736,7 +739,7 @@ func (a *Analyzer) canonicalSlicePlace(expr ast.Expression, fallback Place) Plac
 // lexical value.
 // Rules: rules/declarations/static.md — §§ 5A(2), 6–8.
 func (a *Analyzer) typeAssociatedStaticPlace(expr *ast.MemberExpression) (Place, bool) {
-	if expr.Property == nil || len(expr.OwnerGenericArguments) > 0 {
+	if expr.Property == nil {
 		return Place{}, false
 	}
 	if root, ok := expressionRootIdentifier(expr.Object); ok {
@@ -748,12 +751,14 @@ func (a *Analyzer) typeAssociatedStaticPlace(expr *ast.MemberExpression) (Place,
 	if !ok {
 		return Place{}, false
 	}
-	path, _ := typePathFromExpression(expr.Object)
-	name := a.resolveTypeName(path) + "." + expr.Property.Value
-	place, ok := a.rootPlace(name)
+	typeName, _ := a.staticMemberTypeName(expr)
+	place, ok := a.rootPlace(typeName + "." + expr.Property.Value)
 	if !ok || place.RootToken != symbol.Token {
 		return Place{}, false
 	}
+	// The storage of two specializations is distinct (§ 14); sharing one root
+	// identity here only makes their borrows conservatively overlap.
+	place.Type = symbol.Type
 	return place, true
 }
 

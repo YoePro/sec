@@ -117,7 +117,7 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 
 			a.recordFunctionReturnOrigin(returnType, stmt.Value)
 
-			if a.checkReturningReferenceToLocal(functionName, returnType, valueType, stmt.Value) {
+			if a.checkReturningLocalArenaStorage(functionName, valueType, stmt.Value) || a.checkReturningReferenceToLocal(functionName, returnType, valueType, stmt.Value) {
 				return
 			}
 

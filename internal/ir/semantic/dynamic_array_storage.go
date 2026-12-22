@@ -830,7 +830,7 @@ func verifyClearElementPlan(module *Module, op Operation, values map[ValueID]Val
 // Rules: rules/collections/collections.md — §§ 6.8, 6.9.
 func (fb *functionBuilder) dynamicArrayMutatorCall(call *ast.CallExpression) (*ast.MemberExpression, string, bool) {
 	member, ok := call.Callee.(*ast.MemberExpression)
-	if !ok || member.Property == nil || fb.owner.maxPackage < dynamicArrayLoweringPackage {
+	if !ok || member.Property == nil || !fb.owner.lowersDynamicArrays() {
 		return nil, "", false
 	}
 	site := member.Property.Token

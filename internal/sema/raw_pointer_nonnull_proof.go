@@ -9,7 +9,7 @@ import "sec/internal/ast"
 // Rules: rules/platform/ffi.md — §11; rules/memory/raw_pointers.md — §§7,18A,32.
 func (a *Analyzer) provenNonNullRawPointerBinding(name string) (Symbol, bool) {
 	symbol, ok := a.symbols.lookup(name)
-	if !ok || symbol.Volatile || dereferenceType(symbol.Type).Kind != RawPtrType || symbol.RawPointerNull && !symbol.Mutable {
+	if !ok || symbol.Volatile || !isNullablePointerType(dereferenceType(symbol.Type)) || symbol.RawPointerNull && !symbol.Mutable {
 		return Symbol{}, false
 	}
 	if symbol.RawPointerNonNull && !symbol.Mutable {
@@ -34,6 +34,10 @@ func (a *Analyzer) provenNonNullRawPointerBinding(name string) (Symbol, bool) {
 type ResolvedRawReferenceConversion struct {
 	Pointer, Reference Type
 	NonNullProven      bool
+	// Facts are the ordinary reference facts of the formed reference. Its
+	// validity rests on the unsafe caller's contract, not on a compiler proof;
+	// OriginPlaces names the originating Place when Sema knows it.
+	Facts ReferenceFacts
 }
 
 // recordRawReferenceConversion snapshots the accepted conversion using only
@@ -47,7 +51,35 @@ func (a *Analyzer) recordRawReferenceConversion(member *ast.MemberExpression, po
 	if id, ok := member.Object.(*ast.Identifier); ok {
 		_, proven = a.provenNonNullRawPointerBinding(id.Value)
 	}
-	a.rawReferenceConversions[member] = ResolvedRawReferenceConversion{semanticSnapshotType(pointer), semanticSnapshotType(reference), proven}
+	a.rawReferenceConversions[member] = ResolvedRawReferenceConversion{semanticSnapshotType(pointer), semanticSnapshotType(reference), proven, a.rawReferenceFacts(member, reference)}
+}
+
+// rawReferenceFacts are the facts of a reference formed from a raw pointer:
+// a new borrow and lifetime at the property, with validity asserted by the
+// unsafe caller: valid storage at this one address for the whole live range,
+// so the address is stable for it. A bare address never yields a static or
+// unconstrained lifetime.
+// Rules: rules/memory/raw_pointers.md — §§ 18(2)-(5), 18A(4)-(6).
+func (a *Analyzer) rawReferenceFacts(member *ast.MemberExpression, reference Type) ReferenceFacts {
+	key := referenceSiteKey(member.Property.Token)
+	facts := ReferenceFacts{
+		Kind: ReferenceSharedDirect, Referent: semanticSnapshotType(*reference.Element),
+		MutableAuthority: reference.ReferenceMutable, AddressSpace: AddressSpaceOrdinary,
+		Borrow: a.placeIdentities.borrow("borrow:" + key), Lifetime: a.placeIdentities.lifetime("lifetime:" + key),
+		Validity: ReferenceValidityProven, ProofProvenance: ReferenceProofUnsafeContract,
+		AddressStability: AddressStabilityStable, Provenance: ReferenceProvenanceRawPointer,
+	}
+	if reference.ReferenceMutable {
+		facts.Kind = ReferenceMutableDirect
+	}
+	if ident, ok := member.Object.(*ast.Identifier); ok {
+		if symbol, found := a.symbols.lookup(ident.Value); found && !symbol.Mutable && symbol.RawPointerOrigin != nil {
+			// Only the unsafe caller ties the address to this Place, so it is
+			// no proven origin storage.
+			facts.OriginPlaces = []Place{clonePlace(*symbol.RawPointerOrigin)}
+		}
+	}
+	return facts
 }
 
 // ResolvedRawReferenceConversionOf returns detached, occurrence-specific proof
@@ -63,5 +95,6 @@ func (a *Analyzer) ResolvedRawReferenceConversionOf(member *ast.MemberExpression
 	}
 	fact.Pointer = semanticSnapshotType(fact.Pointer)
 	fact.Reference = semanticSnapshotType(fact.Reference)
+	fact.Facts = cloneReferenceFacts(fact.Facts)
 	return fact, true
 }

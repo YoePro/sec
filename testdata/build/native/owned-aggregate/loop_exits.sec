@@ -1,0 +1,36 @@
+// Loop-scoped owners leave through continue and break.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut total := 0
+    let mut keep := try Make(1)
+    for i in 0..<4 {
+        let mut one := try Make(i)
+        if i == 1 {
+            continue
+        }
+        if i == 3 {
+            break
+        }
+        one = try Make(2)
+        total = total + one.id
+    }
+    return Ok(total - 4)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

@@ -45,12 +45,6 @@ func TestNamedCollectionContractFamilyBoundary(t *testing.T) {
 				if code != 4 || stdout != "" || doc.Summary.Errors != 1 {
 					t.Fatalf("%s: %d %s %s", command, code, stdout, stderr)
 				}
-				want := tt.want
-				if tt.name == "dynamic" && command == "emit-llvm" {
-					// The native entry stops at its earlier owner type gate,
-					// before the named conversion plan can be consumed.
-					want = "dynamic array type int[]"
-				}
 				failures := 0
 				for _, failure := range doc.Occurrences {
 					// The valid naked conversion retains its A2011 advisory.
@@ -58,7 +52,7 @@ func TestNamedCollectionContractFamilyBoundary(t *testing.T) {
 						continue
 					}
 					failures++
-					if failure.Arguments["category"] != "unsupported-lowering" || failure.Arguments["diagnostic_class"] != "compiler-capability" || failure.Primary == nil || failure.Primary.Span.Start.Line == 0 || failure.Primary.Span.Start.Column == 0 || len(failure.Help) == 0 || !strings.Contains(failure.Message.Text, want) {
+					if failure.Arguments["category"] != "unsupported-lowering" || failure.Arguments["diagnostic_class"] != "compiler-capability" || failure.Primary == nil || failure.Primary.Span.Start.Line == 0 || failure.Primary.Span.Start.Column == 0 || len(failure.Help) == 0 || !strings.Contains(failure.Message.Text, tt.want) {
 						t.Fatalf("%s: %+v", command, failure)
 					}
 				}

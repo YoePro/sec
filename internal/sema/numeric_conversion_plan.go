@@ -21,6 +21,9 @@ const (
 	NumericConvertFloatToSigned   NumericConversionKind = "float-to-signed"
 	NumericConvertFloatToUnsigned NumericConversionKind = "float-to-unsigned"
 	NumericConvertFloatToBool     NumericConversionKind = "float-to-bool"
+	// NumericConvertForeignBool changes only the nominal identity between
+	// bool and c::bool (ffi.md § 7).
+	NumericConvertForeignBool NumericConversionKind = "foreign-bool"
 )
 
 // NumericConversionProof retains the argument facts used by the checked
@@ -60,11 +63,17 @@ type ResolvedNumericConversionPlan struct {
 }
 
 // numericConversionPlanType admits only the primitive types covered by P20;
-// declared wrappers and ABI scalars must retain their independent obligations.
-// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§42–43.
+// declared wrappers must retain their independent obligations. A c:: integer
+// and a c:: binary32 or binary64 convert like the Sec scalar of the same
+// format; other C floating formats have no plan yet.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§42–43;
+// rules/platform/ffi.md — § 7.
 func numericConversionPlanType(typ Type) bool {
 	if typ.Named || len(typ.Contracts) != 0 || hasUnitSemantics(typ) {
 		return false
+	}
+	if isForeignCScalar(typ) {
+		return typ.Kind == IntType || typ.Kind == UintType || typ.Kind == BoolType || typ.Kind == FloatType && (typ.FloatBits == 32 || typ.FloatBits == 64)
 	}
 	switch typ.Name {
 	case "float", "float32", "float64":
@@ -111,8 +120,8 @@ func (a *Analyzer) numericConversionPlanBits(typ Type) int {
 func (a *Analyzer) recordNumericConversionPlan(call *ast.CallExpression, target, source Type) {
 	delete(a.resolvedNumericConversionPlans, call)
 	if call == nil || len(call.Arguments) != 1 || !numericConversionPlanType(target) || !numericConversionPlanType(source) ||
-		(source.Kind != FloatType && target.Kind != FloatType) ||
-		(source.Kind == BoolType) || isUntypedNumericExpression(call.Arguments[0]) {
+		(source.Kind == BoolType) != (target.Kind == BoolType && source.Kind != FloatType) ||
+		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != BoolType) || isUntypedNumericExpression(call.Arguments[0]) {
 		return
 	}
 	plan := ResolvedNumericConversionPlan{
@@ -127,6 +136,8 @@ func (a *Analyzer) recordNumericConversionPlan(call *ast.CallExpression, target,
 		plan.TargetType.FloatBits = plan.TargetBits
 	}
 	switch {
+	case source.Kind == BoolType:
+		plan.Kind = NumericConvertForeignBool
 	case source.Kind == FloatType && target.Kind == FloatType:
 		plan.Kind = NumericConvertFloatToFloat
 		if plan.SourceBits != 0 && plan.TargetBits != 0 {
@@ -157,7 +168,7 @@ func (a *Analyzer) recordNumericConversionPlan(call *ast.CallExpression, target,
 	} else {
 		plan.ProvenExact = true
 		plan.Proof.Basis = "source-domain"
-		if sameConcreteType(source, target) {
+		if sameConcreteType(source, target) || source.Kind == BoolType {
 			plan.Proof.Basis = "identity"
 		} else if target.Kind == BoolType {
 			plan.Proof.Basis = "boolean-total"

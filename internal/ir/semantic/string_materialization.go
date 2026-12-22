@@ -188,7 +188,7 @@ func verifyStringMaterialization(types *TypeTable, op Operation, values map[Valu
 		case sema.StringConcatRune:
 			expected = []TypeKind{TypeRune}
 		case sema.StringConcatBuiltinFormatted:
-			if isFormattedSequence(types, values[op.Operands[index+1]].Type) {
+			if operand := values[op.Operands[index+1]].Type; isFormattedSequence(types, operand) || isBorrowedSequence(types, operand) {
 				continue
 			}
 			expected = formattedSegmentKinds
@@ -260,7 +260,30 @@ func (fb *functionBuilder) buildFormattedSegment(segment sema.StringConcatSegmen
 	if !typeHasKind(fb.owner.module.Types, typ, formattedSegmentKinds...) && !isFormattedSequence(fb.owner.module.Types, typ) {
 		return builtValue{}, fb.unsupported("interpolation hole formatting a "+segment.ValueType.Name+" value", expressionToken(segment.Expression))
 	}
-	return fb.buildExpr(segment.Expression, typ)
+	return fb.buildFormattedOperand(segment.Expression, typ)
+}
+
+// buildFormattedOperand evaluates the receiver of a compiler-known ToString.
+// An owning char or rune array held by a binding or field is borrowed: its
+// Place is the operand, so the owner is neither moved nor copied.
+// Rules: rules/compiler/compiler_known_members.md — §§ 59-61, 73;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 49-50, 74.
+func (fb *functionBuilder) buildFormattedOperand(source ast.Expression, typ TypeID) (builtValue, error) {
+	if typeHasKind(fb.owner.module.Types, typ, TypeDynamicArray) {
+		switch source.(type) {
+		case *ast.Identifier, *ast.MemberExpression:
+			return fb.dynamicArrayOwnerPlace(source)
+		}
+	}
+	return fb.buildExpr(source, typ)
+}
+
+// isBorrowedSequence reports the Place of an owning char or rune array, the
+// operand form buildFormattedOperand produces.
+// Rules: rules/compiler/compiler_known_members.md — §§ 59-61, 73.
+func isBorrowedSequence(types *TypeTable, id TypeID) bool {
+	place, ok := types.Lookup(id)
+	return ok && place.Kind == TypePlace && typeHasKind(types, place.Element, TypeDynamicArray) && isFormattedSequence(types, place.Element)
 }
 
 // isFormattedSequence admits the char and rune sequences whose compiler-known
@@ -312,6 +335,9 @@ func (fb *functionBuilder) buildUserToStringSegment(root ast.Expression, segment
 	}
 	receiver, action, err := fb.buildReceiverObject(segment.Expression, segment.Expression, callee)
 	if err != nil {
+		return builtValue{}, err
+	}
+	if err := fb.settleCallReferences(callBoundary{arguments: []ValueID{receiver.id}, returned: resultType}, token); err != nil {
 		return builtValue{}, err
 	}
 	op := Operation{Kind: OpDirectCall, Callee: functionID(callee, fb.owner.module.Types), Operands: []ValueID{receiver.id}, ArgumentActions: []ArgumentAction{action}, Location: location(token)}

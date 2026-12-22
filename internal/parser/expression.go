@@ -1734,6 +1734,11 @@ func (p *Parser) parseIdentifierExpression() ast.Expression {
 	// callee is the foreign-qualified type name.
 	if p.atForeignQualifier() {
 		foreign := p.parseForeignQualifiedName()
+		if foreign.Form == foreignFunctionForm {
+			p.addDiagnostic(compilerdiagnostics.ParserUnsupportedForeignForm, foreign.Token, nil, &foreign.Token,
+				"c::fn(...) R is a type, not a value; use c::callback(callable) to make a C function pointer")
+			foreign.Valid = false
+		}
 		if !foreign.Valid {
 			return &ast.InvalidExpression{Token: foreign.Token}
 		}

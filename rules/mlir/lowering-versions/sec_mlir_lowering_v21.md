@@ -1,8 +1,8 @@
 # P25 Sec MLIR Lowering Amendment — Planned v21
 
-- **Status:** Implementation specification; not an implementation claim
+- **Status:** Implemented for package 25 (2026-12-22); the sections below name what stays refused
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
+- **Last updated:** 2026-12-22
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/packages/sec_mlir_lowering_package25.md`
@@ -33,6 +33,8 @@ later standard/LLVM dialect conversion
 
 Implement the actual pass names as declared; register equivalent testable stage gates.
 
+Implemented 2026-12-22. `sec-expand-c-variadics` runs before `sec-resolve-call-abi`, so each variadic call has its own ordered plan. `sec-lower-call-abi` leaves transports as `sec.abi.*` operations. After the standard conversions, `sec-lower-abi-transport` writes loads, stores and parts, `sec-bind-foreign-symbols` binds foreign symbols, pointer callees and callback addresses, and `sec-attach-call-transport` writes the LLVM attributes and conventions that the plan names. None of these passes classifies a value.
+
 ## § 3. Build a plan once
 
 Lowering consumes only one immutable `CallABIPlan` derived by platform ABIModel. Caller and callee must use compatible plan references/ABISignatures. Never ask LLVM to derive aggregate pass/return classification a second time.
@@ -53,6 +55,8 @@ After semantic result transfer, create matching ABI return parts or initialize s
 
 Approved call-bounded `ref`/`ref mut` to C/system may be packed to expected foreign address, bounded to call, non-retained and aligned. Native Sec references carry full safe-reference representation. Foreign raw returns never synthesize safe refs.
 
+The plan describes the position as one address since 2026-12-22. The physical argument waits for package 26, and lowering refuses it until then.
+
 ## § 8. C aggregate and pointer cases
 
 Use foreign C layout and C model-specific part classification; no native tagged discriminant added to C union. RawPtr uses selected address space. Source-provenance stays available to wrapper and diagnostics. Incomplete by-value fails before lowering.
@@ -64,6 +68,8 @@ Lower only already-C-typed promoted vararg list, classify each through ABIModel 
 ## § 10. Callbacks
 
 Generate verified private C-facing bridge, translate foreign ABI to native Sec ABI, use runtime thread attachment where required, propagate declared effects, translate allowed result contract, forbid unwind and double detach. Do not export arbitrary Sec function.
+
+Implemented 2026-12-22 for free functions with the exact signature. Sec 0.1 has no thread attachment to perform. A callable that needs an allocation context has no C position for it and is refused.
 
 ## § 11. Alloc-context and hidden args
 

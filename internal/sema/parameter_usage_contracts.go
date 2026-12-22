@@ -11,7 +11,7 @@ package sema
 //   - rules/memory/storage.md — §2(1) "Value ownership is not backing-storage ownership"
 //   - rules/collections/collections.md — owning list, map, and set element storage
 func parameterTypeHasCustomCleanup(typ Type, visiting map[string]bool) bool {
-	if typ.Kind == ReferenceType || typ.Kind == SliceType || typ.Kind == RawPtrType || typ.Kind == FunctionType {
+	if typ.Kind == ReferenceType || typ.Kind == SliceType || typ.Kind == RawPtrType || typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
 		return false
 	}
 	if typ.CustomFree {

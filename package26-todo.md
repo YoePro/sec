@@ -88,25 +88,51 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
 
 ## A. Baseline and dependencies
 
-- [ ] P26-01 — Record live `git rev-parse HEAD`, `git status --short`, toolchain
+- [x] P26-01 — Record live `git rev-parse HEAD`, `git status --short`, toolchain
   versions and current generated schema (default 11; 12 selectable).
-- [ ] P26-02 — Inventory P15–P25 implementation truth; read corrected local
+
+  Done 2026-12-22: HEAD `7a6fdcff` with an uncommitted tree; every CLI route emits schema 21
+  (`dialectSchemaVersion`), and the dialect accepts schemas 1–21.
+
+- [x] P26-02 — Inventory P15–P25 implementation truth; read corrected local
   package plans and `package25-todo.md`. Note: P24 and P25 have no executable
   core yet.
-- [ ] P26-03 — Compare current `missing-decisions.yaml` and corrections; reuse
+
+  Done 2026-12-22: P16–P25 are executable. Their implementation reports in `rules/mlir/packages`
+  replace the 2026-10-20 inventory table above, including its "blocked" notes.
+
+- [x] P26-03 — Compare current `missing-decisions.yaml` and corrections; reuse
   existing governance IDs (constraint 6).
-- [ ] P26-04 — Run and record existing focused reference/layout/ABI and full
+
+  Done 2026-12-22: MD-070, MD-084 and MD-109 are applied. MD-167 (Arena-backed slice
+  descriptor) and MD-108 (interface view) are the open gates. Work is tracked
+  under `lowering.reference-model` in governance/memory.yaml.
+
+- [x] P26-04 — Run and record existing focused reference/layout/ABI and full
   Go/MLIR baseline tests.
+
+  Done 2026-12-22: baseline and final results are in the implementation report
+  under Verification.
 
 ## B. Canonical reference physical plans
 
-- [ ] P26-05 — Reuse P24 LayoutID/reference policy and define immutable
+- [x] P26-05 — Reuse P24 LayoutID/reference policy and define immutable
   read-only reference physical plan references (book § 8). **Blocked on P24**
   for LayoutID; the reference-policy half can start from
   `layout.ResolvedReferencePolicy`.
-- [ ] P26-06 — Construct guarantee-specific proof/check/target discharge facts
+
+  Done 2026-12-22: every reference producer names the layout record its facts select, and
+  `Module.ReferencePhysicalPlanOf` derives the read-only plan from it
+  (reference_physical_plan.go).
+
+- [x] P26-06 — Construct guarantee-specific proof/check/target discharge facts
   and a complete cache key (book §§ 7, 12, 37).
-- [ ] P26-07 — Implement fully proven address-only direct-ref vertical slice
+
+  Done 2026-12-22: eight guarantees each have one named static, check or target discharge, and
+  `CacheKey` covers target, layout, policy, origins, domain, epoch and proof
+  (reference_physical_plan_test.go).
+
+- [x] P26-07 — Implement fully proven address-only direct-ref vertical slice
   with positive and negative tests (book § 13).
 
   Partial credit (owner decision 2026-12-21, taken before the rest of P24):
@@ -114,6 +140,11 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   locals lower natively as the slot address (Reset and HasResetHeadroom
   through them; memory.yaml `lowering.reference-model`). Other referents,
   projections, returned references and receivers remain.
+
+  Done 2026-12-22: `sec-lower-references` lowers proven references of every referent it
+  represents: locals, statics, fields, elements, payloads, receivers, parameters
+  and results (reference_places.sec, place_assignment.sec, raw_references.sec).
+
 - [ ] P26-08 — Implement target-selected checked-epoch direct-ref vertical
   slice with checked failure and tests (book §§ 17–18).
 
@@ -121,21 +152,45 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   MD-167): the `ref mut T` of a native Arena.New[T] of a scalar T on a fixed
   owned, default, received or caller-supplied Arena lowers as {address, domain, epoch:u64} (layout.md § 22(6)),
   each use validated by `sec.ref.is_valid` against the domain record
-  (memory.yaml `lowering.reference-model`). Other referents, references
-  crossing calls or held in storage, and 32-bit plans remain.
+  (memory.yaml `lowering.reference-model`).
+
+  Partial credit (2026-12-22): every referent Arena.New admits lowers, also on a
+  32-bit plan (arena_new_values.sec, reference_profiles_test.go). A mutable
+  local may be bound to another reference of the same Arena
+  (arena_reference_rebinding.sec).
+
+  Partial credit (owner decision 2026-12-22, reference_model.md § 45(6)): an
+  Arena reference is passed as an argument or receiver. One validation at the
+  call covers it (arena_reference_arguments.sec, call_references_test.go,
+  invalid-reference-discharges.mlir).
+
+  Partial credit (owner decision 2026-12-22, reference_model.md § 45(7)): a call
+  that may reset the Arena of another argument is S1126; one that only allocates
+  lowers (arena_preserving_calls.sec). Returned and derived references lower
+  (arena_returned_references.sec, arena_returned_arguments.sec,
+  arena_derived_references.sec). Open: references held in aggregates or beside
+  an ordinary one (MD-167), and a received reference returned inside a Result.
 
 ## C. Validity and invalidation
 
-- [ ] P26-09 — Preserve 64-bit logical epoch on 32-bit plans; add
+- [x] P26-09 — Preserve 64-bit logical epoch on 32-bit plans; add
   non-wrap/retirement controls (book §§ 11, 19).
 
   Partial credit: `layout.ResolvedReferencePolicy` already defaults to 64 bits
   and requires a proof for a shorter width; non-wrap and exhaustion lowering
   remain.
 
-- [ ] P26-10 — Reuse P18/P19 storage transitions to invalidate checked
+  Done 2026-12-22: the epoch is 64 bits on 32-bit and 64-bit plans, and Reset at the maximum
+  traps before its first write (arena_epoch_limit_native_test.go).
+
+- [x] P26-10 — Reuse P18/P19 storage transitions to invalidate checked
   dependencies (book § 20). **Blocked on P18/P19.**
-- [ ] P26-11 — Implement stale ordinary reference panic
+
+  Done 2026-12-22: Reset advances the domain record; Release and destruction end the domain. A use
+  after either is refused by Sema (S1222) and by
+  `--sec-verify-reference-discharges`. Array relocation ends the old domain (P18).
+
+- [x] P26-11 — Implement stale ordinary reference panic
   `InvalidReferenceGeneration` and bounds distinction (book §§ 18, 47).
 
   Existing path to reuse, not to reimplement: Sema effect
@@ -149,21 +204,45 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   dynamic-epoch Arena.New references of the P26-08 slice (the stale edge is
   the native panic endpoint); the bounds distinction remains.
 
-- [ ] P26-12 — Ensure check success dominates access and invalidating
+  Done 2026-12-22: the stale edge is `panic.invalid-reference-generation` and a failed bound is
+  `sec.fail.bounds`; both trap natively (arena-new fixture, slice_range_trap.sec).
+
+- [x] P26-12 — Ensure check success dominates access and invalidating
   operations prevent unsound hoisting (book §§ 32, 46).
-- [ ] P26-13 — Validate concurrency protocol/non-tearing only when supported
+
+  Done 2026-12-22: `--sec-verify-reference-discharges` follows every path and drops a test at
+  Reset, Release, a storage transition or a call that receives the Arena
+  (invalid-reference-discharges.mlir).
+
+- [x] P26-13 — Validate concurrency protocol/non-tearing only when supported
   by selected plan (book § 31).
+
+  Done 2026-12-22: no plan supports a concurrent epoch read. A task or thread stops at
+  a capability boundary (TestConcurrentUseOfReferencesIsRefused). A plan that
+  adds one owns its protocol (memory.yaml `platform.reference-model`).
 
 ## D. Physical views and descriptors
 
-- [ ] P26-14 — Lower selected P16 shared/mutable slice descriptor with
+- [x] P26-14 — Lower selected P16 shared/mutable slice descriptor with
   owner/epoch/range facts (book § 22). Depends on P16 completion and P24.
-- [ ] P26-15 — Preserve P18 owned array backing and P17 cleanup without
+
+  Done 2026-12-22: a proven slice is `{data, len}`; ranges, bounds and element Places lower
+  in `sec-lower-references`. The dynamic-epoch slice is P26-16.
+
+- [x] P26-15 — Preserve P18 owned array backing and P17 cleanup without
   descriptor ownership duplication (book §§ 23–24). **Blocked on P17/P18.**
 
   Moved from P24-47 (2026-12-20): Result/union/Option payloads holding an
   Owner or other owned backing lower, with P17 destruction of the active
   variant, together with that descriptor.
+
+  Done 2026-12-22: Result, Option and union payloads that own an Arena or a
+  `T[]` lower since P24-48. A value whose type has a custom `free` now lowers
+  too: as a local, field, element, payload, argument and result, also generic
+  and imported. Its `free` runs once, before the owned fields
+  (custom_free.sec, custom_free_owners.sec, construction_failures.sec,
+  TestImportedCustomFreeRuns, custom-free.mlir). `Owner[T]` has no Semantic IR
+  yet; it is tracked in memory.yaml `semantic-ir.arena`.
 - [ ] P26-16 — Lower P19 Arena-backed refs/slices and reset/release boundary
   only on ready substrate (book § 26). **Blocked on P19.**
 
@@ -182,8 +261,12 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   Arena` (the creator's growth policy, read from the chunk header at run
   time), and for integer enums, fixed arrays and structs of them with any
   canonical default (fields and bounds-checked elements projected below the
-  validated referent). Unions, strings and other T, and Alloc remain.
-- [ ] P26-17 — Lower selected P23 string materialization/view descriptor
+  validated referent).
+
+  Partial credit (2026-12-22): strings, decimals, unions and generic instances
+  too, so every valid Arena.New lowers. Alloc waits for MD-167.
+
+- [x] P26-17 — Lower selected P23 string materialization/view descriptor
   without inventing materialization API (book § 25). Blocked on P23; MD-109
   stays a separate gate.
 
@@ -193,22 +276,53 @@ a general heap allocator, final LLVM/ABI encoding or interface-view layout.
   stop at the package-14 native ceiling ("instance method call") until
   references, slices and string views lower physically (P26-07/08/14).
   MD-109 was decided 2026-10-25 and is no longer a gate.
-- [ ] P26-18 — Validate zero-sized elements, zero-length slices and wrong
+
+  Done 2026-12-22: materialization and views run natively, with `Trim*`, `Split`,
+  `SplitToArray`, `SplitOnce` and `SplitLines`, also as the subject of `for`
+  (string_trim.sec, string_split.sec, iterator_temporaries.sec).
+
+- [x] P26-18 — Validate zero-sized elements, zero-length slices and wrong
   address-space rejection (book §§ 15–16, 30).
+
+  Done 2026-12-22: zero-sized elements and empty slices run natively (slice_zero_sizes.sec); a
+  reversed range panics (slice_range_trap.sec); a borrow or slice of another
+  address space is refused (invalid-resolved-layouts.mlir).
 
 ## E. Schema v22 and ABI integration
 
-- [ ] P26-19 — Install typed schema-v22 plan/proof attrs/ops only after
+- [x] P26-19 — Install typed schema-v22 plan/proof attrs/ops only after
   executable predecessor checks (schemas 13–21).
-- [ ] P26-20 — Register physical reference, descriptor and discharge verifiers
+
+  Done 2026-12-22: no schema 22 is needed; the schema-21 operations carry the contracts (book § 40).
+
+- [x] P26-20 — Register physical reference, descriptor and discharge verifiers
   with malformed IR tests (book §§ 42–45).
-- [ ] P26-21 — Register representation/validity/selected-descriptor lowering
+
+  Done 2026-12-22: the three verifiers run in `build` and `emit-sec-mlir`; malformed IR tests:
+  invalid-physical-references, invalid-physical-descriptors and
+  invalid-reference-discharges.mlir.
+
+- [x] P26-21 — Register representation/validity/selected-descriptor lowering
   passes and standard-MLIR tests (book § 41).
-- [ ] P26-22 — Consume P25 exact CallABIPlan at native call boundaries only if
+
+  Done 2026-12-22: the boundaries are the passes named in book § 41, tested under
+  mlir/test/Conversion/SecToLLVM.
+
+- [x] P26-22 — Consume P25 exact CallABIPlan at native call boundaries only if
   ABI substrate is executable (book § 35). **Blocked on P25.**
-- [ ] P26-23 — Test verified foreign call-bounded ref adapter; reject public
+
+  Done 2026-12-22: reference parameters and results take their transport from the P25 call
+  plan (`sec.abi.call_plan`; foreign_references.sec, raw_references.sec).
+
+- [x] P26-23 — Test verified foreign call-bounded ref adapter; reject public
   MD-070 conversions until decided (book §§ 29, 36). **Blocked on P25.**
   Note 2026-10-22: MD-070 was decided and applied on 2026-10-21. The public spellings are the unsafe compiler-known `RawPtr[T].AsRef()` / `AsRefMut()` (`raw_pointers.md` § 18A), and their Semantic IR operation is still a capability boundary. The "reject public conversions" part of this item therefore becomes: lower them only once that operation exists with its proof facts (MD-070 § 6).
+
+  Done 2026-12-22: foreign `ref` parameters adapt call-bounded (foreign_references.sec), and
+  `RawPtr[T].AsRef`/`AsRefMut` lower through `ref.from-raw` /
+  `sec.ref.from_raw`, whose proof is the unsafe caller's contract
+  (raw_references.sec, invalid-raw-pointer-references.mlir).
+
 
 ## MD-061 acceptance ownership — clarified 2026-10-30
 
@@ -226,30 +340,64 @@ and no earlier package is held open solely for a later representation.
 
 ## F. Regression and handoff
 
-- [ ] P26-24 — Test 32/64-bit, hosted/hardened/bare-metal/unsupported
+- [x] P26-24 — Test 32/64-bit, hosted/hardened/bare-metal/unsupported
   profiles, and no-mandatory-runtime cases (book § 49).
-- [ ] P26-25 — Mutate cached layout/plan/epoch/ABI metadata and compare
+
+  Done 2026-12-22: amd64, arm64 and armv7 plans, no runtime support for proven references, and
+  refusal of a plan without object emission (reference_profiles_test.go).
+
+- [x] P26-25 — Mutate cached layout/plan/epoch/ABI metadata and compare
   independently verified cold results (book §§ 37, 46).
-- [ ] P26-26 — Run full Go/vet/CMake/sec-mlir-opt/llvm-lit checks where
+
+  Done 2026-12-22: a changed target, domain, epoch, origin or proof changes the cache key, and a
+  record of another representation is refused in the Semantic IR and in MLIR
+  (reference_physical_plan_test.go, invalid-physical-references.mlir). No physical
+  plan is cached between runs.
+
+- [x] P26-26 — Run full Go/vet/CMake/sec-mlir-opt/llvm-lit checks where
   installed; record not-run honestly.
-- [ ] P26-27 — Update existing governance fragments (constraint 6) and create
+
+  Done 2026-12-22: results, one explained timeout and what was not run are in the
+  implementation report.
+
+- [x] P26-27 — Update existing governance fragments (constraint 6) and create
   the implementation report of book § 59 with exact evidence.
+
+  Done 2026-12-22: rules/mlir/packages/sec-mlir-dialect_package26-implementation-report.md.
+  It names P26-08 and 16 as open and does not claim acceptance.
 
 ## G. Added during validation (2026-10-20)
 
-- [ ] P26-28 — Admit `sec.ref.is_valid` and `sec.fail.reference_generation`
+- [x] P26-28 — Admit `sec.ref.is_valid` and `sec.fail.reference_generation`
   to `sec-check-lowering-support` once a selected reference representation can
   lower the validity test; until then keep the explicit unsupported-lowering
   diagnostic. Test the trap endpoint for a stale Arena-backed reference.
-- [ ] P26-29 — Register the reference diagnostics of book § 48 /
+
+  Done 2026-12-22: both are admitted exactly for a lowered dynamic-epoch reference, and the
+  stale edge is the native panic endpoint (arena-new fixture).
+
+- [x] P26-29 — Register the reference diagnostics of book § 48 /
   `reference_model.md` § 77 (missing guarantee, origin, invalidating event,
   selected plan) through the diagnostics registry; separate malformed source
   from unsupported target representation and imported-IR invariant failures.
-- [ ] P26-30 — Keep LSP/`sec analyse` presentation of validation checks and
+
+  Done 2026-12-22: S1222 for source, `unsupported-lowering` for a missing
+  representation, and verifier errors that name the missing test, the origin and each
+  operation that may end the epoch (invalid-reference-discharges.mlir).
+
+- [x] P26-30 — Keep LSP/`sec analyse` presentation of validation checks and
   elided checks consistent with the same facts (`reference_model.md` § 79).
-- [ ] P26-31 — Keep MD-108 (interface view representation) as an explicit
+
+  Done 2026-12-22: hover and `sec analyse` print the same guarantee and
+  representation lines. The reported validity tests match the build line by line
+  (TestReferenceChecksMatchAnalysis).
+
+- [x] P26-31 — Keep MD-108 (interface view representation) as an explicit
   capability gap for interface/closure descriptors (book § 27); do not choose a
   data-plus-table layout in P26.
+
+  Done 2026-12-22: a borrowed interface view stops at a named capability boundary
+  (TestInterfaceViewKeepsItsBoundary); no layout is chosen.
 
 ## Recommended execution order
 

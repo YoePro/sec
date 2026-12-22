@@ -18,7 +18,8 @@ module {
 // CHECK: "sec.const.int"
 // CHECK: "sec.storage.declare"
 // CHECK: "sec.storage.init"
-// CHECK: "sec.call.foreign"
+// A foreign call is an ordinary call; its call plan decides the transport.
+// CHECK: call @foreign(
 // CHECK: "sec.storage.declare"() {{.*}} : () -> !sec.storage<si1>
 // CHECK-NOT: memref.alloca
-// CHECK-NOT: func.call
+// CHECK-NOT: sec.call.foreign

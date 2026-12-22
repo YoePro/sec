@@ -45,7 +45,7 @@ func (fb *functionBuilder) lowerFallibleElementWrite(stmt *ast.TryAssignmentStat
 	if plan, isSlice := fb.owner.slicePlans.indexes[target]; isSlice && fb.owner.maxPackage >= sliceLoweringPackage {
 		return true, fb.withFallibleWrite(write, func() error { return fb.lowerSliceIndexWrite(stmt.Assignment, target, plan) })
 	}
-	if plan, isDynamic := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(target); isDynamic && fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+	if plan, isDynamic := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(target); isDynamic && fb.owner.lowersDynamicArrays() {
 		return true, fb.withFallibleWrite(write, func() error { return fb.lowerDynamicArrayIndexWrite(stmt.Assignment, target, plan) })
 	}
 	// An element of a fixed array reached through a `ref mut` reference.
@@ -59,6 +59,10 @@ func (fb *functionBuilder) lowerFallibleElementWrite(stmt *ast.TryAssignmentStat
 	}
 	// An element of a fixed-array field of the method receiver.
 	if handled, err := fb.lowerReceiverElementWrite(stmt.Assignment, target, write); handled {
+		return true, err
+	}
+	// A compound operator, or a value that may change the root.
+	if handled, err := fb.assignThroughPlace(stmt.Assignment, write); handled {
 		return true, err
 	}
 	if stmt.Assignment.Operator == "=" {
@@ -116,7 +120,7 @@ func (fb *functionBuilder) fallibleElementFailure(write *fallibleElementWrite) e
 	if fact.TestBoundary {
 		return fb.failAtTestBoundary(errorValue, Operation{Location: loc})
 	}
-	enclosing, err := fb.owner.internType(fact.EnclosingResultType)
+	enclosing, err := fb.enclosingResult(fact.EnclosingResultType)
 	if err != nil {
 		return err
 	}

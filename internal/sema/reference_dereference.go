@@ -3,6 +3,7 @@ package sema
 import (
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
+	"sec/internal/lexer"
 )
 
 // MD-063 explicit whole-value dereference. A safe reference holder `r` has
@@ -40,7 +41,8 @@ func (a *Analyzer) dereferencedReferenceType(expr *ast.PrefixExpression, operand
 	case operandType.Kind == RawPtrType:
 		reason = "RawPtr is not a safe reference and has no dereference operator"
 	}
-	a.addErrorAtToken(expr.Token, "operator * requires a safe reference operand, got %s: %s", typeDisplayName(operandType), reason)
+	a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.InvalidDereferenceOperand, "Apply `*` to a value of type ref T or ref mut T.",
+		"operator * requires a safe reference operand, got %s: %s", typeDisplayName(operandType), reason)
 	return Type{}, false
 }
 
@@ -109,6 +111,50 @@ func (a *Analyzer) resolveDereferencePlace(expr *ast.PrefixExpression) (Place, b
 	return a.canonicalDereferencePlace(expr.Right, holder, holder.Type), true
 }
 
+// reportSharedReferenceWrite rejects a write through a shared reference.
+// Rules: rules/memory/borrowing.md — §§ 7, 14.4.
+func (a *Analyzer) reportSharedReferenceWrite(token lexer.Token, reference ast.Expression, typ Type) {
+	a.addErrorAtTokenWithMetadata(
+		token,
+		diagnostics.BorrowMutableAuthority,
+		"A shared reference never grants mutation authority; take `ref mut` from the owner to replace the referent.",
+		"cannot assign through shared reference %s: %s grants no write authority",
+		reference.String(),
+		typeDisplayName(typ),
+	)
+}
+
+// referenceValueRoot finds the reference value a field or element path starts
+// from when no holder names it: a call returning a reference, or
+// RawPtr.AsRef/AsRefMut. Its type carries the write authority of the path.
+// Rules: rules/memory/borrowing.md — §§ 14.4-14.5; rules/memory/raw_pointers.md — § 18A.
+func (a *Analyzer) referenceValueRoot(expr ast.Expression) (ast.Expression, Type, bool) {
+	for {
+		switch step := expr.(type) {
+		case *ast.CallExpression:
+			typ, known := a.expressionTypes[step]
+			return step, typ, known && typ.Kind == ReferenceType
+		case *ast.MemberExpression:
+			if step.Property != nil && (step.Property.Value == "AsRef" || step.Property.Value == "AsRefMut") {
+				if object, known := a.expressionTypes[step.Object]; known && object.Kind == RawPtrType {
+					typ, formed := a.expressionTypes[step]
+					return step, typ, formed && typ.Kind == ReferenceType
+				}
+			}
+			expr = step.Object
+		case *ast.IndexExpression:
+			expr = step.Left
+		case *ast.PrefixExpression:
+			if step.Operator != "*" {
+				return nil, Type{}, false
+			}
+			expr = step.Right
+		default:
+			return nil, Type{}, false
+		}
+	}
+}
+
 // analyzeDereferenceAssignmentStatement validates `*r = value` and
 // `*r op= value`: the holder must grant mutable authority, the value must
 // initialize the referent type, and the replacement follows ordinary
@@ -124,14 +170,7 @@ func (a *Analyzer) analyzeDereferenceAssignmentStatement(stmt *ast.AssignmentSta
 	}
 	referent := *referenceType.Element
 	if !referenceType.ReferenceMutable {
-		a.addErrorAtTokenWithMetadata(
-			target.Token,
-			diagnostics.BorrowMutableAuthority,
-			"A shared reference never grants mutation authority; take `ref mut` from the owner to replace the referent.",
-			"cannot assign through shared reference %s: %s grants no write authority",
-			target.Right.String(),
-			typeDisplayName(referenceType),
-		)
+		a.reportSharedReferenceWrite(target.Token, target.Right, referenceType)
 		return
 	}
 	place, placeOK := a.resolveDereferencePlace(target)

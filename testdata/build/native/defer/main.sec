@@ -4,9 +4,8 @@ module main
 // reverse registration order at every function exit (return, early return,
 // error propagation), a defer registered in a branch is not block-scoped and
 // runs only when registered, and the returned value is computed before the
-// defers run. Bodies here capture no local binding (native Places of scalar
-// locals are a later step). The exit status names the
-// failing case.
+// defers run. A captured local binding is its Place: the body reads the value
+// it has at the exit (P26). The exit status names the failing case.
 
 static let mut trace: int := 0
 
@@ -73,6 +72,16 @@ fn Propagate(flag: bool) Result[int, IndexError] {
     return Ok(value)
 }
 
+fn Captured() void {
+    let mut digit := 1
+    defer {
+        Push(digit)
+        digit = digit + 1
+        Push(digit)
+    }
+    digit = 4
+}
+
 fn main() int {
     Reverse()
     if trace != 321 {
@@ -123,6 +132,11 @@ fn main() int {
     }
     if trace != 31 {
         return 12
+    }
+    trace = 0
+    Captured()
+    if trace != 45 {
+        return 13
     }
     return 0
 }

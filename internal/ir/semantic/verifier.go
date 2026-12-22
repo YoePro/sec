@@ -103,6 +103,10 @@ func verifyModule(module *Module) error {
 	if err := verifyLayoutRefs(module); err != nil {
 		return err
 	}
+	// P25 § 38: the call ABI table and every reference to it.
+	if err := verifyCallABIs(module); err != nil {
+		return err
+	}
 	// P23 § 36: origin, backing, lifetime and unit tags of string values.
 	return verifyStringFacts(module)
 }
@@ -145,6 +149,9 @@ func verifyTypes(table *TypeTable) error {
 			return fmt.Errorf("invalid target-sized type !%d", id)
 		}
 		if err := verifyPlaceReferenceTypes(table, id, t); err != nil {
+			return err
+		}
+		if err := verifyCSignatureType(table, id, t); err != nil {
 			return err
 		}
 		if err := verifyRawPointerType(table, id, t); err != nil {
@@ -222,13 +229,17 @@ func verifyEnumUnionDefinitions(module *Module) error {
 			return fmt.Errorf("invalid enum definition !%d", definition.TypeID)
 		}
 		seenEnums[definition.TypeID] = true
-		if !isBuiltinIntegerType(module.Types, definition.Underlying) {
+		text := definition.RepresentationKind == EnumRepresentationString
+		if text && !typeHasKind(module.Types, definition.Underlying, TypeString) {
+			return fmt.Errorf("string enum !%d has a non-string underlying type", definition.TypeID)
+		}
+		if !text && !isBuiltinIntegerType(module.Types, definition.Underlying) {
 			return fmt.Errorf("enum !%d has non-integer underlying type", definition.TypeID)
 		}
-		if definition.RepresentationKind != EnumRepresentationInteger && definition.RepresentationKind != EnumRepresentationBitBacked {
+		if !text && definition.RepresentationKind != EnumRepresentationInteger && definition.RepresentationKind != EnumRepresentationBitBacked {
 			return fmt.Errorf("enum !%d has invalid representation %q", definition.TypeID, definition.RepresentationKind)
 		}
-		if definition.RepresentationKind == EnumRepresentationInteger && definition.BitWidth != 0 {
+		if definition.RepresentationKind != EnumRepresentationBitBacked && definition.BitWidth != 0 {
 			return fmt.Errorf("integer enum !%d has bit width", definition.TypeID)
 		}
 		if definition.RepresentationKind == EnumRepresentationBitBacked && (definition.BitWidth == 0 || definition.BitWidth > 256) {
@@ -240,11 +251,11 @@ func verifyEnumUnionDefinitions(module *Module) error {
 		caseNames := map[string]bool{}
 		caseIDs := map[EnumCaseID]bool{}
 		for ordinal, enumCase := range definition.Cases {
-			if enumCase.ID != EnumCaseID(ordinal) || caseIDs[enumCase.ID] || enumCase.Name == "" || caseNames[enumCase.Name] || enumCase.Value == nil {
+			if enumCase.ID != EnumCaseID(ordinal) || caseIDs[enumCase.ID] || enumCase.Name == "" || caseNames[enumCase.Name] || (enumCase.Value == nil) != text || (enumCase.Text != nil) != text {
 				return fmt.Errorf("invalid enum case in !%d", definition.TypeID)
 			}
 			caseIDs[enumCase.ID], caseNames[enumCase.Name] = true, true
-			if !enumValueFits(module.Types, definition, enumCase.Value) {
+			if !text && !enumValueFits(module.Types, definition, enumCase.Value) {
 				return fmt.Errorf("enum case %s is not representable by its underlying type", enumCase.Name)
 			}
 		}
@@ -409,6 +420,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if _, ok := module.Types.Lookup(fn.ReturnType); !ok {
 		return fmt.Errorf("invalid return type !%d", fn.ReturnType)
 	}
+	if err := verifyCFunctionPointerFunctions(module, fn, functions); err != nil {
+		return err
+	}
 	if fn.Extern && fn.Imported {
 		return fmt.Errorf("function is both extern and an imported Sec declaration")
 	}
@@ -434,7 +448,7 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 			}
 			return fmt.Errorf("extern has body")
 		}
-		return nil
+		return verifyArenaDemand(fn)
 	}
 	if len(fn.Blocks) == 0 {
 		return fmt.Errorf("non-extern has no blocks")
@@ -505,7 +519,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 		if _, ok := module.Types.Lookup(s.Type); !ok {
 			return fmt.Errorf("storage $%d has invalid type", s.ID)
 		}
-		if err := verifyStoragePlacement(s); err != nil {
+		placed := s
+		placed.AddressTaken = s.AddressTaken || !s.Mutable && storageAddressObserved(fn, s.ID)
+		if err := verifyStoragePlacement(placed); err != nil {
 			return err
 		}
 		storages[s.ID] = s
@@ -850,7 +866,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return err
 		}
 	case OpStringByteLength, OpStringEquals, OpStringCompare, OpStringStartsWith, OpStringEndsWith, OpStringContains, OpStringIndexOf, OpStringLastIndexOf,
-		OpStringByteAt, OpStringDecodeNext:
+		OpStringByteAt, OpStringDecodeNext, OpStringSubrangeUnchecked:
 		if err := verifyStringValueOperation(module.Types, op, values); err != nil {
 			return err
 		}
@@ -1001,6 +1017,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if op.Kind == OpStorageStore && !storages[op.Storage].Mutable {
 			return fmt.Errorf("store to immutable storage")
 		}
+	case OpRawPointerFromPlace:
+		if err := verifyRawPointerFromPlace(module, op, values); err != nil {
+			return err
+		}
 	case OpRawPointerField, OpRawPointerElement:
 		if err := verifyRawPointerProjection(module, op, values); err != nil {
 			return err
@@ -1036,8 +1056,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 				return fmt.Errorf("call without a reference result carries reference facts")
 			}
 		}
-		if len(op.Operands) != len(callee.Parameters) || len(op.ArgumentActions) != len(op.Operands) {
+		if len(op.Operands) < len(callee.Parameters) || len(op.Operands) != len(callee.Parameters) && !callee.CVariadic || len(op.ArgumentActions) != len(op.Operands) {
 			return fmt.Errorf("call argument arity mismatch")
+		}
+		if err := verifyPreservedArenas(module.Types, op, values); err != nil {
+			return err
+		}
+		if err := verifyVarArgOperands(module, op, callee, values); err != nil {
+			return err
 		}
 		if err := verifyPackForwardFacts(fn, &op); err != nil {
 			return err
@@ -1045,7 +1071,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyPropertyFacts(module, op, callee); err != nil {
 			return err
 		}
-		for i, id := range op.Operands {
+		for i, id := range op.Operands[:len(callee.Parameters)] {
 			if values[id].Type != callee.Parameters[i].Value.Type {
 				return fmt.Errorf("call argument type mismatch")
 			}
@@ -1096,6 +1122,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 				return err
 			}
 		}
+	case OpCallbackAddress:
+		if err := verifyCallbackAddress(module, op, functions); err != nil {
+			return err
+		}
+	case OpVarArgPromote:
+		if err := verifyVarArgPromotion(module, op, values); err != nil {
+			return err
+		}
 	case OpNumericConvertExact:
 		if len(op.Operands) != 1 || len(op.Results) != 1 || !isNumericConversionType(module.Types, values[op.Operands[0]].Type) || !isNumericConversionType(module.Types, op.Results[0].Type) {
 			return fmt.Errorf("invalid numeric.convert-exact")
@@ -1120,8 +1154,9 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		// a fixed-scale decimal type reads and publishes its decimal carrier
 		// (MD-049 § 12(4)); a named string its builtin string (P23 § 6); a
 		// constrained named fixed array its array (contracts.md § 9); a
-		// constrained named enum its enum (contracts.md § 5).
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString, TypeArray, TypeEnum) ||
+		// constrained named enum its enum (contracts.md § 5); a named raw
+		// pointer its address (raw_pointers.md § 3).
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString, TypeArray, TypeEnum, TypeRawPointer) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
 			return fmt.Errorf("invalid named.convert")
@@ -1249,6 +1284,25 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	case OpEnumFromInteger:
 		if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(module.Types, resultType, TypeEnum) || !isBuiltinIntegerType(module.Types, values[op.Operands[0]].Type) {
 			return fmt.Errorf("invalid enum.from-integer")
+		}
+	case OpEnumFromString:
+		definition, ok := enumDefinition(module, resultType)
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !ok || definition.RepresentationKind != EnumRepresentationString || values[op.Operands[0]].Type != definition.Underlying {
+			return fmt.Errorf("invalid enum.from-string")
+		}
+	case OpEnumToString:
+		if len(op.Operands) != 1 || len(op.Results) != 1 {
+			return fmt.Errorf("invalid enum.to-string")
+		}
+		definition, ok := enumDefinition(module, values[op.Operands[0]].Type)
+		if !ok || definition.RepresentationKind != EnumRepresentationString || resultType != definition.Underlying {
+			return fmt.Errorf("invalid enum.to-string")
+		}
+	case OpEnumIsDeclared:
+		definition, ok := enumDefinition(module, op.EnumType)
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !ok || definition.RepresentationKind == EnumRepresentationBitBacked ||
+			values[op.Operands[0]].Type != definition.Underlying || !typeHasKind(module.Types, resultType, TypeBool) {
+			return fmt.Errorf("invalid enum.is-declared")
 		}
 	case OpEnumToInteger:
 		if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(module.Types, values[op.Operands[0]].Type, TypeEnum) || !isBuiltinIntegerType(module.Types, resultType) {
@@ -1433,7 +1487,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 	case OpPlaceValueRoot, OpPlaceStorageRoot, OpPlaceField, OpPlaceArrayIndexInBounds, OpPlaceArrayElement,
 		OpPlaceUnionPayload, OpReferenceDerefPlace, OpPlaceRead, OpPlaceWrite, OpReferenceBorrowShared,
 		OpReferenceBorrowMutable, OpReferenceCopyShared, OpReferenceMove, OpReferenceReborrowShared,
-		OpReferenceReborrowMutable, OpReferenceIsValid, OpReferenceGenerationFailure, OpReferenceEndBorrow,
+		OpReferenceReborrowMutable, OpReferenceFromRaw, OpReferenceIsValid, OpReferenceGenerationFailure, OpReferenceEndBorrow,
 		OpReferenceCompare:
 		if err := verifyPlaceReferenceOperation(module, op, values, storages); err != nil {
 			return err
@@ -2112,6 +2166,11 @@ func verifyResultGuards(types *TypeTable, fn *Function, blocks map[BlockID]*Bloc
 				// payload operations are independently type- and CFG-verified.
 				continue
 			}
+			if op.MatchStage == MatchStageStateTest {
+				// `value is Ok` answers which state is active and takes no
+				// payload, so neither edge projects one (unions.md § 9).
+				continue
+			}
 			container := op.Operands[0]
 			if !blockStartsWithUnwrap(blocks[branch.Successors[0].Block], OpResultUnwrapErr, container) {
 				return fmt.Errorf("result guard %%%d Err successor must unwrap Err", predicate)
@@ -2712,6 +2771,10 @@ func verifyStorageDominance(fn *Function, blocks map[BlockID]*Block, dom map[Blo
 	}
 	decl := map[StorageID]position{}
 	init := map[StorageID]position{}
+	staged := map[StorageID]bool{}
+	for _, storage := range fn.Storages {
+		staged[storage.ID] = storage.Staged
+	}
 	for _, b := range fn.Blocks {
 		for index, op := range b.Operations {
 			switch op.Kind {
@@ -2735,7 +2798,7 @@ func verifyStorageDominance(fn *Function, blocks map[BlockID]*Block, dom map[Blo
 				// An owned value initializes its storage through the storage
 				// Place: a root immediately consumed by own.initialize-place
 				// is the initialization (P17-28).
-				if op.Kind == OpPlaceStorageRoot && !iok && index+1 < len(b.Operations) && len(op.Results) == 1 {
+				if op.Kind == OpPlaceStorageRoot && !iok && !staged[op.Storage] && index+1 < len(b.Operations) && len(op.Results) == 1 {
 					next := b.Operations[index+1]
 					if next.Kind == OpOwnInitializePlace && len(next.Operands) == 2 && next.Operands[0] == op.Results[0].ID {
 						if !dok || !dominatesPosition(d, use, dom) {
@@ -2748,7 +2811,7 @@ func verifyStorageDominance(fn *Function, blocks map[BlockID]*Block, dom map[Blo
 				if !dok || !dominatesPosition(d, use, dom) {
 					return fmt.Errorf("storage declaration does not dominate use")
 				}
-				if !iok || !dominatesPosition(i, use, dom) {
+				if !staged[op.Storage] && (!iok || !dominatesPosition(i, use, dom)) {
 					return fmt.Errorf("storage initialization does not dominate use of $%d at ^%d:%d (%s)", op.Storage, b.ID, index, op.Kind)
 				}
 			}
@@ -2765,6 +2828,19 @@ func dominatesPosition(def, use struct {
 		return def.index < use.index
 	}
 	return dom[use.block][def.block]
+}
+
+// storageAddressObserved reports a storage whose raw address `.Ptr` takes.
+// Rules: rules/memory/raw_pointers.md — § 17(7)-(9).
+func storageAddressObserved(fn *Function, id StorageID) bool {
+	for _, block := range fn.Blocks {
+		for _, op := range block.Operations {
+			if op.Kind == OpStorageAddress && op.Storage == id {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // verifyStoragePlacement admits function storage only as local-automatic

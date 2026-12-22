@@ -255,7 +255,7 @@ func TestObligationLedgerRejectsErasedDischarge(t *testing.T) {
 			}
 			// The gate rejects too; a projection whose own proof broke may
 			// already fail its layout model before the ledger check.
-			if gate := VerifyExecutableLayout(module, *module.LayoutPlan); gate == nil {
+			if gate := VerifyExecutableLayout(module, *module.LayoutPlan, true); gate == nil {
 				t.Fatalf("executable gate accepted an erased obligation (%s)", c.want)
 			}
 		})

@@ -356,10 +356,15 @@ func TestNativeArenaNew(t *testing.T) {
 	if elements != 2 || defaults != 2 {
 		t.Fatalf("enum/array New: %d element projections and %d writes, want 2 and 2 (enum default, element write):\n%s", elements, defaults, Format(arrays))
 	}
-	// A struct with a string field, which the native referent excludes, keeps its boundary.
+	// A string field is part of the referent; its empty default is the zeroed
+	// storage, so no default is written.
 	boxed := strings.Replace(strings.Replace(nativeArenaNewSource, "fn Make()", "type Box struct {\n    name: string\n}\n\nfn Make()", 1),
 		"    let value := try arena.New[int]()\n    *value = 5\n    return Ok(*value)", "    let value := try arena.New[Box]()\n    discard value\n    return Ok(0)", 1)
-	if _, err := build(boxed); err == nil || !strings.Contains(err.Error(), "reference type ref mut Box") {
-		t.Fatalf("New of a struct with a string field must keep its boundary: %v", err)
+	box, err := build(boxed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := Format(box); strings.Contains(text, string(OpPlaceWrite)) {
+		t.Fatalf("an all-zero default was written again:\n%s", text)
 	}
 }

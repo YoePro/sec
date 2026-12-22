@@ -39,7 +39,7 @@ func resolvedFunctionSymbols(module *semantic.Module, export bool) (map[semantic
 		// A specialization is instantiated by every module that demands
 		// it, so it keeps its local symbol and, in an exported unit, private
 		// linkage instead of a shared one (linking.md § 24).
-		if function.Imported || export && !function.Extern && function.Specialization == nil && function.TypePack == nil {
+		if function.Imported || export && !function.Extern && function.CallbackOf == "" && function.Specialization == nil && function.TypePack == nil {
 			symbol = BinarySymbol(function.ID)
 		}
 		if previous, exists := used[symbol]; exists && previous != function.ID {

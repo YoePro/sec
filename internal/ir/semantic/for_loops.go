@@ -52,11 +52,19 @@ func (fb *functionBuilder) buildFor(stmt *ast.ForStatement) error {
 			return fb.buildStringViewFor(stmt)
 		}
 		if typ, resolved := fb.owner.analyzer.TypeOf(stmt.Iterable); resolved {
+			if handled, err := fb.buildSequenceReferenceFor(stmt, typ); handled {
+				return err
+			}
 			if handled, err := fb.buildFixedArrayFor(stmt, typ); handled {
 				return err
 			}
 			if handled, err := fb.buildStringFor(stmt, typ); handled {
 				return err
+			}
+			if fb.owner.maxPackage >= sliceLoweringPackage {
+				if handled, err := fb.buildSequenceFor(stmt, typ); handled {
+					return err
+				}
 			}
 		}
 		return fb.unsupported("for iteration over a collection, string or iterator", stmt.Token)

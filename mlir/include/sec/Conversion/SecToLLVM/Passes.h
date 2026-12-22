@@ -13,6 +13,7 @@ namespace sec {
 void registerSecToLLVMPipelines();
 
 std::unique_ptr<mlir::Pass> createSecPruneProvenBranches();
+std::unique_ptr<mlir::Pass> createSecEraseUnreachableBlocks();
 
 #define GEN_PASS_REGISTRATION
 #include "sec/Conversion/SecToLLVM/Passes.h.inc"

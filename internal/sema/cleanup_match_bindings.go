@@ -235,3 +235,46 @@ func (a *Analyzer) ResolvedTryGuardPlaceOf(handler *ast.TryHandler) (Place, bool
 	}
 	return cloneSlicePlanPlace(place), true
 }
+
+// enterOwnedLoopBinding registers the value an Iterator[T] loop yields when it
+// owns something needing destruction. Its scope lies around the body, so every
+// iteration destroys the body's locals first and then the yielded value, on
+// fallthrough, continue, break and return alike.
+// Rules: rules/control-flow/flowcontrol_for.md — §§ 11, 37;
+// rules/memory/destruction.md — §§ 6-8.
+func (a *Analyzer) enterOwnedLoopBinding(stmt *ast.ForStatement) func() {
+	plan, ok := a.resolvedForIterations[stmt]
+	if !ok || plan.Binding != ForIteratorOwnedValueBinding || len(stmt.Bindings) != 1 || !mayRequireDestruction(plan.ElementType) {
+		return func() {}
+	}
+	if a.loopBindingScopes == nil {
+		a.loopBindingScopes = map[*ast.ForStatement]*ast.BlockStatement{}
+		a.ownedCleanupLoopBindings = map[*ast.ForStatement]ResolvedOwnedCleanupRegistration{}
+	}
+	binding := stmt.Bindings[0]
+	block := a.loopBindingScopes[stmt]
+	if block == nil {
+		block = &ast.BlockStatement{Token: binding.Token}
+		a.loopBindingScopes[stmt] = block
+	}
+	registration, leave, ok := a.enterOwnedBindingScope(block, binding.Token, binding.Name, plan.ElementType, func() bool { return a.blockCanFallThrough(stmt.Body) })
+	if !ok {
+		return func() {}
+	}
+	a.ownedCleanupLoopBindings[stmt] = registration
+	return leave
+}
+
+// ResolvedOwnedCleanupLoopBindingOf reads the obligation an Iterator[T] loop's
+// yielded value establishes in each iteration, detached from analysis state.
+// Rules: rules/control-flow/flowcontrol_for.md — § 37.
+func (a *Analyzer) ResolvedOwnedCleanupLoopBindingOf(stmt *ast.ForStatement) (ResolvedOwnedCleanupRegistration, bool) {
+	if a == nil {
+		return ResolvedOwnedCleanupRegistration{}, false
+	}
+	registration, ok := a.ownedCleanupLoopBindings[stmt]
+	if !ok {
+		return ResolvedOwnedCleanupRegistration{}, false
+	}
+	return cloneOwnedCleanupRegistration(registration), true
+}

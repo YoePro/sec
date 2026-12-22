@@ -99,13 +99,151 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
-### Claude claim — P22 closure and the P20-35 known failures (2026-12-21)
+### Claude release — governance audit of old plan points (2026-12-23)
 
-- Points: P22-01, 02, 05, 31, 34–40 (tests, acceptance, report) and the test
-  functions listed under P20-35 in governance/lowering.yaml.
-- Files: cmd/compiler named-contract tests, testdata/build/native
-  named_contract_*, package20/22-todo.md, the P22 report, governance/types.yaml
-  and governance/lowering.yaml.
+124 old points closed with evidence and 11 duplicates removed in
+governance/{memory,lifetime,declarations,generics,compiler}.yaml (130 fewer
+open points). The files analysis, platform, lowering, collections, ffi,
+allocation, core, types, sema and testing were not audited and are free.
+Implemented on the way, each with native fixtures in testdata/build/native:
+type-owned and generic statics, constraint calls, static tagged unions, string
+enums, derived equality of unions and arrays, state tests on owned subjects,
+the empty state of a union binding, `init`/`new` with staged fields (S1311),
+nested impl, untyped statics that read later ones. Every impl registers its
+accessors and initializers before the first body is built.
+The final cmd/lsp run was stopped before every shard finished; rerun it.
+
+### Claude release — P26-08 calls and returned Arena references (2026-12-22)
+
+Calls that may reset an argument's Arena (reference_model.md § 45(6)-(7)),
+returned Arena references, derived references, Result<ref T, E>, and imported
+functions. New op sec.lowered.rebase_reference. Aggregates holding references
+wait for MD-167. Released.
+
+### Claude release — P26-15, Arena references as arguments (2026-12-22)
+
+Custom `free` lowers natively (Destruction.cpp, cleanup_producers.go);
+sec-lower-destruction now runs before sec-lower-references. An Arena reference
+passed to a function is validated once at the call (call_references.go,
+reference_model.md § 45(6)). `sec test --run` and unused functions no longer
+leave call ABI records without a function (test_retention.go). P26-08 and 16
+remain open. Counts: memory 239→237 remaining. Released.
+
+### Claude release — P26-04, 13, 26, 27, 29, 30 (2026-12-22)
+
+Reference diagnostics, analyse/LSP presentation and the P26 implementation
+report. Sema: an access path `r.a.b` has one may-panic-invalid-reference effect
+instead of one per step (`foldPathValidation`, reference_plans.go).
+analyzer.go: one new map. P26-08, 15 and 16 remain open. Counts: memory
+241→239 remaining. Released.
+
+### Codex release — P19 cross-region Arena creation identity (2026-12-22)
+
+Arena domain freshness now spans the whole function region tree, including
+defer. Duplicate creation identities are checked even without demand metadata.
+A nested source fixture round-trips and a forged reuse of the outer domain
+cannot be serialized. Full IR/emitter suites, focused tests, traceability and
+vet passed.
+P19 counts unchanged. Released.
+
+
+
+### Claude release — P26 element/field places and checked conversions (2026-12-22)
+
+Compound and element assignment form the destination Place once
+(`place_assignment.go`); static references lower through
+`sec.lowered.static_address`; `try Register(n)` returns
+`ConversionError.OutOfRange`; `try EnumType(n)` lowers through the new
+`sec.enum.is_declared`. builder.go: only the assignment functions changed.
+verifier.go, model.go: `OpEnumIsDeclared`. Counts: declarations 103→100,
+memory 256→250, lowering 49→47 remaining. All listed files are released.
+
+### Claude release — P26-17 temporary iterators, P26-23 raw references (2026-12-22)
+
+`for` over a fresh temporary iterator, by-value parameters as mutable locals
+(`parameter_storage.go`), and `RawPtr[T].AsRef`/`AsRefMut` (`raw_reference.go`,
+`sec.ref.from_raw`, `sec.raw_ptr.from_place`). `*call() = v` and `call().f = v`
+now write through the returned reference (`reference_value_places.go`); the
+native build dropped the first form silently before. Sema: a mutating call on
+a stored field needs a mutable receiver, and a write through a returned `ref T`
+is S1165. Two Iterator items of control_flow.yaml closed. builder.go: `buildLet`,
+`buildAssignment` and the function prologue changed by a few lines.
+
+### Claude release — P26-05/06, 09–12, 18–21, 24, 25 (2026-12-22)
+
+Every producer of a direct reference with its own facts now names its layout
+record (`namesResultLayout` in layout_refs.go), including `arena.new` and the
+unwrap of its Result; an Arena-backed slice still names none (MD-167).
+Implicitly interned reference types get their source type from
+`builder.sourceTypeOf`, so more call plans are complete. Three new verifier
+passes run in every build (VerifyPhysicalReferences.cpp). No schema 22: package26
+book §§ 40–41 lists what is used instead. Counts: memory 248→241 remaining.
+Released.
+
+### Claude release — P26-08/16 part, P26-31 (2026-12-22)
+
+Arena.New lowers for every valid referent (strings, decimals, unions, generic
+instances), and a mutable local may be bound to another reference of the same
+Arena. Union defaults build in Semantic IR (`buildUnionDefault`, defaults.go),
+also for ordinary variables. An Arena reference passed to a function or sharing
+a holder with an ordinary one is a named boundary; questions.md 1 asks the
+owner about the call. allocation.yaml: one implemented entry, one item narrowed.
+Released.
+
+### Codex release — P19 Semantic IR demand domain binding (2026-12-22)
+
+Semantic IR verifies that Arena demand domains have an actual creation in the
+function, including in defer. Imported declarations no longer copy a defining
+body's domain summaries. Full IR/emitter suites and focused transport tests
+passed. P19 counts unchanged. Released.
+
+### Codex release — P19 Arena demand domain verification (2026-12-22)
+
+VerifyArenas.cpp validates Arena domains and per-block transitions in nested
+cleanup regions. Demand summaries require a nonzero i32 domain identity.
+Verified source creation inside defer and a negative case for wide IDs.
+All 406 lit tests and the P19 emitter selection pass. P19 counts unchanged.
+P26 working set was left to Claude. Released.
+
+### Claude release — P25 closed (2026-12-22)
+
+Every CLI route emits schema 21. Call plans come from `internal/abi` only.
+Report: rules/mlir/packages/sec-mlir-dialect_package25-implementation-report.md.
+Claude continues with P26 (package26-todo.md, the `*.reference-model` entries
+of governance/memory.yaml).
+
+### Claude release — P24 closed (2026-12-22)
+
+P24-59..61 done. Every CLI route emits schema 20 (`dialectSchemaVersion`);
+`emitSecDialectModule` no longer takes a package limit. Report:
+rules/mlir/packages/sec-mlir-dialect_package24-implementation-report.md.
+
+### Claude release — P24-48 closed: owned aggregates natively (2026-12-22)
+
+New pass `sec-lower-destruction` (Destruction.cpp) and moved-part states in
+`sec-lower-cleanups`, resolved statically where every path agrees
+(sec_mlir_dialect_v20.md § 15). internal/ir/semantic/element_paths.go lowers
+reads and writes below an owning array's element. `VerifyExecutableLayout`
+takes a `descriptors` argument (true from schema 20). Closed three points of
+memory.yaml `lowering.destruction`. All files are free. Next: P24-59..61.
+
+### Claude release — P24-48 steps 3-4: owning dynamic arrays natively (2026-12-22)
+
+New pass `sec-lower-dynamic-arrays` (sec_mlir_dialect_v20.md § 14) and
+`BuildOptions.NativeDynamicArrays`; string-to-array conversions and
+`FromRuneArray` run natively, so P23-33 is closed. `emit-sec-mlir` of a module
+with an owning array is now schema 20. All files are free.
+
+### Claude release — P22 closed, P20-35 rerun and LSP recovery previews (2026-12-22)
+
+P22 is implemented (package22-todo.md 40/40; report in rules/mlir/packages).
+Complete repository run: everything passes except four `cmd/compiler` tests that
+analyse `sec/stdlib`/`sec/platform` sources; P20-35 keeps only those.
+New internal/sema/recovery_previews.go: read-only editor previews
+(`RecoveredTypeOf`, `RecoveredCallPreviewOf`, construction signatures) of valid
+parts of a statement that recovery admission quarantines. The quarantine itself
+is unchanged, and no analysis or Semantic IR reads the previews. LSP signature
+help, completion subjects and type-pack templates consume them.
 
 ### Claude release — native Arena.New of fixed arrays and enums (2026-12-21)
 internal/ir/semantic native_owned_arena.go (enum/fixed-array referents,

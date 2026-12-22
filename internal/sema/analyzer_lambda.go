@@ -145,9 +145,9 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	a.inLambda = true
 	a.lambdaOuterSymbols = captureCandidates
 	a.loopDepth = 0
-	previousLoopStarts := a.loopStarts
-	a.loopStarts = nil
-	defer func() { a.loopStarts = previousLoopStarts }()
+	previousLoopStarts, previousLoopEntry := a.loopStarts, a.unavailableAtLoopEntry
+	a.loopStarts, a.unavailableAtLoopEntry = nil, nil
+	defer func() { a.loopStarts, a.unavailableAtLoopEntry = previousLoopStarts, previousLoopEntry }()
 	// A lambda declared inside a test is its own callable boundary. Its return
 	// statements follow the declared lambda return type, not test-return rules.
 	// The body of testing.Run is a nested invocation of the same test: the

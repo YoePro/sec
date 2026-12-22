@@ -173,7 +173,7 @@ func (fb *functionBuilder) loopExit(loop *activeLoop) *Block {
 func verifyLoopRecords(fn *Function, blocks map[BlockID]*Block) error {
 	records := map[LoopID]LoopRecord{}
 	for index, loop := range fn.Loops {
-		if loop.ID != LoopID(index+1) || loop.Kind != LoopWhile && loop.Kind != LoopForInfinite && loop.Kind != LoopForRange && loop.Kind != LoopForPack && loop.Kind != LoopForStringView && loop.Kind != LoopForIterator && loop.Kind != LoopForArray && loop.Kind != LoopForString {
+		if loop.ID != LoopID(index+1) || loop.Kind != LoopWhile && loop.Kind != LoopForInfinite && loop.Kind != LoopForRange && loop.Kind != LoopForPack && loop.Kind != LoopForStringView && loop.Kind != LoopForIterator && loop.Kind != LoopForArray && loop.Kind != LoopForString && loop.Kind != LoopForSlice && loop.Kind != LoopForDynamicArray {
 			return fmt.Errorf("invalid loop record @%d", loop.ID)
 		}
 		if blocks[loop.ConditionBlock] == nil {
@@ -188,6 +188,9 @@ func verifyLoopRecords(fn *Function, blocks map[BlockID]*Block) error {
 		}
 		if loop.ExitBlock != 0 && blocks[loop.ExitBlock] == nil {
 			return fmt.Errorf("loop @%d has a missing exit block", loop.ID)
+		}
+		if loop.ExhaustedBlock != 0 && (loop.Kind != LoopForIterator || blocks[loop.ExhaustedBlock] == nil) {
+			return fmt.Errorf("loop @%d has an invalid exhausted block", loop.ID)
 		}
 		if loop.ContinuesAfter && loop.ExitBlock == 0 {
 			return fmt.Errorf("continuing loop @%d has no exit block", loop.ID)
@@ -210,7 +213,7 @@ func verifyLoopRecords(fn *Function, blocks map[BlockID]*Block) error {
 				}
 				for _, successor := range op.Successors {
 					for _, loop := range fn.Loops {
-						if successor.Block == loop.ConditionBlock || successor.Block == loop.BodyBlock || successor.Block == loop.ExitBlock {
+						if successor.Block == loop.ConditionBlock || successor.Block == loop.BodyBlock || successor.Block == loop.ExitBlock || successor.Block == loop.ExhaustedBlock {
 							return fmt.Errorf("^%d enters loop @%d outside its loop edges", block.ID, loop.ID)
 						}
 					}
@@ -271,6 +274,11 @@ func verifyLoopEdge(loop LoopRecord, op Operation, loops []LoopRecord) error {
 			return fmt.Errorf("break edge is %s", op.Kind)
 		}
 		return targets(loop.ExitBlock)
+	case LoopEdgeExhausted:
+		if op.Kind != OpBranch || loop.ExhaustedBlock == 0 {
+			return fmt.Errorf("exhausted edge is %s", op.Kind)
+		}
+		return targets(loop.ExitBlock)
 	case LoopEdgeCondition:
 		switch {
 		case loop.ConditionKnown && loop.ConditionValue:
@@ -286,6 +294,9 @@ func verifyLoopEdge(loop LoopRecord, op Operation, loops []LoopRecord) error {
 		default:
 			if op.Kind != OpCondBranch {
 				return fmt.Errorf("runtime condition edge is %s", op.Kind)
+			}
+			if loop.ExhaustedBlock != 0 {
+				return targets(loop.BodyBlock, loop.ExhaustedBlock)
 			}
 			return targets(loop.BodyBlock, loop.ExitBlock)
 		}

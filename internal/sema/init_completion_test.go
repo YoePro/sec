@@ -1,0 +1,84 @@
+package sema
+
+import (
+	"strings"
+	"testing"
+
+	"sec/internal/diagnostics"
+)
+
+const initializerPrelude = `module main
+
+type State union { Off, On(int) }
+type Handle struct { id: int }
+impl Handle { free { } }
+enum E error { Bad }
+fn Take(-> h: Handle) void { discard h }
+`
+
+// impl.md § 15.5: a successful init has given every field without a default
+// value a value on every path; a failing exit has no such requirement, and
+// an unset field cannot be read.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18; rules/types/default_values.md — § 2.
+func TestInitializerSetsEveryFieldWithoutADefault(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, body string
+		rejected           bool
+	}{
+		{"all set", "s: State, n: int", "init() { self.s = State.Off }", false},
+		{"implicit member", "s: State", "init() { s = State.Off }", false},
+		{"never set", "s: State", "init() { }", true},
+		{"one branch", "s: State", "init(b: bool) { if b { self.s = State.Off } }", true},
+		{"both branches", "s: State", "init(b: bool) { if b { self.s = State.Off } else { self.s = State.On(1) } }", false},
+		{"early return", "s: State", "init(b: bool) { if b { return } self.s = State.Off }", true},
+		{"failing exit", "s: State", "init(b: bool) E { if b { return Err(E.Bad) } self.s = State.Off }", false},
+		{"only in a loop", "s: State", "init(n: int) { for i in 0..<n { self.s = State.On(i) } }", true},
+		{"read before set", "s: State, n: int", "init() { if self.s is Off { self.n = 1 } self.s = State.Off }", true},
+		{"resource field", "h: Handle", "init() { }", true},
+		{"resource field set", "h: Handle", "init() { self.h = Handle { id: 1 } }", false},
+		{"defaulted fields", "a: int, b: string", "init() { }", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, errs := analyzeSourceWithAnalyzerRaw(t, initializerPrelude+
+				"type T struct { "+tc.fields+" }\nimpl T { "+tc.body+" }\n")
+			if !tc.rejected {
+				if len(errs) != 0 {
+					t.Fatalf("errors = %v", errs)
+				}
+				return
+			}
+			if len(errs) != 1 || errs[0].ID != diagnostics.InitializerFieldNotSet {
+				t.Fatalf("errors = %v, want one %s", errs, diagnostics.InitializerFieldNotSet)
+			}
+		})
+	}
+}
+
+// destruction.md § 13.3: an assignment in a loop to a Place that held nothing
+// on entry meets the value of an earlier iteration, so what it replaces is
+// decided at runtime; before the loop it is known to be empty.
+// Rules: rules/memory/destruction.md — §§ 13.3(5), 20(1)–(3).
+func TestLoopReassignmentReplacesConditionally(t *testing.T) {
+	analyzer, errs := analyzeSourceWithAnalyzerRaw(t, initializerPrelude+`
+fn F(n: int) void {
+    let mut h := Handle { id: 1 }
+    Take(<-h)
+    h = Handle { id: 2 }
+    Take(<-h)
+    for i in 0..<n {
+        h = Handle { id: i }
+    }
+}
+`)
+	if len(errs) != 0 {
+		t.Fatalf("errors = %v", errs)
+	}
+	var seen []string
+	for _, assignment := range analyzer.ownedCleanupAssignments {
+		seen = append(seen, string(assignment.Previous))
+	}
+	counts := strings.Join(seen, ",")
+	if len(seen) != 2 || strings.Count(counts, string(CleanupPreviousUnavailable)) != 1 || strings.Count(counts, string(CleanupPreviousConditional)) != 1 {
+		t.Fatalf("previous states = %q", counts)
+	}
+}

@@ -1,0 +1,55 @@
+module main
+
+// A runtime integer becomes a register only when its bit pattern fits; the
+// exit status names the failing case (registers.md § 12.3).
+
+type Control register[8] msb-first {
+    Top: bit[4],
+    Low: bit[4],
+}
+
+type Wide register[16] big-endian {
+    A: bit[8],
+    B: bit[8],
+}
+
+fn Make(value: int32) Result[Control, ConversionError] {
+    return Ok(try Control(value))
+}
+
+fn Fits(value: int32) int {
+    let control := try Make(value) {
+        Err(_) => { return -1000 }
+    }
+    return int(uint8(control))
+}
+
+fn FitsWide(value: int32) int {
+    let wide := try Wide(value) {
+        Err(_) => { return -1000 }
+    }
+    return int(uint16(wide))
+}
+
+fn FitsUnsigned(value: uint16) int {
+    let control := try Control(value) {
+        Err(_) => { return -1000 }
+    }
+    return int(uint8(control))
+}
+
+fn main() int {
+    if Fits(-128) != 128 || Fits(-1) != 255 || Fits(0) != 0 || Fits(128) != 128 || Fits(255) != 255 {
+        return 1
+    }
+    if Fits(-129) != -1000 || Fits(256) != -1000 {
+        return 2
+    }
+    if FitsWide(-1) != 65535 || FitsWide(255) != 255 || FitsWide(65536) != -1000 || FitsWide(-32769) != -1000 {
+        return 3
+    }
+    if FitsUnsigned(255) != 255 || FitsUnsigned(256) != -1000 {
+        return 4
+    }
+    return 0
+}

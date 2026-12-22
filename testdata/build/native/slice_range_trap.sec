@@ -1,0 +1,21 @@
+module main
+
+// A range that starts beyond one past the last element panics before any
+// address is formed; one past the last element is an empty slice.
+
+fn Sum(items: ref int[]) int {
+    let mut total := 0
+    for item in items { total += item }
+    return total
+}
+
+fn Tail(items: ref int[], start: uint) int {
+    return Sum(ref items[start..])
+}
+
+fn main() int {
+    let values := [1, 2, 3]
+    let whole := ref values[..]
+    if Tail(ref whole[..], 3) != 0 { return 1 }
+    return Tail(ref whole[..], 4)
+}

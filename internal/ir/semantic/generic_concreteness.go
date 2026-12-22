@@ -26,7 +26,7 @@ func VerifyTypeConcreteness(table *TypeTable) error {
 			TypeEnum, TypeUnion, TypeStruct, TypeArray, TypeRegister, TypePlace,
 			TypeReference, TypeRawPointer, TypeSharedSlice, TypeMutableSlice,
 			TypeDynamicArray, TypeAtomic, TypeArena, TypeAllocationContext,
-			TypeUnitDimension, TypeStringView, TypeHardwareInstance:
+			TypeUnitDimension, TypeStringView, TypeHardwareInstance, TypeCSignature:
 		default:
 			return fmt.Errorf("generic concreteness: type !%d (%q) has unresolved or unrepresented kind %q", id, typ.Name, typ.Kind)
 		}

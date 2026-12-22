@@ -21,7 +21,7 @@ type Packet16 register[16] { Data: bit[16] }
 // and a register converts to an integer of at least its width.
 func TestMD110RegisterBitPatternConversions(t *testing.T) {
 	analyzer, errors := analyzeSourceWithAnalyzerRaw(t, md110Registers+`
-fn Build(small: int8, byteValue: uint8, wide: int16, any16: uint16, big: int32) Result[Packet8, ArithmeticError] {
+fn Build(small: int8, byteValue: uint8, wide: int16, any16: uint16, big: int32) Result[Packet8, ConversionError] {
     let a := Packet8(-1)
     let b := Packet8(255)
     let c := Packet8(small)
@@ -89,7 +89,7 @@ func TestMD110RegisterConversionRejections(t *testing.T) {
 	errors := analyzeSourceRaw(t, md110Registers+`
 type Count int32
 
-fn Bad(count: Count, p: Packet12) Result[Packet8, ArithmeticError] {
+fn Bad(count: Count, p: Packet12) Result[Packet8, ConversionError] {
     let a := Packet8(0x01FF)
     let b := Packet8(256)
     let c := Packet8(-129)

@@ -92,5 +92,11 @@ func (a *Analyzer) inferCompilerInternalFunction(expr *ast.CallExpression, known
 	if !valid {
 		return Type{Kind: InvalidType}, result, true
 	}
+	if known.ID == "CKF-STRING-SLICE-UNCHECKED" && !a.summaryPass {
+		if a.stringSubrangeCalls == nil {
+			a.stringSubrangeCalls = map[*ast.CallExpression]bool{}
+		}
+		a.stringSubrangeCalls[expr] = true
+	}
 	return a.refinedCompilerKnownType(known.Result), result, true
 }

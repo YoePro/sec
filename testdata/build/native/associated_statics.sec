@@ -1,0 +1,130 @@
+// Static storage and values owned by a type: `static let` in an impl is one
+// storage location named `Type.Name`, initialized at compile time.
+module main
+
+type Point struct {
+    x: int,
+    y: int,
+}
+
+impl Point {
+    static let Unit: Point := Point { x: 1, y: 2 }
+    static let mut Last: Point := Point { x: 0, y: 0 }
+}
+
+type Meter int
+
+impl Meter {
+    static let Ten: Meter := 10
+}
+
+enum Color int {
+    Red = 1,
+    Blue = 2,
+}
+
+impl Color {
+    static let Default: Color := Color.Blue
+}
+
+type Counter struct {
+    n: int,
+}
+
+let Base: int := 5
+
+// The declaration order below is not the dependency order.
+let Outer: int := Counter.Double + 1
+
+impl Counter {
+    static let Double: int := Counter.Single * 2
+    static let Single: int := Base + 1
+    static let Called: int := AddLimit(1)
+    static let Limit: int := 7
+    static let Name: string := "count"
+    static let Table: int[3] := [4, 5, 6]
+    static let mut Total: int := 1
+    static let mut Unset: int
+    static let mut Seen: int[3] := [0, 0, 0]
+
+    static fn Bump() int {
+        Counter.Total += 2
+        return Counter.Total
+    }
+
+    static property Twice: int {
+        get {
+            return Counter.Total * 2
+        }
+    }
+
+    property Next: int {
+        get {
+            return self.n + 1
+        }
+        set value {
+            self.n = value - 1
+        }
+    }
+}
+
+fn AddLimit(n: int) int {
+    return n + Counter.Limit
+}
+
+fn Add(n: ref mut int) void {
+    *n += 4
+}
+
+fn Local() int {
+    static let mut seen: int := 0
+    seen += 1
+    return seen
+}
+
+fn Values() int {
+    if Point.Unit.x + Point.Unit.y != 3 { return 1 }
+    if Meter.Ten != 10 { return 2 }
+    if Color.Default != Color.Blue { return 3 }
+    if Counter.Double != 12 { return 4 }
+    if Outer != 13 { return 5 }
+    if Counter.Called != 8 { return 6 }
+    if Counter.Name.Len != 5 { return 7 }
+    if Counter.Unset != 0 { return 8 }
+    let mut sum := 0
+    for v in Counter.Table {
+        sum += v
+    }
+    if sum != 15 { return 9 }
+    return 0
+}
+
+fn Storage() int {
+    if Counter.Bump() != 3 { return 11 }
+    if Counter.Twice != 6 { return 12 }
+    Counter.Total = 10
+    Add(ref mut Counter.Total)
+    let total := ref Counter.Total
+    if *total != 14 { return 13 }
+    let i := 2
+    Counter.Seen[i] = 7
+    Counter.Seen[i] += 1
+    if Counter.Seen[2] != 8 { return 14 }
+    Point.Last.x = 4
+    Point.Last.y += 2
+    if Point.Last.x + Point.Last.y != 6 { return 15 }
+    let mut c := Counter { n: 4 }
+    c.Next = c.Next + 5
+    if c.n != 9 { return 16 }
+    discard Local()
+    if Local() != 2 { return 17 }
+    return 0
+}
+
+fn main() int {
+    let values := Values()
+    if values != 0 {
+        return values
+    }
+    return Storage()
+}

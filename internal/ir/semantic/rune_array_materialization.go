@@ -25,8 +25,16 @@ func (fb *functionBuilder) buildRuneArrayMaterialization(call *ast.CallExpressio
 	token := member.Property.Token
 	loc := location(token)
 	allocation := plan.Allocation
-	if fb.owner.maxPackage < dynamicArrayLoweringPackage {
+	if !fb.owner.lowersDynamicArrays() {
 		return builtValue{}, fb.unsupported("string.ToRuneArray materialization (P18)", token)
+	}
+	if fb.owner.maxPackage < dynamicArrayLoweringPackage {
+		// The early native admission has no slice views (P26): the receiver
+		// is an immutable string value, so the runes are decoded from the
+		// value itself, as for a receiver that is no Place (P23 §§ 5, 10-11).
+		return fb.buildStringArrayMaterialization(call, member, sema.ResolvedStringArrayMaterializationPlan{
+			Element: "rune", Owner: plan.Owner, Allocation: allocation, ResultType: plan.ResultType,
+		})
 	}
 	if !plan.View.Checkable() || plan.View.MutableAuthority || allocation.Allocation == 0 || allocation.Transition.Domain == 0 ||
 		allocation.Transition.WhenAbsent != sema.BackingTransitionEstablishDomain || allocation.Transition.Growth != sema.BackingTransitionAdvanceEpoch {

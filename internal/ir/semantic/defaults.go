@@ -3,6 +3,8 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+	"slices"
+
 	"sec/internal/lexer"
 	"sec/internal/sema"
 )
@@ -105,6 +107,10 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 			_ = definition.Fields[index]
 		}
 		return fb.result(op, typeID), nil
+	case sema.UnionDefault:
+		return fb.buildUnionDefault(typ, resolution, loc, func(child sema.Type, resolved sema.DefaultResolution, _ string) (builtValue, error) {
+			return fb.buildResolvedDefaultPlan(child, resolved, loc, materializeArrays)
+		})
 	case sema.ArrayDefault:
 		// SEC-MLIR Package 14 sections 24-27: array defaults remain one compact
 		// semantic operation. Zero length never queries or constructs an element;
@@ -172,11 +178,54 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 		}
 		return fb.result(op, typeID), nil
 	}
-	if resolution.Kind == sema.EmptyDynamicArrayDefault && fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+	if resolution.Kind == sema.EmptyDynamicArrayDefault && fb.owner.lowersDynamicArrays() {
 		// P18 § 7: the canonical empty owner; no element, no allocation.
 		return fb.buildDynamicArrayEmpty(typeID, loc), nil
 	}
 	return builtValue{}, fb.unsupported("resolved default "+string(resolution.Kind)+" for "+typ.Name, lexer.Token{})
+}
+
+// buildUnionDefault constructs the variant marked `default` with the resolved
+// default of its payload or payload fields, each built by child. step names the
+// payload position below the union.
+// Rules: rules/types/default_values.md — § 33;
+// rules/mlir/packages/sec-mlir-dialect_package12.md — union construction.
+func (fb *functionBuilder) buildUnionDefault(typ sema.Type, resolution sema.DefaultResolution, loc Location, child func(typ sema.Type, resolved sema.DefaultResolution, step string) (builtValue, error)) (builtValue, error) {
+	typeID, err := fb.owner.internType(typ)
+	if err != nil {
+		return builtValue{}, err
+	}
+	definition, ok := fb.owner.unionDefinition(typeID)
+	index := slices.IndexFunc(typ.UnionVariants, func(variant sema.UnionVariant) bool { return variant.Name == resolution.Variant })
+	if !ok || index < 0 {
+		return builtValue{}, fmt.Errorf("union default of %s has no selected variant", typ.Name)
+	}
+	variant := typ.UnionVariants[index]
+	op := Operation{Kind: OpUnionConstruct, UnionVariant: UnionVariantIndex(index), Location: loc}
+	add := func(typ sema.Type, resolved sema.DefaultResolution, step string) error {
+		value, err := child(typ, resolved, step)
+		if err != nil {
+			return err
+		}
+		action := UnionPayloadConstructDirect
+		if ownedCopyClass(fb.owner.module, value.typ) == "trivial" && trivialDestruction(fb.owner.module, value.typ) {
+			action = UnionPayloadCopyTrivial
+		}
+		op.Operands, op.PayloadActions = append(op.Operands, value.id), append(op.PayloadActions, action)
+		return nil
+	}
+	if resolution.Payload != nil && variant.Payload != nil {
+		if err := add(*variant.Payload, *resolution.Payload, "payload"); err != nil {
+			return builtValue{}, err
+		}
+	}
+	for i, field := range resolution.Fields {
+		if err := add(variant.PayloadFields[i].Type, field.Value, fmt.Sprintf("field%d", i)); err != nil {
+			return builtValue{}, err
+		}
+		op.UnionFields = append(op.UnionFields, definition.Variants[index].PayloadFields[i].Name)
+	}
+	return fb.result(op, typeID), nil
 }
 
 // typeContainsArena reports an Arena reached through named types, struct

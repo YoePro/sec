@@ -3,6 +3,8 @@ package sema
 import (
 	"fmt"
 	"math/big"
+	"strings"
+
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
@@ -187,6 +189,11 @@ func (a *Analyzer) validateImplTarget(impl *ast.ImplStatement) (Type, bool) {
 			a.addErrorAtTokenWithMetadata(impl.Target.Token, "",
 				"A unit is always referenced as <Unit> (MD-040); write impl <"+impl.Target.Name+"> for its metadata and conversion functions.",
 				"impl %s does not name an ordinary type; %s is a unit", impl.Target.Name, impl.Target.Name)
+			return Type{}, false
+		}
+		if impl.NestedOwner != "" {
+			nested := strings.TrimPrefix(impl.Target.Name, impl.NestedOwner+".")
+			a.addErrorAtToken(impl.Target.Token, "nested impl target %s is not owned by %s", nested, impl.NestedOwner)
 			return Type{}, false
 		}
 		a.addErrorAtToken(impl.Target.Token, "unknown impl target %s", impl.Target.Name)

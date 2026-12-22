@@ -76,6 +76,16 @@ def Sec_RawPtrFromUIntOp : Sec_Op<"raw_ptr.from_uint", [Pure]> {
   let hasVerifier = 1;
 }
 
+// `.Ptr` through a safe reference (raw_pointers.md § 17(7)): the address of
+// the dereferenced Place, or of its first element for a fixed array. The
+// pointer keeps no borrow authority.
+def Sec_RawPtrFromPlaceOp : Sec_Op<"raw_ptr.from_place"> {
+  let summary = "Raw address of a Place reached through a safe reference";
+  let arguments = (ins AnyType:$place);
+  let results = (outs AnyType:$pointer);
+  let hasVerifier = 1;
+}
+
 // `.Ptr` of a field or fixed-array element Place (raw_pointers.md
 // § 17(7)-(9)): the address of the declaration-ordinal field of a struct
 // pointee, or of element `index` of a fixed-array pointee. Neither checks

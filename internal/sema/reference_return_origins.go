@@ -27,6 +27,7 @@ func (a *Analyzer) symbolizeFunctionReturnOrigin(origin localReferenceOrigin) lo
 	origin = localOriginWithPlaces(origin, symbolic)
 	origin.Local = false
 	origin.MatchScoped = false
+	a.symbolizeReturnedArenas(&origin)
 	origin.Unknown = origin.Unknown || unknown
 	origin.Ambiguous = origin.Ambiguous || origin.Unknown
 	for path, child := range origin.Contained {
@@ -117,6 +118,7 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 		}
 	}
 	result = localOriginWithPlaces(result, instantiatedPlaces)
+	a.instantiateReturnedArenas(&result, summary, actualOrigins, args)
 	result.Unknown = result.Unknown || unknown
 	result.Ambiguous = result.Ambiguous || result.Unknown
 	if len(summary.Contained) > 0 {

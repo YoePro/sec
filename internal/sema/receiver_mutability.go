@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"strings"
+
+	"sec/internal/ast"
+)
 
 type implReceiverBody struct {
 	Target   Type
@@ -241,28 +245,7 @@ func (a *Analyzer) statementWritesTargetMember(stmt ast.Statement, target Type, 
 	}
 	switch stmt := stmt.(type) {
 	case *ast.MatchStatement:
-		if stmt.Match == nil {
-			return false
-		}
-		if a.expressionCallsMutableTargetMethod(stmt.Match.Subject, target, shadowed) {
-			return true
-		}
-		for _, arm := range stmt.Match.Arms {
-			if arm == nil {
-				continue
-			}
-			armShadowed := shadowed
-			if arm.Pattern != nil && arm.Pattern.Binding != nil && arm.Pattern.Binding.Name != nil {
-				armShadowed = copyBoolMap(shadowed)
-				armShadowed[arm.Pattern.Binding.Name.Value] = true
-			}
-			if a.expressionCallsMutableTargetMethod(arm.Guard, target, armShadowed) || a.expressionCallsMutableTargetMethod(arm.Body, target, armShadowed) ||
-				arm.ReturnBody != nil && a.expressionCallsMutableTargetMethod(arm.ReturnBody.Value, target, armShadowed) ||
-				a.blockWritesTargetMember(arm.BlockBody, target, memberNames, armShadowed) {
-				return true
-			}
-		}
-		return false
+		return stmt.Match != nil && a.matchWritesTargetMember(stmt.Match, target, memberNames, shadowed)
 	case *ast.LetStatement:
 		return stmt.Ownership == ast.OwnershipMove && isSelfMemberProjection(stmt.Value) || a.expressionCallsMutableTargetMethod(stmt.Value, target, shadowed)
 	case *ast.LetGroupStatement:
@@ -280,7 +263,10 @@ func (a *Analyzer) statementWritesTargetMember(stmt ast.Statement, target Type, 
 	case *ast.ExpressionStatement:
 		return a.expressionCallsMutableTargetMethod(stmt.Expression, target, shadowed)
 	case *ast.DiscardStatement:
-		return isSelfMemberProjection(stmt.Value) || a.expressionCallsMutableTargetMethod(stmt.Value, target, shadowed)
+		// Only discarding an owned stored member ends its ownership; an
+		// observed property or a trivially destructible field changes nothing.
+		member, stored := a.receiverPathType(stmt.Value, target, shadowed)
+		return isSelfMemberProjection(stmt.Value) && stored && !TriviallyDestructible(member) || a.expressionCallsMutableTargetMethod(stmt.Value, target, shadowed)
 	case *ast.AssertStatement:
 		return a.expressionCallsMutableTargetMethod(stmt.Condition, target, shadowed)
 	case *ast.ReturnStatement:
@@ -294,7 +280,7 @@ func (a *Analyzer) statementWritesTargetMember(stmt ast.Statement, target Type, 
 				loopShadowed[binding.Name] = true
 			}
 		}
-		return a.expressionCallsMutableTargetMethod(stmt.Iterable, target, shadowed) || a.expressionCallsMutableTargetMethod(stmt.Step, target, shadowed) || a.blockWritesTargetMember(stmt.Body, target, memberNames, loopShadowed)
+		return a.iteratesReceiverIterator(stmt.Iterable, target, shadowed) || a.expressionCallsMutableTargetMethod(stmt.Iterable, target, shadowed) || a.expressionCallsMutableTargetMethod(stmt.Step, target, shadowed) || a.blockWritesTargetMember(stmt.Body, target, memberNames, loopShadowed)
 	case *ast.WhileStatement:
 		return a.expressionCallsMutableTargetMethod(stmt.Condition, target, shadowed) || a.blockWritesTargetMember(stmt.Body, target, memberNames, shadowed)
 	case *ast.DeferStatement:
@@ -369,7 +355,24 @@ func (a *Analyzer) expressionCallsMutableTargetMethod(expr ast.Expression, targe
 	case *ast.ErrExpression:
 		return a.expressionCallsMutableTargetMethod(expr.Value, target, shadowed)
 	case *ast.TryExpression:
-		return a.expressionCallsMutableTargetMethod(expr.Expression, target, shadowed)
+		if a.expressionCallsMutableTargetMethod(expr.Expression, target, shadowed) {
+			return true
+		}
+		for _, handler := range expr.Handlers {
+			if handler != nil && a.tryHandlerWritesTargetMember(handler, target, shadowed) {
+				return true
+			}
+		}
+	case *ast.MatchExpression:
+		return a.matchWritesTargetMember(expr, target, targetAssignableMemberNames(target), shadowed)
+	case *ast.BlockExpression:
+		return a.blockWritesTargetMember(expr.Body, target, targetAssignableMemberNames(target), shadowed)
+	case *ast.InterpolatedStringLiteral:
+		for _, part := range expr.Parts {
+			if part.Expression != nil && a.expressionCallsMutableTargetMethod(part.Expression, target, shadowed) {
+				return true
+			}
+		}
 	case *ast.MemberExpression:
 		if receiver, ok := expr.Object.(*ast.Identifier); ok && receiver.Value == "self" && expr.Property != nil {
 			if property, found := a.lookupResolvedProperty(target, expr.Property.Value); found && !property.Static && property.GetterCallable != nil && property.GetterCallable.ReceiverMutable {
@@ -398,7 +401,7 @@ func (a *Analyzer) expressionCallsMutableTargetMethod(expr ast.Expression, targe
 			}
 		}
 	case *ast.CallExpression:
-		if a.callRequiresMutableTargetReceiver(expr, target) {
+		if a.callRequiresMutableTargetReceiver(expr, target, shadowed) {
 			return true
 		}
 		if a.expressionCallsMutableTargetMethod(expr.Callee, target, shadowed) {
@@ -413,24 +416,155 @@ func (a *Analyzer) expressionCallsMutableTargetMethod(expr ast.Expression, targe
 	return false
 }
 
-// callRequiresMutableTargetReceiver recognizes a call to a mutable method on self.
-// Rules: rules/declarations/impl.md — §8; rules/declarations/properties.md — §8;
-// rules/memory/borrowing.md — §7.
-func (a *Analyzer) callRequiresMutableTargetReceiver(call *ast.CallExpression, target Type) bool {
-	member, ok := call.Callee.(*ast.MemberExpression)
-	if !ok || member.Property == nil {
+// iteratesReceiverIterator reports a loop that advances an iterator stored in
+// the receiver: every Next changes it.
+// Rules: rules/control-flow/flowcontrol_for.md — §37; rules/declarations/impl.md — §8.
+func (a *Analyzer) iteratesReceiverIterator(iterable ast.Expression, target Type, shadowed map[string]bool) bool {
+	iterator, stored := a.receiverPathType(iterable, target, shadowed)
+	if !stored || iterator.Kind == ReferenceType && !iterator.ReferenceMutable {
 		return false
 	}
-	receiver, ok := member.Object.(*ast.Identifier)
-	if !ok || receiver.Value != "self" {
-		return false
+	_, _, _, ok := a.compilerKnownIterator(iterator)
+	return ok
+}
+
+// matchWritesTargetMember reports a match whose subject, guards or arms need a
+// mutable receiver.
+// Rules: rules/declarations/impl.md — §8; rules/memory/borrowing.md — §7.
+func (a *Analyzer) matchWritesTargetMember(match *ast.MatchExpression, target Type, memberNames map[string]bool, shadowed map[string]bool) bool {
+	if a.expressionCallsMutableTargetMethod(match.Subject, target, shadowed) {
+		return true
 	}
-	for _, function := range a.functions[target.Name+"."+member.Property.Value] {
-		if function.ImplTarget == target.Name && function.ReceiverMutable {
+	for _, arm := range match.Arms {
+		if arm == nil {
+			continue
+		}
+		armShadowed := shadowed
+		if arm.Pattern != nil && arm.Pattern.Binding != nil && arm.Pattern.Binding.Name != nil {
+			armShadowed = copyBoolMap(shadowed)
+			armShadowed[arm.Pattern.Binding.Name.Value] = true
+		}
+		if a.expressionCallsMutableTargetMethod(arm.Guard, target, armShadowed) || a.expressionCallsMutableTargetMethod(arm.Body, target, armShadowed) ||
+			arm.ReturnBody != nil && a.expressionCallsMutableTargetMethod(arm.ReturnBody.Value, target, armShadowed) ||
+			a.blockWritesTargetMember(arm.BlockBody, target, memberNames, armShadowed) {
 			return true
 		}
 	}
 	return false
+}
+
+// tryHandlerWritesTargetMember reports a try handler whose guard or body needs
+// a mutable receiver.
+// Rules: rules/declarations/impl.md — §8; rules/memory/borrowing.md — §7.
+func (a *Analyzer) tryHandlerWritesTargetMember(handler *ast.TryHandler, target Type, shadowed map[string]bool) bool {
+	inner := copyBoolMap(shadowed)
+	if handler.ErrPattern != nil && handler.ErrPattern.Binding != nil && handler.ErrPattern.Binding.Name != nil {
+		inner[handler.ErrPattern.Binding.Name.Value] = true
+	}
+	if pattern, ok := handler.Pattern.(*ast.ErrExpression); ok {
+		if name, named := pattern.Value.(*ast.Identifier); named {
+			inner[name.Value] = true
+		}
+	}
+	return a.expressionCallsMutableTargetMethod(handler.Guard, target, inner) || a.expressionCallsMutableTargetMethod(handler.Body, target, inner) ||
+		handler.ReturnBody != nil && a.expressionCallsMutableTargetMethod(handler.ReturnBody.Value, target, inner) ||
+		a.blockWritesTargetMember(handler.BlockBody, target, targetAssignableMemberNames(target), inner)
+}
+
+// callRequiresMutableTargetReceiver recognizes a call that changes the
+// receiver: a mutable method on self, or a mutating method or compiler-known
+// operation on a stored field or element reached from self.
+// Rules: rules/declarations/impl.md — §8; rules/declarations/properties.md — §8;
+// rules/memory/borrowing.md — §7.
+func (a *Analyzer) callRequiresMutableTargetReceiver(call *ast.CallExpression, target Type, shadowed map[string]bool) bool {
+	if name, bare := call.Callee.(*ast.Identifier); bare {
+		// A bare method name calls it on the implicit self (impl.md § 8).
+		if shadowed[name.Value] {
+			return false
+		}
+		for _, function := range a.functions[target.Name+"."+name.Value] {
+			if function.ImplTarget == target.Name && !function.Static && function.ReceiverMutable {
+				return true
+			}
+		}
+		return false
+	}
+	member, ok := call.Callee.(*ast.MemberExpression)
+	if !ok || member.Property == nil {
+		return false
+	}
+	receiver, ok := a.receiverPathType(member.Object, target, shadowed)
+	if !ok {
+		return false
+	}
+	if receiver.Kind == ReferenceType {
+		if !receiver.ReferenceMutable {
+			return false
+		}
+		receiver = dereferenceType(receiver)
+	}
+	name, _, _ := strings.Cut(receiver.Name, "[")
+	for _, function := range a.functions[name+"."+member.Property.Value] {
+		if function.ImplTarget == name && function.ReceiverMutable {
+			return true
+		}
+	}
+	known, exists := compilerKnownMember(receiver, member.Property.Value, false)
+	if !exists || known.Kind != CompilerKnownMethod {
+		return false
+	}
+	switch known.ID {
+	case "CKM-ARENA-NEW", "CKM-ARENA-ALLOC", "CKM-ARENA-RESET", "CKM-ARENA-RELEASE":
+		return true
+	}
+	return known.MutatesReceiver()
+}
+
+// receiverPathType is the declared type of self, an implicit receiver field, or
+// a path of stored fields and elements below them.
+// Rules: rules/declarations/impl.md — §8; rules/declarations/names_scopes_visibility.md — §17.
+func (a *Analyzer) receiverPathType(expr ast.Expression, target Type, shadowed map[string]bool) (Type, bool) {
+	field := func(owner Type, name string) (Type, bool) {
+		owner = dereferenceType(owner)
+		if declared, ok := a.types[owner.Name]; ok && len(owner.Fields) == 0 {
+			owner = declared
+		}
+		for _, field := range owner.Fields {
+			if field.Name == name {
+				return field.Type, true
+			}
+		}
+		return Type{}, false
+	}
+	switch expr := expr.(type) {
+	case *ast.Identifier:
+		if expr.Value == "self" {
+			return target, true
+		}
+		if shadowed[expr.Value] {
+			return Type{}, false
+		}
+		return field(target, expr.Value)
+	case *ast.MemberExpression:
+		owner, ok := a.receiverPathType(expr.Object, target, shadowed)
+		if !ok || expr.Property == nil {
+			return Type{}, false
+		}
+		return field(owner, expr.Property.Value)
+	case *ast.IndexExpression:
+		owner, ok := a.receiverPathType(expr.Left, target, shadowed)
+		if !ok {
+			return Type{}, false
+		}
+		owner = dereferenceType(owner)
+		if (owner.Kind == ArrayType || owner.Kind == SliceType) && owner.Element != nil {
+			return *owner.Element, true
+		}
+		if count := len(owner.TypeArgs); count != 0 && (owner.Name == "list" || owner.Name == "map") {
+			return owner.TypeArgs[count-1], true
+		}
+	}
+	return Type{}, false
 }
 
 // addStatementDeclarationsToShadowed tracks local declarations that hide implicit member names.

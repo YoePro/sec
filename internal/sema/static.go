@@ -28,6 +28,9 @@ func (a *Analyzer) predeclareModuleStaticStorage(program *ast.Program) {
 			declarations = []*ast.LetStatement{statement}
 		case *ast.LetGroupStatement:
 			declarations = statement.Lets
+		case *ast.ImplStatement:
+			a.predeclareAssociatedStatics(statement)
+			return
 		default:
 			return
 		}
@@ -45,6 +48,55 @@ func (a *Analyzer) predeclareModuleStaticStorage(program *ast.Program) {
 			a.predeclaredStatic[sourceTokenLocation(declaration.Name.Token)] = true
 		}
 	})
+}
+
+// predeclareAssociatedStatics makes the explicitly typed static storage of an
+// impl visible before any initializer reads it, whichever comes first in the
+// source. A generic owner's storage belongs to its specializations and keeps
+// its place in source order.
+// Rules: rules/declarations/static.md — §§ 6, 16.
+func (a *Analyzer) predeclareAssociatedStatics(impl *ast.ImplStatement) {
+	if impl == nil || impl.Target == nil || len(a.types[impl.Target.Name].GenericParameters) > 0 {
+		return
+	}
+	for _, member := range impl.Members {
+		let, ok := member.(*ast.LetStatement)
+		if !ok || !let.Static || let.Name == nil || let.Type == nil {
+			continue
+		}
+		name := impl.Target.Name + "." + let.Name.Value
+		if _, exists := a.symbols.lookup(name); exists {
+			continue
+		}
+		var typ Type
+		a.withImplTarget(impl.Target.Name, func() {
+			if _, known := a.types[a.resolveTypeName(let.Type.Name)]; known {
+				typ, ok = a.resolveType(let.Type)
+			} else {
+				ok = false
+			}
+		})
+		if !ok {
+			continue
+		}
+		symbol := Symbol{Name: name, Type: typ, Mutable: let.Mutable, Token: let.Name.Token, Storage: StorageOriginStatic, Local: false}
+		a.symbols.set(name, symbol)
+		if a.predeclaredAssociated == nil {
+			a.predeclaredAssociated = map[string]lexer.Token{}
+		}
+		a.predeclaredAssociated[name] = let.Name.Token
+	}
+}
+
+// withdrawRejectedStatics removes the predeclared names of impl members that
+// registration rejected, such as one in a foreign impl or in conflict with a
+// field, so nothing can read them.
+// Rules: rules/declarations/static.md — §§ 6, 13.
+func (a *Analyzer) withdrawRejectedStatics() {
+	for name := range a.predeclaredAssociated {
+		a.symbols.del(name)
+	}
+	a.predeclaredAssociated = nil
 }
 
 func (a *Analyzer) validateStaticInitialization(program *ast.Program) {

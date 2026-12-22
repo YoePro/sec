@@ -69,8 +69,37 @@ func (fact ResolvedLifetimeFact) DisplayLines() []string {
 			lines = append(lines, "- invalidation: ends the reference's validity at "+strings.Join(sites, ", ")+"; a later use is rejected")
 		}
 	}
+	lines = append(lines, fact.guaranteeLines()...)
 	lines = append(lines, fmt.Sprintf("- retained by: `%s`; %s", fact.Holder, lifetimeDependencyEndSpelling(fact.Ends)))
 	return lines
+}
+
+// guaranteeLines keeps what the language promises about a use apart from how
+// the selected plan represents the reference; the second may change with the
+// target or profile, the first may not.
+// Rules: rules/memory/reference_model.md — §§ 33–34, 45, 79(2), 79(4).
+func (fact ResolvedLifetimeFact) guaranteeLines() []string {
+	switch fact.Validity {
+	case ReferenceValidityProven:
+		representation := "one address"
+		if fact.View {
+			representation = "an address and a length"
+		}
+		return []string{
+			"- guarantee: every accepted use reaches the live referent; proven at compile time, no validity check at run time",
+			"- representation: " + representation,
+		}
+	case ReferenceValidityDynamicEpoch:
+		representation := fmt.Sprintf("an address, the location of the Arena's current epoch and the expected %d-bit epoch", fact.EpochBits)
+		if fact.View {
+			representation = "none selected yet for a slice in Arena storage (MD-167)"
+		}
+		return []string{
+			"- guarantee: every use reaches the live referent or panics with `InvalidReferenceGeneration`; each access is checked at run time",
+			"- representation: " + representation,
+		}
+	}
+	return nil
 }
 
 // lifetimeDependencyEndSpelling labels the canonical borrow-end presentation.

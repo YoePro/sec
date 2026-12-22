@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"sec/internal/ir/semantic"
@@ -111,19 +112,34 @@ func TestGenericExecutableEmissionBoundary(t *testing.T) {
 	}
 }
 
-// A valid constraint call whose concrete method body does not lower yet stops
-// at the source-to-IR capability boundary; it is never emitted as runtime
-// dictionary lookup, erased dispatch, or an invented fallback call.
-// Rules: rules/compiler/generics_lowering.md — §§3–4,8.
-func TestGenericConstraintImplementationBoundary(t *testing.T) {
+// A constraint call is a direct call of the method the concrete argument
+// implements the requirement with: no dictionary, no interface value and no
+// dispatch reaches the module.
+// Rules: rules/compiler/monomorphization.md — §§10.2–10.3;
+// rules/compiler/generics_lowering.md — §§3–4,8.
+func TestGenericConstraintCallsAreDirect(t *testing.T) {
 	for _, width := range []uint16{32, 64} {
 		m, err := executableGenericInput(t, "constraint_boundary.sec", width)
-		var gap *semantic.UnsupportedFeatureError
-		if m != nil || !errors.As(err, &gap) {
-			t.Fatalf("expected named implementation boundary, got %v, %v", m, err)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if gap.Location.Line == 0 || gap.Feature != "instance method call without receiver facts" {
-			t.Fatal("implementation boundary lost provenance", gap)
+		size, direct := semantic.FunctionID(""), 0
+		for _, fn := range m.Functions {
+			if strings.Contains(string(fn.ID), "Size") {
+				size = fn.ID
+			}
+		}
+		for _, fn := range m.Functions {
+			for _, block := range fn.Blocks {
+				for _, op := range block.Operations {
+					if op.Kind == semantic.OpDirectCall && size != "" && op.Callee == size {
+						direct++
+					}
+				}
+			}
+		}
+		if direct != 1 {
+			t.Fatalf("width %d: %d direct calls of %q, want 1", width, direct, size)
 		}
 	}
 }

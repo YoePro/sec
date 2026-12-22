@@ -64,7 +64,7 @@ func sharedStorableExclusions(typ Type, path []string, visiting map[string]bool)
 	switch typ.Kind {
 	case ReferenceType, SliceType, StringViewType:
 		return reject(SharedStorableLocalReference, "type contains a process-local borrow or view")
-	case RawPtrType, FunctionType:
+	case RawPtrType, FunctionType, ForeignFunctionType:
 		return reject(SharedStorableLocalAddress, "type carries a process-local address or callable environment")
 	case StringType:
 		return reject(SharedStorableOwnedStorage, "string requires process-local owned storage")

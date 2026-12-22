@@ -290,7 +290,11 @@ func parameterListLayoutReplacement(text string, document cst.Document, groupInd
 			multiline.WriteString("\n")
 		}
 		multiline.WriteString(parameter)
-		multiline.WriteString(",")
+		// The bare `...` of a C variadic signature ends the list and is no
+		// parameter (ffi.md §§ 26, 51): nothing follows it.
+		if parameter != "..." {
+			multiline.WriteString(",")
+		}
 		if !packed || index+1 == len(parameters) || rowStart[index+1] {
 			multiline.WriteString("\n")
 		} else {

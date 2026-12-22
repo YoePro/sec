@@ -1,0 +1,51 @@
+module main
+
+type Node struct {
+    value: int,
+    other: int
+}
+
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}
+
+fn Make(arena: ref mut Arena, start: int) Result[ref mut int, AllocationError] {
+    let cell := try arena.New[int]()
+    *cell = start
+    return Ok(cell)
+}
+
+fn Through(arena: ref mut Arena) Result[ref mut int, AllocationError] {
+    let cell := try Make(ref mut arena, 5)
+    *cell += 1
+    return Ok(cell)
+}
+
+fn Part(arena: ref mut Arena) Result[ref mut int, AllocationError] {
+    let node := try arena.New[Node]()
+    node.other = 4
+    return Ok(ref mut node.other)
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let first := try Make(ref mut arena, 3)
+    let second := try Through(ref mut arena)
+    if *first != 3 || *second != 6 {
+        return Ok(1)
+    }
+    let part := try Part(ref mut arena)
+    *part += 1
+    if *part != 5 {
+        return Ok(2)
+    }
+    arena.Reset()
+    let again := try Make(ref mut arena, 8)
+    if *again != 8 {
+        return Ok(3)
+    }
+    return Ok(0)
+}

@@ -45,6 +45,11 @@ const (
 	// or past the byte count has is false and the other results are zero.
 	OpStringByteAt     OpKind = "string.byte-at"
 	OpStringDecodeNext OpKind = "string.decode-next"
+	// OpStringSubrangeUnchecked is the core-private slice of Trim and Split
+	// (schema 19 § 8): (source, uint start byte, uint end byte) yields a
+	// string sharing the backing of its source. Core proves start <= end
+	// <= source.SizeOf and scalar alignment; nothing is checked or allocated.
+	OpStringSubrangeUnchecked OpKind = "string.subrange-unchecked"
 )
 
 // stringValuePackage is the first package level with string value
@@ -360,6 +365,9 @@ func verifyStringValueOperation(types *TypeTable, op Operation, values map[Value
 	if op.Kind == OpStringByteAt || op.Kind == OpStringDecodeNext {
 		return verifyStringPayloadRead(types, op, values, isString)
 	}
+	if op.Kind == OpStringSubrangeUnchecked {
+		return verifyStringSubrange(types, op, values, isString)
+	}
 	if len(op.Results) != 1 || len(op.Successors) != 0 {
 		return fmt.Errorf("%s requires exactly one result", op.Kind)
 	}
@@ -412,6 +420,54 @@ func verifyStringSearchOperation(types *TypeTable, op Operation, values map[Valu
 	}
 	if found, ok := types.Lookup(op.Results[1].Type); !isUint(op.Results[0].Type) || !ok || found.Kind != TypeBool {
 		return fmt.Errorf("%s must yield uint index and bool found", op.Kind)
+	}
+	return nil
+}
+
+// buildStringSubrange lowers the core-private __StringSliceUnchecked(value,
+// start, end): the three operands once, in source order, then one
+// allocation-free subrange that shares the source's backing.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v19.md — § 8;
+// rules/mlir/packages/sec-mlir-dialect_package23.md — § 15.
+func (fb *functionBuilder) buildStringSubrange(call *ast.CallExpression) (builtValue, error) {
+	stringType := fb.owner.module.Types.Intern(Type{Kind: TypeString, Name: "string"})
+	uintType := fb.owner.module.Types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
+	source, err := fb.buildStringOperand(call.Arguments[0], call.Token)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if source.typ != stringType {
+		if source, err = fb.readStringThroughReceiver(source, stringType, call.Token); err != nil {
+			return builtValue{}, err
+		}
+	}
+	operands := []ValueID{source.id}
+	for _, argument := range call.Arguments[1:] {
+		bound, err := fb.buildExpr(argument, uintType)
+		if err != nil {
+			return builtValue{}, err
+		}
+		operands = append(operands, bound.id)
+	}
+	return fb.result(Operation{Kind: OpStringSubrangeUnchecked, Operands: operands, Location: location(call.Token)}, stringType), nil
+}
+
+// verifyStringSubrange checks string.subrange-unchecked: a string value and
+// two uint byte offsets yield one string.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v19.md — § 8.
+func verifyStringSubrange(types *TypeTable, op Operation, values map[ValueID]Value, isString func(ValueID) bool) error {
+	isUint := func(id ValueID) bool {
+		typ, ok := types.Lookup(values[id].Type)
+		return ok && typ.Kind == TypeUint && typ.Name == "uint" && typ.TargetSize
+	}
+	if len(op.Operands) != 3 || !isString(op.Operands[0]) || !isUint(op.Operands[1]) || !isUint(op.Operands[2]) {
+		return fmt.Errorf("%s requires a string value and two uint byte offsets", op.Kind)
+	}
+	if len(op.Results) != 1 || len(op.Successors) != 0 {
+		return fmt.Errorf("%s requires exactly one result", op.Kind)
+	}
+	if result, ok := types.Lookup(op.Results[0].Type); !ok || result.Kind != TypeString {
+		return fmt.Errorf("%s must return string", op.Kind)
 	}
 	return nil
 }

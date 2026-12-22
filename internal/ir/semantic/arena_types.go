@@ -37,7 +37,7 @@ func (t *TypeTable) InternAllocationContext() TypeID {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 51-64;
 // rules/memory/allocation.md — § 28A(4).
 func (b *builder) lowersAllocationContexts() bool {
-	return b.maxPackage >= arenaLoweringPackage || b.nativeStrings || b.nativeOwnedArena
+	return b.maxPackage >= arenaLoweringPackage || b.nativeStrings || b.nativeOwnedArena || b.nativeDynamicArrays
 }
 
 // internArenaType maps Sema's builtin separately from ordinary empty structs;

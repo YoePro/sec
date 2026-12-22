@@ -195,6 +195,9 @@ integrations:
       - "Generic impl explicit conformance (2026-11-23): method signatures and static category, property types/accessors/fallibility/error contracts and event payloads are checked in the owning generic scope and after concrete substitution. Associated properties/events and interface requirements share detached substitution; generic fallible-setter errors retain their declaration scope and specialize through inherited interfaces with reordered arguments. Invalid/missing members and structural-only conformance remain rejected. Source-backed Sema, public compiler JSON and LSP regressions cover valid int/bool instances, inherited E: error setters, template isolation and nine registered member failures with requirement locations. Generic instantiation is extracted from analyzer.go into generic_type_instances.go; this closes frontend conformance, not the separately tracked generic member lowering/composition or guaranteed generic-body operations."
       - "MD-117 call-site tooling complete (2026-11-27; functions.md section 38A(10), correction section 10(3)): hover and signature help consume selected ordered types and concrete pointwise receiving signatures for resolved pack calls. Incomplete and unresolved calls show the visible declared template set, explicitly withholding unknown concrete pack types and overload selection. Shared, mutable and owning receiving modes, fixed generic parameters, free functions, static and instance methods are preserved; ordinary or mixed overload sets retain their normal tooling. Formatter/CST/parser round-trip ...Types, ...ref Types, ...ref mut Types and <-values... without changing array/spread grammar; syntax reference and diagnostics retain template location, concrete instantiation and argument position. Existing formatter, diagnostic and signature-help evidence is retained; source-backed hover regressions cover incomplete, unresolved, ambiguous, generic-owner/fixed-argument and resolved calls. This closes the existing call-site-tooling item only; other generic and native implementation work remains separately tracked."
       - "MD-053 generic templates (generics.md § 14, monomorphization.md §§ 5.4, 12.5; rules/corrections/applied/MD-053-constraint-effect-guarantees-correction-2026-12-01-20261201.md §§ 3(5), 5): a constraint-member call in a guaranteed template contributes exactly the requirement's declared guarantees (today it stays unknown); missing guarantees are rejected even when one specialization satisfies them, generic interface conformance proves the guarantee for every substitution, and concrete specialization may only refine inferred effects (MD053-T27-T32)"
+      - "specialize static storage independently for every concrete generic instantiation (2026-12-22: native generic_statics.sec; static_instances.go)"
+      - "complete generic-union layout, match, ownership, destruction, Semantic IR, and backend lowering after substitution (2026-12-22: native tagged_values.sec and result_references.sec for generic payloads; an owned payload of a generic union is released once (generic_owned_unions.sec))"
+      - "prevent unresolved generic parameters or constraints from reaching ABI, FFI, Sec MLIR, LLVM, or any representation-dependent lowering (2026-12-22: Semantic IR refuses an uninstantiated parameter type before Sec MLIR; TestGenericClosureRejectsConditionalExecutableOwnership, layout_readiness tests)"
     partial:
       - "Cross-module symbol identities partial (2026-11-19): imported functions, static/instance methods and property accessors use the defining module's canonical FunctionID (util::Counter.Make(int)) and the deterministic BinarySymbol sec_sym_<sha256>. Specializations of imported generics are instantiated per module with private/internal linkage; type identities drop the doubled module qualifier. Remaining: static storage across modules (blocked on cross-module module-level bindings, frontend.modules) and concrete type symbols where a backend needs them."
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete generic named-type contracts, implementation-member composition, Semantic IR, deterministic symbols, ABI, and lowering beyond the implemented concrete frontend identity, carrier substitution, and ordinary explicit conversions"
@@ -205,12 +208,9 @@ integrations:
       - complete generic interface inheritance validation across modules and canonical cross-module specialization identity beyond the implemented local concrete requirement substitution
       - extend constraint-guaranteed generic-body operations beyond implemented instance method calls to interface properties, events, static requirements, operators, ownership capabilities, defaultability, and copyability
       - complete generic primary and impl extends member composition for every substituted member category
-      - specialize static storage independently for every concrete generic instantiation
-      - complete generic-union layout, match, ownership, destruction, Semantic IR, and backend lowering after substitution
       - complete generic-enum representation-dependent substitution, match and switch provenance, Semantic IR identity, deterministic symbols, Sec MLIR, ABI, FFI, and backend lowering
       - implement the canonical InstantiationGraph termination model, distinguishing finite canonical cycles, recursive by-value layout, proven distinct-key non-convergence, and compiler resource limits; current recursive-storage diagnostics cover only represented subsets
       - represent generic templates and canonical concrete instances explicitly in Semantic IR with declaration identity, ordered arguments, resolved constraints, substitution, and source provenance
-      - prevent unresolved generic parameters or constraints from reaching ABI, FFI, Sec MLIR, LLVM, or any representation-dependent lowering
       - add the complete revision-2.0 parser, Sema, formatter, LSP, interface, ownership, recursion, Semantic IR, ABI, and backend regression matrix
     verification:
       - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=120s; go test -race ./internal/sema -run '^Test(GenericInterface|InterfaceView|GenericSpecializationsCarryConcreteEffects|ChildPanicDomains|CallGraphWorkspaceIndex)' -count=1 -timeout=90s; go test ./cmd/compiler ./cmd/lsp -run '^Test(GenericInterface|Interface)' -count=1 -timeout=120s; go vet ./internal/sema ./cmd/compiler
@@ -381,13 +381,14 @@ integrations:
         scalar plans and schemas 11–13; malformed executable types are verifier
         failures rather than valid-but-unsupported lowering capabilities.
       - prevent unresolved generic parameters, partially specialized nominal types, and unresolved generic constraint operations from entering canonical compiler-generated executable Sec MLIR
+      - "ensure generic constraint lowering never introduces hidden runtime dictionaries, type descriptors, type erasure, implicit boxing, or runtime reflection (2026-12-22: a constraint call resolves to one direct concrete call; TestGenericConstraintCallsAreDirect, native constraint_calls.sec)"
+      - "ensure valid-but-unimplemented generic lowering paths fail as implementation gaps instead of language errors or weakened fallback semantics (2026-12-22: every missing path is an UnsupportedFeatureError reported as compiler-capability, never a language error)"
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): implement canonical Sec 0.1 generic enum Semantic IR, Sec MLIR, lowering, diagnostics, and backend tests beyond the implemented parser and Sema subset"
     remaining:
       - "MD-117 concrete lowering: consume verified ordered pack specializations and expanded concrete callable signatures without redoing inference or adding erased pack ABIs, boxing, hidden heap allocation or runtime dictionaries; preserve effects, source evaluation and cleanup supplied by the semantic owners (correction §§9,14(6); generics_lowering.md §§3,7)."
       - consume canonical InstantiationIdentity and concrete specialization facts from compiler.monomorphization without recreating demand, identity, or substitution semantics
       - complete generic named-type lowering and preserve nominal identity independently of physical representation
-      - ensure generic constraint lowering never introduces hidden runtime dictionaries, type descriptors, type erasure, implicit boxing, or runtime reflection
       - lower concrete generic impl properties, methods, nested declarations, associated immutable values, and static storage while preserving canonical owner identity
       - complete generic union ownership, destruction, match, layout-readiness, Semantic IR, and backend paths
       - make concrete generic callable signatures the exclusive input to ABI classification and executable call lowering
@@ -395,7 +396,6 @@ integrations:
       - preserve ordinary volatile, hardware, atomic, barrier, error, panic, ownership, and destruction effects while lowering concrete specializations
       - distinguish TemplateError, InstantiationError, ImplementationGap, artifact compatibility failure, and CompilerInvariantFailure in diagnostics
       - suppress duplicate downstream generic diagnostic cascades while preserving nested instantiation context
-      - ensure valid-but-unimplemented generic lowering paths fail as implementation gaps instead of language errors or weakened fallback semantics
     required_tests:
       - local generic function lowers with fully concrete parameter and result types
       - nested generic function call reaches executable IR with a concrete callee specialization identity
@@ -511,6 +511,7 @@ integrations:
       - separate generic closure from CompilationPlan-dependent size, alignment, layout, and ABI realization
       - ensure compiler resource thresholds never serve as proof of semantic non-convergence
       - add an explicit generic-closure verifier before representation-dependent lowering
+      - "preserve distinct per-specialization static storage through all shared and separate-compilation paths (2026-12-22: native generic_statics.sec)"
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-117 specialization (function identity and empty arity done for shared packs in Semantic IR, lowering.yaml 2026-10-30): make the ordered concrete pack sequence, nominal/reference/mode identities and empty arity part of canonical specialization/cache identity; demand-check concrete element operations and preserve template plus instantiation/position diagnostics, cross-module and target compatibility (correction §§4(6),9,10; monomorphization.md §9.1)."
     remaining:
@@ -522,9 +523,8 @@ integrations:
       - guarantee template-level semantic validation from declared constraints without concrete duck typing
       - complete generic named-type specialization
       - complete explicit-conformance-driven generic constraint resolution
-      - preserve distinct per-specialization static storage through all shared and separate-compilation paths
+      - "preserve per-specialization static storage identity across separately compiled modules"
       - carry concrete specialization identity and provenance through Semantic IR and every Sec MLIR lowering path
-      - prevent unresolved generic semantics from reaching ABI, FFI, Sec MLIR, LLVM, or direct backend paths
       - implement canonical specialization demand across module and package boundaries
       - serialize compiler-consumable typed generic template artifacts for later separate-compilation specialization
       - implement semantic, template, dependency, and provenance fingerprints for generic incremental reuse

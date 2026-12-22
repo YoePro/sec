@@ -1,0 +1,80 @@
+module main
+
+type Pair struct {
+    a: int64,
+    b: int64,
+}
+
+type Mixed struct {
+    a: int32,
+    b: float64,
+}
+
+type Three struct {
+    a: uint8,
+    b: uint8,
+    c: uint8,
+}
+
+type Big struct {
+    a: int64,
+    b: int64,
+    c: int64,
+}
+
+type Floats struct {
+    a: float32,
+    b: float32,
+    c: float32,
+}
+
+fn swap(p: Pair) Pair {
+    return Pair{ a: p.b, b: p.a }
+}
+
+fn mix(m: Mixed, k: int32) Mixed {
+    return Mixed{ a: m.a + k, b: m.b * 2.0 }
+}
+
+fn three(t: Three) Three {
+    return Three{ a: t.c, b: t.a, c: t.b }
+}
+
+fn grow(b: Big, n: int64) Big {
+    return Big{ a: b.a + n, b: b.b + n, c: b.c + n }
+}
+
+fn floats(f: Floats) Floats {
+    return Floats{ a: f.c, b: f.a, c: f.b }
+}
+
+fn pressure(a: int64, b: int64, c: int64, d: int64, e: int64, p: Pair, f: int64, g: Pair) int64 {
+    return a + b * 2 + c * 3 + d * 4 + e * 5 + p.a * 6 + p.b * 7 + f * 8 + g.a * 9 + g.b * 10
+}
+
+fn main() int {
+    let s := swap(Pair{ a: 1, b: 2 })
+    if s.a != 2 || s.b != 1 {
+        return 1
+    }
+    let m := mix(Mixed{ a: 5, b: 1.5 }, 3)
+    if m.a != 8 || m.b != 3.0 {
+        return 2
+    }
+    let t := three(Three{ a: 1, b: 2, c: 3 })
+    if t.a != 3 || t.b != 1 || t.c != 2 {
+        return 3
+    }
+    let g := grow(Big{ a: 1, b: 2, c: 3 }, 10)
+    if g.a != 11 || g.b != 12 || g.c != 13 {
+        return 4
+    }
+    let f := floats(Floats{ a: 1.0, b: 2.0, c: 3.0 })
+    if f.a != 3.0 || f.b != 1.0 || f.c != 2.0 {
+        return 5
+    }
+    if pressure(1, 2, 3, 4, 5, Pair{ a: 6, b: 7 }, 8, Pair{ a: 9, b: 10 }) != 385 {
+        return 6
+    }
+    return 0
+}

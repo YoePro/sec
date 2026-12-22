@@ -25,6 +25,7 @@ func package19SelectedContextContract(t *testing.T, arch, origin string) (*seman
 	if len(fn.Parameters) != 1 || !fn.Parameters[0].HiddenAllocationContext {
 		t.Fatal("fixture lost its ambient input")
 	}
+	withoutCallABIs(m)
 	fn.Parameters = nil
 	fn.RequiresAllocationContext = false
 	var selection semantic.AllocationContextFacts

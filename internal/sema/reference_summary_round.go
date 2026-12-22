@@ -118,6 +118,7 @@ func (a *Analyzer) recordFunctionReturnOrigin(returnType Type, expr ast.Expressi
 		} else {
 			recomputeContainedOriginSummary(&candidate)
 		}
+		candidate.Arena = arenaOriginAlternatives(a.returnedReferenceType(expr))
 	}
 	rawCandidate := cloneLocalReferenceOrigin(candidate)
 	candidate = a.symbolizeFunctionReturnOrigin(candidate)

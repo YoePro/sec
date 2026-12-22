@@ -42,6 +42,20 @@ func (b *builder) semanticIdentity(t sema.Type) (string, string) {
 func canonicalSemaType(t sema.Type) string {
 	// A function type's display spelling is not its identity: nested nominal
 	// modules, capability and variadic shape must survive independently of it.
+	if !t.Named && t.Kind == sema.ForeignFunctionType {
+		parameters := make([]string, 0, len(t.FunctionParameterTypes)+1)
+		for _, parameter := range t.FunctionParameterTypes {
+			parameters = append(parameters, canonicalSemaType(parameter))
+		}
+		if t.FunctionCVariadic {
+			parameters = append(parameters, "...")
+		}
+		result := "<unresolved>"
+		if t.FunctionReturnType != nil {
+			result = canonicalSemaType(*t.FunctionReturnType)
+		}
+		return "c::fn(" + strings.Join(parameters, ",") + ") " + result
+	}
 	if !t.Named && t.Kind == sema.FunctionType {
 		parameters := make([]string, len(t.FunctionParameterTypes))
 		for index, parameter := range t.FunctionParameterTypes {
@@ -133,12 +147,16 @@ func locateUnsupportedType(err error, token lexer.Token) error {
 // Rules: rules/declarations/functions.md — §§11,19–20,28,36;
 // rules/compiler/semantic_ir.md — §61(1–4).
 func functionID(f sema.Function, types *TypeTable) FunctionID {
-	parts := make([]string, len(f.Parameters))
-	for i, p := range f.Parameters {
+	declared := sema.DeclaredParameters(f)
+	parts := make([]string, len(declared), len(declared)+1)
+	for i, p := range declared {
 		parts[i] = canonicalSemaType(p.Type)
 		if p.Variadic {
 			parts[i] = "..." + parts[i]
 		}
+	}
+	if f.CVariadic {
+		parts = append(parts, "...")
 	}
 	// Imported module sources are assembled with module-qualified
 	// declaration names (`util.Twice`); the canonical identity is the same

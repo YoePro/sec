@@ -96,9 +96,9 @@ LogicalResult verifyExplicitFloatFacts(Operation *op) {
   }
   if (op->hasAttr("sec.float_source_scalar")) {
     auto source = op->getAttrOfType<StringAttr>("sec.float_source_scalar");
-    if (!source || (source.getValue() != "float" && source.getValue() != "float32" && source.getValue() != "float64"))
+    if (!source || (!llvm::is_contained({"float", "float32", "float64", "c::float", "c::double"}, source.getValue())))
       return op->emitOpError("invalid float source scalar fact");
-    unsigned width = source.getValue() == "float32" ? 32 : source.getValue() == "float64" ? 64 : 0;
+    unsigned width = source.getValue() == "float32" || source.getValue() == "c::float" ? 32 : source.getValue() == "float64" || source.getValue() == "c::double" ? 64 : 0;
     if (width) {
       if (isa<sec::FloatType>(scalar))
         return op->emitOpError("float source scalar fact loses platform scalar identity");

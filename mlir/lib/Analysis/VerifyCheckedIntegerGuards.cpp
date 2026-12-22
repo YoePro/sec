@@ -211,6 +211,11 @@ LogicalResult sec::verifyResultGuards(func::FuncOp function) {
       return WalkResult::advance();
     }
 
+    // A state test (`value is Ok`) answers which state is active and takes no
+    // payload, so neither edge projects one.
+    if (test->hasAttr("sec.state_test"))
+      return WalkResult::advance();
+
     Block *errBlock = branch.getTrueDest();
     Block *okBlock = branch.getFalseDest();
     auto err = errBlock->empty()

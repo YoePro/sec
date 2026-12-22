@@ -55,8 +55,8 @@ func thirtyTwoBitToolchain(t *testing.T) string {
 }
 
 // runThirtyTwoBitProgram lowers source for the 32-bit linux-armv7 plan and
-// executes that LLVM module on i386: the module carries no data layout, so
-// only its triple is replaced; the llc of the MLIR build compiles it (its
+// executes that LLVM module on i386: its armv7 data layout is dropped and its
+// triple replaced; the llc of the MLIR build compiles it (its
 // textual IR is version-specific) and the system clang links it
 // freestanding with the i386 compiler-rt builtins (64-bit division and
 // multiplication libcalls).
@@ -70,11 +70,15 @@ func runThirtyTwoBitProgram(t *testing.T, builtins, source string) error {
 	if code != 0 {
 		t.Fatalf("emit-llvm %s for linux-armv7: %d %s", source, code, diagnosis)
 	}
-	if strings.Contains(module, "target datalayout") || !strings.Contains(module, `target triple = "armv7-unknown-linux-gnueabihf"`) {
-		t.Fatalf("%s: the 32-bit plan module must carry the armv7 triple and no data layout:\n%.2000s", source, module)
+	if !strings.Contains(module, `target triple = "armv7-unknown-linux-gnueabihf"`) {
+		t.Fatalf("%s: the 32-bit plan module must carry the armv7 triple:\n%.2000s", source, module)
 	}
 	directory := t.TempDir()
 	retargeted := strings.Replace(module, `target triple = "armv7-unknown-linux-gnueabihf"`, `target triple = "i686-pc-linux-gnu"`, 1)
+	if start := strings.Index(retargeted, "target datalayout"); start >= 0 {
+		end := start + strings.IndexByte(retargeted[start:], '\n') + 1
+		retargeted = retargeted[:start] + retargeted[end:]
+	}
 	moduleFile := filepath.Join(directory, "program.ll")
 	startFile := filepath.Join(directory, "start.s")
 	program := filepath.Join(directory, "program")

@@ -1,0 +1,159 @@
+// A custom free beside owned arrays, Arenas and generic owners: it runs first,
+// then the owned fields in reverse order (destruction.md §§ 7, 15.5).
+module main
+
+type Handle struct {
+    id: int,
+    log: RawPtr[int],
+}
+
+fn Note(log: RawPtr[int], digit: int) void {
+    unsafe {
+        log.Write(log.Read() * 10 + digit)
+    }
+}
+
+impl Handle {
+    free {
+        Note(self.log, self.id)
+    }
+}
+
+fn Make(id: int, log: RawPtr[int]) Handle {
+    return Handle { id: id, log: log }
+}
+
+type Pack struct {
+    first: Handle,
+    many: Handle[],
+    grid: Handle[2],
+}
+
+fn Fill(log: RawPtr[int]) Result[Pack, CollectionError] {
+    let mut many: Handle[] := []
+    try many.Append(Make(3, log))
+    try many.Append(Make(4, log))
+    return Ok(Pack { first: Make(1, log), many: many, grid: [Make(5, log), Make(6, log)] })
+}
+
+// A replaced field and a replaced element are freed where they are replaced.
+fn Packs(log: RawPtr[int]) void {
+    match Fill(log) {
+        Ok(pack) => {
+            let mut mine :<- pack
+            mine.first = Make(2, log)
+            mine.many[0] = Make(7, log)
+        }
+        Err(_) => { Note(log, 9) }
+    }
+}
+
+type Pool struct {
+    memory: Arena,
+    handle: Handle,
+    log: RawPtr[int],
+}
+
+impl Pool {
+    free {
+        Note(self.log, 9)
+    }
+}
+
+fn Open(log: RawPtr[int]) Result[Pool, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Pool { memory: <-memory, handle: Make(1, log), log: log })
+}
+
+fn Pools(log: RawPtr[int]) void {
+    let pool := Open(log)
+}
+
+type Box[T] struct {
+    item: T,
+    log: RawPtr[int],
+}
+
+impl Box[T] {
+    free {
+        Note(self.log, 4)
+    }
+}
+
+fn Boxes(log: RawPtr[int]) void {
+    let box := Box[Handle] { item: Make(1, log), log: log }
+    let plain := Box[int] { item: 3, log: log }
+}
+
+type Figure union {
+    Circle(Handle[])
+    Square(int)
+}
+
+fn Size(shape: Figure) int {
+    return match shape {
+        Circle(_) => 1
+        Square(s) => s
+    }
+}
+
+fn Consume(h: Handle) int {
+    return h.id
+}
+
+// The old value is freed only on the path that still owns it.
+fn Renew(log: RawPtr[int], give: bool) void {
+    let mut h := Make(1, log)
+    if give {
+        discard Consume(<-h)
+        Note(log, 8)
+    }
+    h = Make(2, log)
+    Note(log, 3)
+}
+
+// A deferred body and the locals leave in reverse registration order.
+fn Deferred(log: RawPtr[int]) void {
+    let one := Make(1, log)
+    defer {
+        Note(log, 7)
+    }
+    let last := Make(4, log)
+}
+
+fn Check(log: RawPtr[int], want: int, number: int) int {
+    unsafe {
+        let got := log.Read()
+        log.Write(0)
+        if got != want {
+            return number
+        }
+    }
+    return 0
+}
+
+fn Run(log: RawPtr[int]) int {
+    Packs(log)
+    let mut failed := Check(log, 1365472, 1)
+    Pools(log)
+    failed += Check(log, 91, 2)
+    Boxes(log)
+    failed += Check(log, 441, 4)
+    if Size(Figure.Square(4)) != 4 {
+        return 101
+    }
+    Renew(log, true)
+    failed += Check(log, 1832, 8)
+    Renew(log, false)
+    failed += Check(log, 132, 16)
+    Deferred(log)
+    failed += Check(log, 471, 32)
+    return failed
+}
+
+fn main() int {
+    let mut log := 0
+    unsafe {
+        return Run(log.Ptr)
+    }
+}

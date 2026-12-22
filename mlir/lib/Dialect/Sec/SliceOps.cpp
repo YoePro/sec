@@ -356,6 +356,14 @@ LogicalResult StringByteLenOp::verify() {
     return emitOpError("byte length requires a !sec.string value and uint count result");
   return success();
 }
+// Schema 19 § 8: both bounds are uint byte offsets.
+LogicalResult StringSubrangeUncheckedOp::verify() {
+  if (!isa<StringType>(getSource().getType()) || !isa<StringType>(getResult().getType()))
+    return emitOpError("string subrange requires a !sec.string value and result");
+  if (!isCountType(*this, getStart().getType()) || !isCountType(*this, getEnd().getType()))
+    return emitOpError("string subrange requires uint byte offsets");
+  return success();
+}
 // P23 § 12: both operands are string values; the result is i1.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — § 12.
 LogicalResult StringEqualsOp::verify() {
@@ -440,12 +448,15 @@ LogicalResult StringDecodeNextOp::verify() {
 // isFormattedScalar admits the carriers a compiler-known ToString formats
 // directly into a materialization: bool, integers, floats, decimals, char,
 // rune and string, also behind named identities, and char or rune sequences
-// (fixed arrays, slices and owning dynamic arrays).
+// (fixed arrays, slices and owning dynamic arrays); an owning array may also be
+// borrowed through its Place, which this operation only reads.
 // Rules: rules/foundations/operators.md — § 29.4;
 // rules/compiler/compiler_known_members.md — § 8(4).
 static bool isFormattedScalar(Type type) {
   if (auto named = dyn_cast<NamedType>(type))
     return isFormattedScalar(named.getBase());
+  if (auto place = dyn_cast<PlaceType>(type))
+    return isa<DynamicArrayType>(place.getElementType()) && isFormattedScalar(place.getElementType());
   Type element;
   if (auto array = dyn_cast<sec::ArrayType>(type))
     element = array.getElementType();

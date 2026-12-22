@@ -57,6 +57,9 @@ func (a *Analyzer) inferUnionVariantExpression(expr *ast.MemberExpression) (Type
 		}
 		return typ, true
 	}
+	if a.hasStaticMember(typeName, typ, expr.Property.Value) {
+		return Type{}, false
+	}
 	a.addErrorAtToken(expr.Property.Token, "unknown %s variant %s.%s", sumSourceKind(typ), typ.Name, expr.Property.Value)
 	return Type{Kind: InvalidType}, true
 }

@@ -121,7 +121,7 @@ func foreignExtentTargetOf(function Function) foreignExtentTarget {
 // rules/compiler/compiler_analysis.md — §§9–10.
 func foreignExtentSignatureOf(function Function) foreignExtentSignature {
 	result := foreignExtentSignature{Return: semanticSnapshotType(function.ReturnType)}
-	for _, parameter := range function.Parameters {
+	for _, parameter := range DeclaredParameters(function) {
 		result.Parameters = append(result.Parameters, semanticSnapshotType(parameter.Type))
 		result.Ref = append(result.Ref, parameter.Ref)
 		result.MutableRef = append(result.MutableRef, parameter.MutableRef)

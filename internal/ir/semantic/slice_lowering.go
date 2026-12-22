@@ -154,7 +154,7 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 			value, err := fb.lowerSliceCreation(expr, plan)
 			return value, true, err
 		case sema.SliceSourceDynamicArray:
-			if fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+			if fb.owner.lowersDynamicArrays() {
 				value, err := fb.lowerSliceCreation(expr, plan)
 				return value, true, err
 			}

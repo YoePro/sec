@@ -37,7 +37,7 @@ func (p *Parser) isInterfaceMemberStart(token lexer.Token) bool {
 // rules/compiler/parser_recovery.md — "Impl recovery", "Grammar-derived start sets".
 func (p *Parser) isImplMemberStart(token lexer.Token) bool {
 	switch token.Type {
-	case lexer.TYPE, lexer.UNIT, lexer.ENUM, lexer.FN, lexer.FREE, lexer.PROPERTY, lexer.STRUCT, lexer.LET, lexer.STATIC, lexer.AT:
+	case lexer.TYPE, lexer.UNIT, lexer.ENUM, lexer.FN, lexer.FREE, lexer.PROPERTY, lexer.STRUCT, lexer.LET, lexer.STATIC, lexer.AT, lexer.IMPL:
 		return true
 	case lexer.IDENT:
 		return token.Lexeme == contextualInit || token.Lexeme == contextualEvent || p.isUnitMetadataName(token.Lexeme)

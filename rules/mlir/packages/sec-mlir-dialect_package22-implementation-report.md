@@ -1055,15 +1055,12 @@ Closes P22-01, 02, 05, 31 and 34–40. All 40 checklist points are done.
 
 ### Snapshot and toolchain (P22-01)
 
-- HEAD `be901f2f` plus an uncommitted working tree of about 110 entries. It
-  holds this closure and the finished native Arena and MD-051 work of
-  2026-12-20 and 2026-12-21.
-- Untracked P22 files: `internal/sema/enum_contract_conversion.go`,
-  `internal/ir/semantic/named_contract_enum.go`,
-  `cmd/compiler/named_contract_width_sweep_test.go`,
-  `mlir/test/Conversion/SecToLLVM/named-enum.mlir` and three native fixtures,
-  `named_contract_control_flow.sec`, `named_string_membership.sec` and
-  `named_integer_width_conversion.sec`.
+- Started at `be901f2f`. The implementation is in `7a6fdcff`. The closing
+  edits (owner decision on untried strings, stale tests, this report) are
+  uncommitted on top of it.
+- Untracked at closure: `cmd/compiler/named_slice_contract_boundary_test.go`
+  and `testdata/semantic_ir/named_slice_contract_boundary.sec.in`, renamed
+  from their string counterparts.
 - Go 1.26.8, clang 21.1.8, LLVM/MLIR 24.0.0git with assertions, linux-amd64.
 - `SEC_MLIR_BIN` is `build/sec-mlir/bin` of the checkout. Without it the
   native tests skip.
@@ -1091,9 +1088,9 @@ which are not yet a compile target.
   string literal conversion is proven by Sema and lowers without a check.
 - **Handlers of proven conversions** (§ 18). A handled `try` whose contracts
   are all proven yields the value without a failure edge.
-- **Untried named-string conversions** (contracts.md § 12(2)–(3)). They panic
-  with `ContractFailure` like every other constrained conversion. Sema still
-  demanded `try`, contrary to MD-131.
+- **Untried named-string conversions** (contracts.md § 12(2)–(4)). They panic
+  with `ContractFailure` like every other constrained conversion (owner
+  decision 2026-12-22, § 12(4)). Sema demanded `try` before.
 - **Named integers of another width** (types.md § 25). `int(percent)` over
   `int8` was accepted by Sema and stopped in Semantic IR. It now converts on
   the carriers.
@@ -1143,14 +1140,31 @@ Frontend diagnostics are not counted as runtime lowering.
 | Result and `try` payloads kept | P22-34 at the default schema and schema 18 |
 | Family verifiers | `--sec-verify-named-contracts`, invalid-named-contract*.mlir |
 | 32/64-bit and differential tests | Width sweep against a big-integer oracle |
-| lit and `go test ./...` | lit passes; the complete run is **not done** and stays with P20-35 |
+| lit and `go test ./...` | lit passes; the complete run is done with four failures outside P22 (standard library sources), which stay with P20-35 |
 | Governance synchronized | P22-05, P22-39 |
 
 ### Verification (P22-36)
 
-@@RESULTS@@
+Complete repository run on the final tree (2026-12-22, about 50 minutes,
+`SEC_MLIR_BIN` set, no skipped tests). The two large packages ran as compiled
+test binaries split into disjoint `-test.run` shards (4 and 2) that together
+name every test function; the rest ran as `go test -p 2 -count=1`.
 
-`cmd/compiler` and `cmd/lsp` were not run whole, by owner instruction.
+| Scope | Result |
+| --- | --- |
+| 55 other packages, including Sema, Semantic IR, lowering and layout | all pass |
+| `cmd/lsp` | 833 of 833 test functions pass |
+| `cmd/compiler` | 703 of 707 pass |
+| `llvm-lit build/sec-mlir/test` | 387 of 387 pass |
+| `go vet ./...` | clean |
+
+The four failing compiler tests analyse sources under `sec/stdlib` and
+`sec/platform`, which are not a compile target yet:
+`TestCompilerLoadsIOWriteSeekAndDirectoryAPIs`,
+`TestCompilerLoadsIOReadFileIntoAPI`,
+`TestTemporalArithmeticErrorKeepsCoreIdentity` and
+`TestStringMaterializationConsumers` (cases `url` and `io`). None concerns named
+contracts; they stay with P20-35.
 
 ### Next package
 

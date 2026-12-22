@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"sec/internal/layout"
+	"sec/internal/lexer"
+	"sec/internal/parser"
 )
 
 // P24-16..20: Sema types map to layout requirements with canonical identity,
@@ -88,5 +90,28 @@ type Pair struct {
 	}
 	if resolved := resolver.Resolve(pair); resolved.Completeness != layout.LayoutUnsupported || resolved.SizeBytes != nil {
 		t.Errorf("resolved Pair = %s %v, want unsupported through its string descriptor", resolved.Completeness, resolved.Missing)
+	}
+}
+
+// The advisory passes ask for the layout of detached types; a c:: scalar keeps
+// the width of the target's C ABI there, or the first question would leave the
+// resolver without a layout for it.
+// Rules: rules/platform/ffi.md — § 5; rules/memory/layout.md — §§ 4, 18.
+func TestDetachedForeignScalarKeepsItsLayout(t *testing.T) {
+	p := parser.New(lexer.New("module main\nfn Square(value: c::int) c::int {\n    return value * value\n}\n"))
+	program := p.Parse().Program
+	analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: 64, CABI: layout.CModelSysVX8664})
+	if errs := analyzer.Analyze(program); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for _, name := range []string{"c::int", "c::ushort", "c::double", "c::bool"} {
+		requirement := analyzer.LayoutRequirementOf(semanticSnapshotType(analyzer.types[name]))
+		if requirement.WidthBits != uint16(analyzer.types[name].BitWidth) && requirement.Scalar != "bool" {
+			t.Errorf("%s has width %d", name, requirement.WidthBits)
+		}
+	}
+	fact, ok := analyzer.ResolvedLayoutFactOf(analyzer.types["c::int"])
+	if ok && !fact.Layout.Complete() {
+		t.Errorf("c::int: %v", fact.Layout.Missing)
 	}
 }

@@ -67,7 +67,7 @@ func TestExecutionRequirementIncrementalLSP(t *testing.T) {
 		}
 	}
 	// An explicit task contract supplies context, never a no-panic guarantee.
-	text = "module main\n@noPanic\nfn Work() void require(task) { panic(\"boom\") }\n"
+	text = "module main\n@noPanic\nfn Work() void require(task) { panic \"boom\" }\n"
 	result, release := cachedLSPAnalysisResult(uri, text, parseProgramForLSP(uri, text), sourceOverlay{})
 	defer release()
 	if len(result.semanticErrors) == 0 {

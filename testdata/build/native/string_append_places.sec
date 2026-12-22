@@ -1,0 +1,41 @@
+module main
+
+// `+=` on text through a stored field or array element of a local, a static
+// and the receiver; the exit status names the failing case.
+
+type Entry struct {
+    Name: string,
+    Tags: string[2],
+}
+
+impl Entry {
+    fn Extend(index: uint) void {
+        self.Name += "!"
+        self.Tags[index] += "?"
+    }
+}
+
+let mut labels: string[2] := ["x", "y"]
+let mut shared: Entry := Entry { Name: "s", Tags: ["t", "u"] }
+
+fn Grow(index: uint) bool {
+    let mut names: string[2] := ["a", "b"]
+    names[index] += "c"
+    labels[index] += names[index]
+    shared.Name += labels[1]
+    shared.Tags[index] += "z"
+    return names[1] == "bc" && names[0] == "a" && labels[1] == "ybc" && shared.Name == "sybc" && shared.Tags[1] == "uz"
+}
+
+fn main() int {
+    if !Grow(1u) {
+        return 1
+    }
+    let mut entry := Entry { Name: "e", Tags: ["f", "g"] }
+    entry.Extend(1u)
+    entry.Name += "+"
+    if entry.Name != "e!+" || entry.Tags[1] != "g?" {
+        return 2
+    }
+    return 0
+}

@@ -220,3 +220,19 @@ fn WhileConditionHolds(n: int) int { discard n
 		}
 	}
 }
+
+// A declared function named like a compiler-known type constructor is a
+// call, so its argument is never taken for the value of the condition.
+//
+// Rules:
+//   - rules/types/types.md — §25 "Explicit conversions"
+//   - rules/control-flow/flowcontrol_if.md — § 20
+func TestFunctionNamedLikeTypeConstructorIsNotAConversion(t *testing.T) {
+	for _, name := range []string{"Set", "Map", "Vec"} {
+		source := "module main\n\nfn " + name + "(value: int) int {\n    return 75 + value\n}\n\nfn main() int {\n    if " + name + "(0) != 75 {\n        return 1\n    }\n    return 0\n}\n"
+		analyzer := NewAnalyzer()
+		if errs := analyzer.Analyze(parser.New(lexer.New(source)).ParseProgram()); len(errs) != 0 {
+			t.Errorf("%s: %v", name, errs)
+		}
+	}
+}

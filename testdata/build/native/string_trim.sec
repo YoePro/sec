@@ -1,0 +1,21 @@
+module main
+
+fn main() int {
+    let text := "  åb c "
+    if text.Trim() != "åb c" {
+        return 1
+    }
+    if text.TrimStart() != "åb c " {
+        return 2
+    }
+    if text.TrimEnd() != "  åb c" {
+        return 3
+    }
+    if "   ".Trim().Len != 0u || "".Trim().Len != 0u {
+        return 4
+    }
+    if "x".Trim() != "x" {
+        return 5
+    }
+    return 0
+}

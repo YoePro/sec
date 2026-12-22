@@ -1,0 +1,57 @@
+module main
+
+type Node struct {
+    value: int,
+    other: int
+}
+
+enum Failure error {
+    Empty
+}
+
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}
+
+fn Field(node: ref mut Node, valid: bool) Result[ref mut int, Failure] {
+    if !valid {
+        return Err(Failure.Empty)
+    }
+    return Ok(ref mut node.other)
+}
+
+fn Shared(cell: ref int) Result[ref int, Failure] {
+    return Ok(cell)
+}
+
+fn Add(cell: ref mut int) void {
+    *cell += 1
+}
+
+fn Run() Result[int, Failure] {
+    let mut node := Node{value: 3, other: 4}
+    let field := try Field(ref mut node, true)
+    *field = 7
+    Add(field)
+    if *field != 8 {
+        return Ok(1)
+    }
+    let shared := try Shared(ref node.value)
+    if *shared != 3 || *(try Shared(shared)) != 3 {
+        return Ok(2)
+    }
+    if node.other != 8 {
+        return Ok(3)
+    }
+    let missing := match Field(ref mut node, false) {
+        Ok(cell) => *cell
+        Err(_) => 9
+    }
+    if missing != 9 {
+        return Ok(4)
+    }
+    return Ok(0)
+}

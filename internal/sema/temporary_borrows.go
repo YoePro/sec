@@ -41,7 +41,7 @@ func (a *Analyzer) freshTemporaryBorrowSource(expr ast.Expression) bool {
 		return false
 	}
 	switch expr := expr.(type) {
-	case *ast.CallExpression, *ast.StructLiteral, *ast.ArrayLiteral,
+	case *ast.CallExpression, *ast.NewExpression, *ast.StructLiteral, *ast.ArrayLiteral,
 		*ast.IntegerLiteral, *ast.FloatLiteral, *ast.BooleanLiteral, *ast.CharLiteral, *ast.StringLiteral,
 		*ast.InfixExpression, *ast.ConversionExpression, *ast.BitExtractionExpression:
 		return true
@@ -170,6 +170,21 @@ func (a *Analyzer) recordTemporaryBorrowPlan(expr ast.Expression, mutable bool) 
 	place := a.temporaryPlace(expr, typ, mutable)
 	token := place.RootToken
 	a.recordReferencePlan(expr, place, mutable, true, token)
+	plan := a.resolvedReferencePlans[expr]
+	plan.Temporary = true
+	a.resolvedReferencePlans[expr] = plan
+}
+
+// recordLoopTemporaryBorrowPlan publishes the implicit per-iteration borrow of
+// a fresh iterator that a `for` loop retains as compiler-generated local state:
+// one materialized Place, owned until the loop ends.
+// Rules: rules/control-flow/flowcontrol_for.md — § 37; rules/memory/borrowing.md — § 5.4.
+func (a *Analyzer) recordLoopTemporaryBorrowPlan(expr ast.Expression, typ Type, mutable bool) {
+	if a.summaryPass || typ.Kind == ReferenceType {
+		return
+	}
+	place := a.temporaryPlace(expr, typ, true)
+	a.recordReferencePlan(expr, place, mutable, true, place.RootToken)
 	plan := a.resolvedReferencePlans[expr]
 	plan.Temporary = true
 	a.resolvedReferencePlans[expr] = plan

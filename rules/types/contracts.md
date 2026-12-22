@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
+- **Last updated:** 2026-12-22 (§ 12(4): untried named-string conversion); 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
 - **Document revision:** 2.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/contracts.md`
@@ -386,6 +386,12 @@ check outside `try`, including a conversion, produces the configurable default
 `@noPanic` still requires proof that no panic is reachable. The former mandatory
 `S1069` / `types.constrained-assignment-requires-try` is retired and must not be
 emitted for either ordinary assignment form (MD-131, owner decision 2026-11-11).
+
+**§ 12(4)** § 12(2)–(3) apply to every constrained carrier, named strings
+included. `Name(text)` without `try` is valid and panics with `ContractFailure`
+on violation. In `Name(try number.ToString())` the inner `try` covers only the
+text materialization; the contract check stays untried (owner decision
+2026-12-22, superseding § 7(4) of the MD-093 correction).
 
 ## § 13 Conversion failure layers
 

@@ -22,7 +22,7 @@ fn Read(p: ref Point) int {
     return p.x
 }
 
-fn Bump(p: ref mut Point) {
+fn Bump(p: ref mut Point) void {
     p.x = p.x + 1
 }
 

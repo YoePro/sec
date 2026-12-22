@@ -23,8 +23,12 @@ import (
 func TestEmitHardwareBindingRoot(t *testing.T) {
 	module := buildHardwareFixture(t, "hardware_binding_root.sec")
 	tool := testsupport.RequireSecMLIROptPath(t)
+	plan, err := targetplan.Plan("x86_64-pc-linux-gnu")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, schema := range []uint32{11, 12} {
-		output, err := EmitWithOptions(module, testPlan(64), EmitOptions{DialectVersion: schema})
+		output, err := EmitWithOptions(module, plan, EmitOptions{DialectVersion: schema})
 		if err != nil {
 			t.Fatal(schema, err)
 		}

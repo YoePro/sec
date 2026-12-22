@@ -1243,7 +1243,7 @@ integrations:
     partial:
       - dependency liveness is conservative and does not yet model every nested Arena, container, capture, task/thread, foreign-retained, weak-handle, or implicit-destruction path
     remaining:
-      - broaden the ArenaDomain dependency query to full NLL/last-use semantics
+      - "broaden the ArenaDomain dependency query to full NLL/last-use semantics; also relate a holder to the epoch of its own path at a join: a join keeps the greatest epoch, so a loop that resets the Arena on one path and rebinds the holder there is still S1222 although every path is valid (found 2026-12-22)"
       - distinguish weak/stale-capable handles from strong validity-preserving dependencies
       - integrate nested Arena, container, capture, task/thread, foreign-retained, and deferred-use dependencies
     verification:

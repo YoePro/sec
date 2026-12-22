@@ -1,0 +1,51 @@
+module main
+
+type Node struct {
+    value: int,
+    items: int[3]
+}
+
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}
+
+fn Sum(first: ref int, second: ref int) int {
+    return *first + *second
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    *(try arena.New[int]()) = 5
+    let node := try arena.New[Node]()
+    node.value = 7
+    let view := ref node.value
+    let copied := view
+    if *view + *copied != 14 || Sum(view, copied) != 14 {
+        return Ok(1)
+    }
+    let whole := ref node
+    if whole.value != 7 {
+        return Ok(2)
+    }
+    let other := try arena.New[Node]()
+    if node.value == 7 {
+        let item := ref mut other.items[2]
+        *item = 9
+        *item += 1
+        if *item != 10 {
+            return Ok(3)
+        }
+    }
+    if other.items[2] != 10 || other.items[1] != 0 {
+        return Ok(4)
+    }
+    let mut moving := ref node.value
+    moving = ref other.items[2]
+    if *moving != 10 {
+        return Ok(5)
+    }
+    return Ok(0)
+}

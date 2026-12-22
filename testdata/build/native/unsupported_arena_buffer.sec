@@ -1,0 +1,9 @@
+module main
+
+// An Arena over a caller's buffer is valid, but the native track does not
+// create one yet.
+fn main() int {
+    let mut buffer: byte[4] := [0, 0, 0, 0]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    return 0
+}

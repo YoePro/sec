@@ -1,5 +1,5 @@
 schema_version: 1
-updated: "2026-12-19"
+updated: "2026-12-22"
 last_id: MD-169
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
@@ -904,7 +904,18 @@ decisions:
       behind a later package: physical P24/P27 execution is not a P19
       acceptance prerequisite. This decision must distinguish that logical
       contract from physical descriptor realization. Repro:
-      testdata/lowering/package19_discard_mixed_origin.sec. Tracked by
+      testdata/lowering/package19_discard_mixed_origin.sec.
+      Decided 2026-12-22 and no longer part of this question: one
+      validation at a call covers that call (reference_model.md section
+      45(6)).
+      Related question (2026-12-22): a field, union payload or array element
+      of type ref T has no layout, because section 22(6) selects the
+      representation per reference and a type cannot say which one its field
+      holds. Decide whether such a stored reference always has the epoch
+      form, or whether the selection becomes part of the aggregate's
+      resolved layout. Until then the native build refuses every aggregate
+      with a reference field, also one that only holds ordinary references.
+      Tracked by
       lowering.sec-mlir-package19; no duplicate open MD covers this case.
     classification: localized
     status: open

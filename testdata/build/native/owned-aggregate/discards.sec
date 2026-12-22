@@ -1,0 +1,26 @@
+// Discarded fallible creations and a kept Result.
+module main
+
+type Holder struct {
+    id: int,
+    memory: Arena,
+}
+
+fn Make(id: int) Result[Holder, AllocationError] {
+    let memory := try Arena.WithCapacity(64)
+    return Ok(Holder{id: id, memory: <-memory})
+}
+
+fn Run() Result[int, AllocationError] {
+    let kept := Arena.WithCapacity(64)
+    discard Arena.WithCapacity(64)
+    discard Make(4)
+    return Ok(0)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

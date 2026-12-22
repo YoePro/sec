@@ -20,7 +20,8 @@ import (
 // as Sema planned, calls the resolved concrete Next directly, tests Some and
 // binds the copy-trivial payload (or discards it); None and break leave the
 // loop. Semantic IR and schema 13 pass every verifier. A fresh temporary
-// iterator stops at its named boundary.
+// iterator is evaluated once into loop-owned storage; an owning one is
+// destroyed after the loop and on each return out of it.
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_for.md — § 37 "Iterator protocol"
@@ -41,7 +42,7 @@ func TestSchema13IteratorLoops(t *testing.T) {
 		if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 			t.Fatal(errors)
 		}
-		return semantic.Build(parsed.Program, analyzer, semantic.BuildOptions{RequestedModule: "main", SourceFiles: []string{"iterator.sec"}, MaxPackage: 17})
+		return semantic.Build(parsed.Program, analyzer, semantic.BuildOptions{RequestedModule: "main", SourceFiles: []string{"iterator.sec"}, MaxPackage: 18})
 	}
 	module, err := build(string(source))
 	if err != nil {
@@ -82,7 +83,64 @@ func TestSchema13IteratorLoops(t *testing.T) {
 	if fresh == string(source) {
 		t.Fatal("fresh-temporary rewrite did not apply")
 	}
-	if built, err := build(fresh); err == nil || built != nil || !strings.Contains(err.Error(), "fresh temporary iterator") {
-		t.Fatalf("a fresh temporary iterator did not stop at its boundary: %v", err)
+	retained := buildVerified(t, build, fresh)
+	if got := strings.Count(retained, "MakeCounter()\"("); got != 1 {
+		t.Errorf("want one evaluation of the fresh iterator, got %d:\n%s", got, retained)
 	}
+
+	owning := buildVerified(t, build, `module main
+
+type Queue struct {
+    Items: int[],
+    At: uint,
+}
+
+impl Queue implements Iterator[int] {
+    fn Next() Option[int] {
+        if self.At == self.Items.Len {
+            return None()
+        }
+        self.At += 1
+        return Some(self.Items[self.At - 1u])
+    }
+}
+
+fn Make() Queue {
+    let items: int[] := []
+    return Queue { Items: <-items, At: 0u }
+}
+
+fn First(stop: int) int {
+    for value in Make() {
+        if value == stop {
+            return value
+        }
+        if value > 9 {
+            break
+        }
+    }
+    return -1
+}
+
+fn main() int {
+    return First(1)
+}
+`)
+	// One destruction for the return inside the loop, one for the loop's exit.
+	if got := strings.Count(owning, "temporary-end"); got != 2 {
+		t.Errorf("want the iterator destroyed on both ways out, got %d:\n%s", got, owning)
+	}
+}
+
+// buildVerified builds and verifies one module and returns its text.
+func buildVerified(t *testing.T, build func(string) (*semantic.Module, error), text string) string {
+	t.Helper()
+	module, err := build(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := semantic.Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	return semantic.Format(module)
 }

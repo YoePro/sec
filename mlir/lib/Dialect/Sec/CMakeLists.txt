@@ -14,6 +14,8 @@ add_mlir_dialect_library(SecMLIRDialect
   ContractOps.cpp
   LayoutTable.cpp
   LayoutOps.cpp
+  CallABITable.cpp
+  CallABIOps.cpp
   ConversionProof.cpp
   RegisterContracts.cpp
   RegisterWriteEvidence.cpp
@@ -34,6 +36,7 @@ add_mlir_dialect_library(SecMLIRDialect
   MLIRArithDialect
   MLIRControlFlowDialect
   MLIRIR
+  MLIRLLVMDialect
   MLIRFuncDialect
   MLIRDataLayoutInterfaces
 )

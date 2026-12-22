@@ -188,7 +188,7 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
         number != 5 && number != 6 && number != 7 && number != 8 &&
         number != 9 && number != 10 && number != 11 && number != 12 && number != 13 &&
         number != 14 && number != 15 && number != 16 && number != 17 &&
-        number != 18 && number != 19 && number != 20)
+        number != 18 && number != 19 && number != 20 && number != 21)
       return operation->emitError("unsupported Sec dialect schema version");
     // SEC-MLIR-P19 section 105: Arena and allocation-context types exist
     // only from schema 15, also inside signatures and type attributes.
@@ -256,10 +256,24 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
                << "dynamic-array types require schema 14, module declares schema "
                << number;
     }
-    // Raw pointers belong to schema 20 (raw_pointers.md § 32).
+    // C signatures belong to schema 21 (sec_mlir_dialect_v21.md § 12).
+    if (number < 21) {
+      bool hasSignature = false;
+      module.walk([&](Operation *nested) {
+        hasSignature |= bool(findOperationType(nested, [](Type type) { return isa<CSignatureType>(type); }));
+      });
+      if (hasSignature)
+        return operation->emitError() << "C function-pointer types require schema 21, module declares schema " << number;
+    }
+    // Raw pointers belong to schema 20 (raw_pointers.md § 32). The typed
+    // address of a lowering pass, and the access through it, is no source
+    // pointer: sec-lower-references also serves older schemas.
     if (number < 20) {
       bool hasRawPointer = false;
       module.walk([&](Operation *nested) {
+        if (isa<LoweredTypedAddressOp>(nested) ||
+            (isa<RawPtrReadOp, RawPtrWriteOp>(nested) && nested->getOperand(0).getDefiningOp<LoweredTypedAddressOp>()))
+          return;
         hasRawPointer |= bool(findOperationType(nested, [](Type type) {
           return isa<RawPtrType>(type);
         }));
@@ -403,6 +417,12 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
       name == "sec.target_profile" || name == "sec.target_endianness" ||
       name == "sec.target_data_layout")
     return requireString();
+  if (name == "sec.state_test") {
+    if (!isa<sec::ResultIsErrOp>(operation) || !isa<UnitAttr>(value))
+      return operation->emitError(
+          "sec.state_test must be a unit attribute on sec.result.is_err");
+    return success();
+  }
   if (name == "sec.match_stage") {
     if (failed(requireString()))
       return failure();
@@ -623,6 +643,17 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
       return operation->emitError("a sec.subtest function returns its 8-bit outcome");
     return success();
   }
+  if (name == "sec.result_validity") {
+    auto function = dyn_cast<func::FuncOp>(operation);
+    auto validity = dyn_cast<StringAttr>(value);
+    auto result = function && function.getFunctionType().getNumResults() == 1
+                      ? dyn_cast<ResultType>(function.getFunctionType().getResult(0))
+                      : ResultType();
+    if (!validity || validity.getValue() != "dynamic-epoch" || !result || !isa<RefType, RefMutType>(result.getSuccessType()))
+      return operation->emitError(
+          "sec.result_validity must be \"dynamic-epoch\" on a function returning a Result of a reference");
+    return success();
+  }
   if (name == "sec.return_origins") {
     auto function = dyn_cast<func::FuncOp>(operation);
     auto array = dyn_cast<ArrayAttr>(value);
@@ -679,6 +710,14 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
     return detail::verifyLayoutTable(operation, value);
   if (name == "sec.layout")
     return detail::verifyLayoutRef(operation, value);
+  // Schema 21 (SEC-MLIR-P25, dialect v21 §§ 1-3): the ABI model, the call
+  // contracts and the reference of a function or direct call to its contract.
+  if (name == "sec.abi.model")
+    return detail::verifyABIModel(operation, value);
+  if (name == "sec.abi.call_plans")
+    return detail::verifyCallPlanTable(operation, value);
+  if (name == "sec.abi.call_plan")
+    return detail::verifyCallPlanRef(operation, value);
   if (name == "sec.repr_deferred")
     return detail::verifyReprDeferred(operation, value);
   if (name == "sec.contract_proof") {

@@ -154,6 +154,12 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 	if isCancellationContextType(lookupType) {
 		return a.inferCancellationContextCall(expr, member)
 	}
+	if member.MutatesReceiver() && !a.receiverGrantsMutation(memberExpr.Object, receiverType) {
+		a.addErrorAtTokenWithMetadata(memberExpr.Property.Token, diagnostics.BorrowMutableAuthority,
+			"Declare the collection with let mut, or pass it as ref mut.",
+			"%s requires a mutable collection; %s is not mutable", member.Name, memberExpr.Object.String())
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+	}
 	if member.StructuralMutation && a.structurallyMutatesIteratedCollection(memberExpr.Object, member.Name, memberExpr.Property.Token) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
@@ -410,4 +416,17 @@ func toStringMaterializes(id string, receiver Type) bool {
 		return !dynamic
 	}
 	return strings.HasPrefix(id, "CKM-TOSTRING")
+}
+
+// receiverGrantsMutation reports whether an operation may change the value
+// expr names: a mutable Place, a mutable reference or a fresh temporary.
+// Rules: rules/memory/borrowing.md — §§ 5.4(3), 7.
+func (a *Analyzer) receiverGrantsMutation(expr ast.Expression, typ Type) bool {
+	if typ.Kind == ReferenceType {
+		return typ.ReferenceMutable
+	}
+	if place, ok := a.resolvePlace(expr); ok {
+		return place.Mutable
+	}
+	return true
 }

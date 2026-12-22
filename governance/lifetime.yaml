@@ -230,43 +230,43 @@ integrations:
       - "BUG-000077 fixed (2026-12-06; testing.md §§ 4.3-4.4, 28.4): the LSP loaded sec/core/*_test.sec into implicit core, so every analysis reported the production-compilation test-declaration error and the ownership quick fixes (which need a clean re-analysis) were never offered. resolveCoreSources now keeps only production core sources, like the CLI. Test: TestLSPImplicitCoreExcludesCoreTests."
       - "copy-semantic-removal-sema completed 2026-12-06 (owner decision; copy_move.md §§ 3.1-3.4): CopySemantic left CopyClassification and TransferCopySemantic, MatchBindingCopySemantic, ArrayTransferCopySemantic, StructFieldCopySemanticInfallible and ArgumentCopySemantic left the resolved fact vocabularies, with every consumer branch in copy classification, lifetime, call ownership, match fields, array literals, spread arguments, dereference, compiler-known calls, parameter recommendations, transfer plans, closure capture and index plans; implicit copies are trivial only. TestNoConcreteTypeIsSemanticallyCopyable was replaced by TestCopyClassificationHasNoSemanticClass (copy_classification_classes_test.go)."
       - "copy-semantic-removal-semantic-ir completed 2026-12-06 (sec_mlir_dialect.md amendment v11.41.8): Semantic IR retired own.semantic-copy, the semantic copy plan fact, the semantic-infallible copy mode, the semantic struct/array actions and the semantic copy classification (model, builder, verifier, printer, ownership capabilities, place references); Go Sec MLIR lowering dropped sec.own.semantic_copy and semantic_copy_plan; the C++ Sec dialect removed sec.own.semantic_copy, the copy_from_place semantic_copy_plan attribute, the semantic-infallible mode and copy-semantic-infallible struct/array actions. Tests: TestOwnershipOperationsRejectInvalidUse rejects the retired op kind and copy mode; lit invalid-schema13-ownership-ops.mlir rejects the retired mode and the unregistered op."
+      - "closure-capture-reference-modes-and-lifetimes (2026-12-22: capture(x), capture(<-x), capture(ref x) and capture(ref mut x) are typed, ordered and borrow checked; TestLambdaCaptureCopyAndExplicitMoveOwnership, TestLambdaCaptureModeDiagnostics, TestLambdaCapturePreservesNestedReferentDependencies, TestClosureCaptureOwnershipIntegration. Native closures stay in frontend.lambda-functions-v2)"
+      - "partial-availability-v2 (2026-12-22: TestPlaceMoveKeepsDisjointStructFieldAvailable, TestNestedPlaceMoveKeepsSiblingAvailableAndReinitializesParent, TestPartialStateRejections)"
+      - "conditional-availability (2026-12-22: TestConditionalAvailabilityRefinesBothContinuingPaths, TestPlaceAvailabilityJoins, TestLoopAvailabilityUsesReachableExits)"
+      - "negative-availability-refinement-preserves-recursive-mask (2026-12-22: TestPartialAggregateNegativeAvailabilityPreservesSibling)"
+      - "static-availability-elimination (2026-12-22: TestStaticAvailabilityTestLowersWithoutOwnershipState, TestAvailabilityTestsResolveStaticOwnedAndMovedPlaces)"
+      - "replacement-order-and-commit (2026-12-22: TestPackage13BuildsExplicitAndDefaultedMutableStructReplacementInCommitOrder, TestStaticOwnershipReplacement; native owned-aggregate/values.sec and referent_replacement.sec count each release)"
+      - "pending-call-transfer-reservation (2026-12-22: TestFailedLaterArgumentDoesNotCommitEarlierExplicitProjectedMove, TestTransferDestinationAndOwnershipFacts)"
+      - "nested-call-transfer-transactions (2026-12-22: TestFailedLaterArgumentDoesNotCommitEarlierExplicitProjectedMove and the owned call matrix in cleanup_producers_test.go (TestOwnedParametersAndArgumentMoves))"
+      - "result-borrowed-projection-lifetimes-and-downstream-ownership-sync (2026-12-22: TestResultBorrowedProjectionCannotEscapeLocalReceiver, TestResultBorrowedProjectionPreventsConflictingReceiverMutation, TestResultBorrowedProjectionPayloadBindingsAreSubstituted)"
+      - "guarded-match-try-ownership-fact-reuse (2026-12-22: TestTryHandlerGuardMustNotConsumeBinding, TestSchema13GuardedTryHandlersOnOwnedErrors, TestPackage17GuardedPayloadCommitsInTheBody)"
+      - "destruction-classification-boundary (2026-12-22: TestCustomFreeTypesAreNonTriviallyDestructible, TestTriviallyDestructibleCurrentResolvedTypes, TestDestructionPlansArraysVariantsAndBoundaries)"
+      - "Semantic IR: represent copy versus consume explicitly (2026-12-22: own.copy and own.move are separate operations; ownership_ops_test.go TestOwnershipOperationsVerifyAndPrint)"
+      - "Semantic IR: represent move source Place and destination ownership (2026-12-22: own.move-from-place names its source Place and the ownership facts name the destination cleanup; ownership_ops_test.go, ownership_variants_test.go)"
+      - "Semantic IR: preserve UnavailableReason and source provenance for tooling (2026-12-22: TestCanonicalDiscardProvenance, TestDiscardProvenanceEmission and OwnershipFacts.Cause; Sema keeps every origin of a joined reason (availability_origins.go))"
+      - "Semantic IR: represent pending and committed call-transfer facts or an equivalent resolved ownership plan (2026-12-22: the resolved transfer plan names site, action, source and destination, and the consuming call commits it; TestBuilderConsumesResolvedTransferPlans, TestTransferPlansCoverEveryUseSite)"
+      - "Semantic IR: distinguish replacement from reinitialization (2026-12-22: own.replace-place and own.initialize-place with inherited or new registration; TestSchema13InheritsReplacementRegistration, TestPackage17ReplacementAfterFieldMoves)"
+      - "Semantic IR: represent conditional destruction and cleanup responsibility (2026-12-22: cleanup.track-owned with UnlessActive, IfOwned destruction and per-scope runs; TestScopeExitsRunOwnedLocalCleanup, TestSchema13PerPathPartialState)"
+      - "Semantic IR: represent return forwarding explicitly (2026-12-22: the terminal return transfer moves the owner and cancels its registration; TestReturnTryResultForwardingBuildsBothTerminalCarriers, TestOwnedLocalMovesCancelTheirRegistration)"
+      - "Semantic IR: verify ownership operations instead of inferring moves from unused SSA values (2026-12-22: ownership_state.go tracks every owned value and Place; TestOwnershipOperationsRejectInvalidUse, and VerifyOwnership.cpp repeats the proof in Sec MLIR)"
+      - "Semantic IR: retain source Place and rule provenance for diagnostics and LSP (2026-12-22: operations carry their location, Place metadata and rule provenance; TestOwnershipOperationHover, TestOwnershipNavigationLSP)"
+      - "Lowering: lower static ownership state without unnecessary runtime flags (2026-12-22: a statically known owner lowers without a runtime flag; cleanups.mlir and owned-destruction.mlir)"
+      - "Lowering: lower genuinely dynamic conditional ownership through local SSA or drop-state when policy permits (2026-12-22: registration and part flags are local i1 storage; cleanups.mlir, native owned-aggregate/conditional_moves.sec)"
+      - "Lowering: eliminate runtime ownership state when static proof is sufficient (2026-12-22: cleanups.mlir checks that a proven registration has no flag)"
+      - "Lowering: conditionally destroy exactly once for discard, replacement, and scope exit (2026-12-22: native conditional_moves.sec, discards.sec and loop_exits.sec count every release)"
+      - "Lowering: commit call transfers atomically at the callee-entry boundary (2026-12-22: the callee owns the value from its entry and the caller's registration ends at the call; native values.sec, custom_free_owners.sec)"
+      - "Lowering: retain caller ownership when failure occurs before outer-call commit (2026-12-22: native construction_failures.sec and owned-aggregate/values.sec: a failing later argument leaves the earlier owner to the caller's cleanup)"
+      - "Lowering: preserve completed nested argument-expression effects (2026-12-22: native construction_failures.sec checks order and release of each completed operand)"
+      - "Lowering: verify Sec MLIR and LLVM ownership and cleanup behavior (2026-12-22: VerifyOwnership.cpp runs before and after conversion; owned-destruction.mlir, custom-free.mlir, cleanups.mlir)"
+      - "Lowering: keep local ownership bookkeeping out of public ABI unless an ABI rule requires it (2026-12-22: the flags are allocas of the function; the resolved ABI plan sees only parameter and result types (call-abi.mlir, call_abi_test.go))"
     remaining:
-      - closure-capture-reference-modes-and-lifetimes
-      - partial-availability-v2
-      - conditional-availability
       - ownership-is-available-dynamic-state-and-complete-recursive-refinement
-      - negative-availability-refinement-preserves-recursive-mask
-      - static-availability-elimination
       - dynamic-ownership-state-policy
       - runtime-ownership-state-requirement-analysis
-      - replacement-order-and-commit
-      - pending-call-transfer-reservation
-      - nested-call-transfer-transactions
-      - result-borrowed-projection-lifetimes-and-downstream-ownership-sync
-      - guarded-match-try-ownership-fact-reuse
       - fixed-address-register-volatile-foreign-transfer-policy
-      - destruction-classification-boundary
       - ownership-lsp-v2
       - "ownership-mentor-diagnostics: registered ID and mentor help for the static-ownership target policy (§ 33.4) once that policy is enforced (missing move markers, move while borrowed and invalid overlap are verified with IDs and help since 2026-11-10)"
-      - "Semantic IR: represent copy versus consume explicitly"
-      - "Semantic IR: represent move source Place and destination ownership"
       - "Semantic IR: represent Availability plus recursive partial and conditional masks where lowering needs them"
-      - "Semantic IR: preserve UnavailableReason and source provenance for tooling"
-      - "Semantic IR: represent pending and committed call-transfer facts or an equivalent resolved ownership plan"
-      - "Semantic IR: distinguish replacement from reinitialization"
-      - "Semantic IR: represent conditional destruction and cleanup responsibility"
-      - "Semantic IR: represent return forwarding explicitly"
-      - "Semantic IR: verify ownership operations instead of inferring moves from unused SSA values"
-      - "Semantic IR: retain source Place and rule provenance for diagnostics and LSP"
-      - "Lowering: lower static ownership state without unnecessary runtime flags"
-      - "Lowering: lower genuinely dynamic conditional ownership through local SSA or drop-state when policy permits"
-      - "Lowering: eliminate runtime ownership state when static proof is sufficient"
-      - "Lowering: conditionally destroy exactly once for discard, replacement, and scope exit"
-      - "Lowering: commit call transfers atomically at the callee-entry boundary"
-      - "Lowering: retain caller ownership when failure occurs before outer-call commit"
-      - "Lowering: preserve completed nested argument-expression effects"
-      - "Lowering: verify Sec MLIR and LLVM ownership and cleanup behavior"
-      - "Lowering: keep local ownership bookkeeping out of public ABI unless an ABI rule requires it"
       - "Tooling: expose pending versus committed transfer where useful"
       - "Tooling: expose static versus runtime-dependent availability and target-policy rejection"
     required_tests:
@@ -466,10 +466,10 @@ integrations:
       - "non-consuming Result.OkRef/ErrRef (2026-11-04; errorhandling.md § 6.2): the projections return Option[ref T]/Option[ref E] borrowing from the still-owned addressable Result with receiver provenance, so mutation conflicts and escapes are rejected; payload bindings (`if result.OkRef is Some(v)`, match arms) receive the substituted shared reference (BUG-000024). Tests: TestResultBorrowedProjectionsReturnReferenceOptionsWithoutConsuming, TestResultBorrowedProjectionPayloadBindingsAreSubstituted, TestResultBorrowedProjectionCannotEscapeLocalReceiver, TestResultBorrowedProjectionPreventsConflictingReceiverMutation."
       - "MD-130 static storage move-out/discard (2026-11-30; static.md § 5A, ownership.md § 23.5, copy_move.md § 9.5): every ordinary move, implicit return transfer, discard and consuming Release of a static Place or its owned field/fixed-array projection is the mandatory S1269 ownership.static-storage-consumption, checked before any reservation (call, let, return with/without marker, explicit move of a copyable static, Some construction, spawn input, transactional Append, unsafe block, move then reinit); module, mutable, function-local, generic-function and type-associated statics (Type.Member now resolves as its own static Place root). Copies, borrows, mutable replacement (whole and field), None-initialized Option statics and property values stay legal; volatile/MMIO statics keep their own diagnostic; consuming capture keeps the non-local capture error. Linear-type case MD130-45 waits for the linear-type specification. Tests: internal/sema/static_storage_consumption_test.go, static_reference_initializers_test.go, volatile_move_test.go, allocation_physical_storage_test.go"
       - "MD-130 Semantic IR/Sec MLIR verification (MD130-43/44; semantic_ir.md § 28(7)): the verifier rejects facts authorizing an ordinary destructive extraction (move-out or discard) from a place.static-root Place or its owned projections, and legal static replacement lowers without a synthesized availability flag, default initialization or implicit copy; source-backed IR and lit tests"
+      - "align discard convergence, conditional availability, conditional replacement, and custom-free partial-move prohibition with ownership-v2 (2026-12-22: TestDiscardConvergenceConsumesResolvedPolicy, TestDiscardAvailabilityLattice, TestCustomFreeForbidsPartialMoves, TestSchema13InheritsReplacementRegistration)"
     remaining:
       - "MD-117 owned-pack transfer/cleanup: commit whole-pack consumption only after successful preparation of all arguments, invalidate the source pack once, roll back failed preparation, and destroy each remaining owned element exactly once on every exit; never destroy borrowed referents or allow individual element move-out (copy_move.md §8.3(5); correction §§6,7)."
       - complete Place availability integration including nested/indexed/sliced/opaque alias cases and the ownership-v2 Availability/UnavailableReason model
-      - align discard convergence, conditional availability, conditional replacement, and custom-free partial-move prohibition with ownership-v2
     required_tests:
       - ordinary by-value parameter copies a copyable reusable argument and leaves the source available
       - ordinary by-value parameter rejects a reusable @noCopy/move-only argument instead of consuming it implicitly
@@ -599,16 +599,16 @@ integrations:
       - "MD-125 Sema cleanup registration effects completed (2026-11-05; destruction.md 6.1(4-5),13.2(5-8),13.3(5); semantic_ir.md 40(7-10)): each successful assignment of an owned local, parameter or registered pattern binding retains its distinct incarnation source site but explicitly selects inheritance of the destination current obligation, a new registration after unavailability, or both exclusive per-path cases. Detached cleanup plans omit available/partial replacement registrations and mark conditional reinit sites IfUnavailable. ExecutionScope preserves inner-block/loop multiplicity independently of destination lifetime Scope; parameter reinitialization activates after preparation rather than at function entry. Repeated replacement, reinit then replacement, conditional convergence, fallible preparation/error exits and interleaved deferred reads retain canonical binding/Place identity without replacement cancellation. Invalid borrow, deferred move/discard and RHS still reject; moved masks are detached. This closes the frontend facts item only; consuming these effects and removing the concrete replacement/defer lowering boundary remain owned by lowering.sec-mlir-package17."
       - "custom-free-escape (2026-11-30; destruction.md § 15.3(2), § 35.8(3)): inside free a reference to self's own storage (a borrow of a self Place not reached through a reference, a holder whose origin is self, or a closure capturing either) may be stored only in self's own storage or a local of free; storing it through a reference field or into outer storage is rejected as EscapeOuterPlace (rejectFreeSelfReferenceEscape). Static storage keeps its existing rejection; free returns void. Tests: TestCustomFreeSelfReferenceEscape"
       - "Cross-parameter reference stores completed 2026-12-01 (references.md §§7,10,12; lifetime_analysis.md §§12-15,29): stores through borrowed parameters, receiver reference fields, aliases, aggregate carriers, indexed storage and whole referent replacement require a canonical outlives proof for every retained origin. Independent call-bounded parameter validity never proves retention safety; helper bodies fail at an unproven store. Parameter reference-field origins preserve their dereference boundary and implicit receiver roots use the callable declaration identity. Static sources, common-authority stores, local holders and known-empty Option/union values remain valid. Missing proof uses S1129 with ProofUnproven, source navigation and help without a false local/dangling claim; unrelated type mismatches keep their own error. Eleven source-backed negative cases and positive controls pass at all analysis depths with CLI/LSP parity and no emitted artifact. BUG-000070 fixed; no source lifetime names or inferred cross-parameter retention contract is introduced."
+      - "general-cleanup-responsibility: replace narrow File/Directory must-closed tracking with general exact-once destruction responsibility for every non-trivial owned value (2026-12-22: every non-trivial owned value has one registration and one destruction plan; TestSchema13DestructionPlansCoverEveryOwnedValue, native owned-aggregate matrix)"
+      - "conditional-destruction: preserve branch/path-specific ownership and statically eliminate conditional cleanup whenever possible (2026-12-22: TestSchema13BranchOwnership, TestSchema13PerPathPartialState, native conditional_moves.sec; a static answer leaves no flag (cleanups.mlir))"
+      - "try-return-cleanup: integrate bodyless try, partial handlers, handler-produced failures, and return try with exact transferred-payload exclusion from local cleanup (2026-12-22: TestSchema13EmitsTryChainsAndOwnedErrorPayloads, TestSchema13GuardedTryHandlersOnOwnedErrors, TestPackage17TryHandlersEndOwnedErrors, TestTryChainOwnedIntermediateReceiver)"
+      - "static-global-destruction: defer to canonical ProgramShutdownPlan/TargetProfile support instead of applying the old blanket global-destruction restriction (2026-12-22: ProgramShutdownPlan orders static destruction by use; TestProgramShutdownPlanRecordsStaticDestruction, TestStaticDestructionOrderFollowsUse)"
+      - "construction-failure-cleanup: track staged init field/resource acquisition and clean only successfully initialized obligations without invoking completed-value free (2026-12-22: native init_owned_fields.sec: a failing init destroys the fields set so far in reverse order and does not run the custom free of the instance)"
     remaining:
       - "destruction-classification-completion: derive custom-free, imported/foreign owner, concrete interface, generic-instantiation, and every remaining compiler-known lifecycle classification from canonical resolved facts"
-      - "general-cleanup-responsibility: replace narrow File/Directory must-closed tracking with general exact-once destruction responsibility for every non-trivial owned value"
-      - "conditional-destruction: preserve branch/path-specific ownership and statically eliminate conditional cleanup whenever possible"
       - "custom-free-release-effects: § 15.4(4) proofs beyond discard of self fields inside free need trusted release/consume effect summaries with resource identity and provenance (MD-025 § 6(7)); opaque FFI or named functions are never treated as proven releases, and a new effect annotation would need its own MD"
-      - "construction-failure-cleanup: track staged init field/resource acquisition and clean only successfully initialized obligations without invoking completed-value free"
-      - "try-return-cleanup: integrate bodyless try, partial handlers, handler-produced failures, and return try with exact transferred-payload exclusion from local cleanup"
       - "ffi-allocator-authority: preserve release/deallocator authority and accepted-ownership state for foreign transfers"
       - "volatile-boundary: ensure ending local snapshots never creates additional volatile/MMIO accesses or hardware reset/clear behavior"
-      - "static-global-destruction: defer to canonical ProgramShutdownPlan/TargetProfile support instead of applying the old blanket global-destruction restriction"
     required_tests:
       - trivial scalar has no required runtime destruction operation
       - opaque compiler-known lifecycle owners are non-trivially destructible and propagate that classification through aggregates
@@ -747,12 +747,11 @@ integrations:
       - symbolic parameter, receiver, projection, multi-source, and aggregate return paths
       - transitive call-site origin instantiation and returned granting-borrow retention
       - "Semantic IR copy, move, replacement and destruction operations exist (verified 2026-11-04): own.copy/semantic-copy/move, own.copy-from-place/move-from-place, own.initialize-place/replace-place, own.discard and own.destroy-value/destroy-place consume Sema's Place facts. P17 Semantic IR ownership and cleanup (package17; destruction.md §§ 6, 10–13, 16; tests ownership_variants.sec, cleanup_producers_test.go, lit schema13-*/invalid-schema13-*)."
+      - "recursive aggregate availability masks (2026-12-22: TestNestedPlaceMoveKeepsSiblingAvailableAndReinitializesParent, TestPartialAggregateNegativeAvailabilityPreservesSibling)"
     remaining:
       - indexed, sliced, and aliased move availability beyond roots, nested fields, and owned union payloads
-      - recursive aggregate availability masks
       - symbolic slice-range and imported or opaque foreign alias/provenance overlap
       - multi-field active-variant borrowed payload destructuring
-      - general destruction responsibility and conditional cleanup-state lattices beyond close-tracked resources
       - persisted summary metadata, function-value calls, recursive summary cycles, and all generic reference calls
     verification:
       - command: go test ./...
@@ -764,7 +763,7 @@ integrations:
 
   - id: sema.resource-cleanup-state
     area: frontend-analysis
-    status: partial
+    status: implemented
     integrated: "2026-08-07"
     summary: >-
       Tracks the compile-time must-closed state of local io.File and
@@ -790,10 +789,8 @@ integrations:
       - removal of iteration-local resource state from recorded loop edges
       - next-condition and next-iteration verification when loop close state changes
       - "explicit cleanup and terminal ownership actions in Semantic IR (verified 2026-11-04): cleanup.track-owned, cleanup.cancel (with if_active), cleanup.defer-register with its body region, cleanup.run-scope and cleanup.run-function, plus own.discard/own.destroy-* as terminal actions. P17 Semantic IR ownership and cleanup (package17; destruction.md §§ 6, 10–13, 16; tests ownership_variants.sec, cleanup_producers_test.go, lit schema13-*/invalid-schema13-*)."
-    remaining:
-      - general non-trivial destruction responsibility beyond File and Directory
-      - conditional and partial aggregate cleanup state
-      - destruction and cleanup lowering before LLVM translation
+      - "conditional and partial aggregate cleanup state (2026-12-22: TestSchema13PerPathPartialState, TestPartialStateRejections, native owned-aggregate/mixed_fields.sec)"
+      - "destruction and cleanup lowering before LLVM translation (2026-12-22: Cleanups.cpp and Destruction.cpp lower every registration before LLVM translation; cleanups.mlir, owned-destruction.mlir)"
     verification:
       - command: go test ./...
         result: passed

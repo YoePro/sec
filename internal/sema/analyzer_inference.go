@@ -211,17 +211,8 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 		}
 		symbol, ok := a.symbols.lookup(expr.Value)
 		if !ok {
-			if functions := a.accessibleFunctions(a.functions[expr.Value]); len(functions) > 0 {
-				if len(functions) == 1 {
-					a.bindDefinition(expr.Token, functions[0].Token)
-					if a.rejectUnsafeFunctionValue(expr, functions[0]) {
-						return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-					}
-					a.recordNamedCallableIdentity(expr, functions[0])
-					return functionTypeFromFunction(functions[0]), expressionValue{Display: expr.String()}
-				}
-				a.addErrorAtToken(expr.Token, "ambiguous function value %s; explicit function type required", expr.Value)
-				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+			if typ, named := a.inferNamedFunctionValue(expr); named {
+				return typ, expressionValue{Display: expr.String()}
 			}
 			if a.inLambda {
 				if _, outer := a.lambdaOuterSymbols[expr.Value]; outer {
@@ -329,6 +320,9 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 		a.addErrorAtToken(expr.Token, "spread operator is not valid as a standalone expression")
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	case *ast.MemberExpression:
+		if typ, named := a.inferNamedFunctionValue(expr); named {
+			return typ, expressionValue{Display: expr.String()}
+		}
 		if root := compilerKnownReceiverRoot(expr.Object); root != nil && a.checkArenaBackingBorrowRead(root.Value, expr.Property.Token) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
@@ -342,12 +336,18 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 			}
 			a.recordDeferPlace(place, expr.Property.Token)
 		}
+		if typeCarriesReferenceOrigin(typ) && a.checkStaleHeldReference(expr, expr.Property.Token) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
 		return typ, expressionValue{Display: expr.String()}
 	case *ast.ArrayLiteral:
 		return a.inferArrayLiteral(expr)
 	case *ast.IndexExpression:
 		typ, value := a.inferIndexExpression(expr)
 		if typ.Kind != InvalidType {
+			if typeCarriesReferenceOrigin(typ) && a.checkStaleHeldReference(expr, expr.Token) {
+				return Type{Kind: InvalidType}, value
+			}
 			if place, ok := a.resolvePlace(expr); ok {
 				if !a.isPlaceBase(expr) && a.checkBorrowedReadPlace(place, expr.Token) {
 					return Type{Kind: InvalidType}, value
@@ -808,6 +808,10 @@ func (a *Analyzer) inferOwningConstructionValue(expr ast.Expression, expected Ty
 }
 
 func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool) {
+	if _, functions := a.namedFunctionValues(expr); len(functions) > 0 {
+		typ, _ := a.inferNamedFunctionValue(expr)
+		return typ, typ.Kind != InvalidType
+	}
 	if reference, unit := expr.Object.(*ast.UnitReferenceExpression); unit {
 		return a.inferUnitMemberExpression(expr, reference)
 	}
@@ -997,6 +1001,17 @@ func (a *Analyzer) inferPointerMember(expr *ast.MemberExpression, objectType Typ
 	return compilerKnownRawPointerResult(objectType), true
 }
 
+// hasStaticMember reports a static storage member or static property of a
+// type's impl, which `Type.Name` reads when no case or variant has that name.
+// Rules: rules/declarations/static.md — §§ 8, 11, 13.
+func (a *Analyzer) hasStaticMember(typeName string, typ Type, name string) bool {
+	if symbol, ok := a.symbols.lookup(typeName + "." + name); ok && symbol.Storage == StorageOriginStatic {
+		return true
+	}
+	property, ok := lookupProperty(typ, name)
+	return ok && property.Static
+}
+
 // inferStaticMemberExpression resolves associated members against their exact
 // concrete type owner before selecting the property or stored declaration.
 // Rules: rules/declarations/static.md — §§8,11;
@@ -1077,13 +1092,8 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 	// declaration token is shared by all specializations. Never mutate the
 	// template symbol: another use may select different type arguments.
 	// Rules: rules/declarations/static.md §14; generics.md §17.
-	substitution := make(map[string]Type)
-	for index, parameter := range a.types[typeName].GenericParameters {
-		if index < len(typ.TypeArgs) {
-			substitution[parameter] = typ.TypeArgs[index]
-		}
-	}
-	return substituteGenericType(symbol.Type, substitution), true
+	a.recordStaticMemberOwner(expr, typ)
+	return a.staticMemberTypeOf(typeName, typ, symbol.Type), true
 }
 
 func (a *Analyzer) inferArrayLiteral(expr *ast.ArrayLiteral) (Type, expressionValue) {
@@ -1336,6 +1346,9 @@ func (a *Analyzer) inferEnumValueExpression(expr *ast.MemberExpression) (Type, b
 		return Type{Kind: InvalidType}, true
 	}
 	value, ok := typ.EnumConsts[expr.Property.Value]
+	if !ok && a.hasStaticMember(typeName, typ, expr.Property.Value) {
+		return Type{}, false
+	}
 	if !ok {
 		a.addTaskCategoryError(expr.Property.Token, typ, "unknown enum value: %s.%s has never been declared", typeName, expr.Property.Value)
 		return Type{Kind: InvalidType}, true
@@ -1404,7 +1417,7 @@ func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (re
 		return conversionType, expressionValue{Display: expr.String()}
 	}
 	if targetType.Kind == RegisterType && isIntegerType(valueType) {
-		return a.integerToRegisterConversionResultType(targetType, valueType, expr.Value), expressionValue{Display: expr.String()}
+		return a.integerToRegisterConversion(expr, targetType, valueType, expr.Value), expressionValue{Display: expr.String()}
 	}
 	if isIntegerType(targetType) && valueType.Kind == RegisterType {
 		return a.registerToIntegerConversion(targetType, valueType, expr.Value), expressionValue{Display: expr.String()}
@@ -1713,6 +1726,12 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 	if typ, value, ok := a.inferTestingOperationCall(expr); ok {
 		return typ, value
 	}
+	if typ, value, ok := a.inferForeignCallback(expr); ok {
+		return typ, value
+	}
+	if typ, ok := a.foreignPointerCallee(expr); ok {
+		return a.inferForeignPointerCall(expr, typ)
+	}
 	if typ, value, ok := a.inferCompilerKnownFunction(expr); ok {
 		return typ, value
 	}
@@ -2003,6 +2022,16 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		if isMethodCall {
 			function = a.instantiateGenericImplMethod(function, methodReceiver)
 		}
+		if function.CVariadic {
+			accepted, ok := a.acceptCVariadicArguments(function, sourceArgs, sourceArgTypes, preparedSpreadValues, len(arityMatches) == 1)
+			if !ok {
+				if len(arityMatches) == 1 {
+					return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+				}
+				continue
+			}
+			function = accepted
+		}
 		matchesArguments := true
 		rank := 0
 		argTypes := a.callArgumentTypesForFunction(function, sourceArgTypes, methodReceiver, isMethodCall)
@@ -2103,11 +2132,23 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		}
 		a.recordCallBoundaryEscapeFacts(best[0].Function, sourceArgs, preparedSpreadValues)
 		a.recordCallReferencePlans(best[0].Function, sourceArgs, preparedSpreadValues)
+		var receiverExpression ast.Expression
 		if member, isMember := expr.Callee.(*ast.MemberExpression); isMember && isMethodCall {
+			receiverExpression = member.Object
 			a.recordReceiverReferencePlan(best[0].Function, member.Object)
 		}
+		if a.currentInitializer != nil && !isMethodCall && construction == nil && functionUsesReceiver(best[0].Function) {
+			// `Refresh()` inside init uses self as a whole (impl.md § 15.5).
+			if place, ok := a.rootPlace("self"); ok && a.checkPlaceAvailableForRead(place, expr.Token) {
+				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+			}
+		}
 		a.recordReceiverReborrow(expr, best[0].Function)
-		if !a.applyCalleeArenaParameterResets(best[0].Function, sourceArgs, preparedSpreadValues) {
+		arenaCallee := best[0].Function
+		if _, dispatched := a.interfaceReceiverForCall(expr, methodReceiver.Type); dispatched || arenaCallee.Extern {
+			arenaCallee.ArenaParameterResets = mutableArenaParameterIndexes(arenaCallee)
+		}
+		if !a.applyCalleeArenaParameterResets(arenaCallee, receiverExpression, sourceArgs, preparedSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		a.recordCalleeStaticWrites(best[0].Function, callCalleeDefinitionToken(expr))
@@ -2146,7 +2187,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		}
 
 		a.markClosedResourceCall(best[0].Function, methodReceiver, isMethodCall, expr.Token)
-		return best[0].Function.ReturnType, expressionValue{Display: expr.String()}
+		return a.returnTypeWithArenaOrigin(expr, best[0].Function.ReturnType), expressionValue{Display: expr.String()}
 	}
 
 	if len(best) > 1 {
@@ -2587,7 +2628,7 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 		}
 		a.recordCallBoundaryEscapeFacts(function, args, preparedSpreadValues)
 		a.recordCallReferencePlans(function, args, preparedSpreadValues)
-		if !a.applyCalleeArenaParameterResets(function, args, runtimeSpreadValues) {
+		if !a.applyCalleeArenaParameterResets(function, nil, args, runtimeSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		a.recordCalleeStaticWrites(function, callCalleeDefinitionToken(expr))
@@ -2605,7 +2646,7 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 		a.setCallReferenceOrigin(expr, function, args, false)
 		a.markMovedCallArguments(function, args, preparedSpreadValues, false)
 		a.markConsumedPackSpreads(expr)
-		return function.ReturnType, expressionValue{Display: expr.String()}, true
+		return a.returnTypeWithArenaOrigin(expr, function.ReturnType), expressionValue{Display: expr.String()}, true
 	}
 	if len(best) > 1 {
 		ambiguous := make([]lexer.Token, 0, len(best))
@@ -2838,7 +2879,7 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 		return conversionType, expressionValue{Display: expr.String()}
 	}
 	if targetType.Kind == RegisterType && isIntegerType(valueType) {
-		return a.integerToRegisterConversionResultType(targetType, valueType, expr.Arguments[0]), expressionValue{Display: expr.String()}
+		return a.integerToRegisterConversion(expr, targetType, valueType, expr.Arguments[0]), expressionValue{Display: expr.String()}
 	}
 	if isIntegerType(targetType) && valueType.Kind == RegisterType {
 		return a.registerToIntegerConversion(targetType, valueType, expr.Arguments[0]), expressionValue{Display: expr.String()}

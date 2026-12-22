@@ -45,6 +45,11 @@ func TestFormatNormalizesMultilineParameterLists(t *testing.T) {
 			input: "module main\n\nfn F(\n    a: int, // first\n    b: int,\n) void {\n}\n",
 			want:  "module main\n\nfn F(\n    a: int, // first\n    b: int,\n) void {\n}\n",
 		},
+		{
+			name:  "C variadic marker ends the list",
+			input: "module main\n\nunsafe extern \"C\" fn log(\n  format: RawPtr[c::char],\n  ...) c::int\n",
+			want:  "module main\n\nunsafe extern \"C\" fn log(\n    format: RawPtr[c::char],\n    ...\n) c::int\n",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -70,6 +70,8 @@ func operationAttributes(operation semantic.Operation, synthesized bool) []strin
 		attribute("sec.match_arm_index", fmt.Sprintf("%d : i32", operation.MatchArmIndex))
 		attribute("sec.match_stage", mlirString(operation.MatchStage))
 		attribute("sec.match_pattern_kind", mlirString(operation.MatchPatternKind))
+	} else if operation.MatchStage == semantic.MatchStageStateTest {
+		attribute("sec.state_test", "unit")
 	}
 	return attributes
 }

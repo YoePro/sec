@@ -1,0 +1,284 @@
+module main
+
+// Element kinds, growth, writes and removal of owning arrays; the exit status names the failing case.
+fn Totals() Result[int, CollectionError] {
+    let mut values: int[]
+    try values.Append(30)
+    try values.Append(5)
+    try values.Append(7)
+    if values.Len != 3 {
+        return Ok(1)
+    }
+    return Ok(values[0] + values[1] + values[2])
+}
+
+fn Thousand(limit: int) Result[int, CollectionError] {
+    let mut values: int[]
+    let mut i := 0
+    while i < limit {
+        try values.Append(i)
+        i += 1
+    }
+    let mut total := 0
+    i = 0
+    while i < 1000 {
+        total += values[i]
+        i += 1
+    }
+    values[3] = 7
+    values[4] += 10
+    if values[3] != 7 {
+        return Ok(1)
+    }
+    if values[4] != 14 {
+        return Ok(2)
+    }
+    if total != 499500 {
+        return Ok(3)
+    }
+    if values.Len != 1000 {
+        return Ok(4)
+    }
+    values.Clear()
+    if values.Len != 0 {
+        return Ok(5)
+    }
+    if !values.IsEmpty {
+        return Ok(6)
+    }
+    try values.Append(9)
+    return Ok(values[0])
+}
+
+type Point struct {
+    X:   int,
+    Tag: byte,
+    Y:   float,
+}
+
+fn Structs() Result[int, CollectionError] {
+    let mut points: Point[]
+    try points.Append(Point { X: 1, Tag: 2, Y: 0.5 })
+    try points.Append(Point { X: 4, Tag: 5, Y: 1.5 })
+    if points[1].X != 4 {
+        return Ok(1)
+    }
+    if points[1].Tag != 5 {
+        return Ok(2)
+    }
+    if points[0].Y != 0.5 {
+        return Ok(3)
+    }
+    let p := points[1]
+    if p.X != 4 {
+        return Ok(4)
+    }
+    if points[0].Tag != 2 {
+        return Ok(6)
+    }
+    return Ok(0)
+}
+
+fn Scalars() Result[int, CollectionError] {
+    let mut names: string[]
+    try names.Append("alpha")
+    try names.Append("beta")
+    if names[1] != "beta" {
+        return Ok(1)
+    }
+    if names[0].Len != 5 {
+        return Ok(2)
+    }
+    names[0] = "gamma!"
+    if names[0] != "gamma!" {
+        return Ok(3)
+    }
+    let mut flags: bool[]
+    try flags.Append(true)
+    try flags.Append(false)
+    if flags[1] {
+        return Ok(4)
+    }
+    if !flags[0] {
+        return Ok(5)
+    }
+    let mut money: decimal[]
+    try money.Append(1.25)
+    try money.Append(2.75)
+    if money[0] + money[1] != 4.0 {
+        return Ok(6)
+    }
+    let mut small: byte[]
+    try small.Append(200)
+    try small.Append(7)
+    if small[0] != 200 {
+        return Ok(7)
+    }
+    if small.SizeOf != 2 {
+        return Ok(8)
+    }
+    let mut runes: rune[]
+    try runes.Append('å')
+    if runes[0] != 'å' {
+        return Ok(9)
+    }
+    if runes.SizeOf != 4 {
+        return Ok(10)
+    }
+    return Ok(0)
+}
+
+fn Ranges() Result[int, CollectionError] {
+    let mut values: int[]
+    try values.Append(1..6)
+    if values.Len != 6 {
+        return Ok(1)
+    }
+    if values[5] != 6 {
+        return Ok(2)
+    }
+    let gone := values.RemoveAt(1)
+    match gone {
+        Some(value) => {
+            if value != 2 {
+                return Ok(3)
+            }
+        }
+        None => {
+            return Ok(4)
+        }
+    }
+    if values.Len != 5 {
+        return Ok(5)
+    }
+    if values[1] != 3 {
+        return Ok(6)
+    }
+    if values[4] != 6 {
+        return Ok(7)
+    }
+    let none := values.RemoveAt(17)
+    match none {
+        Some(_) => {
+            return Ok(8)
+        }
+        None => {
+        }
+    }
+    return Ok(0)
+}
+
+type Cell struct {
+    Values: int[3],
+    On: bool,
+}
+
+type Pair int[2]
+
+type Color enum {
+    Red,
+    Green,
+    Blue,
+}
+
+type Figure union {
+    Circle(int)
+    Empty
+}
+
+fn Aggregates() Result[int, CollectionError] {
+    let mut cells: Cell[]
+    try cells.Append(Cell { Values: [1, 2, 3], On: true })
+    if !cells[0].On {
+        return Ok(2)
+    }
+    let mut colors: Color[]
+    try colors.Append(Color.Green)
+    if colors[0] != Color.Green {
+        return Ok(3)
+    }
+    let mut shapes: Figure[]
+    try shapes.Append(Figure.Circle(8))
+    match shapes[0] {
+        Circle(r) => {
+            if r != 8 {
+                return Ok(4)
+            }
+        }
+        Empty => {
+            return Ok(5)
+        }
+    }
+    let mut rows: Pair[]
+    let pair:     Pair := [4, 5]
+    try rows.Append(pair)
+    if rows[0][1] != 5 {
+        return Ok(6)
+    }
+    let mut wide: decimal128[]
+    try wide.Append(1.5)
+    if wide[0] != 1.5 {
+        return Ok(7)
+    }
+    let mut floats: float32[]
+    try floats.Append(0.5)
+    if floats[0] != 0.5 {
+        return Ok(8)
+    }
+    let mut u: uint16[]
+    try u.Append(65535)
+    if u[0] != 65535 {
+        return Ok(9)
+    }
+    let k: byte := 0
+    if u[k] != 65535 {
+        return Ok(10)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    if (try Totals() {
+        Err(_) => {
+            return 99
+        }
+    }) != 42 {
+        return 1
+    }
+    if (try Thousand(1000) {
+        Err(_) => {
+            return 99
+        }
+    }) != 9 {
+        return 2
+    }
+    if (try Structs() {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 3
+    }
+    if (try Scalars() {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 4
+    }
+    if (try Ranges() {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 5
+    }
+    if (try Aggregates() {
+        Err(_) => {
+            return 99
+        }
+    }) != 0 {
+        return 6
+    }
+    return 0
+}

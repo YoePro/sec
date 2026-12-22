@@ -35,6 +35,9 @@ func runFloatNativeFixture(t *testing.T, fixture string) {
 	dir := t.TempDir()
 	dialect, llvm, object, program := filepath.Join(dir, "llvm.mlir"), filepath.Join(dir, "module.ll"), filepath.Join(dir, "module.o"), filepath.Join(dir, "clamp")
 	toolchain := NewToolchain("")
+	// The differential fixtures hold thousands of checks in one module and take
+	// about 20 s alone; the default limit is too tight on a busy machine.
+	toolchain.Timeout = 3 * time.Minute
 	before := captureNativeTestTools(t, toolchain, clang)
 	if err := toolchain.LowerSecToLLVM(fixture, dialect, ""); err != nil {
 		t.Fatal(err)

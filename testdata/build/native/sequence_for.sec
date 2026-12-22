@@ -1,0 +1,52 @@
+module main
+
+// Plain iteration over slices and owning dynamic arrays (flowcontrol_for.md
+// §§ 5, 12, 16-17, 19). The exit status names the failing case.
+
+fn Run() Result[int, CollectionError] {
+    let mut a: int[] := []
+    try a.Append(4)
+    try a.Append(5)
+    try a.Append(6)
+    let mut total := 0
+    for value in a {
+        if value == 5 {
+            continue
+        }
+        total = total * 10 + value
+    }
+    if total != 46 {
+        return Ok(1)
+    }
+    for index, value in a {
+        if index == 2 {
+            break
+        }
+        total += value
+    }
+    if total != 55 {
+        return Ok(2)
+    }
+    for value in ref a[1..] {
+        total += value
+    }
+    if total != 66 {
+        return Ok(3)
+    }
+    let empty: int[] := []
+    for _ in empty {
+        return Ok(4)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    match Run() {
+        Ok(code) => {
+            return code
+        }
+        Err(_) => {
+            return 99
+        }
+    }
+}

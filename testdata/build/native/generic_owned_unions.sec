@@ -1,0 +1,28 @@
+// A generic union with an owned payload releases it exactly once.
+module main
+static let mut Freed: int := 0
+type Res struct { id: int, }
+impl Res { free { Freed += 1 } }
+type Slot[T] union { Full(T), Two(T), Empty, }
+fn Make(n: int) Slot[Res] {
+    if n == 0 { return Slot[Res].Empty }
+    if n == 1 { return Slot[Res].Full(Res{ id: 1 }) }
+    return Slot[Res].Two(Res{ id: 3 })
+}
+fn Use(n: int) int {
+    let s := Make(n)
+    match s {
+        Slot.Full(ref r) => { return r.id }
+        Slot.Two(ref a) => { return a.id }
+        Slot.Empty => { return 0 }
+    }
+}
+fn main() int {
+    if Use(0) != 0 { return 1 }
+    if Freed != 0 { return 2 }
+    if Use(1) != 1 { return 3 }
+    if Freed != 1 { return 4 }
+    if Use(2) != 3 { return 5 }
+    if Freed != 2 { return 6 }
+    return 0
+}

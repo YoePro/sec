@@ -1,5 +1,0 @@
-module main
-type Checked string $CONTRACTS
-fn Convert(text: string) Result[Checked, ConversionError] {
-    return Ok(try Checked(text))
-}

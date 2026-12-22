@@ -2184,7 +2184,10 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
                            sec::StorageInitOp::getOperationName(),
                            sec::StorageLoadOp::getOperationName(),
                            sec::StorageStoreOp::getOperationName(),
+                           sec::StorageInitEmptyOp::getOperationName(),
+                           sec::StorageIsEmptyOp::getOperationName(),
                            sec::CallDirectOp::getOperationName(),
+                           sec::CallForeignOp::getOperationName(),
                            cf::BranchOp::getOperationName(),
                            cf::CondBranchOp::getOperationName(),
                            // sec-lower-decimal-core selects whole decimals.
@@ -2222,6 +2225,17 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
                            sec::ReprLoadValidatedOp::getOperationName(),
                            sec::ReprStoreValidatedOp::getOperationName(),
                            sec::ArrayReplaceOp::getOperationName(),
+                           // An Arena allocation of a decimal-carrying referent
+                           // and the validated uses of its reference.
+                           sec::ArenaNewOp::getOperationName(),
+                           sec::LoweredTypedAddressOp::getOperationName(), sec::LoweredRebaseReferenceOp::getOperationName(),
+                           sec::RefIsValidOp::getOperationName(),
+                           sec::PlaceValueOp::getOperationName(),
+                           sec::PlaceDerefOp::getOperationName(),
+                           sec::PlaceFieldOp::getOperationName(),
+                           sec::PlaceArrayElementOp::getOperationName(),
+                           sec::PlaceReadOp::getOperationName(),
+                           sec::PlaceWriteOp::getOperationName(),
                            // Raw access to a decimal-carrying pointee moves
                            // the carrier; storage.address follows its slot.
                            sec::StorageAddressOp::getOperationName(),

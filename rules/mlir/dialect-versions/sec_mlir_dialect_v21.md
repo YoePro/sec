@@ -1,8 +1,8 @@
 # P25 Sec MLIR Dialect Amendment — Planned Schema v21
 
-- **Status:** Implementation specification; not an implementation claim
+- **Status:** Implemented for package 25 (2026-12-22); the sections below name what stays refused
 - **Created:** 2026-10-16
-- **Last updated:** 2026-10-16
+- **Last updated:** 2026-12-22
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path (proposed):** `rules/mlir/packages/sec_mlir_dialect_package25.md`
@@ -14,6 +14,8 @@
 ## § 1. Version
 
 This is **planned schema v21**, following P24 planned v20. Compiler-generated modules at this staged schema carry `sec.dialect_version = 21 : i32`. Do not assert the repository already implements v21.
+
+Implemented 2026-12-22: every CLI route emits schema 21. A module carries `sec.abi.model` and `sec.abi.call_plans`; both are accepted only at schema 21 or later.
 
 ## § 2. Two-stage call identity
 
@@ -41,6 +43,14 @@ sec.abi.vararg_promote
 ```
 
 `sec.abi.call_plan` is a **typed metadata reference**, not a runtime op. Actual TableGen names may reuse verified existing operations.
+
+Implemented 2026-12-22 with these spellings:
+
+- `#sec.abi.call_plan<id, fingerprint>` refers to one entry of `sec.abi.call_plans`. The dialect computes the fingerprint again; a differing entry is an error.
+- `sec.abi.call` and `sec.abi.func` are not added. `func.func`, `func.call` and `sec.call.foreign` carry the plan reference, which gives them the same contract.
+- `!sec.raw_ptr<!sec.c_signature<"...">>` is the type of a `c::fn` value. The text is the canonical C signature. The type is only legal behind a raw pointer.
+- A call through such a value is a `sec.call.foreign` to a private declaration with `sec.c_pointer_callee = true`. Its first input is the address; plan ordinals start at the second input.
+- `sec.abi.callback_address {bridge = @f}` gives the address of a private C-convention function. `sec.abi.callback_bridge` records the bridge and the Sec callable it calls.
 
 ## § 5. `sec.abi.pack_arg`
 

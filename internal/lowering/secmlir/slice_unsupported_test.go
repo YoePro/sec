@@ -35,7 +35,6 @@ func TestPackage16UnsupportedSourceMatrix(t *testing.T) {
 			{"package16_boundaries/equality_invalid.sec", "sema", "cannot compare ref int[]"},
 			{"package16_boundaries/ordering_invalid.sec", "sema", "cannot order ref int[]"},
 			{"package16_boundaries/membership.sec", "ir", "slice membership lowering"},
-			{"package16_boundaries/iteration.sec", "ir", "for iteration over a collection, string or iterator"},
 			{"package16_boundaries/reverse.sec", "ir", "mutable slice Reverse lowering"},
 			{"package16_boundaries/signed_property_invalid.sec", "sema", "int"},
 			{"package16_boundaries/signed_global_invalid.sec", "sema", "int"},

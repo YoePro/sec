@@ -95,7 +95,7 @@ func borrowValiditySpelling(facts sema.ReferenceFacts) string {
 		}
 		parts = append(parts, text)
 	case sema.ReferenceValidityDynamicEpoch:
-		parts = append(parts, fmt.Sprintf("checked at run time against epoch dependency %d of invalidation domain %d", facts.EpochDependency, facts.InvalidationDomain))
+		parts = append(parts, "checked at run time against the current epoch of its Arena")
 	case "":
 		parts = append(parts, "unknown")
 	default:

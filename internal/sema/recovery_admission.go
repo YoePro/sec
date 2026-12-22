@@ -147,12 +147,14 @@ func (a *Analyzer) rejectRecoveredStatement(statement ast.Statement) bool {
 
 // recordRecoveredExpressionTypes preserves editor ErrorType facts on the
 // original syntax pointers without inferring any child of a quarantined input.
-// Rules: rules/compiler/parser_recovery.md §§15,76.2(2),76.4.
+// Valid places and declarations inside it keep effect-free editor previews.
+// Rules: rules/compiler/parser_recovery.md §§15,76.2(1)–(2),76.4.
 func (a *Analyzer) recordRecoveredExpressionTypes(root any) {
 	_ = astwalk.Inspect(root, func(node any) error {
 		if expression, ok := node.(ast.Expression); ok && a.recoveryInvalid(expression, true) {
 			a.recoveredExpression(expression)
 		}
+		a.recordRecoveryPreview(node)
 		return nil
 	})
 }

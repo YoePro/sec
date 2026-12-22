@@ -1,0 +1,77 @@
+module main
+
+// Elements without bytes keep their own index and Place, and a range without
+// elements is an ordinary slice wherever it starts, also one past the last
+// element. The exit status names the failing case.
+
+type Empty struct {
+}
+
+fn Sum(items: ref int[]) int {
+    let mut total := 0
+    for item in items {
+        total += item
+    }
+    return total
+}
+
+fn Marks(items: ref Empty[]) int {
+    let mut total := 0
+    for _ in items {
+        total += 1
+    }
+    return total
+}
+
+fn Touch(value: ref mut Empty) int {
+    *value = Empty{}
+    return 1
+}
+
+fn Tail(items: ref int[], start: uint) int {
+    return Sum(ref items[start..])
+}
+
+// A named view of a view outlives the last use of the one it narrows.
+fn Nested(values: ref int[]) int {
+    let whole := ref values[..]
+    let rest := ref whole[1..]
+    let last := ref rest[1..]
+    return Sum(last)
+}
+
+fn Raise() int {
+    let mut values := [1, 2, 3]
+    let whole := ref mut values[..]
+    let rest := ref mut whole[1..]
+    rest[0] = 7
+    return Sum(ref values[..])
+}
+
+fn main() int {
+    let values := [1, 2, 3]
+    if Sum(ref values[1..<1]) != 0 { return 1 }
+    if Sum(ref values[3..<3]) != 0 { return 2 }
+    let marks := [Empty{}, Empty{}, Empty{}]
+    if Marks(ref marks[..]) != 3 { return 3 }
+    if Marks(ref marks[1..]) != 2 { return 4 }
+    if Marks(ref marks[3..<3]) != 0 { return 5 }
+    let second := ref marks[1]
+    let mut copy := *second
+    if Touch(ref mut copy) != 1 { return 6 }
+    let whole := ref values[..]
+    if Tail(ref whole[..], 2) != 3 { return 7 }
+    if Tail(ref whole[..], 3) != 0 { return 8 }
+    let none := ref whole[2..<2]
+    if none.Len != 0 { return 9 }
+    if Sum(ref none[..]) != 0 { return 10 }
+    let mut rows: int[] := []
+    try rows.Append(4) {
+        Err(_) => { return 11 }
+    }
+    if Sum(ref rows[1..]) != 0 { return 12 }
+    if Sum(ref rows[..]) != 4 { return 13 }
+    if Nested(ref values[..]) != 3 { return 14 }
+    if Raise() != 11 { return 15 }
+    return 0
+}

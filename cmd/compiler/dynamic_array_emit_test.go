@@ -7,7 +7,8 @@ import (
 )
 
 // The inspection routes reach owning dynamic arrays: emit-ir prints the P18
-// Semantic IR and emit-sec-mlir publishes verified schema-14 Sec MLIR on 64-
+// Semantic IR and emit-sec-mlir publishes verified Sec MLIR at the
+// native schema 20 (its element layouts are sec.layouts records) on 64-
 // and 32-bit targets, with the dynamic-array protocol verifier in the CLI
 // verification pipeline.
 //
@@ -34,7 +35,7 @@ func TestDynamicArraysReachTheInspectionBoundaries(t *testing.T) {
 		if code != 0 {
 			t.Fatal(target, code, stderr)
 		}
-		for _, want := range []string{"sec.dialect_version = 14 : i32", `"sec.dynamic_array.append_prepared"(`, `"sec.storage.establish_domain"(`, `kind = "dynamic-array"`} {
+		for _, want := range []string{"sec.dialect_version = 21 : i32", `"sec.dynamic_array.append_prepared"(`, `"sec.storage.establish_domain"(`, `kind = "dynamic-array"`} {
 			if !strings.Contains(stdout, want) {
 				t.Fatalf("%s emit-sec-mlir lacks %q", target, want)
 			}

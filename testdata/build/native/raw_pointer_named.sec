@@ -1,0 +1,59 @@
+module main
+
+extern "C" fn abs(value: c::int) c::int
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[c::int]
+
+type Handler c::fn(c::int) c::int
+type Block RawPtr[c::int]
+
+type Table struct {
+    name: string,
+    handler: Handler,
+}
+
+fn Hold(handler: Handler) c::int {
+    unsafe {
+        if handler is null {
+            return 0
+        }
+        return handler(-6)
+    }
+}
+
+fn main() int {
+    if Hold(Handler(c::callback(abs))) != 6 {
+        return 1
+    }
+    unsafe {
+        if Hold(null) != 0 {
+            return 2
+        }
+        let mut block := Block(malloc(16))
+        let raw := RawPtr[c::int](block)
+        raw.Write(4)
+        if raw.Read() != 4 {
+            return 3
+        }
+        let other := Block(raw)
+        if other != block {
+            return 4
+        }
+        block = Block(raw.Offset(1))
+        if other == block {
+            return 5
+        }
+        block.Write(9)
+        if block.Read() != 9 || block.Difference(other) != 1 || uint(block) == uint(other) {
+            return 7
+        }
+        block = block.Offset(1)
+        if block.Difference(other) != 2 {
+            return 8
+        }
+    }
+    let table := Table{ name: "abs", handler: c::callback(abs) }
+    if Hold(table.handler) != 6 || table.name != "abs" {
+        return 6
+    }
+    return 0
+}

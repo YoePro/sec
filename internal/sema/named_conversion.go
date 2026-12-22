@@ -51,16 +51,17 @@ func (a *Analyzer) recordNamedConversion(call *ast.CallExpression, target, sourc
 
 // namedConversionEndpoint admits an integer, float or string type without
 // units or contracts; a named string over builtin string keeps its UTF-8
-// value and changes only nominal identity (types.md § 26(2)).
+// value and changes only nominal identity (types.md § 26(2)), as a named raw or
+// C function pointer keeps its address.
 func namedConversionEndpoint(typ Type) bool {
-	return (isIntegerType(typ) || typ.Kind == FloatType || IsStringValueType(typ)) && typ.Unit == "" && typ.Dimension.IsZero() && len(typ.Contracts) == 0
+	return namedConversionSource(typ) && len(typ.Contracts) == 0
 }
 
 // namedConversionSource admits the source of an identity-only conversion:
 // an endpoint, or a constrained named integer whose contracts are left behind.
 // Rules: rules/types/contracts.md — §§ 12, 13; rules/types/types.md — Named types.
 func namedConversionSource(typ Type) bool {
-	return (isIntegerType(typ) || typ.Kind == FloatType || IsStringValueType(typ)) && typ.Unit == "" && typ.Dimension.IsZero()
+	return (isIntegerType(typ) || typ.Kind == FloatType || IsStringValueType(typ) || isNullablePointerType(typ)) && typ.Unit == "" && typ.Dimension.IsZero()
 }
 
 // namedScalarCarrier follows a named type's declared base chain to the

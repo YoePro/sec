@@ -124,7 +124,7 @@ LogicalResult verifyOwnedPlace(Operation *borrow) {
       place = op->getOperand(0);
       continue;
     }
-    if (!isa<PlaceValueOp, PlaceStorageOp>(op)) break;
+    if (!isa<PlaceValueOp, PlaceStorageOp, PlaceStaticOp>(op)) break;
     auto props = cast<DictionaryAttr>(op->getPropertiesAsAttribute());
     auto facts = metadata(borrow->getResult(0));
     if (Attribute origins = fact(facts, "origin_storages")) {
@@ -139,6 +139,15 @@ LogicalResult verifyOwnedPlace(Operation *borrow) {
     return success();
   }
   return borrow->emitOpError("slice borrow requires a canonical owned or dereferenced Place root");
+}
+
+// A view whose resolved range holds no element grants access to no storage, so
+// it does not depend on its parent's borrow.
+// Rules: rules/memory/borrowing.md — §§8.1(9),11.
+bool isEmptyView(Operation *op) {
+  auto start = op->getAttrOfType<StringAttr>("sec.slice_static_start");
+  auto end = op->getAttrOfType<StringAttr>("sec.slice_static_end_exclusive");
+  return start && end && start == end && isa<SliceBorrowSharedOp, SliceBorrowMutOp, SliceReborrowSharedOp, SliceReborrowMutOp>(op);
 }
 
 // Reachability after an end/move follows CFG aliases and derived references.
@@ -157,7 +166,7 @@ Operation *useAfterBoundary(Operation *boundary, Value ended) {
             RefReborrowSharedOp, RefReborrowMutOp, SliceBorrowSharedOp,
             SliceBorrowMutOp, SliceReborrowSharedOp, SliceReborrowMutOp,
             SliceCopySharedOp, SliceMoveMutOp, RefCopySharedOp, RefMoveOp,
-            StringViewBorrowOp>(op)) {
+            StringViewBorrowOp>(op) && !isEmptyView(op)) {
       bool derived = isa<RefBorrowSharedOp, RefBorrowMutOp, RefReborrowSharedOp,
                          RefReborrowMutOp, SliceBorrowSharedOp, SliceBorrowMutOp,
                          SliceReborrowSharedOp, SliceReborrowMutOp, StringViewBorrowOp>(op);

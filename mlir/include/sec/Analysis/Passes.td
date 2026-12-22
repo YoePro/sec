@@ -176,6 +176,21 @@ def SecVerifyLayoutObligations : Pass<"sec-verify-layout-obligations", "mlir::Mo
   let summary = "Verify that no high-level obligation is erased by a representation operation without a sec.repr.discharge record and that runtime discharge guards are tests";
 }
 
+// Rules: rules/mlir/packages/sec-mlir-dialect_package26.md — §§ 42-43.
+def SecVerifyPhysicalReferences : Pass<"sec-verify-physical-references", "mlir::ModuleOp"> {
+  let summary = "Verify that safe references are formed only by borrows or sec.ref.from_raw, claim no stronger promise than their proof and have a recorded representation of their policy";
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package26.md — §§ 42, 44.
+def SecVerifyPhysicalDescriptors : Pass<"sec-verify-physical-descriptors", "mlir::ModuleOp"> {
+  let summary = "Verify the exact words of reference, view, string, owning-array and Arena descriptors and their call-plan parts";
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package26.md — §§ 42, 45-46.
+def SecVerifyReferenceDischarges : Pass<"sec-verify-reference-discharges", "mlir::ModuleOp"> {
+  let summary = "Verify that each reference use has one validity discharge for all origins and that no invalidation lies between a validity test and its use";
+}
+
 // Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 35(1)-(2);
 // rules/mlir/lowering-versions/sec_mlir_lowering_v20.md — §§ 2-3, 13.
 def SecResolveLayouts : Pass<"sec-resolve-layouts", "mlir::ModuleOp"> {
@@ -206,6 +221,36 @@ def SecLowerValueRepresentations : Pass<"sec-lower-value-representations", "mlir
     needs stays high-level with sec.repr_deferred naming the reason.
   }];
   let dependentDialects = ["mlir::cf::ControlFlowDialect"];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — §§ 38, 42;
+// rules/mlir/lowering-versions/sec_mlir_lowering_v21.md — §§ 2-3.
+def SecResolveCallABI : Pass<"sec-resolve-call-abi", "mlir::ModuleOp"> {
+  let summary = "Attach the callee's #sec.abi.call_plan to every direct call of a schema-21 module";
+  let description = [{
+    Gives each direct call the reference of its callee's one call contract
+    and rejects a call that already names another. No plan is built and no
+    type is classified here. Without sec.abi.call_plans the module is
+    unchanged.
+  }];
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — § 43;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v21.md — § 15.
+def SecVerifyCallABIPlans : Pass<"sec-verify-call-abi-plans", "mlir::ModuleOp"> {
+  let summary = "Verify every call ABI plan against its model, layouts, resources, hidden order, stack and fingerprint";
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — § 45;
+// rules/platform/ffi.md — §§ 3, 9, 23.
+def SecVerifyFFIBoundaries : Pass<"sec-verify-ffi-boundaries", "mlir::ModuleOp"> {
+  let summary = "Verify that C and system contracts keep their resolved foreign legality and gain no native transport";
+}
+
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — § 46;
+// rules/platform/abi.md — §§ 31-37.
+def SecVerifyABICompatibility : Pass<"sec-verify-abi-compatibility", "mlir::ModuleOp"> {
+  let summary = "Verify that declarations, calls and definitions of one callable have the same ABI generation and signature";
 }
 
 def SecVerifyFloatSemantics : Pass<"sec-verify-float-semantics", "mlir::ModuleOp"> {

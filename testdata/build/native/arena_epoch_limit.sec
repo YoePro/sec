@@ -1,0 +1,54 @@
+module main
+
+// Reset at the end of the epoch range (arena.md §§ 38(8), 39-40, 42(5),
+// 132(4)). TestArenaEpochLimitRuns lowers the start epoch to one below the
+// maximum: the first Reset reaches the maximum, allocation still works there,
+// and the next Reset panics. Every status before that panic is an ordinary
+// exit, so the panic also shows that both kinds reached the limit. With the
+// ordinary start epoch every Reset succeeds and the exit status is 4.
+
+fn Create(growable: bool) Result[Arena, AllocationError] {
+    if growable {
+        return Arena.Growable(16)
+    }
+    return Arena.WithCapacity(64)
+}
+
+fn Limit(growable: bool, stop: bool) Result[int, AllocationError] {
+    let mut arena := try Create(growable)
+    if !arena.HasResetHeadroom {
+        return Ok(1)
+    }
+    arena.Reset()
+    let first := try arena.New[int]()
+    let second := try arena.New[int]()
+    let third := try arena.New[int]()
+    *first = 40
+    *third = 2
+    if *first + *second + *third != 42 {
+        return Ok(2)
+    }
+    if stop && !arena.HasResetHeadroom {
+        return Ok(5)
+    }
+    arena.Reset()
+    return Ok(4)
+}
+
+fn Status(growable: bool, stop: bool) int {
+    match Limit(growable, stop) {
+        Ok(status) => return status
+        Err(_) => return 9
+    }
+}
+
+fn main() int {
+    let fixed := Status(false, true)
+    if fixed != 5 {
+        return fixed
+    }
+    if Status(true, true) != 5 {
+        return 6
+    }
+    return Status(false, false)
+}

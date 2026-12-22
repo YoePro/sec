@@ -27,21 +27,24 @@ const (
 )
 
 const (
-	OpPlaceValueRoot               OpKind = "place.value-root"
-	OpPlaceStorageRoot             OpKind = "place.storage-root"
-	OpPlaceField                   OpKind = "place.field"
-	OpPlaceArrayIndexInBounds      OpKind = "place.array-index-in-bounds"
-	OpPlaceArrayElement            OpKind = "place.array-element"
-	OpPlaceUnionPayload            OpKind = "place.union-payload"
-	OpReferenceDerefPlace          OpKind = "ref.deref-place"
-	OpPlaceRead                    OpKind = "place.read"
-	OpPlaceWrite                   OpKind = "place.write"
-	OpReferenceBorrowShared        OpKind = "ref.borrow-shared"
-	OpReferenceBorrowMutable       OpKind = "ref.borrow-mut"
-	OpReferenceCopyShared          OpKind = "ref.copy-shared"
-	OpReferenceMove                OpKind = "ref.move"
-	OpReferenceReborrowShared      OpKind = "ref.reborrow-shared"
-	OpReferenceReborrowMutable     OpKind = "ref.reborrow-mut"
+	OpPlaceValueRoot           OpKind = "place.value-root"
+	OpPlaceStorageRoot         OpKind = "place.storage-root"
+	OpPlaceField               OpKind = "place.field"
+	OpPlaceArrayIndexInBounds  OpKind = "place.array-index-in-bounds"
+	OpPlaceArrayElement        OpKind = "place.array-element"
+	OpPlaceUnionPayload        OpKind = "place.union-payload"
+	OpReferenceDerefPlace      OpKind = "ref.deref-place"
+	OpPlaceRead                OpKind = "place.read"
+	OpPlaceWrite               OpKind = "place.write"
+	OpReferenceBorrowShared    OpKind = "ref.borrow-shared"
+	OpReferenceBorrowMutable   OpKind = "ref.borrow-mut"
+	OpReferenceCopyShared      OpKind = "ref.copy-shared"
+	OpReferenceMove            OpKind = "ref.move"
+	OpReferenceReborrowShared  OpKind = "ref.reborrow-shared"
+	OpReferenceReborrowMutable OpKind = "ref.reborrow-mut"
+	// OpReferenceFromRaw forms a safe reference from a raw pointer under the
+	// unsafe caller's contract (raw_pointers.md § 18A).
+	OpReferenceFromRaw             OpKind = "ref.from-raw"
 	OpReferenceIsValid             OpKind = "ref.is-valid"
 	OpReferenceGenerationFailure   OpKind = "fail.reference-generation"
 	OpReferenceEndBorrow           OpKind = "ref.end-borrow"
@@ -128,7 +131,7 @@ func isPlaceReferenceOperation(kind OpKind) bool {
 	case OpPlaceValueRoot, OpPlaceStorageRoot, OpPlaceStaticRoot, OpPlaceField, OpPlaceArrayIndexInBounds, OpPlaceArrayElement,
 		OpPlaceUnionPayload, OpReferenceDerefPlace, OpPlaceRead, OpPlaceWrite, OpReferenceBorrowShared,
 		OpReferenceBorrowMutable, OpReferenceCopyShared, OpReferenceMove, OpReferenceReborrowShared,
-		OpReferenceReborrowMutable, OpReferenceIsValid, OpReferenceGenerationFailure, OpReferenceEndBorrow,
+		OpReferenceReborrowMutable, OpReferenceFromRaw, OpReferenceIsValid, OpReferenceGenerationFailure, OpReferenceEndBorrow,
 		OpReferenceCompare:
 		return true
 	}
@@ -153,9 +156,11 @@ func placeConsumer(kind OpKind) bool {
 		OpReferenceReborrowShared, OpReferenceReborrowMutable,
 		// P17 ownership operations on a Place (package17 §§ 52–58).
 		OpOwnCopyFromPlace, OpOwnMoveFromPlace, OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDestroyPlace,
+		OpRawPointerFromPlace, // `.Ptr` through a safe reference
 		// P17 cleanup registration of a Place and defer captures (§§ 38, 42).
 		OpCleanupTrackOwned, OpCleanupDeferRegister,
 		// P18 dynamic-array length observes an owner Place (package18 §§ 13, 49–50).
+		OpStringMaterialize, // borrows an owning char or rune array segment
 		OpDynamicArrayLength, OpDynamicArrayIndexInBounds, OpDynamicArrayElementPlace,
 		// P18 growth and storage transitions of an owner Place (§§ 58–67).
 		OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared,
@@ -517,6 +522,8 @@ func verifyPlaceReferenceOperation(module *Module, op Operation, values map[Valu
 		if op.Reference.SourceBorrow == 0 || op.Reference.SourceBorrow == op.Reference.Borrow {
 			return fmt.Errorf("%s derives a new borrow from its source borrow", op.Kind)
 		}
+	case OpReferenceFromRaw:
+		return verifyRawReference(module, op, values)
 	case OpReferenceIsValid:
 		if len(op.Operands) != 1 || !directSafeReferenceType(types, firstOperandType(op, values)) || len(op.Results) != 1 || !typeHasKind(types, op.Results[0].Type, TypeBool) {
 			return fmt.Errorf("invalid ref.is-valid")

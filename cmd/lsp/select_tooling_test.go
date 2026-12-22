@@ -18,7 +18,7 @@ func TestSelectCandidateCompletion(t *testing.T) {
 		{"receiver", "fn F(rx: ref mut Receiver[int]) void { select { value := rx.|Receive() => { discard value } default => {} } }", []string{"Receive"}, []string{"TryReceive", "Status", "ToString"}},
 		{"sender", "fn F(tx: ref mut Sender[int]) void { select { value := tx.|Send(1) => { discard value } default => {} } }", []string{"Send", "SendRevocable"}, []string{"TrySend", "Status", "ToString"}},
 		{"observer", "fn F(observer: ProcessObserver) void { select { value := observer.|Wait() => { discard value } default => {} } }", []string{"Wait"}, []string{"ID", "Name", "Status", "ToString"}},
-		{"ordinary body", "fn F(rx: ref mut Receiver[int]) void { select { value := rx.Receive() => { discard value; discard rx.|TryReceive() } default => {} } }", []string{"Receive", "TryReceive"}, nil},
+		{"ordinary body", "fn F(rx: ref mut Receiver[int]) void { select { value := rx.Receive() => { discard value\n discard rx.|TryReceive() } default => {} } }", []string{"Receive", "TryReceive"}, nil},
 		{"argument", "fn F(tx: ref mut Sender[int], rx: ref mut Receiver[int]) void { select { value := tx.Send(rx.|Len) => { discard value } default => {} } }", []string{"Receive", "TryReceive"}, nil},
 		{"lookalike", "type Fake struct {}\nimpl Fake { fn Receive() int { return 1 } }\nfn F(fake: Fake) void { select { value := fake.|Receive() => { discard value } default => {} } }", nil, []string{"Receive", "ToString"}},
 	} {

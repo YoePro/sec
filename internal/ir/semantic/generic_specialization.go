@@ -249,6 +249,14 @@ func (b *builder) demandSpecialization(call *ast.CallExpression, target sema.Fun
 	function.ReturnType = concrete(target.ReturnType)
 	function.GenericTypePack = ""
 	function.GenericSubstitution = nil
+	// A forwarded call (Id[T] inside a template) names this instance only
+	// once the enclosing substitution applied; the call graph knows it by
+	// that identity (monomorphization.md §§ 6.4, 12.4).
+	composed := target
+	composed.GenericSubstitution = substitution
+	if canonical, known := b.analyzer.InstantiationIdentityOf(composed); known {
+		function.InstantiationIdentity = canonical.Key
+	}
 	if !concreteSemaType(function.ReturnType) {
 		return nil, unsupported("generic specialization with an unresolved return type")
 	}

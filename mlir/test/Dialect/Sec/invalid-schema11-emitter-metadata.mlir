@@ -199,3 +199,10 @@ func.func @return_origins_case(%r: !sec.ref<!sec.int>) -> !sec.ref<!sec.int> att
 func.func @return_origins_duplicate(%r: !sec.ref<!sec.int>) -> !sec.ref<!sec.int> attributes {sec.return_origins = ["param#0.field#1", "param#0.field#1"]} {
   return %r : !sec.ref<!sec.int>
 }
+
+// -----
+
+// expected-error @+1 {{sec.result_validity must be "dynamic-epoch" on a function returning a Result of a reference}}
+func.func @result_validity_without_reference(%r: !sec.int) -> !sec.int attributes {sec.result_validity = "dynamic-epoch"} {
+  return %r : !sec.int
+}

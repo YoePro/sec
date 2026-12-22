@@ -28,6 +28,15 @@ func (fb *functionBuilder) buildEnumConversion(call *ast.CallExpression, convers
 			return builtValue{}, fb.unsupported("enum to integer conversion "+conversion.EnumType.Name+" to "+conversion.IntegerType.Name+" that is not proven exact (needs a checked conversion)", call.Token)
 		}
 	}
+	if conversion.Kind == sema.ResolvedStringToEnum || conversion.Kind == sema.ResolvedEnumToString {
+		return fb.buildStringEnumConversion(call, conversion, resultType)
+	}
+	if conversion.Fallible && conversion.Kind == sema.ResolvedIntegerToEnum {
+		if fb.owner.maxPackage < 14 {
+			return builtValue{}, fb.unsupported("checked integer to enum conversion "+conversion.EnumType.Name, call.Token)
+		}
+		return fb.buildCheckedIntegerToEnum(call, conversion, resultType)
+	}
 	operandType, err := fb.owner.internType(conversion.IntegerType)
 	if conversion.Kind == sema.ResolvedEnumToInteger {
 		operandType, err = fb.owner.internType(conversion.EnumType)

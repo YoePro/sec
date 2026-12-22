@@ -236,7 +236,7 @@ func (fb *functionBuilder) lowerCheckedNamedAssignment(stmt *ast.TryAssignmentSt
 		fb.current = after
 		return true, nil
 	}
-	enclosing, err := fb.owner.internType(fact.EnclosingResultType)
+	enclosing, err := fb.enclosingResult(fact.EnclosingResultType)
 	if err != nil {
 		return true, err
 	}

@@ -130,7 +130,7 @@ its prerequisites.
   create duplicate implementation IDs or promote frontend-only facts to a
   lowering claim.
 
-  Governance: governance/types.yaml frontend.types-core carries the P23 evidence. The open remainders are already tracked: MD-109 in governance/core.yaml, iterator loops in governance/control_flow.yaml, hosted materialization in lowering.sec-mlir-package27, and native arrays/core members under P24-48 (package24-todo.md).
+  Governance: governance/types.yaml frontend.types-core carries the P23 evidence. The open remainders are already tracked: MD-109 in governance/core.yaml, iterator loops in governance/control_flow.yaml, hosted materialization in lowering.sec-mlir-package27; native arrays are done (P24-48, 2026-12-22) and native core members follow P26 (package24-todo.md).
 
 ## B. Credit the existing frontend foundation
 
@@ -292,23 +292,32 @@ its prerequisites.
   do not conflate descriptor size, code units, scalars or graphemes.
 
   string_search.sec and string_positions.sec run natively (rune positions over UTF-8, byte access by bytes).
-- [ ] P23-31 — Lower one-materialization concat/interpolation with explicit
+- [x] P23-31 — Lower one-materialization concat/interpolation with explicit
   overflow checks, target/noalloc capability, one allocation after prior
   fallible conversions, ordered segment writes and canonical allocation/error
   handling. Do not fuse away observable evaluation or failure order.
 
-  Moved to P27 (2026-12-13): hosted implicit allocation context on the native track (governance/lowering.yaml lowering.sec-mlir-package27).
+  Done 2026-12-22. The hosted implicit Arena context (P19 §§ 52-60) is lowered
+  on the native track: segments are evaluated and converted first, the byte
+  total is overflow-checked, and one `__sec_string_concat[_try]` call makes the
+  single allocation and writes the segments in order. The panic policy traps;
+  `try` yields `StringError.Allocation(InvalidSize | OutOfMemory)`. Targets
+  without an allocation context reject it (S1098). Tests: see P23-39,
+  strings-concat.mlir and TestMD039StringMaterializationCompilerLSPParity.
 - [ ] P23-32 — Lower private `_stringFromUtf8` only where its borrowed input,
   strict validation and `Result[string, StringError]` guarantees can be
   represented. Keep stdlib decode/lossy-decode lowering behind MD-109.
 
   Open: MD-109 core materialization, governance/core.yaml.
-- [ ] P23-33 — Lower `ToByteArray`, `ToCharArray`, `ToRuneArray` and
+- [x] P23-33 — Lower `ToByteArray`, `ToCharArray`, `ToRuneArray` and
   `FromRuneArray` only once P18/P19 array allocation, copying, ownership,
   `CollectionError` and rune iteration support are executable. `ToCharArray`
   reuses the byte materialization (MD-073, decided 2026-10-31).
 
-  Partial: Semantic IR and Sec MLIR materialize the arrays (`byte_at`/`decode_next` walk, governance/types.yaml implemented 2026-12-13); native execution needs owning dynamic arrays on the LLVM track, moved to P24-48.
+  Done 2026-12-22: all four run natively on the hosted track over the owning
+  dynamic-array descriptor (P24-48 step 4). `FromRuneArray` and the ToString of
+  char and rune arrays borrow the array's Place and encode into the one
+  allocation. Tests: TestDynamicArraysRun/text, TestNativeDynamicArrayAdmission.
 - [x] P23-34 — Add target capability checks for UTF-8 scan, allocation,
   overflow, noalloc and FFI boundary paths; produce structured unsupported
   lowering instead of choosing an ABI or runtime implicitly.
@@ -337,25 +346,35 @@ its prerequisites.
   identity, valid results and borrowed backing lifetime (§§2, 14, 21).
 
   Checked ranges and StringView borrows: TestStringRangesCompilerCLI, TestStringRangeTryCompilerCLI, schema13-string-views.mlir and its invalid variant.
-- [ ] P23-39 — Test runtime concat/interpolation for constant folding,
+- [x] P23-39 — Test runtime concat/interpolation for constant folding,
   left-to-right exactly-once evaluation, fallible segment conversion, overflow,
   allocation failure, one materialization and valid UTF-8 final output
   (§§16, 23, 31).
 
-  Partial: constant folding, evaluation order and one-materialization structure are tested in Semantic IR/MLIR; native runtime cases (overflow, allocation failure, final output) come with P27.
+  Done 2026-12-22. TestStringConcatenationOrderRuns runs order, exactly-once
+  evaluation, a fallible segment that stops the later ones, interpolation
+  holes, folding and 1-4 byte UTF-8 output. TestStringConcatenationLengthOverflow
+  executes the emitted materializer on an overflowing length sum (invalid size,
+  no data, no chunk). TestStringConcatenationRuns covers a refused Arena chunk
+  and a result larger than a chunk; strings-concat.mlir the single call.
 - [ ] P23-40 — Test private `_stringFromUtf8`, public stdlib-only decoding
   boundary, byte/rune array conversions where P18/P19 permit them, and explicit
   rejection for removed core `FromByteArray` and `byte[].ToString()` decoding;
   byte-preserving `ToCharArray` positives and negatives per the MD-073
   correction § 6 (§§4–5, 24, 33).
 
-  Partial: `byte[].ToString()` / core `FromByteArray` decoding rejections and MD-073 byte-preserving `ToCharArray` are tested (TestStringMaterializationAuthority in cmd/compiler/byte_string_decoding_test.go, string_array_materialization_test.go); `_stringFromUtf8` and stdlib decoding follow MD-109 (governance/core.yaml); native array conversions with P24-48.
-- [ ] P23-41 — Add Semantic IR/MLIR verifier negatives, deterministic
+  Partial: `byte[].ToString()` / core `FromByteArray` decoding rejections and MD-073 byte-preserving `ToCharArray` are tested (TestStringMaterializationAuthority in cmd/compiler/byte_string_decoding_test.go, string_array_materialization_test.go); `_stringFromUtf8` and stdlib decoding follow MD-109 (governance/core.yaml). Native array conversions are tested since 2026-12-22 (TestDynamicArraysRun/text).
+- [x] P23-41 — Add Semantic IR/MLIR verifier negatives, deterministic
   parse/print, target 32/64/noalloc controls and differential native-track
   tests; run focused Go/vet/dialect/lowering/lit suites plus full repository
   checks and record exact commands/results (§§27–34).
 
-  Partial: focused Go/vet/lit/native subsets, 32/64 and freestanding plans recorded above; the full repository run waits on the owner-scheduled full-suite run, together with P20-35.
+  Done 2026-12-22. Verifier negatives, parse/print, 32/64, freestanding and
+  native subsets as recorded above. The complete repository run is recorded in
+  governance/lowering.yaml (lowering.sec-mlir-package20 verification): all
+  packages, all 833 cmd/lsp and 703 of 707 cmd/compiler test functions pass,
+  lit 387/387, vet clean. The four failures analyse sec/stdlib and sec/platform
+  sources and stay with P20-35.
 
 ## H. Acceptance, governance and handoff
 

@@ -79,9 +79,14 @@ func registerBitPatternFits(value *big.Int, width int64) bool {
 	return value.Cmp(minimum) >= 0
 }
 
-// integerToRegisterConversion resolves `T(x)`, returning T for an exact
-// conversion, Result[T, ArithmeticError] for the checked form, or invalid.
-func (a *Analyzer) integerToRegisterConversion(target, source Type, operand ast.Expression) Type {
+// integerToRegisterConversion resolves the call `T(x)` to T. A source not
+// proven to fit is an ordinary checked conversion: it requires try and fails
+// with ConversionError.OutOfRange.
+// Rules: rules/declarations/registers.md — § 12.3 "Failure";
+// rules/types/types.md — § 25(5), § 25(11).
+func (a *Analyzer) integerToRegisterConversion(call ast.Expression, target, source Type, operand ast.Expression) Type {
+	delete(a.checkedConversions, call)
+	delete(a.fallibleConversionRelations, call)
 	token := expressionToken(operand)
 	if source.Named || source.Declared || hasUnitSemantics(source) {
 		a.addErrorAtTokenWithMetadata(token, "",
@@ -112,11 +117,16 @@ func (a *Analyzer) integerToRegisterConversion(target, source Type, operand ast.
 	if source.MinInteger != nil && source.MaxInteger != nil && registerBitPatternFits(source.MinInteger, width) && registerBitPatternFits(source.MaxInteger, width) {
 		conversion.Basis = RegisterFitSourceDomain
 		a.recordRegisterConversion(operand, conversion)
+		if wide := portableDomainType(source, 64); !registerBitPatternFits(wide.MinInteger, width) || !registerBitPatternFits(wide.MaxInteger, width) {
+			// Another target's int or uint can fail here, so try may protect it.
+			a.fallibleConversionRelations[call] = ConversionFailureOutOfRange
+		}
 		return target
 	}
 	conversion.Basis = RegisterFitGuarded
 	a.recordRegisterConversion(operand, conversion)
-	return Type{Name: "Result", Kind: ResultType, TypeArgs: []Type{target, a.types["ArithmeticError"]}}
+	a.checkedConversions[call] = checkedConversion{source: source, target: target, failure: ConversionFailureOutOfRange, failures: []ConversionFailureKind{ConversionFailureOutOfRange}}
+	return target
 }
 
 // registerToIntegerConversion resolves `IntegerType(r)` for a detached

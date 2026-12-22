@@ -1,0 +1,42 @@
+module main
+
+// Slices of owning dynamic arrays: a mutable local, a nested reborrow and an
+// owned parameter (collections.md § 7; layout.md § 21(6)-(7)). The exit
+// status names the failing case.
+
+fn Sum(-> values: int[]) int {
+    let view := ref values[..]
+    let inner := ref view[1..]
+    return view[0] * 100 + inner[0] * 10 + inner[1]
+}
+
+fn Child(data: ref mut int[]) int {
+    let view := ref mut data[0..<2]
+    let child := ref mut view[1..<2]
+    child[0] = 7
+    view[0] = 5
+    return data[0] * 10 + data[1]
+}
+
+fn Run() Result[int, CollectionError] {
+    let mut a: int[] := []
+    try a.Append(1)
+    try a.Append(2)
+    try a.Append(3)
+    let got := Child(ref mut a[..])
+    if got != 57 {
+        return Ok(1)
+    }
+    return Ok(Sum(<-a) - 573)
+}
+
+fn main() int {
+    match Run() {
+        Ok(code) => {
+            return code
+        }
+        Err(_) => {
+            return 99
+        }
+    }
+}

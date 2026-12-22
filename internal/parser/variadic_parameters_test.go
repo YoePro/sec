@@ -40,3 +40,36 @@ func TestParseRejectsNonFinalNativeVariadicParameter(t *testing.T) {
 		t.Fatalf("parser errors = %v, want final-parameter diagnostic", errors)
 	}
 }
+
+// The bare final `...` belongs only to extern "C" signatures and must close
+// the parameter list.
+// Rules: rules/platform/ffi.md — §§ 26, 51.
+func TestParseCVariadicMarker(t *testing.T) {
+	for _, source := range []string{
+		`unsafe extern "C" fn printf(format: RawPtr[c::char], ...) c::int`,
+		`unsafe extern "C" fn printf(format: RawPtr[c::char], ..., ) c::int`,
+		"unsafe extern \"C\" fn printf(\n    format: RawPtr[c::char],\n    ... // promoted\n) c::int",
+	} {
+		parser := New(lexer.New(source))
+		program := parser.ParseProgram()
+		if errors := parser.Errors(); len(errors) != 0 {
+			t.Fatalf("%s: errors = %v", source, errors)
+		}
+		function, ok := program.Statements[0].(*ast.FunctionDeclaration)
+		if !ok || function.CVariadic == nil || len(function.Parameters) != 1 {
+			t.Fatalf("%s: declaration = %+v, want one parameter and a C variadic marker", source, program.Statements[0])
+		}
+	}
+	for source, want := range map[string]string{
+		`unsafe extern "C" fn F(a: c::int, ..., b: c::int) void`: "must be last",
+		`unsafe extern "system" fn F(a: c::int, ...) void`:       "requires an extern \"C\" declaration",
+		`fn F(a: int, ...) void {}`:                              "belongs only to an extern \"C\" declaration",
+		`interface I { fn F(a: int, ...) void }`:                 "belongs only to an extern \"C\" declaration",
+	} {
+		parser := New(lexer.New(source))
+		parser.ParseProgram()
+		if errors := parser.Errors(); len(errors) != 1 || !strings.Contains(errors[0], want) {
+			t.Errorf("%s: errors = %v, want one containing %q", source, errors, want)
+		}
+	}
+}

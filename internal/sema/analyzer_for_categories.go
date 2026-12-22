@@ -20,7 +20,7 @@ func (a *Analyzer) compilerKnownIterator(source Type) (Type, Function, Type, boo
 			return concrete.TypeArgs[0], required, concrete, true
 		}
 	}
-	for _, iface := range concrete.Implements {
+	for _, iface := range a.declaredConformances(concrete) {
 		if !iface.Intrinsic || iface.Name != "Iterator" || iface.Kind != InterfaceType || len(iface.TypeArgs) != 1 {
 			continue
 		}
@@ -33,6 +33,7 @@ func (a *Analyzer) compilerKnownIterator(source Type) (Type, Function, Type, boo
 			if !a.hasCompatibleInterfaceMethod(concrete, iface, []Function{method}, required) {
 				continue
 			}
+			method = a.instantiateGenericImplMethod(method, methodReceiverInfo{Type: concrete})
 			method.CompilerKnownID = required.CompilerKnownID
 			return element, method, iface, true
 		}
@@ -42,6 +43,48 @@ func (a *Analyzer) compilerKnownIterator(source Type) (Type, Function, Type, boo
 		return element, required, iface, true
 	}
 	return Type{}, Function{}, Type{}, false
+}
+
+// declaredConformances are the interfaces typ implements. The type of a field,
+// parameter or type argument may be a snapshot taken before its conformances
+// were registered; the declaration then holds them.
+// Rules: rules/declarations/interfaces.md — § 9.1; rules/declarations/generics.md — § 17.
+func (a *Analyzer) declaredConformances(typ Type) []Type {
+	if len(typ.Implements) != 0 {
+		return typ.Implements
+	}
+	declared, known := a.types[typ.Name]
+	if !known || len(typ.TypeArgs) == 0 {
+		return declared.Implements
+	}
+	if len(declared.GenericParameters) != len(typ.TypeArgs) {
+		return nil
+	}
+	substitution := map[string]Type{}
+	for index, name := range declared.GenericParameters {
+		substitution[name] = typ.TypeArgs[index]
+	}
+	conformances := make([]Type, len(declared.Implements))
+	for index, iface := range declared.Implements {
+		conformances[index] = substituteGenericType(iface, substitution)
+	}
+	return conformances
+}
+
+// ConcreteIteratorNext resolves the element type and statically selected Next
+// of a concrete Iterator[T] implementer. A loop over a constrained generic
+// parameter uses it once a specialization fixed the parameter's type.
+//
+// Rules:
+//   - rules/control-flow/flowcontrol_for.md — §§ 37, 37.1
+//   - rules/compiler/monomorphization.md — §§ 8.2, 9.3
+func (a *Analyzer) ConcreteIteratorNext(source Type) (Type, Function, bool) {
+	concrete := dereferenceType(source)
+	if concrete.Kind == GenericType || isIteratorInterface(concrete) {
+		return Type{}, Function{}, false
+	}
+	element, next, _, ok := a.compilerKnownIterator(concrete)
+	return element, next, ok && next.Token.Line > 0
 }
 
 // constrainedIterator resolves iteration over a generic parameter whose

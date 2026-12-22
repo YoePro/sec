@@ -45,7 +45,18 @@ const (
 	// have different provenance kinds; OriginPlaces keep every alternative
 	// (package15 § 20: a known finite origin set retains its alternatives).
 	ReferenceProvenanceJoined ReferenceProvenanceKind = "joined"
+	// ReferenceProvenanceRawPointer is a reference formed by RawPtr.AsRef or
+	// RawPtr.AsRefMut (raw_pointers.md § 18A).
+	ReferenceProvenanceRawPointer ReferenceProvenanceKind = "raw-pointer"
 )
+
+// ReferenceProofUnsafeContract names validity the unsafe caller asserts. It is
+// never a compiler proof (raw_pointers.md §§ 18(4), 18A(4)).
+const ReferenceProofUnsafeContract = "unsafe-caller-contract"
+
+// ReferenceProofCallBounded names validity one check at a call established for
+// that call alone (reference_model.md § 45(6)).
+const ReferenceProofCallBounded = "call-bounded-validation"
 
 // ReferenceFacts is the complete immutable fact set of one direct reference
 // (package15.md § 31). There is no single "safe pointer" boolean: authority,
@@ -227,6 +238,15 @@ func (a *Analyzer) referenceFactsWithoutIdentity(place Place, mutable bool, site
 	if symbol, ok := a.symbols.lookup(place.Root); ok && symbol.AddressStability != "" {
 		facts.AddressStability = symbol.AddressStability
 	}
+	if a.reachedThroughRawReference(place) {
+		// Sema knows no origin for these (raw_pointers.md § 18A(6)): whatever is
+		// read or reborrowed through one rests on the same unsafe caller's
+		// contract. Semantic IR checks every reference reaching the use.
+		facts.Provenance, facts.ProofProvenance = ReferenceProvenanceRawPointer, ReferenceProofUnsafeContract
+		facts.AddressStability, facts.Validity = AddressStabilityStable, ReferenceValidityProven
+		facts.StorageIdentities, facts.InvalidationDomain, facts.EpochDependency = nil, 0, 0
+		return facts
+	}
 	if facts.Provenance == ReferenceProvenanceUnknown {
 		facts.AddressStability = AddressStabilityUnknown
 		return facts
@@ -287,6 +307,18 @@ func (a *Analyzer) referenceFactsWithoutIdentity(place Place, mutable bool, site
 	return facts
 }
 
+// reachedThroughRawReference reports a Place reached through a holder whose
+// reference was formed from a raw pointer.
+// Rules: rules/memory/raw_pointers.md — § 18A(4)-(6).
+func (a *Analyzer) reachedThroughRawReference(place Place) bool {
+	for _, name := range []string{place.ReferenceHolder, place.Root} {
+		if symbol, ok := a.symbols.lookup(name); ok && symbol.RawReference {
+			return true
+		}
+	}
+	return false
+}
+
 // arenaOriginOfPlace reports the Arena domain and expected generation of a
 // Place whose root is Arena-backed storage reached through a reference holder.
 func (a *Analyzer) arenaOriginOfPlace(place Place) (string, int, bool) {
@@ -322,6 +354,12 @@ func (a *Analyzer) recordResolvedPlace(expr ast.Expression, place Place) {
 		a.resolvedPlaces = map[ast.Expression]Place{}
 	}
 	a.resolvedPlaces[expr] = clonePlace(place)
+	if member, ok := expr.(*ast.MemberExpression); ok && len(place.Projections) == 0 {
+		// A qualified static is named by its member (static.md §§ 5A, 8).
+		if _, static := a.ResolvedStaticOf(member.Property); static {
+			a.resolvedPlaces[member.Property] = clonePlace(place)
+		}
+	}
 	a.recordDynamicArrayOwner(expr, place)
 }
 
@@ -370,7 +408,46 @@ func (a *Analyzer) recordReferenceUse(node ast.Expression, kind ResolvedReferenc
 	use.CopyTrivialRead = kind == ReferenceUseRead && CopyClassificationOf(place.Type) == CopyTrivial
 	use.TrivialReplacement = kind == ReferenceUseWrite && TriviallyDestructible(place.Type)
 	a.resolvedReferenceUses[node] = use
-	a.recordReferenceValidationEffect(use)
+	a.foldPathValidation(node, kind)
+	if !a.foldedPathRead(node, use) {
+		a.recordReferenceValidationEffect(use)
+	}
+}
+
+// foldPathValidation leaves the validation effect of an access path to its
+// outermost access: `r.a.b` forms one Place and is tested once. The
+// intermediate may be visited before or after the outer access. An outer use
+// that is not itself tested (a pass or return) gives the test back.
+// Rules: rules/memory/reference_model.md — §§ 45, 79(1); rules/errors/panic.md — § 21.
+func (a *Analyzer) foldPathValidation(node ast.Expression, kind ResolvedReferenceUseKind) {
+	var through ast.Expression
+	switch access := node.(type) {
+	case *ast.MemberExpression:
+		through = access.Object
+	case *ast.IndexExpression:
+		through = access.Left
+	default:
+		return
+	}
+	if a.foldedPathReads == nil {
+		a.foldedPathReads = map[ast.Expression]bool{}
+	}
+	a.foldedPathReads[through] = kind == ReferenceUseRead || kind == ReferenceUseWrite || kind == ReferenceUseReborrow
+	inner, visited := a.resolvedReferenceUses[through]
+	switch {
+	case !visited:
+	case a.foldedPathRead(through, inner):
+		a.callGraph.removeEffect(a.currentCallable, EffectMayPanicInvalidReference, inner.Source)
+	case inner.Kind == ReferenceUseRead:
+		a.recordReferenceValidationEffect(inner)
+	}
+}
+
+// foldedPathRead reports an intermediate read whose outer access carries the
+// validity test. An intermediate that is itself a reference is read on its own.
+// Rules: rules/memory/reference_model.md — § 45.
+func (a *Analyzer) foldedPathRead(node ast.Expression, use ResolvedReferenceUse) bool {
+	return use.Kind == ReferenceUseRead && a.foldedPathReads[node] && !typeCarriesReferenceOrigin(use.Place.Type)
 }
 
 // recordReferenceReadUse marks an expression evaluated as a value through an
@@ -439,7 +516,8 @@ func (a *Analyzer) recordHolderRead(identifier *ast.Identifier, symbol Symbol) {
 	if !ok {
 		return
 	}
-	a.resolvedHolderReads[identifier] = a.referenceFactsWithoutIdentity(place, symbol.Type.ReferenceMutable, identifier.Token)
+	facts := a.referenceFactsWithoutIdentity(place, symbol.Type.ReferenceMutable, identifier.Token)
+	a.resolvedHolderReads[identifier] = facts
 }
 
 // ResolvedHolderReadOf returns the facts of one read of a reference holder
@@ -680,6 +758,20 @@ func (a *Analyzer) recordReferenceParameterFacts(param FunctionParameter) {
 		a.referenceParameterFacts = map[sourceTokenKey]ReferenceFacts{}
 	}
 	a.referenceParameterFacts[sourceTokenLocation(param.Token)] = a.referenceFactsForPlace(place, mutable, param.Token)
+}
+
+// recordForeignReferenceParameterFacts publishes the same call-bounded borrow
+// facts for the `ref T` and `ref mut T` parameters of an extern declaration,
+// which has no body scope of its own.
+// Rules: rules/platform/ffi.md — § 12; rules/memory/borrowing.md — § 11.
+func (a *Analyzer) recordForeignReferenceParameterFacts(function Function) {
+	outer := a.symbols
+	a.symbols = outer.child()
+	defer func() { a.symbols = outer }()
+	for _, param := range function.Parameters {
+		a.symbols.set(param.Name, Symbol{Name: param.Name, Type: param.Type, Token: param.Token, Storage: StorageOriginAutomatic, Local: true, Parameter: true})
+		a.recordReferenceParameterFacts(param)
+	}
 }
 
 // ReferenceParameterFactsOf returns the callee-side reference facts of a

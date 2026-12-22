@@ -15,17 +15,18 @@ import (
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 10, 12, 34.
 func (e *emitter) emitStringValue(op semantic.Operation, values map[semantic.ValueID]semantic.Value) error {
 	mnemonic := map[semantic.OpKind]string{
-		semantic.OpStringByteLength:  "sec.string.byte_len",
-		semantic.OpStringRuneLength:  "sec.string.rune_len",
-		semantic.OpStringEquals:      "sec.string.equals",
-		semantic.OpStringCompare:     "sec.string.compare",
-		semantic.OpStringStartsWith:  "sec.string.starts_with",
-		semantic.OpStringEndsWith:    "sec.string.ends_with",
-		semantic.OpStringContains:    "sec.string.contains",
-		semantic.OpStringIndexOf:     "sec.string.index_of",
-		semantic.OpStringLastIndexOf: "sec.string.last_index_of",
-		semantic.OpStringByteAt:      "sec.string.byte_at",
-		semantic.OpStringDecodeNext:  "sec.string.decode_next",
+		semantic.OpStringByteLength:        "sec.string.byte_len",
+		semantic.OpStringRuneLength:        "sec.string.rune_len",
+		semantic.OpStringEquals:            "sec.string.equals",
+		semantic.OpStringCompare:           "sec.string.compare",
+		semantic.OpStringStartsWith:        "sec.string.starts_with",
+		semantic.OpStringEndsWith:          "sec.string.ends_with",
+		semantic.OpStringContains:          "sec.string.contains",
+		semantic.OpStringIndexOf:           "sec.string.index_of",
+		semantic.OpStringLastIndexOf:       "sec.string.last_index_of",
+		semantic.OpStringByteAt:            "sec.string.byte_at",
+		semantic.OpStringDecodeNext:        "sec.string.decode_next",
+		semantic.OpStringSubrangeUnchecked: "sec.string.subrange_unchecked",
 	}[op.Kind]
 	if mnemonic == "" {
 		return fmt.Errorf("invalid %s", op.Kind)

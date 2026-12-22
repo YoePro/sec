@@ -39,7 +39,7 @@ func callFactHints(program *ast.Program, analyzer *sema.Analyzer, text string, c
 	}
 	if settings.Overloads && function.Name != "" && overloadCount(analyzer, function) > 1 {
 		types := []string{}
-		for _, parameter := range function.Parameters {
+		for _, parameter := range sema.DeclaredParameters(function) {
 			if parameter.Name != "self" {
 				types = append(types, lspTypeName(parameter.Type))
 			}

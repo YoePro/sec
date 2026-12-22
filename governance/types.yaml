@@ -664,7 +664,7 @@ integrations:
       - mlir/test/Dialect/Sec/string-payload-reads.mlir
       - cmd/compiler/main_test.go
       - testdata/sema/named_string_error_channel_invalid.sec
-      - testdata/sema/named_string_inner_contract_invalid.sec
+      - testdata/sema/named_string_inner_contract_valid.sec
       - testdata/sema/named_string_numeric_invalid.sec
       - testdata/sema/named_string_numeric_valid.sec
       - cmd/lsp/named_string_conversion_test.go
@@ -1497,9 +1497,9 @@ integrations:
       - testdata/build/native/named_string_length_contracts.sec
       - testdata/semantic_ir/named_string_length_contracts.sec
       - cmd/compiler/named_string_inherited_contracts_test.go
-      - cmd/compiler/named_string_contract_boundary_test.go
+      - cmd/compiler/named_slice_contract_boundary_test.go
       - testdata/build/native/named_string_inherited_contracts.sec.in
-      - testdata/semantic_ir/named_string_contract_boundary.sec.in
+      - testdata/semantic_ir/named_slice_contract_boundary.sec.in
       - cmd/compiler/named_collection_contract_boundary_test.go
       - internal/sema/named_contract_origin_test.go
       - internal/ir/semantic/named_contract_origins_test.go
@@ -1605,7 +1605,7 @@ integrations:
       - "finite and fixed-array notEmpty/unique/length runtime validation (closed 2026-12-22; contracts.md §§ 8-10): finite runs on float carriers, and fixed arrays decide length and notEmpty from the extent and check unique at run time. Valid UTF-8 is guaranteed by MD-050. Slice and dynamic-array carriers stay in the collection-shaped partial item."
       - "runtime string validation (closed 2026-12-22; contracts.md §§ 5, 9, 13.1): minLen, maxLen, exactLen, their byte forms, notEmpty and membership in one ordered plan with the exact first-failure payload. Membership compares decoded content (string.equals); a string literal conversion is proven by Sema and lowers without a check. Test: TestNamedStringMembershipRuns at the default schema and schema 18."
       - "SEC-MLIR-P22 named-contract lowering complete (closed 2026-12-22; package22-todo.md 40/40): plans, proofs, contract.check, named.construct-validated, schema 18 and its verifier for integer, float, decimal, enum, string and fixed-array carriers. New at closure: constrained named enums as sec.named over the enum (membership, constants, defaults, comparison, match), handlers of conversions proven at compile time, and the 8-256-bit native width sweep. Regex waits for MD-010; the complete repository run is P20-35."
-      - "conversion failure layers distinguished in diagnostics (closed 2026-12-22; contracts.md §§ 12(2)-(3), 13(1); types.md § 45A(3)): no relation is S1174, an intrinsic failure of an unconstrained target is S1139, and a declared contract without try is the A2011 advisory. Fixed: named strings still demanded try, contrary to MD-131. Test: TestConversionFailureLayersStayDistinct."
+      - "conversion failure layers distinguished in diagnostics (closed 2026-12-22; contracts.md §§ 12(2)-(3), 13(1); types.md § 45A(3)): no relation is S1174, an intrinsic failure of an unconstrained target is S1139, and a declared contract without try is the A2011 advisory. Named strings no longer demand try (owner decision 2026-12-22, contracts.md § 12(4); supersedes MD-093 correction § 7(4)). Test: TestConversionFailureLayersStayDistinct."
       - "named integer conversions of another width (closed 2026-12-22; types.md §§ 22.1, 25): int(percent) over int8, int8(large) and Offset(small) convert on the carriers with nominal identity removed and added around the numeric conversion; Sema accepted them without publishing a plan, so Semantic IR stopped. Tests: TestNamedIntegerConversionUsesCarrierDomain, TestNamedIntegerWidthConversionRuns."
     partial:
       - "Started (moved to partial 2026-11-22; the text records the done part and what remains): MD-049 checked conversion into a fixed-scale type (correction § 15(3); types.md § 45A(3)). Done for compile-time arguments (checkDecimalConstantConversion): a constant converted into a named decimal type with contracts is checked in the § 15(3) order, placement on the fixed grid (S1068 naming ConversionError.PrecisionLoss), the coefficient width at the scale (S1068, OutOfRange) before the range contract, then every contract in source order (S1068); an accepted constant is published as its pair on the target grid (ResolvedDecimalConstantConversionOf) and Semantic IR lowers it to const.decimal. Constant decimal conversions into contract-bearing decimals were not checked at all before. Tests: TestFixedScaleConstantConversions (T37-T40), TestFixedScaleConstantConversionLowersToConstant. Runtime conversion under try done 2026-12-17 (P21-35): an integer or unit-free decimal source is widened exactly to decimal128, placed at S by decimal.rescale (PrecisionLoss, then OutOfRange for a coefficient beyond 128 bits), range-checked against a 64-bit carrier (OutOfRange) and narrowed, then the value contracts run in source order (ConversionError.Contract); integer sources wider than 128 bits are range-checked as integers first (S >= 0). Sema publishes FixedScale/DecimalChecks on ResolvedNamedContractConversion; native decimal_conversion_matrix.sec (host + armv7) checks the PrecisionLoss -> OutOfRange -> Contract order and uint256 sources. Remaining: binary-float sources (the PrecisionLoss/OutOfRange split of a float that does not fit decimal128 needs its own magnitude check), wider-than-128-bit integer sources with a negative fixed scale, the untried MD-131 panic form for decimals, and a native check that a failed assignment leaves the destination unchanged."

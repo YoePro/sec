@@ -47,7 +47,7 @@ LogicalResult requireSchema20(Operation *operation, StringRef what) {
 }
 
 bool isLayoutKind(StringRef kind) {
-  return llvm::is_contained({"scalar", "struct", "enum", "named", "array", "variant", "descriptor", "atomic"}, kind);
+  return llvm::is_contained({"scalar", "struct", "enum", "named", "array", "variant", "descriptor", "atomic", "register"}, kind);
 }
 
 bool isCompleteness(StringRef state) {
@@ -141,11 +141,13 @@ LogicalResult verifyRecord(Operation *operation, StringRef key, DictionaryAttr r
     return fail() << "has a reference policy or address domain but is not a descriptor";
   if (policy && !sec::detail::isOneOf(policy.getValue(), {"proven", "dynamic-epoch"}))
     return fail() << "has unknown reference_policy \"" << policy.getValue() << "\"";
-  // P26-07 slice: once a lowering pass realized a proven (address-only)
-  // reference as its target address, the record names that LLVM-dialect
-  // type and keeps the policy it was selected under.
-  bool realizedAddress = policy && policy.getValue() == "proven" && described.getDialect().getNamespace() == "llvm";
-  if (policy && !reference && !slice && !realizedAddress)
+  // Once a lowering pass realized a reference, the record names that
+  // LLVM-dialect type and keeps the policy it was selected under: a proven
+  // reference is its target address, a dynamic-epoch one also needs its
+  // validity fields and is never the bare address.
+  bool realized = policy && described.getDialect().getNamespace() == "llvm" &&
+                  (policy.getValue() == "proven" || described.getAbstractType().getName() == "llvm.struct");
+  if (policy && !reference && !slice && !realized)
     return fail() << "names a reference policy for a type that is not a reference or slice";
   if (complete && (reference || slice) && !policy)
     return fail() << "is a complete reference descriptor without its selected reference_policy";

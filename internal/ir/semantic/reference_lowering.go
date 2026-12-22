@@ -47,13 +47,14 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 	if prefix, ok := dereferenceOfValue(expr, analyzer); ok {
 		return fb.lowerValueDereference(prefix)
 	}
+	if _, steps, ok := fb.referenceValuePath(expr); ok && len(steps) > 0 {
+		return fb.readReferenceValuePlace(expr)
+	}
 	if member, ok := expr.(*ast.MemberExpression); ok && member.Property != nil {
 		property := member.Property.Token
 		if fact, known := analyzer.CompilerKnownMemberAt(property.File, property.Line, property.Column); known &&
 			(fact.ID == "CKM-RAWPTR-AS-REF" || fact.ID == "CKM-RAWPTR-AS-REF-MUT") {
-			// MD-070 §6 and its As-property naming correction: the source is
-			// a property; the distinct raw-to-safe operation still awaits MD-084.
-			return builtValue{}, fb.unsupported("raw-to-safe reference conversion RawPtr."+member.Property.Value+" (MD-070 § 6; operation spelling awaits MD-084)", property)
+			return fb.lowerRawReference(member)
 		}
 	}
 	if plan, ok := analyzer.ResolvedReferencePlanOf(expr); ok {
@@ -102,6 +103,16 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 				return fb.lowerSubplaceReborrow(reference, plan)
 			}
 		}
+		if _, explicit := expr.(*ast.RefExpression); !explicit && plan.Implicit && plan.Reborrow {
+			// An argument or receiver below a reference holder, `pair.left`,
+			// is borrowed from the holder's referent (package15 §§ 59, 78).
+			if below, ok := placeBelowDereference(plan.Place); ok && onlyFieldProjections(below) {
+				if holder, steps := referencePath(expr); holder != nil && len(steps) > 0 {
+					implicit := &ast.RefExpression{Token: token, Mutable: plan.Facts.MutableAuthority, Value: expr}
+					return fb.lowerSubplaceReborrow(implicit, plan)
+				}
+			}
+		}
 		if _, explicit := expr.(*ast.RefExpression); !explicit && plan.Implicit && !plan.Reborrow && onlyFieldProjections(plan.Place) {
 			// package 15 § 59: Sema resolved an implicit borrow of an owned
 			// Place passed to a ref or ref mut parameter.
@@ -127,6 +138,9 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 		// which already carries its dynamic-epoch reference facts.
 		if call, isCall := try.Expression.(*ast.CallExpression); isCall {
 			if plan, planned := analyzer.ResolvedArenaOperationPlanOf(call); planned && plan.Reference != nil {
+				return builtValue{}, errNotReference
+			}
+			if _, known := analyzer.ResolvedCallOkReferenceOf(call); known {
 				return builtValue{}, errNotReference
 			}
 		}
@@ -232,6 +246,7 @@ func (fb *functionBuilder) lowerBorrowPlace(reference *ast.RefExpression, plan s
 	var steps []ast.Expression
 	current := reference.Value
 	for {
+		current = fb.pathStep(current)
 		switch step := current.(type) {
 		case *ast.MemberExpression:
 			steps = append([]ast.Expression{step}, steps...)
@@ -350,7 +365,10 @@ func (fb *functionBuilder) lowerElementPlace(expr *ast.IndexExpression, projecti
 	if index.typ != indexType {
 		return builtValue{}, fmt.Errorf("fixed-array element index operand type mismatch")
 	}
-	elementFacts := *facts
+	elementFacts := PlaceMetadata{}
+	if facts != nil {
+		elementFacts = *facts
+	}
 	elementFacts.DynamicIndexID = uint32(projection.DynamicIndexID)
 	op := Operation{Kind: OpPlaceArrayElement, Operands: []ValueID{array.id, index.id}, ArrayIndexSigned: indexPlan.IndexSigned, Place: &elementFacts, Location: location(expr.Token)}
 	if !projection.DynamicIndex && projection.ConstantIndex != nil {

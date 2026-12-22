@@ -49,6 +49,7 @@ func isRawForeignABI(abi string) bool {
 //   - rules/platform/ffi.md — §9, §12, §13, §45 "FFI-legal types", §46 "Types forbidden from direct raw FFI use"
 //   - rules/platform/ffi.md — §47 "Incomplete and position-restricted types", §52, §53
 func (a *Analyzer) validateExternFunction(function Function, declaration *ast.FunctionDeclaration) {
+	a.validateCVariadicDeclaration(function, declaration)
 	if !isRawForeignABI(function.ABI) {
 		for i, param := range function.Parameters {
 			if !isFFICompatibleParameterType(param.Type) {
@@ -105,7 +106,7 @@ func foreignTypeLegality(typ Type, position foreignPosition) foreignTypeVerdict 
 			return legalForeignType()
 		}
 		return illegalForeignType("void has no value representation", "Remove the parameter or use RawPtr[void] for an untyped address.")
-	case RawPtrType:
+	case RawPtrType, ForeignFunctionType:
 		return legalForeignType()
 	case IntType, UintType:
 		// MD-023 §4.3, §4.5: 128- and 256-bit integers cross a foreign
@@ -176,7 +177,7 @@ func foreignTypeLegality(typ Type, position foreignPosition) foreignTypeVerdict 
 	case SliceType:
 		return illegalForeignType("a Sec slice is a pointer-and-length descriptor with no C representation", "Pass RawPtr[T] together with an explicit length.")
 	case FunctionType:
-		return illegalForeignType("native Sec callable values and closures do not cross a C ABI", "Use a c::fn function-pointer type with an environment-free callback once foreign function pointers are available.")
+		return illegalForeignType("native Sec callable values and closures do not cross a C ABI", "Use the type c::fn(...) R here and make the pointer with c::callback(callable).")
 	case InterfaceType:
 		return illegalForeignType("interface values have no C representation", "Pass a concrete C-compatible representation instead.")
 	case UnionType:

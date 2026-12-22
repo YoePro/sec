@@ -39,13 +39,18 @@ func TestNamedStringConversionCLI(t *testing.T) {
 		t.Fatal(code, stderr)
 	}
 	for file, id := range map[string]string{
-		"named_string_inner_contract_invalid.sec": diagnostics.CheckedConversionRequiresTry,
-		"named_string_error_channel_invalid.sec":  diagnostics.TryPropagationIncompatible,
+		"named_string_error_channel_invalid.sec": diagnostics.TryPropagationIncompatible,
 	} {
 		_, stderr, code := runCLIForDiagnostics(t, "check", base+file)
 		if code == 0 || !strings.Contains(stderr, id) || !strings.Contains(stderr, "ConversionError") {
 			t.Fatalf("lost separate contract failure for %s: %d %s", file, code, stderr)
 		}
+	}
+	// An inner-only try leaves the contract check untried: it is valid and
+	// announced as a possible panic (contracts.md § 12(4)).
+	_, stderr, code = runCLIForDiagnostics(t, "check", base+"named_string_inner_contract_valid.sec")
+	if code != 0 || !strings.Contains(stderr, "checked against the contracts of ShortName at run time and panics on violation") {
+		t.Fatalf("untried named-string contract: %d %s", code, stderr)
 	}
 }
 

@@ -231,6 +231,12 @@ The value need not correspond to a declared case.
 
 No truncation is implied.
 
+**Amendment 2026-12-22 (`rules/declarations/enums.md` §§ 12.3–12.4).** `sec.enum.is_declared` takes one integer of the carrier of a closed enum and names that enum with the inherent `enum_type` TypeAttr. It returns `i1`: true when the operand equals a declared value. It is pure, and an alias adds no value. A `sec.enum.from_integer` to a closed enum is lowered only when its operand is a constant, or when the true edge of an `is_declared` of the same operand and enum dominates it. Otherwise `sec-check-lowering-support` rejects it. An open `bit[N]` enum needs no such test, because its producer has already compared the operand with `2^N-1`. Semantic IR spells the operation `enum.is-declared`.
+
+**Amendment 2026-12-22 (`rules/declarations/enums.md` §§ 12.5–12.6, 13, 19).** A string-backed enum has representation `string` and bit width 0, and its physical value is the string itself. `sec.enum.from_string` admits a string that is a declared constant or stands on the true edge of a `sec.enum.is_declared` of the same operand; `sec.enum.to_string` returns the string unchanged. `is_declared` on a string compares the text with each distinct declared value.
+
+**Amendment 2026-12-22 (`rules/types/default_values.md`; `rules/memory/destruction.md` § 20).** Union storage that may lack a value on some path is marked with `sec.storage.init_empty` and tested with `sec.storage.is_empty`. Below Sec MLIR the empty state is the tag value one past the last variant. It is storage state only: it is not a variant, it is never loaded as a value of the union, and a union whose tag has no value left for it is rejected.
+
 ---
 
 # 9. `sec.enum.to_integer`
@@ -3098,7 +3104,7 @@ MD-067 (`ArithmeticError.ScaleOverflow`/`PrecisionExhausted`, no
 family) and MD-049 (§ 44 above, signed scale). The implemented operation
 spellings are listed in v17 § 13. Schemas 11–16 keep admitting the decimal
 operations early (v17 § 13(5)). Installing schema 17 does not change the
-default emitted schema; that switch waits for P20 acceptance (P20-35).
+default emitted schema. P20 was accepted on 2026-12-22 (P20-35).
 
 ## Named-contract synchronization and precedence (v18)
 

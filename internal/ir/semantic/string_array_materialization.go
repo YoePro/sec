@@ -32,7 +32,7 @@ func (fb *functionBuilder) buildStringArrayMaterialization(call *ast.CallExpress
 	loc := location(token)
 	allocation := plan.Allocation
 	name := member.Property.Value
-	if fb.owner.maxPackage < dynamicArrayLoweringPackage {
+	if !fb.owner.lowersDynamicArrays() {
 		return builtValue{}, fb.unsupported("string."+name+" materialization (P18)", token)
 	}
 	if allocation.Allocation == 0 || allocation.Transition.Domain == 0 ||

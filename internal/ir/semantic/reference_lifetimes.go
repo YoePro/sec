@@ -36,7 +36,7 @@ func sliceHolderAliasIDs(ended ValueID, fn *Function, blocks map[BlockID]*Block,
 					graph[op.Operands[0]] = append(graph[op.Operands[0]], edge{value: op.Results[0].ID})
 				}
 			}
-			if construction, _, _ := sliceConstructionKind(op.Kind); construction || op.Kind == OpStringViewBorrow {
+			if construction, _, _ := sliceConstructionKind(op.Kind); (construction || op.Kind == OpStringViewBorrow) && !emptyView(op) {
 				graph[op.Operands[0]] = append(graph[op.Operands[0]], edge{value: op.Results[0].ID, derived: true})
 			}
 			if op.Kind == OpSliceCopyShared || op.Kind == OpSliceMoveMutable || op.Kind == OpReferenceCopyShared || op.Kind == OpReferenceMove {
@@ -79,6 +79,13 @@ func sliceHolderAliasIDs(ended ValueID, fn *Function, blocks map[BlockID]*Block,
 		}
 	}
 	return aliases
+}
+
+// emptyView reports a view whose resolved range holds no element: it grants
+// access to no storage, so it does not depend on its parent's borrow.
+// Rules: rules/memory/borrowing.md — §§ 8.1(6), 8.1(9), 11.
+func emptyView(op Operation) bool {
+	return op.Slice != nil && op.Slice.StaticRange != nil && op.Slice.StaticRange.Start.Cmp(op.Slice.StaticRange.EndExclusive) >= 0
 }
 
 // verifyNoUseAfterEndBorrow rejects any use of a reference reachable after

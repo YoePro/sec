@@ -859,6 +859,9 @@ A C function pointer may be null when obtained from foreign data.
 
 Null testing follows the normal unsafe-only `is null` rule.
 
+Two C function pointers are not compared with `==` or `!=`; only `is null` and
+`is not null` apply (owner decision 2026-12-22).
+
 A call through a possibly-null C function pointer is valid only when non-nullness has been established.
 
 ## 25. C callbacks
@@ -888,7 +891,32 @@ The source callable must be:
 - reusable;
 - environment-free;
 - non-capturing;
-- compatible with the exact foreign-facing parameter and return types.
+- compatible with the exact foreign-facing parameter and return types;
+- free of every need for an ambient allocation context, itself and through its synchronous callees.
+
+A C caller provides no Sec execution context. A callable that needs an ambient
+allocation context (runtime string building, growth of an owning collection,
+creation of an owned Arena) is therefore a compile-time error at
+`c::callback`; no temporary Arena is created per call (owner decision
+2026-12-22). A callback that must allocate reaches an explicit Arena through the
+C API's userdata pointer.
+
+A callback parameter may not have type `ref T` or `ref mut T`, although an
+ordinary `extern "C"` declaration may take them (§ 12): in a callback the C code
+supplies the address, so nothing guarantees that it is valid. The callback takes
+`RawPtr[T]` and validates it (owner decision 2026-12-22).
+
+Where a declared type names a C function-pointer type with exactly the adapted
+signature, `c::callback(callable)` may be written directly as a value of that
+type. An already stored `c::fn(...)` value still needs the explicit conversion
+(owner decision 2026-12-22):
+
+```sec
+type Handler c::fn(c::int) c::int
+
+Run(c::callback(OnValue))
+Run(Handler(stored))
+```
 
 Capturing closures are not directly adaptable to C callbacks in Sec 0.1.
 
@@ -941,7 +969,9 @@ A bare final `...` is permitted only for C foreign variadic signatures and C fun
 
 A C variadic declaration must be `unsafe extern` because the fixed signature cannot express all caller obligations.
 
-The bare `...` marker must be final.
+The bare `...` marker must be final. A fixed parameter before it is not
+required (C23), neither in a declaration `unsafe extern "C" fn F(...) c::int` nor
+in the type `c::fn(...) c::int` (owner decision 2026-12-22).
 
 Native heterogeneous variadic type packs (`fn F[...Types](values: ...Types)`,
 `rules/declarations/functions.md` § 38A, MD-117) are native Sec packs, not C

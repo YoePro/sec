@@ -87,9 +87,10 @@ func TestPackage15HighLevelOptimizationBoundary(t *testing.T) {
 								t.Fatalf("P15 fabricated physical proof %q", forbidden)
 							}
 						}
-						data, err := exec.Command(tool, path, "--sec-check-lowering-support", "-o", os.DevNull).CombinedOutput()
-						if err == nil || !strings.Contains(string(data), "unsupported-lowering") {
-							t.Fatalf("unresolved reference representation passed physical gate: %v\n%s", err, data)
+						// P26 gives every proven reference its address, so the
+						// physical gate admits the module in both forms.
+						if data, err := exec.Command(tool, path, "--sec-check-lowering-support", "-o", os.DevNull).CombinedOutput(); err != nil {
+							t.Fatalf("proven references failed the physical gate: %v\n%s", err, data)
 						}
 					}
 				})

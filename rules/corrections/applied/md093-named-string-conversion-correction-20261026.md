@@ -198,7 +198,7 @@ fn Convert(number: int) Result[ShortName, error] {
 
 Test successful values (`1`, `12`), a violating value (`123`), and failure injection for text materialization where the test infrastructure supports controlled allocation failure. Require `ConversionError.Contract(...)` for the applicable contract failure and `StringError` for text materialization failure; never silently truncate text or turn a recoverable failure into a panic.
 
-**§ 7(4) — `try` coverage tests.** Verify that an inner-only `try` does not authorize an unprotected fallible named-type conversion, that an outer `try` includes both fallible sites, and that an incompatible enclosing error channel yields a helpful diagnostic rather than an implicitly synthesized union/error mapping.
+**§ 7(4) — `try` coverage tests.** *(Superseded in part 2026-12-22 by `rules/types/contracts.md` § 12(4): the untried contract check is valid and panics on violation.)* Verify that an inner-only `try` does not authorize an unprotected fallible named-type conversion, that an outer `try` includes both fallible sites, and that an incompatible enclosing error channel yields a helpful diagnostic rather than an implicitly synthesized union/error mapping.
 
 **§ 7(5) — IR tests.** Verify that accepted forms show a numeric-to-text operation followed by a string-to-named-type conversion/validation, while rejected direct numeric-to-named-string forms do not reach code generation. Check that source evaluation order, failure paths, and cleanup behavior are preserved.
 

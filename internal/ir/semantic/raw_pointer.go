@@ -110,7 +110,7 @@ func (fb *functionBuilder) buildRawPointerEquality(expr ast.Expression) (builtVa
 		if err != nil {
 			return builtValue{}, true, err
 		}
-		operands[i] = value.id
+		operands[i] = fb.pointerCarrier(value, infix.Token).id
 	}
 	predicate := IntegerCompareEQ
 	if plan.Kind == sema.ResolvedRawPointerCompareNE {
@@ -134,22 +134,28 @@ func (fb *functionBuilder) buildStringDataPointer(receiver ast.Expression, at le
 	return fb.result(Operation{Kind: OpStringDataPointer, Operands: []ValueID{source.id}, Location: location(at)}, typeID), nil
 }
 
-// buildRawPointerConversion lowers uint(ptr) of a RawPtr operand and
-// RawPtr[T](address) of a builtin uint; other conversions are not handled.
-// Rules: rules/memory/raw_pointers.md — § 9(2), (4), (7), (9).
+// buildRawPointerConversion lowers uint(ptr) and RawPtr[U](ptr) of a RawPtr
+// operand and RawPtr[T](address) of a builtin uint; other conversions are not
+// handled.
+// Rules: rules/memory/raw_pointers.md — §§ 9(2), (4), (7), (9), 10.
 func (fb *functionBuilder) buildRawPointerConversion(call *ast.CallExpression) (builtValue, bool, error) {
 	if len(call.Arguments) != 1 {
+		return builtValue{}, false, nil
+	}
+	if _, function := fb.owner.analyzer.ResolvedCallTarget(call); function {
+		// A callable with these parameter and result types converts nothing.
 		return builtValue{}, false, nil
 	}
 	source, ok := fb.owner.analyzer.ResolvedTypeOf(call.Arguments[0])
 	if ok && source.Kind == sema.UintType && source.Name == "uint" && !source.Named && !source.Declared {
 		return fb.buildUintToRawPointer(call)
 	}
-	if !ok || source.Kind != sema.RawPtrType || source.Named || source.Declared {
+	if !ok || source.Kind != sema.RawPtrType {
 		return builtValue{}, false, nil
 	}
 	result, ok := fb.owner.analyzer.ResolvedTypeOf(call)
-	if !ok || result.Kind != sema.UintType || result.Named || result.Declared || result.Name != "uint" {
+	repointed := ok && result.Kind == sema.RawPtrType && !result.Named && !result.Declared
+	if !ok || !repointed && (result.Kind != sema.UintType || result.Named || result.Declared || result.Name != "uint") {
 		return builtValue{}, false, nil
 	}
 	argument, err := fb.owner.internType(source)
@@ -160,8 +166,22 @@ func (fb *functionBuilder) buildRawPointerConversion(call *ast.CallExpression) (
 	if err != nil {
 		return builtValue{}, true, err
 	}
+	pointer = fb.pointerCarrier(pointer, call.Token)
 	uintType := fb.owner.module.Types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
-	return fb.result(Operation{Kind: OpRawPointerToUint, Operands: []ValueID{pointer.id}, Location: location(call.Token)}, uintType), true, nil
+	address := fb.result(Operation{Kind: OpRawPointerToUint, Operands: []ValueID{pointer.id}, Location: location(call.Token)}, uintType)
+	if !repointed {
+		return address, true, nil
+	}
+	// The same whole address with another pointee type (§ 10).
+	authorizedAt, ok := fb.rawAccessAuthorization(call)
+	if !ok {
+		return builtValue{}, true, fb.unsupported("RawPtr conversion without retained unsafe authorization", call.Token)
+	}
+	target, err := fb.owner.internType(result)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	return fb.result(Operation{Kind: OpRawPointerFromUint, Operands: []ValueID{address.id}, UnsafeAuthorization: &authorizedAt, Location: location(call.Token)}, target), true, nil
 }
 
 // verifyRawPointerOperation checks the operand and result kinds of the two

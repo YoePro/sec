@@ -60,6 +60,9 @@ func (a *Analyzer) ResolvedDestructionAt(file string, line, column int) (Resolve
 	for _, registration := range a.ownedCleanupHandlerBindings {
 		consider(registration, "pattern binding")
 	}
+	for _, registration := range a.ownedCleanupLoopBindings {
+		consider(registration, "loop binding")
+	}
 	if !found {
 		return ResolvedDestructionFact{}, false
 	}

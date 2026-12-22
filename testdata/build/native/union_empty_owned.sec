@@ -1,0 +1,32 @@
+// An owned payload assigned to an empty union on one path is released once, and a
+// failing later argument releases exactly the completed one.
+module main
+static let mut Freed: int := 0
+type Res struct { id: int, }
+impl Res { free { Freed += 1 } }
+enum E error { Bad, }
+type Slot union { Full(Res), Num(int), }
+fn Make(n: int) Result[Res, E] { if n < 0 { return Err(E.Bad) }
+    return Ok(Res{ id: n }) }
+fn Take(-> a: Res, -> b: Res) int { return a.id + b.id }
+fn Both(x: int, y: int) Result[int, E] { return Ok(Take(try Make(x), try Make(y))) }
+fn Late(b: bool) int {
+    let mut s: Slot
+    if b { s = Slot.Full(Res{ id: 4 }) }
+    if s is empty { return 1 }
+    if s is Full { return 2 }
+    return 3
+}
+fn main() int {
+    let mut k := 0
+    k = match Both(1, -1) { Ok(v) => v Err(_) => 50 }
+    if k != 50 { return 1 }
+    if Freed != 1 { return 2 }
+    k = match Both(1, 2) { Ok(v) => v Err(_) => 50 }
+    if k != 3 { return 3 }
+    if Freed != 3 { return 4 }
+    if Late(false) != 1 { return 5 }
+    if Late(true) != 2 { return 6 }
+    if Freed != 4 { return 7 }
+    return 0
+}

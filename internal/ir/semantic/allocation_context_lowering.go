@@ -58,8 +58,9 @@ func (fb *functionBuilder) declareAllocationContext(decl *ast.FunctionDeclaratio
 // the hidden allocation context: from package 19 every Sec callable that
 // requires ambient context, and below it, on the native track's early string
 // admission, only those that require it for runtime string materialization,
-// so that P18 dynamic-array growth and other forms keep their earlier shape,
-// and with BuildOptions.NativeOwnedArena those that create an owned Arena.
+// so that other forms keep their earlier shape, with
+// BuildOptions.NativeOwnedArena those that create an owned Arena and with
+// BuildOptions.NativeDynamicArrays those that grow a dynamic array.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 51-58, 77;
 // rules/memory/allocation.md — § 28A(4).
 func (b *builder) takesAllocationContext(function sema.Function) bool {
@@ -67,7 +68,8 @@ func (b *builder) takesAllocationContext(function sema.Function) bool {
 		return false
 	}
 	return b.maxPackage >= arenaLoweringPackage || b.analyzer.RequiresStringContextOf(function) ||
-		b.nativeOwnedArena && b.analyzer.RequiresOwnedArenaContextOf(function)
+		b.nativeOwnedArena && b.analyzer.RequiresOwnedArenaContextOf(function) ||
+		b.nativeDynamicArrays && b.analyzer.RequiresDynamicArrayContextOf(function)
 }
 
 // produceTargetAllocationContext creates the target-provided context of an
@@ -112,6 +114,9 @@ func (fb *functionBuilder) forwardAllocationContext(op *Operation, callee sema.F
 	facts := *fb.allocationContext
 	op.Operands = append([]ValueID{facts.Value}, op.Operands...)
 	op.ArgumentActions = append([]ArgumentAction{ArgumentAllocationContext}, op.ArgumentActions...)
+	for index := range op.PreservedArenas {
+		op.PreservedArenas[index]++
+	}
 	op.AllocationContext = &facts
 	return nil
 }

@@ -27,8 +27,16 @@ func (a *Analyzer) analyzeIndexAssignmentStatement(stmt *ast.AssignmentStatement
 		return
 	}
 	if !a.indexAssignmentTargetIsMutable(index.Left) {
-		a.addErrorAtToken(expressionToken(index.Left), "cannot assign through immutable index target")
-		return
+		// `Returned(ref mut x).Values[i]` has its reference's own authority.
+		root, reference, viaValue := a.referenceValueRoot(index.Left)
+		switch {
+		case !viaValue || reference.Element == nil || reference.Element.Kind == SliceType:
+			a.addErrorAtToken(expressionToken(index.Left), "cannot assign through immutable index target")
+			return
+		case !reference.ReferenceMutable:
+			a.reportSharedReferenceWrite(expressionToken(index.Left), root, reference)
+			return
+		}
 	}
 	if place, ok := a.resolvePlace(index); ok && a.checkBorrowedMutationPlace(place, expressionToken(index)) {
 		return

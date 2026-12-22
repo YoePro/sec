@@ -34,10 +34,8 @@ func TestSliceUnsupportedCLIBoundaries(t *testing.T) {
 			{"package16_boundaries/element_move_invalid.sec", "not implicitly copyable", 3},
 			{"package16_boundaries/stable_source_invalid.sec", "slice", 3},
 			{"package16_boundaries/weak_source_invalid.sec", "slice", 3},
-			{"package16_boundary_owner.sec", "[unsupported-lowering]", 4},
 			{"package16_boundaries/pointer.sec", "[unsupported-lowering]", 4},
 			{"package16_boundaries/membership.sec", "[unsupported-lowering]", 4},
-			{"package16_boundaries/iteration.sec", "[unsupported-lowering]", 4},
 			{"package16_boundaries/reverse.sec", "[unsupported-lowering]", 4},
 		} {
 			t.Run(command+"/"+tc.file, func(t *testing.T) {

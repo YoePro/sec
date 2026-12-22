@@ -32,6 +32,17 @@ func (fb *functionBuilder) recordReference(value ValueID, metadata *ReferenceMet
 	fb.references[value] = metadata
 }
 
+// valueReference returns the facts of a reference value used where it is
+// produced: its own, or those its unwrap from a Result states.
+// Rules: rules/memory/references.md — "Explicit whole-value dereference" (MD-063).
+func (fb *functionBuilder) valueReference(value ValueID) (*ReferenceMetadata, bool) {
+	if metadata, ok := fb.references[value]; ok {
+		return metadata, true
+	}
+	metadata, ok := fb.unwrappedReferences[value]
+	return metadata, ok
+}
+
 // unwrapOk projects the Ok payload of a Result. The Ok reference of an Arena
 // New/Alloc Result states the candidate's dynamic-epoch facts on the unwrap,
 // so the verifier can check a locally handled try's join against them (P19
@@ -43,8 +54,21 @@ func (fb *functionBuilder) unwrapOk(result builtValue, success TypeID, loc Locat
 	if metadata == nil {
 		return fb.result(Operation{Kind: OpResultUnwrapOk, Operands: []ValueID{result.id}, Location: loc}, success)
 	}
-	value := fb.newValue(success, OwnershipMutableReference, loc)
+	ownership := OwnershipMutableReference
+	if reference, ok := referenceType(fb.owner.module.Types, success); ok && !reference.Mutable {
+		ownership = OwnershipSharedReference
+	}
+	value := fb.newValue(success, ownership, loc)
 	fb.emit(Operation{Kind: OpResultUnwrapOk, Operands: []ValueID{result.id}, Results: []Value{value}, Reference: metadata, Location: loc})
+	if metadata.Validity == ReferenceProven {
+		// Nothing can end it before its uses: the facts are the value's own.
+		fb.recordReference(value.ID, metadata)
+		return builtValue{id: value.ID, typ: success}
+	}
+	if fb.unwrappedReferences == nil {
+		fb.unwrappedReferences = map[ValueID]*ReferenceMetadata{}
+	}
+	fb.unwrappedReferences[value.ID] = metadata
 	return builtValue{id: value.ID, typ: success}
 }
 
@@ -329,6 +353,11 @@ func (fb *functionBuilder) emitSubplaceReborrow(reference *ast.RefExpression, pl
 	if !ok || placeType.Kind != TypePlace {
 		return builtValue{}, fmt.Errorf("reborrowed sub-Place is not a Place")
 	}
+	if fb.isCallArgument(reference) && metadata.Validity == ReferenceDynamicEpoch {
+		if source, ok := fb.dereferencedSource(place.id); ok {
+			return fb.boundReference(place.id, source, metadata, placeType.Element, reference.Mutable, location(reference.Token)), nil
+		}
+	}
 	derived := referenceMetadataOf(plan.Facts)
 	derived.SourceBorrow = metadata.Borrow
 	if len(derived.OriginStorages) == 0 {
@@ -356,13 +385,20 @@ func (fb *functionBuilder) emitSubplaceReborrow(reference *ast.RefExpression, pl
 func (fb *functionBuilder) lowerReferenceUse(expr ast.Expression, use sema.ResolvedReferenceUse) (builtValue, error) {
 	switch use.Kind {
 	case sema.ReferenceUseRead:
-		if index, ok := expr.(*ast.IndexExpression); ok && fb.owner.maxPackage >= dynamicArrayLoweringPackage {
+		if index, ok := expr.(*ast.IndexExpression); ok && fb.owner.lowersDynamicArrays() {
 			if plan, resolved := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(index); resolved {
 				return fb.lowerDynamicArrayIndexRead(index, plan)
 			}
 		}
 		if !use.CopyTrivialRead {
 			return builtValue{}, fb.unsupported("non-copy-trivial read through a reference", expressionToken(expr))
+		}
+		if base, plans := fb.registerFieldPath(expr); len(plans) > 0 {
+			place, _, err := fb.referencedRegisterPlace(base, len(plans), use)
+			if err != nil {
+				return builtValue{}, err
+			}
+			return fb.readRegisterPlace(place, plans, locationFromExpression(expr))
 		}
 		place, _, err := fb.derefUsePlace(expr, use)
 		if err != nil {
@@ -408,6 +444,20 @@ func (fb *functionBuilder) lowerReferenceWrite(stmt *ast.AssignmentStatement, us
 	if stmt.Operator != "=" && stmt.Operator != "<-" {
 		return fb.lowerReferenceCompoundWrite(stmt, use)
 	}
+	if base, plans := fb.registerFieldPath(stmt.Target); len(plans) > 0 && stmt.Operator == "=" {
+		proof, ok := fb.owner.analyzer.ResolvedRegisterWriteOf(stmt)
+		if !ok {
+			return fmt.Errorf("missing resolved register write proof")
+		}
+		place, mutable, err := fb.referencedRegisterPlace(base, len(plans), use)
+		if err != nil {
+			return err
+		}
+		if !mutable {
+			return fb.unsupported("write through a shared reference", stmt.Token)
+		}
+		return fb.writeRegisterPlace(stmt, place, plans, proof)
+	}
 	if !use.TrivialReplacement && fb.owner.maxPackage < ownershipLoweringPackage {
 		return fb.unsupported("non-trivial replacement through a reference", stmt.Token)
 	}
@@ -415,19 +465,42 @@ func (fb *functionBuilder) lowerReferenceWrite(stmt *ast.AssignmentStatement, us
 	if err != nil {
 		return err
 	}
+	return fb.writeReferent(stmt, place, mutable, use.TrivialReplacement, use.Place.Type)
+}
+
+// writeReferent stores the assignment's source in an already formed referent
+// Place, reading that Place first for a compound assignment.
+// Rules: rules/foundations/operators.md — "Assignment evaluation order", "Compound assignment".
+func (fb *functionBuilder) writeReferent(stmt *ast.AssignmentStatement, place builtValue, mutable, trivial bool, referent sema.Type) error {
 	if !mutable {
 		return fb.unsupported("write through a shared reference", stmt.Token)
 	}
 	placeType, _ := fb.owner.module.Types.Lookup(place.typ)
+	if stmt.Operator != "=" && stmt.Operator != "<-" {
+		resolved, ok := fb.owner.analyzer.ResolvedCompoundAssignmentOf(stmt)
+		if !ok || !trivial {
+			return fb.unsupported("compound assignment "+stmt.Operator+" through a reference", stmt.Token)
+		}
+		loc := location(stmt.Token)
+		current := fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, placeType.Element)
+		// A try source is evaluated after the referent read; its failure edge
+		// leaves before the write (operators.md §§ 84(3), 87(3)).
+		updated, err := fb.buildCompoundValue(stmt, resolved, current)
+		if err != nil {
+			return err
+		}
+		fb.emit(Operation{Kind: OpPlaceWrite, Operands: []ValueID{place.id, updated.id}, Location: loc})
+		return nil
+	}
 	value, err := fb.buildExpr(stmt.Value, placeType.Element)
 	if err != nil {
 		return err
 	}
-	if !use.TrivialReplacement {
+	if !trivial {
 		// A referent reached through a valid `ref mut` is always available;
 		// replacement destroys its old value by plan and leaves the new one
 		// owned by the referent's owner (destruction.md § 13; package17 § 64).
-		concrete := fb.owner.concreteType(use.Place.Type)
+		concrete := fb.owner.concreteType(referent)
 		planID, err := fb.owner.importDestructionPlans(sema.ResolveDestructionPlans(concrete), concrete)
 		if err != nil {
 			return err
@@ -440,28 +513,14 @@ func (fb *functionBuilder) lowerReferenceWrite(stmt *ast.AssignmentStatement, us
 }
 
 func (fb *functionBuilder) lowerReferenceCompoundWrite(stmt *ast.AssignmentStatement, use sema.ResolvedReferenceUse) error {
-	resolved, ok := fb.owner.analyzer.ResolvedCompoundAssignmentOf(stmt)
-	if !ok || !use.TrivialReplacement {
+	if _, ok := fb.owner.analyzer.ResolvedCompoundAssignmentOf(stmt); !ok || !use.TrivialReplacement {
 		return fb.unsupported("compound assignment "+stmt.Operator+" through a reference", stmt.Token)
 	}
-	// A try source is evaluated after the referent read; its failure edge
-	// leaves before the write (operators.md §§ 84(3), 87(3)).
 	place, mutable, err := fb.derefUsePlace(stmt.Target, use)
 	if err != nil {
 		return err
 	}
-	if !mutable {
-		return fb.unsupported("write through a shared reference", stmt.Token)
-	}
-	placeType, _ := fb.owner.module.Types.Lookup(place.typ)
-	loc := location(stmt.Token)
-	current := fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, placeType.Element)
-	updated, err := fb.buildCompoundValue(stmt, resolved, current)
-	if err != nil {
-		return err
-	}
-	fb.emit(Operation{Kind: OpPlaceWrite, Operands: []ValueID{place.id, updated.id}, Location: loc})
-	return nil
+	return fb.writeReferent(stmt, place, mutable, true, use.Place.Type)
 }
 
 // lowerReferenceEquality compares the identities of two direct references
@@ -526,6 +585,13 @@ func (fb *functionBuilder) lowerReferencePass(expr ast.Expression, use sema.Reso
 	if !ok || sourceType.Kind != TypeReference {
 		return builtValue{}, fmt.Errorf("passed reference %s is not a reference value", expr.String())
 	}
+	if expr == fb.callArgument && metadata.Validity == ReferenceDynamicEpoch && (sourceType.Mutable || !use.Facts.MutableAuthority) {
+		loc := location(token)
+		if _, err := fb.validateReference(source, metadata, loc); err != nil {
+			return builtValue{}, err
+		}
+		return fb.boundReference(source.id, source, metadata, sourceType.Element, use.Facts.MutableAuthority, loc), nil
+	}
 	return fb.passReference(source, sourceType, metadata, referenceMetadataOf(use.Facts), use.Facts.MutableAuthority, token)
 }
 
@@ -551,6 +617,9 @@ func (fb *functionBuilder) passReference(source builtValue, sourceType Type, met
 	derived.SourceBorrow = metadata.Borrow
 	if derived.Validity != metadata.Validity {
 		return builtValue{}, fb.unsupported("reference pass whose validity policy differs from its reference", token)
+	}
+	if _, err := fb.validateReference(source, metadata, loc); err != nil {
+		return builtValue{}, err
 	}
 	referenceType := fb.owner.module.Types.Intern(Type{Kind: TypeReference, Element: sourceType.Element, Mutable: mutable})
 	value := fb.newValue(referenceType, ownership, loc)
@@ -581,6 +650,13 @@ func (fb *functionBuilder) lowerExplicitReborrow(reference *ast.RefExpression, h
 	if reference.Mutable && !sourceType.Mutable {
 		return builtValue{}, fmt.Errorf("explicit reborrow elevates a shared reference")
 	}
+	if fb.isCallArgument(reference) && metadata.Validity == ReferenceDynamicEpoch {
+		loc := location(reference.Token)
+		if _, err := fb.validateReference(source, metadata, loc); err != nil {
+			return builtValue{}, err
+		}
+		return fb.boundReference(source.id, source, metadata, sourceType.Element, reference.Mutable, loc), nil
+	}
 	derived := referenceMetadataOf(plan.Facts)
 	derived.SourceBorrow = metadata.Borrow
 	if len(derived.OriginStorages) == 0 {
@@ -598,6 +674,10 @@ func (fb *functionBuilder) lowerExplicitReborrow(reference *ast.RefExpression, h
 		kind, ownership = OpReferenceReborrowMutable, OwnershipMutableReference
 	}
 	loc := location(reference.Token)
+	// Reborrowing the whole referent is a use of the reference.
+	if _, err := fb.validateReference(source, metadata, loc); err != nil {
+		return builtValue{}, err
+	}
 	referenceType := fb.owner.module.Types.Intern(Type{Kind: TypeReference, Element: sourceType.Element, Mutable: reference.Mutable})
 	value := fb.newValue(referenceType, ownership, loc)
 	fb.emit(Operation{Kind: kind, Operands: []ValueID{source.id}, Results: []Value{value}, Reference: derived, Location: loc})
@@ -637,26 +717,11 @@ func (fb *functionBuilder) lowerValueDereference(prefix *ast.PrefixExpression) (
 			return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: location(prefix.Token)}, placeType.Element), nil
 		}
 	}
-	reference, err := fb.buildExpr(prefix.Right, 0)
+	place, _, err := fb.referenceValuePlaceFrom(prefix.Right, nil, prefix.Token)
 	if err != nil {
 		return builtValue{}, err
 	}
-	refType, ok := fb.owner.module.Types.Lookup(reference.typ)
-	metadata, known := fb.references[reference.id]
-	if !ok || refType.Kind != TypeReference || !known {
-		return builtValue{}, fb.unsupported("dereference of a reference value without lowered reference facts", prefix.Token)
-	}
-	if !fb.storageAllowed(refType.Element) {
-		return builtValue{}, fb.unsupported("non-copy-trivial read through a reference", prefix.Token)
-	}
-	loc := location(prefix.Token)
-	guard, err := fb.validateReference(reference, metadata, loc)
-	if err != nil {
-		return builtValue{}, err
-	}
-	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: refType.Element, Mutable: refType.Mutable})
-	place := fb.placeResult(Operation{Kind: OpReferenceDerefPlace, Operands: []ValueID{reference.id}, Reference: metadata, ReferenceGuard: guard, Location: loc}, placeType)
-	return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, refType.Element), nil
+	return fb.readTrivialPlace(place, prefix)
 }
 
 // passCapturedReferent passes on a reference holder a defer body captured.
@@ -732,8 +797,8 @@ func (fb *functionBuilder) readStoredHolder(holder *ast.Identifier, held binding
 	return builtValue{id: value.ID, typ: held.typ}, metadata, nil
 }
 
-// rebindStoredHolder lowers `r = otherRef` (and `r <- other` for a move-only
-// mutable holder) to a store into the holder's storage: the holder now holds
+// rebindStoredHolder lowers `r = otherRef` (and `r <- other` for a named
+// move-only reference) to a store into the holder's storage: the holder now holds
 // the new reference and nothing is written through the old one (references.md
 // § 3.4(5)). The old reference's borrow ends with the holder when no derived
 // dependency survives (borrowing.md §§ 8.2, 35.2(3)); later reads carry
@@ -755,7 +820,9 @@ func (fb *functionBuilder) rebindStoredHolder(stmt *ast.AssignmentStatement) (bo
 	if !ok || !isBorrowValueType(fb.owner.module, held.typ) {
 		return false, nil
 	}
-	if (typ.Mutable || typ.Kind == TypeMutableSlice) != (stmt.Operator == "<-") {
+	// Sema has checked that `=` binds a mutable holder only to a fresh
+	// reference; a named one moves with `<-`.
+	if stmt.Operator == "<-" && !typ.Mutable && typ.Kind != TypeMutableSlice {
 		return true, fb.unsupported("holder rebind whose operator does not match the holder's authority", stmt.Token)
 	}
 	value, err := fb.buildExpr(stmt.Value, held.typ)
@@ -764,6 +831,15 @@ func (fb *functionBuilder) rebindStoredHolder(stmt *ast.AssignmentStatement) (bo
 	}
 	if value.typ != held.typ {
 		return true, fmt.Errorf("rebound reference differs from the holder's type")
+	}
+	if fb.holdsReference(held.storage, fb.isRawReference) != fb.isRawReference(value.id) {
+		// One read would need the facts of both.
+		return true, fb.unsupported("a reference holder that holds both a raw-pointer and an ordinary reference", stmt.Token)
+	}
+	if fb.holdsReference(held.storage, fb.isDynamicReference) != fb.isDynamicReference(value.id) {
+		// A holder has one representation: an address, or an address with its
+		// domain and epoch (layout.md § 22(6); MD-167).
+		return true, fb.unsupported("a reference holder that holds both an Arena reference and an ordinary one (MD-167)", stmt.Token)
 	}
 	fb.emit(Operation{Kind: OpStorageStore, Storage: held.storage, Operands: []ValueID{value.id}, Location: location(stmt.Token)})
 	return true, nil

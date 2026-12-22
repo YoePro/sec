@@ -1,0 +1,28 @@
+// An owning array of owning arrays.
+module main
+
+fn Go() Result[int, CollectionError] {
+    let mut grid: int[][]
+    let mut row: int[]
+    try row.Append(4)
+    try row.Append(5)
+    try grid.Append(<-row)
+    if grid[0].Len != 2 {
+        return Ok(1)
+    }
+    if grid[0][1] != 5 {
+        return Ok(2)
+    }
+    grid[0][1] = 6
+    if grid[0][1] != 6 {
+        return Ok(3)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return match Go() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

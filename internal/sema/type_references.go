@@ -75,6 +75,10 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 		}, true
 	}
 
+	if ref.ForeignFunction {
+		return a.resolveForeignFunctionType(ref)
+	}
+
 	if ref.Name == "fn" || ref.FunctionReturnType != nil {
 		return a.resolveFunctionType(ref)
 	}

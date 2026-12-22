@@ -1,0 +1,63 @@
+module main
+
+type Point struct {
+    x:      int,
+    y:      bool,
+    weight: float64,
+    tags:   byte[3],
+}
+
+let runes: rune[4] := [97r, 99r, 120r, 122r]
+let grid: int[3][2] := [[1, 2], [3, 4], [5, -6]]
+let points: Point[2] := [
+    Point { x: 7, y: true, weight: 1.5, tags: [1, 2, 3] },
+    Point { x: 9, y: false, weight: 2.5, tags: [4, 5, 6] },
+]
+let origin: Point := Point { x: -1, y: true, weight: 0.5, tags: [7, 8, 9] }
+let mut counts: uint[3] := [1, 2, 3]
+
+fn RuneAt(i: uint) uint {
+    return uint(runes[i])
+}
+
+fn Bump(i: uint) void {
+    counts[i] = counts[i] + 10u
+}
+
+fn main() int {
+    let mut sum := 0u
+    for i in 0u..<4u {
+        sum = sum + RuneAt(i)
+    }
+    if sum != 438u {
+        return 1
+    }
+    let mut column := 0
+    for i in 0u..<3u {
+        column = column + grid[i][1]
+    }
+    if column != 0 {
+        return 2
+    }
+    for i in 0u..<2u {
+        if points[i].y != (i == 0u) || uint(points[i].tags[2]) != 3u * (i + 1u) {
+            return 3
+        }
+    }
+    if points[1].x != 9 || points[1].weight != 2.5 {
+        return 4
+    }
+    if origin.x != -1 || !origin.y || origin.tags[1] != 8 || origin.weight != 0.5 {
+        return 5
+    }
+    Bump(1u)
+    Bump(1u)
+    if counts[0] != 1u || counts[1] != 22u || counts[2] != 3u {
+        return 6
+    }
+    let copy := grid
+    if copy[2][1] != -6 {
+        return 7
+    }
+    return 0
+}

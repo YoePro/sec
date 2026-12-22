@@ -5,6 +5,7 @@ import (
 	"sec/internal/layout"
 	"sec/internal/lexer"
 	"sec/internal/parser"
+	"strings"
 	"testing"
 )
 
@@ -93,5 +94,33 @@ func TestInvalidStaticScalarInitializers(t *testing.T) {
 				t.Fatalf("invalid initializer published: %s", name)
 			}
 		}
+	}
+}
+
+// static.md § 16: initialization order does not depend on source order, also
+// when the type comes from the initializer; a cycle is still reported.
+// Rules: rules/declarations/static.md — §§ 3, 6, 16.
+func TestUntypedStaticsReadLaterStatics(t *testing.T) {
+	analyzer, errs := analyzeSourceWithAnalyzerRaw(t, `module main
+static let A := B + 1
+static let B := C
+static let C := 5
+type K struct { n: int }
+impl K {
+    static let X := K.Y
+    static let Y := 2.5
+}
+`)
+	if len(errs) != 0 {
+		t.Fatalf("errors = %v", errs)
+	}
+	for name, want := range map[string]string{"A": "int", "B": "int", "K.X": "decimal"} {
+		if symbol, ok := analyzer.symbols.lookup(name); !ok || typeDisplayName(symbol.Type) != want {
+			t.Fatalf("%s = %s, want %s", name, typeDisplayName(symbol.Type), want)
+		}
+	}
+	_, errs = analyzeSourceWithAnalyzerRaw(t, "module main\nstatic let A := B\nstatic let B := A\n")
+	if len(errs) == 0 || !strings.Contains(errs[len(errs)-1].Message, "cyclic static initialization: A -> B -> A") {
+		t.Fatalf("errors = %v", errs)
 	}
 }

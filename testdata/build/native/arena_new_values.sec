@@ -1,0 +1,187 @@
+module main
+
+// Arena.New of strings, decimals, unions with a default variant, and structs
+// and fixed arrays of them, generic ones too (arena.md §§ 19-20, 24-25; default_values.md § 33),
+// beside proven references of the same types. The exit status is ten times the
+// failing function plus its case.
+
+type Entry struct {
+    name: string,
+    count: int,
+}
+
+fn Texts() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let word := try arena.New[string]()
+    if *word != "" {
+        return Ok(1)
+    }
+    *word = "hello"
+    if *word != "hello" {
+        return Ok(2)
+    }
+    let entry := try arena.New[Entry]()
+    if entry.name != "" || entry.count != 0 {
+        return Ok(3)
+    }
+    entry.name = "b"
+    entry.count = 7
+    if entry.name != "b" || entry.count != 7 || *word != "hello" {
+        return Ok(4)
+    }
+    return Ok(0)
+}
+
+type Names struct {
+    items: string[2],
+}
+
+fn Rename(target: ref mut string) void {
+    *target = "renamed"
+}
+
+fn Mixed() Result[int, AllocationError] {
+    let mut arena := try Arena.Growable(16)
+    let names := try arena.New[Names]()
+    names.items[1] = "x"
+    let mut local := "local"
+    Rename(ref mut local)
+    if local != "renamed" || names.items[1] != "x" || names.items[0] != "" {
+        return Ok(1)
+    }
+    let mut words: string[2] := ["a", "b"]
+    let second := ref mut words[1]
+    *second = names.items[1]
+    if words[1] != "x" {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+type Token union {
+    End default
+    Number(int)
+    Word(string)
+}
+
+type State union {
+    Broken(string)
+    Idle(int) default
+}
+
+type Slot struct {
+    token: Token,
+    state: State,
+    price: decimal,
+}
+
+fn Value(token: Token) int {
+    match token {
+        End => return 0
+        Number(n) => return n
+        Word(_) => return 100
+    }
+}
+
+fn Unions() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(512)
+    let token := try arena.New[Token]()
+    if Value(*token) != 0 {
+        return Ok(1)
+    }
+    *token = Token.Number(4)
+    if Value(*token) != 4 {
+        return Ok(2)
+    }
+    let slot := try arena.New[Slot]()
+    if Value(slot.token) != 0 || slot.price != 0 {
+        return Ok(3)
+    }
+    match slot.state {
+        Broken(_) => return Ok(4)
+        Idle(n) => {
+            if n != 0 {
+                return Ok(5)
+            }
+        }
+    }
+    slot.token = Token.Word("w")
+    slot.price = 2.50
+    slot.state = State.Broken("late")
+    if Value(slot.token) != 100 || slot.price != 2.5 || Value(*token) != 4 {
+        return Ok(6)
+    }
+    match slot.state {
+        Broken(text) => {
+            if text != "late" {
+                return Ok(7)
+            }
+        }
+        Idle(_) => return Ok(8)
+    }
+    return Ok(0)
+}
+
+type Pair[T] struct {
+    left: T,
+    right: T,
+}
+
+type Maybe[T] union {
+    Absent default
+    Present(T)
+}
+
+type Cell struct {
+    seen: Maybe[int],
+    code: int8,
+}
+
+fn Generics() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let pair := try arena.New[Pair[string]]()
+    pair.right = "r"
+    let other := try arena.New[Pair[int]]()
+    other.left = 5
+    if pair.left != "" || pair.right != "r" || other.left != 5 || other.right != 0 {
+        return Ok(1)
+    }
+    let cell := try arena.New[Cell]()
+    match cell.seen {
+        Absent => {}
+        Present(_) => return Ok(2)
+    }
+    cell.seen = Maybe[int].Present(8)
+    match cell.seen {
+        Absent => return Ok(3)
+        Present(n) => return Ok(n - 8)
+    }
+}
+
+fn Status(outcome: Result[int, AllocationError], base: int) int {
+    match outcome {
+        Ok(status) => {
+            if status == 0 {
+                return 0
+            }
+            return base + status
+        }
+        Err(_) => return base + 9
+    }
+}
+
+fn main() int {
+    let texts := Status(Texts(), 10)
+    if texts != 0 {
+        return texts
+    }
+    let mixed := Status(Mixed(), 20)
+    if mixed != 0 {
+        return mixed
+    }
+    let unions := Status(Unions(), 30)
+    if unions != 0 {
+        return unions
+    }
+    return Status(Generics(), 40)
+}

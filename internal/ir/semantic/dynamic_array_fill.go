@@ -26,7 +26,7 @@ func (fb *functionBuilder) buildDynamicArrayFill(call *ast.CallExpression, plan 
 	token := call.Token
 	loc := location(token)
 	allocation := plan.Allocation
-	if fb.owner.maxPackage < dynamicArrayLoweringPackage {
+	if !fb.owner.lowersDynamicArrays() {
 		return builtValue{}, fb.unsupported("dynamic-array fill (P18)", token)
 	}
 	if len(call.Arguments) != 2 || allocation.Allocation == 0 || allocation.Transition.Domain == 0 ||

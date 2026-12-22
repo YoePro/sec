@@ -237,15 +237,27 @@ func (a *Analyzer) releaseDeadReferenceHolders(next lexer.Token) {
 
 // holderHasLiveChild keeps a holder live while a reborrow through it is, on paths
 // where the holder itself is not named again: a child never outlives its parent's
-// authority (rules/memory/borrowing.md §11). An empty range grants access to no
+// authority (rules/memory/borrowing.md §§ 8.1(9), 11). A child counts while it is
+// used or has a live child of its own. An empty range grants access to no
 // storage, so it keeps nothing live.
 func (a *Analyzer) holderHasLiveChild(holder string) bool {
+	return a.hasLiveChildBesides(holder, map[string]bool{holder: true})
+}
+
+// hasLiveChildBesides walks the chain of children, each holder once.
+// Rules: rules/memory/borrowing.md — §§ 8.1(9), 11.
+func (a *Analyzer) hasLiveChildBesides(holder string, seen map[string]bool) bool {
 	for _, records := range a.borrows {
 		for _, record := range records {
-			if record.Place.ReferenceHolder != holder || record.Holder == "" || record.Holder == holder || placeIsStaticallyEmpty(record.Place) {
+			if record.Place.ReferenceHolder != holder || record.Holder == "" || seen[record.Holder] || placeIsStaticallyEmpty(record.Place) {
 				continue
 			}
-			if child, known := a.symbols.lookup(record.Holder); known && a.holderUsedLater(record.Holder, child.ScopeDepth) {
+			child, known := a.symbols.lookup(record.Holder)
+			if !known {
+				continue
+			}
+			seen[record.Holder] = true
+			if a.holderUsedLater(record.Holder, child.ScopeDepth) || a.hasLiveChildBesides(record.Holder, seen) {
 				return true
 			}
 		}

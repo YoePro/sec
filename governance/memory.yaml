@@ -143,18 +143,20 @@ integrations:
 
   - id: frontend.memory-model
     status: partial
+    implemented:
+      - "establish one canonical Place/root/subplace identity service across all source forms (2026-12-22: Place roots carry a root kind and storage identity from one allocator for locals, parameters, statics, summaries and generic instances; internal/sema/place_identities.go, TestPlaceRootIdentityFollowsDeclarations, TestPlaceRootIdentityCoversSummariesAndGenericInstantiation)"
+      - "complete availability/reason and partial/conditional state tracking (2026-12-22: placeAvailabilityState joins available, unavailable and conditional state per Place and keeps the reason apart; TestPartialStateRejections, TestDiscardAvailabilityLattice, loop_availability_test.go)"
     remaining:
-      - establish one canonical Place/root/subplace identity service across all source forms
-      - complete availability/reason and partial/conditional state tracking
       - complete initialization masks and replacement/reinitialization state
       - replace root-symbol reference/storage approximations with canonical identities
 
   - id: frontend.storage
     status: partial
+    implemented:
+      - "migrate all legacy storage-origin categories to the canonical orthogonal storage model (2026-12-22: StorageOrigin holds only the canonical domains, and relation, reclamation authority, address stability and memory space are separate facts; internal/sema/types.go, storage_relations.go)"
+      - "introduce stable compiler-owned storage-domain and invalidation-domain identities (2026-12-22: StorageIdentityID, InvalidationDomainID and EpochDependencyID; TestPlaceIdentityAllocationAndPrinting, TestRootPlacesCarryStorageIdentity)"
     remaining:
-      - migrate all legacy storage-origin categories to the canonical orthogonal storage model
       - propagate storage facts through every Place/value/reference/aggregate and control-flow join
-      - introduce stable compiler-owned storage-domain and invalidation-domain identities
       - complete initialization/object-lifetime and replacement/reinitialization integration
       - integrate mapped/foreign/fixed-address contracts canonically
 
@@ -277,6 +279,7 @@ integrations:
       - arena-backed references/slices carry generation dependencies and stale use after Arena.Reset is rejected
       - "2026-10-20: borrow creation/read/mutation/move checks follow unanimous recorded granting-borrow ancestry within the same canonical storage root, allowing legal nested mutable-to-shared reborrows while preserving sibling and suspended-parent conflicts. Missing, ambiguous, cyclic or loop-carried links cannot supply a transitive proof; P16 source production and its matrix remain owned by lowering.sec-mlir-package16."
       - "2026-10-20 (P16-49, lowering.sec-mlir-package16): canonical referencePlaceOrigin now retains the protected slice Place after resolved try ref when every handler returns/terminates, or propagation is naked. This fixes lost storage/provenance/validity facts on a subsequent reborrow without copying facts in the IR builder. Recovery-value/missing plans do not prove a sole origin and local escape stays invalid. The cohesive producer moved from analyzer.go to reference_place_origins.go; slice_try_origins_test.go and source fixtures cover handled/naked origins, unresolved/recovery exclusions, local escape and wide source-to-IR composition."
+      - "MD-063 known hole (verified 2026-10-21): whole-referent `*r` reaches Semantic IR only through package-15 builds (the native track stops at P14), non-trivial replacement or non-copy-trivial reads through `*r` stay an explicit P15 lowering boundary, and the holder and operand rejections have no diagnostic ID yet (2026-12-22: reads, trivial and owning replacement through *r build and run (referent_replacement.sec, reference_places.sec), and a bad operand is S1310; TestOwnedAggregatesRunAndReleaseOnce, reference_dereference_test.go)"
     remaining:
       - complete canonical references-v2 integration with lifetime-analysis-v2 and borrowing-v2 facts instead of legacy parallel checks
       - complete reference creation/refinement from ownership-v2 ConditionallyAvailable Places while keeping is available distinct from borrow/generation/platform validity
@@ -286,7 +289,6 @@ integrations:
       - complete fixed-address, runtime mapping, register-view, remap and platform-lifetime integration
       - complete ISR/local/deferred-work reference escape checks using interrupts.md execution contexts
       - complete FFI retain/no-retain and raw-to-safe reference proof integration
-      - "MD-063 known hole (verified 2026-10-21): whole-referent `*r` reaches Semantic IR only through package-15 builds (the native track stops at P14), non-trivial replacement or non-copy-trivial reads through `*r` stay an explicit P15 lowering boundary, and the holder and operand rejections have no diagnostic ID yet"
       - complete mentor diagnostics and LSP parity for all reference failures
     required_tests:
       - shared ref creation does not consume owner
@@ -317,12 +319,12 @@ integrations:
     area: reference-validity-and-category-model
     status: partial
     repository_baseline: 814a584
+    implemented:
+      - "map every source-level ref/ref mut/slice creation and derivation to canonical storage/provenance/reference facts (2026-12-22: ResolvedReferencePlan and the slice creation plan give each creation, reborrow, projection and subslice its storage, provenance and validity; reference_plans_test.go, slice_creation_plans_test.go, TestReferenceInspectionRoutesCoverThePackage15Matrix)"
     remaining:
-      - map every source-level ref/ref mut/slice creation and derivation to canonical storage/provenance/reference facts
       - complete safe-reference equality semantics using live storage identity plus referenced location
       - complete address-space and representation-validity checks
       - complete raw-to-safe conversion validation using raw/unsafe proof obligations
-      - remove root-symbol/address approximations where canonical storage identities are available
     required_tests:
       - ref non-nullness
       - subreference provenance/bounds narrowing
@@ -371,12 +373,12 @@ integrations:
       - initial released-owner use rejection exists
       - represent Release as compiler-known terminal lifecycle consumption without generalizing ordinary consuming methods
       - complete nested Arena/source diagnostics
+      - "complete borrowed backing exclusive-lifetime validation (2026-12-22: TestArenaFromBufferBorrowsBackingForArenaLifetime and arena_backing_paths_test.go: the buffer stays exclusively borrowed until Release on every path)"
+      - "complete New/Alloc layout/default/trivial-destruction validation (2026-12-22: TestArenaTypeRestrictionMatrix checks destruction and escape restrictions, arena_compact_defaults_test.go the canonical defaults; the element layout comes from the shared resolver)"
+      - "complete Reset/Release dependency validation through canonical memory identities (2026-12-22: dependencies are matched by ArenaDomain identity, also through aliases, calls and references held in aggregates; arena_domain_identity_test.go, arena_parameter_argument_test.go, arena_return_origins_test.go. Closures, nested Arenas and FFI stay in analysis.arena)"
     remaining:
-      - complete move-only Arena ownership and composition across every source form
-      - complete borrowed backing exclusive-lifetime validation
+      - "complete move-only Arena ownership and composition across every source form (known gap 2026-12-22: Arena members and New on a field or element Place, h.memory.Reset() and h.memory.New[int](), are not resolved by Sema although the value itself composes)"
       - complete constructor/provider policy validation
-      - complete New/Alloc layout/default/trivial-destruction validation
-      - complete Reset/Release dependency validation through canonical memory identities
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Arena|Owner|Construct|Init" -count=1; go vet ./internal/sema
         result: "Passed 2026-12-02: complete Sema 37.979s, Semantic IR 10.816s, traceability 0.283s, compiler subset 128.716s, LSP subset 163.151s; vet passed (Arena.NewOwner)."
@@ -439,7 +441,7 @@ integrations:
 
   - id: lowering.copy-move
     area: sec-mlir-llvm-abi-copy-move
-    status: planned
+    status: partial
     integrated: "2026-08-28"
     document_revision: "2.0"
     repository_baseline: 069c111
@@ -450,11 +452,11 @@ integrations:
       - rules/mlir/sec_mlir.md
     implemented:
       - SEC-MLIR packages already lower many scalar, call, enum/union, match, and struct operations, including P13 struct semantics, but root governance still defers explicit ownership verification for general copy/move.
+      - "lower resolved copy/move/replace/reinitialize operations without re-deciding source semantics from physical representation (2026-12-22: every transfer is an own.* or place.* operation with Sema's plan, and no pass classifies types again; owned-aggregate/*.sec, invalid-schema13-ownership.mlir)"
+      - "preserve source unavailability and exactly-once destination/destruction responsibility through copy elision, move elision, destination passing, buffer reuse, and stack-slot reuse (2026-12-22: TestOwnedAggregatesRunAndReleaseOnce counts every allocation and release at exit for moves, returns, element storage and call transport)"
+      - "verify argument transfer commit after fallible left-to-right argument preparation (2026-12-22: a failing later argument destroys exactly the completed ones, last first; construction_failures.sec)"
+      - "preserve partial aggregate ownership and conditional cleanup through supported control flow (2026-12-22: conditional_moves.sec, loop_exits.sec; sec-lower-cleanups keeps one state per moved part)"
     remaining:
-      - lower resolved copy/move/replace/reinitialize operations without re-deciding source semantics from physical representation
-      - preserve source unavailability and exactly-once destination/destruction responsibility through copy elision, move elision, destination passing, buffer reuse, and stack-slot reuse
-      - verify argument transfer commit after fallible left-to-right argument preparation
-      - preserve partial aggregate ownership and conditional cleanup through supported control flow
       - preserve volatile access ordering and never merge source-level volatile observations because local snapshots are copyable
       - respect address stability/pinning/fixed-storage constraints independently of ownership transfer
       - verify ABI and FFI ownership contracts rather than inferring ownership from register/pointer passing strategy
@@ -507,14 +509,14 @@ integrations:
     code: []
     implemented:
       - Existing MLIR/LLVM infrastructure lowers broad function, control-flow, aggregate, Result/Option, and reference-adjacent operations; compile-time borrow checking already removes the need for runtime borrow counters in established cases.
+      - "consume resolved Semantic IR borrow/reference facts rather than reconstructing source borrow legality from pointer shapes (2026-12-22: sec-lower-references reads the recorded reference facts and proof, never a pointer shape; References.cpp, reference-discharges.mlir)"
+      - "erase compile-time-only borrow bookkeeping when safe while preserving required provenance/bounds/address-space/generation checks (2026-12-22: a proven borrow leaves no runtime work, while slice bounds and epoch tests stay; TestReferencesPromiseNoMoreThanTheirProof, slice_range_trap.sec)"
+      - "preserve final-use ordering so invalidating move/replacement/destruction cannot be scheduled before the last required borrow use (2026-12-22: invalid-schema12-slice-borrows.mlir, invalid-schema13-borrow-destruction.mlir and invalid-reference-discharges.mlir refuse an invalidation before the last use, and later passes see ordinary memory dependencies)"
+      - "lower ref/ref mut function and method ABI values without turning raw address uniqueness into source borrow authority (2026-12-22: call_transport.sec, reference_places.sec, arena_reference_arguments.sec; no uniqueness attribute is attached)"
+      - "lower FFI call-bounded ref/ref mut adaptation with no-retain semantics and selected target representation (2026-12-22: foreign_references.sec; the call plan passes the address and the borrow ends with the call)"
+      - "ensure LLVM optimization cannot introduce aliasing behavior forbidden by Sec borrow semantics (2026-12-22: no noalias, nonnull, dereferenceable, lifetime or type-alias fact is emitted; TestReferencesPromiseNoMoreThanTheirProof)"
     remaining:
-      - consume resolved Semantic IR borrow/reference facts rather than reconstructing source borrow legality from pointer shapes
-      - erase compile-time-only borrow bookkeeping when safe while preserving required provenance/bounds/address-space/generation checks
-      - preserve final-use ordering so invalidating move/replacement/destruction cannot be scheduled before the last required borrow use
-      - lower ref/ref mut function and method ABI values without turning raw address uniqueness into source borrow authority
-      - lower FFI call-bounded ref/ref mut adaptation with no-retain semantics and selected target representation
       - preserve volatile/MMIO access ordering when a safe reference/view to permitted physical storage is eventually defined by specialized platform rules
-      - ensure LLVM optimization cannot introduce aliasing behavior forbidden by Sec borrow semantics
     required_tests:
       - borrow-only program lowers with no runtime borrow counter/table
       - ref mut call reborrow lowers without consuming caller reference storage
@@ -568,11 +570,14 @@ integrations:
       - rules/mlir/sec_mlir.md
     code:
       - mlir/lib/Conversion/SecToLLVM/Cleanups.cpp
+      - mlir/lib/Conversion/SecToLLVM/Destruction.cpp
       - internal/ir/semantic/native_owned_arena.go
       - mlir/lib/Conversion/SecToLLVM/Strings.cpp
     tests:
       - testdata/ir
       - mlir/test/Conversion/SecToLLVM/cleanups.mlir
+      - mlir/test/Conversion/SecToLLVM/owned-destruction.mlir
+      - cmd/compiler/owned_aggregate_native_test.go
       - mlir/test/Conversion/SecToLLVM/defers.mlir
       - cmd/compiler/owned_arena_native_test.go
       - testdata/build/native/owned-arena/main.sec
@@ -582,18 +587,18 @@ integrations:
       - Existing SEC MLIR packages lower broad control-flow, Result/Option/union/struct, and typed-error semantics, providing infrastructure for explicit destruction lowering.
       - "2026-12-20 one unified cleanup plan in the native pipeline: the sec-lower-cleanups pass expands P17 cleanup.track_owned, cleanup.defer_register, cleanup.cancel and own.replace_place into one i1 liveness flag per action and expands every cleanup.run_scope/cleanup.run_function (ordinary return, error propagation, branches, loops, break, continue, invocation exit) into flag-guarded own.destroy_value/own.destroy_place (cause scope-exit/function-exit) and cloned defer bodies, latest registration first; run_scope never runs defers; moved values are cancelled; functions needing per-execution state, unless_active or if_owned are left untouched for CheckLoweringSupport"
       - "2026-12-21 owned tracking and Arena destruction natively (the 2026-12-20 split from the unified cleanup plan): with semantic.BuildOptions.NativeOwnedArena in a program that names an Arena, the builder's P17 ownership producers run below package 17 (builder.lowersOwnership replaces the package-17 gates; parameter ownership follows it), so owned Arena locals and parameters get storage, cleanup.track_owned, cancel on Release/move and the run points that sec-lower-cleanups expands; sec-lower-strings lowers own.destroy_value/own.destroy_place under the compiler-known Arena resource plan to the terminal Release, and own.initialize_place/move_from_place/move of the Arena value. Every other plan kind (struct fields, active variants, a discarded Result[Arena]) reaches the lowering-support gate as a named boundary instead of a skipped destruction; those kinds are the items below. Verified by testdata/build/native/owned-arena under an LD_PRELOAD malloc/free counter (13/13), cmd/compiler TestOwnedArenaRuns/TestOwnedArenaNativeBoundaries and lit arena-owned.mlir"
+      - "Partial aggregate and active-variant destruction natively (2026-12-22, P24-48 step 5; destruction.md §§ 7, 10.1, 16-17; sec_mlir_dialect_v20.md § 15): sec-lower-destruction expands a plan that reaches an Arena through structs, fixed arrays, owning arrays and the active payload of a union, Option or Result into one private function per plan; a field or payload that moved out is not touched and its siblings are still destroyed. Tests: TestOwnedAggregatesRunAndReleaseOnce (11 programs, exit status and malloc/free balance), lit owned-destruction.mlir."
+      - "Conditional destruction natively, static facts first (2026-12-22; destruction.md §§ 11.1-11.2): sec-lower-cleanups tracks each registration and each moved part as one i1 state, resolves by data flow every state that all paths to a use agree on, and keeps a runtime flag only where paths with different ownership join. Tests: lit owned-destruction.mlir (sometimes: no flag; joined: one flag), cleanups.mlir, defers.mlir."
+      - "Custom free before the remaining owned fields, natively (2026-12-22, P26-15; destruction.md §§ 7.2, 15.5, 15.7(4)): the per-plan function lends the value to its free, reads it back and then destroys the owned fields in reverse order. Locals, fields, elements, tagged payloads, arguments, results, generic owners (one specialized free per instance) and imported types. Tests: owned-aggregate/custom_free.sec, custom_free_owners.sec, TestImportedCustomFreeRuns, TestGenericCustomFreePlansNameTheirSpecialization, lit custom-free.mlir."
+      - "Construction-failure cleanup natively (2026-12-22; destruction.md §§ 9, 14): when a later struct field, union field, array element or call argument fails, exactly the completed operands are destroyed, last first, and the outer free never runs. Test: construction_failures.sec."
+      - "Conditional replacement and reinitialization natively (2026-12-22; destruction.md § 13.3; MD-125): own.replace_place with if_owned destroys exactly the parts of the old value still owned before the prepared value is installed, and an unless_active registration takes effect only where no incarnation is live. Tests: TestOwnedAggregatesRunAndReleaseOnce/conditional_moves (Refill, WholeSometimes, PartialReplace, Loops) and /loop_exits."
+      - "by LLVM translation, make every cleanup branch/call explicit and remove all unresolved Sec destruction decisions (2026-12-22: sec-lower-cleanups and sec-lower-destruction expand every action into branches and calls, and sec-check-lowering-support refuses any that is left)"
+      - "ensure LLVM optimization cannot infer, duplicate, omit, or reorder source-observable destruction (2026-12-22: after expansion only ordinary calls and stores with side effects remain and no function promises to have none; TestOwnedAggregatesRunAndReleaseOnce balances every allocation)"
     remaining:
       - preserve earliest legal destruction for unrelated locals while extending values retained by defer/borrows
-      - lower partial aggregate destruction and active variant destruction without touching moved/discarded payloads
-      - lower conditional destruction using static control-flow facts first and hidden runtime state only when permitted/required
-      - lower custom free before remaining owned-field destruction and representation deallocation
-      - lower construction-failure cleanup for only successfully initialized obligations
-      - lower conditional replacement/reinitialization with exact old-value cleanup
       - preserve allocator/deallocator and foreign release pairing
       - integrate owning interface/generic destruction specialization
       - integrate target-supported static destruction through ProgramShutdownPlan rather than a hidden registry
-      - by LLVM translation, make every cleanup branch/call explicit and remove all unresolved Sec destruction decisions
-      - ensure LLVM optimization cannot infer, duplicate, omit, or reorder source-observable destruction
     required_tests:
       - unified defer/automatic cleanup order survives MLIR and LLVM lowering
       - move/discard eliminates former-owner destroy in lowered IR
@@ -647,13 +652,13 @@ integrations:
       - rules/memory/destruction.md
     implemented:
       - "Semantic IR lifetime facts (verified 2026-11-04): Place roots carry storage origin/domain identity and references their provenance sets (P15); borrow live ranges end with ref.end-borrow at Sema's last required use (MD-065); --sec-verify-borrow-semantics and --sec-verify-places reject contradictory lifetime state before lowering. Tests: borrow_ends_test.go, returned_reference_test.go, lit invalid-schema12-*/invalid-schema13-*."
+      - "erase high-level facts only after equivalent lowering constraints/plans exist (2026-12-22: sec-verify-physical-references, -descriptors and -reference-discharges run while the facts still exist, and sec-lower-references drops them afterwards; TestReferenceProgramsReachEveryBoundary)"
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): represent deallocation lifetime effects of owning dynamic storage (P18); ownership invalidation, replacement/reinitialization and destruction effects are implemented (P17)"
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): represent closure/callback capture lifetime obligations; defer-delayed dependencies are implemented (defer capture Places, --sec-verify-cleanups)"
     remaining:
       - represent returned-reference source relations and callable retention summaries
       - represent arena generation/epoch and runtime mapping/register-view lifetime dependencies
-      - erase high-level facts only after equivalent lowering constraints/plans exist
     required_tests:
       - reference origin retained in Semantic IR
       - reborrow relation retained
@@ -665,7 +670,7 @@ integrations:
 
   - id: lowering.lifetime-analysis
     area: mlir-llvm-lifetime-lowering
-    status: planned
+    status: partial
     integrated: "2026-08-29"
     document_revision: "2.0"
     repository_baseline: fafd8cb
@@ -674,14 +679,15 @@ integrations:
       - rules/memory/destruction.md
       - rules/platform/hardware-register-access.md
       - rules/platform/volatile.md
+    implemented:
+      - "lower verified storage lifetime without using backend lifetime metadata as source semantics (2026-12-22: no lifetime intrinsic is emitted; a borrowed local is one entry-block slot and owners end by explicit calls; TestReferencesPromiseNoMoreThanTheirProof)"
+      - "emit LLVM lifetime markers only within proven Sec storage lifetime boundaries (2026-12-22: none is emitted, so none can be wider than the Sec lifetime; TestReferencesPromiseNoMoreThanTheirProof forbids them)"
+      - "preserve borrow-derived alias/noalias assumptions only where canonical provenance proves them (2026-12-22: no alias promise is derived from a borrow; TestReferencesPromiseNoMoreThanTheirProof)"
+      - "avoid over-strong alias/lifetime optimization around RawPtr, FFI, volatile, hardware aliases, or opaque calls (2026-12-22: same test over raw_references.sec and foreign_references.sec; raw offsets are not inbounds)"
+      - "prove no hidden heap promotion is introduced solely to repair source lifetime errors (2026-12-22: TestReferencesPromiseNoMoreThanTheirProof finds no allocator call)"
     remaining:
-      - lower verified storage lifetime without using backend lifetime metadata as source semantics
       - preserve destruction/deallocation/remap ordering and all live reference/view dependencies
-      - emit LLVM lifetime markers only within proven Sec storage lifetime boundaries
-      - preserve borrow-derived alias/noalias assumptions only where canonical provenance proves them
-      - avoid over-strong alias/lifetime optimization around RawPtr, FFI, volatile, hardware aliases, or opaque calls
       - preserve fixed-address and runtime mapping address stability while dependent views remain live
-      - prove no hidden heap promotion is introduced solely to repair source lifetime errors
     required_tests:
       - no early lifetime.end while reference or defer dependency remains
       - no hidden heap promotion for returned local reference
@@ -829,12 +835,13 @@ integrations:
       - "Semantic IR memory model (verified 2026-11-04; semantic_ir.md §§ 30–33, 45–46): explicit storage.* and place.* operations (declare, init, load, store, place roots and projections, read with copy/observe/candidate modes, write), value state separate from storage and Place state, ownership/borrow/reference/storage facts retained on operations, and verifier rules for invalid memory states (Go verifier, --sec-verify-places, --sec-verify-ownership, --sec-verify-cleanups)."
 
   - id: semantic-ir.storage
-    status: planned
+    status: partial
+    implemented:
+      - "represent canonical stable storage facts (2026-12-22: Place and reference metadata carry storage identity, origin, stability and space, and BackingMetadata the relation, authority and growth of a backing; package15_matrix_test.go, dynamic_array_storage_test.go)"
+      - "verify contradictory storage facts before lowering (2026-12-22: the Semantic IR verifier and the layout verifiers refuse them before lowering; dynamic_array_storage_test.go, invalid-schema15-arena-storage.mlir, invalid-physical-references.mlir)"
     remaining:
-      - represent canonical stable storage facts
       - represent path-dependent epoch/object/pin/protection state
       - represent domain/object/backing/relocation/protection operations
-      - verify contradictory storage facts before lowering
 
   - id: semantic-ir.unsafe
     status: partial
@@ -868,10 +875,11 @@ integrations:
 
   - id: lowering.memory-model
     status: partial
+    implemented:
+      - "lower canonical destruction/reclamation and replacement/reinitialization (2026-12-22: owned-aggregate/*.sec, including replacement and reinitialization)"
+      - "eliminate runtime metadata only after proof (2026-12-22: cleanup flags disappear only where every path agrees, epochs only for proven references; Cleanups.cpp, TestReferenceProfileMatrix)"
+      - "avoid stronger backend alias/lifetime/nonnull assumptions (2026-12-22: TestReferencesPromiseNoMoreThanTheirProof)"
     remaining:
-      - lower canonical destruction/reclamation and replacement/reinitialization
-      - eliminate runtime metadata only after proof
-      - avoid stronger backend alias/lifetime/nonnull assumptions
       - complete volatile/fixed-address/memory-space lowering
 
   - id: platform.memory-model
@@ -886,22 +894,22 @@ integrations:
     status: partial
     implemented:
       - "Owner tooling and diagnostics (2026-12-02; owner.md § 10(3), versions/sec-0.1.x.md § 6(3)): LSP hover at an Owner member name reads Sema facts only: Arena.NewOwner shows its exact result type, the selected initializer (init signature with passing modes, or the implicit default), the failure channel (AllocationError only, or Allocation/Initialization(E)), whole-invocation exclusive receiver authority and the ArenaDomain storage dependency; PrepareOwner shows its result, no-consumption and no-controller-loan contract; AbandonPrepared shows its signature and the proven domain; Owner.Borrow/BorrowMut/Commit/Take show their substituted signatures and access/transfer contract. Completion after an Arena receiver offers NewOwner, PrepareOwner and AbandonPrepared (Owner members were already completed). Owner rule violations reach the editor with registered identities (S1275 invalid payload, S1278 missing domain proof, borrow/escape/dependency IDs), and unsupported lowering stays the named Semantic IR boundary (cmd/lsp/owner_tooling.go, hover.go, member_completion.go; TestOwnerTooling)."
+      - "expose canonical memory state/provenance in LSP and sec analyse (2026-12-22: the Borrow and Lifetime hovers and sec analyse --verbose show origin, domain, validity and invalidations from the same Sema facts; borrow_hover_test.go, lifetime_hover_test.go)"
+      - "provide mentor diagnostics with state-transition provenance (2026-12-22: S1222, S1128 and the ownership diagnostics name creation, invalidating operation and use; arena_invalidation_diagnostics_test.go, ownership_mentor_test.go)"
     remaining:
-      - expose canonical memory state/provenance in LSP and sec analyse
-      - provide mentor diagnostics with state-transition provenance
       - remove legacy terminology from user-facing output
-      - ensure compiler/LSP parity
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test ./internal/traceability -count=1; go test -p 4 ./cmd/lsp -run "Owner|Arena|Completion|TryExpression|SetLiteral" -count=1; go vet ./cmd/lsp
         result: "Passed 2026-12-02: traceability 0.218s, LSP subset 233.280s; vet passed (Owner tooling)."
 
   - id: lowering.storage
-    status: planned
+    status: partial
+    implemented:
+      - "lower storage epochs and invalidation where runtime checks are required (2026-12-22: Reset advances the 64-bit epoch of the domain record and each dynamic reference tests it; TestArenaEpochLimitRuns, arena_reference_arguments.sec)"
+      - "preserve destruction before reclamation (2026-12-22: element destruction precedes the release of the backing; nested_arrays.sec, custom_free_owners.sec)"
+      - "eliminate metadata/checks only after proof (2026-12-22: a default Arena without backing has no domain record, and a proven reference no epoch; TestReferenceProfileMatrix, owned-arena/main.sec)"
     remaining:
-      - lower storage epochs and invalidation where runtime checks are required
       - preserve memory spaces, mapping, volatile and fixed-address contracts
-      - preserve destruction before reclamation
-      - eliminate metadata/checks only after proof
 
   - id: platform.storage
     status: partial
@@ -912,16 +920,14 @@ integrations:
       - integrate DMA/coherence/storage accessibility contracts
 
   - id: tooling.storage
-    status: planned
-    remaining:
-      - expose canonical storage facts in diagnostics/LSP
-      - remove legacy storage-category terminology from user-facing tooling
-      - provide invalidation/reclamation provenance and mentor diagnostics
-      - ensure compiler/LSP/sec analyse parity
+    status: implemented
+    implemented:
+      - "expose canonical storage facts in diagnostics/LSP (2026-12-22: the Borrow hover names the storage domain; borrow_hover_test.go)"
+      - "provide invalidation/reclamation provenance and mentor diagnostics (2026-12-22: S1222 chains allocation, Reset or Release and use; arena_invalidation_diagnostics_test.go)"
 
   - id: lowering.unsafe
     status: partial
-    revised: "2026-12-18"
+    revised: "2026-12-22"
     rules:
       - rules/memory/unsafe.md
       - rules/memory/raw_pointers.md
@@ -950,6 +956,9 @@ integrations:
       - avoid runtime unsafe flags or general runtime
       - "RawPtr values, string .Ptr and RawPtr-to-uint conversion lower on the native track (raw_pointers.md §§ 9, 17(7), 32-33; println-native-todo.md N1-N3, 2026-12-18): Semantic IR keeps TypeRawPointer and adds string.data-ptr (CKM-PTR-VALUE on a string value) and raw-pointer.to-uint (uint(ptr), recognized from Sema's RawPtr argument and builtin uint result) with operand/result verification. Schema 20 adds !sec.raw_ptr<T> (refused below schema 20 at type and module level), sec.string.data_ptr (!sec.string -> !sec.raw_ptr<ui8>) and sec.raw_ptr.to_uint (-> the target-sized uint or its resolved carrier). sec-lower-strings converts !sec.raw_ptr to an opaque !llvm.ptr with no non-null/noalias facts, data_ptr to the descriptor's data field and to_uint to ptrtoint at the index width; the native gate admits them on descriptor profiles. The native track selects schema 20 for a module with raw pointers (nativeSchemaFor), also on the inspection route. A RawPtr parameter, argument and SSA local work end to end."
       - "Structured inline asm lowers on linux-amd64 and an io.Println-shaped program runs without FFI (inline_assembly.md §§ 10, 12, 15, 18, 22-25, 29-30, 37-40, 42, 73; println-native-todo.md N4-N8, 2026-12-18): Semantic IR OpInlineAsm carries the template, fixed input/output registers in source order, exactly the declared clobbers and the lexical unsafe authorization; outputs bind their Sema bindings after the operation. Schema-20 sec.asm (text/inputs/outputs/clobbers) verifies against the module target: known amd64 general-purpose registers (rsp never), no duplicates, each operand exactly its register's width as a fixed-width integer or RawPtr, target-sized int/uint refused (§ 25), clobbers registers/memory/flags. sec-lower-strings lowers it to one has_side_effects AT&T llvm.inline_asm with constraints generated from the contract only (no default clobbers, $ escaped, several outputs through a struct, no-output asm kept). testdata/build/native/println (sys RawSyscall over asm, out Println over string.Ptr/uint(ptr)/SizeOf, main) prints Hej, an empty line and non-ASCII text, compared on stdout."
+      - "Raw pointers in structs, fixed arrays, unions and Option lower natively (2026-12-22; raw_pointers.md §§ 9, 33): testdata/build/native/raw_pointer_aggregates.sec"
+      - "Named types over raw pointers lower natively with their conversions, methods and null (2026-12-22; raw_pointers.md § 9): testdata/build/native/raw_pointer_named.sec"
+      - "RawPtr[void] values are emitted as !sec.raw_ptr<none> and lower natively (2026-12-22; raw_pointers.md § 9)"
       - "Mutable RawPtr bindings and raw-pointer equality lower natively (raw_pointers.md §§ 16, 33, 39(4), 2026-12-18): Sema records ResolvedRawPointerCompareEQ/NE for == and != over RawPtr operands (no failure, no unsafe needed); Semantic IR raw-pointer.compare (eq/ne, same pointee, bool result) evaluates both operands once; schema-20 sec.raw_ptr.cmp admits eq/ne on two raw pointers of the same type and lowers to pointer icmp; sec-lower-strings gives RawPtr storage one pointer stack slot (declare/init/load/store). testdata/build/native/raw_pointer_equality.sec (TestRawPointerEqualityAndStorageRun) reassigns a let mut pointer and checks ==, != and uint(ptr); raw-pointers.mlir and invalid-raw-pointers.mlir cover the lowering and the lt refusal."
       - "RawPtr Read and Write of scalar pointees lower natively (raw_pointers.md §§ 11-12, 32-33, 2026-12-18): Semantic IR raw-pointer.read/write (CKM-RAWPTR-READ/WRITE) carry the unsafe authorization and require a scalar pointee (bool, byte, fixed-width or target-sized int/uint, float, RawPtr); schema-20 sec.raw_ptr.read (MemRead) and sec.raw_ptr.write (MemWrite) verify the exact pointee type; sec-lower-strings emits one llvm.load/llvm.store of the signless machine type with ABI alignment and no non-null, dereferenceable or alias facts. testdata/build/native/raw_pointer_access.sec (TestRawPointerAccessRuns) reads a string byte and writes int, uint, int32, byte and float locals through RawPtr; raw-pointer-access.mlir and invalid-raw-pointers.mlir cover lowering and wrong value types."
       - "RawPtr Offset, AddBytes and Difference lower natively (raw_pointers.md §§ 14-15, 33(5), 2026-12-18): Semantic IR raw-pointer.offset/add-bytes/difference with a target-sized int count; schema-20 sec.raw_ptr.offset is a non-inbounds GEP over the pointee (element scaling from the target layout), add_bytes is admitted only on RawPtr[byte] and is a byte GEP, difference divides the address distance by the pointee's DataLayout size. The native fixture checks Offset(1i) on bytes, Offset(3i).Difference == 3i on int, 8-byte int and 4-byte int32 element strides and AddBytes(2i).Difference == 2i; the lit tests cover the GEP/sdiv shapes and the AddBytes-on-int and mixed-type Difference refusals."
@@ -957,9 +966,10 @@ integrations:
       - "null and is [not] null lower natively (raw_pointers.md §§ 7(3), 7(9a), 16; ffi.md § 11, 2026-12-18): Semantic IR raw-pointer.null takes its RawPtr[T] context type under the unsafe authorization; `subject is null` / `is not null` evaluate the subject once and compare it eq/ne against that null without dereferencing; schema-20 sec.raw_ptr.null lowers to llvm.mlir.zero. The native fixture checks a null RawPtr binding, uint(null) == 0u and is null after reassignment."
       - ".Ptr of scalar locals lowers natively (raw_pointers.md § 17(7)-(9), 2026-12-18): Semantic IR storage.address takes the address of an int, uint, byte or float local's storage; schema-20 sec.storage.address follows the storage onto its rank-0 memref slot (SecToCore, checked-integer normalization) and sec-lower-strings takes the slot's aligned address through ptrtoint/inttoptr so the slot is escaped and raw writes stay visible. Sema's stable-binding analysis now treats a `.Ptr` root as changed, so a comparison after a raw write is no longer reported as S3001 unreachable (TestPtrAddressMakesBindingUnstable)."
       - "The rest of RawPtr lowers natively except AsRef/AsRefMut (raw_pointers.md §§ 11-14, 17(7)-(9), 33, 2026-12-18): Read/Write/Offset/Difference admit every pointee Sema admits — named (constrained too: a valid T is the caller's obligation, §§ 11(4), 12(2)), bool (one byte), char, rune, decimal ({coefficient, scale} carrier), string (descriptor), integer enums, and structs, fixed arrays, Result, Option and unions of those — moving exactly the representation the track places (sec-lower-strings computes aggregates through the tagged-value placement, rawPointeePhysicalType/rawPointeeFieldPosition). .Ptr works on named, bool, RawPtr, decimal, struct and array locals (an array also as its first element), on fields and on runtime-indexed elements and nested chains through sec.raw_ptr.field/element (non-inbounds GEPs at the placed position); an element address keeps the ordinary bounds check. Owning pointees stay rejected by Sema (S1205, § 12(4)); AsRef/AsRefMut moved to lowering.reference-model (P26). Fixtures raw_pointer_places/tagged/values/element_bounds.sec (TestRawPointerPlacesRun, TestRawPointerTaggedAndValuePointeesRun, TestRawPointerElementAddressKeepsBoundsCheck) with mutation checks; raw-pointer-places.mlir and invalid-raw-pointers.mlir cover lowering and refusals."
+      - ".Ptr of immutable locals, by-value parameters and safe references (2026-12-22; raw_pointers.md § 17(7)-(9)): a local whose address is taken lives in storage; r.Ptr and (*r).Ptr give the referent's address through raw-pointer.from-place / sec.raw_ptr.from_place, also with field and element steps below it (raw_references.sec, raw-pointer-references.mlir)"
+      - "avoid backend assumptions stronger than source proof/trust (2026-12-22: raw offsets are not inbounds and raw accesses carry no nonnull, dereferenceable or alias fact; Strings.cpp, TestReferencesPromiseNoMoreThanTheirProof)"
     remaining:
       - lower FFI and hardware operations using canonical target semantics
-      - avoid backend assumptions stronger than source proof/trust
       - preserve volatile/address-space/ABI/clobber contracts
     verification:
       - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run "^TestPanicFreeNativeFootprint$|^TestUnsafeHasNoRuntimeFootprint$" -count=1 -timeout=120s; python3 "$LLVM_LIT" -sv build/sec-mlir/test
@@ -1058,7 +1068,7 @@ integrations:
 
   - id: lowering.references
     area: reference-representation-lowering
-    status: planned
+    status: partial
     integrated: "2026-08-29"
     document_revision: "2.0"
     repository_baseline: fafd8cb
@@ -1067,14 +1077,22 @@ integrations:
       - rules/memory/reference_model.md
       - rules/platform/hardware-register-access.md
       - rules/platform/volatile.md
+    code:
+      - mlir/lib/Conversion/SecToLLVM/References.cpp
+      - internal/ir/semantic/reference_lowering.go
+      - internal/ir/semantic/place_assignment.go
+    tests:
+      - cmd/compiler/reference_promises_test.go
+      - cmd/compiler/native_track_test.go
+    implemented:
+      - "lower proven ordinary references without unnecessary runtime metadata (2026-12-22: sec-lower-references gives a proven ref the address of its referent alone; TestReferencesPromiseNoMoreThanTheirProof, reference_places.sec)"
+      - "avoid over-strong noalias/lifetime metadata around RawPtr, FFI, volatile, ISR shared state and hardware aliases (2026-12-22: the lowering attaches no noalias, nonnull, dereferenceable or lifetime fact to any address; TestReferencesPromiseNoMoreThanTheirProof)"
+      - "prove no hidden heap promotion is introduced to repair illegal reference escape (2026-12-22: a borrowed local or value is one entry-block stack slot, Sema rejects the escape, and TestReferencesPromiseNoMoreThanTheirProof finds no allocator call)"
+      - "select reference representation from target/profile and proven semantic requirements (2026-12-22: layout.SelectReferencePolicy chooses the proven address or the dynamic-epoch value from the facts of each reference and the compilation plan; TestReferenceProfileMatrix, TestReferencePhysicalPlans)"
+      - "preserve stale-reference deterministic panic/trap semantics where dynamic checks are required (2026-12-22: a dynamic-epoch reference lowers only under sec.ref.is_valid, whose false edge is the panic endpoint; --sec-verify-reference-discharges refuses a use without it; arena-new/main.sec)"
     remaining:
-      - select reference representation from target/profile and proven semantic requirements
-      - lower proven ordinary references without unnecessary runtime metadata
       - preserve required bounds, epochs, address spaces, hardware capabilities and mapping dependencies
-      - preserve stale-reference deterministic panic/trap semantics where dynamic checks are required
       - preserve safe-reference equality semantics beyond raw address equality when storage identity requires it
-      - avoid over-strong noalias/lifetime metadata around RawPtr, FFI, volatile, ISR shared state and hardware aliases
-      - prove no hidden heap promotion is introduced to repair illegal reference escape
     required_tests:
       - statically proven ref may lower to address only
       - slice lowers with required bounds
@@ -1152,14 +1170,20 @@ integrations:
 
   - id: semantic-ir.reference-model
     area: semantic-ir-reference-validity
-    status: planned
+    status: partial
     repository_baseline: 814a584
+    code:
+      - internal/ir/semantic/place_reference.go
+      - internal/ir/semantic/reference_physical_plan.go
+    tests:
+      - internal/ir/semantic/reference_physical_plan_test.go
+    implemented:
+      - "represent source storage/invalidation-domain identity, bounds, authority, borrow live range and epoch dependency (2026-12-22: ReferenceMetadata carries origin storages, domain, epoch, authority, borrow and address space, slices add their range, and ref.end-borrow bounds the live range; TestReferencePhysicalPlans)"
+      - "verify contradictory reference facts before lowering (2026-12-22: the Semantic IR verifier refuses contradictory facts and a layout record of another representation than the facts select; TestReferencePhysicalPlanRejectsForeignRecord)"
     remaining:
       - represent direct ref, stable handle, weak handle and RawPtr distinctly
-      - represent source storage/invalidation-domain identity, bounds, authority, borrow live range and epoch dependency
       - represent handle resolution, invalidation, relocation, pinning and raw conversion operations
       - retain stale-reference versus stale-handle failure behavior
-      - verify contradictory reference facts before lowering
     required_tests:
       - direct ref versus handle distinction
       - epoch dependency preserved
@@ -1182,7 +1206,15 @@ integrations:
       - mlir/lib/Conversion/SecToLLVM/Strings.cpp
       - mlir/lib/Conversion/SecToCore/SecToCore.cpp
       - mlir/lib/Dialect/Sec/LayoutTable.cpp
+      - mlir/lib/Conversion/SecToLLVM/References.cpp
+      - internal/ir/semantic/place_assignment.go
+      - internal/ir/semantic/raw_reference.go
+      - internal/ir/semantic/reference_value_places.go
+      - internal/ir/semantic/reference_physical_plan.go
+      - internal/ir/semantic/layout_refs.go
+      - mlir/lib/Analysis/VerifyPhysicalReferences.cpp
     tests:
+      - cmd/compiler/reference_check_parity_test.go
       - internal/ir/semantic/native_default_arena_test.go
       - cmd/compiler/owned_arena_native_test.go
       - testdata/build/native/owned-arena/main.sec
@@ -1192,23 +1224,47 @@ integrations:
       - mlir/test/Analysis/invalid-resolved-layouts.mlir
       - testdata/build/native/arena-new/main.sec
       - mlir/test/Conversion/SecToLLVM/arena-new.mlir
+      - cmd/compiler/reference_promises_test.go
+      - testdata/build/native/raw_references.sec
+      - mlir/test/Conversion/SecToLLVM/raw-pointer-references.mlir
+      - mlir/test/Dialect/Sec/invalid-raw-pointer-references.mlir
+      - internal/ir/semantic/raw_pointer_reference_property_test.go
+      - cmd/compiler/arena_epoch_limit_native_test.go
+      - cmd/compiler/reference_profiles_test.go
+      - internal/ir/semantic/reference_physical_plan_test.go
+      - testdata/build/native/arena_epoch_limit.sec
+      - testdata/build/native/slice_zero_sizes.sec
+      - testdata/build/native/slice_range_trap.sec
+      - mlir/test/Analysis/invalid-physical-references.mlir
+      - mlir/test/Analysis/invalid-physical-descriptors.mlir
+      - mlir/test/Analysis/invalid-reference-discharges.mlir
     implemented:
       - "2026-12-21 native dynamic-epoch Arena.New references (owner decision 2026-12-21; package26-todo.md P26-08/P26-16 slice; layout.md § 22(6); reference_model.md §§ 33-34, 45): the `ref mut T` result of a native Arena.New[T] of a scalar T is the three-field value {address, domain, epoch:u64}; its holder read is the held value, sec.ref.is_valid loads the domain record's epoch and compares it with the expected one, and the dereferenced Place is the address field, read and written (also in the schema-20 sec.repr trivial form) as an ordinary load/store of the signless carrier. sec.result.ok/err/unwrap carry it as a tagged payload (isScalarTaggedPayload). Tests: internal/ir/semantic TestNativeArenaNew, cmd/compiler TestArenaNewRuns, lit arena-new.mlir"
       - "2026-12-21 stale-reference panic natively (reference_model.md § 45; package26-todo.md P26-11): sec-check-lowering-support admits sec.fail.reference_generation exactly where its block is the false edge of a lowered sec.ref.is_valid, and sec-lower-failure-endpoints turns it into the native panic endpoint (trap), so every dynamically checked reference use the native track lowers keeps its defined failure instead of an unchecked access. Tests: lit arena-new.mlir (the stale edge stays a trap), cmd/compiler TestArenaNewRuns"
       - "2026-12-21 native address-only Arena references (owner decision 2026-12-21: narrow P26-07 slice before the rest of P24; package26-todo.md P26-07; reference_model.md § 13; arena.md §§ 4.2, 51, 68, 132): below package 15 the native build (BuildOptions.NativeOwnedArena) interns `ref Arena`/`ref mut Arena` parameters with their reference facts and lowers a proven, non-temporary, projection-free borrow of a whole Arena Place (nativeArenaReference); every other reference keeps the named `reference type` package boundary. Reset and HasResetHeadroom through the dereferenced parameter use the caller-supplied plan natively (New/Alloc stay at the allocation boundary). sec-lower-strings converts the reference to !llvm.ptr (the referent slot's address), lowers sec.ref.borrow_mut/borrow_shared of an Arena slot and sec.place.deref of an Arena reference to that address, calls the Reset/headroom helpers on it and drops the discharged sec.reference parameter facts; SecToCore lowers a call whose only references are Arena references to func.call; the layout table accepts a proven reference record realized as an LLVM-dialect address. Tests: internal/ir/semantic TestNativeArenaReference (and a `ref mut int` keeping its boundary), testdata/build/native/owned-arena cases 25-27 (default and owned Arena reset and observed through ref mut/ref parameters, forwarded to a second call; 16 mallocs and 16 frees), TestOwnedArenaNativeBoundaries (Arena field projection and non-Arena reference stay boundaries), lit arena-reference.mlir, arena-reference-call.mlir, resolved-layouts-realized-address.mlir and a dynamic-epoch case in invalid-resolved-layouts.mlir"
+      - "lower proven direct references of every other referent (P26-07) (2026-12-22: sec-lower-references addresses locals, statics, fields, array elements, union payloads, receivers, parameters and returned references; reference_places.sec, place_assignment.sec, sequence_for_ref.sec, foreign_references.sec)"
+      - "physical lowering of reference-dependent statics (P15-42a, P26) (2026-12-22: sec.place.static becomes the address of the static through sec.lowered.static_address; sec-lower-static-storage still rejects a static whose Place it cannot address; place_assignment.sec, schema11-static-place-root.mlir)"
+      - "native calls of Trim/TrimStart/TrimEnd/Split/SplitToArray/SplitOnce/SplitLines (P24-48, P23-22) (2026-12-22: sec.string.subrange_unchecked and the physical string views; string_trim.sec, string_split.sec)"
+      - "Writes through one Place (2026-12-22): compound operators on fields, fixed-array elements, receiver fields and statics, and an element assignment whose value may change its root, form the destination Place once instead of storing back an older copy of the whole root (internal/ir/semantic/place_assignment.go; place_assignment.sec, string_append_places.sec)"
+      - "Native RawPtr[T].AsRef / AsRefMut (2026-12-22; raw_pointers.md §§ 18, 18A, 32(7)): Semantic IR ref.from-raw and sec.ref.from_raw keep the raw operand, the unsafe authorization and ordinary reference facts whose proof is \"unsafe-caller-contract\", never a compiler proof; sec-lower-references gives the bare address with no added check. A holder that would keep both a raw-formed and an ordinary reference stays an explicit unsupported form (raw_references.sec, raw-pointer-references.mlir, invalid-raw-pointer-references.mlir, TestRawPointerReferenceVerifier)"
+      - "Reads and writes through a reference value no holder names (2026-12-22; references.md MD-063, operators.md): *call() = v, call().field = v, call().items[i] += v and the same through AsRef/AsRefMut form the referent Place once and first. Before this the native build silently dropped the write of *call() = v; an assignment target that lowers as a value is now refused (internal/ir/semantic/reference_value_places.go; raw_references.sec)"
+      - "Absent runtime epoch after proof, P19-34 remainder (2026-12-22; arena.md §§ 38(7), 105): a statically known default Arena has no domain record and lowers inline; its Reset and headroom query need no epoch. Every Arena with backing keeps its record, so no elimination ever precedes its proof (owned-arena/main.sec)"
+      - "preserve address-space/capability semantics (2026-12-22: safe references and slices exist only in the ordinary space; --sec-verify-resolved-layouts refuses a borrow or slice of a Place in another space, and no reference lowering casts between spaces; invalid-resolved-layouts.mlir)"
+      - "Arena epoch exhaustion natively (2026-12-22; MD-140 T01, T10-T15, T17-T18, T20, T40, T42, T45; arena.md §§ 38(8), 39-40, 132): Reset tests the full 64-bit epoch before its first write and traps at the maximum; the Reset that reaches the maximum, and allocation there, succeed. TestArenaEpochLimitRuns executes the limit for fixed and growable Arenas from a lowered start epoch, and TestArenaEpochAdvanceIsFullWidth checks width and order on amd64 and armv7"
+      - "Physical reference plans and their verifiers (2026-12-22; package26 §§ 7-8, 12, 37, 42-46): every producer of a direct reference with its own facts names the layout record those facts select; Module.ReferencePhysicalPlanOf derives the read-only plan, one discharge per guarantee and a complete cache key. --sec-verify-physical-references, --sec-verify-physical-descriptors and --sec-verify-reference-discharges run in build and emit-sec-mlir and refuse fabricated references, foreign records, a test that no longer holds after Reset or Release, mixed origins and a strengthened raw proof"
+      - "Arena references as arguments and receivers (2026-12-22; owner decision 2026-12-22, reference_model.md § 45(6)): one validation at the call yields a reference proven for that call, passed as a bare address; a later argument that may end the epoch validates it again. Methods, properties, user ToString and foreign calls included. sec-verify-reference-discharges refuses a use outside the call, a lapsed validation, a callee that could reset an Arena and one that could return the reference. Tests: arena_reference_arguments.sec, TestArenaReferencesAreValidatedForOneCall, TestOwnedArenaNativeBoundaries, invalid-reference-discharges.mlir."
+      - "Implicit borrow of a field behind a reference as an argument or receiver (2026-12-22; package15 §§ 59, 78): pair.left.Bump() and Read(pair.left) through a reference holder. Test: implicit_field_reborrow.sec."
+      - "Validity tests agree between analysis and build (2026-12-22; P26-29, P26-30): an access path is reported once, as it is lowered, also when the intermediate is visited after a write. sec-verify-reference-discharges names the origin and each operation that may end the epoch. The build keeps one test the analysis omits because it cannot fail: the default that Arena.New writes through its new reference. TestReferenceChecksMatchAnalysis, invalid-reference-discharges.mlir."
+      - "Calls that may reset an argument's Arena (2026-12-22; owner decision, reference_model.md § 45(7)): S1126 when the callee, or anything it calls, may Reset or Release the Arena a reference argument, receiver or held reference lies in; an unknown callee counts as able to. A callee that only allocates is allowed and lowers natively: sec.preserved_arenas names the lent Arenas, and sec-verify-reference-discharges checks the callee's body. Tests: arena_parameter_argument_test.go, arena_preserving_calls.sec, invalid-reference-discharges.mlir."
+      - "Arena references returned from functions (2026-12-22; reference_model.md §§ 33, 45(6); lifetime_analysis.md § 28): Sema's return summary names the Arena parameter a returned reference lies in, so its later uses are checked in the caller's Arena and epoch (S1222), and a reference into a local Arena is S1128. A new allocation returns {address, domain, epoch} in the Result (sec.result_validity). A received reference comes back as a bare address and the caller rebuilds it with the argument's domain and epoch (sec.lowered.rebase_reference). Tests: arena_return_origins_test.go, arena_returned_references.sec, arena_returned_arguments.sec, TestImportedArenaReferencesRun, TestArenaReferencesAreValidatedForOneCall."
+      - "References derived from an Arena reference and used without a holder (2026-12-22; borrowing.md § 11.4, references.md MD-063): ref node.value, ref node, shared copies, *(try arena.New[T]()) = v, and an ordinary reference as the success value of a Result (arena_derived_references.sec, result_references.sec)."
     remaining:
-      - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): MD-140 stage 4b, physical lowering and executable conformance (P19 §§ 39, 41-42, 152; v15 § 11): physical Arena lowering materializes the checked advance of sec.arena.reset as a full-width exhaustion test ordered before the transition with a failing edge to sec.fail.panic panic.arena-epoch-exhaustion and no normal successor; until then no conversion accepts sec.arena.reset (T46 fail-closed holds); executable vectors once physical lowering exists: per-profile panic before commit (T01-T03, T41-T42), maximum reached without panic and next Reset panics (T10-T11), allocation at maximum (T12), full-width 64-bit advance and no wrap on narrow targets (T13-T14), fixed/borrowed/growable success and exhaustion (T15-T20), stale-capable handles (T24-T25), allocation-free minimum path (T40), non-Arena exhaustion policies unchanged (T48). Also T45: the materialized test precedes every part of the transition, and its failing edge has no normal successor. MD-153 (arena.md § 132(11)): the headroom observation lowers to the full-width predicate E < MaxEpoch (multiword on narrow targets) without materializing a counter when metadata is eliminated, and a proven-bounded Reset may omit the exhaustion test (MD-153 T57, T61-T65)."
-      - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-34 remainder (§ 152 row \"epoch metadata elimination when proven\"; arena.md §§ 38(7), 105): choosing an absent runtime epoch representation after proof belongs to physical Arena lowering; P19 Sec MLIR carries epochs only as logical attributes and no runtime epoch value (TestPackage19ResetMatrix)"
-      - "Narrowed 2026-12-21 after the native Arena slice (see implemented; package26-todo.md P26-07): lower proven direct refs to address-only where valid for every other referent type, field/element projections, returned references and receivers, with the positive and negative P26-07 vertical-slice tests"
-      - "Narrowed 2026-12-21 after the native Arena.New slice (see implemented; package26-todo.md P26-08): lower dynamic epoch/generation checks for every dynamic-epoch reference other than the Arena.New result held in an immutable local with a scalar, integer-enum, fixed-array or struct referent built from them (field and element projections included, see the 2026-12-21 allocation.yaml entries): union, string and other referents, references passed to or returned from functions, held in mutable storage or aggregates, payload projections through them, Alloc slices (MD-167) and the 32-bit plan with a 64-bit epoch"
+      - "Narrowed 2026-12-22 (MD-140 stage 4b, moved from P19 by owner decision 2026-11-30): the exhaustion vectors of a native Arena over caller-borrowed backing (T16, T19) and of a panic profile that runs cleanup (T41). Fixed and growable Arenas are done, see implemented"
+      - "Narrowed 2026-12-22 (package26-todo.md P26-08): Arena references held in aggregates or sharing a holder with an ordinary reference or one of another Arena, and payload projections through them (both wait for MD-167); and a call that returns an Arena reference it received inside a Result, which needs sec.return_origins on a Result (MD-084 § 2(3) limits it to a direct reference)"
       - lower stable/weak handle resolution with domain/slot/generation identity
-      - preserve address-space/capability semantics
       - "MD-061 physical optimization safety (correction §§6,7(5); P26 §§13,32,46,53): avoid backend nonnull/noalias/dereferenceable/lifetime assumptions stronger than Sec proof and implement differential plus mutated-IR verification for each enabled physical/LLVM reference transformation. Preserve last-use/parent mutation, overlapping and disjoint reborrows, return/capture/defer retention, matching epoch guards at accesses, relocation and structural invalidation, cleanup/free/destruction/Arena reset/release/pool reuse, MMIO/volatile/atomics/synchronization and opaque FFI retention; reject missing dependencies or forged alias/lifetime promises. Each consuming stage proves its own introduced lowering or keeps an explicit unsupported gate. P15 high-level acceptance does not depend on completing this later physical matrix; no requirement is waived or claimed implemented by the P15 scope correction."
       - omit unused handle/generation runtime support
       - "Moved from P18 (owner decision 2026-11-30): explicit storage.end-domain / storage.reclaim emission when the T[] destruction plan (destroy-elements-reverse, end-domain, reclaim-per-allocation-plan) is expanded physically; P18 keeps the plan and its transitions as logical facts with no physical choices (P18 section F; P18 §§ 30-32; P26 §§ 20, 24)"
-      - "Moved from P15-42a (owner decision 2026-10-31): physical lowering of reference-dependent statics (P26)"
-      - "Moved from lowering.unsafe (2026-12-18; packages build only on earlier packages): native RawPtr[T].AsRef / AsRefMut (raw_pointers.md § 18A, MD-070/MD-084): the Semantic IR property keeps its explicit raw-to-safe boundary until physical references (P26) give a safe reference a native representation; every other RawPtr operation lowers natively at schema 20."
-      - "Moved from P24-48 (owner decision 2026-12-19; package24-todo.md P24-48, originally P23-22): native calls of the core string members Trim/TrimStart/TrimEnd/Split/SplitToArray/SplitOnce/SplitLines, which stop at the package-14 native ceiling ('instance method call') until references, slices and string views lower physically (P26-07/08/14/17)"
       - "Moved from P15-42 (owner decision 2026-10-31): MD-081 static-held borrows: a module-lifetime borrow in the reference model (facts on static.load of a reference-typed static, verifiers) and its Sec MLIR spelling (a static whose initializer is another static's sec.place.static root); Semantic IR rejects such a static explicitly until then"
       - "Moved from P24-25 (2026-12-20, under the owner decision of 2026-12-19 that Arena-backed refs/slices are P26; package26-todo.md P26-16): the dynamic-epoch Arena-backed slice descriptor. MD-167 (open) must fix where the domain and expected epoch live before layout.md § 21(6) {data, len} is extended; until then the resolver and --sec-verify-resolved-layouts reject a complete dynamic-epoch slice"
     required_tests:
@@ -1225,8 +1281,13 @@ integrations:
     area: reference-profile-address-space-ffi-isr
     status: partial
     repository_baseline: 814a584
+    code:
+      - internal/layout/reference_policy.go
+    tests:
+      - cmd/compiler/reference_profiles_test.go
+    implemented:
+      - "resolve target/profile reference representations and epoch widths through CompilationPlan (2026-12-22: the plan gives the pointer width and the 64-bit epoch, and layout.SelectReferencePolicy the representation; 32-bit and 64-bit plans in TestReferenceProfileMatrix)"
     remaining:
-      - resolve target/profile reference representations and epoch widths through CompilationPlan
       - integrate mapped/fixed/MMIO/address-space validity
       - integrate FFI retention and pinning requirements
       - integrate target capability/tagged-pointer mechanisms where present
@@ -1244,11 +1305,10 @@ integrations:
     repository_baseline: 814a584
     implemented:
       - "2026-11-11: cause-chain mentor diagnostic for stale references. S1222 arena.use-after-invalidation carries the chain reference creation (allocation origin, labelled with its epoch) -> invalidating event (the Reset/Release on the analyzed path, as a related location, or help naming an invalidation through a callee) -> invalid use (primary span), with remedies; CLI JSON and LSP relatedInformation preserve the order (TestArenaUseAfterInvalidationMentor, TestDeferredArenaContinuationCLI)."
+      - "Selected representation shown apart from the source guarantee (2026-12-22; reference_model.md § 79(2), (4)): the Lifetime hover and sec analyse --verbose share ResolvedLifetimeFact.DisplayLines, which states whether each use is proven or tested at run time and, separately, the layout the plan selects. TestLifetimeHover."
+      - "Default epoch policy shown (2026-12-22; reference_model.md §§ 33-34): the representation line of an Arena reference names the epoch width the plan selects. The Borrow hover no longer prints internal domain numbers. TestLifetimeHover."
     remaining:
       - show reference kind/origin/bounds/storage identity/epoch dependency and invalidation source in LSP
-      - show selected runtime representation separately from source guarantee
-      - show compact/default epoch policy where useful
-      - ensure compiler/LSP/sec analyse parity and incremental invalidation
     required_tests:
       - stale-reference diagnostic traces invalidating event
       - handle diagnostic distinguishes fallible stale resolution
@@ -1256,9 +1316,12 @@ integrations:
       - compiler/LSP agree on address-space/provenance failures
     evidence:
       code:
+        - internal/sema/lifetime_tooling.go
         - internal/sema/lifetime_facts_at.go
         - internal/sema/analyzer_arena.go
       tests:
+        - cmd/lsp/lifetime_hover_test.go
+        - cmd/compiler/reference_check_parity_test.go
         - internal/sema/lifetime_mentor_test.go
         - cmd/compiler/defer_arena_continuation_test.go
 
@@ -1289,17 +1352,17 @@ integrations:
       - mlir/test/Conversion/SecToLLVM/arena-owned.mlir
     implemented:
       - "2026-12-21 owned fixed Arenas lowered through the target provider (arena.md § 12; layout.md § 21(8); target_profiles.md § 41A): Arena.WithCapacity on a target whose active context has a provider (hosted: the system-heap mapping, pending the MD-151 catalogs) lowers natively to one backing of record + capacity bytes and the MD-168 value, with Reset, HasResetHeadroom, Release and implicit destruction (allocation.yaml lowering.allocation, 2026-12-21 entries); without a provider the constructor stays unavailable (§ 12(7), TestOwnedArenaCreationNeedsProvider). Tests: cmd/compiler TestOwnedArenaRuns, lit arena-owned.mlir"
+      - "add high-level Sec MLIR Arena types/operations or equivalent (2026-12-22: schema 15 (SecArenaOps.td); schema15-arena-default.mlir, schema15-arena-headroom.mlir)"
+      - "integrate ArenaDomain-aware MLIR effects/resources (2026-12-22: every Arena operation declares its memory effects; schema15-arena-effects.mlir)"
+      - "lower growable Arenas using non-relocating stable segments/reservation (2026-12-22: chunks are never moved and Reset reuses them; owned-arena/main.sec, arena_new_values.sec)"
+      - "preserve Result/failure atomicity and provider effects (2026-12-22: a failed New or creation leaves epoch, cursor and earlier values unchanged and returns OutOfMemory; TestArenaNewRuns, owned-arena/main.sec)"
+      - "lower/erase epoch metadata only after proof (2026-12-22: see lowering.storage; TestReferenceProfileMatrix)"
+      - "prevent CSE/LICM/DCE transformations that change allocation or lifecycle semantics (2026-12-22: schema15-arena-effects.mlir runs CSE and canonicalization: allocations, Reset and Release keep their number and order)"
     remaining:
       - "Owner construction lowering (Sec 0.1.1; rules/memory/owner.md §§ 5, 11(1)): lower NewOwner direct placement with partial-construction cleanup, PrepareOwner reservation, infallible Commit/Take movement from resolved facts; unsupported provider/target combinations fail closed"
       - "Owner reservation cleanup lowering (Sec 0.1.1; rules/memory/owner.md §§ 6(8)-(13), 10(2)): exact-once token termination, mandatory eligible-tail capacity restoration including padding when § 6(10) holds, mutation-free termination otherwise without hidden controller authority; zero-sized and segmented cases; normal/error/defer/panic exits per policy"
-      - add high-level Sec MLIR Arena types/operations or equivalent
-      - integrate ArenaDomain-aware MLIR effects/resources
       - lower borrowed fixed Arenas
-      - lower growable Arenas using non-relocating stable segments/reservation
-      - preserve Result/failure atomicity and provider effects
-      - lower/erase epoch metadata only after proof
       - support scalarized/automatic/static Arena elimination
-      - prevent CSE/LICM/DCE transformations that change allocation or lifecycle semantics
 
   - id: platform.arena
     area: arena-target-profiles-providers-ffi-isr
@@ -1318,7 +1381,7 @@ integrations:
     area: raw-pointer-types-and-operations
     status: partial
     reviewed: "2026-09-22"
-    revised: "2026-11-28"
+    revised: "2026-12-22"
     document_revision: "2.2"
     repository_baseline: 814a584
     summary: >-
@@ -1374,14 +1437,13 @@ integrations:
       - RawPtr[void] is rejected for typed Read, Write, VolatileRead, VolatileWrite, element Offset, AddBytes, and element Difference even inside unsafe
       - "MD-070 naming reconciliation (owner clarification 2026-11-06): As* members are properties; a functional getter uses Get*(). RawPtr[T].AsRef: ref T and AsRefMut: ref mut T are read-only unsafe compiler-known properties, retaining their stable identities and existing non-nullness, lifetime and authority contracts. Property reads require an unsafe block; the former call forms, including unsafe pointer.AsRef(), produce S1205 with property guidance. Ptr continues to address the referent through a safe reference. Registry signatures, Sema, completion, hover, synthetic definitions, reference-conversion help, canonical rulebooks and formatter fixtures are synchronized. The Semantic IR property read retains the explicit MD-070/MD-084 unsupported boundary; no physical raw-to-safe realization is claimed."
       - implement ordinary Read and Write frontend semantics completely where compiler-known member classification is incomplete
+      - "Write authority through reference values (2026-12-22; borrowing.md §§ 7, 14.4-14.5, raw_pointers.md § 18A): a field or element reached through a returned or raw-formed ref T is rejected with S1165, which field writes escaped before, and an element reached through a returned ref mut T is assignable (internal/sema/reference_dereference.go, index_assignment.go; TestWritesThroughReferenceValuesFollowItsAuthority)"
+      - "implement canonical null source syntax and rules end to end (2026-12-22: null needs a RawPtr context, `is null` tests it, and == null is refused; null_sentinel_test.go, raw_pointer_null_proof_test.go. Both lower natively)"
+      - "lock and implement exact source spelling for ref/ref mut to and from RawPtr in a dedicated conversion decision (2026-12-22: MD-070: .Ptr, AsRef and AsRefMut; raw_pointer_references_test.go, raw_references.sec)"
     remaining:
-      - implement canonical null source syntax and rules end to end
       - implement complete target-pointer-width and address-space validation for integer/raw conversions
       - implement complete RawPtr arithmetic target layout and range validation
       - "MD-070 known hole (verified 2026-10-22): AsRef/AsRefMut check conflicting authority and availability only for immutable bindings initialized directly from `.Ptr`; origins through arithmetic, mutable pointer bindings or calls, misalignment and dead Arena epochs are not yet proven (raw_pointers.md § 18(5), § 18A(6))"
-      - integrate ownership-v2, borrowing-v2, lifetime-analysis-v2 and references-v2 proof facts into raw-to-safe conversion validation
-      - reject compiler-known null, dangling, unaligned, uninitialized and conflicting raw-to-safe operations even inside unsafe
-      - lock and implement exact source spelling for ref/ref mut to and from RawPtr in a dedicated conversion decision
     required_tests:
       - RawPtr[T] and RawPtr[void] type construction
       - copy, move, store and return RawPtr without pointee ownership transfer
@@ -1483,7 +1545,7 @@ integrations:
     area: semantic-ir-raw-pointer-facts
     status: partial
     reviewed: "2026-09-01"
-    revised: "2026-11-20"
+    revised: "2026-12-22"
     document_revision: "2.0"
     repository_baseline: 814a584
     rules:
@@ -1503,14 +1565,13 @@ integrations:
       - represent RawPtr distinctly from safe references
       - RawPtr has a distinct Semantic IR type and raw-pointer value classification through parameters, copies, calls, returns, storage and aggregate extraction, including void pointees, nested pointers and nominal identities; no safe-reference facts are created, invalid raw ownership/reference classifications are rejected, and unsupported Sec MLIR lowering fails explicitly.
       - Volatile raw operation identity, snapshot/ownership separation, unsafe authorization provenance and contradiction checks are represented by semantic-ir.copy-move (2026-11-05). Physical plans remain unverified and fail closed before Sec MLIR output; ordinary raw operations and the remaining raw provenance/access contract work stay open here.
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): represent raw Read, Write, Offset, AddBytes and Difference operation identity; volatile read/write ownership boundaries are implemented under semantic-ir.copy-move"
+      - "Raw-to-safe conversion explicitly establishes safe-reference facts (2026-12-22; raw_pointers.md §§ 18A, 32(7)): ref.from-raw carries a new borrow and lifetime, provenance raw-pointer and the proof unsafe-caller-contract; the verifier requires the unsafe authorization, the pointee type and no source borrow (TestRawPointerReferencePropertyLowers, TestRawPointerReferenceVerifier)"
+      - "Raw Read, Write, Offset, AddBytes and Difference keep their own operation identity (2026-12-22, was partial): raw-pointer.read/write/offset/add-bytes/difference with the unsafe authorization and checked operand types (internal/ir/semantic/raw_access.go, verifyRawPointerAccess); volatile boundaries stay in semantic-ir.copy-move"
+      - "verify contradictory raw-pointer facts before lowering (2026-12-22: the verifier refuses an access without its unsafe authorization, a wrong pointee or count type and a raw-formed reference with a compiler proof; raw_access.go, TestRawPointerReferenceVerifier, invalid-raw-pointer-references.mlir)"
     remaining:
       - represent pointee type and target address space
       - preserve unsafe and trust provenance plus known null, range, alignment and origin facts where needed
       - preserve target and platform access contracts and effects
-      - represent raw-to-safe conversion as explicit establishment of safe-reference facts (MD-070 AsRef/AsRefMut stop at an explicit Semantic IR capability boundary; the operation's spelling awaits MD-084)
-      - verify contradictory raw-pointer facts before lowering
     required_tests:
       - RawPtr IR carries no implicit ownership, non-null or lifetime guarantee
       - address space retained
@@ -1535,13 +1596,14 @@ integrations:
       - rules/memory/raw_pointers.md
       - rules/mlir/sec_mlir_lowering.md
       - rules/platform/volatile.md
+    implemented:
+      - "lower ordinary RawPtr Read and Write for maintained targets with target-correct type size and alignment (2026-12-22: every pointee Sema admits, with the layout's size and alignment on 32- and 64-bit targets; raw_pointer_aggregates.sec, raw_pointer_named.sec)"
+      - "lower Offset, AddBytes and Difference using target layout and pointer width (2026-12-22: the stride is the resolved layout's and the count is target-sized; raw_pointer_aggregates.sec)"
+      - "lower integer/raw conversions without host-width assumptions or silent truncation (2026-12-22: only the target-sized uint is accepted; sec.raw_ptr.from_uint refuses another width)"
+      - "avoid attaching nonnull, dereferenceable, noalias or lifetime metadata unless independently proven (2026-12-22: TestReferencesPromiseNoMoreThanTheirProof over raw_references.sec)"
     remaining:
-      - lower ordinary RawPtr Read and Write for maintained targets with target-correct type size and alignment
-      - lower Offset, AddBytes and Difference using target layout and pointer width
-      - lower integer/raw conversions without host-width assumptions or silent truncation
       - support non-default address spaces where the target model requires them
       - preserve volatile access semantics and exact physical-access constraints
-      - avoid attaching nonnull, dereferenceable, noalias or lifetime metadata unless independently proven
       - reject unsupported target pointer and address-space operations rather than changing semantics
     required_tests:
       - Offset uses sizeof(T)
@@ -1726,7 +1788,7 @@ integrations:
 
   - id: frontend.layout
     status: partial
-    revised: "2026-12-01"
+    revised: "2026-12-22"
     rules:
       - rules/corrections/applied/MD-095-atomic-capability-requirements-correction-2026-11-24-20261124.md
       - rules/mlir/packages/sec-mlir-dialect_package24.md
@@ -1762,6 +1824,8 @@ integrations:
       - cmd/compiler/owner_recursive_union_test.go
       - cmd/lsp/owner_recursive_union_test.go
     implemented:
+      - "Detached c:: scalars keep their resolved width in layout requirements (2026-12-22): a copy without its plan no longer reaches the layout memo; TestDetachedForeignScalarKeepsItsLayout"
+      - "SEC-MLIR-P24 closed for the source-facing resolver (2026-12-22): one plan-keyed resolver in internal/layout, fed by sema.LayoutRequirementOf, answers scalars, enums, named types, structs, fixed arrays, tagged unions, decimals, raw pointers, strings, slices, dynamic arrays and Arenas with states and exact missing facts (package24-todo.md P24-10..30, 51..54). Named limits: register[N] storage and types whose descriptor policy belongs to P26 stay unsupported. Report: rules/mlir/packages/sec-mlir-dialect_package24-implementation-report.md."
       - "MD-019 explicit layout contracts in the resolver (2026-12-15; layout.md §§ 27(6), 28(2), 28(5)-(7), 29(5), 47.3(4); MD-095 T41/T42): sema.(*Analyzer).LayoutRequirementOf carries the validated pack/minAlign (type) and minAlign/byteOffset (field) modifiers; internal/layout resolveExplicitStruct places each field at its type alignment capped by pack(N), raised by every minimum the cap may not lower (ResolvedLayout.ExplicitMinAlign: type-level minAlign, explicit field minima and verified atomic minima, propagated through named, array and nested struct layouts) and by the field minAlign; byteOffset(N) is exact and must not precede the placed extent (no overlap/reorder) and must satisfy the effective alignment; the aggregate alignment is raised by type-level minAlign and the size aligned to it, all checked against § 7(7). pack(1) never lowers an Atomic[T] minimum, directly or nested, and a byteOffset below it is invalid naming the required alignment. Supported explicit alignments: every power of two up to 2^32 on a verified target (owner decision 2026-12-15, layout.md § 28(2); MD-165 investigates another limit or a per-target fact). The resolver memo key includes the modifiers. Sema's declaredAlignment (misaligned-borrow check) now reads the resolver first. Tests: internal/layout TestExplicitStructPlacementFailsClosed; internal/sema TestExplicitStructLayoutsResolve."
       - "MD-019 § 11 layout conformance on Linux and Windows hosted plans (2026-12-15): TestExplicitStructLayoutsResolve resolves the matrix layout rows from source on linux-amd64, windows-amd64 and linux-armv7 (unmodified struct unchanged, struct minAlign(16), field minAlign(32), pack(1), pack(1) minAlign(8), pack(1) with field minAlign(8), nested minAlign(16) Block in pack(1) Container, byteOffset(0) and byteOffset(8), a packed struct nested in an ordinary one); contradictions (minAlign(4) byteOffset(6), overlapping/reordering offsets, pack(6), minAlign(0), alignment beyond 2^32 or the 32-bit extent) are invalid in the resolver, and the existing Sema/parser/LSP rows (invalid values, duplicates, bodyless extern struct, @-spelling, tags, misaligned ref) keep their diagnostics. Semantic IR stops a modifier struct at a named capability boundary instead of lowering natural placement (TestExplicitLayoutStructIsANamedBoundary); physical lowering of the resolved explicit layout stays with semantic-ir.layout (attach target-resolved layout before layout-sensitive lowering) and P24-46 unaligned access."
       - "MD-095 step 2 atomic storage layout (2026-11-24; layout.md §§ 8(8), 47.6; atomics.md §§ 7(9), 37A(7)): Sema maps Atomic[T] to the new LayoutAtomic kind over T's requirement instead of a fieldless struct, which had resolved as a complete zero-sized layout overlapping the next field. ResolvedScalarPlan.AtomicAlignments carries verified per-IntegerStorage atomic minima (validated, part of the layout key and layout fingerprint); resolveAtomic keeps named layers and integer-enum validity, uses the carrier's IntegerStorage representation, raises (never lowers) the natural alignment, sizes the object as the access extent aligned to it so fields and array strides honour it, and publishes ResolvedAtomicAccess (representation, access extent, guaranteed alignment) separately. A missing fact is an incomplete layout naming it (all registered targets until step 7), float/rune/struct/decimal carriers are invalid and a raw pointer unsupported. Tests: TestAtomicStorageLayout, TestAtomicStorageLayoutFailsClosed, TestAtomicStorageLayoutKey (T04, T05, T39, T40, T43, T44, T46), internal/sema TestAtomicLayoutRequirement. pack/byteOffset rows T41/T42 move to the MD-019 resolver item; T47 one storage contract per object holds by construction (one layout per Atomic[T])."
@@ -1786,11 +1850,9 @@ integrations:
       - "P24-21 named integer enum carriers (2026-12-19; layout.md §§ 14(1), 18): `type Code uint8; enum E: Code` resolves over the base integer storage with the closed declared values (Sema maps the resolved EnumCarrier; the resolver unwraps LayoutNamed). A contract-bearing carrier (for example `uint8 range 0..9`) resolves the same way because Sema already proves every declared value against the carrier contracts (S1068), so the closed declared values stay the exact validity. Tests: TestNamedCarrierEnumLayout (with and without a contract, undeclared value rejected), TestSourceBitEnumLayouts Level."
       - "Resolver wiring (started 2026-11-19, closed 2026-12-20): sema.LayoutRequirementOf maps scalars, named/constrained types, structs, fixed arrays and descriptors to resolver requirements. Since done: the Semantic IR projection (P24-31..36), the per-target resolver from the CompilationPlan and the shared compiler/LSP/sec analyse layout query facts (P24-49, tooling.layout); enum/union/descriptor resolution (P24-21 onward) closed 2026-12-20."
       - "Enum/union/descriptor/reference resolved representations (P24-21 onward), closed 2026-12-20 (started 2026-11-24, extended 2026-12-14; the resolver side is complete, physical descriptor lowering is lowering.layout/P24-48): ordinary closed primitive-integer enum requirements retain the canonical carrier, nominal identity, exact arbitrary-precision discriminants and aliases; the shared resolver uses carrier size/alignment, validates representability, records the closed valid-value domain and caches detached carrier/value graphs; structs and Arena consume it on 32/64-bit plans. Done 2026-12-14: (1) P24-22 tagged unions, Option[T] and Result[T,E] under the owner decision of layout.md § 15(9)/16(5) (smallest IntegerStorage(8/16/32) tag first, value = declaration index, one shared max-size/max-align payload area at AlignUp(tag, payloadAlign), no niche; internal/layout/variant_layout.go, sema unionLayoutVariants); (2) the string descriptor {data, byte_len} on hosted/freestanding/rtos plans (layout.md § 20(6)-(8); internal/layout/descriptor_layout.go) with a verified address-space-0 AddressStorage alignment fact normalized from every maintained LLVM data layout; (3) string-backed enums over that descriptor with their closed declared string values (enums.md § 19; resolveStringEnum). LayoutRevision p24-resolver-4-tagged-unions-string-descriptor (p24-resolver-5-bit-enums since 2026-12-19). (4) 2026-12-14 the native track consumes the same placement (P24-47 for represented payloads): the plan carries its maintained LLVM data layout (ResolvedScalarPlan.DataLayout), the emitter writes it as sec.target_data_layout, and sec-lower-tagged-values builds {tag iN, anchor payload, trailing bytes} with the § 15(9) tag width and Ok/Err = 0/1, writing and reading every payload through the one shared area at element 1; a payload union without the attribute fails closed. (5) 2026-12-15 owner decisions (layout.md §§ 21(6)-(7), 22(6), 23(5)): slices ref T[] {data, len}, owning dynamic arrays {data, len, capacity, allocator}, proven references {address}, dynamic-epoch references {address, domain, epoch at the plan's logical width}, RawPtr as the data address or exactly a plan address domain's width; policy/domain enter the memo key, CheckRepresentation covers their invariants, Sema maps int[], ref T[] and RawPtr (P24-27, P24-56 closed). Remaining within this original point (bit-backed enums, named integer carriers and the Arena value closed 2026-12-19, see implemented; the Arena-backed dynamic-epoch slice (MD-167) moved to lowering.reference-model/P26-16 2026-12-20, closing P24-25); done 2026-12-15: StringView {data, byte_len}, Owner/PreparedOwner {address, domain} (layout.md §§ 20(9), 25(7)) and per-reference policy selection from P15 facts (layout.SelectReferencePolicy, Analyzer.ReferenceLayoutRequirementOf; P24-24 closed), physical lowering of the new descriptors (P24-48, P26), which since 2026-12-20 also carries tagged payloads that need destruction (P24-47 closed: every payload type with a native representation is placed and runs; destructible payloads move with their descriptor to P24-48 or P26-15)."
-    partial:
-      - "SEC-MLIR-P24 partial: P24-10..20 and P24-22 are implemented (internal/layout records, plan key, states, memoization, cache, scalars, decimals, named layouts, struct placement, fixed arrays, tagged unions); the rest of package24-todo.md (schema 20, Semantic IR projection, physical lowering) remains. MD-019 still gates explicit source layout spelling and MD-109/P23 the remaining runtime string materialization path."
+      - "P23 string-to-array conversions run natively (2026-12-22, P23-33/P24-48 step 4; compiler_known_members.md §§ 59-61, 63-67, 73): ToByteArray, ToCharArray and ToRuneArray grow an owning array from the string value, and FromRuneArray and the ToString of char and rune arrays borrow the array's Place and encode into one allocation. Tests: TestDynamicArraysRun/text, TestNativeDynamicArrayAdmission"
     remaining:
       - complete representation-validity analysis
-      - "Moved from P23 (2026-12-18; packages build only on earlier packages; package24-todo.md P24-48): native execution of the P23 string-to-array conversions (ToByteArray, ToCharArray, ToRuneArray, FromRuneArray; Semantic IR and Sec MLIR done) once owning dynamic arrays lower physically. The core string member calls moved on to P26 (lowering.reference-model, owner decision 2026-12-19)"
     verification:
       - command: go test ./internal/ir/semantic ./internal/lowering/... ./internal/traceability ./internal/layout; go test ./internal/sema -run TestStructEqualityNeverReadsPadding; go test ./cmd/compiler -run 'Defer|Subtest|ForLoop|Union|Rune'
         result: "Passed 2026-12-15 (P24-29/30): new Resolver.PaddingOf/ResolvedPadding (struct/descriptor interior and tail padding, tag gap and tail, per-element in fixed arrays) with TestPaddingRecords; struct equality stays field-wise (TestStructEqualityNeverReadsPadding on amd64/armv7), no aggregate hash/serialization is lowered, CheckRepresentation reads semantic bytes only, construction does not zero padding. The Semantic IR verifier (verifyStoragePlacement) admits function storage only as local-automatic with a mutation, address-taken or defer-instance reason; TestStoragePlacementKeepsTrivialValuesSSA and TestStoragePlacementVerifierRejectsUnjustifiedStorage. P24 TODO unchecked 35 to 33; frontend.layout remaining unchanged."
@@ -1833,11 +1895,10 @@ integrations:
 
   - id: semantic-ir.layout
     status: implemented
-    revised: "2026-12-16"
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): SEC-MLIR-P24 (physical value representation and layout lowering, schema/lowering v20): complete the single immutable plan-keyed ResolvedLayout service, Semantic IR physical projection and v20 dialect/lowering (package24-todo.md and the existing package/sync/v20 rulebooks). P24-12 exact checked arithmetic is implemented 2026-10-30 in internal/layout; the full resolver, selected layouts and their consumers remain unavailable. No new language decision is needed to start those foundations. MD-019 still gates explicit source layout spelling and MD-109/P23 the remaining runtime string materialization path. MD-050/MD-071/MD-072 are decided by the applied 2026-10-17 correction and MD-066/MD-067/MD-068 by the owner-approved 2026-10-28 correction; they are not open decision blockers, while dependent decimal/string representation and runtime work remains unimplemented. Physical reference lowering belongs to P26 and additionally depends on P25 CallABIPlan and relevant P17-P19 storage transitions."
+    revised: "2026-12-22"
     remaining: []
     implemented:
+      - "SEC-MLIR-P24 closed for Semantic IR (2026-12-22): VerifyExecutableLayout also requires a resolved record for owned descriptors (string, dynamic array, Arena) when the emission carries representations, schema 20 (P24-33/48; layout.md §§ 20(6), 21(7)-(8)); references and slices join it in P26. Test: TestExecutableLayoutGateCoversOwnedDescriptors."
       - "Canonical ResolvedLayout/ResolvedFieldLayout equivalent in Semantic IR (2026-12-16, P24-31): internal/layout publishes ResolvedLayout/ResolvedFieldLayout/ResolvedVariantLayout; Sema exposes them per type through Analyzer.ResolvedLayoutFactOf (requirement identity, plan key, detached record), and Semantic IR copies them into Module.LayoutPlan plus one immutable LayoutRecord per type (internal/ir/semantic/layout_refs.go) without re-running Sema. TestLayoutRefsAttachPlanScopedRecords."
       - "Layout facts retained in Semantic IR (2026-12-16, P24-31): each resolved LayoutRecord keeps size, alignment, stride, struct field offsets, tagged-union variant tags and payload offsets, padding ranges (Resolver.PaddingOf) and the representation-validity load admission and obligations (Resolver.ValidityOf); unresolved records keep completeness and missing facts and no layout numbers. The printer and JSON transport carry them; TestLayoutRefsAttachPlanScopedRecords checks Pair (16/8, offset 8, padding 1+7, validate) and Figure (variant Line tag 1, payload 8) on amd64 and armv7."
       - "Target-resolved layout attached before layout-sensitive lowering (2026-12-16, P24-31): at the end of Build, LayoutRefID refs are attached to every storage, the element of every Place (field/element/variant projections), construction, descriptor-creation, copy and move results, under the selected plan; without a plan nothing is attached. The verifier rejects refs to missing records, records of another type, refs on non-layout-sensitive operations and records of another plan (TestLayoutRefsVerifierRejectsInconsistentRefs). Consumption by MLIR/LLVM lowering stays with lowering.layout."
@@ -1855,14 +1916,12 @@ integrations:
 
   - id: lowering.layout
     status: partial
-    revised: "2026-12-18"
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): SEC-MLIR-P24 (physical value representation and layout lowering, schema/lowering v20): complete the single immutable plan-keyed ResolvedLayout service, Semantic IR physical projection and v20 dialect/lowering (package24-todo.md and the existing package/sync/v20 rulebooks). P24-12 exact checked arithmetic is implemented 2026-10-30 in internal/layout; the full resolver, selected layouts and their consumers remain unavailable. No new language decision is needed to start those foundations. MD-019 still gates explicit source layout spelling and MD-109/P23 the remaining runtime string materialization path. MD-050/MD-071/MD-072 are decided by the applied 2026-10-17 correction and MD-066/MD-067/MD-068 by the owner-approved 2026-10-28 correction; they are not open decision blockers, while dependent decimal/string representation and runtime work remains unimplemented. Physical reference lowering belongs to P26 and additionally depends on P25 CallABIPlan and relevant P17-P19 storage transitions. Since 2026-12-20 (P24-25/47 closed) P24-48 holds the physical lowering of the owning dynamic-array and Arena value descriptors, including Result/union/Option payloads of those types with P17 destruction of the active variant."
+    revised: "2026-12-22"
     remaining:
       - "Owner carrier representation (Sec 0.1.1; rules/memory/owner.md §§ 2(2), 11(1)): target-resolved finite layout and ownership/provenance transfer for Owner[T] and PreparedOwner[T] across supported boundaries, without an unapproved descriptor or universal runtime field"
-      - remove legacy hardcoded enum/int/decimal layout differences
-      - preserve explicit layout and representation validity
     implemented:
+      - "Explicit layout and representation validity preserved to LLVM (2026-12-22; struct.md § 15A; layout.md §§ 27-31, 47.5; P24-42, 46, 57): packed, over-aligned and offset fields are read and written at the recorded byte offsets with their proven alignment, a load of a type with restricted values (bool, rune, enum) keeps its validate admission, and --sec-verify-resolved-layouts and --sec-verify-representation-lowering refuse overlap, false alignment, unproven payload or element projections and moved sources. Tests: lit explicit-layout-execution.mlir, representation-address-execution.mlir, invalid-resolved-layouts.mlir; TestExplicitLayoutStructsRunAtSchema20."
+      - "SEC-MLIR-P24 closed for lowering (2026-12-22, P24-59): schema 20 is the only schema the CLI routes emit, so every native build, test and inspection carries sec.layouts and its sizes, offsets, strides, tags and decimal and enum carriers are the resolver's, checked by the layout realization; no second backend or hardcoded layout remains (closes 'remove legacy hardcoded enum/int/decimal layout differences'). Evidence: 123 native fixtures build and exit identically at schemas 14 and 20."
       - "P24-50 layout stays out of call ABI (2026-12-19; package24.md §§ 1, 52; layout.md § 47): audited internal/layout, the Semantic IR layout files, layout_emit.go and the MLIR layout/representation passes: no sret/byval/register/stack classification, CallABIPlan, FFI marshalling, MMIO/volatile choice or source parsing (the C ABI scalar facts are plan-key inputs only). Guard: internal/layout TestP24PassesStayOutOfCallABI fails on any such mention in those sources."
       - "P24-37 schema 20 and the plan-scoped layout table (2026-12-18; package24.md § 33; dialect v20 §§ 1-2): the dialect accepts sec.dialect_version = 20 and the emitter writes it on explicit request (default unchanged, 21 rejected). A schema-20 module carries sec.layout_plan (the CompilationPlanLayoutKey), sec.layout_plan_id (P + 16 hex digits of its SHA-256, recomputed by the dialect) and sec.layouts = {L<id> = {...}} copied from the Semantic IR LayoutRecords: type, kind, completeness, proof, and for complete records i64 size/align/stride, declaration-order field_offsets, element_count/element_stride, variants {index, tag, offset}, reference_policy, address_domain, admission and obligations; unresolved records keep only missing facts. Each layout-sensitive operation result carries the typed #sec.layout<id, plan> reference (SecAttributes.td LayoutRefAttr, mlir/lib/Dialect/Sec/LayoutTable.cpp, internal/lowering/secmlir/layout_emit.go); the dialect rejects dangling references, another plan, forged fingerprints, guessed facts and pre-20 tables"
       - "P24-38 schema-20 layout and representation operations (2026-12-18; package24.md § 34; dialect v20 §§ 4-9): sec.layout.size_of/align_of/stride_of/field_offset and sec.repr.materialize/project_field/project_element/project_variant/load_validated/store_validated/check_validity/discharge exist from schema 20 (SecLayoutOps.td, LayoutOps.cpp). Each names a complete sec.layouts record and repeats the recorded fact it relies on (size/align/stride, field offset by identity, element stride with bounds metadata and no N=0 element, variant tag/offset with an active-variant proof, load admission), which the verifier checks together with the Place/value type relation and authority; discharge uses the Semantic IR ledger vocabulary and the three outcomes. schema20-layout-ops.mlir round-trips all twelve; invalid-schema20-layout-ops.mlir has fourteen negatives"
@@ -1894,9 +1953,9 @@ integrations:
 
   - id: platform.layout
     status: partial
-    revised: "2026-11-20"
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): SEC-MLIR-P24 (physical value representation and layout lowering, schema/lowering v20): complete the single immutable plan-keyed ResolvedLayout service, Semantic IR physical projection and v20 dialect/lowering (package24-todo.md and the existing package/sync/v20 rulebooks). P24-12 exact checked arithmetic is implemented 2026-10-30 in internal/layout; the full resolver, selected layouts and their consumers remain unavailable. No new language decision is needed to start those foundations. MD-019 still gates explicit source layout spelling and MD-109/P23 the remaining runtime string materialization path. MD-050/MD-071/MD-072 are decided by the applied 2026-10-17 correction and MD-066/MD-067/MD-068 by the owner-approved 2026-10-28 correction; they are not open decision blockers, while dependent decimal/string representation and runtime work remains unimplemented. Physical reference lowering belongs to P26 and additionally depends on P25 CallABIPlan and relevant P17-P19 storage transitions."
+    revised: "2026-12-22"
+    implemented:
+      - "SEC-MLIR-P24 closed for platform inputs (2026-12-22): the plan key carries os/arch/triple/ABI/profile, pointer and epoch width, endianness, address domains and the typed scalar alignments that each registered target publishes from its verified data layout (MD-141, MD-142; P24-10/11/16, 51)."
     remaining:
       - complete FFI layout compatibility
       - complete register access-unit/alignment validation
@@ -1904,13 +1963,11 @@ integrations:
       - validate explicit target layout contracts
 
   - id: tooling.layout
-    status: partial
-    revised: "2026-12-19"
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): SEC-MLIR-P24 (physical value representation and layout lowering, schema/lowering v20): complete the single immutable plan-keyed ResolvedLayout service, Semantic IR physical projection and v20 dialect/lowering (package24-todo.md and the existing package/sync/v20 rulebooks). P24-12 exact checked arithmetic is implemented 2026-10-30 in internal/layout; the full resolver, selected layouts and their consumers remain unavailable. No new language decision is needed to start those foundations. MD-019 still gates explicit source layout spelling and MD-109/P23 the remaining runtime string materialization path. MD-050/MD-071/MD-072 are decided by the applied 2026-10-17 correction and MD-066/MD-067/MD-068 by the owner-approved 2026-10-28 correction; they are not open decision blockers, while dependent decimal/string representation and runtime work remains unimplemented. Physical reference lowering belongs to P26 and additionally depends on P25 CallABIPlan and relevant P17-P19 storage transitions."
+    status: implemented
+    revised: "2026-12-22"
     implemented:
+      - "Recursive and explicit-layout mentor diagnostics (2026-12-22; layout.md §§ 25(3), 42): S1055/S1071 print the complete by-value path (A.b -> B.items -> A) with every edge as a location and name the legal indirections; pack, minAlign and byteOffset errors state requested and required values (S1303 names the 8-byte alignment that byteOffset(4) breaks); a missing plan fact names type, target, representation and owner. CLI and LSP print the same diagnostics (layout_failure_test.go in both, owner_recursive_union_test.go in both)."
       - "P24-49 canonical layout query facts (2026-12-19; P24 book § 45, compiler_known_members.md § 15(4), layout.md §§ 7, 9): sema.LayoutQueryFact answers every static `T.SizeOf` from the shared resolver with exact size, alignment, stride and, for structs, `name@offset` field offsets in declaration order. AlignOf/StrideOf/FieldOffset stay presentation facts, because P24 § 45 forbids new public members without a canonical compiler-known declaration; descriptor internals (string data/byte_len) are not shown as fields. Test: TestLayoutQueryFactsFollowThePlan (amd64/armv7)."
       - "P24-49 target dependence and stability (2026-12-19; layout.md §§ 33-35): every query names the plan's os-arch and the resolver's stability (target-stable, native-unstable, unknown); without a selected plan it stays `unresolved (no target plan is selected)` instead of using host widths; string's type SizeOf is labelled as descriptor size, apart from a value's UTF-8 byte count. Tests: TestLayoutQueryFactsFollowThePlan planless case, TestLayoutQueryHover."
       - "P24-49 compiler/LSP/sec analyse parity (2026-12-19): Semantic IR folds `T.SizeOf` through ResolvedTypeSizeOf, the same resolver the fact uses; LSP hover (cmd/lsp/hover.go) and the `layout queries` section of `sec analyse --verbose` (cmd/compiler/analyse_layout_queries.go) print the same LayoutQueryFact.Display text in source order; the plain report stays clean. Tests: TestAnalyseLayoutQueriesMatchTheFold (analyse text against the emit-ir `const.int 16`), TestLayoutQueryParityAcrossTargets (P24-58: linux-amd64/arm64/armv7, every reported value equals the folded constant at the same position, repeated runs print identical reports, string descriptor 16 vs 8 bytes), TestLayoutQueryHover."
-    remaining:
-      - provide recursive/explicit-layout mentor diagnostics
+    remaining: []

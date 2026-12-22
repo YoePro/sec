@@ -79,6 +79,28 @@ func (a *Analyzer) checkReturningReferenceToLocal(functionName string, returnTyp
 	return true
 }
 
+// checkReturningLocalArenaStorage rejects returning a whole Result whose
+// success value refers to storage of an Arena this function owns.
+// Rules: rules/analysis/escape_analysis.md — "Diagnostic categories"; rules/memory/arena.md — § 44(1);
+// rules/errors/errorhandling.md — § 7.
+func (a *Analyzer) checkReturningLocalArenaStorage(functionName string, valueType Type, expr ast.Expression) bool {
+	if valueType.Kind != ResultType || len(valueType.TypeArgs) == 0 {
+		return false
+	}
+	for _, origin := range arenaOriginAlternatives(valueType.TypeArgs[0]) {
+		if !origin.Local {
+			continue
+		}
+		subject := "function " + functionName
+		if functionName == "lambda" {
+			subject = "lambda"
+		}
+		a.reportEscapeExpressionDiagnostic(expr, origin.Token, diagnostics.EscapeLocalStorage, "%s cannot return a reference to storage of local arena %s", subject, origin.DisplayName)
+		return true
+	}
+	return false
+}
+
 // checkTrackedReturnedReferenceOrigin checks tracked return provenance without treating unknown origins as a proven dangling reference.
 // Rules: rules/analysis/escape_analysis.md — "Diagnostic categories", "Diagnostic quality";
 // rules/memory/lifetime_analysis.md — §§1–4; rules/declarations/lambda-functions.md — §24.

@@ -1,0 +1,28 @@
+module main
+
+type Point struct {
+    X: int,
+    Y: int[2],
+}
+
+fn Same(value: ref Point) ref Point {
+    return value
+}
+
+fn Whole(value: ref int) ref int {
+    return value
+}
+
+fn main() int {
+    let mut p := Point{X: 1, Y: [2, 3]}
+    let mut n := 3
+    Same(ref p).X = 9
+    *Whole(ref n) = 4
+    unsafe {
+        p.Ptr.AsRef.X = 3
+        *n.Ptr.AsRef = 3
+        p.Ptr.AsRef.Y[0] = 3
+        Same(ref p).Y[0] = 1
+    }
+    return 0
+}

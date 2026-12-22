@@ -1,0 +1,18 @@
+module main
+
+import "cells"
+
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64)
+    let cell := try cells.Make(ref mut arena, 5)
+    let same := cells.Same(cell)
+    *same += 2
+    return Ok(*same - 7)
+}

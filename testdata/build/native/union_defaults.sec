@@ -1,0 +1,47 @@
+module main
+
+// A union variable, struct field and array element without an initializer hold
+// the variant marked `default` (default_values.md § 33). The exit status names
+// the failing case.
+
+type State union {
+    Running(int)
+    Idle default
+}
+
+type Mode union {
+    Fast { level: int, name: string } default
+    Slow
+}
+
+type Box struct {
+    state: State,
+    modes: Mode[2],
+}
+
+fn main() int {
+    let mut state: State
+    match state {
+        Running(_) => return 1
+        Idle => {}
+    }
+    state = State.Running(3)
+    match state {
+        Running(n) => { if n != 3 { return 2 } }
+        Idle => return 3
+    }
+    let mut box: Box
+    match box.modes[1] {
+        Fast { level, name } => { if level != 0 || name != "" { return 4 } }
+        Slow => return 5
+    }
+    box.modes[0] = Mode.Slow
+    match box.modes[0] {
+        Fast { level, name } => { if level == 0 && name == "" { return 6 } }
+        Slow => {}
+    }
+    match box.state {
+        Running(_) => return 7
+        Idle => return 0
+    }
+}

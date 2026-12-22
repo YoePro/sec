@@ -1,0 +1,55 @@
+module main
+
+// Collections in stored fields reached through self: length, checked elements,
+// iteration, Append and element writes; the exit status names the failing case.
+type Bag struct {
+    Items: uint[],
+    At: uint,
+}
+impl Bag {
+    fn Count() uint {
+        return self.Items.Len
+    }
+    fn Take() uint {
+        let x := self.Items[self.At]
+        self.At += 1
+        return x
+    }
+    fn Add(value: uint) void {
+        try self.Items.Append(value) {
+            Err(_) => {
+                panic "append"
+            }
+        }
+    }
+    fn Total() uint {
+        let mut total: uint := 0
+        for item in self.Items {
+            total += item
+        }
+        return total
+    }
+    fn Set(index: uint, value: uint) void {
+        self.Items[index] = value
+        self.Items[index] += 1
+    }
+}
+fn main() int {
+    let mut q := Bag { Items: [], At: 0u }
+    q.Add(5u)
+    q.Add(6u)
+    if q.Count() != 2u {
+        return 1
+    }
+    if q.Take() != 5u || q.Take() != 6u {
+        return 2
+    }
+    if q.Total() != 11u {
+        return 3
+    }
+    q.Set(1u, 8u)
+    if q.Total() != 14u {
+        return 4
+    }
+    return 0
+}

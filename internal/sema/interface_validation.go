@@ -177,6 +177,15 @@ func (a *Analyzer) validateTypeImplementsInterface(typ Type, iface Type) {
 // Rules: rules/declarations/interfaces.md — §§6,9;
 // rules/declarations/generics.md — §§8–10,14,22.
 func (a *Analyzer) hasCompatibleInterfaceMethod(typ Type, iface Type, methods []Function, required Function) bool {
+	_, found := a.compatibleInterfaceMethod(typ, methods, required)
+	return found
+}
+
+// compatibleInterfaceMethod selects the one method, instantiated for the
+// owner's arguments, that satisfies a requirement.
+// Rules: rules/declarations/interfaces.md — §§6,9;
+// rules/declarations/generics.md — §§8–10,14,22.
+func (a *Analyzer) compatibleInterfaceMethod(typ Type, methods []Function, required Function) (Function, bool) {
 	required = substituteInterfaceSelf(required, typ)
 	for _, method := range methods {
 		// Bind only the owner. A method-local template cannot become a finite
@@ -184,14 +193,31 @@ func (a *Analyzer) hasCompatibleInterfaceMethod(typ Type, iface Type, methods []
 		if len(method.GenericParameters) != 0 || method.GenericTypePack != "" {
 			continue
 		}
+		// The execution contract belongs to the implementation's template, not to
+		// the signature an owner instance selects.
+		template := method
 		method = a.instantiateGenericImplMethod(method, methodReceiverInfo{Type: typ})
-		if a.interfaceExecutionRequirementsCompatible(method, required) &&
+		if a.interfaceExecutionRequirementsCompatible(template, required) &&
 			compatibleInterfaceMethodSignature(method, required) &&
 			method.Static == required.Static &&
 			(required.ReceiverMutable || !method.ReceiverMutable) &&
 			sameConcreteType(method.ReturnType, required.ReturnType) {
-			return true
+			return method, true
 		}
 	}
-	return false
+	return Function{}, false
+}
+
+// ConstraintMethodOf resolves an interface requirement called on a generic
+// parameter to the method the concrete argument implements it with. The
+// template's selected requirement stays the contract: no other overload or
+// member of the argument is considered. An interface argument has no static
+// implementation.
+// Rules: rules/compiler/monomorphization.md — §§5.3,10.2–10.3;
+// rules/compiler/generics_lowering.md — §§3–4.
+func (a *Analyzer) ConstraintMethodOf(argument Type, required Function) (Function, bool) {
+	if a == nil || argument.Kind == InterfaceType || argument.Kind == GenericType || argument.Kind == ReferenceType {
+		return Function{}, false
+	}
+	return a.compatibleInterfaceMethod(argument, a.functions[argument.Name+"."+required.Name], required)
 }

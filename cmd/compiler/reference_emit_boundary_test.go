@@ -1,24 +1,26 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"sec/internal/testsupport"
 )
 
 // MD-086: the inspection routes reach their own verified boundaries for the
 // package-15 to package-17 subset — emit-ir publishes verified Semantic IR and
 // emit-sec-mlir verified schema-13 Sec MLIR (the Place, reference-guard and
-// borrow-semantics verifiers included) — while emit-mlir and emit-llvm, which
-// need the still-missing physical reference representation, reject the same
-// valid program as an unsupported lowering, print nothing and leave an
-// existing output file untouched.
+// borrow-semantics verifiers included). The same Semantic IR lowers on to a
+// program that runs (P26).
 //
 // Rules:
 //   - rules/compiler/compiler_pipeline.md — § 59(4)–(7) (MD-086)
 //   - rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 3, 155
-func TestReferenceProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
+func TestReferenceProgramsReachEveryBoundary(t *testing.T) {
 	file := "../../testdata/semantic_ir/reference_emit_boundary.sec"
 	if _, stderr, code := runCLIForDiagnostics(t, "check", file); code != 0 {
 		t.Fatal(code, stderr)
@@ -44,29 +46,25 @@ func TestReferenceProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
 			if code != 0 {
 				t.Fatal(target, code, stderr)
 			}
-			for _, want := range []string{"sec.dialect_version = 14 : i32", `"sec.ref.borrow_shared"(`, `sec.argument_actions = ["shared-reference"]`, `"sec.place.deref"(`} {
+			for _, want := range []string{"sec.dialect_version = 21 : i32", `"sec.ref.borrow_shared"(`, `sec.argument_actions = ["shared-reference"]`, `"sec.place.deref"(`} {
 				if !strings.Contains(stdout, want) {
 					t.Fatalf("%s emit-sec-mlir lacks %q:\n%s", target, want, stdout)
 				}
 			}
 		}
 	})
-	for _, command := range []string{"emit-llvm", "emit-mlir"} {
-		t.Run(command, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "output")
-			if err := os.WriteFile(path, []byte("existing output"), 0600); err != nil {
-				t.Fatal(err)
+	t.Run("native", func(t *testing.T) {
+		testsupport.RequireSecMLIROptPath(t)
+		if _, err := exec.LookPath("clang"); err != nil {
+			t.Skip("clang unavailable")
+		}
+		for _, name := range []string{"reference_emit_boundary", "reference_emit_matrix"} {
+			var exit *exec.ExitError
+			if err := runNativeProgram(t, "../../testdata/semantic_ir/"+name+".sec"); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				t.Fatalf("%s: %v, want status 1", name, err)
 			}
-			stdout, stderr, code := runCLIForDiagnostics(t, command, file, "-o", path)
-			if code == 0 || stdout != "" || !strings.Contains(stderr, "physical representation of Places, safe references and ownership cleanup") || !strings.Contains(stderr, "unsupported-lowering") {
-				t.Fatal(code, stdout, stderr)
-			}
-			contents, err := os.ReadFile(path)
-			if err != nil || string(contents) != "existing output" {
-				t.Fatal(string(contents), err)
-			}
-		})
-	}
+		}
+	})
 }
 
 // MD-086 § 6(2)–(7): the inspection routes publish verified output for the
@@ -99,7 +97,7 @@ func TestReferenceInspectionRoutesCoverThePackage15Matrix(t *testing.T) {
 		if first != again {
 			t.Fatalf("%s emit-sec-mlir is not deterministic", target)
 		}
-		for _, want := range []string{"sec.dialect_version = 14 : i32", `"sec.ref.reborrow_shared"(`, `"sec.ref.compare"(`, `sec.return_origins = ["param#0.field#1"]`, `sec.argument_actions = ["mutable-reference"]`, "sec.synthesized = true", `"sec.place.write"(`} {
+		for _, want := range []string{"sec.dialect_version = 21 : i32", `"sec.ref.reborrow_shared"(`, `"sec.ref.compare"(`, `sec.return_origins = ["param#0.field#1"]`, `sec.argument_actions = ["mutable-reference"]`, "sec.synthesized = true", `"sec.place.write"(`} {
 			if !strings.Contains(first, want) {
 				t.Fatalf("%s emit-sec-mlir lacks %q:\n%s", target, want, first)
 			}
@@ -129,14 +127,10 @@ fn main() int {
     return 0
 }
 `, "cannot return reference to local variable local"},
-		// Owning dynamic arrays lower since P18 (schema 14); Arena allocation
-		// still stops at the inspection package's named boundary (P19).
-		"beyond-package-18": {`module main
-fn Use() Result[void, AllocationError] {
-    let mut arena: Arena := Arena {}
-    let first := try arena.Alloc[byte](1u)
-    discard first
-    return Ok()
+		// Membership over string elements still stops at a named boundary.
+		"unlowered-construct": {`module main
+fn Use(values: string[]) bool {
+    return "x" in values
 }
 `, "unsupported-lowering"},
 	} {
@@ -169,7 +163,7 @@ fn Use() Result[void, AllocationError] {
 // Borrowed slices reach the inspection routes through the single track, with the
 // slice guard verifier, and stop at a named boundary on the native routes.
 // Rules: rules/compiler/compiler_pipeline.md §59; rules/mlir/packages/sec-mlir-dialect_package16.md §144.
-func TestSliceProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
+func TestSliceProgramsReachEveryBoundary(t *testing.T) {
 	bin := os.Getenv("SEC_MLIR_BIN")
 	if bin == "" {
 		t.Skip("SEC_MLIR_BIN is not set")
@@ -184,21 +178,21 @@ func TestSliceProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
 		if code != 0 {
 			t.Fatal(target, code, stderr)
 		}
-		for _, want := range []string{"sec.dialect_version = 14 : i32", `"sec.slice.reborrow_mut"(`, "sec.ref.end_borrow"} {
+		for _, want := range []string{"sec.dialect_version = 21 : i32", `"sec.slice.reborrow_mut"(`, "sec.ref.end_borrow"} {
 			if !strings.Contains(stdout, want) {
 				t.Fatalf("%s emit-sec-mlir lacks %q:\n%s", target, want, stdout)
 			}
 		}
 	}
 	stdout, stderr, code := runCLIForDiagnostics(t, "emit-mlir", file, "--target", "linux-amd64", "--mlir-bin", bin, "-o", "-")
-	if code != 4 || stdout != "" || !strings.Contains(stderr, "[unsupported-lowering]") {
-		t.Fatal(code, stdout, stderr)
+	if code != 0 || strings.Contains(stdout, "sec.slice.") {
+		t.Fatal(code, stderr)
 	}
 }
 
 // Ownership programs stop at the inspection boundaries: emit-sec-mlir publishes
 // schema 13 after all three P17 verifiers, and lowering names the missing
-// physical cleanup instead of failing on the source. Output is deterministic.
+// physical form (a defer inside a loop) instead of failing on the source. Output is deterministic.
 // Rules: rules/compiler/compiler_pipeline.md — § 59(4); rules/mlir/packages/sec-mlir-dialect_package17.md — §§114-116.
 func TestOwnershipProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
 	bin := os.Getenv("SEC_MLIR_BIN")
@@ -215,7 +209,7 @@ func TestOwnershipProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
 		if code != 0 {
 			t.Fatal(target, code, stderr)
 		}
-		for _, want := range []string{"sec.dialect_version = 14 : i32", "sec.destruction_plans = [", `"sec.own.move"(`, `"sec.cleanup.run_function"(`, `"sec.cleanup.defer_register"(`} {
+		for _, want := range []string{"sec.dialect_version = 21 : i32", "sec.destruction_plans = [", `"sec.own.move"(`, `"sec.cleanup.run_function"(`, `"sec.cleanup.defer_register"(`} {
 			if !strings.Contains(stdout, want) {
 				t.Fatalf("%s emit-sec-mlir lacks %q:\n%s", target, want, stdout)
 			}
@@ -226,7 +220,7 @@ func TestOwnershipProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
 		}
 	}
 	stdout, stderr, code := runCLIForDiagnostics(t, "emit-mlir", file, "--target", "linux-amd64", "--mlir-bin", bin, "-o", "-")
-	if code != 4 || stdout != "" || !strings.Contains(stderr, "ownership cleanup") {
+	if code != 4 || stdout != "" || !strings.Contains(stderr, "sec.cleanup.defer_yield") {
 		t.Fatal(code, stdout, stderr)
 	}
 }

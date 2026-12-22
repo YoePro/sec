@@ -109,6 +109,7 @@ func (a *Analyzer) enterCleanupScope(block *ast.BlockStatement) func() {
 	a.recordCleanupScope(id, previous, block)
 	if previous == 0 {
 		a.recordOwnedCleanupParameters(id)
+		a.recordInitializerFields(id)
 	}
 	a.recordSubtestOwnedCaptures(block, id)
 	return func() {

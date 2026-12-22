@@ -71,25 +71,45 @@ func TestArenaNewRuns(t *testing.T) {
 	}
 }
 
+// TestArenaReferencesRun builds and runs references in programs that use
+// Arenas: `ref mut` to an Arena field reaches that field's own domain, and a reference of another type beside an Arena
+// is an ordinary proven address (P26).
+// Rules: rules/memory/arena.md — §§ 35, 46; rules/memory/reference_model.md — §§ 13, 16.
+func TestArenaReferencesRun(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	for name, body := range map[string]string{
+		"field":     "type Box struct {\n    arena: Arena\n}\n\nfn Clear(arena: ref mut Arena) int {\n    arena.Reset()\n    return 0\n}\n\nfn Run() Result[int, AllocationError] {\n    let mut box := Box{arena: Arena{}}\n    return Ok(Clear(ref mut box.arena))\n}\n",
+		"non-arena": "fn Peek(value: ref mut int) int {\n    *value = 1\n    return 0\n}\n\nfn Run() Result[int, AllocationError] {\n    let mut arena := Arena{}\n    arena.Reset()\n    let mut count := 4\n    let peeked := Peek(ref mut count)\n    return Ok(peeked + count - 1)\n}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := filepath.Join(t.TempDir(), "main.sec")
+			program := "module main\n\n" + body + "\nfn main() int {\n    match Run() {\n        Ok(code) => {\n            return code\n        }\n        Err(_) => {\n            return 9\n        }\n    }\n}\n"
+			if err := os.WriteFile(source, []byte(program), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := runNativeProgram(t, source); err != nil {
+				t.Fatalf("status = %v, want 0", err)
+			}
+		})
+	}
+}
+
 // TestOwnedArenaNativeBoundaries keeps the Arena forms the native track does
 // not lower yet at named capability boundaries instead of skipping their
-// destruction: a reference to an Arena field (only whole Arena locals and
-// Arena reference parameters are address-only references here, P26-07), a
-// reference of any other type in a program that uses Arenas, an Arena
-// stored in a struct field (struct destruction plan), a discarded
-// Result[Arena, AllocationError] temporary, Arena.New of a T beyond
-// scalars, integer enums and fixed arrays and structs of them (a struct with a string field), and Alloc,
-// whose slice waits for MD-167.
+// destruction: a call whose callee could reset the Arena of a reference it
+// receives or could return that reference (reference_model.md § 45(6)), a
+// holder shared with an ordinary reference and the slice of Alloc (MD-167).
 // Rules: rules/memory/arena.md — §§ 46, 131; rules/compiler/compiler_pipeline.md — no hidden fallback.
 func TestOwnedArenaNativeBoundaries(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	for name, test := range map[string]struct{ body, want string }{
-		"projection":       {"type Box struct {\n    arena: Arena\n}\n\nfn Clear(arena: ref mut Arena) int {\n    arena.Reset()\n    return 0\n}\n\nfn Run() Result[int, AllocationError] {\n    let mut box := Box{arena: Arena{}}\n    return Ok(Clear(ref mut box.arena))\n}\n", "RefExpression"},
-		"non-arena":        {"fn Peek(value: ref mut int) int {\n    *value = 1\n    return 0\n}\n\nfn Run() Result[int, AllocationError] {\n    let mut arena := Arena{}\n    arena.Reset()\n    let mut count := 0\n    return Ok(Peek(ref mut count))\n}\n", "reference type ref mut int"},
-		"field":            {"type Holder struct {\n    arena: Arena\n}\n\nfn Run() Result[int, AllocationError] {\n    let arena := try Arena.WithCapacity(64)\n    let holder := Holder{arena: <-arena}\n    return Ok(0)\n}\n", "sec.own.destroy_value"},
-		"discard":          {"fn Run() Result[int, AllocationError] {\n    discard Arena.WithCapacity(64)\n    return Ok(0)\n}\n", "sec.own.discard"},
-		"new-string-field": {"type Box struct {\n    name: string\n}\n\nfn Run() Result[int, AllocationError] {\n    let mut arena := try Arena.WithCapacity(64)\n    let value := try arena.New[Box]()\n    discard value\n    return Ok(0)\n}\n", "reference type ref mut Box"},
-		"alloc":            {"fn Run() Result[int, AllocationError] {\n    let mut arena := try Arena.WithCapacity(64)\n    let values := try arena.Alloc[int](2)\n    discard values\n    return Ok(0)\n}\n", "allocation lowering is unsupported"},
+		"mixed-holder":       {"fn Run() Result[int, AllocationError] {\n    let mut arena := try Arena.WithCapacity(64)\n    let mut local := 3\n    let mut current := ref mut local\n    *current = 4\n    current = try arena.New[int]()\n    return Ok(*current)\n}\n", "holds both an Arena reference and an ordinary one"},
+		"argument-and-arena": {"fn Both(cell: ref mut int, arena: ref mut Arena) void {\n    arena.Reset()\n    *cell = 3\n}\n\nfn Run() Result[int, AllocationError] {\n    let mut arena := try Arena.WithCapacity(64)\n    let mut other := try Arena.WithCapacity(64)\n    let cell := try arena.New[int]()\n    Both(cell, ref mut other)\n    return Ok(0)\n}\n", "an Arena reference together with an Arena it could reset"},
+		"returned-either":    {"fn Either(first: ref mut int, second: ref mut int) ref mut int {\n    if *first == 0 {\n        return second\n    }\n    return first\n}\n\nfn Run() Result[int, AllocationError] {\n    let mut local := 3\n    let mut arena := try Arena.WithCapacity(64)\n    let cell := try arena.New[int]()\n    let either := Either(cell, ref mut local)\n    return Ok(*either)\n}\n", "may return an Arena reference or another one"},
+		"alloc":              {"fn Run() Result[int, AllocationError] {\n    let mut arena := try Arena.WithCapacity(64)\n    let values := try arena.Alloc[int](2)\n    discard values\n    return Ok(0)\n}\n", "sec.arena.alloc"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -103,5 +123,18 @@ func TestOwnedArenaNativeBoundaries(t *testing.T) {
 				t.Fatalf("code %d, stderr:\n%s", code, stderr)
 			}
 		})
+	}
+}
+
+// TestImportedArenaReferencesRun uses Arena references that functions of
+// another module return: a new allocation and one it was lent.
+// Rules: rules/memory/reference_model.md — § 45(6); rules/memory/lifetime_analysis.md — § 28.
+func TestImportedArenaReferencesRun(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	if err := runNativeProgram(t, "../../testdata/build/native/imported_arena_references/main.sec"); err != nil {
+		t.Fatalf("status = %v, want 0", err)
 	}
 }

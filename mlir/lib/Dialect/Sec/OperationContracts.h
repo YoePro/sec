@@ -24,6 +24,11 @@ LogicalResult verifyLayoutPlanID(Operation *operation, Attribute value);
 LogicalResult verifyLayoutTable(Operation *operation, Attribute value);
 LogicalResult verifyLayoutRef(Operation *operation, Attribute value);
 LogicalResult verifyReprDeferred(Operation *operation, Attribute value);
+// Schema-21 call ABI metadata (dialect v21 §§ 1-3; CallABITable.cpp).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — §§ 41, 43.
+LogicalResult verifyABIModel(Operation *operation, Attribute value);
+LogicalResult verifyCallPlanTable(Operation *operation, Attribute value);
+LogicalResult verifyCallPlanRef(Operation *operation, Attribute value);
 // The complete sec.layouts record a schema-20 operation names through its
 // #sec.layout attribute (dialect v20 §§ 4-8).
 FailureOr<DictionaryAttr> completeLayoutRecord(Operation *operation, Attribute layout);

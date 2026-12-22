@@ -1,0 +1,30 @@
+// Moves out of nested fields leave the rest to be destroyed once.
+module main
+static let mut log: int := 0
+type H struct { id: int }
+impl H { free { log = log * 10 + self.id } }
+type In struct { a: H, b: H, n: int }
+type Mid struct { left: In, right: In }
+type Out struct { m: Mid, z: H }
+fn Eat(-> h: H) void { log = log * 10 + 9
+  }
+fn Mk(k: int) Out {
+    return Out { m: Mid { left: In { a: H{id: 1}, b: H{id: 2}, n: k }, right: In { a: H{id: 3}, b: H{id: 4}, n: k } }, z: H{id: 5} }
+}
+fn Run(b: bool) int {
+    let mut o := Mk(1)
+    Eat(<-o.m.left.b)
+    if b {
+        Eat(<-o.m.right.a)
+        o.m.left.b = H{ id: 7 }
+    }
+    return o.m.left.n
+}
+fn main() int {
+    if Run(false) != 1 { return 1 }
+    if log != 925431 { return 2 }
+    log = 0
+    if Run(true) != 1 { return 3 }
+    if log != 92935471 { return 4 }
+    return 0
+}

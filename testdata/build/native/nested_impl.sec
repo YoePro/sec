@@ -1,0 +1,37 @@
+// An impl inside an impl implements the enclosing type's own nested type.
+module main
+static let mut freed: int := 0
+type Vehicle struct { engine: Vehicle.Engine, n: int }
+impl Vehicle {
+    init(p: int) {
+        self.engine = new Engine(p)
+    }
+    /// The motor.
+    type Engine struct { MaxPower: int }
+    fn Power() int { return self.engine.Double() + self.engine.Twice }
+    impl Engine {
+        type Part struct { id: int }
+        init(p: int) { self.MaxPower = p }
+        fn Double() int { return self.MaxPower * 2 }
+        property Twice: int { get { return self.MaxPower * 2 } }
+        impl Part {
+            fn Id() int { return self.id }
+            free { freed += self.id }
+        }
+        fn Make(id: int) Part { return Part { id: id } }
+    }
+    fn Count() int { return self.n }
+}
+impl extends Vehicle.Engine {
+    fn Triple() int { return self.MaxPower * 3 }
+}
+fn main() int {
+    let v := new Vehicle(5)
+    if v.Power() + v.engine.Triple() + v.Count() != 35 { return 1 }
+    if true {
+        let p := v.engine.Make(4)
+        if p.Id() != 4 { return 2 }
+    }
+    if freed != 4 { return 3 }
+    return 0
+}

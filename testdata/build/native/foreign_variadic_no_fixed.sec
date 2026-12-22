@@ -1,0 +1,21 @@
+module main
+
+// C23 allows a variadic prototype without a fixed parameter (ffi.md § 26).
+unsafe extern "C" fn getpagesize(...) c::int
+
+type Any c::fn(...) c::int
+
+fn Known(callee: Any) bool {
+    unsafe {
+        return callee is not null
+    }
+}
+
+fn main() int {
+    unsafe {
+        if getpagesize() < 4096 {
+            return 1
+        }
+    }
+    return 0
+}

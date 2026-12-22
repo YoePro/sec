@@ -81,7 +81,7 @@ var layoutSensitiveOps = map[OpKind]bool{
 	OpArrayDefault: true, OpArrayDefaultEach: true, OpArrayFill: true,
 	OpDynamicArrayEmpty: true, OpDynamicArrayAllocate: true,
 	OpReferenceBorrowShared: true, OpReferenceBorrowMutable: true,
-	OpReferenceReborrowShared: true, OpReferenceReborrowMutable: true,
+	OpReferenceReborrowShared: true, OpReferenceReborrowMutable: true, OpReferenceFromRaw: true,
 	OpSliceBorrowShared: true, OpSliceBorrowMutable: true,
 	OpSliceReborrowShared: true, OpSliceReborrowMutable: true,
 	OpStringViewBorrow: true, OpStringMaterialize: true,
@@ -94,6 +94,20 @@ var layoutSensitiveOps = map[OpKind]bool{
 	// Value-form element and variant projections carry the layout of the
 	// projected result, as Place projections carry their element's.
 	OpArrayExtract: true, OpArrayReplace: true, OpUnionUnwrapPayload: true, OpUnionUnwrapField: true,
+}
+
+// namesResultLayout reports whether op's result names a layout record: a
+// layout-sensitive operation, or any other producer of a direct reference with
+// its own facts, such as an Arena allocation and the unwrap of its Result. An
+// Arena-backed slice has no selected representation yet (MD-167).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — § 31;
+// rules/mlir/packages/sec-mlir-dialect_package26.md — § 7.
+func namesResultLayout(types *TypeTable, op Operation) bool {
+	if len(op.Results) == 0 || layoutSensitiveOps[op.Kind] {
+		return len(op.Results) != 0
+	}
+	typ, ok := types.Lookup(op.Results[0].Type)
+	return ok && typ.Kind == TypeReference && op.Reference != nil
 }
 
 // attachLayoutRefs builds the module's layout table from Sema's published
@@ -126,7 +140,7 @@ func (b *builder) attachLayoutRefs() {
 			return existing
 		}
 		resolved[key] = 0
-		source, ok := b.semaTypes[id]
+		source, ok := b.sourceTypeOf(id)
 		if !ok {
 			return 0
 		}
@@ -137,6 +151,11 @@ func (b *builder) attachLayoutRefs() {
 			fact, ok = b.analyzer.ResolvedLayoutFactOf(source)
 		}
 		if !ok {
+			return 0
+		}
+		if fact.Layout.ReferencePolicy == "" && referenceRepresented(b.module.Types, id) {
+			// The representation of a reference or slice without a selected
+			// policy is open (layout.md § 22(6); MD-167): no record claims one.
 			return 0
 		}
 		if existing, ok := records[recordKey{id, fact.Layout.ReferencePolicy}]; ok {
@@ -171,9 +190,24 @@ func (b *builder) attachLayoutRefs() {
 		resolved[key] = record.ID
 		return record.ID
 	}
+	// The backing of an owning dynamic array holds elements at their own
+	// resolved stride (layout.md § 21(3)), so every such element type has a
+	// record even when no value of it is materialized alone.
+	for _, typ := range b.module.Types.All() {
+		if typ.Kind == TypeDynamicArray {
+			resolve(typ.Element, nil)
+		}
+	}
 	for _, fn := range b.module.Functions {
 		if fn == nil {
 			continue
+		}
+		// A reference parameter is classified for the call from its own
+		// representation, whether or not a call to the function exists here.
+		for _, parameter := range fn.Parameters {
+			if parameter.Reference != nil {
+				resolve(parameter.Value.Type, parameter.Reference)
+			}
 		}
 		for index := range fn.Storages {
 			fn.Storages[index].Layout = resolve(fn.Storages[index].Type, nil)
@@ -217,7 +251,7 @@ func (b *builder) attachLayoutRefs() {
 						op.Place = &place
 					}
 				}
-				if layoutSensitiveOps[op.Kind] {
+				if namesResultLayout(b.module.Types, *op) {
 					op.Layout = resolve(result, op.Reference)
 				}
 			}
@@ -403,11 +437,14 @@ func verifyLayoutRefs(module *Module) error {
 					return err
 				}
 				if op.Layout != 0 {
-					if !layoutSensitiveOps[op.Kind] || len(op.Results) == 0 {
+					if !namesResultLayout(module.Types, op) {
 						return fmt.Errorf("%s is not layout sensitive but names layout #%d", site, op.Layout)
 					}
 					if err := verifyLayoutRef(records, op.Layout, op.Results[0].Type, site); err != nil {
 						return err
+					}
+					if err := verifyReferencePhysicalPlan(module, op); err != nil {
+						return fmt.Errorf("%s: %w", site, err)
 					}
 				}
 				if op.Place == nil || op.Place.Layout == 0 {
@@ -590,14 +627,17 @@ func (e *UnresolvedLayoutError) Error() string {
 // module analyzed under a plan carries a layout table, which must belong to
 // the emission plan. Every storage, Place and construction/copy/move site of
 // a by-value aggregate (struct, fixed array, union, Result), whose bytes the
-// maintained track places physically, must then name a resolved record. The
-// source type and Place authority are untouched; the record only adds the
-// representation of the same TypeID. Descriptor sites (references, slices,
-// strings, dynamic arrays) join the gate with their physical lowering
-// (P24-48); a module without a layout table was not analyzed under a plan.
+// maintained track places physically, must then name a resolved record. With
+// descriptors, which emission of a representation-bearing module asks for,
+// the owned descriptors (string, dynamic array, Arena) must too; before that
+// they are logical values that a profile without a descriptor may still carry. The source type and
+// Place authority are untouched; the record only adds the representation of
+// the same TypeID. References and slices join the gate with their physical
+// lowering in package 26; a module without a layout table was not analyzed
+// under a plan.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 33;
 // rules/mlir/semantic-ir/sec_semantic_ir_layout_package24.md — §§ 2, 4.
-func VerifyExecutableLayout(module *Module, plan layout.CompilationPlanLayoutKey) error {
+func VerifyExecutableLayout(module *Module, plan layout.CompilationPlanLayoutKey, descriptors bool) error {
 	if module.LayoutPlan == nil {
 		return nil
 	}
@@ -609,7 +649,7 @@ func VerifyExecutableLayout(module *Module, plan layout.CompilationPlanLayoutKey
 		records[record.ID] = record
 	}
 	check := func(ref LayoutRefID, typ TypeID, site string) error {
-		if !physicallyPlacedAggregate(module.Types, typ) {
+		if !physicallyPlaced(module.Types, typ, descriptors) {
 			return nil
 		}
 		record, ok := records[ref]
@@ -640,7 +680,7 @@ func VerifyExecutableLayout(module *Module, plan layout.CompilationPlanLayoutKey
 						}
 					}
 				}
-				if layoutSensitiveOps[op.Kind] {
+				if namesResultLayout(module.Types, op) {
 					if err := check(op.Layout, op.Results[0].Type, site); err != nil {
 						return err
 					}
@@ -657,10 +697,11 @@ func VerifyExecutableLayout(module *Module, plan layout.CompilationPlanLayoutKey
 	return VerifyObligationLedger(module)
 }
 
-// physicallyPlacedAggregate reports whether values of typ are by-value
-// aggregates the maintained track places byte by byte.
-// Rules: rules/memory/layout.md — §§ 11–16.
-func physicallyPlacedAggregate(types *TypeTable, id TypeID) bool {
+// physicallyPlaced reports whether values of typ are by-value
+// aggregates, or with descriptors also owned descriptors, whose bytes the
+// maintained track places.
+// Rules: rules/memory/layout.md — §§ 11–16, 20(6), 21(7)–(8).
+func physicallyPlaced(types *TypeTable, id TypeID, descriptors bool) bool {
 	typ, ok := types.Lookup(id)
 	if !ok {
 		return false
@@ -668,6 +709,8 @@ func physicallyPlacedAggregate(types *TypeTable, id TypeID) bool {
 	switch typ.Kind {
 	case TypeStruct, TypeArray, TypeUnion, TypeResult:
 		return true
+	case TypeString, TypeDynamicArray, TypeArena:
+		return descriptors
 	}
 	return false
 }

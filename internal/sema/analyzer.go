@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math/big"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,7 +24,11 @@ import (
 )
 
 type Analyzer struct {
-	recoveryAdmission      map[recoveryAdmissionKey]bool
+	recoveryAdmission map[recoveryAdmissionKey]bool
+	// recoveredTypes and recoveredCalls are editor previews of quarantined
+	// syntax; no analysis or lowering reads them.
+	recoveredTypes         map[ast.Expression]Type
+	recoveredCalls         map[*ast.CallExpression]RecoveredCallPreview
 	matchArmFlows          map[*ast.MatchArm]ResolvedMatchArmFlow
 	resolvedStatementFlows map[ast.Statement]ResolvedStatementFlow
 	// structLayoutModifiers holds the validated MD-019 layout modifiers per
@@ -76,9 +81,16 @@ type Analyzer struct {
 	matchSubjectPlaces          map[*ast.MatchExpression]Place
 	handlerScopes               map[*ast.TryHandler]*ast.BlockStatement
 	ownedCleanupHandlerBindings map[*ast.TryHandler]ResolvedOwnedCleanupRegistration
-	ownedCleanupParameters      map[BindingID]ownedCleanupParameter
-	ownedCleanupCancellations   map[sourceTokenKey][]ResolvedOwnedCleanupCancellation
-	ownedCleanupDeclarations    map[BindingID]*ast.LetStatement
+	// ownedCleanupLoopBindings holds the per-iteration obligation of an owned
+	// value an Iterator[T] loop yields, in the scope loopBindingScopes names.
+	ownedCleanupLoopBindings  map[*ast.ForStatement]ResolvedOwnedCleanupRegistration
+	loopBindingScopes         map[*ast.ForStatement]*ast.BlockStatement
+	ownedCleanupParameters    map[BindingID]ownedCleanupParameter
+	currentInitializer        *initializerState
+	unavailableAtLoopEntry    map[string]bool
+	initializerFields         map[sourceTokenKey][]ResolvedInitializerField
+	ownedCleanupCancellations map[sourceTokenKey][]ResolvedOwnedCleanupCancellation
+	ownedCleanupDeclarations  map[BindingID]*ast.LetStatement
 	// ownedCleanupEmptyDeclarations holds the registration template of an
 	// owned union binding declared empty; its assignments register.
 	ownedCleanupEmptyDeclarations map[BindingID]ResolvedOwnedCleanupRegistration
@@ -143,7 +155,18 @@ type Analyzer struct {
 	symbols                    *symbolTable
 	completionSymbols          *symbolTable
 	predeclaredStatic          map[sourceTokenKey]bool
-	expressionTypes            map[ast.Expression]Type
+	// staticMemberOwners is the generic owner type written at each use of its
+	// static storage, keyed by the member identifier.
+	staticMemberOwners map[*ast.Identifier]Type
+	// predeclaredAssociated names the `static let` members visible before
+	// their impl is registered.
+	predeclaredAssociated map[string]lexer.Token
+	// associatedInitializers check the values of typed `static let` members
+	// once every function they may call is registered.
+	associatedInitializers []func()
+	// associatedDefaults supply the default value of one without a value.
+	associatedDefaults []func()
+	expressionTypes    map[ast.Expression]Type
 	// numericStringConversions maps an explicit string(numericValue) to the
 	// compiler-known ToString identity it spells (MD-051).
 	numericStringConversions     map[ast.Expression]string
@@ -161,9 +184,12 @@ type Analyzer struct {
 	resolvedTestMetadata         map[*ast.TestDeclaration]ResolvedTestMetadata
 	resolvedTests                []ResolvedTestMetadata
 	resolvedCalls                map[*ast.CallExpression]ResolvedCall
+	foreignPointerCalls          map[*ast.CallExpression]Function
+	foreignCallbacks             map[*ast.CallExpression]ResolvedForeignCallback
 	receiverMoves                map[*ast.CallExpression]Place
 	typePackByValueLoops         map[sourceTokenKey]lexer.Token
 	typePackLoopBorrows          map[*ast.ForStatement]ResolvedReferencePlan
+	sequenceLoopBorrows          map[*ast.ForStatement]ResolvedSequenceLoopBorrow
 	typePackIndexes              map[*ast.IndexExpression]int
 	typePackIndexReaders         map[*ast.IndexExpression]sourceTokenKey
 	typePackBorrowedIndexes      map[*ast.IndexExpression]bool
@@ -255,6 +281,9 @@ type Analyzer struct {
 	// ownedArenaContextRequirements caches the summary seeded only by owned
 	// Arena creation (RequiresOwnedArenaContextOf).
 	ownedArenaContextRequirements map[CallableID]bool
+	// dynamicArrayContextRequirements caches the summary seeded only by
+	// owning dynamic-array growth (RequiresDynamicArrayContextOf).
+	dynamicArrayContextRequirements map[CallableID]bool
 	// buildInfoCalls are the BuildInfo.Current() calls Semantic IR
 	// materializes from the snapshot (MD-143 § 113B(2)).
 	buildInfoCalls                map[*ast.CallExpression]bool
@@ -337,6 +366,7 @@ type Analyzer struct {
 	resolvedTryAssignments         map[*ast.TryAssignmentStatement]ResolvedTryAssignment
 	resolvedMatchPlans             map[*ast.MatchExpression]ResolvedMatchPlan
 	resolvedCallReferences         map[*ast.CallExpression]ReferenceFacts
+	resolvedCallOkReferences       map[*ast.CallExpression]ReferenceFacts
 	resolvedCompareExchanges       map[*ast.CallExpression]ResolvedCompareExchange
 	resolvedAtomicMemoryOperations map[*ast.CallExpression]ResolvedAtomicMemoryOperation
 	resolvedAtomicFences           map[*ast.CallExpression]string
@@ -559,6 +589,9 @@ type Analyzer struct {
 	stringRanges                map[*ast.SliceExpression]ResolvedStringRangePlan
 	resolvedSliceLengthPlans    map[ast.Expression]ResolvedSliceLengthPlan
 	resolvedReferenceUses       map[ast.Expression]ResolvedReferenceUse
+	// foldedPathReads are intermediate Places of a longer access path, which
+	// the outer access validates (foldPathValidation).
+	foldedPathReads map[ast.Expression]bool
 	// resolvedHolderReads holds the reference facts of each read of a holder
 	// kept in a mutable binding (reference_plans.go).
 	resolvedHolderReads map[*ast.Identifier]ReferenceFacts
@@ -780,6 +813,8 @@ type Analyzer struct {
 	// stringLengthCalls are the compiler-known len(...) calls whose argument
 	// is a builtin string value (P23 § 5).
 	stringLengthCalls map[*ast.CallExpression]bool
+	// stringSubrangeCalls are the core-private __StringSliceUnchecked calls.
+	stringSubrangeCalls map[*ast.CallExpression]bool
 	// fixedArrayFillCalls are the resolved contextual fixed-array fill(value)
 	// calls (compiler_known_members.md "Contextual fill").
 	fixedArrayFillCalls map[*ast.CallExpression]bool
@@ -842,6 +877,13 @@ type localReferenceOrigin struct {
 	// Contained tracks reference origins stored below an aggregate root. Keys
 	// are canonical relative access paths such as ".field" and "[2].view".
 	Contained map[string]localReferenceOrigin
+	// Arena lists the Arena domains and epochs a stored reference depends on,
+	// since a domain has no Place. In a function's return summary the domain
+	// is the root of the parameter that lends the Arena. ArenaMixed reports
+	// another alternative whose storage is not one of these Arenas.
+	// Rules: rules/memory/arena.md — §§ 38, 44.
+	Arena      []ReferenceOriginAlternative
+	ArenaMixed bool
 }
 
 // loopEdgeState is one structured snapshot of every loop-carried semantic
@@ -986,6 +1028,8 @@ func (a *Analyzer) AnalysisBudget() AnalysisBudget { return a.analysisBudget }
 // rules/compiler/compiler_pipeline.md — §§23(3), 27, 33(1).
 func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.recoveryAdmission = nil
+	a.recoveredTypes = nil
+	a.recoveredCalls = nil
 	if program != nil {
 		a.recoveryAdmission = map[recoveryAdmissionKey]bool{}
 		for _, node := range program.RecoveredSyntax {
@@ -1017,6 +1061,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.unsafePrefixes, a.usedUnsafePrefixes, a.unsafeAdvisories = nil, nil, nil
 	a.dynamicArrayLengthCalls = nil
 	a.stringLengthCalls = nil
+	a.stringSubrangeCalls = nil
 	a.fixedArrayFillCalls = nil
 	a.sizeOfTypeSubjects = nil
 	a.detachSites = nil
@@ -1034,6 +1079,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.ownedCleanupInitializations = nil
 	a.ownedCleanupMatchBindings = nil
 	a.ownedCleanupHandlerBindings = nil
+	a.ownedCleanupLoopBindings = nil
+	a.loopBindingScopes = nil
 	a.handlerScopes = nil
 	a.matchArmScopes = nil
 	a.optionBindingArms = nil
@@ -1045,6 +1092,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.allocationOperationPlans = nil
 	a.ownedFieldAssignments = nil
 	a.ownedCleanupParameters = nil
+	a.currentInitializer = nil
+	a.initializerFields = nil
 	a.ownedCleanupCancellations = nil
 	a.ownedCleanupDeclarations = nil
 	a.ownedCleanupEmptyDeclarations = nil
@@ -1106,9 +1155,12 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedTestMetadata = map[*ast.TestDeclaration]ResolvedTestMetadata{}
 	a.resolvedTests = nil
 	a.resolvedCalls = map[*ast.CallExpression]ResolvedCall{}
+	a.foreignPointerCalls = map[*ast.CallExpression]Function{}
+	a.foreignCallbacks = map[*ast.CallExpression]ResolvedForeignCallback{}
 	a.receiverMoves = nil
 	a.typePackByValueLoops = nil
 	a.typePackLoopBorrows = nil
+	a.sequenceLoopBorrows = nil
 	a.typePackIndexes = nil
 	a.typePackIndexReaders = nil
 	a.typePackBorrowedIndexes = nil
@@ -1189,6 +1241,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.allocationContextRequirements = nil
 	a.stringContextRequirements = nil
 	a.ownedArenaContextRequirements = nil
+	a.dynamicArrayContextRequirements = nil
 	a.buildInfoCalls = nil
 	a.resolvedIntegerConversions = map[*ast.CallExpression]ResolvedIntegerConversion{}
 	a.resolvedNamedConversions = map[*ast.CallExpression]ResolvedNamedConversion{}
@@ -1207,6 +1260,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedMatchPlans = map[*ast.MatchExpression]ResolvedMatchPlan{}
 	a.matchSubjectPlaces = nil
 	a.resolvedCallReferences = map[*ast.CallExpression]ReferenceFacts{}
+	a.resolvedCallOkReferences = map[*ast.CallExpression]ReferenceFacts{}
 	a.resolvedCompareExchanges = map[*ast.CallExpression]ResolvedCompareExchange{}
 	a.resolvedAtomicMemoryOperations = map[*ast.CallExpression]ResolvedAtomicMemoryOperation{}
 	a.resolvedAtomicFences = map[*ast.CallExpression]string{}
@@ -1240,6 +1294,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.stringRanges = map[*ast.SliceExpression]ResolvedStringRangePlan{}
 	a.resolvedSliceLengthPlans = map[ast.Expression]ResolvedSliceLengthPlan{}
 	a.resolvedReferenceUses = map[ast.Expression]ResolvedReferenceUse{}
+	a.foldedPathReads = map[ast.Expression]bool{}
 	a.resolvedHolderReads = map[*ast.Identifier]ReferenceFacts{}
 	a.resolvedContainedReads = map[ast.Expression]ReferenceFacts{}
 	a.referenceParameterFacts = map[sourceTokenKey]ReferenceFacts{}
@@ -1374,10 +1429,11 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.validateAttributeSemantics(program)
 	a.registerTypeDeclarations(program)
 	a.collectCAliasDeclarations(program)
-	a.registerCustomFreeDeclarations(program)
 	a.collectCompileTimeIntegerBindings(program)
 	a.validateCallableGuaranteeArguments(program)
 	a.registerImplTypeDeclarations(program)
+	// Nested types have their names here, so a free of one is found too.
+	a.registerCustomFreeDeclarations(program)
 	a.recordImplNavigation(program)
 	a.analyzeInterfaceDeclarations(program)
 	a.analyzeEarlyEnumDeclarations(program)
@@ -1393,9 +1449,18 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.validateStructLayoutCycles(program)
 	a.validateStructLayoutModifiers(program)
 	a.predeclareModuleStaticStorage(program)
+	a.predeclareUntypedStatics(program)
 	a.registerImplDeclarations(program)
+	a.withdrawRejectedStatics()
 	a.registerFunctionDeclarations(program)
+	for _, check := range a.associatedInitializers {
+		check()
+	}
 	a.validateStaticInitialization(program)
+	for _, supply := range a.associatedDefaults {
+		supply()
+	}
+	a.associatedInitializers, a.associatedDefaults = nil, nil
 	a.validateInterfaceConformance()
 	a.runSemanticAnalysisPipeline(program)
 	a.validateInterruptEntryCalls(program)
@@ -1499,15 +1564,51 @@ func (a *Analyzer) validateTestDeclarations(program *ast.Program) {
 func (a *Analyzer) refreshTypesResolvedThroughNestedImplDeclarations(program *ast.Program) {
 	a.withProgramModules(program, func(statement ast.Statement) {
 		declaration, ok := statement.(*ast.TypeDeclStatement)
-		if !ok || declaration == nil || declaration.Name == nil || declaration.StructType == nil {
+		if !ok || declaration == nil || declaration.Name == nil {
 			return
 		}
 		current, ok := a.types[declaration.Name.Value]
+		if ok && a.unionAwaitsPayloadType(current) {
+			a.types[declaration.Name.Value] = a.typeFromUnionDeclaration(declaration.Name.Value, declaration)
+			return
+		}
+		if declaration.StructType == nil {
+			return
+		}
 		if !ok || !structContainsInvalidFieldType(current) {
 			return
 		}
 		a.types[declaration.Name.Value] = a.typeFromStructDeclaration(declaration)
 	})
+}
+
+// unionAwaitsPayloadType reports a union whose payload was named before its
+// declaration resolved, such as a string-backed enum whose texts are computed.
+// A payload type that never resolved keeps its one diagnostic.
+// Rules: rules/declarations/unions.md — "Payloads";
+// rules/foundations/names_scopes_visibility.md — source-order independence.
+func (a *Analyzer) unionAwaitsPayloadType(typ Type) bool {
+	if typ.Kind != UnionType {
+		return false
+	}
+	awaits := func(payload Type) bool {
+		if payload.Kind != InvalidType {
+			return false
+		}
+		resolved, known := a.types[payload.Name]
+		return known && resolved.Kind != InvalidType
+	}
+	for _, variant := range typ.UnionVariants {
+		if variant.Payload != nil && awaits(*variant.Payload) {
+			return true
+		}
+		for _, field := range variant.PayloadFields {
+			if awaits(field.Type) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func structContainsInvalidFieldType(typ Type) bool {
@@ -2634,6 +2735,19 @@ func (a *Analyzer) enumCanAnalyzeEarly(enum *ast.EnumDeclaration) bool {
 		return true
 	}
 	underlying, ok := a.types[enum.UnderlyingType.Name]
+	if ok && underlying.Kind == StringType {
+		// Literal texts need no constant that is declared later. Any other
+		// initializer waits (refreshTypesResolvedThroughNestedImplDeclarations).
+		for _, value := range enum.Values {
+			if value == nil || value.Initializer == nil {
+				return false
+			}
+			if _, literal := value.Initializer.(*ast.StringLiteral); !literal {
+				return false
+			}
+		}
+		return true
+	}
 	return ok && (underlying.Kind == IntType || underlying.Kind == UintType)
 }
 
@@ -3561,6 +3675,7 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 		Token:              fn.Name.Token,
 		DeclarationEnd:     functionDeclarationEnd(fn),
 		Extern:             fn.Extern,
+		CVariadic:          fn.CVariadic != nil,
 		Unsafe:             fn.Unsafe,
 		Static:             fn.Static,
 		ABI:                fn.ABI,
@@ -3771,6 +3886,9 @@ func functionAcceptsArgumentCount(function Function, argumentCount int) bool {
 	}
 	if _, variadic := functionVariadicParameter(function); variadic {
 		return argumentCount >= functionFixedParameterCount(function)
+	}
+	if function.CVariadic && function.CVariadicArguments == 0 {
+		return argumentCount >= len(function.Parameters)
 	}
 	return argumentCount == len(function.Parameters)
 }
@@ -4306,6 +4424,7 @@ func containsCapturedLambdaExpression(expr ast.Expression) bool {
 func cloneLocalReferenceOrigin(origin localReferenceOrigin) localReferenceOrigin {
 	origin.Place = clonePlace(origin.Place)
 	origin.Places = clonePlaces(origin.Places)
+	origin.Arena = append([]ReferenceOriginAlternative(nil), origin.Arena...)
 	if len(origin.Contained) > 0 {
 		contained := origin.Contained
 		origin.Contained = make(map[string]localReferenceOrigin, len(contained))
@@ -4360,6 +4479,7 @@ func (a *Analyzer) directReferenceOrigin(expr ast.Expression) (localReferenceOri
 		Local:       typ.ReferenceOriginLocal,
 		MatchScoped: typ.ReferenceOriginMatchScoped,
 		Mutable:     typ.ReferenceMutable,
+		Arena:       arenaOriginAlternatives(typ),
 	}
 	if a.referencePlaceOriginIsAmbiguous(expr) {
 		origin.Unknown = true
@@ -5167,6 +5287,12 @@ func mergeLocalReferenceOrigins(origins []localReferenceOrigin, missing bool) lo
 		joined.MatchScoped = joined.MatchScoped || origin.MatchScoped
 		joined.Mutable = joined.Mutable || origin.Mutable
 		joined.Unknown = joined.Unknown || origin.Unknown
+		joined.ArenaMixed = joined.ArenaMixed || origin.ArenaMixed || (len(joined.Arena) == 0) != (len(origin.Arena) == 0)
+		for _, dependency := range origin.Arena {
+			if !slices.Contains(joined.Arena, dependency) {
+				joined.Arena = append(joined.Arena, dependency)
+			}
+		}
 		if joined.Name != origin.Name {
 			joined.Name = ""
 		}
@@ -5214,6 +5340,14 @@ func mergeLocalReferenceOrigins(origins []localReferenceOrigin, missing bool) lo
 func sameReferenceOrigin(left, right localReferenceOrigin) bool {
 	if left.Name != right.Name || left.Local != right.Local || left.MatchScoped != right.MatchScoped || left.Mutable != right.Mutable || left.Unknown != right.Unknown {
 		return false
+	}
+	if len(left.Arena) != len(right.Arena) || left.ArenaMixed != right.ArenaMixed {
+		return false
+	}
+	for _, dependency := range left.Arena {
+		if !slices.Contains(right.Arena, dependency) {
+			return false
+		}
 	}
 	leftPlaces := uniquePlaces(localOriginPlaces(left))
 	rightPlaces := uniquePlaces(localOriginPlaces(right))
@@ -6691,14 +6825,33 @@ func (a *Analyzer) analyzeImplAssociatedLet(targetName string, stmt *ast.LetStat
 		a.reportImmutableRequiresInitializer(stmt.Name, stmt.Type)
 		return
 	}
-	if stmt.Value != nil && stmt.Type != nil {
-		valueType, _ := a.inferExpressionWithExpected(stmt.Value, declaredType)
-		if valueType.Kind != InvalidType && !a.canInitialize(declaredType, valueType, stmt.Value) {
-			a.addTypeMismatchError(expressionToken(stmt.Value), declaredType, valueType, stmt.Value, "cannot initialize %s with %s", typeDisplayName(declaredType), typeDisplayName(valueType))
-			return
+	generic := len(a.types[targetName].GenericParameters) > 0
+	if stmt.Value == nil && stmt.Type != nil && !generic {
+		// The type's default is no source initializer to execute.
+		a.associatedDefaults = append(a.associatedDefaults, func() { a.synthesizeMutableDefault(stmt, declaredType) })
+	}
+	if stmt.Value != nil && stmt.Type != nil && !stmt.SynthesizedDefault {
+		check := func() {
+			valueType, _ := a.inferExpressionWithExpected(stmt.Value, declaredType)
+			if valueType.Kind != InvalidType && !a.canInitialize(declaredType, valueType, stmt.Value) {
+				a.addTypeMismatchError(expressionToken(stmt.Value), declaredType, valueType, stmt.Value, "cannot initialize %s with %s", typeDisplayName(declaredType), typeDisplayName(valueType))
+			}
+		}
+		if generic {
+			check()
+		} else {
+			// The value may call any function of the program, so it is
+			// checked once every function is registered (static.md § 15).
+			module, file := a.currentModule, a.currentSourceFile
+			a.associatedInitializers = append(a.associatedInitializers, func() {
+				previousModule, previousFile := a.currentModule, a.currentSourceFile
+				a.currentModule, a.currentSourceFile = module, file
+				check()
+				a.currentModule, a.currentSourceFile = previousModule, previousFile
+			})
 		}
 	}
-	if previous, exists := a.symbols.lookup(qualifiedName); exists {
+	if previous, exists := a.symbols.lookup(qualifiedName); exists && a.predeclaredAssociated[qualifiedName] != stmt.Name.Token {
 		a.addErrorAtTokenWithPreviousID(stmt.Name.Token, previous.Token, diagnostics.DuplicateDeclaration, "associated member %s already declared", qualifiedName)
 		return
 	}
@@ -6706,7 +6859,9 @@ func (a *Analyzer) analyzeImplAssociatedLet(targetName string, stmt *ast.LetStat
 	a.symbols.set(qualifiedName, symbol)
 	a.completionSymbols.set(qualifiedName, symbol)
 	a.assigned[qualifiedName] = stmt.Value != nil
+	delete(a.predeclaredAssociated, qualifiedName)
 	a.recordDefinition(stmt.Name.Token)
+	a.recordAssociatedStatic(targetName, stmt, symbol)
 }
 
 func (a *Analyzer) registerImplEventDeclaration(targetName string, target *Type, event *ast.EventDeclaration, fields map[string]lexer.Token, methods map[string]lexer.Token, properties map[string]lexer.Token, events map[string]lexer.Token) {
@@ -6812,7 +6967,7 @@ func (a *Analyzer) hasValidExplicitInterfaceConformance(argument Type, required 
 	if concrete.Kind == InterfaceType {
 		return interfaceIncludesConstraint(concrete, required, map[string]bool{})
 	}
-	for _, declared := range concrete.Implements {
+	for _, declared := range a.declaredConformances(concrete) {
 		if !interfaceIncludesConstraint(declared, required, map[string]bool{}) {
 			continue
 		}
@@ -7228,6 +7383,7 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		}
 		cleanupAssignment := a.prepareOwnedCleanupAssignment(stmt, errorsBefore)
 		a.applyAssignmentOwnership(stmt)
+		a.commitInitializerField(stmt)
 		a.updateAssignedConstInt(symbol.Name, stmt)
 		a.assigned[symbol.Name] = true
 		a.clearRootPlaceState(symbol.Name)
@@ -7579,6 +7735,12 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 		a.reportImmutablePlaceAssignment(member.Property.Token, place)
 		return
 	}
+	if !placeOK && !staticProperty && !staticSymbolOK {
+		if root, reference, viaValue := a.referenceValueRoot(member.Object); viaValue && !reference.ReferenceMutable {
+			a.reportSharedReferenceWrite(member.Property.Token, root, reference)
+			return
+		}
+	}
 
 	if propertyOK {
 		if property.Fallible && !allowFallible {
@@ -7688,6 +7850,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 		if replacement {
 			a.recordOwnedFieldAssignment(stmt, place)
 		}
+		a.commitInitializerField(stmt)
 		a.markPlaceAvailable(place)
 	}
 }
@@ -8565,16 +8728,23 @@ func (a *Analyzer) lookupStaticSymbolOnMember(expr *ast.MemberExpression) (Symbo
 	if root, ok := expressionRootIdentifier(expr.Object); ok && root == "self" {
 		return Symbol{}, false
 	}
-	path, ok := typePathFromExpression(expr.Object)
+	typeName, ok := a.staticMemberTypeName(expr)
 	if !ok {
 		return Symbol{}, false
 	}
-	typeName := a.resolveTypeName(path)
-	if _, ok := a.types[typeName]; !ok {
+	symbol, ok := a.symbols.lookup(typeName + "." + expr.Property.Value)
+	if !ok || symbol.Storage != StorageOriginStatic {
 		return Symbol{}, false
 	}
-	symbol, ok := a.symbols.lookup(typeName + "." + expr.Property.Value)
-	return symbol, ok && symbol.Storage == StorageOriginStatic
+	if len(expr.OwnerGenericArguments) > 0 {
+		owner, resolved := a.resolveType(&ast.TypeReference{Token: expr.Token, Name: typeName, TypeArgs: expr.OwnerGenericArguments})
+		if !resolved {
+			return Symbol{}, false
+		}
+		a.recordStaticMemberOwner(expr, owner)
+		symbol.Type = a.staticMemberTypeOf(typeName, owner, symbol.Type)
+	}
+	return symbol, true
 }
 
 func (a *Analyzer) lookupCurrentImplProperty(name string) (Property, bool) {
@@ -9445,12 +9615,7 @@ func functionDeclarationIdentity(function Function) string {
 }
 
 func (a *Analyzer) resolveFunctionValueInitializer(target Type, expr ast.Expression) (Type, bool) {
-	ident, ok := expr.(*ast.Identifier)
-	if !ok {
-		return Type{}, false
-	}
-
-	functions := a.accessibleFunctions(a.functions[ident.Value])
+	ident, functions := a.namedFunctionValues(expr)
 	if len(functions) == 0 {
 		return Type{}, false
 	}
@@ -9468,7 +9633,7 @@ func (a *Analyzer) resolveFunctionValueInitializer(target Type, expr ast.Express
 		if a.rejectUnsafeFunctionValue(ident, matches[0]) {
 			return Type{Kind: InvalidType}, true
 		}
-		a.recordNamedCallableIdentity(ident, matches[0])
+		a.recordNamedCallableIdentity(expr, matches[0])
 		return functionTypeFromFunction(matches[0]), true
 	}
 	if len(matches) > 1 {
@@ -9668,6 +9833,8 @@ func formatFunctionArities(functions []Function) string {
 		arity := fmt.Sprintf("%d", len(function.Parameters))
 		if _, variadic := functionVariadicParameter(function); variadic {
 			arity = fmt.Sprintf("at least %d", functionFixedParameterCount(function))
+		} else if function.CVariadic {
+			arity = fmt.Sprintf("at least %d", len(DeclaredParameters(function)))
 		}
 		if seen[arity] {
 			continue
@@ -9777,15 +9944,6 @@ func (a *Analyzer) enumConversionResultType(target Type, sourceType Type, source
 func (a *Analyzer) fallibleEnumConversionType(target Type) Type {
 	errorType := a.types["EnumValueError"]
 	return Type{Name: "Result", Kind: ResultType, TypeArgs: []Type{target, errorType}}
-}
-
-// integerToRegisterConversionResultType implements the checked conversion in
-// rules/declarations/registers.md, section 12. Constants outside the exact
-// unsigned bit domain are rejected; proven source domains convert directly;
-// every other runtime value yields Result[T, ArithmeticError] for explicit try
-// handling, with no hidden runtime or implicit trap.
-func (a *Analyzer) integerToRegisterConversionResultType(target Type, source Type, expression ast.Expression) Type {
-	return a.integerToRegisterConversion(target, source, expression)
 }
 
 // commitFallibleBoundsIndex publishes positive evidence only after the complete
@@ -12045,6 +12203,9 @@ func isUntypedNumericExpression(expr ast.Expression) bool {
 	return ok
 }
 
+// isExplicitConversionExpression reports a `Type(value)` conversion.
+// Rules: rules/types/types.md — §25 "Explicit conversions";
+// rules/foundations/names_scopes_visibility.md — §17.
 func (a *Analyzer) isExplicitConversionExpression(expr ast.Expression) bool {
 	switch expr := expr.(type) {
 	case *ast.ConversionExpression:
@@ -12053,7 +12214,13 @@ func (a *Analyzer) isExplicitConversionExpression(expr ast.Expression) bool {
 		if len(expr.Arguments) != 1 {
 			return false
 		}
-		_, ok := a.types[a.resolveTypeName(callExpressionName(expr))]
+		// A declared function wins over a compiler-known type constructor of
+		// the same spelling: `Set(0u)` calls `fn Set`, it converts nothing.
+		name := callExpressionName(expr)
+		if len(a.functions[name]) > 0 {
+			return false
+		}
+		_, ok := a.types[a.resolveTypeName(name)]
 		return ok
 	default:
 		return false
@@ -12099,6 +12266,9 @@ func typeDisplayName(typ Type) string {
 	}
 	if typ.Kind == VariadicPackType && typ.Element != nil {
 		return "..." + typeDisplayName(*typ.Element)
+	}
+	if !typ.Named && typ.Kind == ForeignFunctionType {
+		return foreignFunctionTypeName(typ)
 	}
 	if !typ.Named && typ.Kind == FunctionType {
 		name := callableTypeDisplayName(typ)

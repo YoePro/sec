@@ -68,6 +68,8 @@ func (r *Resolver) checkRepresentation(layout ResolvedLayout, path string, bytes
 		return r.checkScalar(layout, path, bytes)
 	case LayoutEnum:
 		return r.checkEnum(layout, path, bytes)
+	case LayoutRegister:
+		return checkRegister(layout, path, bytes)
 	case LayoutVariant:
 		return r.checkVariant(layout, path, bytes)
 	case LayoutArray:
@@ -275,7 +277,7 @@ func (r *Resolver) checkDescriptor(layout ResolvedLayout, path string, bytes []b
 			return invalid("allocator", "backing without an owning or lending allocation context")
 		}
 		return RepresentationCheck{Verdict: RepresentationUnproven, Path: path, Reason: "backing bytes and the ArenaDomain record are outside the value"}
-	case "rawptr", "arena-domain":
+	case "rawptr", "c-function", "arena-domain":
 		// Every address, and every epoch below 2^width, is a valid pattern.
 		return RepresentationCheck{Verdict: RepresentationValid}
 	}
@@ -285,8 +287,14 @@ func (r *Resolver) checkDescriptor(layout ResolvedLayout, path string, bytes []b
 // unsigned decodes stored bytes in the plan's byte order.
 // Rules: rules/memory/layout.md — § 47.1(1).
 func (r *Resolver) unsigned(bytes []byte) *big.Int {
+	return unsignedIn(r.plan.Endianness, bytes)
+}
+
+// unsignedIn reads bytes as one unsigned integer stored in order.
+// Rules: rules/memory/layout.md — §§ 17(7), 26.
+func unsignedIn(order Endianness, bytes []byte) *big.Int {
 	ordered := append([]byte(nil), bytes...)
-	if r.plan.Endianness != BigEndian {
+	if order != BigEndian {
 		for left, right := 0, len(ordered)-1; left < right; left, right = left+1, right-1 {
 			ordered[left], ordered[right] = ordered[right], ordered[left]
 		}

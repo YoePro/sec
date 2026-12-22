@@ -1,7 +1,6 @@
 package semantic
 
 import (
-	"errors"
 	"strings"
 	"testing"
 )
@@ -77,10 +76,10 @@ fn main() int {
 	}
 }
 
-func TestStructEqualityNamesUnloweredFieldEquality(t *testing.T) {
-	// A field type without a resolved equality names the field; a named
-	// string field compares its base content (P23 §§ 6, 12).
-	_, err := analyzedModule(t, `module main
+func TestStructEqualityComparesUnionAndNamedStringFields(t *testing.T) {
+	// A union field compares its derived variant equality; a named string
+	// field compares its base content (P23 §§ 6, 12).
+	module, err := analyzedModule(t, `module main
 
 type Tagged struct {
     id: int,
@@ -95,11 +94,13 @@ fn main() int {
     return 0
 }
 `, 21)
-	var unsupported *UnsupportedFeatureError
-	if !errors.As(err, &unsupported) || !strings.Contains(unsupported.Feature, "derived struct equality (equality of field choice of type") {
-		t.Fatalf("err = %v", err)
+	if err != nil {
+		t.Fatal(err)
 	}
-	module, err := analyzedModule(t, `module main
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	module, err = analyzedModule(t, `module main
 
 type Label string
 

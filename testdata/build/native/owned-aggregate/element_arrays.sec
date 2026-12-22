@@ -1,0 +1,36 @@
+// Owning arrays inside the elements of an owning array.
+module main
+
+type Bag struct {
+    id: int,
+    items: int[],
+}
+
+fn Go() Result[int, CollectionError] {
+    let mut bags: Bag[]
+    let mut one: int[]
+    try one.Append(3)
+    try bags.Append(Bag{id: 4, items: <-one})
+    if bags[0].id != 4 {
+        return Ok(1)
+    }
+    if bags[0].items.Len != 1 {
+        return Ok(2)
+    }
+    if bags[0].items[0] != 3 {
+        return Ok(3)
+    }
+    bags[0].items[0] = 5
+    bags[0].id = 6
+    if bags[0].items[0] + bags[0].id != 11 {
+        return Ok(4)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return match Go() {
+        Ok(n) => n
+        Err(_) => 99
+    }
+}

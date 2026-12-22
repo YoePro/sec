@@ -62,7 +62,7 @@ func (fb *functionBuilder) emitMatchPattern(subject builtValue, plan sema.Resolv
 	switch plan.SubjectKind {
 	case sema.MatchSubjectEnum:
 		definition, ok := fb.owner.enumDefinition(subject.typ)
-		if !ok || arm.EnumNumericValue == nil {
+		if !ok || arm.EnumNumericValue == nil && definition.RepresentationKind != EnumRepresentationString {
 			return fb.unsupported("unresolved enum match pattern", token)
 		}
 		caseID, ok := enumCaseIDByName(definition, arm.EnumCaseName)

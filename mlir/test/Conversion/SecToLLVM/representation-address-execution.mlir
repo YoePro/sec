@@ -10,17 +10,17 @@
 // returns the failing case ID or 0.
 // CHECK-NOT: "sec.
 // CHECK-LABEL: llvm.func @field
-// CHECK: %[[EIGHT:.*]] = llvm.mlir.constant(8 : i64) : i64
-// CHECK: %[[LABEL:.*]] = llvm.getelementptr %{{.*}}[%[[EIGHT]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
-// CHECK: llvm.store %{{.*}}, %[[LABEL]] {alignment = 1 : i64} : i8, !llvm.ptr
-// CHECK: llvm.load %{{.*}} {alignment = 8 : i64} : !llvm.ptr -> i64
+// CHECK: %[[P:.*]] = llvm.alloca %{{.*}} x i8 {alignment = 8 : i64}
+// CHECK: %[[LABEL:.*]] = llvm.getelementptr %[[P]][8] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK: llvm.store %{{.*}}, %[[LABEL]] : i8, !llvm.ptr
+// CHECK: llvm.load %[[P]] : !llvm.ptr -> i64
 // CHECK-LABEL: llvm.func @element
 // CHECK: %[[STRIDE:.*]] = llvm.mlir.constant(8 : i64) : i64
 // CHECK: %[[OFFSET:.*]] = llvm.mul %{{.*}}, %[[STRIDE]] : i64
 // CHECK: llvm.getelementptr %{{.*}}[%[[OFFSET]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
 // CHECK-LABEL: llvm.func @payload
-// CHECK: llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, i8
-// CHECK: llvm.load %{{.*}} {alignment = 8 : i64} : !llvm.ptr -> i64
+// CHECK: %[[AREA:.*]] = llvm.getelementptr %{{.*}}[8] : (!llvm.ptr) -> !llvm.ptr, i8
+// CHECK: llvm.load %[[AREA]] : !llvm.ptr -> i64
 
 !P = !sec.struct<identity = "main::Point", typeArguments = [], fields = [#sec.struct_field<ordinal = 0, name = "x", type = !sec.int, tags = []>, #sec.struct_field<ordinal = 1, name = "label", type = ui8, tags = []>]>
 !A = !sec.array<!sec.int, "3">

@@ -42,6 +42,12 @@ type ResolvedLifetimeFact struct {
 	Invalidations []ArenaInvalidation
 	Ends          []ReferenceLifetimeEnd
 	Facts         ReferenceFacts
+	// Validity is how the holder's uses are guaranteed: proven, or checked at
+	// run time against an Arena epoch. It is empty when Sema knows neither.
+	// View marks a slice; EpochBits is the width the plan selects.
+	Validity  ReferenceValidityPolicy
+	View      bool
+	EpochBits uint16
 }
 
 // recordLifetimeBinding retains the lifetime fact of an accepted reference
@@ -65,6 +71,7 @@ func (a *Analyzer) recordLifetimeBinding(stmt *ast.LetStatement, errorsBefore in
 	if typ.ReferenceOriginStorage == StorageOriginArena {
 		fact.ArenaDomain, fact.Generation = typ.ReferenceOriginName, typ.ReferenceOriginGeneration
 	}
+	fact.Validity, fact.View, fact.EpochBits = referenceHolderValidity(typ), typ.Element != nil && typ.Element.Kind == SliceType, a.ReferencePolicy().EpochBits()
 	value := stmt.Value
 	if try, isTry := value.(*ast.TryExpression); isTry {
 		value = try.Expression
@@ -73,6 +80,9 @@ func (a *Analyzer) recordLifetimeBinding(stmt *ast.LetStatement, errorsBefore in
 		if facts, returned := a.resolvedCallReferences[call]; returned {
 			fact.ReturnedBy = call.Callee.String()
 			fact.Facts = cloneReferenceFacts(facts)
+			if fact.Validity == "" && typ.Kind == ReferenceType {
+				fact.Validity = facts.Validity
+			}
 			for _, place := range facts.OriginPlaces {
 				fact.ReturnedFrom = append(fact.ReturnedFrom, place.String())
 			}
@@ -82,6 +92,44 @@ func (a *Analyzer) recordLifetimeBinding(stmt *ast.LetStatement, errorsBefore in
 		a.lifetimeFacts = map[sourceTokenKey]ResolvedLifetimeFact{}
 	}
 	a.lifetimeFacts[sourceTokenLocation(stmt.Name.Token)] = fact
+}
+
+// referenceHolderValidity classifies a direct reference or slice holder by the
+// origins its type carries, as referenceFactsWithoutIdentity does for each use.
+// Anything Sema cannot name stays empty rather than being called proven.
+// Rules: rules/memory/reference_model.md — §§ 33, 45, 79(1); rules/memory/lifetime_analysis.md — § 11.
+func referenceHolderValidity(typ Type) ReferenceValidityPolicy {
+	if typ.Kind != ReferenceType {
+		return ""
+	}
+	if alternatives := typ.ReferenceOriginAlternatives; len(alternatives) > 1 {
+		if _, _, uniform := uniformArenaOriginJoin(alternatives); uniform {
+			return ReferenceValidityDynamicEpoch
+		}
+		for _, alternative := range alternatives {
+			if alternative.Storage == StorageOriginArena || !knownReferenceStorage(alternative.Storage) {
+				return ""
+			}
+		}
+		return ReferenceValidityProven
+	}
+	switch {
+	case typ.ReferenceOriginStorage == StorageOriginArena:
+		return ReferenceValidityDynamicEpoch
+	case knownReferenceStorage(typ.ReferenceOriginStorage):
+		return ReferenceValidityProven
+	}
+	return ""
+}
+
+// knownReferenceStorage reports a storage origin Sema proves references into.
+// Rules: rules/memory/storage.md — § 3.
+func knownReferenceStorage(storage StorageOrigin) bool {
+	switch storage {
+	case StorageOriginAutomatic, StorageOriginStatic, StorageOriginThreadLocal, StorageOriginAllocatorBacked:
+		return true
+	}
+	return false
 }
 
 // noteArenaInvalidation retains a Reset/Release of a domain.

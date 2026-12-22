@@ -22,10 +22,14 @@ func callableID(function Function) CallableID {
 	if function.InstantiationIdentity != "" {
 		return CallableID("instantiation|" + function.InstantiationIdentity)
 	}
-	parameters := make([]string, len(function.Parameters))
-	for i, parameter := range function.Parameters {
+	declared := DeclaredParameters(function)
+	parameters := make([]string, len(declared), len(declared)+1)
+	for i, parameter := range declared {
 		parameters[i] = fmt.Sprintf("%s:%t:%t:%t:%t", graphTypeIdentity(parameter.Type), parameter.Ref, parameter.MutableRef,
 			parameter.Consuming, parameter.Variadic)
+	}
+	if function.CVariadic {
+		parameters = append(parameters, "...")
 	}
 	key := []any{function.Module, function.Token.File, function.Name, function.ImplTarget,
 		parameters, graphTypeIdentity(function.ReturnType), function.GenericParameters,

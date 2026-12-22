@@ -6,7 +6,10 @@ import (
 	"testing"
 
 	"sec/internal/layout"
+	"sec/internal/lexer"
+	"sec/internal/parser"
 	"sec/internal/platform/target"
+	"sec/internal/sema"
 )
 
 func layoutGateKey(t *testing.T, arch string) layout.CompilationPlanLayoutKey {
@@ -126,23 +129,61 @@ func TestLayoutStaticQueriesAndRepresentationEquivalents(t *testing.T) {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 33.
 func TestExecutableLayoutGate(t *testing.T) {
 	module := buildLayoutRefModule(t, "amd64")
-	if err := VerifyExecutableLayout(module, layoutGateKey(t, "amd64")); err != nil {
+	if err := VerifyExecutableLayout(module, layoutGateKey(t, "amd64"), true); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyExecutableLayout(module, layoutGateKey(t, "armv7")); err == nil || !strings.Contains(err.Error(), "not the emission plan") {
+	if err := VerifyExecutableLayout(module, layoutGateKey(t, "armv7"), true); err == nil || !strings.Contains(err.Error(), "not the emission plan") {
 		t.Fatalf("foreign plan: %v", err)
 	}
 	pair := layoutGateStorageRef(t, module, "Probe", "pair")
 	record := &module.Layouts[pair-1]
 	*record = LayoutRecord{ID: record.ID, Type: record.Type, Requirement: record.Requirement, Plan: record.Plan, Layout: record.Layout,
 		Kind: record.Kind, Completeness: layout.LayoutUnsupported, Proof: LayoutProofUnresolved, Missing: []string{"probe"}}
-	err := VerifyExecutableLayout(module, layoutGateKey(t, "amd64"))
+	err := VerifyExecutableLayout(module, layoutGateKey(t, "amd64"), true)
 	var unresolved *UnresolvedLayoutError
 	if !errors.As(err, &unresolved) || unresolved.State != layout.LayoutUnsupported || !strings.Contains(err.Error(), "probe") {
 		t.Fatalf("unresolved aggregate: %v", err)
 	}
-	if err := VerifyExecutableLayout(buildLayoutRefModule(t, ""), layoutGateKey(t, "amd64")); err != nil {
+	if err := VerifyExecutableLayout(buildLayoutRefModule(t, ""), layoutGateKey(t, "amd64"), true); err != nil {
 		t.Fatalf("module without a table: %v", err)
+	}
+}
+
+// TestExecutableLayoutGateCoversOwnedDescriptors rejects an unresolved string,
+// owning array or Arena storage of a representation-bearing emission and
+// leaves the same logical value admitted before one.
+// Rules: rules/memory/layout.md — §§ 20(6), 21(7)–(8);
+// rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 33.
+func TestExecutableLayoutGateCoversOwnedDescriptors(t *testing.T) {
+	definition, _ := target.Find(target.Target{OS: "linux", Arch: "amd64"})
+	plan, err := definition.ScalarPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = "module main\n\nfn Probe() Result[int, AllocationError] {\n    let mut text := \"a\"\n    let mut values: int[]\n    let mut memory := try Arena.WithCapacity(8)\n    if text == \"b\" { return Ok(1) }\n    text = \"b\"\n    values.Clear()\n    memory.Reset()\n    return Ok(0)\n}\n\nfn main() int {\n    return 0\n}\n"
+	program := parser.New(lexer.NewWithFile(source, "gate.sec")).ParseProgram()
+	for _, name := range []string{"text", "values", "memory"} {
+		analyzer := sema.NewAnalyzerWithScalarPlan(plan)
+		if errs := analyzer.Analyze(program); len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		module, err := Build(program, analyzer, BuildOptions{RequestedModule: "main", MaxPackage: 23})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyExecutableLayout(module, layoutGateKey(t, "amd64"), true); err != nil {
+			t.Fatal(err)
+		}
+		record := &module.Layouts[layoutGateStorageRef(t, module, "Probe", name)-1]
+		*record = LayoutRecord{ID: record.ID, Type: record.Type, Requirement: record.Requirement, Plan: record.Plan, Layout: record.Layout,
+			Kind: record.Kind, Completeness: layout.LayoutUnsupported, Proof: LayoutProofUnresolved, Missing: []string{"probe"}}
+		var unresolved *UnresolvedLayoutError
+		if err := VerifyExecutableLayout(module, layoutGateKey(t, "amd64"), true); !errors.As(err, &unresolved) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := VerifyExecutableLayout(module, layoutGateKey(t, "amd64"), false); err != nil {
+			t.Fatalf("%s before a representation: %v", name, err)
+		}
 	}
 }
 

@@ -24,7 +24,7 @@ func (a *Analyzer) validateThreadLocalKeyStorage(stmt *ast.LetStatement, typ Typ
 // aggregate fields, without mistaking a reference or callable signature for a key.
 // Rules: rules/concurrency/thread_local.md — §§4(1),20(1–3).
 func ownsThreadLocalKey(typ Type, seen map[*Type]bool) bool {
-	if typ.Kind == ReferenceType || typ.Kind == RawPtrType || typ.Kind == FunctionType {
+	if typ.Kind == ReferenceType || typ.Kind == RawPtrType || typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
 		return false
 	}
 	if typ.Kind == StructType && typ.Name == "ThreadLocal" && (typ.Module == "" || typ.Module == "core") {

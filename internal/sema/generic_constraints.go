@@ -171,6 +171,8 @@ func (a *Analyzer) constrainedGenericMethodCall(expr *ast.CallExpression) ([]Fun
 		if requirement.Static || requirement.Name != member.Property.Value {
 			continue
 		}
+		// `Self` of the requirement is the parameter itself (interfaces.md § 3.4).
+		requirement = substituteInterfaceSelf(requirement, typ)
 		requirement.ImplTarget = typ.Name
 		methods = append(methods, requirement)
 	}

@@ -1,0 +1,39 @@
+// A whole owning value replaced through a mutable reference: the old value is
+// destroyed once and the new one belongs to the referent's owner.
+module main
+
+type Bag struct {
+    items: int[],
+    id: int
+}
+
+fn Swap(target: ref mut Bag, -> value: Bag) void {
+    *target <- value
+}
+
+fn Make(id: int, item: int) Result[Bag, CollectionError] {
+    let mut bag := Bag{items: [], id: id}
+    try bag.items.Append(item)
+    return Ok(<- bag)
+}
+
+fn Run() Result[int, CollectionError] {
+    let mut first := try Make(1, 5)
+    let second := try Make(2, 9)
+    Swap(ref mut first, <- second)
+    if first.id != 2 || first.items.Len != 1 || first.items[0] != 9 {
+        return Ok(1)
+    }
+    Swap(ref mut first, try Make(3, 11))
+    if first.id != 3 || first.items[0] != 11 {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}

@@ -58,7 +58,7 @@ func (fb *functionBuilder) addReceiverParameter(function sema.Function, decl *as
 // receiverFieldPath resolves expr as a path of stored fields beneath the
 // receiver: an implicit field name, or `self` followed by member steps.
 func (fb *functionBuilder) receiverFieldPath(expr ast.Expression) ([]sema.ResolvedStructMemberPlan, []ast.Expression, bool, bool) {
-	if fb.receiver.typ == 0 {
+	if fb.receiver.typ == 0 && fb.initializer == nil {
 		return nil, nil, false, false
 	}
 	var steps []*ast.MemberExpression
@@ -101,7 +101,7 @@ func (fb *functionBuilder) receiverFieldPath(expr ast.Expression) ([]sema.Resolv
 // isReceiverSelf reports a bare `self` naming the enclosing method's receiver.
 func (fb *functionBuilder) isReceiverSelf(expr ast.Expression) bool {
 	identifier, ok := expr.(*ast.Identifier)
-	if !ok || fb.receiver.typ == 0 {
+	if !ok || fb.receiver.typ == 0 && fb.initializer == nil {
 		return false
 	}
 	use, isReceiver := fb.owner.analyzer.ResolvedImplicitReceiverOf(identifier)
@@ -111,6 +111,9 @@ func (fb *functionBuilder) isReceiverSelf(expr ast.Expression) bool {
 // receiverRootPlace dereferences the receiver reference once (validating a
 // dynamic-epoch receiver) and returns the receiver's whole Place.
 func (fb *functionBuilder) receiverRootPlace(loc Location) (builtValue, bool, error) {
+	if fb.initializer != nil {
+		return builtValue{}, false, &UnsupportedFeatureError{Feature: "self as a whole inside init", Package: fb.owner.maxPackage, Location: loc}
+	}
 	if fb.receiver.typ == 0 {
 		return builtValue{}, false, fmt.Errorf("self outside an instance method")
 	}
@@ -125,6 +128,9 @@ func (fb *functionBuilder) receiverRootPlace(loc Location) (builtValue, bool, er
 }
 
 func (fb *functionBuilder) receiverPlace(plans []sema.ResolvedStructMemberPlan, steps []ast.Expression) (builtValue, bool, error) {
+	if fb.initializer != nil {
+		return fb.initializerPlace(plans, steps)
+	}
 	metadata := fb.references[fb.receiver.id]
 	refType, _ := fb.owner.module.Types.Lookup(fb.receiver.typ)
 	loc := locationFromExpression(steps[0])
@@ -184,6 +190,14 @@ func (fb *functionBuilder) lowerReceiverRead(expr ast.Expression) (builtValue, e
 			typ, _ := fb.owner.module.Types.Lookup(place.typ)
 			return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: locationFromExpression(expr)}, typ.Element), nil
 		}
+		if member, isMember := expr.(*ast.MemberExpression); isMember && member.Property != nil {
+			site := member.Property.Token
+			if _, known := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); known {
+				// self.Len or self.field.SizeOf observes a value: its own
+				// lowering reads the receiver path once.
+				return builtValue{}, errNotReference
+			}
+		}
 		return builtValue{}, fb.unsupported("receiver used through a non-field member", expressionToken(expr))
 	}
 	if !fb.owner.concreteTriviallyCopyable(plans[len(plans)-1].MemberType) {
@@ -211,9 +225,20 @@ func (fb *functionBuilder) lowerReceiverWrite(stmt *ast.AssignmentStatement) (bo
 	if !rooted {
 		return false, nil
 	}
+	if ok && stmt.Operator != "=" && stmt.Operator != "<-" {
+		// `self.f += v` reads and writes the field's one Place.
+		if handled, err := fb.assignThroughPlace(stmt, nil); handled {
+			return true, err
+		}
+	}
 	// `self.f <- v` replaces the field like `self.f = v` with an explicit move.
 	if !ok || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return true, fb.unsupported("receiver write other than a plain field assignment", stmt.Token)
+	}
+	if fb.initializer != nil && len(plans) == 1 {
+		if field := fb.initializer.fields[plans[0].FieldID]; field.cleanup {
+			return true, fb.assignInitializerField(stmt, field)
+		}
 	}
 	leaf := plans[len(plans)-1].MemberType
 	owned := !fb.owner.concreteTriviallyDestructible(leaf)
@@ -308,7 +333,7 @@ func (fb *functionBuilder) buildReceiverObject(site ast.Expression, object ast.E
 			return value, action, err
 		}
 	}
-	value, err := fb.buildExpr(object, referenceType)
+	value, err := fb.buildCallReference(object, referenceType)
 	if err != nil {
 		return builtValue{}, "", err
 	}
@@ -322,6 +347,9 @@ func (fb *functionBuilder) buildReceiverObject(site ast.Expression, object ast.E
 // instance method: copied when shared, reborrowed when the callee needs a
 // mutable receiver or the caller's receiver is mutable.
 func (fb *functionBuilder) passReceiver(site ast.Expression, mutable bool, loc Location) (builtValue, error) {
+	if fb.initializer != nil {
+		return builtValue{}, &UnsupportedFeatureError{Feature: "method call on self inside init", Package: fb.owner.maxPackage, Location: loc}
+	}
 	if fb.receiver.typ == 0 {
 		return builtValue{}, fmt.Errorf("self outside an instance method")
 	}

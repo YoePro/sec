@@ -162,7 +162,7 @@ func (fb *functionBuilder) lowerDecimalScaleWrite(stmt *ast.TryAssignmentStateme
 			return true, err
 		}
 	} else {
-		enclosing, err := fb.owner.internType(fact.EnclosingResultType)
+		enclosing, err := fb.enclosingResult(fact.EnclosingResultType)
 		if err != nil {
 			return true, err
 		}

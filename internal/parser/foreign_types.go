@@ -1,9 +1,13 @@
 package parser
 
 import (
+	"sec/internal/ast"
 	compilerdiagnostics "sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
+
+// foreignFunctionForm is the word after `c::` in a C function-pointer type.
+const foreignFunctionForm = "fn"
 
 // foreignQualifiedName is one parsed c:: qualified name. The lexer produces
 // `::` as one DOUBLE_COLON token; the parser accepts it as a qualification
@@ -14,6 +18,9 @@ type foreignQualifiedName struct {
 	Token      lexer.Token
 	Separators []lexer.Token
 	Valid      bool
+	// Form is `fn` or `callback` for the foreign form c::fn or c::callback,
+	// whose own syntax follows the current token; it is empty for a name.
+	Form string
 }
 
 // atForeignQualifier reports whether the current token starts a c::
@@ -33,9 +40,9 @@ func (p *Parser) atForeignQualifier() bool {
 
 // parseForeignQualifiedName consumes `c::segment{::segment}`. One segment
 // names a compiler-known fundamental C type, more segments a binding of the
-// selected platform C environment; Sema distinguishes them. c::fn, c::flex,
-// and c::callback are distinct foreign forms that are reported as not yet
-// supported rather than misparsed as names. The removed C:: prefix and
+// selected platform C environment; Sema distinguishes them. c::fn and
+// c::callback are returned as forms, and c::flex is reported as not yet
+// supported rather than misparsed as a name. The removed C:: prefix and
 // whitespace around `::` are diagnosed (MD-020 §2.1, §2.4).
 //
 // Rules:
@@ -62,7 +69,15 @@ func (p *Parser) parseForeignQualifiedName() foreignQualifiedName {
 				"a c:: qualification contains no whitespace inside or around ::")
 			valid = false
 		}
-		if segments == 0 && (p.peekToken.Type == lexer.FN || p.peekToken.Lexeme == contextualFlex || p.peekToken.Lexeme == contextualCallback) {
+		if segments == 0 && (p.peekToken.Type == lexer.FN || p.peekToken.Lexeme == contextualCallback) {
+			p.nextToken()
+			result.Form = p.curToken.Lexeme
+			result.Name += "::" + result.Form
+			p.extendForeignToken(&result)
+			result.Valid = valid
+			return result
+		}
+		if segments == 0 && p.peekToken.Lexeme == contextualFlex {
 			p.nextToken()
 			p.addDiagnostic(compilerdiagnostics.ParserUnsupportedForeignForm, p.curToken, nil, nil,
 				"c::%s is a distinct foreign form that is not supported yet", p.curToken.Lexeme)
@@ -93,4 +108,53 @@ func (p *Parser) extendForeignToken(name *foreignQualifiedName) {
 	name.Token.EndLine = p.curToken.EndLine
 	name.Token.EndColumn = p.curToken.EndColumn
 	name.Token.ByteEnd = p.curToken.ByteEnd
+}
+
+// parseForeignFunctionTypeReference parses the signature of a C
+// function-pointer type after `c::fn`. Unlike a native function type it has no
+// callable capability, parameter modes or execution requirements, and its
+// bare final `...` is the C variadic marker.
+//
+// Rules:
+//   - rules/platform/ffi.md — §24 "C function-pointer types"; §26; §51
+//   - rules/foundations/grammar.md — ForeignTypeReference
+//   - rules/compiler/parser_recovery.md — "Invalid AST nodes"
+func (p *Parser) parseForeignFunctionTypeReference(foreign foreignQualifiedName) *ast.TypeReference {
+	ref := &ast.TypeReference{Token: foreign.Token, Name: foreign.Name, ForeignSeparators: foreign.Separators, ForeignFunction: true}
+	if !p.expectPeek(lexer.LPAREN) {
+		return p.markInvalidTypeReference(ref)
+	}
+	invalid := !foreign.Valid
+	for p.peekToken.Type != lexer.RPAREN && p.peekToken.Type != lexer.EOF {
+		if p.peekToken.Type == lexer.SPREAD {
+			ref.CVariadic = p.parseCVariadicMarker()
+			if ref.CVariadic == nil {
+				return p.markInvalidTypeReference(ref)
+			}
+			break
+		}
+		if !p.expectPeekTypeStart() {
+			return p.markInvalidTypeReference(ref)
+		}
+		parameter := p.parseTypeReference()
+		ref.FunctionParameterTypes = append(ref.FunctionParameterTypes, parameter)
+		invalid = invalid || parameter == nil || parameter.Invalid
+		if p.peekToken.Type != lexer.COMMA {
+			break
+		}
+		p.nextToken()
+	}
+	if p.curToken.Type != lexer.RPAREN || ref.CVariadic == nil {
+		if !p.expectPeek(lexer.RPAREN) {
+			return p.markInvalidTypeReference(ref)
+		}
+	}
+	if !p.expectPeekTypeStart() {
+		return p.markInvalidTypeReference(ref)
+	}
+	ref.FunctionReturnType = p.parseTypeReference()
+	if invalid || ref.FunctionReturnType == nil || ref.FunctionReturnType.Invalid {
+		return p.markInvalidTypeReference(ref)
+	}
+	return ref
 }

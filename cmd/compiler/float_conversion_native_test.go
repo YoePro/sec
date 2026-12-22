@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,8 @@ func TestFloatConversionSecMLIR(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("%s: %d %s", fixture, code, stderr)
 		}
+		// The resolved layout reference beside each conversion is not at issue.
+		stdout = regexp.MustCompile(` \{sec\.layout = [^}]*\}`).ReplaceAllString(stdout, "")
 		for _, want := range wants {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("%s lacks %q:\n%s", fixture, want, stdout)

@@ -290,7 +290,7 @@ func typeContainsOwnerCarrier(typ Type, visiting map[string]bool) bool {
 	if isOwnerCarrier(typ) {
 		return true
 	}
-	if typ.Kind == ReferenceType || typ.Kind == RawPtrType || typ.Kind == SliceType || typ.Kind == StringViewType {
+	if typ.Kind == ReferenceType || typ.Kind == RawPtrType || typ.Kind == SliceType || typ.Kind == StringViewType || typ.Kind == ForeignFunctionType {
 		return false
 	}
 	key := canonicalTypeIdentity(typ)

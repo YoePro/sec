@@ -146,6 +146,9 @@ func (e *emitter) emitModule() error {
 	if err := e.emitLayoutTable(); err != nil {
 		return err
 	}
+	if err := e.emitCallABITable(); err != nil {
+		return err
+	}
 	if e.schemaVersion >= 13 {
 		if err := e.emitDestructionPlanTable(); err != nil {
 			return err
@@ -183,6 +186,9 @@ func (e *emitter) emitModule() error {
 		if err := e.emitFunction(function); err != nil {
 			return err
 		}
+		if err := e.emitCallbackBridgeRecord(function); err != nil {
+			return err
+		}
 	}
 	e.out.WriteString("}\n")
 	return e.applyLayoutSites()
@@ -191,7 +197,7 @@ func (e *emitter) emitModule() error {
 func (e *emitter) emitFunction(function *semantic.Function) error {
 	symbol := e.functions[function.ID]
 	e.out.WriteString("  func.func ")
-	if function.DefaultFactory || function.Extern || function.Imported || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
+	if function.DefaultFactory || function.CallbackOf != "" || function.Extern || function.Imported || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
 		e.out.WriteString("private ")
 	}
 	fmt.Fprintf(&e.out, "@%s(", symbol)
@@ -257,6 +263,18 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 	}
 	if function.ABI != "" {
 		fmt.Fprintf(&e.out, ", sec.abi = %s", mlirString(function.ABI))
+		if function.CVariadic {
+			if e.schemaVersion < callABISchema {
+				return fmt.Errorf("C variadic %s needs schema %d", function.ID, callABISchema)
+			}
+			e.out.WriteString(", sec.c_variadic = true")
+		}
+		if function.CPointerCallee {
+			e.out.WriteString(", sec.c_pointer_callee = true")
+		}
+	}
+	if reference := e.callABIReference(function.CallABI); reference != "" {
+		e.out.WriteString(", " + reference)
 	}
 	if function.Imported {
 		e.out.WriteString(", sec.imported = true")
@@ -273,6 +291,9 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 	}
 	if len(function.ReturnOrigins) > 0 {
 		fmt.Fprintf(&e.out, ", sec.return_origins = %s", returnOriginsText(function.ReturnOrigins))
+	}
+	if function.ReturnsArenaReference {
+		e.out.WriteString(`, sec.result_validity = "dynamic-epoch"`)
 	}
 	if function.Test != nil {
 		e.out.WriteString(", sec.test_entry = " + testEntryAttribute(function.Test))
@@ -522,6 +543,12 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 			e.out.WriteString(mlirString(string(action)))
 		}
 		e.out.WriteByte(']')
+		if reference := e.callABIReference(operation.CallABI); reference != "" {
+			e.out.WriteString(", " + reference)
+		}
+		if len(operation.PreservedArenas) != 0 {
+			fmt.Fprintf(&e.out, ", sec.preserved_arenas = array<i32: %s>", strings.Trim(strings.ReplaceAll(fmt.Sprint(operation.PreservedArenas), " ", ", "), "[]"))
+		}
 		if action := e.sensitiveAction(operation.Results); action != "" {
 			fmt.Fprintf(&e.out, ", sec.result_action = %s", mlirString(action))
 		}
@@ -662,6 +689,23 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.int.neg_checked", "", "", values)
 	case semantic.OpIntBitNot:
 		return e.emitSemanticIntegerOperation(operation, "sec.int.bit_not", "", "", values)
+	case semantic.OpCallbackAddress:
+		return e.emitCallbackAddress(operation, values)
+	case semantic.OpVarArgPromote:
+		if err := e.emitResults(operation); err != nil {
+			return err
+		}
+		fmt.Fprintf(&e.out, "\"sec.abi.vararg_promote\"(%s) <{ordinal = %d : i32, promotion = %s}> : (", valueName(operation.Operands[0]), operation.VarArg, mlirString(operation.Promotion))
+		if err := e.emitOperandTypes(operation.Operands, values); err != nil {
+			return err
+		}
+		e.out.WriteString(") -> ")
+		if err := e.emitResultTypes(operation.Results); err != nil {
+			return err
+		}
+		e.emitLocation(operation.Location)
+		e.out.WriteByte('\n')
+		return nil
 	case semantic.OpNumericConvertExact:
 		return e.emitSemanticIntegerOperation(operation, "sec.numeric.convert_exact", "", "", values)
 	case semantic.OpNamedConvert:
@@ -767,10 +811,25 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		e.emitOperationAttributes(operation, false)
 		e.out.WriteString(": () -> ")
 		return e.finishResultOperation(operation)
+	case semantic.OpEnumIsDeclared:
+		// enum_type names the closed enum whose value classes are tested.
+		enumType, err := e.typeText(operation.EnumType)
+		if err != nil {
+			return err
+		}
+		if err := e.emitResult(operation); err != nil {
+			return err
+		}
+		fmt.Fprintf(&e.out, "\"sec.enum.is_declared\"(%s) <{enum_type = %s}> ", valueName(operation.Operands[0]), enumType)
+		return e.finishTypedOperation(operation, values)
 	case semantic.OpEnumFromInteger:
 		return e.emitUnarySemanticOperation(operation, "sec.enum.from_integer", values)
 	case semantic.OpEnumToInteger:
 		return e.emitUnarySemanticOperation(operation, "sec.enum.to_integer", values)
+	case semantic.OpEnumFromString:
+		return e.emitUnarySemanticOperation(operation, "sec.enum.from_string", values)
+	case semantic.OpEnumToString:
+		return e.emitUnarySemanticOperation(operation, "sec.enum.to_string", values)
 	case semantic.OpEnumCompare:
 		return e.emitSemanticIntegerOperation(operation, "sec.enum.cmp", "predicate", string(operation.IntegerCompare), values)
 	case semantic.OpUnionConstruct:
@@ -838,7 +897,8 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		fmt.Fprintf(&e.out, "\"sec.fail.bounds\"() {operation = %s} : () -> ()", mlirString(operation.ArrayOperation))
 	case semantic.OpStringByteLength, semantic.OpStringEquals, semantic.OpStringCompare,
 		semantic.OpStringStartsWith, semantic.OpStringEndsWith, semantic.OpStringContains,
-		semantic.OpStringIndexOf, semantic.OpStringLastIndexOf, semantic.OpStringByteAt, semantic.OpStringDecodeNext:
+		semantic.OpStringIndexOf, semantic.OpStringLastIndexOf, semantic.OpStringByteAt, semantic.OpStringDecodeNext,
+		semantic.OpStringSubrangeUnchecked:
 		return e.emitStringValue(operation, values)
 	case semantic.OpInlineAsm:
 		return e.emitInlineAsm(function, operation, values)
@@ -854,7 +914,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitRawPointerCompare(operation, values)
 	case semantic.OpRawPointerRead, semantic.OpRawPointerWrite, semantic.OpRawPointerOffset,
 		semantic.OpRawPointerAddBytes, semantic.OpRawPointerDifference, semantic.OpRawPointerFromUint, semantic.OpRawPointerNull,
-		semantic.OpRawPointerField, semantic.OpRawPointerElement:
+		semantic.OpRawPointerFromPlace, semantic.OpRawPointerField, semantic.OpRawPointerElement:
 		return e.emitRawPointerAccess(operation, values)
 	case semantic.OpStringMaterialize:
 		return e.emitStringMaterialize(function, operation, values)
@@ -874,7 +934,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		semantic.OpPlaceArrayIndexInBounds, semantic.OpPlaceArrayElement, semantic.OpPlaceUnionPayload,
 		semantic.OpReferenceDerefPlace, semantic.OpPlaceRead, semantic.OpPlaceWrite, semantic.OpReferenceBorrowShared,
 		semantic.OpReferenceBorrowMutable, semantic.OpReferenceCopyShared, semantic.OpReferenceMove,
-		semantic.OpReferenceReborrowShared, semantic.OpReferenceReborrowMutable, semantic.OpReferenceIsValid,
+		semantic.OpReferenceReborrowShared, semantic.OpReferenceReborrowMutable, semantic.OpReferenceFromRaw, semantic.OpReferenceIsValid,
 		semantic.OpReferenceGenerationFailure, semantic.OpReferenceEndBorrow, semantic.OpReferenceCompare:
 		return e.emitPlaceReference(function, operation, values, storages)
 	case semantic.OpOwnCopy, semantic.OpOwnMove, semantic.OpOwnCopyFromPlace,
@@ -1476,11 +1536,21 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 		if e.schemaVersion < 20 {
 			return "", &UnsupportedLoweringError{Feature: "raw-pointer types require schema 20"}
 		}
+		// RawPtr[void] has no pointee interpretation (§ 3(3)).
+		if e.isVoid(typeValue.Element) {
+			text = "!sec.raw_ptr<none>"
+			break
+		}
 		element, err := e.typeText(typeValue.Element)
 		if err != nil {
 			return "", err
 		}
 		text = "!sec.raw_ptr<" + element + ">"
+	case semantic.TypeCSignature:
+		if e.schemaVersion < callABISchema {
+			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("C function pointers require schema %d", callABISchema)}
+		}
+		text = "!sec.c_signature<" + mlirString(typeValue.Identity) + ">"
 	case semantic.TypeDynamicArray:
 		if e.schemaVersion < 14 {
 			return "", &UnsupportedLoweringError{Feature: "dynamic-array types require schema 14"}
@@ -1571,7 +1641,7 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 			if index > 0 {
 				cases.WriteString(", ")
 			}
-			fmt.Fprintf(&cases, "#sec.enum_case<ordinal = %d, name = %s, value = %s>", enumCase.ID, mlirString(enumCase.Name), mlirString(enumCase.Value.String()))
+			fmt.Fprintf(&cases, "#sec.enum_case<ordinal = %d, name = %s, value = %s>", enumCase.ID, mlirString(enumCase.Name), mlirString(enumCaseText(enumCase)))
 		}
 		cases.WriteByte(']')
 		text = fmt.Sprintf("!sec.enum<identity = %s, underlying = %s, representation = %s, bitWidth = %d, cases = %s>", mlirString(typeValue.Identity), underlying, mlirString(string(definition.RepresentationKind)), definition.BitWidth, cases.String())
@@ -1812,7 +1882,7 @@ func (e *emitter) scalarKind(id semantic.TypeID) (string, bool) {
 	case semantic.TypeDecimal128:
 		return "decimal128", true
 	case semantic.TypeFloat:
-		return typeValue.Name, typeValue.Name == "float" || typeValue.Name == "float32" || typeValue.Name == "float64"
+		return typeValue.Name, typeValue.Name == "float" || typeValue.Name == "float32" || typeValue.Name == "float64" || typeValue.Name == "c::float" || typeValue.Name == "c::double"
 	case semantic.TypeInt, semantic.TypeUint:
 		return typeValue.Name, typeValue.Name != ""
 	default:

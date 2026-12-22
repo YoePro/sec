@@ -53,6 +53,22 @@ func (a *Analyzer) inferRawPointerReferenceConversion(member *ast.MemberExpressi
 	return result, invalid, true
 }
 
+// formedFromRawPointer reports `pointer.AsRef`, `pointer.AsRefMut`, a holder of
+// such a reference or a borrow taken through one.
+// Rules: rules/memory/raw_pointers.md — § 18A(5)-(6).
+func (a *Analyzer) formedFromRawPointer(value ast.Expression) bool {
+	switch value := value.(type) {
+	case *ast.MemberExpression:
+		_, formed := a.rawReferenceConversions[value]
+		return formed
+	case *ast.Identifier:
+		source, known := a.symbols.lookup(value.Value)
+		return known && source.RawReference
+	}
+	// `ref editor.Field` narrows a raw-formed reference and keeps its contract.
+	return a.resolvedReferencePlans[value].Facts.ProofProvenance == ReferenceProofUnsafeContract
+}
+
 // recordRawPointerOriginBinding remembers the Place an immutable RawPtr[T]
 // binding takes its address from (`place.Ptr`, `r.Ptr` or `(*r).Ptr`; the
 // latter two address the referent), including immutable pointer copy chains.
@@ -63,6 +79,10 @@ func (a *Analyzer) inferRawPointerReferenceConversion(member *ast.MemberExpressi
 func (a *Analyzer) recordRawPointerOriginBinding(name string, value ast.Expression) {
 	defer a.recordRawPointerBindingFact(name)
 	symbol, ok := a.symbols.lookup(name)
+	if ok && symbol.Type.Kind == ReferenceType && a.formedFromRawPointer(value) {
+		symbol.RawReference = true
+		a.symbols.set(name, symbol)
+	}
 	if !ok || symbol.Mutable || symbol.Volatile || symbol.Type.Kind != RawPtrType {
 		return
 	}

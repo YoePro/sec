@@ -14,6 +14,8 @@
 
 P26 targets **planned** `sec.dialect_version = 22 : i32`, successor to planned P25 schema v21. In the checked public rulebook the executable dialect is described as v11; v22 must not be claimed installed before actual prerequisite passes and verifiers exist.
 
+**Not installed (2026-12-22).** Schema 21 already carries these contracts; `sec-mlir-dialect_package26.md` §§ 40-41 maps each proposed name to the operation or attribute in use. The verifiers of § 9 are registered and run on schema-21 modules.
+
 ## § 2. Reuse existing types
 
 Reuse P15 `!sec.place`, `!sec.ref`/`!sec.ref_mut`, P16 slices, P18 owning array, P19 Arena and P24 selected physical representation types. Do not introduce a mandatory `!sec.fat_ref` or universal descriptor type.

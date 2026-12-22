@@ -86,10 +86,16 @@ func ordinarySignatureHelp(analyzer *sema.Analyzer, call *ast.CallExpression, ac
 	function := selected.Function
 	parameters := make([]parameterInformation, 0, len(function.Parameters))
 	labels := make([]string, 0, len(function.Parameters))
-	for _, parameter := range function.Parameters {
+	for _, parameter := range sema.DeclaredParameters(function) {
 		label := initializerParameterLabel(parameter)
 		labels = append(labels, label)
 		parameters = append(parameters, parameterInformation{Label: label})
+	}
+	if function.CVariadic {
+		// Every extra argument of a C variadic call belongs to the bare `...`
+		// (ffi.md § 26).
+		labels = append(labels, "...")
+		parameters = append(parameters, parameterInformation{Label: "..."})
 	}
 	name := function.Name
 	if dot := strings.LastIndex(name, "."); dot >= 0 {

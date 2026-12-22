@@ -104,9 +104,11 @@ LogicalResult OwnReplacePlaceOp::verify() {
     return failure();
   if (getDestructionPlan().empty())
     return emitOpError("requires the old value's destruction plan");
-  // A replaced stored field stays under its owner's registration (package17 section 64).
-  bool field = getPlace().getDefiningOp<PlaceFieldOp>() != nullptr;
-  if (field && getOldCleanupActionId() == 0 && getNewCleanupActionId() == 0)
+  // A replaced stored field, sequence element or whole referent stays under
+  // its owner's registration (package17 section 64; collections.md section 8.4).
+  bool part = isa_and_nonnull<PlaceDerefOp, LoweredTypedAddressOp, PlaceFieldOp, PlaceArrayElementOp, DynamicArrayElementPlaceOp, SliceElementPlaceOp>(
+      getPlace().getDefiningOp());
+  if (part && getOldCleanupActionId() == 0 && getNewCleanupActionId() == 0)
     return success();
   // MD-125: an available replacement keeps the live registration (equal
   // identities); a conditional one also names the alternative new registration.

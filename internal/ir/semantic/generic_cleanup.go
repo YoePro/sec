@@ -52,6 +52,14 @@ func (fb *functionBuilder) ownedCleanupHandlerBindingOf(handler *ast.TryHandler)
 	return registration, ok && fb.owner.concreteRegistration(registration)
 }
 
+// ownedCleanupLoopBindingOf returns the cleanup registration of an owned loop
+// item in the function being built.
+// Rules: rules/memory/destruction.md — §§ 6-8; rules/control-flow/flowcontrol_for.md — § 11.
+func (fb *functionBuilder) ownedCleanupLoopBindingOf(stmt *ast.ForStatement) (sema.ResolvedOwnedCleanupRegistration, bool) {
+	registration, ok := fb.owner.analyzer.ResolvedOwnedCleanupLoopBindingOf(stmt)
+	return registration, ok && fb.owner.concreteRegistration(registration)
+}
+
 func (fb *functionBuilder) ownedCleanupAssignmentOf(stmt *ast.AssignmentStatement) (sema.ResolvedOwnedCleanupAssignment, bool) {
 	assignment, ok := fb.owner.analyzer.ResolvedOwnedCleanupAssignmentOf(stmt)
 	return assignment, ok && fb.owner.concreteRegistration(assignment.Registration)

@@ -1,0 +1,13 @@
+module main
+
+fn main() int {
+    let mut buffer: byte[64]
+    let mut outer := Arena.FromBuffer(ref mut buffer[..])
+    defer {
+        let mut innerBuffer: byte[32]
+        let mut inner := Arena.FromBuffer(ref mut innerBuffer[..])
+        inner.Release()
+    }
+    outer.Release()
+    return 0
+}

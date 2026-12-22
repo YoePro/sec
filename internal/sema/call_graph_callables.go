@@ -52,7 +52,8 @@ type OpenCallableContract struct {
 // Rules: rules/analysis/call_graph.md — "Unknown concrete target", "Callable contract";
 // rules/corrections/applied/types-callable-model-correction-20260816.md — "Required correction".
 func functionTypeGraphContract(typ Type) *OpenCallableContract {
-	if typ.Kind != FunctionType || typ.FunctionReturnType == nil {
+	foreign := typ.Kind == ForeignFunctionType
+	if typ.Kind != FunctionType && !foreign || typ.FunctionReturnType == nil {
 		return nil
 	}
 	contract := &OpenCallableContract{ReturnType: graphTypeIdentity(*typ.FunctionReturnType),
@@ -65,6 +66,10 @@ func functionTypeGraphContract(typ Type) *OpenCallableContract {
 	}
 	if typ.FunctionVariadic && len(contract.Parameters) > 0 {
 		contract.Parameters[len(contract.Parameters)-1].Variadic = true
+	}
+	if foreign {
+		// The C signature is all a C function pointer promises (ffi.md §§ 24, 42).
+		contract.ABI, contract.Provenance = "C", "validated-foreign-function-type"
 	}
 	contract.setIdentity()
 	return contract
@@ -198,6 +203,10 @@ func validGraphCallableContract(contract *OpenCallableContract, scope CallGraphS
 	switch contract.Provenance {
 	case "validated-function-type":
 		if contract.ABI != "Sec" || contract.Receiver != "" || contract.Operation != "" || (contract.Capability != CallableShared && contract.Capability != CallableMutable && contract.Capability != CallableConsuming) {
+			return false
+		}
+	case "validated-foreign-function-type":
+		if contract.ABI != "C" || contract.Receiver != "" || contract.Operation != "" || contract.Capability != CallableShared || len(contract.ExecutionRequirements) != 0 {
 			return false
 		}
 	case "validated-interface-declaration":

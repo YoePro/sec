@@ -73,6 +73,7 @@ func copyClassificationOf(typ Type, visiting map[string]bool) CopyClassification
 		CharType,
 		RuneType,
 		RawPtrType,
+		ForeignFunctionType,
 		InterfaceType,
 		RegisterType,
 		EnumType,

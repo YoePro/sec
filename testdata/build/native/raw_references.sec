@@ -1,0 +1,177 @@
+module main
+
+// RawPtr[T].AsRef and AsRefMut form ordinary references (raw_pointers.md
+// § 18A), and .Ptr takes the address of a local, a parameter or the referent
+// of a safe reference (§ 17(7)).
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+
+type Line struct {
+    From: Point,
+    Name: string,
+    Values: int[3],
+}
+
+fn Address(value: ref mut int) RawPtr[int] {
+    unsafe {
+        return value.Ptr
+    }
+}
+
+fn Same(value: ref mut Line) ref mut Line {
+    return value
+}
+
+fn Whole(value: ref mut int) ref mut int {
+    return value
+}
+
+fn Bump(value: ref mut int) void {
+    *value += 1
+}
+
+fn Next(value: ref int) int {
+    return *value + 1
+}
+
+fn OwnCopy(value: int) int {
+    unsafe {
+        let pointer := value.Ptr
+        return *pointer.AsRef
+    }
+}
+
+fn Scalars() int {
+    let mut n := 40
+    unsafe {
+        let pointer := n.Ptr
+        let editor  := pointer.AsRefMut
+        Bump(editor)
+        *editor += 1
+    }
+    if n != 42 {
+        return 1
+    }
+    unsafe {
+        let pointer := n.Ptr
+        if pointer is null {
+            return 2
+        }
+        let view := pointer.AsRef
+        if *view != 42 || Next(view) != 43 || Next(pointer.AsRef) != 43 {
+            return 3
+        }
+        let again := n.Ptr
+        let other := again.AsRef
+        if view != other {
+            return 4
+        }
+    }
+    return 0
+}
+
+fn Direct() int {
+    let mut n := 5
+    unsafe {
+        if *Address(ref mut n).AsRef != 5 {
+            return 11
+        }
+        *Address(ref mut n).AsRefMut = 9
+        *n.Ptr.AsRefMut += 1
+    }
+    if n != 10 {
+        return 12
+    }
+    *Whole(ref mut n) = 20
+    *Whole(ref mut n) += 1
+    if n != 21 {
+        return 13
+    }
+    return 0
+}
+
+fn Aggregates() int {
+    let mut line  := Line { From: Point { X: 1, Y: 2 }, Name: "abc", Values: [7, 8, 9] }
+    let mut total := 0
+    unsafe {
+        let pointer := line.Ptr
+        let whole   := pointer.AsRef
+        if whole.From.Y != 2 || whole.Name != "abc" {
+            return 21
+        }
+        for i in 0..<3 {
+            total += whole.Values[i] + line.Ptr.AsRef.Values[i]
+        }
+    }
+    if total != 48 {
+        return 22
+    }
+    unsafe {
+        let pointer := line.Ptr
+        let editor  := pointer.AsRefMut
+        editor.From.X = 40
+        editor.Name = "xyz"
+        editor.Values[2] = 1
+        let inner := ref mut editor.From.X
+        Bump(inner)
+    }
+    if line.From.X != 41 || line.Name != "xyz" || line.Values[2] != 1 {
+        return 23
+    }
+    Same(ref mut line).From.Y = 5
+    Same(ref mut line).Values[0] += 3
+    if Same(ref mut line).From.Y != 5 || line.Values[0] != 10 {
+        return 24
+    }
+    return 0
+}
+
+fn Immutable() int {
+    let a         := 5
+    let b         := 6
+    let values    := [1, 2, 3]
+    let mut total := 0
+    unsafe {
+        let first    := a.Ptr
+        let second   := b.Ptr
+        let mut view := first.AsRef
+        if *view != 5 {
+            return 31
+        }
+        view = second.AsRef
+        if *view != 6 {
+            return 32
+        }
+        let start := values.Ptr
+        for i in 0..<3 {
+            total += *start.Offset(i).AsRef
+        }
+    }
+    if total != 6 || OwnCopy(8) != 8 {
+        return 33
+    }
+    return 0
+}
+
+fn main() int {
+    let scalars := Scalars()
+    if scalars != 0 {
+        return scalars
+    }
+    let direct := Direct()
+    if direct != 0 {
+        return direct
+    }
+    let aggregates := Aggregates()
+    if aggregates != 0 {
+        return aggregates
+    }
+    let fixed := Immutable()
+    if fixed != 0 {
+        return fixed
+    }
+    return 26
+}

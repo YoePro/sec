@@ -64,7 +64,7 @@ func (a *Analyzer) conformingViewArgument(parameter, argument Type, known map[st
 	if view.Kind != InterfaceType || len(view.TypeArgs) == 0 || concrete.Kind == InterfaceType || concrete.Kind == ReferenceType {
 		return argument
 	}
-	conformances := concrete.Implements
+	conformances := a.declaredConformances(concrete)
 	if concrete.Kind == GenericType {
 		conformances = nil
 		for _, constraint := range concrete.GenericConstraints {

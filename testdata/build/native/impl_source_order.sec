@@ -1,0 +1,22 @@
+// An init or property may be used by an impl that stands before its own.
+module main
+type Outer struct { n: int }
+impl Outer {
+    type Inner struct { k: int }
+    enum Tag { X, Y }
+    fn Make() Outer.Inner { return new Inner(self.n) }
+}
+    impl Outer.Inner {
+        init(k: int) { self.k = k * 2 }
+        fn Get() int { return self.k }
+        static fn Zero() int { return 0 }
+    }
+fn main() int {
+    let o := Outer { n: 4 }
+    if o.Make().Get() != 8 { return 1 }
+    let i := new Outer.Inner(3)
+    if i.Get() + Outer.Inner.Zero() != 6 { return 2 }
+    let t := Outer.Tag.Y
+    if t != Outer.Tag.Y { return 3 }
+    return 0
+}

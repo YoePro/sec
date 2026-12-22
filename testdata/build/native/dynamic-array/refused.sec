@@ -1,0 +1,42 @@
+module main
+
+// Exit 33: the second fill needs more storage than the process may have.
+
+fn Make(count: uint) Result[int, CollectionError] {
+    let values: int[] := try fill(7, count)
+    let mut i := 0
+    while i < 40 {
+        if values[i] != 7 {
+            return Ok(1)
+        }
+        i += 1
+    }
+    if values.Len != count {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    let good := try Make(40) {
+        Err(_) => {
+            return 9
+        }
+    }
+    if good != 0 {
+        return good
+    }
+    let bad := try Make(4611686018427387904) {
+        Err(e) => {
+            match e {
+                AllocationFailed => {
+                    return 33
+                }
+                _ => {
+                    return 7
+                }
+            }
+        }
+    }
+    return bad
+}

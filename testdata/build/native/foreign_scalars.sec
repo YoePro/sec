@@ -1,0 +1,50 @@
+module main
+
+unsafe extern "C" fn abs(value: c::int) c::int
+unsafe extern "C" fn labs(value: c::long) c::long
+unsafe extern "C" fn copysignf(value: c::float, sign: c::float) c::float
+unsafe extern "C" fn ldexp(value: c::double, by: c::int) c::double
+unsafe extern "C" fn htons(value: c::ushort) c::ushort
+@link_name("toupper")
+unsafe extern "C" fn upper(value: c::int) c::int
+unsafe extern "C" fn calloc(count: c::ulong, size: c::ulong) RawPtr[int64]
+@link_name("free")
+unsafe extern "C" fn release(block: RawPtr[int64]) void
+
+fn magnitude(value: int32) int32 {
+    return int32(unsafe abs(c::int(value)))
+}
+
+// Every call uses the physical contract the C model of the target selects:
+// a narrow unsigned value is zero extended, and each function keeps the
+// symbol its declaration names.
+fn main() int {
+    if magnitude(-9) != 9 {
+        return 1
+    }
+    unsafe {
+        if labs(-7) != 7 {
+            return 2
+        }
+        if copysignf(2.5, -1.0) != -2.5 || ldexp(1.5, 3) != 12.0 {
+            return 3
+        }
+        if htons(258) != 513 {
+            return 4
+        }
+        if upper(97) != 65 {
+            return 5
+        }
+        let block := calloc(4, 8)
+        if block.Read() != 0 {
+            return 6
+        }
+        block.Write(42)
+        let value := block.Read()
+        release(block)
+        if value != 42 {
+            return 7
+        }
+    }
+    return 0
+}

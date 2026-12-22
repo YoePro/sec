@@ -1,0 +1,85 @@
+module main
+
+// Shared and mutable element iteration over fixed arrays, slices and owning
+// dynamic arrays (flowcontrol_for.md §§ 6-7). The exit status names the
+// failing case.
+
+type Item struct {
+    count: int,
+    name:  string,
+}
+
+fn Bump(value: ref mut int) void {
+    *value += 1
+}
+
+fn Total(items: ref Item[]) int {
+    let mut total := 0
+    for ref item in items {
+        total += item.count
+    }
+    return total
+}
+
+fn Raise(values: ref mut int[]) void {
+    for ref mut value in values {
+        *value += 10
+        Bump(value)
+    }
+}
+
+fn Fixed(values: ref mut int[3]) int {
+    let mut last := 0
+    for index, ref mut value in values {
+        *value = *value * 2
+        last += index
+    }
+    return last
+}
+
+fn Dynamic() Result[int, CollectionError] {
+    let mut found: int[] := []
+    try found.Append(1)
+    try found.Append(2)
+    for ref mut value in found {
+        *value *= 5
+    }
+    let mut total := 0
+    for ref value in found {
+        if *value == 5 {
+            continue
+        }
+        total += *value
+    }
+    return Ok(total)
+}
+
+fn main() int {
+    let mut items := [Item{ count: 3, name: "a" }, Item{ count: 4, name: "b" }]
+    if Total(ref items[..]) != 7 {
+        return 1
+    }
+    for ref mut item in items {
+        item.count += 1
+        item.name = "c"
+    }
+    if Total(ref items[..]) != 9 || items[1].name != "c" {
+        return 2
+    }
+    let mut values := [1, 2, 3]
+    Raise(ref mut values[..])
+    if values[0] != 12 || values[2] != 14 {
+        return 3
+    }
+    if Fixed(ref mut values) != 3 || values[1] != 26 {
+        return 4
+    }
+    match Dynamic() {
+        Ok(total) => {
+            return total - 10
+        }
+        Err(_) => {
+            return 9
+        }
+    }
+}

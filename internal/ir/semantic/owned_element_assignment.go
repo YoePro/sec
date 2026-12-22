@@ -16,7 +16,7 @@ func (fb *functionBuilder) assignOwnedElement(stmt *ast.AssignmentStatement, tar
 	if !fb.owner.lowersOwnership() || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return false, nil
 	}
-	if _, stored := fb.ownedStorageOf(elementPathRoot(target)); !stored {
+	if _, stored := fb.ownedStorageOf(fb.elementPathRoot(target)); !stored {
 		return false, nil
 	}
 	return true, fb.writeElementPath(stmt, target, fallible)
@@ -51,9 +51,9 @@ func elementPathBase(expr ast.Expression) ast.Expression {
 
 // elementPathRoot is the root identifier of an element path, or nil.
 // Rules: rules/collections/collections.md — § 8.3.
-func elementPathRoot(expr ast.Expression) ast.Expression {
+func (fb *functionBuilder) elementPathRoot(expr ast.Expression) ast.Expression {
 	for {
-		switch step := expr.(type) {
+		switch step := fb.pathStep(expr).(type) {
 		case *ast.IndexExpression:
 			expr = step.Left
 		case *ast.MemberExpression:
@@ -112,11 +112,13 @@ func (fb *functionBuilder) elementPathPlace(expr ast.Expression, fallible *falli
 		}
 		return place, plans[len(plans)-1].MemberType, nil
 	}
-	switch step := expr.(type) {
+	switch step := fb.pathStep(expr).(type) {
 	case *ast.Identifier:
 		owned, stored := fb.ownedStorageOf(step)
 		if !stored {
-			return builtValue{}, sema.Type{}, fb.unsupported("element path without owned storage or a receiver root", step.Token)
+			typ, _ := fb.owner.analyzer.ResolvedTypeOf(step)
+			place, err := fb.storedRootPlace(step)
+			return place, typ, err
 		}
 		fact, _ := fb.owner.analyzer.ResolvedBindingOf(step)
 		return fb.ownedStoragePlace(owned, step.Token), fact.Type, nil

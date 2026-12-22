@@ -1,0 +1,32 @@
+// State tests observe an owned subject without taking or copying it.
+module main
+static let mut Freed: int := 0
+type Res struct { id: int, }
+impl Res { free { Freed += 1 } }
+enum E error { Bad, }
+type Slot union { Full(Res), Two(Res), Empty, }
+type Box struct { slot: Slot, n: int, }
+fn Open(n: int) Result[Res, E] { if n < 0 { return Err(E.Bad) }
+    return Ok(Res{ id: n }) }
+fn Make(n: int) Slot { return Slot.Full(Res{ id: n }) }
+fn Go() int {
+    let mut a := Slot.Full(Res{ id: 1 })
+    a = Make(1)
+    let mut b := Box{ slot: Slot.Two(Res{ id: 2 }), n: 1 }
+    if a is not Full { return 1 }
+    if b.slot is Full { return 3 }
+    if b.slot is Two { b.n = 5 }
+    if b.n != 5 { return 4 }
+    let r := Open(3)
+    if r is Err { return 5 }
+    if Open(4) is Err { return 6 }
+    if Freed != 2 { return 7 }
+    if Open(-1) is Ok { return 8 }
+    return 0
+}
+fn main() int {
+    let c := Go()
+    if c != 0 { return c }
+    if Freed != 5 { return 20 + Freed }
+    return 0
+}

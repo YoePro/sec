@@ -21,6 +21,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	}
 	if function.Extern {
 		a.validateExternFunction(function, fn)
+		a.recordForeignReferenceParameterFacts(function)
 		if fn.Body == nil {
 			return
 		}
@@ -138,7 +139,11 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 		a.recordReceiverFacts(function)
 	}
 
+	defer a.enterInitializer(function)()
 	a.analyzeBlockStatements(fn.Body)
+	if function.Initializer && a.blockCanFallThrough(fn.Body) {
+		a.checkInitializerComplete(function.Token)
+	}
 	a.setFunctionReferenceSummary(function)
 
 	if !function.Initializer && !a.recoveryInvalid(fn.Body, true) && !a.blockDefinitelyReturns(fn.Body) && function.ReturnType.Kind != VoidType && function.ReturnType.Kind != NeverType {

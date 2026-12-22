@@ -7,6 +7,7 @@ add_mlir_library(SecMLIRAnalysis
   VerifyStrings.cpp
   VerifyStringMaterialization.cpp
   VerifyResolvedLayouts.cpp
+  CallABI.cpp
   VerifyRepresentationLowering.cpp
   LowerValueRepresentations.cpp
   VerifyCheckedIntegerGuards.cpp
@@ -23,6 +24,7 @@ add_mlir_library(SecMLIRAnalysis
   VerifyReferenceTransfers.cpp
   VerifySliceGuards.cpp
   VerifySliceReferences.cpp
+  VerifyPhysicalReferences.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${SEC_MLIR_SOURCE_DIR}/include/sec/Analysis

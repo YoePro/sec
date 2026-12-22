@@ -153,4 +153,45 @@ def Sec_StorageEndDomainOp : Sec_StorageTransitionOp<"storage.end_domain",
 def Sec_StorageReclaimOp : Sec_StorageTransitionOp<"storage.reclaim",
     "Consume the resolved owning-value reclamation plan; never element destruction">;
 
+// Lowering-internal bridges (P24-48): only --sec-lower-dynamic-arrays creates
+// them and --sec-lower-strings discharges them. The emitter never writes them
+// and --sec-check-lowering-support refuses them as input.
+// An address the lowering computed, with its semantic pointee.
+def Sec_LoweredTypedAddressOp : Sec_Op<"lowered.typed_address", [Pure]> {
+  let summary = "Typed view of a lowered address";
+  let arguments = (ins AnyType:$address);
+  let results = (outs AnyType:$pointer);
+  let hasVerifier = 1;
+}
+// A dynamic-epoch reference to `address`, in the domain and epoch of the
+// reference `source`: a callee returned the address of a referent it was lent.
+def Sec_LoweredRebaseReferenceOp : Sec_Op<"lowered.rebase_reference", [Pure]> {
+  let summary = "Dynamic-epoch reference rebuilt around a returned address";
+  let arguments = (ins AnyType:$address, AnyType:$source);
+  let results = (outs AnyType:$reference);
+  let hasVerifier = 1;
+}
+// The address of a static whose LLVM global does not exist yet; its symbol
+// becomes one when the static's physical type is selected.
+def Sec_LoweredStaticAddressOp : Sec_Op<"lowered.static_address", [Pure]> {
+  let summary = "Address of a static named through a Place";
+  let arguments = (ins FlatSymbolRefAttr:$global);
+  let results = (outs AnyType:$address);
+}
+// An integer moved between its semantic type and a signless carrier, extended
+// by the source's signedness or truncated; the caller has checked the range.
+def Sec_LoweredIntCarrierOp : Sec_Op<"lowered.int_carrier", [Pure]> {
+  let summary = "Integer at another carrier width";
+  let arguments = (ins AnyType:$value, BoolAttr:$is_signed);
+  let results = (outs AnyType:$result);
+}
+// Grow the backing of the descriptor at `slot` for `count` more elements;
+// status 0 grown, 1 refused allocation, 2 unrepresentable size.
+def Sec_LoweredGrowDynamicArrayOp : Sec_Op<"lowered.grow_dynamic_array"> {
+  let summary = "Fallible growth of a lowered dynamic-array descriptor";
+  let arguments = (ins AnyType:$slot, AnyType:$context, AnySignlessInteger:$count,
+                       AnySignlessInteger:$stride, AnySignlessInteger:$align);
+  let results = (outs I8:$status);
+}
+
 #endif

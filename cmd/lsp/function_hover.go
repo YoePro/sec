@@ -15,8 +15,11 @@ func functionHoverContents(functions []sema.Function, program *ast.Program, sour
 	lines := make([]string, 0, len(functions)+2)
 	for _, function := range functions {
 		params := make([]string, 0, len(function.Parameters))
-		for _, parameter := range function.Parameters {
+		for _, parameter := range sema.DeclaredParameters(function) {
 			params = append(params, initializerParameterLabel(parameter))
+		}
+		if function.CVariadic {
+			params = append(params, "...")
 		}
 		prefix := "fn"
 		if function.Static {

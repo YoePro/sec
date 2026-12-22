@@ -373,6 +373,9 @@ func subjectExpressionType(analyzer *sema.Analyzer, expr ast.Expression) (sema.T
 	if typ, ok := analyzer.ResolvedTypeOf(expr); ok {
 		return typ, true
 	}
+	if typ, ok := analyzer.RecoveredTypeOf(expr); ok {
+		return typ, true
+	}
 	if identifier, ok := expr.(*ast.Identifier); ok && identifier != nil {
 		token := identifier.Token
 		if binding, ok := analyzer.ResolvedBindingAt(token.File, token.Line, token.Column); ok && binding.Type.Kind != sema.InvalidType && binding.Type.Kind != "" {

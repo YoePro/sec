@@ -6,7 +6,7 @@
 // RUN: test ! -e %t/rejected.mlir
 
 // P16-40 local operation contracts only; whole-function guard/borrow
-// verification remains P16-42/P16-43. There is no physical slice descriptor.
+// verification remains P16-42/P16-43. Before schema 20 there is no physical slice descriptor.
 // OPS: "sec.slice.range_normalize"
 // OPS: "sec.slice.borrow_shared"
 // OPS: "sec.slice.copy_shared"
@@ -22,9 +22,8 @@
 // P32: "sec.slice.range_check"{{.*}}(ui32, si128, ui256) -> (ui32, ui32, i1,
 // P64: "sec.slice.len"{{.*}} -> ui64
 // P64: "sec.slice.range_check"{{.*}}(ui64, si128, ui256) -> (ui64, ui64, i1,
-// BLOCKED: the Sec MLIR -> LLVM track does not lower 'sec.slice.range_normalize' yet
 // BLOCKED: the Sec MLIR -> LLVM track does not lower 'sec.slice.borrow_shared' yet
-// BLOCKED: the Sec MLIR -> LLVM track does not lower 'sec.slice.range_check' yet
+// BLOCKED: the Sec MLIR -> LLVM track does not lower 'sec.slice.borrow_mut' yet
 
 //--- 32.mlir
 

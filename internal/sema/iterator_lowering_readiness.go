@@ -98,9 +98,9 @@ func (a *Analyzer) ValidateIteratorLoweringReadiness(program *ast.Program, modul
 			issue.Reason = "iterator conformance, source, binding or body failed semantic validation"
 		} else if requirement.borrowedView {
 			issue.Reason = "iteration through a borrowed ref mut Iterator[T] view needs runtime interface dispatch, whose view representation is not lowered yet (MD-057)"
-		} else if requirement.genericTemplate {
-			issue.Reason = "iteration over a generic parameter constrained by Iterator[T] is lowered per specialization, and generic specialization lowering is not available yet"
-		} else {
+		} else if !requirement.genericTemplate {
+			// A loop over a constrained parameter resolves its concrete Next
+			// when a specialization is built.
 			issue.Reason = a.iteratorPlanReadinessReason(stmt, requirement)
 		}
 		if issue.Reason != "" {

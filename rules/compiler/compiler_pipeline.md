@@ -1297,7 +1297,7 @@ objects.
 
 § 59(5) The package ceiling of an inspection route is a statement about its output boundary, not about physical lowering or native code generation.
 
-§ 59(6) The default schema stays 11. Explicit schema-12 or schema-13 selection emits only implemented and verified operations, and schema selection never depends on whether the source contains references. MD-084 spellings and MD-085 verification apply. A program failing MD-085 verification is never published, and no metadata is stripped to make a route succeed.
+§ 59(6) The default schema was 11 when this rule was written; since the package 24 acceptance (2026-12-22) every CLI route emits schema 20, the first with the resolved layout table. Explicit schema-12 or schema-13 selection emits only implemented and verified operations, and schema selection never depends on whether the source contains references. MD-084 spellings and MD-085 verification apply. A program failing MD-085 verification is never published, and no metadata is stripped to make a route succeed.
 
 § 59(7) Output is published only after verification (§ 59(2)). A failure leaves an existing output file untouched, and diagnostics distinguish invalid source, target/profile limits, compiler capability gaps and internal correctness failures (§ 2).
 

@@ -126,15 +126,40 @@ func (a *Analyzer) RequiresStringContextOf(function Function) bool {
 			return (site.MayAllocate || site.UnknownAllocation) && site.Kind == ArenaEffectStringMaterialization
 		})
 	}
+	return a.requiresContextIn(a.stringContextRequirements, function)
+}
+
+// requiresContextIn looks function up in a seeded context summary: its own
+// call-graph node, or any node of its declaration when it has none.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 77, 81.
+func (a *Analyzer) requiresContextIn(required map[CallableID]bool, function Function) bool {
 	if _, exists := a.callGraph.Node(callableID(function)); exists {
-		return a.stringContextRequirements[callableID(function)]
+		return required[callableID(function)]
 	}
 	for _, node := range a.callGraph.NodesForDeclaration(function.Token) {
-		if a.stringContextRequirements[node.ID] {
+		if required[node.ID] {
 			return true
 		}
 	}
 	return false
+}
+
+// RequiresDynamicArrayContextOf reports that function needs the ambient
+// context to establish or grow the backing of an owning dynamic array,
+// itself or through a synchronous callee. Below package 18 the native
+// dynamic-array admission gives exactly these callables the hidden context.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 52-58, 77;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 21-27.
+func (a *Analyzer) RequiresDynamicArrayContextOf(function Function) bool {
+	if a == nil || a.callGraph == nil {
+		return false
+	}
+	if a.dynamicArrayContextRequirements == nil {
+		a.dynamicArrayContextRequirements = a.requiredContextClosure(func(site ArenaEffectSite) bool {
+			return (site.MayAllocate || site.UnknownAllocation) && site.Kind == ArenaEffectCollectionGrowth
+		})
+	}
+	return a.requiresContextIn(a.dynamicArrayContextRequirements, function)
 }
 
 // RequiresOwnedArenaContextOf reports that function needs the ambient
@@ -153,15 +178,7 @@ func (a *Analyzer) RequiresOwnedArenaContextOf(function Function) bool {
 			return (site.MayAllocate || site.UnknownAllocation) && (site.Kind == ArenaEffectCreateOwned || site.Kind == ArenaEffectCreateGrowable)
 		})
 	}
-	if _, exists := a.callGraph.Node(callableID(function)); exists {
-		return a.ownedArenaContextRequirements[callableID(function)]
-	}
-	for _, node := range a.callGraph.NodesForDeclaration(function.Token) {
-		if a.ownedArenaContextRequirements[node.ID] {
-			return true
-		}
-	}
-	return false
+	return a.requiresContextIn(a.ownedArenaContextRequirements, function)
 }
 
 // RequiresAllocationContextAt reports the summary of the callable declared

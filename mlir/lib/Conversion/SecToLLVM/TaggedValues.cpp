@@ -299,18 +299,18 @@ std::optional<TaggedLayout> taggedLayout(Type type) {
   TaggedLayout layout;
   if (auto result = dyn_cast<sec::ResultType>(type)) {
     // layout.md § 16(5): Ok = 0, Err = 1 under § 15(9).
-    Type success = physicalType(result.getSuccessType());
-    Type error = physicalType(result.getErrorType());
-    if (!success || !error)
-      return std::nullopt;
+    // Result[void, E] has no Ok payload: only the error shares the area.
     layout.tagType = tagTypeFor(context, 2);
-    layout.payloadTypes[0] = success;
-    layout.payloadTypes[1] = error;
-    auto successFacts = placedSizeAlign(result.getSuccessType());
-    auto errorFacts = placedSizeAlign(result.getErrorType());
-    if (successFacts && errorFacts) {
-      layout.payloadFacts[0] = *successFacts;
-      layout.payloadFacts[1] = *errorFacts;
+    const Type sides[] = {result.getSuccessType(), result.getErrorType()};
+    for (auto [index, side] : llvm::enumerate(sides)) {
+      if (index == 0 && isa<NoneType>(side))
+        continue;
+      Type payload = physicalType(side);
+      if (!payload)
+        return std::nullopt;
+      layout.payloadTypes[index] = payload;
+      if (auto facts = placedSizeAlign(side))
+        layout.payloadFacts[index] = *facts;
     }
   } else if (auto union_ = dyn_cast<sec::UnionType>(type)) {
     // layout.md § 15(2), § 15(9): the tag is the declaration-order index.
@@ -387,8 +387,9 @@ Type physicalType(Type type) {
   if (isa<Float32Type, Float64Type>(type))
     return type;
   // A decimal payload already carries its {coefficient, scale} struct
-  // (sec-lower-decimals runs first; layout.md § 19).
-  if (isa<LLVM::LLVMStructType>(type))
+  // (sec-lower-decimals runs first; layout.md § 19), and a raw pointer is
+  // already an opaque address (sec-lower-strings; raw_pointers.md § 33).
+  if (isa<LLVM::LLVMStructType, LLVM::LLVMPointerType>(type))
     return type;
   if (isa<sec::ResultType, sec::UnionType>(type)) {
     std::optional<TaggedLayout> layout = taggedLayout(type);
@@ -798,6 +799,9 @@ public:
   }
 };
 
+Value constantStaticAddress(ConversionPatternRewriter &rewriter, Value value);
+Value loadStaticElement(ConversionPatternRewriter &rewriter, Value value, Type element);
+
 class StructExtractLowering : public OpConversionPattern<sec::StructExtractOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
@@ -807,6 +811,10 @@ public:
     Type converted = getTypeConverter()->convertType(op.getResult().getType());
     if (!position || !converted)
       return failure();
+    if (Value element = loadStaticElement(rewriter, op.getResult(), physicalType(op.getResult().getType()))) {
+      rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), element, converted));
+      return success();
+    }
     Value element = rewriter.create<LLVM::ExtractValueOp>(
         op.getLoc(), adaptor.getSource(), ArrayRef<int64_t>{*position});
     rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), element, converted));
@@ -1071,6 +1079,430 @@ Value elementAddress(ConversionPatternRewriter &rewriter, Operation *op,
                                       ArrayRef<LLVM::GEPArg>{0, offset});
 }
 
+// The element index extended to i64; bounds are already established.
+Value elementOffset(ConversionPatternRewriter &rewriter, Location location, Value index) {
+  Value offset = signless(rewriter, location, index);
+  if (!offset)
+    return Value();
+  unsigned width = cast<IntegerType>(offset.getType()).getWidth();
+  if (width < 64)
+    return rewriter.create<LLVM::ZExtOp>(location, rewriter.getI64Type(), offset);
+  if (width > 64)
+    return rewriter.create<LLVM::TruncOp>(location, rewriter.getI64Type(), offset);
+  return offset;
+}
+
+// The address of a value projected from an immutable static aggregate, or
+// null: static.load, then array.extract and struct.extract steps. The static
+// never changes, so reading the element at its use equals reading it from the
+// copied aggregate (static.md §§ 15-16).
+Value constantStaticAddress(ConversionPatternRewriter &rewriter, Value value) {
+  Operation *op = value.getDefiningOp();
+  if (!op)
+    return Value();
+  Location location = op->getLoc();
+  auto pointer = LLVM::LLVMPointerType::get(rewriter.getContext());
+  if (auto load = dyn_cast<sec::StaticLoadOp>(op))
+    return load->hasAttr("sec.static_constant")
+               ? Value(rewriter.create<LLVM::AddressOfOp>(location, pointer, load.getGlobal()))
+               : Value();
+  if (auto extract = dyn_cast<sec::ArrayExtractOp>(op)) {
+    Type type = physicalType(extract.getArray().getType());
+    Value base = type ? constantStaticAddress(rewriter, extract.getArray()) : Value();
+    Value index = base ? rewriter.getRemappedValue(extract.getIndex()) : Value();
+    Value offset = index ? elementOffset(rewriter, location, index) : Value();
+    return offset ? Value(rewriter.create<LLVM::GEPOp>(location, pointer, type, base, ArrayRef<LLVM::GEPArg>{0, offset}))
+                  : Value();
+  }
+  if (auto extract = dyn_cast<sec::StructExtractOp>(op)) {
+    auto structType = dyn_cast<sec::StructType>(extract.getSource().getType());
+    std::optional<FieldPlacement> placement = structType ? structPlacement(structType) : std::nullopt;
+    if (!placement || extract.getField() >= placement->positions.size())
+      return Value();
+    Value base = constantStaticAddress(rewriter, extract.getSource());
+    return base ? Value(rewriter.create<LLVM::GEPOp>(
+                      location, pointer, placement->type, base,
+                      ArrayRef<LLVM::GEPArg>{0, static_cast<int32_t>(placement->positions[extract.getField()])}))
+                : Value();
+  }
+  return Value();
+}
+
+// Whether an aggregate value is only projected or measured, so none of its
+// users needs the whole copy when its address is known.
+bool onlyProjected(Value value) {
+  return llvm::all_of(value.getUsers(), [](Operation *user) {
+    return isa<sec::ArrayExtractOp, sec::StructExtractOp, sec::ArrayLenOp, sec::ArrayIndexInBoundsOp>(user);
+  });
+}
+
+// Whether a projection crosses a packed record, whose fields carry no
+// natural alignment (struct.md § 15A).
+bool crossesPacked(Value value) {
+  for (Operation *op = value.getDefiningOp(); op; op = op->getOperand(0).getDefiningOp()) {
+    if (isa<sec::StaticLoadOp>(op))
+      return false;
+    auto body = dyn_cast_or_null<LLVM::LLVMStructType>(physicalType(op->getOperand(0).getType()));
+    if (body && body.isPacked())
+      return true;
+  }
+  return false;
+}
+
+// Reads a projection of an immutable static at its address, or null when the
+// value is no such projection. An aggregate step whose users only project it
+// further reads nothing: they address the static themselves.
+Value loadStaticElement(ConversionPatternRewriter &rewriter, Value value, Type element) {
+  if (!element)
+    return Value();
+  Value root = value;
+  while (Operation *step = root.getDefiningOp()) {
+    if (!isa<sec::ArrayExtractOp, sec::StructExtractOp>(step))
+      break;
+    root = step->getOperand(0);
+  }
+  auto load = root.getDefiningOp<sec::StaticLoadOp>();
+  if (!load || !load->hasAttr("sec.static_constant"))
+    return Value();
+  if (isa<LLVM::LLVMArrayType, LLVM::LLVMStructType>(element) && onlyProjected(value))
+    return rewriter.create<LLVM::UndefOp>(value.getLoc(), element);
+  Value address = constantStaticAddress(rewriter, value);
+  if (!address)
+    return Value();
+  return rewriter.create<LLVM::LoadOp>(value.getLoc(), element, address, crossesPacked(value) ? 1 : 0);
+}
+
+class StaticLoadLowering : public OpConversionPattern<sec::StaticLoadOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StaticLoadOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Type type = getTypeConverter()->convertType(op.getResult().getType());
+    if (!type)
+      return failure();
+    if (op->hasAttr("sec.static_constant") && onlyProjected(op.getResult())) {
+      rewriter.replaceOpWithNewOp<LLVM::UndefOp>(op, type);
+      return success();
+    }
+    Value address = rewriter.create<LLVM::AddressOfOp>(
+        op.getLoc(), LLVM::LLVMPointerType::get(rewriter.getContext()), op.getGlobal());
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(op, type, address);
+    return success();
+  }
+};
+
+class StaticStoreLowering : public OpConversionPattern<sec::StaticStoreOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StaticStoreOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Value address = rewriter.create<LLVM::AddressOfOp>(
+        op.getLoc(), LLVM::LLVMPointerType::get(rewriter.getContext()), op.getGlobal());
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, adaptor.getValue(), address);
+    return success();
+  }
+};
+
+// Appends the leaves of a scalar-array initializer in index order.
+bool flattenLeaves(Attribute tree, Type scalar, SmallVectorImpl<Attribute> &leaves) {
+  if (auto items = dyn_cast<ArrayAttr>(tree))
+    return llvm::all_of(items, [&](Attribute item) { return flattenLeaves(item, scalar, leaves); });
+  auto leaf = dyn_cast<StringAttr>(tree);
+  if (!leaf)
+    return false;
+  StringRef text = leaf.getValue();
+  if (auto floatType = dyn_cast<FloatType>(scalar)) {
+    APInt bits;
+    if (!text.consume_front("bits:") || text.getAsInteger(10, bits) || bits.getActiveBits() > floatType.getWidth())
+      return false;
+    leaves.push_back(FloatAttr::get(scalar, APFloat(floatType.getFloatSemantics(), bits.zextOrTrunc(floatType.getWidth()))));
+    return true;
+  }
+  auto integer = dyn_cast<IntegerType>(scalar);
+  if (!integer)
+    return false;
+  APInt value = text == "true"    ? APInt(integer.getWidth(), 1)
+                : text == "false" ? APInt(integer.getWidth(), 0)
+                                  : APInt(integer.getWidth(), text, 10);
+  leaves.push_back(IntegerAttr::get(scalar, value));
+  return true;
+}
+
+// The constant attribute of a scalar or of nested fixed arrays of one scalar.
+Attribute scalarInitializer(Type physical, Attribute tree) {
+  SmallVector<int64_t> shape;
+  Type scalar = physical;
+  while (auto array = dyn_cast<LLVM::LLVMArrayType>(scalar)) {
+    shape.push_back(array.getNumElements());
+    scalar = array.getElementType();
+  }
+  if (!isa<IntegerType, FloatType>(scalar))
+    return Attribute();
+  SmallVector<Attribute> leaves;
+  if (!flattenLeaves(tree, scalar, leaves))
+    return Attribute();
+  if (shape.empty())
+    return leaves.size() == 1 ? leaves.front() : Attribute();
+  auto tensor = RankedTensorType::get(shape, scalar);
+  if (static_cast<int64_t>(leaves.size()) != tensor.getNumElements())
+    return Attribute();
+  return DenseElementsAttr::get(tensor, leaves);
+}
+
+// Builds a static initializer value inside a global's constant region; the
+// semantic type gives each struct field its physical position, and padding
+// stays zero.
+Value buildStaticInitializer(OpBuilder &builder, Location location, Type semantic, Attribute tree) {
+  while (auto named = dyn_cast<sec::NamedType>(semantic))
+    semantic = named.getBase();
+  Type physical = physicalType(semantic);
+  if (!physical)
+    return Value();
+  if (Attribute constant = scalarInitializer(physical, tree))
+    return builder.create<LLVM::ConstantOp>(location, physical, constant);
+  if (auto leaf = dyn_cast<DictionaryAttr>(tree)) {
+    // A string is its {data, bytes} descriptor over a literal global
+    // (layout.md § 20(6)); an empty one keeps the null address.
+    auto bytes = leaf.getAs<IntegerAttr>("bytes");
+    auto descriptor = dyn_cast<LLVM::LLVMStructType>(physical);
+    if (!bytes || !descriptor || descriptor.getBody().size() != 2 || !isa<IntegerType>(descriptor.getBody()[1]))
+      return Value();
+    Value text = builder.create<LLVM::ZeroOp>(location, physical);
+    if (auto literal = leaf.getAs<FlatSymbolRefAttr>("literal"))
+      text = builder.create<LLVM::InsertValueOp>(
+          location, text, builder.create<LLVM::AddressOfOp>(location, descriptor.getBody()[0], literal),
+          ArrayRef<int64_t>{0});
+    Value count = builder.create<LLVM::ConstantOp>(
+        location, descriptor.getBody()[1], IntegerAttr::get(descriptor.getBody()[1], bytes.getInt()));
+    return builder.create<LLVM::InsertValueOp>(location, text, count, ArrayRef<int64_t>{1});
+  }
+  auto items = dyn_cast<ArrayAttr>(tree);
+  if (!items)
+    return Value();
+  Value value = builder.create<LLVM::ZeroOp>(location, physical);
+  auto insert = [&](Type component, Attribute item, int64_t position) {
+    Value part = buildStaticInitializer(builder, location, component, item);
+    if (part)
+      value = builder.create<LLVM::InsertValueOp>(location, value, part, ArrayRef<int64_t>{position});
+    return static_cast<bool>(part);
+  };
+  if (auto array = dyn_cast<sec::ArrayType>(semantic)) {
+    for (auto [index, item] : llvm::enumerate(items))
+      if (!insert(array.getElementType(), item, index))
+        return Value();
+    return value;
+  }
+  auto structType = dyn_cast<sec::StructType>(semantic);
+  std::optional<FieldPlacement> placement = structType ? structPlacement(structType) : std::nullopt;
+  if (!placement || placement->positions.size() != items.size())
+    return Value();
+  for (auto [index, item] : llvm::enumerate(items))
+    if (!insert(cast<sec::StructFieldAttr>(structType.getFields()[index]).getType(), item, placement->positions[index]))
+      return Value();
+  return value;
+}
+
+// Whether a value of this type holds a Result or union anywhere, so that the
+// bytes of its initializer depend on the active variant.
+bool holdsTagged(Type semantic) {
+  while (auto named = dyn_cast<sec::NamedType>(semantic))
+    semantic = named.getBase();
+  if (isa<sec::ResultType, sec::UnionType>(semantic))
+    return true;
+  if (auto array = dyn_cast<sec::ArrayType>(semantic))
+    return holdsTagged(array.getElementType());
+  if (auto structType = dyn_cast<sec::StructType>(semantic))
+    return llvm::any_of(structType.getFields(), [](Attribute field) {
+      return holdsTagged(cast<sec::StructFieldAttr>(field).getType());
+    });
+  return false;
+}
+
+// The byte offset of one element of a physical struct on the target.
+std::optional<uint64_t> elementOffset(LLVM::LLVMStructType type, unsigned position) {
+  if (!currentFacts || !currentFacts->dataLayout)
+    return std::nullopt;
+  LLVM::TypeToLLVMIRTranslator translator(currentFacts->context);
+  auto *translated = dyn_cast_or_null<llvm::StructType>(translator.translateType(type));
+  if (!translated || position >= translated->getNumElements())
+    return std::nullopt;
+  return currentFacts->dataLayout->getStructLayout(translated)->getElementOffset(position).getFixedValue();
+}
+
+// Places constant parts at their byte offsets in a packed struct of `size`
+// bytes whose padding is zero.
+Value assembleStatic(OpBuilder &builder, Location location, ArrayRef<std::pair<uint64_t, Value>> parts, uint64_t size) {
+  MLIRContext *context = builder.getContext();
+  auto byte = IntegerType::get(context, 8);
+  SmallVector<Type> elements;
+  SmallVector<int64_t> positions;
+  uint64_t end = 0;
+  for (auto [offset, part] : parts) {
+    std::optional<std::pair<uint64_t, uint64_t>> facts = currentFacts->sizeAlign(part.getType());
+    if (!facts || offset < end)
+      return Value();
+    if (offset > end)
+      elements.push_back(LLVM::LLVMArrayType::get(byte, offset - end));
+    positions.push_back(static_cast<int64_t>(elements.size()));
+    elements.push_back(part.getType());
+    end = offset + facts->first;
+  }
+  if (end > size)
+    return Value();
+  if (end < size)
+    elements.push_back(LLVM::LLVMArrayType::get(byte, size - end));
+  Value value = builder.create<LLVM::ZeroOp>(location, LLVM::LLVMStructType::getLiteral(context, elements, /*isPacked=*/true));
+  for (auto [part, position] : llvm::zip(parts, positions))
+    value = builder.create<LLVM::InsertValueOp>(location, value, part.second, ArrayRef<int64_t>{position});
+  return value;
+}
+
+// Builds a static initializer that holds a Result or union. The shared
+// payload area has one physical type for every variant, so the constant
+// spells the active variant's own bytes at the same offsets instead: its tag,
+// its payload and zero padding (layout.md §§ 15(9), 16(5)).
+Value buildTaggedStatic(OpBuilder &builder, Location location, Type semantic, Attribute tree) {
+  while (auto named = dyn_cast<sec::NamedType>(semantic))
+    semantic = named.getBase();
+  std::optional<std::pair<uint64_t, uint64_t>> facts = placedSizeAlign(semantic);
+  if (!facts)
+    return Value();
+  if (!holdsTagged(semantic))
+    return buildStaticInitializer(builder, location, semantic, tree);
+  SmallVector<std::pair<uint64_t, Value>> parts;
+  auto add = [&](std::optional<uint64_t> offset, Type component, Attribute item) {
+    Value part = offset ? buildTaggedStatic(builder, location, component, item) : Value();
+    if (part)
+      parts.emplace_back(*offset, part);
+    return static_cast<bool>(part);
+  };
+  // Named fields placed like a struct of them.
+  auto addFields = [&](uint64_t base, ArrayRef<Type> fields, const FieldPlacement &placement, Attribute item) {
+    auto items = dyn_cast<ArrayAttr>(item);
+    auto physical = dyn_cast<LLVM::LLVMStructType>(placement.type);
+    if (!items || !physical || items.size() != fields.size())
+      return false;
+    for (auto [index, field] : llvm::enumerate(fields)) {
+      std::optional<uint64_t> offset = elementOffset(physical, placement.positions[index]);
+      if (!offset || !add(base + *offset, field, items[index]))
+        return false;
+    }
+    return true;
+  };
+  if (auto array = dyn_cast<sec::ArrayType>(semantic)) {
+    auto items = dyn_cast<ArrayAttr>(tree);
+    std::optional<std::pair<uint64_t, uint64_t>> element = placedSizeAlign(array.getElementType());
+    if (!items || !element)
+      return Value();
+    for (auto [index, item] : llvm::enumerate(items))
+      if (!add(index * element->first, array.getElementType(), item))
+        return Value();
+    return assembleStatic(builder, location, parts, facts->first);
+  }
+  if (auto structType = dyn_cast<sec::StructType>(semantic)) {
+    SmallVector<Type> fields;
+    for (Attribute field : structType.getFields())
+      fields.push_back(cast<sec::StructFieldAttr>(field).getType());
+    std::optional<FieldPlacement> placement = structPlacement(structType);
+    if (!placement || !addFields(0, fields, *placement, tree))
+      return Value();
+    return assembleStatic(builder, location, parts, facts->first);
+  }
+  auto leaf = dyn_cast<DictionaryAttr>(tree);
+  auto name = leaf ? leaf.getAs<StringAttr>("variant") : StringAttr();
+  std::optional<TaggedLayout> layout = taggedLayout(semantic);
+  if (!name || !layout)
+    return Value();
+  std::optional<uint32_t> key;
+  Type payload;
+  SmallVector<Type> fields;
+  if (auto result = dyn_cast<sec::ResultType>(semantic)) {
+    key = name == "Ok" ? 0 : 1;
+    payload = *key == 0 ? result.getSuccessType() : result.getErrorType();
+  } else {
+    for (Attribute attribute : cast<sec::UnionType>(semantic).getVariants()) {
+      auto variant = cast<sec::UnionVariantAttr>(attribute);
+      if (variant.getName() != name)
+        continue;
+      key = variant.getIndex();
+      payload = variant.getPayload();
+      for (Attribute field : variant.getFields())
+        fields.push_back(cast<sec::UnionFieldAttr>(field).getType());
+    }
+  }
+  if (!key)
+    return Value();
+  parts.emplace_back(0, builder.create<LLVM::ConstantOp>(location, layout->tagType, IntegerAttr::get(layout->tagType, *key)));
+  if (Attribute item = leaf.get("payload")) {
+    std::optional<uint64_t> area = elementOffset(layout->structType, 1);
+    if (!area)
+      return Value();
+    if (!fields.empty()) {
+      std::optional<FieldPlacement> placement = placeFields(builder.getContext(), fields, std::nullopt, std::nullopt);
+      if (!placement || !addFields(*area, fields, *placement, item))
+        return Value();
+    } else if (!payload || !add(area, payload, item)) {
+      return Value();
+    }
+  }
+  return assembleStatic(builder, location, parts, facts->first);
+}
+
+// Every aggregate static sec-lower-static-storage kept becomes one internal
+// global of its physical type with a constant initializer.
+LogicalResult lowerAggregateStatics(ModuleOp module) {
+  SmallVector<sec::StaticGlobalOp> globals;
+  module.walk([&](sec::StaticGlobalOp op) { globals.push_back(op); });
+  for (sec::StaticGlobalOp global : globals) {
+    Type semantic = global.getType();
+    while (auto named = dyn_cast<sec::NamedType>(semantic))
+      semantic = named.getBase();
+    Type physical = physicalType(semantic);
+    Attribute tree = global->getAttr("sec.static_initializer");
+    auto unsupported = [&] {
+      return global.emitError() << "the Sec MLIR -> LLVM track does not lower static storage of " << global.getType() << " yet";
+    };
+    if (!physical || !tree)
+      return unsupported();
+    OpBuilder builder(global);
+    if (holdsTagged(semantic)) {
+      std::optional<std::pair<uint64_t, uint64_t>> facts = placedSizeAlign(semantic);
+      if (!facts)
+        return unsupported();
+      // The value's type follows the active variant, so it is built before the
+      // global that owns it.
+      auto lowered = builder.create<LLVM::GlobalOp>(global.getLoc(), physical, !global.getIsMutable(),
+                                                    LLVM::Linkage::Internal, global.getSymName(), Attribute());
+      Block *block = builder.createBlock(&lowered.getInitializerRegion());
+      builder.setInsertionPointToStart(block);
+      Value value = buildTaggedStatic(builder, global.getLoc(), semantic, tree);
+      if (!value)
+        return unsupported();
+      builder.create<LLVM::ReturnOp>(global.getLoc(), value);
+      lowered.setGlobalType(value.getType());
+      lowered.setAlignment(facts->second);
+      global.erase();
+      continue;
+    }
+    Attribute constant = scalarInitializer(physical, tree);
+    auto lowered = builder.create<LLVM::GlobalOp>(global.getLoc(), physical, !global.getIsMutable(),
+                                                  LLVM::Linkage::Internal, global.getSymName(), constant);
+    if (auto structType = dyn_cast<sec::StructType>(semantic))
+      if (std::optional<FieldPlacement> placement = structPlacement(structType); placement && placement->align)
+        lowered.setAlignment(placement->align);
+    if (!constant) {
+      Block *block = builder.createBlock(&lowered.getInitializerRegion());
+      builder.setInsertionPointToStart(block);
+      Value value = buildStaticInitializer(builder, global.getLoc(), semantic, tree);
+      if (!value)
+        return unsupported();
+      builder.create<LLVM::ReturnOp>(global.getLoc(), value);
+    }
+    global.erase();
+  }
+  return success();
+}
+
 class ArrayExtractLowering : public OpConversionPattern<sec::ArrayExtractOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
@@ -1080,6 +1512,10 @@ public:
     Type converted = getTypeConverter()->convertType(op.getResult().getType());
     if (!type || !converted)
       return failure();
+    if (Value element = loadStaticElement(rewriter, op.getResult(), type.getElementType())) {
+      rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), element, converted));
+      return success();
+    }
     Value address = elementAddress(rewriter, op, type, adaptor.getArray(), adaptor.getIndex());
     if (!address)
       return failure();
@@ -1314,6 +1750,37 @@ public:
   }
 };
 
+class StorageInitEmptyLowering : public OpConversionPattern<sec::StorageInitEmptyOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StorageInitEmptyOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto empty = sec::emptyUnionState(cast<sec::StorageType>(op.getStorage().getType()).getElementType());
+    if (!empty)
+      return op.emitError("the tag of this union has no value left for its empty state");
+    Value tag = rewriter.create<LLVM::ConstantOp>(
+        op.getLoc(), empty->first, rewriter.getIntegerAttr(empty->first, empty->second));
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, tag, adaptor.getStorage());
+    return success();
+  }
+};
+
+class StorageIsEmptyLowering : public OpConversionPattern<sec::StorageIsEmptyOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::StorageIsEmptyOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    auto empty = sec::emptyUnionState(cast<sec::StorageType>(op.getStorage().getType()).getElementType());
+    if (!empty)
+      return op.emitError("the tag of this union has no value left for its empty state");
+    Value tag = rewriter.create<LLVM::LoadOp>(op.getLoc(), empty->first, adaptor.getStorage());
+    Value state = rewriter.create<LLVM::ConstantOp>(
+        op.getLoc(), empty->first, rewriter.getIntegerAttr(empty->first, empty->second));
+    rewriter.replaceOpWithNewOp<LLVM::ICmpOp>(op, LLVM::ICmpPredicate::eq, tag, state);
+    return success();
+  }
+};
+
 // Convert the complete CFG, including Result/union merge arguments of a value
 // match or try, together with the signature; the upstream function pattern
 // converts only the entry block.
@@ -1378,7 +1845,7 @@ bool isTaggedOperation(Operation *op) {
              sec::UnionUnwrapPayloadOp, sec::UnionUnwrapFieldOp, sec::PlaceStorageOp,
              sec::PlaceArrayIndexInBoundsOp, sec::ReprProjectFieldOp, sec::ReprProjectElementOp,
              sec::ReprProjectVariantOp, sec::ReprLoadValidatedOp, sec::ReprStoreValidatedOp,
-             sec::ReprDischargeOp>(op);
+             sec::ReprDischargeOp, sec::StaticLoadOp, sec::StaticStoreOp>(op);
 }
 
 // The verified target data layout (sec.target_data_layout) and the complete
@@ -1433,6 +1900,8 @@ struct LowerTaggedValuesPass
       return WalkResult::interrupt();
     });
     if (deferred.wasInterrupted())
+      return signalPassFailure();
+    if (failed(lowerAggregateStatics(getOperation())))
       return signalPassFailure();
     TypeConverter converter;
     converter.addConversion([](Type type) { return type; });
@@ -1525,7 +1994,7 @@ struct LowerTaggedValuesPass
                  TaggedStorageDeclareLowering,
                  TaggedStorageWriteLowering<sec::StorageInitOp>,
                  TaggedStorageWriteLowering<sec::StorageStoreOp>,
-                 TaggedStorageLoadLowering, TaggedFunctionLowering,
+                 TaggedStorageLoadLowering, StorageInitEmptyLowering, StorageIsEmptyLowering, TaggedFunctionLowering,
                  StructConstructLowering, StructExtractLowering,
                  StructReplaceFieldLowering, StructSpreadFieldsLowering,
                  ArrayConstructLowering, ArrayDefaultLowering, ArrayFillLowering, ArrayLenLowering,
@@ -1534,7 +2003,7 @@ struct LowerTaggedValuesPass
                  PlaceArrayIndexInBoundsLowering, ReprProjectFieldLowering,
                  ReprProjectElementLowering, ReprProjectVariantLowering,
                  ReprLoadValidatedLowering, ReprStoreValidatedLowering,
-                 ReprDischargeLowering>(converter, context);
+                 ReprDischargeLowering, StaticLoadLowering, StaticStoreLowering>(converter, context);
     populateCallOpTypeConversionPattern(patterns, converter);
     populateReturnOpTypeConversionPattern(patterns, converter);
     populateBranchOpInterfaceTypeConversionPattern(patterns, converter);
@@ -1602,6 +2071,14 @@ static Type resolveRawPointee(Type type, unsigned width) {
     return LLVM::LLVMStructType::getLiteral(
         context, {LLVM::LLVMPointerType::get(context), IntegerType::get(context, width)});
   });
+  // A stored raw pointer is its address (raw_pointers.md § 33).
+  converter.addConversion([context](sec::RawPtrType) -> Type { return LLVM::LLVMPointerType::get(context); });
+  // An Arena value is {base, cursor, capacity, allocator} (layout.md § 21(8)).
+  converter.addConversion([context, width](sec::ArenaType) -> Type {
+    auto pointer = LLVM::LLVMPointerType::get(context);
+    auto count = IntegerType::get(context, width);
+    return LLVM::LLVMStructType::getLiteral(context, {pointer, count, count, pointer});
+  });
   converter.addConversion([context](sec::DecimalType) -> Type {
     return LLVM::LLVMStructType::getLiteral(context, {IntegerType::get(context, 64), IntegerType::get(context, 32)});
   });
@@ -1616,6 +2093,20 @@ static Type resolveRawPointee(Type type, unsigned width) {
   });
   Type resolved = converter.convertType(type);
   return resolved ? resolved : type;
+}
+
+// The tag type and the value one past the last variant, which marks union
+// storage that holds nothing yet (default_values.md § 37); none when the tag
+// has no value left.
+std::optional<std::pair<IntegerType, uint64_t>> sec::emptyUnionState(Type type) {
+  auto union_ = dyn_cast<sec::UnionType>(type);
+  if (!union_)
+    return std::nullopt;
+  uint64_t state = union_.getVariants().size();
+  IntegerType tag = tagTypeFor(type.getContext(), state);
+  if (state >> tag.getWidth())
+    return std::nullopt;
+  return std::make_pair(tag, state);
 }
 
 // The physical LLVM type of a struct or fixed-array raw-pointer pointee in

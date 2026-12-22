@@ -1,0 +1,33 @@
+// Static storage without a written type reads storage declared after it.
+module main
+static let A := B + 1
+static let B := C * 2
+static let C := 5
+let L := M
+let M := 3
+static let F := G
+static let G := 1.5
+type K struct { n: int }
+static let P := K { n: A }
+type Config struct { n: int }
+static let mut hits: int := 0
+impl Config {
+    static let Base := Config.Step * 2
+    static let Step := 21
+    static property Total: int {
+        get { return Config.Base + hits }
+        set value { hits = value }
+    }
+}
+fn Check(value: int, want: int, code: int) int {
+    if value == want { return 0 }
+    return code
+}
+fn main() int {
+    let mut bad := Check(A, 11, 1) + Check(L, 3, 2) + Check(P.n, 11, 4) + Check(Config.Total, 42, 8)
+    Config.Total = 7
+    bad += Check(Config.Total, 49, 16)
+    let f := F
+    if f != 1.5 { bad += 32 }
+    return bad
+}

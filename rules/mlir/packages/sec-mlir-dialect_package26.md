@@ -289,6 +289,19 @@ sec.descriptor.project_selected
 
 Reuse existing operations rather than register synonyms where actual in-tree dialect already expresses the identical contract. Introduce typed plan/proof attributes, not ad-hoc stringly typed flags. There is no universal pointer descriptor type.
 
+**Resolution 2026-12-22.** No schema 22 is installed: schema 21 already expresses every contract above, and this section forbids synonyms.
+
+| Proposed | Used instead |
+|---|---|
+| typed physical plan and LayoutID | `sec.layout` on the operation, naming a `sec.layouts` record with its `reference_policy` |
+| typed proof set | `validity_policy`, `validity_proof`, `provenance`, `address_stability`, `invalidation_domain`, `epoch_dependency` |
+| `sec.ref_repr.check_epoch` | `sec.ref.is_valid` with `sec.fail.reference_generation` |
+| `sec.ref_repr.check_spatial` | `sec.place.array_index_in_bounds`, `sec.array.index_in_bounds`, `sec.slice.index_in_bounds`, `sec.slice.range_check` |
+| `sec.ref_repr.guarded_access` | `sec.place.read` / `sec.place.write` below the validated `sec.place.deref` |
+| `sec.descriptor.materialize_selected`, `.project_selected` | the slice, string and array operations that already form and read those descriptors |
+
+Every borrow, reborrow, copy and move of a safe reference or slice carries `sec.layout`, and so does any other producer of a direct reference with its own facts, such as `sec.arena.new` and the unwrap of its Result. An Arena-backed slice carries none until MD-167 is decided.
+
 ## § 41. Physical lowering passes
 
 Register staged passes or equivalent deterministic boundaries:
@@ -301,6 +314,17 @@ Register staged passes or equivalent deterministic boundaries:
 ```
 
 Do not run these merely because a package number is high. Require actual verified P24 layouts and P15/P16/P18/P19 facts; require P25 plan only for its ABI crossing. Reject any residual unsupported selected high-level operation before physical emission.
+
+**Resolution 2026-12-22.** The four boundaries exist under these names:
+
+| Boundary | Implementation |
+|---|---|
+| resolve representation | `layout.SelectReferencePolicy`, whose result the Semantic IR attaches as the layout record |
+| verify physical plans | `Module.ReferencePhysicalPlanOf` in the Semantic IR verifier, and `--sec-verify-physical-references` |
+| lower validity | `--sec-lower-strings` (epoch test) and `--sec-lower-failure-endpoints` (stale edge) |
+| lower selected descriptors | `--sec-lower-references`, `--sec-lower-strings` and `--sec-lower-dynamic-arrays` |
+
+`--sec-check-lowering-support` rejects whatever remains.
 
 ## § 42. Required verifiers
 
@@ -316,7 +340,7 @@ Extend P15 reference guards, P16 slice guards, P18 storage transitions, P19 Aren
 
 ## § 43. Physical reference verifier
 
-Check representation policy identity, correct layout/target, source reference kind, nonnull scalar safety, alignment, valid type/active variant, borrow authority, exact provenance, spatial narrowing, epoch/domain agreement, pin/relocation dependencies, safe address space, check dominance and invalidation barriers. Forbid ref fabricated from RawPtr, copy of mutable holder, status-null encoding, obsolete generation reused after domain end and metadata stronger than proved.
+Check representation policy identity, correct layout/target, source reference kind, nonnull scalar safety, alignment, valid type/active variant, borrow authority, exact provenance, spatial narrowing, epoch/domain agreement, pin/relocation dependencies, safe address space, check dominance and invalidation barriers. Forbid ref fabricated from RawPtr except by `sec.ref.from_raw` with its unsafe-caller proof (amended 2026-12-22, `raw_pointers.md` § 18A), copy of mutable holder, status-null encoding, obsolete generation reused after domain end and metadata stronger than proved.
 
 ## § 44. Physical descriptor verifier
 

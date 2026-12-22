@@ -68,7 +68,9 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	}
 	if stmt.Body != nil {
 		a.enterLoopBodyFacts()
+		leaveBinding := a.enterOwnedLoopBinding(stmt)
 		a.analyzeBlockStatements(stmt.Body)
+		leaveBinding()
 		endFirstIteration()
 	}
 	a.activeCollectionIterations = a.activeCollectionIterations[:activeIterations]
@@ -167,6 +169,7 @@ func (a *Analyzer) analyzeForIterable(stmt *ast.ForStatement) {
 //   - rules/control-flow/flowcontrol_for.md — §6 "Shared element iteration", §7 "Mutable element iteration"
 //   - rules/memory/borrowing.md — §§ 8.1(11), 14.5(2), 18(4)
 func (a *Analyzer) registerForBindingBorrows(stmt *ast.ForStatement) {
+	a.recordSequenceLoopBorrow(stmt)
 	place, ok := a.resolvePlace(stmt.Iterable)
 	if !ok {
 		return
@@ -454,9 +457,17 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 				// published like a method receiver's so Semantic IR consumes
 				// them instead of fabricating an identity (flowcontrol_for.md
 				// § 37; package15.md §§ 47-48).
-				a.recordReferencePlan(iterable, place, next.ReceiverMutable, true, expressionToken(iterable))
+				if iterableType.Kind == ReferenceType {
+					// A reference holder is reborrowed for each call.
+					a.recordReferenceUse(iterable, ReferenceUsePass, place, next.ReceiverMutable, expressionToken(iterable))
+				} else {
+					a.recordReferencePlan(iterable, place, next.ReceiverMutable, true, expressionToken(iterable))
+				}
 			} else {
 				plan.DestroysTemporary = !TriviallyDestructible(dereferenceType(iterableType))
+				// Each iteration borrows the loop-owned storage of the retained
+				// temporary, exactly as it borrows reusable storage.
+				a.recordLoopTemporaryBorrowPlan(iterable, iterableType, next.ReceiverMutable)
 			}
 			if stmt.Bindings[0].Discard {
 				plan.Binding = ForIteratorDiscardBinding
@@ -477,6 +488,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 				// callable exactly like an explicit method call.
 				if !a.summaryPass && a.callGraphPathReachable {
 					a.callGraph.addCall(a.currentCallable, next, stmt.Token, CallDispatchStaticMethod, CallExecutionSynchronous)
+					a.recordGenericInstantiation(next, stmt.Token)
 				}
 			}
 			a.resolvedForIterations[stmt] = plan

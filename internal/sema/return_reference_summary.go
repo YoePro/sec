@@ -80,22 +80,45 @@ func (a *Analyzer) ReturnReferenceSummaryOf(function Function) (ReturnReferenceS
 	return summary, true
 }
 
-// recordCallReferenceFacts publishes the caller-side facts of a direct
-// reference returned by a call, instantiated from the callee's
+// ReturnedArenaReference reports whether the reference a function returns as
+// the success value of a Result lies in an Arena its caller lends (dynamic),
+// and whether another return hands over a reference that does not (mixed).
+// Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/layout.md — § 22(6).
+func ReturnedArenaReference(function Function) (dynamic, mixed bool) {
+	if function.ReturnType.Kind != ResultType || len(function.ReturnType.TypeArgs) != 2 || !typeCarriesReferenceOrigin(function.ReturnType.TypeArgs[0]) {
+		return false, false
+	}
+	return len(function.ReturnOrigin.Arena) != 0, len(function.ReturnOrigin.Arena) != 0 && function.ReturnOrigin.ArenaMixed
+}
+
+// recordCallReferenceFacts publishes the caller-side facts of a reference
+// returned by a call, itself or as the success value of a Result, instantiated from the callee's
 // returned-origin summary over the actual arguments (package15.md § 62).
 func (a *Analyzer) recordCallReferenceFacts(call *ast.CallExpression, function Function, origin localReferenceOrigin) {
+	returned := function.ReturnType
+	success := returned.Kind == ResultType && len(returned.TypeArgs) == 2 && returned.TypeArgs[0].Kind == ReferenceType
+	if success {
+		returned = returned.TypeArgs[0]
+	}
 	// A returned StringView is a shared borrow of its origin (MD-126).
-	if a.summaryPass || function.ReturnType.Kind != ReferenceType && function.ReturnType.Kind != StringViewType || origin.Unknown {
+	if a.summaryPass || returned.Kind != ReferenceType && returned.Kind != StringViewType || origin.Unknown {
 		return
+	}
+	if success && (len(origin.Arena) != 0 || origin.ArenaMixed) {
+		return // recordCallOkReference states the facts of an Arena's reference
 	}
 	place, ok := placeFromReferenceOrigin(origin, "")
 	if !ok {
 		return
 	}
+	if success {
+		a.resolvedCallOkReferences[call] = a.referenceFactsForPlace(place, returned.ReferenceMutable, call.Token)
+		return
+	}
 	if a.resolvedCallReferences == nil {
 		a.resolvedCallReferences = map[*ast.CallExpression]ReferenceFacts{}
 	}
-	a.resolvedCallReferences[call] = a.referenceFactsForPlace(place, function.ReturnType.ReferenceMutable, call.Token)
+	a.resolvedCallReferences[call] = a.referenceFactsForPlace(place, returned.ReferenceMutable, call.Token)
 }
 
 // ResolvedCallReferenceOf returns the caller-side facts of the direct

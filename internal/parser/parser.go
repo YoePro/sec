@@ -84,6 +84,8 @@ type ParseResult struct {
 
 type Parser struct {
 	recoveredSyntax []ast.Node
+	// nestedImpls are the impls written inside the current top-level impl.
+	nestedImpls []*ast.ImplStatement
 	// syntaxRanges is opt-in source provenance, independent of semantic analysis.
 	// Rules: rules/tooling/formatter.md — §5.
 	syntaxRanges map[ast.Node]SyntaxRange
@@ -329,11 +331,13 @@ func (p *Parser) parseTopLevelItem(program *ast.Program, hasStatements, atFileSt
 	if parsedStatementPresent(stmt) {
 		program.Statements = append(program.Statements, stmt)
 		p.attachDocumentation(documentation, stmt)
+		p.takeNestedImpls(program)
 		p.endRecoveryEpisode()
 		p.nextToken()
 		return true
 	}
 
+	p.nestedImpls = nil
 	recovery := p.skipStatement()
 	if isDeclarationStart(start.Type) {
 		program.Statements = append(program.Statements, p.invalidDeclaration(start, diagnosticStart, recovery))
@@ -3343,6 +3347,9 @@ func (p *Parser) parseExternFunctionDeclaration() *ast.FunctionDeclaration {
 	fn.Token = externToken
 	fn.Extern = true
 	fn.ABI = abi
+	if fn.CVariadic != nil && abi != "C" {
+		p.addError("C variadic marker `...` requires an extern \"C\" declaration at %d:%d", fn.CVariadic.Line, fn.CVariadic.Column)
+	}
 	if fn.ExecutionRequirements != nil {
 		p.addError("require clauses are not permitted on foreign function declarations at %d:%d", fn.ExecutionRequirements.Token.Line, fn.ExecutionRequirements.Token.Column)
 		fn.ExecutionRequirements.Invalid = true
@@ -3386,9 +3393,13 @@ func (p *Parser) parseFunctionSignature(allowVariadic bool) *ast.FunctionDeclara
 	}
 	fn.ParameterOpen = p.curToken
 
-	fn.Parameters = p.parseParameters(allowVariadic)
+	fn.Parameters = p.parseSignatureParameters(allowVariadic, &fn.CVariadic)
 	if fn.Parameters == nil {
 		return nil
+	}
+	if fn.CVariadic != nil && allowVariadic {
+		p.addError("C variadic marker `...` belongs only to an extern \"C\" declaration at %d:%d", fn.CVariadic.Line, fn.CVariadic.Column)
+		fn.CVariadic = nil
 	}
 
 	p.parseRequiredFunctionReturnType(fn)
@@ -3512,12 +3523,44 @@ func (p *Parser) skipGenericParameterList() RecoveryEvent {
 // only to ordinary Sec function/method declarations under
 // rules/declarations/functions.md sections 28, 36, and 41; initializers and
 // lambdas intentionally pass false until their own rulebooks permit them.
+// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
+func (p *Parser) parseParameters(allowVariadic bool) []*ast.Parameter {
+	var marker *lexer.Token
+	parameters := p.parseSignatureParameters(allowVariadic, &marker)
+	if marker != nil {
+		p.addError("C variadic marker `...` belongs only to an extern \"C\" declaration at %d:%d", marker.Line, marker.Column)
+	}
+	return parameters
+}
+
+// parseCVariadicMarker reads the bare `...` of a C variadic signature, which
+// must close the parameter list. After a marker elsewhere it returns nil at the
+// next parameter, which still belongs to the declaration.
+// Rules: rules/platform/ffi.md — §§ 26, 51; rules/compiler/parser_recovery.md — §§ 7, 28.
+func (p *Parser) parseCVariadicMarker() *lexer.Token {
+	p.nextToken()
+	marker := p.curToken
+	p.skipPeekComments()
+	if p.peekToken.Type == lexer.COMMA {
+		p.nextToken()
+		p.skipPeekComments()
+	}
+	if p.peekToken.Type != lexer.RPAREN {
+		p.addError("C variadic marker `...` must be last in the parameter list at %d:%d", marker.Line, marker.Column)
+		return nil
+	}
+	p.nextToken()
+	return &marker
+}
+
+// parseSignatureParameters parses a parameter list and the bare final `...`
+// of a C variadic signature; the caller decides whether the marker is legal.
 // Recovery audit: Nil is an explicit failed-list sentinel, distinct from a valid empty list.
 // Callable/signature/init/lambda callers reject that incomplete header and their enclosing
 // statement/member/expression owner retains invalid syntax with a recovery event. Recoverable
 // missing parameter types are retained individually.
-// Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
-func (p *Parser) parseParameters(allowVariadic bool) []*ast.Parameter {
+// Rules: rules/platform/ffi.md — §§ 26, 51; rules/foundations/grammar.md § 33.
+func (p *Parser) parseSignatureParameters(allowVariadic bool, cVariadic **lexer.Token) []*ast.Parameter {
 	defer p.withRecoveryContext(RecoveryContextParameters)()
 	parameters := []*ast.Parameter{}
 
@@ -3531,6 +3574,15 @@ func (p *Parser) parseParameters(allowVariadic bool) []*ast.Parameter {
 
 	for {
 		p.skipPeekComments()
+		if p.peekToken.Type == lexer.SPREAD {
+			marker := p.parseCVariadicMarker()
+			if marker == nil {
+				p.endRecoveryEpisode()
+				continue
+			}
+			*cVariadic = marker
+			return parameters
+		}
 		consuming := false
 		if p.peekToken.Type == lexer.CONSUME_ARROW {
 			p.nextToken()
@@ -4805,6 +4857,13 @@ func (p *Parser) parseTypeReferenceCore() *ast.TypeReference {
 
 	if p.atForeignQualifier() {
 		foreign := p.parseForeignQualifiedName()
+		if foreign.Form == contextualCallback {
+			p.addDiagnostic(compilerdiagnostics.ParserInvalidTypeReference, foreign.Token, nil, &foreign.Token,
+				"c::callback(callable) is an expression, not a type; the type of its value is c::fn(...) R")
+			foreign.Valid = false
+		} else if foreign.Form != "" {
+			return p.parseForeignFunctionTypeReference(foreign)
+		}
 		ref := &ast.TypeReference{Token: foreign.Token, Name: foreign.Name, ForeignSeparators: foreign.Separators}
 		if !foreign.Valid {
 			return p.markInvalidTypeReference(ref)

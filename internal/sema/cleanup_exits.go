@@ -111,10 +111,34 @@ func (a *Analyzer) recordCleanupBlockExit(id CleanupScopeID, block *ast.BlockSta
 	a.recordCleanupExit(CleanupExitFallthrough, block.Token, id, []CleanupScopeID{id}, a.cleanupFlow.roots[a.currentCallable] == id, nil, "")
 }
 
-// enterCleanupLoop marks the scope a loop's break/continue return to.
+// enterCleanupLoop marks the scope a loop's break/continue return to and the
+// Places that hold nothing on entry.
 func (a *Analyzer) enterCleanupLoop() func() {
+	previous := a.unavailableAtLoopEntry
+	entry := make(map[string]bool, len(previous)+len(a.moved))
+	for place := range previous {
+		entry[place] = true
+	}
+	for place := range a.moved {
+		entry[place] = true
+	}
+	a.unavailableAtLoopEntry = entry
 	a.cleanupFlow.loopEntries = append(a.cleanupFlow.loopEntries, a.currentCleanupScope)
-	return func() { a.cleanupFlow.loopEntries = a.cleanupFlow.loopEntries[:len(a.cleanupFlow.loopEntries)-1] }
+	return func() {
+		a.unavailableAtLoopEntry = previous
+		a.cleanupFlow.loopEntries = a.cleanupFlow.loopEntries[:len(a.cleanupFlow.loopEntries)-1]
+	}
+}
+
+// reassignedPerIteration turns the state an assignment replaces into a
+// conditional one when the Place held nothing on entry to an enclosing loop: a
+// later iteration meets the value an earlier one stored.
+// Rules: rules/memory/destruction.md — §§ 13.3(5), 20(1)–(3).
+func (a *Analyzer) reassignedPerIteration(key string, previous CleanupPreviousValue) CleanupPreviousValue {
+	if previous == CleanupPreviousUnavailable && a.unavailableAtLoopEntry[key] {
+		return CleanupPreviousConditional
+	}
+	return previous
 }
 
 // recordCleanupJump records break/continue: it leaves every scope up to the

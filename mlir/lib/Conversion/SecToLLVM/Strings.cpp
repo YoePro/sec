@@ -16,7 +16,9 @@
 #include "sec/Conversion/SecToLLVM/Passes.h"
 #include "../SecToCore/ScalarContainers.h"
 #include "PhysicalTypes.h"
+#include "DynamicArrays.h"
 #include "OwnedArenas.h"
+#include "../../Analysis/ReferenceFacts.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
@@ -78,17 +80,24 @@ bool isStringCarrier(Type type) {
 // Whether a storage element is a value this pass gives a stack slot: a
 // string descriptor, a raw pointer (raw_pointers.md § 33) or an owned Arena
 // value (layout.md § 21(8)).
-bool isSlotCarrier(Type type) {
-  return isStringCarrier(type) || isa<sec::RawPtrType, sec::ArenaType>(type);
+bool isPointerCarrier(Type type) {
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  return isa<sec::RawPtrType>(type);
 }
 
-// Whether a Place operation names a string local's slot itself, with no
-// field, element or payload projection (operators.md § 29.9; MD-039).
+bool isSlotCarrier(Type type) {
+  return isStringCarrier(type) || isPointerCarrier(type) || isa<sec::ArenaType>(type) || sec::isEpochReferenceType(type);
+}
+
+// Whether a Place operation names the slot of a string local, or of a local
+// holding a dynamic-epoch reference, itself, with no field, element or payload
+// projection (operators.md § 29.9; MD-039; references.md § 3.4(5)).
 bool isStringSlotPlace(Operation *op) {
   Value place = isa<sec::PlaceStorageOp>(op) ? op->getResult(0) : op->getOperand(0);
   auto type = dyn_cast<sec::PlaceType>(place.getType());
   auto root = place.getDefiningOp<sec::PlaceStorageOp>();
-  return type && root && isStringCarrier(type.getElementType()) && root.getAddressSpace() == "ordinary";
+  return type && root && (isStringCarrier(type.getElementType()) || sec::isEpochReferenceType(type.getElementType())) && root.getAddressSpace() == "ordinary";
 }
 
 // The interim provider plan of owned Arena backing until the MD-151
@@ -164,8 +173,8 @@ bool isStringOperation(Operation *op) {
   if (sec::isLoweredOwnedArenaOperation(op))
     return true;
   if (auto convert = dyn_cast<sec::NamedConvertOp>(op))
-    return isStringCarrier(convert.getValue().getType());
-  if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringEqualsOp,
+    return isStringCarrier(convert.getValue().getType()) || isPointerCarrier(convert.getValue().getType());
+  if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringSubrangeUncheckedOp, sec::StringEqualsOp,
           sec::StringCompareOp, sec::StringStartsWithOp, sec::StringEndsWithOp,
           sec::StringContainsOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
           sec::StringByteAtOp, sec::StringDecodeNextOp>(op))
@@ -183,7 +192,8 @@ bool isStringOperation(Operation *op) {
   return isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp, sec::AsmOp,
              sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
              sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
-             sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp>(op);
+             sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
+             sec::LoweredTypedAddressOp, sec::LoweredRebaseReferenceOp, sec::LoweredIntCarrierOp, sec::LoweredGrowDynamicArrayOp>(op);
 }
 
 // Bridge a signless count to the op's semantic uint result; the checked
@@ -224,6 +234,33 @@ private:
   ModuleOp module;
   std::map<std::string, LLVM::GlobalOp, std::less<>> globals;
 };
+
+// Replaces each {string = "text"} leaf of a static initializer with the
+// symbol and byte count of its literal global; an empty string has none.
+Attribute resolveStringLeaves(LiteralTable &literals, Attribute tree) {
+  MLIRContext *context = tree.getContext();
+  if (auto items = dyn_cast<ArrayAttr>(tree)) {
+    SmallVector<Attribute> resolved;
+    for (Attribute item : items)
+      resolved.push_back(resolveStringLeaves(literals, item));
+    return ArrayAttr::get(context, resolved);
+  }
+  auto leaf = dyn_cast<DictionaryAttr>(tree);
+  // The payload of an active variant.
+  if (Attribute payload = leaf ? leaf.get("payload") : Attribute()) {
+    NamedAttrList fields(leaf);
+    fields.set("payload", resolveStringLeaves(literals, payload));
+    return fields.getDictionary(context);
+  }
+  auto text = leaf ? leaf.getAs<StringAttr>("string") : StringAttr();
+  if (!text)
+    return tree;
+  Builder builder(context);
+  SmallVector<NamedAttribute> fields{builder.getNamedAttr("bytes", builder.getI64IntegerAttr(text.getValue().size()))};
+  if (!text.getValue().empty())
+    fields.push_back(builder.getNamedAttr("literal", FlatSymbolRefAttr::get(literals.global(text.getValue()))));
+  return builder.getDictionaryAttr(fields);
+}
 
 // Builds the module-private helpers on first use.
 class Helpers {
@@ -775,6 +812,21 @@ llvm.func private @__sec_string_decode_next(%a: !llvm.ptr, %n: IN, %o: IN) -> !l
   // __sec_digits_u128 extracts with 32-bit limbs and 64-bit division only.
   // __sec_encode_scalars writes the UTF-8 text of n chars (each the code
   // point U+0000 + c) or runes (§§ 57(7), 59-61).
+  // __sec_scalars_length is the byte count of that text without writing it.
+  // __sec_string_concat_mixed_try is __sec_string_concat_try over parts
+  // {data, count, kind}: kind 0 is count UTF-8 bytes, 1 count chars and 2
+  // count runes of runtime length, measured first and encoded in place, so
+  // the materialization still allocates exactly once (P23 § 19; § 73);
+  // __sec_string_concat_mixed is its panic policy.
+  // __sec_dynamic_array_grow(slot, state, count, stride > 0, align) gives
+  // the {data, len, capacity, allocator} descriptor at slot room for count
+  // more elements (P18 §§ 63-67; layout.md § 21(7)): the new capacity is the
+  // larger of twice the old one, 4 and len + count, or exactly len + count
+  // when the larger extent is unrepresentable. Status 0 has published the
+  // new backing with the elements copied and the context as allocator; 2 is
+  // an unrepresentable extent (InvalidSize) and 1 a refused allocation
+  // (OutOfMemory), both with the descriptor unchanged. The old backing stays
+  // in the Arena until it is destroyed.
   LLVM::LLVMFuncOp arena(StringRef name) {
     if (auto existing = module.lookupSymbol<LLVM::LLVMFuncOp>(name))
       return existing;
@@ -856,6 +908,53 @@ llvm.func private @__sec_arena_destroy(%s: !llvm.ptr) {
   %empty = llvm.mlir.zero : !llvm.struct<(ptr, ptr, ptr)>
   llvm.store %empty, %s : !llvm.struct<(ptr, ptr, ptr)>, !llvm.ptr
   llvm.return
+}
+llvm.func private @__sec_dynamic_array_grow(%slot: !llvm.ptr, %s: !llvm.ptr, %count: IN, %stride: IN, %align: IN) -> i8 {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %four = llvm.mlir.constant(4 : IN) : IN
+  %grown = llvm.mlir.constant(0 : i8) : i8
+  %refused = llvm.mlir.constant(1 : i8) : i8
+  %invalid = llvm.mlir.constant(2 : i8) : i8
+  %datap = llvm.getelementptr %slot[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %lenp = llvm.getelementptr %slot[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %capp = llvm.getelementptr %slot[0, 2] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %allp = llvm.getelementptr %slot[0, 3] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN, IN, ptr)>
+  %data = llvm.load %datap : !llvm.ptr -> !llvm.ptr
+  %len = llvm.load %lenp : !llvm.ptr -> IN
+  %cap = llvm.load %capp : !llvm.ptr -> IN
+  %ones = llvm.sub %zero, %one : IN
+  %largest = llvm.lshr %ones, %one : IN
+  %limit = llvm.udiv %largest, %stride : IN
+  %need = llvm.add %len, %count : IN
+  %nowrap = llvm.icmp "uge" %need, %len : IN
+  %within = llvm.icmp "ule" %need, %limit : IN
+  %sized = llvm.and %nowrap, %within : i1
+  llvm.cond_br %sized, ^choose, ^oversized
+^oversized:
+  llvm.return %invalid : i8
+^choose:
+  %twice = llvm.shl %cap, %one : IN
+  %small = llvm.icmp "ult" %twice, %four : IN
+  %least = llvm.select %small, %four, %twice : i1, IN
+  %more = llvm.icmp "ugt" %least, %need : IN
+  %fits = llvm.icmp "ule" %least, %limit : IN
+  %roomy = llvm.and %more, %fits : i1
+  %capacity = llvm.select %roomy, %least, %need : i1, IN
+  %bytes = llvm.mul %capacity, %stride : IN
+  %fresh = llvm.call @__sec_arena_alloc(%s, %bytes, %align) : (!llvm.ptr, IN, IN) -> !llvm.ptr
+  %null = llvm.mlir.zero : !llvm.ptr
+  %failed = llvm.icmp "eq" %fresh, %null : !llvm.ptr
+  llvm.cond_br %failed, ^full, ^publish
+^full:
+  llvm.return %refused : i8
+^publish:
+  %used = llvm.mul %len, %stride : IN
+  "llvm.intr.memcpy"(%fresh, %data, %used) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  llvm.store %fresh, %datap : !llvm.ptr, !llvm.ptr
+  llvm.store %capacity, %capp : IN, !llvm.ptr
+  llvm.store %s, %allp : !llvm.ptr, !llvm.ptr
+  llvm.return %grown : i8
 }
 llvm.func private @__sec_arena_owned_create(%cap: IN, %growable: i1) -> !llvm.struct<(ptr, i8)> {
   %null = llvm.mlir.zero : !llvm.ptr
@@ -1186,6 +1285,131 @@ llvm.func private @__sec_string_concat(%s: !llvm.ptr, %parts: !llvm.ptr, %count:
 ^trap:
   "llvm.intr.trap"() : () -> ()
   llvm.unreachable
+}
+llvm.func private @__sec_string_concat_mixed_try(%s: !llvm.ptr, %parts: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN, i8)> {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %ok = llvm.mlir.constant(0 : i8) : i8
+  %invalid = llvm.mlir.constant(1 : i8) : i8
+  %oom = llvm.mlir.constant(2 : i8) : i8
+  %nullp = llvm.mlir.zero : !llvm.ptr
+  llvm.br ^sum(%zero, %zero : IN, IN)
+^sum(%i: IN, %total: IN):
+  %more = llvm.icmp "ult" %i, %count : IN
+  llvm.cond_br %more, ^add, ^sized
+^add:
+  %lp = llvm.getelementptr %parts[%i, 1] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN, i8)>
+  %units = llvm.load %lp : !llvm.ptr -> IN
+  %mkp = llvm.getelementptr %parts[%i, 2] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN, i8)>
+  %mk = llvm.load %mkp : !llvm.ptr -> i8
+  %mtext = llvm.icmp "eq" %mk, %ok : i8
+  llvm.cond_br %mtext, ^measured(%units : IN), ^measure
+^measure:
+  %mdp = llvm.getelementptr %parts[%i, 0] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN, i8)>
+  %md = llvm.load %mdp : !llvm.ptr -> !llvm.ptr
+  %mwide = llvm.icmp "eq" %mk, %oom : i8
+  %encoded = llvm.call @__sec_scalars_length(%md, %units, %mwide) : (!llvm.ptr, IN, i1) -> IN
+  llvm.br ^measured(%encoded : IN)
+^measured(%len: IN):
+  %grown = llvm.add %total, %len : IN
+  %over = llvm.icmp "ult" %grown, %total : IN
+  %ni = llvm.add %i, %one : IN
+  llvm.cond_br %over, ^fail(%invalid : i8), ^sum(%ni, %grown : IN, IN)
+^sized:
+  %empty = llvm.icmp "eq" %total, %zero : IN
+  llvm.cond_br %empty, ^done(%nullp, %zero : !llvm.ptr, IN), ^allocate
+^allocate:
+  %data = llvm.call @__sec_arena_alloc(%s, %total, %one) : (!llvm.ptr, IN, IN) -> !llvm.ptr
+  %failed = llvm.icmp "eq" %data, %nullp : !llvm.ptr
+  llvm.cond_br %failed, ^fail(%oom : i8), ^copy(%zero, %zero : IN, IN)
+^copy(%j: IN, %at: IN):
+  %left = llvm.icmp "ult" %j, %count : IN
+  llvm.cond_br %left, ^piece, ^done(%data, %total : !llvm.ptr, IN)
+^piece:
+  %sp = llvm.getelementptr %parts[%j, 0] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN, i8)>
+  %np = llvm.getelementptr %parts[%j, 1] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN, i8)>
+  %src = llvm.load %sp : !llvm.ptr -> !llvm.ptr
+  %n = llvm.load %np : !llvm.ptr -> IN
+  %dst = llvm.getelementptr %data[%at] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %kp = llvm.getelementptr %parts[%j, 2] : (!llvm.ptr, IN) -> !llvm.ptr, !llvm.struct<(ptr, IN, i8)>
+  %k = llvm.load %kp : !llvm.ptr -> i8
+  %text = llvm.icmp "eq" %k, %ok : i8
+  llvm.cond_br %text, ^bytes, ^encode
+^bytes:
+  "llvm.intr.memcpy"(%dst, %src, %n) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  llvm.br ^written(%n : IN)
+^encode:
+  %wide = llvm.icmp "eq" %k, %oom : i8
+  %put = llvm.call @__sec_encode_scalars(%dst, %src, %n, %wide) : (!llvm.ptr, !llvm.ptr, IN, i1) -> IN
+  llvm.br ^written(%put : IN)
+^written(%size: IN):
+  %nat = llvm.add %at, %size : IN
+  %nj = llvm.add %j, %one : IN
+  llvm.br ^copy(%nj, %nat : IN, IN)
+^done(%p: !llvm.ptr, %bytes: IN):
+  %u = llvm.mlir.undef : !llvm.struct<(ptr, IN, i8)>
+  %d0 = llvm.insertvalue %p, %u[0] : !llvm.struct<(ptr, IN, i8)>
+  %d1 = llvm.insertvalue %bytes, %d0[1] : !llvm.struct<(ptr, IN, i8)>
+  %d2 = llvm.insertvalue %ok, %d1[2] : !llvm.struct<(ptr, IN, i8)>
+  llvm.return %d2 : !llvm.struct<(ptr, IN, i8)>
+^fail(%status: i8):
+  %f = llvm.mlir.zero : !llvm.struct<(ptr, IN, i8)>
+  %f2 = llvm.insertvalue %status, %f[2] : !llvm.struct<(ptr, IN, i8)>
+  llvm.return %f2 : !llvm.struct<(ptr, IN, i8)>
+}
+llvm.func private @__sec_string_concat_mixed(%s: !llvm.ptr, %parts: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN)> {
+  %r = llvm.call @__sec_string_concat_mixed_try(%s, %parts, %count) : (!llvm.ptr, !llvm.ptr, IN) -> !llvm.struct<(ptr, IN, i8)>
+  %status = llvm.extractvalue %r[2] : !llvm.struct<(ptr, IN, i8)>
+  %zero = llvm.mlir.constant(0 : i8) : i8
+  %good = llvm.icmp "eq" %status, %zero : i8
+  llvm.cond_br %good, ^ok, ^trap
+^ok:
+  %p = llvm.extractvalue %r[0] : !llvm.struct<(ptr, IN, i8)>
+  %n = llvm.extractvalue %r[1] : !llvm.struct<(ptr, IN, i8)>
+  %u = llvm.mlir.undef : !llvm.struct<(ptr, IN)>
+  %d0 = llvm.insertvalue %p, %u[0] : !llvm.struct<(ptr, IN)>
+  %d1 = llvm.insertvalue %n, %d0[1] : !llvm.struct<(ptr, IN)>
+  llvm.return %d1 : !llvm.struct<(ptr, IN)>
+^trap:
+  "llvm.intr.trap"() : () -> ()
+  llvm.unreachable
+}
+llvm.func private @__sec_scalars_length(%src: !llvm.ptr, %n: IN, %wide: i1) -> IN {
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %none = llvm.mlir.constant(0 : IN) : IN
+  %c80 = llvm.mlir.constant(128 : i32) : i32
+  %c800 = llvm.mlir.constant(2048 : i32) : i32
+  %c10000 = llvm.mlir.constant(65536 : i32) : i32
+  llvm.br ^loop(%none, %none : IN, IN)
+^loop(%i: IN, %total: IN):
+  %done = llvm.icmp "uge" %i, %n : IN
+  llvm.cond_br %done, ^exit, ^step
+^step:
+  llvm.cond_br %wide, ^rune, ^char
+^rune:
+  %rp = llvm.getelementptr %src[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i32
+  %r = llvm.load %rp : !llvm.ptr -> i32
+  llvm.br ^size(%r : i32)
+^char:
+  %cp = llvm.getelementptr %src[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %c = llvm.load %cp : !llvm.ptr -> i8
+  %cw = llvm.zext %c : i8 to i32
+  llvm.br ^size(%cw : i32)
+^size(%scalar: i32):
+  %a2 = llvm.icmp "uge" %scalar, %c80 : i32
+  %a3 = llvm.icmp "uge" %scalar, %c800 : i32
+  %a4 = llvm.icmp "uge" %scalar, %c10000 : i32
+  %z2 = llvm.zext %a2 : i1 to IN
+  %z3 = llvm.zext %a3 : i1 to IN
+  %z4 = llvm.zext %a4 : i1 to IN
+  %t1 = llvm.add %total, %one : IN
+  %t2 = llvm.add %t1, %z2 : IN
+  %t3 = llvm.add %t2, %z3 : IN
+  %t4 = llvm.add %t3, %z4 : IN
+  %i1 = llvm.add %i, %one : IN
+  llvm.br ^loop(%i1, %t4 : IN, IN)
+^exit:
+  llvm.return %total : IN
 }
 llvm.func private @__sec_utf8_encode(%buf: !llvm.ptr, %r: i32) -> IN {
   %c80 = llvm.mlir.constant(128 : i32) : i32
@@ -1837,6 +2061,26 @@ public:
   }
 };
 
+// The subrange is {data + start, end - start} over the source's backing; core
+// proved the range, so an empty result never reads its address.
+class SubrangeLowering : public StringPattern<sec::StringSubrangeUncheckedOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::StringSubrangeUncheckedOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Value start = bridge(rewriter, loc, adaptor.getStart(), shared.plan.count);
+    Value end = bridge(rewriter, loc, adaptor.getEnd(), shared.plan.count);
+    Value data = rewriter.create<LLVM::ExtractValueOp>(loc, adaptor.getSource(), ArrayRef<int64_t>{0});
+    data = rewriter.create<LLVM::GEPOp>(loc, data.getType(), rewriter.getI8Type(), data, ValueRange{start});
+    Value bytes = rewriter.create<LLVM::SubOp>(loc, end, start);
+    Value value = rewriter.create<LLVM::UndefOp>(loc, shared.plan.descriptor);
+    value = rewriter.create<LLVM::InsertValueOp>(loc, value, data, ArrayRef<int64_t>{0});
+    rewriter.replaceOpWithNewOp<LLVM::InsertValueOp>(op, value, bytes, ArrayRef<int64_t>{1});
+    return success();
+  }
+};
+
 // string.Ptr is the descriptor's data field; the address of an empty string
 // is the null pointer that is never read (layout.md § 20(6)).
 class DataPtrLowering : public StringPattern<sec::StringDataPtrOp> {
@@ -1889,6 +2133,8 @@ Type rawPointee(Type pointee, const StringPlan &plan, Operation *op) {
     return IntegerType::get(context, 32);
   if (isa<sec::StringType>(pointee))
     return plan.descriptor;
+  if (isa<sec::ArenaType>(pointee))
+    return arenaValue(plan);
   if (isa<sec::DecimalType, sec::Decimal128Type>(pointee))
     return LLVM::LLVMStructType::getLiteral(
         context, {IntegerType::get(context, isa<sec::DecimalType>(pointee) ? 64 : 128), IntegerType::get(context, 32)});
@@ -1934,6 +2180,13 @@ Type pointeeOf(Value pointer) {
   return cast<sec::RawPtrType>(pointer.getType()).getElementType();
 }
 
+// The alignment sec-lower-references proved for a packed or explicitly placed
+// field; zero is the pointee's ABI alignment (layout.md § 47.5).
+unsigned accessAlignment(Operation *op) {
+  auto align = op->getAttrOfType<IntegerAttr>("sec.access_alignment");
+  return align ? static_cast<unsigned>(align.getInt()) : 0;
+}
+
 // Read/Write load and store the pointee at its ABI alignment with no
 // non-null, dereferenceable or alias facts (raw_pointers.md §§ 11-12, 33).
 class RawPtrReadLowering : public StringPattern<sec::RawPtrReadOp> {
@@ -1945,7 +2198,7 @@ public:
     Type machine = rawPointee(pointeeOf(op.getPointer()), shared.plan, op);
     if (!machine)
       return failure();
-    Value value = rewriter.create<LLVM::LoadOp>(loc, machine, adaptor.getPointer());
+    Value value = rewriter.create<LLVM::LoadOp>(loc, machine, adaptor.getPointer(), accessAlignment(op));
     if (isBoolPointee(pointeeOf(op.getPointer())))
       value = rewriter.create<LLVM::TruncOp>(loc, rewriter.getI1Type(), value);
     Type semantic = getTypeConverter()->convertType(op.getValue().getType());
@@ -1968,7 +2221,7 @@ public:
       value = rewriter.create<LLVM::ZExtOp>(loc, machine, bridge(rewriter, loc, adaptor.getValue(), rewriter.getI1Type()));
     else
       value = bridge(rewriter, loc, adaptor.getValue(), machine);
-    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, value, adaptor.getPointer());
+    rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, value, adaptor.getPointer(), accessAlignment(op));
     return success();
   }
 };
@@ -2102,6 +2355,89 @@ public:
   LogicalResult matchAndRewrite(sec::RawPtrNullOp op, OpAdaptor,
                                 ConversionPatternRewriter &rewriter) const override {
     rewriter.replaceOpWithNewOp<LLVM::ZeroOp>(op, shared.plan.pointer);
+    return success();
+  }
+};
+
+// The address keeps naming its bridge until sec-bind-foreign-symbols, when the
+// bridge has its physical signature; only its type is the plan's pointer.
+// Rules: rules/platform/abi.md — § 23.
+class CallbackAddressLowering : public StringPattern<sec::ABICallbackAddressOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::ABICallbackAddressOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<sec::ABICallbackAddressOp>(op, shared.plan.pointer, op.getBridgeAttr());
+    return success();
+  }
+};
+
+// The bridges of sec-lower-dynamic-arrays: a computed address is already the
+// pointer, an integer is extended by its signedness or truncated, and growth
+// is one call of the module-private helper over the context's Arena.
+// Rules: rules/memory/layout.md — § 21(7);
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 63-67, 91.
+class TypedAddressLowering : public StringPattern<sec::LoweredTypedAddressOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::LoweredTypedAddressOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Value address = adaptor.getAddress();
+    // The address field of a dynamic-epoch reference (layout.md § 22(6)).
+    if (isa<LLVM::LLVMStructType>(address.getType()))
+      address = rewriter.create<LLVM::ExtractValueOp>(op.getLoc(), address, ArrayRef<int64_t>{0});
+    rewriter.replaceOp(op, address);
+    return success();
+  }
+};
+
+// A returned address keeps the domain and epoch of the reference it derives
+// from (layout.md § 22(6); reference_model.md § 45(6)).
+class RebaseReferenceLowering : public StringPattern<sec::LoweredRebaseReferenceOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::LoweredRebaseReferenceOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!isa<LLVM::LLVMStructType>(adaptor.getSource().getType()))
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::InsertValueOp>(op, adaptor.getSource(), adaptor.getAddress(), ArrayRef<int64_t>{0});
+    return success();
+  }
+};
+
+class IntCarrierLowering : public StringPattern<sec::LoweredIntCarrierOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::LoweredIntCarrierOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    auto from = dyn_cast<IntegerType>(rawPointee(adaptor.getValue().getType(), shared.plan, op));
+    auto to = dyn_cast<IntegerType>(rawPointee(op.getResult().getType(), shared.plan, op));
+    if (!from || !to)
+      return failure();
+    from = rewriter.getIntegerType(from.getWidth());
+    to = rewriter.getIntegerType(to.getWidth());
+    Value value = bridge(rewriter, loc, adaptor.getValue(), from);
+    if (from.getWidth() > to.getWidth())
+      value = rewriter.create<LLVM::TruncOp>(loc, to, value);
+    else if (from.getWidth() < to.getWidth() && op.getIsSigned())
+      value = rewriter.create<LLVM::SExtOp>(loc, to, value);
+    else if (from.getWidth() < to.getWidth())
+      value = rewriter.create<LLVM::ZExtOp>(loc, to, value);
+    rewriter.replaceOp(op, bridge(rewriter, loc, value, getTypeConverter()->convertType(op.getResult().getType())));
+    return success();
+  }
+};
+
+class GrowDynamicArrayLowering : public StringPattern<sec::LoweredGrowDynamicArrayOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::LoweredGrowDynamicArrayOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    LLVM::LLVMFuncOp grow = shared.helpers.arena("__sec_dynamic_array_grow");
+    if (!grow)
+      return failure();
+    rewriter.replaceOpWithNewOp<LLVM::CallOp>(op, grow, adaptor.getOperands());
     return success();
   }
 };
@@ -2323,13 +2659,14 @@ private:
   std::string helper;
 };
 
-// Reading or publishing a named string is the identity on the descriptor.
+// Reading or publishing a named string or raw pointer is the identity on the
+// descriptor or address.
 class StringNamedConvertLowering : public OpConversionPattern<sec::NamedConvertOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::NamedConvertOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    if (!isStringCarrier(op.getValue().getType()))
+    if (!isStringCarrier(op.getValue().getType()) && !isPointerCarrier(op.getValue().getType()))
       return failure();
     rewriter.replaceOp(op, adaptor.getValue());
     return success();
@@ -2431,7 +2768,15 @@ public:
                               name))
         return failure();
     }
-    LLVM::LLVMFuncOp concat = shared.helpers.arena(tryPolicy ? "__sec_string_concat_try" : "__sec_string_concat");
+    // A char or rune sequence of runtime length is encoded into the one
+    // allocation itself; its parts also name their kind.
+    bool mixed = llvm::any_of(llvm::seq<size_t>(0, op.getSegments().size()), [&](size_t index) {
+      std::optional<Formatted> format = formatted(op, index);
+      return format && format->kind == Formatted::Owner;
+    });
+    LLVM::LLVMFuncOp concat = shared.helpers.arena(
+        mixed ? (tryPolicy ? "__sec_string_concat_mixed_try" : "__sec_string_concat_mixed")
+              : (tryPolicy ? "__sec_string_concat_try" : "__sec_string_concat"));
     LLVM::LLVMFuncOp encode = shared.helpers.arena("__sec_utf8_encode");
     if (!concat || !encode)
       return failure();
@@ -2439,10 +2784,14 @@ public:
     MLIRContext *context = op->getContext();
     const StringPlan &plan = shared.plan;
     ValueRange segments = adaptor.getSegments();
-    auto parts = LLVM::LLVMArrayType::get(plan.descriptor, segments.size());
+    Type kindType = IntegerType::get(context, 8);
+    Type part = mixed ? Type(LLVM::LLVMStructType::getLiteral(context, {plan.pointer, plan.count, kindType}))
+                      : Type(plan.descriptor);
+    auto parts = LLVM::LLVMArrayType::get(part, segments.size());
     Value slot = entrySlot(rewriter, op, parts, plan);
     for (auto [index, segment] : llvm::enumerate(segments)) {
       Value descriptor = segment;
+      int64_t partKind = 0;
       StringRef kind = cast<StringAttr>(op.getSegmentKinds()[index]).getValue();
       if (kind == "rune" || kind == "char") {
         // A char is the code point U+0000 + c (owner 2026-12-20), so it
@@ -2465,7 +2814,7 @@ public:
         Formatted format = *formatted(op, index);
         Type i8 = IntegerType::get(context, 8);
         Type i64 = IntegerType::get(context, 64);
-        Value bytes = format.kind == Formatted::Sequence ? Value() : entrySlot(rewriter, op, LLVM::LLVMArrayType::get(i8, 64), plan);
+        Value bytes = format.kind == Formatted::Sequence || format.kind == Formatted::Owner ? Value() : entrySlot(rewriter, op, LLVM::LLVMArrayType::get(i8, 64), plan);
         Value length;
         switch (format.kind) {
         case Formatted::Bool:
@@ -2506,6 +2855,11 @@ public:
           length = rewriter.create<LLVM::CallOp>(loc, shared.helpers.arena("__sec_encode_scalars"), ValueRange{bytes, source, count, wide}).getResult();
           break;
         }
+        case Formatted::Owner:
+          bytes = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{0});
+          length = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{1});
+          partKind = format.width == 8 ? 1 : 2;
+          break;
         case Formatted::Decimal: {
           Value coefficient = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{0});
           Value scale = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{1});
@@ -2521,6 +2875,15 @@ public:
       }
       Value at = rewriter.create<LLVM::GEPOp>(loc, plan.pointer, parts, slot,
                                               ArrayRef<LLVM::GEPArg>{0, static_cast<int32_t>(index)});
+      if (mixed) {
+        Value whole = rewriter.create<LLVM::UndefOp>(loc, part);
+        for (int64_t field : {0, 1})
+          whole = rewriter.create<LLVM::InsertValueOp>(
+              loc, whole, rewriter.create<LLVM::ExtractValueOp>(loc, descriptor, ArrayRef<int64_t>{field}),
+              ArrayRef<int64_t>{field});
+        Value kindValue = rewriter.create<LLVM::ConstantOp>(loc, kindType, rewriter.getIntegerAttr(kindType, partKind));
+        descriptor = rewriter.create<LLVM::InsertValueOp>(loc, whole, kindValue, ArrayRef<int64_t>{2});
+      }
       rewriter.create<LLVM::StoreOp>(loc, descriptor, at);
     }
     Value count = constantCount(rewriter, loc, plan.count, segments.size());
@@ -2537,9 +2900,10 @@ private:
   // resolved integer carrier of at most 64 bits under the signed or unsigned
   // integer formatter, i1 under the bool formatter, f32/f64 under the float
   // formatter and the {i64|i128, i32} decimal carrier under the decimal
-  // formatter. Every other formatter (char/rune sequences) stays unlowered.
+  // formatter, a fixed char or rune array (Sequence) and the descriptor of an
+  // owning one (Owner). Every other formatter operand stays unlowered.
   struct Formatted {
-    enum Kind { Bool, Signed, Unsigned, Float, Decimal, Sequence } kind;
+    enum Kind { Bool, Signed, Unsigned, Float, Decimal, Sequence, Owner } kind;
     unsigned width;
     uint64_t length = 0;
   };
@@ -2555,8 +2919,12 @@ private:
       return std::nullopt;
     }
     if (formatter == "CKM-TOSTRING-CHAR-SEQUENCE" || formatter == "CKM-TOSTRING-RUNE-SEQUENCE") {
-      // A fixed char or rune array; slices and owning dynamic arrays need
-      // the native reference representation first.
+      // A fixed char or rune array, or an owning array's {data, len,
+      // capacity, allocator} descriptor (sec-lower-dynamic-arrays); slices
+      // need the native reference representation first.
+      if (auto owner = dyn_cast<LLVM::LLVMStructType>(type);
+          owner && owner.getBody().size() == 4 && isa<LLVM::LLVMPointerType>(owner.getBody()[0]))
+        return Formatted{Formatted::Owner, formatter == "CKM-TOSTRING-CHAR-SEQUENCE" ? 8u : 32u};
       auto array = dyn_cast<sec::ArrayType>(type);
       uint64_t length = 0;
       if (!array || array.getLength().getValue().getAsInteger(10, length))
@@ -3303,7 +3671,7 @@ public:
     // pattern; nominal containers retain their wrapper during leaf conversion
     // (P22 section 16; rules/memory/layout.md sections 18,20).
     if (auto named = dyn_cast<sec::NamedConvertOp>(op))
-      if (isStringCarrier(named.getValue().getType()))
+      if (isStringCarrier(named.getValue().getType()) || isPointerCarrier(named.getValue().getType()))
         return failure();
     SmallVector<Type> types;
     if (failed(getTypeConverter()->convertTypes(op->getResultTypes(), types)))
@@ -3324,8 +3692,15 @@ public:
 // Whether a Place is an ordinary local Arena slot with no projection.
 bool sec::isArenaSlotPlace(Value place) {
   auto type = dyn_cast<sec::PlaceType>(place.getType());
-  auto root = place.getDefiningOp<sec::PlaceStorageOp>();
-  return type && root && isa<sec::ArenaType>(type.getElementType()) && root.getAddressSpace() == "ordinary";
+  if (!type || !isa<sec::ArenaType>(type.getElementType()))
+    return false;
+  if (auto root = place.getDefiningOp<sec::PlaceStorageOp>())
+    return root.getAddressSpace() == "ordinary";
+  // A field or element Place of an owned aggregate, before and after
+  // sec-lower-dynamic-arrays computed its address.
+  if (place.getDefiningOp<sec::LoweredTypedAddressOp>())
+    return true;
+  return isAddressedPlace(place);
 }
 
 // Whether a type is `ref Arena` or `ref mut Arena`.
@@ -3348,19 +3723,26 @@ bool sec::isArenaReferentPlace(Value place) {
   return deref && type && isa<sec::ArenaType>(type.getElementType()) && isArenaReferenceType(deref.getReference().getType());
 }
 
-// Whether a type is the dynamic-epoch `ref mut T` of a native Arena.New[T]:
-// a bool, integer, float, char or rune referent, semantic or already
-// resolved to its carrier, or a struct of such fields. No other `ref mut` of such a referent reaches the
+// The physical form of a dynamic-epoch reference (layout.md § 22(6)).
+static Type epochReferenceStruct(MLIRContext *context, Type pointer) {
+  return LLVM::LLVMStructType::getLiteral(context, {pointer, pointer, IntegerType::get(context, 64)});
+}
+
+// Whether a type is a dynamic-epoch reference into a native Arena.New[T], or
+// one derived from it: a bool, integer, float, char or rune referent, semantic or already
+// resolved to its carrier, or a struct of such fields. No other reference to such a referent reaches the
 // native track, so the type selects the {address, domain, epoch} value of
 // layout.md § 22(6) (P26-08/P26-16 slice).
 bool sec::isEpochReferenceType(Type type) {
-  auto reference = dyn_cast<sec::RefMutType>(type);
+  if (auto reference = dyn_cast<sec::RefMutType>(type))
+    return isEpochReferentElement(reference.getElementType());
+  auto reference = dyn_cast<sec::RefType>(type);
   return reference && isEpochReferentElement(reference.getElementType());
 }
 
 // Whether a type may be the referent of a native Arena.New[T], or a stored
-// field or element of one: a bool, integer, float, char or rune (a named
-// one through its base), an integer enum (its carrier), or a non-empty fixed
+// field or element of one: a bool, integer, float, char, rune or string (a
+// named one through its base), an integer enum (its carrier), or a non-empty fixed
 // array or struct whose elements or fields all are such types.
 // Rules: rules/memory/arena.md — §§ 19, 24-25; rules/memory/layout.md — §§ 13, 18, 22(6).
 bool sec::isEpochReferentElement(Type element) {
@@ -3378,8 +3760,21 @@ bool sec::isEpochReferentElement(Type element) {
     return !array.getLength().getValue().getAsInteger(10, length) && length > 0 &&
            isEpochReferentElement(array.getElementType());
   }
+  if (auto unionType = dyn_cast<sec::UnionType>(element))
+    return !unionType.getVariants().empty() && llvm::all_of(unionType.getVariants(), [](Attribute attribute) {
+      auto variant = cast<sec::UnionVariantAttr>(attribute);
+      bool payload = !variant.getPayload() || isa<NoneType>(variant.getPayload()) || isEpochReferentElement(variant.getPayload());
+      return payload && llvm::all_of(variant.getFields(), [](Attribute field) {
+               return isEpochReferentElement(cast<sec::StructFieldAttr>(field).getType());
+             });
+    });
+  // sec-lower-decimals has already replaced a decimal by its literal
+  // {coefficient, scale} carrier when this pass runs.
+  if (auto carrier = dyn_cast<LLVM::LLVMStructType>(element))
+    return !carrier.isIdentified() && carrier.getBody().size() == 2 && isa<IntegerType>(carrier.getBody()[0]) &&
+           isa<IntegerType>(carrier.getBody()[1]);
   return isa<IntegerType, Float32Type, Float64Type, sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
-             sec::RuneType>(element);
+             sec::RuneType, sec::StringType, sec::DecimalType, sec::Decimal128Type>(element);
 }
 
 // Whether a Place is the referent of a dynamic-epoch reference, or a stored
@@ -3402,6 +3797,14 @@ bool sec::isEpochReferentPlace(Value place) {
 static bool isEpochHolderPlace(Value place) {
   auto root = place.getDefiningOp<sec::PlaceValueOp>();
   return root && sec::isEpochReferenceType(root->getOperand(0).getType());
+}
+
+// Whether a Place is the slot of a local that holds a dynamic-epoch reference
+// and may be rebound.
+static bool isEpochHolderSlot(Value place) {
+  auto root = place.getDefiningOp<sec::PlaceStorageOp>();
+  auto type = dyn_cast<sec::PlaceType>(place.getType());
+  return root && type && sec::isEpochReferenceType(type.getElementType()) && root.getAddressSpace() == "ordinary";
 }
 
 // The owned-Arena subset sec-lower-strings lowers natively: owned backing
@@ -3442,14 +3845,17 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
     return hosted && width && width.getInt() == 64 && isArenaReferentPlace(op->getOperand(0)) &&
            text("headroom_query") == "runtime-predicate";
   if (auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op))
-    return !destroy.getIfOwned() && !destroy.getSkipped() && isArenaSlotPlace(destroy.getPlace()) &&
+    return !destroy.getIfOwned() && !destroy.getSkipped() &&
+           (isArenaSlotPlace(destroy.getPlace()) ||
+            (isa<sec::ArenaType>(cast<sec::PlaceType>(destroy.getPlace().getType()).getElementType()) &&
+             isTakeablePlace(destroy.getPlace()))) &&
            isArenaDestructionPlan(op, destroy.getDestructionPlan());
   if (auto destroy = dyn_cast<sec::OwnDestroyValueOp>(op))
     return isa<sec::ArenaType>(destroy.getValue().getType()) && isArenaDestructionPlan(op, destroy.getDestructionPlan());
   if (auto initialize = dyn_cast<sec::OwnInitializePlaceOp>(op))
     return isArenaSlotPlace(initialize.getPlace());
   if (auto move = dyn_cast<sec::OwnMoveFromPlaceOp>(op))
-    return isArenaSlotPlace(move.getPlace());
+    return isArenaSlotPlace(move.getPlace()) || (isa<sec::ArenaType>(move.getType()) && isTakeablePlace(move.getPlace()));
   // A value move transfers the Arena value unchanged (arena.md § 7(3)).
   if (auto move = dyn_cast<sec::OwnMoveOp>(op))
     return isa<sec::ArenaType>(move->getOperand(0).getType());
@@ -3459,6 +3865,19 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
     auto policy = op->getAttrOfType<StringAttr>("validity_policy");
     return policy && policy.getValue() == "proven" && isArenaReferentPlace(op->getOperand(0));
   }
+  // A reborrow of a whole Arena takes the received reference itself, or the
+  // place it names; both are the caller's slot address.
+  if (isa<sec::RefReborrowMutOp, sec::RefReborrowSharedOp>(op)) {
+    auto policy = op->getAttrOfType<StringAttr>("validity_policy");
+    Value source = op->getOperand(0);
+    // Derived from a dynamic-epoch reference: a new address in its epoch.
+    if (policy && policy.getValue() == "dynamic-epoch" && isEpochReferenceType(op->getResult(0).getType()))
+      return isEpochReferenceType(source.getType()) || isEpochReferentPlace(source);
+    return policy && policy.getValue() == "proven" &&
+           (isArenaReferenceType(source.getType()) || isArenaReferentPlace(source));
+  }
+  if (auto copy = dyn_cast<sec::RefCopySharedOp>(op))
+    return sec::detail::referenceFacts(copy.getResult()).dynamic && isEpochReferenceType(copy.getResult().getType());
   if (auto deref = dyn_cast<sec::PlaceDerefOp>(op))
     return isArenaReferentPlace(deref.getPlace()) || isEpochReferenceType(deref.getReference().getType());
   // P26-08/P26-16 slice: Arena.New[T] of a scalar T on a fixed or growable
@@ -3482,8 +3901,10 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
     return isEpochReferenceType(op->getOperand(0).getType());
   if (isa<sec::PlaceValueOp>(op))
     return isEpochReferenceType(op->getOperand(0).getType());
+  if (auto slot = dyn_cast<sec::PlaceStorageOp>(op))
+    return isEpochHolderSlot(slot.getResult());
   if (auto read = dyn_cast<sec::PlaceReadOp>(op))
-    return isEpochHolderPlace(read.getPlace()) || isEpochReferentPlace(read.getPlace());
+    return isEpochHolderPlace(read.getPlace()) || isEpochHolderSlot(read.getPlace()) || isEpochReferentPlace(read.getPlace());
   if (auto write = dyn_cast<sec::PlaceWriteOp>(op))
     return isEpochReferentPlace(write.getPlace());
   if (auto field = dyn_cast<sec::PlaceFieldOp>(op))
@@ -3507,7 +3928,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     MLIRContext *context = &getContext();
     bool any = false;
     module.walk([&](Operation *op) {
-      if (isStringOperation(op))
+      // A static still declared here may hold strings or raw pointers.
+      if (isStringOperation(op) || isa<sec::ABICallbackAddressOp, sec::StaticGlobalOp>(op))
         any = true;
     });
     StringPlan plan = stringPlan(module);
@@ -3525,6 +3947,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     // A named string is the base descriptor; registered after the container
     // conversions so it outranks their named-type rule (layout.md § 18; P23 § 6).
     converter.addConversion([plan](sec::NamedType type) -> std::optional<Type> {
+      if (isPointerCarrier(type))
+        return Type(plan.pointer);
       if (!isStringCarrier(type))
         return std::nullopt;
       return Type(plan.descriptor);
@@ -3538,7 +3962,9 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     });
     // An address-only Arena reference is its referent slot's address (P26-07);
     // registered after the container conversions so it outranks them.
-    converter.addConversion([plan](sec::RefType type) -> std::optional<Type> {
+    converter.addConversion([plan, context](sec::RefType type) -> std::optional<Type> {
+      if (sec::isEpochReferenceType(type))
+        return epochReferenceStruct(context, plan.pointer);
       if (!isa<sec::ArenaType>(type.getElementType()))
         return std::nullopt;
       return Type(plan.pointer);
@@ -3547,14 +3973,15 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
       // A dynamic-epoch reference is {address, domain, epoch:u64}
       // (layout.md § 22(6); P26-08/P26-16 slice).
       if (sec::isEpochReferenceType(type))
-        return Type(LLVM::LLVMStructType::getLiteral(context, {plan.pointer, plan.pointer, IntegerType::get(context, 64)}));
+        return epochReferenceStruct(context, plan.pointer);
       if (!isa<sec::ArenaType>(type.getElementType()))
         return std::nullopt;
       return Type(plan.pointer);
     });
-    // The referent Place of such a reference is its address.
+    // The referent Place of such a reference is its address, and so is the
+    // slot of a local that holds one.
     converter.addConversion([plan](sec::PlaceType type) -> std::optional<Type> {
-      if (!sec::isEpochReferenceType(sec::RefMutType::get(type.getContext(), type.getElementType())))
+      if (!sec::isEpochReferentElement(type.getElementType()) && !sec::isEpochReferenceType(type.getElementType()))
         return std::nullopt;
       return Type(plan.pointer);
     });
@@ -3622,17 +4049,19 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     });
 
     RewritePatternSet patterns(context);
-    patterns.add<ConstStringLowering, ByteLenLowering, RuneLenLowering, EqualsLowering,
+    patterns.add<ConstStringLowering, SubrangeLowering, ByteLenLowering, RuneLenLowering, EqualsLowering,
                  CompareLowering, DataPtrLowering, RawPtrToUIntLowering, RawPtrCmpLowering, AsmLowering, RawPtrReadLowering,
                  RawPtrWriteLowering, RawPtrOffsetLowering, RawPtrAddBytesLowering,
                  RawPtrDifferenceLowering, RawPtrFromUIntLowering, StorageAddressLowering,
-                 RawPtrNullLowering, RawPtrFieldLowering, RawPtrElementLowering,
+                 RawPtrNullLowering, CallbackAddressLowering, RawPtrFieldLowering, RawPtrElementLowering,
+                 TypedAddressLowering, RebaseReferenceLowering, IntCarrierLowering, GrowDynamicArrayLowering,
                  AllocContextTargetLowering, StringMaterializeLowering, ArenaResetLowering,
                  ArenaHeadroomLowering, ArenaCreateDefaultLowering, ArenaInitializePlaceLowering, ArenaMoveFromPlaceLowering, ArenaMoveLowering,
                  ArenaCreateLowering<sec::ArenaCreateOwnedFixedOp>, ArenaCreateLowering<sec::ArenaCreateGrowableOp>,
                  ArenaReleaseLowering<sec::ArenaReleaseOp>, ArenaReleaseLowering<sec::ArenaDestroyOp>,
                  ArenaReleaseLowering<sec::OwnDestroyValueOp>, ArenaReleaseLowering<sec::OwnDestroyPlaceOp>,
                  ArenaAddressLowering<sec::RefBorrowMutOp>, ArenaAddressLowering<sec::RefBorrowSharedOp>,
+                 ArenaAddressLowering<sec::RefReborrowMutOp>, ArenaAddressLowering<sec::RefReborrowSharedOp>,
                  ArenaAddressLowering<sec::PlaceDerefOp>, ArenaNewLowering, EpochValidLowering,
                  EpochPlaceReadLowering<sec::PlaceReadOp>, EpochPlaceReadLowering<sec::ReprLoadValidatedOp>,
                  EpochPlaceWriteLowering<sec::PlaceWriteOp>, EpochPlaceWriteLowering<sec::ReprStoreValidatedOp>,
@@ -3674,7 +4103,11 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                            sec::StorageDeclareOp::getOperationName(),
                            sec::StorageInitOp::getOperationName(),
                            sec::StorageLoadOp::getOperationName(),
-                           sec::StorageStoreOp::getOperationName()})
+                           sec::StorageStoreOp::getOperationName(),
+                           sec::StorageInitEmptyOp::getOperationName(),
+                           sec::StorageIsEmptyOp::getOperationName(),
+                           sec::StaticLoadOp::getOperationName(),
+                           sec::StaticStoreOp::getOperationName()})
       patterns.add<StringTransportLowering>(converter, context, name);
     // The string slot outranks the generic container transport.
     patterns.add<StringStorageDeclareLowering, StringStorageWriteLowering<sec::StorageInitOp>,
@@ -3685,6 +4118,16 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
     if (failed(applyPartialConversion(module, target, std::move(patterns))))
       return signalPassFailure();
     foldBridgePairs(module);
+    // A static's string leaves name their literal globals, which
+    // sec-lower-tagged-values addresses in the constant initializer.
+    module.walk([&](sec::StaticGlobalOp global) {
+      Type converted = converter.convertType(global.getType());
+      Attribute tree = global->getAttr("sec.static_initializer");
+      if (!converted || converted == global.getType() || !tree)
+        return;
+      global->setAttr("sec.static_initializer", resolveStringLeaves(literals, tree));
+      global.setType(converted);
+    });
     sec::convertLayoutTableTypes(module, converter);
     // P26-07 slice: a proven Arena reference parameter is now its referent
     // slot's address; its sec.reference facts were discharged statically.

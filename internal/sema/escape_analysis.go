@@ -319,7 +319,7 @@ func escapeSubjectForType(typ Type) EscapeSubjectKind {
 		return EscapeSubjectSafeReference
 	case SliceType:
 		return EscapeSubjectView
-	case RawPtrType:
+	case RawPtrType, ForeignFunctionType:
 		return EscapeSubjectRawPointer
 	case FunctionType:
 		return EscapeSubjectCallableEnvironment

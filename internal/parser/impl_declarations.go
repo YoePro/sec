@@ -77,9 +77,9 @@ func (p *Parser) parseImplStatement() ast.Statement {
 			p.reportMutFnInImpl()
 			p.nextToken()
 		}
-		start, diagnosticStart, memberCount := p.curToken, len(p.diagnostics), len(stmt.Members)
+		start, diagnosticStart, memberCount, nestedCount := p.curToken, len(p.diagnostics), len(stmt.Members), len(p.nestedImpls)
 		p.parseImplRequirement(stmt, documentation)
-		if len(stmt.Members) == memberCount {
+		if len(stmt.Members) == memberCount && len(p.nestedImpls) == nestedCount {
 			recovery := p.recoverDeclarationMember(start, false)
 			p.appendImplMember(stmt, documentation, p.invalidMember(start, diagnosticStart, recovery, "invalid impl member"))
 		}
@@ -90,6 +90,44 @@ func (p *Parser) parseImplStatement() ast.Statement {
 	}
 
 	return stmt
+}
+
+// parseNestedImpl parses an impl inside owner's impl. It implements
+// `Owner.Name`, so it is kept as the qualified impl the module could write
+// itself; ParseProgram places it after its owner's.
+// Rules: rules/declarations/impl.md — § 10.
+func (p *Parser) parseNestedImpl(owner *ast.ImplStatement) {
+	first, start, diagnostics := len(p.nestedImpls), p.curToken, len(p.diagnostics)
+	nested, ok := p.parseImplStatement().(*ast.ImplStatement)
+	if !ok || nested == nil || nested.Target == nil || owner.Target == nil {
+		return
+	}
+	p.recordSyntaxRange(nested, start, p.curToken, diagnostics)
+	nested.NestedOwner = owner.Target.Name
+	nested.Target.Name = owner.Target.Name + "." + nested.Target.Name
+	// An impl nested deeper was qualified by the name written here.
+	deeper := append([]*ast.ImplStatement(nil), p.nestedImpls[first:]...)
+	for _, impl := range deeper {
+		impl.NestedOwner = owner.Target.Name + "." + impl.NestedOwner
+		impl.Target.Name = owner.Target.Name + "." + impl.Target.Name
+	}
+	p.nestedImpls = append(append(p.nestedImpls[:first], nested), deeper...)
+}
+
+// takeNestedImpls places the impls written inside the last statement after it,
+// under the same source selection.
+// Rules: rules/declarations/impl.md — § 10; rules/declarations/attributes.md — § 16.
+func (p *Parser) takeNestedImpls(program *ast.Program) {
+	if len(p.nestedImpls) == 0 {
+		return
+	}
+	if owner, ok := program.Statements[len(program.Statements)-1].(*ast.ImplStatement); ok {
+		for _, nested := range p.nestedImpls {
+			nested.Attributes = owner.Attributes
+			program.Statements = append(program.Statements, nested)
+		}
+	}
+	p.nestedImpls = nil
 }
 
 // parseImplRequirement parses a single impl member. Its caller retains an
@@ -117,6 +155,8 @@ func (p *Parser) parseImplRequirement(stmt *ast.ImplStatement, documentation []l
 			return
 		}
 		p.appendImplMember(stmt, documentation, enum)
+	case lexer.IMPL:
+		p.parseNestedImpl(stmt)
 	case lexer.UNSAFE:
 		if member := p.parseUnsafeImplMethod(); member != nil {
 			p.appendImplMember(stmt, documentation, member)

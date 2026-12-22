@@ -54,6 +54,9 @@ type CompilerKnownMember struct {
 	// StructuralMutation is an operation-contract fact consumed by parameter
 	// usage analysis; it is not inferred from the source-level member name.
 	StructuralMutation bool
+	// ElementMutation is an operation that changes stored elements in place
+	// without changing the structure (Reverse, Sort, SortBy, Fill).
+	ElementMutation bool
 	// Category is the semantic-authority classification that determines
 	// replacement and conflict policy.
 	Category CompilerKnownMemberCategory
@@ -86,6 +89,13 @@ const (
 //   - rules/corrections/applied/compiler-known-fundamentals-cross-rulebook-correction-20260907.md — §§ 7, 9, 11, 22, 23
 func (category CompilerKnownMemberCategory) UserReplacementPermitted() bool {
 	return category == CompilerProvidedFallbackMember || category == OrdinaryUserMember
+}
+
+// MutatesReceiver reports an operation that needs mutable authority over its
+// receiver: it changes the structure or the stored elements.
+// Rules: rules/memory/borrowing.md — § 7; rules/collections/collections.md — §§ 6.7, 13.12, 23.
+func (member CompilerKnownMember) MutatesReceiver() bool {
+	return member.StructuralMutation || member.ElementMutation
 }
 
 // classifyCompilerKnownMember assigns the § 6 category: the universal
@@ -384,8 +394,8 @@ func compilerKnownValueMembers(typ Type) []CompilerKnownMember {
 	}
 	if compilerKnownMutableSlice(typ) {
 		members = append(members,
-			CompilerKnownMember{ID: "CKM-MUTABLE-SLICE-REVERSE", Name: "Reverse", Kind: CompilerKnownMethod, Result: builtinType("void")},
-			CompilerKnownMember{ID: "CKM-MUTABLE-SLICE-FILL", Name: "Fill", Kind: CompilerKnownMethod, Result: builtinType("void")},
+			CompilerKnownMember{ID: "CKM-MUTABLE-SLICE-REVERSE", Name: "Reverse", Kind: CompilerKnownMethod, Result: builtinType("void"), ElementMutation: true},
+			CompilerKnownMember{ID: "CKM-MUTABLE-SLICE-FILL", Name: "Fill", Kind: CompilerKnownMethod, Result: builtinType("void"), ElementMutation: true},
 		)
 	}
 	// rules/collections/collections.md §§ 13.12, 14.8, 15.5 (MD-058): every
@@ -402,9 +412,9 @@ func compilerKnownValueMembers(typ Type) []CompilerKnownMember {
 		members = append(members,
 			CompilerKnownMember{ID: "CKM-LIST-APPEND", Name: "Append", Kind: CompilerKnownMethod, Result: compilerKnownResult(builtinType("void"), builtinType("CollectionError")), StructuralMutation: true},
 			CompilerKnownMember{ID: "CKM-LIST-CLEAR", Name: "Clear", Kind: CompilerKnownMethod, Result: builtinType("void"), StructuralMutation: true},
-			CompilerKnownMember{ID: "CKM-LIST-REVERSE", Name: "Reverse", Kind: CompilerKnownMethod, Result: builtinType("void")},
-			CompilerKnownMember{ID: "CKM-LIST-SORT", Name: "Sort", Kind: CompilerKnownMethod, Result: builtinType("void")},
-			CompilerKnownMember{ID: "CKM-LIST-SORTBY", Name: "SortBy", Kind: CompilerKnownMethod, Result: builtinType("void")},
+			CompilerKnownMember{ID: "CKM-LIST-REVERSE", Name: "Reverse", Kind: CompilerKnownMethod, Result: builtinType("void"), ElementMutation: true},
+			CompilerKnownMember{ID: "CKM-LIST-SORT", Name: "Sort", Kind: CompilerKnownMethod, Result: builtinType("void"), ElementMutation: true},
+			CompilerKnownMember{ID: "CKM-LIST-SORTBY", Name: "SortBy", Kind: CompilerKnownMethod, Result: builtinType("void"), ElementMutation: true},
 		)
 	}
 	if sequence.Name == "map" && len(sequence.TypeArgs) == 2 {

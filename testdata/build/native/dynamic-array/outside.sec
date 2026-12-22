@@ -1,0 +1,10 @@
+module main
+
+fn Get(i: int) int {
+    let mut values: int[]
+    return values[i]
+}
+
+fn main() int {
+    return Get(0)
+}

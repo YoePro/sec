@@ -171,9 +171,12 @@ func TestMD039StringMaterializationCompilerLSPParity(t *testing.T) {
 				if len(cli) != 3 {
 					t.Fatalf("hosted errors %v", cli)
 				}
-			} else if byID["S1098"] != 8 || byID["S1108"] != 1 || len(cli) != 9 {
+			} else if byID["S1098"] != 10 || byID["S1108"] != 1 || len(cli) != 11 {
 				// Every runtime site in either mode: Runtime and Protected (two
-				// each), Quiet, Fixed, Describe and Join; and Fixed's @noAlloc.
+				// each), Quiet, Fixed, Describe and Join; the compiler-known
+				// int.ToString() in Protected and Describe, which materializes
+				// its own text (compiler_known_members.md § 52.1); and Fixed's
+				// @noAlloc.
 				t.Fatalf("%s: missing allocation-context errors %v:\n%s", target, cli, messages)
 			}
 		})

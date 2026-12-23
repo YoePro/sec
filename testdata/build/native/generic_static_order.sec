@@ -1,0 +1,43 @@
+// Static storage of a generic type may be read before the declaration that
+// gives it its type; every concrete instance keeps its own location.
+module main
+
+type Box[T] struct {
+    value: T,
+}
+
+impl Box[T] {
+    static let First := Box[T].Second + 1
+    static let Second := Box[T].Third * 2
+    static let Third := 5
+    static let Wide := Box[T].Typed
+    static let Typed: int := 9
+    static let Rate := Box[T].Half
+    static let Half := 1.5
+    static let Found := Box[T].Missing
+    static let Missing: Option[T] := None
+    static let mut Made := Box[T].Third
+
+    static fn Note() int {
+        Box[T].Made += 1
+        return Box[T].Made
+    }
+}
+
+static let Early := Box[int].First
+
+fn main() int {
+    if Box[int].First != 11 { return 1 }
+    if Box[bool].Second != 10 { return 2 }
+    if Box[bool].Wide != 9 { return 3 }
+    if Early != 11 { return 4 }
+    if Box[int].Rate != 1.5 { return 5 }
+    discard Box[int].Note()
+    if Box[int].Note() != 7 { return 6 }
+    if Box[bool].Note() != 6 { return 7 }
+    if Box[bool].Found is Some(found) {
+        discard found
+        return 8
+    }
+    return 0
+}

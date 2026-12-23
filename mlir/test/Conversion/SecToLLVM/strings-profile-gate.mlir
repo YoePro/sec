@@ -25,7 +25,7 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
 // Runtime concatenation over string, char and rune segments and bool or
 // integer, float and decimal builtin-formatted segments lowers through the
 // hosted implicit Arena under either policy (allocation.md § 28A(4)); a
-// 128-bit integer or a slice sequence still stops at the gate.
+// 128-bit integer still stops at the gate.
 module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "strings", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @concat(%ctx: !sec.alloc_context, %s: !sec.string) -> !sec.string {
     %m = "sec.string.materialize"(%ctx, %s, %s) <{segment_kinds = ["string", "string"], failure = "panic", panic_reason = 11 : i32}> : (!sec.alloc_context, !sec.string, !sec.string) -> !sec.string
@@ -52,7 +52,6 @@ module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 :
     return %m : !sec.result<!sec.string, !serr>
   }
   func.func @slice(%ctx: !sec.alloc_context, %r: !sec.slice<!sec.rune>) -> !sec.result<!sec.string, !serr> {
-    // expected-error @+1 {{the Sec MLIR -> LLVM track does not lower 'sec.string.materialize' yet}}
     %m = "sec.string.materialize"(%ctx, %r) <{segment_kinds = ["builtin-formatted"], formatters = ["CKM-TOSTRING-RUNE-SEQUENCE"], failure = "try"}> : (!sec.alloc_context, !sec.slice<!sec.rune>) -> !sec.result<!sec.string, !serr>
     return %m : !sec.result<!sec.string, !serr>
   }

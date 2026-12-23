@@ -91,7 +91,7 @@ module {
 
 module {
   // expected-error@+1 {{sec.subtest is a dictionary {site, test} on func.func}}
-  func.func @s() -> ui8 attributes {sec.subtest = {site = 0 : i32, test = 1 : i32}} {
+  func.func @s() -> ui8 attributes {sec.subtest = {site = -1 : i32, test = 1 : i32}} {
     %o = "sec.const.int"() <{value = "0"}> : () -> ui8
     return %o : ui8
   }
@@ -120,7 +120,7 @@ module {
 
 module {
   func.func @t(%a: si64, %b: ui8) -> ui8 attributes {sec.test_entry = {id = 1 : i32, module = "m", name = "t"}} {
-    // expected-error@+1 {{equality values must be two scalars of one type}}
+    // expected-error@+1 {{equality values must be two scalars or strings of one type}}
     "sec.test.event"(%a, %b) <{assertion = 1 : i32, kind = "expect-failed"}> : (si64, ui8) -> ()
     %o = "sec.const.int"() <{value = "0"}> : () -> ui8
     return %o : ui8
@@ -130,9 +130,9 @@ module {
 // -----
 
 module {
-  func.func @t(%a: !sec.string, %b: !sec.string) -> ui8 attributes {sec.test_entry = {id = 1 : i32, module = "m", name = "t"}} {
-    // expected-error@+1 {{equality values must be two scalars of one type}}
-    "sec.test.event"(%a, %b) <{assertion = 1 : i32, kind = "require-failed"}> : (!sec.string, !sec.string) -> ()
+  func.func @t(%a: !sec.decimal, %b: !sec.decimal) -> ui8 attributes {sec.test_entry = {id = 1 : i32, module = "m", name = "t"}} {
+    // expected-error@+1 {{equality values must be two scalars or strings of one type}}
+    "sec.test.event"(%a, %b) <{assertion = 1 : i32, kind = "require-failed"}> : (!sec.decimal, !sec.decimal) -> ()
     %o = "sec.const.int"() <{value = "0"}> : () -> ui8
     return %o : ui8
   }

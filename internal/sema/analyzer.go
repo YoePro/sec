@@ -72,6 +72,7 @@ type Analyzer struct {
 	tryHandlerBindingNodes      map[*ast.TryHandler]*ast.Identifier
 	loopAssignments             map[*ast.BlockStatement][]string
 	dynamicArrayOwners          map[ast.Expression]DynamicArrayOwner
+	temporaryFieldPlaces        map[*ast.MemberExpression]Place
 	allocationOperationPlans    map[*ast.CallExpression]ResolvedAllocationOperationPlan
 	arenaOperationPlans         map[*ast.CallExpression]ResolvedArenaOperationPlan
 	// arenaDefaultPlans holds the MD-136 default creations `Arena {}`.
@@ -222,6 +223,8 @@ type Analyzer struct {
 	// materialize a string in the ambient context (MD-109 § 2.6,
 	// compiler_known_members.md §§ 62, 88).
 	stringMaterializerSites map[*ast.CallExpression]stringMaterializerSite
+	// stringFills are the plans of contextual string fill calls.
+	stringFills map[*ast.CallExpression]ResolvedStringFillPlan
 	// setLiteralSites and protectedSetLiterals track nonempty set literal
 	// constructions and those protected by try (collections.md §15.1A, MD-137).
 	setLiteralSites      map[*ast.SetLiteral]setLiteralSite
@@ -254,6 +257,7 @@ type Analyzer struct {
 	floatContractConstants         map[*ast.MemberExpression]DefaultConstant
 	floatCheckedGetters            map[*ast.MemberExpression]FloatCheckedGetterPlan
 	structEqualities               map[*ast.InfixExpression]ResolvedStructEquality
+	membershipEqualities           map[*ast.InfixExpression]ResolvedStructEqualityField
 	activeCollectionIterations     []activeCollectionIteration
 	iterationDependencies          map[*ast.ForStatement]ForIterationDependencies
 	activeIterationDependencies    []activeIterationDependency
@@ -296,6 +300,8 @@ type Analyzer struct {
 	resolvedIfFlows               map[*ast.IfStatement]ResolvedIfFlow
 	resolvedWhileFlows            map[*ast.WhileStatement]ResolvedWhileFlow
 	resolvedCompoundAssignments   map[*ast.AssignmentStatement]ResolvedOperator
+	constrainedUpdates            map[*ast.AssignmentStatement]ResolvedConstrainedUpdate
+	constrainedOperators          map[ast.Expression]ResolvedConstrainedUpdate
 	resolvedRangeMemberships      map[*ast.InfixExpression]ResolvedRangeMembership
 	resolvedRangeAppends          map[*ast.CallExpression]ResolvedArrayLiteralEntry
 	runeArrayMaterializations     map[*ast.CallExpression]ResolvedRuneArrayMaterializationPlan
@@ -1089,6 +1095,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.tryHandlerBindingNodes = nil
 	a.loopAssignments = nil
 	a.dynamicArrayOwners = nil
+	a.temporaryFieldPlaces = nil
 	a.allocationOperationPlans = nil
 	a.ownedFieldAssignments = nil
 	a.ownedCleanupParameters = nil
@@ -1197,6 +1204,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.floatContractConstants = nil
 	a.floatCheckedGetters = nil
 	a.structEqualities = nil
+	a.membershipEqualities = nil
 	a.interfaceSetterErrorRefs = nil
 	a.interfaceSetterErrors = nil
 	a.activeCollectionIterations = nil
@@ -1211,6 +1219,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedIfFlows = map[*ast.IfStatement]ResolvedIfFlow{}
 	a.resolvedWhileFlows = map[*ast.WhileStatement]ResolvedWhileFlow{}
 	a.resolvedCompoundAssignments = map[*ast.AssignmentStatement]ResolvedOperator{}
+	a.constrainedUpdates = nil
+	a.constrainedOperators = nil
 	a.resolvedRangeMemberships = map[*ast.InfixExpression]ResolvedRangeMembership{}
 	a.resolvedRangeAppends = map[*ast.CallExpression]ResolvedArrayLiteralEntry{}
 	a.runeArrayMaterializations = nil
@@ -1218,6 +1228,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.dynamicArrayFills = nil
 	a.coreArrayMaterializationSites = nil
 	a.stringMaterializerSites = nil
+	a.stringFills = nil
 	a.unitConversionPlans = map[ast.Expression]UnitConversionPlan{}
 	a.durationConversions = map[ast.Expression]DurationConversionPlan{}
 	a.roundedConversions = map[ast.Expression]RoundedConversionPlan{}

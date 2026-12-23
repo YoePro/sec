@@ -1,0 +1,21 @@
+module main
+type Q struct { w: int[2], n: string }
+type P struct { a: int, b: string, q: Q }
+fn Read(s: ref P[], i: int) int {
+    if s[i].b != "x" || s[i].q.n != "in" { return 100 }
+    return s[i].a + s[i].q.w[1]
+}
+fn Write(s: ref mut P[], i: int) void {
+    s[i].a = 7
+    s[i].a += 1
+    s[i].q.w[1] = 30
+    s[i].q.n = "in"
+    s[i].b = "x"
+}
+fn main() int {
+    let mut ps: P[2] := [P { a: 1, b: "p", q: Q { w: [1, 2], n: "r" } }, P { a: 2, b: "y", q: Q { w: [3, 4], n: "s" } }]
+    Write(ref mut ps[..], 1)
+    if Read(ref ps[..], 1) != 38 { return 1 }
+    if ps[0].a != 1 || ps[0].q.w[1] != 2 || ps[1].q.w[0] != 3 { return 2 }
+    return 0
+}

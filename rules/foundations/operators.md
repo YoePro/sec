@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-01
-- **Last updated:** 2026-12-13 (P20 strict binary float policy); 2026-11-30 (§ 17(7)–(11) MD-156 plan-resolved widening of target-sized operands); 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-23 (§§ 86(1), 87(4) compound assignment to a constrained type); 2026-12-13 (P20 strict binary float policy); 2026-11-30 (§ 17(7)–(11) MD-156 plan-resolved widening of target-sized operands); 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/foundations/operators.md`
@@ -3313,8 +3313,10 @@ compiler-known writable location
 
 ## § 86 Compound assignment and contracts
 
-**§ 86(1)** When the destination type has a fallible contract, compound assignment requires
-the canonical `try` form.
+**§ 86(1)** When the destination type has a contract, both compound forms are valid
+(MD-131, `rules/types/contracts.md` § 12(3)): `percent += amount` checks the
+resulting value and panics with `ContractFailure` on violation, while the `try`
+form handles or propagates the failure through `ContractError`.
 
 **§ 86(2)** Example:
 
@@ -3351,6 +3353,10 @@ try percent += Percent(i) {
 ```
 
 **§ 87(3)** No destination mutation commits before successful validation.
+
+**§ 87(4)** Under `try` on a constrained destination, the arithmetic failure is
+reported as `ContractError.Arithmetic(ArithmeticError)`
+(`rules/types/contracts.md` § 12(3), owner decision 2026-12-23).
 
 ---
 

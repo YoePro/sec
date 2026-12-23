@@ -305,6 +305,13 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 		return builtValue{}, err
 	}
 	op := Operation{Kind: OpDirectCall, Callee: callee, Operands: operands, ArgumentActions: actions, PackForward: facts, Location: location(call.Token)}
+	if err := fb.forwardAllocationContext(&op, resolved.Function, call.Token); err != nil {
+		return builtValue{}, err
+	}
+	for len(facts.Positions) < len(op.Operands) {
+		// The hidden allocation context comes from no pack position.
+		facts.Positions = append([]int{-1}, facts.Positions...)
+	}
 	if call.HasUnsafePrefix() {
 		marker := location(call.Unsafe)
 		op.UnsafeAuthorization = &marker

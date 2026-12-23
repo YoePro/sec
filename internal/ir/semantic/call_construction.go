@@ -70,6 +70,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	if fb.owner.analyzer.IsDynamicArrayLengthCall(call) && fb.owner.lowersDynamicArrays() && len(call.Arguments) == 1 {
 		return fb.buildDynamicArrayLength(call.Arguments[0], call.Token)
 	}
+	if plan, fill := fb.owner.analyzer.ResolvedStringFillOf(call); fill {
+		return fb.buildStringFill(call, plan)
+	}
 	if plan, fill := fb.owner.analyzer.ResolvedDynamicArrayFillOf(call); fill {
 		return fb.buildDynamicArrayFill(call, plan)
 	}
@@ -105,6 +108,15 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		return fb.buildCPointerCall(call, function)
 	}
 	resolved, ok := fb.owner.analyzer.ResolvedCallTarget(call)
+	if !ok {
+		own, value, handled, err := fb.genericToString(call)
+		if handled || err != nil {
+			return value, err
+		}
+		if own != nil {
+			resolved, ok = *own, true
+		}
+	}
 	if !ok {
 		// Public lookup is implemented, but checked materialization needs
 		// P23 and its P18/P19 allocation/string-storage prerequisites.

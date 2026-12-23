@@ -176,26 +176,38 @@ func (fb *functionBuilder) buildStringToStringIdentity(call *ast.CallExpression,
 }
 
 // readStringThroughReceiver reads the builtin or named string referent of a shared
-// receiver borrow with its recorded facts: one validation, ref.deref-place
-// and place.read. A string value is copy-trivial (P23 § 7).
+// receiver borrow. A string value is copy-trivial (P23 § 7); a named one is
+// read with its identity, then as its base.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 7, 26;
 // rules/mlir/packages/sec-mlir-dialect_package15.md — § 60.
 func (fb *functionBuilder) readStringThroughReceiver(reference builtValue, stringType TypeID, at lexer.Token) (builtValue, error) {
-	loc := location(at)
-	refType, ok := fb.owner.module.Types.Lookup(reference.typ)
-	metadata, known := fb.references[reference.id]
-	if !ok || refType.Kind != TypeReference || !fb.isStringValueType(refType.Element) || !known {
+	refType, ok := referenceType(fb.owner.module.Types, reference.typ)
+	if !ok || !fb.isStringValueType(refType.Element) {
 		return builtValue{}, fb.unsupported("string receiver without lowered reference facts", at)
 	}
-	// A named string referent is read with its identity, then as its base.
-	element := refType.Element
+	place, err := fb.receiverReferentPlace(reference, at)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.readStringValue(fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: location(at)}, refType.Element), at), nil
+}
+
+// receiverReferentPlace is the Place a receiver reference lends, validated
+// once with the reference's recorded facts.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 44, 60.
+func (fb *functionBuilder) receiverReferentPlace(reference builtValue, at lexer.Token) (builtValue, error) {
+	refType, ok := referenceType(fb.owner.module.Types, reference.typ)
+	metadata, known := fb.references[reference.id]
+	if !ok || !known {
+		return builtValue{}, fb.unsupported("receiver without lowered reference facts", at)
+	}
+	loc := location(at)
 	guard, err := fb.validateReference(reference, metadata, loc)
 	if err != nil {
 		return builtValue{}, err
 	}
-	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: element, Mutable: refType.Mutable})
-	place := fb.placeResult(Operation{Kind: OpReferenceDerefPlace, Operands: []ValueID{reference.id}, Reference: metadata, ReferenceGuard: guard, Location: loc}, placeType)
-	return fb.readStringValue(fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, element), at), nil
+	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: refType.Element, Mutable: refType.Mutable})
+	return fb.placeResult(Operation{Kind: OpReferenceDerefPlace, Operands: []ValueID{reference.id}, Reference: metadata, ReferenceGuard: guard, Location: loc}, placeType), nil
 }
 
 // buildStringOperationCall lowers a Sema-selected core string method to its

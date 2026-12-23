@@ -1,0 +1,11 @@
+module main
+type Name string
+fn main() int {
+    let a := "abc"
+    let b := "abd"
+    if !(a < b) || b < a || !(a <= a) || !(b > a) || !(b >= b) || a == b { return 1 }
+    if !("ab" < a) || !("" < "a") || "é" < "z" { return 2 }
+    if !(Name("a") < Name("b")) { return 3 }
+    if !("\u{FFFF}" < "\u{10000}") { return 4 }
+    return 0
+}

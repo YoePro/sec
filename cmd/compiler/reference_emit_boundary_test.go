@@ -127,10 +127,11 @@ fn main() int {
     return 0
 }
 `, "cannot return reference to local variable local"},
-		// Membership over string elements still stops at a named boundary.
+		// A type that recurs through an owning array has no representation yet.
 		"unlowered-construct": {`module main
-fn Use(values: string[]) bool {
-    return "x" in values
+type Tree struct { value: int, children: Tree[] }
+fn Use(tree: Tree) int {
+    return tree.value
 }
 `, "unsupported-lowering"},
 	} {

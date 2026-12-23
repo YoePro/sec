@@ -346,10 +346,19 @@ public:
       op->getResult(0).replaceAllUsesWith(address);
       op->erase();
     }
-    for (Operation *op : llvm::reverse(work))
-      if (!erased.contains(op) && op->use_empty() && isa<sec::PlaceStorageOp, sec::PlaceStaticOp, sec::PlaceValueOp, sec::PlaceDerefOp, sec::PlaceFieldOp,
+    // A projection may stand in an earlier block than the Place below it, so
+    // the walk repeats while it still frees another one.
+    for (bool progress = true; progress;) {
+      progress = false;
+      for (Operation *op : llvm::reverse(work)) {
+        if (erased.contains(op) || !op->use_empty() || !isa<sec::PlaceStorageOp, sec::PlaceStaticOp, sec::PlaceValueOp, sec::PlaceDerefOp, sec::PlaceFieldOp,
                                                         sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp, sec::SliceElementPlaceOp>(op))
+          continue;
+        erased.insert(op);
         op->erase();
+        progress = true;
+      }
+    }
     retype();
     return success(!failed);
   }

@@ -403,7 +403,7 @@ func testArtifactMetadata(module *semantic.Module, selected []sema.ResolvedTestM
 		test := testexec.Test{Identity: metadata.Identity, Source: metadata.Source, ID: entry.ID}
 		for _, assertion := range entry.Assertions {
 			test.Assertions = append(test.Assertions, testexec.Assertion{
-				ID: assertion.ID, Kind: string(assertion.Kind), Message: assertion.Message,
+				ID: assertion.ID, Kind: string(assertion.Kind), Message: assertion.Message, RuntimeMessage: assertion.RuntimeMessage,
 				Source:    sema.TestSourceLocation{File: assertion.Location.File, Line: assertion.Location.Line, Column: assertion.Location.Column},
 				ErrorType: assertion.ErrorType, ErrorValues: errorIdentityNames(module, assertion),
 				ErrorPayloads: errorPayloadFormats(module, assertion, pointerBits),
@@ -413,7 +413,7 @@ func testArtifactMetadata(module *semantic.Module, selected []sema.ResolvedTestM
 		}
 		for _, subtest := range entry.Subtests {
 			test.Subtests = append(test.Subtests, testexec.Subtest{
-				Site: subtest.ID, Parent: subtest.Parent, Name: subtest.Name,
+				Site: subtest.ID, Parent: subtest.Parent, Name: subtest.Name, RuntimeName: subtest.RuntimeName,
 				Source: sema.TestSourceLocation{File: subtest.Location.File, Line: subtest.Location.Line, Column: subtest.Location.Column},
 			})
 		}

@@ -1,0 +1,11 @@
+module main
+type Inner struct { n: int, xs: string[] }
+type N struct { name: string, in2: Inner }
+fn Get() N { return N { name: "abc", in2: Inner { n: 4, xs: [] } } }
+fn Pick(o: Option[int]) string { return match o { Some(_) => Get()
+ None => N { name: "de", in2: Inner { n: 5, xs: [] } } }.name }
+fn main() int {
+    if (N { name: "q", in2: Inner { n: 1, xs: [] } }).name != "q" { return 2 }
+    if Pick(Some(1)) != "abc" || Pick(None) != "de" { return 3 }
+    return 0
+}

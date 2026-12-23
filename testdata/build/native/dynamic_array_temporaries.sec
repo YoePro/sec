@@ -1,0 +1,57 @@
+// A fresh dynamic array that is only observed lives to the end of its full
+// expression, or of the loop that iterates it, and is destroyed once.
+module main
+
+type Bag struct { items: int[] }
+
+fn Make(n: int) Result[int[], CollectionError] {
+    let mut xs: int[] := []
+    let mut i := 0
+    while i < n {
+        try xs.Append(i)
+        i += 1
+    }
+    return Ok(<-xs)
+}
+fn Names() Result[string[], CollectionError] {
+    let mut xs: string[] := []
+    try xs.Append("a")
+    try xs.Append("bb")
+    return Ok(<-xs)
+}
+fn Empty() int[] { return [] }
+fn First(limit: int) Result[int, CollectionError] {
+    for x in try Make(10) {
+        if x > limit { return Ok(x) }
+    }
+    return Ok(-1)
+}
+fn Run() Result[int, CollectionError] {
+    if Empty().Len != 0 || !Empty().IsEmpty || len(Empty()) != 0 { return Ok(1) }
+    if 5 in Empty() || 2 not in (try Make(3)) || 3 in (try Make(3)) { return Ok(2) }
+    if "bb" not in (try Names()) || "c" in try Names() { return Ok(3) }
+    let mut total := 0
+    for x in try Make(100) {
+        if x == 3 { continue }
+        if x == 6 { break }
+        total += x
+    }
+    if total != 12 { return Ok(4) }
+    for i, x in try Make(3) {
+        for y in try Make(3) { total += i * y + x - i }
+    }
+    if total != 21 { return Ok(5) }
+    if (try First(4)) != 5 || (try First(40)) != -1 { return Ok(6) }
+    let n := (try Make(4)).Len
+    if n != 4 { return Ok(7) }
+    let mut rounds := 0
+    while rounds in try Make(3) { rounds += 1 }
+    if rounds != 3 { return Ok(8) }
+    return Ok(0)
+}
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}

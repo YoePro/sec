@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-21
-- **Last updated:** 2026-12-03 (§ 23 sequence element replacement, MD-124); 2026-12-01 (Amendment `OwnerCreationError`, Sec 0.1.1); 2026-12-01 (§ 9 protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (Amendment block-expression propagation boundary); 2026-11-30 (Amendment MD-135 acceptance facts through result handling); 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
+- **Last updated:** 2026-12-23 (§ 23: arithmetic failure of constrained compound assignment); 2026-12-03 (§ 23 sequence element replacement, MD-124); 2026-12-01 (Amendment `OwnerCreationError`, Sec 0.1.1); 2026-12-01 (§ 9 protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (Amendment block-expression propagation boundary); 2026-11-30 (Amendment MD-135 acceptance facts through result handling); 2026-11-28 (§ 24.2 Result-valued getters, MD-150); 2026-11-01 (§§ 3.5, 4, 12.1 generic error channels and types, MD-120); 2026-10-28 (§§ 15.3, 20, 27.2b, 37.5 payload-bearing and contextual error patterns, MD-029/MD-042); 2026-10-28 (§ 3.4 most specific applicable error, MD-067)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/errors/errorhandling.md`
@@ -1335,7 +1335,8 @@ The error channel of a `try` assignment into a constrained target follows its
 right-hand side: a checked conversion uses `ConversionError` as above; every
 other value check, such as `try percentage += amount` or `try percentage =
 other`, uses `ContractError` (`rules/types/contracts.md` § 12(2), owner decision
-2026-12-18).
+2026-12-18). An arithmetic failure in the compound form is
+`ContractError.Arithmetic(ArithmeticError)` (§ 12(3), owner decision 2026-12-23).
 
 ---
 

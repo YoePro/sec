@@ -216,7 +216,11 @@ func formatFunction(out *strings.Builder, fn *Function) {
 		formatTestEntry(out, fn.Test)
 	}
 	if fn.Subtest != nil {
-		fmt.Fprintf(out, "    subtest of test #%d site=#%d failure=$%d\n", fn.Subtest.Test, fn.Subtest.Site, fn.Subtest.FailureStorage)
+		failure := fmt.Sprintf("$%d", fn.Subtest.FailureStorage)
+		if fn.Subtest.Received {
+			failure = fmt.Sprintf("*%%%d", fn.Subtest.FailureReference)
+		}
+		fmt.Fprintf(out, "    subtest of test #%d site=#%d failure=%s\n", fn.Subtest.Test, fn.Subtest.Site, failure)
 	}
 	if len(fn.Storages) > 0 {
 		out.WriteString("    storage {\n")
@@ -797,13 +801,20 @@ func formatTestEntry(out *strings.Builder, entry *TestEntry) {
 		if assertion.HasMessage {
 			message = fmt.Sprintf(" message=%q", assertion.Message)
 		}
+		if assertion.RuntimeMessage {
+			message = " message=runtime"
+		}
 		if assertion.ErrorType != "" {
 			message += fmt.Sprintf(" error=%q", assertion.ErrorType)
 		}
 		fmt.Fprintf(out, "      #%d %s%s %s\n", assertion.ID, assertion.Kind, message, formatLocation(assertion.Location))
 	}
 	for _, subtest := range entry.Subtests {
-		fmt.Fprintf(out, "      subtest #%d parent=#%d name=%q %s\n", subtest.ID, subtest.Parent, subtest.Name, formatLocation(subtest.Location))
+		name := fmt.Sprintf("%q", subtest.Name)
+		if subtest.RuntimeName {
+			name = "runtime"
+		}
+		fmt.Fprintf(out, "      subtest #%d parent=#%d name=%s %s\n", subtest.ID, subtest.Parent, name, formatLocation(subtest.Location))
 	}
 	out.WriteString("    }\n")
 }

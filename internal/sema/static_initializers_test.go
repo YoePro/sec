@@ -124,3 +124,42 @@ impl K {
 		t.Fatalf("errors = %v", errs)
 	}
 }
+
+// The static storage of a generic owner is read before its declaration under
+// its template type, which every concrete instance substitutes; a cycle is
+// reported once.
+//
+// Rules:
+//   - rules/declarations/static.md — §§ 6, 14, 16
+//   - rules/declarations/generics.md — §§ 8, 17
+func TestUntypedStaticsOfAGenericOwnerReadLaterStatics(t *testing.T) {
+	analyzer, errs := analyzeSourceWithAnalyzerRaw(t, `module main
+type Box[T] struct { value: T }
+impl Box[T] {
+    static let A := Box[T].B + 1
+    static let B := Box[T].C
+    static let C := 5
+    static let D := Box[T].E
+    static let E: Option[T] := None
+}
+static let Read := Box[bool].D
+`)
+	if len(errs) != 0 {
+		t.Fatalf("errors = %v", errs)
+	}
+	for name, want := range map[string]string{"Box.A": "int", "Box.B": "int", "Box.D": "Option[T]", "Read": "Option[bool]"} {
+		if symbol, ok := analyzer.symbols.lookup(name); !ok || typeDisplayName(symbol.Type) != want {
+			t.Errorf("%s = %s, want %s", name, typeDisplayName(symbol.Type), want)
+		}
+	}
+	_, errs = analyzeSourceWithAnalyzerRaw(t, `module main
+type Box[T] struct { value: T }
+impl Box[T] {
+    static let A := Box[T].B
+    static let B := Box[T].A
+}
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0].Message, "cyclic static initialization: Box.A -> Box.B -> Box.A") {
+		t.Fatalf("errors = %v", errs)
+	}
+}

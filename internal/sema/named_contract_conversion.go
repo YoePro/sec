@@ -133,6 +133,17 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		a.resolvedNamedContractConversions[call] = plan
 		return
 	}
+	a.completeScalarContractPlan(&plan, source, runtime, call.Arguments[0])
+	a.publishNamedContractProofs(call, plan)
+}
+
+// completeScalarContractPlan fills the intrinsic step and the ordered runtime
+// predicates of a plan with an integer or float carrier. argument is the
+// checked value's expression, or nil when it is the result of an operation in
+// the carrier itself.
+// Rules: rules/types/contracts.md — §§ 4–8, 12, 13; rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 9–15.
+func (a *Analyzer) completeScalarContractPlan(plan *ResolvedNamedContractConversion, source Type, runtime bool, argument ast.Expression) {
+	carrier, target := plan.CarrierType, plan.TargetType
 	floating := carrier.Kind == FloatType
 	format := uint16(0)
 	if floating {
@@ -155,7 +166,7 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 	case sameConcreteType(source, carrier):
 	case isBuiltinConversionInteger(source) || source.Name == "byte":
 		var constant *big.Int
-		if value, ok := a.integerConstantValue(call.Arguments[0]); ok {
+		if value, ok := a.integerConstantValue(argument); ok {
 			constant = value
 		}
 		proof := a.integerConversionProof(carrier, source, constant)
@@ -208,7 +219,6 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		}
 		plan.Predicates = append(plan.Predicates, predicate)
 	}
-	a.publishNamedContractProofs(call, plan)
 }
 
 // recordFixedScaleDecimalConversion completes the plan of a runtime

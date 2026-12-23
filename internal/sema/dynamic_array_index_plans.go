@@ -64,6 +64,7 @@ func (a *Analyzer) recordDynamicArrayIndexPlan(expr *ast.IndexExpression, arrayT
 	if constant, ok := a.integerConstantValue(expr.Index); ok {
 		plan.ConstantIndex = new(big.Int).Set(constant)
 	}
+	a.recordTemporaryArrayOwner(expr.Left)
 	if owner, held := a.dynamicArrayOwners[expr.Left]; held {
 		owner.Place = clonePlace(owner.Place)
 		plan.Owner = &owner

@@ -190,15 +190,26 @@ func TestPackForwardReturnedReferenceOrigins(t *testing.T) {
 	}
 }
 
-// ToString() in a specialization stops at a named boundary until P23 (MD-122).
-func TestGenericToStringBoundary(t *testing.T) {
-	for _, source := range []string{
-		"module main\nfn A[T](value: T) Result[string, StringError] { return value.ToString() }\nfn M() Result[string, StringError] { return A(1) }\n",
-		"module main\nfn A[...T](values: ...T) int {\n for ref v in values {\n  let t := try v.ToString() { Err(_) => \"e\" }\n  discard t\n }\n return 0\n}\nfn M() int { return A(1, true) }\n",
+// ToString() in a specialization is the concrete type's own method or its
+// compiler-known text; a type without canonical text keeps a boundary (MD-122).
+// Rules: rules/compiler/compiler_known_members.md — § 15(3).
+func TestGenericToString(t *testing.T) {
+	const text = "module main\nfn A[T](value: T) Result[string, StringError] { return value.ToString() }\n"
+	for _, test := range []struct{ source, want string }{
+		{text + "fn M() Result[string, StringError] { return A(true) }\n", `const.string "true"`},
+		{text + "fn M() Result[string, StringError] { return A(\"s\") }\n", "result.ok"},
+		{text + "type P struct { X: int }\nimpl P { fn ToString() Result[string, StringError] { return Ok(\"p\") } }\nfn M() Result[string, StringError] { return A(P{X: 1}) }\n", "main::P.ToString"},
+		{"module main\nfn A[...T](values: ...T) int {\n for ref v in values {\n  let t := try v.ToString() { Err(_) => \"e\" }\n  discard t\n }\n return 0\n}\nfn M() int { return A(\"s\", true) }\n", `const.string "true"`},
 	} {
-		_, err := buildPackage15Source(t, source, "")
-		if err == nil || !strings.Contains(err.Error(), "ToString() needs P23") {
-			t.Errorf("%s: %v", source, err)
+		module, err := buildPackage15Source(t, test.source, "")
+		if err != nil {
+			t.Errorf("%s: %v", test.source, err)
+		} else if printed := Format(module); !strings.Contains(printed, test.want) {
+			t.Errorf("missing %q in:\n%s", test.want, printed)
 		}
+	}
+	_, err := buildPackage15Source(t, text+"type P struct { X: int }\nfn M() Result[string, StringError] { return A(P{X: 1}) }\n", "")
+	if err == nil || !strings.Contains(err.Error(), "without a canonical text") {
+		t.Errorf("struct without ToString: %v", err)
 	}
 }

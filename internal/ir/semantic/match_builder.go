@@ -40,12 +40,16 @@ func (fb *functionBuilder) buildResolvedMatch(expr *ast.MatchExpression, resultT
 			return builtValue{}, fb.unsupported("match over a possibly empty union without empty-state storage", expr.Token)
 		}
 	}
-	// rules/errors/errorhandling.md — §27.2: open error narrowing needs
-	// concrete error identity that Semantic IR does not represent yet.
-	for _, arm := range plan.Arms {
-		if arm.PatternKind == sema.MatchPatternResultErrNarrowed {
-			return builtValue{}, fb.unsupported("open error narrowing match arm", expr.Token)
+	// rules/errors/errorhandling.md — §27.2: an open-error arm tests the
+	// concrete type first and then its variant like a closed channel's arm.
+	arms := append([]sema.ResolvedMatchArm(nil), plan.Arms...)
+	for index := range arms {
+		if arms[index].PatternKind == sema.MatchPatternResultErrNarrowed {
+			arms[index].PatternKind = sema.MatchPatternResultErrVariant
 		}
+	}
+	plan.Arms = arms
+	for _, arm := range plan.Arms {
 		// MD-029: borrowing an error payload needs a Place through the Result
 		// Err payload, which Semantic IR does not represent yet.
 		if arm.PatternKind == sema.MatchPatternResultErrVariant {

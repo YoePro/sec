@@ -52,11 +52,11 @@ func (a *Analyzer) predeclareModuleStaticStorage(program *ast.Program) {
 
 // predeclareAssociatedStatics makes the explicitly typed static storage of an
 // impl visible before any initializer reads it, whichever comes first in the
-// source. A generic owner's storage belongs to its specializations and keeps
-// its place in source order.
-// Rules: rules/declarations/static.md — §§ 6, 16.
+// source. A generic owner's storage has its template type, which each concrete
+// instance substitutes.
+// Rules: rules/declarations/static.md — §§ 6, 14, 16.
 func (a *Analyzer) predeclareAssociatedStatics(impl *ast.ImplStatement) {
-	if impl == nil || impl.Target == nil || len(a.types[impl.Target.Name].GenericParameters) > 0 {
+	if impl == nil || impl.Target == nil {
 		return
 	}
 	for _, member := range impl.Members {
@@ -69,14 +69,20 @@ func (a *Analyzer) predeclareAssociatedStatics(impl *ast.ImplStatement) {
 			continue
 		}
 		var typ Type
-		a.withImplTarget(impl.Target.Name, func() {
-			if _, known := a.types[a.resolveTypeName(let.Type.Name)]; known {
-				typ, ok = a.resolveType(let.Type)
-			} else {
-				ok = false
-			}
+		// The declaration itself reports a type that does not resolve.
+		errorsBefore := len(a.errors)
+		scoped := a.inImplOwnerScope(impl, func() {
+			a.withImplTarget(impl.Target.Name, func() {
+				_, known := a.types[a.resolveTypeName(let.Type.Name)]
+				if _, parameter := a.genericTypes[let.Type.Name]; known || parameter {
+					typ, ok = a.resolveType(let.Type)
+				} else {
+					ok = false
+				}
+			})
 		})
-		if !ok {
+		a.errors = a.errors[:errorsBefore]
+		if !scoped || !ok {
 			continue
 		}
 		symbol := Symbol{Name: name, Type: typ, Mutable: let.Mutable, Token: let.Name.Token, Storage: StorageOriginStatic, Local: false}

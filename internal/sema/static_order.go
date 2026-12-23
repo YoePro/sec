@@ -8,6 +8,7 @@ import (
 // untypedStatic is static storage whose type is its initializer's.
 type untypedStatic struct {
 	name, owner string
+	impl        *ast.ImplStatement
 	let         *ast.LetStatement
 	module      string
 	file        string
@@ -31,7 +32,7 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 		order         int
 	}
 	var readers []reader
-	add := func(owner string, let *ast.LetStatement) {
+	add := func(owner string, impl *ast.ImplStatement, let *ast.LetStatement) {
 		if let == nil || let.Name == nil || let.Value == nil {
 			return
 		}
@@ -46,24 +47,24 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 		}
 		key := a.currentModule + "\x00" + name
 		if untyped[key] == nil {
-			untyped[key] = &untypedStatic{name: name, owner: owner, let: let, module: a.currentModule, file: a.currentSourceFile, order: order}
+			untyped[key] = &untypedStatic{name: name, owner: owner, impl: impl, let: let, module: a.currentModule, file: a.currentSourceFile, order: order}
 		}
 	}
 	a.withProgramModules(program, func(statement ast.Statement) {
 		switch statement := statement.(type) {
 		case *ast.LetStatement:
-			add("", statement)
+			add("", nil, statement)
 		case *ast.LetGroupStatement:
 			for _, let := range statement.Lets {
-				add("", let)
+				add("", nil, let)
 			}
 		case *ast.ImplStatement:
-			if statement == nil || statement.Target == nil || len(a.types[statement.Target.Name].GenericParameters) > 0 {
+			if statement == nil || statement.Target == nil {
 				return
 			}
 			for _, member := range statement.Members {
 				if let, ok := member.(*ast.LetStatement); ok && let.Static {
-					add(statement.Target.Name, let)
+					add(statement.Target.Name, statement, let)
 				}
 			}
 		}
@@ -110,6 +111,29 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 	}
 }
 
+// inImplOwnerScope runs visit where an impl's static storage is declared: a
+// generic owner's own type parameters are in scope, so the storage keeps its
+// template type for every concrete instance. It reports false, without
+// running visit, when the impl does not name the owner's parameters.
+// Rules: rules/declarations/static.md — §§ 6, 14; rules/declarations/generics.md — §§ 8, 17.
+func (a *Analyzer) inImplOwnerScope(impl *ast.ImplStatement, visit func()) bool {
+	if impl == nil {
+		visit()
+		return true
+	}
+	target := a.types[impl.Target.Name]
+	if len(target.GenericParameters) == 0 {
+		visit()
+		return true
+	}
+	parameters := a.implGenericParametersForTarget(impl, target)
+	if parameters == nil {
+		return false
+	}
+	a.withGenericTypeParameters(parameters, visit)
+	return true
+}
+
 // predeclareUntypedStatic publishes one storage under the type its initializer
 // has. The declaration itself checks and reports the initializer.
 // Rules: rules/declarations/static.md — §§ 3, 6, 16.
@@ -119,7 +143,10 @@ func (a *Analyzer) predeclareUntypedStatic(static *untypedStatic) {
 	}
 	previousModule, previousFile, errorsBefore := a.currentModule, a.currentSourceFile, len(a.errors)
 	a.currentModule, a.currentSourceFile = static.module, static.file
-	typ, _ := a.inferExpression(static.let.Value)
+	var typ Type
+	if !a.inImplOwnerScope(static.impl, func() { typ, _ = a.inferExpression(static.let.Value) }) {
+		typ = Type{Kind: InvalidType}
+	}
 	a.currentModule, a.currentSourceFile = previousModule, previousFile
 	failed := len(a.errors) != errorsBefore
 	a.errors = a.errors[:errorsBefore]

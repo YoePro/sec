@@ -1,7 +1,6 @@
 package semantic
 
 import (
-	"errors"
 	"strings"
 	"testing"
 )
@@ -92,42 +91,23 @@ fn Pick(values: int[3], index: int) Result[int, IndexError] {
 	}
 }
 
-// A heterogeneous failure set needs widening to the open error root, which
-// Semantic IR does not represent yet; handlers that test or observe the
-// error are rejected instead of lowered with a lost error identity or a
-// panic. (Heterogeneous propagation can only target Result[T, error], whose
-// signature is already rejected.) A leading Err(_) observes no error, so its
-// member edges join one handler entry without widening.
-// Rules: rules/errors/errorhandling.md — §§ 11.1, 15, 17.
-func TestFailureSetTryRejectsHeterogeneousSets(t *testing.T) {
-	discard := `module main
-
-fn Pick(values: int[3], index: int) int {
-    let value := try values[index] + 1 {
-        Err(_) => 0
-    }
-    return value
-}
-`
-	if module, err := analyzedModule(t, discard, 14); module == nil || err != nil {
-		t.Fatalf("Err(_) over a heterogeneous set: module=%t err=%v, want lowered", module != nil, err)
+// The handlers of a heterogeneous failure set receive its errors widened to
+// one open error; a leading Err(_) observes no error, so its member edges join
+// one handler entry without widening.
+// Rules: rules/errors/errorhandling.md — §§ 2.1, 11, 11.1, 15, 17.
+func TestFailureSetTryDiscardsHeterogeneousSets(t *testing.T) {
+	module, err := analyzedModule(t, "module main\n\nfn Pick(values: int[3], index: int) int {\n    let value := try values[index] + 1 {\n        Err(_) => 0\n    }\n    return value\n}\n", 14)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name, test := range map[string]struct{ source, want string }{
-		"handlers": {`module main
-
-fn Pick(values: int[3], index: int) int {
-    let value := try values[index] + 1 {
-        Err(_) where index > 1 => 1
-        Err(_) => 0
-    }
-    return value
-}
-`, "handlers over a heterogeneous failure set (error widening)"},
-	} {
-		module, err := analyzedModule(t, test.source, 14)
-		var unsupported *UnsupportedFeatureError
-		if module != nil || !errors.As(err, &unsupported) || unsupported.Feature != test.want {
-			t.Errorf("%s: module=%t err=%v, want %q", name, module != nil, err, test.want)
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	for _, block := range module.Functions[0].Blocks {
+		for _, op := range block.Operations {
+			if op.Kind == OpUnionConstruct {
+				t.Fatal("a discarded failure needs no widened error")
+			}
 		}
 	}
 }

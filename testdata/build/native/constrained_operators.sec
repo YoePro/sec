@@ -1,0 +1,60 @@
+module main
+
+// An operator on a constrained named number yields a new, checked value.
+type Percent int range 0..100
+type Level uint8 range 1..200
+type Ratio float64 range 0.0..1.0
+
+fn Ints(p: Percent, q: Percent) int {
+    if p + q != 50 { return 1 }
+    if p - q != 10 { return 2 }
+    if p * 2 != 60 { return 3 }
+    if 100 - p != 70 { return 4 }
+    if p / 7 != 4 { return 5 }
+    if p % 7 != 2 { return 6 }
+    if (p & 6) != 6 { return 7 }
+    if (p | 1) != 31 { return 8 }
+    if p << 1 != 60 { return 9 }
+    if p >> 1 != 15 { return 10 }
+    return 0
+}
+
+fn Small(level: Level) int {
+    let next := level + 100
+    if next != 150 { return 11 }
+    return 0
+}
+
+fn Floats(r: Ratio) int {
+    if r + r != 0.5 { return 12 }
+    if r * r != 0.0625 { return 13 }
+    return 0
+}
+
+fn Sum(p: Percent, q: Percent) Result[Percent, error] {
+    return Ok(try p + q)
+}
+
+fn Checked(p: Percent, q: Percent) int {
+    let sum := try p + q {
+        Err(ConversionError.Contract(_)) => return 200
+        Err(_) => return 201
+    }
+    return int(sum)
+}
+
+fn main() int {
+    let ints := Ints(30, 20)
+    if ints != 0 { return ints }
+    let small := Small(50)
+    if small != 0 { return small }
+    let floats := Floats(0.25)
+    if floats != 0 { return floats }
+    if Checked(60, 60) != 200 { return 14 }
+    if Checked(60, 30) != 90 { return 15 }
+    match Sum(60, 60) {
+        Ok(_) => return 16
+        Err(_) => {}
+    }
+    return 0
+}

@@ -1,0 +1,29 @@
+module main
+type Percent int range 0..100
+type Temp int
+type Box struct { t: Temp, n: int, u: uint8, d: decimal, f: float64 }
+fn Next(c: ref mut int) int { *c += 1
+    return *c - 1 }
+fn main() int {
+    let mut b := Box { t: 1, n: 2, u: 250, d: 1.5, f: 0.5 }
+    b.t += 2
+    b.n *= 3
+    b.n -= 1
+    b.n /= 2
+    b.n %= 2
+    b.d += 0.25
+    b.f *= 4.0
+    let mut a: int[3] := [10, 20, 30]
+    let mut c := 0
+    a[Next(ref mut c)] += 5
+    a[Next(ref mut c)] <<= 1
+    if c != 2 || a[0] != 15 || a[1] != 40 || a[2] != 30 { return 1 }
+    if int(b.t) != 3 || b.n != 0 || b.d != 1.75 || b.f != 2.0 { return 2 }
+    let mut xs: Box[1] := [b]
+    xs[0].n += 9
+    xs[0].n |= 6
+    xs[0].n ^= 1
+    xs[0].n &= 12
+    if xs[0].n != 12 { return 3 }
+    return 0
+}

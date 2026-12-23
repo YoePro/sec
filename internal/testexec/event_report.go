@@ -15,6 +15,8 @@ type Assertion struct {
 	Kind    string
 	Source  sema.TestSourceLocation
 	Message string
+	// RuntimeMessage: the event carries the message itself.
+	RuntimeMessage bool
 	// ErrorType names the static error type of an unexpected-error site;
 	// ErrorValues renders its integer error identities, when known.
 	ErrorType   string
@@ -66,6 +68,8 @@ type eventCollector struct {
 	stopped bool
 	// pending holds the value records of the next equality failure.
 	pending *pendingValues
+	// texts holds the runtime texts of the next event.
+	texts pendingTexts
 }
 
 // invocationFrame is one running invocation and its subtest site (0 for the
@@ -88,6 +92,10 @@ type invocationFrame struct {
 // DuplicateSubtestFailure is the failure kind of a parent invocation that
 // started two sibling subtests with the same name (testing.md § 22.9).
 const DuplicateSubtestFailure = "duplicate-subtest"
+
+// InvalidSubtestNameFailure is the failure kind of a parent invocation that
+// started a subtest with an empty or untransportable name (§§ 22.10-22.11).
+const InvalidSubtestNameFailure = "invalid-subtest-name"
 
 // reserve appends an unfinished invocation and returns its report slot.
 // Rules: rules/tooling/testing.md — §§ 6.4, 31.2.
@@ -124,6 +132,12 @@ func (c *eventCollector) accept(event Event) (stop bool, err error) {
 	}
 	if !c.started && event.Kind != EventRunStarted {
 		return false, fmt.Errorf("test event %d before RunStarted", event.Kind)
+	}
+	if event.Kind >= EventMessageText && event.Kind <= EventActualTextBytes {
+		return false, c.acceptText(event)
+	}
+	if err := c.texts.belongTo(event); err != nil {
+		return false, err
 	}
 	isValue := event.Kind >= EventExpectedValue && event.Kind <= EventErrorPayloadHigh
 	if c.pending != nil && !isValue && event.Kind != EventExpectFailed && event.Kind != EventRequireFailed && event.Kind != EventUnexpectedError {
@@ -195,28 +209,37 @@ func (c *eventCollector) startSubtest(event Event) error {
 		if subtest.Site != event.Assertion {
 			continue
 		}
-		if subtest.Parent != parent.site || subtest.Name == "" {
+		name, invalid, err := c.subtestName(subtest)
+		if err != nil {
+			return err
+		}
+		if subtest.Parent != parent.site {
 			return fmt.Errorf("SubtestStarted for site %d of TestId %d outside its parent", event.Assertion, event.Test)
 		}
 		identity := parent.invocation.Identity
-		identity.Path = append(slices.Clone(identity.Path), subtest.Name)
+		identity.Path = append(slices.Clone(identity.Path), name)
 		invocation := Invocation{Identity: identity, Source: subtest.Source}
 		slot := -1
 		switch {
 		case parent.slot < 0:
 			// Below a suppressed duplicate.
-		case parent.children[subtest.Name]:
+		case invalid != "":
+			// § 22.10: an empty name, or one too long to keep its identity,
+			// fails the invocation that requested the subtest.
+			parent.invocation.Failures = append(parent.invocation.Failures, Failure{Source: subtest.Source, Kind: InvalidSubtestNameFailure, Message: invalid})
+			parent.hostFailed = true
+		case parent.children[name]:
 			// § 22.9: a duplicate sibling identity is a harness failure of
 			// the parent; the duplicate itself still runs but has no
 			// identity of its own to report.
 			parent.invocation.Failures = append(parent.invocation.Failures, Failure{Source: subtest.Source, Kind: DuplicateSubtestFailure,
-				Message: fmt.Sprintf("duplicate sibling subtest name %q", subtest.Name)})
+				Message: fmt.Sprintf("duplicate sibling subtest name %q", name)})
 			parent.hostFailed = true
 		default:
 			if parent.children == nil {
 				parent.children = map[string]bool{}
 			}
-			parent.children[subtest.Name] = true
+			parent.children[name] = true
 			slot = c.reserve(invocation)
 		}
 		c.frames = append(c.frames, invocationFrame{site: subtest.Site, invocation: invocation, slot: slot})
@@ -267,11 +290,15 @@ func (c *eventCollector) acceptAssertion(event Event) error {
 		return fmt.Errorf("%s event names unknown AssertionId %d of TestId %d", kind, event.Assertion, event.Test)
 	}
 	current := &c.frames[len(c.frames)-1].invocation
+	message, err := c.takeMessage(event, assertion)
+	if err != nil {
+		return err
+	}
 	switch event.Kind {
 	case EventSkip:
-		current.Message = assertion.Message
+		current.Message = message
 	case EventLog:
-		current.Logs = append(current.Logs, assertion.Message)
+		current.Logs = append(current.Logs, message)
 	case EventUnexpectedError:
 		rendered, ok := assertion.ErrorValues[event.Payload]
 		if !ok {
@@ -286,7 +313,7 @@ func (c *eventCollector) acceptAssertion(event Event) error {
 		}
 		current.Failures = append(current.Failures, Failure{Source: assertion.Source, Kind: kind, UnexpectedError: rendered})
 	default:
-		failure := Failure{Source: assertion.Source, Kind: kind, Message: assertion.Message}
+		failure := Failure{Source: assertion.Source, Kind: kind, Message: message}
 		if assertion.Equality {
 			failure.NotEqual, failure.Type = true, assertion.ComparedType
 		}
@@ -296,6 +323,9 @@ func (c *eventCollector) acceptAssertion(event Event) error {
 		}
 		failure.Expected, failure.Actual = expected, actual
 		current.Failures = append(current.Failures, failure)
+	}
+	if len(c.texts.entries) != 0 {
+		return fmt.Errorf("%s event AssertionId %d of TestId %d carries values its metadata does not name", kind, event.Assertion, event.Test)
 	}
 	return nil
 }

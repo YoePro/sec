@@ -124,11 +124,10 @@ func (fb *functionBuilder) fallibleElementFailure(write *fallibleElementWrite) e
 	if err != nil {
 		return err
 	}
-	enclosingType, ok := fb.owner.module.Types.Lookup(enclosing)
-	if !ok || enclosingType.Kind != TypeResult || enclosingType.Error != errorValue.typ {
-		return fb.unsupported("fallible element replacement propagation with error widening", stmt.Token)
+	propagated, err := fb.propagatedErr(errorValue, enclosing, stmt.Token)
+	if err != nil {
+		return err
 	}
-	propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: loc}, enclosing)
 	fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: loc})
 	fb.current = nil
 	return nil

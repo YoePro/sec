@@ -624,13 +624,14 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
   }
   // testing.md §§ 22.4, 36.2: a subtest body is an internal function of its
   // root test (compact TestId) at a compact site; it returns its outcome.
+  // Site 0 is the test's own body, called by its entry (testing.md § 21.5).
   if (name == "sec.subtest") {
     auto function = dyn_cast<func::FuncOp>(operation);
     auto dictionary = dyn_cast<DictionaryAttr>(value);
     auto test = dictionary ? dictionary.getAs<IntegerAttr>("test") : IntegerAttr();
     auto site = dictionary ? dictionary.getAs<IntegerAttr>("site") : IntegerAttr();
     if (!function || !dictionary || dictionary.size() != 2 || !test || !site ||
-        test.getInt() < 1 || site.getInt() < 1)
+        test.getInt() < 1 || site.getInt() < 0)
       return operation->emitError(
           "sec.subtest is a dictionary {site, test} on func.func");
     if (function->hasAttr("sec.test_entry"))

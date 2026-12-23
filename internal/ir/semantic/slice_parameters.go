@@ -62,7 +62,8 @@ func (b *builder) internSourceSliceType(t sema.Type) (TypeID, bool, error) {
 // interns the reference types of implicit borrows, such as receivers and
 // iterator views, from their element alone; their source type is the reference
 // to that element's source type, so they get the same layout record as a
-// written `ref T`.
+// written `ref T`. A Result interned from its two channels is rebuilt the
+// same way.
 // Rules: rules/memory/layout.md — § 21(6);
 // rules/mlir/packages/sec-mlir-dialect_package26.md — § 7.
 func (b *builder) sourceTypeOf(id TypeID) (sema.Type, bool) {
@@ -70,6 +71,13 @@ func (b *builder) sourceTypeOf(id TypeID) (sema.Type, bool) {
 		return source, true
 	}
 	typ, ok := b.module.Types.Lookup(id)
+	if ok && typ.Kind == TypeResult {
+		// A failure operation's own Result, such as the one of a fallible
+		// string build, is interned from its two channels.
+		success, successOK := b.sourceTypeOf(typ.Success)
+		failure, failureOK := b.sourceTypeOf(typ.Error)
+		return sema.Type{Name: "Result", Kind: sema.ResultType, TypeArgs: []sema.Type{success, failure}}, successOK && failureOK
+	}
 	if !ok || typ.Kind != TypeReference {
 		return sema.Type{}, false
 	}

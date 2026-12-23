@@ -1545,7 +1545,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return err
 		}
 	case OpTestEvent:
-		if err := verifyTestEvent(fn, op); err != nil {
+		if err := verifyTestEvent(module.Types, fn, op, values); err != nil {
 			return err
 		}
 	default:

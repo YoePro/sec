@@ -154,8 +154,7 @@ func TestPackage18NestingAndBoundaries(t *testing.T) {
 		}
 	}
 	for name, test := range map[string]struct{ body, want string }{
-		"membership string equality (§ 110)": {"fn F(values: string[]) bool {\n    return \"x\" in values\n}", "dynamic-array membership element equality"},
-		"unsafe Ptr (§ 107)":                 {"fn F() RawPtr[int] {\n    let mut values: int[]\n    unsafe {\n        return values.Ptr\n    }\n}", "raw pointer to dynamic-array backing"},
+		"unsafe Ptr (§ 107)": {"fn F() RawPtr[int] {\n    let mut values: int[]\n    unsafe {\n        return values.Ptr\n    }\n}", "raw pointer to dynamic-array backing"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			module, err := buildPackage18Source(t, "module main\n\n"+test.body+"\n", "amd64", 64)

@@ -700,6 +700,16 @@ void foldCasts(ModuleOp module) {
   }
 }
 
+// The number of projections between a projected Place and its root.
+unsigned depthOf(Operation *op) {
+  unsigned depth = 0;
+  while (isa_and_nonnull<sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp>(op)) {
+    ++depth;
+    op = op->getOperand(0).getDefiningOp();
+  }
+  return depth;
+}
+
 struct LowerDynamicArraysPass : sec::impl::SecLowerDynamicArraysBase<LowerDynamicArraysPass> {
   void runOnOperation() override {
     ModuleOp module = getOperation();
@@ -778,6 +788,17 @@ struct LowerDynamicArraysPass : sec::impl::SecLowerDynamicArraysBase<LowerDynami
         if (auto cast = dyn_cast<UnrealizedConversionCastOp>(user); cast && cast.getType(0) == pointer) {
           rewriter.addressCast(cast);
         }
+    // Every use of an owned Place is an address now. A projection of another
+    // projection is unused only once the inner one is gone.
+    SmallVector<Operation *> projections;
+    module.walk([&](Operation *op) {
+      if (isa<sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp>(op))
+        projections.push_back(op);
+    });
+    llvm::sort(projections, [&](Operation *left, Operation *right) { return depthOf(left) > depthOf(right); });
+    for (Operation *projection : projections)
+      if (projection->use_empty())
+        projection->erase();
     for (Operation *root : roots)
       if (root->use_empty())
         root->erase();

@@ -166,11 +166,10 @@ func (fb *functionBuilder) lowerDecimalScaleWrite(stmt *ast.TryAssignmentStateme
 		if err != nil {
 			return true, err
 		}
-		enclosingType, ok := fb.owner.module.Types.Lookup(enclosing)
-		if !ok || enclosingType.Kind != TypeResult || enclosingType.Error != errorType {
-			return true, fb.unsupported("decimal Scale setter propagation with error widening", stmt.Token)
+		propagated, err := fb.propagatedErr(builtValue{id: errorValue.ID, typ: errorValue.Type}, enclosing, stmt.Token)
+		if err != nil {
+			return true, err
 		}
-		propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.ID}, Location: loc}, enclosing)
 		fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: loc})
 	}
 	fb.current = after

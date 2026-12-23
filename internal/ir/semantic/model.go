@@ -428,6 +428,9 @@ type Function struct {
 	// borrow of the reference whose referent the enclosing function
 	// dereferenced into it; verification only (cleanup_ops.go).
 	deferCaptureBorrows map[ValueID]uint32
+	// recordsTest marks the isolated body of a defer of an invocation that
+	// receives its failure state, where test events may occur.
+	recordsTest bool
 }
 
 // SpecializationFacts identify one demand-driven concrete instantiation of a

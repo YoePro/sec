@@ -517,6 +517,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 		if (iterableType.Kind == ArrayType || iterableType.Kind == SliceType || iterableType.Kind == VariadicPackType) && iterableType.Element != nil {
 			// rules/declarations/functions.md section 30 permits read-only
 			// iteration over native variadic packs with their element type.
+			a.recordTemporaryArrayOwner(iterable)
 			return a.inferSequentialForBindingTypes(stmt, *iterableType.Element, indexType)
 		}
 		if isForCollectionFamily(iterableType) && iterableType.Name == "list" {

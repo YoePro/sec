@@ -197,7 +197,16 @@ func TestStackSourceRecursionReportsAndMachineLevel(t *testing.T) {
 	var frames StackSummaryStore
 	frame, _ := NewExactStackBound(big.NewInt(2))
 	_ = frames.RecordMachine(MachineStackSummary{Callable: id, CompilationPlanID: "plan", OwnFrame: frame})
-	machine, err := ComposeMachineStackSummaries(graph, &frames, "plan")
+	// The checked subtraction keeps its panic path; a test-only runtime contract
+	// bounds it, so only the recursion depth is under test.
+	var runtime StackExternalContractStore
+	zero, _ := NewExactStackBound(new(big.Int))
+	for _, effect := range graph.effects[id] {
+		if err := runtime.RecordEffect(StackRuntimeEffectContract{Caller: id, Kind: effect.Kind, Source: effect.Source, Guarantee: StackExternalGuarantee{MeasurementLevel: StackMeasurementMachine, CompilationPlanID: "plan", Maximum: zero, NoReentry: true}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine, err := ComposeMachineStackSummariesWithBoundaryContracts(graph, &frames, "plan", StackBoundaryContracts{External: &runtime})
 	if err != nil {
 		t.Fatal(err)
 	}

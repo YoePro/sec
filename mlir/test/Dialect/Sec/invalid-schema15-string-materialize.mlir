@@ -141,3 +141,23 @@ module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 :
     return %m : !sec.string
   }
 }
+
+// -----
+
+module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "strings", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  func.func @repeat_first(%ctx: !sec.alloc_context, %n: !sec.uint) {
+    // expected-error @+1 {{requires repeat-count to follow the one text segment of a "try" materialization}}
+    %m = "sec.string.materialize"(%ctx, %n) <{segment_kinds = ["repeat-count"], failure = "panic", panic_reason = 11 : i32}> : (!sec.alloc_context, !sec.uint) -> !sec.string
+    return
+  }
+}
+
+// -----
+
+module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "strings", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  func.func @repeat_panics(%ctx: !sec.alloc_context, %s: !sec.string, %n: !sec.uint) {
+    // expected-error @+1 {{requires repeat-count to follow the one text segment of a "try" materialization}}
+    %m = "sec.string.materialize"(%ctx, %s, %n) <{segment_kinds = ["string", "repeat-count"], failure = "panic", panic_reason = 11 : i32}> : (!sec.alloc_context, !sec.string, !sec.uint) -> !sec.string
+    return
+  }
+}

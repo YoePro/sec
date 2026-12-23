@@ -63,6 +63,9 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 	if !known || carrier.Kind != TypeResult || !typeHasKind(fb.owner.module.Types, carrier.Success, TypeString) {
 		return builtValue{}, true, fmt.Errorf("ToString must return Result[string, StringError]")
 	}
+	if receiverSema.Kind == sema.ReferenceType && receiverSema.Element != nil && receiverSema.Element.Kind != sema.SliceType {
+		receiverSema = *receiverSema.Element
+	}
 	receiverType, err := fb.owner.internType(receiverSema)
 	if err != nil {
 		return builtValue{}, true, err

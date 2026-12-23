@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 	"strings"
 )
@@ -67,6 +68,9 @@ func (fb *functionBuilder) buildCompoundAssignment(stmt *ast.AssignmentStatement
 // rules/compiler/semantic_ir.md — §58 "Arithmetic".
 func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, resolved sema.ResolvedOperator, current builtValue) (builtValue, error) {
 	fixedScale := resolved.Decimal != nil && resolved.Decimal.FixedScale != nil
+	if update, ok := fb.owner.analyzer.ResolvedConstrainedUpdateOf(stmt); ok {
+		return fb.buildConstrainedUpdate(stmt, resolved, update, current)
+	}
 	if len(resolved.LeftType.Contracts) > 0 && !fixedScale {
 		return builtValue{}, fb.unsupported("compound assignment to constrained type "+resolved.LeftType.Name+" without a contract check", stmt.Token)
 	}
@@ -143,6 +147,165 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 		return fb.emitCheckedOperator(op, resultType, nil, nil, nil)
 	}
 	return fb.result(op, resultType), nil
+}
+
+// buildConstrainedUpdate computes `p op= value` for a constrained named integer
+// or float: both operands read as their carrier, the operator runs with its own
+// checks, and the result becomes a value of the target only after every
+// contract passed. A violation panics with ContractFailure, or leaves through
+// the ContractError edge of the enclosing `try p op= value`.
+// Rules: rules/types/contracts.md — § 12(2)–(3);
+// rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 18, 20, 23.
+func (fb *functionBuilder) buildConstrainedUpdate(stmt *ast.AssignmentStatement, resolved sema.ResolvedOperator, update sema.ResolvedConstrainedUpdate, current builtValue) (builtValue, error) {
+	if update.Contracts.Unavailable != "" {
+		return builtValue{}, fb.unsupported("compound assignment to constrained type "+resolved.LeftType.Name+": "+update.Contracts.Unavailable, stmt.Token)
+	}
+	target, err := fb.owner.internType(resolved.LeftType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if current.typ != target {
+		return builtValue{}, fmt.Errorf("compound assignment type does not match its destination")
+	}
+	carrier, err := fb.owner.internType(update.Operation.LeftType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	loc := location(stmt.Token)
+	left := fb.readAs(current, carrier, loc)
+	right, err := fb.buildReadAs(stmt.Value, *resolved.RightType, *update.Operation.RightType, loc)
+	if err != nil {
+		return builtValue{}, err
+	}
+	op := Operation{Operands: []ValueID{left.id, right.id}, Location: loc, Operator: strings.TrimSuffix(stmt.Operator, "=")}
+	computed, err := fb.emitCarrierOperator(op, update.Operation, carrier, nil, nil, nil, stmt.Token)
+	if err != nil {
+		return builtValue{}, err
+	}
+	check, point, protected := fb.constrainedUpdatePoint(stmt)
+	return fb.constructValidated(check, update.Contracts, computed, carrier, target, point, protected)
+}
+
+// readAs reads a constrained value as its carrier; any other value is itself.
+// Rules: rules/compiler/semantic_ir.md — § 7(4).
+func (fb *functionBuilder) readAs(value builtValue, carrier TypeID, loc Location) builtValue {
+	if value.typ == carrier {
+		return value
+	}
+	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, carrier)
+}
+
+// buildReadAs builds an operand in its source type and reads it as its carrier.
+// Rules: rules/compiler/semantic_ir.md — § 7(4).
+func (fb *functionBuilder) buildReadAs(expr ast.Expression, source, carrier sema.Type, loc Location) (builtValue, error) {
+	sourceID, err := fb.owner.internType(source)
+	if err != nil {
+		return builtValue{}, err
+	}
+	carrierID, err := fb.owner.internType(carrier)
+	if err != nil {
+		return builtValue{}, err
+	}
+	value, err := fb.buildExpr(expr, sourceID)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.readAs(value, carrierID, loc), nil
+}
+
+// emitCarrierOperator runs the operator of a constrained operation on operands
+// already read as their carrier, with the operator's own arithmetic check.
+// Rules: rules/foundations/operators.md — § 99(5); rules/compiler/semantic_ir.md — § 58.
+func (fb *functionBuilder) emitCarrierOperator(op Operation, operation sema.ResolvedOperator, carrier TypeID, arithmeticTry *sema.ResolvedTry, localTry *ast.TryExpression, source ast.Expression, token lexer.Token) (builtValue, error) {
+	if !semanticOperatorKind(operation, &op) {
+		return builtValue{}, fb.unsupported("operator "+op.Operator+" on a constrained type", token)
+	}
+	if operation.RuntimeCheck || operation.ShiftCountProven {
+		return fb.emitCheckedOperator(op, carrier, arithmeticTry, localTry, source)
+	}
+	return fb.result(op, carrier), nil
+}
+
+// buildConstrainedOperator computes an operator whose result is a new value of
+// a constrained named integer or float: the operands read as their carrier, the
+// operator runs with its own check, and the result is validated against every
+// contract. A violation panics with ContractFailure, or leaves through the
+// ConversionError.Contract point of the enclosing try.
+// Rules: rules/foundations/operators.md — §§ 98(2), 99(3)–(5);
+// rules/types/contracts.md — § 13.1.
+func (fb *functionBuilder) buildConstrainedOperator(expr ast.Expression, resolved sema.ResolvedOperator, plan sema.ResolvedConstrainedUpdate, arithmeticTry *sema.ResolvedTry, localTry *ast.TryExpression) (builtValue, error) {
+	token := expressionToken(expr)
+	if plan.Contracts.Unavailable != "" {
+		return builtValue{}, fb.unsupported("operator result of constrained type "+resolved.ResultType.Name+": "+plan.Contracts.Unavailable, token)
+	}
+	point, protected := fb.contractFailurePoint(expr)
+	if (arithmeticTry != nil || localTry != nil) && !protected && runtimeContracts(plan.Contracts) {
+		return builtValue{}, fb.unsupported("contract check of "+resolved.ResultType.Name+" inside a try without its failure point", token)
+	}
+	target, err := fb.owner.internType(resolved.ResultType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	carrier, err := fb.owner.internType(plan.Operation.LeftType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	loc := locationFromExpression(expr)
+	op := Operation{Location: loc, Operator: operatorSpelling(expr)}
+	var leftExpr, rightExpr ast.Expression
+	switch expression := expr.(type) {
+	case *ast.PrefixExpression:
+		leftExpr = expression.Right
+	case *ast.InfixExpression:
+		leftExpr, rightExpr = expression.Left, expression.Right
+	default:
+		return builtValue{}, fb.unsupported("operator expression", token)
+	}
+	left, err := fb.buildReadAs(leftExpr, resolved.LeftType, plan.Operation.LeftType, loc)
+	if err != nil {
+		return builtValue{}, err
+	}
+	op.Operands = []ValueID{left.id}
+	if rightExpr != nil {
+		right, err := fb.buildReadAs(rightExpr, *resolved.RightType, *plan.Operation.RightType, loc)
+		if err != nil {
+			return builtValue{}, err
+		}
+		op.Operands = append(op.Operands, right.id)
+	}
+	computed, err := fb.emitCarrierOperator(op, plan.Operation, carrier, arithmeticTry, localTry, expr, token)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if protected {
+		fb.failures.routedContracts[expr] = true
+	}
+	return fb.constructValidated(&ast.CallExpression{Token: token}, plan.Contracts, computed, carrier, target, point, protected)
+}
+
+// runtimeContracts reports whether a contract of plan is checked at run time.
+// Rules: rules/types/contracts.md — § 13.1.
+func runtimeContracts(plan sema.ResolvedNamedContractConversion) bool {
+	for _, predicate := range plan.Predicates {
+		if !namedContractPredicateProven(plan, predicate) {
+			return true
+		}
+	}
+	return false
+}
+
+// constrainedUpdatePoint names the contract check of a compound update: its
+// ContractError failure point under `try p op= value`, otherwise none.
+// Rules: rules/types/contracts.md — § 12(3).
+func (fb *functionBuilder) constrainedUpdatePoint(stmt *ast.AssignmentStatement) (*ast.CallExpression, sema.TryFailurePoint, bool) {
+	if fb.failures != nil && fb.failures.update == stmt {
+		for expression, point := range fb.failures.points {
+			if check, ok := expression.(*ast.CallExpression); ok {
+				return check, point, true
+			}
+		}
+	}
+	return &ast.CallExpression{Token: stmt.Token}, sema.TryFailurePoint{}, false
 }
 
 // readBindingPlace loads local storage, or a defer body's capture Place.

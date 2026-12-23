@@ -212,12 +212,11 @@ func (fb *functionBuilder) finishStringAppendTry(stmt *ast.TryAssignmentStatemen
 	if err != nil {
 		return err
 	}
-	typ, ok := fb.owner.module.Types.Lookup(enclosing)
-	if !ok || typ.Kind != TypeResult || typ.Error != target.errorType {
-		return fb.unsupported("string append propagation with error widening", stmt.Token)
-	}
 	fb.current = target.block
-	failure := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{target.value}, Location: location(stmt.Token)}, enclosing)
+	failure, err := fb.propagatedErr(builtValue{id: target.value, typ: target.errorType}, enclosing, stmt.Token)
+	if err != nil {
+		return err
+	}
 	fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{failure.id}, Location: location(stmt.Token)})
 	fb.current = success
 	return nil

@@ -275,7 +275,8 @@ func verifyDeferRegion(module *Module, fn *Function, op Operation, functions map
 		}
 	}
 	// The isolated body: entry parameters become the body's inputs.
-	body := &Function{ID: fn.ID + "#defer", Name: fn.Name, ReturnType: fn.ReturnType, Entry: region.Entry, Location: fn.Location, Storages: fn.Storages, Loops: region.Loops}
+	body := &Function{ID: fn.ID + "#defer", Name: fn.Name, ReturnType: fn.ReturnType, Entry: region.Entry, Location: fn.Location, Storages: fn.Storages, Loops: region.Loops,
+		recordsTest: fn.Subtest != nil && fn.Subtest.Received}
 	// A capture of a dereferenced holder keeps the holder's borrow, so the
 	// body may reborrow from it (P17-41).
 	derefs := map[ValueID]uint32{}

@@ -1,7 +1,6 @@
 package semantic
 
 import (
-	"fmt"
 	"math/big"
 
 	"sec/internal/ast"
@@ -77,30 +76,11 @@ func (fb *functionBuilder) buildDynamicArrayFill(call *ast.CallExpression, plan 
 	if err != nil {
 		return builtValue{}, err
 	}
-	countSema, ok := fb.owner.analyzer.TypeOf(call.Arguments[1])
-	if !ok {
-		return builtValue{}, fmt.Errorf("fill count has no resolved type")
+	count, err := fb.buildFillCount(call.Arguments[1], plan.ConstantCount)
+	if err != nil {
+		return builtValue{}, err
 	}
-	var count builtValue
-	var countType TypeID
-	switch {
-	case countSema.Kind == sema.UintType:
-		if countType, err = fb.owner.internType(countSema); err != nil {
-			return builtValue{}, err
-		}
-		if count, err = fb.buildExpr(call.Arguments[1], countType); err != nil {
-			return builtValue{}, err
-		}
-	default:
-		// Sema admits a signed count only as a proven non-negative
-		// compile-time constant (MD-155); a signed runtime count is a
-		// compile error and never reaches lowering.
-		if plan.ConstantCount == nil || plan.ConstantCount.Sign() < 0 {
-			return builtValue{}, fmt.Errorf("fill count of kind %s is neither unsigned nor a proven non-negative constant", countSema.Kind)
-		}
-		countType = fb.owner.module.Types.Intern(Type{Kind: TypeUint, Name: "uint", TargetSize: true})
-		count = fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(plan.ConstantCount), Location: location(expressionToken(call.Arguments[1]))}, countType)
-	}
+	countType := count.typ
 
 	// The temporary owner: the empty array in compiler storage.
 	id := fb.nextStorage

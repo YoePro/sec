@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -336,6 +337,255 @@ func TestSecTestRunsEqualityExpectations(t *testing.T) {
 	if len(failures) != 2 || !failures[0].NotEqual || failures[0].Type != "int" || failures[0].Message != "sum" || failures[0].Expected != "4" || failures[0].Actual != "3" ||
 		failures[1].Kind != "require-failed" || !failures[1].NotEqual || failures[1].Type != "uint8" || failures[1].Expected != "4" || failures[1].Actual != "3" {
 		t.Fatalf("json failures = %+v", failures)
+	}
+}
+
+const runtimeTextTests = `module calc
+
+type Row struct {
+    name: string,
+    left: int,
+    sum: int,
+}
+
+test "messages" {
+    let text := try $"sum {Add(1, 2)}" { Err(_) => "" }
+    testing.Log(text)
+    testing.Expect(Add(1, 2) == 4, text)
+    testing.ExpectEqual("sum 4", text, "compared")
+    testing.ExpectEqual(4, Add(1, 2), text)
+    testing.ExpectEqual("sum 3", text)
+}
+
+test "table" {
+    let rows: Row[2] := [Row{name: "åäö", left: 1, sum: 2}, Row{name: "", left: 2, sum: 3}]
+    for row in rows {
+        testing.Run(row.name, capture(row) fn() void {
+            testing.ExpectEqual(row.sum, Add(row.left, 1))
+        })
+    }
+}
+
+test "long" {
+    let text: string := try fill('x', 5000) {
+        Err(_) => return
+    }
+    testing.Skip(text)
+}
+`
+
+// TestSecTestTransportsRuntimeTexts runs messages, string equality values
+// and subtest names that exist only at run time through sec test: every byte
+// arrives in order, an empty name fails the invocation that requested it and
+// a long text is cut with its full size.
+// Rules: rules/tooling/testing.md — §§ 12-19, 22.3, 22.10, 31, 36.3-36.4.
+func TestSecTestTransportsRuntimeTexts(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("the hosted provider runs linux/amd64 artifacts here")
+	}
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	dir := writeTestModule(t, map[string]string{"calc.sec": calcProduction, "calc_test.sec": runtimeTextTests})
+	var out bytes.Buffer
+	if status := runTestCommand([]string{dir}, &out); status != testExitTestFailure {
+		t.Fatalf("status = %d\n%s", status, out.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"log: sum 3",
+		"calc_test.sec:12:13: expect-failed: sum 3",
+		`calc_test.sec:13:13: expect-failed: expected "sum 4", actual "sum 3" (type string): compared`,
+		"calc_test.sec:14:13: expect-failed: expected 4, actual 3 (type int): sum 3",
+		`"åäö"`,
+		"invalid-subtest-name: a subtest name must not be empty",
+		strings.Repeat("x", 4096) + "... (5000 bytes)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "calc_test.sec:15:") || strings.Count(text, "expect-failed") != 3 {
+		t.Fatalf("an equal comparison failed:\n%s", text)
+	}
+}
+
+const deferredRecordTests = `module calc
+
+type Handle struct { id: int }
+static let mut Freed: int := 0
+impl Handle { free {
+    Freed += id
+} }
+
+enum ParseError error { Empty }
+
+fn Parse(flag: bool) Result[int, ParseError] {
+    if flag { return Err(ParseError.Empty) }
+    return Ok(1)
+}
+
+test "runtime text" {
+    let sum := Add(1, 2)
+    defer { testing.Expect(sum == 4, try $"sum {sum}" { Err(_) => "" }) }
+}
+
+test "parent" {
+    let mut i := 0
+    while i < 3 {
+        let result := testing.Run(try $"child {i}" { Err(_) => "" }, capture(i) fn() void {
+            defer { testing.ExpectEqual(1, i) }
+            if i == 2 { testing.Skip("late") }
+        })
+        testing.Log(try $"child was {result == testing.TestResult.Failed}" { Err(_) => "" })
+        i += 1
+    }
+}
+
+test "nested" {
+    defer { testing.Log("outer") }
+    testing.Run("outer child", fn() void {
+        testing.Run("inner child", fn() void {
+            defer { testing.Expect(false, "inner cleanup") }
+        })
+    })
+}
+
+test "owned" {
+    let h := Handle { id: 7 }
+    defer {
+        testing.ExpectEqual(7, h.id)
+        testing.ExpectEqual(0, Freed)
+    }
+}
+
+test "owned freed" { testing.ExpectEqual(7, Freed) }
+
+test "error boundary" {
+    defer { testing.Expect(false, "after error") }
+    let v := try Parse(true)
+    testing.Expect(v == 1)
+}
+
+test "require" {
+    defer { testing.Log("cleanup") }
+    testing.Require(false, "stop")
+}
+
+test "block" {
+    defer { testing.Expect(false, "after block") }
+    let value := {
+        if Add(1, 1) == 2 { testing.Skip("in block") }
+        return 1
+    }
+    testing.Expect(value == 1)
+}
+
+test "branches in defer" {
+    let flag := Add(1, 1) == 2
+    defer {
+        if flag { testing.Expect(false, "taken") } else { testing.Expect(false, "not taken") }
+        let mut n := 0
+        while n < 2 {
+            testing.Expect(n == 0, "loop")
+            n += 1
+        }
+    }
+}
+
+test "bare return" {
+    defer { testing.Expect(false, "after return") }
+    if Add(1, 1) == 2 { return }
+    testing.Log("never")
+}
+
+test "completes" {
+    defer { testing.Log("last defer") }
+    defer {
+        testing.ExpectEqual(1, 2)
+        testing.Log("cleanup continued")
+        testing.Expect(true)
+    }
+    testing.Log("body")
+}
+
+test "passes" {
+    defer { testing.Expect(Add(1, 1) == 3) }
+    testing.Pass()
+}
+
+test "stays skipped" {
+    defer { testing.Log("quiet") }
+    testing.Skip("not here")
+}
+
+static let mut Calls: int := 0
+fn Next() int {
+    Calls += 1
+    return Calls
+}
+
+test "keeps failure" {
+    defer {
+        testing.ExpectEqual(1, Next())
+        testing.Log("fine")
+    }
+    testing.Expect(false, "early")
+}
+
+test "evaluated once" { testing.ExpectEqual(1, Calls) }
+`
+
+// TestSecTestRecordsDeferredExpectations runs expectations and logs of defer
+// bodies through sec test: a failure recorded during cleanup fails an
+// invocation that completed, passed, skipped, returned or left through an
+// error, a block or a requirement; a log and a successful expectation change
+// no outcome; and a child failing only in its own cleanup fails its parents.
+//
+// Rules:
+//   - rules/tooling/testing.md — §§ 9.5, 21.5(7)-(11), 22.7, 22.8
+func TestSecTestRecordsDeferredExpectations(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("the hosted provider runs linux/amd64 artifacts here")
+	}
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
+	dir := writeTestModule(t, map[string]string{"calc.sec": calcProduction, "calc_test.sec": deferredRecordTests})
+	var out bytes.Buffer
+	if status := runTestCommand([]string{dir}, &out); status != testExitTestFailure {
+		t.Fatalf("status = %d\n%s", status, out.String())
+	}
+	text := out.String()
+	for name, status := range map[string]string{
+		"runtime text": "FAIL", "parent": "FAIL", "nested": "FAIL", "owned": "PASS", "owned freed": "PASS", "error boundary": "FAIL",
+		"require": "FAIL", "block": "FAIL", "branches in defer": "FAIL", "bare return": "FAIL", "completes": "FAIL", "passes": "FAIL", "stays skipped": "SKIP",
+		"keeps failure": "FAIL", "evaluated once": "PASS",
+	} {
+		if !strings.Contains(text, fmt.Sprintf("%-13s calc %q  ", status, name)) {
+			t.Errorf("%q is not %s", name, status)
+		}
+	}
+	for _, want := range []string{
+		"expect-failed: sum 3",
+		"log: child was true\n    log: child was false\n    log: child was true",
+		"    log: body\n    log: cleanup continued\n    log: last defer",
+		"PASS          calc \"parent\" / \"child 1\"",
+		"FAIL          calc \"nested\" / \"outer child\" / \"inner child\"",
+		"unexpected-error: ParseError.Empty",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	// Each failing deferred expectation reports exactly once.
+	if count := strings.Count(text, "expect-failed"); count != 12 {
+		t.Errorf("%d failed expectations, want 12", count)
+	}
+	if t.Failed() {
+		t.Log(text)
 	}
 }
 

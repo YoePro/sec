@@ -1,0 +1,58 @@
+module main
+
+// String fill repeats a string, char or rune fragment in one allocation.
+type Count uint32
+
+fn Repeat(text: string, count: uint) Result[string, CollectionError] {
+    return Ok(try fill(text, count))
+}
+
+fn Rune(value: rune, count: uint8) string {
+    let filled: string := try fill(value, count) {
+        Err(_) => return "failed"
+    }
+    return filled
+}
+
+fn Named(value: char, count: Count) string {
+    let filled: string := try fill(value, count) {
+        Err(_) => return "failed"
+    }
+    return filled
+}
+
+fn Refused() int {
+    let filled: string := try fill("ab", uint.Max) {
+        Err(CollectionError.AllocationFailed) => return 0
+        Err(_) => return 1
+    }
+    if filled == "" { return 2 }
+    return 3
+}
+
+fn Check(text: string, count: uint, want: string) bool {
+    let got := try Repeat(text, count) {
+        Err(_) => return false
+    }
+    return got == want && got.Len == want.Len
+}
+
+fn main() int {
+    if !Check("ab", 3u, "ababab") { return 1 }
+    if !Check("å", 2u, "åå") { return 2 }
+    if !Check("ab", 0u, "") { return 3 }
+    if !Check("", 5u, "") { return 4 }
+    if !Check("", uint.Max, "") { return 5 }
+    if Rune('😀', 2) != "😀😀" { return 6 }
+    if Named('x', Count(4)) != "xxxx" { return 7 }
+    if Refused() != 0 { return 8 }
+    let fixed: string := try fill("=-", 2) {
+        Err(_) => return 9
+    }
+    if fixed != "=-=-" { return 10 }
+    let none: string := try fill("=-", 0) {
+        Err(_) => return 11
+    }
+    if none != "" { return 12 }
+    return 0
+}

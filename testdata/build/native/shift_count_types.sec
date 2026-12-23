@@ -1,0 +1,12 @@
+module main
+type X uint8
+fn main() int {
+    let n: int := 2
+    let mut a: uint8 := 1
+    let mut x: X := 1
+    a = a << n
+    x = x << n
+    a <<= n
+    x <<= n
+    return int(a) + int(x) - 32
+}

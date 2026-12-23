@@ -1,0 +1,43 @@
+module main
+
+// Shared and mutable reference packs forward natively, with the allocation
+// context their callee needs, and a fixed array spreads into a call.
+fn Add(a: int, b: int, c: int) int {
+    return a * 100 + b * 10 + c
+}
+
+fn Bump[...T](values: ...ref mut T) int {
+    let mut n := 0
+    for ref mut v in values {
+        n += 1
+        discard v
+    }
+    return n
+}
+
+fn Pass[...T](values: ...ref mut T) int {
+    return Bump(values...)
+}
+
+fn Show[...T](values: ...ref T) uint {
+    let mut total: uint := 0
+    for v in values {
+        let t := try v.ToString() { Err(_) => "" }
+        total += t.Len
+    }
+    return total
+}
+
+fn Forward[...T](values: ...ref T) uint {
+    return Show(values...)
+}
+
+fn main() int {
+    let mut a := 1
+    let mut b := true
+    if Pass(ref mut a, ref mut b) != 2 { return 1 }
+    if Forward(ref a, ref b) != 5 { return 2 }
+    let v: int[2] := [2, 3]
+    if Add(1, v...) != 123 { return 3 }
+    return 0
+}

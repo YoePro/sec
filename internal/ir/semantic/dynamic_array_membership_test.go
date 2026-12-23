@@ -2,7 +2,6 @@ package semantic
 
 import (
 	"os"
-	"strings"
 	"testing"
 
 	"sec/internal/layout"
@@ -132,18 +131,29 @@ func TestDynamicArrayMembershipIR(t *testing.T) {
 	}
 }
 
-// Unsupported equality and fresh owners remain explicit boundaries rather
-// than ordinary equality, an owner copy or invented temporary lifetime.
-// Rules: rules/foundations/operators.md — §67;
-// rules/compiler/compiler_pipeline.md — unsupported implementation boundaries.
-func TestDynamicArrayMembershipBoundaries(t *testing.T) {
-	for _, test := range []struct{ file, want string }{
-		{"string.sec", "dynamic-array membership element equality"},
-		{"temporary.sec", "dynamic-array membership without resolved owner/backing-domain facts"},
-	} {
-		program, analyzer := sliceBoundaryInput(t, "semantic_ir/dynamic_membership/"+test.file)
-		if module, err := Build(program, analyzer, BuildOptions{RequestedModule: "main", MaxPackage: 18}); err == nil || module != nil || !strings.Contains(err.Error(), test.want) {
-			t.Fatalf("%s: module=%v err=%v", test.file, module != nil, err)
+// A search in a fresh owner observes the temporary through its Place and
+// destroys it once, at the end of the full expression.
+// Rules: rules/foundations/operators.md — §67; rules/memory/destruction.md — §8(7).
+func TestDynamicArrayMembershipOfTemporary(t *testing.T) {
+	program, analyzer := sliceBoundaryInput(t, "semantic_ir/dynamic_membership/temporary.sec")
+	module, err := Build(program, analyzer, BuildOptions{RequestedModule: "main", MaxPackage: 18})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	ended := 0
+	for _, fn := range module.Functions {
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				if op.Kind == OpOwnDestroyValue && op.Ownership.Cause == "temporary-end" {
+					ended++
+				}
+			}
 		}
+	}
+	if ended != 1 {
+		t.Fatalf("temporary owner ended %d times, want 1", ended)
 	}
 }

@@ -202,9 +202,18 @@ func (fb *functionBuilder) lowerCheckedNamedAssignment(stmt *ast.TryAssignmentSt
 		// Every check was discharged statically: no failure edge exists.
 		return true, nil
 	}
+	return true, fb.finishRoutedAssignment(stmt, fact, router, plan.Channel)
+}
+
+// finishRoutedAssignment lowers the single failure edge of a try assignment
+// whose store already completed on the success path: the unchanged destination
+// is left, and the error propagates, fails the test invocation or enters the
+// local handlers.
+// Rules: rules/errors/errorhandling.md — §§ 15, 23.
+func (fb *functionBuilder) finishRoutedAssignment(stmt *ast.TryAssignmentStatement, fact sema.ResolvedTryAssignment, router *failureRouter, channel TypeID) error {
 	target := router.targets[0]
-	if target.errorType != plan.Channel {
-		return true, fb.unsupported("checked named try assignment failure of another error type", stmt.Token)
+	if target.errorType != channel {
+		return fb.unsupported("checked named try assignment failure of another error type", stmt.Token)
 	}
 	failureValue := builtValue{id: target.value, typ: target.errorType}
 	loc := location(stmt.Token)
@@ -217,7 +226,7 @@ func (fb *functionBuilder) lowerCheckedNamedAssignment(stmt *ast.TryAssignmentSt
 	if fact.Kind == sema.ResolvedTryAssignmentHandled {
 		voidType, err := fb.owner.internType(sema.Type{Name: "void", Kind: sema.VoidType})
 		if err != nil {
-			return true, err
+			return err
 		}
 		join := fb.newBlock()
 		if after != nil {
@@ -227,27 +236,77 @@ func (fb *functionBuilder) lowerCheckedNamedAssignment(stmt *ast.TryAssignmentSt
 		}
 		handlers := &ast.TryExpression{Token: stmt.Token, Handlers: stmt.Handlers}
 		_, err = fb.buildLocalTryHandlers(handlers, fact.HandlerPlan, join, builtValue{typ: voidType}, target.block, failureValue)
-		return true, err
+		return err
 	}
 	if fact.TestBoundary {
 		if err := fb.failAtTestBoundary(failureValue, Operation{Location: loc}); err != nil {
-			return true, err
+			return err
 		}
 		fb.current = after
-		return true, nil
+		return nil
 	}
 	enclosing, err := fb.enclosingResult(fact.EnclosingResultType)
 	if err != nil {
-		return true, err
+		return err
 	}
-	enclosingType, ok := fb.owner.module.Types.Lookup(enclosing)
-	if !ok || enclosingType.Kind != TypeResult || enclosingType.Error != plan.Channel {
-		return true, fb.unsupported("checked named try assignment propagation with error widening", stmt.Token)
+	propagated, err := fb.propagatedErr(failureValue, enclosing, stmt.Token)
+	if err != nil {
+		return err
 	}
-	propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{failureValue.id}, Location: loc}, enclosing)
 	fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: loc})
 	fb.current = after
-	return true, nil
+	return nil
+}
+
+// lowerConstrainedValueAssignment lowers a try assignment into a constrained
+// target whose value is not a conversion: `try p op= value` checks the updated
+// value and leaves through the ContractError edge on a violation, and
+// `try p = q` stores a value of the same type, which already satisfies every
+// contract, so its failure edge does not exist.
+//
+// Rules:
+//   - rules/types/contracts.md — § 12(2)–(3)
+//   - rules/errors/errorhandling.md — §§ 15, 23
+func (fb *functionBuilder) lowerConstrainedValueAssignment(stmt *ast.TryAssignmentStatement, fact sema.ResolvedTryAssignment) (bool, error) {
+	if fact.ErrorType.Name != "ContractError" {
+		return false, nil
+	}
+	if fact.Kind == sema.ResolvedTryAssignmentHandled && !lowerableTryPlan(fact.HandlerPlan) {
+		return true, fb.unsupported("non-exhaustive constrained assignment handler plan", stmt.Token)
+	}
+	update, compound := fb.owner.analyzer.ResolvedConstrainedUpdateOf(stmt.Assignment)
+	if !compound {
+		// Sema admits only a value of the target's own type here; a constrained
+		// one was validated when it was made.
+		value, valued := fb.owner.analyzer.ResolvedTypeOf(stmt.Assignment.Value)
+		if stmt.Assignment.Operator != "=" && stmt.Assignment.Operator != "<-" || !valued || len(value.Contracts) == 0 {
+			return false, nil
+		}
+		return true, fb.buildAssignment(stmt.Assignment)
+	}
+	check := &ast.CallExpression{Token: stmt.Assignment.Token}
+	router := &failureRouter{update: stmt.Assignment, points: map[ast.Expression]sema.TryFailurePoint{
+		check: {Kind: sema.TryFailureContract, ErrorType: update.Contracts.ErrorType, Expression: check, Token: stmt.Token},
+	}, routed: map[ast.Expression]bool{},
+		contracts: map[ast.Expression]sema.TryFailurePoint{}, routedContracts: map[ast.Expression]bool{}, temporaryBase: len(fb.temporaries)}
+	previous := fb.failures
+	fb.failures = router
+	err := fb.buildAssignment(stmt.Assignment)
+	fb.failures = previous
+	if err != nil {
+		return true, err
+	}
+	if !router.routed[check] {
+		return true, fb.unsupported("constrained compound assignment whose store does not check the updated value", stmt.Token)
+	}
+	if len(router.targets) == 0 {
+		return true, nil
+	}
+	channel, err := fb.owner.internType(fact.ErrorType)
+	if err != nil {
+		return true, err
+	}
+	return true, fb.finishRoutedAssignment(stmt, fact, router, channel)
 }
 
 // formatAssignmentCommit prints the commit plan of a validated construction.

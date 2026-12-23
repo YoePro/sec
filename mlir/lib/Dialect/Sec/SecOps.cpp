@@ -2169,6 +2169,11 @@ LogicalResult TestEventOp::verify() {
                                : "requires a compact AssertionId >= 1");
   size_t operands =
       kind == "unexpected-error" || kind == "subtest-finished" ? 1 : 0;
+  // The runtime message of an assertion event or the runtime name of a
+  // started subtest is one trailing string (testing.md §§ 12-18, 22.3).
+  OperandRange values = getValue();
+  if (values.size() % 2 == 1 && operands == 0 && isa<StringType>(values.back().getType()))
+    values = values.drop_back();
   // An equality failure may carry its expected and actual values: two
   // scalars of one type (testing.md §§ 18.6, 19.1-19.3).
   auto isScalar = [](Type type) {
@@ -2183,10 +2188,11 @@ LogicalResult TestEventOp::verify() {
     return isa<IntegerType, mlir::FloatType, CharType, RuneType, EnumType, IntType, UIntType>(type);
   };
   bool equality = (kind == "expect-failed" || kind == "require-failed") &&
-                  getValue().size() == 2;
+                  values.size() == 2;
   if (equality) {
-    if (getValue()[1].getType() != getValue()[0].getType() || !isScalar(getValue()[0].getType()))
-      return emitOpError("equality values must be two scalars of one type");
+    if (values[1].getType() != values[0].getType() ||
+        (!isScalar(values[0].getType()) && !isa<StringType>(values[0].getType())))
+      return emitOpError("equality values must be two scalars or strings of one type");
     operands = 2;
   }
   // A union error reports its variant index and, for a scalar payload, that
@@ -2196,7 +2202,7 @@ LogicalResult TestEventOp::verify() {
       return emitOpError("an unexpected-error payload follows an integer identity and is a scalar");
     operands = 2;
   }
-  if (getValue().size() != operands)
+  if (values.size() != operands)
     return emitOpError() << "kind \"" << kind << "\" takes " << operands
                          << " operand(s)";
   if (kind == "subtest-finished") {

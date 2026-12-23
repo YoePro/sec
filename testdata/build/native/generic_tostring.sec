@@ -1,0 +1,103 @@
+module main
+
+// value.ToString() in a generic function uses the concrete type's own
+// ToString, or else its built-in text; so does a receiver behind a reference.
+
+type Point struct {
+    X: int
+}
+
+impl Point {
+    fn ToString() Result[string, StringError] {
+        return Ok("point")
+    }
+}
+
+type Box[T] struct {
+    Value: T
+}
+
+impl Box[T] {
+    fn ToString() Result[string, StringError] {
+        return self.Value.ToString()
+    }
+}
+
+type Id int
+
+fn Text[T](value: T) Result[string, StringError] {
+    return value.ToString()
+}
+
+fn Lent[T](value: ref T) Result[string, StringError] {
+    return value.ToString()
+}
+
+fn Outer[T](value: T) Result[string, StringError] {
+    return Lent(ref value)
+}
+
+fn Same[T](value: ref T, expected: string) bool {
+    match value.ToString() {
+        Ok(t) => { return t == expected }
+        Err(_) => { return false }
+    }
+}
+
+fn Total[...T](values: ...T) uint {
+    let mut total: uint := 0
+    for ref v in values {
+        let t := try v.ToString() { Err(_) => "" }
+        total += t.Len
+    }
+    return total
+}
+
+fn Number(value: ref int) Result[string, StringError] {
+    return value.ToString()
+}
+
+fn Copied(value: ref string) Result[string, StringError] {
+    return value.ToString()
+}
+
+fn Runes(value: ref rune[3]) Result[string, StringError] {
+    return value.ToString()
+}
+
+// Never called: its array is known only behind the reference.
+fn Bytes(value: ref char[2]) Result[string, StringError] {
+    return value.ToString()
+}
+
+fn main() int {
+    let r: rune := 'a'
+    let p := Point{X: 1}
+    let b := Box[int]{Value: 12}
+    let s := "text"
+    let id := Id(7)
+    let f := 1.5
+    let n := 41
+    let y := true
+    if !Same(ref p, "point") { return 3 }
+    if !Same(ref r, "a") { return 4 }
+    if !Same(ref b, "12") { return 5 }
+    if !Same(ref s, "text") { return 6 }
+    if !Same(ref id, "7") { return 7 }
+    if !Same(ref f, "1.5") { return 8 }
+    if !Same(ref n, "41") { return 9 }
+    if !Same(ref y, "true") { return 10 }
+    let t := try Outer(n) { Err(_) => "" }
+    if t != "41" { return 11 }
+    let u := try Text("abc") { Err(_) => "" }
+    if u != "abc" { return 12 }
+    if Total(1, true, "xyz") != 8 { return 13 }
+    let w := try Number(ref n) { Err(_) => "" }
+    if w != "41" { return 14 }
+    let c := try Copied(ref s) { Err(_) => "" }
+    if c != "text" { return 15 }
+    let letters: rune[3] := ['a', 'b', 'c']
+    let l := try Runes(ref letters) { Err(_) => "" }
+    if l != "abc" { return 16 }
+    return 0
+}

@@ -31,6 +31,9 @@ func (a *Analyzer) recordResolvedCompoundAssignment(stmt *ast.AssignmentStatemen
 	if widened {
 		target, value = common, common
 	}
+	if hasContracts(sourceTarget) && !widened && a.recordConstrainedUpdate(stmt, operator, target, value) {
+		return
+	}
 	publish := func(resolved ResolvedOperator) {
 		if widened {
 			operand := common
@@ -97,4 +100,210 @@ func (a *Analyzer) ResolvedCompoundAssignmentOf(stmt *ast.AssignmentStatement) (
 	right := *resolved.RightType
 	resolved.RightType = &right
 	return resolved, true
+}
+
+// ResolvedConstrainedUpdate is the plan of `p op= value` on a constrained named
+// integer or float: Operation applies the underlying operator in the carrier
+// type, and Contracts checks its result against every contract of the target
+// before the validated value is stored. A failed check never stores.
+//
+// Rules:
+//   - rules/types/contracts.md — § 12(2)–(3)
+//   - rules/foundations/operators.md — "Compound assignment"
+type ResolvedConstrainedUpdate struct {
+	Operation ResolvedOperator
+	Contracts ResolvedNamedContractConversion
+}
+
+// constrainedOperation plans `target op value` for a constrained named integer
+// or float whose operands read as their carrier; an empty right operand means
+// the unary operator. A shift count keeps its own integer type. It reports
+// false for every other carrier, which keeps its own rule.
+// Rules: rules/types/contracts.md — §§ 12(3), 13.1; rules/foundations/operators.md — §§ 98, 99(5).
+func (a *Analyzer) constrainedOperation(expression ast.Expression, operator string, target Type, value *Type) (ResolvedConstrainedUpdate, bool) {
+	if !hasContracts(target) || hasUnitSemantics(target) || !target.Dimension.IsZero() || !isIntegerType(target) && target.Kind != FloatType {
+		return ResolvedConstrainedUpdate{}, false
+	}
+	carrierOf := func(typ Type) Type {
+		for typ.Named && typ.NamedBase != nil {
+			typ = *typ.NamedBase
+		}
+		return typ
+	}
+	carrier := carrierOf(target)
+	var resolved ResolvedOperator
+	ok := false
+	infix, _ := expression.(*ast.InfixExpression)
+	switch {
+	case value == nil && operator == "-" && carrier.Kind == FloatType:
+		resolved, ok = ResolvedOperator{Kind: ResolvedFloatNegate, LeftType: carrier, ResultType: carrier, FailureBehavior: OperatorDoesNotFail}, true
+		resolved.Float = a.resolvedFloatOperationFacts(resolved)
+	case value == nil && operator == "-" && carrier.Kind == IntType:
+		resolved, ok = ResolvedOperator{Kind: ResolvedIntegerNegateChecked, LeftType: carrier, ResultType: carrier, RuntimeCheck: true, FailureBehavior: OperatorArithmeticFailure}, true
+	case value == nil && operator == "~" && carrier.Kind != FloatType:
+		resolved, ok = ResolvedOperator{Kind: ResolvedIntegerBitNot, LeftType: carrier, ResultType: carrier, FailureBehavior: OperatorDoesNotFail}, true
+	case value == nil || infix == nil:
+	case carrier.Kind == FloatType:
+		if resolved, ok = resolvedFloatInfixOperator(operator, carrier, carrierOf(*value), carrier); ok {
+			resolved.Float = a.resolvedFloatOperationFacts(resolved)
+		}
+	default:
+		if resolved, ok = resolvedIntegerInfixOperator(operator, carrier, carrierOf(*value), carrier); ok {
+			resolved = a.proveShiftCount(resolved, infix.Left, infix.Right)
+			resolved.ArithmeticProvenSafe = a.proveIntegerArithmeticSafe(infix, resolved)
+		}
+	}
+	if !ok {
+		return ResolvedConstrainedUpdate{}, false
+	}
+	plan := ResolvedNamedContractConversion{SourceType: carrier, CarrierType: carrier, TargetType: target, ErrorType: a.types["ContractError"]}
+	a.completeScalarContractPlan(&plan, carrier, true, nil)
+	plan.ContractProofs = namedContractProofs(plan, nil)
+	if infix != nil {
+		a.proveResultRange(infix, &plan)
+	}
+	return ResolvedConstrainedUpdate{Operation: resolved, Contracts: plan}, true
+}
+
+// proveResultRange discharges the integer Range contracts that every value of
+// `left op right` satisfies, from the operands' static intervals. Only the
+// operators whose interval is computed from their operands take part: any other
+// expression would fall back to the range of its own type, the very fact to
+// be proven.
+// Rules: rules/errors/runtime_checks.md — Static proof and check elimination;
+// rules/types/contracts.md — § 13.1.
+func (a *Analyzer) proveResultRange(infix *ast.InfixExpression, plan *ResolvedNamedContractConversion) {
+	switch infix.Operator {
+	case "+", "-", "*", "/":
+	default:
+		return
+	}
+	if !isIntegerType(plan.CarrierType) {
+		return
+	}
+	minimum, maximum, known := a.integerInterval(infix)
+	if !known || minimum == nil || maximum == nil {
+		return
+	}
+	for index := range plan.ContractProofs {
+		proof := &plan.ContractProofs[index]
+		if proof.Class != ContractRuntimeCheck || proof.EffectiveIndex >= len(plan.TargetType.Contracts) {
+			continue
+		}
+		bounds, isRange := plan.TargetType.Contracts[proof.EffectiveIndex].(RangeContract)
+		if !isRange || bounds.Min == nil && bounds.Max == nil {
+			continue
+		}
+		if bounds.Min != nil && minimum.Cmp(bounds.Min) < 0 {
+			continue
+		}
+		if bounds.Max != nil && (maximum.Cmp(bounds.Max) > 0 || bounds.Exclusive && maximum.Cmp(bounds.Max) == 0) {
+			continue
+		}
+		proof.Class = ContractProvenTrue
+	}
+}
+
+// contractsMayFail reports whether a contract of the result is still checked
+// at run time.
+// Rules: rules/types/contracts.md — § 13.1.
+func (u ResolvedConstrainedUpdate) contractsMayFail() bool {
+	for _, proof := range u.Contracts.ContractProofs {
+		if proof.Class != ContractProvenTrue {
+			return true
+		}
+	}
+	return false
+}
+
+// recordConstrainedOperator publishes the plan of an operator whose result is
+// a new value of a constrained named integer or float, and returns the
+// operator with its source operand types.
+// Rules: rules/foundations/operators.md — §§ 98(2), 99(3)–(5); rules/types/contracts.md — § 13.1.
+func (a *Analyzer) recordConstrainedOperator(expr ast.Expression, operator string, left Type, right *Type, result Type) (ResolvedOperator, bool) {
+	if !sameConcreteType(left, result) || !hasContracts(result) {
+		return ResolvedOperator{}, false
+	}
+	if isUntypedNumericExpression(expr) {
+		// A constant shaped by its context is checked at compile time.
+		return ResolvedOperator{}, false
+	}
+	shift := operator == "<<" || operator == ">>"
+	if right != nil && !shift && !sameConcreteType(left, *right) {
+		return ResolvedOperator{}, false
+	}
+	operation, ok := a.constrainedOperation(expr, operator, result, right)
+	if !ok {
+		return ResolvedOperator{}, false
+	}
+	operation.Contracts.ErrorType = a.types["ConversionError"]
+	if a.constrainedOperators == nil {
+		a.constrainedOperators = map[ast.Expression]ResolvedConstrainedUpdate{}
+	}
+	a.constrainedOperators[expr] = operation
+	resolved := operation.Operation
+	resolved.LeftType, resolved.RightType, resolved.ResultType = left, right, result
+	return resolved, true
+}
+
+// ResolvedConstrainedOperatorOf returns the plan of an operator that produces
+// a new value of a constrained named integer or float; it never infers one.
+// Rules: rules/foundations/operators.md — § 99(5).
+func (a *Analyzer) ResolvedConstrainedOperatorOf(expr ast.Expression) (ResolvedConstrainedUpdate, bool) {
+	if a == nil || expr == nil {
+		return ResolvedConstrainedUpdate{}, false
+	}
+	operation, ok := a.constrainedOperators[expr]
+	if !ok {
+		return ResolvedConstrainedUpdate{}, false
+	}
+	return operation.clone(), true
+}
+
+// clone detaches a published plan from the analyzer's own copy.
+// Rules: rules/compiler/semantic_ir.md — § 58.
+func (u ResolvedConstrainedUpdate) clone() ResolvedConstrainedUpdate {
+	if u.Operation.RightType != nil {
+		right := *u.Operation.RightType
+		u.Operation.RightType = &right
+	}
+	u.Contracts.Predicates = cloneContractPredicates(u.Contracts.Predicates)
+	u.Contracts.ContractProofs = append([]ResolvedContractProof(nil), u.Contracts.ContractProofs...)
+	return u
+}
+
+// recordConstrainedUpdate publishes the plan of a compound update of a
+// constrained named integer or float.
+// Rules: rules/types/contracts.md — § 12(3); rules/errors/panic.md — arithmetic panic effects.
+func (a *Analyzer) recordConstrainedUpdate(stmt *ast.AssignmentStatement, operator string, target, value Type) bool {
+	expression := &ast.InfixExpression{Token: stmt.Token, Left: stmt.Target, Operator: operator, Right: stmt.Value}
+	update, ok := a.constrainedOperation(expression, operator, target, &value)
+	if !ok {
+		return false
+	}
+	resolved := update.Operation
+	if a.constrainedUpdates == nil {
+		a.constrainedUpdates = map[*ast.AssignmentStatement]ResolvedConstrainedUpdate{}
+	}
+	a.constrainedUpdates[stmt] = update
+	operands := resolved
+	right := value
+	operands.LeftType, operands.RightType, operands.ResultType = target, &right, target
+	a.resolvedCompoundAssignments[stmt] = operands
+	a.recordArithmeticPanicEffect(resolved, stmt.Token)
+	return true
+}
+
+// ResolvedConstrainedUpdateOf returns the plan of a compound update of a
+// constrained named integer or float; it never infers one.
+// Rules: rules/types/contracts.md — § 12(3).
+func (a *Analyzer) ResolvedConstrainedUpdateOf(stmt *ast.AssignmentStatement) (ResolvedConstrainedUpdate, bool) {
+	if a == nil || stmt == nil {
+		return ResolvedConstrainedUpdate{}, false
+	}
+	update, ok := a.constrainedUpdates[stmt]
+	if !ok {
+		return ResolvedConstrainedUpdate{}, false
+	}
+	return update.clone(), true
 }

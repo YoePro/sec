@@ -104,3 +104,44 @@ fn ReadBig(value: Big) int { return value.values[0] }
 		t.Fatalf("a resolved layout is the size source on a plan: %+v", wide)
 	}
 }
+
+// The copy cost of descriptor values is their canonical descriptor size under
+// the plan, not a structural estimate.
+// Rules: rules/analysis/parameter_usage_analysis.md — § 64(1);
+// rules/memory/layout.md — §§ 21, 47.5.
+func TestDescriptorCopyCostUsesCanonicalLayout(t *testing.T) {
+	const source = `module main
+
+type Names struct {
+    first: string
+    second: string
+    third: string
+    address: RawPtr[int]
+}
+fn ReadNames(value: Names) string { return value.first }
+fn ReadText(value: string) uint { return value.Len }
+`
+	for _, test := range []struct {
+		arch        string
+		names, text int64
+	}{{"amd64", 56, 16}, {"armv7", 28, 8}} {
+		analyzer, errs := analyzeSourceForTargetRaw(t, source, "linux", test.arch)
+		if len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		want := map[string]int64{"ReadNames": test.names, "ReadText": test.text}
+		for _, r := range analyzer.ParameterUsageAnalysis().Recommendations() {
+			size, asked := want[r.CallableName]
+			if !asked {
+				continue
+			}
+			delete(want, r.CallableName)
+			if r.SizeSource != ParameterSizeFromLayout || r.EstimatedSizeBytes != size {
+				t.Errorf("%s %s: %d bytes from %q, want %d from layout (%+v)", test.arch, r.CallableName, r.EstimatedSizeBytes, r.SizeSource, size, r)
+			}
+		}
+		if len(want) != 0 {
+			t.Errorf("%s: no recommendation for %v", test.arch, want)
+		}
+	}
+}

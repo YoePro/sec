@@ -177,7 +177,7 @@ LogicalResult CleanupCancelOp::verify() {
   return success();
 }
 
-// A defer body is isolated: its entry arguments are exactly the capture Places, it
+// A defer body is isolated: its entry arguments are exactly the captures, it
 // reaches no outer SSA value and yields to cleanup execution (v13 sections 17-19).
 LogicalResult CleanupDeferRegisterOp::verify() {
   if (failed(requireOwnershipSchema(*this)))
@@ -185,8 +185,11 @@ LogicalResult CleanupDeferRegisterOp::verify() {
   if (getCleanupActionId() == 0 || getCleanupScopeId() == 0 ||
       getCleanupRegistrationOrdinal() == 0 || getDeferId() == 0)
     return emitOpError("requires action, scope, ordinal and defer identities");
-  for (Value capture : getCaptures())
-    if (!isa<PlaceType>(capture.getType()))
+  // The active allocation context is the body's first, hidden input, as for a
+  // synchronous callee (P19 section 58); everything else is a Place.
+  for (auto [index, capture] : llvm::enumerate(getCaptures()))
+    if (!isa<PlaceType>(capture.getType()) &&
+        !(index == 0 && isa<AllocContextType>(capture.getType())))
       return emitOpError("captures only Places");
   Region &body = getBody();
   if (body.empty())

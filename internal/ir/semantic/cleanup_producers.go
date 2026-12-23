@@ -104,6 +104,11 @@ func (b *builder) importDestructionPlans(set sema.DestructionPlanSet, typ sema.T
 		if err != nil {
 			return err
 		}
+		if typ.Kind == sema.ErrorRootType {
+			var plans sema.DestructionPlanSet
+			typ, plan, plans = b.openErrorDestruction()
+			sets = append(sets, plans)
+		}
 		record := DestructionPlanRecord{ID: string(id), Type: typeID, Kind: string(plan.Kind)}
 		switch plan.Kind {
 		case sema.DestructionTrivial:
@@ -903,6 +908,19 @@ func movesFieldPayload(analyzer *sema.Analyzer, match *ast.MatchExpression) bool
 	return false
 }
 
+// testsErrorVariant reports a match with an arm that names a concrete error
+// variant: the error is tested in its Place, so an owned one stays whole.
+// Rules: rules/control-flow/flowcontrol_match.md — § 28.
+func testsErrorVariant(analyzer *sema.Analyzer, match *ast.MatchExpression) bool {
+	plan, _ := analyzer.ResolvedMatchPlanOf(match)
+	for _, arm := range plan.Arms {
+		if arm.PatternKind == sema.MatchPatternResultErrVariant || arm.PatternKind == sema.MatchPatternResultErrNarrowed {
+			return true
+		}
+	}
+	return false
+}
+
 // markPartialRoots finds, before any code is built, the owners a field moves out
 // of; they are held in storage so their remaining fields keep their own state.
 func (fb *functionBuilder) markPartialRoots(body *ast.BlockStatement) {
@@ -922,9 +940,9 @@ func (fb *functionBuilder) markPartialRoots(body *ast.BlockStatement) {
 		case *ast.MatchExpression:
 			if typ, ok := fb.owner.analyzer.ResolvedTypeOf(node.Subject); ok && !fb.owner.triviallyDestructible(typ) {
 				mark(node.Subject)
-				// A whole named-field payload leaves through its payload Place, so
-				// even an immutable local subject lives in storage.
-				if identifier, named := node.Subject.(*ast.Identifier); named && movesFieldPayload(fb.owner.analyzer, node) {
+				// A whole named-field payload and a concrete error variant are
+				// reached through their Place, so even an immutable local subject lives in storage.
+				if identifier, named := node.Subject.(*ast.Identifier); named && (movesFieldPayload(fb.owner.analyzer, node) || testsErrorVariant(fb.owner.analyzer, node)) {
 					if fact, ok := fb.owner.analyzer.ResolvedBindingOf(identifier); ok {
 						if fb.partialRoots == nil {
 							fb.partialRoots = map[sema.BindingID]bool{}

@@ -26,7 +26,7 @@ func (b *builder) deferredSliceCapability(expr ast.Expression) (string, bool) {
 					source = *source.Element
 				}
 				if b.maxPackage >= sliceLoweringPackage && source.Element != nil {
-					if element, err := b.internType(*source.Element); err == nil && membershipScalarType(b.module.Types, element) {
+					if element, err := b.internType(*source.Element); err == nil && (membershipScalarType(b.module.Types, element) || b.membershipPlanned(expr)) {
 						return "", false
 					}
 				}

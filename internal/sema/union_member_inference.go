@@ -42,6 +42,9 @@ func (a *Analyzer) inferUnionVariantExpression(expr *ast.MemberExpression) (Type
 		a.addErrorAtToken(expr.Token, "%s requires %d generic arguments, got 0", typeName, len(typ.GenericParameters))
 		return Type{Kind: InvalidType}, true
 	}
+	if _, declared := lookupUnionVariant(typ, expr.Property.Value); !declared && knownTypeMember(typ, expr.Property.Value) {
+		return Type{}, false
+	}
 	for _, variant := range typ.UnionVariants {
 		if variant.Name != expr.Property.Value {
 			continue
@@ -62,4 +65,13 @@ func (a *Analyzer) inferUnionVariantExpression(expr *ast.MemberExpression) (Type
 	}
 	a.addErrorAtToken(expr.Property.Token, "unknown %s variant %s.%s", sumSourceKind(typ), typ.Name, expr.Property.Value)
 	return Type{Kind: InvalidType}, true
+}
+
+// knownTypeMember reports that name is a compiler-known member of the type
+// itself, such as `U.SizeOf` of an enum or union, rather than one of its cases.
+// A declared case of the same name is looked up first and wins.
+// Rules: rules/compiler/compiler_known_members.md — §§ 45, 46.2.
+func knownTypeMember(typ Type, name string) bool {
+	_, known := compilerKnownMember(typ, name, true)
+	return known
 }

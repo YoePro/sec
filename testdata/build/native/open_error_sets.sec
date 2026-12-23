@@ -1,0 +1,53 @@
+// Handlers and propagation over failure sets of different error types.
+module main
+enum IOErr error { Closed, Late }
+fn Read(n: int) Result[int, IOErr] {
+    if n < 0 { return Err(IOErr.Late) }
+    return Ok(n)
+}
+fn Pick(values: int[3], index: int, d: int) int {
+    return try Read(values[index] / d) {
+        Err(IOErr.Late) => 100
+        Err(ArithmeticError.DivisionByZero) => 200
+        Err(_) => 300
+    }
+}
+fn Bound(values: int[3], index: int, d: int) int {
+    return match Up(values, index, d) {
+        Ok(_) => 0
+        Err(e) => Classify(<-e)
+    }
+}
+fn Classify(-> e: error) int {
+    return match Hold(<-e) {
+        Ok(_) => 0
+        Err(IndexError.OutOfBounds) => 1
+        Err(IOErr.Late) => 2
+        Err(_) => 3
+    }
+}
+fn Hold(-> e: error) Result[int, error] { return Err(<-e) }
+fn Up(values: int[3], index: int, d: int) Result[int, error] {
+    let r := try Read(values[index] / d)
+    return Ok(r)
+}
+fn Partial(values: int[3], index: int, d: int) Result[int, error] {
+    let r := try Read(values[index] / d) {
+        Err(IOErr.Late) => 77
+    }
+    return Ok(r)
+}
+fn Val(-> r: Result[int, error]) int {
+    return match r {
+        Ok(v) => v
+        Err(e) => 1000 + Classify(<-e)
+    }
+}
+fn main() int {
+    let v: int[3] := [6, -4, 9]
+    if Pick(v, 0, 2) != 3 || Pick(v, 1, 2) != 100 || Pick(v, 0, 0) != 200 || Pick(v, 5, 1) != 300 { return 1 }
+    if Bound(v, 5, 1) != 1 || Bound(v, 1, 1) != 2 || Bound(v, 1, 0) != 3 || Bound(v, 2, 3) != 0 { return 2 }
+    if Val(Up(v, 2, 1)) != 9 || Val(Up(v, 1, 1)) != 1002 || Val(Up(v, 7, 1)) != 1001 { return 3 }
+    if Val(Partial(v, 1, 1)) != 77 || Val(Partial(v, 1, 0)) != 1003 { return 4 }
+    return 0
+}

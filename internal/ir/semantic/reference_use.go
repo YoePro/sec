@@ -214,7 +214,13 @@ func referencePath(expr ast.Expression) (*ast.Identifier, []ast.Expression) {
 
 // derefUsePlace validates the holder's reference once, dereferences it to a
 // Place with the reference's authority and projects the steps below it.
+// A path below an element of a borrowed slice starts at that element instead.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§ 116, 140.
 func (fb *functionBuilder) derefUsePlace(expr ast.Expression, use sema.ResolvedReferenceUse) (builtValue, bool, error) {
+	if place, handled, err := fb.sliceElementSubplace(expr, use.Place.Projections, placeMetadataOf(use.Place)); handled {
+		typ, _ := fb.owner.module.Types.Lookup(place.typ)
+		return place, typ.Mutable, err
+	}
 	place, mutable, _, err := fb.derefHolderPlace(expr, use.Facts.Validity, use.Place, "whole-referent "+string(use.Kind)+" through a reference holder")
 	return place, mutable, err
 }

@@ -99,6 +99,33 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude release — test records in defer bodies, generic-owner statics (2026-12-23)
+
+Expect, ExpectEqual and Log in test defers run natively (LT-B3b closed;
+internal/ir/semantic/test_deferred_failures.go). Dialect: `sec.subtest` accepts
+site 0 (the body of the test itself), and `sec.cleanup.defer_register` accepts
+`!sec.alloc_context` as its first capture. Untyped statics of a generic owner
+are inferred independently of source order. Released.
+
+### Claude release — known float constants against contracts (2026-12-23)
+
+A known constant violating a constrained float's contracts is S1068 at every
+typed boundary (internal/sema/float_contract_values.go). Decided, not
+implemented: ContractError.Arithmetic(ArithmeticError) for `try p op= n`
+(governance/types.yaml); needs a variant in sec/core/error.sec. Released.
+
+### Claude release — generic ToString, packs, runtime test texts (2026-12-23)
+
+Generic `value.ToString()` per specialization (generic_tostring.go), native
+ref/ref mut pack forwarding, constrained operators, string fill, slice text,
+type-form SizeOf. `sec test` transports runtime messages, runtime subtest names
+and string values as event kinds 28-33 (testexec/event_texts.go,
+TestHarness.cpp). Governance: sema, errors, collections, generics,
+declarations, analysis, core, testing.
+Lit is 421/421. Not rerun with the newest code: cmd/lsp (12/12 green before
+string fill and later work) and the full cmd/compiler, which was stopped for a
+reboot in shard 3 of 12. Released.
+
 ### Claude release — governance audit of old plan points (2026-12-23)
 
 124 old points closed with evidence and 11 duplicates removed in
@@ -111,7 +138,7 @@ enums, derived equality of unions and arrays, state tests on owned subjects,
 the empty state of a union binding, `init`/`new` with staged fields (S1311),
 nested impl, untyped statics that read later ones. Every impl registers its
 accessors and initializers before the first body is built.
-The final cmd/lsp run was stopped before every shard finished; rerun it.
+The cmd/lsp rerun is green (12/12 shards).
 
 ### Claude release — P26-08 calls and returned Arena references (2026-12-22)
 

@@ -107,11 +107,19 @@ bool isScalarTaggedPayload(Type type);
 bool nativeSequence(Type type, bool chars) {
   if (auto owner = dyn_cast<sec::DynamicArrayType>(type))
     return chars ? isa<sec::CharType>(owner.getElementType()) : isa<sec::RuneType>(owner.getElementType());
+  Type element;
+  if (auto shared = dyn_cast<sec::SliceType>(type))
+    element = shared.getElementType();
+  else if (auto exclusive = dyn_cast<sec::SliceMutType>(type))
+    element = exclusive.getElementType();
+  if (element)
+    return chars ? isa<sec::CharType>(element) || element.isUnsignedInteger(8)
+                 : isa<sec::RuneType>(element) || element.isUnsignedInteger(32);
   auto array = dyn_cast<sec::ArrayType>(type);
   uint64_t length = 0;
   if (!array || array.getLength().getValue().getAsInteger(10, length))
     return false;
-  Type element = array.getElementType();
+  element = array.getElementType();
   return chars ? isa<sec::CharType>(element) || element.isUnsignedInteger(8)
                : isa<sec::RuneType>(element) || element.isUnsignedInteger(32);
 }
@@ -443,8 +451,8 @@ bool isLoweredSecOperation(Operation *operation) {
   // target-provided hosted context and panic- or try-policy materialization
   // of string, char and rune segments and of bool, integer, float and
   // decimal builtin-formatted segments (compiler_known_members.md §§ 55-56;
-  // core-library.md § 10.7) and fixed or owning char/rune arrays (§§ 59-61, 73).
-  // Slice sequences and every other context origin remain unlowered.
+  // core-library.md § 10.7) and fixed, owning and sliced char/rune arrays (§§ 59-61, 73).
+  // Every other context origin remain unlowered.
   if (auto target = dyn_cast<sec::AllocContextTargetOp>(operation))
     return target.getOriginPlan() == "target-provided:hosted" && descriptorProfile(operation);
   if (auto materialize = dyn_cast<sec::StringMaterializeOp>(operation)) {
@@ -474,7 +482,8 @@ bool isLoweredSecOperation(Operation *operation) {
         return false;
       }
       if (!llvm::is_contained({StringRef("constant-string"), StringRef("string"), StringRef("fallible-text"),
-                               StringRef("materialized-string"), StringRef("char"), StringRef("rune")},
+                               StringRef("materialized-string"), StringRef("char"), StringRef("rune"),
+                               StringRef("repeat-count")},
                               name))
         return false;
     }

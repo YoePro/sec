@@ -1,0 +1,43 @@
+// An open error owns its concrete error's payload and destroys it exactly once.
+module main
+let mut freed := 0
+type Handle struct { id: int }
+impl Handle { free { freed += self.id } }
+type OErr union error {
+    Held(Handle)
+    Plain
+}
+enum E2 error { X }
+fn A(n: int) Result[int, OErr] {
+    if n == 0 { return Err(OErr.Held(Handle { id: 5 })) }
+    if n == 1 { return Err(OErr.Plain) }
+    return Ok(n)
+}
+fn W(n: int) Result[int, error] {
+    if n == 3 { return Err(E2.X) }
+    return Ok(try A(n))
+}
+fn Take(n: int) int {
+    return match W(n) {
+        Ok(v) => v
+        Err(OErr.Held(h)) => h.id * 10
+        Err(E2.X) => 33
+        Err(_) => 44
+    }
+}
+fn Drop(n: int) int {
+    return match W(n) {
+        Ok(v) => v
+        Err(_) => 1
+    }
+}
+fn main() int {
+    if Take(0) != 50 || freed != 5 { return 1 }
+    if Drop(0) != 1 || freed != 10 { return 2 }
+    if Take(1) != 44 || Take(3) != 33 || Take(8) != 8 || freed != 10 { return 3 }
+    let e: error := OErr.Held(Handle { id: 7 })
+    if freed != 10 { return 4 }
+    discard e
+    if freed != 17 { return 5 }
+    return 0
+}

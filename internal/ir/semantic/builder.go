@@ -920,6 +920,9 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 		}
 		return b.internStructType(t)
 	}
+	if t.Kind == sema.ErrorRootType {
+		return b.internOpenError()
+	}
 	kind, signed, width, target, ok := builtinType(t)
 	if !ok {
 		return 0, &UnsupportedFeatureError{Feature: "type " + t.Name, Package: b.maxPackage}
@@ -1142,6 +1145,14 @@ func (b *builder) internUnionType(t sema.Type) (TypeID, error) {
 				Module: module, Identity: syntheticIdentity,
 			})
 			resolved.SyntheticPayloadStruct = syntheticType
+			if b.semaTypes == nil {
+				b.semaTypes = map[TypeID]sema.Type{}
+			}
+			if _, seen := b.semaTypes[syntheticType]; !seen {
+				// The payload is placed like the struct it denotes, also when
+				// it is reached through a Place of its own.
+				b.semaTypes[syntheticType] = sema.FieldPayloadType(t, variant)
+			}
 			syntheticSemaType := sema.Type{Kind: sema.StructType, Fields: variant.PayloadFields}
 			syntheticDefinition := StructDefinition{
 				TypeID: syntheticType, SymbolID: SymbolID(syntheticIdentity),
@@ -1568,7 +1579,7 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		var bindingType TypeID
 		// A string or array literal bound to a named string or fixed array
 		// keeps the named identity.
-		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType ||
+		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType || fact.Type.Kind == sema.ErrorRootType ||
 			fact.Type.Named && sema.IsStringValueType(fact.Type) || fb.namedArrayLiteral(stmt.Value, fact.Type) {
 			bindingType, err = fb.owner.internType(fact.Type)
 			if err != nil {
@@ -2420,6 +2431,15 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	if value, ok := fb.prebuilt[expr]; ok {
 		return value, nil
 	}
+	if concrete, widens, err := fb.concreteErrorSource(expr, expected); err != nil {
+		return builtValue{}, err
+	} else if widens {
+		value, err := fb.buildExpr(expr, concrete)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.widenError(value, expected, expressionToken(expr))
+	}
 	// Await requires the complete lifecycle/commit/cancellation contract; a
 	// result type or a historical opcode spelling cannot supply that contract.
 	// Rules: rules/concurrency/await.md §60; rules/compiler/semantic_ir.md §77(6–11).
@@ -2784,13 +2804,22 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 				if read, handled, err := fb.readNestedOwnedField(e, typeID); handled {
 					return read, err
 				}
+				if place, fresh := fb.owner.analyzer.TemporaryFieldPlaceOf(e); fresh && fb.owner.lowersOwnership() {
+					if objectType, typed := fb.owner.analyzer.ResolvedTypeOf(e.Object); typed && !fb.owner.triviallyDestructible(objectType) {
+						field, err := fb.temporaryPathPlace(e, place)
+						if err != nil {
+							return builtValue{}, err
+						}
+						return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{field.id}, Location: loc}, typeID), nil
+					}
+				}
 				// A field read does not end a fresh owner: it stays alive to the end of
 				// the full expression (destruction.md § 8), which has no cleanup yet.
 				if objectType, typed := fb.owner.analyzer.ResolvedTypeOf(e.Object); typed && fb.owner.lowersOwnership() && !fb.owner.triviallyDestructible(objectType) {
 					switch e.Object.(type) {
 					case *ast.Identifier, *ast.MemberExpression, *ast.IndexExpression:
 						// A binding, or a projection whose own read names its boundary.
-					case *ast.CallExpression:
+					case *ast.CallExpression, *ast.TryExpression, *ast.StructLiteral, *ast.MatchExpression:
 						// The fresh owner lives to the end of the full expression.
 						source, err := fb.buildExpr(e.Object, 0)
 						if err != nil {
@@ -3446,37 +3475,20 @@ func (fb *functionBuilder) buildBoundsTryExpression(expr *ast.TryExpression, res
 	if err != nil {
 		return builtValue{}, err
 	}
-	propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: location(expr.Token)}, enclosingResult)
+	propagated, err := fb.propagatedErr(errorValue, enclosingResult, expr.Token)
+	if err != nil {
+		return builtValue{}, err
+	}
 	fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: location(expr.Token)})
 	fb.current = successBlock
 	return successValue, nil
 }
 
-// lowerableTryPlan reports whether a resolved try handler plan uses only the
-// features Semantic IR represents: exhaustive local handling without where
-// guards or block-final recovery values. Partial handlers with implicit
-// residual propagation, guards, and block values are rejected explicitly
-// rather than lowered with altered semantics.
-//
-// Rules:
-//   - rules/errors/errorhandling.md — §16, §19, §21.1, §35 "Semantic IR and lowering requirements"
-//
-// lowerableTryPlan accepts exhaustive plans and partial plans whose
-// unmatched failures propagate; guards and block-final recovery values are
-// lowered, while open error narrowing still needs concrete error identity.
-//
-// Rules:
-//   - rules/errors/errorhandling.md — §16, §19, §21.1, §35
+// lowerableTryPlan accepts exhaustive plans and partial plans whose unmatched
+// failures propagate.
+// Rules: rules/errors/errorhandling.md — §16, §19, §21.1, §35.
 func lowerableTryPlan(plan sema.ResolvedTryPlan) bool {
-	if !plan.Exhaustive && !plan.ResidualPropagates {
-		return false
-	}
-	for _, handler := range plan.Handlers {
-		if handler.OpenErrorNarrowing {
-			return false
-		}
-	}
-	return true
+	return plan.Exhaustive || plan.ResidualPropagates
 }
 
 func (fb *functionBuilder) buildHandledResult(expr *ast.TryExpression) (builtValue, error) {
@@ -3511,8 +3523,8 @@ func (fb *functionBuilder) buildHandledResult(expr *ast.TryExpression) (builtVal
 }
 
 // buildTryResidualPropagation returns the unmatched error through the
-// enclosing Result. Widening into a different error channel needs concrete
-// error identity in Semantic IR and is rejected explicitly.
+// enclosing Result, widened when that channel is the open root.
+// Rules: rules/errors/errorhandling.md — §§ 12.1, 16.
 func (fb *functionBuilder) buildTryResidualPropagation(expr *ast.TryExpression, plan sema.ResolvedTryPlan, errorValue builtValue) error {
 	if plan.ResidualTestBoundary {
 		// errorhandling.md § 41: an unhandled Err fails the test invocation.
@@ -3527,11 +3539,10 @@ func (fb *functionBuilder) buildTryResidualPropagation(expr *ast.TryExpression, 
 		// guarded handlers leaves through the compatible Option return.
 		return fb.returnOptionNone(enclosing, Operation{TryHandlerKind: TryHandlerResidual, TryHandlerIndex: -1, TryResidualPropagates: true, Location: location(expr.Token)})
 	}
-	enclosingType, ok := fb.owner.module.Types.Lookup(enclosing)
-	if !ok || enclosingType.Kind != TypeResult || enclosingType.Error != errorValue.typ {
-		return fb.unsupported("residual try propagation with error widening", expr.Token)
+	propagated, err := fb.propagatedErr(errorValue, enclosing, expr.Token)
+	if err != nil {
+		return err
 	}
-	propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: location(expr.Token)}, enclosing)
 	fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, TryHandlerKind: TryHandlerResidual, TryHandlerIndex: -1, TryResidualPropagates: true, Location: location(expr.Token)})
 	fb.current = nil
 	return nil
@@ -3547,6 +3558,7 @@ func (fb *functionBuilder) buildTryHandler(expr *ast.TryExpression, plan sema.Re
 	// otherwise it lives through the handler like a match subject an arm leaves
 	// (destruction.md § 8(8); errorhandling.md § 20).
 	errorSema, ownedError := fb.ownedTryError(expr, input)
+	protected := input
 	// A guarded handler that moves an owned payload gives its guard a
 	// candidate read of the payload and moves it only on a true guard, so a
 	// false guard leaves the error whole for the next handler (errorhandling.md
@@ -3587,7 +3599,7 @@ func (fb *functionBuilder) buildTryHandler(expr *ast.TryExpression, plan sema.Re
 			}
 			fb.cleanupScopes = append(fb.cleanupScopes, registration.Scope)
 		} else if !plan.ErrorPayload || !bindingMoves {
-			fb.holdArmTemporary(builtValue{id: input.id, typ: input.typ}, errorSema, handler.Token)
+			fb.holdArmTemporary(protected, errorSema, handler.Token)
 		}
 		return nil
 	}
@@ -3717,6 +3729,10 @@ func (fb *functionBuilder) ownedTryError(expr *ast.TryExpression, input builtVal
 	if !fb.owner.lowersOwnership() || input.id == 0 || trivialDestruction(fb.owner.module, input.typ) {
 		return sema.Type{}, false
 	}
+	if fb.openError(input.typ) {
+		// The handlers of a heterogeneous failure set receive the open root.
+		return sema.Type{Name: "error", Kind: sema.ErrorRootType}, true
+	}
 	operand, typed := fb.owner.analyzer.ResolvedTypeOf(expr.Expression)
 	if !typed || operand.Kind != sema.ResultType || len(operand.TypeArgs) != 2 {
 		return sema.Type{}, false
@@ -3825,7 +3841,10 @@ func (fb *functionBuilder) buildResultPropagation(expr *ast.TryExpression, resol
 		if err != nil {
 			return builtValue{}, err
 		}
-		propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: location(expr.Token)}, enclosingResult)
+		propagated, err := fb.propagatedErr(errorValue, enclosingResult, expr.Token)
+		if err != nil {
+			return builtValue{}, err
+		}
 		fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: location(expr.Token)})
 	}
 
@@ -4021,7 +4040,10 @@ func (fb *functionBuilder) emitCheckedOperator(op Operation, resultType TypeID, 
 		if err != nil {
 			return builtValue{}, err
 		}
-		errResult := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{errorValue.id}, Location: op.Location}, resultContainer)
+		errResult, err := fb.propagatedErr(errorValue, resultContainer, expressionToken(source))
+		if err != nil {
+			return builtValue{}, err
+		}
 		fb.notePropagationReturn(op.Location)
 		fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{errResult.id}, Location: op.Location})
 	}
@@ -4203,7 +4225,7 @@ func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8, lowersOwn
 		if maxPackage >= 14 {
 			return OwnershipOwned, nil
 		}
-	case sema.UnionType, sema.ResultType, sema.StructType:
+	case sema.UnionType, sema.ResultType, sema.StructType, sema.ErrorRootType:
 		if sema.CopyClassificationOf(p.Type) == sema.CopyTrivial && sema.TriviallyDestructible(p.Type) {
 			return OwnershipImmediate, nil
 		}

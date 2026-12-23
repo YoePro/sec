@@ -113,14 +113,21 @@ func (fb *functionBuilder) buildSequenceFor(stmt *ast.ForStatement, typ sema.Typ
 		}
 	}
 	loc := location(stmt.Token)
+	pending, armDepth := len(fb.temporaries), len(fb.armTemporaries)
 	source, err := fb.sequenceSourceOf(stmt.Iterable, slice, loc)
 	if err != nil {
+		return true, err
+	}
+	if err := fb.retainLoopTemporaries(pending); err != nil {
 		return true, err
 	}
 	if !package14TrivialValue(fb.owner.module, source.element) {
 		return true, fb.unsupported("sequence for over non-trivial elements", stmt.Token)
 	}
-	return true, fb.buildSequenceLoop(stmt, source, loc)
+	if err := fb.buildSequenceLoop(stmt, source, loc); err != nil {
+		return true, err
+	}
+	return true, fb.endArmTemporaries(armDepth)
 }
 
 // buildSequenceLoop is the shared index loop over an evaluated sequence.

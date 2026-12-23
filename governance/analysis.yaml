@@ -698,11 +698,11 @@ integrations:
         copy/read/return, mutation, transitive calls, retention, dereference and
         fallback/replacement distinction. New source-edit candidates and future
         FFI/hardware contract producers stay in their separate remaining items.
+      - "copy-cost size of descriptor types (string, references, slices, raw pointers, function values) is still the labeled structural estimate until P24 defines their canonical layout; plan-less analysis also estimates (parameter_usage_analysis.md § 64) (2026-12-23: 2026-12-23: strings, string views, raw pointers and C function pointers take their size from the canonical descriptor layout of the plan; references and slices are never copy candidates. The labeled estimate remains only without a plan, for function values and for an aggregate storing a reference (MD-167). Test: TestDescriptorCopyCostUsesCanonicalLayout)"
     remaining:
       - parameter-usage recommendations do not yet propose ownership-changing source edits; when added they must follow the revision-2 code-action rules (`->` for consuming contracts, `<-` only for existing reusable Places, no synthetic marker before fresh temporaries, preserved required markers, complete proven edit sets)
       - add explicit FFI contract-boundary propagation for retention, ownership, address, contiguity, alignment, pinning, memory space, and representation requirements
       - derive capability-preserving narrowing candidates for fixed arrays, owning sequences, mutable references, and unnecessary mutability or ownership beyond the guarded A2001 shared-reference slice
-      - copy-cost size of descriptor types (string, references, slices, raw pointers, function values) is still the labeled structural estimate until P24 defines their canonical layout; plan-less analysis also estimates (parameter_usage_analysis.md § 64)
       - complete explicit hardware, FFI, storage and representation contract producers and capability checks for future view/extent candidates; the current same-type reference preserves nominal/fixed-extent identity and blocks consumption, custom cleanup, and represented demand constraints, while source syntax for explicit layout remains blocked by missing-decisions.yaml MD-019
     required_tests:
       - consuming parameter declared with `->`

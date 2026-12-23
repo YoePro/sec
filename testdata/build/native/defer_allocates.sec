@@ -1,0 +1,12 @@
+// A defer body allocates through the context its registration captured.
+module main
+static let mut n: uint := 0
+fn Note(s: string) void { n += s.Len }
+fn Run(v: int) void {
+    defer { Note(try $"v {v}" { Err(_) => "" }) }
+}
+fn main() int {
+    Run(12)
+    if n == 4 { return 0 }
+    return 1
+}

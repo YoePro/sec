@@ -75,6 +75,9 @@ type DynamicArrayOwner struct {
 	OwnerStorage  StorageIdentityID
 	OwnerOrigin   StorageOrigin
 	BackingDomain InvalidationDomainID
+	// Temporary: the owner is a fresh value no binding holds; Place is the
+	// compiler-materialized one it is observed through.
+	Temporary bool
 }
 
 // ResolveDynamicArrayPlan derives the type-level plan of an owning dynamic
@@ -117,6 +120,89 @@ func (a *Analyzer) recordDynamicArrayOwner(expr ast.Expression, place Place) {
 		a.dynamicArrayOwners = map[ast.Expression]DynamicArrayOwner{}
 	}
 	a.dynamicArrayOwners[expr] = owner
+}
+
+// recordTemporaryArrayOwner publishes the owner of a fresh `T[]` value that an
+// expression only observes (`Make().Len`, `x in Make()`, `for x in Make()`):
+// a compiler-materialized Place with its own storage and backing identity,
+// owned until its full expression or loop ends.
+// Rules: rules/memory/borrowing.md — § 5.4; rules/memory/destruction.md — § 8(7);
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40–41, 49.
+func (a *Analyzer) recordTemporaryArrayOwner(expr ast.Expression) {
+	if a.summaryPass || expr == nil {
+		return
+	}
+	typ, ok := a.expressionTypes[expr]
+	if _, dynamic := ResolveDynamicArrayPlan(typ); !ok || !dynamic {
+		return
+	}
+	place, fresh := a.temporaryPathPlace(expr)
+	if !fresh {
+		return
+	}
+	a.recordDynamicArrayOwner(expr, place)
+	owner := a.dynamicArrayOwners[expr]
+	owner.Temporary = true
+	a.dynamicArrayOwners[expr] = owner
+}
+
+// temporaryPathPlace is the Place of a fresh owned value, or of a stored field
+// path below one (`Make().items`): the fresh aggregate is the temporary.
+// Rules: rules/memory/borrowing.md — § 5.4; rules/memory/destruction.md — § 8(7).
+func (a *Analyzer) temporaryPathPlace(expr ast.Expression) (Place, bool) {
+	root, steps := expr, []*ast.MemberExpression(nil)
+	for !a.propertyReadValue(root) {
+		member, ok := root.(*ast.MemberExpression)
+		if !ok {
+			break
+		}
+		root, steps = member.Object, append([]*ast.MemberExpression{member}, steps...)
+	}
+	if _, try := root.(*ast.TryExpression); !try && !a.propertyReadValue(root) && !a.freshTemporaryBorrowSource(root) {
+		return Place{}, false
+	}
+	place := a.temporaryPlace(root, a.expressionTypes[root], false)
+	for _, step := range steps {
+		if place.Type.Kind != StructType {
+			return Place{}, false
+		}
+		field, ok := lookupStructField(place.Type, step.Property.Value)
+		if !ok {
+			return Place{}, false
+		}
+		place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceField, Name: step.Property.Value, Token: step.Property.Token})
+		place.Type = field
+	}
+	return place, true
+}
+
+// recordTemporaryFieldPlace publishes the Place of a nested stored field read
+// below a fresh owned aggregate (`Make().inner.id`), whose intermediate field
+// is observed in place and never copied out.
+// Rules: rules/memory/destruction.md — § 8(7).
+func (a *Analyzer) recordTemporaryFieldPlace(expr *ast.MemberExpression) {
+	if _, nested := expr.Object.(*ast.MemberExpression); a.summaryPass || !nested {
+		return
+	}
+	place, fresh := a.temporaryPathPlace(expr)
+	if !fresh || len(place.Projections) < 2 {
+		return
+	}
+	if a.temporaryFieldPlaces == nil {
+		a.temporaryFieldPlaces = map[*ast.MemberExpression]Place{}
+	}
+	a.temporaryFieldPlaces[expr] = place
+}
+
+// TemporaryFieldPlaceOf returns the Place of a nested stored field read below a
+// fresh owned aggregate.
+// Rules: rules/memory/destruction.md — § 8(7).
+func (a *Analyzer) TemporaryFieldPlaceOf(expr *ast.MemberExpression) (Place, bool) {
+	if a == nil {
+		return Place{}, false
+	}
+	place, ok := a.temporaryFieldPlaces[expr]
+	return clonePlace(place), ok
 }
 
 // dynamicArrayBackingKey names the backing store of the owner at one exact

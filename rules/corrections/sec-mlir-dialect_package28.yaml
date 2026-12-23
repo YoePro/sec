@@ -1,0 +1,167 @@
+package:
+  id: SEC-MLIR-P28
+  title: Verified Aggregates and Typed Error-Path Lowering
+  status: proposed
+  created: '2026-12-14'
+  revision: 1
+  repository: YoePro/sec
+  audited_main_head: 80c609d81bc9f8cba2970ad9786e0e4038dfff7b
+  commit_date: '2026-12-13'
+  package_predecessor: P27
+  source_language_change: false
+  automatic_schema_increment: false
+  native_route_max_package_at_audit: 14
+  inspection_max_package_at_audit: 18
+  inspection_schema_at_audit: 14
+  consolidated_normative_schema_at_audit: 16
+  consolidated_normative_lowering_at_audit: 16
+authority:
+  rules:
+  - rules/errors/errorhandling.md
+  - rules/control-flow/flowcontrol_match.md
+  - rules/memory/ownership.md
+  - rules/memory/destruction.md
+  - rules/memory/layout.md
+  - rules/compiler/semantic_ir.md
+  - rules/compiler/compiler_pipeline.md
+  - rules/platform/abi.md
+  - rules/mlir/sec_mlir_dialect.md
+  - rules/mlir/sec_mlir_lowering.md
+  - rules/compiler/compiler_testing.md
+  status_sources:
+  - package17-todo.md
+  - package24-todo.md
+  - package25-todo.md
+  - package27-todo.md
+  - missing-decisions.yaml
+  canonical_git_ref: 80c609d81bc9f8cba2970ad9786e0e4038dfff7b
+actual_existing_capabilities:
+- eligible native Result tags/unwraps
+- eligible native union tags/fields
+- eligible native structs/fixed arrays
+- profile-bound strings in aggregates
+- single sec-lower-to-llvm pipeline
+- negative feature-gate tests
+remaining_work:
+- typed source-to-native try/return propagation matrix
+- guard dominance across nested tagged cases
+- P17 cleanup discharge
+- P24 layout requirements for complex carriers
+- P25 ABI proof before cross-module/foreign
+- P27-06 semantic metadata finalization
+- Option capability boundary
+- negative and differential testing
+implementation_owner_paths:
+- mlir/lib/Conversion/SecToLLVM/TaggedValues.cpp
+- mlir/lib/Conversion/SecToLLVM/SecToLLVM.cpp
+- mlir/lib/Conversion/SecToLLVM/StructProjections.cpp
+- mlir/lib/Dialect/Sec/StructOps.cpp
+- mlir/lib/Analysis/VerifyCleanups.cpp
+- internal/ir/semantic
+- internal/lowering/secmlir
+- cmd/compiler/native_pipeline.go
+verification_and_regressions:
+- mlir/test/Conversion/SecToLLVM/tagged-values.mlir
+- mlir/test/Conversion/SecToLLVM/tagged-values-unsupported.mlir
+- mlir/test/Conversion/SecToLLVM/aggregates.mlir
+- mlir/test/Conversion/SecToLLVM/aggregates-unsupported.mlir
+- mlir/test/Conversion/SecToLLVM/finalize-rejects-unlowered.mlir
+- mlir/test/Conversion/SecToLLVM/test-harness-error-payload.mlir
+- go test ./...
+- repo check-sec-mlir
+- LLVM verify+llc+link+run
+decisions:
+  new_p28: []
+  existing_open:
+  - MD-101
+  - MD-154
+  do_not_reopen:
+  - MD-019
+  - MD-031
+  - MD-070
+  - MD-117
+  latest_public_registry_updated: '2026-12-13'
+  local_worktree_may_be_newer: true
+capability_policy:
+  no_second_backend: true
+  unproved_payload_read: reject
+  unimplemented_cleanup: reject
+  missing_layout_or_abi: explicitly unsupported
+  metadata_undischarged: reject
+  panic_substituted_for_result: false
+  physical_temp_carrier_is_abi_contract: false
+phases:
+- id: A
+  name: A. Repository inventory and proof gates
+  tasks:
+  - P28-01
+  - P28-02
+  - P28-03
+  - P28-04
+  - P28-05
+  - P28-06
+  - P28-07
+  - P28-08
+- id: B
+  name: B. Typed Result, Option and try
+  tasks:
+  - P28-09
+  - P28-10
+  - P28-11
+  - P28-12
+  - P28-13
+  - P28-14
+  - P28-15
+  - P28-16
+  - P28-17
+- id: C
+  name: C. Struct, array and union aggregates
+  tasks:
+  - P28-18
+  - P28-19
+  - P28-20
+  - P28-21
+  - P28-22
+  - P28-23
+  - P28-24
+  - P28-25
+  - P28-26
+- id: D
+  name: D. Ownership and cleanup
+  tasks:
+  - P28-27
+  - P28-28
+  - P28-29
+  - P28-30
+  - P28-31
+  - P28-32
+- id: E
+  name: E. LLVM validation, tests and reporting
+  tasks:
+  - P28-33
+  - P28-34
+  - P28-35
+  - P28-36
+  - P28-37
+  - P28-38
+  - P28-39
+  - P28-40
+acceptance:
+  source_to_native_smoke: true
+  negative_tests: true
+  no_new_schema_implicit: true
+  go_suite_required: true
+  mlir_lit_required: true
+  llvm_verification_required: true
+  governance_sync_required: true
+  blocked_dependency_may_keep_package_partial: true
+deliverables:
+- sec-mlir-dialect_package28.md
+- sec-mlir-dialect_package28.yaml
+- sec_aggregates_errorpaths_sync_package28.md
+- sec_semantic_ir_aggregates_errorpaths_package28.md
+- sec_mlir_dialect_package28.md
+- sec_mlir_lowering_package28.md
+- sec-mlir-dialect_package28_decision-index.md
+- package28-todo-proposal.md
+- sec-mlir-package28-repository-sync.md

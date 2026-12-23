@@ -2,7 +2,6 @@ package semantic
 
 import (
 	"fmt"
-	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
@@ -47,10 +46,6 @@ func (fb *functionBuilder) emitErrorVariantPattern(subject builtValue, plan sema
 	if !fb.owner.triviallyCopyable(plan.SubjectType.TypeArgs[1]) && fb.matchSubjectPlace == nil {
 		return fb.unsupported("concrete error variant match on a non-trivially-copyable error type", token)
 	}
-	name := arm.UnionVariantName
-	if dot := strings.LastIndex(name, "."); dot >= 0 {
-		name = name[dot+1:]
-	}
 
 	isErr := meta
 	isErr.Kind = OpResultIsErr
@@ -90,6 +85,10 @@ func (fb *functionBuilder) emitErrorVariantPattern(subject builtValue, plan sema
 		errorValue = fb.result(unwrap, result.Error)
 	}
 
+	errorValue, errorPlace, name, err := fb.narrowOpenError(errorValue, errorPlace, arm.UnionVariantName, meta, nextBlock, boolType, token)
+	if err != nil {
+		return err
+	}
 	condition, selected, err := fb.errorVariantTest(errorValue, name, meta, boolType, token)
 	if err != nil {
 		return err

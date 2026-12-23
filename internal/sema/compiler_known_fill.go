@@ -73,18 +73,60 @@ func (a *Analyzer) inferCompilerKnownFill(expr *ast.CallExpression, expected Typ
 			a.addErrorAtToken(expressionToken(expr.Arguments[0]), "string fill fragment must be string, char, or rune, got %s", typeDisplayName(fragmentType))
 			return Type{Kind: InvalidType}, result, true
 		}
-		if _, countOK := a.fillCountArgument(expr.Arguments[1]); !countOK {
+		constantCount, countOK := a.fillCountArgument(expr.Arguments[1])
+		if !countOK {
 			return Type{Kind: InvalidType}, result, true
 		}
 		// § 50(2): the string form materializes count repetitions; a zero
 		// count is the empty string.
-		if count, constant := a.integerConstantValue(expr.Arguments[1]); !constant || count.Sign() != 0 {
-			a.recordStringMaterializer(expr, false)
+		count, constant := a.integerConstantValue(expr.Arguments[1])
+		zero := constant && count.Sign() == 0
+		if !zero {
+			a.recordStringMaterializer(expr, true)
 		}
-		return compilerKnownResult(expected, a.types["CollectionError"]), result, true
+		resultType := compilerKnownResult(expected, a.types["CollectionError"])
+		if a.stringFills == nil {
+			a.stringFills = map[*ast.CallExpression]ResolvedStringFillPlan{}
+		}
+		a.stringFills[expr] = ResolvedStringFillPlan{
+			FragmentType: semanticSnapshotType(fragmentType), ResultType: semanticSnapshotType(resultType),
+			FailureType: a.types["StringError"], ConstantCount: constantCount, ZeroCount: zero,
+		}
+		return resultType, result, true
 	}
 	a.addErrorAtToken(expr.Token, "fill target must be a fixed array, owning dynamic array, or string, got %s", typeDisplayName(expected))
 	return Type{Kind: InvalidType}, result, true
+}
+
+// ResolvedStringFillPlan is the read-only plan of one contextual string
+// `try fill(fragment, count)`: the fragment (a string, char or rune) and the
+// count are evaluated once, and count repetitions are materialized in one
+// allocation. FailureType is the materialization's own StringError; the call
+// reports it as CollectionError.AllocationFailed.
+type ResolvedStringFillPlan struct {
+	FragmentType Type
+	ResultType   Type
+	FailureType  Type
+	// ConstantCount is the proven non-negative count of a signed constant
+	// count argument; nil when the count is an unsigned value (MD-155).
+	ConstantCount *big.Int
+	// ZeroCount is a compile-time zero count: the empty string, which needs no
+	// allocation and so no allocation context.
+	ZeroCount bool
+}
+
+// ResolvedStringFillOf reads the plan of a string fill call; it infers
+// nothing. The result is detached.
+// Rules: rules/compiler/compiler_known_members.md — § 50(2)–(2A).
+func (a *Analyzer) ResolvedStringFillOf(call *ast.CallExpression) (ResolvedStringFillPlan, bool) {
+	if a == nil || call == nil {
+		return ResolvedStringFillPlan{}, false
+	}
+	plan, ok := a.stringFills[call]
+	if ok && plan.ConstantCount != nil {
+		plan.ConstantCount = new(big.Int).Set(plan.ConstantCount)
+	}
+	return plan, ok
 }
 
 // fillCountArgument admits an unsigned count or a non-negative compile-time

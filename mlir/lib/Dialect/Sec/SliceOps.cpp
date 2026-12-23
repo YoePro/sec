@@ -513,7 +513,13 @@ LogicalResult StringMaterializeOp::verify() {
       matches = isa<CharType>(type) || type.isUnsignedInteger(8);
     else if (name == "rune")
       matches = isa<RuneType>(type) || type.isUnsignedInteger(32);
-    else
+    // The count of a string fill repeats the one text segment before it
+    // (compiler_known_members.md § 50(2)).
+    else if (name == "repeat-count") {
+      if (index != 1 || kinds.size() != 2 || getFailure() != "try" || formatters)
+        return emitOpError("requires repeat-count to follow the one text segment of a \"try\" materialization");
+      matches = isa<UIntType>(type) || type.isUnsignedInteger();
+    } else
       return emitOpError("has unsupported segment kind '") << name << "'";
     if (!matches)
       return emitOpError("segment kind '") << name << "' does not match its operand type " << type;

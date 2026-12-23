@@ -798,7 +798,9 @@ llvm.func private @__sec_string_decode_next(%a: !llvm.ptr, %n: IN, %o: IN) -> !l
   // with an overflow check, allocates once and copies the segments in
   // order, returning {data, bytes, status}; status 1 is an unrepresentable
   // total (InvalidSize), 2 a failed allocation (OutOfMemory). An empty
-  // result needs no storage (null data, zero bytes). __sec_string_concat is
+  // result needs no storage (null data, zero bytes).
+  // __sec_string_repeat_try(state, part, count) materializes count copies of
+  // one segment the same way (string fill). __sec_string_concat is
   // the panic policy over it: any failure is the native panic endpoint
   // (trap). __sec_utf8_encode writes the 1-4 byte UTF-8 form of a Unicode
   // scalar (P23 § 27) and returns its length. __sec_format_u64(buf, v, neg)
@@ -1258,6 +1260,50 @@ llvm.func private @__sec_string_concat_try(%s: !llvm.ptr, %parts: !llvm.ptr, %co
   %nat = llvm.add %at, %n : IN
   %nj = llvm.add %j, %one : IN
   llvm.br ^copy(%nj, %nat : IN, IN)
+^done(%p: !llvm.ptr, %bytes: IN):
+  %u = llvm.mlir.undef : !llvm.struct<(ptr, IN, i8)>
+  %d0 = llvm.insertvalue %p, %u[0] : !llvm.struct<(ptr, IN, i8)>
+  %d1 = llvm.insertvalue %bytes, %d0[1] : !llvm.struct<(ptr, IN, i8)>
+  %d2 = llvm.insertvalue %ok, %d1[2] : !llvm.struct<(ptr, IN, i8)>
+  llvm.return %d2 : !llvm.struct<(ptr, IN, i8)>
+^fail(%status: i8):
+  %f = llvm.mlir.zero : !llvm.struct<(ptr, IN, i8)>
+  %f2 = llvm.insertvalue %status, %f[2] : !llvm.struct<(ptr, IN, i8)>
+  llvm.return %f2 : !llvm.struct<(ptr, IN, i8)>
+}
+llvm.func private @__sec_string_repeat_try(%s: !llvm.ptr, %part: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN, i8)> {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %ok = llvm.mlir.constant(0 : i8) : i8
+  %invalid = llvm.mlir.constant(1 : i8) : i8
+  %oom = llvm.mlir.constant(2 : i8) : i8
+  %nullp = llvm.mlir.zero : !llvm.ptr
+  %src = llvm.load %part : !llvm.ptr -> !llvm.ptr
+  %np = llvm.getelementptr %part[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN)>
+  %n = llvm.load %np : !llvm.ptr -> IN
+  %total = llvm.mul %n, %count : IN
+  %notext = llvm.icmp "eq" %n, %zero : IN
+  %nocount = llvm.icmp "eq" %count, %zero : IN
+  %empty = llvm.or %notext, %nocount : i1
+  llvm.cond_br %empty, ^done(%nullp, %zero : !llvm.ptr, IN), ^sized
+^sized:
+  %ones = llvm.sub %zero, %one : IN
+  %largest = llvm.lshr %ones, %one : IN
+  %limit = llvm.udiv %largest, %n : IN
+  %over = llvm.icmp "ugt" %count, %limit : IN
+  llvm.cond_br %over, ^fail(%invalid : i8), ^allocate
+^allocate:
+  %data = llvm.call @__sec_arena_alloc(%s, %total, %one) : (!llvm.ptr, IN, IN) -> !llvm.ptr
+  %failed = llvm.icmp "eq" %data, %nullp : !llvm.ptr
+  llvm.cond_br %failed, ^fail(%oom : i8), ^copy(%zero : IN)
+^copy(%at: IN):
+  %left = llvm.icmp "ult" %at, %total : IN
+  llvm.cond_br %left, ^piece, ^done(%data, %total : !llvm.ptr, IN)
+^piece:
+  %dst = llvm.getelementptr %data[%at] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  "llvm.intr.memcpy"(%dst, %src, %n) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, IN) -> ()
+  %nat = llvm.add %at, %n : IN
+  llvm.br ^copy(%nat : IN)
 ^done(%p: !llvm.ptr, %bytes: IN):
   %u = llvm.mlir.undef : !llvm.struct<(ptr, IN, i8)>
   %d0 = llvm.insertvalue %p, %u[0] : !llvm.struct<(ptr, IN, i8)>
@@ -2764,7 +2810,8 @@ public:
         continue;
       }
       if (!llvm::is_contained({StringRef("constant-string"), StringRef("string"), StringRef("fallible-text"),
-                               StringRef("materialized-string"), StringRef("char"), StringRef("rune")},
+                               StringRef("materialized-string"), StringRef("char"), StringRef("rune"),
+                               StringRef("repeat-count")},
                               name))
         return failure();
     }
@@ -2774,7 +2821,14 @@ public:
       std::optional<Formatted> format = formatted(op, index);
       return format && format->kind == Formatted::Owner;
     });
+    bool repeated = cast<StringAttr>(op.getSegmentKinds()[op.getSegments().size() - 1]).getValue() == "repeat-count";
+    if (repeated) {
+      auto counted = dyn_cast<IntegerType>(op.getSegments()[1].getType());
+      if (!tryPolicy || !counted || counted.getWidth() > 64)
+        return failure();
+    }
     LLVM::LLVMFuncOp concat = shared.helpers.arena(
+        repeated ? "__sec_string_repeat_try" :
         mixed ? (tryPolicy ? "__sec_string_concat_mixed_try" : "__sec_string_concat_mixed")
               : (tryPolicy ? "__sec_string_concat_try" : "__sec_string_concat"));
     LLVM::LLVMFuncOp encode = shared.helpers.arena("__sec_utf8_encode");
@@ -2784,6 +2838,8 @@ public:
     MLIRContext *context = op->getContext();
     const StringPlan &plan = shared.plan;
     ValueRange segments = adaptor.getSegments();
+    if (repeated)
+      segments = segments.drop_back();
     Type kindType = IntegerType::get(context, 8);
     Type part = mixed ? Type(LLVM::LLVMStructType::getLiteral(context, {plan.pointer, plan.count, kindType}))
                       : Type(plan.descriptor);
@@ -2886,7 +2942,8 @@ public:
       }
       rewriter.create<LLVM::StoreOp>(loc, descriptor, at);
     }
-    Value count = constantCount(rewriter, loc, plan.count, segments.size());
+    Value count = repeated ? repeatCount(op, adaptor, rewriter)
+                           : constantCount(rewriter, loc, plan.count, segments.size());
     Value called = rewriter.create<LLVM::CallOp>(loc, concat, ValueRange{adaptor.getContext(), slot, count}).getResult();
     if (!tryPolicy) {
       rewriter.replaceOp(op, called);
@@ -2896,6 +2953,25 @@ public:
   }
 
 private:
+  // The repeat count at the descriptor count width. A wider value that does
+  // not fit saturates: repeating any non-empty text that often is
+  // unrepresentable, and the empty text stays empty.
+  Value repeatCount(sec::StringMaterializeOp op, OpAdaptor adaptor, ConversionPatternRewriter &rewriter) const {
+    Location loc = op.getLoc();
+    auto count = cast<IntegerType>(shared.plan.count);
+    auto source = cast<IntegerType>(op.getSegments()[1].getType());
+    Type carrier = IntegerType::get(op->getContext(), source.getWidth());
+    Value value = bridge(rewriter, loc, adaptor.getSegments()[1], carrier);
+    if (source.getWidth() < count.getWidth())
+      return rewriter.create<LLVM::ZExtOp>(loc, count, value);
+    if (source.getWidth() == count.getWidth())
+      return value;
+    Value largest = rewriter.create<LLVM::ConstantOp>(
+        loc, carrier, rewriter.getIntegerAttr(carrier, APInt::getLowBitsSet(source.getWidth(), count.getWidth())));
+    Value fits = rewriter.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::ule, value, largest);
+    return rewriter.create<LLVM::TruncOp>(loc, count, rewriter.create<LLVM::SelectOp>(loc, fits, value, largest));
+  }
+
   // Formatted describes a builtin-formatted segment this pattern writes: a
   // resolved integer carrier of at most 64 bits under the signed or unsigned
   // integer formatter, i1 under the bool formatter, f32/f64 under the float
@@ -2919,11 +2995,11 @@ private:
       return std::nullopt;
     }
     if (formatter == "CKM-TOSTRING-CHAR-SEQUENCE" || formatter == "CKM-TOSTRING-RUNE-SEQUENCE") {
-      // A fixed char or rune array, or an owning array's {data, len,
-      // capacity, allocator} descriptor (sec-lower-dynamic-arrays); slices
-      // need the native reference representation first.
+      // A fixed char or rune array, an owning array's {data, len, capacity,
+      // allocator} descriptor (sec-lower-dynamic-arrays) or a slice's
+      // {data, len} (sec-lower-references); both start with data and len.
       if (auto owner = dyn_cast<LLVM::LLVMStructType>(type);
-          owner && owner.getBody().size() == 4 && isa<LLVM::LLVMPointerType>(owner.getBody()[0]))
+          owner && (owner.getBody().size() == 4 || owner.getBody().size() == 2) && isa<LLVM::LLVMPointerType>(owner.getBody()[0]))
         return Formatted{Formatted::Owner, formatter == "CKM-TOSTRING-CHAR-SEQUENCE" ? 8u : 32u};
       auto array = dyn_cast<sec::ArrayType>(type);
       uint64_t length = 0;

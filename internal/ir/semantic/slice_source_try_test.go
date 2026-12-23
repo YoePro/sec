@@ -108,7 +108,7 @@ func TestPackage16SliceSourceTry(t *testing.T) {
 func TestPackage16SliceTryDependencyBoundaries(t *testing.T) {
 	for _, test := range []struct{ file, want string }{
 		{"slice_try_recovery.sec", "slice recovery holder joins"},
-		{"slice_try_mixed.sec", "heterogeneous failure set"},
+		{"slice_try_mixed.sec", "type error"},
 	} {
 		program, a := sliceBoundaryInput(t, "semantic_ir/"+test.file)
 		m, err := Build(program, a, BuildOptions{RequestedModule: "main", MaxPackage: 16})

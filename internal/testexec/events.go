@@ -38,7 +38,20 @@ const (
 	// UnexpectedError record the same way (testing.md § 10.3).
 	EventErrorPayload     EventKind = 26
 	EventErrorPayloadHigh EventKind = 27
+	// A runtime text precedes its record: one record with its byte length,
+	// then its bytes, four per record, up to MaxTextBytes. It is the message
+	// of an assertion event or the name of a started subtest, or the expected
+	// and actual values of a string equality failure.
+	EventMessageText       EventKind = 28
+	EventMessageTextBytes  EventKind = 29
+	EventExpectedText      EventKind = 30
+	EventExpectedTextBytes EventKind = 31
+	EventActualText        EventKind = 32
+	EventActualTextBytes   EventKind = 33
 )
+
+// MaxTextBytes is the longest transported prefix of one runtime text.
+const MaxTextBytes = 4096
 
 // EventRecordSize is the fixed size of one hosted record: four
 // little-endian u32 fields {kind, TestId, AssertionId, payload}.
@@ -90,7 +103,8 @@ func validEventKind(kind EventKind) bool {
 		EventSubtestStarted, EventSubtestFinished,
 		EventExpectFailed, EventRequireFailed, EventFail, EventSkip, EventLog, EventUnexpectedError,
 		EventExpectedValue, EventExpectedValueHigh, EventActualValue, EventActualValueHigh,
-		EventErrorPayload, EventErrorPayloadHigh:
+		EventErrorPayload, EventErrorPayloadHigh,
+		EventMessageText, EventMessageTextBytes, EventExpectedText, EventExpectedTextBytes, EventActualText, EventActualTextBytes:
 		return true
 	}
 	return false

@@ -74,11 +74,19 @@ func (fb *functionBuilder) buildLocalTryHandlers(expr *ast.TryExpression, plan s
 			return builtValue{}, err
 		}
 		token := expr.Handlers[handler.SourceIndex].Token
+		handlerBlock, nextTest := fb.newBlock(), fb.newBlock()
 		var condition builtValue
 		var selected matchErrorArm
 		if fb.owner.maxPackage >= 11 {
 			meta := Operation{TryHandlerKind: TryHandlerErrVariant, TryHandlerIndex: handler.SourceIndex, Variant: handler.Variant, Location: location(token)}
-			condition, selected, err = fb.errorVariantTest(errorValue, handler.Variant, meta, boolType, token)
+			tested, variant := errorValue, handler.Variant
+			if fb.openError(errorValue.typ) {
+				tested, _, variant, err = fb.narrowOpenError(errorValue, builtValue{}, handler.Variant, meta, nextTest, boolType, token)
+				if err != nil {
+					return builtValue{}, err
+				}
+			}
+			condition, selected, err = fb.errorVariantTest(tested, variant, meta, boolType, token)
 			if err != nil {
 				return builtValue{}, err
 			}
@@ -86,7 +94,6 @@ func (fb *functionBuilder) buildLocalTryHandlers(expr *ast.TryExpression, plan s
 		} else {
 			condition = fb.result(Operation{Kind: OpCoreErrorIsVariant, Operands: []ValueID{errorValue.id}, Variant: handler.Variant, TryHandlerKind: TryHandlerErrVariant, TryHandlerIndex: handler.SourceIndex, Location: location(token)}, boolType)
 		}
-		handlerBlock, nextTest := fb.newBlock(), fb.newBlock()
 		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: handlerBlock.ID}, {Block: nextTest.ID}}, TryHandlerKind: TryHandlerErrVariant, TryHandlerIndex: handler.SourceIndex, Variant: handler.Variant, TryHandlerGuarded: handler.Guarded, Location: location(token)})
 		fb.current = handlerBlock
 		var guardFalse *Block

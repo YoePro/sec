@@ -28,6 +28,9 @@ type failureRouter struct {
 	// predate the protected expression; younger ones are live only on the
 	// path inside it and end on each failure edge that leaves it.
 	temporaryBase int
+	// update is the compound update of a constrained target whose contract
+	// check is the only point of this router.
+	update *ast.AssignmentStatement
 }
 
 // failureTarget is the failure edge of one member error type of the set.
@@ -130,8 +133,8 @@ func (fb *functionBuilder) outOfBoundsError(errorType sema.Type, token lexer.Tok
 // success value continues. Each failure edge then propagates through the
 // enclosing Result or dispatches the local handlers. A point the builder
 // cannot route (list indexing, unrepresented string formatting/materialization
-// segments) and a heterogeneous set, which needs error
-// widening, are rejected rather than lowered as panics.
+// segments) is rejected rather than lowered as a panic. The handlers of a
+// heterogeneous set receive its errors widened to one open error.
 //
 // Rules:
 //   - rules/errors/errorhandling.md — §11 "Compiler-internal failure sets", §§15-16, §35
@@ -237,8 +240,16 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 				return fb.buildLocalTryHandlers(expr, plan, continuation, success, joined, builtValue{typ: router.targets[0].errorType})
 			}
 		}
+		if len(router.targets) > 1 {
+			continuation := fb.current
+			joined, failure, err := fb.joinWidenedFailureTargets(resolved.ErrorType, router.targets, expr.Token)
+			if err != nil {
+				return builtValue{}, err
+			}
+			return fb.buildLocalTryHandlers(expr, plan, continuation, success, joined, failure)
+		}
 		if len(router.targets) != 1 {
-			return builtValue{}, fb.unsupported("handlers over a heterogeneous failure set (error widening)", expr.Token)
+			return builtValue{}, fb.unsupported("handlers over a failure set without a routed failure", expr.Token)
 		}
 		target := router.targets[0]
 		return fb.buildLocalTryHandlers(expr, plan, fb.current, success, target.block, builtValue{id: target.value, typ: target.errorType})
@@ -274,11 +285,11 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 	fb.temporaries = temporaries[:min(router.temporaryBase, len(temporaries))]
 	defer func() { fb.temporaries = temporaries }()
 	for _, target := range router.targets {
-		if target.errorType != enclosingType.Error {
-			return builtValue{}, fb.unsupported("failure-set propagation with error widening", expr.Token)
-		}
 		fb.current = target.block
-		propagated := fb.result(Operation{Kind: OpResultErr, Operands: []ValueID{target.value}, Location: location(expr.Token)}, enclosing)
+		propagated, err := fb.propagatedErr(builtValue{id: target.value, typ: target.errorType}, enclosing, expr.Token)
+		if err != nil {
+			return builtValue{}, err
+		}
 		fb.emit(Operation{Kind: OpReturn, Operands: []ValueID{propagated.id}, Location: location(expr.Token)})
 	}
 	fb.current = continuation
@@ -376,4 +387,27 @@ func (fb *functionBuilder) joinDiscardedFailureTargets(plan sema.ResolvedTryPlan
 		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: joined.ID}}})
 	}
 	return joined, true
+}
+
+// joinWidenedFailureTargets gives the handlers of a heterogeneous failure set
+// one error value: every member's failure edge widens its concrete error to
+// the open root and enters the shared handler block.
+// Rules: rules/errors/errorhandling.md — §§ 2.1, 11, 11.1.
+func (fb *functionBuilder) joinWidenedFailureTargets(errorType sema.Type, targets []*failureTarget, token lexer.Token) (*Block, builtValue, error) {
+	open, err := fb.owner.internType(errorType)
+	if err != nil {
+		return nil, builtValue{}, err
+	}
+	joined := fb.newBlock()
+	parameter := fb.newValue(open, OwnershipOwned, location(token))
+	joined.Parameters = []Value{parameter}
+	for _, target := range targets {
+		fb.current = target.block
+		widened, err := fb.widenError(builtValue{id: target.value, typ: target.errorType}, open, token)
+		if err != nil {
+			return nil, builtValue{}, err
+		}
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: joined.ID, Arguments: []ValueID{widened.id}}}, Location: location(token)})
+	}
+	return joined, builtValue{id: parameter.ID, typ: open}, nil
 }

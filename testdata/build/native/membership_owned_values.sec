@@ -1,0 +1,41 @@
+// Membership in owning arrays: empty, first match, no match, operand effects.
+module main
+fn Next(n: ref mut int) int {
+    *n += 1
+    return *n
+}
+type P struct { a: int, b: string }
+fn Run() Result[int, CollectionError] {
+    let empty: int[] := []
+    if 1 in empty { return Ok(1) }
+    let mut xs: int[] := []
+    try xs.Append(1)
+    try xs.Append(2)
+    try xs.Append(3)
+    try xs.Append(2)
+    let mut n := 1
+    if Next(ref mut n) not in xs || n != 2 { return Ok(2) }
+    if 9 in xs || 1 not in xs || 3 not in xs { return Ok(3) }
+    if xs.Len != 4 { return Ok(4) }
+    let mut ss: string[] := []
+    try ss.Append("a")
+    try ss.Append("b")
+    if "b" not in ss || "c" in ss { return Ok(5) }
+    let mut ds: decimal[] := []
+    try ds.Append(1.5)
+    try ds.Append(2.5)
+    if 2.5 not in ds || 2.6 in ds { return Ok(6) }
+    let p := P { a: 1, b: "x" }
+    let q := P { a: 1, b: "z" }
+    let mut ps: P[] := []
+    try ps.Append(p)
+    if p not in ps || q in ps { return Ok(7) }
+    if ps.Len != 1 { return Ok(8) }
+    return Ok(0)
+}
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}

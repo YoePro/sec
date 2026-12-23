@@ -1,0 +1,29 @@
+module main
+type Bag struct { n: int }
+impl Bag {
+    property Items: int[] { get { return [] } }
+}
+type N struct { name: string, items: int[], in2: Inner }
+type Inner struct { xs: string[] }
+fn Get() Result[N, CollectionError] {
+    let mut xs: int[] := []
+    try xs.Append(4)
+    let mut ss: string[] := []
+    try ss.Append("s")
+    return Ok(N { name: "abc", items: <-xs, in2: Inner { xs: <-ss } })
+}
+fn Run() Result[int, CollectionError] {
+    let b := Bag { n: 1 }
+    if b.Items.Len != 0 { return Ok(1) }
+    if (try Get()).items.Len != 1 { return Ok(2) }
+    if (try Get()).name != "abc" { return Ok(3) }
+    if 3 in (try Get()).items || "s" not in (try Get()).in2.xs { return Ok(4) }
+    if (try Get()).items[0] != 4 { return Ok(5) }
+    let mut n := 0
+    for x in (try Get()).items { n += x }
+    if n != 4 { return Ok(6) }
+    if (try Get()).in2.xs[0] != "s" { return Ok(7) }
+    return Ok(0)
+}
+fn main() int { return match Run() { Ok(s) => s
+ Err(_) => 100 } }

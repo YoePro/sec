@@ -51,6 +51,48 @@ func (fb *functionBuilder) membershipScalarEquality(left, right builtValue, bool
 	return fb.result(op, boolean)
 }
 
+// membershipComparable reports whether a search over elements of this type has
+// an equality this track represents. An element that needs destruction is not
+// read out of its owner, so it keeps its named gate.
+// Rules: rules/foundations/operators.md — "Array and slice membership", § 51(5).
+func (fb *functionBuilder) membershipComparable(expr *ast.InfixExpression, element TypeID) bool {
+	if membershipScalarType(fb.owner.module.Types, element) {
+		return true
+	}
+	return fb.owner.membershipPlanned(expr)
+}
+
+// membershipPlanned reports whether Sema's element equality of a search is
+// lowered part by part: the emission carries text values, and the element is
+// read without owning a resource.
+// Rules: rules/foundations/operators.md — "Array and slice membership", § 51(5).
+func (b *builder) membershipPlanned(expr *ast.InfixExpression) bool {
+	part, ok := b.analyzer.ResolvedMembershipEqualityOf(expr)
+	return ok && b.maxPackage >= stringValuePackage && sema.TriviallyDestructible(part.Type)
+}
+
+// branchOnMembership compares the needle with one element and leaves for
+// matched or other. Scalars use one comparison; text, decimals and derived
+// aggregates follow the element equality Sema resolved.
+// Rules: rules/foundations/operators.md — "Array and slice membership", § 51(5).
+func (fb *functionBuilder) branchOnMembership(expr *ast.InfixExpression, needle, element builtValue, matched, other BranchTarget, boolean TypeID) error {
+	loc := location(expr.Token)
+	if membershipScalarType(fb.owner.module.Types, element.typ) {
+		equal := fb.membershipScalarEquality(needle, element, boolean, loc)
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{matched, other}, Location: loc})
+		return nil
+	}
+	part, ok := fb.owner.analyzer.ResolvedMembershipEqualityOf(expr)
+	if !ok {
+		return fb.unsupported("membership without a resolved element equality", expr.Token)
+	}
+	if err := fb.comparePart(part, needle, element, other, boolean, expr); err != nil {
+		return err
+	}
+	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{matched}, Location: loc})
+	return nil
+}
+
 // buildSequenceMembership builds constant-size search CFG over a long fixed
 // array, a P16 slice, or a P18 dynamic-array owner. Operands run left-to-right
 // once; the first match exits. Dynamic owners are observed through their Place
@@ -82,7 +124,7 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 	if err != nil {
 		return builtValue{}, true, err
 	}
-	if !membershipScalarType(fb.owner.module.Types, element) {
+	if !fb.membershipComparable(expr, element) {
 		return builtValue{}, false, nil
 	}
 	boolean, err := fb.boolType()
@@ -189,8 +231,9 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 		access.Kind, access.ArrayActions = OpArrayExtract, []ArrayTransferAction{ArrayActionCopyTrivial}
 		value = fb.result(access, element)
 	}
-	equal := fb.membershipScalarEquality(needle, value, boolean, loc)
-	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: merge.ID, Arguments: []ValueID{yes.id}}, {Block: next.ID}}, Location: loc})
+	if err := fb.branchOnMembership(expr, needle, value, BranchTarget{Block: merge.ID, Arguments: []ValueID{yes.id}}, BranchTarget{Block: next.ID}, boolean); err != nil {
+		return builtValue{}, true, err
+	}
 	fb.current = next
 	one := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(1), Location: loc}, indexType)
 	increment, err := fb.forAdd(builtValue{id: index.ID, typ: indexType}, one, indexType, loc)

@@ -320,6 +320,16 @@ public:
   }
 };
 
+// isNamedScalarStorage reports a named integer or binary float element whose
+// carrier a memref holds directly.
+// Rules: rules/memory/layout.md, section 18;
+// rules/mlir/packages/sec-mlir-dialect_package20.md, sections 75-80.
+bool isNamedScalarStorage(Type element) {
+  return isa<sec::NamedType>(element) &&
+         (isPlainSemanticInteger(element) ||
+          isa<Float32Type, Float64Type>(namedCarrier(element)));
+}
+
 // namedIntegerStorage selects scalar local storage whose named carrier has
 // already been resolved by the plan. Reference-dependent storage stays at P15.
 // Rules: rules/compiler/semantic_ir.md, section 7(3)-(5);
@@ -331,8 +341,7 @@ Value namedIntegerStorage(Operation *op) {
   Value value = isa<sec::StorageDeclareOp>(op) ? op->getResult(0)
                                               : op->getOperand(0);
   auto storage = dyn_cast<sec::StorageType>(value.getType());
-  return storage && isa<sec::NamedType>(storage.getElementType()) &&
-                 isPlainSemanticInteger(storage.getElementType())
+  return storage && isNamedScalarStorage(storage.getElementType())
              ? value
              : Value{};
 }
@@ -356,7 +365,9 @@ public:
       return failure();
     if (isa<sec::StorageDeclareOp>(op)) {
       Type element = cast<sec::StorageType>(storage.getType()).getElementType();
-      if (failed(verifyScalarKind(op, cast<IntegerType>(namedCarrier(element)),
+      auto integer = dyn_cast<IntegerType>(namedCarrier(element));
+      if (integer &&
+          failed(verifyScalarKind(op, integer,
                                  op->getAttrOfType<StringAttr>("sec.scalar_kind"),
                                  "Sec-origin named integer storage")))
         return failure();
@@ -1221,9 +1232,10 @@ public:
     // P5 cannot place semantic !sec.named elements in builtin memrefs.
     // Rules: rules/compiler/semantic_ir.md, section 7(5).
     typeConverter.addConversion([&](sec::StorageType type) -> std::optional<Type> {
-      if (!isa<sec::NamedType>(type.getElementType()) ||
-          !isPlainSemanticInteger(type.getElementType()))
+      if (!isNamedScalarStorage(type.getElementType()))
         return type;
+      if (auto floating = dyn_cast<FloatType>(namedCarrier(type.getElementType())))
+        return MemRefType::get({}, floating);
       return MemRefType::get({}, signlessType(context, type.getElementType()));
     });
     // MD-087 § 5(3): the only bridge is a temporary same-width
@@ -1265,8 +1277,7 @@ public:
         });
     target.addDynamicallyLegalOp<sec::StorageAddressOp>([](sec::StorageAddressOp op) {
       auto storage = dyn_cast<sec::StorageType>(op.getStorage().getType());
-      return !storage || !isa<sec::NamedType>(storage.getElementType()) ||
-             !isPlainSemanticInteger(storage.getElementType()) ||
+      return !storage || !isNamedScalarStorage(storage.getElementType()) ||
              sec::isReferenceDependentStorage(op.getStorage());
     });
     target.addIllegalOp<sec::ABIVarargPromoteOp, sec::NumericConvertExactOp,

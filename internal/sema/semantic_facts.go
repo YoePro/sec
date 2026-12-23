@@ -169,6 +169,9 @@ const (
 	StringConcatRune             StringConcatSegmentKind = "rune"
 	StringConcatBuiltinFormatted StringConcatSegmentKind = "builtin-formatted"
 	StringConcatMaterialized     StringConcatSegmentKind = "materialized-string"
+	// StringConcatRepeatCount is the unsigned count after the one text segment
+	// that string fill repeats (compiler_known_members.md § 50(2)).
+	StringConcatRepeatCount StringConcatSegmentKind = "repeat-count"
 	// StringConcatFallibleText is a Result[string, StringError] operand, such
 	// as a ToString() call, whose failure joins the plan's single StringError
 	// failure channel handled by the try around the whole concatenation.
@@ -1813,6 +1816,12 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 			resolved = ResolvedOperator{Kind: ResolvedDecimalUnaryPlus, LeftType: operand, ResultType: result, FailureBehavior: OperatorDoesNotFail}
 			break
 		}
+		if ok {
+			if constrained, planned := a.recordConstrainedOperator(expression, expression.Operator, operand, nil, result); planned {
+				resolved = constrained
+				break
+			}
+		}
 		if !ok || !isBuiltinIntegerOperatorType(operand) && !isNamedIntegerOperatorType(operand) {
 			return
 		}
@@ -1848,9 +1857,13 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		switch expression.Operator {
 		case "in":
 			resolved.Kind = ResolvedMembershipCompare
+			a.recordMembershipEquality(expression, right)
+			a.recordTemporaryArrayOwner(expression.Right)
 			break
 		case "not in":
 			resolved.Kind = ResolvedNegatedMembershipCompare
+			a.recordMembershipEquality(expression, right)
+			a.recordTemporaryArrayOwner(expression.Right)
 			break
 		case "x":
 			resolved.Kind = ResolvedMatrixMultiply
@@ -1913,6 +1926,12 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 			resolved = decimal
 			break
 		}
+		if widenedFrom == nil {
+			if constrained, ok := a.recordConstrainedOperator(expression, expression.Operator, left, &right, result); ok {
+				resolved = constrained
+				break
+			}
+		}
 		integer, ok := resolvedIntegerInfixOperator(expression.Operator, left, right, result)
 		if !ok {
 			return
@@ -1934,7 +1953,10 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 		}
 		if infix, ok := expr.(*ast.InfixExpression); ok {
 			resolved = a.proveShiftCount(resolved, infix.Left, infix.Right)
-			resolved.ArithmeticProvenSafe = a.proveIntegerArithmeticSafe(infix, resolved)
+			// A constrained operator carries the proof of its carrier operation.
+			if _, constrained := a.constrainedOperators[expr]; !constrained {
+				resolved.ArithmeticProvenSafe = a.proveIntegerArithmeticSafe(infix, resolved)
+			}
 		}
 		resolved.Float = a.resolvedFloatOperationFacts(resolved)
 		a.resolvedOperators[expr] = resolved

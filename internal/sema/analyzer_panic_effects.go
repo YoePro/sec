@@ -61,6 +61,13 @@ func (a *Analyzer) recordResolvedOperatorEffect(expr ast.Expression) {
 	if !ok {
 		return
 	}
+	if plan, constrained := a.constrainedOperators[expr]; constrained && plan.contractsMayFail() {
+		// operators.md § 99(5): the new value is validated; without try a
+		// violation is the ContractFailure panic.
+		source := expressionToken(expr)
+		a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicContract, Source: source, PanicReasonIDs: []diagnostics.PanicReasonID{diagnostics.PanicReasonContractFailure}})
+		a.noteUncheckedContract(source, "operator result", resolved.ResultType)
+	}
 	a.recordArithmeticPanicEffect(resolved, expressionToken(expr))
 }
 

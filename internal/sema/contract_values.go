@@ -22,7 +22,7 @@ func (a *Analyzer) checkCompileTimeContractExpression(typ Type, expr ast.Express
 	if a.checkIntegerExpressionRange(typ, expr) {
 		return true
 	}
-	if a.checkNominalMembershipValue(typ, expr) {
+	if a.checkNominalMembershipValue(typ, expr) || a.checkFloatConstantContracts(typ, expr) {
 		return true
 	}
 	return a.checkStringLiteralContracts(typ, expr)

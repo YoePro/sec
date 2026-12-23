@@ -276,14 +276,9 @@ func (fb *functionBuilder) retainLoopIterator(iterable ast.Expression, element T
 	if value.typ != element || !owned && !fb.storageAllowed(element) {
 		return nil, fb.unsupported("fresh Iterator[T] of this type", token)
 	}
-	for _, temporary := range fb.temporaries[pending:] {
-		if !fb.dominatesCurrent(temporary.block) {
-			return nil, fb.unsupported("owned temporary created on only some paths of its full expression (P17-40)", temporary.token)
-		}
-		temporary.scopes = len(fb.cleanupScopes)
-		fb.armTemporaries = append(fb.armTemporaries, temporary)
+	if err := fb.retainLoopTemporaries(pending); err != nil {
+		return nil, err
 	}
-	fb.temporaries = fb.temporaries[:pending]
 	loc := location(token)
 	id := fb.nextStorage
 	fb.nextStorage++
@@ -298,6 +293,22 @@ func (fb *functionBuilder) retainLoopIterator(iterable ast.Expression, element T
 	fb.emit(Operation{Kind: OpOwnInitializePlace, Operands: []ValueID{root.id, value.id}, Ownership: &OwnershipFacts{}, Location: loc})
 	fb.armTemporaries = append(fb.armTemporaries, pendingTemporary{typ: borrow.Place.Type, token: token, loops: len(fb.loops), scopes: len(fb.cleanupScopes), stored: &stored})
 	return &loopIterator{stored: stored, borrow: borrow}, nil
+}
+
+// retainLoopTemporaries hands the temporaries a loop source left alive above
+// depth to the loop, which ends them after its exit and on each return out.
+// Rules: rules/control-flow/flowcontrol_for.md — §§ 37, 39;
+// rules/memory/destruction.md — § 8(3), (7).
+func (fb *functionBuilder) retainLoopTemporaries(depth int) error {
+	for _, temporary := range fb.temporaries[depth:] {
+		if !fb.dominatesCurrent(temporary.block) {
+			return fb.unsupported("owned temporary created on only some paths of its full expression (P17-40)", temporary.token)
+		}
+		temporary.scopes = len(fb.cleanupScopes)
+		fb.armTemporaries = append(fb.armTemporaries, temporary)
+	}
+	fb.temporaries = fb.temporaries[:depth]
+	return nil
 }
 
 // borrowLoopIterator borrows the loop-owned iterator for one Next call.

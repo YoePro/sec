@@ -884,6 +884,9 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 		if member.Name == "Len" && objectType.Kind == SliceType {
 			a.recordSliceLengthUse(expr, expr.Object)
 		}
+		if member.Name == "Len" || member.Name == "IsEmpty" {
+			a.recordTemporaryArrayOwner(expr.Object)
+		}
 		if member.Name == "OkRef" || member.Name == "ErrRef" {
 			return a.inferBorrowedResultProjection(expr, objectType, member)
 		}
@@ -921,6 +924,7 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 				FieldID: uint32(fieldID), FieldName: field.Name, Tags: cloneStructTags(field.Tags),
 				Action: resolvedStructCopyAction(fieldType),
 			}
+			a.recordTemporaryFieldPlace(expr)
 			break
 		}
 		if fieldType.Kind == ReferenceType {
@@ -1346,7 +1350,7 @@ func (a *Analyzer) inferEnumValueExpression(expr *ast.MemberExpression) (Type, b
 		return Type{Kind: InvalidType}, true
 	}
 	value, ok := typ.EnumConsts[expr.Property.Value]
-	if !ok && a.hasStaticMember(typeName, typ, expr.Property.Value) {
+	if !ok && (a.hasStaticMember(typeName, typ, expr.Property.Value) || knownTypeMember(typ, expr.Property.Value)) {
 		return Type{}, false
 	}
 	if !ok {
@@ -2908,7 +2912,7 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if a.checkEmptyListLiteralContracts(targetType, expr.Arguments[0]) || a.checkStringLiteralContracts(targetType, expr.Arguments[0]) || a.checkNominalMembershipValue(targetType, expr.Arguments[0]) ||
-		a.checkDecimalConstantConversion(expr, targetType, expr.Arguments[0]) {
+		a.checkFloatConstantContracts(targetType, expr.Arguments[0]) || a.checkDecimalConstantConversion(expr, targetType, expr.Arguments[0]) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	a.expressionTypes[expr] = targetType
@@ -3478,6 +3482,12 @@ func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, val
 	// built-in integer as with the exact decimal at scale 0.
 	if binary := compoundAssignmentOperators[operator]; (binary == "+" || binary == "-" || binary == "*" || binary == "/" || binary == "%") && target.Kind == DecimalType && !target.Named &&
 		!hasUnitSemantics(target) && target.Dimension.IsZero() && plainBuiltinInteger(value) {
+		return target, true
+	}
+	// operators.md § 37(2)-(3): a shift count is an integer of its own type and
+	// the result keeps the target's type.
+	if binary := compoundAssignmentOperators[operator]; (binary == "<<" || binary == ">>") && isIntegerType(target) && isIntegerType(value) &&
+		!hasUnitSemantics(target) && !hasUnitSemantics(value) && target.Dimension.IsZero() && value.Dimension.IsZero() {
 		return target, true
 	}
 	if !a.canInitialize(target, value, expr) {

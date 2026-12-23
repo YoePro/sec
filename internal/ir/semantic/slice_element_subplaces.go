@@ -15,6 +15,9 @@ import (
 // sliceElementSubplace forms the Place of a field/element path below a slice
 // element. It reports false when expr is not rooted at a slice index.
 func (fb *functionBuilder) sliceElementSubplace(expr ast.Expression, projections []sema.PlaceProjection, facts *PlaceMetadata) (builtValue, bool, error) {
+	if fb.owner.slicePlans == nil {
+		return builtValue{}, false, nil
+	}
 	var steps []ast.Expression
 	current := expr
 	for {

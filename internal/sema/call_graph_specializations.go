@@ -1,6 +1,9 @@
 package sema
 
 import (
+	"strconv"
+	"strings"
+
 	"sec/internal/lexer"
 )
 
@@ -16,6 +19,71 @@ type genericConstraintCall struct {
 	execution  CallExecutionRelation
 	contract   *OpenCallableContract
 	guarantees []DeclaredEffectGuarantee
+	// fallback marks a universal ToString() call (MD-122), which a concrete
+	// type without its own ToString answers with the compiler-known member.
+	fallback bool
+	context  AllocationContext
+}
+
+// recordGenericToString retains a template's ToString() call on a generic
+// value, so each specialization gets the effects of what it selects.
+// Rules: rules/compiler/compiler_known_members.md — § 15(3);
+// rules/compiler/monomorphization.md — §§ 5.4, 12.5.
+func (a *Analyzer) recordGenericToString(receiver Type, token lexer.Token) {
+	receiver = dereferenceType(receiver)
+	if a.summaryPass || receiver.Kind != GenericType || !validDefinitionToken(a.currentFunctionMetadata.Token) {
+		return
+	}
+	key := sourceTokenLocation(a.currentFunctionMetadata.Token)
+	for _, existing := range a.genericConstraintCalls[key] {
+		if sameSourceToken(existing.token, token) {
+			return
+		}
+	}
+	a.genericConstraintCalls[key] = append(a.genericConstraintCalls[key], genericConstraintCall{
+		parameter: receiver.Name, method: "ToString", token: token, execution: CallExecutionSynchronous,
+		fallback: true, context: a.activeAllocationContext(),
+	})
+}
+
+// SelectedToString is the ToString() a concrete type answers a generic call
+// with: its own exact method, or the compiler-known member ID.
+type SelectedToString struct {
+	Method     *Function
+	CompilerID string
+}
+
+// SelectToString resolves the universal ToString() of a generic value for
+// one concrete type. false means the type is not concrete.
+// Rules: rules/compiler/compiler_known_members.md — §§ 11(5), 15(3), 58.
+func (a *Analyzer) SelectToString(concrete Type) (SelectedToString, bool) {
+	concrete = dereferenceType(concrete)
+	if a == nil || concrete.Kind == GenericType || concrete.Kind == InterfaceType || !compilerKnownToStringReceiver(concrete) {
+		return SelectedToString{}, false
+	}
+	if method, replaced := a.exactUserToStringReplacement(concrete); replaced {
+		method = a.instantiateGenericImplMethod(method, methodReceiverInfo{Type: concrete})
+		return SelectedToString{Method: &method}, true
+	}
+	return SelectedToString{CompilerID: compilerKnownToStringID(concrete)}, true
+}
+
+// concreteGenericReceivers lists the types a template receiver has in one
+// specialization: its argument, or for an element of a heterogeneous pack
+// every position the call can select.
+// Rules: rules/declarations/functions.md — § 38A(4)-(5).
+func concreteGenericReceivers(parameter string, substitution map[string]Type) []Type {
+	pack, binding, element := strings.Cut(strings.TrimSuffix(parameter, "]"), "[")
+	if types, known := substitution[pack]; element && known && types.Kind == GenericTypePackType {
+		if position, err := strconv.Atoi(binding); err == nil {
+			if position < 0 || position >= len(types.TypeArgs) {
+				return nil
+			}
+			return types.TypeArgs[position : position+1]
+		}
+		return types.TypeArgs
+	}
+	return []Type{substituteGenericType(Type{Name: parameter, Kind: GenericType}, substitution)}
 }
 
 // recordGenericConstraintCall retains a constraint-resolved call of the
@@ -60,6 +128,7 @@ func (a *Analyzer) linkGenericSpecializations() {
 		return
 	}
 	linked := map[CallableID]bool{}
+	forwards, forwarded := a.typePackForwardsByTemplate(), 0
 	var link func(specialization Function, template sourceTokenKey, substitution map[string]Type, expand bool)
 	link = func(specialization Function, template sourceTokenKey, substitution map[string]Type, expand bool) {
 		templateFunction, ok := a.genericTemplateAt(template, specialization.Name)
@@ -101,7 +170,27 @@ func (a *Analyzer) linkGenericSpecializations() {
 				graph.addBlockEffect(specID, effect)
 			}
 		}
+		// A forwarded pack selects its concrete callee per specialization.
+		// Growing recursive forwards are reported by typePackInstances.
+		selected := map[sourceTokenKey]Function{}
+		for _, forward := range forwards[template] {
+			if !expand || forwarded >= maxTypePackForwardInstances {
+				break
+			}
+			resolved, known, problem := a.typePackForwardInstance(forward, typePackIndexedSubstitution(forward.pack, substitution))
+			if known && problem == "" {
+				selected[sourceTokenLocation(callCalleeDefinitionToken(forward.call))] = resolved.Function
+			}
+		}
 		for _, site := range append([]CallSite(nil), graph.sites...) {
+			if callee, forward := selected[sourceTokenLocation(site.Source)]; forward && site.Caller == templateID {
+				graph.addCall(specID, callee, site.Source, site.Dispatch, site.Execution)
+				if len(callee.GenericSubstitution) != 0 {
+					forwarded++
+					link(callee, sourceTokenLocation(callee.Token), callee.GenericSubstitution, true)
+				}
+				continue
+			}
 			if site.Caller != templateID || constraintTokens[sourceTokenLocation(site.Source)] || (site.Dispatch == CallDispatchGenerated && cleanupTokens[sourceTokenLocation(site.Source)]) {
 				continue
 			}
@@ -130,6 +219,25 @@ func (a *Analyzer) linkGenericSpecializations() {
 			graph.addSpecializedSite(specID, site)
 		}
 		for _, call := range a.genericConstraintCalls[template] {
+			if call.fallback {
+				for _, concrete := range concreteGenericReceivers(call.parameter, substitution) {
+					selected, known := a.SelectToString(concrete)
+					switch {
+					case !known:
+						a.recordInterfaceInvocationEffects(specID, nil, call.token)
+					case selected.Method != nil:
+						graph.addCall(specID, *selected.Method, call.token, CallDispatchStaticMethod, call.execution)
+						if expand && len(selected.Method.GenericSubstitution) != 0 {
+							link(*selected.Method, sourceTokenLocation(selected.Method.Token), selected.Method.GenericSubstitution, true)
+						}
+					case toStringMaterializes(selected.CompilerID, concrete):
+						a.reportStringMaterialization(
+							stringMaterializationSite{callable: specID, reachable: true, token: call.token},
+							StringConcatPlan{Runtime: true, Allocation: StringMaterializationAllocation{Context: call.context, FailureType: a.types["StringError"]}}, true)
+					}
+				}
+				continue
+			}
 			concrete := dereferenceType(substituteGenericType(Type{Name: call.parameter, Kind: GenericType}, substitution))
 			if concrete.Kind == GenericType || concrete.Name == "" {
 				a.recordOpenGenericConstraintInvocation(specID, call)

@@ -122,6 +122,11 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 		saved[capture.Binding] = bound
 		fb.bindings[capture.Binding] = binding{typ: bound.typ, capture: parameter.ID, mutable: bound.storage != 0}
 	}
+	if place, parameter, leave, records := fb.captureTestState(stmt, loc); records {
+		operands = append(operands, place)
+		parameters = append(parameters, parameter)
+		defer leave()
+	}
 	// A body requiring ambient allocation context receives the active one as
 	// its first, hidden region input, as a synchronous callee would
 	// (P19 §§ 56, 58).

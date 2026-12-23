@@ -1,0 +1,25 @@
+// Membership in fixed arrays of text, decimals, enums and structs.
+module main
+type Id string
+type Kind enum { A, B, C }
+type P struct { a: int, b: string }
+type N int
+fn Miss(ps: P[2]) bool {
+ let y := P { a: 2, b: "y" }
+ let n := P { a: 2, b: "x" }
+ return y not in ps || n in ps
+}
+fn main() int {
+    let names: string[3] := ["a", "bb", "c"]
+    if !("bb" in names) || "x" in names { return 1 }
+    if "x" not in names == false { return 2 }
+    let ds: decimal[2] := [1.5, 2.25]
+    if !(2.25 in ds) || 3.0 in ds { return 3 }
+    let ids: Id[2] := [Id("q"), Id("r")]
+    if !(Id("r") in ids) || Id("z") in ids { return 4 }
+    let ps: P[2] := [P { a: 1, b: "x" }, P { a: 2, b: "y" }]
+    if Miss(ps) { return 5 }
+    let ks: Kind[2] := [Kind.A, Kind.C]
+    if Kind.B in ks || Kind.C not in ks { return 6 }
+    return 0
+}

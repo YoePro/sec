@@ -46,9 +46,10 @@ const (
 
 // sizeOf is the copy cost of typ in bytes and its source: the resolved
 // layout size under the plan when complete, otherwise the conservative
-// structural estimate, which remains only for descriptor types (string,
-// references, slices, raw pointers, function values) whose canonical layout
-// P24 has not defined yet, and for analysis without a selected plan.
+// structural estimate. Strings, string views, raw pointers and C function
+// pointers have canonical descriptors; the estimate remains for analysis
+// without a selected plan, for function values and for an aggregate that
+// stores a reference, whose representation is open (MD-167).
 // Rules: rules/analysis/parameter_usage_analysis.md — § 64(1)-(4).
 func (m *parameterCostModel) sizeOf(typ Type) (int64, bool) {
 	size, known, _ := m.sizeWithSource(typ)

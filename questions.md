@@ -18,3 +18,11 @@ aldrig öppnats men ändå körs genom `free`, till exempel fil 0.
 tilldelas i `init`, annars blir det S1311. Allt annat är oförändrat.
 **Mitt förslag:** en typ med egen `free` saknar standardvärde om den inte
 anger ett uttryckligen.
+
+### 4. Vilken text ger `ToString()` för en typ utan egen metod?
+
+`compiler_known_members.md` § 52.1(3) nämner en kanonisk text, men den är inte
+definierad för structs, enums och andra värden utan egen `ToString`.
+
+**Så länge:** generisk `value.ToString()` stannar med ett tydligt fel för dem.
+**Fråga:** ska det finnas en standardtext, och hur ser den ut i så fall?

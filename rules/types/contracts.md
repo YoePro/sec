@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-12-22 (§ 12(4): untried named-string conversion); 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
+- **Last updated:** 2026-12-23 (§ 12(3): arithmetic failure in `ContractError`); 2026-12-22 (§ 12(4): untried named-string conversion); 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
 - **Document revision:** 2.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/contracts.md`
@@ -378,7 +378,13 @@ try percentage = Percentage(value) {
 
 **§ 12(3)** Compound assignment follows the same choice: `percentage += amount`
 checks the resulting value and panics with `ContractFailure` on violation;
-`try percentage += amount` handles or propagates the failure. This rule applies
+`try percentage += amount` handles or propagates the failure. Its single error
+channel is `ContractError`. A violated contract is `ContractError.Violation`; an
+arithmetic failure of the operator itself, such as overflow, division by zero or
+an invalid shift, is carried as `ContractError.Arithmetic(ArithmeticError)` with
+the exact arithmetic variant and takes precedence, since no value then exists
+for the contracts to check (owner decision 2026-12-23). Without `try` it panics
+as the underlying operator does. This rule applies
 to locals, fields, properties and referents. There is no hidden variable-level
 contract setter; the invariant belongs to the named type. A runtime contract
 check outside `try`, including a conversion, produces the configurable default

@@ -13,6 +13,8 @@ const (
 	TestValueChar     TestValueKind = "char"
 	TestValueRune     TestValueKind = "rune"
 	TestValueEnum     TestValueKind = "enum"
+	// TestValueString values travel as texts, not as 64-bit patterns.
+	TestValueString TestValueKind = "string"
 )
 
 // TestValueFormat describes the compared values an equality failure event
@@ -45,6 +47,8 @@ func testValueFormat(module *Module, id TypeID) (TestValueFormat, bool) {
 			}
 			id = typ.Underlying
 			continue
+		case TypeString:
+			return TestValueFormat{Kind: TestValueString}, typ.Name == "string"
 		case TypeBool:
 			return TestValueFormat{Kind: TestValueBool, Bits: 1}, true
 		case TypeByte:

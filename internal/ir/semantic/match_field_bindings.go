@@ -70,7 +70,11 @@ func (fb *functionBuilder) bindMatchFields(subjectExpr ast.Expression, subject b
 					return nil, nil, fb.unsupported("named-field binding without a payload Place type", field.Identifier.Token)
 				}
 				owned, _, _ := fb.storedSubject(subjectExpr)
-				payloadPlace := fb.storedPayloadPlace(owned, subjectPlace.place, variantIndex, payload, field.Identifier.Token)
+				container := subjectPlace.place
+				if errorArm {
+					container = fb.errorArm.place
+				}
+				payloadPlace := fb.storedPayloadPlace(owned, container, variantIndex, payload, field.Identifier.Token)
 				fieldPlace := fb.placeResult(Operation{
 					Kind: OpPlaceField, Operands: []ValueID{payloadPlace.id}, StructField: StructFieldID(fieldIndex),
 					Location: location(field.Identifier.Token),
@@ -183,7 +187,12 @@ func (fb *functionBuilder) storedSubjectExpr(expr ast.Expression) bool {
 // A concrete error variant keeps the copy-only rule of its union error Place.
 func storageFieldBindings(armPlan sema.ResolvedMatchArm) bool {
 	if armPlan.PatternKind == sema.MatchPatternResultErrVariant {
-		return len(armPlan.FieldBindings) == 0
+		for _, field := range armPlan.FieldBindings {
+			if field.Action != sema.MatchBindingCopyTrivial {
+				return false
+			}
+		}
+		return true
 	}
 	for _, field := range armPlan.FieldBindings {
 		switch field.Action {

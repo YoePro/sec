@@ -240,6 +240,13 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 	case UnionType:
 		requirement.Kind = layout.LayoutVariant
 		requirement.Variants = m.unionLayoutVariants(identity, typ, visiting)
+	case ErrorRootType:
+		if m.analyzer == nil {
+			requirement.Kind = layout.LayoutKind(typ.Kind)
+			break
+		}
+		requirement.Kind = layout.LayoutVariant
+		requirement.Variants = m.unionLayoutVariants(identity, m.analyzer.OpenErrorType(), visiting)
 	case ResultType:
 		requirement.Kind = layout.LayoutVariant
 		if len(typ.TypeArgs) != 2 {

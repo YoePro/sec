@@ -124,6 +124,20 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
 
 // -----
 
+module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  // Only the first capture may be the hidden allocation context.
+  func.func @defer_context(%p: !sec.place<!sec.int, "rw">, %c: !sec.alloc_context) {
+    // expected-error@+1 {{captures only Places}}
+    "sec.cleanup.defer_register"(%p, %c) <{cleanup_action_id = 1 : i32, cleanup_scope_id = 1 : i32, cleanup_registration_ordinal = 1 : i32, defer_id = 1 : i32}> ({
+    ^bb0(%q: !sec.place<!sec.int, "rw">, %d: !sec.alloc_context):
+      "sec.cleanup.defer_yield"() : () -> ()
+    }) : (!sec.place<!sec.int, "rw">, !sec.alloc_context) -> ()
+    return
+  }
+}
+
+// -----
+
 module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
   func.func @defer_args(%p: !sec.place<!sec.int, "rw">) {
     // expected-error@+1 {{match the capture types}}

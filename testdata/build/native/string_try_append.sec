@@ -1,0 +1,22 @@
+// Fallible text append to a local, a field and an element.
+module main
+type H struct { s: string }
+fn F() Result[int, StringError] {
+    let mut s := "a"
+    try s += "bc"
+    let mut h := H { s: "q" }
+    try h.s += s
+    let mut arr: string[2] := ["x", "y"]
+    try arr[1] += h.s
+    if arr[1] != "yqabc" { return Ok(1) }
+    let n := 5
+    let m := try $"n={n} {arr[1]}"
+    if m != "n=5 yqabc" { return Ok(2) }
+    return Ok(0)
+}
+fn main() int {
+    return match F() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}

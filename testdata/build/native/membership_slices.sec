@@ -1,0 +1,18 @@
+module main
+type P struct { a: int, b: string }
+fn Has(s: ref string[], v: string) bool { return v in s }
+fn HasI(s: ref int[], v: int) bool { return v in s }
+fn HasP(s: ref P[], v: P) bool { return v in s }
+fn HasD(s: ref decimal[], v: decimal) bool { return v not in s }
+fn main() int {
+    let names: string[3] := ["a", "bb", "c"]
+    if !Has(ref names[..], "c") || Has(ref names[0..<2], "c") { return 1 }
+    let mut big: int[70] := fill(7)
+    if !HasI(ref big[..], 7) || HasI(ref big[..], 8) || 8 in big || 7 not in big { return 2 }
+    let one := P { a: 1, b: "x" }
+    let ps: P[2] := [P { a: 1, b: "x" }, P { a: 2, b: "y" }]
+    if !HasP(ref ps[..], one) { return 3 }
+    let ds: decimal[2] := [1.5, 2.25]
+    if HasD(ref ds[..], 1.5) { return 4 }
+    return 0
+}

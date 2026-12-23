@@ -94,6 +94,7 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 				}
 				points = a.appendFixedScaleContractPoint(points, node, operator)
 			}
+			points = a.appendConstrainedOperatorPoint(points, node)
 			points = a.appendStringMaterializationPoint(points, node, node.Token)
 		case *ast.PrefixExpression:
 			visit(node.Right)
@@ -101,6 +102,7 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 				points = append(points, TryFailurePoint{Kind: TryFailureArithmetic, ErrorType: a.types["ArithmeticError"], Expression: node, Token: node.Token})
 				points = a.appendFixedScaleContractPoint(points, node, operator)
 			}
+			points = a.appendConstrainedOperatorPoint(points, node)
 		case *ast.IndexExpression:
 			visit(node.Left)
 			visit(node.Index)
@@ -578,6 +580,17 @@ func (a *Analyzer) commitFallibleIndexPlans(index *ast.IndexExpression, errorTyp
 		plan.ErrorType = errorType
 		a.recordResolvedListIndexPlan(index, plan)
 	}
+}
+
+// appendConstrainedOperatorPoint adds the contract failure of an operator that
+// produces a new value of a constrained named integer or float, after the
+// operation's own ArithmeticError point.
+// Rules: rules/types/contracts.md — § 13.1; rules/foundations/operators.md — § 99(5).
+func (a *Analyzer) appendConstrainedOperatorPoint(points []TryFailurePoint, node ast.Expression) []TryFailurePoint {
+	if plan, ok := a.constrainedOperators[node]; !ok || !plan.contractsMayFail() {
+		return points
+	}
+	return append(points, TryFailurePoint{Kind: TryFailureContract, ErrorType: a.types["ConversionError"], Expression: node, Token: expressionToken(node)})
 }
 
 // appendFixedScaleContractPoint adds the contract failure of a fixed-scale

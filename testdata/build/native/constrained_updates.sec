@@ -1,0 +1,75 @@
+// Compound updates of constrained targets check the new value before the
+// store: a violation leaves through ContractError under try, and the target
+// keeps its previous value.
+module main
+
+type Percent int range 0..100
+type Even uint8 even
+type Ratio float64 range 0.0..1.0
+type S struct { p: Percent, tag: string }
+
+fn Local(start: Percent, n: Percent) Result[int, ContractError] {
+    let mut p := start
+    try p += n
+    return Ok(int(p))
+}
+fn Kept(start: Percent, n: Percent) int {
+    let mut p := start
+    let mut failed := 0
+    try p += n {
+        Err(ContractError.Violation { Kind: kind, DeclarationIndex: at }) => {
+            if kind == ContractKind.Range { if at == 0 { failed = 1000 } }
+        }
+    }
+    return int(p) + failed
+}
+fn Field(n: Percent) Result[int, error] {
+    let mut s := S { p: 90, tag: "t" }
+    try s.p += n
+    return Ok(int(s.p))
+}
+fn Element(n: Percent, i: int) Result[int, ContractError] {
+    let mut a: Percent[2] := [1, 2]
+    try a[i] += n
+    return Ok(int(a[0]) + int(a[1]))
+}
+fn Through(r: ref mut Percent, n: Percent) Result[int, ContractError] {
+    try *r -= n
+    return Ok(int(*r))
+}
+fn Copy(q: Percent) Result[int, ContractError] {
+    let mut p: Percent := 1
+    try p = q
+    return Ok(int(p))
+}
+fn Shift(n: int) int {
+    let mut e: Even := 2
+    try e <<= n { Err(_) => { return -1 } }
+    return int(e)
+}
+fn Scale(f: Ratio) bool {
+    let mut r: Ratio := 0.75
+    try r += f { Err(_) => { return false } }
+    return float64(r) == 1.0
+}
+fn Value(-> r: Result[int, ContractError]) int {
+    return match r { Ok(v) => v
+        Err(_) => -1 }
+}
+fn main() int {
+    if Value(Local(50, 7)) != 57 || Value(Local(50, 70)) != -1 { return 1 }
+    if Kept(50, 7) != 57 || Kept(50, 70) != 1050 { return 2 }
+    if Value(Element(7, 1)) != 10 || Value(Element(99, 1)) != -1 { return 3 }
+    let mut p: Percent := 10
+    if Value(Through(ref mut p, 4)) != 6 || Value(Through(ref mut p, 40)) != -1 || int(p) != 6 { return 4 }
+    if Value(Copy(33)) != 33 { return 5 }
+    if Shift(2) != 8 || !Scale(0.25) || Scale(0.5) { return 6 }
+    match Field(20) { Ok(_) => { return 7 }
+        Err(ContractError.Violation { Kind: kind, DeclarationIndex: at }) => { if at != 0 || kind != ContractKind.Range { return 8 } }
+        Err(_) => { return 9 } }
+    p += 4
+    p *= 7
+
+    if int(p) != 70 { return 10 }
+    return 0
+}

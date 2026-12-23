@@ -107,17 +107,9 @@ func (a *Analyzer) structEqualityPlan(typ Type, depth int) ResolvedStructEqualit
 		return plan
 	}
 	part := func(index int, name string, partType Type) ResolvedStructEqualityField {
-		entry := ResolvedStructEqualityField{Index: index, Name: name, Type: partType}
-		if derivesEquality(partType) {
-			nested := a.structEqualityPlan(partType, depth+1)
-			if nested.Unavailable != "" && plan.Unavailable == "" {
-				plan.Unavailable = nested.Unavailable
-			}
-			entry.Nested = &nested
-		} else if leaf, ok := a.fieldEqualityOperator(partType); ok {
-			entry.Leaf = &leaf
-		} else if plan.Unavailable == "" {
-			plan.Unavailable = "equality of field " + name + " of type " + typeDisplayName(partType)
+		entry, unavailable := a.equalityPart(index, name, partType, depth)
+		if plan.Unavailable == "" {
+			plan.Unavailable = unavailable
 		}
 		return entry
 	}
@@ -141,6 +133,55 @@ func (a *Analyzer) structEqualityPlan(typ Type, depth int) ResolvedStructEqualit
 		plan.Element = &element
 	}
 	return plan
+}
+
+// equalityPart resolves how one part compares: a derived aggregate through its
+// own plan, any other type through its ordinary operator. The second result
+// names an equality without a runtime plan.
+// Rules: rules/foundations/operators.md — § 51(5).
+func (a *Analyzer) equalityPart(index int, name string, partType Type, depth int) (ResolvedStructEqualityField, string) {
+	entry := ResolvedStructEqualityField{Index: index, Name: name, Type: partType}
+	if derivesEquality(partType) {
+		nested := a.structEqualityPlan(partType, depth+1)
+		entry.Nested = &nested
+		return entry, nested.Unavailable
+	}
+	if leaf, ok := a.fieldEqualityOperator(partType); ok {
+		entry.Leaf = &leaf
+		return entry, ""
+	}
+	return entry, "equality of field " + name + " of type " + typeDisplayName(partType)
+}
+
+// recordMembershipEquality records how a search compares its needle with an
+// element of the searched array or slice: the element type's own equality.
+// Rules: rules/foundations/operators.md — "Array and slice membership", § 51(5).
+func (a *Analyzer) recordMembershipEquality(expr *ast.InfixExpression, collection Type) {
+	if collection.Kind == ReferenceType && collection.Element != nil {
+		collection = *collection.Element
+	}
+	if collection.Element == nil {
+		return
+	}
+	part, unavailable := a.equalityPart(0, "element", *collection.Element, 0)
+	if unavailable != "" {
+		return
+	}
+	if a.membershipEqualities == nil {
+		a.membershipEqualities = map[*ast.InfixExpression]ResolvedStructEqualityField{}
+	}
+	a.membershipEqualities[expr] = part
+}
+
+// ResolvedMembershipEqualityOf returns the element comparison of an `in` or
+// `not in` search over an array or slice, when its equality has a plan.
+// Rules: rules/foundations/operators.md — "Array and slice membership".
+func (a *Analyzer) ResolvedMembershipEqualityOf(expr *ast.InfixExpression) (ResolvedStructEqualityField, bool) {
+	if a == nil || expr == nil {
+		return ResolvedStructEqualityField{}, false
+	}
+	part, ok := a.membershipEqualities[expr]
+	return part, ok
 }
 
 // fieldEqualityOperator resolves the normal `==` of one field type through

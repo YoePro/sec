@@ -95,5 +95,12 @@ func (a *Analyzer) isP23StringMaterializerSite(source lexer.Token) bool {
 			return true
 		}
 	}
+	for _, calls := range a.genericConstraintCalls {
+		for _, call := range calls {
+			if call.fallback && sourceTokenLocation(call.token) == key {
+				return true
+			}
+		}
+	}
 	return false
 }

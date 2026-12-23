@@ -203,6 +203,14 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		if kind := dereferenceType(lookupType).Kind; (kind == GenericType || kind == InterfaceType) && !a.summaryPass && a.callGraphPathReachable {
 			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: expr.Token})
 			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: expr.Token, UnknownAllocation: true, OpenDispatch: true})
+			if kind == GenericType {
+				a.recordGenericToString(lookupType, expr.Token)
+			}
+		}
+		if lookupType.Kind == GenericType {
+			// The specialization may select a user ToString, which borrows
+			// its receiver like any instance method.
+			a.recordReceiverReferencePlan(Function{Name: "ToString", ImplTarget: lookupType.Name}, memberExpr.Object)
 		}
 		maxArguments := 0
 		if isNumericType(lookupType) {

@@ -148,6 +148,9 @@ func (fb *functionBuilder) dynamicArrayOwnerPlace(source ast.Expression) (builtV
 		}
 		return place, nil
 	}
+	if plan, ok := fb.owner.analyzer.ResolvedDynamicArrayPlanOf(source); ok && plan.Owner != nil && plan.Owner.Temporary {
+		return fb.temporaryPathPlace(source, plan.Owner.Place)
+	}
 	if plans, steps, rooted, ok := fb.receiverFieldPath(source); rooted && ok {
 		// `self.items`: the owner stays with the receiver's own storage.
 		place, _, err := fb.receiverPlace(plans, steps)
@@ -188,6 +191,52 @@ func (fb *functionBuilder) dynamicArrayOwnerPlace(source ast.Expression) (builtV
 		return builtValue{}, fb.unsupported("dynamic-array owner reached through a reference (P18-23)", identifier.Token)
 	}
 	return place, nil
+}
+
+// temporaryPathPlace evaluates a fresh value once and names the read-only Place
+// of the value itself or of a stored field below it, as Sema resolved it. The
+// value stays owned to the end of its full expression, or of the loop that
+// iterates an array it holds.
+// Rules: rules/memory/destruction.md — § 8(7); rules/memory/borrowing.md — § 5.4;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40–41, 49.
+func (fb *functionBuilder) temporaryPathPlace(source ast.Expression, resolved sema.Place) (builtValue, error) {
+	token := expressionToken(source)
+	if !fb.owner.lowersOwnership() {
+		return builtValue{}, fb.unsupported("observed owned temporary that needs full-expression cleanup", token)
+	}
+	var steps []ast.Expression
+	for range resolved.Projections {
+		member, ok := source.(*ast.MemberExpression)
+		if !ok {
+			return builtValue{}, fmt.Errorf("temporary path differs from its resolved Place")
+		}
+		source, steps = member.Object, append([]ast.Expression{member}, steps...)
+	}
+	typ, ok := fb.owner.analyzer.ResolvedTypeOf(source)
+	if !ok {
+		return builtValue{}, fmt.Errorf("temporary root has no resolved type")
+	}
+	holder, err := fb.owner.internType(typ)
+	if err != nil {
+		return builtValue{}, err
+	}
+	value, err := fb.buildExpr(source, holder)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if value.typ != holder {
+		return builtValue{}, fb.unsupported("observed owned temporary of another type", token)
+	}
+	fb.holdTemporary(value, typ, token)
+	facts := placeMetadataOf(resolved)
+	root := resolved
+	root.Projections = nil
+	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: holder})
+	place := fb.placeResult(Operation{Kind: OpPlaceValueRoot, Operands: []ValueID{value.id}, Place: placeMetadataOf(root), Location: location(token)}, placeType)
+	if len(steps) == 0 {
+		return place, nil
+	}
+	return fb.projectPlace(steps, resolved.Projections, place, false, facts)
 }
 
 // dynamicArrayFieldOwnerPlace is the Place of a dynamic-array owner stored in

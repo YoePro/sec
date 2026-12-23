@@ -53,6 +53,9 @@ type TestEventFacts struct {
 	// Subtest is the compact subtest site id of a subtest event: an
 	// index+1 into the root TestEntry.Subtests.
 	Subtest uint32
+	// Text marks the last operand as a runtime string: the message of an
+	// assertion event or the name of a started subtest (§§ 12-18, 22.3).
+	Text bool
 }
 
 // TestSubtest is the host-side metadata of one testing.Run site of a test:
@@ -63,15 +66,22 @@ type TestSubtest struct {
 	Parent   uint32
 	Name     string
 	Location Location
+	// RuntimeName: the started event carries the name (testing.md § 22.3).
+	RuntimeName bool
 }
 
-// SubtestEntry is the explicit metadata of a subtest body function: the
-// root TestId, its site and its own monotonic failure state. Its events use
-// the root test's assertion and subtest tables.
+// SubtestEntry is the explicit metadata of an invocation body function: the
+// root TestId, its subtest site and its monotonic failure state. Its events
+// use the root test's assertion and subtest tables. An invocation whose defers
+// record failures receives the state from its caller (Received) as
+// FailureReference, its last parameter, and has no storage of its own; only such a body may be the
+// test's own body, at site 0.
 type SubtestEntry struct {
-	Test           uint32
-	Site           uint32
-	FailureStorage StorageID
+	Test             uint32
+	Site             uint32
+	FailureStorage   StorageID
+	Received         bool
+	FailureReference ValueID
 }
 
 // TestEntry is the explicit test metadata of a test body built as a Semantic
@@ -91,8 +101,8 @@ type TestEntry struct {
 	// failure happened; it only ever changes from false to true (§ 9.5).
 	FailureStorage StorageID
 	// Assertions are the host-side metadata of the invocation's events, by
-	// compact AssertionId (ID = index+1). Messages are compile-time literals;
-	// the event transport never carries text (testing.md § 35.4).
+	// compact AssertionId (ID = index+1). A literal message stays here; only
+	// a runtime message travels with its event (testing.md § 35.4).
 	Assertions []TestAssertion
 	// Subtests are the testing.Run sites of the test and its subtests, by
 	// compact site id (ID = index+1).
@@ -106,6 +116,8 @@ type TestAssertion struct {
 	Location   Location
 	Message    string
 	HasMessage bool
+	// RuntimeMessage: the event carries the message evaluated at run time.
+	RuntimeMessage bool
 	// ErrorType names the static error type of an unexpected-error event;
 	// ErrorTypeID is that type in the module's type table, so the host can
 	// render the reported error identity (testing.md § 31.3).
@@ -137,6 +149,10 @@ type testInvocation struct {
 	outcomeType TypeID
 	// site is the subtest site of a subtest body, 0 for the test body.
 	site uint32
+	// received is the caller-owned failure state of an invocation that
+	// decides its outcome after cleanup, and captured its Place inside the
+	// defer body being built; both are nil for a state in failed.
+	received, captured *ValueID
 }
 
 // buildTestEntries builds each valid, selected test body of the requested
@@ -195,6 +211,14 @@ func (b *builder) buildTestEntry(test *ast.TestDeclaration, metadata sema.Resolv
 	}
 	name := fmt.Sprintf("test#%d", ordinal)
 	fn := &Function{ID: FunctionID(b.module.Identity + "::" + name + "()"), Name: name, ReturnType: outcomeType, Location: loc, Test: entry}
+	deferred := b.defersTestingOperations(test.Body)
+	if deferred {
+		root := &functionBuilder{owner: b, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1}
+		b.module.Functions = append(b.module.Functions, fn)
+		name += ".body"
+		fn = &Function{ID: FunctionID(b.module.Identity + "::" + name + "()"), Name: name, ReturnType: outcomeType, Location: loc}
+		root.buildDeferredTestEntry(entry, fn, boolType, outcomeType, loc)
+	}
 	if b.maxPackage >= arenaLoweringPackage {
 		fn.ArenaDemand = arenaDemandFactsOf(b.analyzer.ArenaDemandSummariesOf(test.Body))
 	}
@@ -218,15 +242,14 @@ func (b *builder) buildTestEntry(test *ast.TestDeclaration, metadata sema.Resolv
 		}
 		fb.produceTargetAllocationContext(capabilities.Profile, decl)
 	}
-	failed := fb.nextStorage
-	fb.nextStorage++
-	fn.Storages = append(fn.Storages, Storage{ID: failed, Name: "$test.failed", Type: boolType, Mutable: true, Class: StorageLocalAutomatic, Location: loc})
-	initial := false
-	value := fb.result(Operation{Kind: OpConstBool, Bool: &initial, Location: loc}, boolType)
-	fb.emit(Operation{Kind: OpStorageDeclare, Storage: failed, Location: loc})
-	fb.emit(Operation{Kind: OpStorageInit, Storage: failed, Operands: []ValueID{value.id}, Location: loc})
-	entry.FailureStorage = failed
-	fb.test = &testInvocation{entry: entry, failed: failed, boolType: boolType, outcomeType: outcomeType}
+	fb.test = &testInvocation{entry: entry, boolType: boolType, outcomeType: outcomeType}
+	if deferred {
+		fb.test.received = fb.receiveTestState(boolType, loc)
+		fn.Subtest = &SubtestEntry{Test: entry.ID, Received: true, FailureReference: *fb.test.received}
+	} else {
+		fb.test.failed = fb.declareInvocationFailure("$test.failed", boolType, loc)
+		entry.FailureStorage = fb.test.failed
+	}
 
 	fb.markPathDependentBindings(test.Body)
 	fb.markPartialRoots(test.Body)
@@ -246,6 +269,19 @@ func (b *builder) buildTestEntry(test *ast.TestDeclaration, metadata sema.Resolv
 	return fb.runFunctionCleanup(decl)
 }
 
+// declareInvocationFailure declares the invocation's own failure state, unset.
+// Rules: rules/tooling/testing.md — § 9.5 "Failure state is monotonic".
+func (fb *functionBuilder) declareInvocationFailure(name string, boolType TypeID, loc Location) StorageID {
+	id := fb.nextStorage
+	fb.nextStorage++
+	fb.fn.Storages = append(fb.fn.Storages, Storage{ID: id, Name: name, Type: boolType, Mutable: true, Class: StorageLocalAutomatic, Location: loc})
+	unset := false
+	value := fb.result(Operation{Kind: OpConstBool, Bool: &unset, Location: loc}, boolType)
+	fb.emit(Operation{Kind: OpStorageDeclare, Storage: id, Location: loc})
+	fb.emit(Operation{Kind: OpStorageInit, Storage: id, Operands: []ValueID{value.id}, Location: loc})
+	return id
+}
+
 // buildTestingOperation lowers a resolved compiler-known testing statement.
 // Rules: rules/tooling/testing.md — §§ 12–17, 21.
 func (fb *functionBuilder) buildTestingOperation(call *ast.CallExpression, operation sema.ResolvedTestingOperation) error {
@@ -254,35 +290,40 @@ func (fb *functionBuilder) buildTestingOperation(call *ast.CallExpression, opera
 		return fb.unsupported("testing operation outside a test entry", token)
 	}
 	if fb.inDeferBody {
-		return fb.unsupported("testing operation inside a test defer body", token)
+		if err := fb.requireDeferredTestingOperation(operation.Kind, token); err != nil {
+			return err
+		}
 	}
 	loc := location(token)
 	switch operation.Kind {
 	case sema.TestingOperationLog:
-		id, err := fb.testAssertion(TestEventLog, token, operation.Message)
+		id := fb.testAssertion(TestEventLog, token, operation.Message)
+		message, err := fb.testingMessage(operation.Message, token)
 		if err != nil {
 			return err
 		}
-		fb.emitTestEvent(TestEventLog, id, loc)
+		fb.emitTestEvent(TestEventLog, id, message, loc)
 		return nil
 	case sema.TestingOperationPass:
 		return fb.finishTest(TestOutcomePassed, token)
 	case sema.TestingOperationFail:
-		id, err := fb.testAssertion(TestEventFail, token, operation.Message)
+		id := fb.testAssertion(TestEventFail, token, operation.Message)
+		message, err := fb.testingMessage(operation.Message, token)
 		if err != nil {
 			return err
 		}
-		fb.emitTestEvent(TestEventFail, id, loc)
+		fb.emitTestEvent(TestEventFail, id, message, loc)
 		fb.recordTestFailure(loc)
 		return fb.finishTest(TestOutcomeFailed, token)
 	case sema.TestingOperationSkip:
-		id, err := fb.testAssertion(TestEventSkip, token, operation.Message)
+		id := fb.testAssertion(TestEventSkip, token, operation.Message)
+		message, err := fb.testingMessage(operation.Message, token)
 		if err != nil {
 			return err
 		}
 		// A skip after a recorded failure keeps Failed; the event retains
 		// the skip request for tooling (§ 9.6).
-		fb.emitTestEvent(TestEventSkip, id, loc)
+		fb.emitTestEvent(TestEventSkip, id, message, loc)
 		return fb.finishTest(TestOutcomeSkipped, token)
 	case sema.TestingOperationExpect, sema.TestingOperationRequire:
 		return fb.buildTestingCheck(operation, operation.Condition, "", token)
@@ -311,10 +352,7 @@ func (fb *functionBuilder) buildTestingCheck(operation sema.ResolvedTestingOpera
 	if operation.Kind == sema.TestingOperationRequire || operation.Kind == sema.TestingOperationRequireEqual {
 		kind = TestEventRequireFailed
 	}
-	id, err := fb.testAssertion(kind, token, operation.Message)
-	if err != nil {
-		return err
-	}
+	id := fb.testAssertion(kind, token, operation.Message)
 	var capture *equalityCapture
 	if operation.Equality != nil {
 		fb.test.entry.Assertions[id-1].Equality = true
@@ -325,6 +363,12 @@ func (fb *functionBuilder) buildTestingCheck(operation sema.ResolvedTestingOpera
 	fb.equality = capture
 	condition, err := fb.buildExpr(check, fb.test.boolType)
 	fb.equality = enclosing
+	if err != nil {
+		return err
+	}
+	// The message is an ordinary argument: evaluated once, after the
+	// condition, whether or not the check fails (operators.md evaluation order).
+	message, err := fb.testingMessage(operation.Message, token)
 	if err != nil {
 		return err
 	}
@@ -343,7 +387,8 @@ func (fb *functionBuilder) buildTestingCheck(operation sema.ResolvedTestingOpera
 			values = []ValueID{capture.values[0].id, capture.values[1].id}
 		}
 	}
-	fb.emit(Operation{Kind: OpTestEvent, Operands: values, TestEvent: &TestEventFacts{Kind: kind, Assertion: id}, Location: loc})
+	values = append(values, message...)
+	fb.emit(Operation{Kind: OpTestEvent, Operands: values, TestEvent: &TestEventFacts{Kind: kind, Assertion: id, Text: len(message) != 0}, Location: loc})
 	fb.recordTestFailure(loc)
 	if kind == TestEventExpectFailed {
 		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: success.ID}}, Location: loc})
@@ -376,8 +421,10 @@ func (fb *functionBuilder) finishTest(requested uint8, token lexer.Token) error 
 		return err
 	}
 	var outcome ValueID
-	if requested == TestOutcomeFailed {
-		outcome = fb.testOutcomeConstant(TestOutcomeFailed, loc).id
+	if requested == TestOutcomeFailed || fb.test.received != nil {
+		// The caller of an invocation with recording defers combines the
+		// requested outcome with the state cleanup leaves (§ 21.5(10)).
+		outcome = fb.testOutcomeConstant(requested, loc).id
 	} else {
 		failed := fb.result(Operation{Kind: OpStorageLoad, Storage: fb.test.failed, Location: loc}, fb.test.boolType)
 		onFailure := fb.testOutcomeConstant(TestOutcomeFailed, loc)
@@ -434,6 +481,16 @@ func (fb *functionBuilder) leaveBlockExpressionsForTest(token lexer.Token) error
 func (fb *functionBuilder) recordTestFailure(loc Location) {
 	set := true
 	value := fb.result(Operation{Kind: OpConstBool, Bool: &set, Location: loc}, fb.test.boolType)
+	if fb.test.received != nil {
+		var place ValueID
+		if fb.test.captured != nil {
+			place = *fb.test.captured
+		} else {
+			place = fb.testStatePlace(loc).id
+		}
+		fb.emit(Operation{Kind: OpPlaceWrite, Operands: []ValueID{place, value.id}, Location: loc})
+		return
+	}
 	fb.emit(Operation{Kind: OpStorageStore, Storage: fb.test.failed, Operands: []ValueID{value.id}, Location: loc})
 }
 
@@ -443,28 +500,50 @@ func (fb *functionBuilder) testOutcomeConstant(outcome uint8, loc Location) buil
 	return fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(int64(outcome)), Location: loc}, fb.test.outcomeType)
 }
 
-// emitTestEvent emits one logical event with its compact AssertionId.
+// emitTestEvent emits one logical event with its compact AssertionId and,
+// when it has one, its runtime message.
 // Rules: rules/tooling/testing.md — §§ 15.1, 16.1, 17.1, 35.4.
-func (fb *functionBuilder) emitTestEvent(kind TestEventKind, assertion uint32, loc Location) {
-	fb.emit(Operation{Kind: OpTestEvent, TestEvent: &TestEventFacts{Kind: kind, Assertion: assertion}, Location: loc})
+func (fb *functionBuilder) emitTestEvent(kind TestEventKind, assertion uint32, message []ValueID, loc Location) {
+	fb.emit(Operation{Kind: OpTestEvent, Operands: message, TestEvent: &TestEventFacts{Kind: kind, Assertion: assertion, Text: len(message) != 0}, Location: loc})
 }
 
 // testAssertion registers the host-side metadata of one event site and
-// returns its compact AssertionId. A message must be a string literal: the
-// event transport carries identities, not text (testing.md §§ 35.4, 36).
-func (fb *functionBuilder) testAssertion(kind TestEventKind, token lexer.Token, message ast.Expression) (uint32, error) {
+// returns its compact AssertionId. A literal message is host metadata; any
+// other message is marked as carried by the event (testing.md §§ 35.4, 36).
+func (fb *functionBuilder) testAssertion(kind TestEventKind, token lexer.Token, message ast.Expression) uint32 {
 	assertion := TestAssertion{Kind: kind, Location: location(token)}
-	if message != nil {
-		literal, ok := message.(*ast.StringLiteral)
-		if !ok {
-			return 0, fb.unsupported("non-literal testing message (runtime message transport is LT-D2)", token)
-		}
+	if literal, ok := message.(*ast.StringLiteral); ok {
 		assertion.Message, assertion.HasMessage = literal.Value, true
+	} else if message != nil {
+		assertion.RuntimeMessage = true
 	}
 	entry := fb.test.entry
 	assertion.ID = uint32(len(entry.Assertions) + 1)
 	entry.Assertions = append(entry.Assertions, assertion)
-	return assertion.ID, nil
+	return assertion.ID
+}
+
+// testingMessage evaluates a runtime text of a testing operation once and
+// returns it as the event's trailing operand; a missing or literal text has
+// none.
+// Rules: rules/tooling/testing.md — §§ 13-18, 22.3, 35.4, 36.3-36.4.
+func (fb *functionBuilder) testingMessage(message ast.Expression, token lexer.Token) ([]ValueID, error) {
+	if _, literal := message.(*ast.StringLiteral); message == nil || literal {
+		return nil, nil
+	}
+	value, err := fb.buildStringOperand(message, token)
+	if err != nil {
+		return nil, err
+	}
+	if typeHasKind(fb.owner.module.Types, value.typ, TypeReference) {
+		if value, err = fb.readStringThroughReceiver(value, 0, token); err != nil {
+			return nil, err
+		}
+	}
+	if !fb.isStringValueType(value.typ) {
+		return nil, fb.unsupported("testing text that is not a string value", token)
+	}
+	return []ValueID{value.id}, nil
 }
 
 // testingOperationToken is the operation name token (`Pass` in
@@ -504,7 +583,7 @@ func verifyTestEntry(module *Module, fn *Function, storages map[StorageID]Storag
 			}
 		}
 		for index, subtest := range entry.Subtests {
-			if subtest.ID != uint32(index+1) || subtest.Parent >= subtest.ID || subtest.Name == "" {
+			if subtest.ID != uint32(index+1) || subtest.Parent >= subtest.ID || (subtest.Name == "") != subtest.RuntimeName {
 				return fmt.Errorf("invalid subtest metadata %d", index+1)
 			}
 		}
@@ -515,7 +594,8 @@ func verifyTestEntry(module *Module, fn *Function, storages map[StorageID]Storag
 				entry = candidate.Test
 			}
 		}
-		if entry == nil || fn.Subtest.Site == 0 || int(fn.Subtest.Site) > len(entry.Subtests) {
+		received := fn.Subtest.Received
+		if entry == nil || fn.Subtest.Site == 0 && !received || int(fn.Subtest.Site) > len(entry.Subtests) {
 			return fmt.Errorf("subtest body without its root test or site")
 		}
 		failure = fn.Subtest.FailureStorage
@@ -528,56 +608,80 @@ func verifyTestEntry(module *Module, fn *Function, storages map[StorageID]Storag
 	if !isExactUnsignedIntegerType(module.Types, fn.ReturnType, 8) {
 		return fmt.Errorf("test entry must return its uint8 outcome")
 	}
-	storage, ok := storages[failure]
-	if !ok || !storage.Mutable || !typeHasKind(module.Types, storage.Type, TypeBool) {
-		return fmt.Errorf("test entry without a mutable bool failure storage")
-	}
-	for _, block := range fn.Blocks {
-		for _, op := range block.Operations {
-			if op.Kind == OpStorageStore && op.Storage == failure {
-				// The failure state is monotonic: only a constant true is stored.
-				if !storesConstantTrue(fn, op) {
-					return fmt.Errorf("test failure state may only change to true")
-				}
-			}
-			if op.Kind != OpTestEvent || op.TestEvent == nil {
-				continue
-			}
-			if isSubtestEvent(op.TestEvent.Kind) {
-				if op.TestEvent.Subtest == 0 || int(op.TestEvent.Subtest) > len(entry.Subtests) {
-					return fmt.Errorf("test.event names unknown subtest %d", op.TestEvent.Subtest)
-				}
-				continue
-			}
-			if op.TestEvent.Assertion == 0 || int(op.TestEvent.Assertion) > len(entry.Assertions) || entry.Assertions[op.TestEvent.Assertion-1].Kind != op.TestEvent.Kind {
-				return fmt.Errorf("test.event names unknown assertion %d", op.TestEvent.Assertion)
-			}
+	received := fn.Subtest != nil && fn.Subtest.Received
+	if received {
+		if err := verifyReceivedTestState(module, fn); err != nil {
+			return err
 		}
 	}
-	return nil
+	storage, ok := storages[failure]
+	if received && failure != 0 {
+		return fmt.Errorf("invocation body with two failure states")
+	}
+	if !received && (!ok || !storage.Mutable || !typeHasKind(module.Types, storage.Type, TypeBool)) {
+		return fmt.Errorf("test entry without a mutable bool failure storage")
+	}
+	return visitTestOperations(fn.Blocks, func(op Operation, deferred bool) error {
+		if !received && op.Kind == OpStorageStore && op.Storage == failure {
+			// The failure state is monotonic: only a constant true is stored.
+			if !storesConstantTrue(fn, op) {
+				return fmt.Errorf("test failure state may only change to true")
+			}
+		}
+		if op.Kind != OpTestEvent || op.TestEvent == nil {
+			return nil
+		}
+		if deferred && (!received || op.TestEvent.Kind != TestEventExpectFailed && op.TestEvent.Kind != TestEventLog) {
+			// § 21.5(13): only a non-terminal record happens during cleanup.
+			return fmt.Errorf("test.event %s in a deferred block", op.TestEvent.Kind)
+		}
+		if isSubtestEvent(op.TestEvent.Kind) {
+			if op.TestEvent.Subtest == 0 || int(op.TestEvent.Subtest) > len(entry.Subtests) {
+				return fmt.Errorf("test.event names unknown subtest %d", op.TestEvent.Subtest)
+			}
+			return nil
+		}
+		if op.TestEvent.Assertion == 0 || int(op.TestEvent.Assertion) > len(entry.Assertions) || entry.Assertions[op.TestEvent.Assertion-1].Kind != op.TestEvent.Kind {
+			return fmt.Errorf("test.event names unknown assertion %d", op.TestEvent.Assertion)
+		}
+		return nil
+	})
 }
 
 // verifyTestEvent checks the shape of one test.event operation: an
 // unexpected-error event carries the propagated error value and a
-// subtest-finished event the child's outcome; the others have no operand.
+// subtest-finished event the child's outcome; a runtime text comes last.
 // Rules: rules/tooling/testing.md — §§ 10.2-10.3, 22.4-22.5, 33.2, 35.4.
-func verifyTestEvent(fn *Function, op Operation) error {
-	if fn.Test == nil && fn.Subtest == nil {
+func verifyTestEvent(types *TypeTable, fn *Function, op Operation, values map[ValueID]Value) error {
+	if fn.Test == nil && fn.Subtest == nil && !fn.recordsTest {
 		return fmt.Errorf("test.event outside a test entry")
 	}
-	operands := 0
-	if op.TestEvent != nil && (op.TestEvent.Kind == TestEventUnexpectedError || op.TestEvent.Kind == TestEventSubtestFinished) {
+	if op.TestEvent == nil {
+		return fmt.Errorf("invalid test.event")
+	}
+	kind, carried, operands := op.TestEvent.Kind, len(op.Operands), 0
+	if op.TestEvent.Text {
+		if kind == TestEventUnexpectedError || kind == TestEventSubtestFinished || carried == 0 || !typeHasKind(types, values[op.Operands[carried-1]].Type, TypeString) {
+			return fmt.Errorf("test.event %s without its runtime text", kind)
+		}
+		carried--
+	}
+	switch kind {
+	case TestEventUnexpectedError:
+		// A union error's identity may be followed by its scalar payload.
 		operands = 1
+		if carried == 2 {
+			operands = 2
+		}
+	case TestEventSubtestFinished:
+		operands = 1
+	case TestEventExpectFailed, TestEventRequireFailed:
+		// An equality failure may carry its expected and actual values.
+		if carried == 2 {
+			operands = 2
+		}
 	}
-	// An equality failure may carry its expected and actual values.
-	if op.TestEvent != nil && (op.TestEvent.Kind == TestEventExpectFailed || op.TestEvent.Kind == TestEventRequireFailed) && len(op.Operands) == 2 {
-		operands = 2
-	}
-	// A union error's identity may be followed by its variant's scalar payload.
-	if op.TestEvent != nil && op.TestEvent.Kind == TestEventUnexpectedError && len(op.Operands) == 2 {
-		operands = 2
-	}
-	if op.TestEvent == nil || !validTestEventKind(op.TestEvent.Kind) && !isSubtestEvent(op.TestEvent.Kind) || len(op.Operands) != operands || len(op.Results) != 0 || len(op.Successors) != 0 {
+	if !validTestEventKind(kind) && !isSubtestEvent(kind) || carried != operands || len(op.Results) != 0 || len(op.Successors) != 0 {
 		return fmt.Errorf("invalid test.event")
 	}
 	return nil
@@ -672,7 +776,9 @@ func unionErrorPayloadFormat(module *Module, variant UnionVariantDefinition) (Te
 	if variant.Kind != UnionVariantSingle || variant.Payload == 0 {
 		return TestValueFormat{}, false
 	}
-	return testValueFormat(module, variant.Payload)
+	// A string payload has no 64-bit pattern; its variant name is reported.
+	format, ok := testValueFormat(module, variant.Payload)
+	return format, ok && format.Kind != TestValueString
 }
 
 // reportUnionError reports a union error reaching the test boundary by its

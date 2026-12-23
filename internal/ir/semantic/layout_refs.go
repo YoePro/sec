@@ -190,11 +190,11 @@ func (b *builder) attachLayoutRefs() {
 		resolved[key] = record.ID
 		return record.ID
 	}
-	// The backing of an owning dynamic array holds elements at their own
+	// The backing of an owning dynamic array or a slice holds elements at their own
 	// resolved stride (layout.md § 21(3)), so every such element type has a
 	// record even when no value of it is materialized alone.
 	for _, typ := range b.module.Types.All() {
-		if typ.Kind == TypeDynamicArray {
+		if typ.Kind == TypeDynamicArray || typ.Kind == TypeSharedSlice || typ.Kind == TypeMutableSlice {
 			resolve(typ.Element, nil)
 		}
 	}
@@ -249,6 +249,12 @@ func (b *builder) attachLayoutRefs() {
 						place := *op.Place
 						place.Layout = resolve(typ.Element, nil)
 						op.Place = &place
+					}
+				} else if op.Kind == OpReferenceDerefPlace {
+					// An aggregate reached only through a reference is read
+					// from its own layout, whoever created it.
+					if typ, ok := b.module.Types.Lookup(result); ok && typeHasKind(b.module.Types, typ.Element, TypeArray, TypeStruct, TypeUnion) {
+						resolve(typ.Element, nil)
 					}
 				}
 				if namesResultLayout(b.module.Types, *op) {

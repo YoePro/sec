@@ -39,6 +39,9 @@ func (fb *functionBuilder) buildTryAssignment(stmt *ast.TryAssignmentStatement) 
 	if handled, err := fb.lowerCheckedNamedAssignment(stmt, fact); handled {
 		return err
 	}
+	if handled, err := fb.lowerConstrainedValueAssignment(stmt, fact); handled {
+		return err
+	}
 	edge := "propagating to " + sema.TypeDisplayName(fact.EnclosingResultType)
 	if fact.Kind == sema.ResolvedTryAssignmentHandled {
 		edge = "with local handlers"

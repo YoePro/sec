@@ -987,7 +987,9 @@ def Sec_TestEventOp : Sec_Op<"test.event"> {
     the subtest's compact site id within its test; `subtest-finished` carries
     the child's 8-bit outcome (testing.md §§ 22, 36). An `expect-failed` or
     `require-failed` event of an equality expectation may carry the expected
-    and actual values, two scalars of one type (testing.md §§ 18.6, 19). An
+    and actual values, two scalars or strings of one type (testing.md
+    §§ 18.6, 19). The runtime message of an assertion event, or the runtime
+    name of a started subtest, is one trailing string (§§ 12-18, 22.3). An
     `unexpected-error` event carries the error identity (an integer value or
     a union error's variant index), optionally followed by that variant's
     scalar payload (testing.md § 10.3).

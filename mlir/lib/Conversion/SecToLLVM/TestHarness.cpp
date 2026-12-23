@@ -26,6 +26,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "sec/Dialect/Sec/SecOps.h"
+#include "sec/Dialect/Sec/SecTypes.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 
@@ -64,10 +65,19 @@ enum TestEventCode : int32_t {
   // same way (testing.md § 10.3).
   ErrorPayload = 26,
   ErrorPayloadHigh = 27,
+  // A runtime text precedes its record as one length record and the bytes,
+  // four per record: the message or subtest name, or the expected and actual
+  // values of a string equality failure (testing.md §§ 12-19, 22.3, 36.3).
+  MessageText = 28,
+  ExpectedText = 30,
+  ActualText = 32,
 };
 
 constexpr int32_t kEventChannel = 3;
 constexpr llvm::StringLiteral kEmitHelper = "sec.test.emit";
+constexpr llvm::StringLiteral kTextHelper = "sec.test.text";
+// The transported prefix of one text; the length record keeps its full size.
+constexpr int64_t kTextLimit = 4096;
 constexpr llvm::StringLiteral kGateHelper = "sec.test.gate";
 constexpr int32_t kGateChannel = 4;
 constexpr llvm::StringLiteral kEventSink = "sec.test_event_sink";
@@ -177,6 +187,80 @@ struct LowerTestHarnessPass
     builder.create<LLVM::CallOp>(location, write, ValueRange{channel, slot, size});
     builder.create<LLVM::ReturnOp>(location, ValueRange{});
     return helper;
+  }
+
+  // textHelper writes one text: a record with its byte length, then its first
+  // kTextLimit bytes in records of the next code, four bytes each and zero
+  // padded, in memory order. It uses one stack slot and no heap (§ 36.4).
+  LLVM::LLVMFuncOp textHelper(OpBuilder &builder, Location location) {
+    if (auto existing = module.lookupSymbol<LLVM::LLVMFuncOp>(kTextHelper))
+      return existing;
+    LLVM::LLVMFuncOp emit = emitHelper(builder, location);
+    OpBuilder::InsertionGuard guard(builder);
+    builder.setInsertionPointToEnd(module.getBody());
+    MLIRContext *context = module.getContext();
+    Type pointer = LLVM::LLVMPointerType::get(context);
+    Type i8 = builder.getI8Type(), i32 = builder.getI32Type(), i64 = builder.getI64Type();
+    auto helper = builder.create<LLVM::LLVMFuncOp>(
+        location, kTextHelper,
+        LLVM::LLVMFunctionType::get(LLVM::LLVMVoidType::get(context),
+                                    {i32, i32, i32, pointer, i64}),
+        LLVM::Linkage::Internal);
+    Block *entry = helper.addEntryBlock(builder);
+    Region &body = helper.getBody();
+    Block *condition = builder.createBlock(&body, body.end(), {i64}, {location});
+    Block *chunk = builder.createBlock(&body, body.end());
+    Block *done = builder.createBlock(&body, body.end());
+    Value kind = entry->getArgument(0), test = entry->getArgument(1), assertion = entry->getArgument(2);
+    Value data = entry->getArgument(3), length = entry->getArgument(4);
+    builder.setInsertionPointToStart(entry);
+    auto wide = [&](int64_t value) -> Value {
+      return builder.create<LLVM::ConstantOp>(location, i64, value);
+    };
+    Value slot = builder.create<LLVM::AllocaOp>(location, pointer, i32, wide(1));
+    Value reported = builder.create<LLVM::TruncOp>(
+        location, i32, builder.create<LLVM::UMinOp>(location, length, wide(0xffffffffll)));
+    builder.create<LLVM::CallOp>(location, emit, ValueRange{kind, test, assertion, reported});
+    Value limit = builder.create<LLVM::UMinOp>(location, length, wide(kTextLimit));
+    Value bytes = builder.create<LLVM::AddOp>(
+        location, kind, builder.create<LLVM::ConstantOp>(location, i32, 1));
+    builder.create<LLVM::BrOp>(location, ValueRange{wide(0)}, condition);
+    builder.setInsertionPointToStart(condition);
+    Value offset = condition->getArgument(0);
+    Value more = builder.create<LLVM::ICmpOp>(location, LLVM::ICmpPredicate::ult, offset, limit);
+    builder.create<LLVM::CondBrOp>(location, more, chunk, done);
+    builder.setInsertionPointToStart(chunk);
+    builder.create<LLVM::StoreOp>(location, builder.create<LLVM::ConstantOp>(location, i32, 0), slot);
+    Value size = builder.create<LLVM::UMinOp>(
+        location, builder.create<LLVM::SubOp>(location, limit, offset), wide(4));
+    Value source = builder.create<LLVM::GEPOp>(location, pointer, i8, data, ValueRange{offset});
+    builder.create<LLVM::MemcpyOp>(location, slot, source, size, /*isVolatile=*/false);
+    Value word = builder.create<LLVM::LoadOp>(location, i32, slot);
+    builder.create<LLVM::CallOp>(location, emit, ValueRange{bytes, test, assertion, word});
+    builder.create<LLVM::BrOp>(
+        location, ValueRange{builder.create<LLVM::AddOp>(location, offset, wide(4))}, condition);
+    builder.setInsertionPointToStart(done);
+    builder.create<LLVM::ReturnOp>(location, ValueRange{});
+    return helper;
+  }
+
+  // emitText reports one string operand; sec-lower-strings runs later and
+  // gives the bridged value its {data, byte length} descriptor.
+  void emitText(OpBuilder &builder, Location location, Value test, Value assertion, Value text, int32_t kind) {
+    MLIRContext *context = module.getContext();
+    Type pointer = LLVM::LLVMPointerType::get(context);
+    Type i32 = builder.getI32Type(), i64 = builder.getI64Type();
+    unsigned width = DataLayout(module).getTypeSizeInBits(IndexType::get(context)).getFixedValue();
+    Type count = builder.getIntegerType(width);
+    Type descriptor = LLVM::LLVMStructType::getLiteral(context, {pointer, count});
+    Value value = builder.create<UnrealizedConversionCastOp>(location, descriptor, text).getResult(0);
+    Value data = builder.create<LLVM::ExtractValueOp>(location, value, 0);
+    Value length = builder.create<LLVM::ExtractValueOp>(location, value, 1);
+    if (width < 64)
+      length = builder.create<LLVM::ZExtOp>(location, i64, length);
+    Value code = builder.create<LLVM::ConstantOp>(location, i32, kind);
+    builder.create<LLVM::CallOp>(location, textHelper(builder, location),
+                                 ValueRange{code, test, assertion, data, length});
   }
 
   LLVM::LLVMFuncOp readDeclaration(OpBuilder &builder, Location location) {
@@ -329,6 +413,26 @@ struct LowerTestHarnessPass
       Value payload;
       auto code = call.getOperand(0).getDefiningOp<arith::ConstantOp>();
       bool unexpected = code && cast<IntegerAttr>(code.getValue()).getInt() == UnexpectedError;
+      SmallVector<Value> texts;
+      for (Value operand : call.getOperands().drop_front(3))
+        if (isa<sec::StringType>(operand.getType()))
+          texts.push_back(operand);
+      if (!texts.empty()) {
+        Value test = call.getOperand(1), assertion = call.getOperand(2);
+        if (call.getNumOperands() >= 5 && !isa<sec::StringType>(call.getOperand(3).getType())) {
+          emitValueRecords(builder, call.getLoc(), test, assertion, call.getOperand(3), ExpectedValue, ExpectedValueHigh);
+          emitValueRecords(builder, call.getLoc(), test, assertion, call.getOperand(4), ActualValue, ActualValueHigh);
+        }
+        if (texts.size() >= 2) {
+          emitText(builder, call.getLoc(), test, assertion, texts[0], ExpectedText);
+          emitText(builder, call.getLoc(), test, assertion, texts[1], ActualText);
+        }
+        if (texts.size() % 2 == 1)
+          emitText(builder, call.getLoc(), test, assertion, texts.back(), MessageText);
+        emitRecord(builder, call.getLoc(), call.getOperand(0), test, assertion, Value());
+        call.erase();
+        continue;
+      }
       if (call.getNumOperands() == 4 || unexpected)
         payload = payloadOf(builder, call.getLoc(), call.getOperand(3));
       if (call.getNumOperands() == 5 && unexpected) {

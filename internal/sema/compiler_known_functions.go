@@ -47,6 +47,7 @@ func (a *Analyzer) inferCompilerKnownFunction(expr *ast.CallExpression) (Type, e
 				a.dynamicArrayLengthCalls = map[*ast.CallExpression]bool{}
 			}
 			a.dynamicArrayLengthCalls[expr] = true
+			a.recordTemporaryArrayOwner(expr.Arguments[0])
 		}
 		// The registry result: uint, the same count as .Len (MD-074/MD-088).
 		return knownFunction.Result, expressionValue{Display: expr.String()}, true

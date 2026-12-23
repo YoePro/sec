@@ -453,6 +453,16 @@ LogicalResult sec::verifyMatchCFG(func::FuncOp function) {
       auto unwrapsSubjectError = [&](Value tested) {
         if (!group.subject)
           return false;
+        // An arm on the open root `error` first narrows to the concrete error
+        // type it names (errorhandling.md section 27.2b): the active payload
+        // of a core::error value, or of its Place.
+        auto openRoot = [](Type type) {
+          auto open = dyn_cast<sec::UnionType>(type);
+          return open && open.getIdentity().getValue() == "core::error";
+        };
+        if (auto narrowed = tested.getDefiningOp<sec::UnionUnwrapPayloadOp>();
+            narrowed && openRoot(narrowed.getValue().getType()))
+          tested = narrowed.getValue();
         if (auto unwrap = tested.getDefiningOp<sec::ResultUnwrapErrOp>())
           return unwrap->getOperand(0) == group.subject;
         // A subject held in a Place (destruction.md section 8(8)) is observed
@@ -460,6 +470,11 @@ LogicalResult sec::verifyMatchCFG(func::FuncOp function) {
         auto read = tested.getDefiningOp<sec::PlaceReadOp>();
         auto payload = read ? read.getPlace().getDefiningOp<sec::PlaceUnionPayloadOp>()
                             : sec::PlaceUnionPayloadOp();
+        if (payload) {
+          auto base = dyn_cast<sec::PlaceType>(payload.getBase().getType());
+          if (base && openRoot(base.getElementType()))
+            payload = payload.getBase().getDefiningOp<sec::PlaceUnionPayloadOp>();
+        }
         auto subject = group.subject.getDefiningOp<sec::PlaceReadOp>();
         return payload && subject && payload.getVariant() == 1 &&
                payload.getBase() == subject.getPlace();

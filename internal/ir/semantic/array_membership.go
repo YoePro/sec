@@ -41,7 +41,9 @@ func (fb *functionBuilder) buildFixedArrayMembership(expr *ast.InfixExpression, 
 		return builtValue{}, true, err
 	}
 	if !membershipScalarType(fb.owner.module.Types, elementType) {
-		return builtValue{}, false, nil
+		// Text, decimals and aggregates compare in several steps: one loop
+		// body instead of one copy per element.
+		return fb.buildSequenceMembership(expr, resolved)
 	}
 	boolType, err := fb.boolType()
 	if err != nil {

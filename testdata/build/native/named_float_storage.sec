@@ -1,0 +1,11 @@
+module main
+type M float64
+type Ratio float64 range -1.0..1.0
+fn main() int {
+    let mut m: M := 1.5
+    m += 2.0
+    let r: Ratio := 0.5
+    if float64(m) != 3.5 { return 1 }
+    if float64(r) != 0.5 { return 2 }
+    return 0
+}

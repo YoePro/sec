@@ -1,0 +1,43 @@
+module main
+
+// The SizeOf constant of a type is the distance the backend places between two
+// adjacent array elements of it (compiler_known_members.md §§ 45-46).
+type Small struct { a: uint8, b: int, c: uint16 }
+type Nested struct { tag: uint8, inner: Small, flags: bool[3] }
+type Wide struct { d: decimal, s: string, r: rune, f: float32 }
+type Mode enum: uint16 {
+    Off = 0
+    On = 1
+}
+type Figure union {
+    Empty
+    Circle(float64)
+    Named(string)
+    Byte(uint8)
+}
+
+fn Distance[T](first: RawPtr[T], second: RawPtr[T]) uint {
+    unsafe {
+        return uint(second) - uint(first)
+    }
+}
+
+fn main() int {
+    let mut small := [Small { a: 1, b: 2, c: 3 }, Small { a: 1, b: 2, c: 3 }]
+    let mut nested := [Nested { tag: 1, inner: small[0], flags: [true, false, true] }, Nested { tag: 1, inner: small[1], flags: [true, false, true] }]
+    let mut wide := [Wide { d: 1.5, s: "a", r: 'b', f: 1.0 }, Wide { d: 1.5, s: "a", r: 'b', f: 1.0 }]
+    let mut modes := [Mode.Off, Mode.On]
+    let mut shapes := [Figure.Circle(1.0), Figure.Byte(2)]
+    let mut runes := ['a', 'b']
+    unsafe {
+        if Distance(small[0].Ptr, small[1].Ptr) != Small.SizeOf { return 1 }
+        if Distance(nested[0].Ptr, nested[1].Ptr) != Nested.SizeOf { return 2 }
+        if Distance(wide[0].Ptr, wide[1].Ptr) != Wide.SizeOf { return 3 }
+        if Distance(modes[0].Ptr, modes[1].Ptr) != Mode.SizeOf { return 4 }
+        if Distance(shapes[0].Ptr, shapes[1].Ptr) != Figure.SizeOf { return 5 }
+        if Distance(runes[0].Ptr, runes[1].Ptr) != runes[0].SizeOf { return 6 }
+    }
+    if small.SizeOf != 2 * Small.SizeOf { return 7 }
+    if Small.SizeOf != 24 || Mode.SizeOf != 2 { return 8 }
+    return 0
+}

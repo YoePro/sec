@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -483,20 +484,56 @@ func TestTestEntryTerminationLeavesBlockExpressions(t *testing.T) {
 	}
 }
 
-// TestTestEntryUnsupportedBoundaries keeps unlowered testing forms explicit.
-func TestTestEntryUnsupportedBoundaries(t *testing.T) {
-	for name, body := range map[string]string{
-		"runtime message":      "let text := \"a\"\n    testing.Log(text)",
-		"subtest runtime name": "let name := \"case\"\n    testing.Run(name, fn() void {})",
-		"subtest empty name":   "testing.Run(\"\", fn() void {})",
-	} {
-		_, err := buildTestEntrySource(t, "module entries\n\ntest \"one\" {\n    "+body+"\n}\n")
-		if err == nil {
-			t.Fatalf("%s: expected an unsupported boundary", name)
+// A runtime message or subtest name is evaluated once and carried by its
+// event; the string values of a failed equality travel the same way.
+// Rules: rules/tooling/testing.md — §§ 12-18, 19.2, 22.3, 22.10.
+func TestTestEntryRuntimeTexts(t *testing.T) {
+	module, err := buildTestEntrySource(t, `module entries
+
+test "texts" {
+    let text := "a"
+    testing.Log(text)
+    testing.Expect(text == "b", text)
+    testing.ExpectEqual("b", text, text)
+    testing.Run(text, fn() void {})
+    testing.Run("", fn() void {})
+    testing.Skip(text)
+}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	operands := map[TestEventKind][]int{}
+	for _, fn := range module.Functions {
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				if op.Kind == OpTestEvent && op.TestEvent.Text {
+					operands[op.TestEvent.Kind] = append(operands[op.TestEvent.Kind], len(op.Operands))
+				}
+			}
 		}
-		if strings.HasPrefix(name, "subtest") && !strings.Contains(err.Error(), "(LT-G3b)") {
-			t.Fatalf("%s: %v", name, err)
+	}
+	want := map[TestEventKind][]int{TestEventLog: {1}, TestEventExpectFailed: {1, 3}, TestEventSubtestStarted: {1, 1}, TestEventSkip: {1}}
+	if !reflect.DeepEqual(operands, want) {
+		t.Fatalf("text operands = %v, want %v\n%s", operands, want, Format(module))
+	}
+	if text := Format(module); !strings.Contains(text, "message=runtime") || !strings.Contains(text, "name=runtime") {
+		t.Fatalf("runtime texts are not printed\n%s", text)
+	}
+	for _, fn := range module.Functions {
+		for _, block := range fn.Blocks {
+			for index := range block.Operations {
+				if op := &block.Operations[index]; op.Kind == OpTestEvent && op.TestEvent.Kind == TestEventLog {
+					op.Operands = nil
+				}
+			}
 		}
+	}
+	if Verify(module) == nil {
+		t.Fatal("verifier accepted a runtime text without its operand")
 	}
 }
 
@@ -1073,4 +1110,92 @@ func TestSubtestsLowerAsNestedInvocations(t *testing.T) {
 func unionTyped(module *Module, id TypeID) bool {
 	_, ok := unionDefinitionOf(module, id)
 	return ok
+}
+
+// TestDeferredTestRecordsDecideTheOutcomeAfterCleanup checks that a test and
+// a subtest whose defers record failures receive the failure state from their
+// caller, which reads it after the call, and that the verifier rejects a
+// terminal event or a cleared state in the deferred block.
+// Rules: rules/tooling/testing.md — §§ 9.5, 21.5(7)-(13), 22.7.
+func TestDeferredTestRecordsDecideTheOutcomeAfterCleanup(t *testing.T) {
+	build := func() *Module {
+		module, err := buildTestEntrySource(t, `module entries
+
+test "deferred" {
+    defer { testing.Expect(false) }
+    testing.Run("child", fn() void {
+        defer { testing.Expect(false) }
+    })
+    testing.Pass()
+}
+
+test "plain" {
+    testing.Run("logs", fn() void { testing.Log("x") })
+}
+`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Verify(module); err != nil {
+			t.Fatalf("verify: %v\n%s", err, Format(module))
+		}
+		return module
+	}
+	module := build()
+	received := 0
+	for _, fn := range module.Functions {
+		if fn.Subtest != nil && fn.Subtest.Received {
+			received++
+			// The body reads only the state it owns for its child.
+			ownedStates := 0
+			if fn.Subtest.Site == 0 {
+				ownedStates = 1
+			}
+			if countOps(fn, OpCleanupRunFunction) != countOps(fn, OpReturn) || countOps(fn, OpStorageLoad) != ownedStates {
+				t.Fatalf("%s decides its own outcome\n%s", fn.Name, Format(module))
+			}
+		}
+	}
+	entry, plain := testEntryNamed(t, module, "deferred"), testEntryNamed(t, module, "plain")
+	if received != 2 || countOps(entry, OpDirectCall) != 1 || countOps(entry, OpStorageLoad) != 1 || countOps(entry, OpTestEvent) != 0 {
+		t.Fatalf("received = %d\n%s", received, Format(module))
+	}
+	if plain.Test.FailureStorage == 0 || countOps(plain, OpReferenceBorrowMutable) != 0 {
+		t.Fatalf("an ordinary test changed its shape\n%s", Format(module))
+	}
+	for name, corrupt := range map[string]struct {
+		change func(op *Operation)
+		want   string
+	}{
+		"terminal event": {func(op *Operation) {
+			if op.Kind == OpTestEvent {
+				op.TestEvent.Kind = TestEventRequireFailed
+			}
+		}, "test.event require-failed in a deferred block"},
+		"cleared state": {func(op *Operation) {
+			if op.Kind == OpConstBool {
+				cleared := false
+				op.Bool = &cleared
+			}
+		}, "test failure state may only change to true"},
+	} {
+		module := build()
+		for _, fn := range module.Functions {
+			for _, block := range fn.Blocks {
+				for _, op := range block.Operations {
+					if op.Region == nil {
+						continue
+					}
+					for _, deferred := range op.Region.Blocks {
+						for index := range deferred.Operations {
+							corrupt.change(&deferred.Operations[index])
+						}
+					}
+				}
+			}
+		}
+		if err := Verify(module); err == nil || !strings.Contains(err.Error(), corrupt.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }

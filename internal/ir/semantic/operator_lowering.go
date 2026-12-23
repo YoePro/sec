@@ -40,6 +40,9 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		// against T's contracts before publication.
 		return fb.buildFixedScaleDecimalOperator(expr, resolved, arithmeticTry, localTry)
 	}
+	if plan, planned := fb.owner.analyzer.ResolvedConstrainedOperatorOf(expr); planned {
+		return fb.buildConstrainedOperator(expr, resolved, plan, arithmeticTry, localTry)
+	}
 	if len(resolved.ResultType.Contracts) > 0 && resolved.ResultType.Kind != sema.BoolType {
 		return builtValue{}, fb.unsupported("operator result of constrained type "+resolved.ResultType.Name+" without a contract check", expressionToken(expr))
 	}

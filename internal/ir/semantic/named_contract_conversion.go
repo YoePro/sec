@@ -88,6 +88,16 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 	default:
 		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+" with an intrinsic range check outside try", call.Token)
 	}
+	return fb.constructValidated(call, plan, value, carrierType, targetType, point, protected)
+}
+
+// constructValidated runs every contract of plan that Sema did not prove over
+// the carrier value, in order, and constructs the constrained value on the edge
+// where all of them passed.
+// Rules: rules/types/contracts.md — §§ 12, 13.1;
+// rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 12, 18, 23.
+func (fb *functionBuilder) constructValidated(call *ast.CallExpression, plan sema.ResolvedNamedContractConversion, value builtValue, carrierType, targetType TypeID, point sema.TryFailurePoint, protected bool) (builtValue, error) {
+	loc := location(call.Token)
 	runtimePredicates := 0
 	checks := map[int]ValueID{}
 	for _, predicate := range plan.Predicates {
@@ -222,7 +232,8 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 
 // finishContractPredicate fills the violation block of one check: the
 // ContractFailure panic without try, otherwise the canonical
-// ConversionError.Contract payload routed to the enclosing try. Control
+// ConversionError.Contract payload, or the bare ContractError of a compound
+// update, routed to the enclosing try. Control
 // continues in the block where the check passed.
 // Rules: rules/types/contracts.md — §§ 12(2), 13.1.
 func (fb *functionBuilder) finishContractPredicate(call *ast.CallExpression, predicate sema.ResolvedContractPredicate, violation *Block, point sema.TryFailurePoint, protected bool, loc Location) error {
@@ -235,7 +246,17 @@ func (fb *functionBuilder) finishContractPredicate(call *ast.CallExpression, pre
 		fb.current = passed
 		return nil
 	}
-	failure, err := fb.contractViolationError(point.ErrorType, predicate, call.Token, loc)
+	var failure builtValue
+	var err error
+	if point.ErrorType.Name == "ContractError" {
+		// A value check outside a conversion fails with the bare ContractError.
+		var contractType TypeID
+		if contractType, err = fb.owner.internType(point.ErrorType); err == nil {
+			failure, err = fb.contractErrorViolation(contractType, predicate, call.Token, loc)
+		}
+	} else {
+		failure, err = fb.contractViolationError(point.ErrorType, predicate, call.Token, loc)
+	}
 	if err != nil {
 		return err
 	}

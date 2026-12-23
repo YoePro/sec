@@ -180,9 +180,14 @@ func verifyStringMaterialization(types *TypeTable, op Operation, values map[Valu
 		if (kind == sema.StringConcatBuiltinFormatted) != (formatter != "") {
 			return fmt.Errorf("string.materialize segment %d has a formatter only when builtin-formatted", index)
 		}
+		if kind == sema.StringConcatRepeatCount && (index != 1 || len(facts.Segments) != 2 || facts.Failure != sema.StringMaterializationTry || facts.Segments[0] == sema.StringConcatBuiltinFormatted) {
+			return fmt.Errorf("string.materialize repeat-count must follow the one text segment of a fallible fill")
+		}
 		expected := []TypeKind{TypeString}
 		switch kind {
 		case sema.StringConcatConstantString, sema.StringConcatString, sema.StringConcatFallibleText, sema.StringConcatMaterialized:
+		case sema.StringConcatRepeatCount:
+			expected = []TypeKind{TypeUint}
 		case sema.StringConcatChar:
 			expected = []TypeKind{TypeChar}
 		case sema.StringConcatRune:
@@ -275,7 +280,32 @@ func (fb *functionBuilder) buildFormattedOperand(source ast.Expression, typ Type
 			return fb.dynamicArrayOwnerPlace(source)
 		}
 	}
-	return fb.buildExpr(source, typ)
+	if holder, named := source.(*ast.Identifier); named && typeHasKind(fb.owner.module.Types, typ, TypeMutableSlice) {
+		// A mutable slice is only observed: its holder keeps the exclusive
+		// borrow, so the text reads it without a move.
+		value, facts, err := fb.sliceSourceValue(holder)
+		if err != nil {
+			return builtValue{}, err
+		}
+		if facts == nil || facts.Validity != ReferenceProven {
+			return builtValue{}, fb.unsupported("text of a mutable slice without a proven validity", holder.Token)
+		}
+		return value, nil
+	}
+	value, err := fb.buildExpr(source, typ)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if reference, borrowed := referenceType(fb.owner.module.Types, value.typ); borrowed && reference.Element == typ {
+		// A receiver reached through a reference is read once for its text.
+		at := expressionToken(source)
+		place, err := fb.receiverReferentPlace(value, at)
+		if err != nil || typeHasKind(fb.owner.module.Types, typ, TypeDynamicArray) {
+			return place, err
+		}
+		return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: location(at)}, typ), nil
+	}
+	return value, nil
 }
 
 // isBorrowedSequence reports the Place of an owning char or rune array, the

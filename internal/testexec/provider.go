@@ -46,6 +46,8 @@ type Subtest struct {
 	Parent uint32
 	Name   string
 	Source sema.TestSourceLocation
+	// RuntimeName: the started event carries the name (testing.md § 22.3).
+	RuntimeName bool
 }
 
 // Capabilities are probed for the exact selected artifact, not the compiler

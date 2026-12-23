@@ -26,12 +26,21 @@ func (fb *functionBuilder) buildTestingRun(call *ast.CallExpression, operation s
 	if fb.inDeferBody {
 		return builtValue{}, fb.unsupported("testing operation inside a test defer body", token)
 	}
-	literal, ok := operation.Name.(*ast.StringLiteral)
-	if !ok {
-		return builtValue{}, fb.unsupported("runtime subtest name (LT-G3b)", token)
-	}
-	if literal.Value == "" {
-		return builtValue{}, fb.unsupported("empty subtest name (LT-G3b)", token)
+	// A literal name is host metadata; any other name, and an empty one,
+	// travels with the started event, where the host rejects an empty name
+	// (testing.md §§ 22.3, 22.10).
+	staticName := ""
+	var name []ValueID
+	if literal, ok := operation.Name.(*ast.StringLiteral); ok && literal.Value != "" {
+		staticName = literal.Value
+	} else if ok {
+		stringType := fb.owner.module.Types.Intern(Type{Kind: TypeString, Name: "string"})
+		name = []ValueID{fb.result(Operation{Kind: OpConstString, Location: location(token)}, stringType).id}
+	} else {
+		var err error
+		if name, err = fb.testingMessage(operation.Name, token); err != nil {
+			return builtValue{}, err
+		}
 	}
 	lambda := operation.Body
 	records, _ := fb.owner.analyzer.ResolvedLambdaCapturesOf(lambda)
@@ -74,20 +83,32 @@ func (fb *functionBuilder) buildTestingRun(call *ast.CallExpression, operation s
 
 	entry := fb.test.entry
 	site := uint32(len(entry.Subtests) + 1)
-	entry.Subtests = append(entry.Subtests, TestSubtest{ID: site, Parent: fb.test.site, Name: literal.Value, Location: loc})
+	entry.Subtests = append(entry.Subtests, TestSubtest{ID: site, Parent: fb.test.site, Name: staticName, RuntimeName: len(name) != 0, Location: loc})
 	child, err := fb.owner.buildSubtestFunction(fb, lambda, site, captures)
 	if err != nil {
 		return builtValue{}, err
 	}
 
-	fb.emit(Operation{Kind: OpTestEvent, TestEvent: &TestEventFacts{Kind: TestEventSubtestStarted, Subtest: site}, Location: loc})
+	fb.emit(Operation{Kind: OpTestEvent, Operands: name, TestEvent: &TestEventFacts{Kind: TestEventSubtestStarted, Subtest: site, Text: len(name) != 0}, Location: loc})
 	arguments := make([]ValueID, len(captures))
 	actions := make([]ArgumentAction, len(captures))
 	for index, capture := range captures {
 		arguments[index] = capture.value.id
 		actions[index] = capture.action
 	}
+	// An invocation whose defers record failures reports into a state its
+	// parent owns; its outcome is known once its cleanup has run (§ 21.5(11)).
+	state := StorageID(0)
+	if child.Subtest.Received {
+		var reference builtValue
+		state, reference = fb.declareTestState(fb.test.boolType, loc)
+		arguments = append(arguments, reference.id)
+		actions = append(actions, ArgumentMutableReference)
+	}
 	outcome := fb.result(Operation{Kind: OpDirectCall, Callee: child.ID, Operands: arguments, ArgumentActions: actions, Location: loc}, fb.test.outcomeType)
+	if state != 0 {
+		outcome = fb.completedOutcome(state, outcome, fb.test.boolType, loc)
+	}
 	fb.emit(Operation{Kind: OpTestEvent, Operands: []ValueID{outcome.id}, TestEvent: &TestEventFacts{Kind: TestEventSubtestFinished, Subtest: site}, Location: loc})
 	// § 22.7: a failed child marks the parent failed; § 22.8: a skipped child does not.
 	failedOutcome := fb.testOutcomeConstant(TestOutcomeFailed, loc)
@@ -317,15 +338,15 @@ func (b *builder) buildSubtestFunction(parent *functionBuilder, lambda *ast.Lamb
 		fb.emit(Operation{Kind: OpStorageDeclare, Storage: id, Location: location(capture.token)})
 		fb.emit(Operation{Kind: OpStorageInit, Storage: id, Operands: []ValueID{capture.value}, Location: location(capture.token)})
 	}
-	failed := fb.nextStorage
-	fb.nextStorage++
-	fn.Storages = append(fn.Storages, Storage{ID: failed, Name: "$subtest.failed", Type: parent.test.boolType, Mutable: true, Class: StorageLocalAutomatic, Location: loc})
-	initial := false
-	value := fb.result(Operation{Kind: OpConstBool, Bool: &initial, Location: loc}, parent.test.boolType)
-	fb.emit(Operation{Kind: OpStorageDeclare, Storage: failed, Location: loc})
-	fb.emit(Operation{Kind: OpStorageInit, Storage: failed, Operands: []ValueID{value.id}, Location: loc})
-	fn.Subtest = &SubtestEntry{Test: root.ID, Site: site, FailureStorage: failed}
-	fb.test = &testInvocation{entry: root, failed: failed, boolType: parent.test.boolType, outcomeType: parent.test.outcomeType, site: site}
+	fn.Subtest = &SubtestEntry{Test: root.ID, Site: site}
+	fb.test = &testInvocation{entry: root, boolType: parent.test.boolType, outcomeType: parent.test.outcomeType, site: site}
+	if b.defersTestingOperations(lambda.Body) {
+		fb.test.received = fb.receiveTestState(parent.test.boolType, loc)
+		fn.Subtest.Received, fn.Subtest.FailureReference = true, *fb.test.received
+	} else {
+		fb.test.failed = fb.declareInvocationFailure("$subtest.failed", parent.test.boolType, loc)
+		fn.Subtest.FailureStorage = fb.test.failed
+	}
 
 	fb.markPathDependentBindings(lambda.Body)
 	fb.markPartialRoots(lambda.Body)

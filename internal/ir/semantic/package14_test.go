@@ -919,48 +919,31 @@ func TestPackage14RejectsDeferredArraySpreadActions(t *testing.T) {
 	}
 }
 
-// TestPackage14RejectsDeferredArrayOperatorsAtSemanticIRBoundary proves that
-// membership remains valid frontend semantics but cannot fall through the generic operator path or expose partial Package 14 IR.
+// TestMembershipOfCompoundElements covers the element equality of text,
+// decimals and structs: one search loop whose body compares part by part.
 //
 // Rules:
-//   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 82-83, 103
-func TestPackage14RejectsDeferredArrayOperatorsAtSemanticIRBoundary(t *testing.T) {
-	tests := []struct {
-		name       string
-		source     string
-		wantDetail string
-	}{
-		{
-			name: "membership",
-			source: `module main
-fn Contains(value: decimal, values: decimal[2]) bool {
-    return value in values
-}`,
-			wantDetail: "fixed-array membership lowering",
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			p := parser.New(lexer.NewWithFile(test.source, "package14-operator-boundary.sec"))
-			parsed := p.Parse()
-			if parsed.HasErrors {
-				t.Fatalf("parse errors: %v", p.Errors())
+//   - rules/foundations/operators.md — "Array and slice membership", § 51(5)
+//   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 82-83
+func TestMembershipOfCompoundElements(t *testing.T) {
+	for element, want := range map[string]OpKind{"decimal": OpDecimalCompare, "string": OpStringEquals, "Point": OpIntCompare} {
+		source := "module main\ntype Point struct { x: int, y: int }\nfn Contains(value: " + element + ", values: " + element + "[2]) bool {\n    return value not in values\n}\n"
+		module, err := analyzedModule(t, source, 19)
+		if err != nil {
+			t.Fatalf("%s: %v", element, err)
+		}
+		if err := Verify(module); err != nil {
+			t.Fatalf("%s: %v", element, err)
+		}
+		found := false
+		for _, block := range module.Functions[0].Blocks {
+			for _, op := range block.Operations {
+				found = found || op.Kind == want
 			}
-			analyzer := sema.NewAnalyzer()
-			if semaErrors := analyzer.Analyze(parsed.Program); len(semaErrors) != 0 {
-				t.Fatalf("valid frontend operator produced errors: %v", semaErrors)
-			}
-			module, err := Build(parsed.Program, analyzer, BuildOptions{
-				RequestedModule: "main", SourceFiles: []string{"package14-operator-boundary.sec"}, MaxPackage: 14,
-			})
-			if module != nil {
-				t.Fatalf("unsupported operator exposed partial IR:\n%s", Format(module))
-			}
-			var unsupported *UnsupportedFeatureError
-			if !errors.As(err, &unsupported) || unsupported.Package != 14 || unsupported.Feature != test.wantDetail {
-				t.Fatalf("build error = %#v, want Package 14 UnsupportedFeatureError %q", err, test.wantDetail)
-			}
-		})
+		}
+		if !found {
+			t.Fatalf("%s: no %s in\n%s", element, want, Format(module))
+		}
 	}
 }
 

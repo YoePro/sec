@@ -120,7 +120,7 @@ func TestPackage16SourceDependencyMatrix(t *testing.T) {
 		for _, test := range []struct{ file, want string }{
 			{"package16_boundary_owner.sec", "dynamic"},
 			{"slice_try_recovery.sec", "slice recovery holder joins"},
-			{"slice_try_mixed.sec", "heterogeneous failure set"},
+			{"slice_try_mixed.sec", "type error"},
 			{"slice_index_reference_element.sec", "P15 trivial value surface"},
 			{"package16_unsupported/projected_holder.sec", "P16-36"},
 			{"package16_unsupported/text_value_element.sec", "P15 trivial value surface"},

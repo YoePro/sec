@@ -8,7 +8,7 @@ import (
 
 // ValueFormat tells the host how to render the expected and actual values an
 // equality failure carries (testing.md §§ 19.1-19.3). Kind is bool, signed,
-// unsigned, float, char, rune or enum; Bits is the value width; EnumNames
+// unsigned, float, char, rune, enum or string (carried as texts); Bits is the value width; EnumNames
 // renders an enum value by its semantic case (Method.GET) and TypeName names
 // a value without a case.
 type ValueFormat struct {
@@ -71,6 +71,9 @@ func (c *eventCollector) acceptValue(event Event) error {
 func (c *eventCollector) takeValues(event Event, assertion *Assertion) (expected, actual string, err error) {
 	pending := c.pending
 	c.pending = nil
+	if assertion.Values != nil && assertion.Values.Kind == "string" {
+		return c.takeTextValues(event, pending)
+	}
 	if assertion.Values == nil {
 		if pending != nil {
 			return "", "", fmt.Errorf("value records before AssertionId %d of TestId %d, which carries no values", event.Assertion, event.Test)

@@ -134,6 +134,17 @@ LogicalResult SecDialect::verifyRegionArgAttribute(Operation *operation,
                                                    NamedAttribute attribute) {
   (void)regionIndex;
   StringRef name = attribute.getName().getValue();
+  if (name == "sec.consuming") {
+    // functions.md § 10: a forced-consuming parameter owns its argument.
+    auto consumer = dyn_cast<func::FuncOp>(operation);
+    auto value = dyn_cast<BoolAttr>(attribute.getValue());
+    if (!consumer || argIndex >= consumer.getNumArguments() || !value ||
+        !value.getValue() ||
+        isReferenceValueType(consumer.getArgumentTypes()[argIndex]))
+      return operation->emitError(
+          "sec.consuming = true marks a by-value function parameter");
+    return success();
+  }
   if (name != "sec.reference")
     return success();
   auto function = dyn_cast<func::FuncOp>(operation);

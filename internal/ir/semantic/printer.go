@@ -163,6 +163,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 		if p.HiddenAllocationContext {
 			out.WriteString(" hidden-allocation-context")
 		}
+		if p.Consuming {
+			out.WriteString(" consuming")
+		}
 	}
 	fmt.Fprintf(out, ") -> !%d", fn.ReturnType)
 	if fn.RequiresAllocationContext {

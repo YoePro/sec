@@ -243,6 +243,12 @@ func (fb *functionBuilder) lowerBorrowPlace(reference *ast.RefExpression, plan s
 			return fb.placeResult(Operation{Kind: OpPlaceValueRoot, Operands: []ValueID{element.id}, Place: placeMetadataOf(plan.Place), Location: location(index.Token)}, placeType), nil
 		}
 	}
+	if index, fields, pack := fb.packElementPath(reference.Value); pack {
+		if reference.Mutable {
+			return builtValue{}, fb.unsupported("mutable borrow of a pack element", reference.Token)
+		}
+		return fb.packElementPlace(index, fields)
+	}
 	var steps []ast.Expression
 	current := reference.Value
 	for {
@@ -489,6 +495,9 @@ func (fb *functionBuilder) emitBorrow(reference *ast.RefExpression, plan sema.Re
 	referenceType := fb.owner.module.Types.Intern(Type{Kind: TypeReference, Element: placeType.Element, Mutable: reference.Mutable})
 	value := fb.newValue(referenceType, ownership, loc)
 	metadata := referenceMetadataOf(plan.Facts)
+	if index, _, pack := fb.packElementPath(reference.Value); pack {
+		metadata = fb.packElementReference(index, metadata)
+	}
 	fb.emit(Operation{Kind: kind, Operands: []ValueID{place.id}, Results: []Value{value}, Reference: metadata, Location: loc})
 	fb.recordReference(value.ID, metadata)
 	return builtValue{id: value.ID, typ: referenceType}, nil
@@ -540,6 +549,9 @@ func referenceCreationKind(plan sema.ResolvedReferencePlan) string {
 // Sema grants (rules/declarations/functions.md §38A(3),(9);
 // rules/compiler/semantic_ir.md §27A(1–2)).
 func (fb *functionBuilder) p15ReferenceParameter(parameter sema.FunctionParameter, packPosition int) (*ReferenceMetadata, error) {
+	if packPosition < 0 && fb.owner.homogeneousPack(parameter) {
+		return packParameterReference(), nil
+	}
 	if !parameter.Ref && !parameter.MutableRef && parameter.Type.Kind != sema.ReferenceType &&
 		!(parameter.Type.Kind == sema.StringViewType && fb.owner.maxPackage >= sliceLoweringPackage) {
 		return nil, nil

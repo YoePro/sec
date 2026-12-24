@@ -270,8 +270,18 @@ func decimalConversionTypeSnapshot(typ Type) Type {
 		base := decimalConversionTypeSnapshot(*typ.NamedBase)
 		result.NamedBase = &base
 	}
-	result.Contracts = make([]Contract, len(typ.Contracts))
-	for index, contract := range typ.Contracts {
+	result.Contracts = snapshotContracts(typ.Contracts)
+	return result
+}
+
+// snapshotContracts copies the effective contracts of a type into owned data.
+// Rules: rules/types/contracts.md — §§ 6, 13, 16.
+func snapshotContracts(contracts []Contract) []Contract {
+	if len(contracts) == 0 {
+		return nil
+	}
+	result := make([]Contract, len(contracts))
+	for index, contract := range contracts {
 		switch c := contract.(type) {
 		case RangeContract:
 			c.Min, c.Max = cloneConversionInteger(c.Min), cloneConversionInteger(c.Max)
@@ -286,25 +296,21 @@ func decimalConversionTypeSnapshot(typ Type) Type {
 				v.Coefficient = cloneConversionInteger(v.Coefficient)
 				c.MaxDecimal = &v
 			}
-			result.Contracts[index] = c
+			result[index] = c
 		case MembershipContract:
 			c.Values = append([]DefaultConstant(nil), c.Values...)
 			for i, value := range c.Values {
 				c.Values[i] = cloneStaticScalar(value)
 			}
-			result.Contracts[index] = c
+			result[index] = c
 		case MultipleOfContract:
 			c.Value = cloneConversionInteger(c.Value)
-			result.Contracts[index] = c
+			result[index] = c
 		case LengthContract:
 			c.Value = cloneConversionInteger(c.Value)
-			result.Contracts[index] = c
-		case ScaleContract:
-			result.Contracts[index] = c
-		case MarkerContract:
-			result.Contracts[index] = c
-		case RegexContract:
-			result.Contracts[index] = c
+			result[index] = c
+		default:
+			result[index] = contract
 		}
 	}
 	return result

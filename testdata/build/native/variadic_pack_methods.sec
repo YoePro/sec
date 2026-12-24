@@ -1,0 +1,53 @@
+// Packs of instance and static methods, element borrows, a failure between the
+// arguments of a pack (every element already built is destroyed), a consuming
+// forward and a slice spread.
+module main
+type H struct { id: int }
+static let mut Freed: int := 0
+impl H { free { Freed = Freed * 10 + id }
+  fn Id() int { return id } }
+type Acc struct { base: int }
+impl Acc {
+  fn Add(values: ...int) int { let mut t := base
+     for v in values { t += v }
+     return t }
+  static fn Max(values: ...int) int { let mut m := 0
+     for v in values { if v > m { m = v } }
+     return m }
+}
+enum E error { Bad }
+fn Make(n: int) Result[H, E] { if n < 0 { return Err(E.Bad) }
+  return Ok(H { id: n }) }
+fn Peek(h: ref H) int { return h.id }
+fn First(values: ...H) int { return Peek(ref values[0]) }
+fn Call(values: ...H) int { return values[1].Id() }
+fn Mixed(bad: int) Result[int, E] {
+  let a := H { id: 7 }
+  return Ok(First(<-a, try Make(3), try Make(bad)))
+}
+fn Sum(values: ...int) int { let mut t := 0
+  for v in values { t += v }
+  return t }
+fn Move(values: ...int) int { return Sum(<-values...) }
+fn Slice(s: ref int[]) int { return Sum(s...) }
+fn main() int {
+  let acc := Acc { base: 100 }
+  if acc.Add(1, 2) != 103 { return 1 }
+  if Acc.Max(4, 9, 2) != 9 { return 2 }
+  if First(H { id: 5 }) != 5 { return 3 }
+  if Freed != 5 { return 4 }
+  Freed = 0
+  if Call(H { id: 1 }, H { id: 2 }) != 2 { return 5 }
+  if Freed != 21 && Freed != 12 { return 6 }
+  Freed = 0
+  match Mixed(-1) { Ok(_) => { return 7 }
+    Err(_) => {} }
+  if Freed != 37 { return 8 }
+  Freed = 0
+  match Mixed(4) { Ok(v) => { if v != 7 { return 9 } }
+    Err(_) => { return 10 } }
+  if Move(1, 2) != 3 { return 11 }
+  let arr: int[3] := [1, 2, 3]
+  if Slice(ref arr[1..]) != 5 { return 12 }
+  return 0
+}

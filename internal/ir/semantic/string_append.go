@@ -82,7 +82,7 @@ func (fb *functionBuilder) buildStringAppend(stmt *ast.AssignmentStatement, prot
 // rules/compiler/semantic_ir.md — §§26,31; rules/memory/references.md — explicit dereference.
 func (fb *functionBuilder) stringAppendDestination(target ast.Expression, protected bool) (builtValue, func(builtValue), error) {
 	loc := locationFromExpression(target)
-	if id, ok := fb.staticTargetName(target); ok {
+	if id, ok := fb.staticTargetName(target); ok && !fb.implicitReceiverField(id) {
 		if global, isStatic, err := fb.staticOfIdentifier(id); isStatic {
 			if err != nil {
 				return builtValue{}, nil, err

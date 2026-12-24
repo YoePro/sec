@@ -1,0 +1,50 @@
+// Compound updates of a receiver field named without `self.`: arithmetic,
+// strings, elements, decimals and constrained values with and without try.
+module main
+type Pct int range 0..100
+type C struct { n: int, p: Pct, f: float64, u: uint8 }
+type D struct { s: string, xs: int[3], o: decimal }
+impl C {
+  init(a: int) { n = a
+    p = 5
+    f = 1.0
+    u = 1
+    n += 2
+    n++
+  }
+  fn A() void { n++
+    n -= 3
+    n *= 2
+    f += 0.5
+    u <<= 2 }
+  fn P(k: int) void { p = 7
+    discard k
+    p += 1 }
+  fn T(k: Pct) bool { 
+    try p += k { Err(_) => { return false } }
+    return true }
+}
+impl D {
+  fn Add() void { s += "b" }
+  fn Self() void { self.s += "c" }
+  fn El() void { xs[1] += 4
+   o += 1.5 }
+}
+fn Strings() int { let mut c := D { s: "a", xs: [1,2,3], o: 1.0 }
+    c.Self()
+    c.Add()
+    c.El()
+    if c.s != "acb" { return 7 }
+    if c.xs[1] != 6 { return 8 }
+    if c.o != 2.5 { return 9 }
+    return 0 }
+fn main() int { let mut c := new C(4)
+    if c.n != 7 { return 1 }
+    c.A()
+    if c.n != 10 || c.f != 1.5 || c.u != 4 { return 2 }
+    c.P(1)
+    if int(c.p) != 8 { return 3 }
+    if !c.T(10) { return 4 }
+    if c.T(90) { return 5 }
+    if int(c.p) != 18 { return 6 }
+    return Strings() }

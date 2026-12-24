@@ -27,6 +27,8 @@ type sequenceSource struct {
 	owner    *PlaceMetadata
 	// fixed is the element count of a fixed array reached as a Place.
 	fixed *big.Int
+	// signedIndex reports a position of a signed source integer type.
+	signedIndex bool
 	// borrow is the element borrow of a `for ref` loop, or nil.
 	borrow *sema.ResolvedSequenceLoopBorrow
 }
@@ -304,14 +306,14 @@ func (fb *functionBuilder) sequenceElementPlace(source sequenceSource, position 
 		predicate, access, failureName = OpPlaceArrayIndexInBounds, OpPlaceArrayElement, "fixed-array-index"
 	}
 	operands := []ValueID{source.value.id, position.id}
-	guard := fb.result(Operation{Kind: predicate, Operands: operands, ReferenceGuard: source.validity, Location: loc}, boolean)
+	guard := fb.result(Operation{Kind: predicate, Operands: operands, ArrayIndexSigned: source.signedIndex, ReferenceGuard: source.validity, Location: loc}, boolean)
 	success, failure := fb.newBlock(), fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{guard.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: loc})
 	fb.current = failure
 	fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: failureName, Location: loc})
 	fb.current = success
 	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: source.element, Mutable: source.mutable})
-	op := Operation{Kind: access, Operands: operands, Place: source.owner, ReferenceGuard: source.validity,
+	op := Operation{Kind: access, Operands: operands, ArrayIndexSigned: source.signedIndex, Place: source.owner, ReferenceGuard: source.validity,
 		ArrayCheckKind: ArrayIndexRuntimeCheck, ArrayProofKind: ArrayIndexProofGuarded, ArrayGuard: guard.id, Location: loc}
 	if !source.dynamic && source.fixed == nil {
 		op.Reference = cloneReferenceMetadata(source.facts)

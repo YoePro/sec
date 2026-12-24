@@ -708,7 +708,7 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 			return err
 		}
 		value := fb.newValue(typeID, ownership, location(parameter.Token))
-		fn.Parameters = append(fn.Parameters, Parameter{Name: parameter.Name, Value: value, Location: location(parameter.Token), Reference: referenceFacts})
+		fn.Parameters = append(fn.Parameters, Parameter{Name: parameter.Name, Value: value, Location: location(parameter.Token), Reference: referenceFacts, Consuming: parameter.Consuming})
 		if referenceFacts != nil {
 			fb.recordReference(value.ID, referenceFacts)
 		}
@@ -2485,6 +2485,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	}
 	if errExpr, ok := expr.(*ast.ErrExpression); ok {
 		return fb.buildResultConstructor(errExpr.Value, expected, false, location(errExpr.Token))
+	}
+	if value, handled, err := fb.buildPackExpression(expr, expected); handled {
+		return value, err
 	}
 	if value, handled, err := fb.p16SliceExpression(expr); handled {
 		return value, err

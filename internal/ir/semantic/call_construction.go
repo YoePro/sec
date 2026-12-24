@@ -166,7 +166,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	// use the separate canonical specialization producer below.
 	// Rules: rules/declarations/functions.md §§28–29;
 	// rules/compiler/semantic_ir.md §27A; rules/platform/ffi.md §26.
-	if !resolved.Function.Extern && resolved.Function.GenericTypePack == "" {
+	if !resolved.Function.Extern && resolved.Function.GenericTypePack == "" && fb.owner.maxPackage < sliceLoweringPackage {
 		for _, parameter := range resolved.Function.Parameters {
 			if parameter.Variadic {
 				return builtValue{}, fb.unsupported("homogeneous native variadic pack call", call.Token)
@@ -235,7 +235,15 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	// Fresh owned arguments stay prepared until the call takes them (P17-16).
 	preparedDepth := len(fb.prepared)
 	defer fb.takePrepared(preparedDepth)
-	argumentValues, argumentActions, err := fb.buildCallArguments(call, resolved.Arguments, parameters)
+	var argumentValues []ValueID
+	var argumentActions []ArgumentAction
+	var pack *packArguments
+	var err error
+	if count := len(parameters); count != 0 && resolved.Function.GenericTypePack == "" && !resolved.Function.Extern && fb.owner.homogeneousPack(parameters[count-1]) {
+		argumentValues, argumentActions, pack, err = fb.buildPackCallArguments(call, resolved.Arguments, parameters)
+	} else {
+		argumentValues, argumentActions, err = fb.buildCallArguments(call, resolved.Arguments, parameters)
+	}
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -270,7 +278,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	if resolved.Function.ReturnType.Kind == sema.VoidType {
 		fb.emit(op)
-		return builtValue{typ: ret}, nil
+		return builtValue{typ: ret}, fb.endPack(pack, call.Token)
 	}
 	if resolved.Function.ReturnType.Kind == sema.ReferenceType || resolved.Function.ReturnType.Kind == sema.StringViewType && fb.owner.maxPackage >= sliceLoweringPackage {
 		// The returned reference carries the caller-side facts Sema
@@ -290,9 +298,12 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		op.Reference = metadata
 		fb.emit(op)
 		fb.recordReference(value.ID, metadata)
-		return builtValue{id: value.ID, typ: ret}, nil
+		return builtValue{id: value.ID, typ: ret}, fb.endPack(pack, call.Token)
 	}
 	value := fb.result(op, ret)
+	if err := fb.endPack(pack, call.Token); err != nil {
+		return builtValue{}, err
+	}
 	if facts, known := fb.owner.analyzer.ResolvedCallOkReferenceOf(call); known && facts.Checkable() {
 		// The success value refers to storage the caller lent.
 		fb.recordOkReference(value.id, referenceMetadataOf(facts))

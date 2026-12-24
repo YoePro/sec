@@ -205,6 +205,8 @@ func (b *builder) demandSpecialization(call *ast.CallExpression, target sema.Fun
 				} else if parameter.Type.ReferenceMutable {
 					mode, prefix = TypePackMutable, "ref mut "
 				}
+				// Each expanded position is one ordinary parameter.
+				parameter.Variadic = false
 				facts.Positions = append(facts.Positions, TypePackPosition{Mode: mode, Location: location(parameter.Token)})
 				parameter.Name = fmt.Sprintf("%s[%d]", parameter.Name, index-fact.FixedCount)
 				// Preserve concrete type spelling and shared/exclusive authority.

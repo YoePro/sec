@@ -628,6 +628,11 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 					base.Mutable = element.Kind == ReferenceType && element.ReferenceMutable
 				}
 			}
+			if _, heterogeneous := typePackElementType(*containerType.Element, "0"); !heterogeneous {
+				// An element of a homogeneous pack may be observed and
+				// borrowed, never changed (functions.md §§ 30-31, 34).
+				elementType, base.Mutable = containerType.Element, false
+			}
 		}
 		if elementType == nil {
 			return Place{}, false

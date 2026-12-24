@@ -16,6 +16,10 @@ import (
 
 // parameterType returns the Semantic IR type and ownership of a parameter.
 func (b *builder) parameterType(parameter sema.FunctionParameter) (TypeID, OwnershipClass, error) {
+	if b.homogeneousPack(parameter) {
+		typeID, _, err := b.internSourceSliceType(packViewType(parameter.Type))
+		return typeID, OwnershipSharedReference, locateUnsupportedType(err, parameter.Token)
+	}
 	if b.maxPackage >= sliceLoweringPackage && sourceSliceType(parameter.Type) {
 		typeID, mutable, err := b.internSourceSliceType(parameter.Type)
 		if err != nil {

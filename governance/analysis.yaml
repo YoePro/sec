@@ -1607,13 +1607,13 @@ integrations:
       - rules/concurrency/concurrency.md
     implemented:
       - "canonical Place, storage and reference identities reach Semantic IR (P15/P16, verified 2026-11-04): Place roots carry Sema's root and storage identities and projection paths, references carry BorrowID/LifetimeID, provenance sets, validity policy and epoch dependency, and the Go verifier and --sec-verify-places/--sec-verify-borrow-semantics check them. Tests: place_borrow_integration_test.go, reference_*_test.go, slice_*_test.go."
+      - "bridge Iterator[T] conformance, Next target, yield/binding/effect/cleanup facts (verified 2026-12-25: Semantic IR takes the resolved Next target, loop borrow and yield cleanup from Sema and stops at a named boundary when one is missing, internal/ir/semantic/iterator_loops.go; native iterator_loop_facts.sec, iterator_owned_values.sec, iterator_temporaries.sec)"
     remaining:
       - make all builders consume immutable resolved Sema/analysis plans rather than rerun AST resolution
       - bridge complete effect summaries and verified guarantees
       - bridge transferability/task/thread lifecycle facts
       - represent task await semantically as TaskOutcome[T] and never as a flow-sensitive direct T result
       - bridge allocation-context/Arena demand and epoch facts
-      - bridge Iterator[T] conformance, Next target, yield/binding/effect/cleanup facts
       - bridge hardware/interrupt selected-plan facts
       - preserve cause/provenance needed for mentor diagnostics
     required_tests:

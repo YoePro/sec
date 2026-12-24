@@ -812,7 +812,7 @@ integrations:
     area: frontend-analysis-and-lowering
     status: partial
     integrated: "2026-08-14"
-    revised: "2026-12-22"
+    revised: "2026-12-25"
     summary: >-
       Tracks revision-2.0 ordinary functions, parameter ownership contracts,
       deterministic call entry, overloads, and native typed variadics. The
@@ -866,6 +866,7 @@ integrations:
       - internal/diagnostics/diagnostics.go
       - internal/ir/semantic/parameter_storage.go
       - internal/sema/receiver_mutability.go
+      - internal/ir/semantic/variadic_packs.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -892,6 +893,12 @@ integrations:
       - internal/sema/receiver_mutability_paths_test.go
       - testdata/build/native/parameter_mutation.sec
       - testdata/build/native/receiver_collections.sec
+      - internal/ir/semantic/variadic_call_boundary_test.go
+      - mlir/test/Dialect/Sec/invalid-consuming-parameter.mlir
+      - testdata/build/native/variadic_packs.sec
+      - testdata/build/native/variadic_pack_methods.sec
+      - testdata/build/native/variadic_pack_elements.sec
+      - testdata/build/native/variadic_pack_forwarding.sec
     implemented:
       - "Implemented 2026-11-21 (MD-117 static pack methods of an explicit generic owner): Box[int].Make(...) and Box[int].Count(...) already resolve, so the recorded `Box.Make is not generic` gap no longer exists; the owner arguments are fixed before the method's own parameters and the ordered pack joins the specialization identity (Box.Count[T=int,...Types<int,bool>], Box.Take[T=bool,...Types<int,uint>], empty pack). Native execution of the struct-returning form waits for struct lowering (P24). TestTypePackStaticMethodsOfExplicitGenericOwner (testdata/generics/type_pack_declarations/generic_owner_explicit_args.sec)."
       - "Implemented 2026-11-21 (MD-117 pack methods on interface owners): confirmed against interfaces.md § 9 and functions.md § 38A(1),(9)(2): a type pack is a method-level generic parameter, which an interface requirement may not introduce because dispatch must stay finite and there is no runtime generic or pack dispatch. The ordinary interface rule already rejects shared, exclusive and owned pack requirements (not S1177), and the parser rejects interface- and type-level packs; TestInterfaceRequirementRejectsTypePack covers the requirement forms."
@@ -949,15 +956,15 @@ integrations:
       - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) named function-type contract enforcement (2026-12-10; functions.md §§ 24-25; T34-T36): nominal compatibility makes an explicit conversion (call form and ConversionExpression) the single value introduction into a named function type, so both conversion sites record the obligation; function values, capturing and non-capturing closures, assignments, arguments, returns and imported types all reach the type only through it. Componentwise strength: a guarantee already declared by the source function type is carried, every other one is proven from each closed target's complete transitive summary (a capturing closure's body summary includes its environment access, not construction/destruction); an open, unknown or unsummarized target, an unsafe context or a merely compatible name cannot strengthen the contract (ProofUnproven); weakening to a type with fewer guarantees forgets them and calls through it see unknown effects again. Stack/reentry components stay behind the S1239 gate and are tracked by analysis.yaml MD-045 named callable-type propagation (TestNamedFunctionTypeIntroductionProvesGuarantees)"
       - "Changed owned by-value parameters run natively (2026-12-22; functions.md § 6): one the body assigns, borrows mutably, iterates or changes through a mutating call, whole or through a field or element, lives in local storage from entry; others stay SSA values. internal/ir/semantic/parameter_storage.go; testdata/build/native/parameter_mutation.sec"
       - "Receiver capability follows every member effect (2026-12-22; impl.md § 8, borrowing.md § 7): a mutating method or collection operation on a stored field or element, a bare call on the implicit self, iteration of a stored iterator, and writes in try handlers, matches and block expressions need a mutable receiver; Append, Clear, Reserve, Insert, Remove, RemoveAt, Reverse, Sort, SortBy and Fill need mutable authority over the collection (S1165). Collections in receiver fields run natively (receiver_collections.sec)"
+      - "preserve forced-consuming parameter modes in Semantic IR parameter ownership, call ArgumentActions, Sec MLIR, and LLVM lowering (2026-12-25: Parameter.Consuming and the argument attribute sec.consuming mark a `->` parameter also when its type is trivial and the call copies it; both verifiers reject it on a borrow; owned arguments move with ArgumentMove. TestForcedConsumingParameterMode, invalid-consuming-parameter.mlir, native variadic_pack_forwarding.sec)"
+      - "implement per-element copy or move transfer for direct variadic arguments and destruction of remaining owned pack elements (2026-12-25: every argument is evaluated before the moves into the pack commit, a failure between arguments destroys the elements already built, and the pack is destroyed once after the call; native variadic_packs.sec, variadic_pack_methods.sec)"
+      - "represent parameter modes, strict argument order, delayed transfer commit, cleanup edges, and native packs explicitly in Semantic IR (2026-12-25: a homogeneous pack is one ArgumentSharedReference operand over a frame-local fixed array, formed after every argument; TestHomogeneousPackIsOneSharedView, TestHomogeneousPackNamedBoundaries. Owned positions of heterogeneous packs stay under frontend.spread)"
+      - "lower calls and native packs through Sec MLIR and LLVM without hidden heap allocation or confusion with foreign varargs (2026-12-25: zero, one or many arguments, Len, index, iteration, element borrows and methods, fixed-array and slice spreads, forwarding, generics, methods and defer bodies run natively; the pack is a shared slice in the caller frame. Native variadic_packs.sec, variadic_pack_methods.sec, variadic_pack_elements.sec, variadic_pack_forwarding.sec)"
     partial:
       - "Started (moved to partial 2026-11-21; the text records the done part and what remains): MD-117 call/Sema completion. Done: a runtime-length source (slice, dynamic array, homogeneous pack) spread into a heterogeneous pack is reported at the spread with that reason instead of a misleading arity mismatch (functions.md § 38A(4)(3), (10)(1); TestTypePackFixedArraySpreadRejections). Remaining: complete contextual literal rules, once-only argument preparation and concrete position/type diagnostics for the remaining forms; runtime-length heterogeneous inference stays rejected. Forwarding targets are tracked under frontend.spread (functions.md §38A; correction §§3,4,10)."
     remaining:
       - "MD-117 reference-holder positions in Semantic IR: an owned pack with a reference element, and for ref or ref values[k] over it which must reborrow instead of forming ref ref T (references.md §3.4(10); correction MD-119 §6(2)), stop at the named boundary shared with ordinary T = ref int; both need reference-typed generic arguments under compiler.monomorphization."
-      - preserve forced-consuming parameter modes in Semantic IR parameter ownership, call ArgumentActions, Sec MLIR, and LLVM lowering; first-class callable type identity and source invocation are complete under frontend.lambda-functions-v2
-      - implement per-element copy or move transfer for direct variadic arguments and destruction of remaining owned pack elements
       - "complete interface conformance for every parameter ownership and variadic contract (receiver capability is inferred from every member effect since 2026-12-22)"
-      - represent parameter modes, strict argument order, delayed transfer commit, cleanup edges, and native packs explicitly in Semantic IR
-      - lower calls and native packs through Sec MLIR and LLVM without hidden heap allocation or confusion with foreign varargs; homogeneous native ...T calls currently stop at the source-located homogeneous native variadic pack call boundary, including zero/one/many arguments. Their pack representation, argument expansion and read/index/iteration/spread behavior remain here; ordinary and concrete heterogeneous-pack overload identity is complete under frontend.function-overload-backend-identity
       - add exact revision-2.0 diagnostics and the full parser, Sema, ownership, formatter, LSP, Semantic IR, ABI, and backend test matrix from functions.md
     required_tests:
       - "MD-045 T34: Capturing closure assigned to named callable type -> Accepted only with invocation proof and ordinary type compatibility."
@@ -2315,7 +2322,7 @@ integrations:
     area: frontend-analysis-and-semantic-ir
     status: partial
     integrated: "2026-08-13"
-    revised: "2026-11-01"
+    revised: "2026-12-25"
     summary: >-
       Tracks canonical postfix spread parsing and fixed-array call, fixed-array
       literal, and same-type struct spread semantics without hidden moves or
@@ -2338,6 +2345,7 @@ integrations:
       - internal/parser/spread.go
       - internal/sema/type_pack_spreads.go
       - internal/ir/semantic/pack_loops.go
+      - internal/ir/semantic/variadic_packs.go
     tests:
       - internal/lexer/lexer_test.go
       - internal/parser/parser_test.go
@@ -2357,6 +2365,9 @@ integrations:
       - testdata/sema/spread_invalid.sec
       - testdata/generics/type_pack_declarations/spread_forward_owned.sec
       - testdata/generics/type_pack_declarations/spread_forward_references.sec
+      - testdata/build/native/variadic_packs.sec
+      - testdata/build/native/variadic_pack_forwarding.sec
+      - internal/ir/semantic/variadic_call_boundary_test.go
     implemented:
       - "Implemented 2026-11-21 (MD-117 fixed-array spread into a heterogeneous pack; internal/sema/type_pack_calls.go): a fixed-size array spread has a compile-time count and element type, so its indexed copies infer owned pack positions like separate arguments, mixed with ordinary arguments, other fixed-array spreads and a fixed prefix (spread.md §§ 4-4.3; functions.md § 38A(4)(2)). Each source, including a call, is evaluated once and read by constant proven-safe array.extract in Semantic IR. A borrowed pack position reports S1239 exactly like a fixed-array spread into ordinary ref parameters; move-only elements stay rejected. Forwarding an enclosing pack together with an array spread is still the separate forwarding-target item. Native execution waits for array lowering (P24). Tests: TestTypePackAcceptsFixedArraySpread, TestTypePackFixedArraySpreadRejections, TestTypePackFixedArraySpreadSpecializes; TestSharedTypePackChecksAndBoundaries now expects S1239 for shared_fixed_spread_boundary.sec."
       - postfix expression... syntax in call arguments, fixed-array literals, and struct literal entries
@@ -2375,12 +2386,13 @@ integrations:
       - "Spread parser recovery (2026-10-29): permanent prefix, repeated, missing-source and out-of-context fixtures verify progress, explicit invalid nodes, preserved sibling statements and following functions. Repeated postfix markers now produce one focused P2007 invalid postfix node retaining the already parsed spread and its real source; further repeated markers record exact skipped-token recovery without consuming the list closer. Complete standalone spread remains in the AST for Sema, which rejects both let and return uses rather than accepting an expansion as a value."
       - "Semantic IR for ordinary call spreads: fixed-array and homogeneous pack call spreads, including <-values... of a homogeneous pack and forwarding a heterogeneous pack into a homogeneous parameter, are checked by Sema and stop at a named unsupported-lowering boundary; exactly-once evaluation and indexed copies still need their operation (spread.md §12; semantic_ir.md §27A(1)). (2026-12-23: 2026-12-23: the fixed-array part is done; the source is evaluated once and its elements are indexed copies, also natively (fixture pack_forwarding))"
       - "Executable reference pack forwarding: ref and ref mut forwarding reach verified Sec MLIR; native execution waits for P24 references, as all references do. (2026-12-23: 2026-12-23: ref and ref mut packs forward natively, and the forwarding call passes the allocation context its selected callee needs. Test: native fixture pack_forwarding)"
+      - "Semantic IR for call spreads of a homogeneous pack, including <-values... of trivially destructible elements, and forwarding a heterogeneous pack into a homogeneous parameter (2026-12-25: a spread that is the whole pack lends the source view; expanded positions become the elements of the one receiving pack; native variadic_packs.sec, variadic_pack_forwarding.sec)"
+      - "support runtime-length sequence spread only if a separate runtime-arity destination rule defines it (2026-12-25: spread.md § 4.1 and functions.md § 35 name the native ...T parameter as that destination; slices and dynamic arrays spread into it natively, fixed-arity destinations stay rejected; native variadic_packs.sec, variadic_pack_methods.sec)"
     remaining:
       - "MD-117 forwarding targets not yet represented, each reporting S1177 instead of ordinary generic semantics (functions.md §38A(4)(5),(7)): interface dispatch; a method consuming its receiver; overloads with different result types, receiver modes or modes for an ordinary argument; an ordinary argument after a pack spread that must move or borrow into a non-variadic target; an array or slice spread in the same call as a pack spread; a callee returning a value that contains a reference; a result type depending on the pack."
       - "MD-117 forward specialization proofs through generic calls: Sema proves forwards reached by direct concrete calls and forward chains. A chain entered from a template body through a call with generic or per-position arguments, such as Inner(value) inside a pack loop or Forward(x) in a [T] body, is proved by Semantic IR when it becomes concrete, as an unsupported-lowering error rather than a source diagnostic at check time (functions.md §38A(4)(6),(10)(2))."
-      - "Semantic IR for call spreads of a homogeneous pack, including <-values..., and forwarding a heterogeneous pack into a homogeneous parameter: both need the homogeneous native variadic pack representation, which stops at a named boundary (spread.md § 12; semantic_ir.md § 27A(1))"
       - "Owned moved pack forwarding with cleanup: a forward of move-only or destructible elements is accepted by Sema but needs ownership-sensitive pack positions in Semantic IR (frontend.functions-v2, monomorphization.md §11)."
-      - support runtime-length sequence spread only if a separate runtime-arity destination rule defines it
+      - "Homogeneous pack spreads that stop at a named Semantic IR boundary (2026-12-25): a runtime-length spread beside other arguments of the same pack needs runtime-sized frame storage (spread.md § 4.1, functions.md § 35), and <-values... of owned elements needs the receiver to destroy the pack at its own exit (spread.md § 4.4)"
     verification:
       - command: go test ./internal/parser -count=1 -timeout=180s; go vet ./internal/parser ./internal/sema
         result: "passed on 2026-10-29: complete parser suite 91.443s and vet clean, including recovery robustness/progress tests and new spread fixtures. Complete Sema suite passed separately in 14.414s."

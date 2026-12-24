@@ -676,6 +676,10 @@ type Parameter struct {
 	// slice parameter (package15.md §59; package16.md §§31,44,64).
 	// It is nil for other parameters.
 	Reference *ReferenceMetadata
+	// Consuming marks a forced-consuming `->` parameter: the callee owns the
+	// argument whatever the body does with it, also when its type is trivial
+	// and the call's action a copy (functions.md §§ 9-10, 18).
+	Consuming bool `json:",omitempty"`
 }
 type Value struct {
 	ID        ValueID

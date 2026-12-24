@@ -1,0 +1,68 @@
+// A homogeneous pack is one bounded view of the arguments of its call: it is
+// counted, indexed, iterated, forwarded and spread, and owned elements are
+// destroyed once after the call (functions.md §§ 28-35, spread.md § 4).
+module main
+type P struct { x: int, y: int }
+type H struct { id: int }
+static let mut Freed: int := 0
+impl H { free { Freed = Freed * 10 + id } }
+fn Sum(values: ...int) int {
+    let mut total := 0
+    for v in values { total += v }
+    return total
+}
+fn Count(values: ...int) uint { return values.Len }
+fn At(i: int, values: ...int) int { return values[i] }
+fn Weighted(scale: int, values: ...int) int {
+    let mut total := 0
+    for i, v in values { total += (i + 1) * v * scale }
+    return total
+}
+fn Relay(values: ...int) int { return Sum(values...) + At(0, values...) }
+fn Pts(values: ...P) int { return values[0].x + values[1].y }
+fn Ids(values: ...H) int {
+    if Freed != 0 { return -1 }
+    return values[0].id + values[1].id
+}
+fn Text(parts: ...string) string {
+    let mut out := ""
+    for p in parts { out += p }
+    return out
+}
+fn Largest[T](first: T, rest: ...T) uint { discard first
+    return rest.Len }
+fn Rec(n: int, values: ...int) int {
+    if n == 0 { return Sum(values...) }
+    return Rec(n - 1, values...) + 1
+}
+fn main() int {
+    if Sum() != 0 { return 1 }
+    if Sum(4) != 4 { return 2 }
+    if Sum(1, 2, 3) != 6 { return 3 }
+    if Count() != 0 || Count(5, 6) != 2 { return 4 }
+    if At(1, 7, 8, 9) != 8 { return 5 }
+    if Weighted(2, 1, 2, 3) != 28 { return 6 }
+    if Relay(4, 5, 6) != 19 { return 7 }
+    let a: int[3] := [10, 20, 30]
+    if Sum(1, a..., 2) != 63 { return 8 }
+    if Sum(a..., a...) != 120 { return 9 }
+    if Sum((ref a[1..])...) != 50 { return 10 }
+    if Pts(P { x: 1, y: 2 }, P { x: 3, y: 4 }) != 5 { return 11 }
+    let h := H { id: 1 }
+    if Ids(<-h, H { id: 2 }) != 3 { return 12 }
+    if Freed != 21 && Freed != 12 { return 13 }
+    if Text("a", "b", "c") != "abc" { return 14 }
+    if Largest(1, 2, 3) != 2 || Largest(true) != 0 { return 15 }
+    if Rec(3, 1, 1) != 5 { return 16 }
+    let mut total := 0
+    let mut i := 0
+    while i < 3 { total += Sum(i, i)
+        i += 1 }
+    if total != 6 { return 17 }
+    let mut d: int[] := []
+    discard d.Append(4)
+    discard d.Append(5)
+    if Sum(d...) != 9 { return 18 }
+    if d[1] != 5 { return 19 }
+    return 0
+}

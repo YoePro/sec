@@ -1,0 +1,23 @@
+// Pack elements as places: nested fields, element methods, strings and Options.
+module main
+type H struct { id: int }
+impl H { free { } 
+  fn Id() int { return id } }
+type Inner struct { p: int }
+type Rec struct { name: string, inn: Inner, h: H }
+fn A(values: ...Rec) int { 
+  if values[0].name != "x" { return -1 }
+  return values[0].inn.p + values[1].h.Id() + values[1].h.id }
+fn Each(values: ...H) int { let mut t := 0
+  for i in 0..2 { t += values[i].id }
+  return t }
+fn Opt(values: ...Option[int]) int { let mut t := 0
+  for v in values { match v { Some(x) => { t += x }
+     None => { t += 100 } } }
+  return t }
+fn main() int {
+  if A(Rec { name: "x", inn: Inner { p: 1 }, h: H { id: 2 } }, Rec { name: "y", inn: Inner { p: 3 }, h: H { id: 4 } }) != 9 { return 1 }
+  if Each(H { id: 1 }, H { id: 2 }, H { id: 3 }) != 6 { return 2 }
+  if Opt(Some(3), None) != 103 { return 3 }
+  return 0
+}

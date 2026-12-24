@@ -210,18 +210,25 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 			return err
 		}
 		fmt.Fprintf(&e.out, "%s: %s", valueName(parameter.Value.ID), typeText)
+		var attributes []string
 		if scalarKind, ok := e.scalarKind(parameter.Value.Type); ok {
-			fmt.Fprintf(&e.out, " {sec.scalar_kind = %s}", mlirString(scalarKind))
+			attributes = append(attributes, "sec.scalar_kind = "+mlirString(scalarKind))
 		}
 		if parameter.Reference != nil {
 			if err := validateReferenceFacts(parameter.Reference, function.ID); err != nil {
 				return err
 			}
-			fmt.Fprintf(&e.out, " {%s}", referenceDictionary(parameter.Reference))
+			attributes = append(attributes, referenceDictionary(parameter.Reference))
 		}
 		if parameter.HiddenAllocationContext {
 			// P19 section 108: the marked compiler-hidden capability input.
-			e.out.WriteString(" {sec.hidden_allocation_context = true}")
+			attributes = append(attributes, "sec.hidden_allocation_context = true")
+		}
+		if parameter.Consuming {
+			attributes = append(attributes, "sec.consuming = true")
+		}
+		if len(attributes) != 0 {
+			fmt.Fprintf(&e.out, " {%s}", strings.Join(attributes, ", "))
 		}
 	}
 	e.out.WriteByte(')')

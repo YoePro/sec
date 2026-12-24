@@ -51,6 +51,9 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 	// rules/memory/destruction.md §§3.3(2), 15: post-Sema policy must
 	// retain an explicit lifecycle contract even at a recursive type edge.
 	result.CustomFree = typ.CustomFree
+	// A constrained type reached only through a receiver or place fact keeps
+	// its contracts: every consumer checks the same values (contracts.md § 13).
+	result.Contracts = snapshotContracts(typ.Contracts)
 	key := ""
 	if typ.Named && typ.Name != "" {
 		// Box[Box[int]] contains two distinct finite instances, not a

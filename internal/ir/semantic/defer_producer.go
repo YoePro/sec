@@ -392,7 +392,7 @@ func (fb *functionBuilder) capturedReferent(holder *ast.Identifier) (builtValue,
 // verifyHolderReads keeps a holder read out of a defer capture a reference
 // holder: it is validated, dereferenced, reborrowed, copied when shared or
 // compared, and never escapes as an ordinary value (P17-41).
-func verifyHolderReads(fn *Function) error {
+func verifyHolderReads(types *TypeTable, fn *Function) error {
 	holders := map[ValueID]bool{}
 	storageRoots := map[ValueID]bool{}
 	var walk func(blocks []*Block) error
@@ -408,8 +408,12 @@ func verifyHolderReads(fn *Function) error {
 				if op.Kind == OpPlaceRead && op.PlaceReadMode == PlaceReadHolder && len(op.Results) == 1 {
 					holders[op.Results[0].ID] = true
 					// A defer capture holds only a dynamic-epoch holder; a
-					// proven holder is read only from its mutable storage.
-					if op.Reference != nil && op.Reference.Validity != ReferenceDynamicEpoch && !storageRoots[op.Operands[0]] {
+					// proven holder is read only from its mutable storage. A
+					// bounded view has no single referent Place, so a defer
+					// captures its holder whatever its validity.
+					held, _ := types.Lookup(op.Results[0].Type)
+					view := held.Kind == TypeSharedSlice || held.Kind == TypeMutableSlice
+					if op.Reference != nil && !view && op.Reference.Validity != ReferenceDynamicEpoch && !storageRoots[op.Operands[0]] {
 						return fmt.Errorf("place.read holder of a proven reference from a capture; a defer captures only a dynamic-epoch reference holder")
 					}
 				}

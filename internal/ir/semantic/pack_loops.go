@@ -246,7 +246,19 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 	if plan == nil {
 		return builtValue{}, fb.unsupported("pack forwarding without resolved prepared arguments", call.Token)
 	}
-	if len(parameters) != len(plan.Expanded) {
+	// Positions beyond the fixed parameters of a homogeneous `...T` callee
+	// become the elements of the one pack it receives (functions.md § 35).
+	var pack *packArguments
+	fixed := len(parameters)
+	if fixed != 0 && !resolved.Function.Extern && resolved.Function.GenericTypePack == "" && fb.owner.homogeneousPack(parameters[fixed-1]) {
+		fixed--
+		element := fb.owner.concreteType(parameters[fixed].Type)
+		typ, err := fb.owner.internType(element)
+		if err != nil {
+			return builtValue{}, locateUnsupportedType(err, call.Token)
+		}
+		pack = &packArguments{element: element, typ: typ, cancels: len(fb.pendingArgumentCancels)}
+	} else if len(parameters) != len(plan.Expanded) {
 		return builtValue{}, fb.unsupported("pack forwarding into a homogeneous variadic parameter", call.Token)
 	}
 	facts := &PackForwardFacts{Parameter: spec.facts.Parameter, Consuming: resolved.Consuming}
@@ -269,7 +281,11 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 		if argument.Source < 0 || argument.Source >= len(plan.Sources) || argument.RuntimeSpread {
 			return builtValue{}, fb.unsupported("invalid prepared pack argument source", call.Token)
 		}
-		expected, err := fb.owner.internType(parameters[index].Type)
+		parameter := parameters[min(index, len(parameters)-1)]
+		expected, err := fb.owner.internType(fb.owner.concreteType(parameter.Type))
+		if pack != nil && index >= fixed {
+			expected, err = pack.typ, nil
+		}
 		if err != nil {
 			return builtValue{}, err
 		}
@@ -293,12 +309,25 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 		if value.typ != expected {
 			return builtValue{}, fb.unsupported("pack forwarding argument whose type differs from its parameter", call.Token)
 		}
+		if pack != nil && index >= fixed {
+			pack.values = append(pack.values, value.id)
+			continue
+		}
 		if !isReference {
 			action = ArgumentCopyTrivial
 		}
 		operands = append(operands, value.id)
 		actions = append(actions, action)
 		facts.Positions = append(facts.Positions, int(argument.ElementIndex))
+	}
+	if pack != nil {
+		// The callee sees one ordinary pack, no expanded positions.
+		facts = nil
+		view, err := fb.storePack(pack, call.Token)
+		if err != nil {
+			return builtValue{}, err
+		}
+		operands, actions = append(operands, view.id), append(actions, ArgumentSharedReference)
 	}
 	ret, err := fb.owner.internSignatureType(returnType)
 	if err != nil {
@@ -308,7 +337,7 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 	if err := fb.forwardAllocationContext(&op, resolved.Function, call.Token); err != nil {
 		return builtValue{}, err
 	}
-	for len(facts.Positions) < len(op.Operands) {
+	for facts != nil && len(facts.Positions) < len(op.Operands) {
 		// The hidden allocation context comes from no pack position.
 		facts.Positions = append([]int{-1}, facts.Positions...)
 	}

@@ -4157,17 +4157,33 @@ integrations:
     area: llvm-handoff-executable-vertical-slices
     status: partial
     integrated: "2026-11-30"
+    revised: "2026-12-25"
     summary: >-
       SEC-MLIR-P27 (LLVM dialect handoff and executable vertical slices).
       Governance entry created 2026-11-30 at the owner's request to receive
       items that need executable provider-backed behavior: the qualified
       sec.system-heap.v1 provider (MD-151 runtime adapter and target-run
       qualification) is an executable concern, so earlier packages keep only
-      their logical allocation plans.
+      their logical allocation plans. LLVM handoff verification, object
+      qualification and failure-atomic stage publication are tracked here too.
     rules:
       - rules/mlir/packages/sec-mlir-dialect_package27.md
       - rules/platform/target_profiles.md
+    code:
+      - internal/mlir/llvm_verification.go
+      - internal/mlir/object_verification.go
+      - internal/mlir/toolchain.go
+      - internal/linking/driver.go
+    tests:
+      - internal/mlir/llvm_verification_test.go
+      - internal/mlir/object_verification_test.go
+      - cmd/compiler/build_publication_test.go
+      - cmd/compiler/link_failure_diagnostics_test.go
+      - internal/linking/driver_test.go
     implemented:
+      - "P27-26 failure-atomic artifact publication (2026-12-25; P27 §§17-18,34,40): LLVM translation now publishes a verified same-directory temporary candidate by rename, preserving previous output on translation, target/layout or verifier failure. Existing P27-15 object staging and linker candidate verification complete the S0 stage-publication path. Source-build regressions inject translation rejection, a foreign LLVM code generator, partial linker failure and false successful linking, covering absent and existing artifacts and staging cleanup. The object version/revision/build-directory and linking publication matrices are retained. Package-wide handoff verification and complete LinkPlan artifact checks remain separately owned."
+      - "P27-15 object qualification (2026-12-25; P27 §§17-18,34,36,40): CompileObject requires matching real build directories and exact reported LLVM version/revision for mlir-translate and llc, and checks the requested triple against LLVM IR. ELF, Mach-O and COFF outputs must be relocatable objects with the selected machine, width and byte order; unknown formats/architectures fail closed. Verified temporary objects are renamed into place only on success, preserving previous output on failure. Tests generate real ELF-32/64, Mach-O and COFF objects and reject mixed tools, bad IR target, malformed/wrong-target output and ELF executables. Publication regressions followed in P27-26; package-wide handoff checks remain P27-07."
+      - "P27-14 LLVM IR verification (2026-12-24; P27 §§16–18,34,36): TranslateToLLVMIR checks target triple and data-layout parity before returning, obtains an omitted layout from the selected target backend, and runs the LLVM verifier through sibling llc with -disable-verify=false -filetype=null. Failed output is removed. Tests cover rejected triples/layouts, verifier failure, absent sibling verifier, and actual 32/64-bit x86 translation. Object tool-version binding and qualification followed in P27-15."
       - "Hosted implicit allocation context on the native track (closed 2026-12-22; moved from P23 on 2026-12-13; P19 §§ 52-58, 60, 132; allocation.md § 28A(4); target_profiles.md § 41A): functions that materialize runtime strings take the hidden !sec.alloc_context first and forward it, the entry root produces it with sec.alloc_context.target, which lowers to an implicit Arena over malloc/free released once at each return, and the readiness gate admits exactly those string facts. Provider qualification (sec.system-heap.v1, MD-151) stays with the other items here. P23-31/39/41 close with it. Tests: TestStringConcatenationRuns (refused chunk), TestStringConcatenationOrderRuns (order, once, fallible stop), TestStringConcatenationLengthOverflow (executed overflow), lit strings-concat.mlir."
     remaining:
       - "Split from P19-28 (2026-11-30, owner): per-callable and call-site provider requirement and provider effects in the call graph and effect facts (P19 §§ 136-137), once sec.system-heap.v1 provider facts exist (MD-151)"
@@ -4178,3 +4194,10 @@ integrations:
       - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-32 remainder (§ 150): the alignment-invalid provider case needs the system-heap qualified maximum alignment (target_profiles.md § 41A(5)) from the sec.system-heap.v1 provider implementation (platform.target-profiles MD-151 items; MD-151 decided 2026-11-24)"
       - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-33 remainder (§ 151 rows \"growable segment success\" and \"growable provider failure\"), narrowed 2026-12-21: growable New of a scalar T now lowers natively over the interim hosted provider (fresh nonrelocating chunks, OutOfMemory on a refused chunk with nothing changed; allocation.yaml lowering.allocation 2026-12-21 Growable entry); growable Alloc and both rows on the qualified sec.system-heap.v1 provider implementation (platform.target-profiles MD-151 items; MD-151 decided 2026-11-24) remain; the fixed rows, unchanged state/epoch, valid old allocations and no partial publication are implemented"
       - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-35 remainder (§ 153 rows \"owned Release reclaims provider backing\" and \"target-provided Release follows provider plan\"): need owned creation and Release through the sec.system-heap.v1 provider implementation (platform.target-profiles MD-151 items; MD-151 decided 2026-11-24) (every chunk released exactly once, arena.md § 35(5))"
+    verification:
+      - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 4 ./internal/mlir -count=1; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 4 ./cmd/compiler -run 'TestNativeTrackBuildsAndRuns/(add|loop|overflow_trap)$' -count=1 -v
+        result: "Passed 2026-12-24: complete native-enabled internal/mlir suite (59.837s), go vet, real x86-32/x86-64 LLVM translation, real rejection of invalid LLVM IR, fake-tool mismatch/failure tests, native scalar add/loop and overflow trap (7.172s). P27-14 closed and credited here. It was previously only in the package TODO, so implemented 1 to 2 and remaining 8 to 8. P27-15 remains open for LLVM build identity and object qualification."
+      - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 1 ./internal/mlir -count=1; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 1 ./cmd/compiler -run 'TestNativeTrackBuildsAndRuns/(add|loop|overflow_trap)$' -count=1 -v; go vet -p 1 ./internal/mlir
+        result: "Passed 2026-12-25 (LLVM 24.0.0git): full native-enabled internal/mlir 76.770s, compiler native add/loop/overflow trap 19.152s, final focused object tests 0.106s and vet. Both native suites used 2 GiB MemoryMax, no swap, GOMAXPROCS=2 and GOMEMLIMIT=384MiB. Real ELF-32/ELF-64, Mach-O and COFF objects passed; foreign code was not executed. Wrong versions/revisions, different resolved build directories, missing version identity, target overrides, failed/malformed/wrong-target objects and ELF executables were rejected. Existing output and temporary-output cleanup verified. P27-15 closed: package TODO unchecked 22 to 21, owner implemented 2 to 3 and remaining 8 to 8 (point previously only in TODO). P27-26 stays open for linked-artifact publication and full toolchain qualification; no full repository suite or CMake/lit rerun."
+      - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 1 ./internal/mlir ./internal/linking -count=1; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 1 ./cmd/compiler -run 'Test(BuildPublicationBoundaries|BuildLinkFailureDiagnostics|RetainedSecMLIRIsVerified)$|TestNativeTrackBuildsAndRuns/(add|loop|overflow_trap)$' -count=1 -v; go vet -p 1 ./internal/mlir ./cmd/compiler
+        result: "Passed 2026-12-25: complete native-enabled internal/mlir 113.054s and internal/linking 2.673s; focused compiler suite 127.224s including all eight new publication cases, existing link failure diagnostics, retained verified Sec MLIR, native add/loop/overflow trap. Focused IR/object qualification tests passed 0.351s and vet passed. Both native runs used systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Failures preserve previous output, do not publish absent destinations and remove staging files; early rejection never invokes the linker. P27-26 closed: package TODO unchecked 21 to 20, owner implemented 3 to 4, remaining 8 unchanged because this point was previously TODO-only; lowering.yaml remaining 47 unchanged. No full repository, CMake/lit or complete LinkPlan artifact-conformance claim."

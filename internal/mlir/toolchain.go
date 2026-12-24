@@ -36,12 +36,30 @@ func NewToolchain(binDir string) Toolchain {
 	}
 }
 
+// TranslateToLLVMIR translates and verifies the selected target module, then
+// atomically publishes it without changing previous output on failure.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package27.md §§16–18,34,36.
 func (t Toolchain) TranslateToLLVMIR(mlirPath string, llvmPath string) error {
-	args := []string{"--mlir-to-llvmir", mlirPath, "-o", llvmPath}
+	file, err := os.CreateTemp(filepath.Dir(llvmPath), ".sec-llvm-*.ll")
+	if err != nil {
+		return err
+	}
+	candidate := file.Name()
+	defer os.Remove(candidate)
+	if err := file.Close(); err != nil {
+		return err
+	}
+	args := []string{"--mlir-to-llvmir", mlirPath, "-o", candidate}
 	if err := t.run("mlir-translate", args...); err != nil {
 		return err
 	}
-	return nameLLVMModule(mlirPath, llvmPath)
+	if err := nameLLVMModule(mlirPath, candidate); err != nil {
+		return err
+	}
+	if err := t.verifyTranslatedLLVM(mlirPath, candidate); err != nil {
+		return err
+	}
+	return os.Rename(candidate, llvmPath)
 }
 
 // nameLLVMModule gives translated LLVM IR the Sec module identity that the
@@ -81,9 +99,37 @@ var llvmDialectModuleName = regexp.MustCompile(`(?m)^module @(?:([A-Za-z_][A-Za-
 // LLVM build as mlir-translate. Textual LLVM IR is version-specific, so it
 // never crosses into a differently versioned tool; the system C driver only
 // links the object (position-independent, for default PIE links).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package27.md §§17–18,34,36,40.
 func (t Toolchain) CompileObject(llvmPath string, objectPath string, triple string) error {
-	args := []string{"-filetype=obj", "-relocation-model=pic", "-mtriple=" + triple, llvmPath, "-o", objectPath}
-	return t.run("llc", args...)
+	llc, err := t.matchingLLVMCodegen()
+	if err != nil {
+		return err
+	}
+	source, err := os.ReadFile(llvmPath)
+	if err != nil {
+		return err
+	}
+	if declared := llvmTriple.FindSubmatch(source); declared == nil || string(declared[1]) != triple {
+		return fmt.Errorf("LLVM object target differs from the translated module target")
+	}
+	// Publish only an inspected object; leave any previous successful output
+	// intact on tool failure, malformed output or an incompatible target.
+	file, err := os.CreateTemp(filepath.Dir(objectPath), ".sec-object-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if err := file.Close(); err != nil {
+		return err
+	}
+	args := []string{"-filetype=obj", "-relocation-model=pic", "-mtriple=" + triple, llvmPath, "-o", file.Name()}
+	if err := t.run(llc, args...); err != nil {
+		return err
+	}
+	if err := verifyTargetObject(file.Name(), triple); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), objectPath)
 }
 
 // VerifySec parses and verifies Sec-dialect MLIR with the Sec-aware driver.
@@ -284,6 +330,9 @@ func (t Toolchain) run(tool string, args ...string) error {
 }
 
 func (t Toolchain) toolPath(name string) (string, error) {
+	if filepath.IsAbs(name) {
+		return name, nil
+	}
 	if t.BinDir != "" {
 		path := filepath.Join(t.BinDir, name)
 		if info, err := os.Stat(path); err == nil && !info.IsDir() {

@@ -473,6 +473,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 		if isRawPointerType(module.Types, p.Value.Type) && p.Reference != nil {
 			return fmt.Errorf("raw-pointer parameter %s carries safe-reference facts", p.Name)
 		}
+		if p.Consuming && directSafeReferenceType(module.Types, p.Value.Type) {
+			return fmt.Errorf("consuming parameter %s borrows its argument (functions.md § 10)", p.Name)
+		}
 		if err := addValue(module.Types, values, p.Value); err != nil {
 			return err
 		}
@@ -673,7 +676,7 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyEmptyStorageReads(fn); err != nil {
 		return err
 	}
-	if err := verifyHolderReads(fn); err != nil {
+	if err := verifyHolderReads(module.Types, fn); err != nil {
 		return err
 	}
 	if err := verifyHolderStorageJoins(fn); err != nil {

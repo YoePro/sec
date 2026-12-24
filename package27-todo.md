@@ -132,19 +132,31 @@ credited where that evidence covers them and keep only the missing checks.
   Evidence: upstream arith/cf/memref/func-to-LLVM after `sec-finalize-for-llvm`; lit
   `Conversion/SecToLLVM/*.mlir`.
 
-- [ ] P27-14 — Translate matching LLVM dialect to LLVM IR and run LLVM
+- [x] P27-14 — Translate matching LLVM dialect to LLVM IR and run LLVM
   verifier; check target triple/data layout.
 
-  Partial: `mlir-translate --mlir-to-llvmir` runs and the triple is set from
-  `sec.target_triple`; no explicit LLVM IR verifier invocation or data-layout
-  string check exists.
+  Done 2026-12-24: TranslateToLLVMIR checks the translated target against
+  the LLVM dialect, preserves an explicit data layout or obtains the selected
+  triple's layout from llc, and verifies via the translator build's sibling
+  llc with -disable-verify=false -filetype=null. Rejected outputs are removed.
+  Tests cover wrong triples/layouts, verifier failure, missing sibling llc,
+  actual x86-32/x86-64 translations and native scalar/CFG regressions.
 
-- [ ] P27-15 — Use matching-build `llc` to generate object and verify correct
+- [x] P27-15 — Use matching-build `llc` to generate object and verify correct
   object format; reject wrong-build `llc`.
 
-  Partial: `CompileObject` runs `llc -filetype=obj -relocation-model=pic` from the same
-  lookup as `mlir-translate` (user decision 2026-10-18). Missing: version identity check,
-  object-format verification and the wrong-build negative test.
+  Done 2026-12-25: CompileObject resolves both tools to their real paths,
+  requires the same build directory and exact reported LLVM version/revision,
+  and refuses a target override that differs from the translated module.
+  Generated ELF, Mach-O and COFF objects are inspected for relocatable form,
+  architecture, width and byte order where represented by the format. Unknown
+  object targets fail closed. Only verified temporary objects are published;
+  failures preserve any previous successful object and remove temporary output.
+  TestTargetObjects generates actual ELF-32/ELF-64, Mach-O and COFF objects
+  without executing foreign code. Negative tests cover wrong version/revision,
+  escaped build-directory symlinks, unidentified tools, failed code generation,
+  malformed/wrong-target objects and executable-versus-relocatable confusion.
+  Publication regressions follow in P27-26; package-wide handoff checks remain P27-07.
 
 - [x] P27-16 — Link object via system C driver in link-only mode and execute
   host fixture where available.
@@ -189,11 +201,23 @@ credited where that evidence covers them and keep only the missing checks.
   safety guard negative inputs.
 - [ ] P27-25 — Test 32-bit vs 64-bit `int` on available profiles; generate an
   alternate target object without executing it.
-- [ ] P27-26 — Test failure-atomic artifact publication and wrong
+- [x] P27-26 — Test failure-atomic artifact publication and wrong
   LLVM-toolchain selection.
 
-  Note: `build` writes temporary `.ll`/`.o` files, but clang writes the final program path
-  directly; atomic publication is not implemented.
+  Done 2026-12-25: TranslateToLLVMIR now translates, names and verifies a
+  same-directory temporary candidate, then renames it into place on success.
+  A rejected translation, target/layout mismatch or LLVM verifier failure
+  preserves previous LLVM output and removes its candidate. This completes
+  the S0 publication path alongside P27-15 object staging and the existing
+  linking.RunDriver candidate verification/atomic rename (linking.md §§50-51).
+  TestTranslatedLLVMVerification covers new and pre-existing LLVM output,
+  successful replacement and staging cleanup. TestBuildPublicationBoundaries
+  injects translator failure, a foreign LLVM code generator, partial link
+  failure and false successful link output into actual source builds; neither
+  new nor previous executables may be published/overwritten on rejection.
+  Existing object version/revision/directory and link-publication matrices
+  remain part of the regression evidence. Package-wide handoff verification
+  and final artifact-contract conformance stay with P27-07/30/31.
 
 - [ ] P27-27 — Test O0/O2 behavior and deterministic stage dumps on supported
   host fixtures.

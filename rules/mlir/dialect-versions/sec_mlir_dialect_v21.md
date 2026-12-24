@@ -99,3 +99,11 @@ Register `--sec-verify-call-abi-plans`, `--sec-verify-abi-lowering`, `--sec-veri
 ## § 16. No LLVM reclassification
 
 The schema is target-neutral physical ABI transport. No `LLVM::CallOp`/`llvm.call` is required in P25; a later lowering merely maps verified `CallABIPlan` to exact target IR encoding. Unverified ABI types or unknown selected target fail closed.
+
+## § 17. Forced-consuming parameters
+
+The function argument attribute `sec.consuming = true` marks a `->` parameter
+(`rules/declarations/functions.md` §§ 9–10). It keeps the ownership mode visible
+when the parameter type is trivial and the call action is a copy. It is absent
+from every other parameter, and `= false` or a reference, slice or view
+argument is invalid. It has no effect on the physical ABI.

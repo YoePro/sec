@@ -99,6 +99,38 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Codex release — P27-26 artifact publication (2026-12-25)
+
+Released internal/mlir/{toolchain.go,llvm_verification.go,
+llvm_verification_test.go}, cmd/compiler/build_publication_test.go,
+package27-todo.md and lowering.yaml. TranslateToLLVMIR now publishes only
+its verified same-directory candidate by rename; errors preserve old LLVM IR.
+The obsolete delete-on-error helper was removed. Source-build tests cover
+translator rejection, foreign LLVM selection, partial linker failure and
+false successful linking, with absent/existing output and staging cleanup.
+Existing object staging/version checks and linking.RunDriver atomic publication
+are reused. Full native-enabled internal/mlir 113.054s and linking 2.673s pass;
+compiler selection 127.224s passes, including all eight new cases and actual
+add/loop/overflow traps. Vet passes. Both native runs used 2 GiB MemoryMax,
+no swap, GOMAXPROCS=2. P27 TODO unchecked 21 to 20; owner implemented 3 to 4,
+remaining 8 unchanged (previously TODO-only). No Semantic IR, C++, Sec,
+linker production or Claude-owned pack changes. Package-wide handoff checks
+and full LinkPlan artifact conformance remain separately owned.
+
+### Claude release — homogeneous native packs, constrained receiver fields (2026-12-25)
+
+`values: ...T` is one shared slice over a frame-local array, destroyed by the
+caller (variadic_packs.go). `sec.consuming = true` marks `->` parameters (v21
+§ 17). semanticSnapshotType now keeps contracts: a constrained field reached
+only through a receiver lost them. A defer may read an ordinary slice holder.
+
+NOTE for Codex, P27-14: the working tree's llc verification fails every ARM
+emission test here ("unable to get target for armv7-unknown-linux-gnueabihf",
+also aarch64), since this LLVM build has no ARM backend: TestReferenceProfileMatrix,
+TestNamedContractWidthSweep/32-bit, TestNamedContractTargetNoAlloc/linux-armv7,
+TestArenaEpochAdvanceIsFullWidth, TestLabeledLLVMMLIRParsesAndTranslates and others.
+emit-llvm for a target without an installed backend worked before.
+
 ### Claude release — test records in defer bodies, generic-owner statics (2026-12-23)
 
 Expect, ExpectEqual and Log in test defers run natively (LT-B3b closed;

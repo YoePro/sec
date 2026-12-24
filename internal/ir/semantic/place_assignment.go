@@ -60,6 +60,13 @@ func (fb *functionBuilder) assignThroughPlace(stmt *ast.AssignmentStatement, fal
 func (fb *functionBuilder) trivialPathLeaf(target ast.Expression) (sema.Type, bool) {
 	var leaf sema.Type
 	switch step := target.(type) {
+	case *ast.Identifier:
+		// A bare field name inside a method is that field of the receiver.
+		if !fb.implicitReceiverField(step) {
+			return sema.Type{}, false
+		}
+		use, _ := fb.owner.analyzer.ResolvedImplicitReceiverOf(step)
+		leaf = use.Field.MemberType
 	case *ast.MemberExpression:
 		field, ok := fb.owner.analyzer.ResolvedStructMemberOf(step)
 		if !ok || field.Kind != sema.MemberStoredField {
@@ -82,6 +89,17 @@ func (fb *functionBuilder) trivialPathLeaf(target ast.Expression) (sema.Type, bo
 		return sema.Type{}, false
 	}
 	return leaf, fb.owner.triviallyDestructible(leaf) && fb.owner.copyClassificationOf(leaf) == sema.CopyTrivial
+}
+
+// implicitReceiverField reports an identifier naming a stored field of the
+// enclosing method's receiver (`n` for `self.n`).
+// Rules: rules/declarations/functions.md — § 22; rules/declarations/impl.md — implicit `self`.
+func (fb *functionBuilder) implicitReceiverField(id *ast.Identifier) bool {
+	if fb.receiver.typ == 0 && fb.initializer == nil {
+		return false
+	}
+	use, ok := fb.owner.analyzer.ResolvedImplicitReceiverOf(id)
+	return ok && !use.Self && use.Field.Kind == sema.MemberStoredField
 }
 
 // storedPath reports a path made only of stored fields and fixed-array

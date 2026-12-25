@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"reflect"
 	"sec/internal/ast"
 	"sec/internal/lexer"
 )
@@ -19,12 +20,14 @@ type untypedStatic struct {
 
 // predeclareUntypedStatics makes static storage without a written type visible
 // to the initializers that stand before it in the source. Only storage that an
-// earlier initializer reads is inferred here, after the storage its own
+// earlier initializer reads or a function borrows is inferred here, after the storage its own
 // initializer reads; the rest keeps its place in source order. A cycle stays
 // undeclared and is reported by validateStaticDependencyCycles, and a value
-// that cannot be inferred yet is reported where it is declared.
+// that cannot be inferred yet is reported where it is declared. The final pass
+// runs when every function is registered; module storage whose type it cannot
+// infer becomes invalid, so its readers do not repeat the error.
 // Rules: rules/declarations/static.md — §§ 3, 6, 16.
-func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
+func (a *Analyzer) predeclareUntypedStatics(program *ast.Program, final bool) {
 	untyped := map[string]*untypedStatic{}
 	type reader struct {
 		owner, module string
@@ -32,11 +35,13 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 		order         int
 	}
 	var readers []reader
+	declared := 0
 	add := func(owner string, impl *ast.ImplStatement, let *ast.LetStatement) {
 		if let == nil || let.Name == nil || let.Value == nil {
 			return
 		}
-		order := len(readers)
+		order := declared
+		declared++
 		readers = append(readers, reader{owner: owner, module: a.currentModule, value: let.Value, order: order})
 		if let.Type != nil {
 			return
@@ -50,8 +55,22 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 			untyped[key] = &untypedStatic{name: name, owner: owner, impl: impl, let: let, module: a.currentModule, file: a.currentSourceFile, order: order}
 		}
 	}
-	a.withProgramModules(program, func(statement ast.Statement) {
+	// The origin of a returned reference is settled before module storage is
+	// analyzed in order, so storage a function borrows counts as read first.
+	borrows := func(owner string, function *ast.FunctionDeclaration) {
+		if function == nil {
+			return
+		}
+		walkASTValue(reflect.ValueOf(function.Body), func(node any) {
+			if borrow, ok := node.(*ast.RefExpression); ok && borrow != nil {
+				readers = append(readers, reader{owner: owner, module: a.currentModule, value: borrow, order: -1})
+			}
+		})
+	}
+	a.withProgramModules(importedModulesFirst(program), func(statement ast.Statement) {
 		switch statement := statement.(type) {
+		case *ast.FunctionDeclaration:
+			borrows("", statement)
 		case *ast.LetStatement:
 			add("", nil, statement)
 		case *ast.LetGroupStatement:
@@ -65,6 +84,9 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 			for _, member := range statement.Members {
 				if let, ok := member.(*ast.LetStatement); ok && let.Static {
 					add(statement.Target.Name, statement, let)
+				}
+				if function, ok := member.(*ast.FunctionDeclaration); ok {
+					borrows(statement.Target.Name, function)
 				}
 			}
 		}
@@ -85,6 +107,11 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 			case *ast.MemberExpression:
 				if path, ok := typePathFromExpression(expression); ok && untyped[module+"\x00"+path] != nil {
 					found = append(found, untyped[module+"\x00"+path])
+				} else if imported, ok := expression.Object.(*ast.Identifier); ok && expression.Property != nil {
+					// `lib.Total`: the qualifier is the imported module's identity.
+					if static := untyped[imported.Value+"\x00"+expression.Property.Value]; static != nil && static.owner == "" {
+						found = append(found, static)
+					}
 				}
 			}
 		})
@@ -100,7 +127,7 @@ func (a *Analyzer) predeclareUntypedStatics(program *ast.Program) {
 			declare(needed)
 		}
 		static.visiting, static.done = false, true
-		a.predeclareUntypedStatic(static)
+		a.predeclareUntypedStatic(static, final)
 	}
 	for _, reader := range readers {
 		for _, static := range reads(reader.owner, reader.module, reader.value) {
@@ -137,28 +164,41 @@ func (a *Analyzer) inImplOwnerScope(impl *ast.ImplStatement, visit func()) bool 
 // predeclareUntypedStatic publishes one storage under the type its initializer
 // has. The declaration itself checks and reports the initializer.
 // Rules: rules/declarations/static.md — §§ 3, 6, 16.
-func (a *Analyzer) predeclareUntypedStatic(static *untypedStatic) {
-	if _, exists := a.symbols.lookup(static.name); exists {
+func (a *Analyzer) predeclareUntypedStatic(static *untypedStatic, final bool) {
+	if a.predeclaredStatic[sourceTokenLocation(static.let.Name.Token)] {
 		return
 	}
+	if static.owner != "" {
+		if _, exists := a.symbols.lookup(static.name); exists {
+			return
+		}
+	}
 	previousModule, previousFile, errorsBefore := a.currentModule, a.currentSourceFile, len(a.errors)
+	warningsBefore := len(a.warnings)
 	a.currentModule, a.currentSourceFile = static.module, static.file
 	var typ Type
-	if !a.inImplOwnerScope(static.impl, func() { typ, _ = a.inferExpression(static.let.Value) }) {
-		typ = Type{Kind: InvalidType}
-	}
+	a.withModuleVariableLayer(func() {
+		if !a.inImplOwnerScope(static.impl, func() { typ, _ = a.inferExpression(static.let.Value) }) {
+			typ = Type{Kind: InvalidType}
+		}
+		if failed := len(a.errors) != errorsBefore || typ.Kind == InvalidType; static.owner != "" || failed && !final {
+			return
+		} else if failed {
+			typ = Type{Kind: InvalidType}
+		}
+		if token := static.let.Name.Token; a.defineSymbol(static.name, typ, static.let.Mutable, token) {
+			a.predeclaredStatic[sourceTokenLocation(token)] = true
+		}
+	})
 	a.currentModule, a.currentSourceFile = previousModule, previousFile
 	failed := len(a.errors) != errorsBefore
-	a.errors = a.errors[:errorsBefore]
+	a.dropErrorsFrom(errorsBefore)
+	a.warnings = a.warnings[:warningsBefore]
 	if failed || typ.Kind == InvalidType {
 		return
 	}
 	token := static.let.Name.Token
 	if static.owner == "" {
-		if a.defineSymbol(static.name, typ, static.let.Mutable, token) {
-			a.predeclaredStatic[sourceTokenLocation(token)] = true
-		}
-		a.errors = a.errors[:errorsBefore]
 		return
 	}
 	a.symbols.set(static.name, Symbol{Name: static.name, Type: typ, Mutable: static.let.Mutable, Token: token, Storage: StorageOriginStatic})

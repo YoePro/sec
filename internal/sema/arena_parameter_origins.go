@@ -11,6 +11,9 @@ import "sec/internal/ast"
 // rules/memory/copy_move.md — §§2(1)–(3),4.4(2);
 // rules/memory/arena.md — §§4.2,68; rules/memory/reference_model.md — §8.
 func (a *Analyzer) callerSuppliedArenaReceiver(expr ast.Expression, domain string) bool {
+	if operand, projected := a.projectedArena(expr); projected {
+		return operand.lent && operand.domain == domain
+	}
 	identifier, named := expr.(*ast.Identifier)
 	if !named || domain == "" {
 		return false
@@ -41,6 +44,10 @@ func (a *Analyzer) callerSuppliedArenaReceiver(expr ast.Expression, domain strin
 // result or a moved parameter, which owns its domain (arena.md § 43).
 // Rules: rules/memory/arena.md — §§ 4.2, 43-46.
 func (a *Analyzer) receivedArenaReceiver(expr ast.Expression, domain string) bool {
+	if operand, projected := a.projectedArena(expr); projected {
+		_, created := a.arenaCreations[domain]
+		return !created && !operand.lent && operand.domain == domain
+	}
 	identifier, named := expr.(*ast.Identifier)
 	if !named || domain == "" {
 		return false

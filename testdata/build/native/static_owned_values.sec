@@ -1,0 +1,85 @@
+// Static storage that owns values: replacing the whole value, a field or an
+// element destroys the old one exactly once (static.md §§ 5A, 14).
+module main
+type R struct {
+    X: int,
+}
+
+let mut Freed := 0
+let mut Last  := 0
+
+impl R { free {
+    Freed += 1
+    Last = self.X
+} }
+
+type Pair struct {
+    A: R,
+    B: int,
+}
+
+fn make(n: int) R {
+    return R { X: n }
+}
+let mut Cur  := R { X: 1 }
+let mut Made := make(5)
+let mut Two  := Pair { A: R { X: 7 }, B: 2 }
+let mut Many: R[2]      := [R { X: 10 }, R { X: 11 }]
+let mut Opt:  Option[R] := Some(R { X: 20 })
+let Fixed := R { X: 30 }
+
+type Box[T] struct {
+    V: T,
+}
+
+impl Box[T] { free {
+    Freed += 100
+}
+static let mut Held: Option[Box[T]] := None }
+
+fn local() int {
+    static let mut own := R { X: 40 }
+    own.X += 1
+    return own.X
+}
+fn main() int {
+    if Freed != 0 {
+        return 1
+    }
+    Cur = R { X: 2 }
+    if Freed != 1 || Last != 1 || Cur.X != 2 {
+        return 2
+    }
+    Made = make(6)
+    if Freed != 2 || Last != 5 {
+        return 3
+    }
+    Two.A = R { X: 8 }
+    if Freed != 3 || Last != 7 {
+        return 4
+    }
+    Two = Pair { A: R { X: 9 }, B: 3 }
+    if Freed != 4 || Last != 8 {
+        return 5
+    }
+    Many[1] = R { X: 12 }
+    if Freed != 5 || Last != 11 || Many[0].X != 10 {
+        return 6
+    }
+    Opt = None
+    if Freed != 6 || Last != 20 {
+        return 7
+    }
+    if Fixed.X != 30 {
+        return 8
+    }
+    if local() != 41 || local() != 42 || Freed != 6 {
+        return 9
+    }
+    Box[int].Held = Some(Box[int] { V: 1 })
+    Box[int].Held = None
+    if Freed != 106 {
+        return 10
+    }
+    return 0
+}

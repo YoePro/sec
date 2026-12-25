@@ -25,6 +25,12 @@ func (fb *functionBuilder) buildDiscard(stmt *ast.DiscardStatement) error {
 	if stmt.Name != nil {
 		fact, ok := fb.owner.analyzer.ResolvedBindingOf(stmt.Name)
 		if !ok {
+			// The receiver's own field, named without `self`, is an ordinary read.
+			if _, implicit := fb.owner.analyzer.ResolvedImplicitReceiverOf(stmt.Name); implicit {
+				if typ, typed := fb.owner.analyzer.ResolvedTypeOf(stmt.Name); typed && fb.owner.triviallyDestructible(typ) {
+					return fb.discardExpression(stmt.Name, DiscardExplicit, stmt.Token)
+				}
+			}
 			return fb.unsupported("discard of an unresolved binding", stmt.Token)
 		}
 		if !fb.owner.triviallyDestructible(fact.Type) {
@@ -101,14 +107,31 @@ func (fb *functionBuilder) discardOwnedField(stmt *ast.DiscardStatement, member 
 	if err != nil {
 		return true, err
 	}
-	if convergence.Consumption == sema.DiscardConsumeIfAvailable {
-		fb.emit(Operation{Kind: OpOwnDestroyPlace, DiscardProvenance: DiscardExplicit, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: true}, Location: loc})
-		return true, nil
+	if convergence.Consumption == sema.DiscardConsumeIfAvailable || len(convergence.Moved) != 0 {
+		return true, fb.discardInPlace(convergence, typ, place, planID, loc)
 	}
 	element, _ := fb.owner.module.Types.Lookup(place.typ)
 	value := fb.result(Operation{Kind: OpOwnMoveFromPlace, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{}, Location: loc}, element.Element)
 	fb.emit(Operation{Kind: OpOwnDiscard, Operands: []ValueID{value.id}, Ownership: &OwnershipFacts{DiscardOrigin: "explicit", DestructionPlan: planID}, Location: loc})
 	return true, nil
+}
+
+// discardInPlace destroys what a Place still owns, where it stands: all of it
+// where only some paths hold the value, and the remaining fields of a value that
+// lost some before.
+// Rules: rules/control-flow/discard.md — §§ 5(5), 26; rules/memory/destruction.md — § 12;
+// rules/mlir/packages/sec-mlir-dialect_package17.md — §§ 12, 58.
+func (fb *functionBuilder) discardInPlace(convergence sema.ResolvedDiscardConvergence, typ sema.Type, place builtValue, planID string, loc Location) error {
+	facts := &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: convergence.Consumption == sema.DiscardConsumeIfAvailable || convergence.MovedConditional}
+	if !facts.IfOwned {
+		skipped, err := fieldPaths(typ, convergence.Moved)
+		if err != nil {
+			return fmt.Errorf("discard of an incomplete owner: %w", err)
+		}
+		facts.Skipped = skipped
+	}
+	fb.emit(Operation{Kind: OpOwnDestroyPlace, DiscardProvenance: DiscardExplicit, Operands: []ValueID{place.id}, Ownership: facts, Location: loc})
+	return nil
 }
 
 // discardExpression evaluates expr and consumes its value, including a
@@ -163,11 +186,12 @@ func (fb *functionBuilder) discardOwnedBinding(stmt *ast.DiscardStatement, fact 
 		return err
 	}
 	var value builtValue
-	if owned, stored := fb.ownedStorages[fact.ID]; stored && conditional {
+	if owned, stored := fb.ownedStorages[fact.ID]; stored && (conditional || len(convergence.Moved) != 0) {
 		// Nothing can move out of a Place that may hold nothing, so it ends in place.
-		place := fb.ownedStoragePlace(owned, stmt.Token)
-		fb.emit(Operation{Kind: OpOwnDestroyPlace, DiscardProvenance: DiscardExplicit, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: true}, Location: loc})
-		fb.emitAll(fb.ownedCancels(fact.ID, action, "discarded", true, loc))
+		if err := fb.discardInPlace(convergence, fact.Type, fb.ownedStoragePlace(owned, stmt.Token), planID, loc); err != nil {
+			return err
+		}
+		fb.emitAll(fb.ownedCancels(fact.ID, action, "discarded", conditional, loc))
 		return nil
 	} else if stored {
 		place := fb.ownedStoragePlace(owned, stmt.Token)

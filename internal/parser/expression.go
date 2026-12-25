@@ -1146,9 +1146,43 @@ func (p *Parser) parseBracketExpression(left ast.Expression, attached bool) ast.
 	}
 	if p.curToken.Type != lexer.RBRACKET || p.peekToken.Type != lexer.LPAREN {
 		rollback()
+		index := p.parseIndexOrSliceExpression(left)
+		if len(p.errors) == errorCount || !attached {
+			return index
+		}
+		rollback()
+		if specialized := p.parseFunctionTypeArguments(left, errorCount); specialized != nil {
+			return specialized
+		}
+		rollback()
 		return p.parseIndexOrSliceExpression(left)
 	}
 	return generic
+}
+
+// parseFunctionTypeArguments reads the brackets of a named function used as a
+// value when their content is a type list and no index: `Convert[int, string]`
+// or `Same[byte[]]`. It returns nil for anything else.
+// Rules: rules/declarations/generics.md — § 28;
+// rules/declarations/functions.md — § 25.
+func (p *Parser) parseFunctionTypeArguments(left ast.Expression, errorCount int) ast.Expression {
+	switch left.(type) {
+	case *ast.Identifier, *ast.MemberExpression:
+	default:
+		return nil
+	}
+	open := p.curToken
+	arguments := p.parseTypeArgs()
+	if len(p.errors) != errorCount || p.curToken.Type != lexer.RBRACKET || len(arguments) == 0 {
+		return nil
+	}
+	for _, argument := range arguments {
+		if argument == nil || argument.Invalid {
+			return nil
+		}
+	}
+	first := &ast.Identifier{Token: arguments[0].Token, Value: arguments[0].Name}
+	return &ast.IndexExpression{Token: open, Left: left, Index: first, TypeArguments: arguments}
 }
 
 // parseIndexOrSliceExpression retains a completed or explicitly invalid index
@@ -1648,17 +1682,28 @@ func (p *Parser) skipPatternEntry(start lexer.Token) RecoveryEvent {
 // typeReferenceFromExpression retains nominal source identity when a parsed
 // identifier/member chain becomes a type constructor or conversion target.
 // Rules: rules/foundations/grammar.md — TypeReference, postfix expressions;
+// rules/declarations/unions.md — §§5.3,16, named payloads of generic unions;
 // rules/tooling/lsp.md — "Navigation and references".
 func typeReferenceFromExpression(expr ast.Expression) (*ast.TypeReference, bool) {
 	switch expr := expr.(type) {
 	case *ast.Identifier:
 		return &ast.TypeReference{Token: expr.Token, NameToken: expr.Token, Name: expr.Value}, true
 	case *ast.MemberExpression:
-		left, ok := typeReferenceFromExpression(expr.Object)
+		object := expr.Object
+		if len(expr.OwnerGenericArguments) > 0 {
+			if indexed, ok := object.(*ast.IndexExpression); ok {
+				object = indexed.Left
+			}
+		}
+		left, ok := typeReferenceFromExpression(object)
 		if !ok {
 			return nil, false
 		}
-		return &ast.TypeReference{Token: left.Token, NameToken: expr.Property.Token, Name: left.Name + "." + expr.Property.Value}, true
+		ref := &ast.TypeReference{Token: left.Token, NameToken: expr.Property.Token, Name: left.Name + "." + expr.Property.Value}
+		// `Union[T].Variant { ... }` names the variant of one concrete owner;
+		// the reference carries the owner's arguments.
+		ref.TypeArgs = expr.OwnerGenericArguments
+		return ref, true
 	default:
 		return nil, false
 	}

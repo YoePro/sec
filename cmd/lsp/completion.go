@@ -105,7 +105,10 @@ func completeSource(uri string, text string, offset int, overlays ...sourceOverl
 		}
 		exprType, ok := analyzer.ResolvedTypeOf(targetExpr)
 		if !ok {
-			return []completionItem{}
+			if owner, named := qualifiedOwnerType(analyzer, targetExpr); named {
+				return memberCompletionItems(owner, analyzer, context.Prefix, true, activeModule, expected)
+			}
+			return moduleMemberCompletionItems(analyzer, targetExpr, context.Prefix, pathFromURI(uri), expected)
 		}
 		items := memberCompletionItems(exprType, analyzer, context.Prefix, false, activeModule, expected)
 		items = selectMemberCompletionItems(fileAST, parseText, context.DotOffset, exprType, items)

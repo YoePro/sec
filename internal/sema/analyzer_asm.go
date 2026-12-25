@@ -36,8 +36,10 @@ func unsafeAsmReturns(stmt *ast.UnsafeStatement) bool {
 }
 
 // analyzeAsmBlock validates source operands before exposing named machine outputs.
+// Outputs are optional: instruction-only, input-only and clobber-only blocks
+// remain observable ordinary fallthrough statements without fabricated values.
 // Width/constraint and physical target validation remain separate obligations.
-// Rules: rules/platform/inline_assembly.md — §§22,26–27, outputs.
+// Rules: rules/platform/inline_assembly.md — §§11,22,26–27,30,42,64–66.
 func (a *Analyzer) analyzeAsmBlock(stmt *ast.AsmStatement) {
 	if stmt.Block.Template == nil {
 		a.addErrorAtToken(stmt.Token, "asm block requires string template")
@@ -49,9 +51,6 @@ func (a *Analyzer) analyzeAsmBlock(stmt *ast.AsmStatement) {
 		}
 		typ, _ := a.inferExpression(input.Value)
 		a.validateAsmRegisterType(typ, expressionToken(input.Value), "input", input.Register)
-	}
-	if len(stmt.Block.Outputs) == 0 {
-		a.addErrorAtToken(stmt.Token, "asm block requires at least one output")
 	}
 	for _, output := range stmt.Block.Outputs {
 		outputType := a.currentFunctionReturn
@@ -88,15 +87,33 @@ func (a *Analyzer) validateAsmRegisterType(typ Type, token lexer.Token, directio
 // validateAsmOperandWidth enforces the fixed-width asm boundary: target-sized
 // int/uint are never direct register operands, and on a target whose
 // general-purpose registers are known an integer or RawPtr operand has
-// exactly the register's width. Other register classes and targets keep
-// their separate target validation.
-// Rules: rules/platform/inline_assembly.md — §§ 18, 23-25, 29.
+// exactly the register's width. Scalar float32/64 use the amd64 XMM class;
+// other targets keep their separate target validation.
+// Rules: rules/platform/inline_assembly.md — §§ 18-25, 29.
 func (a *Analyzer) validateAsmOperandWidth(typ Type, token lexer.Token, direction, register string) bool {
 	if (typ.Kind == IntType && typ.Name == "int") || (typ.Kind == UintType && typ.Name == "uint") {
 		a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType,
 			"Convert explicitly to the fixed-width integer the machine operand requires, such as int64 or uint64, before the asm boundary; target-sized int and uint are not asm operands even where their width matches.",
 			"asm %s %s cannot use target-sized %s as a direct register operand", direction, register, typ.Name)
 		return false
+	}
+	if a.planTargetArch == "amd64" {
+		xmm := asmScalarFloatRegister(register)
+		if typ.Kind == FloatType {
+			if xmm && ((typ.Name == "float32" && typ.FloatBits == 32) || (typ.Name == "float64" && typ.FloatBits == 64)) {
+				return true
+			}
+			a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType,
+				"Use an explicit float32 or float64 value in an amd64 scalar XMM register (xmm0 through xmm15). The physical register container does not convert the operand representation.",
+				"asm %s %s cannot carry %s; amd64 floating-point operands require float32 or float64 in a scalar XMM register", direction, register, typeDisplayName(typ))
+			return false
+		}
+		if xmm {
+			a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType,
+				"Use a general-purpose register for a fixed-width integer or RawPtr operand; the current amd64 XMM operand class accepts only scalar float32 and float64.",
+				"asm %s %s requires float32 or float64, not %s", direction, register, typeDisplayName(typ))
+			return false
+		}
 	}
 	width := asmGeneralRegisterWidth(a.planTargetArch, register)
 	if width == 0 {
@@ -106,12 +123,25 @@ func (a *Analyzer) validateAsmOperandWidth(typ Type, token lexer.Token, directio
 	if typ.Kind == RawPtrType {
 		logical = 64
 	}
-	if typ.Kind == FloatType || logical == width {
+	if logical == width {
 		return true
 	}
 	a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType,
 		"Convert explicitly to an integer of the register's width before the asm boundary; asm performs no implicit widening, narrowing or extension.",
 		"asm %s %s is %d bits but %s is %d bits", direction, register, width, typeDisplayName(typ), logical)
+	return false
+}
+
+// asmScalarFloatRegister recognizes the baseline amd64 scalar SSE register
+// class. Its 128-bit container carries a scalar f32/f64 representation, not a
+// Sec SIMD value; extended registers require separately resolved ISA features.
+// Rules: rules/platform/inline_assembly.md §§18–20,22,24,28,73.
+func asmScalarFloatRegister(register string) bool {
+	switch register {
+	case "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+		"xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15":
+		return true
+	}
 	return false
 }
 

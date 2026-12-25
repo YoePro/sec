@@ -39,6 +39,18 @@ func genericInstantiationHover(program *ast.Program, analyzer *sema.Analyzer, to
 		}
 	}
 	for _, expression := range astExpressionsInProgram(program) {
+		if value, ok := expression.(*ast.IndexExpression); ok {
+			name := value.Left
+			if member, qualified := name.(*ast.MemberExpression); qualified && member.Property != nil {
+				name = member.Property
+			}
+			if identifier, ok := name.(*ast.Identifier); ok && sameSourceToken(identifier.Token, token) {
+				if arguments, ok := analyzer.GenericFunctionValueArgumentsOf(value); ok {
+					return display(arguments)
+				}
+			}
+			continue
+		}
 		call, ok := expression.(*ast.CallExpression)
 		if !ok {
 			continue

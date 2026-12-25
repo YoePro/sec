@@ -16,7 +16,7 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
     return %off : !State
   }
 }
-// CHECK-LABEL: llvm.func @read
+// CHECK-LABEL: llvm.func hidden @read
 // CHECK-SAME: (%[[RAW:.*]]: i8) -> i8
 // CHECK: llvm.icmp "uge" %[[RAW]]
 // CHECK: llvm.icmp "ule" %[[RAW]]

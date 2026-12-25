@@ -396,7 +396,7 @@ func escapeSourceFromPlace(place Place, function Function, carrierPath string, f
 	}
 	if strings.HasPrefix(place.Root, "$static:") {
 		source.Kind = EscapeSourceStatic
-		source.Name = strings.TrimPrefix(place.Root, "$static:")
+		_, source.Name = splitStaticOriginRoot(place.Root)
 		return source
 	}
 	for index, parameter := range function.Parameters {

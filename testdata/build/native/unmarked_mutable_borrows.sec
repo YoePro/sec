@@ -1,0 +1,75 @@
+// A `ref mut` argument needs no marker at the call (borrowing.md § 15.2(3)):
+// the caller reads what the callee wrote, never the value it had before.
+module main
+
+type Tool struct {
+    N: int,
+}
+
+impl Tool {
+    fn Raise(n: ref mut int) void {
+        *n += self.N
+    }
+}
+
+fn Bump(n: ref mut int) void {
+    *n += 1
+}
+fn Set(b: ref mut bool) void {
+    *b = true
+}
+fn Fill(o: ref mut Option[int]) void {
+    *o = Some(3)
+}
+
+fn main() int {
+    let mut z := 0
+    while z < 5 {
+        Bump(z)
+    }
+    if z != 5 {
+        return 1
+    }
+    let mut k := 0
+    let mut hits := 0
+    for i in 0..5 {
+        if k == 4 && i == 4 {
+            hits += 1
+        }
+        Bump(k)
+    }
+    if hits != 1 || k != 6 {
+        return 2
+    }
+    let mut b := false
+    Set(b)
+    if !b {
+        return 3
+    }
+    let mut d := 4
+    Bump(d)
+    if 10 / d != 2 {
+        return 4
+    }
+    let mut o: Option[int] := None
+    if o is None {
+        Fill(o)
+        match o {
+            Some(v) => {
+                if v != 3 {
+                    return 5
+                }
+            }
+            None => {
+                return 6
+            }
+        }
+    }
+    let t := Tool { N: 7 }
+    let mut n := 0
+    t.Raise(n)
+    if n == 7 {
+        return 0
+    }
+    return 7
+}

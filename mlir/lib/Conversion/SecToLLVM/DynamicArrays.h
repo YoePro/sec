@@ -6,6 +6,8 @@
 #include "mlir/IR/Value.h"
 #include "llvm/ADT/StringRef.h"
 
+#include "mlir/IR/BuiltinOps.h"
+
 namespace sec {
 // Whether sec-lower-dynamic-arrays lowers this operation natively: the
 // owning dynamic-array family over an owner in a local slot or an array
@@ -33,6 +35,10 @@ bool isTakeablePlace(mlir::Value place);
 // Whether the LLVM track represents a value of this type as a payload, field
 // or element (SecToLLVM.cpp, the lowering-support gate).
 bool isRepresentedPayloadType(mlir::Type type);
+// The complete sec.layouts record of a type, or null: the record of its base
+// type, which also holds field offsets, otherwise the named type's own
+// (sec_mlir_dialect_v20.md §§ 1-2).
+mlir::DictionaryAttr layoutRecord(mlir::ModuleOp module, mlir::Type type);
 } // namespace sec
 
 #endif

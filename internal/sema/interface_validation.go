@@ -72,7 +72,7 @@ func (a *Analyzer) validateTypeImplementsInterface(typ Type, iface Type) {
 		diagnostic := a.addInterfaceConformanceError(token, requirement, id, help, format, args...)
 		fact.Failures = append(fact.Failures, InterfaceConformanceFailure{Member: member, Diagnostic: diagnostic})
 	}
-	clause, hasClause := a.implementsClauseTokens[typ.Name+"\x00"+iface.Name]
+	clause, hasClause := a.implementsClauseTokens[typ.Name+"\x00"+typeDisplayName(iface)]
 	for _, required := range iface.InterfaceMethods {
 		methods := a.functions[typ.Name+"."+required.Name]
 		if len(methods) == 0 {
@@ -142,6 +142,10 @@ func (a *Analyzer) validateTypeImplementsInterface(typ Type, iface Type) {
 		}
 		if required.RequiresGet && !property.HasGetter {
 			addFailure(required.Name, interfaceMemberAnchor(property.Token, required.Token), required.Token, diagnostics.InterfaceMemberIncompatible, "", "type %s property %s must provide get for interface %s", typ.Name, required.Name, iface.Name)
+		} else if required.RequiresGet && getterMutatesReceiver(property) {
+			addFailure(required.Name, interfaceMemberAnchor(property.Token, required.Token), required.Token, diagnostics.InterfaceMemberIncompatible,
+				"Interface get promises a read through a shared receiver. Compute the value without changing self, or require a mut fn method instead.",
+				"type %s property %s getter requires a mutable receiver, but interface %s promises a shared receiver", typ.Name, required.Name, iface.Name)
 		}
 		if required.RequiresSet && !property.HasSetter {
 			addFailure(required.Name, interfaceMemberAnchor(property.Token, required.Token), required.Token, diagnostics.InterfaceMemberIncompatible, "", "type %s property %s must provide set for interface %s", typ.Name, required.Name, iface.Name)
@@ -220,4 +224,11 @@ func (a *Analyzer) ConstraintMethodOf(argument Type, required Function) (Functio
 		return Function{}, false
 	}
 	return a.compatibleInterfaceMethod(argument, a.functions[argument.Name+"."+required.Name], required)
+}
+
+// getterMutatesReceiver reports a getter whose body needs a mutable self.
+// Rules: rules/declarations/interfaces.md — §§ 6, 8;
+// rules/declarations/properties.md — § 11.
+func getterMutatesReceiver(property Property) bool {
+	return !property.Static && property.GetterCallable != nil && property.GetterCallable.ReceiverMutable
 }

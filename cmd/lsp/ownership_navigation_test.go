@@ -30,7 +30,7 @@ func TestOwnershipNavigationLSP(t *testing.T) {
 		for i, got := range diagnostics {
 			count := 1
 			if test.holders != nil {
-				count = 2
+				count = 3
 			}
 			links := got.RelatedInformation
 			if got.Severity != 1 || got.Range.Start.Line != test.uses[i]-1 || len(links) != count || links[0].Location.Range.Start.Line != test.origins[i]-1 {
@@ -45,7 +45,7 @@ func TestOwnershipNavigationLSP(t *testing.T) {
 				if got.Code != "S1085" || links[0].Message != "custom free requires complete self" || !strings.Contains(got.Message, "requires complete self") || !strings.Contains(got.Message, "redesign ownership") {
 					t.Fatal(got)
 				}
-			} else if links[1].Location.Range.Start.Line != test.holders[i]-1 || !strings.Contains(links[1].Message, "keeps authority live") || (i == 1 && !strings.Contains(links[0].Message, "previous loop iteration")) {
+			} else if links[1].Location.Range.Start.Line != test.holders[i]-1 || !strings.Contains(links[1].Message, "keeps authority live") || !strings.Contains(links[2].Message, "is used here") || (i == 1 && !strings.Contains(links[0].Message, "previous loop iteration")) {
 				t.Fatal(got)
 			}
 		}

@@ -86,7 +86,7 @@ fn Maj(x: uint32, y: uint32, z: uint32) uint32 {
 
 impl Sha256Context {
     // Initializing the 8 magic constants for SHA-256
-    fn Init() Sha256Context {
+    static fn Init() Sha256Context {
         let ctx: Sha256Context := Sha256Context {
             State0: 0x6a09e667,
             State1: 0xbb67ae85,

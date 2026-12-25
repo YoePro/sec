@@ -45,6 +45,9 @@ const (
 	cteDependencyCycle cteFailureKind = "DependencyCycle"
 	// cteImplementationGap: legal Sec the executor does not run yet (§ 56).
 	cteImplementationGap cteFailureKind = "ImplementationGap"
+	// cteTemplateDependent: the value depends on a type argument of a
+	// template; each concrete specialization establishes its own (§ 16(5)).
+	cteTemplateDependent cteFailureKind = "TemplateDependent"
 	// cteSuppressed: ordinary analysis already diagnosed the root; the
 	// evaluation reports nothing further.
 	cteSuppressed cteFailureKind = "Suppressed"
@@ -100,6 +103,9 @@ type cteFrame struct {
 	values map[sourceTokenKey]DefaultConstant
 	// receiver is the struct value an instance method or getter runs on.
 	receiver *DefaultConstant
+	// substitution maps the running callable's generic parameters to their
+	// concrete arguments.
+	substitution map[string]Type
 	// moved marks owned bindings whose responsibility a move or discard
 	// ended; cleanups is the invocation's unified cleanup stack; scopes are
 	// the active lexical scopes; pending are bindings the next scope owns
@@ -157,6 +163,10 @@ type cteExecutor struct {
 	// metadata marks a semantic-metadata root (channels.md §6(3)): its value
 	// is consumed as canonical facts and never statically materialized.
 	metadata bool
+	// substitution is the specialization the root expression belongs to.
+	substitution map[string]Type
+	// constructed is the receiver of the init call being started.
+	constructed *DefaultConstant
 }
 
 func (x *cteExecutor) currentFunctionReturn() Type {
@@ -183,6 +193,10 @@ func newCTEExecutor(a *Analyzer, program *ast.Program) *cteExecutor {
 				switch member := member.(type) {
 				case *ast.FunctionDeclaration:
 					visit(member)
+				case *ast.InitDeclaration:
+					if member != nil && member.Body != nil {
+						x.functions[sourceTokenLocation(member.Token)] = &ast.FunctionDeclaration{Token: member.Token, Name: &ast.Identifier{Token: member.Token, Value: "init"}, Parameters: member.Parameters, Body: member.Body}
+					}
 				case *ast.FreeDeclaration:
 					if member != nil && member.Body != nil {
 						x.ownershipState().freeBody[sourceTokenLocation(member.Token)] = member.Body
@@ -262,6 +276,7 @@ func (x *cteExecutor) evaluate(root ast.Expression) (result cteResult) {
 		}
 	}()
 	x.frames = []*cteFrame{newCTEFrame(nil)}
+	x.frames[0].substitution = x.substitution
 	x.rootModule = x.a.currentModule
 	if static, ok := x.a.staticBindingOfInitializer(root); ok && static.Module != "" {
 		x.rootModule = static.Module
@@ -270,7 +285,7 @@ func (x *cteExecutor) evaluate(root ast.Expression) (result cteResult) {
 	defer func() {
 		result.Dependencies = sortedDependencies(x.dependencies[0])
 	}()
-	rootType, _ := x.a.ResolvedTypeOf(root)
+	rootType, _ := x.typeOf(root)
 	x.dependOnType(rootType)
 	value, ok := x.eval(root)
 	if x.failure != nil {
@@ -379,6 +394,18 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 		return DefaultConstant{}, compileTimeNotConstant, true
 	}
 	x.dependOnLayout(expr)
+	if value, outcome, handled := x.layoutQuery(expr); handled {
+		return value, outcome, true
+	}
+	if value, ok := x.a.integerTypeConstant(expr); ok {
+		return value, compileTimeEvaluated, true
+	}
+	if value, ok, handled := x.callableValue(expr); handled {
+		if !ok {
+			return DefaultConstant{}, compileTimeNotConstant, true
+		}
+		return value, compileTimeEvaluated, true
+	}
 	if value, ok, handled := x.variantExpression(expr); handled {
 		if !ok {
 			return DefaultConstant{}, compileTimeNotConstant, true
@@ -387,6 +414,13 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 	}
 	switch expr := expr.(type) {
 	case *ast.PrefixExpression:
+		if referent, ok := dereferenced(expr); ok {
+			value, ok := x.eval(referent)
+			if !ok {
+				return DefaultConstant{}, compileTimeNotConstant, true
+			}
+			return value, compileTimeEvaluated, true
+		}
 		if expr.Operator != "<-" || expr.Right == nil {
 			break
 		}
@@ -410,6 +444,12 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 		}
 		if control == cteReturn {
 			x.propagate(value)
+			return DefaultConstant{}, compileTimeNotConstant, true
+		}
+		return value, compileTimeEvaluated, true
+	case *ast.NewExpression:
+		value, ok := x.construct(expr)
+		if !ok {
 			return DefaultConstant{}, compileTimeNotConstant, true
 		}
 		return value, compileTimeEvaluated, true
@@ -500,6 +540,18 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 			return DefaultConstant{}, compileTimeNotConstant, true
 		}
 		return value, compileTimeEvaluated, true
+	case *ast.IndexExpression:
+		value, ok := x.index(expr)
+		if !ok {
+			return DefaultConstant{}, compileTimeNotConstant, true
+		}
+		return value, compileTimeEvaluated, true
+	case *ast.SliceExpression:
+		value, ok := x.slice(expr)
+		if !ok {
+			return DefaultConstant{}, compileTimeNotConstant, true
+		}
+		return value, compileTimeEvaluated, true
 	case *ast.ConversionExpression:
 		value, ok := x.eval(expr.Value)
 		if !ok {
@@ -556,7 +608,7 @@ func (x *cteExecutor) binary(operator string, left, right DefaultConstant, typed
 		x.fail(cteImplementationGap, at, "operator %s on these operands is not executed by the compile-time evaluator yet", operator)
 		return DefaultConstant{}, false
 	}
-	if typ, known := x.a.ResolvedTypeOf(typed); known {
+	if typ, known := x.typeOf(typed); known {
 		return x.inDomain(value, typ, at, "arithmetic overflow")
 	}
 	return value, true
@@ -578,12 +630,15 @@ func (x *cteExecutor) inDomain(value DefaultConstant, typ Type, at lexer.Token, 
 
 // convert applies an explicit scalar conversion with its checked range.
 func (x *cteExecutor) convert(expr ast.Expression, value DefaultConstant) (DefaultConstant, bool) {
-	target, known := x.a.ResolvedTypeOf(expr)
+	target, known := x.typeOf(expr)
 	if !known {
 		x.fail(cteImplementationGap, expressionToken(expr), "conversion %s has no resolved target type", expr.String())
 		return DefaultConstant{}, false
 	}
 	x.dependOnType(target)
+	if converted, ok, handled := x.registerConversion(target, value, expressionToken(expr)); handled {
+		return converted, ok
+	}
 	if hasContracts(target) {
 		// Outside try only a conversion Sema proved valid remains; a
 		// failure here is a semantic operation failure.
@@ -621,8 +676,13 @@ func (x *cteExecutor) convert(expr ast.Expression, value DefaultConstant) (Defau
 // call executes a resolved direct or static call to a Sec function whose
 // body is available, binding arguments to parameter declarations.
 func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
+	constructed := x.constructed
+	x.constructed = nil
 	resolved, ok := x.a.resolvedCalls[call]
 	if !ok {
+		if value, ok, handled := x.callValue(call); handled {
+			return value, ok
+		}
 		if callee, named := call.Callee.(*ast.Identifier); named && len(call.Arguments) == 1 {
 			if _, isType := x.a.types[callee.Value]; isType {
 				value, ok := x.eval(call.Arguments[0])
@@ -635,11 +695,20 @@ func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
 		x.fail(cteImplementationGap, call.Token, "call %s has no resolved target that the compile-time evaluator can execute", call.String())
 		return DefaultConstant{}, false
 	}
-	function := resolved.Function
+	return x.callResolved(call, resolved, constructed)
+}
+
+// callResolved runs the selected function with the arguments of call.
+// constructed is the receiver of an init call.
+// Rules: rules/compiler/compile_time_evaluation.md — §§ 20, 28, 49.
+func (x *cteExecutor) callResolved(call *ast.CallExpression, resolved ResolvedCall, constructed *DefaultConstant) (DefaultConstant, bool) {
+	function := x.constraintCallee(resolved.Function)
 	switch {
 	case function.Extern:
 		x.fail(cteForbiddenEffect, call.Token, "%s is a foreign call, which semantic CTE never executes", function.Name)
 		return DefaultConstant{}, false
+	case resolved.Kind == ResolvedInterfaceMethodCall:
+		return x.interfaceCall(call, resolved)
 	case resolved.Kind != ResolvedDirectCall && resolved.Kind != ResolvedStaticMethodCall:
 		x.fail(cteImplementationGap, call.Token, "%s dispatch of %s is not executed by the compile-time evaluator yet", resolved.Kind, function.Name)
 		return DefaultConstant{}, false
@@ -667,13 +736,25 @@ func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
 		x.fail(cteResourceLimit, call.Token, "the CallDepth budget of %d nested calls was reached", cteMaxCallDepth)
 		return DefaultConstant{}, false
 	}
-	if len(call.Arguments) != len(function.Parameters) {
-		x.fail(cteImplementationGap, call.Token, "call %s with default, variadic or spread arguments is not executed by the compile-time evaluator yet", function.Name)
+	operands, ok := x.callOperands(call.Arguments)
+	if !ok {
+		return DefaultConstant{}, false
+	}
+	fixed := len(function.Parameters)
+	variadic := fixed > 0 && function.Parameters[fixed-1].Variadic
+	if variadic {
+		fixed--
+	}
+	if len(operands) < fixed || !variadic && len(operands) != fixed {
+		x.fail(cteImplementationGap, call.Token, "call %s with these arguments is not executed by the compile-time evaluator yet", function.Name)
 		return DefaultConstant{}, false
 	}
 	frame := newCTEFrame(nil)
+	frame.substitution = x.calleeSubstitution(function)
 	var receiverExpr ast.Expression
-	if function.ImplTarget != "" && !function.Static {
+	if constructed != nil {
+		frame.receiver = constructed
+	} else if function.ImplTarget != "" && !function.Static {
 		if member, ok := call.Callee.(*ast.MemberExpression); ok {
 			receiverExpr = member.Object
 			value, ok := x.eval(member.Object)
@@ -698,14 +779,13 @@ func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
 		place     ast.Expression
 	}
 	writeBacks := []cteWriteBack{}
-	for index, argument := range call.Arguments {
-		parameter := function.Parameters[index]
-		if parameter.Variadic {
-			x.fail(cteImplementationGap, expressionToken(argument), "variadic parameter %s is not executed by the compile-time evaluator yet", parameter.Name)
-			return DefaultConstant{}, false
-		}
+	for index, operand := range operands[:fixed] {
+		parameter, argument := function.Parameters[index], operand.expression
 		reference := parameter.Ref || parameter.MutableRef || parameter.Type.Kind == ReferenceType
 		mutable := parameter.MutableRef || parameter.Type.Kind == ReferenceType && parameter.Type.ReferenceMutable
+		if slice, ok := sharedSlice(argument); ok && operand.value == nil {
+			operand.expression, reference = slice, false
+		}
 		if reference {
 			place := argument
 			if reference, ok := argument.(*ast.RefExpression); ok {
@@ -719,24 +799,43 @@ func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
 			if mutable {
 				writeBacks = append(writeBacks, cteWriteBack{parameter: sourceTokenLocation(parameter.Token), place: place})
 			}
-			argument = place
+			// The Place keeps its element while the callee runs.
+			frozen, ok := x.frozenPlace(place)
+			if !ok {
+				return DefaultConstant{}, false
+			}
+			if mutable {
+				writeBacks[len(writeBacks)-1].place = frozen
+			}
+			operand.expression = frozen
 		}
-		value, ok := x.eval(argument)
+		value, ok := x.operandValue(operand)
 		if !ok {
 			return DefaultConstant{}, false
 		}
 		frame.values[sourceTokenLocation(parameter.Token)] = value
 	}
+	if variadic {
+		parameter := function.Parameters[fixed]
+		pack, ok := x.variadicPack(parameter, operands[fixed:], frame.substitution, call.Token)
+		if !ok {
+			return DefaultConstant{}, false
+		}
+		frame.values[sourceTokenLocation(parameter.Token)] = pack
+	}
 	// A call without a receiver depends only on its arguments and immutable
 	// compile-time values, so its successful result is reused within this
 	// analysis; failures are never cached (§§ 49(4), 60).
 	memoKey := ""
-	ownedArgument := false
+	ownedArgument, callable := false, false
 	for _, value := range frame.values {
 		ownedArgument = ownedArgument || len(ownedIdentities(value, nil)) > 0
+		callable = callable || holdsCallable(value)
 	}
 	if frame.receiver == nil && len(writeBacks) == 0 && !ownedArgument {
-		memoKey = x.memoKey(function, call.Arguments, frame)
+		if memoKey = x.memoKey(function, call.Arguments, frame); callable {
+			memoKey = ""
+		}
 		if value, hit := x.a.cteMemo[memoKey]; hit && memoKey != "" {
 			x.mergeDependencies(x.a.cteMemoDependencies[memoKey])
 			return value, true
@@ -746,7 +845,7 @@ func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
 	x.calls = append(x.calls, cteCallSite{Function: function.Name, Call: call.Token, Module: function.Module, Instantiation: genericInstantiationText(function)})
 	returnType := function.ReturnType
 	if function.GenericSubstitution != nil {
-		returnType = substituteGenericType(returnType, function.GenericSubstitution)
+		returnType = substituteGenericType(returnType, frame.substitution)
 	}
 	x.returns = append(x.returns, returnType)
 	x.pushDependencies()
@@ -757,8 +856,8 @@ func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
 	x.dependOnModule(function.Module)
 	x.active[declaration]++
 	for _, parameter := range function.Parameters {
-		if !parameter.Ref && !parameter.MutableRef && parameter.Type.Kind != ReferenceType {
-			x.registerBinding(sourceTokenLocation(parameter.Token), substituteGenericType(parameter.Type, function.GenericSubstitution))
+		if !parameter.Variadic && !parameter.Ref && !parameter.MutableRef && parameter.Type.Kind != ReferenceType {
+			x.registerBinding(sourceTokenLocation(parameter.Token), substituteGenericType(parameter.Type, frame.substitution))
 		}
 	}
 	control, value := x.invocation(declaration.Body)
@@ -772,7 +871,7 @@ func (x *cteExecutor) call(call *ast.CallExpression) (DefaultConstant, bool) {
 	}
 	// A method that mutates its receiver writes the updated value back to
 	// the receiver Place of the call (implicit `self` or a local path).
-	if frame.receiver != nil && function.ReceiverMutable {
+	if constructed == nil && frame.receiver != nil && function.ReceiverMutable {
 		if receiverExpr == nil {
 			*x.frame().receiver = *frame.receiver
 		} else if !x.writeBack(receiverExpr, *frame.receiver, call.Token) {
@@ -891,16 +990,22 @@ func (x *cteExecutor) statement(statement ast.Statement) (cteControl, DefaultCon
 		// reads and writes through r reach the Place itself (§ 28(3)).
 		if reference, isRef := statement.Value.(*ast.RefExpression); isRef && reference.Value != nil && isPlaceExpression(reference.Value) {
 			binding := sourceTokenLocation(statement.Name.Token)
-			if x.frame().aliases == nil {
-				x.frame().aliases = map[sourceTokenKey]ast.Expression{}
+			if x.bindAlias(binding, reference.Value) {
+				x.declare(binding)
 			}
-			x.frame().aliases[binding] = reference.Value
-			x.declare(binding)
+			return cteNormal, DefaultConstant{}
+		}
+		if slice, ok := sharedSlice(statement.Value); ok {
+			if value, ok := x.slice(slice); ok {
+				binding := sourceTokenLocation(statement.Name.Token)
+				x.frame().values[binding] = value
+				x.declare(binding)
+			}
 			return cteNormal, DefaultConstant{}
 		}
 		// Copying a reference binding aliases the same Place; any other
 		// reference-typed value has no evaluator representation yet.
-		if valueType, typed := x.a.ResolvedTypeOf(statement.Value); typed && valueType.Kind == ReferenceType {
+		if valueType, typed := x.typeOf(statement.Value); typed && valueType.Kind == ReferenceType {
 			if identifier, named := statement.Value.(*ast.Identifier); named {
 				key, found := x.declarationOf(identifier.Token)
 				if alias, aliased := x.frame().aliases[key]; found && aliased {
@@ -922,7 +1027,7 @@ func (x *cteExecutor) statement(statement ast.Statement) (cteControl, DefaultCon
 			binding := sourceTokenLocation(statement.Name.Token)
 			x.frame().values[binding] = value
 			x.declare(binding)
-			typ, _ := x.a.ResolvedTypeOf(statement.Value)
+			typ, _ := x.typeOf(statement.Value)
 			x.registerBinding(binding, typ)
 		}
 		return cteNormal, DefaultConstant{}
@@ -1073,7 +1178,10 @@ func (x *cteExecutor) writeBack(target ast.Expression, value DefaultConstant, at
 }
 
 func (x *cteExecutor) storeValue(target ast.Expression, value DefaultConstant, at lexer.Token, replace bool) bool {
-	root, path := memberPath(target)
+	root, path, ok := x.placePath(target)
+	if !ok {
+		return false
+	}
 	identifier, ok := root.(*ast.Identifier)
 	if !ok {
 		x.fail(cteImplementationGap, at, "assignment to %s is not executed by the compile-time evaluator yet", target.String())
@@ -1087,7 +1195,10 @@ func (x *cteExecutor) storeValue(target ast.Expression, value DefaultConstant, a
 func (x *cteExecutor) storePlace(identifier *ast.Identifier, path []string, value DefaultConstant, at lexer.Token, replace bool, target ast.Expression) bool {
 	if declaration, found := x.declarationOf(identifier.Token); found {
 		if alias, aliased := x.frame().aliases[declaration]; aliased {
-			aliasRoot, aliasPath := memberPath(alias)
+			aliasRoot, aliasPath, ok := x.placePath(alias)
+			if !ok {
+				return false
+			}
 			if root, ok := aliasRoot.(*ast.Identifier); ok {
 				return x.storePlace(root, append(append([]string(nil), aliasPath...), path...), value, at, replace, target)
 			}
@@ -1130,7 +1241,7 @@ func (x *cteExecutor) storePlace(identifier *ast.Identifier, path []string, valu
 		// (destruction.md §§ 6.1(4)–(5), 13).
 		if frame.moved[declaration] {
 			frame.values[declaration] = value
-			typ, _ := x.a.ResolvedTypeOf(identifier)
+			typ, _ := x.typeOf(identifier)
 			x.registerBinding(declaration, typ)
 			return true
 		}
@@ -1154,11 +1265,25 @@ func (x *cteExecutor) storePlace(identifier *ast.Identifier, path []string, valu
 	return true
 }
 
-// forRange executes `for name in start..end` (optionally `step`) over
-// integers, binding the loop name per iteration.
+// forRange executes a for loop: endless, over an integer range (optionally
+// with a step in either direction), or over a sequence.
+// Rules: rules/control-flow/flowcontrol_for.md — §§ 1, 14, 26, 29.
 func (x *cteExecutor) forRange(statement *ast.ForStatement) (cteControl, DefaultConstant) {
+	if statement.Iterable == nil && len(statement.Bindings) == 0 {
+		for {
+			if !x.step(statement.Token) {
+				return cteNormal, DefaultConstant{}
+			}
+			if control, value, ends := x.loopBody(statement.Body); ends {
+				return control, value
+			}
+		}
+	}
 	rangeExpr, isRange := statement.Iterable.(*ast.RangeExpression)
-	if !isRange || len(statement.Bindings) != 1 || rangeExpr.Start == nil || rangeExpr.End == nil {
+	if !isRange {
+		return x.forSequence(statement)
+	}
+	if len(statement.Bindings) != 1 || rangeExpr.Start == nil || rangeExpr.End == nil {
 		x.fail(cteImplementationGap, statement.Token, "this for loop form is not executed by the compile-time evaluator yet")
 		return cteNormal, DefaultConstant{}
 	}
@@ -1176,8 +1301,8 @@ func (x *cteExecutor) forRange(statement *ast.ForStatement) (cteControl, Default
 		if !ok {
 			return cteNormal, DefaultConstant{}
 		}
-		if value.Integer == nil || value.Integer.Sign() <= 0 {
-			x.fail(cteSemanticOperationFailed, statement.StepToken, "for-loop step must be a positive integer")
+		if value.Integer == nil || value.Integer.Sign() == 0 {
+			x.fail(cteSemanticOperationFailed, statement.StepToken, "for-loop step must be a non-zero integer")
 			return cteNormal, DefaultConstant{}
 		}
 		step = value.Integer
@@ -1188,7 +1313,7 @@ func (x *cteExecutor) forRange(statement *ast.ForStatement) (cteControl, Default
 	}
 	binding := statement.Bindings[0]
 	for current := new(big.Int).Set(start.Integer); ; current = new(big.Int).Add(current, step) {
-		compare := current.Cmp(end.Integer)
+		compare := current.Cmp(end.Integer) * step.Sign()
 		if compare > 0 || rangeExpr.Exclusive && compare == 0 {
 			return cteNormal, DefaultConstant{}
 		}
@@ -1196,15 +1321,8 @@ func (x *cteExecutor) forRange(statement *ast.ForStatement) (cteControl, Default
 			x.frame().values[sourceTokenLocation(binding.Token)] = DefaultConstant{Kind: IntType, Lexeme: current.String(), Integer: new(big.Int).Set(current)}
 			x.frame().pending = []sourceTokenKey{sourceTokenLocation(binding.Token)}
 		}
-		control, value := x.block(statement.Body)
-		if x.failure != nil {
-			return cteNormal, DefaultConstant{}
-		}
-		switch control {
-		case cteReturn:
+		if control, value, ends := x.loopBody(statement.Body); ends {
 			return control, value
-		case cteBreak:
-			return cteNormal, DefaultConstant{}
 		}
 	}
 }
@@ -1288,6 +1406,7 @@ func (x *cteExecutor) staticValue(identifier *ast.Identifier, declaration source
 		x.fail(cteDependencyCycle, identifier.Token, "the value of %s depends on itself: %s", identifier.Value, strings.Join(chain, " -> "))
 		return DefaultConstant{}, compileTimeNotConstant
 	}
+	substitution := x.staticSubstitution(identifier)
 	if value, outcome, established := x.a.establishedCompileTimeValue(static.Declaration.Value); established && outcome == compileTimeEvaluated {
 		return value, outcome
 	}
@@ -1295,6 +1414,7 @@ func (x *cteExecutor) staticValue(identifier *ast.Identifier, declaration source
 	x.statics = append(x.statics, identifier.Value)
 	frames := x.frames
 	x.frames = []*cteFrame{newCTEFrame(nil)}
+	x.frames[0].substitution = substitution
 	value, ok := x.eval(static.Declaration.Value)
 	x.frames = frames
 	x.statics = x.statics[:len(x.statics)-1]
@@ -1302,7 +1422,7 @@ func (x *cteExecutor) staticValue(identifier *ast.Identifier, declaration source
 	if !ok {
 		return DefaultConstant{}, compileTimeNotConstant
 	}
-	value, ok = x.inDomain(value, static.Type, identifier.Token, "static initial value out of range")
+	value, ok = x.inDomain(value, substituteGenericType(static.Type, substitution), identifier.Token, "static initial value out of range")
 	if !ok {
 		return DefaultConstant{}, compileTimeNotConstant
 	}
@@ -1326,6 +1446,7 @@ func (x *cteExecutor) getter(expr *ast.MemberExpression) (DefaultConstant, bool)
 		}
 		receiver = &object
 	}
+	access.OwnerType = x.concreteOwner(access.OwnerType)
 	property, found := lookupProperty(access.OwnerType, access.Name)
 	if !found || property.GetterCallable == nil {
 		x.fail(cteImplementationGap, expressionToken(expr), "property %s has no getter body available to this compile-time evaluation", expr.String())
@@ -1348,7 +1469,9 @@ func (x *cteExecutor) getter(expr *ast.MemberExpression) (DefaultConstant, bool)
 		return DefaultConstant{}, false
 	}
 	name := typeDisplayName(access.OwnerType) + "." + access.Name
-	x.frames = append(x.frames, newCTEFrame(receiver))
+	frame := newCTEFrame(receiver)
+	frame.substitution = composeSubstitution(x.a.ownerSubstitution(access.OwnerType), x.specialization())
+	x.frames = append(x.frames, frame)
 	x.calls = append(x.calls, cteCallSite{Function: name, Call: expressionToken(expr)})
 	control, value := x.invocation(body)
 	x.calls = x.calls[:len(x.calls)-1]
@@ -1373,6 +1496,15 @@ func (x *cteExecutor) memoKey(function Function, arguments []ast.Expression, fra
 			return ""
 		}
 		parts = append(parts, string(value.Kind)+":"+renderCompileTimeValue(value))
+	}
+	// The body may observe its type arguments (`T.SizeOf`).
+	names := make([]string, 0, len(frame.substitution))
+	for name := range frame.substitution {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		parts = append(parts, name+"="+canonicalTypeIdentity(frame.substitution[name]))
 	}
 	return strings.Join(parts, "\x00")
 }

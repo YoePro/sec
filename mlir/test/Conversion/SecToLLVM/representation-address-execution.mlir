@@ -9,16 +9,16 @@
 // so the two representations must agree on every byte position; main
 // returns the failing case ID or 0.
 // CHECK-NOT: "sec.
-// CHECK-LABEL: llvm.func @field
+// CHECK-LABEL: llvm.func hidden @field
 // CHECK: %[[P:.*]] = llvm.alloca %{{.*}} x i8 {alignment = 8 : i64}
 // CHECK: %[[LABEL:.*]] = llvm.getelementptr %[[P]][8] : (!llvm.ptr) -> !llvm.ptr, i8
 // CHECK: llvm.store %{{.*}}, %[[LABEL]] : i8, !llvm.ptr
 // CHECK: llvm.load %[[P]] : !llvm.ptr -> i64
-// CHECK-LABEL: llvm.func @element
+// CHECK-LABEL: llvm.func hidden @element
 // CHECK: %[[STRIDE:.*]] = llvm.mlir.constant(8 : i64) : i64
 // CHECK: %[[OFFSET:.*]] = llvm.mul %{{.*}}, %[[STRIDE]] : i64
 // CHECK: llvm.getelementptr %{{.*}}[%[[OFFSET]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
-// CHECK-LABEL: llvm.func @payload
+// CHECK-LABEL: llvm.func hidden @payload
 // CHECK: %[[AREA:.*]] = llvm.getelementptr %{{.*}}[8] : (!llvm.ptr) -> !llvm.ptr, i8
 // CHECK: llvm.load %[[AREA]] : !llvm.ptr -> i64
 

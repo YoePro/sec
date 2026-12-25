@@ -92,7 +92,7 @@ func (x *cteExecutor) conversionTarget(expr ast.Expression) (*ast.CallExpression
 	if _, named := call.Callee.(*ast.Identifier); !named {
 		return nil, Type{}, false
 	}
-	target, ok := x.a.ResolvedTypeOf(call)
+	target, ok := x.typeOf(call)
 	if !ok || target.Kind == InvalidType {
 		return nil, Type{}, false
 	}

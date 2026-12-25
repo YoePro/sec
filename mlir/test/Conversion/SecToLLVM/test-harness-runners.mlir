@@ -15,7 +15,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 }
 
 // RUNNER-NOT: llvm.func @main
-// RUNNER-LABEL: llvm.func @sec_test_run_2() -> i1
+// RUNNER-LABEL: llvm.func hidden @sec_test_run_2() -> i1
 // RUNNER-NOT: llvm.mlir.constant(1 : i32)
 // RUNNER: %[[OPEN:.*]] = llvm.call @sec.test.gate()
 // RUNNER: llvm.cond_br %[[OPEN]], ^[[BODY:[a-z0-9]*]], ^[[STOP:[a-z0-9]*]]

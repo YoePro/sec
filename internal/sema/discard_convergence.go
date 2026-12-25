@@ -31,6 +31,11 @@ type ResolvedDiscardConvergence struct {
 	After         DiscardSourceState
 	Consumption   DiscardConsumption
 	Cancellations []ResolvedOwnedCleanupCancellation
+	// Moved lists the stored-field paths of Place that ended before the discard,
+	// which destroys only the rest. MovedConditional reports one that ended on
+	// only some paths.
+	Moved            [][]string
+	MovedConditional bool
 }
 
 // ResolvedDiscardConvergenceOf returns detached validated transition facts,
@@ -47,6 +52,7 @@ func (a *Analyzer) ResolvedDiscardConvergenceOf(stmt *ast.DiscardStatement) (Res
 		return ResolvedDiscardConvergence{}, false
 	}
 	plan.Place = cloneSlicePlanPlace(plan.Place)
+	plan.Moved = cloneCleanupMovedPaths(plan.Moved)
 	plan.Cancellations = append([]ResolvedOwnedCleanupCancellation(nil), plan.Cancellations...)
 	for i := range plan.Cancellations {
 		plan.Cancellations[i].Place = cloneSlicePlanPlace(plan.Cancellations[i].Place)
@@ -81,4 +87,19 @@ func (a *Analyzer) recordDiscardConvergence(stmt *ast.DiscardStatement, place Pl
 		cancellations = a.ResolvedOwnedCleanupCancellationsAt(token.File, token.Line, token.Column)
 	}
 	a.discardConvergence[stmt] = ResolvedDiscardConvergence{Source: stmt.Token, Place: cloneSlicePlanPlace(place), Before: before, After: DiscardSourceUnavailable, Consumption: consumption, Cancellations: cancellations}
+}
+
+// recordIncompleteDiscard is recordDiscardConvergence for an owner that lost
+// the listed fields before. A site a loop checks again under other state acts
+// only on what each path still owns.
+// Rules: rules/control-flow/discard.md — §§ 26(1), 26(4), 35; rules/memory/destruction.md — § 12.
+func (a *Analyzer) recordIncompleteDiscard(stmt *ast.DiscardStatement, place Place, moved [][]string, conditional bool) {
+	if a.summaryPass {
+		return
+	}
+	_, visited := a.discardConvergence[stmt]
+	a.recordDiscardConvergence(stmt, place, DiscardSourceAvailable)
+	plan := a.discardConvergence[stmt]
+	plan.Moved, plan.MovedConditional = moved, conditional || visited
+	a.discardConvergence[stmt] = plan
 }

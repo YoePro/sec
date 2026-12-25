@@ -672,6 +672,10 @@ type ownedStorage struct {
 	// scope is the declaring cleanup scope: re-registration there reaches
 	// every later use, so the live incarnation stays statically known.
 	scope sema.CleanupScopeID
+	// instance is the type of the instance an init builds when this is the
+	// storage of its field; zero when the storage holds the value itself.
+	instance TypeID
+	field    StructFieldID
 }
 
 // declareOwnedStorage lowers `let mut x := value` of an owned value:
@@ -700,7 +704,15 @@ func (fb *functionBuilder) declareOwnedStorageAt(name string, token lexer.Token,
 }
 
 // ownedStoragePlace forms the writable storage-root Place of an owned local.
+// A field of the instance an init builds is a field Place of that instance.
+// Rules: rules/declarations/impl.md — § 18; rules/mlir/packages/sec-mlir-dialect_package17.md — § 54.
 func (fb *functionBuilder) ownedStoragePlace(owned ownedStorage, token lexer.Token) builtValue {
+	if owned.instance != 0 {
+		rootType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: owned.instance, Mutable: true})
+		root := fb.placeResult(Operation{Kind: OpPlaceStorageRoot, Storage: owned.storage, Place: placeMetadataOf(owned.place), Location: location(token)}, rootType)
+		fieldType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: owned.typ, Mutable: true})
+		return fb.placeResult(Operation{Kind: OpPlaceField, Operands: []ValueID{root.id}, StructField: owned.field, Place: placeMetadataOf(owned.place), Location: location(token)}, fieldType)
+	}
 	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: owned.typ, Mutable: true})
 	return fb.placeResult(Operation{Kind: OpPlaceStorageRoot, Storage: owned.storage, Place: placeMetadataOf(owned.place), Location: location(token)}, placeType)
 }
@@ -863,7 +875,7 @@ func (fb *functionBuilder) assignOwnedStorage(stmt *ast.AssignmentStatement, bin
 // a local or parameter owner, which keeps owning its remaining fields (package17 § 12).
 func fieldMoveLowerable(plan sema.ResolvedTransferPlan) bool {
 	if plan.Action != sema.TransferMove || len(plan.Source.Projections) == 0 ||
-		plan.Source.RootKind != sema.PlaceRootLocal && plan.Source.RootKind != sema.PlaceRootParameter {
+		plan.Source.RootKind != sema.PlaceRootLocal && plan.Source.RootKind != sema.PlaceRootParameter && plan.Source.RootKind != sema.PlaceRootReceiver {
 		return false
 	}
 	for _, projection := range plan.Source.Projections {
@@ -1067,6 +1079,9 @@ func (fb *functionBuilder) assignOwnedField(stmt *ast.AssignmentStatement, targe
 	// `p.f <- v` replaces the field like `p.f = v` with an explicit move.
 	if !fb.owner.lowersOwnership() || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return false, nil
+	}
+	if handled, err := fb.assignStaticField(stmt, target); handled {
+		return true, err
 	}
 	root, chain := memberRoot(target)
 	if root == nil {

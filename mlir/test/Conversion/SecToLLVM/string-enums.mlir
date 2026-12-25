@@ -31,3 +31,12 @@ func.func @admit(%text: !sec.string) -> !sec.string {
 ^no:
   return %text : !sec.string
 }
+
+// A string whose possible values are all proven declared needs no test.
+// CHECK-LABEL: func.func @proven
+// CHECK-NOT: "sec.string.equals"
+// CHECK: return %{{.*}} : !sec.string
+func.func @proven(%text: !sec.string) -> !program {
+  %p = "sec.enum.from_string"(%text) <{proven = ["", "one"]}> : (!sec.string) -> !program
+  return %p : !program
+}

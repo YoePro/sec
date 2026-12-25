@@ -144,6 +144,9 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 			}
 		}
 	}
+	if rightExpr != nil {
+		right = fb.shiftCount(resolved, right, loc)
+	}
 	if resolved.OperandType != nil && rightExpr != nil {
 		left, right = fb.widenOperand(left, operandType, loc), fb.widenOperand(right, operandType, loc)
 	}
@@ -195,4 +198,16 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		return fb.publishCarrier(value, publish, loc), nil
 	}
 	return value, nil
+}
+
+// shiftCount reads a named or constrained shift count as its integer carrier:
+// the count is never a value of the result, and only its integer value matters.
+// Rules: rules/foundations/operators.md — § 37(2)–(3); rules/compiler/semantic_ir.md — § 7(4).
+func (fb *functionBuilder) shiftCount(resolved sema.ResolvedOperator, count builtValue, loc Location) builtValue {
+	switch resolved.Kind {
+	case sema.ResolvedIntegerShiftLeftUnsignedChecked, sema.ResolvedIntegerShiftLeftSignedChecked,
+		sema.ResolvedIntegerShiftRightUnsignedChecked, sema.ResolvedIntegerShiftRightSignedChecked:
+		return fb.readAs(count, integerCarrierOf(fb.owner.module.Types, count.typ), loc)
+	}
+	return count
 }

@@ -13,8 +13,6 @@ using namespace sec::detail;
 // Rules: rules/mlir/packages/sec-mlir-dialect_package13.md — §§33–39;
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §114.
 LogicalResult StructConstructOp::verify() {
-  if (containsOwnedMutableSlice(getResult().getType()))
-    return emitOpError("mutable slice aggregate construction requires move-aware lowering (P17)");
   auto type = requireStructType(getResult().getType(), *this);
   if (failed(type))
     return failure();
@@ -27,6 +25,8 @@ LogicalResult StructConstructOp::verify() {
   auto module = getOperation()->getParentOfType<mlir::ModuleOp>();
   auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr{};
   bool owning = version && version.getInt() >= 13;
+  if (!owning && containsOwnedMutableSlice(getResult().getType()))
+    return emitOpError("mutable slice aggregate construction requires move-aware lowering (P17)");
   if (failed(verifyStringArrayValues(
           *this, getFieldOrigins(), {"explicit", "spread", "default"},
           "field origins")) ||
@@ -38,6 +38,9 @@ LogicalResult StructConstructOp::verify() {
     return failure();
   for (auto [index, attribute] : llvm::enumerate(type->getFields())) {
     auto field = cast<StructFieldAttr>(attribute);
+    if (cast<StringAttr>(getFieldActions()[index]).getValue() == "copy-trivial" &&
+        containsOwnedMutableSlice(field.getType()))
+      return emitOpError("cannot copy a mutable slice into a struct field; it only moves");
     if (cast<StringAttr>(getFieldActions()[index]).getValue() == "copy-trivial" &&
         (failed(verifyHardwareInstanceCopy(*this, field.getType())) ||
          failed(verifyExclusiveReferenceCopy(*this, field.getType()))))

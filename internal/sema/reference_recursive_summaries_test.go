@@ -157,7 +157,7 @@ func TestRecursiveReferenceRoundIsolation(t *testing.T) {
 	}
 	snapshot := copyFunctionReferenceSummaries(a.functions)
 	a.referenceSummaryRound = a.referenceSummaryRoundInputs(program, snapshot)
-	a.referenceSummaryPending = map[*ast.CallExpression]bool{}
+	a.referenceSummaryPending = map[ast.Expression]bool{}
 	a.summaryPass = true
 	fn := a.functions["Self"][0]
 	fn.ReturnOrigin = localReferenceOrigin{Unknown: true, Ambiguous: true}

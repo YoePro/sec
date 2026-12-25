@@ -6,7 +6,7 @@
 // string as a null data pointer, counts and equality over explicit bounds.
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
 // CHECK-DAG: llvm.mlir.global private unnamed_addr constant @{{.*}}("h\C3\A9llo") {addr_space = 0 : i32, alignment = 1 : i64}
-// CHECK-LABEL: llvm.func @literal() -> !llvm.struct<(ptr, i64)>
+// CHECK-LABEL: llvm.func hidden @literal() -> !llvm.struct<(ptr, i64)>
 // CHECK: %[[DATA:.*]] = llvm.mlir.addressof
 // CHECK: llvm.insertvalue %[[DATA]], %{{.*}}[0] : !llvm.struct<(ptr, i64)>
 // CHECK: %[[SIX:.*]] = llvm.mlir.constant(6 : i64) : i64
@@ -16,7 +16,7 @@ func.func @literal() -> !sec.string {
   return %s : !sec.string
 }
 
-// CHECK-LABEL: llvm.func @empty() -> !llvm.struct<(ptr, i64)>
+// CHECK-LABEL: llvm.func hidden @empty() -> !llvm.struct<(ptr, i64)>
 // CHECK: llvm.mlir.zero : !llvm.ptr
 func.func @empty() -> !sec.string {
   %s = "sec.const.string"() <{value = ""}> : () -> !sec.string
@@ -24,7 +24,7 @@ func.func @empty() -> !sec.string {
 }
 
 // value.SizeOf reads the byte field; Len calls the private scalar counter.
-// CHECK-LABEL: llvm.func @counts(%{{.*}}: !llvm.struct<(ptr, i64)>)
+// CHECK-LABEL: llvm.func hidden @counts(%{{.*}}: !llvm.struct<(ptr, i64)>)
 // CHECK: llvm.extractvalue %{{.*}}[1] : !llvm.struct<(ptr, i64)>
 // CHECK: llvm.call @__sec_string_rune_count(%{{.*}}, %{{.*}}) : (!llvm.ptr, i64) -> i64
 func.func @counts(%text: !sec.string) -> (!sec.uint, !sec.uint) {
@@ -35,7 +35,7 @@ func.func @counts(%text: !sec.string) -> (!sec.uint, !sec.uint) {
 
 // Schema 19 § 8: a core-proven subrange shares the backing: {data + start,
 // end - start}, with no call and no allocation.
-// CHECK-LABEL: llvm.func @subrange(
+// CHECK-LABEL: llvm.func hidden @subrange(
 // CHECK: %[[DATA:.*]] = llvm.extractvalue %{{.*}}[0] : !llvm.struct<(ptr, i64)>
 // CHECK: %[[AT:.*]] = llvm.getelementptr %[[DATA]][%[[START:.*]]] : (!llvm.ptr, i64) -> !llvm.ptr, i8
 // CHECK: %[[BYTES:.*]] = llvm.sub %{{.*}}, %[[START]] : i64
@@ -46,7 +46,7 @@ func.func @subrange(%text: !sec.string, %start: !sec.uint, %end: !sec.uint) -> !
   return %part : !sec.string
 }
 
-// CHECK-LABEL: llvm.func @same(%{{.*}}: !llvm.struct<(ptr, i64)>, %{{.*}}: !llvm.struct<(ptr, i64)>) -> i1
+// CHECK-LABEL: llvm.func hidden @same(%{{.*}}: !llvm.struct<(ptr, i64)>, %{{.*}}: !llvm.struct<(ptr, i64)>) -> i1
 // CHECK: llvm.call @__sec_string_equals(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, !llvm.ptr, i64) -> i1
 func.func @same(%a: !sec.string, %b: !sec.string) -> i1 {
   %eq = "sec.string.equals"(%a, %b) : (!sec.string, !sec.string) -> i1
@@ -67,7 +67,7 @@ func.func @same(%a: !sec.string, %b: !sec.string) -> i1 {
 
 // Hosted 32-bit plan: the byte count follows the plan's index width.
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
-// CHECK-LABEL: llvm.func @narrow(%{{.*}}: !llvm.struct<(ptr, i32)>) -> !llvm.struct<(ptr, i32)>
+// CHECK-LABEL: llvm.func hidden @narrow(%{{.*}}: !llvm.struct<(ptr, i32)>) -> !llvm.struct<(ptr, i32)>
 // CHECK: llvm.mlir.constant(2 : i32) : i32
 func.func @narrow(%unused: !sec.string) -> !sec.string {
   %s = "sec.const.string"() <{value = "ok"}> : () -> !sec.string
@@ -82,14 +82,14 @@ func.func @narrow(%unused: !sec.string) -> !sec.string {
 !R = !sec.result<!sec.string, i8>
 
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"} {
-// CHECK-LABEL: llvm.func @identity(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(i8, array<2 x i64>)>
+// CHECK-LABEL: llvm.func hidden @identity(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(i8, array<2 x i64>)>
 // CHECK: llvm.store %{{.*}}, %{{.*}} : !llvm.struct<(ptr, i64)>, !llvm.ptr
 func.func @identity(%text: !sec.string) -> !R {
   %ok = "sec.result.ok"(%text) : (!sec.string) -> !R
   return %ok : !R
 }
 
-// CHECK-LABEL: llvm.func @payload_len
+// CHECK-LABEL: llvm.func hidden @payload_len
 // CHECK: %[[TEXT:.*]] = llvm.load %{{.*}} : !llvm.ptr -> !llvm.struct<(ptr, i64)>
 // CHECK: llvm.extractvalue %[[TEXT]][1] : !llvm.struct<(ptr, i64)>
 func.func @payload_len(%value: !R) -> !sec.uint {
@@ -104,7 +104,7 @@ func.func @payload_len(%value: !R) -> !sec.uint {
 // Ordinal order and the core byte-content tests call private helpers over
 // both descriptors (P23 §§ 12-13); compare yields a sign extended to int.
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
-// CHECK-LABEL: llvm.func @order
+// CHECK-LABEL: llvm.func hidden @order
 // CHECK: %[[SIGN:.*]] = llvm.call @__sec_string_compare(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, !llvm.ptr, i64) -> i32
 // CHECK: llvm.sext %[[SIGN]] : i32 to i64
 func.func @order(%a: !sec.string, %b: !sec.string) -> !sec.int {
@@ -112,7 +112,7 @@ func.func @order(%a: !sec.string, %b: !sec.string) -> !sec.int {
   return %sign : !sec.int
 }
 
-// CHECK-LABEL: llvm.func @tests
+// CHECK-LABEL: llvm.func hidden @tests
 // CHECK: llvm.call @__sec_string_starts_with
 // CHECK: llvm.call @__sec_string_ends_with
 // CHECK: llvm.call @__sec_string_contains
@@ -131,7 +131,7 @@ func.func @tests(%a: !sec.string, %b: !sec.string) -> (i1, i1, i1) {
 // Rune-position searches (P23 §§ 13-14; types.md § 9.5(10)): each helper
 // returns {rune index, found} and the op's results are its two fields.
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
-// CHECK-LABEL: llvm.func @positions
+// CHECK-LABEL: llvm.func hidden @positions
 // CHECK: %[[FIRST:.*]] = llvm.call @__sec_string_index_of(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, !llvm.ptr, i64, i64) -> !llvm.struct<(i64, i1)>
 // CHECK: llvm.extractvalue %[[FIRST]][0]
 // CHECK: llvm.extractvalue %[[FIRST]][1]
@@ -150,7 +150,7 @@ func.func @positions(%a: !sec.string, %b: !sec.string, %start: !sec.uint) -> (!s
 // A named string is the base descriptor (layout.md § 18; P23 § 6): its
 // signature, storage slot and named.convert carry no extra bits.
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
-// CHECK-LABEL: llvm.func @label(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(ptr, i64)>
+// CHECK-LABEL: llvm.func hidden @label(%{{.*}}: !llvm.struct<(ptr, i64)>) -> !llvm.struct<(ptr, i64)>
 // CHECK-NOT: sec.named
 // CHECK: llvm.alloca %{{.*}} x !llvm.struct<(ptr, i64)>
 // CHECK: llvm.call @__sec_string_rune_count
@@ -172,7 +172,7 @@ func.func @label(%l: !sec.named<"main::Label", !sec.string>) -> !sec.named<"main
 // gets {ptr, i32}, the literal a read-only private global.
 module attributes {sec.target_profile = "freestanding", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
 // CHECK-DAG: llvm.mlir.global private unnamed_addr constant @{{.*}}("ok")
-// CHECK-LABEL: llvm.func @bare() -> i1
+// CHECK-LABEL: llvm.func hidden @bare() -> i1
 // CHECK: llvm.call @__sec_string_equals(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i32, !llvm.ptr, i32) -> i1
 func.func @bare() -> i1 {
   %a = "sec.const.string"() <{value = "ok"}> : () -> !sec.string
@@ -184,7 +184,7 @@ func.func @bare() -> i1 {
 // -----
 
 module attributes {sec.target_profile = "rtos", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
-// CHECK-LABEL: llvm.func @task(%{{.*}}: !llvm.struct<(ptr, i32)>) -> i1
+// CHECK-LABEL: llvm.func hidden @task(%{{.*}}: !llvm.struct<(ptr, i32)>) -> i1
 // CHECK: llvm.call @__sec_string_contains
 func.func @task(%a: !sec.string) -> i1 {
   %c = "sec.string.contains"(%a, %a) : (!sec.string, !sec.string) -> i1
@@ -199,7 +199,7 @@ func.func @task(%a: !sec.string) -> i1 {
 // the op results, and a rune decodes the 1-4 byte UTF-8 sequence at the
 // offset (P23 §§ 5, 10-11).
 module attributes {sec.target_profile = "hosted", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
-// CHECK-LABEL: llvm.func @reads(
+// CHECK-LABEL: llvm.func hidden @reads(
 // CHECK: llvm.call @__sec_string_byte_at(%{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, i64) -> !llvm.struct<(i1, i8, i64)>
 // CHECK: llvm.call @__sec_string_decode_next(%{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr, i64, i64) -> !llvm.struct<(i1, i32, i64)>
 // CHECK-DAG: llvm.func private @__sec_string_decode_next(%{{.*}}: !llvm.ptr, %{{.*}}: i64, %{{.*}}: i64) -> !llvm.struct<(i1, i32, i64)>

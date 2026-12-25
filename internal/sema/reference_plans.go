@@ -470,10 +470,17 @@ func (a *Analyzer) recordReferenceReadUse(expr ast.Expression, typ Type) {
 	}
 	// A reference, slice or view stored in an aggregate is read out with the
 	// contained origins of its aggregate path (package15 § 101).
-	if ok && !dereference && typeCarriesReferenceOrigin(typ) && !a.placeReachedThroughReference(place) {
-		switch expr.(type) {
+	if ok && !dereference && typeCarriesReferenceOrigin(typ) && (typ.Kind == SliceType || typ.Kind == ReferenceType && typ.Element != nil && typ.Element.Kind == SliceType || !a.placeReachedThroughReference(place)) {
+		switch expr := expr.(type) {
 		case *ast.MemberExpression, *ast.IndexExpression:
 			a.recordContainedRead(expr, place, typ)
+		case *ast.Identifier:
+			// An implicit member `f` is `self.f` (impl.md § 8).
+			if symbol, bound := a.symbols.lookup(expr.Value); bound && symbol.ImplicitMember {
+				if member, resolved := a.implicitMemberPlace(expr); resolved {
+					a.recordContainedRead(expr, member, typ)
+				}
+			}
 		}
 	}
 	// MD-063: `*r` is by definition a use through its holder's reference.
@@ -710,13 +717,33 @@ func (a *Analyzer) recordReferenceExpressionUse(expr ast.Expression, typ Type) {
 		left, leftTyped := a.expressionTypes[infix.Left]
 		right, rightTyped := a.expressionTypes[infix.Right]
 		if leftTyped && rightTyped && left.Kind == ReferenceType && right.Kind == ReferenceType {
-			if place, placed := a.resolvePlace(infix.Left); placed {
+			if place, placed := a.comparedReferencePlace(infix); placed {
 				a.recordReferenceUse(expr, ReferenceUseEquality, place, false, infix.Token)
 			}
 		}
 		return
 	}
 	a.recordReferenceReadUse(expr, typ)
+}
+
+// comparedReferencePlace returns the Place of one operand of a reference
+// comparison: a holder, or the referent of a borrow or call result. An operand
+// whose generation is tested at run time decides, since the comparison then
+// may fail.
+// Rules: rules/memory/references.md — § 20; rules/memory/reference_model.md — §§ 45, 47.
+func (a *Analyzer) comparedReferencePlace(infix *ast.InfixExpression) (Place, bool) {
+	var found Place
+	placed := false
+	for _, operand := range []ast.Expression{infix.Left, infix.Right} {
+		place, ok := a.resolvePlace(operand)
+		if !ok {
+			place, ok = a.referencePlaceOrigin(operand)
+		}
+		if ok && (!placed || a.referenceFactsForPlace(place, false, infix.Token).Validity == ReferenceValidityDynamicEpoch) {
+			found, placed = place, true
+		}
+	}
+	return found, placed
 }
 
 // recordReferenceReturnUse marks a returned reference value as a return use.
@@ -925,6 +952,19 @@ func (a *Analyzer) allocateHolderReadIdentities() {
 // or slice projection. It allocates no identity (zero when none applies).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 24, 47, 77, 100-101.
 func (a *Analyzer) dynamicArrayBackingDomainOf(place Place) InvalidationDomainID {
+	for _, name := range []func(Place) (string, bool){dynamicArrayBackingKey, dynamicArrayAccessKey} {
+		if domain := a.publishedArrayDomainOf(place, name); domain != 0 {
+			return domain
+		}
+	}
+	return 0
+}
+
+// publishedArrayDomainOf finds the longest strict prefix of a Place that an
+// element or slice step follows and whose owner published a domain under the
+// given naming.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 24, 47, 77, 100-101.
+func (a *Analyzer) publishedArrayDomainOf(place Place, name func(Place) (string, bool)) InvalidationDomainID {
 	for length := len(place.Projections) - 1; length >= 0; length-- {
 		next := place.Projections[length].Kind
 		if next != PlaceIndex && next != PlaceSlice {
@@ -932,7 +972,7 @@ func (a *Analyzer) dynamicArrayBackingDomainOf(place Place) InvalidationDomainID
 		}
 		prefix := place
 		prefix.Projections = place.Projections[:length]
-		key, known := dynamicArrayBackingKey(prefix)
+		key, known := name(prefix)
 		if !known {
 			continue
 		}

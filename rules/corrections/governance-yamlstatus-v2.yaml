@@ -1,0 +1,487 @@
+schema_version: 1
+area: governance
+purpose: Governance, rulebook consistency, and implementation traceability.
+integrations:
+  - id: governance.yamlstatus-v2-01-schema
+    area: governance
+    status: planned
+    summary: >-
+      V2-01 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Implement the closed document model and local validation defined in
+      governance-schema-v2.md revision 1.1 sections 2–5. Preserve existing
+      schema v1, Y01 and Y14 behavior. No production migration or mutation
+      infrastructure is part of this package.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Establish the shared internal/governance domain-model boundary and
+        version-dispatched document loading while retaining existing v1
+        compatibility and standalone inspection.
+      - >-
+        Define and validate the closed v2 index, fragment registration and
+        fragment header models, including explicit schema and target version
+        inheritance, point prefixes, counters and implementation scopes.
+      - >-
+        Define and validate the closed integration and structured work-point
+        models with all three mandatory state lists, immutable identity,
+        legacy identity and the specified required and optional fields.
+      - >-
+        Implement local validation for every named integration metadata
+        object and record type in the v2 contract, supporting all destinations
+        of the 95-field v1 migration map without arbitrary extension fields.
+      - >-
+        Validate scalar and nested sequence types, calendar dates,
+        SemVer values, canonical point-ID syntax, priorities, verification
+        records, notes and authored comments; permit approved historical
+        omissions without fabricating data.
+      - >-
+        Reject invalid YAML, duplicate mapping keys, trailing documents,
+        unknown fields, wrong types and unsupported schema versions with
+        actionable file, line and field diagnostics; distinguish local
+        validation from complete workspace validation.
+      - >-
+        Add positive and negative synthetic fixtures for each closed-object
+        boundary and verify unchanged existing v1 validation and standalone
+        behavior using normal and race-enabled tests and go vet.
+
+  - id: governance.yamlstatus-v2-02-transactions
+    area: governance
+    status: planned
+    summary: >-
+      V2-02 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Implement the reusable workspace transaction, locking and recovery
+      infrastructure from governance-schema-v2.md section 10.
+      May run in parallel with V2-01 using separate source files and an
+      agreed interface boundary.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Implement exclusive workspace writer ownership and race-free
+        reader coordination using governance/yamlstatus.lock, recording
+        the operation, process owner, timestamp, affected files and phase.
+      - >-
+        Stage all replacement files as temporary siblings while original
+        files remain in place; complete writes, validate the entire
+        candidate workspace and detect conflicting input changes before
+        renaming any original.
+      - >-
+        Implement the durable transaction journal and staged publication
+        protocol with original-to-backup and temporary-to-original renames,
+        final installed-state validation and rollback across all affected files.
+      - >-
+        Implement successful commit and cleanup, optional --keep-bak,
+        refusal to overwrite unrelated backups, and recoverable handling
+        of failures after commit but before cleanup or lock release.
+      - >-
+        Implement lock status, safe recovery and explicit release operations;
+        distinguish active ownership, recoverable interrupted transactions
+        and stale locks, and never blindly discard recovery evidence.
+      - >-
+        Add fault-injection and concurrency tests covering every transaction
+        phase, partial installation, validation and rollback failures,
+        lock contention, overlapping reads/writes and interrupted cleanup;
+        document durability and separate-checkout limitations.
+
+  - id: governance.yamlstatus-v2-03-inventory
+    area: governance
+    status: planned
+    summary: >-
+      V2-03 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Reconcile the current v1 ledger with the historical 2026-12-25
+      inventory and governance-schema-v2.md section 11.8. Prefer reviewed
+      manual corrections over permanent one-use repair code.
+    rules:
+      - governance/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Inventory the actual current registered v1 workspace, including
+        integration and work-point counts, all field shapes, historical
+        identities, verification records, dates and references, and
+        compare it with the pinned historical inventory.
+      - >-
+        Review the 19 historically identified manual-versus-derived
+        integration status disagreements, including the three empty
+        integrations marked implemented, and document the correct
+        disposition without inventing or completing work.
+      - >-
+        Review the three observed prose-like YAML mappings and all other
+        ambiguous scalar, null, boolean and metadata cases; prepare
+        narrowly scoped manual corrections where appropriate.
+      - >-
+        Inspect existing YAML comments for substantive information not
+        represented in fields and prepare its lossless transfer into
+        appropriate v2 structured fields, without preserving trivia.
+      - >-
+        Verify the separate decision and bug register paths and record
+        contracts, distinguishing historical correction references, audit
+        findings and registered bug IDs.
+      - >-
+        Account for any source fields, types or fragments added since the
+        audit, obtain approval for new prefix registrations or ambiguous
+        data dispositions, and produce the reviewed reconciliation log
+        separately from the mechanical migration.
+
+  - id: governance.yamlstatus-v2-04-identity
+    area: governance
+    status: planned
+    summary: >-
+      V2-04 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on V2-01 and V2-02. Implement global workspace validation,
+      stable identities and index-backed per-prefix ID allocation as
+      specified in governance-schema-v2.md sections 3, 4 and 6.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Discover registered workspace fragments and validate clean paths,
+        registration completeness, implementation scopes and permanent
+        unique prefixes; exclude auxiliary registers, licensing, operational
+        state and transaction artifacts from ledger discovery.
+      - >-
+        Validate globally unique integration IDs, canonical work-point IDs
+        and unambiguous permanent legacy IDs across all fragments and state
+        lists, with explicit standalone and mixed-schema coverage limitations.
+      - >-
+        Implement canonical fragment-origin ID allocation matching
+        ^[A-Z][A-Z0-9]*-[0-9]{6,}$, starting at one, storing next_point_id
+        in the registered index and publishing point and counter in a
+        single locked transaction without reuse or automatic renumbering.
+      - >-
+        Validate every counter against all currently issued IDs of its
+        origin, including moved points, and preserve permanent origin
+        identity when moving or renaming fragments and points.
+      - >-
+        Validate hard point dependencies globally, including target
+        existence, self-reference and cycle detection, and keep historical
+        integration relationships and other namespaces separate.
+      - >-
+        Fail closed on colliding IDs from merged branches, missing or
+        malformed indexes, unsupported schemas and incomplete coverage of
+        v2-only global operations; preserve compatible v1 read paths.
+      - >-
+        Add global validation and allocation tests covering duplicate IDs,
+        moved origins, counter regressions, unknown prefixes, missing
+        fragments, cross-file cycles, six-digit overflow and separate
+        checkout merge conflicts.
+
+  - id: governance.yamlstatus-v2-05-queries
+    area: governance
+    status: planned
+    summary: >-
+      V2-05 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on V2-01 and V2-04 for complete workspace queries.
+      Implement version-aware planning, derived state and reporting from
+      governance-schema-v2.md section 6.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Resolve effective targets from point, integration, fragment and
+        index in that order, preserving implemented_in as a distinct
+        historical fact and using the approved initial default target
+        version 0.1.1 during migration.
+      - >-
+        Implement exact-version and cumulative SemVer-precedence queries,
+        including prerelease versions, applying the target filter before
+        status and progress calculations.
+      - >-
+        Derive integration status from canonical work-point list membership
+        and distinguish empty integrations and integrations with no
+        in-scope work from planned work.
+      - >-
+        Implement detailed per-file and per-integration implemented,
+        partial and remaining statistics with active IDs, effective
+        versions and plain/JSON output, preserving compiler/library
+        scope boundaries including stdlib exclusion from compiler totals.
+      - >-
+        Resolve additive integration and point rule, code and test
+        references and provide shared effective-target and reference
+        preservation functions for default changes and point movement.
+      - >-
+        Adapt existing listfiles JSON, search, snapshots, diff, selectors
+        and other read-only reports to the shared query model without
+        breaking compatible v1 output or reporting unvalidated mixed
+        data as complete v2 statistics.
+      - >-
+        Add regression cases for exact and cumulative versions,
+        prereleases, inherited and explicit targets, empty and filtered
+        states, compiler/library scopes and existing JSON contracts.
+
+  - id: governance.yamlstatus-v2-06-mutations
+    area: governance
+    status: planned
+    summary: >-
+      V2-06 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on V2-02, V2-04 and V2-05. Implement controlled point
+      mutation and verification using the shared engine, without direct
+      AI rewriting of production YAML or independent change history.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Implement canonical and explicit legacy-ID lookup and point
+        creation, editing and priority assignment using the closed schema,
+        persistent allocation and transactional validation.
+      - >-
+        Implement mark-done, mark-partial and reopen transitions by
+        moving the same point between canonical lists, preserving
+        identity and historical evidence, without storing a second status.
+      - >-
+        Implement plural point and integration verifications with real
+        results, optional commands and required dates for new evidence;
+        require current successful point-specific evidence to mark done
+        while grandfathering historical implementation records.
+      - >-
+        Implement optional dated authored comments and structured notes,
+        setting creation and completion dates on real events without
+        inventing historical dates, expectations or implemented versions.
+      - >-
+        Implement explicit rescheduling and default changes that preserve
+        existing effective targets unless explicitly rescheduled, and
+        cross-integration or cross-fragment moves that retain IDs,
+        effective targets, prior inherited references and relationships.
+      - >-
+        Implement hard dependency and decision blocker edits, safe point
+        removal with dangling-reference rejection, and priority, expectation
+        and reference editing through shared validation.
+      - >-
+        Adapt compatible existing CLI editing commands to the shared engine,
+        including preview and explicit write authorization, actionable
+        diagnostics and rollback with index counters unchanged on failure.
+      - >-
+        Add mutation tests for all state transitions, failed or missing
+        evidence, manual verification, reopening, moves, version pinning,
+        optional comments, safe deletion and transactional failure.
+
+  - id: governance.yamlstatus-v2-07-decisions
+    area: governance
+    status: planned
+    summary: >-
+      V2-07 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on V2-01, V2-02 and V2-04 and the register review in V2-03.
+      Implement separate missing-decision administration and independent
+      bug-system references as defined in governance-schema-v2.md section 7.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Model the actual existing missing-decision register and preserve
+        compatible fields, decision identities and existing -md read
+        behavior; establish the full-record implemented-decisions.yaml
+        archive without applying the point schema to decisions.
+      - >-
+        Implement md list, show, add, edit, refs and check operations,
+        with active decisions listed by default, explicit archive access,
+        unique IDs across both registers and actionable diagnostics.
+      - >-
+        Implement md close as a transactional transfer of the full
+        normatively resolved and synchronized record into the archive,
+        without asserting compiler implementation completion.
+      - >-
+        Resolve explicit point decision blockers against both registers,
+        distinguish active, archived and unknown IDs, and preserve
+        historical decision metadata separately from active blockers.
+      - >-
+        Handle bugs exclusively as references to the independent bug
+        tracker, validating against authoritative data when available and
+        distinguishing unavailable validation from broken references;
+        do not manage bug lifecycles or create bugs from old findings.
+      - >-
+        Add regression tests for existing -md compatibility, active and
+        archived decision lookup, unknown and duplicate IDs, complete
+        archive transfer and rollback, blocker resolution and unavailable
+        or invalid bug-reference verification.
+
+  - id: governance.yamlstatus-v2-08-selection
+    area: governance
+    status: planned
+    summary: >-
+      V2-08 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on V2-02, V2-04, V2-05 and V2-07 for final readiness.
+      Implement shared point selection and local operational claims as
+      specified in governance-schema-v2.md sections 6 and 8.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Compute readiness for partial and remaining work from completed
+        hard dependencies, resolved decision blockers, effective filters
+        and active claims, with explicit blocked reasons and fail-closed
+        handling of incomplete validation.
+      - >-
+        Implement random selection by default and an explicit sequential
+        mode ordered by effective SemVer target, priority, prefix and
+        numeric point suffix; respect filters and report an empty eligible
+        set without selecting blocked work.
+      - >-
+        Implement gitignored local governance/.yamlstatus/claims.yaml
+        operational state with explicit point and claimant identity,
+        UTC claimed_at and expires_at timestamps and a default
+        two-hour lease duration.
+      - >-
+        Implement claims listing, claim, renew, release and expiry
+        recovery under the shared lock, protecting live reservations
+        and keeping all claims out of ledger data, statistics and commits.
+      - >-
+        Implement atomic select-and-claim with readiness rechecked under
+        the lock and consistent handling of completed or removed points;
+        document the lack of coordination across separate checkouts.
+      - >-
+        Add tests with controlled clock and random sources for deterministic
+        order, random eligibility, filters, blocked work, no eligible
+        point, lease expiry and renewal, competing claims and recovery
+        after interrupted agent work.
+
+  - id: governance.yamlstatus-v2-09-conversion
+    area: governance
+    status: planned
+    summary: >-
+      V2-09 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on V2-01 through V2-05 and approved V2-03 dispositions.
+      Implement isolated temporary v1-to-v2 conversion and semantic audit
+      based on governance-schema-v2.md sections 11–12. Do not write live
+      governance fragments before V2-10 authorization.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Implement explicit version conversion for all 95 inventoried
+        integration fields and every observed nested shape, preserving
+        meaningful information at the correct scope and reporting any
+        unexpected field, conflicting value or unresolved source anomaly.
+      - >-
+        Convert the three canonical point lists to structured work points,
+        insert missing empty state lists, retain exact original task text
+        and historical IDs, and allocate canonical IDs deterministically
+        by existing integration, state-list and point order.
+      - >-
+        Convert the approved prefix registry and index counters, preserve
+        ownership and scopes, set default_target_version to the approved
+        0.1.1 and migrate index and fragment versions consistently.
+      - >-
+        Preserve every verification at its original scope using the plural
+        verifications field and all historical evidence and references,
+        without inventing point evidence, expectations, dates, authors
+        or implemented_in values.
+      - >-
+        Implement explicit --update preview and --write transactional
+        migration using the common validation and recovery engine,
+        including strict candidate and final validation and idempotent
+        no-op behavior for an already migrated workspace.
+      - >-
+        Produce a migration report accounting for every original field
+        and logical record, with source-to-canonical point identity map,
+        legacy references, per-file and per-integration counts, approved
+        corrections, validation coverage and all reported deviations.
+      - >-
+        Verify lossless semantic conversion against representative actual
+        v1 shapes, malformed and ambiguous inputs, deterministic reruns,
+        rollback and a read-only rehearsal against the current registered
+        workspace; isolate one-time conversion code for later removal.
+
+  - id: governance.yamlstatus-v2-10-cutover
+    area: governance
+    status: planned
+    summary: >-
+      V2-10 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on V2-01 through V2-09. Execute the full registered
+      production migration only after the owner has reviewed the
+      fresh inventory, approved corrections and dry-run report.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Establish a coordinated cutover window and recoverable Git
+        baseline, merge prerequisite implementation packages and
+        verified manual corrections, and confirm the approved initial
+        default_target_version of 0.1.1 and complete prefix registry.
+      - >-
+        Run the full migration preview against the actual registered
+        workspace, inspect the semantic reconciliation and obtain
+        explicit owner authorization before writing production data.
+      - >-
+        Execute the complete index and all-fragment v2 migration in a
+        single logical locked transaction, preserving original data
+        until candidate and installed-state validation succeeds and
+        retaining backups when requested.
+      - >-
+        Independently compare every migrated logical record, state list,
+        ID, reference, verification and substantive metadata value
+        against the approved source and conversion map, accounting
+        for all documented manual corrections and anomalies.
+      - >-
+        Verify every registered fragment and the index are v2, all global
+        checks pass, and a repeated migration is a no-op; exercise
+        real-workspace version, scope, detailed statistics and selection
+        queries without creating additional production mutations.
+      - >-
+        Run the relevant normal, race-enabled and vet checks, document
+        the final migration and semantic acceptance report, and obtain
+        explicit owner acceptance before removing the temporary converter.
+
+  - id: governance.yamlstatus-v2-11-cleanup
+    area: governance
+    status: planned
+    summary: >-
+      V2-11 in yamlstatus-v2-implementation-plan.md revision 1.1.
+      Depends on accepted V2-10. Remove completed one-use conversion
+      code where no supported use remains, finalize documentation and
+      prepare the shared engine for a future separate MCP adapter.
+    rules:
+      - governance/README.md
+      - cmd/yamlstatus/README.md
+    implemented: []
+    partial: []
+    remaining:
+      - >-
+        Remove obsolete one-time v1-to-v2 conversion and special repair
+        code only after accepted migration, retaining permanent version
+        dispatch, validation, transaction, recovery and agreed compatible
+        read paths.
+      - >-
+        Consolidate the canonical v2 governance and yamlstatus
+        documentation, examples, option help, migration report references,
+        AI editing instructions and operational-state exclusions.
+      - >-
+        Verify the internal/governance engine exposes reusable structured
+        validation, diagnostics, queries, decisions and mutations without
+        requiring CLI argument parsing or duplicating persistence logic.
+      - >-
+        Document known local-lock and local-claim limitations, Git-based
+        change history and the future MCP integration boundary without
+        introducing an MCP transport, SQLite or network coordination.
+      - >-
+        Run final normal and race-enabled tests and go vet, verify the
+        real migrated workspace with yamlstatus check and version-aware
+        read-only queries, and publish the implementation handoff.

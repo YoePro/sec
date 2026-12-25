@@ -727,15 +727,25 @@ type Function struct {
 	AllocationEffect   AllocationEffect
 	ImplTarget         string
 	ReceiverMutable    bool
-	Initializer        bool
-	ConstructionType   *Type
-	ConstructionError  *Type
-	ReturnOrigin       localReferenceOrigin
-	HasReturnOrigin    bool
+	// footprint names the receiver fields a property accessor can touch; nil is
+	// unknown (rules/memory/borrowing.md § 13.3(2)).
+	footprint         *receiverFootprint
+	Initializer       bool
+	ConstructionType  *Type
+	ConstructionError *Type
+	ReturnOrigin      localReferenceOrigin
+	HasReturnOrigin   bool
 	// ArenaParameterResets lists, in ascending order, the indexes of
 	// ref/ref mut Arena parameters whose Arena the function may Reset,
 	// directly or by forwarding the parameter (arena_parameter_effects.go).
 	ArenaParameterResets []int
+	// ArenaPlaceResets lists, sorted, the Arenas inside an argument or the
+	// receiver the function may Reset, as a return-origin root and a path
+	// such as "$param:0.memory" (arena_place_receivers.go).
+	ArenaPlaceResets []string
+	// EnvironmentStores lists the closure parameters the function keeps in
+	// storage its caller reaches (closure_retention.go).
+	EnvironmentStores []environmentStore
 	// ExecutionRequirements is the normalized declared require clause of a
 	// native function or interface requirement; nil when a body contract is inferred.
 	// Rules: rules/concurrency/cancellation.md — § 24A(5).
@@ -902,6 +912,11 @@ type DefaultConstant struct {
 	Decimal *DecimalValue
 	String  string
 	Bool    bool
+	// callable is a function value inside one evaluation (cte_callables.go).
+	callable *compileTimeCallable
+	// register is the type of a detached register value, whose bits are
+	// Integer (cte_registers.go).
+	register *Type
 }
 
 type DefaultKind string
@@ -1088,6 +1103,9 @@ type Symbol struct {
 	hasCallableTargets bool
 	// Immutable UTF-8 scalar count; collections.md 7.10 (MD-126). Never mutated in place.
 	stringRuneLength *big.Int
+	// stringDomain lists every value an immutable string binding can have
+	// (rules/declarations/enums.md §12.6). Never mutated in place.
+	stringDomain []string
 	// DecimalExact is the exact folded value and scale of an immutable
 	// decimal binding initialized by a constant decimal expression (MD-066).
 	DecimalExact *DecimalValue

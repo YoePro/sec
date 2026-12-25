@@ -175,7 +175,7 @@ func verifyReturnOriginRangeType(module *Module, fn *Function, origin ReturnOrig
 				current = Type{Kind: TypeStringView}
 				break
 			}
-			if current.Kind != TypeArray && current.Kind != TypeSharedSlice && current.Kind != TypeMutableSlice {
+			if current.Kind != TypeArray && current.Kind != TypeDynamicArray && current.Kind != TypeSharedSlice && current.Kind != TypeMutableSlice {
 				return fmt.Errorf("returned range requires a sequence origin")
 			}
 			if current.Kind == TypeArray && !step.UnknownRange {
@@ -201,7 +201,7 @@ func verifyReturnOriginRangeType(module *Module, fn *Function, origin ReturnOrig
 				return fmt.Errorf("returned range has invalid field path")
 			}
 		case ReturnOriginElement:
-			if current.Kind != TypeArray && current.Kind != TypeSharedSlice && current.Kind != TypeMutableSlice {
+			if current.Kind != TypeArray && current.Kind != TypeDynamicArray && current.Kind != TypeSharedSlice && current.Kind != TypeMutableSlice {
 				return fmt.Errorf("returned range has invalid element path")
 			}
 			currentID = current.Element
@@ -215,7 +215,7 @@ func verifyReturnOriginRangeType(module *Module, fn *Function, origin ReturnOrig
 		if returned.Kind != TypeStringView {
 			return fmt.Errorf("returned string range requires a StringView result")
 		}
-	} else if current.Kind == TypeSharedSlice || current.Kind == TypeMutableSlice {
+	} else if current.Kind == TypeSharedSlice || current.Kind == TypeMutableSlice || current.Kind == TypeDynamicArray && returned.Kind != TypeReference {
 		if (returned.Kind != TypeSharedSlice && returned.Kind != TypeMutableSlice) || returned.Element != current.Element {
 			return fmt.Errorf("returned range requires compatible slice result")
 		}

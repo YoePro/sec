@@ -43,7 +43,7 @@ func TestPackage15EmitsStaticPlaceRoots(t *testing.T) {
 		for _, static := range module.Statics {
 			line := ""
 			for _, candidate := range strings.Split(text, "\n") {
-				if strings.Contains(candidate, `"sec.static.global"`) && strings.Contains(candidate, `sym_name = "`+staticSymbol(static.ID)+`"`) {
+				if strings.Contains(candidate, `"sec.static.global"`) && strings.Contains(candidate, `"sec_static_`+strconv.Itoa(int(static.ID))+`"`) {
 					line = candidate
 				}
 			}

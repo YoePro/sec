@@ -615,11 +615,12 @@ def Sec_EnumToIntegerOp : Sec_Op<"enum.to_integer", [Pure]> {
 }
 
 // A string-backed enum and its declared string value (enums.md sections
-// 12.5-12.6, 19). from_string takes a declared constant or a string on the
-// true edge of its enum.is_declared test.
+// 12.5-12.6, 19). from_string takes a declared constant, a string on the true
+// edge of its enum.is_declared test, or a string the frontend proved to hold
+// one of the declared values listed in proven.
 def Sec_EnumFromStringOp : Sec_Op<"enum.from_string", [Pure]> {
   let summary = "Admit a declared string value as its enum";
-  let arguments = (ins AnyType:$value);
+  let arguments = (ins AnyType:$value, OptionalAttr<StrArrayAttr>:$proven);
   let results = (outs AnyType:$result);
   let hasVerifier = 1;
 }

@@ -1,0 +1,42 @@
+module main
+
+fn AddSingles(left: float32, right: float32) float32 {
+    unsafe {
+        asm {
+            "movss %xmm1, %xmm0; addss %xmm2, %xmm0"
+            inputs: xmm1(left), xmm2(right)
+            outputs: xmm0(result)
+        }
+        return result
+    }
+}
+
+fn AddDoubles(left: float64, right: float64) float64 {
+    unsafe {
+        asm {
+            "movsd %xmm1, %xmm0; addsd %xmm2, %xmm0"
+            inputs: xmm1(left), xmm2(right)
+            outputs: xmm0(result)
+        }
+        return result
+    }
+}
+
+fn CopySingle(value: float32) float32 {
+    unsafe {
+        asm {
+            "movss %xmm15, %xmm0"
+            inputs: xmm15(value)
+            outputs: xmm0(result)
+            clobbers: xmm14
+        }
+        return result
+    }
+}
+
+fn main() int {
+    if AddSingles(float32(1.25), float32(2.5)) != float32(3.75) { return 1 }
+    if AddDoubles(float64(10.5), float64(1.25)) != float64(11.75) { return 2 }
+    if CopySingle(float32(-7.5)) != float32(-7.5) { return 3 }
+    return 0
+}

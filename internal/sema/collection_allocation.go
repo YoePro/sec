@@ -83,8 +83,11 @@ func (a *Analyzer) inferCompilerKnownMemberCall(expr *ast.CallExpression) (Type,
 		a.invalidateDynamicArrayLengthFacts(expr)
 	}
 	if handled && typ.Kind != InvalidType {
-		if a.checkDynamicArrayMutationBorrow(expr) {
+		if a.checkStructuralMutationBorrow(expr) {
 			delete(a.resolvedRangeAppends, expr)
+			return Type{Kind: InvalidType}, value, true
+		}
+		if a.storeInCollection(expr) {
 			return Type{Kind: InvalidType}, value, true
 		}
 		a.recordCollectionGrowth(expr)

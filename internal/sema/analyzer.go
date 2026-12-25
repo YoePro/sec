@@ -9,6 +9,7 @@ package sema
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math/big"
 	"path/filepath"
 	"slices"
@@ -27,9 +28,15 @@ type Analyzer struct {
 	recoveryAdmission map[recoveryAdmissionKey]bool
 	// recoveredTypes and recoveredCalls are editor previews of quarantined
 	// syntax; no analysis or lowering reads them.
-	recoveredTypes         map[ast.Expression]Type
-	recoveredCalls         map[*ast.CallExpression]RecoveredCallPreview
-	matchArmFlows          map[*ast.MatchArm]ResolvedMatchArmFlow
+	recoveredTypes  map[ast.Expression]Type
+	recoveredCalls  map[*ast.CallExpression]RecoveredCallPreview
+	matchArmFlows   map[*ast.MatchArm]ResolvedMatchArmFlow
+	matchArmOrigins map[*ast.MatchArm]localReferenceOrigin
+	// endsBeforeStore names the holders whose last use is the value of the
+	// assignment being checked; true also covers their mutable borrows.
+	endsBeforeStore map[string]bool
+	// movedBorrows holds the borrows of a moved holder until its value has a new one.
+	movedBorrows           map[string][]borrowRecord
 	resolvedStatementFlows map[ast.Statement]ResolvedStatementFlow
 	// structLayoutModifiers holds the validated MD-019 layout modifiers per
 	// struct declaration identity (struct_layout_modifiers.go).
@@ -90,6 +97,7 @@ type Analyzer struct {
 	currentInitializer        *initializerState
 	unavailableAtLoopEntry    map[string]bool
 	initializerFields         map[sourceTokenKey][]ResolvedInitializerField
+	initializerDefaults       map[BindingID]bool
 	ownedCleanupCancellations map[sourceTokenKey][]ResolvedOwnedCleanupCancellation
 	ownedCleanupDeclarations  map[BindingID]*ast.LetStatement
 	// ownedCleanupEmptyDeclarations holds the registration template of an
@@ -152,6 +160,7 @@ type Analyzer struct {
 	currentSourceFile          string
 	genericTypes               map[string]Type
 	genericTypeInstances       map[genericInstanceKey]Type
+	pendingInterfaces          map[string]bool // declared interfaces whose requirements are not resolved yet
 	genericFuncInstances       map[genericInstanceKey]Function
 	symbols                    *symbolTable
 	completionSymbols          *symbolTable
@@ -167,7 +176,12 @@ type Analyzer struct {
 	associatedInitializers []func()
 	// associatedDefaults supply the default value of one without a value.
 	associatedDefaults []func()
-	expressionTypes    map[ast.Expression]Type
+	// associatedUntyped register the untyped `static let` members whose
+	// value needs a function of the program, once those are registered.
+	associatedUntyped []*untypedAssociatedStatic
+	// associatedStaticsFinal reports what no registration order resolved.
+	associatedStaticsFinal bool
+	expressionTypes        map[ast.Expression]Type
 	// numericStringConversions maps an explicit string(numericValue) to the
 	// compiler-known ToString identity it spells (MD-051).
 	numericStringConversions     map[ast.Expression]string
@@ -187,6 +201,7 @@ type Analyzer struct {
 	resolvedCalls                map[*ast.CallExpression]ResolvedCall
 	foreignPointerCalls          map[*ast.CallExpression]Function
 	foreignCallbacks             map[*ast.CallExpression]ResolvedForeignCallback
+	functionValueInstances       map[ast.Expression]Function
 	receiverMoves                map[*ast.CallExpression]Place
 	typePackByValueLoops         map[sourceTokenKey]lexer.Token
 	typePackLoopBorrows          map[*ast.ForStatement]ResolvedReferencePlan
@@ -245,7 +260,12 @@ type Analyzer struct {
 	// typed Arena allocations per specialization.
 	arenaGenericRequirements map[sourceTokenKey][]arenaGenericRequirement
 	genericInstantiations    map[sourceTokenKey]genericInstantiation
-	genericConstraintCalls   map[sourceTokenKey][]genericConstraintCall
+	// receiverFieldTypes is the type of each field of self a move or discard
+	// ended, by its source location; genericEmptyFields holds, per generic
+	// template, the ones only a concrete type can decide.
+	receiverFieldTypes     map[sourceTokenKey]Type
+	genericEmptyFields     map[sourceTokenKey][]emptyReceiverField
+	genericConstraintCalls map[sourceTokenKey][]genericConstraintCall
 	// fallibleConversionRelations holds conversions whose type domains can
 	// fail even when a value proof makes them safe on this target.
 	fallibleConversionRelations    map[ast.Expression]ConversionFailureKind
@@ -259,9 +279,12 @@ type Analyzer struct {
 	structEqualities               map[*ast.InfixExpression]ResolvedStructEquality
 	membershipEqualities           map[*ast.InfixExpression]ResolvedStructEqualityField
 	activeCollectionIterations     []activeCollectionIteration
-	iterationDependencies          map[*ast.ForStatement]ForIterationDependencies
-	activeIterationDependencies    []activeIterationDependency
-	iterationDependencyProbe       bool
+	// structural holds what each function mutates structurally below its
+	// parameters, and the calls made while a loop iterates.
+	structural                  structuralSummaries
+	iterationDependencies       map[*ast.ForStatement]ForIterationDependencies
+	activeIterationDependencies []activeIterationDependency
+	iterationDependencyProbe    bool
 	// cABIModel is the active target's C ABI data model; empty when the
 	// analyzer has no target plan or the target defines no C ABI.
 	cABIModel layout.CABIModel
@@ -349,6 +372,9 @@ type Analyzer struct {
 	numericUnitOwners       map[*ast.MemberExpression]Type
 	resolvedEnumConstants   map[ast.Expression]*big.Int
 	resolvedEnumConversions map[ast.Expression]ResolvedEnumConversion
+	// provenEnumStrings keeps the proven values of a runtime string converted
+	// to a string-backed enum, by its source expression.
+	provenEnumStrings map[ast.Expression][]string
 	// Accepted explicit conversion call identities; ordinary/intrinsic calls are excluded.
 	// Rules: rules/declarations/enums.md — §12; rules/tooling/lsp.md — Hover.
 	enumConversionCalls map[*ast.CallExpression]bool
@@ -361,17 +387,22 @@ type Analyzer struct {
 	// into constrained named types (named_contract_conversion.go).
 	resolvedNamedContractConversions map[*ast.CallExpression]ResolvedNamedContractConversion
 
-	resolvedIntegerConversions     map[*ast.CallExpression]ResolvedIntegerConversion
-	resolvedNamedConversions       map[*ast.CallExpression]ResolvedNamedConversion
-	resolvedForRangeSteps          map[*ast.ForStatement]*big.Int
-	resolvedAssertions             map[*ast.AssertStatement]ResolvedAssertion
-	resolvedExplicitPanics         map[*ast.PanicStatement]ResolvedExplicitPanic
-	resolvedConditionFacts         map[ast.Expression]ResolvedConditionFact
-	resolvedTries                  map[*ast.TryExpression]ResolvedTry
-	resolvedTryPlans               map[*ast.TryExpression]ResolvedTryPlan
-	resolvedTryAssignments         map[*ast.TryAssignmentStatement]ResolvedTryAssignment
-	resolvedMatchPlans             map[*ast.MatchExpression]ResolvedMatchPlan
-	resolvedCallReferences         map[*ast.CallExpression]ReferenceFacts
+	resolvedIntegerConversions   map[*ast.CallExpression]ResolvedIntegerConversion
+	resolvedNamedConversions     map[*ast.CallExpression]ResolvedNamedConversion
+	resolvedForRangeSteps        map[*ast.ForStatement]*big.Int
+	resolvedForRangeProgressions map[*ast.ForStatement]ResolvedForRangeProgression
+	resolvedAssertions           map[*ast.AssertStatement]ResolvedAssertion
+	resolvedExplicitPanics       map[*ast.PanicStatement]ResolvedExplicitPanic
+	resolvedConditionFacts       map[ast.Expression]ResolvedConditionFact
+	resolvedTries                map[*ast.TryExpression]ResolvedTry
+	resolvedTryPlans             map[*ast.TryExpression]ResolvedTryPlan
+	resolvedTryAssignments       map[*ast.TryAssignmentStatement]ResolvedTryAssignment
+	resolvedMatchPlans           map[*ast.MatchExpression]ResolvedMatchPlan
+	resolvedCallReferences       map[*ast.CallExpression]ReferenceFacts
+	resolvedPropertyReferences   map[ast.Expression]ReferenceFacts
+	// mutableReferenceCallees indexes callables with a `ref mut` parameter by
+	// their unqualified name for receiver inference.
+	mutableReferenceCallees        map[string][]Function
 	resolvedCallOkReferences       map[*ast.CallExpression]ReferenceFacts
 	resolvedCompareExchanges       map[*ast.CallExpression]ResolvedCompareExchange
 	resolvedAtomicMemoryOperations map[*ast.CallExpression]ResolvedAtomicMemoryOperation
@@ -397,8 +428,11 @@ type Analyzer struct {
 	matchTerminationPlans     map[*ast.MatchExpression]ResolvedMatchPlan
 	resolvedOptionIfBindings  map[*ast.IfStatement]ResolvedOptionIfBinding
 	resolvedAvailabilityTests map[*ast.AvailabilityExpression]ResolvedAvailabilityTest
-	resolvedStateTests        map[*ast.StateTestExpression]ResolvedStateTest
-	resolvedLambdaCaptures    map[*ast.LambdaExpression][]CaptureRecord
+	// logicalRHSAvailability holds the ownership state after the right operand
+	// of a logical condition that tests availability.
+	logicalRHSAvailability map[*ast.InfixExpression]branchAnalysis
+	resolvedStateTests     map[*ast.StateTestExpression]ResolvedStateTest
+	resolvedLambdaCaptures map[*ast.LambdaExpression][]CaptureRecord
 	// lambdaBorrowCaptures holds the validated `ref`/`ref mut` captures of
 	// each lambda, which the closure's binding then holds (lambda_capabilities.go).
 	lambdaBorrowCaptures map[*ast.LambdaExpression][]lambdaBorrowCapture
@@ -460,15 +494,19 @@ type Analyzer struct {
 	arenaHeadroomBarrier          uint64
 	conditionBindingVersions      map[string]uint64
 	conditionProofBarrier         uint64
-	placeRootIDs                  map[sourceTokenKey]PlaceRootID // deterministic Place root identities
-	synchronizationResources      map[ast.Expression]SynchronizationResourceFact
-	resourceIdentityDomain        *SynchronizationResourceSnapshot
+	// conditionCallBarrier counts the part of conditionProofBarrier that calls
+	// caused, so a fact calls cannot reach survives them.
+	conditionCallBarrier     uint64
+	placeRootIDs             map[sourceTokenKey]PlaceRootID // deterministic Place root identities
+	synchronizationResources map[ast.Expression]SynchronizationResourceFact
+	resourceIdentityDomain   *SynchronizationResourceSnapshot
 	// nestedCallableWrites logs, per function-value binding declaration, the
 	// identities assigned in scopes nested below the declaration, and
 	// loopWrittenNames the bindings the current function assigns inside a
 	// loop; both keep callable target sets sound across control-flow joins.
 	nestedCallableWrites        map[sourceTokenKey][]nestedCallableWrite
 	loopWrittenNames            map[string]bool
+	mutablyBorrowingCallables   map[string]bool // callable name -> one of its declarations takes ref mut
 	currentStableBindings       map[string]bool // parameters and locals the current function never changes
 	arrayIndexMutationEpoch     uint64
 	resolvedUnionConstructions  map[ast.Expression]ResolvedUnionConstruction
@@ -554,6 +592,8 @@ type Analyzer struct {
 	// moduleSurfaces maps each module to its first top-level declaration per
 	// name (units excluded), the unqualified module scope of shadowing checks.
 	moduleSurfaces map[string]map[string]moduleDeclaration
+	// importBindings maps each user source file to the names its imports bind.
+	importBindings map[string]map[string]moduleDeclaration
 	// unitConversionSuggestions are compiler-proven explicit unit conversions
 	// for rejected values, exposed to tooling code actions.
 	unitConversionSuggestions  []UnitConversionSuggestion
@@ -566,11 +606,17 @@ type Analyzer struct {
 	localRefContainers         map[string]localReferenceOrigin
 	expressionReferenceOrigins map[ast.Expression]localReferenceOrigin
 	arenaGenerations           map[string]int
-	deferArenaEntries          map[string]deferArenaEntry
-	currentFunctionName        string
-	currentFunctionReturn      Type
-	currentFunctionToken       lexer.Token
-	currentFunctionMetadata    Function
+	// arenaDomainJoins lists the domains a binding may own instead of the key
+	// after a conditional replacement (arena_owner_end.go).
+	arenaDomainJoins map[string][]string
+	// heldArenas lists the Arenas inside each aggregate binding of the
+	// current function (arena_place_receivers.go).
+	heldArenas              map[string][]heldArena
+	deferArenaEntries       map[string]deferArenaEntry
+	currentFunctionName     string
+	currentFunctionReturn   Type
+	currentFunctionToken    lexer.Token
+	currentFunctionMetadata Function
 	// fallibleSetterBody marks analysis of a try set body, whose success is
 	// implicit (rules/errors/errorhandling.md §24).
 	fallibleSetterBody bool
@@ -584,7 +630,7 @@ type Analyzer struct {
 	currentTest               *ast.TestDeclaration
 	summaryPass               bool
 	referenceSummaryRound     map[sourceTokenKey]Function
-	referenceSummaryPending   map[*ast.CallExpression]bool
+	referenceSummaryPending   map[ast.Expression]bool
 	// resolvedPlaces, resolvedReferencePlans, resolvedReferenceUses and
 	// referenceLifetimeEnds are the P15 read-only Place/reference facts, and
 	// referencePolicy the CompilationPlan reference policy (reference_plans.go).
@@ -667,10 +713,16 @@ type Analyzer struct {
 	// currentArenaParameterResets collects the Arena parameters the current
 	// function body may Reset (arena_parameter_effects.go).
 	currentArenaParameterResets map[int]bool
-	inFunctionBody              bool
-	inLambda                    bool
-	lambdaOuterSymbols          map[string]Symbol
-	inUnsafe                    bool
+	// currentArenaPlaceResets collects the caller-owned Arenas inside an
+	// argument or the receiver that the current function may Reset.
+	currentArenaPlaceResets map[string]bool
+	// currentEnvironmentStores collects the closures the current function keeps
+	// in storage of its caller (closure_retention.go).
+	currentEnvironmentStores map[environmentStore]bool
+	inFunctionBody           bool
+	inLambda                 bool
+	lambdaOuterSymbols       map[string]Symbol
+	inUnsafe                 bool
 	// blockExpressionFrames is the stack of active block expression result
 	// boundaries (grammar.md § 67A).
 	blockExpressionFrames []*blockExpressionFrame
@@ -690,10 +742,16 @@ type Analyzer struct {
 	spawnArena                *spawnArenaState // Arena dependencies retained by spawned children (P19 § 141)
 	deferOuterSymbols         *symbolTable
 	deferCaptures             map[string]borrowRecord
-	suppressPlaceRootRead     int
-	placeBaseExpr             ast.Expression
-	loopBackedgePlaces        map[string]bool
-	cancellableDepth          int
+	// exclusiveAccesses holds, by source position, the storage an expression
+	// changes, moves or borrows exclusively (borrowing.md § 15.4(2)).
+	// afterBlockQuery asks holderUsedLater about the time after the innermost
+	// block has ended.
+	afterBlockQuery       bool
+	exclusiveAccesses     map[sourceTokenKey][]evaluationAccess
+	suppressPlaceRootRead int
+	placeBaseExpr         ast.Expression
+	loopBackedgePlaces    map[string]bool
+	cancellableDepth      int
 	// executionRequirements holds the operations each callable performs that
 	// need a current-execution context (task_context_requirement.go).
 	executionRequirements map[CallableID][]executionRequirementSite
@@ -867,6 +925,8 @@ type borrowRecord struct {
 	Kind        borrowKind
 	Token       lexer.Token
 	LoopCarried bool
+	// Cleanup marks a borrow that code run by the holder's cleanup may use.
+	Cleanup bool
 }
 
 type localReferenceOrigin struct {
@@ -877,9 +937,12 @@ type localReferenceOrigin struct {
 	Mutable     bool
 	Ambiguous   bool
 	Unknown     bool
-	Place       Place
-	Places      []Place
-	HasPlace    bool
+	// Empty marks a stored value that certainly refers to nothing, so a join
+	// does not mistake it for a missing fact.
+	Empty    bool
+	Place    Place
+	Places   []Place
+	HasPlace bool
 	// Contained tracks reference origins stored below an aggregate root. Keys
 	// are canonical relative access paths such as ".field" and "[2].view".
 	Contained map[string]localReferenceOrigin
@@ -1101,6 +1164,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.ownedCleanupParameters = nil
 	a.currentInitializer = nil
 	a.initializerFields = nil
+	a.initializerDefaults = nil
 	a.ownedCleanupCancellations = nil
 	a.ownedCleanupDeclarations = nil
 	a.ownedCleanupEmptyDeclarations = nil
@@ -1164,6 +1228,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedCalls = map[*ast.CallExpression]ResolvedCall{}
 	a.foreignPointerCalls = map[*ast.CallExpression]Function{}
 	a.foreignCallbacks = map[*ast.CallExpression]ResolvedForeignCallback{}
+	a.functionValueInstances = map[ast.Expression]Function{}
 	a.receiverMoves = nil
 	a.typePackByValueLoops = nil
 	a.typePackLoopBorrows = nil
@@ -1194,6 +1259,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.protectedCheckedConversions = map[ast.Expression]bool{}
 	a.arenaGenericRequirements = map[sourceTokenKey][]arenaGenericRequirement{}
 	a.genericInstantiations = map[sourceTokenKey]genericInstantiation{}
+	a.receiverFieldTypes = map[sourceTokenKey]Type{}
+	a.genericEmptyFields = map[sourceTokenKey][]emptyReceiverField{}
 	a.genericConstraintCalls = map[sourceTokenKey][]genericConstraintCall{}
 	a.fallibleConversionRelations = map[ast.Expression]ConversionFailureKind{}
 	a.resolvedForIterations = map[*ast.ForStatement]ResolvedForIteration{}
@@ -1208,6 +1275,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.interfaceSetterErrorRefs = nil
 	a.interfaceSetterErrors = nil
 	a.activeCollectionIterations = nil
+	a.structural = structuralSummaries{}
 	a.iterationDependencies = map[*ast.ForStatement]ForIterationDependencies{}
 	a.activeIterationDependencies = nil
 	a.iterationDependencyProbe = false
@@ -1243,6 +1311,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedEnumConstants = map[ast.Expression]*big.Int{}
 	a.resolvedEnumConversions = map[ast.Expression]ResolvedEnumConversion{}
 	a.enumConversionCalls = nil
+	a.provenEnumStrings = nil
 	a.resolvedNumericConversionPlans = map[*ast.CallExpression]ResolvedNumericConversionPlan{}
 	a.resolvedDecimalConversionPlans = map[ast.Expression]ResolvedDecimalConversionPlan{}
 	a.resolvedDecimalOperatorPlans = map[ast.Node]ResolvedDecimalOperatorPlan{}
@@ -1259,6 +1328,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedTransferPlans = map[ast.Expression]ResolvedTransferPlan{}
 	a.transferDestinations = nil
 	a.resolvedForRangeSteps = map[*ast.ForStatement]*big.Int{}
+	a.resolvedForRangeProgressions = nil
 	a.resolvedAssertions = map[*ast.AssertStatement]ResolvedAssertion{}
 	a.resolvedExplicitPanics = map[*ast.PanicStatement]ResolvedExplicitPanic{}
 	a.resolvedConditionFacts = map[ast.Expression]ResolvedConditionFact{}
@@ -1271,6 +1341,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedMatchPlans = map[*ast.MatchExpression]ResolvedMatchPlan{}
 	a.matchSubjectPlaces = nil
 	a.resolvedCallReferences = map[*ast.CallExpression]ReferenceFacts{}
+	a.resolvedPropertyReferences = map[ast.Expression]ReferenceFacts{}
 	a.resolvedCallOkReferences = map[*ast.CallExpression]ReferenceFacts{}
 	a.resolvedCompareExchanges = map[*ast.CallExpression]ResolvedCompareExchange{}
 	a.resolvedAtomicMemoryOperations = map[*ast.CallExpression]ResolvedAtomicMemoryOperation{}
@@ -1284,6 +1355,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.matchArmFlows = map[*ast.MatchArm]ResolvedMatchArmFlow{}
 	a.resolvedOptionIfBindings = map[*ast.IfStatement]ResolvedOptionIfBinding{}
 	a.resolvedAvailabilityTests = map[*ast.AvailabilityExpression]ResolvedAvailabilityTest{}
+	a.logicalRHSAvailability = map[*ast.InfixExpression]branchAnalysis{}
 	a.resolvedStateTests = map[*ast.StateTestExpression]ResolvedStateTest{}
 	a.resolvedLambdaCaptures = map[*ast.LambdaExpression][]CaptureRecord{}
 	a.lambdaBorrowCaptures = map[*ast.LambdaExpression][]lambdaBorrowCapture{}
@@ -1319,6 +1391,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.activeConditionFacts = nil
 	a.conditionBindingVersions = map[string]uint64{}
 	a.conditionProofBarrier = 0
+	a.conditionCallBarrier = 0
 	a.arenaHeadroom = arenaHeadroomState{}
 	a.arenaHeadroomPlans = nil
 	a.callableRequirementChecks = nil
@@ -1380,6 +1453,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.atomicTypeUses = map[sourceTokenKey]atomicTypeUse{}
 	a.resolvedSourceTypeUses = map[sourceTokenKey]resolvedSourceTypeUse{}
 	a.moduleSurfaces = map[string]map[string]moduleDeclaration{}
+	a.importBindings = map[string]map[string]moduleDeclaration{}
 	a.unitConversionSuggestions = nil
 	a.constInts = map[string]*big.Int{}
 	a.assigned = map[string]bool{}
@@ -1389,10 +1463,12 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.borrows = map[string][]borrowRecord{}
 	a.localRefContainers = map[string]localReferenceOrigin{}
 	a.expressionReferenceOrigins = map[ast.Expression]localReferenceOrigin{}
+	a.exclusiveAccesses = nil
 	a.arenaGenerations = map[string]int{}
 	a.functions = map[string][]Function{}
 	a.declaredCallableGuarantees = map[sourceTokenKey]DeclaredCallableGuarantees{}
 	a.externSymbols = map[string]Function{}
+	a.mutablyBorrowingCallables = nil
 	a.registerCompilerKnownFunctions()
 	a.registerOwnerBorrowMembers()
 	a.implBlocks = map[string]lexer.Token{}
@@ -1435,6 +1511,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.validateReservedDeclarationNames(program)
 	a.validateModuleDeclaration(program)
 	a.validateModuleDeclarationNamespace(program)
+	a.registerImportBindings(program)
 	a.analyzeHardwareDeclarations(program)
 	a.validateTestDeclarations(program)
 	a.validateAttributeSemantics(program)
@@ -1443,6 +1520,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.collectCompileTimeIntegerBindings(program)
 	a.validateCallableGuaranteeArguments(program)
 	a.registerImplTypeDeclarations(program)
+	a.validateNestedTypeNames(program)
 	// Nested types have their names here, so a free of one is found too.
 	a.registerCustomFreeDeclarations(program)
 	a.recordImplNavigation(program)
@@ -1460,10 +1538,14 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.validateStructLayoutCycles(program)
 	a.validateStructLayoutModifiers(program)
 	a.predeclareModuleStaticStorage(program)
-	a.predeclareUntypedStatics(program)
+	a.predeclareUntypedStatics(program, false)
 	a.registerImplDeclarations(program)
 	a.withdrawRejectedStatics()
 	a.registerFunctionDeclarations(program)
+	// Again with every callee known: a call may lend receiver storage to a
+	// `ref mut` parameter of a function.
+	a.resolveImplMethodReceiverMutability(program)
+	a.registerDeferredStatics(program)
 	for _, check := range a.associatedInitializers {
 		check()
 	}
@@ -1474,6 +1556,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.associatedInitializers, a.associatedDefaults = nil, nil
 	a.validateInterfaceConformance()
 	a.runSemanticAnalysisPipeline(program)
+	a.validateModuleSurface(program)
 	a.validateInterruptEntryCalls(program)
 	instances := a.typePackInstances()
 	a.checkTypePackByValueLoops(instances)
@@ -1572,63 +1655,105 @@ func (a *Analyzer) validateTestDeclarations(program *ast.Program) {
 // owned by the struct's impl. Package 13 requires the resulting field to carry
 // the nested struct's qualified identity, not the InvalidType placeholder used
 // during declaration registration.
+//
+// A component may itself hold a placeholder, so each declaration is resolved
+// again after the ones it names, once; a recursive type keeps the reference to
+// its own declaration.
 func (a *Analyzer) refreshTypesResolvedThroughNestedImplDeclarations(program *ast.Program) {
+	declarations := map[string]*ast.TypeDeclStatement{}
+	modules := map[string]string{}
+	order := []string{}
 	a.withProgramModules(program, func(statement ast.Statement) {
 		declaration, ok := statement.(*ast.TypeDeclStatement)
-		if !ok || declaration == nil || declaration.Name == nil {
+		if !ok || declaration == nil || declaration.Name == nil || !declaration.Union && declaration.StructType == nil || len(declaration.GenericParameters) > 0 {
 			return
 		}
-		current, ok := a.types[declaration.Name.Value]
-		if ok && a.unionAwaitsPayloadType(current) {
-			a.types[declaration.Name.Value] = a.typeFromUnionDeclaration(declaration.Name.Value, declaration)
-			return
+		name := declaration.Name.Value
+		if _, exists := declarations[name]; !exists {
+			declarations[name], modules[name] = declaration, a.currentModule
+			order = append(order, name)
 		}
-		if declaration.StructType == nil {
-			return
-		}
-		if !ok || !structContainsInvalidFieldType(current) {
-			return
-		}
-		a.types[declaration.Name.Value] = a.typeFromStructDeclaration(declaration)
 	})
+	visited, refreshed := map[string]bool{}, map[string]bool{}
+	var refresh func(name string)
+	refresh = func(name string) {
+		if visited[name] {
+			return
+		}
+		visited[name] = true
+		stale := false
+		seen := map[string]bool{}
+		for _, component := range storedTypes(a.types[name]) {
+			walkStoredTypes(component, seen, func(part Type) {
+				if _, declared := declarations[part.Name]; declared {
+					refresh(part.Name)
+				}
+				resolved, known := a.types[part.Name]
+				stale = stale || refreshed[part.Name] || part.Kind == InvalidType && (part.Name == "" || known && resolved.Kind != InvalidType && part.Name != name)
+			})
+		}
+		if !stale {
+			return
+		}
+		refreshed[name] = true
+		previous, implements := a.currentModule, a.types[name].Implements
+		a.currentModule = modules[name]
+		var typ Type
+		if declaration := declarations[name]; declaration.Union {
+			typ = a.typeFromUnionDeclaration(name, declaration)
+		} else {
+			typ = a.typeFromStructDeclaration(declaration)
+		}
+		typ.Implements = implements
+		a.types[name] = typ
+		a.currentModule = previous
+		// A generic instance built before holds the old copy.
+		maps.DeleteFunc(a.genericTypeInstances, func(_ genericInstanceKey, instance Type) bool {
+			holds := false
+			walkStoredTypes(instance, map[string]bool{}, func(part Type) { holds = holds || part.Name == name })
+			return holds
+		})
+	}
+	for _, name := range order {
+		refresh(name)
+	}
 }
 
-// unionAwaitsPayloadType reports a union whose payload was named before its
-// declaration resolved, such as a string-backed enum whose texts are computed.
-// A payload type that never resolved keeps its one diagnostic.
-// Rules: rules/declarations/unions.md — "Payloads";
-// rules/foundations/names_scopes_visibility.md — source-order independence.
-func (a *Analyzer) unionAwaitsPayloadType(typ Type) bool {
-	if typ.Kind != UnionType {
-		return false
-	}
-	awaits := func(payload Type) bool {
-		if payload.Kind != InvalidType {
-			return false
-		}
-		resolved, known := a.types[payload.Name]
-		return known && resolved.Kind != InvalidType
+// storedTypes lists the types of the fields and payloads a declaration stores.
+// Rules: rules/declarations/unions.md — "Payloads"; rules/declarations/struct.md — § 16.
+func storedTypes(typ Type) []Type {
+	stored := []Type{}
+	for _, field := range typ.Fields {
+		stored = append(stored, field.Type)
 	}
 	for _, variant := range typ.UnionVariants {
-		if variant.Payload != nil && awaits(*variant.Payload) {
-			return true
+		if variant.Payload != nil {
+			stored = append(stored, *variant.Payload)
 		}
 		for _, field := range variant.PayloadFields {
-			if awaits(field.Type) {
-				return true
-			}
+			stored = append(stored, field.Type)
 		}
 	}
-	return false
+	return stored
 }
 
-func structContainsInvalidFieldType(typ Type) bool {
-	for _, field := range typ.Fields {
-		if field.Type.Kind == InvalidType {
-			return true
+// walkStoredTypes visits typ and, once per named type, its element, arguments,
+// fields and payloads: `Option[Status]` and `Status[4]` both name Status.
+// Rules: rules/foundations/names_scopes_visibility.md — source-order independence.
+func walkStoredTypes(typ Type, seen map[string]bool, visit func(Type)) {
+	visit(typ)
+	if key := canonicalTypeIdentity(typ); typ.Name != "" {
+		if seen[key] {
+			return
 		}
+		seen[key] = true
 	}
-	return false
+	if typ.Element != nil {
+		walkStoredTypes(*typ.Element, seen, visit)
+	}
+	for _, part := range append(storedTypes(typ), typ.TypeArgs...) {
+		walkStoredTypes(part, seen, visit)
+	}
 }
 
 func (a *Analyzer) Warnings() []Error {
@@ -2028,6 +2153,7 @@ const (
 	moduleDeclarationEnum      moduleDeclarationKind = "enum"
 	moduleDeclarationInterface moduleDeclarationKind = "interface"
 	moduleDeclarationVariable  moduleDeclarationKind = "variable"
+	moduleDeclarationImport    moduleDeclarationKind = "import"
 )
 
 type moduleDeclaration struct {
@@ -2322,34 +2448,42 @@ func (a *Analyzer) registerTypeDeclarations(program *ast.Program) {
 func (a *Analyzer) collectCompileTimeIntegerBindings(program *ast.Program) {
 	type moduleBinding struct {
 		module  string
+		name    string
 		binding *ast.LetStatement
 	}
 	pending := []moduleBinding{}
+	collect := func(owner string, binding *ast.LetStatement) {
+		if binding != nil && binding.Name != nil && !binding.Mutable && binding.Address == nil && binding.Value != nil {
+			pending = append(pending, moduleBinding{module: a.currentModule, name: owner + binding.Name.Value, binding: binding})
+		}
+	}
 	a.withProgramModules(program, func(statement ast.Statement) {
 		switch statement := statement.(type) {
 		case *ast.LetStatement:
-			if !statement.Mutable && statement.Address == nil && statement.Value != nil {
-				pending = append(pending, moduleBinding{module: a.currentModule, binding: statement})
-			}
+			collect("", statement)
 		case *ast.LetGroupStatement:
 			for _, binding := range statement.Lets {
-				if binding != nil && !binding.Mutable && binding.Address == nil && binding.Value != nil {
-					pending = append(pending, moduleBinding{module: a.currentModule, binding: binding})
+				collect("", binding)
+			}
+		case *ast.ImplStatement:
+			if statement.Target == nil || statement.Target.UnitOnly || len(statement.Target.TypeArgs) != 0 {
+				return
+			}
+			for _, member := range statement.Members {
+				if binding, ok := member.(*ast.LetStatement); ok && binding != nil && binding.Static {
+					collect(statement.Target.Name+".", binding)
 				}
 			}
 		}
 	})
 
 	for _, candidate := range pending {
-		if candidate.binding.Name == nil {
-			continue
-		}
 		bindings := a.moduleImmutableBindings[candidate.module]
 		if bindings == nil {
 			bindings = map[string]*ast.LetStatement{}
 			a.moduleImmutableBindings[candidate.module] = bindings
 		}
-		bindings[candidate.binding.Name.Value] = candidate.binding
+		bindings[candidate.name] = candidate.binding
 	}
 
 	// Iterate to a fixed point so constants may refer to earlier or later
@@ -2357,21 +2491,17 @@ func (a *Analyzer) collectCompileTimeIntegerBindings(program *ast.Program) {
 	for changed := true; changed; {
 		changed = false
 		for _, candidate := range pending {
-			binding := candidate.binding
-			if binding.Name == nil {
-				continue
-			}
 			bindings := a.registerWidthConstants[candidate.module]
 			if bindings == nil {
 				bindings = map[string]*big.Int{}
 				a.registerWidthConstants[candidate.module] = bindings
 			}
-			value, ok := a.integerConstantValueUsing(binding.Value, bindings)
+			value, ok := a.integerConstantValueUsing(candidate.binding.Value, bindings)
 			if !ok {
 				continue
 			}
-			if _, exists := bindings[binding.Name.Value]; !exists {
-				bindings[binding.Name.Value] = new(big.Int).Set(value)
+			if _, exists := bindings[candidate.name]; !exists {
+				bindings[candidate.name] = new(big.Int).Set(value)
 				changed = true
 			}
 		}
@@ -3284,6 +3414,7 @@ func (a *Analyzer) resolveOptionIfBinding(stmt *ast.IfStatement) (matchPatternIn
 		PayloadVariant: "Some",
 		PayloadToken:   binding.Binding.Token,
 		PayloadNode:    binding.Binding,
+		Subject:        binding.Subject,
 	}
 	if subjectPlace, placeOK := a.resolvePlace(binding.Subject); placeOK {
 		info.PayloadPlace = unionPayloadPlace(subjectPlace, "Some", info.BindingType, info.PayloadToken)
@@ -3452,9 +3583,10 @@ func mergeContinuingBorrows(before map[string][]borrowRecord, branches ...branch
 		foundContinuing = true
 		for root, records := range branch.borrows {
 			for _, record := range records {
-				if containsBorrowRecord(merged[root], record) {
+				if joinBorrowRecord(merged[root], record) {
 					continue
 				}
+				record.Place = clonePlace(record.Place)
 				merged[root] = append(merged[root], record)
 			}
 		}
@@ -3466,7 +3598,25 @@ func mergeContinuingBorrows(before map[string][]borrowRecord, branches ...branch
 }
 
 func containsBorrowRecord(records []borrowRecord, target borrowRecord) bool {
-	for _, record := range records {
+	return borrowRecordIndex(records, target) >= 0
+}
+
+// joinBorrowRecord reports a record that already stands for target, after
+// reducing it to what is known about both. The records own their Places.
+// Rules: rules/memory/borrowing.md — §§ 12(8), 14.3(4).
+func joinBorrowRecord(records []borrowRecord, target borrowRecord) bool {
+	index := borrowRecordIndex(records, target)
+	if index < 0 {
+		return false
+	}
+	joinSymbolicPlaces(&records[index].Place, target.Place)
+	return true
+}
+
+// borrowRecordIndex finds the record of the same borrow, or -1.
+// Rules: rules/memory/borrowing.md — § 12(8).
+func borrowRecordIndex(records []borrowRecord, target borrowRecord) int {
+	for index, record := range records {
 		if record.Root == target.Root &&
 			record.Holder == target.Holder &&
 			record.Kind == target.Kind &&
@@ -3474,10 +3624,10 @@ func containsBorrowRecord(records []borrowRecord, target borrowRecord) bool {
 			record.Token.Line == target.Token.Line &&
 			record.Token.Column == target.Token.Column &&
 			samePlaceIdentity(record.Place, target.Place) {
-			return true
+			return index
 		}
 	}
-	return false
+	return -1
 }
 
 func mergeContinuingLocalRefContainers(before map[string]localReferenceOrigin, branches ...branchAnalysis) map[string]localReferenceOrigin {
@@ -4011,7 +4161,7 @@ func isFFICompatibleType(typ Type) bool {
 
 func (a *Analyzer) lookupFunctionByToken(name string, token lexer.Token) (Function, bool) {
 	for _, function := range a.functions[name] {
-		if function.Token.Line == token.Line && function.Token.Column == token.Column {
+		if function.Token.File == token.File && function.Token.Line == token.Line && function.Token.Column == token.Column {
 			return function, true
 		}
 	}
@@ -4071,6 +4221,7 @@ func (a *Analyzer) defineImplicitImplInstanceSymbols(block *ast.BlockStatement, 
 }
 
 func (a *Analyzer) defineInstanceSymbols(target Type, mutableSelf bool, selfToken lexer.Token) {
+	target = a.ownInstance(target)
 	a.symbols.set("self", Symbol{Name: "self", Type: target, Mutable: mutableSelf, Token: selfToken, Storage: StorageOriginAutomatic, Local: false, ScopeDepth: 0})
 	a.assigned["self"] = true
 	delete(a.constInts, "self")
@@ -4402,6 +4553,8 @@ func (a *Analyzer) setFunctionReferenceSummary(function Function) {
 		overloads[index].HasReturnOrigin = a.hasCurrentFunctionSummary
 		overloads[index].ReturnOrigin = cloneLocalReferenceOrigin(a.currentFunctionSummary)
 		overloads[index].ArenaParameterResets = sortedArenaParameterResets(a.currentArenaParameterResets)
+		overloads[index].ArenaPlaceResets = sortedArenaPlaceResets(a.currentArenaPlaceResets)
+		overloads[index].EnvironmentStores = sortedEnvironmentStores(a.currentEnvironmentStores)
 		a.functions[function.Name] = overloads
 		return
 	}
@@ -4415,15 +4568,6 @@ func containsCapturedLambdaExpression(expr ast.Expression) bool {
 		return containsCapturedLambdaExpression(expr.Right)
 	case *ast.InfixExpression:
 		return containsCapturedLambdaExpression(expr.Left) || containsCapturedLambdaExpression(expr.Right)
-	case *ast.CallExpression:
-		if containsCapturedLambdaExpression(expr.Callee) {
-			return true
-		}
-		for _, arg := range expr.Arguments {
-			if containsCapturedLambdaExpression(arg) {
-				return true
-			}
-		}
 	case *ast.BitExtractionExpression:
 		return containsCapturedLambdaExpression(expr.Value)
 	case *ast.ConversionExpression:
@@ -4476,6 +4620,10 @@ func prefixContainedOrigins(prefix string, origins map[string]localReferenceOrig
 func (a *Analyzer) directReferenceOrigin(expr ast.Expression) (localReferenceOrigin, bool) {
 	if spread, ok := expr.(*ast.SpreadExpression); ok {
 		return a.directReferenceOrigin(spread.Value)
+	}
+	// `P: <-view` stores the moved holder's own borrow.
+	if move, ok := expr.(*ast.PrefixExpression); ok && move.Operator == "<-" {
+		return a.directReferenceOrigin(move.Right)
 	}
 	typ, ok := a.expressionTypes[expr]
 	if !ok {
@@ -4747,12 +4895,19 @@ func normalizeContainedIndexPath(path string) string {
 }
 
 func (a *Analyzer) updateContainedOriginsForAssignment(target ast.Expression, value ast.Expression) {
-	root, path, ok := a.aggregateAccessPath(target)
-	if !ok || path == "" {
-		return
+	if root, path, ok := a.aggregateAccessPath(target); ok && path != "" {
+		a.storeContainedOrigins(root, path, value)
 	}
+}
+
+// storeContainedOrigins records what the part of the aggregate root at path
+// refers to once it holds value. A part at an unknown index joins what the
+// other elements may refer to.
+// Rules: rules/memory/borrowing.md — §§ 12-14; rules/memory/lifetime_analysis.md — § 14.
+func (a *Analyzer) storeContainedOrigins(root, path string, value ast.Expression) {
 	symbol, ok := a.symbols.lookup(root)
-	if !ok || !symbol.Local || typeCarriesReferenceOrigin(symbol.Type) {
+	building := root == "self" && a.currentFunctionMetadata.Initializer
+	if !ok || !symbol.Local && !building || typeCarriesReferenceOrigin(symbol.Type) {
 		return
 	}
 	container := cloneLocalReferenceOrigin(a.localRefContainers[root])
@@ -4775,6 +4930,10 @@ func (a *Analyzer) updateContainedOriginsForAssignment(target ast.Expression, va
 			container.Contained[path] = mergeLocalReferenceOrigins(alternatives, false)
 		}
 		for childPath, child := range children {
+			// Another element may already keep something at this path.
+			if earlier, kept := container.Contained[path+childPath]; kept {
+				child = mergeLocalReferenceOrigins([]localReferenceOrigin{earlier, child}, false)
+			}
 			container.Contained[path+childPath] = cloneLocalReferenceOrigin(child)
 		}
 	} else {
@@ -4785,6 +4944,10 @@ func (a *Analyzer) updateContainedOriginsForAssignment(target ast.Expression, va
 		}
 		if hasDirect {
 			container.Contained[path] = direct
+		} else if a.carriesNoReference(value) {
+			container.Contained[path] = localReferenceOrigin{Empty: true}
+		} else if stored := a.expressionTypes[value]; len(children) == 0 && typeContainsReference(stored, map[string]bool{}) {
+			container.Contained[path] = localReferenceOrigin{Unknown: true, Ambiguous: true, Token: expressionToken(value)}
 		}
 		prefixContainedOrigins(path, children, container.Contained)
 	}
@@ -4829,8 +4992,9 @@ func uniquePlaces(places []Place) []Place {
 	for _, place := range places {
 		place.AlternativeOrigins = nil
 		found := false
-		for _, existing := range unique {
+		for index, existing := range unique {
 			if samePlaceIdentity(existing, place) {
+				joinSymbolicPlaces(&unique[index], place)
 				found = true
 				break
 			}
@@ -4864,6 +5028,10 @@ func (a *Analyzer) localReferenceOriginInExpression(expr ast.Expression) (string
 			return valueType.ReferenceOriginName, valueType.ReferenceOriginToken, true
 		}
 	case *ast.Identifier:
+		if origin, ok := a.expressionReferenceOrigins[expr]; ok {
+			// A property of the enclosing receiver, read without `self.`.
+			return origin.Name, origin.Token, origin.Local
+		}
 		if origin, ok := a.localRefContainers[expr.Value]; ok {
 			if origin.Local {
 				return origin.Name, origin.Token, true
@@ -4873,7 +5041,7 @@ func (a *Analyzer) localReferenceOriginInExpression(expr ast.Expression) (string
 		if ok && typeCarriesReferenceOrigin(symbol.Type) && symbol.Type.ReferenceOriginLocal {
 			return symbol.Type.ReferenceOriginName, symbol.Type.ReferenceOriginToken, true
 		}
-	case *ast.CallExpression:
+	case *ast.CallExpression, *ast.NewExpression:
 		if origin, ok := a.expressionReferenceOrigins[expr]; ok && origin.Local {
 			return origin.Name, origin.Token, true
 		}
@@ -5003,7 +5171,7 @@ func (a *Analyzer) analyzeReturnTryResultForwarding(functionName string, returnT
 
 	resolved.Kind = ResolvedTryResultReturnForwarding
 	a.resolvedTries[expr] = resolved
-	a.recordFunctionReturnOrigin(expected, expr)
+	a.recordFunctionReturnOrigin(expected, expr, "")
 	a.markResourceTransfer(expr.Expression)
 	a.markMoveSource(expr.Expression)
 }
@@ -5226,7 +5394,7 @@ func mergeBorrowStates(states ...map[string][]borrowRecord) map[string][]borrowR
 	for _, state := range states {
 		for root, records := range state {
 			for _, record := range records {
-				if containsBorrowRecord(merged[root], record) {
+				if joinBorrowRecord(merged[root], record) {
 					continue
 				}
 				record.Place = clonePlace(record.Place)
@@ -5298,6 +5466,7 @@ func mergeLocalReferenceOrigins(origins []localReferenceOrigin, missing bool) lo
 		joined.MatchScoped = joined.MatchScoped || origin.MatchScoped
 		joined.Mutable = joined.Mutable || origin.Mutable
 		joined.Unknown = joined.Unknown || origin.Unknown
+		joined.Empty = joined.Empty && origin.Empty
 		joined.ArenaMixed = joined.ArenaMixed || origin.ArenaMixed || (len(joined.Arena) == 0) != (len(origin.Arena) == 0)
 		for _, dependency := range origin.Arena {
 			if !slices.Contains(joined.Arena, dependency) {
@@ -5337,10 +5506,15 @@ func mergeLocalReferenceOrigins(origins []localReferenceOrigin, missing bool) lo
 			for _, origin := range origins {
 				child, ok := origin.Contained[path]
 				if !ok {
-					childMissing = true
+					// An environment lists every borrow it holds.
+					childMissing = childMissing || !emptyAbove(origin, path) && environmentPrefix(path) == path
 					continue
 				}
 				children = append(children, child)
+			}
+			if !missing && !slices.ContainsFunc(children, func(child localReferenceOrigin) bool { return !child.Empty }) {
+				// What the other paths hold here has facts of its own below it.
+				childMissing = false
 			}
 			joined.Contained[path] = mergeLocalReferenceOrigins(children, childMissing)
 		}
@@ -5452,6 +5626,7 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	a.closedResources = copyResourceLifecycleStates(headerClosedResources)
 	a.borrows = copyBorrows(headerBorrows)
 	a.localRefContainers = copyLocalRefContainers(headerLocalRefContainers)
+	a.forgetIterationBounds(a.borrows, a.localRefContainers)
 	a.arenaGenerations = copyArenaGenerations(headerArenaGenerations)
 	a.scopeDepth = entry.scopeDepth
 	a.loopBackedgePlaces = backedgePlaces
@@ -5464,6 +5639,7 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 		a.inferExpression(condition)
 	}
 	if len(a.errors) == conditionErrorCount {
+		a.refineConditionAvailability(condition, true)
 		a.analyzeBlockStatements(body)
 	}
 	a.popLoopBreakFrame(frame)
@@ -5540,15 +5716,6 @@ func (a *Analyzer) analyzeTypeDeclaration(stmt *ast.TypeDeclStatement) {
 		return
 	}
 	a.analyzeTypeDeclarationBody(stmt)
-}
-
-func (a *Analyzer) analyzeInterfaceDeclarations(program *ast.Program) {
-	a.withProgramModules(program, func(stmt ast.Statement) {
-		if iface, ok := stmt.(*ast.InterfaceDeclaration); ok {
-			a.analyzeInterfaceDeclaration(iface)
-		}
-	})
-	a.validateInterfaceInheritanceCycles(program)
 }
 
 type interfaceInheritanceEdge struct {
@@ -5785,7 +5952,7 @@ func (a *Analyzer) analyzeInterfaceDeclarationBody(stmt *ast.InterfaceDeclaratio
 		a.noteInterfaceRequirementOwner(event.Name.Token, stmt.Name.Value)
 	}
 
-	a.mergeInheritedInterfaceRequirements(&iface)
+	a.mergeInheritedInterfaceRequirements(&iface, stmt.Name.Token)
 	a.types[stmt.Name.Value] = iface
 	for _, method := range iface.InterfaceMethods {
 		name := iface.Name + "." + method.Name
@@ -5796,13 +5963,14 @@ func (a *Analyzer) analyzeInterfaceDeclarationBody(stmt *ast.InterfaceDeclaratio
 // mergeInheritedInterfaceRequirements composes inherited requirements from the
 // already resolved parent identity. For Parent[int], this must use the concrete
 // specialization rather than looking the unspecialized Parent template up by
-// name and thereby restoring its generic parameter types.
+// name and thereby restoring its generic parameter types. A conflict belongs to
+// the inheriting declaration, since each inherited one is valid by itself.
 //
 // Rules:
 //   - rules/declarations/generics.md — § 22 "Generic interfaces"
 //   - rules/declarations/interfaces.md — § 5 "Interface inheritance"
 //   - rules/declarations/interfaces.md — § 6 "Conformance requirements"
-func (a *Analyzer) mergeInheritedInterfaceRequirements(iface *Type) {
+func (a *Analyzer) mergeInheritedInterfaceRequirements(iface *Type, declaration lexer.Token) {
 	if iface == nil {
 		return
 	}
@@ -5833,7 +6001,7 @@ func (a *Analyzer) mergeInheritedInterfaceRequirements(iface *Type) {
 				}
 				matched = true
 				if !sameInterfaceRequirementSignature(existing, method) || !sameConcreteType(existing.ReturnType, method.ReturnType) {
-					a.addErrorAtTokenWithMetadataAndPrevious(method.Token, existing.Token, diagnostics.InterfaceMemberIncompatible,
+					a.addErrorAtTokenWithMetadataAndPrevious(declaration, method.Token, diagnostics.InterfaceMemberIncompatible,
 						"Inherited requirements with the same overload signature must have identical callable contracts, including declared effect guarantees and execution requirements; change the declarations or remove the conflicting inheritance.",
 						"inherited interface method %s conflicts in %s", method.Name, iface.Name)
 				}
@@ -5852,7 +6020,7 @@ func (a *Analyzer) mergeInheritedInterfaceRequirements(iface *Type) {
 					(property.RequiresGet && !existing.RequiresGet) ||
 					(property.RequiresSet && !existing.RequiresSet) ||
 					(property.RequiresSet && existing.SetterFallible != property.SetterFallible) {
-					a.addErrorAtToken(property.Token, "inherited interface property %s conflicts in %s", property.Name, iface.Name)
+					a.addErrorAtToken(declaration, "inherited interface property %s conflicts in %s", property.Name, iface.Name)
 				}
 				continue
 			}
@@ -5862,7 +6030,7 @@ func (a *Analyzer) mergeInheritedInterfaceRequirements(iface *Type) {
 		for _, event := range parentType.InterfaceEvents {
 			if existing, exists := events[event.Name]; exists {
 				if !sameConcreteType(existing.Payload, event.Payload) {
-					a.addErrorAtToken(event.Token, "inherited interface event %s conflicts in %s", event.Name, iface.Name)
+					a.addErrorAtToken(declaration, "inherited interface event %s conflicts in %s", event.Name, iface.Name)
 				}
 				continue
 			}
@@ -6826,8 +6994,9 @@ func (a *Analyzer) analyzeImplAssociatedLet(targetName string, stmt *ast.LetStat
 			declaredType, ok = a.resolveType(stmt.Type)
 		})
 	} else if stmt.Value != nil {
-		declaredType, _ = a.inferExpression(stmt.Value)
-		ok = declaredType.Kind != InvalidType
+		if declaredType, ok = a.inferAssociatedStaticType(targetName, stmt); !ok {
+			return
+		}
 	}
 	if !ok {
 		return
@@ -6848,19 +7017,9 @@ func (a *Analyzer) analyzeImplAssociatedLet(targetName string, stmt *ast.LetStat
 				a.addTypeMismatchError(expressionToken(stmt.Value), declaredType, valueType, stmt.Value, "cannot initialize %s with %s", typeDisplayName(declaredType), typeDisplayName(valueType))
 			}
 		}
-		if generic {
-			check()
-		} else {
-			// The value may call any function of the program, so it is
-			// checked once every function is registered (static.md § 15).
-			module, file := a.currentModule, a.currentSourceFile
-			a.associatedInitializers = append(a.associatedInitializers, func() {
-				previousModule, previousFile := a.currentModule, a.currentSourceFile
-				a.currentModule, a.currentSourceFile = module, file
-				check()
-				a.currentModule, a.currentSourceFile = previousModule, previousFile
-			})
-		}
+		// The value may call any function of the program, so it is
+		// checked once every function is registered (static.md § 15).
+		a.associatedInitializers = append(a.associatedInitializers, a.inDeclarationScope(check))
 	}
 	if previous, exists := a.symbols.lookup(qualifiedName); exists && a.predeclaredAssociated[qualifiedName] != stmt.Name.Token {
 		a.addErrorAtTokenWithPreviousID(stmt.Name.Token, previous.Token, diagnostics.DuplicateDeclaration, "associated member %s already declared", qualifiedName)
@@ -7031,7 +7190,7 @@ func (a *Analyzer) typeSatisfiesInterfaceRequirements(typ Type, iface Type) bool
 		if !ok || !sameConcreteType(property.Type, required.Type) || property.Static != required.Static {
 			return false
 		}
-		if required.RequiresGet && !property.HasGetter {
+		if required.RequiresGet && (!property.HasGetter || getterMutatesReceiver(property)) {
 			return false
 		}
 		if required.RequiresSet && (!property.HasSetter || property.Fallible != required.SetterFallible) {
@@ -7106,16 +7265,17 @@ func (a *Analyzer) analyzeImplBody(stmt *ast.ImplStatement) {
 				})
 			})
 		case *ast.PropertyDeclaration:
-			if a.summaryPass {
-				continue
-			}
 			registeredProperty, ok := lookupPropertyByToken(target, member.Name.Value, member.Name.Token)
-			if !ok {
+			if !ok || a.summaryPass && (member.Getter == nil || !typeContainsReference(registeredProperty.Type, map[string]bool{})) {
 				continue
 			}
 
 			a.withImplTarget(stmt.Target.Name, func() {
 				a.withGenericTypeParameters(genericParams, func() {
+					if a.summaryPass {
+						a.analyzeGetterBody(target, member, registeredProperty.Type)
+						return
+					}
 					a.analyzePropertyBody(target, member, registeredProperty.Type)
 				})
 			})
@@ -7273,7 +7433,9 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 
 	symbol, ok := a.symbols.lookup(target.Value)
 	if !ok {
-		a.addErrorAtToken(target.Token, "undefined variable %s", target.Value)
+		if !a.reportStaticSelf(target.Token, target.Value) {
+			a.addErrorAtToken(target.Token, "undefined variable %s", target.Value)
+		}
 		return
 	}
 	a.bindDefinition(target.Token, symbol.Token)
@@ -7331,7 +7493,7 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 				a.borrows = previousBorrows
 			}
 		}()
-	} else if a.checkBorrowedMutation(target.Value, target.Token) {
+	} else if a.checkAssignedMutation(stmt, symbol.Type, func() bool { return a.checkBorrowedMutation(target.Value, target.Token) }) {
 		return
 	}
 
@@ -7358,6 +7520,10 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		return
 	}
 	if a.checkStorageDomainStore(stmt.Target, symbol.Type, stmt.Value, exprType) {
+		return
+	}
+	member, receiverField := a.receiverMember(stmt.Target)
+	if receiverField && a.checkAssignmentEscapesLocalReference(member, stmt.Value) {
 		return
 	}
 
@@ -7413,6 +7579,9 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		if hasReferenceOrigin {
 			a.localRefContainers[symbol.Name] = referenceOrigin
 		}
+		if receiverField && (stmt.Operator == "=" || stmt.Operator == "<-") {
+			a.updateContainedOriginsForAssignment(member, stmt.Value)
+		}
 		a.recordBoundCallableIdentity(symbol.Name, stmt.Value)
 		a.logNestedCallableWrite(symbol.Name)
 		a.recordOwnedCleanupAssignment(stmt, cleanupAssignment, errorsBefore)
@@ -7428,6 +7597,7 @@ func (a *Analyzer) applyLetOwnership(stmt *ast.LetStatement) {
 	}
 	a.bindMutexAcquisition(stmt.Name.Value, stmt.Value)
 	a.bindArenaDomainFromExpression(stmt.Name.Value, stmt.Value)
+	a.holdMovedArenas(stmt.Name.Value, stmt.Value, true)
 	a.bindSpawnArenaRetention(stmt.Name.Value, stmt.Value)
 	if spawn := unwrapSpawn(stmt.Value); spawn != nil {
 		a.bindSpawnBorrows(stmt.Name.Value, spawn)
@@ -7435,9 +7605,10 @@ func (a *Analyzer) applyLetOwnership(stmt *ast.LetStatement) {
 	a.bindPreparedOwnerDomain(stmt.Name.Value, stmt.Value, stmt.Mutable)
 	if stmt.Ownership == ast.OwnershipMove {
 		a.markExplicitMoveSource(stmt.Value)
-		return
+	} else {
+		a.markMoveSource(stmt.Value)
 	}
-	a.markMoveSource(stmt.Value)
+	a.leaveMovedArenas(stmt.Value)
 }
 
 func (a *Analyzer) validateMoveAssignmentTarget(stmt *ast.AssignmentStatement) bool {
@@ -7472,7 +7643,11 @@ func (a *Analyzer) applyAssignmentOwnership(stmt *ast.AssignmentStatement) {
 	}
 	if target, ok := stmt.Target.(*ast.Identifier); ok {
 		a.bindMutexAcquisition(target.Value, stmt.Value)
-		a.bindArenaDomainFromExpression(target.Value, stmt.Value)
+		a.replaceArenaOwner(target, stmt.Value)
+	} else {
+		a.storeArenas(stmt.Target, stmt.Value, stmt.Token)
+	}
+	if target, ok := stmt.Target.(*ast.Identifier); ok {
 		// A reassigned binding loses any proven reservation domain.
 		a.bindPreparedOwnerDomain(target.Value, stmt.Value, true)
 	}
@@ -7485,9 +7660,10 @@ func (a *Analyzer) applyAssignmentOwnership(stmt *ast.AssignmentStatement) {
 	}
 	if stmt.Ownership == ast.OwnershipMove {
 		a.markExplicitMoveSource(stmt.Value)
-		return
+	} else {
+		a.markMoveSource(stmt.Value)
 	}
-	a.markMoveSource(stmt.Value)
+	a.leaveMovedArenas(stmt.Value)
 }
 
 func directNonCopyableField(typ Type) (string, Type, bool) {
@@ -7556,7 +7732,14 @@ func (a *Analyzer) transferBorrowHolderFromExpression(expr ast.Expression, holde
 		return
 	}
 	symbol, ok := a.symbols.lookup(ident.Value)
-	if !ok || !MoveOnly(symbol.Type) || symbol.Type.Kind != ReferenceType && symbol.Type.Name != "Arena" {
+	if !ok {
+		return
+	}
+	if !typeCarriesReferenceOrigin(symbol.Type) && symbol.Type.Name != "Arena" {
+		a.shareAggregateBorrows(ident.Value, holder)
+		return
+	}
+	if !MoveOnly(symbol.Type) || symbol.Type.Kind != ReferenceType && symbol.Type.Name != "Arena" {
 		return
 	}
 	a.transferBorrowHolder(ident.Value, holder)
@@ -7566,7 +7749,7 @@ func (a *Analyzer) registerBorrow(holder string, expr *ast.RefExpression) {
 	if holder == "" || expr == nil {
 		return
 	}
-	place, ok := a.resolvePlace(expr.Value)
+	place, ok := a.borrowedPlace(expr.Value)
 	if !ok {
 		return
 	}
@@ -7759,12 +7942,19 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 			return
 		}
 		if placeOK {
-			rootPlace, ok := a.rootPlace(place.Root)
-			if ok && a.checkBorrowedMutationPlace(rootPlace, member.Property.Token) {
+			// The setter borrows what its accessors can touch of the receiver,
+			// through the reference that names it when there is one
+			// (properties.md § 5; borrowing.md § 13.3(2)).
+			receiver, ok := a.resolvePlace(member.Object)
+			if !ok {
+				receiver, ok = a.rootPlace(place.Root)
+			}
+			receiver = appendPlaceProjection(receiver, PlaceProjection{Kind: PlaceProperty, Name: property.Name, touched: touchedFields(property), Token: member.Property.Token})
+			if ok && a.checkBorrowedMutationPlace(receiver, member.Property.Token) {
 				return
 			}
 		}
-	} else if placeOK && a.checkBorrowedMutationPlace(place, member.Property.Token) {
+	} else if placeOK && a.checkAssignedMutation(stmt, targetType, func() bool { return a.checkBorrowedMutationPlace(place, member.Property.Token) }) {
 		return
 	}
 	// contracts.md § 12(2)-(3): the result of a compound update of a
@@ -7855,7 +8045,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 	// `p.f <- v` replaces the field like `p.f = v` with an explicit move.
 	replacement := stmt.Operator == "=" || stmt.Operator == "<-"
 	if replacement && !propertyOK && !staticSymbolOK {
-		a.updateContainedOriginsForAssignment(member, stmt.Value)
+		a.storeInAggregate(member, stmt.Value)
 	}
 	if placeOK {
 		if replacement {
@@ -7909,10 +8099,16 @@ func (a *Analyzer) validateRegisterFieldWrite(field RegisterField, root Register
 }
 
 // validateRegisterFieldWriteAncestors preserves access semantics on every
-// nominal projection in Outer.Inner.Field, not merely on the final field.
+// nominal projection in Outer.Inner.Field, not merely on the final field. The
+// qualified name of a static is the root of the path, not a projection.
+// Rules: rules/declarations/registers.md — §§ 10-11;
+// rules/declarations/static.md — § 8.
 func (a *Analyzer) validateRegisterFieldWriteAncestors(expression ast.Expression, token lexer.Token) bool {
 	member, ok := expression.(*ast.MemberExpression)
 	if !ok || member.Property == nil {
+		return true
+	}
+	if _, static := a.lookupStaticSymbolOnMember(member); static {
 		return true
 	}
 	if !a.validateRegisterFieldWriteAncestors(member.Object, token) {
@@ -8145,7 +8341,7 @@ func (a *Analyzer) resolveArrayLength(ref *ast.TypeReference) (*big.Int, bool) {
 		return big.NewInt(ref.ArrayLength), true
 	}
 
-	value, ok := a.integerConstantValue(ref.ArrayLengthExpression)
+	value, ok := a.arrayLengthValue(ref.ArrayLengthExpression)
 	if !ok {
 		a.addErrorAtToken(expressionToken(ref.ArrayLengthExpression), "array length must be a compile-time integer")
 		return nil, false
@@ -8739,6 +8935,12 @@ func (a *Analyzer) lookupStaticSymbolOnMember(expr *ast.MemberExpression) (Symbo
 	if root, ok := expressionRootIdentifier(expr.Object); ok && root == "self" {
 		return Symbol{}, false
 	}
+	if symbol, ok := a.moduleVariableOnMember(expr); ok {
+		// Another module's variable is the same static storage here; a
+		// hidden one is reported by the ordinary member lookup.
+		hidden := expr.Object.(*ast.Identifier).Value != a.currentModule && strings.HasPrefix(expr.Property.Value, "_")
+		return symbol, !hidden
+	}
 	typeName, ok := a.staticMemberTypeName(expr)
 	if !ok {
 		return Symbol{}, false
@@ -8861,6 +9063,16 @@ func lookupProperty(typ Type, name string) (Property, bool) {
 //   - rules/compiler/compiler_known_members.md — "Lookup order", "Named and related types"
 func (a *Analyzer) lookupResolvedProperty(typ Type, name string) (Property, bool) {
 	typ = dereferenceType(typ)
+	if typ.Kind == InterfaceType {
+		return a.interfaceViewProperty(typ, name)
+	}
+	if typ.Kind == GenericType {
+		// A signature is resolved before setter error contracts are; the
+		// scope of the body holds the complete constraint properties.
+		if parameter, ok := a.genericTypes[typ.Name]; ok {
+			typ = parameter
+		}
+	}
 	declared, current := a.types[typ.Name]
 	if !current {
 		if property, ok := lookupProperty(typ, name); ok {
@@ -8970,7 +9182,7 @@ func lookupEvent(typ Type, name string) (Event, bool) {
 
 func lookupPropertyByToken(typ Type, name string, token lexer.Token) (Property, bool) {
 	for _, property := range typ.Properties {
-		if property.Name == name && property.Token.Line == token.Line && property.Token.Column == token.Column {
+		if property.Name == name && property.Token.File == token.File && property.Token.Line == token.Line && property.Token.Column == token.Column {
 			return property, true
 		}
 	}
@@ -9339,7 +9551,7 @@ func (a *Analyzer) callArgumentTypes(args []ast.Expression, allowVariadicSpread 
 			}
 			length, representable := legacyArrayLength(argType)
 			if !representable {
-				a.addErrorAtToken(spread.Token, "cannot spread %s into fixed-arity call; exact expansion exceeds the legacy call-arity limit", sourceDisplay)
+				a.addErrorAtToken(spread.Token, "cannot spread %s into fixed-arity call; exact expansion exceeds the call-arity limit", sourceDisplay)
 				return nil, nil, nil, nil, false
 			}
 			for i := int64(0); i < length; i++ {
@@ -9457,8 +9669,11 @@ func (a *Analyzer) expressionNamesType(expr ast.Expression) bool {
 	if !ok {
 		return false
 	}
-	_, exists := a.types[a.resolveTypeName(typeName)]
-	return exists
+	if _, exists := a.types[a.resolveTypeName(typeName)]; exists {
+		return true
+	}
+	_, parameter := a.genericParameterOwner(expr)
+	return parameter
 }
 
 func (a *Analyzer) canWriteThroughSymbol(symbol Symbol) bool {
@@ -9581,13 +9796,14 @@ func (a *Analyzer) genericFunctionConstraintFailure(function Function, substitut
 
 // genericArgumentGuaranteesConstraint reports whether a template parameter
 // used as a generic argument already carries the required interface among
-// its own declared constraints.
+// its own declared constraints or the interfaces they inherit.
+// Rules: rules/declarations/generics.md — § 14; rules/declarations/interfaces.md — § 5.
 func genericArgumentGuaranteesConstraint(argument, required Type) bool {
 	if argument.Kind != GenericType {
 		return false
 	}
 	for _, constraint := range argument.GenericConstraints {
-		if sameConcreteType(constraint.Interface, required) {
+		if interfaceIncludesConstraint(constraint.Interface, required, map[string]bool{}) {
 			return true
 		}
 	}
@@ -9622,7 +9838,8 @@ func genericFunctionInstanceKey(function Function, substitution map[string]Type)
 }
 
 func functionDeclarationIdentity(function Function) string {
-	return fmt.Sprintf("%s:fn:%s:%d:%d", function.Module, function.Name, function.Token.Line, function.Token.Column)
+	// The file distinguishes overloads at the same position of two sources.
+	return fmt.Sprintf("%s:fn:%s:%s:%d:%d", function.Module, function.Name, function.Token.File, function.Token.Line, function.Token.Column)
 }
 
 func (a *Analyzer) resolveFunctionValueInitializer(target Type, expr ast.Expression) (Type, bool) {
@@ -9644,7 +9861,7 @@ func (a *Analyzer) resolveFunctionValueInitializer(target Type, expr ast.Express
 		if a.rejectUnsafeFunctionValue(ident, matches[0]) {
 			return Type{Kind: InvalidType}, true
 		}
-		a.recordNamedCallableIdentity(expr, matches[0])
+		a.selectFunctionValue(expr, ident, matches[0])
 		return functionTypeFromFunction(matches[0]), true
 	}
 	if len(matches) > 1 {
@@ -9921,6 +10138,16 @@ func (a *Analyzer) enumConversionResultType(target Type, sourceType Type, source
 			}
 			a.reportUndeclaredStringEnumValue(expressionToken(source), target, constant.String)
 			return Type{Kind: InvalidType}, false
+		}
+		if domain, proven := a.provenStringDomain(source); proven && len(domain) > 0 {
+			declared := enumStringDomain(target)
+			if !slices.ContainsFunc(domain, func(value string) bool { return !slices.Contains(declared, value) }) {
+				if a.provenEnumStrings == nil {
+					a.provenEnumStrings = map[ast.Expression][]string{}
+				}
+				a.provenEnumStrings[source] = domain
+				return target, true
+			}
 		}
 		return a.fallibleEnumConversionType(target), true
 	}
@@ -10299,18 +10526,20 @@ func (a *Analyzer) analyzeMatchStatement(stmt *ast.MatchStatement) {
 type matchPatternInfo struct {
 	// BorrowedSubject marks a match over a `ref`/`ref mut` subject, which owns
 	// no payload to move (flowcontrol_match.md § 14).
-	BorrowedSubject      bool
-	BindingName          string
-	BindingType          Type
-	Kind                 string
-	Variant              string
-	EnumNumericValue     *big.Int
-	EnumValueKey         string
-	EnumCaseName         string
-	VariantIndex         uint32
-	PayloadVariant       string
-	PayloadDiscard       bool
-	PayloadPlace         Place
+	BorrowedSubject  bool
+	BindingName      string
+	BindingType      Type
+	Kind             string
+	Variant          string
+	EnumNumericValue *big.Int
+	EnumValueKey     string
+	EnumCaseName     string
+	VariantIndex     uint32
+	PayloadVariant   string
+	PayloadDiscard   bool
+	PayloadPlace     Place
+	// Subject is the matched value, whose references the payload keeps.
+	Subject              ast.Expression
 	PayloadMoves         bool
 	PayloadBorrow        bool
 	PayloadBorrowMutable bool
@@ -10642,6 +10871,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 		}
 		info.BorrowedSubject = borrowedSubject
 		armConstants.enter(a)
+		info.Subject = expr.Subject
 		armType, branch := a.analyzeMatchArmBody(arm, info)
 		a.activeConditionFacts = a.activeConditionFacts[:armRefinementCount]
 		addArmJoin(arm, branch)
@@ -10728,6 +10958,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 			a.reportEscapeDiagnostic(expr.Token, resultType.ReferenceOriginToken, diagnostics.EscapeMatchPayload, "match expression cannot produce a branch-scoped union payload reference")
 			return Type{Kind: InvalidType}
 		}
+		a.recordMatchValueOrigin(expr, resultType)
 		plan.ResultType = resultType
 		plan.Exhaustive = exhaustive
 		if recordPlan && plan.SubjectKind != "" && exhaustive && len(a.errors) == analysisErrorCount {
@@ -10906,7 +11137,10 @@ func (a *Analyzer) analyzeMatchPattern(pattern ast.Expression, subjectType Type)
 				return matchPatternInfo{Kind: "variant", Variant: variant.Name, VariantIndex: unionVariantIndex(subjectType, variant.Name)}, true
 			}
 		}
-		patternType, ok := a.inferMemberExpression(pattern)
+		patternType, ok := a.genericEnumPatternType(pattern, subjectType)
+		if !ok {
+			patternType, ok = a.inferMemberExpression(pattern)
+		}
 		if !ok || patternType.Kind == InvalidType {
 			return matchPatternInfo{}, false
 		}
@@ -11895,6 +12129,23 @@ func (a *Analyzer) addErrorAtTokenWithPreviousID(token lexer.Token, previous lex
 	a.appendError(err)
 }
 
+// errorKey identifies one reported error, so a repeated analysis of the same
+// source reports it once.
+// Rules: rules/tooling/diagnostics.md — § 24.
+func errorKey(err Error) string {
+	return fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%s\x00%d\x00%d", err.Message, err.File, err.Line, err.Column, err.PreviousFile, err.PreviousLine, err.PreviousColumn)
+}
+
+// dropErrorsFrom withdraws the errors a trial analysis reported after the
+// first count ones. The final analysis of the same source reports them again.
+// Rules: rules/tooling/diagnostics.md — § 24.
+func (a *Analyzer) dropErrorsFrom(count int) {
+	for _, err := range a.errors[count:] {
+		delete(a.errorKeys, errorKey(err))
+	}
+	a.errors = a.errors[:count]
+}
+
 func (a *Analyzer) appendError(err Error) {
 	if a.summaryPass {
 		return
@@ -11902,7 +12153,7 @@ func (a *Analyzer) appendError(err Error) {
 	if err.Severity == "" {
 		err.Severity = diagnostics.SeverityError
 	}
-	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%s\x00%d\x00%d", err.Message, err.File, err.Line, err.Column, err.PreviousFile, err.PreviousLine, err.PreviousColumn)
+	key := errorKey(err)
 	if a.errorKeys == nil {
 		a.errorKeys = map[string]bool{}
 	}

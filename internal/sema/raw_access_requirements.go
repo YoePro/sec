@@ -72,7 +72,8 @@ func (a *Analyzer) validateRawAccessElement(call *ast.CallExpression, element Ty
 // rules/compiler/monomorphization.md — §§6–7.
 func (a *Analyzer) validateRawAccessGenericRequirements() {
 	reported := map[string]bool{}
-	a.walkConcreteGenericRequirements(func(template sourceTokenKey, substitution map[string]Type, call lexer.Token) {
+	a.walkConcreteGenericRequirements(func(demand concreteGenericRequirement) {
+		template, substitution, call := demand.template, demand.substitution, demand.call
 		for _, requirement := range a.rawAccessRequirements[template] {
 			element := substituteGenericType(requirement.element, substitution)
 			if typeMentionsGenericParameter(element) {
@@ -87,8 +88,10 @@ func (a *Analyzer) validateRawAccessGenericRequirements() {
 				continue
 			}
 			reported[key] = true
+			before := len(a.errors)
 			a.addErrorAtTokenWithMetadataAndPrevious(call, requirement.source, diagnostics.RawPointerInvalidOperation,
 				"Use a copy-readable pointee for Read, and a trivially destructible pointee with legal argument transfer for Write; unsafe cannot override ownership.", "%s in this specialization of a generic template", message)
+			a.attachInstantiationTrace(before, demand.trace)
 		}
 	})
 }

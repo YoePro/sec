@@ -1,0 +1,38 @@
+// A local takes its Result from the declared type, for Ok and Err and for an
+// owned payload (errorhandling.md § 5).
+module main
+type E enum error { Bad }
+type R struct { X: int }
+let mut Freed := 0
+impl R {
+    free {
+        Freed += 1
+    }
+}
+fn value(r: Result[int, E]) int {
+    match r {
+        Ok(v) => { return v }
+        Err(_) => { return -1 }
+    }
+}
+fn owned() void {
+    let r: Result[R, E] := Ok(R { X: 1 })
+    discard r
+}
+fn main() int {
+    let good: Result[int, E] := Ok(3)
+    let bad: Result[int, E] := Err(E.Bad)
+    if value(good) != 3 || value(bad) != -1 {
+        return 1
+    }
+    let mut r: Result[int, E] := Ok(1)
+    r = Err(E.Bad)
+    if value(r) != -1 {
+        return 2
+    }
+    owned()
+    if Freed != 1 {
+        return 3
+    }
+    return 0
+}

@@ -1747,6 +1747,7 @@ result type.
 
 **§ 52.1(3)** Each concrete type family must define or cross-reference its canonical fallback
 formatting semantics before that family's support is implementation-complete.
+§ 61A is the canonical text of every type without a section of its own.
 
 **§ 52.1(4)** The compiler knows:
 
@@ -2059,6 +2060,40 @@ append a terminator.
 ```
 
 **§ 61(4)** The result represents exactly the input scalar sequence.
+
+---
+
+## § 61A `ToString()` of other values
+
+**§ 61A(1)** Owner decision 2026-12-26: a type that §§ 54-61 give no text of its
+own follows the C# model. Its text describes the type, never the contents.
+
+**§ 61A(2)** An enum value gives the source name of its member. When several
+members share one value, the first declared name is used. An encoding that an
+open `bit[N]` enum does not name gives its unsigned decimal number. A
+string-backed enum also gives the member name; `string(value)` gives the
+declared string.
+
+**§ 61A(3)** Every other value, such as a struct, union, array, slice, `Option`,
+`Result` or function value, gives the full source name of its type. The
+declaring module qualifies every user type; core and builtin types are written
+unqualified:
+
+```text
+main.Point
+main.Box[int]
+main.Point[3]
+byte[4]
+Option[main.Point]
+```
+
+**§ 61A(4)** The receiver is evaluated once and is neither consumed nor changed.
+The text is static and does not allocate; only the number of an unnamed enum
+encoding is materialized.
+
+**§ 61A(5)** A user `ToString` (§ 58) takes precedence. This section does not
+widen what interpolation formats implicitly
+(`rules/foundations/operators.md` § 29.4).
 
 ---
 

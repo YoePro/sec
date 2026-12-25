@@ -106,7 +106,8 @@ LogicalResult OwnReplacePlaceOp::verify() {
     return emitOpError("requires the old value's destruction plan");
   // A replaced stored field, sequence element or whole referent stays under
   // its owner's registration (package17 section 64; collections.md section 8.4).
-  bool part = isa_and_nonnull<PlaceDerefOp, LoweredTypedAddressOp, PlaceFieldOp, PlaceArrayElementOp, DynamicArrayElementPlaceOp, SliceElementPlaceOp>(
+  // Static storage has none: it is always initialized (static.md section 5A).
+  bool part = isa_and_nonnull<PlaceStaticOp, PlaceDerefOp, LoweredTypedAddressOp, PlaceFieldOp, PlaceArrayElementOp, DynamicArrayElementPlaceOp, SliceElementPlaceOp>(
       getPlace().getDefiningOp());
   if (part && getOldCleanupActionId() == 0 && getNewCleanupActionId() == 0)
     return success();

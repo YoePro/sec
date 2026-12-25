@@ -27,5 +27,5 @@ module attributes {sec.dialect_version = 16 : i32, sec.semantic_ir_version = 1 :
 // CHECK-NOT: sec.static.
 // NATIVE: llvm.mlir.global internal constant @small
 // NATIVE: llvm.mlir.global internal @wide
-// NATIVE: llvm.func @read() -> !llvm.struct<(i64, i32)>
-// NATIVE: llvm.func @write(%{{.*}}: !llvm.struct<(i128, i32)>)
+// NATIVE: llvm.func hidden @read() -> !llvm.struct<(i64, i32)>
+// NATIVE: llvm.func hidden @write(%{{.*}}: !llvm.struct<(i128, i32)>)

@@ -7,6 +7,7 @@
 //   sec-lower-abi-transport    sec.abi operations to stack loads and stores
 //   sec-bind-foreign-symbols   foreign declarations to their C symbols
 //   sec-attach-call-transport  callee attributes on the final LLVM calls
+//   sec-hide-module-symbols    Sec definitions out of the exported symbols
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package25.md — §§ 33-41, 44
@@ -33,6 +34,7 @@ namespace sec {
 #define GEN_PASS_DEF_SECLOWERABITRANSPORT
 #define GEN_PASS_DEF_SECBINDFOREIGNSYMBOLS
 #define GEN_PASS_DEF_SECATTACHCALLTRANSPORT
+#define GEN_PASS_DEF_SECHIDEMODULESYMBOLS
 #include "sec/Conversion/SecToLLVM/Passes.h.inc"
 } // namespace sec
 
@@ -820,6 +822,25 @@ struct AttachCallTransportPass final : sec::impl::SecAttachCallTransportBase<Att
         if (ArrayAttr attributes = transport(function.getResAttrsAttr()))
           call.setResAttrsAttr(attributes);
     });
+  }
+};
+
+// linking.md §§ 12-14: public in the module model is not exported from the
+// binary. Hidden symbols still resolve between the objects of one link.
+struct HideModuleSymbolsPass final : sec::impl::SecHideModuleSymbolsBase<HideModuleSymbolsPass> {
+  void runOnOperation() override {
+    // A shared static is linkonce_odr: equal copies merge within the link.
+    auto linked = [](LLVM::Linkage linkage) { return linkage == LLVM::Linkage::External || linkage == LLVM::Linkage::LinkonceODR; };
+    for (Operation &operation : *getOperation().getBody()) {
+      if (auto function = dyn_cast<LLVM::LLVMFuncOp>(operation)) {
+        if (!function.isExternal() && linked(function.getLinkage()) && function.getName() != "main")
+          function.setVisibility_(LLVM::Visibility::Hidden);
+      } else if (auto global = dyn_cast<LLVM::GlobalOp>(operation)) {
+        bool defined = global.getValueOrNull() || global.getInitializerBlock();
+        if (defined && linked(global.getLinkage()))
+          global.setVisibility_(LLVM::Visibility::Hidden);
+      }
+    }
   }
 };
 

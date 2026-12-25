@@ -59,6 +59,7 @@ func (a *Analyzer) inferNewExpression(expr *ast.NewExpression, handled bool) (Ty
 	if !ok || !resolved.Function.Initializer || resolved.Function.ConstructionType == nil {
 		return Type{Kind: InvalidType}, result
 	}
+	a.setConstructionReferenceOrigin(expr, call)
 	selected := resolved.Function
 	target = *selected.ConstructionType
 	a.resolvedConstructions[expr] = ResolvedConstruction{

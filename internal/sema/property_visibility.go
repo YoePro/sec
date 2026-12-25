@@ -13,6 +13,10 @@ import (
 // rules/declarations/properties.md — §§2,4–5;
 // rules/library/core-library.md — §1.2 (trusted core authority).
 func (a *Analyzer) checkPropertyVisibility(receiver Type, property Property, use lexer.Token) bool {
+	if owner := dereferenceType(receiver); ambiguousConstraintProperty(owner, property.Name) {
+		a.addErrorAtToken(use, "ambiguous property %s on %s: its constraints require different contracts", property.Name, owner.Name)
+		return false
+	}
 	owner := a.propertyDeclaringOwner(receiver, property)
 	module := property.DeclaringModule
 	if module == "" {
@@ -102,6 +106,9 @@ func (a *Analyzer) lookupStaticPropertyOnMember(expr *ast.MemberExpression) (Pro
 		return Property{}, false
 	}
 	typ, ok := a.types[a.resolveTypeName(path)]
+	if !ok {
+		typ, ok = a.genericParameterOwner(expr.Object)
+	}
 	if !ok {
 		return Property{}, false
 	}

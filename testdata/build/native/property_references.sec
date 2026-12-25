@@ -1,0 +1,166 @@
+module main
+
+// Properties and methods whose receiver is reached through a field, an
+// element, a reference holder or a call, and getters that return references
+// (declarations.md, properties; borrowing.md §§ 5.3, 15.3; reference_model.md § 14).
+type Inner struct {
+    V: int,
+}
+
+type Acc struct {
+    bal: int,
+    In:  Inner,
+}
+
+type Outer struct {
+    A: Acc,
+    L: Acc[2],
+}
+
+type Bag struct {
+    Items: Acc[],
+    G:     int[3][2],
+}
+
+fn N(x: int) int { return x }
+
+fn Mk() Acc { return Acc{ bal: N(4), In: Inner{ V: 5 } } }
+
+fn MkOuter() Outer { return Outer{ A: Mk(), L: [Mk(), Mk()] } }
+
+fn Inc(x: ref mut int) void { *x += 1 }
+
+fn Read(x: ref int) int { return *x }
+
+impl Inner {
+    fn Get() int { return self.V }
+}
+
+impl Acc {
+    property Balance: int {
+        get { return self.bal }
+        set value { self.bal = value }
+    }
+
+    property Twice: int {
+        get { return self.Balance * 2 }
+    }
+
+    property View: ref Inner {
+        get { return ref self.In }
+    }
+
+    property Again: ref Inner {
+        get { return View }
+    }
+
+    property Value: ref int {
+        get { return ref self.View.V }
+    }
+
+    fn Bump() int {
+        self.Balance += 1
+        return self.Balance
+    }
+}
+
+impl Outer {
+    property First: int {
+        get { return self.A.Balance + self.L[1].Twice }
+    }
+
+    fn ReadAt(i: int) int {
+        let r := ref self.L[i]
+        return r.bal
+    }
+
+    fn BumpAt(i: int) int { return self.L[i].Bump() }
+
+    fn BumpOne() int { return L[1].Bump() }
+
+    fn Change(i: int) void {
+        Inc(ref mut self.L[i].bal)
+        let r := ref mut L[i].In.V
+        *r = 9
+    }
+}
+
+impl Bag {
+    fn Add() void { discard self.Items.Append(Mk()) }
+
+    fn Bump(i: int) int { return self.Items[i].Bump() }
+
+    fn Sum() int { return self.Items[0].Balance + Items[0].Twice }
+
+    fn At(i: int) ref int { return ref self.Items[i].bal }
+
+    fn Cell(i: int) ref mut int { return ref mut self.G[i][1] }
+}
+
+fn Look(a: ref Acc) ref Inner { return a.Again }
+
+fn Same(a: ref mut Acc) ref mut Acc { return a }
+
+fn Receivers() int {
+    let mut o := MkOuter()
+    o.A.Balance += N(2)
+    if o.A.Twice != 12 { return 1 }
+    o.L[1].Balance = 10
+    if o.L[1].Twice != 20 { return 2 }
+    if o.L[0].Bump() != 5 { return 3 }
+    if o.First != 26 { return 4 }
+    let mut l: Acc[]
+    discard l.Append(Mk())
+    l[0].Balance += 3
+    if l[0].Twice != 14 { return 5 }
+    if l[0].Bump() != 8 { return 6 }
+    let mut a := Mk()
+    let r := ref mut a
+    r.Balance = 9
+    r.Balance += 1
+    if r.Twice != 20 { return 7 }
+    return 0
+}
+
+fn OwnElements() int {
+    let mut o := MkOuter()
+    if o.ReadAt(1) != 4 { return 1 }
+    if o.BumpAt(1) != 5 { return 2 }
+    if o.BumpOne() != 6 { return 3 }
+    o.Change(1)
+    if o.L[1].bal != 7 || o.L[1].In.V != 9 { return 4 }
+    let mut b: Bag
+    b.Add()
+    if b.Bump(0) != 5 || b.Sum() != 15 { return 5 }
+    if *b.At(N(0)) != 5 { return 6 }
+    let cell := b.Cell(N(1))
+    *cell = 4
+    if b.G[1][1] != 4 { return 7 }
+    return 0
+}
+
+fn ReturnedReferences() int {
+    let mut a := Mk()
+    let view := a.View
+    if view.V != 5 || a.View.V != 5 { return 1 }
+    if *a.Value != 5 || Look(a).V != 5 { return 2 }
+    if Read(a.View.V) != 5 || Read(Look(a).V) != 5 { return 3 }
+    let field := ref Look(a).V
+    if *field != 5 { return 4 }
+    Inc(Same(a).bal)
+    let inner := ref mut Same(a).In.V
+    *inner = 8
+    if a.bal != 5 || a.In.V != 8 { return 5 }
+    if Same(a).In.Get() != 8 || a.View.Get() != 8 || Look(a).Get() != 8 { return 6 }
+    return 0
+}
+
+fn main() int {
+    let receivers := Receivers()
+    if receivers != 0 { return 10 + receivers }
+    let elements := OwnElements()
+    if elements != 0 { return 20 + elements }
+    let returned := ReturnedReferences()
+    if returned != 0 { return 30 + returned }
+    return 0
+}

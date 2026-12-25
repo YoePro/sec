@@ -26,10 +26,10 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
   }
 }
 
-// CHECK-LABEL: llvm.func @sec_fn_0(%{{.*}}: i8, %{{.*}}: i8) -> i64
+// CHECK-LABEL: llvm.func hidden @sec_fn_0(%{{.*}}: i8, %{{.*}}: i8) -> i64
 // CHECK: llvm.zext %{{.*}} : i8 to i64
 // CHECK: llvm.sext %{{.*}} : i8 to i64
-// CHECK-LABEL: llvm.func @sec_fn_1(%{{.*}}: i64) -> i8
+// CHECK-LABEL: llvm.func hidden @sec_fn_1(%{{.*}}: i64) -> i8
 // CHECK: llvm.mlir.constant(100 : i8)
-// CHECK-LABEL: llvm.func @sec_fn_2(%{{.*}}: i32, %{{.*}}: i32) -> i1
+// CHECK-LABEL: llvm.func hidden @sec_fn_2(%{{.*}}: i32, %{{.*}}: i32) -> i1
 // CHECK: llvm.icmp "ult"

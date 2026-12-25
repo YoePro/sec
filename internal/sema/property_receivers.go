@@ -6,8 +6,8 @@ import (
 )
 
 // validatePropertyReadReceiver applies the inferred getter capability to the
-// actual receiver before publishing an accessor call. Its borrow footprint is
-// conservatively the receiver, not a guessed backing field; returned-reference
+// actual receiver before publishing an accessor call. It borrows the stored
+// fields its body can touch, or the whole receiver; returned-reference
 // dependencies require their own summaries.
 // Rules: rules/declarations/properties.md — §§4,8,14;
 // rules/memory/borrowing.md — §§5.4,6–8;
@@ -36,6 +36,7 @@ func (a *Analyzer) validatePropertyReadReceiver(expr ast.Expression, property Pr
 		return false
 	}
 	if placed {
+		place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceProperty, Name: property.Name, touched: property.GetterCallable.footprint, Token: expressionToken(expr)})
 		if mutable {
 			if a.checkBorrowedMutationPlaceForAction(place, expressionToken(expr), "invoke mutating property getter on") {
 				return false

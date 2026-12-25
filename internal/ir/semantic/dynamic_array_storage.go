@@ -990,8 +990,13 @@ func (fb *functionBuilder) buildStaticSizeOf(member *ast.MemberExpression, typeF
 	var ok bool
 	if typeForm {
 		target, ok = fb.owner.analyzer.SizeOfTypeSubject(member)
+		target = fb.owner.concreteType(target)
 	} else {
 		target, ok = fb.owner.analyzer.TypeOf(member.Object)
+		if _, holder := member.Object.(*ast.Identifier); holder && ok && target.Kind == sema.ReferenceType && target.Element != nil {
+			// The size belongs to the referent's type; nothing is read.
+			target = *target.Element
+		}
 	}
 	if !ok {
 		return builtValue{}, false, nil

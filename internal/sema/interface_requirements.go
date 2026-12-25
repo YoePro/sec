@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"strconv"
+
+	"sec/internal/ast"
+)
 
 // interfaceMethodRequirement resolves a finite interface member and its fixed
 // execution contract; an omitted clause is context-free, never inferred.
@@ -62,7 +66,39 @@ func (a *Analyzer) interfaceMethodRequirement(interfaceName string, fn *ast.Func
 		}
 		a.checkToStringSignature(fn, function.ReturnType)
 	})
+	setOpaqueReturnOrigin(&function)
 	return function
+}
+
+// setOpaqueReturnOrigin gives a requirement that returns a reference the
+// conservative origin of a callee without a body: the result may depend on
+// the receiver and on every argument that carries a reference. Without such
+// an input the reference can only name static storage.
+// Rules: rules/memory/borrowing.md — § 28(3)-(4); rules/memory/lifetime_analysis.md — §§ 14.7, 28.1.
+func setOpaqueReturnOrigin(function *Function) {
+	returned := function.ReturnType
+	if !mayHoldBorrow(returned) {
+		return
+	}
+	mutable := returned.ReferenceMutable
+	var places []Place
+	if !function.Static {
+		receiver := Place{Root: "$receiver", Addressable: true, Mutable: mutable}
+		if !typeContainsReference(returned, map[string]bool{}) {
+			// A callable or an unknown value takes over what the receiver holds.
+			receiver.Projections = []PlaceProjection{{Kind: PlaceField, Name: closureEnvironmentField}}
+		}
+		places = append(places, receiver)
+	}
+	for index, parameter := range function.Parameters {
+		if place, carries := parameterOriginPlace("$param:"+strconv.Itoa(index), parameter, mutable); carries {
+			places = append(places, place)
+		}
+	}
+	if len(places) != 0 {
+		function.HasReturnOrigin = true
+		function.ReturnOrigin = localOriginWithPlaces(localReferenceOrigin{Mutable: mutable}, places)
+	}
 }
 
 // sameInterfaceRequirementSignature compares the full inherited contract;

@@ -45,6 +45,7 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 		}
 	}
 
+	availabilityCondition := stmt.OptionBinding == nil && testsAvailability(stmt.Condition)
 	a.wantBlockExitConstants(stmt.Consequence, stmt.Alternative)
 	defer func() {
 		delete(a.blockExitConstInts, stmt.Consequence)
@@ -110,8 +111,8 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 	siblings.enter(a)
 	if optionBindingValid {
 		thenBranch = a.analyzeOptionBindingBranchWithCallGraphReachability(stmt, optionBinding, thenReachable)
-	} else if availabilityTest != nil {
-		thenBranch = a.analyzeAvailabilityBranchWithCallGraphReachability(stmt.Consequence, *availabilityTest, !availabilityTest.Negated, thenReachable)
+	} else if availabilityCondition {
+		thenBranch = a.analyzeConditionBranch(stmt.Consequence, stmt.Condition, true, thenReachable)
 	} else if stateTest != nil {
 		thenBranch = a.analyzeStateTestBranch(stmt.Consequence, *stateTest, true, thenReachable)
 	} else {
@@ -131,8 +132,8 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 		if resultStateKnown {
 			a.recordResultStateFact(resultBinding, oppositeResultState(resultTrueState), statementToken(stmt))
 		}
-		if availabilityTest != nil {
-			elseBranch = a.analyzeAvailabilityBranchWithCallGraphReachability(stmt.Alternative, *availabilityTest, availabilityTest.Negated, elseReachable)
+		if availabilityCondition {
+			elseBranch = a.analyzeConditionBranch(stmt.Alternative, stmt.Condition, false, elseReachable)
 		} else if stateTest != nil {
 			elseBranch = a.analyzeStateTestBranch(stmt.Alternative, *stateTest, false, elseReachable)
 		} else {
@@ -194,8 +195,8 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 		arenaGenerations:   beforeArenaGenerations,
 		continues:          elseReachable,
 	}
-	if availabilityTest != nil {
-		fallthroughBranch = a.refinedAvailabilityFallthrough(fallthroughBranch, *availabilityTest, availabilityTest.Negated)
+	if availabilityCondition {
+		fallthroughBranch = a.refinedAvailabilityFallthrough(fallthroughBranch, stmt.Condition, false)
 		fallthroughBranch.continues = elseReachable
 	}
 	if stateTest != nil {

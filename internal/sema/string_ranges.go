@@ -160,7 +160,9 @@ func (a *Analyzer) knownStringRuneLength(expr ast.Expression) *big.Int {
 }
 
 // recordStringBindingLength snapshots an accepted immutable string initializer
-// in its ordinary symbol scope so shadowing/branch restoration keep proofs local.
+// in its ordinary symbol scope so shadowing/branch restoration keep proofs local,
+// with the finite set of values it is proven to have.
+// Rules: rules/declarations/enums.md — §12.6.
 // Rules: rules/collections/collections.md — §7.10; rules/types/types.md — string.
 func (a *Analyzer) recordStringBindingLength(stmt *ast.LetStatement, errorsBefore int) {
 	if stmt == nil || stmt.Name == nil || stmt.Mutable || stmt.Value == nil || len(a.errors) != errorsBefore {
@@ -171,6 +173,7 @@ func (a *Analyzer) recordStringBindingLength(stmt *ast.LetStatement, errorsBefor
 		return
 	}
 	symbol.stringRuneLength = a.knownStringRuneLength(stmt.Value)
+	symbol.stringDomain, _ = a.provenStringDomain(stmt.Value)
 	a.symbols.set(stmt.Name.Value, symbol)
 }
 

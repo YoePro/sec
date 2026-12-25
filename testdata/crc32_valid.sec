@@ -22,7 +22,7 @@ type Crc32Context struct {
 // =====================================================================
 
 impl Crc32Context {
-    fn InitStandard() Crc32Context {
+    static fn InitStandard() Crc32Context {
         let ctx: Crc32Context := Crc32Context {
             Polynomial: 0xED888320,
             InitialValue: 0xFFFFFFFF,

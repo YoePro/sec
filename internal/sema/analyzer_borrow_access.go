@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"sec/internal/ast"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
@@ -43,7 +44,11 @@ func (a *Analyzer) checkBorrowedReadPlaceForAction(place Place, token lexer.Toke
 // checkBorrowedMutation rejects conflicting owner access using canonical Place overlap.
 // Rules: rules/memory/borrowing.md — §§4(1–3),6(1–7),22,32(7–8).
 func (a *Analyzer) checkBorrowedMutation(name string, token lexer.Token) bool {
-	place, ok := a.rootPlace(name)
+	// A bare member name of the enclosing type is storage below self.
+	place, ok := a.implicitMemberPlace(&ast.Identifier{Token: token, Value: name})
+	if !ok {
+		place, ok = a.rootPlace(name)
+	}
 	if !ok {
 		return false
 	}
@@ -62,9 +67,13 @@ func (a *Analyzer) checkBorrowedMutationPlace(place Place, token lexer.Token) bo
 // rules/collections/collections.md — §§6.5,19.
 func (a *Analyzer) checkBorrowedMutationPlaceForAction(place Place, token lexer.Token, action string) bool {
 	a.recordStaticWrite(place)
+	a.noteExclusiveAccess(place, token)
 	for _, candidate := range placeOriginAlternatives(place) {
 		for _, record := range a.borrows[candidate.Root] {
 			if isDeferredUseKind(record.Kind) {
+				continue
+			}
+			if exclusive, ending := a.endsBeforeStore[record.Holder]; ending && !record.LoopCarried && (exclusive || record.Kind == sharedBorrow) {
 				continue
 			}
 			if a.grantingBorrowAncestor(candidate, record) {
@@ -125,6 +134,7 @@ func (a *Analyzer) checkBorrowedMovePlaceForAction(place Place, token lexer.Toke
 	if a.checkDeferredUsePlace(place, token, action) {
 		return true
 	}
+	a.noteStorageAccess(place, token, true)
 	for _, candidate := range placeOriginAlternatives(place) {
 		for _, record := range a.borrows[candidate.Root] {
 			if isDeferredUseKind(record.Kind) {
@@ -137,10 +147,10 @@ func (a *Analyzer) checkBorrowedMovePlaceForAction(place Place, token lexer.Toke
 				continue
 			}
 			if record.LoopCarried {
-				a.addBorrowAuthorityConflict(place, token, record, diagnostics.BorrowOwnershipEndConflict, "cannot move %s because it may remain borrowed from a previous loop iteration", place.String())
+				a.addBorrowAuthorityConflict(place, token, record, diagnostics.BorrowOwnershipEndConflict, "cannot %s %s because it may remain borrowed from a previous loop iteration", action, place.String())
 				return true
 			}
-			a.addBorrowAuthorityConflict(place, token, record, diagnostics.BorrowOwnershipEndConflict, "cannot move %s while it is borrowed", place.String())
+			a.addBorrowAuthorityConflict(place, token, record, diagnostics.BorrowOwnershipEndConflict, "cannot %s %s while it is borrowed", action, place.String())
 			return true
 		}
 	}
@@ -170,7 +180,7 @@ func (a *Analyzer) rejectStaticStorageConsumption(place Place, token lexer.Token
 	if a.staticConsumptionReported == nil {
 		a.staticConsumptionReported = map[sourceTokenKey]bool{}
 	}
-	if a.staticConsumptionReported[key] {
+	if a.summaryPass || a.staticConsumptionReported[key] {
 		return true
 	}
 	a.staticConsumptionReported[key] = true

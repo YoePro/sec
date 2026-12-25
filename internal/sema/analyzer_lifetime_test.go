@@ -114,6 +114,7 @@ impl Package {
 	fn ReleasePayload() void {
 		let payload :<- self.payload
 		discard payload
+		self.payload = Payload { value: 0 }
 	}
 }
 `)

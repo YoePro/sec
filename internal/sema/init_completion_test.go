@@ -34,7 +34,11 @@ func TestInitializerSetsEveryFieldWithoutADefault(t *testing.T) {
 		{"failing exit", "s: State", "init(b: bool) E { if b { return Err(E.Bad) } self.s = State.Off }", false},
 		{"only in a loop", "s: State", "init(n: int) { for i in 0..<n { self.s = State.On(i) } }", true},
 		{"read before set", "s: State, n: int", "init() { if self.s is Off { self.n = 1 } self.s = State.Off }", true},
-		{"resource field", "h: Handle", "init() { }", true},
+		// A custom free and a default value are independent.
+		{"field with a free", "h: Handle", "init() { }", false},
+		{"field with a free on one branch", "h: Handle", "init(b: bool) { if b { self.h = Handle { id: 1 } } }", false},
+		{"field with a free read first", "h: Handle, n: int", "init() { self.n = self.h.id\n self.h = Handle { id: 1 } }", false},
+		{"two fields with a free, used as a whole", "h: Handle, g: Handle", "init() { self.Look() }\n fn Look() void { }", false},
 		{"resource field set", "h: Handle", "init() { self.h = Handle { id: 1 } }", false},
 		{"defaulted fields", "a: int, b: string", "init() { }", false},
 	} {

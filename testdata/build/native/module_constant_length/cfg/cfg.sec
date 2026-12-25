@@ -1,0 +1,7 @@
+module cfg
+
+let Limit := 3
+
+type Row struct {
+    v: int[Limit],
+}

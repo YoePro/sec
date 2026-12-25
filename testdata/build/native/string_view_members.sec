@@ -1,0 +1,89 @@
+// The complete StringView surface on the hosted descriptor (core-library.md
+// § 5.8) without allocation: view-relative rune and byte readers, StartsWith, rune
+// iteration, views of views and the recovery of an invalid range. The views
+// start and end inside multi-byte text. Exit 42; another status names the check.
+module main
+
+fn runeOf(view: StringView, index: uint) uint {
+    match view.GetRune(index) {
+        Ok(value) => {
+            return uint(value)
+        }
+
+        Err(_) => {
+            return 1
+        }
+    }
+}
+
+fn byteOf(view: StringView, index: uint) uint {
+    match view.GetByte(index) {
+        Ok(value) => {
+            return uint(value)
+        }
+
+        Err(_) => {
+            return 1
+        }
+    }
+}
+
+fn recovered(text: string, start: uint) uint {
+    let view := try text[start..] {
+        Err(_) => text[0..]
+    }
+    return view.Len
+}
+
+fn main() int {
+    let text := "aΩb😀c"
+    let view := text[1..<4]
+    if view.Len != 3 || view.SizeOf != 7 || view.IsEmpty() {
+        return 1
+    }
+    if view.RuneAt(0) != 'Ω' || view.RuneAt(2) != '😀' {
+        return 2
+    }
+    if runeOf(view, 1) != 98 || runeOf(view, 3) != 1 || runeOf(view, 99) != 1 {
+        return 3
+    }
+    if view.ByteAt(0) != 0xCE || view.ByteAt(6) != 0x80 || view.CharAt(2) != char(98) {
+        return 4
+    }
+    if byteOf(view, 3) != 0xF0 || byteOf(view, 7) != 1 {
+        return 5
+    }
+
+    let prefix := "Ωb"
+    if !view.StartsWith(prefix[0..]) || view.StartsWith(text[0..]) || !view.StartsWith(view) {
+        return 6
+    }
+
+    let mut seen := 0
+    for value in view {
+        if value == 'b' {
+            seen += 10
+        }
+        seen += 1
+    }
+    for index, _ in view {
+        seen += index
+    }
+    if seen != 16 {
+        return 7
+    }
+
+    let inner := view[1..]
+    if inner.Len != 2 || inner.RuneAt(1) != '😀' {
+        return 8
+    }
+    if recovered(text, 2) != 3 || recovered(text, 9) != 5 {
+        return 10
+    }
+
+    let empty := text[2..<2]
+    if !empty.IsEmpty() || empty.SizeOf != 0 || runeOf(empty, 0) != 1 || byteOf(empty, 0) != 1 {
+        return 11
+    }
+    return 42
+}

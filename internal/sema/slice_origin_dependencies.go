@@ -11,9 +11,11 @@ func (a *Analyzer) knownReturnedReferenceOrigin(expr ast.Expression) (localRefer
 	}
 	switch expr.(type) {
 	case *ast.MemberExpression, *ast.IndexExpression:
-		return a.containedOriginForAccess(expr)
+		if origin, ok := a.containedOriginForAccess(expr); ok {
+			return origin, true
+		}
 	}
-	return localReferenceOrigin{}, false
+	return a.returnedPathOrigin(expr)
 }
 
 // returnedReferenceDependencies transports existing root/epoch dependencies

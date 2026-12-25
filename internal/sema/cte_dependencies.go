@@ -102,7 +102,7 @@ func (x *cteExecutor) dependOnLayout(expr ast.Expression) {
 	if !ok || (known.ID != "CKM-SIZEOF-TYPE" && known.ID != "CKM-SIZEOF-VALUE") {
 		return
 	}
-	subject, ok := x.a.ResolvedTypeOf(member.Object)
+	subject, ok := x.typeOf(member.Object)
 	if !ok {
 		subject = Type{Name: member.Object.String()}
 	}

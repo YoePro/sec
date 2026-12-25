@@ -1,0 +1,19 @@
+// A range of a StringView keeps the view it was taken from borrowed until its own
+// last use, also when it is stored in a struct. Exit 42.
+module main
+
+type Box struct {
+    V: StringView,
+}
+
+fn main() int {
+    let text := "aΩb😀c"
+    let view := text[1..<4]
+    let box := Box { V: view[1..] }
+    let inner := view[1..]
+    let last := inner[1..]
+    if box.V.Len != 2 || last.Len != 1 || last.RuneAt(0) != '😀' {
+        return 1
+    }
+    return 42
+}

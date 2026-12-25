@@ -1,0 +1,49 @@
+module main
+
+// Generic union variants with named payload fields.
+type Opt[T] union {
+    Nothing,
+    Two { x: T, y: int },
+}
+type Pr[A, B] union {
+    P { a: A, b: B },
+    Q,
+}
+fn Mk() Opt[string] {
+    return Opt.Two { x: "k", y: 3 }
+}
+fn main() int {
+    let a: Opt[int] := Opt.Two { x: 4, y: 3 }
+    match a {
+        Two { x: k, y: n } => {
+            if k + n != 7 {
+                return 3
+            }
+        }
+        _ => {
+            return 4
+        }
+    }
+    let q := Pr[int, string].P { a: 4, b: "z" }
+    match q {
+        P { a: k, b: n } => {
+            if k != 4 || n != "z" {
+                return 5
+            }
+        }
+        _ => {
+            return 6
+        }
+    }
+    match Mk() {
+        Two { x: k, y: n } => {
+            if k != "k" || n != 3 {
+                return 7
+            }
+        }
+        _ => {
+            return 8
+        }
+    }
+    return 0
+}

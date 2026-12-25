@@ -3828,6 +3828,19 @@ matrix[float32, 4, 4][2]
 
 **§ 104(3)** The length must be a valid compile-time nonnegative integer.
 
+**§ 104(4)** `T[Name]` has the same spelling as a generic type with one argument.
+A `Name` that denotes a type or generic parameter is an argument; a `Name` that
+denotes a value is a length and must be an immutable compile-time integer:
+
+```sec
+let Rows := 2
+
+type Grid struct {
+    cells: int[Rows][Rows + 1],
+    limits: int[cfg.Limit],
+}
+```
+
 ---
 
 ## § 105 Owning dynamic array type

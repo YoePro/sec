@@ -65,8 +65,18 @@ func TestNegativeVerifierContract(t *testing.T) {
 		}, "conditional branch condition is not bool"},
 		{"specialization-identity", negativeVerifierModule, func(m *Module) *Module {
 			m.Functions[0].Specialization = &SpecializationFacts{Template: "Main", Arguments: []SpecializationArgument{{Name: "T", Type: 2}}, Identity: "foreign"}
+			m.Functions[0].SpecializationOrigin = &SpecializationOrigin{Name: "Main[int]", Requests: []SpecializationRequest{{}}}
 			return m
 		}, "inconsistent method specialization identity"},
+		{"specialization-without-origin", negativeVerifierModule, func(m *Module) *Module {
+			m.Functions[0].Specialization = &SpecializationFacts{Template: "Main", Arguments: []SpecializationArgument{{Name: "T", Type: 2}}}
+			return m
+		}, "specialization facts and origin that disagree"},
+		{"specialization-without-request", negativeVerifierModule, func(m *Module) *Module {
+			m.Functions[0].Specialization = &SpecializationFacts{Template: "Main", Arguments: []SpecializationArgument{{Name: "T", Type: 2}}}
+			m.Functions[0].SpecializationOrigin = &SpecializationOrigin{Name: "Main[int]"}
+			return m
+		}, "incomplete specialization origin"},
 		{"use-after-move", ownershipModule, func(m *Module) *Module { m.Functions[0].Blocks[0].Operations[6].Operands[1] = 1; return m }, "after own.move consumed it"},
 		{"missing-cleanup-responsibility", cleanupModule, func(m *Module) *Module { m.Functions[0].Blocks[0].Operations[3].Cleanup.DestructionPlan = ""; return m }, "cleanup.track-owned: missing destruction plan"},
 		{"inactive-cleanup-transition", cleanupModule, func(m *Module) *Module { m.Functions[0].Blocks[0].Operations[10].Cleanup.Action = 99; return m }, "cleanup.cancel of unregistered action"},

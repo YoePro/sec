@@ -943,6 +943,60 @@
     ],
     "since": "Sec 0.1.1"
   },
+  "S1312": {
+    "description": "Modules import each other in a circle.",
+    "explanation": "The module import graph has no cycles. When a chain of imports leads back to a module that is still being loaded, none of the modules in the chain can be completed before the others. The message shows one cycle, starting at the same module every time. Rules: rules/projects/modules.md §§14, 14.1.",
+    "common_causes": [
+      "Two modules each need a declaration from the other.",
+      "A shared helper imports one of its own users."
+    ],
+    "valid_alternatives": [
+      "Move the shared declarations to a third module that both sides import.",
+      "Pass the value or function that one side needs as a parameter instead of importing its module."
+    ],
+    "example": "Scenario: orders imports billing and billing imports orders.",
+    "related": [
+      "S1217",
+      "S1218"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1313": {
+    "description": "A source file uses a module that it does not import under that name.",
+    "explanation": "An import belongs to the source file that writes it. Another file of the same module, or a module that imports this one, does not get the name. An alias replaces the module name in its file. Rules: rules/projects/modules.md §§10–12.",
+    "common_causes": [
+      "Only another source file of the same module imports the module.",
+      "The module is imported by one of the imported modules, not by this file.",
+      "The import has an alias and the code uses the original module name."
+    ],
+    "valid_alternatives": [
+      "Import the module in this source file.",
+      "Use the alias that the import declares."
+    ],
+    "example": "Scenario: create.sec imports database, and update.sec in the same module calls database.Insert() without an import.",
+    "related": [
+      "S1051",
+      "S1220"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1314": {
+    "description": "A public declaration exposes a type that other modules cannot access.",
+    "explanation": "An importer sees the signature of every public declaration. When the signature names a type with a leading underscore, the importer can see the declaration but cannot write its argument, result or field type. The entry module main has no importers and is not checked. Rules: rules/projects/modules.md §16; rules/foundations/names_scopes_visibility.md §12.",
+    "common_causes": [
+      "A public function takes or returns a type that starts with an underscore.",
+      "A public field of a public type has an internal type."
+    ],
+    "valid_alternatives": [
+      "Make the type public.",
+      "Start the name of the function or field with an underscore, so that it stays inside the module."
+    ],
+    "example": "type _State struct { Count: int }  fn Read(state: ref _State) int { return state.Count }",
+    "related": [
+      "S1313"
+    ],
+    "since": "Sec 0.1.1"
+  },
   "S1220": {
     "description": "An import qualifier collides with another visible identity.",
     "explanation": "The file-local qualifier namespace must remain unambiguous. Different imported modules or conflicting declarations cannot share the same local qualifier. Rules: rules/projects/modules.md §§10–11.",

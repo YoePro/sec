@@ -65,6 +65,7 @@ func (a *Analyzer) recordResolvedCreationLifecycles() {
 // Rules: rules/memory/ownership.md §17; rules/concurrency/tasks.md §30;
 // rules/concurrency/threads.md §34; rules/control-flow/defer.md §§5–6,9,24–25.
 func (a *Analyzer) checkChildLifecyclesAtReturn() {
+	a.reportEmptyReceiverFields(a.emptyReceiverFields())
 	names := []string{}
 	for name, symbol := range a.symbols.all() {
 		if symbol.Local && a.lifecycleOwnerInCurrentInvocation(symbol) && a.childLifecyclePending(symbol) {

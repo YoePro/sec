@@ -101,6 +101,7 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 			// The condition is re-evaluated on every iteration, so it holds
 			// at each body entry whatever the body mutates.
 			a.recordPathConditionFact(stmt.Condition, true)
+			a.refineConditionAvailability(stmt.Condition, true)
 		}
 		a.analyzeBlockStatements(stmt.Body)
 		a.activeConditionFacts = a.activeConditionFacts[:bodyFacts]

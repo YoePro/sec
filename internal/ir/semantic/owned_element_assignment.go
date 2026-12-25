@@ -16,10 +16,56 @@ func (fb *functionBuilder) assignOwnedElement(stmt *ast.AssignmentStatement, tar
 	if !fb.owner.lowersOwnership() || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return false, nil
 	}
-	if _, stored := fb.ownedStorageOf(fb.elementPathRoot(target)); !stored {
+	root := fb.elementPathRoot(target)
+	if _, stored := fb.ownedStorageOf(root); !stored && !fb.owningStatic(root) {
 		return false, nil
 	}
 	return true, fb.writeElementPath(stmt, target, fallible)
+}
+
+// owningStatic reports a root that names static storage with owned parts. Such
+// storage is always initialized, so a write to it replaces the old value.
+// Rules: rules/declarations/static.md — §§ 5A(1), 5A(4).
+func (fb *functionBuilder) owningStatic(root ast.Expression) bool {
+	name, ok := root.(*ast.Identifier)
+	if !ok || !fb.owner.lowersOwnership() {
+		return false
+	}
+	static, isStatic, err := fb.staticOfIdentifier(name)
+	return isStatic && err == nil && !trivialDestruction(fb.owner.module, static.Type)
+}
+
+// replaceStatic replaces a whole static with owned parts, by `=` or `<-`, and
+// destroys its old value. It reports false for any other target.
+// Rules: rules/declarations/static.md — § 5A(4); rules/memory/destruction.md — § 13.
+func (fb *functionBuilder) replaceStatic(stmt *ast.AssignmentStatement) (bool, error) {
+	name, named := fb.staticTargetName(stmt.Target)
+	if !named || stmt.Operator != "=" && stmt.Operator != "<-" || !fb.owningStatic(name) {
+		return false, nil
+	}
+	declared, _ := fb.owner.analyzer.ResolvedStaticOf(name)
+	static, _, err := fb.staticInstanceOf(name, declared)
+	if err != nil {
+		return true, err
+	}
+	place, err := fb.staticPlaceOf(name)
+	if err != nil {
+		return true, err
+	}
+	target, _ := fb.owner.module.Types.Lookup(place.typ)
+	return true, fb.replaceOwnedElementPlace(stmt, place, target.Element, static.Type)
+}
+
+// assignStaticField replaces a stored field on a path from static storage with
+// owned parts. It reports false for any other target.
+// Rules: rules/declarations/static.md — § 5A(4);
+// rules/foundations/operators.md — "Assignment evaluation order".
+func (fb *functionBuilder) assignStaticField(stmt *ast.AssignmentStatement, target *ast.MemberExpression) (bool, error) {
+	field, ok := fb.owner.analyzer.ResolvedStructMemberOf(target)
+	if !ok || field.Kind != sema.MemberStoredField || !fb.owningStatic(fb.elementPathRoot(target)) {
+		return false, nil
+	}
+	return true, fb.writeElementPath(stmt, target, nil)
 }
 
 // lowerReceiverElementWrite replaces an element reached through a fixed-array
@@ -66,13 +112,13 @@ func (fb *functionBuilder) elementPathRoot(expr ast.Expression) ast.Expression {
 	}
 }
 
-// writeElementPath forms the destination Place of an element path in
+// writeElementPath forms the destination Place of an element or field path in
 // evaluation order (each index evaluated once and checked: a failed ordinary
 // check panics, a failed fallible check takes the typed IndexError edge),
 // then evaluates the replacement and writes a trivial element with
 // place.write or replaces an owned one with own.replace-place.
 // Rules: rules/collections/collections.md — §§ 8.3–8.4; rules/foundations/operators.md — "Assignment evaluation order".
-func (fb *functionBuilder) writeElementPath(stmt *ast.AssignmentStatement, target *ast.IndexExpression, fallible *fallibleElementWrite) error {
+func (fb *functionBuilder) writeElementPath(stmt *ast.AssignmentStatement, target ast.Expression, fallible *fallibleElementWrite) error {
 	place, element, err := fb.elementPathPlace(target, fallible)
 	if err != nil {
 		return err

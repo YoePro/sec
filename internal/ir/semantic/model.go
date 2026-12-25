@@ -416,6 +416,9 @@ type Function struct {
 	// Specialization is set on one concrete specialization of a generic
 	// template: its template and concrete scalar generic arguments.
 	Specialization *SpecializationFacts
+	// SpecializationOrigin is set on every concrete specialization, also one
+	// of a type pack alone.
+	SpecializationOrigin *SpecializationOrigin
 	// Test marks a source test body built as a test entry: its explicit
 	// identity and invocation-local failure state (testing.md § 33.1). Only a
 	// test compilation builds test entries; nothing derives them from names.
@@ -442,6 +445,32 @@ type SpecializationFacts struct {
 	Identity  string
 	Template  string
 	Arguments []SpecializationArgument
+}
+
+// SpecializationOrigin is the source provenance of one specialization: its
+// source-level name, the template's declaration, the constraints its arguments
+// were checked against, and every distinct call that demanded it. A requester
+// is empty when the demand comes from no function body.
+// Rules: rules/compiler/generics_lowering.md — § 7;
+// rules/compiler/monomorphization.md — §§ 7.2, 20.1, 20.8.
+type SpecializationOrigin struct {
+	Name        string
+	Declaration Location
+	Constraints []SpecializationConstraint
+	Requests    []SpecializationRequest
+}
+
+// SpecializationConstraint is one satisfied interface constraint, with the
+// concrete arguments of the interface.
+type SpecializationConstraint struct {
+	Parameter string
+	Interface string
+}
+
+// SpecializationRequest is one source operation that demands a specialization.
+type SpecializationRequest struct {
+	Requester FunctionID
+	Location  Location
 }
 
 // SpecializationArgument is one scalar generic parameter and its concrete type.
@@ -778,8 +807,8 @@ const (
 	OpEnumToInteger  OpKind = "enum.to-integer"
 	OpEnumCompare    OpKind = "enum.compare"
 	// OpEnumFromString admits a string proven to be a declared value of a
-	// string-backed enum, by a constant case or a dominating is-declared
-	// test; OpEnumToString is its declared string value.
+	// string-backed enum, by a constant case, a dominating is-declared test
+	// or the values Sema proved possible (ProvenStrings); OpEnumToString is its declared string value.
 	OpEnumFromString       OpKind = "enum.from-string"
 	OpEnumToString         OpKind = "enum.to-string"
 	OpUnionConstruct       OpKind = "union.construct"
@@ -1019,6 +1048,9 @@ type Operation struct {
 	Location Location
 	// EnumType is the closed enum an OpEnumIsDeclared tests.
 	EnumType TypeID `json:",omitzero"`
+	// ProvenStrings lists every value the text of an enum.from-string can
+	// have, each a declared value of the enum (enums.md § 12.6).
+	ProvenStrings []string `json:",omitempty"`
 	// Layout is the layout record of the result of a layout-sensitive
 	// construction, descriptor creation, copy or move (P24-31).
 	Layout      LayoutRefID `json:",omitzero"`

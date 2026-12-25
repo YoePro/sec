@@ -226,7 +226,7 @@ fn ValidatePercentEncoding(value: string) Result[void, PercentError] {
         }
 
         match _DecodeHexPair(value, index) {
-            Ok(decoded) => {
+            Ok(_) => {
                 index += 3
             }
 

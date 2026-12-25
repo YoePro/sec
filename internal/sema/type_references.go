@@ -18,6 +18,9 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 	if ref.UnitOnly {
 		return a.resolveUnitOnlyType(ref)
 	}
+	if sized, named := a.namedArrayLength(ref); named {
+		return a.resolveTypeReference(sized)
+	}
 
 	if ref.Ref {
 		if ref.Slice && ref.ElementType != nil {
@@ -92,7 +95,7 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 		if definition, exists := a.typeDefinitionTokens[a.currentImplTarget]; exists {
 			a.bindDefinition(ref.Token, definition)
 		}
-		return target, true
+		return a.ownInstance(target), true
 	}
 
 	if ref.ElementType != nil {
@@ -172,6 +175,10 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 	}
 	if !a.canAccessDeclaredName(typ.Name, typ.Module) {
 		a.addErrorAtToken(ref.Token, "type %s is not accessible from module %s", ref.Name, a.currentModule)
+		return Type{Kind: InvalidType}, false
+	}
+	if !a.typeVisibleFromSource(typ.Name) {
+		a.addErrorAtToken(ref.Token, "type %s is private to another source file", ref.Name)
 		return Type{Kind: InvalidType}, false
 	}
 

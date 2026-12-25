@@ -91,7 +91,7 @@ Type originRootReferent(Type type, bool *sequence) {
 
 // The type-aware admissibility of a projection path (MD-084 § 4(4),
 // MD-085 § 2(3)): fields of structs, indexes of fixed arrays within their
-// extent (or of a slice view's element sequence).
+// extent (or of the element sequence of a slice view or an owning array).
 bool admissiblePath(Type current, bool sequence,
                     const sec::ReturnOrigin &origin, Type *finalType = nullptr,
                     bool *finalSequence = nullptr) {
@@ -100,6 +100,12 @@ bool admissiblePath(Type current, bool sequence,
   for (const sec::ReturnOriginProjection &projection : origin.projections) {
     if (auto slice = dyn_cast<sec::SliceType>(current)) {current=slice.getElementType();sequence=true;}
     if (auto slice = dyn_cast<sec::SliceMutType>(current)) {current=slice.getElementType();sequence=true;}
+    // An owning array is the element sequence of its backing; its length is a
+    // runtime fact (package18 §§ 77-78).
+    if (auto owner = dyn_cast<sec::DynamicArrayType>(current); owner && !sequence && projection.kind != sec::ReturnOriginProjection::Kind::Field) {
+      current = owner.getElementType();
+      sequence = true;
+    }
     if (projection.kind == sec::ReturnOriginProjection::Kind::Range || projection.kind == sec::ReturnOriginProjection::Kind::UnknownRange) {
       if (isa<sec::StringType>(current)) { sequence = true; continue; }
       auto array = dyn_cast<sec::ArrayType>(current);
@@ -355,7 +361,7 @@ public:
           step = "[" + std::to_string(*index) + "]";
       return trace(element.getBase(), step + tail, origins);
     }
-    if (isa<sec::SliceElementPlaceOp>(definition))
+    if (isa<sec::SliceElementPlaceOp, sec::DynamicArrayElementPlaceOp>(definition))
       return trace(definition->getOperand(0), "[*]" + tail, origins);
     if (isa<sec::PlaceUnionPayloadOp>(definition))
       return ret.emitOpError(

@@ -43,6 +43,7 @@ fn Failure(error: ConversionError) int {
                     }
                     return 9998
                 }
+                ContractError.Arithmetic(_) => return 9997
             }
         }
         _ => return 9999

@@ -2,6 +2,8 @@ package sema
 
 import (
 	"math/big"
+	"slices"
+	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
@@ -47,10 +49,6 @@ func (x *cteExecutor) structLiteral(literal *ast.StructLiteral) (DefaultConstant
 	}
 	entries := make([]DefaultConstant, len(plan.Entries))
 	for index, entry := range plan.Entries {
-		if entry.Kind != StructEntryExplicit {
-			x.fail(cteImplementationGap, literal.Token, "struct spread in %s is not executed by the compile-time evaluator yet", literal.String())
-			return DefaultConstant{}, false
-		}
 		value, ok := x.eval(entry.Expression)
 		if !ok {
 			return DefaultConstant{}, false
@@ -65,6 +63,15 @@ func (x *cteExecutor) structLiteral(literal *ast.StructLiteral) (DefaultConstant
 			value = entries[field.SourceEntryIndex]
 		case StructFieldSourceDefault:
 			value, ok = x.defaultValue(field.Default, field.FieldType, literal.Token)
+			if !ok {
+				return DefaultConstant{}, false
+			}
+		case StructFieldSourceSpread:
+			value, ok = x.fieldOf(entries[field.SourceEntryIndex], field.FieldName, literal.Token)
+			if ok && len(ownedIdentities(value, nil)) != 0 {
+				x.fail(cteImplementationGap, literal.Token, "a spread of the owned field %s is not executed by the compile-time evaluator yet", field.FieldName)
+				ok = false
+			}
 			if !ok {
 				return DefaultConstant{}, false
 			}
@@ -129,6 +136,15 @@ func (x *cteExecutor) defaultValue(resolution DefaultResolution, typ Type, at le
 
 // fieldOf reads a stored field of an evaluated struct value.
 func (x *cteExecutor) fieldOf(object DefaultConstant, name string, at lexer.Token) (DefaultConstant, bool) {
+	if value, ok := sequenceProperty(object, name); ok {
+		return value, true
+	}
+	if value, ok := textProperty(object, name); ok {
+		return value, true
+	}
+	if object.register != nil {
+		return x.registerFieldValue(object, name, at)
+	}
 	if object.Aggregate == nil {
 		x.fail(cteImplementationGap, at, "field %s of a non-struct value is not executed by the compile-time evaluator yet", name)
 		return DefaultConstant{}, false
@@ -146,11 +162,26 @@ func (x *cteExecutor) withField(object DefaultConstant, path []string, value Def
 	if len(path) == 0 {
 		return value, true
 	}
+	if object.register != nil {
+		return x.withRegisterField(object, path, value, at)
+	}
 	if object.Aggregate == nil {
 		x.fail(cteImplementationGap, at, "assignment to field %s of a non-struct value is not executed by the compile-time evaluator yet", path[0])
 		return DefaultConstant{}, false
 	}
+	index, element := elementAt(object, path[0])
 	current, ok := object.Aggregate.Fields[path[0]]
+	if element {
+		current, ok = object.Aggregate.Elements[index], true
+	}
+	if !ok && len(path) == 1 && slices.Contains(object.Aggregate.Names, path[0]) {
+		// An init gives the field its first value.
+		ok = true
+	}
+	if !ok && strings.HasPrefix(path[0], "#") {
+		x.fail(cteSemanticOperationFailed, at, "index %s is outside the %d elements of the assigned sequence", path[0][1:], len(object.Aggregate.Elements))
+		return DefaultConstant{}, false
+	}
 	if !ok {
 		x.fail(cteImplementationGap, at, "field %s is not part of the evaluated %s value", path[0], typeDisplayName(object.Aggregate.Type))
 		return DefaultConstant{}, false
@@ -160,7 +191,11 @@ func (x *cteExecutor) withField(object DefaultConstant, path []string, value Def
 		return DefaultConstant{}, false
 	}
 	aggregate := object.Aggregate.clone()
-	aggregate.Fields[path[0]] = updated
+	if element {
+		aggregate.Elements[index] = updated
+	} else {
+		aggregate.Fields[path[0]] = updated
+	}
 	object.Aggregate = aggregate
 	if !x.chargeAggregate(object, at) {
 		return DefaultConstant{}, false
@@ -172,6 +207,11 @@ func (x *cteExecutor) withField(object DefaultConstant, path []string, value Def
 func memberPath(expr ast.Expression) (ast.Expression, []string) {
 	path := []string{}
 	for {
+		// A reference and its referent are one Place here.
+		if referent, ok := dereferenced(expr); ok {
+			expr = referent
+			continue
+		}
 		member, ok := expr.(*ast.MemberExpression)
 		if !ok || member.Property == nil {
 			break
@@ -248,6 +288,17 @@ func (x *cteExecutor) arrayLiteral(literal *ast.ArrayLiteral) (DefaultConstant, 
 			for value := new(big.Int).Set(entry.RangeLower); entry.Length.Sign() > 0 && value.Cmp(entry.RangeUpper) <= 0; value = new(big.Int).Add(value, big.NewInt(1)) {
 				elements = append(elements, DefaultConstant{Kind: entry.Type.Kind, Integer: new(big.Int).Set(value), Token: literal.Token})
 			}
+		case ArrayLiteralSpread:
+			spread, isSpread := literal.Elements[entry.SourceIndex].(*ast.SpreadExpression)
+			if !isSpread {
+				x.fail(cteImplementationGap, literal.Token, "array literal %s has an unresolved spread", literal.String())
+				return DefaultConstant{}, false
+			}
+			sequence, ok := x.sequenceOf(spread.Value)
+			if !ok {
+				return DefaultConstant{}, false
+			}
+			elements = append(elements, sequence.Elements...)
 		default:
 			x.fail(cteImplementationGap, literal.Token, "array literal %s spreads a value the compile-time evaluator does not materialize yet", literal.String())
 			return DefaultConstant{}, false

@@ -113,14 +113,24 @@ func verifySliceBorrowSource(types *TypeTable, op Operation, values map[ValueID]
 	} else if length, valid := new(big.Int).SetString(array.Length, 10); !valid || extent.Kind != OpConstInt || extent.Integer == nil || extent.Integer.Cmp(length) != 0 {
 		return fmt.Errorf("%s range extent must equal the fixed-array length", op.Kind)
 	}
+	backing := array.Kind == TypeDynamicArray
 	for id := op.Operands[0]; ; {
 		place := definitions[id]
+		backing = backing || place.Kind == OpDynamicArrayElementPlace
 		switch place.Kind {
-		case OpPlaceField, OpPlaceArrayElement, OpPlaceUnionPayload:
+		case OpPlaceField, OpPlaceArrayElement, OpDynamicArrayElementPlace, OpPlaceUnionPayload:
 			id = place.Operands[0]
 			continue
 		case OpReferenceDerefPlace:
-			return verifySliceDerivedFacts(op, sources[place.Operands[0]])
+			source := sources[place.Operands[0]]
+			if backing && source != nil && source.InvalidationDomain == 0 {
+				// The view also depends on the owning array's current
+				// backing, which the granting reference does not name
+				// (package18 §§ 77-78).
+				source = cloneReferenceMetadata(source)
+				source.InvalidationDomain = op.Reference.InvalidationDomain
+			}
+			return verifySliceDerivedFacts(op, source)
 		case OpPlaceValueRoot, OpPlaceStorageRoot, OpPlaceStaticRoot:
 			if place.Place == nil || place.Place.Storage == 0 || op.Reference.AddressSpace != place.Place.AddressSpace ||
 				!slices.Equal(op.Reference.OriginStorages, []uint32{place.Place.Storage}) {

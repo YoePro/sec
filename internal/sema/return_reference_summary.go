@@ -26,8 +26,10 @@ type ReturnReferenceOrigin struct {
 	// Pack marks a variadic parameter, whose every expanded position may be the origin.
 	Pack bool
 	// Static names the module-level static binding of a static origin.
-	Static      string
-	Projections []PlaceProjection
+	Static string
+	// StaticModule is the module that declares it; empty when not recorded.
+	StaticModule string
+	Projections  []PlaceProjection
 }
 
 // ReturnReferenceSummary is the read-only returned-reference origin summary
@@ -67,7 +69,8 @@ func (a *Analyzer) ReturnReferenceSummaryOf(function Function) (ReturnReferenceS
 		case place.Root == "$receiver":
 			resolved.Kind = ReturnOriginReceiver
 		case strings.HasPrefix(place.Root, "$static:"):
-			resolved.Kind, resolved.Static = ReturnOriginStatic, strings.TrimPrefix(place.Root, "$static:")
+			resolved.Kind = ReturnOriginStatic
+			resolved.StaticModule, resolved.Static = splitStaticOriginRoot(place.Root)
 		default:
 			summary.Unknown = true
 			continue

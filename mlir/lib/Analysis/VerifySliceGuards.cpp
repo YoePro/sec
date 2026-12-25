@@ -201,6 +201,8 @@ LogicalResult sec::verifySliceGuards(func::FuncOp function) {
       checked = verifyObservation(next.getView(), op, dominance);
     } else if (auto bytes = dyn_cast<StringViewByteLenOp>(op)) {
       checked = verifyObservation(bytes.getView(), op, dominance);
+    } else if (auto text = dyn_cast<StringViewTextOp>(op)) {
+      checked = verifyObservation(text.getView(), op, dominance);
     } else if (auto index = dyn_cast<SliceIndexInBoundsOp>(op)) {
       checked = verifyObservation(index.getSource(), op, dominance);
       auto branch = dyn_cast_or_null<cf::CondBranchOp>(index->getNextNode());

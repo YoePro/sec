@@ -143,6 +143,8 @@ func interfaceMethodMismatch(method Function, required Function) string {
 
 func parameterModeDisplay(parameter FunctionParameter) string {
 	switch {
+	case parameter.Variadic:
+		return "variadic (...)"
 	case parameter.Consuming:
 		return "consuming (->)"
 	case parameter.MutableRef || (parameter.Type.Kind == ReferenceType && parameter.Type.ReferenceMutable):
@@ -181,6 +183,9 @@ func interfaceRequirementDisplay(required Function) string {
 		}
 		text.WriteString(parameter.Name)
 		text.WriteString(": ")
+		if parameter.Variadic {
+			text.WriteString("...")
+		}
 		if parameter.Type.Kind != ReferenceType {
 			if parameter.MutableRef {
 				text.WriteString("ref mut ")
@@ -201,7 +206,7 @@ func interfaceRequirementDisplay(required Function) string {
 // interfaceClauseAnchor places a missing-member diagnostic on the type's
 // `implements` reference to the interface, falling back to the requirement.
 func (a *Analyzer) interfaceClauseAnchor(typ Type, iface Type, fallback lexer.Token) lexer.Token {
-	if clause, ok := a.implementsClauseTokens[typ.Name+"\x00"+iface.Name]; ok {
+	if clause, ok := a.implementsClauseTokens[typ.Name+"\x00"+typeDisplayName(iface)]; ok {
 		return clause
 	}
 	return fallback
@@ -295,15 +300,15 @@ func (a *Analyzer) resolveImplementedInterfaces(refs []*ast.TypeReference, targe
 				typ.InterfaceEvents[index].Token = ref.Token
 			}
 		}
-		if previous, exists := seen[typ.Name]; exists {
+		if previous, exists := seen[typeDisplayName(typ)]; exists {
 			_ = previous
 			a.addErrorAtToken(ref.Token, "duplicate implemented interface %s on %s", typeDisplayName(typ), targetName)
 			continue
 		}
-		if _, recorded := a.implementsClauseTokens[targetName+"\x00"+typ.Name]; !recorded {
-			a.implementsClauseTokens[targetName+"\x00"+typ.Name] = ref.Token
+		if _, recorded := a.implementsClauseTokens[targetName+"\x00"+typeDisplayName(typ)]; !recorded {
+			a.implementsClauseTokens[targetName+"\x00"+typeDisplayName(typ)] = ref.Token
 		}
-		seen[typ.Name] = ref.Token
+		seen[typeDisplayName(typ)] = ref.Token
 		implemented = append(implemented, typ)
 	}
 	return implemented

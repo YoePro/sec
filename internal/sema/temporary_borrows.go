@@ -155,7 +155,22 @@ func (a *Analyzer) rejectTemporaryReferenceRetention(value ast.Expression) bool 
 // (own root and storage identity, no user binding) and the borrow's facts.
 // Lowering materializes the Place from this plan without re-deriving it.
 func (a *Analyzer) recordTemporaryBorrowPlan(expr ast.Expression, mutable bool) {
-	if a.summaryPass || !a.freshTemporaryBorrowSource(expr) {
+	if a.summaryPass {
+		return
+	}
+	if origin, returned := a.returnedPathOrigin(expr); returned && a.expressionTypes[expr].Kind != ReferenceType {
+		// Storage below a returned reference is lent, not materialized.
+		place, _ := placeFromReferenceOrigin(origin, "")
+		if _, reference, _ := a.referenceValueRoot(expr); mutable && !reference.ReferenceMutable {
+			place.Mutable = false
+			if a.checkBorrowCreationPlace(place, true, expressionToken(expr)) {
+				return
+			}
+		}
+		a.recordReferencePlan(expr, place, mutable, true, expressionToken(expr))
+		return
+	}
+	if !a.freshTemporaryBorrowSource(expr) {
 		return
 	}
 	typ, ok := a.expressionTypes[expr]

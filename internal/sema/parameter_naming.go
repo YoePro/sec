@@ -14,7 +14,8 @@ const coreModuleName = "core"
 
 // visibleShadowedDeclaration returns the declaration that an unqualified
 // name would hide in the current module: a top-level declaration of the
-// current module, or an accessible always-available core declaration.
+// current module, an accessible always-available core declaration, or an
+// import of the current source file.
 // Declarations of imported modules are reachable only qualified and are not
 // shadowed, and unit symbols live in their own namespace. Module variables
 // are included only when includeVariables is set, because a local that
@@ -41,6 +42,9 @@ func (a *Analyzer) visibleShadowedDeclaration(name string, includeVariables bool
 			!(shadowedDeclarationIsType(declaration) && contextualLowercaseTypeName(name)) {
 			return declaration, true
 		}
+	}
+	if declaration, ok := a.importBindings[a.currentSourceFile][name]; ok {
+		return declaration, true
 	}
 	// Compiler-known nominal types such as Event or Task are always visible
 	// although no source declaration exists; the result has no source token.

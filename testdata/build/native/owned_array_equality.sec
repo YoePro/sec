@@ -1,0 +1,73 @@
+module main
+
+// Fixed arrays whose elements own something compare element by element without
+// copying an element out, and every element is destroyed once afterwards.
+let mut Freed: int := 0
+
+type Handle struct {
+    n: int,
+}
+
+impl Handle {
+    free {
+        Freed += n
+    }
+}
+
+type Pair struct {
+    first: Handle,
+    rest:  Handle[2],
+}
+
+type Slot union {
+    Empty,
+    One(Handle),
+    Two { handle: Handle, name: string },
+}
+
+fn Structs() int {
+    let a: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
+    let b: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
+    if a != b {
+        return 1
+    }
+    let c := Pair { first: Handle { n: 1 }, rest: [Handle { n: 1 }, Handle { n: 2 }] }
+    let d := Pair { first: Handle { n: 1 }, rest: [Handle { n: 1 }, Handle { n: 3 }] }
+    if c == d {
+        return 2
+    }
+    return 0
+}
+
+fn Unions() int {
+    let a: Slot[3] := [Slot.Empty, Slot.One(Handle { n: 1 }), Slot.Two { handle: Handle { n: 2 }, name: "x" }]
+    let b: Slot[3] := [Slot.Empty, Slot.One(Handle { n: 1 }), Slot.Two { handle: Handle { n: 2 }, name: "x" }]
+    let c: Slot[3] := [Slot.Empty, Slot.One(Handle { n: 1 }), Slot.Two { handle: Handle { n: 2 }, name: "y" }]
+    if a != b {
+        return 3
+    }
+    if b == c {
+        return 4
+    }
+    return 0
+}
+
+fn Nested() int {
+    let a: Handle[2][2] := [[Handle { n: 1 }, Handle { n: 1 }], [Handle { n: 1 }, Handle { n: 1 }]]
+    let b: Handle[2][2] := [[Handle { n: 1 }, Handle { n: 1 }], [Handle { n: 1 }, Handle { n: 1 }]]
+    if a != b {
+        return 5
+    }
+    return 0
+}
+
+fn main() int {
+    let result := Structs() + Unions() + Nested()
+    if result != 0 {
+        return result
+    }
+    if Freed != 32 {
+        return 6
+    }
+    return 0
+}

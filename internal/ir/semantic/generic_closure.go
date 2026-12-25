@@ -28,6 +28,9 @@ func VerifyGenericClosure(module *Module) error {
 		}
 	}
 	for _, fn := range module.Functions {
+		if err := verifySpecializationOrigin(fn); err != nil {
+			return err
+		}
 		if err := verifySpecializationFacts(module, fn); err != nil {
 			return err
 		}

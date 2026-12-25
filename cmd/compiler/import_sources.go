@@ -7,9 +7,11 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
+	"sec/internal/modules"
 	"sec/internal/parser"
 	"sec/internal/project"
 	"sec/internal/sema"
+	"sec/internal/sourceimports"
 )
 
 // cliCompilationMode is the mode of the plan being compiled: production for
@@ -18,101 +20,128 @@ import (
 var cliCompilationMode = sema.CompilationProduction
 
 // resolveStdlibImportsWithSources loads the source closure for one target.
-// Rules: rules/projects/modules.md — §§3,8–9,13.
+// Rules: rules/projects/modules.md — §§3,8–14.
 func resolveStdlibImportsWithSources(program *ast.Program, target CompilerTarget, sourceFiles []string) {
 	// TODO: Replace this source-level stdlib inclusion with compiled library metadata/artifacts.
-	seen := map[string]bool{}
-	resolveStdlibImportsInto(program, program, map[ast.Statement]bool{}, target, seen, sourceFiles)
+	entry := "."
+	if len(sourceFiles) != 0 {
+		entry = filepath.Dir(sourceFiles[0])
+	}
+	loader := &cliImportLoader{
+		root: program, target: target, linker: sourceimports.NewLinker(target.String(), program.Statements),
+		removed: map[ast.Statement]bool{}, seen: map[string]bool{},
+		resolver: project.NewSourceModuleResolver(findCompilerSourceRoot(sourceFiles), entry),
+	}
+	loader.load(program, nil, sourceFiles)
+	exitOnImportIssues(sema.ImportCycleIssues(loader.linker.Cycles()))
+	exitOnImportIssues(sema.UnimportedModuleIssues(loader.linker.Unimported()))
 }
 
-// resolveStdlibImportsInto validates source/import layout before recursive
-// loading, qualification and declaration visibility. Input files that an
-// import at any depth loads leave root, so each file enters once (removed).
-// Rules: rules/projects/projects.md — §15; rules/projects/modules.md — §§9,13;
-// rules/tooling/testing.md — §§4.3,25,28.4 (production dependencies only).
-func resolveStdlibImportsInto(root, program *ast.Program, removed map[ast.Statement]bool, target CompilerTarget, seen map[string]bool, sourceFiles []string) {
-	if issues := cliProjectModuleErrors(program); len(issues) != 0 {
-		for _, issue := range issues {
-			printSemaError(os.Stderr, issue)
-		}
-		printDiagnosticSummary(diagnosticSummary{Errors: len(issues)})
-		exitCLI(3)
+// cliImportLoader assembles one program from its entry sources. It stops at
+// the first import that cannot be resolved, because everything after it would
+// be reported against missing declarations.
+type cliImportLoader struct {
+	root     *ast.Program
+	target   CompilerTarget
+	linker   *sourceimports.Linker
+	resolver *project.SourceModuleResolver
+	// removed holds input statements that an import loaded as a module.
+	removed map[ast.Statement]bool
+	seen    map[string]bool
+}
+
+// exitOnImportIssues prints the issues and ends the command when there are any.
+func exitOnImportIssues(issues []sema.Error) {
+	if len(issues) == 0 {
+		return
 	}
+	for _, issue := range issues {
+		printSemaError(os.Stderr, issue)
+	}
+	printDiagnosticSummary(diagnosticSummary{Errors: len(issues)})
+	exitCLI(3)
+}
+
+// load validates source/import layout before recursive loading, binds each
+// source file's own imports and appends the imported modules to program.
+// Input files that an import at any depth loads leave root, so each file
+// enters once (removed). module identifies the imported module that program
+// holds; it is nil for the entry sources, where each file names its own.
+// Rules: rules/projects/projects.md — §15; rules/projects/modules.md — §§9–14;
+// rules/tooling/testing.md — §§4.3,25,28.4 (production dependencies only).
+func (loader *cliImportLoader) load(program *ast.Program, module *modules.ModuleIdentity, sourceFiles []string) {
+	exitOnImportIssues(cliProjectModuleErrors(program))
+	own := append([]ast.Statement{}, program.Statements...)
 	identities := map[[2]string]*ast.ImportStatement{}
-	for _, stmt := range append([]ast.Statement{}, program.Statements...) {
+	bindings := map[*ast.ImportStatement]string{}
+	for _, stmt := range own {
 		importStmt, ok := stmt.(*ast.ImportStatement)
-		if !ok || removed[stmt] {
+		if !ok || loader.removed[stmt] {
 			continue
 		}
-
-		sourcePaths, ok := sourceIncludePathsWithSources(importStmt.Path, target, sourceFiles)
+		sourcePaths, ok := sourceIncludePathsWithSources(importStmt.Path, loader.target, sourceFiles)
 		sourcePaths = productionDependencySources(sourcePaths)
 		if !ok || len(sourcePaths) == 0 {
-			printSemaError(os.Stderr, sema.UnresolvedSourceImport(importStmt))
-			printDiagnosticSummary(diagnosticSummary{Errors: 1})
-			exitCLI(3)
+			exitOnImportIssues([]sema.Error{sema.UnresolvedSourceImport(importStmt)})
 		}
-		if issues := sema.ImportedModuleConflicts(importStmt, sourcePaths, os.ReadFile); len(issues) != 0 {
-			for _, issue := range issues {
-				printSemaError(os.Stderr, issue)
-			}
-			printDiagnosticSummary(diagnosticSummary{Errors: len(issues)})
-			exitCLI(3)
+		if sourcePaths = compilerTargetImportSources(sourcePaths, loader.target); len(sourcePaths) == 0 {
+			exitOnImportIssues([]sema.Error{sema.ImportWithoutTargetSource(importStmt, loader.target.String())})
 		}
-		if issues := sema.ImportIdentityIssues(importStmt, "", "", sourcePaths, identities); len(issues) != 0 {
-			for _, issue := range issues {
-				printSemaError(os.Stderr, issue)
-			}
-			printDiagnosticSummary(diagnosticSummary{Errors: len(issues)})
-			exitCLI(3)
-		}
+		_, compilerOwned := loader.resolver.CompilerImportSources(importStmt.Path)
+		exitOnImportIssues(sema.ImportedModuleConflicts(importStmt, sourcePaths, compilerOwned, os.ReadFile))
+		exitOnImportIssues(sema.ImportIdentityIssues(importStmt, "", "", sourcePaths, identities))
 		// testing.md §§ 8.1, 25.2: tests/ modules only in a test plan, never
 		// as a dependency of production source.
-		if issues := sema.TestOnlyImportIssues(importStmt, "", sourcePaths, cliCompilationMode); len(issues) != 0 {
-			for _, issue := range issues {
-				printSemaError(os.Stderr, issue)
-			}
-			printDiagnosticSummary(diagnosticSummary{Errors: len(issues)})
-			exitCLI(3)
+		exitOnImportIssues(sema.TestOnlyImportIssues(importStmt, "", sourcePaths, cliCompilationMode))
+		dropImportedInputFiles(loader.root, sourcePaths, loader.removed)
+
+		identity, known := loader.resolver.ImportedModuleIdentity(importStmt.Path, sourcePaths)
+		if !known {
+			exitOnImportIssues([]sema.Error{sema.UnresolvedSourceImport(importStmt)})
 		}
-		dropImportedInputFiles(root, sourcePaths, removed)
+		importer := module
+		if importer == nil {
+			owner, _ := loader.resolver.ModuleIdentity(importStmt.Token.File)
+			importer = &owner
+		}
+		loader.linker.Import(*importer, identity, sourcePaths, importStmt)
+		if qualifier, loaded := loader.linker.Loaded(identity); loaded {
+			bindings[importStmt] = qualifier
+			continue
+		}
+		reserved := false
+		if !compilerOwned {
+			_, reserved = loader.resolver.CompilerImportSources(importStmt.ModuleName)
+		}
+		qualifier := loader.linker.Qualifier(identity, importStmt, reserved)
+		bindings[importStmt] = qualifier
 		imported := &ast.Program{}
-		module := ""
 		for _, sourcePath := range sourcePaths {
-			if seen[sourcePath] {
-				if module == "" {
-					module = programModulePath(parseSourceInclude(sourcePath, target))
-				}
+			if loader.seen[sourcePath] {
 				continue
 			}
-			seen[sourcePath] = true
-			sourceProgram := parseSourceInclude(sourcePath, target)
-			if module == "" {
-				module = programModulePath(sourceProgram)
-			}
+			loader.seen[sourcePath] = true
+			sourceProgram := parseSourceInclude(sourcePath, loader.target)
 			imported.Statements = append(imported.Statements, sourceProgram.Statements...)
 			imported.RecoveredSyntax = append(imported.RecoveredSyntax, sourceProgram.RecoveredSyntax...)
 		}
-		if len(imported.Statements) == 0 {
-			importStmt.ResolvedQualifier = module
-			rewriteImportQualifier(program, importQualifier(importStmt), module)
-			continue
-		}
-
+		declarations := append([]ast.Statement{}, imported.Statements...)
 		// The imported module's own files come first; the importing sources
 		// keep the entry directory (the anonymous root of a source outside a
 		// Project, modules.md § 2.2) available to nested imports, independent
 		// of the working directory.
-		resolveStdlibImportsInto(root, imported, removed, target, seen, append(append([]string{}, sourcePaths...), sourceFiles...))
-		if module == "" {
-			module = programModulePath(imported)
-		}
-		importStmt.ResolvedQualifier = module
-		rewriteImportQualifier(program, importQualifier(importStmt), module)
-		qualifyImportedModule(imported, module)
+		loader.load(imported, &identity, append(append([]string{}, sourcePaths...), sourceFiles...))
+		loader.linker.Assemble(declarations, qualifier)
 		program.Statements = append(program.Statements, imported.Statements...)
 		program.RecoveredSyntax = append(program.RecoveredSyntax, imported.RecoveredSyntax...)
 	}
+	kept := own[:0]
+	for _, stmt := range own {
+		if !loader.removed[stmt] {
+			kept = append(kept, stmt)
+		}
+	}
+	loader.linker.BindProgram(program, kept, bindings)
 }
 
 // compilerTargetImportSources applies the selected Target after canonical root

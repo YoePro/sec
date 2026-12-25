@@ -546,6 +546,15 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
           "sec.static_id must be a nonzero i32 on sec.static.global");
     return success();
   }
+  // One mutable location that several module objects define (dialect v21 § 20).
+  if (name == "sec.shared_static") {
+    auto global = dyn_cast<StaticGlobalOp>(operation);
+    auto marker = dyn_cast<BoolAttr>(value);
+    if (!global || !global.getIsMutable() || !marker || !marker.getValue())
+      return operation->emitError(
+          "sec.shared_static must be the marker true on a mutable sec.static.global");
+    return success();
+  }
   if (name == "sec.address_taken") {
     if (!isa<StorageDeclareOp, StaticGlobalOp>(operation))
       return operation->emitError(
@@ -769,6 +778,30 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
     if (text != "read" && text != "write" && text != "fallible-write" &&
         text != "compound-read" && text != "compound-write")
       return operation->emitError() << "sec.property has unknown kind \"" << text << "\"";
+    return success();
+  }
+  // Source provenance of a generic specialization (dialect v21 section 19).
+  if (name == "sec.specialization") {
+    auto facts = dyn_cast<DictionaryAttr>(value);
+    auto text = [&](DictionaryAttr entry, StringRef key, bool mayBeEmpty) {
+      auto field = entry ? entry.getAs<StringAttr>(key) : StringAttr{};
+      return field && (mayBeEmpty || !field.getValue().empty());
+    };
+    if (!isa<func::FuncOp>(operation) || !facts || facts.size() != 4 ||
+        !text(facts, "name", false) || !text(facts, "declared", false))
+      return operation->emitError(
+          "sec.specialization must give a function its name, declaration, "
+          "constraints and requests");
+    auto constraints = facts.getAs<ArrayAttr>("constraints");
+    auto requests = facts.getAs<ArrayAttr>("requests");
+    if (!constraints || !requests || requests.empty() ||
+        !llvm::all_of(constraints, [](Attribute entry) { return isa<StringAttr>(entry); }) ||
+        !llvm::all_of(requests, [&](Attribute entry) {
+          auto request = dyn_cast<DictionaryAttr>(entry);
+          return request && request.size() == 2 && text(request, "by", true) && text(request, "at", false);
+        }))
+      return operation->emitError(
+          "sec.specialization needs textual constraints and at least one request");
     return success();
   }
   if (name == "sec.match_id" || name == "sec.match_arm_index") {

@@ -1,0 +1,50 @@
+module main
+
+fn StringNop() void {
+    unsafe { asm "nop" }
+}
+
+fn ParenthesizedNop() void {
+    unsafe { asm("nop") }
+}
+
+fn OutputOnly() int32 {
+    unsafe {
+        asm {
+            "movl $7, %eax"
+            outputs: eax(value)
+        }
+        return value
+    }
+}
+
+fn OneClobber() int32 {
+    unsafe {
+        asm {
+            "movl $7, %eax"
+            outputs: eax(value)
+            clobbers: rcx
+        }
+        return value
+    }
+}
+
+fn ExplicitSet() int32 {
+    unsafe {
+        asm {
+            "movl $7, %eax"
+            outputs: eax(value)
+            clobbers: r11, memory, rcx, flags
+        }
+        return value
+    }
+}
+
+fn main() int {
+    StringNop()
+    ParenthesizedNop()
+    if OutputOnly() != 7 { return 1 }
+    if OneClobber() != 7 { return 2 }
+    if ExplicitSet() != 7 { return 3 }
+    return 0
+}

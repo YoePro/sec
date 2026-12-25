@@ -23,6 +23,9 @@ func (a *Analyzer) analyzePropertyBody(target Type, property *ast.PropertyDeclar
 func (a *Analyzer) analyzeGetterBody(target Type, property *ast.PropertyDeclaration, propertyType Type) {
 	restore := a.enterPropertyAccessor(target, property.Name.Value, "get", property.GetterAttributes, property.Getter)
 	a.analyzePropertyAccessorBody(target, property.Name.Value+".get", property.Getter, propertyType, a.currentFunctionMetadata.ReceiverMutable, property.Static, nil, Type{})
+	if a.summaryPass {
+		a.setGetterReferenceSummary(target, property.Name.Value)
+	}
 	restore()
 	if !a.blockDefinitelyReturns(property.Getter) {
 		a.addErrorAtToken(property.Name.Token, "getter %s must return %s", property.Name.Value, typeDisplayName(propertyType))
@@ -84,6 +87,7 @@ func (a *Analyzer) analyzePropertyAccessorBody(target Type, name string, body *a
 	previousFunctionReturn := a.currentFunctionReturn
 	previousInFunctionBody := a.inFunctionBody
 	previousScopeDepth := a.scopeDepth
+	a.currentFunctionSummary, a.hasCurrentFunctionSummary = localReferenceOrigin{}, false
 	a.symbols = previousSymbols.child()
 	a.scopeModuleVariables()
 	a.constInts = copyConstInts(previousConstInts)

@@ -280,12 +280,12 @@ integrations:
       - "2026-10-20: borrow creation/read/mutation/move checks follow unanimous recorded granting-borrow ancestry within the same canonical storage root, allowing legal nested mutable-to-shared reborrows while preserving sibling and suspended-parent conflicts. Missing, ambiguous, cyclic or loop-carried links cannot supply a transitive proof; P16 source production and its matrix remain owned by lowering.sec-mlir-package16."
       - "2026-10-20 (P16-49, lowering.sec-mlir-package16): canonical referencePlaceOrigin now retains the protected slice Place after resolved try ref when every handler returns/terminates, or propagation is naked. This fixes lost storage/provenance/validity facts on a subsequent reborrow without copying facts in the IR builder. Recovery-value/missing plans do not prove a sole origin and local escape stays invalid. The cohesive producer moved from analyzer.go to reference_place_origins.go; slice_try_origins_test.go and source fixtures cover handled/naked origins, unresolved/recovery exclusions, local escape and wide source-to-IR composition."
       - "MD-063 known hole (verified 2026-10-21): whole-referent `*r` reaches Semantic IR only through package-15 builds (the native track stops at P14), non-trivial replacement or non-copy-trivial reads through `*r` stay an explicit P15 lowering boundary, and the holder and operand rejections have no diagnostic ID yet (2026-12-22: reads, trivial and owning replacement through *r build and run (referent_replacement.sec, reference_places.sec), and a bad operand is S1310; TestOwnedAggregatesRunAndReleaseOnce, reference_dereference_test.go)"
+      - "2026-12-25: returned references keep their origin for every kind of call. Generic and recursive functions use the inferred summary, while calls through an interface view, a constraint or a function value join all arguments and the receiver the result may borrow from, since no body is known. try, handled try and Option results pass the origin on, so the borrowed owner stays protected while the reference lives. references.md; borrowing.md; interface_requirements.go, callable_invocation.go, result_try_reference_origins.go; opaque_return_origins_test.go"
+      - "2026-12-25: a reference to a conditionally available Place forms only on paths that prove it available. The proof follows the tested value through !, && and ||, into the right operand, loop bodies, assertions and subjectless switch cases, for whole values and fields, and a value the right operand consumed is not available again. is available never lifts an active borrow or a reset Arena generation. ownership.md §§ 5.6, 20-21; place_availability_state.go refineConditionAvailability"
     remaining:
       - complete canonical references-v2 integration with lifetime-analysis-v2 and borrowing-v2 facts instead of legacy parallel checks
-      - complete reference creation/refinement from ownership-v2 ConditionallyAvailable Places while keeping is available distinct from borrow/generation/platform validity
       - complete provenance for dynamic containers, nested opaque aggregates, imported/foreign aggregates and symbolic range relationships
       - complete closure/reference escape validation for every callable/capture form
-      - complete generic/interface/indirect/recursive returned-reference relationships
       - complete fixed-address, runtime mapping, register-view, remap and platform-lifetime integration
       - complete ISR/local/deferred-work reference escape checks using interrupts.md execution contexts
       - complete FFI retain/no-retain and raw-to-safe reference proof integration
@@ -321,8 +321,8 @@ integrations:
     repository_baseline: 814a584
     implemented:
       - "map every source-level ref/ref mut/slice creation and derivation to canonical storage/provenance/reference facts (2026-12-22: ResolvedReferencePlan and the slice creation plan give each creation, reborrow, projection and subslice its storage, provenance and validity; reference_plans_test.go, slice_creation_plans_test.go, TestReferenceInspectionRoutesCoverThePackage15Matrix)"
+      - "2026-12-25: == and != on two references of one type compare the place they refer to, for holders, fresh borrows and references returned from calls, and an operand with a tested Arena generation records the possible failure whichever side it stands on. References.md § 20, reference_model.md § 47; comparedReferencePlace; reference_identity.sec runs natively"
     remaining:
-      - complete safe-reference equality semantics using live storage identity plus referenced location
       - complete address-space and representation-validity checks
       - complete raw-to-safe conversion validation using raw/unsafe proof obligations
     required_tests:
@@ -613,7 +613,7 @@ integrations:
 
   - id: target-policy.destruction
     area: target-runtime-static-ownership-destruction-policy
-    status: planned
+    status: partial
     integrated: "2026-08-28"
     document_revision: "2.0"
     repository_baseline: 069c111
@@ -622,12 +622,13 @@ integrations:
       - rules/memory/ownership.md
       - rules/compiler/initialization.md
       - rules/platform/volatile.md
+    implemented:
+      - "conditional ownership is resolved statically where control flow decides it (2026-12-25: only a merge of an owned and a moved path keeps an availability flag; TestOwnershipFlagsOnlyWherePathsDisagree, conditional_ownership.sec)"
+      - "an explicit discard makes the paths of conditional ownership agree (2026-12-25: no flag remains after it; TestOwnershipFlagsOnlyWherePathsDisagree, conditional_ownership.sec)"
+      - "no hidden global destruction registry (2026-12-25: the LLVM IR contains no exit handler, constructor/destructor table or registry; TestProvenProgramsCarryNoHiddenRuntime)"
     remaining:
       - provide a project/target compilation policy that rejects code requiring dynamic ownership/destruction bookkeeping when deterministic runtime-free ownership is required
-      - resolve conditional ownership statically whenever control-flow facts suffice before considering hidden flags
-      - permit explicit discard convergence to normalize conditional ownership before replacement/cleanup-sensitive operations
       - integrate static/global owned destruction only when TargetProfile and ProgramShutdownPlan support deterministic teardown
-      - avoid hidden global destruction registries in runtime-free/freestanding profiles
       - respect ISR/execution-context restrictions once the canonical ISR rulebook defines permitted cleanup/effect behavior
       - respect future physical-addressing/register contracts without treating scope exit as device/reset/register-clear semantics
     required_tests:
@@ -896,8 +897,7 @@ integrations:
       - "Owner tooling and diagnostics (2026-12-02; owner.md § 10(3), versions/sec-0.1.x.md § 6(3)): LSP hover at an Owner member name reads Sema facts only: Arena.NewOwner shows its exact result type, the selected initializer (init signature with passing modes, or the implicit default), the failure channel (AllocationError only, or Allocation/Initialization(E)), whole-invocation exclusive receiver authority and the ArenaDomain storage dependency; PrepareOwner shows its result, no-consumption and no-controller-loan contract; AbandonPrepared shows its signature and the proven domain; Owner.Borrow/BorrowMut/Commit/Take show their substituted signatures and access/transfer contract. Completion after an Arena receiver offers NewOwner, PrepareOwner and AbandonPrepared (Owner members were already completed). Owner rule violations reach the editor with registered identities (S1275 invalid payload, S1278 missing domain proof, borrow/escape/dependency IDs), and unsupported lowering stays the named Semantic IR boundary (cmd/lsp/owner_tooling.go, hover.go, member_completion.go; TestOwnerTooling)."
       - "expose canonical memory state/provenance in LSP and sec analyse (2026-12-22: the Borrow and Lifetime hovers and sec analyse --verbose show origin, domain, validity and invalidations from the same Sema facts; borrow_hover_test.go, lifetime_hover_test.go)"
       - "provide mentor diagnostics with state-transition provenance (2026-12-22: S1222, S1128 and the ownership diagnostics name creation, invalidating operation and use; arena_invalidation_diagnostics_test.go, ownership_mentor_test.go)"
-    remaining:
-      - remove legacy terminology from user-facing output
+      - "user-facing text uses the canonical storage terms (2026-12-25: diagnostics, hovers and reports name only the origins of storage.md § 5(2); TestUserFacingStorageTermsAreCanonical)"
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test ./internal/traceability -count=1; go test -p 4 ./cmd/lsp -run "Owner|Arena|Completion|TryExpression|SetLiteral" -count=1; go vet ./cmd/lsp
         result: "Passed 2026-12-02: traceability 0.218s, LSP subset 233.280s; vet passed (Owner tooling)."
@@ -1092,7 +1092,7 @@ integrations:
       - "preserve stale-reference deterministic panic/trap semantics where dynamic checks are required (2026-12-22: a dynamic-epoch reference lowers only under sec.ref.is_valid, whose false edge is the panic endpoint; --sec-verify-reference-discharges refuses a use without it; arena-new/main.sec)"
     remaining:
       - preserve required bounds, epochs, address spaces, hardware capabilities and mapping dependencies
-      - preserve safe-reference equality semantics beyond raw address equality when storage identity requires it
+      - "Narrowed 2026-12-25: equality of references to a type without storage (empty structs and arrays of them), whose distinct places may share one address (layout.md § 24(2)-(3)); the native path refuses it explicitly (reference_identity_test.go). Every other direct reference compares by address, which names its place"
     required_tests:
       - statically proven ref may lower to address only
       - slice lowers with required bounds
@@ -1258,12 +1258,12 @@ integrations:
       - "Calls that may reset an argument's Arena (2026-12-22; owner decision, reference_model.md § 45(7)): S1126 when the callee, or anything it calls, may Reset or Release the Arena a reference argument, receiver or held reference lies in; an unknown callee counts as able to. A callee that only allocates is allowed and lowers natively: sec.preserved_arenas names the lent Arenas, and sec-verify-reference-discharges checks the callee's body. Tests: arena_parameter_argument_test.go, arena_preserving_calls.sec, invalid-reference-discharges.mlir."
       - "Arena references returned from functions (2026-12-22; reference_model.md §§ 33, 45(6); lifetime_analysis.md § 28): Sema's return summary names the Arena parameter a returned reference lies in, so its later uses are checked in the caller's Arena and epoch (S1222), and a reference into a local Arena is S1128. A new allocation returns {address, domain, epoch} in the Result (sec.result_validity). A received reference comes back as a bare address and the caller rebuilds it with the argument's domain and epoch (sec.lowered.rebase_reference). Tests: arena_return_origins_test.go, arena_returned_references.sec, arena_returned_arguments.sec, TestImportedArenaReferencesRun, TestArenaReferencesAreValidatedForOneCall."
       - "References derived from an Arena reference and used without a holder (2026-12-22; borrowing.md § 11.4, references.md MD-063): ref node.value, ref node, shared copies, *(try arena.New[T]()) = v, and an ordinary reference as the success value of a Result (arena_derived_references.sec, result_references.sec)."
+      - "unused handle and generation support is omitted (2026-12-25: programs with proven references carry no handle, generation, domain or unwinding support in their LLVM IR; TestProvenProgramsCarryNoHiddenRuntime)"
     remaining:
       - "Narrowed 2026-12-22 (MD-140 stage 4b, moved from P19 by owner decision 2026-11-30): the exhaustion vectors of a native Arena over caller-borrowed backing (T16, T19) and of a panic profile that runs cleanup (T41). Fixed and growable Arenas are done, see implemented"
       - "Narrowed 2026-12-22 (package26-todo.md P26-08): Arena references held in aggregates or sharing a holder with an ordinary reference or one of another Arena, and payload projections through them (both wait for MD-167); and a call that returns an Arena reference it received inside a Result, which needs sec.return_origins on a Result (MD-084 § 2(3) limits it to a direct reference)"
       - lower stable/weak handle resolution with domain/slot/generation identity
       - "MD-061 physical optimization safety (correction §§6,7(5); P26 §§13,32,46,53): avoid backend nonnull/noalias/dereferenceable/lifetime assumptions stronger than Sec proof and implement differential plus mutated-IR verification for each enabled physical/LLVM reference transformation. Preserve last-use/parent mutation, overlapping and disjoint reborrows, return/capture/defer retention, matching epoch guards at accesses, relocation and structural invalidation, cleanup/free/destruction/Arena reset/release/pool reuse, MMIO/volatile/atomics/synchronization and opaque FFI retention; reject missing dependencies or forged alias/lifetime promises. Each consuming stage proves its own introduced lowering or keeps an explicit unsupported gate. P15 high-level acceptance does not depend on completing this later physical matrix; no requirement is waived or claimed implemented by the P15 scope correction."
-      - omit unused handle/generation runtime support
       - "Moved from P18 (owner decision 2026-11-30): explicit storage.end-domain / storage.reclaim emission when the T[] destruction plan (destroy-elements-reverse, end-domain, reclaim-per-allocation-plan) is expanded physically; P18 keeps the plan and its transitions as logical facts with no physical choices (P18 section F; P18 §§ 30-32; P26 §§ 20, 24)"
       - "Moved from P15-42 (owner decision 2026-10-31): MD-081 static-held borrows: a module-lifetime borrow in the reference model (facts on static.load of a reference-typed static, verifiers) and its Sec MLIR spelling (a static whose initializer is another static's sec.place.static root); Semantic IR rejects such a static explicitly until then"
       - "Moved from P24-25 (2026-12-20, under the owner decision of 2026-12-19 that Arena-backed refs/slices are P26; package26-todo.md P26-16): the dynamic-epoch Arena-backed slice descriptor. MD-167 (open) must fix where the domain and expected epoch live before layout.md § 21(6) {data, len} is extended; until then the resolver and --sec-verify-resolved-layouts reject a complete dynamic-epoch slice"

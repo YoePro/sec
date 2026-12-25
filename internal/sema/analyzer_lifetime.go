@@ -144,6 +144,11 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 	}
 	switch classification {
 	case CopyNonCopyable:
+		if variadicPackValue(place.Type) {
+			// functions.md § 32: a pack has no owner to transfer it from.
+			a.reportEscapeExpressionDiagnostic(value, lexer.Token{}, diagnostics.EscapeVariadicPack, "variadic parameter pack cannot escape this call")
+			return false
+		}
 		a.addErrorAtTokenWithMetadata(
 			expressionToken(value),
 			diagnostics.ImplicitMoveDisallowed,
@@ -241,6 +246,7 @@ func (a *Analyzer) checkBorrowCreation(expr ast.Expression, mutable bool, token 
 func (a *Analyzer) checkBorrowCreationPlace(place Place, mutable bool, token lexer.Token) bool {
 	if mutable {
 		a.recordStaticWrite(place)
+		a.noteExclusiveAccess(place, token)
 	}
 	if place.AmbiguousProvenance {
 		a.addErrorAtTokenWithMetadata(token, diagnostics.BorrowProvenanceUnknown, "The compiler cannot prove which storage this reference borrows on the current control-flow paths. Restructure the branches so the referent is known before creating another borrow.", "cannot borrow through reference with unknown control-flow provenance")
@@ -393,6 +399,7 @@ func (a *Analyzer) markExplicitMoveSource(expr ast.Expression) bool {
 	}
 	a.markPlaceUnavailable(place, expressionToken(expr), "moved")
 	if len(place.Projections) == 0 && place.Type.Kind != ReferenceType {
+		a.keepMovedBorrows(place.Root)
 		a.endBorrowsHeldBy(place.Root)
 	}
 	a.recordMoveSource(expr)
@@ -498,6 +505,10 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 			continue
 		}
 
+		if a.checkStaleContents(arg) {
+			valid = false
+			continue
+		}
 		mutable, borrowed := callParameterBorrowMode(parameter)
 		if borrowed {
 			a.recordTypePackIndexBorrow(arg)
@@ -510,6 +521,10 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 				if !a.reserveLambdaArgumentCaptures(lambda, sourceIndex, &reservations) {
 					valid = false
 				}
+				continue
+			}
+			if !a.checkArgumentEvaluation(arg, sourceIndex, reservations) || !a.reserveCarriedReferences(arg, sourceIndex, &reservations) {
+				valid = false
 				continue
 			}
 			place, reusable := a.resolvePlace(arg)
@@ -532,6 +547,9 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 
 		place, reusable := a.callArgumentBorrowPlace(arg)
 		if !reusable {
+			if !a.checkArgumentEvaluation(arg, sourceIndex, reservations) {
+				valid = false
+			}
 			continue
 		}
 		if a.checkBorrowCreationPlace(place, mutable, expressionToken(arg)) {
@@ -558,6 +576,10 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 		if conflict {
 			continue
 		}
+		if !a.checkArgumentEvaluation(arg, sourceIndex, reservations) {
+			valid = false
+			continue
+		}
 		kind := sharedBorrow
 		if mutable {
 			kind = mutableBorrow
@@ -571,6 +593,9 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 	}
 	if prepared != nil {
 		checkEmptyBefore(len(prepared.Sources))
+	}
+	if valid && len(calls) != 0 {
+		valid = a.checkCallReceiver(function, calls[0], sourceArgs, reservations)
 	}
 	return valid
 }
@@ -637,6 +662,12 @@ func callParameterBorrowMode(parameter FunctionParameter) (mutable bool, borrowe
 //   - rules/memory/borrowing.md — §12 Place identity and overlap
 //   - rules/memory/borrowing.md — §15.2–15.3 call borrows and reborrows
 func (a *Analyzer) callArgumentBorrowPlace(argument ast.Expression) (Place, bool) {
+	if reference, ok := argument.(*ast.RefExpression); ok {
+		// `ref mut p[a..b]` keeps the holder p that grants the reborrow.
+		if place, borrowed := a.borrowedPlace(reference.Value); borrowed {
+			return place, true
+		}
+	}
 	if origin, ok := a.referencePlaceOrigin(argument); ok {
 		return origin, true
 	}
@@ -694,10 +725,15 @@ func (a *Analyzer) markMovedCallArguments(function Function, sourceArgs []ast.Ex
 		}
 		source := explicitMoveSource(arg)
 		_, explicit := explicitMoveArgument(arg)
+		if a.endArenaAt(source, arenaEndConsume, expressionToken(source)) {
+			continue
+		}
 		if param.Consuming || explicit {
 			if a.markExplicitMoveSource(source) {
 				if ident, ok := source.(*ast.Identifier); ok {
-					a.availabilityStates[ident.Value] = unavailableState("consumed by call")
+					if _, rooted := a.moved[ident.Value]; rooted {
+						a.availabilityStates[ident.Value] = unavailableState("consumed by call")
+					}
 					a.endBorrowsHeldBy(ident.Value)
 				}
 			}

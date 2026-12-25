@@ -1,0 +1,42 @@
+module main
+
+type R struct {
+    W: int,
+}
+
+let mut Freed := 0
+
+impl R {
+    free {
+        Freed += self.W
+    }
+}
+
+type P struct {
+    A: R,
+    B: R,
+}
+
+fn Take(r: R) int {
+    return r.W
+}
+
+impl P {
+    fn Swap() void {
+        let got := Take(<-self.A)
+        self.A = R { W: got + 1 }
+    }
+}
+
+fn Run() int {
+    let mut p := P { A: R { W: 1 }, B: R { W: 10 } }
+    p.Swap()
+    return p.A.W
+}
+
+fn main() int {
+    if Run() != 2 {
+        return 1
+    }
+    return Freed - 13
+}

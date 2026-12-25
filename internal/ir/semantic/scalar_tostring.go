@@ -13,8 +13,8 @@ import (
 // rune sequence (§§ 59-61). bool selects the
 // static "true"/"false" text without allocating (§ 55). An integer, float or
 // decimal is one try materialization with a single builtin-formatted segment
-// (§ 56; core-library.md § 10.7), and a char one
-// with a single char segment (U+0000 + c, § 57(7)); its Result is the call's
+// (§ 56; core-library.md § 10.7), and a char or rune one
+// with a single char or rune segment (§ 57); its Result is the call's
 // value, so the caller's try or match handles it like any Result (§§ 52.1,
 // 56). handled is false for every other ToString form, which keeps its
 // boundary.
@@ -45,7 +45,11 @@ func (fb *functionBuilder) buildNumericStringConversion(call *ast.CallExpression
 // value is the result of `call`.
 // Rules: rules/compiler/compiler_known_members.md — §§ 12(1), 52.1, 55-57, 59-61.
 func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast.Expression, token lexer.Token, id string) (builtValue, bool, error) {
-	if id != "CKM-TOSTRING-BOOL" && id != "CKM-TOSTRING-SIGNED-INTEGER" && id != "CKM-TOSTRING-UNSIGNED-INTEGER" && id != "CKM-TOSTRING-FLOAT" && id != "CKM-TOSTRING-DECIMAL" && id != "CKM-TOSTRING-CHAR" &&
+	if id == "CKM-TOSTRING-VALUE" || id == "CKM-TOSTRING-BYTE-SEQUENCE" {
+		value, err := fb.buildTypeToString(call, object, token)
+		return value, true, err
+	}
+	if id != "CKM-TOSTRING-BOOL" && id != "CKM-TOSTRING-SIGNED-INTEGER" && id != "CKM-TOSTRING-UNSIGNED-INTEGER" && id != "CKM-TOSTRING-FLOAT" && id != "CKM-TOSTRING-DECIMAL" && id != "CKM-TOSTRING-CHAR" && id != "CKM-TOSTRING-RUNE" &&
 		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE" {
 		return builtValue{}, false, nil
 	}
@@ -82,6 +86,8 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 		scalar = TypeDecimal
 	case "CKM-TOSTRING-CHAR":
 		scalar = TypeChar
+	case "CKM-TOSTRING-RUNE":
+		scalar = TypeRune
 	}
 	sequence := id == "CKM-TOSTRING-CHAR-SEQUENCE" || id == "CKM-TOSTRING-RUNE-SEQUENCE"
 	if sequence && !isFormattedSequence(fb.owner.module.Types, receiverType) {
@@ -119,6 +125,10 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 	}
 	if scalar == TypeChar {
 		facts.Segments = []sema.StringConcatSegmentKind{sema.StringConcatChar}
+		facts.Formatters = nil
+	}
+	if scalar == TypeRune {
+		facts.Segments = []sema.StringConcatSegmentKind{sema.StringConcatRune}
 		facts.Formatters = nil
 	}
 	op := Operation{Kind: OpStringMaterialize, Operands: []ValueID{context.Value, value.id}, StringMaterialization: facts, AllocationContext: &context, Location: loc}

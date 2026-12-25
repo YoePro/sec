@@ -15,7 +15,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 }
 
 // CHECK-NOT: sec.test.event
-// CHECK-LABEL: llvm.func @texts
+// CHECK-LABEL: llvm.func hidden @texts
 // CHECK: %[[E:.*]] = llvm.mlir.constant(30 : i32)
 // CHECK: llvm.call @sec.test.text(%[[E]],
 // CHECK: %[[A:.*]] = llvm.mlir.constant(32 : i32)

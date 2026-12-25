@@ -61,7 +61,7 @@ const stringValuePackage = 14
 // view and not a reference).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 5, 10.
 func (fb *functionBuilder) receiverIsStringValue(receiver ast.Expression) bool {
-	typ, ok := fb.owner.analyzer.ResolvedTypeOf(receiver)
+	typ, ok := fb.observedType(receiver)
 	return ok && sema.IsStringValueType(typ)
 }
 
@@ -78,14 +78,14 @@ func (fb *functionBuilder) isStringValueType(id TypeID) bool {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 6, 10, 12.
 func (fb *functionBuilder) buildStringOperand(expr ast.Expression, at lexer.Token) (builtValue, error) {
 	expected := fb.owner.module.Types.Intern(Type{Kind: TypeString, Name: "string"})
-	if typ, ok := fb.owner.analyzer.ResolvedTypeOf(expr); ok && typ.Named && sema.IsStringValueType(typ) {
+	if typ, ok := fb.observedType(expr); ok && typ.Named && sema.IsStringValueType(typ) {
 		named, err := fb.owner.internType(typ)
 		if err != nil {
 			return builtValue{}, err
 		}
 		expected = named
 	}
-	value, err := fb.buildExpr(expr, expected)
+	value, err := fb.buildObservedValue(expr, expected)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -348,20 +348,27 @@ func (fb *functionBuilder) buildBuiltinStringEquality(expr ast.Expression) (buil
 	}
 	loc := location(infix.Token)
 	if ordered {
-		// a < b is Compare(a, b) < 0, and likewise for the other orders.
-		intType, err := fb.owner.internType(sema.Type{Kind: sema.IntType, Name: "int"})
-		if err != nil {
-			return builtValue{}, true, err
-		}
-		sign := fb.result(Operation{Kind: OpStringCompare, Operands: []ValueID{left.id, right.id}, Location: loc}, intType)
-		zero := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(0), Location: loc}, intType)
-		return fb.result(Operation{Kind: OpIntCompare, IntegerCompare: order, Operands: []ValueID{sign.id, zero.id}, Location: loc}, boolType), true, nil
+		value, err := fb.stringOrder(order, left, right, boolType, loc)
+		return value, true, err
 	}
 	equal := fb.result(Operation{Kind: OpStringEquals, Operands: []ValueID{left.id, right.id}, Location: loc}, boolType)
 	if plan.Kind == sema.ResolvedStringCompareEQ {
 		return equal, true, nil
 	}
 	return fb.result(Operation{Kind: OpBoolNot, Operands: []ValueID{equal.id}, Location: loc}, boolType), true, nil
+}
+
+// stringOrder emits an ordered text comparison: a < b is Compare(a, b) < 0,
+// and likewise for the other orders.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — § 12.
+func (fb *functionBuilder) stringOrder(order IntegerComparePredicate, left, right builtValue, boolType TypeID, loc Location) (builtValue, error) {
+	intType, err := fb.owner.internType(sema.Type{Kind: sema.IntType, Name: "int"})
+	if err != nil {
+		return builtValue{}, err
+	}
+	sign := fb.result(Operation{Kind: OpStringCompare, Operands: []ValueID{left.id, right.id}, Location: loc}, intType)
+	zero := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(0), Location: loc}, intType)
+	return fb.result(Operation{Kind: OpIntCompare, IntegerCompare: order, Operands: []ValueID{sign.id, zero.id}, Location: loc}, boolType), nil
 }
 
 // verifyStringValueOperation checks the phase-A operand and result types.

@@ -3424,8 +3424,8 @@ func (p *Parser) parseRequiredFunctionReturnType(fn *ast.FunctionDeclaration) {
 			unexpected,
 			nil,
 			&unexpected,
-			"expected next token to be type, got %q at %d:%d",
-			unexpected.Type,
+			"function %s must declare an explicit return type at %d:%d",
+			functionDisplayName(fn),
 			unexpected.Line,
 			unexpected.Column,
 		)
@@ -3752,7 +3752,13 @@ func (p *Parser) parseSignatureParameters(allowVariadic bool, cVariadic **lexer.
 					return parameters
 				}
 			}
-			p.addError("variadic parameter must be last at %d:%d", parameter.Token.Line, parameter.Token.Column)
+			// functions.md § 44 names a second pack separately from a pack
+			// that ordinary parameters follow.
+			if p.nextParameterIsVariadic() {
+				p.addError("function may declare only one variadic parameter at %d:%d", parameter.Token.Line, parameter.Token.Column)
+			} else {
+				p.addError("variadic parameter must be last at %d:%d", parameter.Token.Line, parameter.Token.Column)
+			}
 			return nil
 		}
 
@@ -5089,7 +5095,13 @@ func (p *Parser) parsePostfixTypeReference(ref *ast.TypeReference) *ast.TypeRefe
 			continue
 		}
 
-		switch p.peekToken.Type {
+		next := p.peekToken.Type
+		// A second bracket on a generic type, and a name followed by an
+		// operator, can only be a constant length (grammar.md § 104).
+		if next == lexer.IDENT && (len(ref.TypeArgs) != 0 || p.peekStartsConstantLength()) {
+			next = lexer.MINUS
+		}
+		switch next {
 		case lexer.RBRACKET:
 			p.nextToken()
 			suffixes = append(suffixes, typeSequenceSuffix{slice: true, token: token})
@@ -5118,7 +5130,7 @@ func (p *Parser) parsePostfixTypeReference(ref *ast.TypeReference) *ast.TypeRefe
 				return p.markInvalidTypeReference(applyTypeSequenceSuffixes(ref, suffixes))
 			}
 			suffixes = append(suffixes, suffix)
-		case lexer.MINUS, lexer.FLOAT, lexer.TRUE, lexer.FALSE:
+		case lexer.MINUS, lexer.FLOAT, lexer.TRUE, lexer.FALSE, lexer.LPAREN:
 			diagnosticStart := len(p.diagnostics)
 			p.nextToken()
 			lengthExpr := p.parseExpression(LOWEST)
@@ -5152,6 +5164,24 @@ func (p *Parser) parsePostfixTypeReference(ref *ast.TypeReference) *ast.TypeRefe
 	}
 
 	return applyTypeSequenceSuffixes(ref, suffixes)
+}
+
+// peekStartsConstantLength reports that the name after `[` begins an
+// arithmetic expression, which no type argument does.
+// Rules: rules/foundations/grammar.md — § 104.
+func (p *Parser) peekStartsConstantLength() bool {
+	state := p.l.Snapshot()
+	defer p.l.Restore(state)
+	next := p.l.NextToken()
+	for next.Type == lexer.DOT {
+		p.l.NextToken()
+		next = p.l.NextToken()
+	}
+	switch next.Type {
+	case lexer.PLUS, lexer.MINUS, lexer.ASTERISK, lexer.SLASH, lexer.PERCENT:
+		return true
+	}
+	return false
 }
 
 // applyTypeSequenceSuffixes builds the retained sequence-type nesting after

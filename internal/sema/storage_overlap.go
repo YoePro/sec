@@ -44,7 +44,7 @@ func (s *StorageOverlapSnapshot) Location(place Place) StorageLocation {
 			place.AmbiguousProvenance = true
 		}
 	}
-	return StorageLocation{snapshot: s, place: clonePlace(place)}
+	return StorageLocation{snapshot: s, place: withoutSymbolicBounds(place, nil)}
 }
 
 // ClassifyStorageOverlap joins canonical origin alternatives without turning

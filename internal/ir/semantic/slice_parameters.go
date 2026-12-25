@@ -111,6 +111,9 @@ func (fb *functionBuilder) lowerSliceArgument(arg ast.Expression, param TypeID) 
 	paramType, _ := fb.owner.module.Types.Lookup(param)
 	holder, named := arg.(*ast.Identifier)
 	if !named {
+		if value, handled, err := fb.reborrowMutableSliceField(arg, param); handled {
+			return value, err
+		}
 		var value builtValue
 		var err error
 		if call, ok := arg.(*ast.CallExpression); ok {
@@ -169,6 +172,27 @@ func (fb *functionBuilder) lowerSliceArgument(arg ast.Expression, param TypeID) 
 		return builtValue{}, fmt.Errorf("mutable slice argument %s has no resolved pass", holder.Value)
 	}
 	return fb.reborrowWholeSlice(source, metadata, true, use.Facts, loc)
+}
+
+// reborrowMutableSliceField lends a mutable slice stored in an aggregate to a
+// call for the duration of the call; the aggregate keeps the slice. It reports
+// false for any other argument.
+// Rules: rules/memory/borrowing.md — §§ 11.3, 15.3(2)-(3);
+// rules/mlir/packages/sec-mlir-dialect_package16.md — §§ 39-41, 65.
+func (fb *functionBuilder) reborrowMutableSliceField(arg ast.Expression, param TypeID) (builtValue, bool, error) {
+	typ, ok := fb.owner.analyzer.ResolvedTypeOf(arg)
+	if _, contained := fb.owner.analyzer.ResolvedContainedReadOf(arg); !ok || !contained || !sourceSliceType(typ) || !typ.ReferenceMutable {
+		return builtValue{}, false, nil
+	}
+	held, metadata, _, err := fb.readContainedHolder(arg)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	target, _ := fb.owner.module.Types.Lookup(param)
+	fb.callBorrows++
+	borrow := firstCallBorrow + fb.callBorrows
+	value, err := fb.reborrowWholeSlice(held, metadata, target.Kind == TypeMutableSlice, sema.ReferenceFacts{Borrow: sema.BorrowID(borrow), Lifetime: sema.LifetimeID(borrow)}, location(expressionToken(arg)))
+	return value, true, err
 }
 
 // reborrowWholeSlice reborrows the complete extent of a slice holder under the

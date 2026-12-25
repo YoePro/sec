@@ -159,6 +159,39 @@ func (a *Analyzer) bindNullArgumentContexts(functions []Function, arguments []as
 	}
 }
 
+// explicitArgumentContexts gives the candidates of `Name[types](...)` the
+// parameter types that their complete explicit type arguments select, so a
+// null, None or empty literal argument has its target type before any
+// inference.
+// Rules: rules/declarations/generics.md — §§ 18, 20;
+// rules/types/types.md — "Contextual None and empty-literal arguments" (MD-027).
+func (a *Analyzer) explicitArgumentContexts(functions []Function, arguments []*ast.TypeReference) []Function {
+	if len(arguments) == 0 {
+		return functions
+	}
+	result := append([]Function(nil), functions...)
+	for index, function := range functions {
+		if function.GenericTypePack != "" || len(function.GenericParameters) != len(arguments) {
+			continue
+		}
+		substitution := genericInferenceBindings(function)
+		complete := true
+		for position, argument := range arguments {
+			typ, ok := a.resolveType(argument)
+			complete = complete && ok
+			substitution[function.GenericParameters[position]] = typ
+		}
+		if !complete {
+			continue
+		}
+		result[index].Parameters = append([]FunctionParameter(nil), function.Parameters...)
+		for position := range function.Parameters {
+			result[index].Parameters[position].Type = substituteGenericType(function.Parameters[position].Type, substitution)
+		}
+	}
+	return result
+}
+
 // isBareNoneArgument reports an unqualified None that names the Option
 // variant rather than a visible binding.
 func (a *Analyzer) isBareNoneArgument(expr ast.Expression) bool {

@@ -24,6 +24,7 @@ type specialization struct {
 	substitution map[string]sema.Type
 	generic      *SpecializationFacts
 	facts        *TypePackFacts
+	origin       *SpecializationOrigin
 	binding      sema.BindingID
 	token        lexer.Token
 	// hardware marks the `T.M[hardware]` variant of an impl T member, whose
@@ -34,7 +35,11 @@ type specialization struct {
 // specializationState collects the module's templates and demanded
 // specializations.
 type specializationState struct {
-	limit     int
+	limit int
+	// count is the number of canonical generic specializations. Accessors and
+	// hardware variants are demanded too, but specialize no template.
+	// Rules: rules/compiler/monomorphization.md — § 18.8.
+	count     int
 	templates map[string]*ast.FunctionDeclaration
 	// functions holds each template's resolved declaration, the identity of
 	// its template analysis facts such as the cleanup plan.
@@ -89,7 +94,7 @@ func isGenericInstance(function sema.Function) bool {
 // substitution selects.
 func (b *builder) substituteTemplateType(typ sema.Type, substitution map[string]sema.Type) sema.Type {
 	parameters := typ.GenericParameters
-	if len(parameters) == 0 && len(typ.TypeArgs) == 0 && (typ.Kind == sema.StructType || typ.Kind == sema.UnionType) {
+	if len(parameters) == 0 && len(typ.TypeArgs) == 0 && (typ.Kind == sema.StructType || typ.Kind == sema.UnionType || typ.Kind == sema.EnumType || typ.Named) {
 		parameters = b.analyzer.GenericTypeParameters(typ.Name)
 	}
 	if len(parameters) != 0 && len(typ.TypeArgs) == 0 {
@@ -239,12 +244,13 @@ func (b *builder) demandSpecialization(call *ast.CallExpression, target sema.Fun
 		generic.Identity = identity
 	}
 	if existing, seen := b.specializations.demanded[id]; seen {
+		existing.origin.request(b.building, call.Token)
 		return existing, nil
 	}
-	if len(b.specializations.demanded) >= b.specializations.limit {
+	if b.specializations.count >= b.specializations.limit {
 		// A resource limit, not proof of non-convergence (monomorphization.md
 		// §§ 18.1, 18.7).
-		return nil, &SpecializationLimitError{Limit: b.specializations.limit, Requested: len(b.specializations.demanded) + 1, Template: target.Name, Location: location(call.Token)}
+		return nil, &SpecializationLimitError{Limit: b.specializations.limit, Requested: b.specializations.count + 1, Template: target.Name, Location: location(call.Token)}
 	}
 	function := target
 	function.Parameters = parameters
@@ -262,11 +268,17 @@ func (b *builder) demandSpecialization(call *ast.CallExpression, target sema.Fun
 	if !concreteSemaType(function.ReturnType) {
 		return nil, unsupported("generic specialization with an unresolved return type")
 	}
-	spec := &specialization{id: id, function: function, substitution: substitution, generic: generic, facts: facts, token: call.Token}
+	origin := &SpecializationOrigin{Name: b.analyzer.SpecializationName(target, substitution), Declaration: location(target.Token)}
+	for _, constraint := range target.GenericConstraints {
+		origin.Constraints = append(origin.Constraints, SpecializationConstraint{Parameter: constraint.Parameter, Interface: canonicalSemaType(concrete(constraint.Interface))})
+	}
+	origin.request(b.building, call.Token)
+	spec := &specialization{id: id, function: function, substitution: substitution, generic: generic, facts: facts, origin: origin, token: call.Token}
 	if b.specializations.demanded == nil {
 		b.specializations.demanded = map[FunctionID]*specialization{}
 	}
 	b.specializations.demanded[id] = spec
+	b.specializations.count++
 	b.specializations.pending = append(b.specializations.pending, spec)
 	return spec, nil
 }
@@ -306,6 +318,9 @@ func (b *builder) buildSpecializations() error {
 		}
 		err := b.buildConcreteFunction(decl, spec.function, spec)
 		b.substitution = nil
+		if err != nil && spec.origin != nil {
+			return &SpecializationTraceError{Trace: b.instantiationTrace(spec), Err: err}
+		}
 		if err != nil {
 			return err
 		}
@@ -330,6 +345,94 @@ func (b *builder) concreteTriviallyDestructible(typ sema.Type) bool {
 		typ = b.substituteTemplateType(typ, b.substitution)
 	}
 	return concreteSemaType(typ) && sema.TriviallyDestructible(typ)
+}
+
+// request adds one demanding source operation; repeated identical requests are
+// one cause.
+// Rules: rules/compiler/monomorphization.md — §§ 6.2, 7.2.
+func (origin *SpecializationOrigin) request(requester FunctionID, token lexer.Token) {
+	if origin == nil {
+		return // an accessor or hardware variant of no template
+	}
+	added := SpecializationRequest{Requester: requester, Location: location(token)}
+	for _, request := range origin.Requests {
+		if request == added {
+			return
+		}
+	}
+	origin.Requests = append(origin.Requests, added)
+}
+
+// instantiationTrace follows the first request of each specialization back to
+// a non-generic caller. First requests come from already built bodies in
+// source order, so the trace is finite and the same in every run.
+// Rules: rules/compiler/monomorphization.md — §§ 20.4, 20.5, 21.
+func (b *builder) instantiationTrace(spec *specialization) []string {
+	var trace []string
+	seen := map[FunctionID]bool{}
+	for spec != nil && spec.origin != nil && !seen[spec.id] {
+		seen[spec.id] = true
+		first := spec.origin.Requests[0]
+		trace = append([]string{fmt.Sprintf("%s (%s:%d:%d)", spec.origin.Name, first.Location.File, first.Location.Line, first.Location.Column)}, trace...)
+		spec = b.specializations.demanded[first.Requester]
+	}
+	return trace
+}
+
+// SpecializationTraceError adds the demanding chain to a failure inside one
+// specialization's body; the failure keeps its own class and location.
+// Rules: rules/compiler/generics_lowering.md — § 8;
+// rules/compiler/monomorphization.md — § 20.4.
+type SpecializationTraceError struct {
+	Trace []string
+	Err   error
+}
+
+// Error names the instantiation steps before the failure itself.
+// Rules: rules/compiler/monomorphization.md — § 20.4.
+func (e *SpecializationTraceError) Error() string {
+	return "while instantiating " + strings.Join(e.Trace, " -> ") + ": " + e.Err.Error()
+}
+
+// Unwrap keeps the original failure and its location reachable.
+// Rules: rules/compiler/monomorphization.md — § 20.4.
+func (e *SpecializationTraceError) Unwrap() error { return e.Err }
+
+// formatSpecializationOrigin prints the source provenance of a specialization.
+// Rules: rules/compiler/monomorphization.md — § 20.4.
+func formatSpecializationOrigin(origin *SpecializationOrigin) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, " instance-of(%q declared %s", origin.Name, formatLocation(origin.Declaration))
+	for _, constraint := range origin.Constraints {
+		fmt.Fprintf(&out, " %s:%s", constraint.Parameter, constraint.Interface)
+	}
+	for _, request := range origin.Requests {
+		fmt.Fprintf(&out, " by %q %s", request.Requester, formatLocation(request.Location))
+	}
+	out.WriteString(")")
+	return out.String()
+}
+
+// verifySpecializationOrigin checks that every specialization, and nothing
+// else, says what it comes from and who asked for it.
+// Rules: rules/compiler/generics_lowering.md — § 7.
+func verifySpecializationOrigin(fn *Function) error {
+	origin := fn.SpecializationOrigin
+	if (origin != nil) != (fn.Specialization != nil || fn.TypePack != nil) {
+		return fmt.Errorf("function %s has specialization facts and origin that disagree", fn.ID)
+	}
+	if origin == nil {
+		return nil
+	}
+	if origin.Name == "" || len(origin.Requests) == 0 {
+		return fmt.Errorf("function %s has an incomplete specialization origin", fn.ID)
+	}
+	for _, constraint := range origin.Constraints {
+		if constraint.Parameter == "" || constraint.Interface == "" {
+			return fmt.Errorf("function %s has an incomplete specialization constraint", fn.ID)
+		}
+	}
+	return nil
 }
 
 func formatSpecializationFacts(facts *SpecializationFacts) string {

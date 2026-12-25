@@ -445,7 +445,7 @@ func (fb *functionBuilder) packSourceReference(place ValueID, identity uint32) (
 			return nil, false
 		}
 		switch op.Kind {
-		case OpPlaceField, OpPlaceArrayElement, OpPlaceUnionPayload:
+		case OpPlaceField, OpPlaceArrayElement, OpDynamicArrayElementPlace, OpPlaceUnionPayload:
 			place = op.Operands[0]
 		case OpReferenceDerefPlace:
 			source := fb.references[op.Operands[0]]

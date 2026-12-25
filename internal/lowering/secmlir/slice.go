@@ -53,6 +53,8 @@ func (e *emitter) emitSlice(function *semantic.Function, op semantic.Operation, 
 		mnemonic = "sec.string_view.decode_next"
 	case op.Kind == semantic.OpStringViewByteLength:
 		mnemonic = "sec.string_view.byte_len"
+	case op.Kind == semantic.OpStringViewText:
+		mnemonic = "sec.string_view.text"
 	}
 	var properties []string
 	if r := op.SliceRange; r != nil {

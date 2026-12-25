@@ -141,7 +141,32 @@ func (a *Analyzer) checkUnionPayloadOperand(owner Type, variant UnionVariant, fi
 	if a.checkCompileTimeContractExpression(expected, value) {
 		return false
 	}
-	return a.validateOwningConstructionSource(value, TransferSiteConstruction)
+	return a.validateOwningConstructionSource(value, TransferSiteConstruction) && a.commitConstructionMove(value, actual)
+}
+
+// commitConstructionMove makes a moved field or payload source unavailable
+// before the next operand is evaluated, so one Place cannot initialize two
+// owners of the same aggregate.
+// Rules: rules/memory/copy_move.md §§9.2,10; rules/memory/destruction.md §14.2.
+func (a *Analyzer) commitConstructionMove(value ast.Expression, typ Type) bool {
+	if source, explicit := explicitMoveArgument(value); explicit {
+		a.markExplicitMoveSource(source.Right)
+		return true
+	}
+	if a.terminalReturnDepth == 0 || !requiresOwnershipTransfer(typ) {
+		return true
+	}
+	if a.rejectVariadicPackElementReturn(value, typ) || a.rejectImplicitIndexedReturnExtraction(value, typ) {
+		return false
+	}
+	if _, reusable := a.resolvePlace(value); !reusable {
+		return true
+	}
+	if !a.validateNamedOwnershipSource(ast.OwnershipMove, value, expressionToken(value), false, false, TransferSiteConstruction) {
+		return false
+	}
+	a.markMoveSource(value)
+	return true
 }
 
 // visitUnionOwnershipOperands follows the selected constructor's typed source

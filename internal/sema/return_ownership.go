@@ -117,7 +117,7 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 			a.addErrorAtToken(expressionToken(stmt.Value), "%s must return void, got %s", a.lambdaReturnSubject(), typeDisplayName(valueType))
 			return
 		}
-		a.addErrorAtToken(expressionToken(stmt.Value), "function %s must return void, got %s", functionName, typeDisplayName(valueType))
+		a.addErrorAtToken(expressionToken(stmt.Value), "return value is not permitted from void function %s", functionName)
 		return
 	}
 
@@ -135,7 +135,7 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	if a.checkDeclaredContractExpression(returnType, stmt.Value) {
 		return
 	}
-	a.recordFunctionReturnOrigin(returnType, stmt.Value)
+	a.recordFunctionReturnOrigin(returnType, stmt.Value, "")
 	if a.checkReturningReferenceToLocal(functionName, returnType, valueType, stmt.Value) {
 		return
 	}

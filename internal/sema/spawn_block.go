@@ -112,13 +112,13 @@ func (a *Analyzer) valueSpawnCallable(expr *ast.SpawnExpression) (*ast.LambdaExp
 		}
 	}
 	if !found && len(contextual) != 0 {
-		a.errors = a.errors[:errorsBefore]
+		a.dropErrorsFrom(errorsBefore)
 		a.addErrorAtTokenWithMetadata(expressionToken(contextual[0]), "",
 			"Return a value with a resolvable type on some path (for example a typed local), or spawn an explicitly typed lambda whose declared return type supplies the context.",
 			"cannot infer the result type of this spawn block from %s", contextual[0].String())
 		return nil, false
 	}
-	a.errors = a.errors[:errorsBefore]
+	a.dropErrorsFrom(errorsBefore)
 	if !found {
 		return voidSpawnCallable(expr), true
 	}

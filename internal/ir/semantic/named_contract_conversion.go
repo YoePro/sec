@@ -246,23 +246,48 @@ func (fb *functionBuilder) finishContractPredicate(call *ast.CallExpression, pre
 		fb.current = passed
 		return nil
 	}
-	var failure builtValue
-	var err error
-	if point.ErrorType.Name == "ContractError" {
-		// A value check outside a conversion fails with the bare ContractError.
-		var contractType TypeID
-		if contractType, err = fb.owner.internType(point.ErrorType); err == nil {
-			failure, err = fb.contractErrorViolation(contractType, predicate, call.Token, loc)
-		}
-	} else {
-		failure, err = fb.contractViolationError(point.ErrorType, predicate, call.Token, loc)
-	}
+	failure, err := fb.contractPointError(point.ErrorType, predicate, call.Token, loc)
 	if err != nil {
 		return err
 	}
 	fb.routeFailure(call, failure, loc)
 	fb.current = passed
 	return nil
+}
+
+// contractPointError constructs the violation of predicate for a failure point
+// of errorType: the bare ContractError of a value check outside a conversion,
+// otherwise ConversionError.Contract.
+// Rules: rules/types/contracts.md — §§ 12(2)–(3), 13.1.
+func (fb *functionBuilder) contractPointError(errorType sema.Type, predicate sema.ResolvedContractPredicate, token lexer.Token, loc Location) (builtValue, error) {
+	if errorType.Name != "ContractError" {
+		return fb.contractViolationError(errorType, predicate, token, loc)
+	}
+	contractType, err := fb.owner.internType(errorType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.contractErrorViolation(contractType, predicate, token, loc)
+}
+
+// routedArithmeticError makes the error value of a failed checked operator at
+// a failure point: its ArithmeticError, or, for the update of a constrained
+// destination, that error as ContractError.Arithmetic.
+// Rules: rules/types/contracts.md — § 12(3); rules/foundations/operators.md — § 87(4).
+func (fb *functionBuilder) routedArithmeticError(point sema.Type, errorType TypeID, reason ValueID, token lexer.Token, loc Location) (builtValue, error) {
+	if point.Name != "ContractError" {
+		return fb.result(Operation{Kind: OpArithmeticErrorFromReason, Operands: []ValueID{reason}, Location: loc}, errorType), nil
+	}
+	contract, ok := fb.owner.unionDefinition(errorType)
+	if !ok {
+		return builtValue{}, fb.unsupported("ContractError union definition", token)
+	}
+	index := unionVariantIndexByName(contract, "Arithmetic")
+	if index < 0 || contract.Variants[index].Kind != UnionVariantSingle {
+		return builtValue{}, fb.unsupported("ContractError.Arithmetic", token)
+	}
+	payload := fb.result(Operation{Kind: OpArithmeticErrorFromReason, Operands: []ValueID{reason}, Location: loc}, contract.Variants[index].Payload)
+	return fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: UnionVariantIndex(index), Operands: []ValueID{payload.id}, PayloadActions: []UnionPayloadAction{UnionPayloadCopyTrivial}, Location: loc}, errorType), nil
 }
 
 // contractViolationError constructs

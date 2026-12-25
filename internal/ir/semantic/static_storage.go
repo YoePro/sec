@@ -29,13 +29,23 @@ type Static struct {
 	// Initializer is the exact typed compile-time scalar or recursive value.
 	Initializer  StaticInitializer
 	AddressTaken bool
-	Location     Location
+	// Shared marks one mutable location that several separately emitted
+	// modules may define: a mutable static of another module, or of an
+	// exported one. Name is its canonical identity, and equal definitions
+	// coalesce when the program is linked.
+	// Rules: rules/declarations/static.md — §§ 6, 14; rules/compiler/linking.md — § 24;
+	// rules/compiler/monomorphization.md — § 11.
+	Shared   bool
+	Location Location
 }
 
 // StaticInitializer is a static's compile-time constant initial value.
 type StaticInitializer struct {
-	Integer *big.Int
-	Bool    *bool
+	// Register is the type of a detached register value, whose unsigned bits
+	// are Integer; zero otherwise.
+	Register TypeID
+	Integer  *big.Int
+	Bool     *bool
 	// Components hold a struct's fields in declaration order or a fixed
 	// array's elements in index order (compile_time_evaluation.md § 32).
 	Aggregate  bool
@@ -117,6 +127,9 @@ func formatStatics(out *strings.Builder, statics []Static) {
 		if static.AddressTaken {
 			out.WriteString(" address-taken")
 		}
+		if static.Shared {
+			out.WriteString(" shared")
+		}
 		fmt.Fprintf(out, " %s\n", formatLocation(static.Location))
 	}
 	out.WriteString("  }\n")
@@ -127,15 +140,18 @@ func formatStatics(out *strings.Builder, statics []Static) {
 // Rules: rules/compiler/semantic_ir.md §28; rules/types/types.md — integer/char/rune domains.
 func verifyStatics(module *Module) (map[StaticID]Static, error) {
 	statics := map[StaticID]Static{}
+	shared := map[string]bool{}
 	for index, static := range module.Statics {
 		if static.ID != StaticID(index+1) || static.Name == "" {
 			return nil, fmt.Errorf("static @%d is not the %dth static or has no name", static.ID, index+1)
 		}
-		typ, ok := module.Types.Lookup(static.Type)
-		if !ok {
+		if _, ok := module.Types.Lookup(static.Type); !ok {
 			return nil, fmt.Errorf("static @%d has an unknown type", static.ID)
 		}
-		_ = typ
+		if static.Shared && (!static.Mutable || shared[static.Name]) {
+			return nil, fmt.Errorf("shared static @%d %q is immutable or defined twice", static.ID, static.Name)
+		}
+		shared[static.Name] = shared[static.Name] || static.Shared
 		if err := verifyStaticInitializer(module, static.Type, static.Initializer); err != nil {
 			return nil, fmt.Errorf("static @%d: %w", static.ID, err)
 		}
@@ -162,6 +178,10 @@ func verifyStaticOperation(module *Module, op Operation, values map[ValueID]Valu
 		}
 		if !static.Mutable {
 			return fmt.Errorf("static.store to immutable static @%d", static.ID)
+		}
+		if !trivialDestruction(module, static.Type) {
+			// The old value would never be destroyed (static.md § 5A(4)).
+			return fmt.Errorf("static.store to static @%d, whose value needs destruction; use own.replace-place", static.ID)
 		}
 	case OpPlaceStaticRoot:
 		place, ok := placeType(module.Types, resultTypeOf(op))
@@ -231,12 +251,6 @@ func (b *builder) registerStatic(static sema.ResolvedStatic, owner string) (Stat
 	if static.Function == "" && !moduleLevel {
 		return 0, &UnsupportedFeatureError{Feature: "static storage of another module", Package: b.maxPackage, Location: location(token)}
 	}
-	if static.Function == "" && static.Mutable && declaringModule != "" && declaringModule != b.module.Identity {
-		// An immutable value of another module is read from this module's own
-		// constant copy; mutable storage must be the defining module's one
-		// location, which needs separately compiled module surfaces.
-		return 0, &UnsupportedFeatureError{Feature: "mutable static " + declaringModule + "." + static.Name + " of another module (shared storage across separately compiled modules)", Package: b.maxPackage, Location: location(token)}
-	}
 	// MD-081: a static initialized with `ref S` is valid source, but a static
 	// holding a reference needs a module-lifetime borrow in the P15 reference
 	// model and reference lowering (P24); it stays an explicit boundary.
@@ -262,10 +276,14 @@ func (b *builder) registerStatic(static sema.ResolvedStatic, owner string) (Stat
 	if owner != "" {
 		name = owner + "::" + static.Name[strings.LastIndex(static.Name, ".")+1:]
 	}
+	// An immutable value of another module is read from this module's own
+	// constant copy; mutable storage is one location for the whole program.
+	shared := static.Mutable && (owner != "" || static.Function == "") &&
+		(b.exported || !strings.HasPrefix(name, b.module.Identity+"::"))
 	id := StaticID(len(b.module.Statics) + 1)
 	b.module.Statics = append(b.module.Statics, Static{
 		ID: id, Name: name, Type: typeID, Mutable: static.Mutable, Function: static.Function,
-		Initializer: initializer, Location: location(token),
+		Initializer: initializer, Shared: shared, Location: location(token),
 	})
 	if b.statics.ids == nil {
 		b.statics.ids = map[staticInstance]StaticID{}
@@ -339,6 +357,9 @@ func (b *builder) staticInitializerOf(value sema.ResolvedStaticInitializer, type
 		return StaticInitializer{}, false
 	}
 	integer := kind == TypeInt || kind == TypeUint || kind == TypeByte || kind == TypeChar || kind == TypeRune
+	if kind == TypeRegister && value.Integer != nil && value.Bool == nil {
+		return StaticInitializer{Integer: new(big.Int).Set(value.Integer), Register: typeID}, true
+	}
 	if integer && value.Integer != nil && value.Bool == nil {
 		return StaticInitializer{Integer: new(big.Int).Set(value.Integer)}, true
 	}
@@ -377,7 +398,7 @@ func (fb *functionBuilder) staticInstanceOf(identifier *ast.Identifier, static s
 		if fb.specialization == nil {
 			return static, "", nil
 		}
-		static.Type = b.concreteType(static.Type)
+		static = b.analyzer.SpecializeStatic(static, b.substitution)
 		return static, string(fb.specialization.id), nil
 	}
 	owner, generic := b.analyzer.StaticMemberOwner(identifier)
@@ -394,7 +415,7 @@ func (fb *functionBuilder) staticInstanceOf(identifier *ast.Identifier, static s
 			substitution[parameter] = owner.TypeArgs[index]
 		}
 	}
-	static.Type = sema.SubstituteGenericType(static.Type, substitution)
+	static = b.analyzer.SpecializeStatic(static, substitution)
 	_, identity := b.semanticIdentity(owner)
 	return static, identity, nil
 }
@@ -465,6 +486,30 @@ func (fb *functionBuilder) staticRootPlace(static Static, resolved sema.Place, l
 	facts.RootKind = PlaceRootStatic
 	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: static.Type, Mutable: static.Mutable})
 	return fb.placeResult(Operation{Kind: OpPlaceStaticRoot, Static: static.ID, Place: facts, Location: loc}, placeType)
+}
+
+// returnedStatic is the module static a returned-reference origin names. A
+// static another module declares is registered here like any other use of it.
+// Rules: rules/declarations/static.md — §§ 3, 5A; rules/compiler/linking.md — § 24.
+func (b *builder) returnedStatic(origin sema.ReturnReferenceOrigin) (StaticID, bool, error) {
+	if origin.StaticModule != "" && origin.StaticModule != b.module.Identity {
+		resolved, known := b.analyzer.ResolvedModuleStatic(origin.StaticModule, origin.Static)
+		if !known {
+			return 0, false, nil
+		}
+		id, err := b.registerStatic(resolved, "")
+		return id, err == nil, err
+	}
+	if static, found := b.moduleStaticNamed(origin.Static); found {
+		return static.ID, true, nil
+	}
+	// Associated storage is registered at its first use.
+	resolved, known := b.analyzer.ResolvedModuleStatic(origin.StaticModule, origin.Static)
+	if !known {
+		return 0, false, nil
+	}
+	id, err := b.registerStatic(resolved, "")
+	return id, err == nil, err
 }
 
 // moduleStaticNamed returns the module-level static declared with name.
@@ -538,8 +583,13 @@ func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticIn
 		return fmt.Errorf("needs exactly one compile-time initializer")
 	}
 	switch {
+	case initializer.Integer != nil && typ.Kind == TypeRegister:
+		definition, found := registerDefinition(module, typeID)
+		if !found || initializer.Register != typeID || initializer.Integer.Sign() < 0 || initializer.Integer.BitLen() > int(definition.Width) {
+			return fmt.Errorf("register initializer needs the unsigned bits of its width")
+		}
 	case initializer.Integer != nil:
-		if typ.Kind != TypeInt && typ.Kind != TypeUint && typ.Kind != TypeByte && typ.Kind != TypeChar && typ.Kind != TypeRune {
+		if initializer.Register != 0 || typ.Kind != TypeInt && typ.Kind != TypeUint && typ.Kind != TypeByte && typ.Kind != TypeChar && typ.Kind != TypeRune {
 			return fmt.Errorf("integer initializer for a non-integer type")
 		}
 		if !staticIntegerFits(module, typ, initializer.Integer) {

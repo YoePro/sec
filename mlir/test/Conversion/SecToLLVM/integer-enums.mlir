@@ -23,7 +23,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // ERASE: "sec.const.int"() <{value = "17"}> : () -> si32
 // ERASE: "sec.const.int"() <{value = "43"}> : () -> si32
 // ERASE: ^{{.*}}(%{{.*}}: si32)
-// LLVM: llvm.func @choose(%{{.*}}: i1) -> i32
+// LLVM: llvm.func hidden @choose(%{{.*}}: i1) -> i32
 // LLVM: llvm.mlir.constant(17 : i32)
 // LLVM: llvm.mlir.constant(43 : i32)
 // KEEP: !sec.enum<identity = "main::State", underlying = si32
@@ -41,7 +41,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // ERASE: func.func @equal(%{{.*}}: si64) -> i1
 // ERASE: "sec.const.int"() <{value = "-9223372036854775808"}> : () -> si64
 // ERASE: "sec.int.cmp"
-// LLVM: llvm.func @equal(%{{.*}}: i64) -> i1
+// LLVM: llvm.func hidden @equal(%{{.*}}: i64) -> i1
 // LLVM: llvm.mlir.constant(-9223372036854775808 : i64)
 // LLVM: llvm.icmp "eq"
 // KEEP: !sec.enum<identity = "main::State", underlying = si64

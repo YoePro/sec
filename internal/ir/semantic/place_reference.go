@@ -453,7 +453,9 @@ func verifyPlaceReferenceOperation(module *Module, op Operation, values map[Valu
 		if !place.Mutable {
 			return fmt.Errorf("place.write requires a read/write Place")
 		}
-		if !package14TrivialValue(module, place.Element) {
+		// Storing a slice or a view replaces the holder's reference and
+		// destroys nothing (references.md § 3.4(5)).
+		if !package14TrivialValue(module, place.Element) && !typeHasKind(types, place.Element, TypeSharedSlice, TypeMutableSlice, TypeStringView) {
 			return fmt.Errorf("place.write supports trivially replaceable referents only; non-trivial replacement is unsupported")
 		}
 	case OpReferenceBorrowShared, OpReferenceBorrowMutable:
@@ -666,7 +668,7 @@ func verifyPlaceReferenceFunction(module *Module, fn *Function, blocks map[Block
 	for _, b := range fn.Blocks {
 		for index, op := range b.Operations {
 			_, reborrow, _ := sliceConstructionKind(op.Kind)
-			observes := op.Kind == OpSliceLength || op.Kind == OpSliceFill || op.Kind == OpStringViewByteLength || op.Kind == OpStringViewDecodeNext
+			observes := op.Kind == OpSliceLength || op.Kind == OpSliceFill || op.Kind == OpStringViewByteLength || op.Kind == OpStringViewDecodeNext || op.Kind == OpStringViewText
 			if op.Kind != OpReferenceDerefPlace && op.Kind != OpReferenceCompare && !observes && op.Kind != OpSliceIndexInBounds && op.Kind != OpSliceElementPlace && !reborrow {
 				continue
 			}
@@ -722,7 +724,7 @@ func verifySubplaceReborrowSource(op Operation, definitions map[ValueID]Operatio
 			return fmt.Errorf("%s of Place %%%d is not derived from a dereferenced reference", op.Kind, op.Operands[0])
 		}
 		switch definition.Kind {
-		case OpPlaceField, OpPlaceArrayElement, OpPlaceUnionPayload:
+		case OpPlaceField, OpPlaceArrayElement, OpDynamicArrayElementPlace, OpPlaceUnionPayload:
 			id = definition.Operands[0]
 			continue
 		case OpReferenceDerefPlace:

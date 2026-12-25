@@ -25,20 +25,21 @@ func (a *Analyzer) checkReferenceStoreLifetime(target, value ast.Expression) boo
 	if !ok {
 		return false
 	}
-	external := false
-	for _, place := range placeOriginAlternatives(destination) {
-		symbol, known := a.symbols.lookup(place.Root)
-		if placeHasDereference(place) || place.RootKind == PlaceRootDeref || place.RootKind == PlaceRootReceiver || place.RootKind == PlaceRootStatic || (known && symbol.Parameter && typeCarriesReferenceOrigin(symbol.Type)) {
-			external = true
-		}
-	}
-	if !external {
+	if !a.externallyReachable(destination) {
 		return false
 	}
 	// Unrelated type mismatches keep the assignment validator's diagnostic.
 	if !canInitialize(destination.Type, a.expressionTypes[value], value) {
 		return false
 	}
+	return a.checkStoredReferences(target, value, destination)
+}
+
+// checkStoredReferences requires every reference value carries to cover the
+// lifetime of the externally reachable destination that keeps it.
+// Rules: rules/memory/references.md §§7(1)-(8),10(1)-(6);
+// rules/memory/lifetime_analysis.md §§12.1,13.3,15.1,29.1-29.2.
+func (a *Analyzer) checkStoredReferences(target, value ast.Expression, destination Place) bool {
 	var origins []localReferenceOrigin
 	if origin, known := a.directReferenceOrigin(value); known {
 		origins = append(origins, origin)
@@ -65,12 +66,23 @@ func (a *Analyzer) checkReferenceStoreLifetime(target, value ast.Expression) boo
 	if len(origins) == 0 && !empty && typeContainsReference(typ, map[string]bool{}) {
 		origins = append(origins, localReferenceOrigin{Unknown: true, Token: expressionToken(value)})
 	}
+	return a.checkStoredOrigins(target, value, origins, destination)
+}
+
+// checkStoredOrigins requires every origin to cover the lifetime of the
+// externally reachable destination that keeps value.
+// Rules: rules/memory/references.md §§7(1)-(8),10(1)-(6);
+// rules/memory/lifetime_analysis.md §§12.1,13.3,15.1,29.1-29.2.
+func (a *Analyzer) checkStoredOrigins(target, value ast.Expression, origins []localReferenceOrigin, destination Place) bool {
 	for _, origin := range origins {
+		if a.noteEnvironmentStore(origin, destination) {
+			continue
+		}
 		sources := localOriginPlaces(origin)
 		proven := !origin.Unknown && len(sources) > 0
 		for _, source := range sources {
 			for _, dest := range placeOriginAlternatives(destination) {
-				proven = proven && referenceStoreOutlives(source, dest)
+				proven = proven && (referenceStoreOutlives(source, dest) || a.constructedFromCaller(source, dest))
 			}
 		}
 		if proven {
@@ -106,6 +118,18 @@ func (a *Analyzer) checkReferenceStoreLifetime(target, value ast.Expression) boo
 	return false
 }
 
+// externallyReachable reports storage that outlives the current invocation.
+// Rules: rules/memory/references.md §§7(1)-(8); rules/memory/lifetime_analysis.md §§12.1,13.3.
+func (a *Analyzer) externallyReachable(destination Place) bool {
+	for _, place := range placeOriginAlternatives(destination) {
+		symbol, known := a.symbols.lookup(place.Root)
+		if placeHasDereference(place) || place.RootKind == PlaceRootDeref || place.RootKind == PlaceRootReceiver || place.RootKind == PlaceRootStatic || (known && symbol.Parameter && typeCarriesReferenceOrigin(symbol.Type)) {
+			return true
+		}
+	}
+	return false
+}
+
 // referenceStoreOutlives accepts static origins or the same resolved storage
 // authority. Owned field/index projections share their containing lifetime;
 // dereferencing a reference field switches authority and cannot be erased by
@@ -135,6 +159,18 @@ func referenceStoreOutlives(source, destination Place) bool {
 		}
 	}
 	return samePlaceIdentity(source, destination)
+}
+
+// constructedFromCaller accepts a caller-owned referent stored in the instance
+// an init builds: the instance reaches the caller as the result of the
+// construction, whose summary keeps the borrow.
+// Rules: rules/declarations/impl.md §§15-16; rules/memory/lifetime_analysis.md §§14.7,28.
+func (a *Analyzer) constructedFromCaller(source, destination Place) bool {
+	if !a.currentFunctionMetadata.Initializer || destination.Root != "self" || placeHasDereference(destination) || source.AmbiguousProvenance {
+		return false
+	}
+	symbol, known := a.symbols.lookup(source.Root)
+	return known && symbol.Parameter && (typeCarriesReferenceOrigin(symbol.Type) || placeHasDereference(source))
 }
 
 // referenceStoreAuthority retains the full path through the last reference

@@ -2,7 +2,6 @@ package semantic
 
 import (
 	"os"
-	"strings"
 	"testing"
 
 	"sec/internal/layout"
@@ -90,14 +89,32 @@ func TestDynamicArrayReferenceObservations(t *testing.T) {
 	}
 }
 
-// Opaque reference parameters must not borrow the holder's storage identity
-// as the dynamic owner's backing identity.
+// An owner reached through a reference parameter has a backing domain of its
+// own, named by the parameter; the holder's storage and the referent's identity
+// stay unknown.
 // Rules: rules/compiler/semantic_ir.md — canonical resolved facts;
-// rules/mlir/packages/sec-mlir-dialect_package18.md — §§40-45.
-func TestDynamicArrayReferenceUnknownOwnerBoundary(t *testing.T) {
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§24,40-45.
+func TestDynamicArrayReferenceParameterOwner(t *testing.T) {
 	program, analyzer := sliceBoundaryInput(t, "semantic_ir/dynamic_references/opaque.sec")
 	module, err := Build(program, analyzer, BuildOptions{RequestedModule: "main", MaxPackage: 18})
-	if err == nil || module != nil || !strings.Contains(err.Error(), "without resolved owner/backing-domain facts") {
-		t.Fatalf("opaque reference invented owner facts: module=%v err=%v", module != nil, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, fn := range module.Functions {
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				if op.Kind != OpDynamicArrayElementPlace {
+					continue
+				}
+				found = true
+				if op.Place == nil || op.Place.BackingDomain == 0 || op.Place.Storage != 0 {
+					t.Errorf("element Place facts = %+v; want a backing domain and unknown storage", op.Place)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no element Place was built")
 	}
 }

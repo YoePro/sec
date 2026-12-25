@@ -1,0 +1,99 @@
+module main
+
+type R struct {
+    W: int,
+}
+
+let mut Freed := 0
+
+impl R {
+    free {
+        Freed = Freed * 10 + self.W
+    }
+}
+
+type Box[T] struct {
+    V: T,
+    K: R,
+    N: int,
+}
+
+fn Take(r: R) int {
+    return r.W
+}
+
+impl Box[T] {
+    init(-> v: T, flag: bool) {
+        self.V <- v
+        self.K = R { W: 1 }
+        self.N = 0
+        if flag {
+            self.N = Take(<-self.K)
+            self.K = R { W: 2 }
+        }
+        for _ in 0..<2 {
+            let old :<- self.K
+            self.K = R { W: old.W + 1 }
+        }
+        self.Bump()
+        self.N = Read(ref self.N) + 1
+    }
+
+    fn Bump() void {
+        self.N += self.K.W
+    }
+}
+
+fn Read(p: ref int) int {
+    return *p
+}
+
+type Small struct {
+    X: int,
+    Y: int,
+}
+
+impl Small {
+    property Sum: int {
+        get {
+            return self.X + self.Y
+        }
+        set value {
+            self.X = value
+        }
+    }
+
+    init() {
+        self.X = 1
+        self.Y = 2
+        self.Sum = 5
+        let whole := self
+        self.Y = whole.X + self.Sum
+    }
+}
+
+fn Run(flag: bool) int {
+    let b := new Box[int](7, flag)
+    return b.N * 10 + b.V
+}
+
+fn main() int {
+    if Run(true) != 67 {
+        return 1
+    }
+    if Freed != 1234 {
+        return 2
+    }
+    Freed = 0
+    if Run(false) != 47 {
+        return 3
+    }
+    if Freed != 123 {
+        return 4
+    }
+    let s := new Small()
+    if s.Y != 12 {
+        return s.Y
+    }
+    return 0
+}

@@ -48,7 +48,9 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 		return fb.lowerValueDereference(prefix)
 	}
 	if _, steps, ok := fb.referenceValuePath(expr); ok && len(steps) > 0 {
-		return fb.readReferenceValuePlace(expr)
+		if _, borrowed := analyzer.ResolvedReferencePlanOf(expr); !borrowed {
+			return fb.readReferenceValuePlace(expr)
+		}
 	}
 	if member, ok := expr.(*ast.MemberExpression); ok && member.Property != nil {
 		property := member.Property.Token
@@ -68,6 +70,14 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 			}
 			return fb.lowerTemporaryBorrow(expr, plan)
 		}
+		borrowed := expr
+		if reference, explicit := expr.(*ast.RefExpression); explicit && !plan.Implicit {
+			borrowed = reference.Value
+		}
+		if root, steps, returned := fb.referenceValuePath(borrowed); returned {
+			reference := &ast.RefExpression{Token: token, Mutable: plan.Facts.MutableAuthority, Value: borrowed}
+			return fb.lowerReturnedPathReborrow(reference, plan, root, steps)
+		}
 		if reference, explicit := expr.(*ast.RefExpression); explicit && !plan.Implicit {
 			if plans, steps, rooted, ok := fb.receiverFieldPath(reference.Value); rooted && (ok || fb.isReceiverSelf(reference.Value)) {
 				return fb.lowerReceiverFieldReborrow(reference, plan, plans, steps)
@@ -80,6 +90,22 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 			if plans, steps, rooted, ok := fb.receiverFieldPath(expr); rooted && (ok || fb.isReceiverSelf(expr)) {
 				implicit := &ast.RefExpression{Token: token, Mutable: plan.Facts.MutableAuthority, Value: expr}
 				return fb.lowerReceiverFieldReborrow(implicit, plan, plans, steps)
+			}
+		}
+		if !plan.Reborrow {
+			// The same borrow of a path that passes an element.
+			reference, explicit := expr.(*ast.RefExpression)
+			if explicit == plan.Implicit {
+				reference = nil
+			} else if !explicit {
+				reference = &ast.RefExpression{Token: token, Mutable: plan.Facts.MutableAuthority, Value: expr}
+			}
+			if reference != nil && fb.receiverElementPath(reference.Value) {
+				place, mutable, err := fb.receiverElementPlace(reference.Value)
+				if err != nil {
+					return builtValue{}, err
+				}
+				return fb.emitSubplaceReborrow(reference, plan, place, mutable, fb.references[fb.receiver.id])
 			}
 		}
 		if reference, explicit := expr.(*ast.RefExpression); explicit && !plan.Implicit {
@@ -165,6 +191,9 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 					return builtValue{}, errNotReference
 				}
 			}
+		}
+		if value, contained, err := fb.sharedFieldReference(expr); contained || err != nil {
+			return value, err
 		}
 		return builtValue{}, fb.unsupported("reference value without a resolved reference plan or use", token)
 	}
@@ -281,7 +310,7 @@ func (fb *functionBuilder) lowerBorrowPlace(reference *ast.RefExpression, plan s
 			}
 		case *ast.IndexExpression:
 			if dynamicPlan, dynamic := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(step); dynamic {
-				return fb.dynamicArrayElementBorrowPlace(reference, step, dynamicPlan, len(steps))
+				return fb.dynamicArrayElementBorrowPlace(reference, step, dynamicPlan)
 			}
 			indexPlan, ok := fb.owner.analyzer.ResolvedArrayIndexPlanOf(step)
 			if !ok || projection.Kind != sema.PlaceIndex {
@@ -310,7 +339,7 @@ func (fb *functionBuilder) lowerBorrowPlace(reference *ast.RefExpression, plan s
 	return place, nil
 }
 
-// projectPlace applies already validated field and fixed-array element steps
+// projectPlace applies already validated field and array element steps
 // to a Place, preserving its authority; projections holds the resolved Place
 // projections the steps correspond to, aligned at their end.
 func (fb *functionBuilder) projectPlace(steps []ast.Expression, projections []sema.PlaceProjection, place builtValue, mutable bool, facts *PlaceMetadata) (builtValue, error) {
@@ -333,6 +362,15 @@ func (fb *functionBuilder) projectPlace(steps []ast.Expression, projections []se
 			placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: fieldType, Mutable: mutable})
 			place = fb.placeResult(Operation{Kind: OpPlaceField, Operands: []ValueID{place.id}, StructField: StructFieldID(resolved.FieldID), Place: facts, Location: location(step.Token)}, placeType)
 		case *ast.IndexExpression:
+			if dynamic, ok := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(step); ok && projection.Kind == sema.PlaceIndex {
+				array := place
+				var err error
+				place, err = fb.dynamicElementPlaceOf(step, dynamic, func() (builtValue, error) { return array, nil })
+				if err != nil {
+					return builtValue{}, err
+				}
+				continue
+			}
 			indexPlan, ok := fb.owner.analyzer.ResolvedArrayIndexPlanOf(step)
 			if !ok || projection.Kind != sema.PlaceIndex {
 				return builtValue{}, fb.unsupported("element Place without a resolved fixed-array index plan", step.Token)

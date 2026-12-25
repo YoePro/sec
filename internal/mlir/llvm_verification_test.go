@@ -20,6 +20,8 @@ func TestTranslatedLLVMVerification(t *testing.T) {
 		{"triple", "aarch64-unknown-linux-gnu", "e-p:64:64", "exit 0", "target triple differs"},
 		{"layout", "x86_64-pc-linux-gnu", "e-p:32:32", "exit 0", "data layout differs"},
 		{"bad IR", "x86_64-pc-linux-gnu", "e-p:64:64", "echo invalid-llvm >&2; exit 1", "invalid-llvm"},
+		{"target without a backend", "x86_64-pc-linux-gnu", "e-p:64:64", "exit 0", ""},
+		{"bad IR without a backend", "x86_64-pc-linux-gnu", "e-p:64:64", "echo invalid-llvm >&2; exit 1", "invalid-llvm"},
 		{"missing verifier", "x86_64-pc-linux-gnu", "e-p:64:64", "", "requires llc beside"},
 		{"translator failure", "x86_64-pc-linux-gnu", "e-p:64:64", "exit 0", "translation refused"},
 	} {
@@ -42,7 +44,14 @@ func TestTranslatedLLVMVerification(t *testing.T) {
 				t.Fatal(err)
 			}
 			if test.script != "" {
-				if err := os.WriteFile(filepath.Join(dir, "llc"), []byte("#!/bin/sh\n[ \"$1\" = '-disable-verify=false' ] || exit 2\n[ \"$2\" = '-filetype=null' ] || exit 2\n"+test.script+"\n"), 0700); err != nil {
+				// A build without the target's backend refuses it; the IR is
+				// then verified for x86 of the same width, before code selection.
+				noBackend, second := "", "-filetype=null"
+				if strings.HasSuffix(test.name, "without a backend") {
+					noBackend = "[ \"$1\" = '-mtriple=x86_64-unknown-linux-gnu' ] || { echo \"error: unable to get target for 'x', see --version\" >&2; exit 1; }\nshift\n"
+					second = "-stop-after=pre-isel-intrinsic-lowering"
+				}
+				if err := os.WriteFile(filepath.Join(dir, "llc"), []byte("#!/bin/sh\n"+noBackend+"[ \"$1\" = '-disable-verify=false' ] || exit 2\n[ \"$2\" = '"+second+"' ] || exit 2\n"+test.script+"\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}

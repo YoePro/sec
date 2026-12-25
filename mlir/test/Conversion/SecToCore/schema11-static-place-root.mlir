@@ -35,7 +35,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // INTEGER: "sec.place.static"() {{.*}}global = @sec_static_1
 // INTEGER: "sec.place.static"() {{.*}}global = @sec_static_2
 // STATIC: error: the Sec MLIR -> LLVM track does not lower reference-dependent static storage yet
-// LLVM: llvm.func @sec_fn_0() -> !llvm.ptr
+// LLVM: llvm.func hidden @sec_fn_0() -> !llvm.ptr
 // LLVM-NEXT: llvm.mlir.addressof @sec_static_1
-// LLVM: llvm.func @sec_fn_1() -> !llvm.ptr
+// LLVM: llvm.func hidden @sec_fn_1() -> !llvm.ptr
 // LLVM-NEXT: llvm.mlir.addressof @sec_static_2

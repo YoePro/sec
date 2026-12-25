@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"sort"
 
 	"sec/internal/ast"
 )
@@ -23,6 +24,17 @@ func recordInputStatements(file string, statements []ast.Statement) {
 	for _, statement := range statements {
 		inputStatementFiles[statement] = path
 	}
+}
+
+// sortInputStatementsByFile orders the input program by source path. The order
+// of the command line and of sibling discovery then never decides which of two
+// conflicting declarations is reported.
+// Rules: rules/projects/modules.md — "Source directory and module membership"
+// (source file order carries no meaning).
+func sortInputStatementsByFile(program *ast.Program) {
+	sort.SliceStable(program.Statements, func(i, j int) bool {
+		return inputStatementFiles[program.Statements[i]] < inputStatementFiles[program.Statements[j]]
+	})
 }
 
 // dropImportedInputFiles removes from program the input statements whose file

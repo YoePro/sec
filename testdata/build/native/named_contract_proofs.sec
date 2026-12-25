@@ -26,6 +26,7 @@ fn Classify(v: int) int {
                             if kind == ContractKind.Odd && index == 2 { return 32 }
                             return 9998
                         }
+                        ContractError.Arithmetic(_) => return 9997
                     }
                 }
                 _ => return 9999

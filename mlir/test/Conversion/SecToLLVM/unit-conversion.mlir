@@ -12,7 +12,7 @@
 // CHECK: arith.divsi
 // CHECK: arith.mulf
 // CHECK: return
-// LLVM-LABEL: llvm.func @sec_fn_0
+// LLVM-LABEL: llvm.func hidden @sec_fn_0
 // LLVM-NOT: sec.unit.
 // LLVM: llvm.sdiv
 // LLVM: llvm.fmul

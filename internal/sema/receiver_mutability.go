@@ -54,6 +54,8 @@ func (a *Analyzer) resolveImplMethodReceiverMutability(program *ast.Program) {
 		}
 	}
 
+	a.resolvePropertyFootprints(program)
+	a.mutableReferenceCallees = nil
 	for _, method := range methods {
 		if method.Accessor != nil {
 			method.Accessor.ReceiverMutable = false
@@ -374,8 +376,8 @@ func (a *Analyzer) expressionCallsMutableTargetMethod(expr ast.Expression, targe
 			}
 		}
 	case *ast.MemberExpression:
-		if receiver, ok := expr.Object.(*ast.Identifier); ok && receiver.Value == "self" && expr.Property != nil {
-			if property, found := a.lookupResolvedProperty(target, expr.Property.Value); found && !property.Static && property.GetterCallable != nil && property.GetterCallable.ReceiverMutable {
+		if owner, ok := a.receiverPathType(expr.Object, target, shadowed); ok && expr.Property != nil {
+			if property, found := a.lookupResolvedProperty(dereferenceType(owner), expr.Property.Value); found && !property.Static && property.GetterCallable != nil && property.GetterCallable.ReceiverMutable {
 				return true
 			}
 		}
@@ -385,6 +387,13 @@ func (a *Analyzer) expressionCallsMutableTargetMethod(expr ast.Expression, targe
 	case *ast.SliceExpression:
 		return a.expressionCallsMutableTargetMethod(expr.Left, target, shadowed) || a.expressionCallsMutableTargetMethod(expr.Start, target, shadowed) || a.expressionCallsMutableTargetMethod(expr.End, target, shadowed)
 	case *ast.RefExpression:
+		if expr.Mutable {
+			// `ref mut self.lines[i].count` hands out mutable access to the
+			// receiver's own storage (borrowing.md § 7).
+			if _, stored := a.receiverPathType(expr.Value, target, shadowed); stored {
+				return true
+			}
+		}
 		return a.expressionCallsMutableTargetMethod(expr.Value, target, shadowed)
 	case *ast.ArrayLiteral:
 		for _, element := range expr.Elements {
@@ -440,9 +449,11 @@ func (a *Analyzer) matchWritesTargetMember(match *ast.MatchExpression, target Ty
 			continue
 		}
 		armShadowed := shadowed
-		if arm.Pattern != nil && arm.Pattern.Binding != nil && arm.Pattern.Binding.Name != nil {
+		if bindings := arm.Pattern.Bindings(); len(bindings) != 0 {
 			armShadowed = copyBoolMap(shadowed)
-			armShadowed[arm.Pattern.Binding.Name.Value] = true
+			for _, binding := range bindings {
+				armShadowed[binding.Name.Value] = true
+			}
 		}
 		if a.expressionCallsMutableTargetMethod(arm.Guard, target, armShadowed) || a.expressionCallsMutableTargetMethod(arm.Body, target, armShadowed) ||
 			arm.ReturnBody != nil && a.expressionCallsMutableTargetMethod(arm.ReturnBody.Value, target, armShadowed) ||
@@ -458,8 +469,8 @@ func (a *Analyzer) matchWritesTargetMember(match *ast.MatchExpression, target Ty
 // Rules: rules/declarations/impl.md — §8; rules/memory/borrowing.md — §7.
 func (a *Analyzer) tryHandlerWritesTargetMember(handler *ast.TryHandler, target Type, shadowed map[string]bool) bool {
 	inner := copyBoolMap(shadowed)
-	if handler.ErrPattern != nil && handler.ErrPattern.Binding != nil && handler.ErrPattern.Binding.Name != nil {
-		inner[handler.ErrPattern.Binding.Name.Value] = true
+	for _, binding := range handler.ErrPattern.Bindings() {
+		inner[binding.Name.Value] = true
 	}
 	if pattern, ok := handler.Pattern.(*ast.ErrExpression); ok {
 		if name, named := pattern.Value.(*ast.Identifier); named {
@@ -477,6 +488,9 @@ func (a *Analyzer) tryHandlerWritesTargetMember(handler *ast.TryHandler, target 
 // Rules: rules/declarations/impl.md — §8; rules/declarations/properties.md — §8;
 // rules/memory/borrowing.md — §7.
 func (a *Analyzer) callRequiresMutableTargetReceiver(call *ast.CallExpression, target Type, shadowed map[string]bool) bool {
+	if a.passesReceiverStorageMutably(call, target, shadowed) {
+		return true
+	}
 	if name, bare := call.Callee.(*ast.Identifier); bare {
 		// A bare method name calls it on the implicit self (impl.md § 8).
 		if shadowed[name.Value] {
@@ -503,6 +517,9 @@ func (a *Analyzer) callRequiresMutableTargetReceiver(call *ast.CallExpression, t
 		}
 		receiver = dereferenceType(receiver)
 	}
+	if receiver.Name == "Arena" && isArenaOperation(member.Property.Value) {
+		return true
+	}
 	name, _, _ := strings.Cut(receiver.Name, "[")
 	for _, function := range a.functions[name+"."+member.Property.Value] {
 		if function.ImplTarget == name && function.ReceiverMutable {
@@ -520,8 +537,59 @@ func (a *Analyzer) callRequiresMutableTargetReceiver(call *ast.CallExpression, t
 	return known.MutatesReceiver()
 }
 
+// passesReceiverStorageMutably reports a call that lends storage of the
+// receiver to a `ref mut` parameter without a marker (`Add(self.count)`).
+// Overloads are not resolved yet, so a callee of the same name whose parameter
+// takes exactly that type decides.
+// Rules: rules/memory/borrowing.md — §§ 7, 15.2; rules/declarations/impl.md — § 8.
+func (a *Analyzer) passesReceiverStorageMutably(call *ast.CallExpression, target Type, shadowed map[string]bool) bool {
+	name := ""
+	switch callee := call.Callee.(type) {
+	case *ast.Identifier:
+		name = callee.Value
+	case *ast.MemberExpression:
+		if callee.Property != nil {
+			name = callee.Property.Value
+		}
+	}
+	if a.mutableReferenceCallees == nil {
+		a.mutableReferenceCallees = map[string][]Function{}
+		for _, functions := range a.functions {
+			for _, function := range functions {
+				for _, parameter := range function.Parameters {
+					if parameter.Type.Kind == ReferenceType && parameter.Type.ReferenceMutable {
+						short := function.Name[strings.LastIndex(function.Name, ".")+1:]
+						a.mutableReferenceCallees[short] = append(a.mutableReferenceCallees[short], function)
+						break
+					}
+				}
+			}
+		}
+	}
+	for _, function := range a.mutableReferenceCallees[name] {
+		if len(function.Parameters) != len(call.Arguments) {
+			continue
+		}
+		for index, parameter := range function.Parameters {
+			if parameter.Type.Kind != ReferenceType || !parameter.Type.ReferenceMutable || parameter.Type.Element == nil {
+				continue
+			}
+			argument, stored := a.receiverPathType(call.Arguments[index], target, shadowed)
+			if !stored {
+				continue
+			}
+			argument, wanted := dereferenceType(argument), *parameter.Type.Element
+			elements := wanted.Kind == SliceType && argument.Kind == ArrayType && argument.Element != nil && wanted.Element != nil && sameConcreteType(*argument.Element, *wanted.Element)
+			if wanted.Kind == GenericType || wanted.Kind == InterfaceType || elements || sameConcreteType(argument, wanted) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // receiverPathType is the declared type of self, an implicit receiver field, or
-// a path of stored fields and elements below them.
+// a path of stored fields, elements and ranges below them.
 // Rules: rules/declarations/impl.md — §8; rules/declarations/names_scopes_visibility.md — §17.
 func (a *Analyzer) receiverPathType(expr ast.Expression, target Type, shadowed map[string]bool) (Type, bool) {
 	field := func(owner Type, name string) (Type, bool) {
@@ -562,6 +630,11 @@ func (a *Analyzer) receiverPathType(expr ast.Expression, target Type, shadowed m
 		}
 		if count := len(owner.TypeArgs); count != 0 && (owner.Name == "list" || owner.Name == "map") {
 			return owner.TypeArgs[count-1], true
+		}
+	case *ast.SliceExpression:
+		owner, ok := a.receiverPathType(expr.Left, target, shadowed)
+		if owner = dereferenceType(owner); ok && (owner.Kind == ArrayType || owner.Kind == SliceType) && owner.Element != nil {
+			return Type{Kind: SliceType, Element: owner.Element}, true
 		}
 	}
 	return Type{}, false

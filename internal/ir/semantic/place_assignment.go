@@ -155,22 +155,19 @@ func (fb *functionBuilder) mayWriteStorage(expr ast.Expression) bool {
 	return true
 }
 
-// storedRootPlace is the mutable Place of a trivially stored root: a static,
-// a mutable local or a defer capture.
+// storedRootPlace is the mutable Place of a stored root: a static, whose owned
+// parts are replaced in place, or a trivially stored mutable local or defer
+// capture.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 34, 64.
 func (fb *functionBuilder) storedRootPlace(root *ast.Identifier) (builtValue, error) {
 	if static, isStatic, err := fb.staticOfIdentifier(root); isStatic {
 		if err != nil {
 			return builtValue{}, err
 		}
-		if !static.Mutable || !fb.storageAllowed(static.Type) {
+		if !static.Mutable || !fb.storageAllowed(static.Type) && !fb.owner.lowersOwnership() {
 			return builtValue{}, fb.unsupported("element write to an immutable or non-trivial static", root.Token)
 		}
-		resolved, ok := fb.owner.analyzer.ResolvedPlaceOf(root)
-		if !ok {
-			return builtValue{}, fmt.Errorf("static root %s has no resolved Place", root.Value)
-		}
-		return fb.staticRootPlace(static, resolved, location(root.Token)), nil
+		return fb.staticPlaceOf(root)
 	}
 	place, mutable, err := fb.bindingRootPlace(root)
 	if err != nil {
@@ -180,4 +177,19 @@ func (fb *functionBuilder) storedRootPlace(root *ast.Identifier) (builtValue, er
 		return builtValue{}, fb.unsupported("element path without owned storage or a receiver root", root.Token)
 	}
 	return place, nil
+}
+
+// staticPlaceOf is the root Place of the static a name denotes, with the
+// authority of its declaration.
+// Rules: rules/declarations/static.md — §§ 2, 15-16.
+func (fb *functionBuilder) staticPlaceOf(root *ast.Identifier) (builtValue, error) {
+	static, isStatic, err := fb.staticOfIdentifier(root)
+	if err != nil {
+		return builtValue{}, err
+	}
+	resolved, ok := fb.owner.analyzer.ResolvedPlaceOf(root)
+	if !isStatic || !ok {
+		return builtValue{}, fmt.Errorf("static root %s has no resolved Place", root.Value)
+	}
+	return fb.staticRootPlace(static, resolved, location(root.Token)), nil
 }

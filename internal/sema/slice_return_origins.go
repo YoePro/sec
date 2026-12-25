@@ -13,9 +13,11 @@ import (
 // never proof that separate calls evaluate the same range.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§26–30,66–69;
 // rules/memory/borrowing.md — §§12,14.3–14.4.
-func (a *Analyzer) composeReturnedOriginPlace(base Place, projections []PlaceProjection, site *ast.CallExpression, path string) Place {
+func (a *Analyzer) composeReturnedOriginPlace(base Place, projections []PlaceProjection, site ast.Expression, path string) Place {
 	for index, original := range projections {
 		p := clonePlaceProjection(original)
+		// The callee's bindings have other values in every call.
+		p.symbolic = nil
 		if index == 0 && p.Kind == PlaceDereference {
 			base.Type = dereferenceType(base.Type)
 			continue
@@ -31,7 +33,7 @@ func (a *Analyzer) composeReturnedOriginPlace(base Place, projections []PlacePro
 			if p.SliceStart != nil && p.SliceEnd != nil {
 				p.DynamicRange = 0
 			} else if p.DynamicRange != 0 && site != nil {
-				loc := sourceTokenLocation(site.Token)
+				loc := sourceTokenLocation(expressionToken(site))
 				p.DynamicRange = a.placeIdentities.sliceRange(fmt.Sprintf("return-slice:%s:%d:%d:%s:%d", loc.File, loc.Line, loc.Column, path, index))
 			}
 			base.Projections = appendSliceProjection(base.Projections, p)

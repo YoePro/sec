@@ -333,7 +333,7 @@ func (fb *functionBuilder) dereferencedSource(place ValueID) (builtValue, bool) 
 			typ, known := fb.valueType(op.Operands[0])
 			return builtValue{id: op.Operands[0], typ: typ}, known
 		}
-		if op.Kind != OpPlaceField && op.Kind != OpPlaceArrayElement && op.Kind != OpPlaceUnionPayload {
+		if op.Kind != OpPlaceField && op.Kind != OpPlaceArrayElement && op.Kind != OpDynamicArrayElementPlace && op.Kind != OpPlaceUnionPayload {
 			return builtValue{}, false
 		}
 		place = op.Operands[0]
@@ -353,4 +353,21 @@ func (fb *functionBuilder) definitionOf(id ValueID) (Operation, bool) {
 		}
 	}
 	return Operation{}, false
+}
+
+// referenceCallResult emits a call whose result is a reference with the
+// caller-side facts Sema instantiated for it.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 61-62.
+func (fb *functionBuilder) referenceCallResult(op Operation, ret TypeID, returned sema.Type, facts sema.ReferenceFacts) builtValue {
+	ownership := OwnershipSharedReference
+	if returned.ReferenceMutable {
+		ownership = OwnershipMutableReference
+	}
+	metadata := referenceMetadataOf(facts)
+	value := fb.newValue(ret, ownership, op.Location)
+	op.Results = []Value{value}
+	op.Reference = metadata
+	fb.emit(op)
+	fb.recordReference(value.ID, metadata)
+	return builtValue{id: value.ID, typ: ret}
 }

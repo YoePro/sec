@@ -61,7 +61,7 @@ func (fb *functionBuilder) bindMatchFields(subjectExpr ast.Expression, subject b
 		var value builtValue
 		switch field.Action {
 		case sema.MatchBindingCopyTrivial:
-			if subjectPlace != nil && subjectPlace.mutable && fb.variantGuard != 0 {
+			if subjectPlace != nil && (subjectPlace.mutable || subjectPlace.observed) && fb.variantGuard != 0 {
 				// A stored subject is read in place: its payload Place on the
 				// proven variant path, then the field (P17-37).
 				payload, found := variantPayloadType(fb.owner.module, subject.typ, variantIndex)
@@ -69,16 +69,23 @@ func (fb *functionBuilder) bindMatchFields(subjectExpr ast.Expression, subject b
 					restore()
 					return nil, nil, fb.unsupported("named-field binding without a payload Place type", field.Identifier.Token)
 				}
-				owned, _, _ := fb.storedSubject(subjectExpr)
+				facts := subjectPlace.facts
+				if owned, _, stored := fb.storedSubject(subjectExpr); stored {
+					facts = *placeMetadataOf(owned.place)
+				}
+				facts.VariantProven = true
 				container := subjectPlace.place
 				if errorArm {
 					container = fb.errorArm.place
 				}
-				payloadPlace := fb.storedPayloadPlace(owned, container, variantIndex, payload, field.Identifier.Token)
+				payloadPlace := fb.placeResult(Operation{
+					Kind: OpPlaceUnionPayload, Operands: []ValueID{container.id}, UnionVariant: variantIndex,
+					VariantGuard: fb.variantGuard, Place: &facts, Location: location(field.Identifier.Token),
+				}, fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: payload, Mutable: subjectPlace.mutable}))
 				fieldPlace := fb.placeResult(Operation{
 					Kind: OpPlaceField, Operands: []ValueID{payloadPlace.id}, StructField: StructFieldID(fieldIndex),
 					Location: location(field.Identifier.Token),
-				}, fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: fieldType, Mutable: true}))
+				}, fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: fieldType, Mutable: subjectPlace.mutable}))
 				value = fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{fieldPlace.id}, Location: location(field.Identifier.Token)}, fieldType)
 				break
 			}
@@ -113,9 +120,11 @@ func (fb *functionBuilder) bindMatchFields(subjectExpr ast.Expression, subject b
 	return restore, borrows, nil
 }
 
-// borrowMatchField borrows one payload field of a subject rooted at a local
-// binding or by-value parameter. Sema's plan Place ends in the payload and
-// field projections; the union Place is the plan's prefix.
+// borrowMatchField borrows one payload field of a match subject. Sema's plan
+// Place ends in the payload and field projections; the union Place is the
+// plan's prefix.
+// Rules: rules/memory/borrowing.md — § 12(5);
+// rules/control-flow/flowcontrol_match.md — § 14.
 func (fb *functionBuilder) borrowMatchField(subjectExpr ast.Expression, subject builtValue, subjectPlace *matchSubjectPlace, armPlan sema.ResolvedMatchArm, field sema.ResolvedMatchFieldBinding, fieldIndex int, fieldType TypeID) (builtValue, error) {
 	token := field.Identifier.Token
 	plan, ok := fb.owner.analyzer.ResolvedReferencePlanOf(field.Identifier)
@@ -128,28 +137,14 @@ func (fb *functionBuilder) borrowMatchField(subjectExpr ast.Expression, subject 
 	if fb.variantGuard == 0 {
 		return builtValue{}, fb.unsupported("borrowed named field without an active-variant test", token)
 	}
-	// A subject held in storage (a mutable owned local, or a fresh subject in
-	// compiler storage) is borrowed through the Place it was observed from.
-	stored := subjectPlace != nil && fb.storedSubjectExpr(subjectExpr)
-	if _, _, rooted, _ := fb.receiverFieldPath(subjectExpr); rooted || subjectPlace != nil && !stored || plan.Reborrow || plan.Implicit {
-		return builtValue{}, fb.unsupported("borrowed named field of a subject reached through the receiver, elements or a reference", token)
-	}
 	projections := plan.Place.Projections
 	if len(projections) < 2 || projections[len(projections)-1].Canonical() != sema.CanonicalProjectionField {
 		return builtValue{}, fb.unsupported("borrowed named field without a resolved payload field Place", token)
 	}
-	unionPlan := plan
-	unionPlan.Place.Projections = append([]sema.PlaceProjection(nil), projections[:len(projections)-1]...)
 	reference := &ast.RefExpression{Token: token, Value: field.Identifier, Mutable: field.Action == sema.MatchBindingBorrowMutable}
-	var unionPlace builtValue
-	var mutable bool
-	if stored {
-		unionPlace, mutable = subjectPlace.place, subjectPlace.mutable
-	} else {
-		var err error
-		if unionPlace, mutable, err = fb.localSubjectPlace(subjectExpr, reference, unionPlan, true); err != nil {
-			return builtValue{}, err
-		}
+	unionPlace, mutable, err := fb.borrowedFieldSubject(subjectExpr, subjectPlace, reference, plan)
+	if err != nil {
+		return builtValue{}, err
 	}
 	placeType, ok := fb.owner.module.Types.Lookup(unionPlace.typ)
 	if !ok || placeType.Kind != TypePlace || placeType.Element != subject.typ {
@@ -174,6 +169,49 @@ func (fb *functionBuilder) borrowMatchField(subjectExpr ast.Expression, subject 
 		Place: placeMetadataOf(plan.Place), Location: location(token),
 	}, fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: fieldType, Mutable: mutable}))
 	return fb.emitBorrow(reference, plan, fieldPlace)
+}
+
+// borrowedFieldSubject is the union Place whose payload field is borrowed: the
+// Place the subject was read from when it lies in storage or behind elements
+// or a reference, a stored field of the receiver, or a path below a local.
+// Rules: rules/memory/borrowing.md — § 12(5);
+// rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 44, 71.
+func (fb *functionBuilder) borrowedFieldSubject(subjectExpr ast.Expression, subjectPlace *matchSubjectPlace, reference *ast.RefExpression, plan sema.ResolvedReferencePlan) (builtValue, bool, error) {
+	if subjectPlace != nil {
+		return subjectPlace.place, subjectPlace.mutable, nil
+	}
+	if plans, steps, rooted, ok := fb.receiverFieldPath(subjectExpr); rooted && !plan.Implicit {
+		if !ok {
+			return builtValue{}, false, fb.unsupported("borrowed named field of the receiver itself", reference.Token)
+		}
+		return fb.receiverPlace(plans, steps)
+	}
+	if plan.Reborrow || plan.Implicit {
+		return builtValue{}, false, fb.unsupported("borrowed named field of a subject reached through a reference", reference.Token)
+	}
+	return fb.localSubjectPlace(subjectExpr, reference, payloadPlan(plan), true)
+}
+
+// payloadPlan is the plan of a borrowed payload field shortened to the payload
+// that holds the field.
+// Rules: rules/memory/borrowing.md — § 12(5).
+func payloadPlan(plan sema.ResolvedReferencePlan) sema.ResolvedReferencePlan {
+	projections := plan.Place.Projections
+	if len(projections) != 0 {
+		plan.Place.Projections = append([]sema.PlaceProjection(nil), projections[:len(projections)-1]...)
+	}
+	return plan
+}
+
+// borrowedFieldBinding is the first named-field binding of an arm that borrows.
+// Rules: rules/memory/borrowing.md — § 12(5).
+func borrowedFieldBinding(arm sema.ResolvedMatchArm) (sema.ResolvedMatchFieldBinding, bool) {
+	for _, field := range arm.FieldBindings {
+		if field.Action == sema.MatchBindingBorrowShared || field.Action == sema.MatchBindingBorrowMutable {
+			return field, true
+		}
+	}
+	return sema.ResolvedMatchFieldBinding{}, false
 }
 
 // storedSubjectExpr reports a subject held in owner or compiler storage.

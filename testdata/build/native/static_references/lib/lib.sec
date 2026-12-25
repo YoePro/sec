@@ -1,0 +1,48 @@
+module lib
+
+import "store"
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+
+let mut Count := 4
+let mut _slots: int[3] := [7, 8, 9]
+let mut _at := Point { X: 1, Y: 2 }
+let Zero := Point { X: 0, Y: 5 }
+
+type Meter struct {
+    N: int,
+}
+
+impl Meter {
+    static let mut Total := 60
+    static fn Sum() ref int {
+        return ref Meter.Total
+    }
+}
+
+fn Counter() ref int {
+    return ref Count
+}
+fn Edit() ref mut int {
+    return ref mut Count
+}
+fn Origin() ref Point {
+    return ref Zero
+}
+fn Height() ref mut int {
+    return ref mut _at.Y
+}
+fn Slot(i: int) ref mut int {
+    return ref mut _slots[i]
+}
+fn Deep() ref int {
+    return store.Level()
+}
+fn Bump() void {
+    Count += 1
+    _slots[1] += 1
+    store.Raise()
+}

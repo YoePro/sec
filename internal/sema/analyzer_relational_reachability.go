@@ -158,6 +158,8 @@ func (a *Analyzer) recordPathConditionFact(condition ast.Expression, holds bool)
 			condition = negated
 		} else if negated, ok := a.negatedArenaHeadroomCondition(condition); ok {
 			condition = negated
+		} else if negated, ok := a.negatedStringCondition(condition); ok {
+			condition = negated
 		} else if a.pureIntegerCondition(condition) {
 			condition = negatedIntegerCondition(condition)
 		} else {
@@ -198,8 +200,17 @@ func (a *Analyzer) enterLoopBodyFacts() {
 // inside a lambda or spawn, whose captures may interleave with the enclosing
 // path, and never the place of a `.Ptr` raw address. Local shadowing is not permitted, so a name identifies one binding of
 // the function.
-func stableBindingsOf(function *ast.FunctionDeclaration) map[string]bool {
-	return bindingStabilityOf(function, true)
+// A binding a call can write through an unmarked `ref mut` argument is not
+// stable either.
+// Rules: rules/compiler/compiler_analysis.md — §§ 14, 18(2).
+func (a *Analyzer) stableBindingsOf(function *ast.FunctionDeclaration) map[string]bool {
+	stable := bindingStabilityOf(function, true)
+	if len(stable) != 0 {
+		for name := range a.implicitlyBorrowedNames(function) {
+			delete(stable, name)
+		}
+	}
+	return stable
 }
 
 // versionTrackedBindingsOf names the parameters and locals whose every write

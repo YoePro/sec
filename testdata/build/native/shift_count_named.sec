@@ -1,0 +1,37 @@
+module main
+
+// A shift count keeps its own named integer type.
+type W uint8
+type N int range 0..7
+type M uint16
+fn F(v: W, n: M) W {
+    return v << n
+}
+fn G(v: int32, n: N) int32 {
+    let mut x := v
+    x >>= n
+    return x
+}
+fn T(v: int, n: W) int {
+    let r := try (v << n) {
+        Err(_) => {
+            return -1
+        }
+    }
+    return r
+}
+fn main() int {
+    if int(F(3, 2)) != 12 {
+        return 1
+    }
+    if G(-16, 2) != -4 {
+        return 2
+    }
+    if T(1, 4) != 16 {
+        return 3
+    }
+    if T(1, 64) != -1 {
+        return 4
+    }
+    return 0
+}

@@ -6,13 +6,13 @@
 // mutable RawPtr binding is one pointer stack slot and equality is pointer
 // icmp (§ 16).
 // CHECK-NOT: "sec.
-// CHECK-LABEL: llvm.func @address
+// CHECK-LABEL: llvm.func hidden @address
 // CHECK-SAME: (%{{.*}}: !llvm.ptr) -> i64
 // CHECK: llvm.ptrtoint %{{.*}} : !llvm.ptr to i64
-// CHECK-LABEL: llvm.func @data
+// CHECK-LABEL: llvm.func hidden @data
 // CHECK: %[[DATA:.*]] = llvm.extractvalue %{{.*}}[0] : !llvm.struct<(ptr, i64)>
 // CHECK: llvm.call @address(%[[DATA]])
-// CHECK-LABEL: llvm.func @same
+// CHECK-LABEL: llvm.func hidden @same
 // CHECK: %[[SLOT:.*]] = llvm.alloca %{{.*}} x !llvm.ptr
 // CHECK: llvm.store %{{.*}}, %[[SLOT]] : !llvm.ptr, !llvm.ptr
 // CHECK: %[[LOADED:.*]] = llvm.load %[[SLOT]] : !llvm.ptr -> !llvm.ptr

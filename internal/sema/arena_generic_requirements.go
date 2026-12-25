@@ -92,7 +92,8 @@ func (a *Analyzer) recordGenericInstantiation(function Function, call lexer.Toke
 //   - rules/declarations/generics.md — template checking and specialization
 func (a *Analyzer) validateArenaGenericRequirements() {
 	reported := map[string]bool{}
-	a.walkConcreteGenericRequirements(func(template sourceTokenKey, substitution map[string]Type, call lexer.Token) {
+	a.walkConcreteGenericRequirements(func(demand concreteGenericRequirement) {
+		template, substitution, call := demand.template, demand.substitution, demand.call
 		for _, requirement := range a.arenaGenericRequirements[template] {
 			element := substituteGenericType(requirement.element, substitution)
 			if typeMentionsGenericParameter(element) {
@@ -113,6 +114,7 @@ func (a *Analyzer) validateArenaGenericRequirements() {
 			if len(a.errors) > before {
 				a.errors[len(a.errors)-1].RelatedLabel = "generic Arena allocation"
 			}
+			a.attachInstantiationTrace(before, demand.trace)
 		}
 	})
 }
@@ -138,6 +140,9 @@ func arenaAllocationElementFailure(method string, element Type) (string, string,
 	return "", "", "", false
 }
 
+// nonConvergingSpecializationHelp explains every growing specialization cycle.
+const nonConvergingSpecializationHelp = "Each specialization of this template demands one with a larger argument, so monomorphization never reaches a finite set. Pass the growing value through a non-generic type, or restructure the recursion so the generic arguments stay the same."
+
 // reportNonConvergingSelfSpecialization rejects a template that calls itself
 // with a parameter replaced by a type properly containing that parameter, such
 // as Grow[T] calling Grow[Box[T]]: every specialization then demands a new,
@@ -159,7 +164,7 @@ func (a *Analyzer) reportNonConvergingSelfSpecialization(instantiation genericIn
 			continue
 		}
 		a.addErrorAtTokenWithMetadata(instantiation.call, diagnostics.NonConvergingSpecialization,
-			"Each specialization of this template demands one with a larger argument, so monomorphization never reaches a finite set. Pass the growing value through a non-generic type, or restructure the recursion so the generic arguments stay the same.",
+			nonConvergingSpecializationHelp,
 			"recursive call to %s specializes %s as %s, which contains %s; the specializations never converge",
 			instantiation.function.Name, name, typeDisplayName(typ), name)
 		return true

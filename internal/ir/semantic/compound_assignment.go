@@ -103,7 +103,8 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 		if err != nil {
 			return builtValue{}, err
 		}
-		return fb.emitFixedScaleDecimal(resolved, []builtValue{current, value}, strings.TrimSuffix(stmt.Operator, "="), location(stmt.Token), nil, nil, nil)
+		check, _, _ := fb.constrainedUpdatePoint(stmt)
+		return fb.emitFixedScaleDecimal(resolved, []builtValue{current, value}, strings.TrimSuffix(stmt.Operator, "="), location(stmt.Token), nil, nil, check)
 	}
 	widenInteger := false
 	if resolved.Decimal != nil && resolved.Decimal.IntegerOperand == 2 {
@@ -123,6 +124,7 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 	if err != nil {
 		return builtValue{}, err
 	}
+	value = fb.shiftCount(resolved, value, location(stmt.Token))
 	rawIntegerOperand := 0
 	if widenInteger && resolved.Decimal.IntegerOperandExact {
 		value = fb.result(Operation{Kind: OpDecimalConvert, Operands: []ValueID{value.id}, Location: location(stmt.Token)}, leftType)
@@ -152,8 +154,9 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 // buildConstrainedUpdate computes `p op= value` for a constrained named integer
 // or float: both operands read as their carrier, the operator runs with its own
 // checks, and the result becomes a value of the target only after every
-// contract passed. A violation panics with ContractFailure, or leaves through
-// the ContractError edge of the enclosing `try p op= value`.
+// contract passed. A violation panics with ContractFailure and a failed
+// operator with its arithmetic reason; under `try p op= value` both leave
+// through the ContractError edge, the operator's failure first.
 // Rules: rules/types/contracts.md — § 12(2)–(3);
 // rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 18, 20, 23.
 func (fb *functionBuilder) buildConstrainedUpdate(stmt *ast.AssignmentStatement, resolved sema.ResolvedOperator, update sema.ResolvedConstrainedUpdate, current builtValue) (builtValue, error) {
@@ -178,11 +181,11 @@ func (fb *functionBuilder) buildConstrainedUpdate(stmt *ast.AssignmentStatement,
 		return builtValue{}, err
 	}
 	op := Operation{Operands: []ValueID{left.id, right.id}, Location: loc, Operator: strings.TrimSuffix(stmt.Operator, "=")}
-	computed, err := fb.emitCarrierOperator(op, update.Operation, carrier, nil, nil, nil, stmt.Token)
+	check, point, protected := fb.constrainedUpdatePoint(stmt)
+	computed, err := fb.emitCarrierOperator(op, update.Operation, carrier, nil, nil, check, stmt.Token)
 	if err != nil {
 		return builtValue{}, err
 	}
-	check, point, protected := fb.constrainedUpdatePoint(stmt)
 	return fb.constructValidated(check, update.Contracts, computed, carrier, target, point, protected)
 }
 

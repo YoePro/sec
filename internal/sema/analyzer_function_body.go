@@ -16,7 +16,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	if !ok || function.ReturnType.Kind == InvalidType {
 		return
 	}
-	if a.summaryPass && !typeContainsReference(function.ReturnType, map[string]bool{}) && !hasArenaReferenceParameter(function) {
+	if a.summaryPass && !mayHoldBorrow(producedType(function)) && !hasArenaReferenceParameter(function) && len(a.arenaHolderRoots(function)) == 0 && !retainsClosures(function) && !a.summarizesInitializerDefaults(function) {
 		return
 	}
 	if function.Extern {
@@ -64,7 +64,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	a.currentFunctionName = fn.Name.Value
 	previousStableBindings := a.currentStableBindings
 	defer func() { a.currentStableBindings = previousStableBindings }()
-	a.currentStableBindings = stableBindingsOf(fn)
+	a.currentStableBindings = a.stableBindingsOf(fn)
 	previousVersionTracked := a.currentVersionTrackedBindings
 	defer func() { a.currentVersionTrackedBindings = previousVersionTracked }()
 	a.currentVersionTrackedBindings = versionTrackedBindingsOf(fn)
@@ -80,6 +80,14 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	previousArenaParameterResets := a.currentArenaParameterResets
 	a.currentArenaParameterResets = map[int]bool{}
 	defer func() { a.currentArenaParameterResets = previousArenaParameterResets }()
+	previousArenaPlaceResets, previousHeldArenas, previousArenaJoins := a.currentArenaPlaceResets, a.heldArenas, a.arenaDomainJoins
+	a.currentArenaPlaceResets, a.heldArenas, a.arenaDomainJoins = map[string]bool{}, nil, nil
+	defer func() {
+		a.currentArenaPlaceResets, a.heldArenas, a.arenaDomainJoins = previousArenaPlaceResets, previousHeldArenas, previousArenaJoins
+	}()
+	previousEnvironmentStores := a.currentEnvironmentStores
+	a.currentEnvironmentStores = map[environmentStore]bool{}
+	defer func() { a.currentEnvironmentStores = previousEnvironmentStores }()
 	a.inFunctionBody = true
 	// Callable safety constrains callers; it grants no lexical permission
 	// inside this body, nor does an enclosing analysis context.

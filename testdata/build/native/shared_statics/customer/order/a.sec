@@ -1,0 +1,9 @@
+module order
+type T[A] struct {
+    Y: A,
+    Z: int,
+}
+fn A[Q](q: Q) int {
+    discard q return 2
+}
+let L := 4

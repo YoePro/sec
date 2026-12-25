@@ -58,28 +58,59 @@ func (a *Analyzer) symbolicFunctionOriginRoot(root string) (string, bool) {
 		return "$receiver", true
 	}
 	if symbol, exists := a.symbols.lookup(root); exists && !symbol.Local {
-		return "$static:" + root, true
+		return staticOriginRoot(symbol.Module, root), true
+	}
+	// `lib.Count`: another module's storage under its qualified name.
+	if dot := strings.LastIndex(root, "."); dot > 0 {
+		if _, exists := a.moduleVariables[root[:dot]][root[dot+1:]]; exists {
+			return staticOriginRoot(root[:dot], root[dot+1:]), true
+		}
 	}
 	return "", false
+}
+
+// staticOriginRoot is the symbolic root of a module-level static in a returned
+// origin: the module that declares it, when known, and its name.
+// Rules: rules/declarations/static.md — §§ 3, 5A; rules/memory/lifetime_analysis.md — § 28.
+func staticOriginRoot(module, name string) string {
+	if module == "" {
+		return "$static:" + name
+	}
+	return "$static:" + module + "::" + name
+}
+
+// splitStaticOriginRoot reads the module and the name of a static root.
+// Rules: rules/memory/lifetime_analysis.md — § 28.
+func splitStaticOriginRoot(root string) (module, name string) {
+	root = strings.TrimPrefix(root, "$static:")
+	if module, name, qualified := strings.Cut(root, "::"); qualified {
+		return module, name
+	}
+	return "", root
 }
 
 // instantiateFunctionReturnOrigin binds returned origins to this call's actual
 // storage, preserving exact static composition and conservative dynamic ranges.
 // Rules: rules/memory/lifetime_analysis.md — §28; rules/mlir/packages/sec-mlir-dialect_package16.md — §§39–43,66–69.
-func (a *Analyzer) instantiateFunctionReturnOrigin(summary localReferenceOrigin, args []ast.Expression, receiver ast.Expression, site *ast.CallExpression) localReferenceOrigin {
+func (a *Analyzer) instantiateFunctionReturnOrigin(summary localReferenceOrigin, args []ast.Expression, receiver ast.Expression, site ast.Expression) localReferenceOrigin {
 	return a.instantiateReturnOriginAt(summary, args, receiver, site, "")
 }
 
 // instantiateReturnOriginAt also binds contained origins, using the result path
 // to distinguish independent runtime ranges from different aggregate fields.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§26–28,66–67.
-func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args []ast.Expression, receiver ast.Expression, site *ast.CallExpression, path string) localReferenceOrigin {
+func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args []ast.Expression, receiver ast.Expression, site ast.Expression, path string) localReferenceOrigin {
 	summary = cloneLocalReferenceOrigin(summary)
 	places := localOriginPlaces(summary)
 	instantiatedPlaces := []Place{}
 	actualOrigins := []localReferenceOrigin{}
 	unknown := summary.Unknown
+	environment := map[string]localReferenceOrigin{}
 	for _, symbolic := range places {
+		if callable, held := splitEnvironmentProjection(symbolic.Projections); held {
+			a.instantiateEnvironment(symbolic.Root, callable, args, receiver, "", false, environment)
+			continue
+		}
 		actual, ok := a.actualOriginForSummaryRoot(symbolic.Root, args, receiver)
 		if !ok || actual.Unknown {
 			unknown = true
@@ -105,7 +136,7 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 			instantiatedPlaces = append(instantiatedPlaces, base)
 		}
 	}
-	result := localReferenceOrigin{Unknown: unknown, Ambiguous: unknown, Mutable: summary.Mutable}
+	result := localReferenceOrigin{Unknown: unknown, Ambiguous: unknown, Mutable: summary.Mutable, Empty: summary.Empty}
 	for _, actual := range actualOrigins {
 		if actual.Local && !result.Local {
 			result.Local, result.Name, result.Token = true, actual.Name, actual.Token
@@ -118,9 +149,15 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 		}
 	}
 	result = localOriginWithPlaces(result, instantiatedPlaces)
-	a.instantiateReturnedArenas(&result, summary, actualOrigins, args)
+	a.instantiateReturnedArenas(&result, summary, actualOrigins, args, receiver)
 	result.Unknown = result.Unknown || unknown
 	result.Ambiguous = result.Ambiguous || result.Unknown
+	if len(environment) != 0 && len(summary.Contained) == 0 {
+		result.Contained = environment
+		if len(instantiatedPlaces) == 0 {
+			recomputeContainedOriginSummary(&result)
+		}
+	}
 	if len(summary.Contained) > 0 {
 		result.Contained = make(map[string]localReferenceOrigin, len(summary.Contained))
 		paths := make([]string, 0, len(summary.Contained))
@@ -130,6 +167,9 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 		sort.Strings(paths)
 		for _, pathKey := range paths {
 			child := summary.Contained[pathKey]
+			if a.instantiateHeldEnvironment(pathKey, child, args, receiver, result.Contained) {
+				continue
+			}
 			result.Contained[pathKey] = a.instantiateReturnOriginAt(child, args, receiver, site, path+"/"+pathKey)
 		}
 		if len(places) == 0 {
@@ -142,7 +182,7 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 			}
 		}
 	}
-	return result
+	return joinReturnedValue(result)
 }
 
 // typePackOriginRoot is the symbolic root of a variadic parameter; its index is
@@ -225,7 +265,13 @@ func (a *Analyzer) actualOriginForSummaryRoot(root string, args []ast.Expression
 		return origin, true
 	}
 	if strings.HasPrefix(root, "$static:") {
-		name := strings.TrimPrefix(root, "$static:")
+		module, name := splitStaticOriginRoot(root)
+		if variable, exists := a.moduleVariables[module][name]; exists && module != a.currentModule {
+			// The callee's module owns the static; a binding of the same name
+			// here is another one. The root is spelled as a qualified use is.
+			qualified := module + "." + name
+			return localOriginWithPlaces(localReferenceOrigin{Name: qualified}, []Place{a.symbolRootPlace(qualified, variable)}), true
+		}
 		place, ok := a.rootPlace(name)
 		if !ok {
 			place = Place{Root: name, Addressable: true}

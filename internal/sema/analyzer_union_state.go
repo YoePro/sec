@@ -155,9 +155,10 @@ func (a *Analyzer) unionConstructorVariant(value ast.Expression, typ Type) strin
 // false otherwise) or `binding is not Variant` fact of the path. For a
 // mutable binding, such as an owned by-value parameter, only a
 // version-tracked fact counts, and it is invalidated by any assignment to the
-// binding, any call (a mutable-receiver method or a `ref mut` argument may
-// change the variant without an assignment), any write through a reference or
-// member path, and loop entry (condition_proof_versions.go). A live
+// binding, any call that can reach it (a mutable-receiver method, or any call
+// once the function borrows it mutably, captures it or takes its address), any
+// write through a reference or member path, and loop entry
+// (condition_proof_versions.go). A live
 // `ref mut` borrow or capture makes reading the binding a borrow conflict.
 //
 // Rules:
@@ -558,8 +559,11 @@ func (a *Analyzer) variantFactUsable(active activeConditionFact, symbol Symbol) 
 	if active.fact.Condition == nil || active.fact.Kind == ConditionFactLogicalRHSFalse {
 		return false
 	}
+	if active.proofTracked && (symbol.Mutable || active.epoch != a.arrayIndexMutationEpoch) {
+		return a.assertionFactValid(active)
+	}
 	if symbol.Mutable {
-		return active.proofTracked && a.assertionFactValid(active)
+		return false
 	}
 	return active.epoch == a.arrayIndexMutationEpoch
 }

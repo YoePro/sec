@@ -236,6 +236,9 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 			if a.reportLambdaSelfReference(expr.Token, expr.Value) {
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 			}
+			if a.reportStaticSelf(expr.Token, expr.Value) {
+				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+			}
 			a.addErrorAtToken(expr.Token, "undefined variable %s", expr.Value)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
@@ -309,7 +312,12 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	case *ast.TryExpression:
 		a.recordCleanupTrySite(expr)
-		return a.inferTryExpression(expr)
+		success, value := a.inferTryExpression(expr)
+		if len(expr.Handlers) == 0 && !a.statementTries[expr] {
+			success = a.trySuccessWithOrigin(expr, success)
+		}
+		a.recordTryAggregateOrigin(expr, success)
+		return success, value
 	case *ast.SpawnExpression:
 		return a.inferSpawnExpression(expr)
 	case *ast.AwaitExpression:
@@ -579,7 +587,7 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 	if typ, handled := a.inferShapedMetadataLiteral(expr); handled {
 		return typ, expressionValue{Display: expr.String()}
 	}
-	if unionType, value, unionOK := a.inferStructLiteralAsUnionVariant(expr); unionOK {
+	if unionType, value, unionOK := a.inferStructLiteralAsUnionVariant(expr, nil); unionOK {
 		return unionType, value
 	}
 
@@ -718,6 +726,11 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 			planValid = false
 		}
 		if !a.validateOwningConstructionSource(field.Value, TransferSiteConstruction) {
+			planValid = false
+			ownershipValid = false
+			continue
+		}
+		if !a.commitConstructionMove(field.Value, valueType) {
 			planValid = false
 			ownershipValid = false
 			continue
@@ -1037,7 +1050,15 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 	typeName := a.resolveTypeName(path)
 	typ, exists := a.types[typeName]
 	if !exists {
-		return Type{}, false
+		typ, exists = a.genericParameterOwner(expr.Object)
+		sizeOf := exists && a.genericParameterSizeOf(typ, expr.Property)
+		if !exists || len(typ.Properties) == 0 && !sizeOf {
+			return Type{}, false
+		}
+		a.bindDefinition(expressionToken(expr.Object), a.genericTypeDefinitions[typ.Name])
+		if sizeOf {
+			return builtinType("uint"), true
+		}
 	}
 	if len(expr.OwnerGenericArguments) > 0 {
 		concrete, resolved := a.resolveType(&ast.TypeReference{Token: expr.Token, Name: typeName, TypeArgs: expr.OwnerGenericArguments})
@@ -1079,14 +1100,11 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 				return Type{Kind: InvalidType}, true
 			}
 			if member.ID == "CKM-SIZEOF-TYPE" {
-				if a.sizeOfTypeSubjects == nil {
-					a.sizeOfTypeSubjects = map[sourceTokenKey]Type{}
-				}
-				a.sizeOfTypeSubjects[sourceTokenLocation(expr.Property.Token)] = semanticSnapshotType(typ)
+				a.recordSizeOfTypeSubject(expr.Property.Token, typ)
 			}
 			return a.refinedCompilerKnownType(member.Result), true
 		}
-		if a.reportMisspelledNumericProperty(typ, expr) {
+		if a.reportMisspelledNumericProperty(typ, expr) || a.reportTypeQualifiedField(expr.Property.Token, typ, expr.Property.Value) {
 			return Type{Kind: InvalidType}, true
 		}
 		return Type{}, false
@@ -1213,6 +1231,16 @@ func (a *Analyzer) inferArrayLiteralWithExpected(expr *ast.ArrayLiteral, expecte
 // Rules:
 //   - rules/collections/collections.md — §8 "Indexing"
 func (a *Analyzer) inferIndexExpression(expr *ast.IndexExpression) (Type, expressionValue) {
+	if function, named := a.inferNamedFunctionValue(expr); named {
+		return function, expressionValue{Display: expr.String()}
+	}
+	if len(expr.TypeArguments) > 0 {
+		// Only a type list, so this cannot be an index.
+		if left, _ := a.inferExpression(expr.Left); left.Kind != InvalidType {
+			a.addErrorAtToken(expr.Token, "%s is not a generic function and takes no type arguments", expr.Left.String())
+		}
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	if elementType, ok := a.inferStringPointerIndex(expr); ok {
 		return elementType, expressionValue{Display: expr.String()}
 	}
@@ -1305,6 +1333,32 @@ func (a *Analyzer) inferStringPointerIndex(expr *ast.IndexExpression) (Type, boo
 		return Type{Kind: InvalidType}, true
 	}
 	return a.types["byte"], true
+}
+
+// genericEnumPatternType gives `State.Idle` in a match over State[int] the
+// subject's own instance, as a qualified union variant takes it.
+//
+// Rules:
+//   - rules/control-flow/flowcontrol_match.md — §§ 8, 26
+//   - rules/declarations/enums.md — "Generic enums", "match and exhaustiveness"
+func (a *Analyzer) genericEnumPatternType(pattern *ast.MemberExpression, subject Type) (Type, bool) {
+	if subject.Kind != EnumType || len(subject.TypeArgs) == 0 || len(pattern.OwnerGenericArguments) > 0 {
+		return Type{}, false
+	}
+	owner, ok := typePathFromExpression(pattern.Object)
+	if !ok || a.resolveTypeName(owner) != subject.Name {
+		return Type{}, false
+	}
+	value, declared := subject.EnumConsts[pattern.Property.Value]
+	if !declared {
+		return Type{}, false
+	}
+	if definition, exists := a.typeDefinitionTokens[subject.Name]; exists {
+		a.bindDefinition(expressionToken(pattern.Object), definition)
+	}
+	a.bindDefinition(pattern.Property.Token, value.Token)
+	a.resolvedEnumCaseOwners[pattern] = subject
+	return subject, true
 }
 
 // inferEnumValueExpression resolves a qualified enum member against either its
@@ -1827,6 +1881,12 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		}
 	}
 	if !ok || len(functions) == 0 {
+		if static := a.constrainedStaticCandidates(expr); len(static) > 0 {
+			functions = static
+			ok = true
+		}
+	}
+	if !ok || len(functions) == 0 {
 		if methodName, methodOK := a.inheritedCoreMethodCallName(expr); methodOK {
 			if methodFunctions := a.functions[methodName]; len(methodFunctions) > 0 {
 				methodReceiver, isMethodCall = a.methodCallReceiver(expr)
@@ -1893,7 +1953,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		return a.inferTypePackForward(expr, functions, methodReceiver, isMethodCall)
 	}
 
-	releaseNullContexts := a.bindNullArgumentContexts(functions, expr.Arguments)
+	releaseNullContexts := a.bindNullArgumentContexts(a.explicitArgumentContexts(functions, expr.GenericArguments), expr.Arguments)
 	releaseDeferred := a.deferContextualArguments(expr.Arguments)
 	defer releaseDeferred()
 	sourceArgTypes, sourceArgs, preparedSpreadValues, runtimeSpreadValues, ok := a.callArgumentTypes(expr.Arguments, anyFunctionIsVariadic(functions))
@@ -2149,8 +2209,19 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		}
 		a.recordReceiverReborrow(expr, best[0].Function)
 		arenaCallee := best[0].Function
-		if _, dispatched := a.interfaceReceiverForCall(expr, methodReceiver.Type); dispatched || arenaCallee.Extern {
+		_, dispatched := a.interfaceReceiverForCall(expr, methodReceiver.Type)
+		_, constrained := a.constraintCallOwner(arenaCallee, methodReceiver.Type, isMethodCall)
+		a.recordStructuralCall(arenaCallee, receiverExpression, sourceArgs, dispatched || constrained || arenaCallee.Extern, callCalleeDefinitionToken(expr))
+		if dispatched || arenaCallee.Extern {
 			arenaCallee.ArenaParameterResets = mutableArenaParameterIndexes(arenaCallee)
+			arenaCallee.ArenaPlaceResets = a.arenaHolderRoots(arenaCallee)
+		}
+		retaining := best[0].Function
+		if dispatched || constrained {
+			retaining.EnvironmentStores = opaqueEnvironmentStores(retaining)
+		}
+		if a.applyEnvironmentStores(expr, retaining, receiverExpression, sourceArgs) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		if !a.applyCalleeArenaParameterResets(arenaCallee, receiverExpression, sourceArgs, preparedSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -2238,6 +2309,10 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 	}
 	if receiverError != "" {
 		a.addErrorAtTokenWithPreviousMetadata(expr.Token, receiverErrorDeclaration, diagnostics.InterfaceReceiverCapability, "Use a receiver with the authority required by this method; a shared borrow cannot grant mutable or consuming access.", "%s", receiverError)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
+
+	if a.reportNoMatchingOverload(expr, name, arityMatches, sourceArgs, sourceArgTypes, methodReceiver, isMethodCall) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 
@@ -2632,6 +2707,10 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 		}
 		a.recordCallBoundaryEscapeFacts(function, args, preparedSpreadValues)
 		a.recordCallReferencePlans(function, args, preparedSpreadValues)
+		a.recordStructuralCall(function, nil, args, function.Extern, callCalleeDefinitionToken(expr))
+		if a.applyEnvironmentStores(expr, function, nil, args) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
 		if !a.applyCalleeArenaParameterResets(function, nil, args, runtimeSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
@@ -2966,6 +3045,7 @@ func (a *Analyzer) inferInfallibleLiteralTry(expr *ast.TryExpression, valueType 
 // rules/memory/ownership.md §17; rules/concurrency/tasks.md §30.
 func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expressionValue) {
 	var pending []Symbol
+	var empty []emptyReceiverField
 	defer func() {
 		resolved, exists := a.resolvedTries[expr]
 		plan := a.resolvedTryPlans[expr]
@@ -2973,6 +3053,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 			for _, symbol := range pending {
 				a.reportUnresolvedChildLifecycle(symbol)
 			}
+			a.reportEmptyReceiverFields(empty)
 		}
 	}()
 	var valueType Type
@@ -3017,6 +3098,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 	}
 	if !a.provesResultProjectionSafe(expr.Expression, "Ok") {
 		pending = a.pendingChildLifecycles()
+		empty = a.emptyReceiverFields()
 	}
 	points := a.collectTryFailurePoints(expr.Expression)
 	a.checkImpossibleArenaTrySuccess(expr.Expression, points)

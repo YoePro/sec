@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -499,5 +500,41 @@ fn Moves() Result[int, LaunchFailure] {
 	}
 	if moves := hoverAt("try Launch()"); !strings.Contains(moves, "`Err(failure: LaunchFailure) (moves payload)`") {
 		t.Fatalf("move hover = %s", moves)
+	}
+}
+
+// A try update of a constrained target has the one channel ContractError,
+// which also carries the failure of the operator, and an exhaustive handler
+// set names both variants.
+// Rules: rules/types/contracts.md — § 12(3); rules/tooling/lsp.md — "Hover".
+func TestTryHoverShowsConstrainedUpdateChannel(t *testing.T) {
+	source := `module main
+
+type Percent int range 0..100
+
+fn Handle(start: Percent, n: Percent) int {
+    let mut p := start
+    try p += n {
+        Err(ContractError.Arithmetic(reason)) => {
+            discard reason
+            return 1
+        }
+        Err(ContractError.Violation { Kind: kind }) => {
+            discard kind
+            return 2
+        }
+    }
+    return int(p)
+}
+`
+	uri := uriFromPath(filepath.Join(t.TempDir(), "constrained_update.sec"))
+	hover, ok := hoverForSource(uri, source, offsetPosition(source, strings.Index(source, "try p +=")+1))
+	if !ok {
+		t.Fatal("missing hover")
+	}
+	for _, want := range []string{"Error channel: `ContractError`", "Handler coverage: `exhaustive`", "Handler 1: `Err(Arithmetic)", "Handler 2: `Err(Violation)`"} {
+		if !strings.Contains(hover.Contents.Value, want) {
+			t.Errorf("hover missing %q:\n%s", want, hover.Contents.Value)
+		}
 	}
 }

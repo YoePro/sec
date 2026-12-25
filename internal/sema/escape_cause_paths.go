@@ -353,6 +353,7 @@ func cloneSemanticErrors(errors []Error) []Error {
 			result[index].Arguments = args
 		}
 		result[index].EscapeCauses = cloneEscapeCausePaths(result[index].EscapeCauses)
+		result[index].Instantiations = append([]InstantiationStep(nil), result[index].Instantiations...)
 	}
 	return result
 }

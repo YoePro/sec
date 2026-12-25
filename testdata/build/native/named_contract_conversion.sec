@@ -31,6 +31,7 @@ fn Violation(contract: ContractError) int {
             }
             return Ordinal(kind) * 10 + offset
         }
+        ContractError.Arithmetic(_) => return 9997
     }
 }
 

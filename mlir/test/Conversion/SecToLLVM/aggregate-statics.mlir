@@ -21,7 +21,7 @@ module attributes {sec.target_profile = "hosted", sec.target_data_layout = "e-m:
 
 // An element of an immutable static is read at its address: neither the
 // table nor an inner row is copied.
-// CHECK-LABEL: llvm.func @element
+// CHECK-LABEL: llvm.func hidden @element
 // CHECK-NOT: llvm.alloca
 // CHECK-NOT: llvm.load {{.*}}array
 // CHECK: %[[ROW:.*]] = llvm.getelementptr %{{.*}}[0, %{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.array<2 x array<2 x i64>>
@@ -35,7 +35,7 @@ func.func @element(%i: !sec.uint, %j: !sec.uint) -> !sec.int {
 }
 
 // A mutable static is read whole, so a later store never changes the value.
-// CHECK-LABEL: llvm.func @snapshot
+// CHECK-LABEL: llvm.func hidden @snapshot
 // CHECK: llvm.load %{{.*}} : !llvm.ptr -> !llvm.array<2 x i64>
 // CHECK: llvm.store %{{.*}}, %{{.*}} : !llvm.array<2 x i64>, !llvm.ptr
 func.func @snapshot(%next: !sec.array<!sec.uint, "2">, %i: !sec.uint) -> !sec.uint {

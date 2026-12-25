@@ -1,0 +1,33 @@
+module main
+
+// A method discards the receiver's own fields by name. The type has no custom
+// free: a value with one stays complete until its destruction (MD-025.2).
+type Handle struct {
+    n: int,
+    m: int,
+}
+
+impl Handle {
+    fn Kept() int {
+        discard n
+        return m
+    }
+
+    fn Replace() int {
+        m = 9
+        let seen := m
+        discard m
+        return seen
+    }
+}
+
+fn main() int {
+    let mut handle := Handle { n: 1, m: 3 }
+    if handle.Kept() != 3 {
+        return 1
+    }
+    if handle.Replace() != 9 {
+        return 2
+    }
+    return 0
+}

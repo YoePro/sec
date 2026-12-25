@@ -185,7 +185,8 @@ impl Res {
     let second := capture(ref total) fn() int {
         return *total
     }
-    return 0
+    first()
+    return second()
 }`, "cannot create shared reference to total while it is mutably borrowed"},
 		{"shared capture is read-only", `fn F() int {
     let base := 2

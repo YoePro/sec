@@ -108,7 +108,8 @@ fn Use() void {
 fn Use(pair: Pair) void {
     let first :<- pair.first
     discard first
-    discard pair
+    let whole :<- pair
+    discard whole
 }`,
 			id: "S1090", message: "cannot use partially moved value pair; place pair.first is unavailable",
 			help: "use the still-available sub-places individually",
@@ -120,7 +121,8 @@ fn Use(pair: Pair, ready: bool) void {
     if ready {
         Consume(<-pair.first)
     }
-    discard pair
+    let whole :<- pair
+    discard whole
 }`,
 			id: "S1089", message: "pair may no longer be available here; sub-place pair.first was moved on one possible execution path",
 			help: "test `pair.first is available`",

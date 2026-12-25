@@ -29,6 +29,7 @@ LogicalResult FailBoundsOp::verify() {
   if (!operation || (operation.getValue() != "fixed-array-index" &&
                      operation.getValue() != "slice-index" &&
                      operation.getValue() != "slice-range" &&
+                     operation.getValue() != "string-view-index" &&
                      operation.getValue() != "dynamic-array-index"))
     return emitOpError("operation must be fixed-array-index, slice-index, slice-range or dynamic-array-index");
   if (operation.getValue() == "dynamic-array-index") {

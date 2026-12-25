@@ -18,7 +18,10 @@ func (p *Parser) recoverDeclarationMember(start lexer.Token, accessor bool) Reco
 	}
 	for p.peekToken.Type != lexer.EOF {
 		next := p.peekToken
-		sibling := p.isImplMemberStart(next) || next.Type == lexer.MUT || next.Type == lexer.UNSAFE || next.Type == lexer.CONSUME_ARROW
+		// A declaration keyword inside the invalid member's own line, such as
+		// the struct of a nested type, still belongs to that member.
+		sibling := p.isInterfaceMemberStart(next) || next.Type == lexer.AT || next.Type == lexer.UNSAFE ||
+			p.isImplMemberStart(next) && startsLaterSourceLine(p.curToken, next)
 		if accessor {
 			sibling = next.Type == lexer.GET || next.Type == lexer.TRY || next.Type == lexer.AT || next.Type == lexer.IDENT && next.Lexeme == contextualSet
 		}

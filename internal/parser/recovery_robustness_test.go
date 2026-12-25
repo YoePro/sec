@@ -378,12 +378,15 @@ func TestParserRecoveryOnTruncatedFixtures(t *testing.T) {
 	corpus := robustnessCorpus(t)
 	for _, name := range sortedCorpusNames(corpus) {
 		source := corpus[name]
-		for _, cut := range truncationPoints(lexSourceTokens(source), budget) {
-			if problem := checkRecoveryInvariants(source[:cut]); problem != "" {
-				t.Errorf("%s truncated at byte %d: %s\n--- prefix tail ---\n%s", name, cut, problem, sourceTail(source[:cut]))
-				break
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, cut := range truncationPoints(lexSourceTokens(source), budget) {
+				if problem := checkRecoveryInvariants(source[:cut]); problem != "" {
+					t.Errorf("%s truncated at byte %d: %s\n--- prefix tail ---\n%s", name, cut, problem, sourceTail(source[:cut]))
+					break
+				}
 			}
-		}
+		})
 	}
 }
 
@@ -446,22 +449,25 @@ func TestParserRecoveryOnMutatedFixtures(t *testing.T) {
 		if len(tokens) == 0 {
 			continue
 		}
-		for mutationIndex, mutation := range recoveryMutations {
-			applied := 0
-			stride := len(tokens)/perMutation + 1
-			for offset := 0; offset < len(tokens) && applied < perMutation; offset++ {
-				index := (offset*stride + mutationIndex) % len(tokens)
-				mutated, ok := mutation.apply(source, tokens, index)
-				if !ok {
-					continue
-				}
-				applied++
-				if problem := checkRecoveryInvariants(mutated); problem != "" {
-					t.Errorf("%s %s at token %d: %s\n--- mutated tail ---\n%s", name, mutation.name, index, problem, sourceTail(mutated[:min(len(mutated), tokens[index].end+16)]))
-					break
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for mutationIndex, mutation := range recoveryMutations {
+				applied := 0
+				stride := len(tokens)/perMutation + 1
+				for offset := 0; offset < len(tokens) && applied < perMutation; offset++ {
+					index := (offset*stride + mutationIndex) % len(tokens)
+					mutated, ok := mutation.apply(source, tokens, index)
+					if !ok {
+						continue
+					}
+					applied++
+					if problem := checkRecoveryInvariants(mutated); problem != "" {
+						t.Errorf("%s %s at token %d: %s\n--- mutated tail ---\n%s", name, mutation.name, index, problem, sourceTail(mutated[:min(len(mutated), tokens[index].end+16)]))
+						break
+					}
 				}
 			}
-		}
+		})
 	}
 }
 

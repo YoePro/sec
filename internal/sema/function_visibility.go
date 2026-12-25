@@ -58,3 +58,21 @@ func (a *Analyzer) FunctionVisibleFromSource(function Function, sourceFile strin
 	}
 	return FunctionVisibleFromSource(function, sourceFile)
 }
+
+// typeVisibleFromSource applies source-file privacy to a module-scope type
+// whose name starts with two underscores. A nested type is private to its
+// owner instead, which the member rules check.
+// Rules: rules/foundations/names_scopes_visibility.md — § 12.3.
+func (a *Analyzer) typeVisibleFromSource(name string) bool {
+	if !strings.HasPrefix(visibilityBaseName(name), "__") {
+		return true
+	}
+	if owner := strings.LastIndex(name, "."); owner >= 0 {
+		if _, nested := a.types[name[:owner]]; nested {
+			return true
+		}
+	}
+	definition, known := a.typeDefinitionTokens[name]
+	return !known || definition.File == "" || a.currentSourceFile == "" ||
+		filepath.Clean(definition.File) == filepath.Clean(a.currentSourceFile)
+}

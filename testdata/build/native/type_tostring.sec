@@ -1,0 +1,247 @@
+module main
+
+// ToString() of a value without a text of its own: the full name of its type,
+// or the name of an enum's member.
+type Point struct {
+    x: int,
+}
+
+type Form union {
+    Dot,
+    Line(int),
+}
+
+type Box[T] struct {
+    v: T,
+}
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        Freed += id
+    }
+}
+
+type Own struct {
+    n: int,
+}
+
+impl Own {
+    fn ToString() Result[string, StringError] {
+        return Ok("own text")
+    }
+}
+
+type Owners Point[2]
+
+enum Color {
+    Red,
+    Blue = 7,
+    Navy = 7,
+}
+
+enum Word string {
+    Yes = "y",
+    No  = "n",
+}
+
+enum Port bit[3] {
+    Off,
+    On,
+}
+
+enum State[T] {
+    Idle,
+    Busy,
+}
+
+impl Point {
+    fn IsPoint() bool {
+        return Same(self.ToString(), "main.Point")
+    }
+}
+
+impl State[T] {
+    fn IsNamed(name: string) bool {
+        return Same(self.ToString(), name)
+    }
+}
+
+let mut Freed: int := 0
+let mut Calls: int := 0
+
+fn Is[T](value: ref T, expected: string) bool {
+    return match value.ToString() {
+        Ok(text) => text == expected
+        Err(_)   => false
+    }
+}
+
+fn Same(text: Result[string, StringError], expected: string) bool {
+    return match text {
+        Ok(got) => got == expected
+        Err(_)  => false
+    }
+}
+
+fn Next() Color {
+    Calls += 1
+    return Color.Blue
+}
+
+fn Made() Point {
+    Calls += 1
+    return Point { x: 1 }
+}
+
+fn Types() int {
+    let p := Point { x: 1 }
+    if !Same(p.ToString(), "main.Point") {
+        return 1
+    }
+    let f := Form.Line(2)
+    if !Same(f.ToString(), "main.Form") {
+        return 2
+    }
+    let b := Box[Point] { v: p }
+    if !Same(b.ToString(), "main.Box[main.Point]") || !Same(b.v.ToString(), "main.Point") {
+        return 3
+    }
+    let h := Handle { id: 3 }
+    if !Same(h.ToString(), "main.Handle") {
+        return 4
+    }
+    let many: Point[2]    := [p, p]
+    let some: Option[int] := None
+    if !Same(many.ToString(), "main.Point[2]") || !Same(some.ToString(), "Option[int]") {
+        return 5
+    }
+    let o := Own { n: 1 }
+    if !Same(o.ToString(), "own text") {
+        return 6
+    }
+    return 0
+}
+
+fn Enums() int {
+    let c := Color.Red
+    let w := Word.No
+    let s := State[int].Busy
+    if !Same(c.ToString(), "Red") || !Same(w.ToString(), "No") || !Same(s.ToString(), "Busy") {
+        return 11
+    }
+    // Two members with one value give the first name.
+    let n := Color.Navy
+    if !Same(n.ToString(), "Blue") {
+        return 12
+    }
+    let on  := Port.On
+    let raw := Port(6)
+    if !Same(on.ToString(), "On") || !Same(raw.ToString(), "6") {
+        return 13
+    }
+    // A call is evaluated once.
+    if !Same(Next().ToString(), "Blue") || !Same(Made().ToString(), "main.Point") || Calls != 2 {
+        return 14
+    }
+    return 0
+}
+
+fn Opened() Handle {
+    return Handle { id: 5 }
+}
+
+fn Places() int {
+    let p := Point { x: 1 }
+    let s := State[bool].Idle
+    if !p.IsPoint() || !s.IsNamed("Idle") {
+        return 41
+    }
+    // A temporary that owns a resource is destroyed after its text is made.
+    let before := Freed
+    let opened := Same(Opened().ToString(), "main.Handle")
+    if !opened || Freed != before + 5 {
+        return 42
+    }
+    let colors: Color[2] := [Color.Blue, Color.Red]
+    if !Same(colors[1].ToString(), "Red") {
+        return 43
+    }
+    let mut grown: byte[] := []
+    if !Same(grown.ToString(), "byte[]") {
+        return 44
+    }
+    return 0
+}
+
+fn Scalars() int {
+    let r := 'å'
+    if !Same(r.ToString(), "å") {
+        return 21
+    }
+    let bytes: byte[2] := [1, 2]
+    if !Same(bytes.ToString(), "byte[2]") {
+        return 22
+    }
+    return 0
+}
+
+let mut Reads: int := 0
+
+impl extends Own {
+    property Inner: Point {
+        get {
+            Reads = Reads + 1
+            return Point { x: self.n }
+        }
+    }
+}
+
+// A getter in the receiver runs once although the text names only the type.
+fn Getter() int {
+    let own := Own { n: 1 }
+    if !Same(own.Inner.ToString(), "main.Point") {
+        return 50
+    }
+    if Reads != 1 {
+        return 51
+    }
+    return 0
+}
+
+fn main() int {
+    let getter := Getter()
+    if getter != 0 {
+        return getter
+    }
+    let types := Types()
+    if types != 0 {
+        return types
+    }
+    if Freed != 3 {
+        return 8
+    }
+    let enums := Enums()
+    if enums != 0 {
+        return enums
+    }
+    let places := Places()
+    if places != 0 {
+        return places
+    }
+    let scalars := Scalars()
+    if scalars != 0 {
+        return scalars
+    }
+    let p   := Point { x: 1 }
+    let c   := Color.Red
+    let own := Own { n: 1 }
+    let n   := 42
+    if !Is(ref p, "main.Point") || !Is(ref c, "Red") || !Is(ref own, "own text") || !Is(ref n, "42") {
+        return 30
+    }
+    return 0
+}

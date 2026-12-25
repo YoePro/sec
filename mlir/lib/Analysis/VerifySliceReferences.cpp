@@ -60,6 +60,21 @@ Attribute fact(DictionaryAttr dict, StringRef key) {
   return attr;
 }
 
+// Whether a Place path from the granting reference reaches the backing of an
+// owning dynamic array: a view of it also names that backing's domain.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§77–78.
+bool reachesBacking(Value place) {
+  auto type = dyn_cast<PlaceType>(place.getType());
+  if (type && isa<DynamicArrayType>(type.getElementType()))
+    return true;
+  while (Operation *op = place.getDefiningOp()) {
+    if (isa<DynamicArrayElementPlaceOp>(op)) return true;
+    if (!isa<PlaceFieldOp, PlaceArrayElementOp, PlaceUnionPayloadOp>(op)) return false;
+    place = op->getOperand(0);
+  }
+  return false;
+}
+
 // Derived holders may get new borrow/lifetime identities, but cannot change
 // their parent's validity, storage, epoch, stability, pin or address contract.
 // Copies/moves preserve both identities and do not observe backing storage.
@@ -70,7 +85,8 @@ LogicalResult preserveFacts(Operation *op, Value source, bool derived) {
   if (!before || !after)
     return op->emitOpError("slice derivation/transfer requires canonical source reference facts");
   for (StringRef key : {"validity_policy", "validity_proof", "invalidation_domain", "epoch_dependency", "address_stability", "provenance", "origin_storages", "pinned", "address_space"})
-    if (fact(before, key) != fact(after, key))
+    if (fact(before, key) != fact(after, key) &&
+        !(derived && key == "invalidation_domain" && !fact(before, key) && reachesBacking(op->getOperand(0))))
       return op->emitOpError() << "slice operation changes source reference fact " << key;
   if (!derived) {
     for (StringRef key : {"borrow_id", "lifetime_id"})
@@ -107,7 +123,7 @@ Value grantingReference(Value place) {
   while (Operation *op = place.getDefiningOp()) {
     if (auto deref = dyn_cast<PlaceDerefOp>(op)) return deref.getReference();
     if (auto element = dyn_cast<SliceElementPlaceOp>(op)) return element.getSource();
-    if (!isa<PlaceFieldOp, PlaceArrayElementOp, PlaceUnionPayloadOp>(op)) break;
+    if (!isa<PlaceFieldOp, PlaceArrayElementOp, DynamicArrayElementPlaceOp, PlaceUnionPayloadOp>(op)) break;
     place = op->getOperand(0);
   }
   return {};
@@ -120,7 +136,7 @@ Value grantingReference(Value place) {
 LogicalResult verifyOwnedPlace(Operation *borrow) {
   Value place = borrow->getOperand(0);
   while (Operation *op = place.getDefiningOp()) {
-    if (isa<PlaceFieldOp, PlaceArrayElementOp, PlaceUnionPayloadOp>(op)) {
+    if (isa<PlaceFieldOp, PlaceArrayElementOp, DynamicArrayElementPlaceOp, PlaceUnionPayloadOp>(op)) {
       place = op->getOperand(0);
       continue;
     }
@@ -162,7 +178,7 @@ Operation *useAfterBoundary(Operation *boundary, Value ended) {
   func::FuncOp fn = boundary->getParentOfType<func::FuncOp>();
   fn.walk([&](Operation *op) {
     if (isa<PlaceDerefOp, PlaceFieldOp, PlaceArrayElementOp, PlaceUnionPayloadOp,
-            SliceElementPlaceOp, RefBorrowSharedOp, RefBorrowMutOp,
+            DynamicArrayElementPlaceOp, SliceElementPlaceOp, RefBorrowSharedOp, RefBorrowMutOp,
             RefReborrowSharedOp, RefReborrowMutOp, SliceBorrowSharedOp,
             SliceBorrowMutOp, SliceReborrowSharedOp, SliceReborrowMutOp,
             SliceCopySharedOp, SliceMoveMutOp, RefCopySharedOp, RefMoveOp,

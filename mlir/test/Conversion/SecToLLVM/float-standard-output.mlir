@@ -51,16 +51,16 @@ module attributes {sec.dialect_version = 16 : i32, sec.semantic_ir_version = 1 :
 // ARITH-NOT: math.
 // ARITH-NOT: fastmath
 
-// LLVM-LABEL: llvm.func @sec_fn_0
+// LLVM-LABEL: llvm.func hidden @sec_fn_0
 // LLVM: llvm.fsub
 // LLVM: llvm.fmul
-// LLVM-LABEL: llvm.func @sec_fn_1
+// LLVM-LABEL: llvm.func hidden @sec_fn_1
 // LLVM: llvm.fpext %{{.*}} : f32 to f64
-// LLVM-LABEL: llvm.func @sec_fn_2
+// LLVM-LABEL: llvm.func hidden @sec_fn_2
 // LLVM: llvm.uitofp %{{.*}} : i16 to f32
-// LLVM-LABEL: llvm.func @sec_fn_3
+// LLVM-LABEL: llvm.func hidden @sec_fn_3
 // LLVM: llvm.fptrunc %{{.*}} : f64 to f32
-// LLVM-LABEL: llvm.func @sec_fn_4
+// LLVM-LABEL: llvm.func hidden @sec_fn_4
 // LLVM: llvm.fcmp "uno"
 // LLVM: llvm.fptoui %{{.*}} : f64 to i8
 // LLVM-NOT: llvm.frem

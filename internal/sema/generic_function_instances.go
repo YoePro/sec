@@ -25,6 +25,8 @@ func (a *Analyzer) instantiateGenericFunction(function Function, substitution ma
 		existing.HasReturnOrigin = function.HasReturnOrigin
 		existing.ReturnOrigin = cloneLocalReferenceOrigin(function.ReturnOrigin)
 		existing.ArenaParameterResets = append([]int(nil), function.ArenaParameterResets...)
+		existing.ArenaPlaceResets = slices.Clone(function.ArenaPlaceResets)
+		existing.EnvironmentStores = append([]environmentStore(nil), function.EnvironmentStores...)
 		if identity, known := a.InstantiationIdentityOf(existing); known {
 			existing.InstantiationIdentity = identity.Key
 		}

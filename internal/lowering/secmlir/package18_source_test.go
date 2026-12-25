@@ -83,7 +83,6 @@ func TestPackage18SourceEndToEnd(t *testing.T) {
 	}
 	for name, test := range map[string]struct{ body, want string }{
 		"unsafe Ptr": {"fn F() RawPtr[byte] {\n    let mut values: byte[]\n    unsafe {\n        return values.Ptr\n    }\n}", "raw pointer to dynamic-array backing (P18-25 raw-pointer boundary)"},
-		"ToString":   {"fn F() Result[string, StringError] {\n    let mut values: byte[]\n    return Ok(try values.ToString())\n}", "ToString() needs P23"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			module, err := buildPackage18Source(t, "module main\n\n"+test.body+"\n", "amd64", 64)

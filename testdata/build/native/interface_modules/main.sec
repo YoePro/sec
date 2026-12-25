@@ -1,0 +1,29 @@
+module main
+
+import "lib"
+
+// Q inherits a generic requirement that another module declares, and that
+// module's own calls through the same instance stay resolved.
+interface Q implements lib.Source[int] {
+    fn A() int
+}
+
+type P struct {
+    n: int,
+}
+
+impl P implements Q {
+    fn Next() int {
+        return n
+    }
+
+    fn A() int {
+        return 1
+    }
+}
+
+fn main() int {
+    let p := P { n: 1 }
+    let o := lib.Own { n: 2 }
+    return lib.Take(ref p) + lib.Take(ref o) - 5
+}

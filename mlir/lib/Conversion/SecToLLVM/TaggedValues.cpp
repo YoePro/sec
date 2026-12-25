@@ -28,6 +28,7 @@
 #include "sec/Dialect/Sec/SecAttributes.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
+#include "DecimalStatics.h"
 #include "PhysicalTypes.h"
 #include "../SecToCore/ScalarContainers.h"
 #include "mlir/Transforms/DialectConversion.h"
@@ -1472,7 +1473,7 @@ LogicalResult lowerAggregateStatics(ModuleOp module) {
       // The value's type follows the active variant, so it is built before the
       // global that owns it.
       auto lowered = builder.create<LLVM::GlobalOp>(global.getLoc(), physical, !global.getIsMutable(),
-                                                    LLVM::Linkage::Internal, global.getSymName(), Attribute());
+                                                    sec::staticLinkage(global), global.getSymName(), Attribute());
       Block *block = builder.createBlock(&lowered.getInitializerRegion());
       builder.setInsertionPointToStart(block);
       Value value = buildTaggedStatic(builder, global.getLoc(), semantic, tree);
@@ -1486,7 +1487,7 @@ LogicalResult lowerAggregateStatics(ModuleOp module) {
     }
     Attribute constant = scalarInitializer(physical, tree);
     auto lowered = builder.create<LLVM::GlobalOp>(global.getLoc(), physical, !global.getIsMutable(),
-                                                  LLVM::Linkage::Internal, global.getSymName(), constant);
+                                                  sec::staticLinkage(global), global.getSymName(), constant);
     if (auto structType = dyn_cast<sec::StructType>(semantic))
       if (std::optional<FieldPlacement> placement = structPlacement(structType); placement && placement->align)
         lowered.setAlignment(placement->align);

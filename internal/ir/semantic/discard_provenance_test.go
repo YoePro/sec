@@ -71,7 +71,7 @@ func TestDiscardProvenanceRejectsForgery(t *testing.T) {
 		{"unrelated", Operation{Kind: OpReturn, DiscardProvenance: DiscardExplicit}, "not a terminal discard"},
 		{"contradiction", Operation{Kind: OpOwnDiscard, DiscardProvenance: DiscardExplicit, Ownership: &OwnershipFacts{DiscardOrigin: "compiler-temporary"}}, "contradicts"},
 		{"temporary", Operation{Kind: OpOwnDestroyValue, DiscardProvenance: DiscardExplicit, Ownership: &OwnershipFacts{Cause: "temporary-end"}}, "compiler-temporary"},
-		{"scope", Operation{Kind: OpOwnDestroyPlace, DiscardProvenance: DiscardExplicit, Ownership: &OwnershipFacts{Cause: "scope-exit"}}, "conditional explicit"},
+		{"scope", Operation{Kind: OpOwnDestroyPlace, DiscardProvenance: DiscardExplicit, Ownership: &OwnershipFacts{Cause: "scope-exit"}}, "conditional or partial explicit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := verifyDiscardProvenance(tc.op); err == nil || !strings.Contains(err.Error(), tc.want) {

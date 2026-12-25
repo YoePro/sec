@@ -173,7 +173,9 @@ type registerAssignmentStep struct {
 // leaf is a detached register field: the value is evaluated and fitted to
 // the field carrier first, then the root is loaded once, projected down,
 // rebuilt leaf-to-root with register.value.update / struct.replace-field and
-// stored once.
+// stored once. The root is a local or a static.
+// Rules: rules/declarations/registers.md — §§ 7, 12-13;
+// rules/declarations/static.md — §§ 15-16.
 func (fb *functionBuilder) buildRegisterFieldAssignment(stmt *ast.AssignmentStatement, target *ast.MemberExpression) error {
 	if plan, ok := fb.owner.analyzer.ResolvedRegisterFieldOf(target); ok && plan.Root == sema.RegisterRootHardware {
 		if instance, bound := fb.hardwareInstanceOperand(target.Object); bound {
@@ -195,7 +197,7 @@ func (fb *functionBuilder) buildRegisterFieldAssignment(stmt *ast.AssignmentStat
 	var reversed []registerAssignmentStep
 	var root *ast.Identifier
 	for expression := ast.Expression(target); root == nil; {
-		switch current := expression.(type) {
+		switch current := fb.pathStep(expression).(type) {
 		case *ast.MemberExpression:
 			if plan, ok := fb.owner.analyzer.ResolvedRegisterFieldOf(current); ok {
 				if err := fb.registerHardwareBoundary(plan, current.Token); err != nil {
@@ -222,13 +224,9 @@ func (fb *functionBuilder) buildRegisterFieldAssignment(stmt *ast.AssignmentStat
 	if !ok {
 		return fmt.Errorf("missing resolved register write proof")
 	}
-	fact, ok := fb.owner.analyzer.ResolvedBindingOf(root)
-	if !ok {
-		return fmt.Errorf("missing resolved register root binding")
-	}
-	bind, ok := fb.bindings[fact.ID]
-	if !ok || bind.storage == 0 || !bind.mutable || !fb.storageAllowed(bind.typ) {
-		return fb.unsupported("register field assignment without trivial mutable root storage", root.Token)
+	storage, err := fb.aggregateRootOf(root, "register field assignment")
+	if err != nil {
+		return err
 	}
 	loc := location(stmt.Token)
 	leaf := steps[len(steps)-1].registerPlan
@@ -236,7 +234,7 @@ func (fb *functionBuilder) buildRegisterFieldAssignment(stmt *ast.AssignmentStat
 	if err != nil {
 		return err
 	}
-	current := fb.result(Operation{Kind: OpStorageLoad, Storage: bind.storage, Location: loc}, bind.typ)
+	current := fb.loadAggregateRoot(storage, loc)
 	parents := make([]builtValue, len(steps))
 	for index, step := range steps {
 		parents[index] = current
@@ -270,7 +268,7 @@ func (fb *functionBuilder) buildRegisterFieldAssignment(stmt *ast.AssignmentStat
 		replacement = fb.result(Operation{Kind: OpStructReplaceField, Operands: []ValueID{parents[index].id, replacement.id}, StructField: StructFieldID(step.structPlan.FieldID), Location: loc}, parents[index].typ)
 		write = RegisterWriteProof{Basis: string(sema.RegisterWriteTyped)}
 	}
-	fb.emit(Operation{Kind: OpStorageStore, Storage: bind.storage, Operands: []ValueID{replacement.id}, Location: loc})
+	fb.storeAggregateRoot(storage, replacement, loc)
 	return nil
 }
 

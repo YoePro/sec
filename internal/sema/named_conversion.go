@@ -18,9 +18,13 @@ type ResolvedNamedConversion struct {
 }
 
 // recordNamedConversion publishes the plan for an accepted explicit conversion
-// whose endpoints share one integer carrier and at least one is named.
+// whose endpoints share one carrier and at least one is named.
 func (a *Analyzer) recordNamedConversion(call *ast.CallExpression, target, source Type) {
-	if call == nil || len(call.Arguments) != 1 || !target.Named && !source.Named {
+	if call == nil || len(call.Arguments) != 1 {
+		return
+	}
+	delete(a.resolvedNamedConversions, call)
+	if a.recordLiteralConversion(call, target, source) || !target.Named && !source.Named {
 		return
 	}
 	// Leaving a constrained named type can never violate a contract, so a
@@ -38,18 +42,45 @@ func (a *Analyzer) recordNamedConversion(call *ast.CallExpression, target, sourc
 	if !sameConcreteType(targetCarrier, sourceCarrier) {
 		// An integer constant shapes directly into the carrier; the explicit
 		// conversion already validated that it fits (operators.md "Named types").
-		if _, constant := a.integerConstantValue(call.Arguments[0]); !constant || source.Named {
+		if _, constant := a.integerConstantValue(call.Arguments[0]); !constant || source.Named || !isIntegerType(targetCarrier) {
 			return
 		}
 		source = targetCarrier
 	}
+	a.publishNamedConversion(call, ResolvedNamedConversion{SourceType: source, TargetType: target})
+}
+
+// recordLiteralConversion publishes the plan of an untyped numeric literal
+// converted to a float or decimal type (`Meters(1.5)`, `float(-2)`): the
+// literal takes the target carrier's value, so no runtime conversion exists.
+// The explicit conversion already validated that the value fits.
+// Rules: rules/types/types.md — §§ 17, 24, 25.
+func (a *Analyzer) recordLiteralConversion(call *ast.CallExpression, target, source Type) bool {
+	if target.Kind != FloatType && target.Kind != DecimalType || source.Named || !namedConversionEndpoint(target) ||
+		!isNumericLiteral(call.Arguments[0]) {
+		return false
+	}
+	carrier, ok := a.namedScalarCarrier(target)
+	if !ok {
+		return false
+	}
+	if shaped, valid := a.contextualNumericLiteralType(call.Arguments[0], source, carrier); !valid || !sameConcreteType(shaped, carrier) {
+		return false
+	}
+	a.publishNamedConversion(call, ResolvedNamedConversion{SourceType: carrier, TargetType: target})
+	return true
+}
+
+// publishNamedConversion records one resolved plan.
+// Rules: rules/types/types.md — Named types.
+func (a *Analyzer) publishNamedConversion(call *ast.CallExpression, plan ResolvedNamedConversion) {
 	if a.resolvedNamedConversions == nil {
 		a.resolvedNamedConversions = map[*ast.CallExpression]ResolvedNamedConversion{}
 	}
-	a.resolvedNamedConversions[call] = ResolvedNamedConversion{SourceType: source, TargetType: target}
+	a.resolvedNamedConversions[call] = plan
 }
 
-// namedConversionEndpoint admits an integer, float or string type without
+// namedConversionEndpoint admits an integer, float, decimal, bool, char, rune or string type without
 // units or contracts; a named string over builtin string keeps its UTF-8
 // value and changes only nominal identity (types.md § 26(2)), as a named raw or
 // C function pointer keeps its address.
@@ -61,7 +92,7 @@ func namedConversionEndpoint(typ Type) bool {
 // an endpoint, or a constrained named integer whose contracts are left behind.
 // Rules: rules/types/contracts.md — §§ 12, 13; rules/types/types.md — Named types.
 func namedConversionSource(typ Type) bool {
-	return (isIntegerType(typ) || typ.Kind == FloatType || IsStringValueType(typ) || isNullablePointerType(typ)) && typ.Unit == "" && typ.Dimension.IsZero()
+	return (isIntegerType(typ) || typ.Kind == FloatType || typ.Kind == DecimalType || typ.Kind == BoolType || typ.Kind == CharType || typ.Kind == RuneType || IsStringValueType(typ) || isNullablePointerType(typ)) && typ.Unit == "" && typ.Dimension.IsZero()
 }
 
 // namedScalarCarrier follows a named type's declared base chain to the
@@ -80,6 +111,16 @@ func (a *Analyzer) namedScalarCarrier(typ Type) (Type, bool) {
 		}
 	}
 	return typ, !typ.Named
+}
+
+// NamedScalarCarrierOf returns the built-in type a named type's base chain
+// ends in.
+// Rules: rules/types/types.md — Named types.
+func (a *Analyzer) NamedScalarCarrierOf(typ Type) (Type, bool) {
+	if a == nil {
+		return Type{}, false
+	}
+	return a.namedScalarCarrier(typ)
 }
 
 // ResolvedNamedConversionOf returns the recorded plan without inference.

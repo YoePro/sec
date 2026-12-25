@@ -271,14 +271,14 @@ func (fb *functionBuilder) sequenceSourceOf(expr ast.Expression, slice bool, loc
 		}
 	} else {
 		plan, ok := fb.owner.analyzer.ResolvedDynamicArrayPlanOf(expr)
-		if !ok || plan.Owner == nil || plan.Owner.BackingDomain == 0 {
+		if !ok || plan.Owner == nil || plan.Owner.AccessDomain == 0 {
 			return source, fb.unsupported("dynamic-array iteration without resolved owner/backing-domain facts", expressionToken(expr))
 		}
 		if source.value, err = fb.dynamicArrayOwnerPlace(expr); err != nil {
 			return source, err
 		}
 		source.owner = placeMetadataOf(plan.Owner.Place)
-		source.owner.BackingDomain = uint32(plan.Owner.BackingDomain)
+		source.owner.BackingDomain = uint32(plan.Owner.AccessDomain)
 	}
 	typ, known := fb.owner.module.Types.Lookup(source.value.typ)
 	source.mutable = typ.Kind == TypeMutableSlice

@@ -75,7 +75,12 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 		}
 		// A moved active payload was all a union held, so a union whose payload
 		// moved on some path is conditional as a whole (destruction.md § 12.3).
-		if endedAt, movedKey, partial, unavailable := a.unavailablePlace(place); unavailable && (!partial || strings.HasPrefix(movedKey, place.String()+".<")) {
+		endedAt, movedKey, partial, unavailable := a.unavailablePlace(place)
+		if unavailable && partial && !strings.HasPrefix(movedKey, place.String()+".<") {
+			a.discardIncompleteOwner(stmt, place)
+			return
+		}
+		if unavailable {
 			if !a.validateExplicitDiscardValue(stmt.Value, place.Type, expressionToken(stmt.Value)) {
 				return
 			}
@@ -122,7 +127,8 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 	if len(a.errors) == errorsBefore {
 		a.recordExplicitDiscardAdvisory(stmt, valueType)
 	}
-	if place, resolved := a.resolvePlace(stmt.Value); resolved && a.rejectCustomFreeFieldDiscard(place, expressionToken(stmt.Value)) {
+	if place, resolved := a.resolvePlace(stmt.Value); resolved &&
+		(a.rejectCustomFreeFieldDiscard(place, expressionToken(stmt.Value)) || a.rejectBorrowedPartDiscard(stmt.Value, place)) {
 		return
 	}
 	// A directly owned struct field is an independently tracked Place. Discard
@@ -135,6 +141,9 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 		if place, resolved := a.resolvePlace(member); resolved && place.PartialMoveSafe &&
 			len(place.Projections) > 0 && place.Projections[len(place.Projections)-1].Kind == PlaceField {
 			if a.checkBorrowedMovePlaceForAction(place, expressionToken(stmt.Value), "discard") {
+				return
+			}
+			if a.endArenaAt(stmt.Value, arenaEndDiscard, expressionToken(stmt.Value)) {
 				return
 			}
 			a.markPlaceUnavailable(place, expressionToken(stmt.Value), "discarded")
@@ -159,11 +168,25 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 		return
 	}
 	place, placeOK := a.rootPlace(ident.Value)
+	if member, implicit := a.implicitMemberPlace(ident); implicit && !TriviallyDestructible(member.Type) {
+		place = member
+		if a.rejectCustomFreePartialMove(place, ident.Token) {
+			return
+		}
+	}
 	if placeOK && a.checkBorrowedMovePlaceForAction(place, ident.Token, "discard") {
 		return
 	}
-	a.moved[ident.Value] = ident.Token
-	a.availabilityStates[ident.Value] = unavailableState("discarded")
+	if a.endArenaOwner(ident.Value, arenaEndDiscard, ident.Token) {
+		return
+	}
+	key := ident.Value
+	if placeOK {
+		key = place.String()
+	}
+	a.moved[key] = ident.Token
+	a.availabilityStates[key] = unavailableState("discarded")
+	a.receiverFieldTypes[sourceTokenLocation(ident.Token)] = place.Type
 	if placeOK {
 		a.recordOwnedCleanupCancellation(place, ident.Token, "discarded")
 		a.recordDiscardConvergence(stmt, place, DiscardSourceAvailable)
@@ -173,6 +196,45 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 	if symbol.Type.Kind == ReferenceType {
 		delete(a.localRefContainers, ident.Value)
 	}
+}
+
+// discardIncompleteOwner ends an owner some of whose fields already ended: the
+// fields it still owns are destroyed once and the rest are skipped, exactly as
+// its ordinary cleanup would do.
+// Rules: rules/control-flow/discard.md — §§ 5(5), 18, 26(1), 26(4); rules/memory/destruction.md — § 12.
+func (a *Analyzer) discardIncompleteOwner(stmt *ast.DiscardStatement, place Place) {
+	token := expressionToken(stmt.Value)
+	if !a.validateExplicitDiscardValue(stmt.Value, place.Type, token) || a.checkBorrowedMovePlaceForAction(place, token, "discard") {
+		return
+	}
+	a.expressionTypes[stmt.Value] = place.Type
+	a.recordDiscardedPlaceFacts(stmt.Value)
+	moved, conditional := a.movedFieldPaths(place)
+	a.recordOwnedCleanupCancellation(place, token, "discarded")
+	a.markPlaceUnavailable(place, token, "discarded")
+	a.recordIncompleteDiscard(stmt, place, moved, conditional)
+}
+
+// rejectBorrowedPartDiscard keeps discard from destroying a part its operand
+// does not own on its own: a field reached through a reference and an element
+// of an array, whose owner would destroy the part again.
+// Rules: rules/control-flow/discard.md — §§ 26(2), 26(5)-(6); rules/memory/ownership.md — § 23.
+func (a *Analyzer) rejectBorrowedPartDiscard(value ast.Expression, place Place) bool {
+	if len(place.Projections) == 0 || place.PartialMoveSafe || TriviallyDestructible(place.Type) {
+		return false
+	}
+	help := "Discard the whole owner, or let the owner destroy the field at the end of its scope; a reference grants access, not ownership."
+	for _, projection := range place.Projections {
+		switch projection.Kind {
+		case PlaceIndex:
+			help = "Remove the element with the collection's own operation, or discard the whole collection; an array always holds every element."
+		case PlaceProperty:
+			return false
+		}
+	}
+	a.addErrorAtTokenWithMetadata(expressionToken(value), diagnostics.NonDiscardableValue, help,
+		"cannot discard %s: its owner still holds it", value.String())
+	return true
 }
 
 // recordDiscardedPlaceFacts publishes the binding and stored-field facts of an

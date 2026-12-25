@@ -437,6 +437,13 @@ func (a *Analyzer) inferArenaNewOwner(expr *ast.CallExpression, receiver *ast.Id
 // Rules: rules/memory/arena.md — §§43–46; rules/memory/owner.md — §4(2).
 func (a *Analyzer) localOwnedArenaDomains() map[string]lexer.Token {
 	domains := map[string]lexer.Token{}
+	for binding, held := range a.heldArenas {
+		if symbol, known := a.symbols.lookup(binding); known && symbol.Local && symbol.Type.Kind != ReferenceType {
+			for _, arena := range held {
+				domains[arena.domain] = symbol.Token
+			}
+		}
+	}
 	for _, symbol := range a.symbols.all() {
 		if !symbol.Local || symbol.Type.Kind == ReferenceType || symbol.Type.Name != "Arena" || symbol.Type.ArenaDomainID == "" || a.isOwnParameterSymbol(symbol) {
 			continue

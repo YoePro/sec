@@ -18,7 +18,7 @@ import (
 //   - stdlib/temporal/std-temporal.md — § 18(3a)
 func TestTemporalArithmeticErrorKeepsCoreIdentity(t *testing.T) {
 	redeclaration := regexp.MustCompile(`(?m)^\s*(enum|type|union)\s+ArithmeticError\b`)
-	fallible := regexp.MustCompile(`Result\[[^\]]*,\s*TemporalArithmeticError\]`)
+	fallible := regexp.MustCompile(`(?m)^fn (AddMonths|AddPeriod)\([^)]*\) Result\[date, TemporalArithmeticError\]`)
 	err := filepath.WalkDir("../../sec/stdlib/temporal", func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".sec" {
 			return err

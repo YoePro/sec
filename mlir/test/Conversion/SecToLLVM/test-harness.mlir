@@ -19,13 +19,13 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 
 // CHECK-NOT: sec.test.event
 // CHECK-NOT: sec.test_event_sink
-// CHECK-LABEL: llvm.func @second
+// CHECK-LABEL: llvm.func hidden @second
 // CHECK-DAG: %[[UE:.*]] = llvm.mlir.constant(21 : i32)
 // CHECK-DAG: %[[T2:.*]] = llvm.mlir.constant(2 : i32)
 // CHECK-DAG: %[[A3:.*]] = llvm.mlir.constant(3 : i32)
 // CHECK-DAG: %[[ID:.*]] = llvm.mlir.constant(7 : i32)
 // CHECK: llvm.call @sec.test.emit(%[[UE]], %[[T2]], %[[A3]], %[[ID]])
-// CHECK-LABEL: llvm.func @first
+// CHECK-LABEL: llvm.func hidden @first
 // CHECK: llvm.mlir.constant(19 : i32)
 // CHECK: llvm.call @sec.test.emit
 // CHECK-LABEL: llvm.func internal @sec.test.emit

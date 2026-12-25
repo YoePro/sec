@@ -1,0 +1,163 @@
+module main
+
+// Members that a constraint guarantees: properties, static methods and static
+// properties, called on the concrete argument.
+
+interface HasLevel {
+    property Level: int { get set value }
+}
+interface Capped {
+    property Cap: int { get try set value ArithmeticError }
+}
+interface Limits {
+    static property Max: int { get }
+}
+interface Make {
+    static fn New(n: int) Self
+}
+interface Named {
+    fn Id() int
+}
+interface Full implements HasLevel, Make, Limits {
+    fn Id() int
+}
+
+type P struct {
+    n: int,
+}
+impl P implements Full {
+    property Level: int {
+        get {
+            return n
+        }
+        set value {
+            n = value
+        }
+    }
+    static property Max: int {
+        get {
+            return 40
+        }
+    }
+    static fn New(n: int) P {
+        return P { n: n }
+    }
+    fn Id() int {
+        return 1
+    }
+    fn Add(by: int) void {
+        n += by
+    }
+    fn Sum(by: int) int {
+        return n + by
+    }
+}
+type Q[A] struct {
+    a: A,
+    n: int,
+}
+impl Q[A] implements HasLevel, Capped {
+    property Level: int {
+        get {
+            return n * 2
+        }
+        set value {
+            n = value + 1
+        }
+    }
+    property Cap: int {
+        get {
+            return n
+        }
+        try set value ArithmeticError {
+            if value > 9 {
+                return Err(ArithmeticError.Overflow)
+            }
+            n = value
+        }
+    }
+}
+fn Raise[T: HasLevel](v: ref mut T) int {
+    v.Level = 5
+    v.Level += 3
+    return v.Level
+}
+fn Peek[T: HasLevel](v: ref T) int {
+    return v.Level
+}
+fn Build[T: Make & HasLevel & Limits]() int {
+    let v := T.New(3)
+    return v.Level + T.Max
+}
+fn Through[T: Full]() int {
+    return Build[T]()
+}
+fn Cap[T: Capped](v: ref mut T, n: int) int {
+    try v.Cap = n {
+        Err(_) => {
+            return 100
+        }
+    }
+    return v.Cap
+}
+type Holder[T: HasLevel] struct {
+    v: T,
+}
+impl Holder[T] {
+    fn Twice() int {
+        return self.v.Level + v.Level
+    }
+    fn Grow() void {
+        v.Level += 1
+        self.v.Level += 1
+    }
+}
+// A field named without self. is an ordinary receiver.
+type Keeper struct {
+    p: P,
+}
+impl Keeper {
+    fn Change() int {
+        p.Add(4)
+        p.Level += 1
+        return p.Level + p.Id() + p.Sum(5) - 6
+    }
+}
+fn main() int {
+    let mut p := P { n: 1 }
+    if Raise(ref mut p) != 8 {
+        return 1
+    }
+    if Peek(ref p) != 8 {
+        return 2
+    }
+    let mut q := Q[bool] { a: true, n: 0 }
+    if Raise(ref mut q) != 32 {
+        return 3
+    }
+    if Build[P]() != 43 {
+        return 4
+    }
+    if Through[P]() != 43 {
+        return 5
+    }
+    if Cap(ref mut q, 4) != 4 {
+        return 6
+    }
+    if Cap(ref mut q, 40) != 100 {
+        return 7
+    }
+    let mut h := Holder[P] { v: P { n: 6 } }
+    if h.Twice() != 12 {
+        return 8
+    }
+    h.Grow()
+    if h.Twice() != 16 {
+        return 9
+    }
+    let mut o := Keeper { p: P { n: 2 } }
+    if o.Change() != 14 {
+        return 10
+    }
+    return 0
+}

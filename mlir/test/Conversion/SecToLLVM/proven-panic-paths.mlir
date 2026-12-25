@@ -42,17 +42,17 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
   }
 }
 
-// CHECK-LABEL: llvm.func @safe
+// CHECK-LABEL: llvm.func hidden @safe
 // CHECK-NOT: llvm.cond_br
 // CHECK-NOT: llvm.intr.trap
 // CHECK: llvm.return
-// CHECK-LABEL: llvm.func @dynamic
+// CHECK-LABEL: llvm.func hidden @dynamic
 // CHECK: llvm.cond_br
 // CHECK: llvm.intr.trap
-// CHECK-LABEL: llvm.func @live
+// CHECK-LABEL: llvm.func hidden @live
 // CHECK-NOT: llvm.cond_br
 // CHECK: llvm.intr.trap
-// CHECK-LABEL: llvm.func @effectful
+// CHECK-LABEL: llvm.func hidden @effectful
 // CHECK: llvm.call @condition
 // CHECK: llvm.cond_br
 // CHECK: llvm.intr.trap

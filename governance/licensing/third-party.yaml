@@ -53,6 +53,18 @@ components:
   review_status: pending
   source: https://www.unicode.org/
   license_hint: Check original release and each source file
+- id: data.unicode.17.0.0
+  name: Unicode data
+  version: 17.0.0
+  kind: vendored_data
+  evidence: third_party/unicode/17.0.0
+  license_expression: null
+  license_evidence: []
+  notice_files: []
+  distribution_status: unverified
+  review_status: pending
+  source: https://www.unicode.org/
+  license_hint: Check original release and each source file
 - id: data.unicode.18.0.0
   name: Unicode data
   version: 18.0.0

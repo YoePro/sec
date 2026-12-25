@@ -47,20 +47,16 @@ type arenaHeadroomState struct {
 	advisories   map[*ast.CallExpression]arenaResetHeadroomAdvisory
 }
 
-// recordArenaHeadroomObservation records a read of HasResetHeadroom on an
-// identifier receiver, resolving the same canonical domain as a Reset of that
+// recordArenaHeadroomObservation records a read of HasResetHeadroom, resolving the same canonical domain as a Reset of that
 // receiver: an owner's own domain, or the referenced owner's domain through a
-// local reference. Other receiver shapes are valid reads without a proof.
+// local reference, a field or an element. A temporary has no proof.
 // Rules: rules/memory/arena.md — § 132(2), § 132(6).
 func (a *Analyzer) recordArenaHeadroomObservation(expr *ast.MemberExpression) {
-	receiver, ok := expr.Object.(*ast.Identifier)
-	if !ok {
+	operand, ok := a.arenaOperandOf(expr.Object)
+	if !ok || operand.domain == "" {
 		return
 	}
-	domain, ok := a.arenaReceiverDomain(receiver)
-	if !ok {
-		return
-	}
+	domain := operand.domain
 	if a.arenaHeadroom.observations == nil {
 		a.arenaHeadroom.observations = map[*ast.MemberExpression]arenaHeadroomObservation{}
 	}

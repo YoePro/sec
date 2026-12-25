@@ -35,6 +35,7 @@ fn Reason(error: ConversionError) int {
                     }
                     return code
                 }
+                ContractError.Arithmetic(_) => return 9997
             }
         }
         _ => return 9999

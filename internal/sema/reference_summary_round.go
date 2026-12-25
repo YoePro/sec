@@ -21,8 +21,11 @@ func (a *Analyzer) referenceSummaryRoundInputs(program *ast.Program, functions m
 			}
 		case *ast.ImplStatement:
 			for _, member := range declaration.Members {
-				if fn, ok := member.(*ast.FunctionDeclaration); ok {
-					collect(fn)
+				switch member := member.(type) {
+				case *ast.FunctionDeclaration:
+					collect(member)
+				case *ast.InitDeclaration:
+					bodies[sourceTokenLocation(member.Token)] = member.Body != nil
 				}
 			}
 		}
@@ -58,7 +61,7 @@ func (a *Analyzer) prepareReferenceSummaryCall(call *ast.CallExpression, functio
 		return false
 	}
 	function.HasReturnOrigin, function.ReturnOrigin = input.HasReturnOrigin, input.ReturnOrigin
-	if input.HasReturnOrigin || !typeContainsReference(function.ReturnType, map[string]bool{}) {
+	if input.HasReturnOrigin || !typeContainsReference(producedType(*function), map[string]bool{}) {
 		return false
 	}
 	delete(a.expressionReferenceOrigins, call)
@@ -75,7 +78,7 @@ func (a *Analyzer) finishPendingReferenceSummaries() {
 	for name, overloads := range a.functions {
 		for index := range overloads {
 			function := &overloads[index]
-			if _, local := a.referenceSummaryRound[sourceTokenLocation(function.Token)]; local && !function.HasReturnOrigin && typeContainsReference(function.ReturnType, map[string]bool{}) {
+			if _, local := a.referenceSummaryRound[sourceTokenLocation(function.Token)]; local && !function.HasReturnOrigin && typeContainsReference(producedType(*function), map[string]bool{}) {
 				function.HasReturnOrigin = true
 				function.ReturnOrigin = localReferenceOrigin{Unknown: true, Ambiguous: true}
 			}
@@ -86,11 +89,13 @@ func (a *Analyzer) finishPendingReferenceSummaries() {
 
 // recordFunctionReturnOrigin joins returned origins, leaving unresolved local
 // equations at bottom only while inferring summaries. Actual body checking
-// receives finalized summaries and records ordinary escape evidence.
+// receives finalized summaries and records ordinary escape evidence. channel is
+// ".Ok" or ".Err" for the payload of that Result channel, which keeps what an
+// aggregate payload contains apart from the other channel.
 // Rules: rules/memory/lifetime_analysis.md — §28.2–28.3;
 // rules/analysis/escape_analysis.md — "Returned references and views", "Return summaries".
-func (a *Analyzer) recordFunctionReturnOrigin(returnType Type, expr ast.Expression) {
-	if call, ok := expr.(*ast.CallExpression); ok && a.summaryPass && a.referenceSummaryPending[call] {
+func (a *Analyzer) recordFunctionReturnOrigin(returnType Type, expr ast.Expression, channel string) {
+	if a.summaryPass && expr != nil && a.referenceSummaryPending[expr] {
 		return
 	}
 	if expr == nil {
@@ -99,6 +104,14 @@ func (a *Analyzer) recordFunctionReturnOrigin(returnType Type, expr ast.Expressi
 	if !typeContainsReference(returnType, map[string]bool{}) {
 		raw, symbolic := a.ownedReturnEscapeOrigins(expr)
 		a.recordReturnEscapeFact(returnType, expr, raw, symbolic)
+		if !mayHoldBorrow(returnType) {
+			return
+		}
+		held := localReferenceOrigin{Contained: map[string]localReferenceOrigin{}}
+		prefixContainedOrigins(channel, a.callableReturnContents(expr), held.Contained)
+		if len(held.Contained) != 0 {
+			a.joinFunctionReturnOrigin(a.symbolizeFunctionReturnOrigin(held))
+		}
 		return
 	}
 	candidate := localReferenceOrigin{}
@@ -111,7 +124,13 @@ func (a *Analyzer) recordFunctionReturnOrigin(returnType Type, expr ast.Expressi
 			candidate = origin
 		}
 	} else {
-		candidate.Contained = a.containedReferenceOrigins(expr)
+		candidate.Contained = map[string]localReferenceOrigin{}
+		prefixContainedOrigins(channel, a.containedReferenceOrigins(expr), candidate.Contained)
+		if len(candidate.Contained) == 0 && a.carriesNoReference(expr) {
+			// An empty variant adds no origin to what the other returns name.
+			a.recordReturnEscapeFact(returnType, expr, candidate, candidate)
+			return
+		}
 		if len(candidate.Contained) == 0 {
 			candidate.Unknown = true
 			candidate.Ambiguous = true
@@ -123,6 +142,13 @@ func (a *Analyzer) recordFunctionReturnOrigin(returnType Type, expr ast.Expressi
 	rawCandidate := cloneLocalReferenceOrigin(candidate)
 	candidate = a.symbolizeFunctionReturnOrigin(candidate)
 	a.recordReturnEscapeFact(returnType, expr, rawCandidate, candidate)
+	a.joinFunctionReturnOrigin(candidate)
+}
+
+// joinFunctionReturnOrigin adds the symbolic origin of one return to the
+// summary of the current callable.
+// Rules: rules/memory/lifetime_analysis.md — §28.2–28.3.
+func (a *Analyzer) joinFunctionReturnOrigin(candidate localReferenceOrigin) {
 	if !a.hasCurrentFunctionSummary {
 		a.currentFunctionSummary = candidate
 		a.hasCurrentFunctionSummary = true
@@ -140,7 +166,7 @@ func (a *Analyzer) setCallReferenceOrigin(expr *ast.CallExpression, function Fun
 		return
 	}
 	delete(a.expressionReferenceOrigins, expr)
-	if !function.HasReturnOrigin {
+	if !function.HasReturnOrigin || !mayHoldBorrow(producedType(function)) {
 		return
 	}
 	var receiver ast.Expression

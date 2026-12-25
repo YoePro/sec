@@ -3,6 +3,7 @@ package main
 import (
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 
 	"sec/internal/lexer"
@@ -10,10 +11,11 @@ import (
 	"sec/internal/sema"
 )
 
-// Source-proven recursion participates in the CLI's ordinary stack consumer;
-// the reporter neither manufactures depth nor estimates missing machine frames.
+// Recursion participates in the CLI's ordinary stack consumer. A proven depth
+// gives no finite maximum while the panic of a checked subtraction has an
+// unknown stack cost; the report names that contribution and never guesses it.
 // Rules: rules/tooling/cli.md — §§5.1–5.4,6;
-// rules/analysis/stack_analysis.md — §§21–26,64.
+// rules/analysis/stack_analysis.md — §§21–26, 48, 64.
 func TestAnalyseStackSourceRecursion(t *testing.T) {
 	source, err := os.ReadFile("../../testdata/sema/stack_bounded_recursion/values.sec")
 	if err != nil {
@@ -40,12 +42,9 @@ func TestAnalyseStackSourceRecursion(t *testing.T) {
 	for _, entry := range report.stack {
 		switch entry.Name {
 		case "Constrained", "ContractBound":
-			want := "11"
-			if entry.Name == "ContractBound" {
-				want = "8"
-			}
-			if !entry.FiniteSemanticProof || entry.SemanticMaximum.Kind != "UpperBound" || entry.SemanticMaximum.Bytes == nil || *entry.SemanticMaximum.Bytes != want || entry.MachineAvailable {
-				t.Fatal("source proof lost at CLI consumer", entry)
+			if entry.FiniteSemanticProof || entry.SemanticMaximum.Bytes != nil || entry.MachineAvailable || len(entry.Cause) == 0 ||
+				!strings.Contains(entry.Cause[0].Detail, "unknown frame or external contribution") {
+				t.Fatal("the panic contribution of a recursive component was lost", entry)
 			}
 			seen[entry.Name] = true
 		case "Nondecreasing", "PartialA", "MayReenter", "Plain":

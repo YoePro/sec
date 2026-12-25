@@ -2,10 +2,15 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"sec/internal/ast"
 	lspserver "sec/internal/lsp/server"
+	"sec/internal/modules"
 	platformtarget "sec/internal/platform/target"
+	"sec/internal/project"
 	"sec/internal/sema"
+	"sec/internal/sourceimports"
+	"slices"
 	"strings"
 )
 
@@ -21,11 +26,48 @@ func resolveSourceImports(program *ast.Program, seen map[string]bool, sourceFile
 // Rules: rules/projects/modules.md — §3 "Source directory and module membership";
 // rules/errors/panic.md — §28(8); rules/tooling/lsp.md — "Snapshots".
 func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, sourceFile string, target platformtarget.Target, overlays ...sourceOverlay) []sema.Error {
-	overlay := firstSourceOverlay(overlays)
+	linker := sourceimports.NewLinker(target.OS+"-"+target.Arch, program.Statements)
+	resolver := project.NewSourceModuleResolver(findSecSourceRoot(sourceFile), filepath.Dir(sourceFile))
+	module, _ := resolver.ModuleIdentity(sourceFile)
+	issues := loadSourceImports(program, seen, sourceFile, module, target, linker, resolver, firstSourceOverlay(overlays))
+	if cycles := sema.ImportCycleIssues(cyclesFrom(linker.Cycles(), sourceFile)); len(cycles) != 0 {
+		return append(issues, cycles...)
+	}
+	return append(issues, sema.UnimportedModuleIssues(linker.Unimported())...)
+}
+
+// cyclesFrom starts each import cycle that passes through sourceFile at the
+// import written there, so the open document shows its own part of it.
+// Rules: rules/projects/modules.md — §§14, 14.1; rules/tooling/lsp.md — Diagnostics.
+func cyclesFrom(cycles []sourceimports.Cycle, sourceFile string) []sourceimports.Cycle {
+	for index, cycle := range cycles {
+		first := slices.IndexFunc(cycle.Imports, func(imported *ast.ImportStatement) bool {
+			return imported != nil && normalizedSourcePath(imported.PathToken.File) == normalizedSourcePath(sourceFile)
+		})
+		if first <= 0 || len(cycle.Path) != len(cycle.Imports)+1 {
+			continue
+		}
+		steps := cycle.Path[:len(cycle.Imports)]
+		path := append(slices.Clone(steps[first:]), steps[:first]...)
+		cycles[index] = sourceimports.Cycle{
+			Path:    append(path, path[0]),
+			Imports: append(slices.Clone(cycle.Imports[first:]), cycle.Imports[:first]...),
+		}
+	}
+	return cycles
+}
+
+// loadSourceImports loads the modules that program's own source files import,
+// binds each file's qualifiers and appends the modules to program. It reports
+// what it cannot resolve and goes on with the remaining imports.
+// Rules: rules/projects/modules.md — §§9–14; rules/tooling/lsp.md — "Snapshots".
+func loadSourceImports(program *ast.Program, seen map[string]bool, sourceFile string, module modules.ModuleIdentity, target platformtarget.Target, linker *sourceimports.Linker, resolver *project.SourceModuleResolver, overlay sourceOverlay) []sema.Error {
 	issues := lspProjectSourceLayoutErrors(program, sourceFile, overlay)
 	if len(issues) != 0 {
 		return issues
 	}
+	own := append([]ast.Statement{}, program.Statements...)
+	bindings := map[*ast.ImportStatement]string{}
 	identities := map[[2]string]*ast.ImportStatement{}
 	importerModule := ""
 	for _, statement := range program.Statements {
@@ -34,7 +76,7 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 			break
 		}
 	}
-	for _, stmt := range append([]ast.Statement{}, program.Statements...) {
+	for _, stmt := range own {
 		importStmt, ok := stmt.(*ast.ImportStatement)
 		if !ok || importStmt == nil {
 			continue
@@ -47,7 +89,8 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 			issues = append(issues, unresolvedImportError(importStmt))
 			continue
 		}
-		if conflicts := sema.ImportedModuleConflicts(importStmt, sourcePaths, func(path string) ([]byte, error) {
+		_, compilerOwned := resolver.CompilerImportSources(importStmt.Path)
+		if conflicts := sema.ImportedModuleConflicts(importStmt, sourcePaths, compilerOwned, func(path string) ([]byte, error) {
 			data, err := lspserver.ReadSource(path, overlay.Sources)
 			if err == nil && bytes.Contains(data, []byte("#target")) {
 				program, _ := lspserver.ParseSource(path, overlay.Sources)
@@ -78,16 +121,26 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 			issues = append(issues, testIssues...)
 			continue
 		}
-		importedStatements := []ast.Statement{}
-		module := ""
-		resolved := false
+		identity, known := resolver.ImportedModuleIdentity(importStmt.Path, sourcePaths)
+		if !known {
+			issues = append(issues, unresolvedImportError(importStmt))
+			continue
+		}
+		linker.Import(module, identity, sourcePaths, importStmt)
+		if qualifier, loaded := linker.Loaded(identity); loaded {
+			bindings[importStmt] = qualifier
+			continue
+		}
+		reserved := false
+		if !compilerOwned {
+			_, reserved = resolver.CompilerImportSources(importStmt.ModuleName)
+		}
+		qualifier := linker.Qualifier(identity, importStmt, reserved)
+		resolved, selected := false, false
+		declarations, nested := []ast.Statement{}, []ast.Statement{}
 		for _, sourcePath := range sourcePaths {
 			if seen[sourcePath] {
-				if imported, parsed := parseSourceInclude(sourcePath, overlay); parsed {
-					resolved = true
-					importStmt.ResolvedQualifier = programModulePath(imported)
-					rewriteImportQualifier(program, importQualifier(importStmt), importStmt.ResolvedQualifier)
-				}
+				resolved, selected = true, true
 				continue
 			}
 			seen[sourcePath] = true
@@ -100,6 +153,7 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 			if !lspserver.ProgramMatchesTarget(imported, target) {
 				continue
 			}
+			selected = true
 			lspserver.AssembleModuleForTarget(imported, sourcePath, overlay.Sources, target)
 			// Production import surfaces exclude test-only siblings assembled
 			// for editor tooling. Rules: rules/tooling/testing.md §25; rules/projects/modules.md §§3,9.
@@ -118,25 +172,24 @@ func resolveSourceImportsForTarget(program *ast.Program, seen map[string]bool, s
 					seen[token.File] = true
 				}
 			}
-			issues = append(issues, resolveSourceImportsForTarget(imported, seen, sourcePath, target, overlay)...)
-			if module == "" {
-				module = programModulePath(imported)
-			}
-			importedStatements = append(importedStatements, imported.Statements...)
+			count := len(imported.Statements)
+			issues = append(issues, loadSourceImports(imported, seen, sourcePath, identity, target, linker, resolver, overlay)...)
+			declarations = append(declarations, imported.Statements[:count]...)
+			nested = append(nested, imported.Statements[count:]...)
 			program.RecoveredSyntax = append(program.RecoveredSyntax, imported.RecoveredSyntax...)
 		}
 		if !resolved {
 			issues = append(issues, unresolvedImportError(importStmt))
 			continue
 		}
-		if module == "" || len(importedStatements) == 0 {
+		if !selected && !compilerOwned {
+			issues = append(issues, sema.ImportWithoutTargetSource(importStmt, target.OS+"-"+target.Arch))
 			continue
 		}
-		importStmt.ResolvedQualifier = module
-		rewriteImportQualifier(program, importQualifier(importStmt), module)
-		imported := &ast.Program{Statements: importedStatements}
-		qualifyImportedModule(imported, module)
-		program.Statements = append(program.Statements, imported.Statements...)
+		linker.Assemble(declarations, qualifier)
+		bindings[importStmt] = qualifier
+		program.Statements = append(append(program.Statements, declarations...), nested...)
 	}
+	linker.BindProgram(program, own, bindings)
 	return issues
 }

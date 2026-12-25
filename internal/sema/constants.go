@@ -25,6 +25,21 @@ func (a *Analyzer) integerConstantValueUsing(expr ast.Expression, bindings map[s
 			return nil, false
 		}
 		return new(big.Int).Set(value), true
+	case *ast.MemberExpression:
+		// Type constants are module bindings; only an array length supplies
+		// constants of other modules.
+		if expr.Property == nil {
+			return nil, false
+		}
+		path, ok := typePathFromExpression(expr)
+		if !ok {
+			return nil, false
+		}
+		value, ok := bindings[path]
+		if !ok {
+			return nil, false
+		}
+		return new(big.Int).Set(value), true
 	case *ast.ConversionExpression:
 		return a.integerConstantValueUsing(expr.Value, bindings)
 	case *ast.BitExtractionExpression:
@@ -39,7 +54,11 @@ func (a *Analyzer) integerConstantValueUsing(expr ast.Expression, bindings map[s
 		return new(big.Int).Mod(value, modulus), true
 	case *ast.CallExpression:
 		if a.isExplicitConversionExpression(expr) {
-			return a.integerConstantValueUsing(expr.Arguments[0], bindings)
+			value, known := a.integerConstantValueUsing(expr.Arguments[0], bindings)
+			if !known {
+				return nil, false
+			}
+			return a.convertedRegisterConstant(expr, value)
 		}
 		return nil, false
 	case *ast.PrefixExpression:

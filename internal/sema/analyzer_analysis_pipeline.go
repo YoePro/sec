@@ -62,11 +62,14 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 				a.reportSetLiteralConstructions()
 				a.reportCollectionGrowthWithoutContext()
 				a.reportCheckedConversions()
+				a.rejectNonConvergingSpecializations()
 				a.validateArenaGenericRequirements()
+				a.validateGenericEmptyFields()
 				a.validateRawAccessGenericRequirements()
 				a.validateOwnerGenericRequirements()
 				a.linkGenericSpecializations()
 				a.validateForeignCallbackContexts()
+				a.validateStructuralCalls()
 			})},
 		{id: "no-panic", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 50,
 			run: once(func() { a.validateNoPanicGuarantees(program) })},
@@ -109,9 +112,9 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 // Rules: rules/compiler/compiler_analysis.md — §10(2,5);
 // rules/projects/modules.md — "Module declaration".
 func (a *Analyzer) analyzeModuleBodies(program *ast.Program) {
-	a.expressionTypes = map[ast.Expression]Type{}
+	a.expressionTypes = a.associatedInitializerTypes(program)
 	a.expressionReferenceOrigins = map[ast.Expression]localReferenceOrigin{}
-	a.withProgramModules(program, func(stmt ast.Statement) {
+	a.withProgramModules(importedModulesFirst(program), func(stmt ast.Statement) {
 		switch stmt.(type) {
 		case *ast.CAliasDeclaration, *ast.TargetDirective, *ast.TypeDeclStatement, *ast.UnitDeclStatement, *ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement, *ast.FunctionDeclaration, *ast.TestDeclaration, *ast.HardwareDeclaration:
 			// Hardware fact declarations are metadata, validated with the
@@ -124,4 +127,31 @@ func (a *Analyzer) analyzeModuleBodies(program *ast.Program) {
 		}
 		a.analyzeModuleStatement(stmt)
 	})
+}
+
+// associatedInitializerTypes keeps the resolved types of the initializers of
+// static impl members. They are checked before the bodies and are not analyzed
+// again, while compile-time execution still reads them.
+// Rules: rules/declarations/static.md — § 15;
+// rules/compiler/compile_time_evaluation.md — § 9.
+func (a *Analyzer) associatedInitializerTypes(program *ast.Program) map[ast.Expression]Type {
+	kept := map[ast.Expression]Type{}
+	a.withProgramModules(program, func(stmt ast.Statement) {
+		impl, ok := stmt.(*ast.ImplStatement)
+		if !ok || impl == nil {
+			return
+		}
+		for _, member := range impl.Members {
+			let, ok := member.(*ast.LetStatement)
+			if !ok || let == nil || !let.Static || let.Value == nil {
+				continue
+			}
+			visitStatementExpressions(let, func(expression ast.Expression) {
+				if typ, known := a.expressionTypes[expression]; known {
+					kept[expression] = typ
+				}
+			})
+		}
+	})
+	return kept
 }

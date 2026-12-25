@@ -1,0 +1,41 @@
+module main
+
+type R struct {
+    W: int,
+}
+
+let mut Freed := 0
+
+impl R {
+    free {
+        Freed = Freed * 10 + self.W
+    }
+}
+
+fn Fill() int {
+    let mut a: R[] := []
+    let r := R { W: 1 }
+    discard a.Append(<-r)
+    discard a.Append(R { W: 2 })
+    match a.Append(R { W: 3 }) {
+        Ok(_) => {
+        }
+        Err(_) => {
+            return 0
+        }
+    }
+    if a.Len != 3 {
+        return 0
+    }
+    return 300 + a[0].W * 10 + a[2].W
+}
+
+fn main() int {
+    if Fill() != 313 {
+        return 1
+    }
+    if Freed != 321 {
+        return 2
+    }
+    return 0
+}

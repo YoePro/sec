@@ -26,6 +26,17 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 			concrete.FunctionParameterConsuming = slices.Clone(concrete.FunctionParameterConsuming)
 			return concrete
 		}
+		// `Wrapped[T]` of `type Wrapped[T] T` is represented by its own
+		// argument; the instance keeps its nominal identity (generics.md § 5.3).
+		if typ.Named && typ.Declared && len(typ.TypeArgs) > 0 {
+			if representation, ok := substitution[typ.Underlying]; ok {
+				typ.TypeArgs = slices.Clone(typ.TypeArgs)
+				for index := range typ.TypeArgs {
+					typ.TypeArgs[index] = substituteGenericType(typ.TypeArgs[index], substitution)
+				}
+				return genericNamedTypeWithRepresentation(typ, representation)
+			}
+		}
 		return typ
 	}
 	if typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
@@ -39,6 +50,10 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 		if typ.FunctionReturnType != nil {
 			returnType := substituteGenericType(*typ.FunctionReturnType, substitution)
 			out.FunctionReturnType = &returnType
+		}
+		if typ.Kind == ForeignFunctionType && !typ.Named {
+			// The unnamed C function type is spelled by its signature.
+			out.Name = foreignFunctionTypeName(out)
 		}
 		typ = out
 	}

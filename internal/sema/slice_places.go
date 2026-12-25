@@ -35,6 +35,7 @@ func (a *Analyzer) slicePlaceProjectionWithLength(expr *ast.SliceExpression, con
 	})
 	projection := PlaceProjection{Kind: PlaceSlice, SliceStart: normalizedStart, SliceEnd: normalizedEnd, SliceEndOpen: expr.End == nil, Token: expr.Token}
 	if projection.SliceStart == nil || projection.SliceEnd == nil {
+		projection.symbolic = a.symbolicSliceBounds(expr)
 		location := sourceTokenLocation(expr.Token)
 		if location.Line > 0 && location.Column > 0 {
 			projection.DynamicRange = a.placeIdentities.sliceRange(fmt.Sprintf("slice:%s:%d:%d", location.File, location.Line, location.Column))

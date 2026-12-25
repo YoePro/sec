@@ -40,6 +40,12 @@ func (a *Analyzer) scopeModuleVariables() {
 		}
 	}
 	for name, symbol := range a.moduleVariables[a.currentModule] {
+		// A private (`__name`) variable belongs to its source file (§ 12.3).
+		if strings.HasPrefix(name, "__") && symbol.Token.File != a.currentSourceFile {
+			a.symbols.del(name)
+			a.completionSymbols.del(name)
+			continue
+		}
 		if current, ok := a.symbols.lookup(name); !ok || current.Module != a.currentModule || current.Token != symbol.Token {
 			a.symbols.set(name, symbol)
 			a.completionSymbols.set(name, symbol)
@@ -51,10 +57,19 @@ func (a *Analyzer) scopeModuleVariables() {
 // the current module's view, then promotes the module variables it defined
 // to the root table and the per-module record.
 func (a *Analyzer) analyzeModuleStatement(stmt ast.Statement) {
+	a.withModuleVariableLayer(func() { a.analyzeStatement(stmt) })
+}
+
+// withModuleVariableLayer runs visit in a layer with the current module's
+// view of the module-level variables, and records the variables visit defined
+// for that module.
+// Rules: rules/declarations/static.md — §§ 3, 16;
+// rules/foundations/names_scopes_visibility.md — § 12.
+func (a *Analyzer) withModuleVariableLayer(visit func()) {
 	root, completionRoot := a.symbols, a.completionSymbols
 	a.symbols, a.completionSymbols = root.child(), completionRoot.child()
 	a.scopeModuleVariables()
-	a.analyzeStatement(stmt)
+	visit()
 	layer, completionLayer := a.symbols, a.completionSymbols
 	a.symbols, a.completionSymbols = root, completionRoot
 	for name, symbol := range layer.local {
@@ -79,6 +94,58 @@ func (a *Analyzer) analyzeModuleStatement(stmt ast.Statement) {
 	}
 }
 
+// importedModulesFirst orders the source files of program so that a module
+// follows every module it imports. A module-level initializer may then use the
+// variables of those modules, wherever their sources were loaded. A module
+// depends on what any of its files imports. Files that
+// do not depend on each other keep their order.
+// Rules: rules/declarations/static.md — §§ 5, 15-16;
+// rules/projects/modules.md — §§ 5, 14 (source order carries no meaning, no import cycles).
+func importedModulesFirst(program *ast.Program) *ast.Program {
+	type source struct {
+		module     string
+		statements []ast.Statement
+		placed     bool
+	}
+	var sources []*source
+	modules, imports := map[string][]*source{}, map[string][]string{}
+	for _, statement := range program.Statements {
+		declaration, starts := statement.(*ast.ModuleStatement)
+		if starts || len(sources) == 0 {
+			current := &source{}
+			sources = append(sources, current)
+			if starts && declaration != nil {
+				current.module = declaration.Path
+				modules[current.module] = append(modules[current.module], current)
+			}
+		}
+		current := sources[len(sources)-1]
+		current.statements = append(current.statements, statement)
+		if imported, ok := statement.(*ast.ImportStatement); ok && imported != nil && imported.ResolvedQualifier != "" {
+			imports[current.module] = append(imports[current.module], imported.ResolvedQualifier)
+		}
+	}
+	ordered := *program
+	ordered.Statements = make([]ast.Statement, 0, len(program.Statements))
+	var place func(*source)
+	place = func(current *source) {
+		if current.placed {
+			return
+		}
+		current.placed = true
+		for _, module := range imports[current.module] {
+			for _, dependency := range modules[module] {
+				place(dependency)
+			}
+		}
+		ordered.Statements = append(ordered.Statements, current.statements...)
+	}
+	for _, current := range sources {
+		place(current)
+	}
+	return &ordered
+}
+
 // inferModuleVariableMember reads a module-level variable of an imported
 // module through its module-qualified name (`linux.STDOUT`). The import
 // rewrite has replaced the local qualifier by the module identity, so the
@@ -90,26 +157,44 @@ func (a *Analyzer) analyzeModuleStatement(stmt ast.Statement) {
 //   - rules/declarations/static.md — § 166 cross-module roots
 //   - rules/foundations/names_scopes_visibility.md — §§ 3, 12
 func (a *Analyzer) inferModuleVariableMember(expr *ast.MemberExpression) (Type, bool) {
-	module, ok := expr.Object.(*ast.Identifier)
-	if !ok || expr.Property == nil {
+	symbol, ok := a.moduleVariableOnMember(expr)
+	if !ok {
 		return Type{}, false
 	}
-	if symbol, local := a.symbols.lookup(module.Value); local && symbol.Module != module.Value {
-		// A lexical value of that name wins over a module path.
-		return Type{}, false
-	}
-	variables, known := a.moduleVariables[module.Value]
-	if !known {
-		return Type{}, false
-	}
-	symbol, exists := variables[expr.Property.Value]
-	if !exists {
-		return Type{}, false
-	}
-	if module.Value != a.currentModule && strings.HasPrefix(expr.Property.Value, "_") {
-		a.addErrorAtToken(expr.Property.Token, "%s.%s is not visible outside module %s", module.Value, expr.Property.Value, module.Value)
+	if module := expr.Object.(*ast.Identifier).Value; module != a.currentModule && strings.HasPrefix(expr.Property.Value, "_") {
+		a.addErrorAtToken(expr.Property.Token, "%s.%s is not visible outside module %s", module, expr.Property.Value, module)
 		return Type{Kind: InvalidType}, true
 	}
 	a.bindDefinition(expr.Property.Token, symbol.Token)
 	return symbol.Type, true
+}
+
+// moduleVariableOnMember is the module-level variable that a module-qualified
+// name denotes, visible or not. A lexical value of the module's name wins.
+// Rules: rules/declarations/static.md — §§ 3, 5A(2);
+// rules/foundations/names_scopes_visibility.md — § 12.
+func (a *Analyzer) moduleVariableOnMember(expr *ast.MemberExpression) (Symbol, bool) {
+	module, ok := expr.Object.(*ast.Identifier)
+	if !ok || expr.Property == nil {
+		return Symbol{}, false
+	}
+	if symbol, local := a.symbols.lookup(module.Value); local && symbol.Module != module.Value {
+		return Symbol{}, false
+	}
+	symbol, exists := a.moduleVariables[module.Value][expr.Property.Value]
+	return symbol, exists
+}
+
+// ModuleVariables returns the module variables that importers of the module
+// can read, keyed by name. The module is named by its qualifier in the
+// analyzed program.
+// Rules: rules/projects/modules.md — §§ 7, 9; rules/tooling/lsp.md — § 11.
+func (a *Analyzer) ModuleVariables(module string) map[string]Symbol {
+	visible := map[string]Symbol{}
+	for name, symbol := range a.moduleVariables[module] {
+		if !strings.HasPrefix(name, "_") {
+			visible[name] = cloneSymbol(symbol)
+		}
+	}
+	return visible
 }

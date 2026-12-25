@@ -243,6 +243,7 @@ func (a *Analyzer) analyzeAssertStatement(stmt *ast.AssertStatement) {
 		// adds its own condition fact, so it never proves itself.
 		proven := isBoolLiteral(stmt.Condition, true) || a.proveCondition(stmt.Condition)
 		refinement := a.recordConditionFact(stmt.Condition, ConditionFactAssertionSuccess, stmt.Token)
+		a.refineConditionAvailability(stmt.Condition, true)
 		message := ""
 		hasMessage := stmt.Message != nil
 		if hasMessage {

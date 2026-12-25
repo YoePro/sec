@@ -72,6 +72,10 @@ func (fb *functionBuilder) buildFor(stmt *ast.ForStatement) error {
 		}
 		return fb.unsupported("for iteration over a collection, string or iterator", stmt.Token)
 	}
+	if element, ok := fb.owner.analyzer.ResolvedTypeOf(rangeExpr.Start); ok && stmt.Step != nil && rangeExpr.End != nil && fb.owner.maxPackage >= stringValuePackage &&
+		(element.Kind == sema.FloatType || element.Kind == sema.DecimalType) && len(stmt.Bindings) == 1 && stmt.Bindings[0].Mode == ast.ForBindingValue {
+		return fb.buildScalarRangeFor(stmt, rangeExpr, element)
+	}
 	step := big.NewInt(1)
 	if stmt.Step != nil {
 		value, ok := fb.owner.analyzer.ResolvedForRangeStepOf(stmt)

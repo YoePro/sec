@@ -25,15 +25,47 @@ func UnresolvedSourceImport(stmt *ast.ImportStatement) Error {
 		File:    token.File, Line: token.Line, Column: token.Column, EndLine: endLine, EndColumn: endColumn}
 }
 
+// ImportWithoutTargetSource reports an import whose module exists but has no
+// source file for the selected target.
+// Rules: rules/projects/modules.md — §§9, 21.
+func ImportWithoutTargetSource(stmt *ast.ImportStatement, target string) Error {
+	issue := UnresolvedSourceImport(stmt)
+	issue.Message = fmt.Sprintf("import %q has no source file for target %s", stmt.Path, target)
+	issue.Help = "Every source file of the module selects another target. Add a source file for this target, or import the module only from sources of the targets it supports."
+	return issue
+}
+
 // ImportedModuleConflicts reports a failed directory-module import where the
 // importer sees it, with the inconsistent declaration as a related location.
+// It also records the ModuleName that the resolved module declares.
 // Rules: rules/projects/modules.md — §§3,9,21.
-func ImportedModuleConflicts(stmt *ast.ImportStatement, paths []string, read func(string) ([]byte, error)) []Error {
+func ImportedModuleConflicts(stmt *ast.ImportStatement, paths []string, compilerOwned bool, read func(string) ([]byte, error)) []Error {
 	var errors []Error
-	for _, conflict := range sourceimports.ModuleConflicts(paths, read) {
+	directory := ""
+	if !compilerOwned {
+		directory = sourceimports.DirectoryModuleName(stmt.Path, paths)
+	}
+	name, conflicts := sourceimports.ModuleConflicts(paths, directory, read)
+	stmt.ModuleName = name
+	for _, conflict := range conflicts {
+		if conflict.Missing && compilerOwned {
+			continue // An empty library source declares nothing yet.
+		}
 		issue := UnresolvedSourceImport(stmt)
+		if conflict.Missing {
+			issue.ID = diagnostics.MissingModuleDeclaration
+			issue.Message = fmt.Sprintf("cannot import %q: %s has no module declaration", stmt.Path, conflict.Actual.File)
+			issue.Help = "Every source file starts by declaring its module, for example `module orders`."
+			issue.PreviousFile, issue.PreviousLine, issue.PreviousColumn = conflict.Actual.File, conflict.Actual.Line, conflict.Actual.Column
+			issue.RelatedLabel = "source file without a module declaration"
+			errors = append(errors, issue)
+			continue
+		}
 		issue.ID = diagnostics.ImportedModuleMismatch
 		issue.Message = fmt.Sprintf("cannot import %q: %s declares module %s, but the source directory declares module %s", stmt.Path, conflict.Actual.File, conflict.Actual.Lexeme, conflict.Expected)
+		if conflict.Directory {
+			issue.Message = fmt.Sprintf("cannot import %q: %s declares module %s, but its source directory requires module %s", stmt.Path, conflict.Actual.File, conflict.Actual.Lexeme, conflict.Expected)
+		}
 		issue.Help = "All production files in one module directory must declare the same module name. Correct or relocate the inconsistent source file before importing this module."
 		issue.PreviousFile = conflict.Actual.File
 		issue.PreviousLine = conflict.Actual.Line
@@ -98,7 +130,7 @@ func ImportIdentityIssues(stmt *ast.ImportStatement, importerFallback, importerM
 	}
 	// Distinct modules may share a ModuleName, but each import binding in one
 	// source file needs a unique local qualifier (modules.md § 11).
-	qualifier := ImportLocalQualifier(stmt)
+	qualifier := sourceimports.LocalQualifier(stmt)
 	qualifierKey := [2]string{importer, "qualifier\x00" + qualifier}
 	if first, seen := previous[qualifierKey]; seen && qualifier != "" {
 		issue := UnresolvedSourceImport(stmt)
@@ -120,21 +152,50 @@ func ImportIdentityIssues(stmt *ast.ImportStatement, importerFallback, importerM
 	return nil
 }
 
-// ImportLocalQualifier is the file-local binding an import introduces: its
-// alias, otherwise the final segment of the canonical import path.
-// Rules: rules/projects/modules.md — §§ 10–11.
-func ImportLocalQualifier(stmt *ast.ImportStatement) string {
-	if stmt == nil {
-		return ""
+// ImportCycleIssues reports each import cycle at the import that leaves its
+// first module. The message holds the readable path and the related location
+// is the import that closes the cycle.
+// Rules: rules/projects/modules.md — §§14, 14.1, 21.
+func ImportCycleIssues(cycles []sourceimports.Cycle) []Error {
+	var errors []Error
+	for _, cycle := range cycles {
+		if len(cycle.Imports) == 0 || cycle.Imports[0] == nil {
+			continue
+		}
+		names := make([]string, 0, len(cycle.Path))
+		for _, module := range cycle.Path {
+			name := module.CanonicalImportPath
+			if name == "" {
+				name = "the project root module"
+			}
+			names = append(names, name)
+		}
+		issue := UnresolvedSourceImport(cycle.Imports[0])
+		issue.ID = diagnostics.ModuleImportCycle
+		issue.Message = "module import cycle: " + strings.Join(names, " -> ")
+		issue.Help = "Modules may not import each other in a circle. Move the shared declarations to a module that both sides import, or let one side receive what it needs as a parameter."
+		if closing := cycle.Imports[len(cycle.Imports)-1]; closing != nil {
+			issue.PreviousFile, issue.PreviousLine, issue.PreviousColumn = closing.PathToken.File, closing.PathToken.Line, closing.PathToken.Column
+			issue.RelatedLabel = "import that closes the cycle"
+		}
+		errors = append(errors, issue)
 	}
-	if stmt.Alias != "" {
-		return stmt.Alias
+	return errors
+}
+
+// UnimportedModuleIssues reports every use of a loaded module in a source
+// file that does not import it under that qualifier.
+// Rules: rules/projects/modules.md — §§10–12, 21.
+func UnimportedModuleIssues(uses []sourceimports.UnimportedModule) []Error {
+	var errors []Error
+	for _, use := range uses {
+		endLine, endColumn := use.Token.EndPosition()
+		errors = append(errors, Error{ID: diagnostics.ModuleNotImported, Severity: diagnostics.SeverityError,
+			Message: fmt.Sprintf("%s.%s uses module %s, which this source file does not import under that name", use.Qualifier, use.Member, use.Qualifier),
+			Help:    "Each source file imports the modules it uses. Add the import to this file; if the file imports the module under an alias, use the alias.",
+			File:    use.Token.File, Line: use.Token.Line, Column: use.Token.Column, EndLine: endLine, EndColumn: endColumn})
 	}
-	trimmed := strings.Trim(strings.TrimSuffix(stmt.Path, ".sec"), "/")
-	if index := strings.LastIndex(trimmed, "/"); index >= 0 {
-		return trimmed[index+1:]
-	}
-	return trimmed
+	return errors
 }
 
 func canonicalSourcePath(path string) string {

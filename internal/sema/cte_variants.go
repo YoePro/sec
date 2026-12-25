@@ -15,7 +15,7 @@ func variantValue(typ Type, variant string, payload *DefaultConstant) DefaultCon
 // variantExpression constructs Some/Ok/Err values and the None value
 // (compile_time_evaluation.md § 46: Result and Option are ordinary data).
 func (x *cteExecutor) variantExpression(expr ast.Expression) (DefaultConstant, bool, bool) {
-	typ, _ := x.a.ResolvedTypeOf(expr)
+	typ, _ := x.typeOf(expr)
 	payloadOf := func(value ast.Expression) (*DefaultConstant, bool) {
 		if value == nil {
 			return nil, true

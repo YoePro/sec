@@ -31,6 +31,7 @@ fn Violation(contract: ContractError) int {
             }
             return code
         }
+        ContractError.Arithmetic(_) => { return 999 }
     }
 }
 

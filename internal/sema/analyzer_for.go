@@ -170,6 +170,7 @@ func (a *Analyzer) analyzeForIterable(stmt *ast.ForStatement) {
 //   - rules/memory/borrowing.md — §§ 8.1(11), 14.5(2), 18(4)
 func (a *Analyzer) registerForBindingBorrows(stmt *ast.ForStatement) {
 	a.recordSequenceLoopBorrow(stmt)
+	a.bindElementReferences(stmt)
 	place, ok := a.resolvePlace(stmt.Iterable)
 	if !ok {
 		return
@@ -378,6 +379,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 			return nil, false
 		}
 		a.recordForRangeStep(stmt)
+		a.recordForRangeProgression(stmt, bindingType)
 		return []Type{bindingType}, true
 	default:
 		if stmt.Step != nil {
@@ -631,13 +633,13 @@ func (a *Analyzer) inferForRangeBindingType(expr *ast.RangeExpression, step ast.
 				}
 			}
 		}
-		if value, ok := decimalLiteralValue(step); ok && value.Sign() == 0 {
+		if value, ok := a.constantRationalValue(step); ok && value.Sign() == 0 {
 			a.addErrorAtToken(expressionToken(step), "for range step must not be zero")
 			return Type{Kind: InvalidType}, false
 		}
-		if startValue, startOK := decimalLiteralValue(expr.Start); startOK {
-			if endValue, endOK := decimalLiteralValue(expr.End); endOK {
-				if stepValue, stepOK := decimalLiteralValue(step); stepOK {
+		if startValue, startOK := a.constantRationalValue(expr.Start); startOK {
+			if endValue, endOK := a.constantRationalValue(expr.End); endOK {
+				if stepValue, stepOK := a.constantRationalValue(step); stepOK {
 					// Exact comparison: 1.5 < 2 although coefficient 15 > 2.
 					if startValue.Cmp(endValue) < 0 && stepValue.Sign() < 0 {
 						a.addErrorAtToken(expressionToken(step), "for ascending range step must be positive")
@@ -727,7 +729,18 @@ func (a *Analyzer) structurallyMutatesIteratedCollection(receiver ast.Expression
 	if !ok {
 		return false
 	}
+	referent := place
+	if place.Type.Kind == ReferenceType && place.Type.Element != nil && !place.endsInProperty() {
+		// `r.Append(...)` changes the collection r refers to.
+		referent = a.canonicalDereferencePlace(receiver, place, place.Type)
+	}
+	a.recordStructuralMutation(referent)
 	active, invalidated := a.invalidatedCollectionIteration(place)
+	for _, alternative := range placeOriginAlternatives(referent) {
+		if !invalidated {
+			active, invalidated = a.invalidatedCollectionIteration(alternative)
+		}
+	}
 	if !invalidated {
 		return false
 	}
@@ -746,9 +759,6 @@ func (a *Analyzer) structurallyMutatesIteratedCollection(receiver ast.Expression
 // Rules:
 //   - rules/control-flow/flowcontrol_for.md — §8 "move or replace backing storage"
 func (a *Analyzer) assignmentReplacesIteratedCollection(stmt *ast.AssignmentStatement) bool {
-	if len(a.activeCollectionIterations) == 0 {
-		return false
-	}
 	if identifier, ok := stmt.Target.(*ast.Identifier); ok {
 		if symbol, exists := a.symbols.lookup(identifier.Value); exists && symbol.Type.Kind == ReferenceType {
 			return false
@@ -758,6 +768,7 @@ func (a *Analyzer) assignmentReplacesIteratedCollection(stmt *ast.AssignmentStat
 	if !ok {
 		return false
 	}
+	a.recordStructuralMutation(place)
 	active, invalidated := a.invalidatedCollectionIteration(place)
 	if !invalidated {
 		return false

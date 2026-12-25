@@ -46,7 +46,7 @@ func.func @swap(%p: !llvm.struct<(i64, f64)>) -> !llvm.struct<(i64, f64)> attrib
 // CHECK: "sec.abi.unpack_return"
 // STACK-LABEL: func.func @calls(
 // STACK-NOT: sec.abi.p
-// LLVM-LABEL: llvm.func @calls
+// LLVM-LABEL: llvm.func hidden @calls
 // LLVM: llvm.call @grow(%{{.*}}, %{{.*}}, %{{.*}}) : (!llvm.ptr {llvm.align = 8 : i64, llvm.sret = !llvm.struct<(i64, i64, i64)>}, !llvm.ptr {llvm.align = 8 : i64, llvm.byval = !llvm.struct<(i64, i64, i64)>}, i8 {llvm.signext}) -> ()
 func.func @calls(%big: !llvm.struct<(i64, i64, i64)>, %p: !llvm.struct<(i64, f64)>, %small: i8) -> (!llvm.struct<(i64, i64, i64)>, !llvm.struct<(i64, f64)>) {
   %0 = call @grow(%big, %small) : (!llvm.struct<(i64, i64, i64)>, i8) -> !llvm.struct<(i64, i64, i64)>

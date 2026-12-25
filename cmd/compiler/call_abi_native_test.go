@@ -86,21 +86,21 @@ func TestCallTransportPerTarget(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	for target, want := range map[string][]string{
 		"linux-amd64": {
-			`define \{ i64, i64 \} @sec_fn_0\(i64 %0, i64 %1\)`,
-			`define \{ i64, double \} @sec_fn_1\(i64 %0, double %1, i32 %2\)`,
-			`define void @sec_fn_3\(ptr noalias sret\(\{ i64, i64, i64 \}\) align 8 %0, ptr byval\(\{ i64, i64, i64 \}\) align 8 %1, i64 %2\)`,
+			`define hidden \{ i64, i64 \} @sec_fn_0\(i64 %0, i64 %1\)`,
+			`define hidden \{ i64, double \} @sec_fn_1\(i64 %0, double %1, i32 %2\)`,
+			`define hidden void @sec_fn_3\(ptr noalias sret\(\{ i64, i64, i64 \}\) align 8 %0, ptr byval\(\{ i64, i64, i64 \}\) align 8 %1, i64 %2\)`,
 			`call void @sec_fn_3\(ptr sret\(\{ i64, i64, i64 \}\) align 8 %\d+, ptr byval\(\{ i64, i64, i64 \}\) align 8 %\d+, i64 10\)`,
-			`define \{ double, float \} @sec_fn_4\(double %0, float %1\)`,
+			`define hidden \{ double, float \} @sec_fn_4\(double %0, float %1\)`,
 		},
 		"linux-arm64": {
-			`define \[2 x i64\] @sec_fn_0\(\[2 x i64\] %0\)`,
-			`define void @sec_fn_3\(ptr noalias sret\(\{ i64, i64, i64 \}\) align 8 %0, ptr align 8 %1, i64 %2\)`,
-			`define \[3 x float\] @sec_fn_4\(\[3 x float\] %0\)`,
+			`define hidden \[2 x i64\] @sec_fn_0\(\[2 x i64\] %0\)`,
+			`define hidden void @sec_fn_3\(ptr noalias sret\(\{ i64, i64, i64 \}\) align 8 %0, ptr align 8 %1, i64 %2\)`,
+			`define hidden \[3 x float\] @sec_fn_4\(\[3 x float\] %0\)`,
 		},
 		"linux-armv7": {
-			`define void @sec_fn_0\(ptr noalias sret\(\{ i64, i64 \}\) align 8 %0, i64 %1, i64 %2\)`,
-			`define i32 @sec_fn_2\(i32 %0\)`,
-			`define \[3 x float\] @sec_fn_4\(\[3 x float\] %0\)`,
+			`define hidden void @sec_fn_0\(ptr noalias sret\(\{ i64, i64 \}\) align 8 %0, i64 %1, i64 %2\)`,
+			`define hidden i32 @sec_fn_2\(i32 %0\)`,
+			`define hidden \[3 x float\] @sec_fn_4\(\[3 x float\] %0\)`,
 		},
 	} {
 		t.Run(target, func(t *testing.T) {

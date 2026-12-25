@@ -1,0 +1,35 @@
+module main
+
+import "util"
+
+// An imported generic type reaches its own statics, static methods, static
+// properties and variants through `Type[T].Member`, one storage per instance.
+// Rules: rules/declarations/static.md § 14; rules/declarations/generics.md §§ 9, 17;
+// rules/projects/modules.md §§ 7-9.
+
+fn main() int {
+    if util.Counter[int].Count != 3 || util.Ints() != 3 {
+        return 1
+    }
+    if util.Counter[int].Bump() != 4 || util.Counter[int].Count != 4 || util.Ints() != 4 {
+        return 2
+    }
+    if util.Counter[bool].Count != 3 {
+        return 3
+    }
+    util.Counter[bool].Count = 10
+    if util.Counter[int].Count != 4 || util.Counter[bool].Bump() != 11 {
+        return 4
+    }
+    let c := util.Counter[int] { Value: 1 }
+    if c.Get() != 44 || util.Counter[bool].Base != 40 || c.Value != 1 {
+        return 5
+    }
+    if util.Counter[bool].Twice() != 13 || util.Counter[int].Next != 5 {
+        return 6
+    }
+    if util.Size(util.Of(7)) != 7 || util.Size(util.Blank()) != 0 {
+        return 7
+    }
+    return 0
+}

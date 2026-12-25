@@ -29,7 +29,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
   }
 }
 
-// CHECK: llvm.func @sec_fn_0(%{{.*}}: i64) -> i64
+// CHECK: llvm.func hidden @sec_fn_0(%{{.*}}: i64) -> i64
 // CHECK: llvm.alloca
 // CHECK: llvm.load {{.*}} -> i64
 // CHECK: llvm.icmp "slt"

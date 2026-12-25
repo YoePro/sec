@@ -38,15 +38,11 @@ func (fb *functionBuilder) buildNumericConversion(call *ast.CallExpression, plan
 		// failure edge (package20.md § 44).
 		fb.failures.routed[call] = true
 	}
-	sourceType, err := fb.owner.internType(plan.SourceType)
-	if err != nil {
-		return builtValue{}, err
-	}
 	targetType, err := fb.owner.internType(plan.TargetType)
 	if err != nil {
 		return builtValue{}, err
 	}
-	value, err := fb.buildExpr(call.Arguments[0], sourceType)
+	value, err := fb.buildConversionOperand(call, plan.SourceType)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -59,6 +55,36 @@ func (fb *functionBuilder) buildNumericConversion(call *ast.CallExpression, plan
 	}
 	proof := &ConversionProof{Basis: plan.Proof.Basis, PlanPointerWidthBits: plan.PlanWidthBits}
 	return fb.result(Operation{Kind: OpNumericConvertExact, Operands: []ValueID{value.id}, ConversionProof: proof, Location: loc}, targetType), nil
+}
+
+// buildConversionOperand builds the operand of a scalar conversion and reads
+// a named one as the carrier the plan converts.
+// Rules: rules/types/types.md — Named types; rules/compiler/semantic_ir.md — § 7(4).
+func (fb *functionBuilder) buildConversionOperand(call *ast.CallExpression, carrier sema.Type) (builtValue, error) {
+	source := carrier
+	if typ, known := fb.owner.analyzer.ResolvedTypeOf(call.Arguments[0]); known && typ.Named {
+		source = typ
+	}
+	return fb.buildReadAs(call.Arguments[0], source, carrier, location(call.Token))
+}
+
+// buildNamedNumericConversion converts the carriers and gives the result a
+// named target's nominal identity.
+// Rules: rules/types/types.md — Named types, § 25.
+func (fb *functionBuilder) buildNamedNumericConversion(call *ast.CallExpression, plan sema.ResolvedNumericConversionPlan) (builtValue, error) {
+	value, err := fb.buildNumericConversion(call, plan)
+	if err != nil {
+		return builtValue{}, err
+	}
+	target, known := fb.owner.analyzer.ResolvedTypeOf(call)
+	if !known || !target.Named {
+		return value, nil
+	}
+	targetType, err := fb.owner.internType(target)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.readAs(value, targetType, location(call.Token)), nil
 }
 
 // buildCheckedNumericConversion emits numeric.convert-checked with the
@@ -77,7 +103,7 @@ func (fb *functionBuilder) buildCheckedNumericConversion(call *ast.CallExpressio
 		return builtValue{}, err
 	}
 	return fb.buildCheckedNumericConversionOperand(call, plan, point, sourceType, targetType, func() (builtValue, error) {
-		return fb.buildExpr(call.Arguments[0], sourceType)
+		return fb.buildConversionOperand(call, plan.SourceType)
 	})
 }
 

@@ -150,6 +150,7 @@ type matchSubjectPlace struct {
 // applies.
 func (fb *functionBuilder) buildBorrowedMatchSubject(expr *ast.MatchExpression, plan sema.ResolvedMatchPlan) (builtValue, *matchSubjectPlace, bool, error) {
 	var borrowArm *ast.MatchArm
+	var borrowedField *ast.Identifier
 	copiesPayload := false
 	for _, armPlan := range plan.Arms {
 		switch armPlan.BindingAction {
@@ -160,6 +161,9 @@ func (fb *functionBuilder) buildBorrowedMatchSubject(expr *ast.MatchExpression, 
 		case sema.MatchBindingNone, sema.MatchBindingDiscard:
 		default:
 			copiesPayload = true
+		}
+		if field, borrows := borrowedFieldBinding(armPlan); borrows && borrowedField == nil {
+			borrowedField = field.Identifier
 		}
 		if len(armPlan.FieldBindings) != 0 {
 			copiesPayload = true
@@ -183,7 +187,7 @@ func (fb *functionBuilder) buildBorrowedMatchSubject(expr *ast.MatchExpression, 
 	// A `ref`/`ref mut` subject itself is matched through its referent
 	// (flowcontrol_match.md § 14), with or without a borrowing arm.
 	wholeReferent := throughReference && len(steps) == 0
-	if borrowArm == nil && !wholeReferent || !throughElement && !throughReference {
+	if borrowArm == nil && borrowedField == nil && !wholeReferent || !throughElement && !throughReference {
 		return builtValue{}, nil, false, nil
 	}
 	subjectTypeID, err := fb.owner.internType(plan.SubjectType)
@@ -214,11 +218,19 @@ func (fb *functionBuilder) buildBorrowedMatchSubject(expr *ast.MatchExpression, 
 		place, mutable, err = fb.derefUsePlace(expr.Subject, use)
 		facts = *placeMetadataOf(use.Place)
 	default:
-		reference := matchArmPayloadReference(borrowArm.Pattern.Expression())
+		reference := &ast.RefExpression{Value: borrowedField}
+		if borrowArm != nil {
+			reference = matchArmPayloadReference(borrowArm.Pattern.Expression())
+		} else {
+			reference.Token = borrowedField.Token
+		}
 		if reference == nil {
 			return builtValue{}, nil, true, fb.unsupported("borrowed match payload without a ref pattern", expr.Token)
 		}
 		refPlan, ok := fb.owner.analyzer.ResolvedReferencePlanOf(reference.Value)
+		if borrowArm == nil {
+			refPlan = payloadPlan(refPlan)
+		}
 		if !ok {
 			return builtValue{}, nil, true, fb.unsupported("borrowed match payload without a resolved reference plan", reference.Token)
 		}
@@ -241,13 +253,21 @@ func (fb *functionBuilder) buildBorrowedMatchSubject(expr *ast.MatchExpression, 
 }
 
 // copiesTrivialPayloadsOnly reports a match whose copying arms bind whole
-// copy-trivial payloads of union or Option variants or of Ok/Err.
+// copy-trivial payloads of union or Option variants or of Ok/Err, or named
+// fields that a subject in storage serves in place.
+// Rules: rules/control-flow/flowcontrol_match.md — § 14.
 func copiesTrivialPayloadsOnly(plan sema.ResolvedMatchPlan) bool {
 	for _, arm := range plan.Arms {
+		if len(arm.FieldBindings) != 0 {
+			if arm.PatternKind == sema.MatchPatternResultErrVariant || !storageFieldBindings(arm) {
+				return false
+			}
+			continue
+		}
 		switch arm.BindingAction {
 		case sema.MatchBindingNone, sema.MatchBindingDiscard, sema.MatchBindingBorrowShared, sema.MatchBindingBorrowMutable:
 		case sema.MatchBindingCopyTrivial:
-			if _, ok := payloadVariantIndex(arm); !ok || len(arm.FieldBindings) != 0 {
+			if _, ok := payloadVariantIndex(arm); !ok {
 				return false
 			}
 		default:

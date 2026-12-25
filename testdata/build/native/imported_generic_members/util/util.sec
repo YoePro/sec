@@ -1,0 +1,54 @@
+module util
+
+type Counter[T] struct {
+    Value: T,
+}
+
+impl Counter[T] {
+    static let mut Count: int := 3
+    static let Base: int := 40
+
+    static fn Bump() int {
+        Counter[T].Count += 1
+        return Counter[T].Count
+    }
+
+    static fn Twice() int {
+        discard Counter[T].Bump()
+        return Counter[T].Bump()
+    }
+
+    static property Next: int {
+        get {
+            return Counter[T].Count + 1
+        }
+    }
+
+    fn Get() int {
+        return Counter[T].Count + Counter[T].Base
+    }
+}
+
+type Choice[T] union {
+    Nothing default
+    Full(T)
+}
+
+fn Blank() Choice[int] {
+    return Choice[int].Nothing
+}
+
+fn Of(n: int) Choice[int] {
+    return Choice[int].Full(n)
+}
+
+fn Size(s: Choice[int]) int {
+    match s {
+        Nothing => { return 0 }
+        Full(n) => { return n }
+    }
+}
+
+fn Ints() int {
+    return Counter[int].Count
+}

@@ -67,17 +67,42 @@ func (a *Analyzer) collectionTypeReceiver(call *ast.CallExpression, member *ast.
 func typeReferenceFromIndex(expr ast.Expression) (*ast.TypeReference, bool) {
 	switch node := expr.(type) {
 	case *ast.Identifier:
-		return &ast.TypeReference{Token: node.Token, Name: node.Value}, true
+		return &ast.TypeReference{Token: node.Token, NameToken: node.Token, Name: node.Value}, true
+	case *ast.MemberExpression:
+		// A type of an imported module: `shapes.Point`.
+		module, ok := node.Object.(*ast.Identifier)
+		if !ok || node.Property == nil {
+			return nil, false
+		}
+		return &ast.TypeReference{Token: module.Token, NameToken: node.Property.Token, Name: module.Value + "." + node.Property.Value}, true
+	case *ast.RefExpression:
+		referent, ok := typeReferenceFromIndex(node.Value)
+		if !ok {
+			return nil, false
+		}
+		referent.ReferentToken = referent.Token
+		referent.Token, referent.Ref, referent.MutableRef = node.Token, true, node.Mutable
+		return referent, true
 	case *ast.IndexExpression:
+		if length, ok := node.Index.(*ast.IntegerLiteral); ok {
+			element, ok := typeReferenceFromIndex(node.Left)
+			if !ok {
+				return nil, false
+			}
+			return &ast.TypeReference{Token: element.Token, ElementType: element, ArrayLength: length.Value, ArrayLengthExpression: length}, true
+		}
 		owner, ok := node.Left.(*ast.Identifier)
 		if !ok {
 			return nil, false
+		}
+		if len(node.TypeArguments) > 0 {
+			return &ast.TypeReference{Token: owner.Token, NameToken: owner.Token, Name: owner.Value, TypeArgs: node.TypeArguments}, true
 		}
 		argument, ok := typeReferenceFromIndex(node.Index)
 		if !ok {
 			return nil, false
 		}
-		return &ast.TypeReference{Token: owner.Token, Name: owner.Value, TypeArgs: []*ast.TypeReference{argument}}, true
+		return &ast.TypeReference{Token: owner.Token, NameToken: owner.Token, Name: owner.Value, TypeArgs: []*ast.TypeReference{argument}}, true
 	}
 	return nil, false
 }

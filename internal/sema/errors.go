@@ -45,6 +45,17 @@ type Error struct {
 	EscapeCauses []EscapeCausePath
 	// AllocationCause is the canonical navigable witness of an allocation-policy violation.
 	AllocationCause *AllocationCausePath
+	// Instantiations is the chain of specializations from the concrete call to
+	// the failing template, outermost first.
+	Instantiations []InstantiationStep
+}
+
+// InstantiationStep is one specialization of an instantiation trace, by its
+// source-level name (`Outer[Packet]`), and the call that demanded it.
+// Rules: rules/compiler/monomorphization.md — §§ 7.2, 20.1, 20.4.
+type InstantiationStep struct {
+	Specialization string
+	Source         lexer.Token
 }
 
 // RelatedLocationLabel is the human label of the related location.

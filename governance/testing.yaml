@@ -215,6 +215,8 @@ integrations:
       - "MD-161 T24: Legal terminal operation outside defer in a test or child body -> Existing termination, cleanup and outcome semantics unchanged."
       - "MD-161 T25: Invalid equality arguments to a non-terminal cleanup expectation -> Existing semantic equality validation applies."
     verification:
+      - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go run -p 1 ./cmd/compiler test --list --json sec/stdlib/str/edit_test.sec
+        result: "Blocked probe 2026-12-25: compiler compilation failure (exit 3, reported by go run, whose wrapper exited 1) before test execution. S1157 rejects uses of the removed string.Slice member in the str module, including escape.sec and replace.sec. No tests were listed/executed and no library files were changed; the MD-090 execution requirement remains open. This is invalid legacy library source, not a missing MD-090 language decision."
       - command: go test ./cmd/lsp -run 'TestLSPTestDiscovery|TestLSPTestRunAction|TestLSPIntegrationTestDiscovery|TestLSPProjectTestsTree|Testing' -count=1; npm --prefix vscode run compile; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin npm --prefix vscode run test:testing; npm --prefix vscode run test:target-status; go test ./internal/traceability -count=1; go run ./cmd/yamlstatus check
         result: "Passed 2026-12-08 for LT-J: TestLSPTestDiscoveryMetadata (per-test Run available with the exact sec test command incl. the unsaved sibling's file, module Run command over both files, Debug unavailable, capability executionAvailable/executionCommand); TestLSPTestRunActionNeedsCanonicalPlan (a selected logical Target/Variant or a missing target keeps Run unavailable without a command); the sec test command shape was run against the real CLI (--target linux-amd64 --run '^(?:adds)$' file -> JSON with 1 passed, 1 filtered out); VS Code testing.test.cjs 8/8: the real stdio LSP publishes an available Run with the canonical command and the extension creates one Run profile; a fake-spawn run merges five tests of one compilation into one invocation (no shell, sec.compiler path, edited source saved) and maps passed/failed (diff, location)/subtest/skipped/execution-unavailable/missing record/unavailable Run; an end-to-end run builds sec and the LSP from source and runs a real module through sec test --json on the native track (adds PASS, fails FAIL with 'expected 3, actual 2 (type int): sum' at line 8, skips SKIP); target-status test; traceability matrix; yamlstatus."
       - command: cmake --build build/sec-mlir -j 4 --target sec-mlir-opt; llvm-lit -j 4 build/sec-mlir/test; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./cmd/compiler -run 'TestSecTest' -count=1; go test ./internal/ir/semantic -run 'TestTestEntr|TestTestBoundary|Subtest|Equality' -count=1; go test ./internal/testexec ./internal/traceability ./internal/lowering/secmlir -count=1; go vet
@@ -316,7 +318,7 @@ integrations:
     area: compiler-testing-and-conformance
     status: partial
     integrated: null
-    revised: "2026-12-07"
+    revised: "2026-12-25"
     document_revision: "1.0"
     repository_baseline: main-reviewed-2026-09-26
     summary: >-
@@ -367,6 +369,12 @@ integrations:
       - internal/testsupport/compiler_isolation.go
       - internal/testsupport/compiler_fixture_oracles.go
       - internal/testsupport/generated_integer.go
+      - internal/testsupport/fault_injection.go
+      - internal/testsupport/compiler_selection.go
+      - internal/testsupport/regression_suite.go
+      - internal/testsupport/implementation_mutation.go
+      - internal/testsupport/mutation_process_linux.go
+      - internal/testsupport/mutation_process_other.go
     tests:
       - cmd/compiler/diagnostic_catalog_test.go
       - internal/parser/parser_test.go
@@ -409,6 +417,14 @@ integrations:
       - testdata/compiler_testing/plan_isolation/abi/wide.sec
       - testdata/compiler_testing/plan_isolation/portable/main.sec
       - testdata/compiler_testing/plan_isolation/variant.sec
+      - internal/testsupport/fault_injection_test.go
+      - internal/linking/fault_injection_test.go
+      - internal/testsupport/compiler_selection_test.go
+      - cmd/compiler/compiler_matrix_test.go
+      - internal/testsupport/regression_suite_test.go
+      - internal/sema/regression_suite_test.go
+      - internal/testsupport/implementation_mutation_test.go
+      - internal/testsupport/mutation_process_linux_test.go
     implemented:
       - id: testing.compiler-verification-v1.host-test-foundation
         description: >-
@@ -539,6 +555,69 @@ integrations:
           Add multi-Variant and cross-compilation tests that verify target-plan,
           artifact, diagnostic and relevant cache isolation and detect
           compiler-host leakage.
+      - id: testing.compiler-verification-v1.fault-injection
+        description: >-
+          Verified deterministic fault-injection infrastructure (2026-12-25;
+          compiler_testing.md sections 26, 53-54): RunFaultInjection runs an
+          independently checked control, locates the selected domain/site and
+          one-based occurrence, then replays its exact hook prefix and injects
+          once. Scoped adapters support allocation, process, IPC, I/O, resource,
+          mapping, peer and other failures without source-language APIs or
+          ambient host failures. Independent structured oracles check outcomes
+          and rollback/cleanup facts; missing hooks, trace drift, ignored hook
+          errors, panics, cancellation, incomplete observations and vacuous or
+          mutable expectations cannot silently certify a pass. Bounded traces
+          and detached actual evidence support replay and diagnosis. Self-tests
+          exercise every domain and deliberate injector/observer/oracle faults.
+          Real linker-driver tests use an actual subprocess double for partial
+          output refusal and a selected process-start failure, verifying old
+          output preservation and staging cleanup; a wrong rollback oracle is
+          rejected. Native Sec allocator/IPC feature-specific failure semantics
+          remain with their feature owners; this closes shared infrastructure,
+          not unimplemented runtime support.
+      - id: testing.compiler-verification-v1.target-matrix-foundation
+        description: >-
+          Completed shared matrix selection foundation (2026-12-25;
+          compiler_testing.md sections 44-54): PlanCompilerSelection exposes
+          every selected and excluded semantic case, its fixture/contract,
+          concrete Target/Variant/ABI cells, relevant dimensions, capability
+          prerequisites, obligations and reasons as versioned JSON output and
+          readable text. RunCompilerSuite and RequireCompilerSuitePass use the
+          same selection authority over the existing contract-driven matrix
+          engine; readiness is never execution evidence. Case exclusions retain
+          outstanding requirements instead of marking them inapplicable or
+          passed. Deterministic ordering, detached metadata and whole-plan
+          bounds are verified, including malformed excluded cases and invalid
+          selectors. Real parser/Sema observations for LP64, LLP64 and 32-bit
+          target plans feed the existing obligation evidence graph with
+          independent C long range/location expectations. A deliberately
+          substituted 64-bit plan and a missing target observation cannot
+          certify the obligation. Existing evidence states retain blocked,
+          not-applicable, not-run, failed, passed and quarantined distinctions.
+          This closes the shared foundation, not every feature-specific matrix
+          or unavailable native target/debug implementation.
+      - id: testing.compiler-verification-v1.regression-practice
+        description: >-
+          Completed shared regression lifecycle integration (2026-12-25;
+          compiler_testing.md sections 53-54,60,62-66,68-70): curated regression
+          identities and provenance bind to current ordinary suite cases,
+          repository-relative preserved fixtures, canonical oracles and concrete
+          obligation/matrix evidence. PlanCompilerRegressionSelection selects
+          historical regressions without renaming them or dropping ordinary
+          controls. AuditCompilerRegressions requires the preserved input to
+          have actual passing evidence; missing/quarantined runs and unrelated
+          green cases cannot be replaced by historical AfterFix text.
+          AuditCompilerRegressionRetirement retains all previously affected
+          obligations and validates replacement case membership and actual
+          current-suite evidence, exposing missing coverage instead of accepting
+          replacement names alone. Existing predicate-preserving reduction and
+          corpus lifecycle are reused. BUG-000070 exercises the unified path
+          with real parser/Sema checks, valid controls and three analysis
+          depths; faithful reduction remains 1490 to 249 bytes in 56 attempts.
+          Unit tests reject fixture/oracle/identity drift, unknown obligations,
+          fabricated or unexecuted replacements and dropped retirement scope. No
+          actual regression is retired, historical ID changed or legacy
+          corpus-wide migration claimed.
     partial:
       - id: testing.compiler-verification-v1.structured-diagnostics-migration
         description: >-
@@ -552,36 +631,25 @@ integrations:
           Parser, Sema and compiler tests exist, but there is not yet one
           canonical evidence model tying every normative compiler obligation to
           stage-local and downstream tests with sufficient-evidence auditing.
-      - id: testing.compiler-verification-v1.regression-practice
-        description: >-
-          The repository contains regression-style tests, but the stable
-          identity, failure-predicate provenance, obligation linkage, reduction
-          workflow and retirement traceability required by this rulebook are not
-          yet implemented as a unified compiler-testing contract.
-      - id: testing.compiler-verification-v1.target-matrix-foundation
-        description: >-
-          Compiler and linking governance already call for cross-compilation,
-          multi-Variant and deterministic tests, but contract-driven matrix
-          expansion, per-cell evidence states and inspectable selection plans
-          are not yet a canonical shared harness facility.
       - id: testing.compiler-verification-v1.debug-test-foundation
         description: >-
           debug_information.md defines the required structural, physical-format
           and debugger-integration evidence, but the common debugger-driving and
           normalized Sec-observation harness required here is not yet
           implemented.
-    remaining:
-      - id: testing.compiler-verification-v1.fault-injection
-        description: >-
-          Add verified deterministic fault injection for allocation, process,
-          IPC, I/O, resource and other failure paths whose rollback/cleanup
-          semantics cannot be exercised reliably from ambient host failures.
       - id: testing.compiler-verification-v1.mutation-testing
         description: >-
-          Add required mutation or equivalent deliberate implementation-fault
-          testing for soundness-critical ownership, borrowing, types/generics,
-          effects, cleanup, verifier, atomics, ABI/layout, target-capability and
-          transactional logic.
+          An isolated Linux Go-overlay runner now freezes implementation, tests
+          and fixtures, requires a passing baseline and attributes a detected
+          mutation to a named test and assertion. Three real mutants are
+          detected in layout padding, empty link-artifact publication and
+          Semantic IR verifier admission. Bounded execution, tool provenance,
+          survivor review and inconclusive outcomes are covered by self-tests.
+          Required campaign breadth remains for ownership, borrowing,
+          types/generics, effects, cleanup, atomics, physical ABI,
+          target-capability and further transactional logic; the initial
+          campaign does not complete soundness-critical mutation coverage.
+    remaining:
       - id: testing.compiler-verification-v1.debugger-harness
         description: >-
           Implement normalized debugger-driving tests for LineTables and Full,
@@ -602,6 +670,14 @@ integrations:
           owned by rules/compiler/incremental_compilation.md and
           compiler.incremental-compilation-v1.
     verification:
+      - command: SEC_MUTATION_CAMPAIGN=1 go test -p 1 ./internal/testsupport -run ^TestImplementationMutationCampaign$ -count=1 -v; SEC_GO_MUTATION_SELFTEST=1 go test -race -p 1 ./internal/testsupport -count=1; go vet -p 1 ./internal/testsupport
+        result: "PASS: three real production mutants killed with passing baselines (65.130s); full race/self-tests 17.830s, final focused race/cancellation 2.613s, final vet passed. Isolated snapshot/overlay; no shared production edits. Mutation-testing remains Partial pending critical-area breadth. testing.yaml Remaining 8 to 7, Partial 3 to 4, implemented 80 unchanged; no whole point closed."
+      - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -race -p 1 ./internal/testsupport -count=1; go test -race -p 1 ./internal/sema -run '^TestReferenceStore(Lifetimes|RegressionReduction|RegressionSuite)$' -count=1 -v; go vet -p 1 ./internal/testsupport ./internal/sema
+        result: "2026-12-25: regression-practice shared lifecycle point completed. Complete testsupport normal passed 0.472s and full race 15.730s; final regression-specific race passed 1.022s. Real reference-store ordinary/reduction/integrated Sema tests passed normal 0.357s and race 2.007s; BUG-000070 reduction preserved its exact failure predicate, 1490 to 249 bytes in 56 attempts. Vet passed. All test/vet commands used systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Verified stable regression-to-ordinary-case selection, current fixture/oracle/obligation linkage, concrete depth evidence, absent/quarantined runs, independent control-pass rejection, metadata drift and actual replacement-suite evidence. Hypothetical retirement checks retain the entire prior affected scope and expose missing execution; no fixture/report/ID was retired or renamed. Partial moved intact 4 to 3, implemented 79 to 80, Remaining 8 unchanged. Global traceability does NOT pass: two unrelated Sema functions callPrivateBinding/stableBindingsOf lack rule comments and five baseline entries are stale (0.591s); documented to Claude in handoff, outside this working set. No full Sema/CLI/LSP/native suite claimed. Ledger/path/diff checks pass; pre-existing integrated:null type hazard remains unchanged."
+      - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -race -p 1 ./internal/testsupport -count=1; go test -race -p 1 ./cmd/compiler -run 'TestCompiler(MatrixSelectionConformance|PlanIsolation(Cache|Diagnostics))' -count=1; go vet -p 1 ./internal/testsupport ./cmd/compiler
+        result: "Passed 2026-12-25: complete testsupport normal 0.437s and final full race 15.604s; final matrix/selection subset 0.114s and compiler matrix/isolation subset 0.020s; compiler race subset 1.079s; vet clean. All test/vet commands were capped by systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Preview/execution/pass validation share PlanCompilerSelection. Text and versioned JSON expose fixtures, contracts, selected/excluded cases, cells, dimensions, prerequisites and reasons. Tests cover order independence, detached output, bad selectors, malformed excluded metadata and whole-plan bounds. Actual parser/Sema checks on Linux AMD64, Windows AMD64, Linux ARM64 and Linux ARMv7 produce four applicable observations and four explicit exclusions. Both a wrong LP64 plan substitution and a missing target observation prevent obligation closure. The target-matrix-foundation point moved intact from Partial to implemented: testing.yaml Partial 5 to 4, implemented 78 to 79; Remaining stays 8. No native execution, debug support, universal feature evidence or compiler/LSP full-suite completion claimed. Ledger check and all 82 owner paths pass; pre-existing integrated:null type hazard retained."
+      - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/testsupport ./internal/linking -count=1; go test -race -p 1 ./internal/testsupport ./internal/linking -run 'Test(FaultInjection|LinkPublicationFaultInjection)' -count=1; go vet -p 1 ./internal/testsupport ./internal/linking
+        result: "Passed 2026-12-25: complete testsupport 0.382s and linking 2.634s; final focused race tests 1.016s and 5.100s; vet clean. All test/vet commands ran under systemd MemoryMax=2G, no swap, GOMAXPROCS=2 and GOMEMLIMIT=384MiB. Verified all eight infrastructure domains, exact second occurrence amid unrelated operations, single-shot delivery, parallel case isolation, immutable expectations/evidence, bounded trace and deliberate missed/drifted/ignored/invalid/incomplete/panic/cancel/incorrect-oracle cases. Real RunDriver transactions with a subprocess double verify selected launch failure and partial-output refusal preserve old bytes and clean staging; deliberately wrong rollback expectations fail. Shared infrastructure point moved intact from remaining to implemented: testing.yaml Remaining 9 to 8, owner 5 to 4, Partial unchanged at 5. No Sec source API, native allocator/IPC feature completion, compiler/LSP/MLIR suite, debugger or new fuzz campaign claimed. Ledger check and all 79 owner paths pass; canonical YAML retains the pre-existing integrated:null type hazard without inventing a date."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler -run "TestCompilerPlanIsolation|TestCompilerRequiredImplementationPath" -count=1 -timeout=90s; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run "TestCompilerPlanIsolation|TestCompilerRequiredImplementationPath" -count=1 -timeout=90s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/layout ./internal/testsupport ./internal/traceability -count=1 -timeout=60s; GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./cmd/compiler
         result: "Passed 2026-12-07: configured real native/path integration normal 7.725s and final race 46.304s; complete layout 0.029s, testsupport 0.332s, traceability 0.403s; vet clean. Whole plan-isolation point closed intact. A shared real layout cache alternates Linux AMD64, Windows AMD64, Linux ARM64 and Linux ARMv7 then revisits earlier plans: independent pointer/long widths and cold-layout equivalence, correct OS/hosted profile/ABI, misses across plans and actual warm hits on exact repetition. Same-process Sema analyses retain the target-dependent c::long overflow and its source location across intervening successful plans. One logical Target builds two Variants with real linking: both binaries return build 11, retained LLVM identities differ, cross-target ARM64/AMD64/ARM64 artifacts contain the exact selected triples and preserve both Variant artifacts byte-for-byte, and a rebuild yields build 12 in both outputs with one counter increment per invocation. Unsupported ARM64 linking fails for its named capability with no host/fallback executable and no sibling damage. Existing required-path integration observes actual sec-mlir-opt completion and rejects mandatory-driver failure rather than falling back. Native prerequisites absent are explicit skips, never positive evidence; cross artifacts are inspected, not executed. Build/run deadlines are 30s/5s. No persistent compiled-artifact cache is claimed; current real layout caching is exercised. No compiler production changes, source-language test runtime, sec/ edits, or new checklist subdivisions. testing.yaml Remaining 15 -> 14; this owner Remaining 6 -> 5; Partial unchanged."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/compiler -run TestGeneratedMetamorphicPrograms -count=1 -timeout=180s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/testsupport ./internal/traceability -count=1 -timeout=60s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/testsupport -count=1 -timeout=60s; GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/testsupport ./cmd/compiler

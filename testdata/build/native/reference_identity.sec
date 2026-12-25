@@ -1,0 +1,65 @@
+module main
+
+// `==` on references compares which place they refer to, never the values.
+// Rules: rules/memory/references.md § 20; rules/memory/reference_model.md § 47.
+
+type Pt struct {
+    X: int,
+    Y: int,
+}
+
+type Pair struct {
+    First:  Pt,
+    Second: Pt,
+}
+
+type List struct {
+    Items: int[],
+}
+
+fn Same(a: ref Pt, b: ref Pt) bool {
+    return a == b
+}
+
+fn SameInt(a: ref int, b: ref int) bool {
+    return a == b
+}
+
+fn Differ(a: ref mut int, b: ref mut int) bool {
+    return a != b
+}
+
+fn Larger(a: ref Pt, b: ref Pt) ref Pt {
+    if a.X >= b.X {
+        return a
+    }
+    return b
+}
+
+fn main() int {
+    let p := Pair{ First: Pt{ X: 1, Y: 1 }, Second: Pt{ X: 1, Y: 1 } }
+    if !Same(ref p.First, ref p.First) || Same(ref p.First, ref p.Second) {
+        return 1
+    }
+    if !SameInt(ref p.First.X, ref p.First.X) || SameInt(ref p.First.X, ref p.First.Y) {
+        return 2
+    }
+    let mut a: int[3] := [1, 1, 1]
+    if !Differ(ref mut a[0], ref mut a[1]) {
+        return 3
+    }
+    let r := ref a[2]
+    if r != ref a[2] || *r != a[0] {
+        return 4
+    }
+    if Larger(ref p.First, ref p.Second) != ref p.First {
+        return 5
+    }
+    let mut l := List{ Items: [] }
+    discard l.Items.Append(7)
+    discard l.Items.Append(7)
+    if ref l.Items[0] == ref l.Items[1] || ref l.Items[1] != ref l.Items[1] {
+        return 6
+    }
+    return 0
+}

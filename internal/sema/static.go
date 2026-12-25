@@ -2,10 +2,12 @@ package sema
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -38,14 +40,21 @@ func (a *Analyzer) predeclareModuleStaticStorage(program *ast.Program) {
 			if declaration == nil || declaration.Name == nil || declaration.Type == nil {
 				continue
 			}
-			if _, known := a.types[a.resolveTypeName(declaration.Type.Name)]; !known {
-				continue
-			}
+			// What the written type reports is reported where the storage is
+			// declared, not here.
+			reported, warned := len(a.errors), len(a.warnings)
 			typ, ok := a.resolveType(declaration.Type)
-			if !ok || !a.defineSymbol(declaration.Name.Value, typ, declaration.Mutable, declaration.Name.Token) {
+			failed := slices.ContainsFunc(a.errors[reported:], func(err Error) bool { return err.Severity == diagnostics.SeverityError })
+			a.dropErrorsFrom(reported)
+			a.warnings = a.warnings[:warned]
+			if !ok || failed {
 				continue
 			}
-			a.predeclaredStatic[sourceTokenLocation(declaration.Name.Token)] = true
+			a.withModuleVariableLayer(func() {
+				if a.defineSymbol(declaration.Name.Value, typ, declaration.Mutable, declaration.Name.Token) {
+					a.predeclaredStatic[sourceTokenLocation(declaration.Name.Token)] = true
+				}
+			})
 		}
 	})
 }
@@ -81,7 +90,7 @@ func (a *Analyzer) predeclareAssociatedStatics(impl *ast.ImplStatement) {
 				}
 			})
 		})
-		a.errors = a.errors[:errorsBefore]
+		a.dropErrorsFrom(errorsBefore)
 		if !scoped || !ok {
 			continue
 		}
@@ -198,9 +207,25 @@ func (a *Analyzer) validateStaticInitializerExpression(name string, expression a
 			return
 		}
 		switch candidate := candidate.(type) {
-		case *ast.RuntimeCallExpression, *ast.NewExpression, *ast.TryExpression,
-			*ast.SpawnExpression, *ast.AwaitExpression, *ast.LambdaExpression:
+		case *ast.RuntimeCallExpression, *ast.TryExpression,
+			*ast.SpawnExpression, *ast.AwaitExpression:
 			invalid = true
+		case *ast.LambdaExpression:
+			// A lambda passed to a function runs inside the evaluation; as
+			// the value itself it has no static representation.
+			if candidate == expression {
+				invalid = true
+				return
+			}
+			executes = true
+			if candidate.Body != nil {
+				for _, statement := range candidate.Body.Statements {
+					visitStatementExpressions(statement, func(inner ast.Expression) { settled[inner] = true })
+				}
+			}
+		case *ast.NewExpression:
+			// An init is ordinary Sec code the evaluator executes.
+			executes = true
 		case *ast.OkExpression, *ast.ErrExpression:
 			// Tagged static values use the same CTE value graph as calls.
 			// Rules: rules/compiler/compile_time_evaluation.md — §§32,46.

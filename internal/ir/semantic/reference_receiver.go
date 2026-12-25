@@ -112,7 +112,8 @@ func (fb *functionBuilder) isReceiverSelf(expr ast.Expression) bool {
 // dynamic-epoch receiver) and returns the receiver's whole Place.
 func (fb *functionBuilder) receiverRootPlace(loc Location) (builtValue, bool, error) {
 	if fb.initializer != nil {
-		return builtValue{}, false, &UnsupportedFeatureError{Feature: "self as a whole inside init", Package: fb.owner.maxPackage, Location: loc}
+		place, err := fb.initializerSelf(loc)
+		return place, true, err
 	}
 	if fb.receiver.typ == 0 {
 		return builtValue{}, false, fmt.Errorf("self outside an instance method")
@@ -177,6 +178,9 @@ func (fb *functionBuilder) lowerReceiverRead(expr ast.Expression) (builtValue, e
 				return builtValue{}, fb.unsupported("whole receiver value without a resolved method", expressionToken(expr))
 			}
 			facts, known := fb.owner.analyzer.ReceiverReferenceFactsOf(*fb.resolved)
+			if fb.initializer != nil {
+				facts.Referent, known = fb.initializer.target, true
+			}
 			if !known || !fb.owner.concreteTriviallyCopyable(facts.Referent) {
 				return builtValue{}, fb.unsupported("non-copy-trivial whole receiver value", expressionToken(expr))
 			}
@@ -201,6 +205,10 @@ func (fb *functionBuilder) lowerReceiverRead(expr ast.Expression) (builtValue, e
 		return builtValue{}, fb.unsupported("receiver used through a non-field member", expressionToken(expr))
 	}
 	if !fb.owner.concreteTriviallyCopyable(plans[len(plans)-1].MemberType) {
+		if plan, planned := fb.owner.analyzer.ResolvedTransferPlanOf(expr); planned && fieldMoveLowerable(plan) && fb.owner.lowersOwnership() {
+			moved, _, err := fb.moveReceiverField(expr)
+			return moved, err
+		}
 		return builtValue{}, fb.unsupported("non-copy-trivial read of a receiver field", expressionToken(expr))
 	}
 	place, _, err := fb.receiverPlace(plans, steps)
@@ -258,8 +266,19 @@ func (fb *functionBuilder) lowerReceiverWrite(stmt *ast.AssignmentStatement) (bo
 		return true, err
 	}
 	if owned {
-		// The referent behind a valid `ref mut self` is always available, so
-		// its field is replaced: the old value is destroyed by its plan and
+		// A field moved out in this body is empty and takes the new value.
+		if previous, known := fb.owner.analyzer.ResolvedOwnedFieldAssignmentOf(stmt); known {
+			switch previous {
+			case sema.CleanupPreviousUnavailable:
+				fb.emit(Operation{Kind: OpOwnInitializePlace, Operands: []ValueID{place.id, value.id}, Ownership: &OwnershipFacts{}, Location: location(stmt.Token)})
+				return true, nil
+			case sema.CleanupPreviousAvailable:
+			default:
+				return true, fb.unsupported("P17 "+string(previous)+" owned receiver field assignment", stmt.Token)
+			}
+		}
+		// The field of a valid `ref mut self` otherwise holds a value, so
+		// it is replaced: the old value is destroyed by its plan and
 		// the new one stays under the caller's ownership of the referent
 		// (destruction.md § 13; package17 § 64).
 		concrete := fb.owner.concreteType(leaf)
@@ -348,7 +367,7 @@ func (fb *functionBuilder) buildReceiverObject(site ast.Expression, object ast.E
 // mutable receiver or the caller's receiver is mutable.
 func (fb *functionBuilder) passReceiver(site ast.Expression, mutable bool, loc Location) (builtValue, error) {
 	if fb.initializer != nil {
-		return builtValue{}, &UnsupportedFeatureError{Feature: "method call on self inside init", Package: fb.owner.maxPackage, Location: loc}
+		return fb.borrowInitializerSelf(mutable, loc)
 	}
 	if fb.receiver.typ == 0 {
 		return builtValue{}, fmt.Errorf("self outside an instance method")

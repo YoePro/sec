@@ -1,6 +1,7 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "OperationContracts.h"
+#include "RegisterContracts.h"
 #include "StaticDecimalInitializers.h"
 
 #include "sec/Dialect/Sec/SecTypes.h"
@@ -1182,6 +1183,16 @@ LogicalResult EnumFromStringOp::verify() {
     return emitOpError("result must be a string-backed !sec.enum");
   if (!isa<StringType>(getValue().getType()))
     return emitOpError("operand must be !sec.string");
+  // Rules: rules/declarations/enums.md section 12.6.
+  if (auto proven = getProven()) {
+    if (proven->empty())
+      return emitOpError("proven must list at least one declared value");
+    for (Attribute text : *proven)
+      if (llvm::none_of(type.getCases(), [&](Attribute member) {
+            return cast<EnumCaseAttr>(member).getValue().getValue() == cast<StringAttr>(text).getValue();
+          }))
+        return emitOpError("proven value ") << text << " is not declared by the enum";
+  }
   return success();
 }
 
@@ -1745,7 +1756,7 @@ LogicalResult PlaceReadOp::verify() {
       if (!isa<RefIsValidOp, PlaceDerefOp, LoweredTypedAddressOp, LoweredRebaseReferenceOp, RefReborrowSharedOp, RefReborrowMutOp,
                RefCopySharedOp, RefCompareOp, RefEndBorrowOp, SliceLenOp, SliceFillOp,
                SliceIndexInBoundsOp, SliceElementPlaceOp, SliceReborrowSharedOp,
-               SliceReborrowMutOp, SliceCopySharedOp, StringViewByteLenOp,
+               SliceReborrowMutOp, SliceCopySharedOp, StringViewByteLenOp, StringViewTextOp,
                StringViewDecodeNextOp, SliceRangeNormalizeOp, SliceRangeCheckOp>(user))
         return emitOpError("a holder read may only be validated, dereferenced, reborrowed, copied when shared or compared");
     return success();
@@ -1955,6 +1966,20 @@ static LogicalResult verifyStaticComponent(Operation *op, Type type, Attribute v
     }
     return success();
   }
+  // A detached register is its stored bytes (layout.md § 17(6)-(8)).
+  if (isa<RegisterType>(type)) {
+    auto definition = sec::detail::lookupRegister(op, type);
+    auto bytes = dyn_cast<ArrayAttr>(value);
+    if (!definition || !bytes || bytes.size() != (definition.getWidth() + 7) / 8)
+      return op->emitOpError("register static initializer lists every stored byte");
+    for (Attribute entry : bytes) {
+      auto text = dyn_cast<StringAttr>(entry);
+      unsigned byte = 0;
+      if (!text || text.getValue().getAsInteger(10, byte) || byte > 255)
+        return op->emitOpError("register static initializer component must be a byte");
+    }
+    return success();
+  }
   if (auto arrayType = dyn_cast<ArrayType>(type)) {
     auto components = dyn_cast<ArrayAttr>(value);
     unsigned long long length = 0;
@@ -2104,7 +2129,7 @@ LogicalResult StaticGlobalOp::verify() {
   // has the nominal type's representation; identity survives verification.
   Type type = unwrapIdentityType(getType());
   StringRef treeKind = sec::staticDecimalBits(type) ? "decimal"
-                       : isa<StructType, ArrayType>(type)      ? "aggregate"
+                       : isa<StructType, ArrayType, RegisterType>(type) ? "aggregate"
                        : isa<UnionType, ResultType>(type) ? "variant"
                        : isa<EnumType>(type)              ? "enum"
                        : isa<StringType>(type) || isStringDescriptorType(type) ? "string"

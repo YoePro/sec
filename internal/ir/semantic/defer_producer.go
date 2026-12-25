@@ -425,7 +425,7 @@ func verifyHolderReads(types *TypeTable, fn *Function) error {
 				switch op.Kind {
 				case OpReferenceIsValid, OpReferenceDerefPlace, OpReferenceReborrowShared, OpReferenceReborrowMutable, OpReferenceCopyShared, OpReferenceCompare,
 					OpSliceLength, OpSliceFill, OpSliceIndexInBounds, OpSliceElementPlace, OpSliceReborrowShared, OpSliceReborrowMutable, OpSliceCopyShared,
-					OpStringViewByteLength, OpStringViewDecodeNext, OpReferenceEndBorrow:
+					OpStringViewByteLength, OpStringViewDecodeNext, OpStringViewText, OpReferenceEndBorrow:
 					allowed = true
 				}
 				for _, operand := range operationOperands(op) {

@@ -60,7 +60,7 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 		if a.checkDeclaredContractExpression(expected, expr.Value) {
 			return
 		}
-		a.recordFunctionReturnOrigin(expected, expr.Value)
+		a.recordFunctionReturnOrigin(expected, expr.Value, ".Ok")
 		if a.checkReturningReferenceToLocal(functionName, expected, valueType, expr.Value) {
 			return
 		}
@@ -89,7 +89,7 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 		if a.checkDeclaredContractExpression(expected, expr.Value) {
 			return
 		}
-		a.recordFunctionReturnOrigin(expected, expr.Value)
+		a.recordFunctionReturnOrigin(expected, expr.Value, ".Err")
 		a.markMoveSource(expr.Value)
 	default:
 		valueType, _ := a.inferExpressionWithExpected(stmt.Value, returnType)
@@ -115,7 +115,7 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 				return
 			}
 
-			a.recordFunctionReturnOrigin(returnType, stmt.Value)
+			a.recordFunctionReturnOrigin(returnType, stmt.Value, "")
 
 			if a.checkReturningLocalArenaStorage(functionName, valueType, stmt.Value) || a.checkReturningReferenceToLocal(functionName, returnType, valueType, stmt.Value) {
 				return

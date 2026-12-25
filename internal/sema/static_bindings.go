@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"strings"
+
+	"sec/internal/ast"
+)
 
 // StaticBindingID is the stable identity of one static-duration binding,
 // allocated in declaration-analysis order.
@@ -123,6 +127,26 @@ func (a *Analyzer) recordOwnedStaticBinding(owner string, stmt *ast.LetStatement
 		ID: StaticBindingID(len(a.staticBindings) + 1), Name: name, Type: symbol.Type,
 		Mutable: symbol.Mutable, Module: a.currentModule, Function: function, Declaration: stmt,
 	}
+}
+
+// ResolvedModuleStatic returns the static storage of a module-level variable
+// named by its module and name, or of associated storage named by its owner.
+// A generic owner has one location for each instance, so its name is not one.
+// Rules: rules/declarations/static.md — §§ 3, 5A.
+func (a *Analyzer) ResolvedModuleStatic(module, name string) (ResolvedStatic, bool) {
+	symbol, exists := a.moduleVariables[module][name]
+	if !exists {
+		dot := strings.LastIndex(name, ".")
+		if dot < 0 || len(a.types[name[:dot]].GenericParameters) != 0 {
+			return ResolvedStatic{}, false
+		}
+		symbol, exists = a.symbols.lookup(name)
+	}
+	if !exists || symbol.Local {
+		return ResolvedStatic{}, false
+	}
+	static, exists := a.staticBindings[sourceTokenLocation(symbol.Token)]
+	return static, exists
 }
 
 // ResolvedStaticOf returns the static binding an identifier use or

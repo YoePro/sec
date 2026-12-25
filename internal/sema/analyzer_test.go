@@ -5310,7 +5310,7 @@ fn Update() void { Counter.Fixed = 2 }
 `
 	errors := analyzeSourceRaw(t, invalid)
 	wants := []string{
-		"undefined variable self",
+		"self cannot be used in static property Current",
 		"static property Counter.Current must be accessed through type Counter",
 		"instance property Counter.Instance requires a value receiver",
 		"cannot assign to immutable static storage Counter.Fixed",
@@ -7491,8 +7491,16 @@ fn UseGenericEnum() void {
 	if template.Kind != EnumType || len(template.GenericParameters) != 1 || template.GenericParameters[0] != "T" {
 		t.Fatalf("wrong generic enum template: %+v", template)
 	}
-	if got := len(analyzer.genericTypeInstances); got != 1 {
-		t.Fatalf("generic enum instance count = %d, want 1; instances=%+v", got, analyzer.genericTypeInstances)
+	// `self` of the implementation is the symbolic SortOrder[T]; every written
+	// SortOrder[User] is the one concrete instance.
+	concrete := 0
+	for _, instance := range analyzer.genericTypeInstances {
+		if len(instance.TypeArgs) == 1 && instance.TypeArgs[0].Kind != GenericType {
+			concrete++
+		}
+	}
+	if concrete != 1 {
+		t.Fatalf("concrete generic enum instance count = %d, want 1", concrete)
 	}
 }
 
@@ -11109,13 +11117,14 @@ type Handle struct {
 fn Invalid() void {
 	let mut value := 1
 	let handle := Handle{ view: ref mut value }
-	let copy := value
+	discard value
+	discard handle
 }
 `
 
 	errors := analyzeSourceRaw(t, input)
 	expected := []string{
-		"cannot read value while it is mutably borrowed at 11:14, borrow origin at 10:30, borrow holder handle keeps authority live at 10:6",
+		"cannot read value while it is mutably borrowed at 11:10, borrow origin at 10:30, borrow holder handle keeps authority live at 10:6, handle is used here, so its borrow is still needed at 12:10",
 	}
 	assertSemaErrors(t, errors, expected)
 }
@@ -11166,7 +11175,7 @@ fn Invalid() void {
 
 	errors := analyzeSourceRaw(t, input)
 	expected := []string{
-		"cannot move handle while it is borrowed at 15:12, borrow origin at 14:16, borrow holder borrow keeps authority live at 14:6",
+		"cannot move handle while it is borrowed at 15:12, borrow origin at 14:16, borrow holder borrow keeps authority live at 14:6, borrow is used here, so its borrow is still needed at 16:13",
 	}
 	assertSemaErrors(t, errors, expected)
 }
@@ -11189,7 +11198,7 @@ fn Invalid(condition: bool) void {
 
 	errors := analyzeSourceRaw(t, input)
 	expected := []string{
-		"cannot assign to value while it is shared borrowed at 11:2, borrow origin at 9:10, borrow holder view keeps authority live at 7:10",
+		"cannot assign to value while it is shared borrowed at 11:2, borrow origin at 9:10, borrow holder view keeps authority live at 7:10, view is used here, so its borrow is still needed at 12:13",
 	}
 	assertSemaErrors(t, errors, expected)
 }
@@ -11212,7 +11221,7 @@ fn Invalid(condition: bool) void {
 
 	errors := analyzeSourceRaw(t, input)
 	expected := []string{
-		"cannot read value while it is mutably borrowed at 11:14, borrow origin at 9:10, borrow holder view keeps authority live at 7:10",
+		"cannot read value while it is mutably borrowed at 11:14, borrow origin at 9:10, borrow holder view keeps authority live at 7:10, view is used here, so its borrow is still needed at 12:13",
 	}
 	assertSemaErrors(t, errors, expected)
 }
@@ -12311,7 +12320,7 @@ impl Counter {
 }
 static fn Free() void {}
 `)
-	if len(errors) != 2 || !errorsContainMessage(errors, "undefined variable self") || !errorsContainMessage(errors, "static fn is only valid inside impl") {
+	if len(errors) != 2 || !errorsContainMessage(errors, "self cannot be used in static method Invalid") || !errorsContainMessage(errors, "static fn is only valid inside impl") {
 		t.Fatalf("static function errors = %v", errors)
 	}
 }

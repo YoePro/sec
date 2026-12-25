@@ -1,7 +1,7 @@
 // RUN: sec-mlir-opt %s --sec-lower-to-llvm=entry= | FileCheck %s
 // P22 sections 16,30; layout.md sections 18,20: string leaf conversion must
 // transport a named array wrapper before aggregate representation is selected.
-// CHECK-LABEL: llvm.func @string_array
+// CHECK-LABEL: llvm.func hidden @string_array
 // CHECK-SAME: !llvm.array<1 x struct<(ptr, i64)>>
 // CHECK-SAME: -> !llvm.array<1 x struct<(ptr, i64)>>
 // CHECK: llvm.return %arg0

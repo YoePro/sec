@@ -77,7 +77,15 @@ func (a *Analyzer) inferLogicalExpression(expr *ast.InfixExpression, leftType Ty
 	} else if expr.Operator == "||" && !shortCircuits {
 		a.recordConditionFact(expr.Left, ConditionFactLogicalRHSFalse, expr.Token)
 	}
+	if !shortCircuits {
+		a.refineConditionAvailability(expr.Left, expr.Operator == "&&")
+	}
 	rightType, _ := a.inferExpression(expr.Right)
+	if !shortCircuits && testsAvailability(expr) {
+		a.logicalRHSAvailability[expr] = branchAnalysis{
+			assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates),
+		}
+	}
 	a.activeConditionFacts = a.activeConditionFacts[:refinementCount]
 	a.callGraphPathReachable = previousReachable
 

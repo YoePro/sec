@@ -1,0 +1,99 @@
+module main
+
+// Explicit conversions between scalar carriers and named types without
+// contracts, and numeric literals converted directly (types.md §§ 17, 24, 25).
+type Meters float
+type Price decimal
+type Id int
+
+fn F(x: float) float { return x }
+fn D(x: decimal) decimal { return x }
+fn N(x: int) int { return x }
+
+fn ToMeters(x: int) Result[Meters, ConversionError] { return Ok(try Meters(x)) }
+fn ToId(x: float) Result[Id, ConversionError] { return Ok(try Id(x)) }
+fn IdMeters(x: Id) Result[Meters, ConversionError] { return Ok(try Meters(x)) }
+fn FloatPrice(x: float) Result[Price, ConversionError] { return Ok(try Price(x)) }
+fn PriceMeters(x: Price) Result[Meters, ConversionError] { return Ok(try Meters(x)) }
+fn PriceId(x: decimal) Result[Id, ConversionError] { return Ok(try Id(x)) }
+
+fn Lossy(e: ConversionError) bool {
+    return match e {
+        PrecisionLoss => true
+        _             => false
+    }
+}
+
+fn Literals() int {
+    if float(1.5) != F(1.5) || float(-1.5) != F(-1.5) { return 1 }
+    if float(2) != F(2.0) || float(-2) != F(-2.0) { return 2 }
+    if decimal(2.5) != D(2.5) || decimal(-2.5) != D(-2.5) { return 3 }
+    if decimal(-2) != D(-2.0) || decimal(1 + 2) != D(3.0) { return 4 }
+    if float(1 + 2) != F(3.0) { return 5 }
+    if float(Meters(-1.5)) != F(-1.5) || float(Meters(2)) != F(2.0) { return 6 }
+    if decimal(Price(1.25)) != D(1.25) || decimal(Price(-2)) != D(-2.0) { return 7 }
+    if Meters(0 - 1) != Meters(F(-1.0)) || Price(0 - 2) != Price(D(-2.0)) { return 8 }
+    let known := -2
+    if decimal(known) != D(-2.0) { return 9 }
+    return 0
+}
+
+fn Exact() int {
+    let sum := Meters(F(1.5)) + Meters(F(1.0))
+    if sum != Meters(2.5) { return 11 }
+    if decimal(Price(N(2))) != D(2.0) { return 12 }
+    match ToMeters(3) {
+        Ok(m)  => { if m != Meters(3.0) { return 13 } }
+        Err(_) => { return 14 }
+    }
+    match ToId(2.0) {
+        Ok(id) => { if int(id) != 2 { return 15 } }
+        Err(_) => { return 16 }
+    }
+    match IdMeters(Id(2)) {
+        Ok(m)  => { if m != Meters(2.0) { return 17 } }
+        Err(_) => { return 18 }
+    }
+    match FloatPrice(2.5) {
+        Ok(p)  => { if p != Price(2.5) { return 19 } }
+        Err(_) => { return 20 }
+    }
+    match PriceMeters(Price(2.5)) {
+        Ok(m)  => { if m != Meters(2.5) { return 21 } }
+        Err(_) => { return 22 }
+    }
+    return 0
+}
+
+fn Failing() int {
+    match ToMeters(9007199254740993) {
+        Ok(m) => {
+            discard m
+            return 31
+        }
+        Err(e) => { if !Lossy(e) { return 32 } }
+    }
+    match ToId(2.5) {
+        Ok(id) => {
+            discard id
+            return 33
+        }
+        Err(e) => { if !Lossy(e) { return 34 } }
+    }
+    match PriceId(2.5) {
+        Ok(id) => {
+            discard id
+            return 35
+        }
+        Err(e) => { if !Lossy(e) { return 36 } }
+    }
+    return 0
+}
+
+fn main() int {
+    let literals := Literals()
+    if literals != 0 { return literals }
+    let exact := Exact()
+    if exact != 0 { return exact }
+    return Failing()
+}

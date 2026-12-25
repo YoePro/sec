@@ -210,6 +210,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.TypePack != nil {
 		out.WriteString(formatTypePackFacts(fn.TypePack))
 	}
+	if fn.SpecializationOrigin != nil {
+		out.WriteString(formatSpecializationOrigin(fn.SpecializationOrigin))
+	}
 	if fn.Imported {
 		fmt.Fprintf(out, " imported module=%q %s\n", fn.DefiningModule, formatLocation(fn.Location))
 		return
@@ -412,7 +415,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %%%d[%%%d]", op.Operands[0], op.Operands[1])
 	case OpRawPointerCompare:
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
-	case OpSliceLength, OpStringRuneLength, OpStringViewByteLength, OpStringByteLength:
+	case OpSliceLength, OpStringRuneLength, OpStringViewByteLength, OpStringViewText, OpStringByteLength:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		if op.ReferenceGuard != 0 {
 			fmt.Fprintf(out, " valid=%%%d", op.ReferenceGuard)
@@ -589,6 +592,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 	case OpEnumFromInteger, OpEnumToInteger, OpEnumFromString, OpEnumToString:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		formatConversionProof(out, op.ConversionProof)
+		if len(op.ProvenStrings) != 0 {
+			fmt.Fprintf(out, " proven=%q", op.ProvenStrings)
+		}
 	case OpEnumCompare:
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
 	case OpUnionConstruct:

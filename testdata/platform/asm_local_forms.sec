@@ -1,0 +1,54 @@
+module main
+
+fn InstructionOnly() void {
+    unsafe {
+        asm { "nop" }
+    }
+}
+
+fn InputOnly(value: uint64) void {
+    unsafe {
+        asm {
+            "nop"
+            inputs: rdi(value)
+        }
+    }
+}
+
+fn ClobberOnly() void {
+    unsafe {
+        asm {
+            "nop"
+            clobbers: memory
+        }
+    }
+}
+
+fn AfterAsm() int32 {
+    unsafe {
+        asm { "nop" }
+    }
+    return 7
+}
+
+fn LocalLoop(value: uint64) uint64 {
+    unsafe {
+        asm {
+            "movq %rdi, %rax\n1:\ntestq %rax, %rax\njz 2f\ndecq %rax\njmp 1b\n.p2align 2\n2:"
+            inputs: rdi(value)
+            outputs: rax(result)
+            clobbers: flags
+        }
+        return result
+    }
+}
+
+fn main() int {
+    InstructionOnly()
+    InputOnly(5)
+    ClobberOnly()
+    if AfterAsm() != 7 { return 1 }
+    if LocalLoop(4) != 0 { return 2 }
+    if LocalLoop(0) != 0 { return 3 }
+    return 0
+}

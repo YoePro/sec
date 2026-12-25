@@ -8,8 +8,8 @@ import (
 
 // An `init` lowers to an ordinary function that returns the completed
 // instance, or Result[T, E] when it names a construction error, and `new T(...)`
-// is a direct call of it. While the body runs, every stored field of the
-// instance is its own local storage: a field whose type has a default value
+// is a direct call of it. The instance is one local storage, and while the body
+// runs every stored field of it is a value of its own: a field whose type has a default value
 // holds it from entry and any other field is written before it is read, which
 // Sema has proven. An owned field registers its own cleanup when it is set, so a
 // failure destroys exactly the fields that were set, latest first, and the
@@ -35,6 +35,8 @@ type initializerBuild struct {
 	target sema.Type
 	typ    TypeID
 	fields []initializerField
+	// storage holds the instance.
+	storage StorageID
 }
 
 // initializerDeclaration presents an init as a function declaration for the
@@ -130,8 +132,11 @@ func (fb *functionBuilder) enterInitializer(decl *ast.FunctionDeclaration) error
 	if len(target.Fields) != len(resolved) {
 		return fb.unsupported("init of a type whose stored fields are not concrete", decl.Token)
 	}
-	build := &initializerBuild{target: target, typ: typ}
 	loc := location(decl.Token)
+	build := &initializerBuild{target: target, typ: typ, storage: fb.nextStorage}
+	fb.nextStorage++
+	fb.fn.Storages = append(fb.fn.Storages, Storage{ID: build.storage, Name: "self", Type: typ, Mutable: true, Class: StorageLocalAutomatic, AddressTaken: true, Staged: true, Location: loc})
+	fb.emit(Operation{Kind: OpStorageDeclare, Storage: build.storage, Location: loc})
 	for index, field := range resolved {
 		concrete := target.Fields[index].Type
 		fieldType, err := fb.owner.internType(concrete)
@@ -155,28 +160,25 @@ func (fb *functionBuilder) enterInitializer(decl *ast.FunctionDeclaration) error
 			}
 			fb.markDefaultOrigin(value.id, DefaultContextOmittedField, sema.DefaultValueOf(concrete).Kind)
 		}
-		if built.cleanup && field.Defaulted {
-			if err := fb.declareOwnedStorageAt(field.Name, decl.Token, field.Binding, field.Registration, value, concrete); err != nil {
-				return err
-			}
-			built.owned = fb.ownedStorages[field.Binding]
-			build.fields = append(build.fields, built)
-			continue
-		}
-		id := fb.nextStorage
-		fb.nextStorage++
-		fb.fn.Storages = append(fb.fn.Storages, Storage{ID: id, Name: field.Name, Type: fieldType, Mutable: true, Class: StorageLocalAutomatic, AddressTaken: true, Staged: !field.Defaulted, Location: loc})
-		built.owned = ownedStorage{storage: id, place: field.Place, typ: fieldType, scope: fb.currentCleanupScope()}
-		fb.bindings[field.Binding] = binding{storage: id, typ: fieldType, mutable: true}
+		built.owned = ownedStorage{storage: build.storage, place: field.Place, typ: fieldType, scope: fb.currentCleanupScope(), instance: typ, field: StructFieldID(index)}
 		if built.cleanup {
 			if fb.ownedStorages == nil {
 				fb.ownedStorages = map[sema.BindingID]ownedStorage{}
 			}
 			fb.ownedStorages[field.Binding] = built.owned
 		}
-		fb.emit(Operation{Kind: OpStorageDeclare, Storage: id, Location: loc})
 		if field.Defaulted {
-			fb.emit(Operation{Kind: OpStorageInit, Storage: id, Operands: []ValueID{value.id}, Location: loc})
+			place := fb.ownedStoragePlace(built.owned, decl.Token)
+			facts := &OwnershipFacts{}
+			if built.cleanup {
+				facts.NewCleanup = uint32(field.Registration.Action)
+			}
+			fb.emit(Operation{Kind: OpOwnInitializePlace, Operands: []ValueID{place.id, value.id}, Ownership: facts, Location: loc})
+			if built.cleanup {
+				if err := fb.trackOwned(decl.Token, field.Registration, place, concrete); err != nil {
+					return err
+				}
+			}
 		}
 		build.fields = append(build.fields, built)
 	}
@@ -202,6 +204,95 @@ func (fb *functionBuilder) initializerPlace(plans []sema.ResolvedStructMemberPla
 		place = fb.placeResult(Operation{Kind: OpPlaceField, Operands: []ValueID{place.id}, StructField: StructFieldID(plan.FieldID), Place: placeMetadataOf(field.owned.place), Location: locationFromExpression(steps[index+1])}, placeType)
 	}
 	return place, true, nil
+}
+
+// initializerSelf is the whole instance an init builds. Sema has proven that
+// every field is set where self is used as a whole.
+// Rules: rules/declarations/impl.md — § 15.5.
+func (fb *functionBuilder) initializerSelf(loc Location) (builtValue, error) {
+	if len(fb.initializer.fields) == 0 {
+		return builtValue{}, &UnsupportedFeatureError{Feature: "self of a type without stored fields inside init", Package: fb.owner.maxPackage, Location: loc}
+	}
+	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: fb.initializer.typ, Mutable: true})
+	return fb.placeResult(Operation{Kind: OpPlaceStorageRoot, Storage: fb.initializer.storage, Place: placeMetadataOf(fb.initializer.fields[0].owned.place), Location: loc}, placeType), nil
+}
+
+// borrowInitializerSelf borrows the instance an init builds for the duration
+// of one instance-method call.
+// Rules: rules/declarations/impl.md — § 15.5; rules/memory/borrowing.md — § 11.3.
+func (fb *functionBuilder) borrowInitializerSelf(mutable bool, loc Location) (builtValue, error) {
+	place, err := fb.initializerSelf(loc)
+	if err != nil {
+		return builtValue{}, err
+	}
+	origin := fb.initializer.fields[0].owned.place
+	fb.callBorrows++
+	borrow := firstCallBorrow + fb.callBorrows
+	metadata := &ReferenceMetadata{Borrow: borrow, Lifetime: borrow, Validity: ReferenceProven, ProofProvenance: "lexical-borrow",
+		AddressSpace: AddressSpaceOrdinary, AddressStability: string(sema.AddressStabilityStable), Provenance: string(sema.ReferenceProvenanceLocal),
+		OriginStorages: []uint32{uint32(origin.RootID)}}
+	kind, ownership := OpReferenceBorrowShared, OwnershipSharedReference
+	if mutable {
+		kind, ownership = OpReferenceBorrowMutable, OwnershipMutableReference
+	}
+	referenceType := fb.owner.module.Types.Intern(Type{Kind: TypeReference, Element: fb.initializer.typ, Mutable: mutable})
+	value := fb.newValue(referenceType, ownership, loc)
+	fb.emit(Operation{Kind: kind, Operands: []ValueID{place.id}, Results: []Value{value}, Reference: metadata, Location: loc})
+	fb.recordReference(value.ID, metadata)
+	return builtValue{id: value.ID, typ: referenceType}, nil
+}
+
+// borrowInitializerPlace borrows self or a stored field of it inside an init.
+// The init owns the instance in its own storage, so the borrow is a new one and
+// no reborrow of a caller's reference.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18; rules/memory/borrowing.md — § 11.
+func (fb *functionBuilder) borrowInitializerPlace(reference *ast.RefExpression, plan sema.ResolvedReferencePlan, place builtValue) (builtValue, error) {
+	if plan.Facts.Provenance == sema.ReferenceProvenanceReceiver {
+		plan.Facts.Provenance, plan.Facts.ProofProvenance = sema.ReferenceProvenanceLocal, "lexical-borrow"
+	}
+	return fb.emitBorrow(reference, plan, place)
+}
+
+// moveReceiverField moves an owned stored field out of the receiver. Sema has
+// proven that the field is set again before self is used as a whole or the
+// body ends. A field an init moves out ends its own registration.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18; rules/memory/destruction.md — § 14.3.
+func (fb *functionBuilder) moveReceiverField(member ast.Expression) (builtValue, bool, error) {
+	plans, steps, rooted, ok := fb.receiverFieldPath(member)
+	if !rooted {
+		return builtValue{}, false, nil
+	}
+	token := expressionToken(member)
+	if !ok {
+		return builtValue{}, true, fb.unsupported("P17 field move through an unresolved field", token)
+	}
+	place, mutable, err := fb.receiverPlace(plans, steps)
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	if !mutable {
+		return builtValue{}, true, fb.unsupported("P17 field move out of a shared receiver", token)
+	}
+	element, _ := fb.owner.module.Types.Lookup(place.typ)
+	move := Operation{Kind: OpOwnMoveFromPlace, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{}, Location: location(token)}
+	if fb.initializer == nil || len(plans) > 1 {
+		return fb.result(move, element.Element), true, nil
+	}
+	field := fb.initializer.fields[plans[0].FieldID]
+	action, tracked := fb.trackedActions[field.sema.Binding]
+	if !tracked {
+		return builtValue{}, true, fb.unsupported("P17 move of an init field that was never set", token)
+	}
+	cancels := fb.ownedCancels(field.sema.Binding, action, "moved", true, location(token))
+	if plan, _ := fb.owner.analyzer.ResolvedTransferPlanOf(member); plan.Site == sema.TransferSiteArgument {
+		// Moved out only when the call commits (destruction.md § 9.2(3)).
+		moved := fb.deferredResult(move, element.Element)
+		fb.pendingArgumentCancels = append(fb.pendingArgumentCancels, cancels...)
+		return moved, true, nil
+	}
+	moved := fb.result(move, element.Element)
+	fb.emitAll(cancels)
+	return moved, true, nil
 }
 
 // assignInitializerField sets a whole owned field: a value it already holds is
@@ -233,6 +324,9 @@ func (fb *functionBuilder) completeInitializer(token lexer.Token) (builtValue, e
 			}
 			value = fb.result(Operation{Kind: OpOwnMoveFromPlace, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{}, Location: loc}, field.typ)
 			fb.emitAll(fb.ownedCancels(field.sema.Binding, action, "transferred", true, loc))
+		case isBorrowValueType(fb.owner.module, field.typ):
+			// The instance takes over the reference its field was given.
+			value = fb.result(Operation{Kind: OpOwnMoveFromPlace, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{}, Location: loc}, field.typ)
 		case fb.owner.concreteTriviallyCopyable(field.concrete):
 			action = StructActionCopyTrivial
 			value = fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, field.typ)

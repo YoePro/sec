@@ -23,7 +23,10 @@ const LoopForString LoopKind = "for-string"
 //   - rules/control-flow/flowcontrol_for.md — §§ 4, 5, 19
 //   - rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 5, 10-11
 func (fb *functionBuilder) buildStringFor(stmt *ast.ForStatement, source sema.Type) (bool, error) {
-	if source.Kind == sema.ReferenceType || !sema.IsStringValueType(source) || fb.owner.maxPackage < stringValuePackage {
+	if source.Kind == sema.ReferenceType && source.Element != nil {
+		source = *source.Element
+	}
+	if !sema.IsStringValueType(source) || fb.owner.maxPackage < stringValuePackage {
 		return false, nil
 	}
 	if stmt.Step != nil || len(stmt.Bindings) == 0 || len(stmt.Bindings) > 2 {

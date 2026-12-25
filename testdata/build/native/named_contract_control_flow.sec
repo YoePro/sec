@@ -41,6 +41,7 @@ fn Classify(contract: ContractError) int {
             }
             return 9
         }
+        ContractError.Arithmetic(_) => return 9997
     }
 }
 

@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+	"slices"
 )
 
 // Verify admits executable Semantic IR only through the generic closure gate
@@ -591,6 +592,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyInitializationOrigins(fn); err != nil {
 		return err
 	}
+	if err := verifyArrayElementReads(module, fn, values); err != nil {
+		return err
+	}
 	if err := verifyStorageDominance(fn, blocks, dom); err != nil {
 		return err
 	}
@@ -854,6 +858,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifySliceLengthOperation(module.Types, op, values); err != nil {
 			return err
 		}
+	case OpStringViewText:
+		if err := verifyStringViewText(module.Types, op, values); err != nil {
+			return err
+		}
 	case OpSliceFill:
 		if err := verifySliceFillOperation(module, op, values); err != nil {
 			return err
@@ -1092,7 +1100,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 				want = ArgumentMutableReference
 			} else if ok && parameter.Kind == TypeHardwareInstance {
 				want = ArgumentHardwareInstance
-			} else if !trivialDestruction(module, callee.Parameters[i].Value.Type) {
+			} else if !trivialDestruction(module, callee.Parameters[i].Value.Type) || containsOwnedMutableSlice(module, callee.Parameters[i].Value.Type) {
 				want = ArgumentMove
 			}
 			if op.ArgumentActions[i] != want {
@@ -1153,13 +1161,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return err
 		}
 	case OpNamedConvert:
-		// The carrier is a built-in integer or, since P22, a binary float;
+		// The carrier is a built-in integer, bool, char or rune or, since
+		// P22, a binary float;
 		// a fixed-scale decimal type reads and publishes its decimal carrier
 		// (MD-049 § 12(4)); a named string its builtin string (P23 § 6); a
 		// constrained named fixed array its array (contracts.md § 9); a
 		// constrained named enum its enum (contracts.md § 5); a named raw
 		// pointer its address (raw_pointers.md § 3).
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeString, TypeArray, TypeEnum, TypeRawPointer) ||
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeBool, TypeChar, TypeRune, TypeString, TypeArray, TypeEnum, TypeRawPointer) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
 			return fmt.Errorf("invalid named.convert")
@@ -1293,6 +1302,11 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if len(op.Operands) != 1 || len(op.Results) != 1 || !ok || definition.RepresentationKind != EnumRepresentationString || values[op.Operands[0]].Type != definition.Underlying {
 			return fmt.Errorf("invalid enum.from-string")
 		}
+		for _, text := range op.ProvenStrings {
+			if !slices.ContainsFunc(definition.Cases, func(member EnumCase) bool { return member.Text != nil && *member.Text == text }) {
+				return fmt.Errorf("invalid enum.from-string: %q is not a declared value", text)
+			}
+		}
 	case OpEnumToString:
 		if len(op.Operands) != 1 || len(op.Results) != 1 {
 			return fmt.Errorf("invalid enum.to-string")
@@ -1381,9 +1395,6 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return fmt.Errorf("union.unwrap-field field mismatch")
 		}
 	case OpStructConstruct:
-		if containsOwnedMutableSlice(module, resultType) {
-			return fmt.Errorf("struct.construct containing a mutable slice requires move-aware aggregate lowering (P17)")
-		}
 		definition, ok := structDefinition(module, resultType)
 		if !ok || len(op.Results) != 1 || len(op.Operands) != len(definition.Fields) || len(op.StructOrigins) != len(op.Operands) || len(op.StructActions) != len(op.Operands) {
 			return fmt.Errorf("invalid struct.construct")
@@ -1391,6 +1402,9 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		for index, field := range definition.Fields {
 			if values[op.Operands[index]].Type != field.Type || !validP13StructAction(op.StructActions[index]) || !validStructOrigin(op.StructOrigins[index]) {
 				return fmt.Errorf("struct.construct field %d mismatch", index)
+			}
+			if op.StructActions[index] != StructActionConstructDirect && containsOwnedMutableSlice(module, field.Type) {
+				return fmt.Errorf("struct.construct field %d copies a mutable slice, which only moves", index)
 			}
 		}
 	case OpStructSpreadFields:
@@ -1472,7 +1486,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return fmt.Errorf("invalid bool.not")
 		}
 	case OpBoundsFailure:
-		if len(op.Operands) != 0 || len(op.Results) != 0 || len(op.Successors) != 0 || (op.ArrayOperation != "fixed-array-index" && op.ArrayOperation != "slice-index" && op.ArrayOperation != "slice-range" && op.ArrayOperation != "dynamic-array-index") {
+		if len(op.Operands) != 0 || len(op.Results) != 0 || len(op.Successors) != 0 || (op.ArrayOperation != "fixed-array-index" && op.ArrayOperation != "slice-index" && op.ArrayOperation != "slice-range" && op.ArrayOperation != "dynamic-array-index" && op.ArrayOperation != "string-view-index") {
 			return fmt.Errorf("invalid fail.bounds")
 		}
 	case OpVolatileRead, OpVolatileWrite:
@@ -1781,10 +1795,45 @@ func verifyArrayExtract(module *Module, op Operation, values map[ValueID]Value) 
 	if _, ok := semanticIntegerSigned(module.Types, values[op.Operands[1]].Type); !ok {
 		return fmt.Errorf("array.extract index is not an integer")
 	}
-	if !package14TrivialValue(module, array.Element) {
-		return fmt.Errorf("array.extract requires copy-trivial element")
-	}
 	return verifyArrayBoundsMetadata(op)
+}
+
+// verifyArrayElementReads lets an element that owns something be read in place
+// only: its parts are compared, but the element itself is never copied out.
+// Rules: rules/collections/collections.md — § 10; rules/memory/copy_move.md — §4.5;
+// rules/foundations/operators.md — § 51(5).
+func verifyArrayElementReads(module *Module, fn *Function, values map[ValueID]Value) error {
+	observed := map[ValueID]bool{}
+	for _, block := range fn.Blocks {
+		for _, op := range block.Operations {
+			if op.Kind == OpArrayExtract && !package14TrivialValue(module, op.Results[0].Type) {
+				observed[op.Results[0].ID] = true
+			}
+		}
+	}
+	// A part of such an element that owns something itself is observed too.
+	for changed := len(observed) != 0; changed; {
+		changed = false
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				for _, operand := range operationOperands(op) {
+					if !observed[operand] {
+						continue
+					}
+					switch op.Kind {
+					case OpUnionIsVariant:
+					case OpStructExtractField, OpUnionUnwrapPayload, OpUnionUnwrapField, OpArrayExtract, OpArrayIndexInBounds:
+						if result := op.Results[0]; !observed[result.ID] && !package14TrivialValue(module, values[result.ID].Type) {
+							observed[result.ID], changed = true, true
+						}
+					default:
+						return fmt.Errorf("array.extract requires copy-trivial element")
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func verifyArrayReplace(module *Module, op Operation, values map[ValueID]Value) error {

@@ -16,6 +16,14 @@ func (a *Analyzer) markMoveSource(expr ast.Expression) bool {
 		if !ok || !requiresOwnershipTransfer(symbol.Type) {
 			return false
 		}
+		if place, implicit := a.implicitMemberPlace(expr); implicit {
+			if a.rejectCustomFreePartialMove(place, expr.Token) || a.checkBorrowedMovePlace(place, expr.Token) {
+				return false
+			}
+			a.markPlaceUnavailable(place, expr.Token, "moved")
+			a.recordMoveSource(expr)
+			return true
+		}
 		if a.checkBorrowedMove(expr.Value, expr.Token) || a.rejectBorrowedArenaMove(expr.Value, expr.Token) {
 			return false
 		}

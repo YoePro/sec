@@ -29,20 +29,20 @@ func (fb *functionBuilder) lowerSliceCreation(expr *ast.RefExpression, plan sema
 	var err error
 	if reborrow {
 		place, parent, err = fb.sliceSourceValue(rangeExpr.Left)
-	} else if dynamic {
+	} else if rooted, _ := fb.receiverStoredPath(rangeExpr.Left); dynamic && !rooted && !plan.ReferenceFacts.Reborrow {
 		// An owning T[] is borrowed through its owner Place; the empty owner
 		// yields a valid empty slice without backing (package18 § 78).
 		place, err = fb.dynamicArrayOwnerPlace(rangeExpr.Left)
-		if err == nil && mutable {
-			if typ, _ := fb.owner.module.Types.Lookup(place.typ); !typ.Mutable {
-				return builtValue{}, fb.unsupported("mutable slice of a read-only dynamic-array owner Place", expr.Token)
-			}
-		}
 	} else {
 		sourcePlan := plan.ReferenceFacts
 		sourcePlan.Place = plan.SourcePlace
 		sourceExpr := &ast.RefExpression{Token: expr.Token, Mutable: mutable, Value: rangeExpr.Left}
 		place, parent, err = fb.fixedSliceSourcePlace(sourceExpr, sourcePlan)
+	}
+	if err == nil && dynamic && mutable {
+		if typ, _ := fb.owner.module.Types.Lookup(place.typ); !typ.Mutable {
+			return builtValue{}, fb.unsupported("mutable slice of a read-only dynamic-array owner Place", expr.Token)
+		}
 	}
 	if err != nil {
 		return builtValue{}, err
@@ -158,12 +158,16 @@ func (fb *functionBuilder) lowerSliceCreation(expr *ast.RefExpression, plan sema
 	return builtValue{id: value.ID, typ: typ}, nil
 }
 
-// fixedSliceSourcePlace reuses P15 Place roots/projections, including a fixed
+// fixedSliceSourcePlace reuses P15 Place roots/projections, including an
 // array observed through an existing reference. It retains the parent's
 // reference facts instead of borrowing a copied aggregate value.
 // Rules: rules/compiler/semantic_ir.md — §126.7–8;
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§17,42,44.
 func (fb *functionBuilder) fixedSliceSourcePlace(expr *ast.RefExpression, plan sema.ResolvedReferencePlan) (builtValue, *ReferenceMetadata, error) {
+	if rooted, _ := fb.receiverStoredPath(expr.Value); rooted {
+		place, _, err := fb.receiverElementPlace(expr.Value)
+		return place, fb.references[fb.receiver.id], err
+	}
 	if !plan.Reborrow {
 		place, err := fb.lowerBorrowPlace(expr, plan)
 		return place, nil, err
@@ -199,6 +203,9 @@ func (fb *functionBuilder) fixedSliceSourcePlace(expr *ast.RefExpression, plan s
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§17,43–49,64–67.
 func (fb *functionBuilder) sliceSourceValue(expr ast.Expression) (builtValue, *ReferenceMetadata, error) {
 	if holder, ok := expr.(*ast.Identifier); ok {
+		if value, facts, contained, err := fb.readContainedHolder(holder); contained || err != nil {
+			return value, facts, err
+		}
 		value, facts, err := fb.referenceHolder(holder)
 		if err != nil {
 			return builtValue{}, nil, err

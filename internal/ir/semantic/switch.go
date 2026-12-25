@@ -31,7 +31,8 @@ type switchCaseBody struct {
 // Enum subjects test each case with same-enum equality and bool subjects with
 // branch-based bool equality; a named integer subject compares like its
 // carrier and keeps its identity. Primitive binary-float subjects use strict
-// ordered comparisons; string subjects remain unsupported.
+// ordered comparisons; every other subject whose value needs no destruction
+// uses the comparisons Sema resolved for its type.
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_switch.md — §§ 4–17, 31–32, 39
@@ -47,6 +48,7 @@ func (fb *functionBuilder) buildSwitch(stmt *ast.SwitchStatement) error {
 		return err
 	}
 	var subject builtValue
+	var comparisons *sema.ResolvedSwitchFlow
 	if flow.HasSubject {
 		subjectType := flow.SubjectType
 		isInteger := (subjectType.Kind == sema.IntType || subjectType.Kind == sema.UintType) && !subjectType.Named
@@ -56,7 +58,12 @@ func (fb *functionBuilder) buildSwitch(stmt *ast.SwitchStatement) error {
 			subjectType.Unit == "" && subjectType.Dimension.IsZero() && len(subjectType.Contracts) == 0
 		primitiveFloat := subjectType.Kind == sema.FloatType && !subjectType.Named && subjectType.Unit == "" && subjectType.Dimension.IsZero() && len(subjectType.Contracts) == 0
 		if !isInteger && !namedInteger && !primitiveFloat && subjectType.Kind != sema.EnumType && subjectType.Kind != sema.BoolType {
-			return fb.unsupported("switch over "+typeName(subjectType), stmt.Token)
+			// Every other subject follows the comparisons Sema resolved for
+			// its type; an owned subject is not read out of its owner.
+			if fb.owner.maxPackage < stringValuePackage || !flow.HasEquality || !sema.TriviallyDestructible(subjectType) {
+				return fb.unsupported("switch over "+typeName(subjectType), stmt.Token)
+			}
+			comparisons = &flow
 		}
 		typeID, err := fb.owner.internType(subjectType)
 		if err != nil {
@@ -100,7 +107,7 @@ func (fb *functionBuilder) buildSwitch(stmt *ast.SwitchStatement) error {
 	for index, clause := range stmt.Cases {
 		for _, item := range clause.Items {
 			next := fb.newBlock()
-			if err := fb.switchItemTest(item, subject, flow.HasSubject, boolType, bodies[index].block, next); err != nil {
+			if err := fb.switchItemTest(item, subject, flow.HasSubject, comparisons, boolType, bodies[index].block, next); err != nil {
 				return err
 			}
 			fb.current = next
@@ -146,7 +153,7 @@ func (fb *functionBuilder) buildFallthrough(token lexer.Token) error {
 // next otherwise.
 // Rules: rules/control-flow/flowcontrol_switch.md — §§5–10,39;
 // rules/compiler/semantic_ir.md — §68(2).
-func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject builtValue, hasSubject bool, boolType TypeID, body, next *Block) error {
+func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject builtValue, hasSubject bool, comparisons *sema.ResolvedSwitchFlow, boolType TypeID, body, next *Block) error {
 	branch := func(condition builtValue, token lexer.Token, matched, failed *Block) {
 		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: matched.ID}, {Block: failed.ID}}, Location: location(token)})
 	}
@@ -167,6 +174,14 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 		value, err := fb.switchOperand(item.Value, subject, item.Token)
 		if err != nil {
 			return err
+		}
+		if comparisons != nil {
+			infix := &ast.InfixExpression{Token: item.Token, Operator: "=="}
+			if err := fb.comparePart(comparisons.Equality, subject, value, BranchTarget{Block: next.ID}, boolType, infix); err != nil {
+				return err
+			}
+			fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: body.ID}}, Location: location(item.Token)})
+			return nil
 		}
 		if fb.typeHasKind(subject.typ, TypeBool) {
 			// § 27: a bool alternative matches when it equals the subject.
@@ -195,13 +210,16 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 		if err != nil {
 			return err
 		}
-		branch(fb.switchCompare(predicate, subject, value, boolType, location(item.Token)), item.Token, body, next)
+		matched, err := fb.switchOrder(comparisons, item.Operator, predicate, subject, value, boolType, item.Token)
+		if err != nil {
+			return err
+		}
+		branch(matched, item.Token, body, next)
 		return nil
 	case *ast.SwitchRangeCase:
 		if !hasSubject || item.Range == nil || item.Range.Start == nil && item.Range.End == nil || fb.typeHasKind(subject.typ, TypeEnum) || fb.typeHasKind(subject.typ, TypeBool) {
 			return fb.unsupported("range switch case", item.Token)
 		}
-		loc := location(item.Token)
 		// § 8: both bounds are evaluated, in order, before the membership test.
 		var start, end builtValue
 		var err error
@@ -215,24 +233,30 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 				return err
 			}
 		}
-		upper := func() builtValue {
-			predicate := IntegerCompareLE
-			if item.Range.Exclusive {
-				predicate = IntegerCompareLT
+		target := body
+		if item.Range.Start != nil {
+			if item.Range.End != nil {
+				target = fb.newBlock()
 			}
-			return fb.switchCompare(predicate, subject, end, boolType, loc)
+			matched, err := fb.switchOrder(comparisons, ">=", IntegerCompareGE, subject, start, boolType, item.Token)
+			if err != nil {
+				return err
+			}
+			branch(matched, item.Token, target, next)
+			if item.Range.End == nil {
+				return nil
+			}
+			fb.current = target
 		}
-		switch {
-		case item.Range.Start == nil:
-			branch(upper(), item.Token, body, next)
-		case item.Range.End == nil:
-			branch(fb.switchCompare(IntegerCompareGE, subject, start, boolType, loc), item.Token, body, next)
-		default:
-			checkUpper := fb.newBlock()
-			branch(fb.switchCompare(IntegerCompareGE, subject, start, boolType, loc), item.Token, checkUpper, next)
-			fb.current = checkUpper
-			branch(upper(), item.Token, body, next)
+		operator, predicate := "<=", IntegerCompareLE
+		if item.Range.Exclusive {
+			operator, predicate = "<", IntegerCompareLT
 		}
+		matched, err := fb.switchOrder(comparisons, operator, predicate, subject, end, boolType, item.Token)
+		if err != nil {
+			return err
+		}
+		branch(matched, item.Token, body, next)
 		return nil
 	}
 	return fb.unsupported(fmt.Sprintf("switch case item %T", item), lexer.Token{})

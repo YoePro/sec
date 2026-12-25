@@ -1411,6 +1411,14 @@ semantic default.
 **§ 37(4)** A resource type may define an explicit valid default only when its contract
 makes that state meaningful.
 
+**§ 37(5)** Owner decision 2026-12-26: a custom `free` and a default value are
+independent. A type with its own `free` has a default value exactly when its
+fields do, and that value is destroyed like any other. The compiler-known
+resources in § 37(2) still have none. Inside `init`, a field of such a type
+starts with its default only when some path reads the field or completes
+without setting it; when every path sets it first, that assignment is its
+initialization and no default is made.
+
 ---
 
 ## § 38 Function values and closures

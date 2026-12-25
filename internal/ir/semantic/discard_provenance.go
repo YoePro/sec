@@ -61,8 +61,8 @@ func verifyDiscardProvenance(op Operation) error {
 			if origin != DiscardCompilerTemporary {
 				return fmt.Errorf("temporary destruction requires compiler-temporary discard provenance")
 			}
-		} else if op.Kind != OpOwnDestroyPlace || cause != "cleanup" || origin != DiscardExplicit || !op.Ownership.IfOwned {
-			return fmt.Errorf("discard provenance requires conditional explicit Place destruction or temporary cleanup")
+		} else if op.Kind != OpOwnDestroyPlace || cause != "cleanup" || origin != DiscardExplicit || !op.Ownership.IfOwned && len(op.Ownership.Skipped) == 0 {
+			return fmt.Errorf("discard provenance requires conditional or partial explicit Place destruction or temporary cleanup")
 		}
 	default:
 		return fmt.Errorf("%s is not a terminal discard operation", op.Kind)

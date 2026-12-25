@@ -744,7 +744,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to value while it is already borrowed at 7:19, borrow origin at 6:18, borrow holder first keeps authority live at 6:9",
+		"cannot create mutable reference to value while it is already borrowed at 7:19, borrow origin at 6:18, borrow holder first keeps authority live at 6:9, first is used here, so its borrow is still needed at 8:13",
 	})
 }
 
@@ -762,7 +762,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create shared reference to value while it is mutably borrowed at 7:19, borrow origin at 6:18, borrow holder first keeps authority live at 6:9",
+		"cannot create shared reference to value while it is mutably borrowed at 7:19, borrow origin at 6:18, borrow holder first keeps authority live at 6:9, first is used here, so its borrow is still needed at 8:13",
 	})
 }
 
@@ -780,7 +780,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot read value while it is mutably borrowed at 7:17, borrow origin at 6:18, borrow holder first keeps authority live at 6:9",
+		"cannot read value while it is mutably borrowed at 7:17, borrow origin at 6:18, borrow holder first keeps authority live at 6:9, first is used here, so its borrow is still needed at 8:13",
 	})
 }
 
@@ -798,7 +798,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot assign to value while it is shared borrowed at 7:5, borrow origin at 6:18, borrow holder first keeps authority live at 6:9",
+		"cannot assign to value while it is shared borrowed at 7:5, borrow origin at 6:18, borrow holder first keeps authority live at 6:9, first is used here, so its borrow is still needed at 8:13",
 	})
 }
 
@@ -864,7 +864,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot assign to pair.left while it is shared borrowed at 12:7, borrow origin at 11:14, borrow holder left keeps authority live at 11:6",
+		"cannot assign to pair.left while it is shared borrowed at 12:7, borrow origin at 11:14, borrow holder left keeps authority live at 11:6, left is used here, so its borrow is still needed at 13:10",
 	})
 }
 
@@ -905,7 +905,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to pair.left while it is already borrowed at 13:16, borrow origin at 12:15, borrow holder first keeps authority live at 12:6",
+		"cannot create mutable reference to pair.left while it is already borrowed at 13:16, borrow origin at 12:15, borrow holder first keeps authority live at 12:6, first is used here, so its borrow is still needed at 14:13",
 	})
 }
 
@@ -976,7 +976,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to pair.inner.left while it is already borrowed at 16:16, borrow origin at 15:15, borrow holder first keeps authority live at 15:6",
+		"cannot create mutable reference to pair.inner.left while it is already borrowed at 16:16, borrow origin at 15:15, borrow holder first keeps authority live at 15:6, first is used here, so its borrow is still needed at 17:13",
 	})
 }
 
@@ -996,7 +996,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to values[0] while it is already borrowed at 9:19, borrow origin at 7:15, borrow holder first keeps authority live at 7:6",
+		"cannot create mutable reference to values[0] while it is already borrowed at 9:19, borrow origin at 7:15, borrow holder first keeps authority live at 7:6, first is used here, so its borrow is still needed at 10:13",
 	})
 }
 
@@ -1057,7 +1057,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to pair.left while it is already borrowed at 14:19, borrow origin at 13:15, borrow holder first keeps authority live at 13:6",
+		"cannot create mutable reference to pair.left while it is already borrowed at 14:19, borrow origin at 13:15, borrow holder first keeps authority live at 13:6, first is used here, so its borrow is still needed at 15:13",
 	})
 }
 
@@ -1080,7 +1080,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot assign to pair.left while it is mutably borrowed at 12:7, borrow origin at 10:15, borrow holder moved keeps authority live at 11:6",
+		"cannot assign to pair.left while it is mutably borrowed at 12:7, borrow origin at 10:15, borrow holder moved keeps authority live at 11:6, moved is used here, so its borrow is still needed at 13:13",
 	})
 }
 
@@ -1098,7 +1098,7 @@ fn Test(firstIndex: int, secondIndex: int) void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to values[*] while it is already borrowed at 7:16, borrow origin at 6:15, borrow holder first keeps authority live at 6:6",
+		"cannot create mutable reference to values[*] while it is already borrowed at 7:16, borrow origin at 6:15, borrow holder first keeps authority live at 6:6, first is used here, so its borrow is still needed at 8:13",
 	})
 }
 
@@ -1121,7 +1121,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to pair while it is already borrowed at 12:15, borrow origin at 11:14, borrow holder left keeps authority live at 11:6",
+		"cannot create mutable reference to pair while it is already borrowed at 12:15, borrow origin at 11:14, borrow holder left keeps authority live at 11:6, left is used here, so its borrow is still needed at 13:13",
 	})
 }
 
@@ -1900,7 +1900,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot move choice.<Some> while it is borrowed at 18:8, borrow origin at 16:14, borrow holder view keeps authority live at 16:6",
+		"cannot move choice.<Some> while it is borrowed at 18:8, borrow origin at 16:14, borrow holder view keeps authority live at 16:6, view is used here, so its borrow is still needed at 23:10",
 	})
 }
 
@@ -2358,7 +2358,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to values[2..<4] while it is already borrowed at 7:15, borrow origin at 6:14, borrow holder left keeps authority live at 6:6",
+		"cannot create mutable reference to values[2..<4] while it is already borrowed at 7:15, borrow origin at 6:14, borrow holder left keeps authority live at 6:6, left is used here, so its borrow is still needed at 8:13",
 	})
 }
 
@@ -2377,7 +2377,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to values[2] while it is already borrowed at 8:16, borrow origin at 6:16, borrow holder middle keeps authority live at 6:6",
+		"cannot create mutable reference to values[2] while it is already borrowed at 8:16, borrow origin at 6:16, borrow holder middle keeps authority live at 6:6, middle is used here, so its borrow is still needed at 9:13",
 	})
 }
 
@@ -2398,7 +2398,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to values[1] while it is already borrowed at 10:19, borrow origin at 7:15, borrow holder first keeps authority live at 7:6",
+		"cannot create mutable reference to values[1] while it is already borrowed at 10:19, borrow origin at 7:15, borrow holder first keeps authority live at 7:6, first is used here, so its borrow is still needed at 11:13",
 	})
 }
 
@@ -2451,7 +2451,7 @@ fn Test(end: int) void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to values[2..<4] while it is already borrowed at 7:15, borrow origin at 6:17, borrow holder dynamic keeps authority live at 6:6",
+		"cannot create mutable reference to values[2..<4] while it is already borrowed at 7:15, borrow origin at 6:17, borrow holder dynamic keeps authority live at 6:6, dynamic is used here, so its borrow is still needed at 8:13",
 	})
 }
 
@@ -2501,7 +2501,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot assign to choice while it is shared borrowed at 18:4, borrow origin at 16:8, borrow holder payload keeps authority live at 16:12",
+		"cannot assign to choice while it is shared borrowed at 18:4, borrow origin at 16:8, borrow holder payload keeps authority live at 16:12, payload is used here, so its borrow is still needed at 20:12",
 	})
 }
 
@@ -2776,7 +2776,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to choice.<Some> while it is already borrowed at 13:8, borrow origin at 11:14, borrow holder view keeps authority live at 11:6",
+		"cannot create mutable reference to choice.<Some> while it is already borrowed at 13:8, borrow origin at 11:14, borrow holder view keeps authority live at 11:6, view is used here, so its borrow is still needed at 16:13",
 	})
 }
 
@@ -2809,7 +2809,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot assign to wrapper.choice while it is shared borrowed at 19:12, borrow origin at 17:8, borrow holder value keeps authority live at 17:12",
+		"cannot assign to wrapper.choice while it is shared borrowed at 19:12, borrow origin at 17:8, borrow holder value keeps authority live at 17:12, value is used here, so its borrow is still needed at 20:12",
 	})
 }
 
@@ -2938,7 +2938,7 @@ fn Test(condition: bool) void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot assign to target while it is shared borrowed at 12:2, borrow origin at 9:10, borrow holder view keeps authority live at 7:10",
+		"cannot assign to target while it is shared borrowed at 12:2, borrow origin at 9:10, borrow holder view keeps authority live at 7:10, view is used here, so its borrow is still needed at 13:13",
 	})
 }
 
@@ -2960,7 +2960,7 @@ fn Test(condition: bool) void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot assign to second while it is mutably borrowed at 11:2, borrow origin at 9:10, borrow holder view keeps authority live at 7:10",
+		"cannot assign to second while it is mutably borrowed at 11:2, borrow origin at 9:10, borrow holder view keeps authority live at 7:10, view is used here, so its borrow is still needed at 12:13",
 	})
 }
 

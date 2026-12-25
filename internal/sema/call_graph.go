@@ -402,6 +402,13 @@ func (g *CallGraph) addClosureCallable(identity ResolvedCallableIdentity, module
 //   - rules/analysis/call_graph.md — "Dispatch kinds"
 //   - rules/analysis/closure_analysis.md — "Soundness of target sets"
 func (g *CallGraph) addTargetSetCall(caller CallableID, targets CallableTargetSet, source lexer.Token, dispatch CallDispatchKind, execution CallExecutionRelation) {
+	g.addTargetSetRoleCall(caller, targets, source, dispatch, execution, "")
+}
+
+// addTargetSetRoleCall is addTargetSetCall for one of several invocations that
+// a single source expression generates; role keeps their identities distinct.
+// Rules: rules/analysis/call_graph.md — "Call-site identity", §§ 20, 85.
+func (g *CallGraph) addTargetSetRoleCall(caller CallableID, targets CallableTargetSet, source lexer.Token, dispatch CallDispatchKind, execution CallExecutionRelation, role string) {
 	if g == nil || caller == "" || source.Line <= 0 || source.Column <= 0 {
 		return
 	}
@@ -416,6 +423,9 @@ func (g *CallGraph) addTargetSetCall(caller CallableID, targets CallableTargetSe
 		return
 	}
 	id := g.semanticCallSiteID(caller, source, dispatch, execution)
+	if role != "" {
+		id += CallSiteID("|" + role)
+	}
 	if g.siteIDs[id] {
 		return
 	}

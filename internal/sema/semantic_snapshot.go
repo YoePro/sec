@@ -1,6 +1,9 @@
 package sema
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // semanticSnapshotType retains structural type capabilities for post-Sema
 // consumers while recursively detaching mutable slices and pointers from
@@ -25,9 +28,12 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 	// Case values and bit-backed width let Semantic IR define an enum first
 	// reached through a generic argument (monomorphization.md § 9.1). Other
 	// types' BitWidth depends on the selected target and stays out of the
-	// target-independent snapshot.
-	if typ.Kind == EnumType {
-		result.BitWidth = typ.BitWidth
+	// target-independent snapshot. A c:: scalar is the exception: the selected
+	// C data model gives it its width, and `T = c::int` inside a
+	// specialization must be the same type as c::int outside it.
+	// Rules: rules/platform/ffi.md — § 5; rules/platform/abi.md — § 19.
+	if typ.Kind == EnumType || typ.Intrinsic && strings.HasPrefix(typ.Name, "c::") {
+		result.BitWidth, result.FloatBits = typ.BitWidth, typ.FloatBits
 	}
 	if typ.EnumConsts != nil {
 		result.EnumConsts = make(map[string]EnumValue, len(typ.EnumConsts))

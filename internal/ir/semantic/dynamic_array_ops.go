@@ -148,8 +148,15 @@ func (fb *functionBuilder) dynamicArrayOwnerPlace(source ast.Expression) (builtV
 		}
 		return place, nil
 	}
-	if plan, ok := fb.owner.analyzer.ResolvedDynamicArrayPlanOf(source); ok && plan.Owner != nil && plan.Owner.Temporary {
-		return fb.temporaryPathPlace(source, plan.Owner.Place)
+	if plan, ok := fb.owner.analyzer.ResolvedDynamicArrayPlanOf(source); ok && plan.Owner != nil {
+		if plan.Owner.Temporary {
+			return fb.temporaryPathPlace(source, plan.Owner.Place)
+		}
+		if plan.Owner.Reached {
+			if place, _, handled, err := fb.referenceValuePlace(source); handled {
+				return place, err
+			}
+		}
 	}
 	if plans, steps, rooted, ok := fb.receiverFieldPath(source); rooted && ok {
 		// `self.items`: the owner stays with the receiver's own storage.
@@ -335,6 +342,13 @@ func (fb *functionBuilder) isOwnedStorage(id sema.BindingID) bool {
 // backing domain; an empty owner has no valid index (§ 79).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40–41, 74–79.
 func (fb *functionBuilder) lowerDynamicArrayElementPlace(expr *ast.IndexExpression, plan sema.ResolvedDynamicArrayIndexPlan) (builtValue, error) {
+	return fb.dynamicElementPlaceOf(expr, plan, func() (builtValue, error) { return fb.dynamicArrayOwnerPlace(expr.Left) })
+}
+
+// dynamicElementPlaceOf forms the guarded element Place of an owner whose
+// Place owner evaluates, before the index.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40–41, 74–79.
+func (fb *functionBuilder) dynamicElementPlaceOf(expr *ast.IndexExpression, plan sema.ResolvedDynamicArrayIndexPlan, evaluate func() (builtValue, error)) (builtValue, error) {
 	published, known := fb.dynamicElementOwner(expr, plan)
 	if !known {
 		return builtValue{}, fb.unsupported("dynamic-array index of an owner without a published Place (P18-23)", expr.Token)
@@ -343,7 +357,7 @@ func (fb *functionBuilder) lowerDynamicArrayElementPlace(expr *ast.IndexExpressi
 	if !proven && plan.CheckKind != sema.ArrayIndexRuntimeCheck {
 		return builtValue{}, fmt.Errorf("dynamic-array index has check kind %q", plan.CheckKind)
 	}
-	owner, err := fb.dynamicArrayOwnerPlace(expr.Left)
+	owner, err := evaluate()
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -365,7 +379,7 @@ func (fb *functionBuilder) lowerDynamicArrayElementPlace(expr *ast.IndexExpressi
 	loc := location(expr.Token)
 	ownerType, _ := fb.owner.module.Types.Lookup(owner.typ)
 	facts := placeMetadataOf(published.Place)
-	facts.BackingDomain = uint32(published.BackingDomain)
+	facts.BackingDomain = uint32(published.AccessDomain)
 	elementPlaceType := func() TypeID {
 		return fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: element, Mutable: ownerType.Mutable})
 	}
@@ -449,24 +463,24 @@ func (fb *functionBuilder) lowerDynamicArrayIndexWrite(stmt *ast.AssignmentState
 	return fb.writeElementPlace(stmt, place, plan.ElementType)
 }
 
-// dynamicArrayElementBorrowPlace is the guarded element Place a direct
-// `ref values[i]` or `ref mut values[i]` borrows. The Place names the
-// owner's backing domain; Sema rejects every growth of the owner while the
-// borrow lives (S1162), so the reference depends on the current backing
-// incarnation (§ 77). Deeper paths through an element stay a boundary.
+// dynamicArrayElementBorrowPlace is the guarded Place a borrow whose path
+// passes an owning-array element takes: `ref values[i]`, `ref mut
+// values[i].field`, `ref box.items[i]`. The element Place names the owner's
+// backing domain; Sema rejects every growth of the owner while the borrow
+// lives (S1162), so the reference depends on the current backing incarnation
+// (§ 77).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 38, 48, 74–77.
-func (fb *functionBuilder) dynamicArrayElementBorrowPlace(reference *ast.RefExpression, index *ast.IndexExpression, plan sema.ResolvedDynamicArrayIndexPlan, steps int) (builtValue, error) {
-	if steps != 1 || reference.Value != ast.Expression(index) {
-		return builtValue{}, fb.unsupported("Place path through a dynamic-array element (P18-23)", index.Token)
+func (fb *functionBuilder) dynamicArrayElementBorrowPlace(reference *ast.RefExpression, index *ast.IndexExpression, plan sema.ResolvedDynamicArrayIndexPlan) (builtValue, error) {
+	if reference.Value == ast.Expression(index) {
+		use := sema.ArrayIndexBorrow
+		if reference.Mutable {
+			use = sema.ArrayIndexMutBorrow
+		}
+		if plan.UseKind != use || !plan.EpochDependent {
+			return builtValue{}, fmt.Errorf("dynamic-array element borrow differs from its resolved use")
+		}
 	}
-	use := sema.ArrayIndexBorrow
-	if reference.Mutable {
-		use = sema.ArrayIndexMutBorrow
-	}
-	if plan.UseKind != use || !plan.EpochDependent {
-		return builtValue{}, fmt.Errorf("dynamic-array element borrow differs from its resolved use")
-	}
-	place, err := fb.lowerDynamicArrayElementPlace(index, plan)
+	place, err := fb.elementChainPlace(reference.Value)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -478,7 +492,7 @@ func (fb *functionBuilder) dynamicArrayElementBorrowPlace(reference *ast.RefExpr
 
 // receiverIsDynamicArray reports whether a member receiver is an owning T[].
 func (fb *functionBuilder) receiverIsDynamicArray(receiver ast.Expression) bool {
-	typ, ok := fb.owner.analyzer.ResolvedTypeOf(receiver)
+	typ, ok := fb.observedType(receiver)
 	if !ok {
 		return false
 	}

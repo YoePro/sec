@@ -16,7 +16,7 @@ func lspProjectRootModuleErrors(program *ast.Program, sourceFile string, overlay
 	if !found {
 		return nil
 	}
-	return append(sema.ValidateProjectRootModules(program, path, text), sema.ValidateProjectSourceLayout(program, path)...)
+	return append(sema.ValidateProjectRootModules(program, path, text), sema.ValidateProjectSourceLayout(program, path, overlayReader(overlay))...)
 }
 
 // lspProjectManifest uses the nearest disk or unsaved-overlay manifest.
@@ -41,5 +41,11 @@ func lspProjectSourceLayoutErrors(program *ast.Program, sourceFile string, overl
 	if !found {
 		return nil
 	}
-	return sema.ValidateProjectSourceLayout(program, path)
+	return sema.ValidateProjectSourceLayout(program, path, overlayReader(overlay))
+}
+
+// overlayReader reads a source as the editor sees it, unsaved text included.
+// Rules: rules/tooling/lsp.md — "Snapshots".
+func overlayReader(overlay sourceOverlay) func(string) ([]byte, error) {
+	return func(path string) ([]byte, error) { return lspserver.ReadSource(path, overlay.Sources) }
 }

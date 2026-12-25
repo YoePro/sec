@@ -1,0 +1,7 @@
+module two
+
+import "app/lib"
+
+// Read by a.sec, which comes first in source order.
+let After := lib.Fixed + 8
+let Later := lib.Fixed + 2

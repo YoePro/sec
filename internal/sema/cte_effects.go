@@ -48,7 +48,7 @@ func (x *cteExecutor) forbiddenOperation(expr ast.Expression) (string, lexer.Tok
 				}
 			}
 		}
-		receiver, ok := x.a.ResolvedTypeOf(member.Object)
+		receiver, ok := x.typeOf(member.Object)
 		if !ok {
 			return "", lexer.Token{}, false
 		}

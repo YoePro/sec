@@ -115,8 +115,8 @@ func (fb *functionBuilder) buildLogical(expr *ast.InfixExpression, flow sema.Res
 	return builtValue{id: result.ID, typ: boolType}, nil
 }
 
-// buildRangeMembership lowers `value in lower..upper` (or `..<`) over a
-// built-in integer type. The value is evaluated first and the present bounds
+// buildRangeMembership lowers `value in lower..upper` (or `..<`) over an
+// integer, char, rune, binary float or decimal type, or a named type over one. The value is evaluated first and the present bounds
 // left to right, each exactly once; the lower bound is inclusive and the
 // upper bound inclusive or exclusive. When the lower test fails it is itself
 // the false result, so only one merge is needed. `not in` negates the result
@@ -136,17 +136,22 @@ func (fb *functionBuilder) buildRangeMembership(expr *ast.InfixExpression, plan 
 	// Built-in integers, named integers, char and rune compare as integers
 	// (char and rune unsigned, MD-105); binary floats with the ordered P20 predicates, so a
 	// NaN value or bound is never contained (operators.md § 65(5)).
-	floating := typeHasKind(fb.owner.module.Types, valueType, TypeFloat)
-	// A named or constrained integer compares through its carrier, as its
-	// ordinary ordered comparisons do.
-	if !isComparableScalarType(fb.owner.module.Types, integerCarrierOf(fb.owner.module.Types, valueType)) && !floating {
+	carrier := integerCarrierOf(fb.owner.module.Types, valueType)
+	floating := typeHasKind(fb.owner.module.Types, carrier, TypeFloat)
+	decimal := typeHasKind(fb.owner.module.Types, carrier, TypeDecimal) || typeHasKind(fb.owner.module.Types, carrier, TypeDecimal128)
+	// Decimals compare by value, whatever their scales. A named or constrained
+	// value compares through its carrier, as its ordinary ordered comparisons do.
+	if !isComparableScalarType(fb.owner.module.Types, carrier) && !floating && !decimal {
 		return builtValue{}, fb.unsupported("range membership over "+plan.ValueType.Name, expr.Token)
 	}
 	compare := func(predicate IntegerComparePredicate, left, right ValueID, loc Location) Operation {
 		op := Operation{Kind: OpIntCompare, IntegerCompare: predicate, Operands: []ValueID{left, right}, Operator: expr.Operator, Location: loc}
 		if floating {
 			op.Kind = OpFloatCompare
-			op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, valueType, op)
+			op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, carrier, op)
+		}
+		if decimal {
+			op.Kind = OpDecimalCompare
 		}
 		return op
 	}
@@ -155,16 +160,26 @@ func (fb *functionBuilder) buildRangeMembership(expr *ast.InfixExpression, plan 
 		return builtValue{}, err
 	}
 	loc := location(expr.Token)
+	read := func(value builtValue) builtValue {
+		if floating || decimal {
+			return fb.readAs(value, carrier, loc)
+		}
+		return value
+	}
 	value, err := fb.buildExpr(expr.Left, valueType)
 	if err != nil {
 		return builtValue{}, err
 	}
+	value = read(value)
 	bound := func(bound ast.Expression) (builtValue, error) {
 		built, err := fb.buildExpr(bound, valueType)
 		if err == nil && built.typ != valueType {
 			return builtValue{}, fb.unsupported("range bound of a different type", expressionToken(bound))
 		}
-		return built, err
+		if err != nil {
+			return builtValue{}, err
+		}
+		return read(built), nil
 	}
 	var start, end builtValue
 	if plan.HasStart {

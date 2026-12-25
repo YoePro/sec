@@ -1,0 +1,11 @@
+module main
+
+fn MissingUnsafe() void {
+    asm { "nop" }
+}
+
+fn MissingReturn() int32 {
+    unsafe {
+        asm { "nop" }
+    }
+}

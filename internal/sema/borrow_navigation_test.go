@@ -37,7 +37,7 @@ func TestBorrowConflictNavigation(t *testing.T) {
 	} {
 		got := errors[i]
 		links := got.RelatedLocations()
-		if got.Line != want.use || len(links) != 2 || links[0].Line != want.origin || links[0].Label != want.label || links[1].Line != want.holder || links[1].Label != "borrow holder "+want.name+" keeps authority live" {
+		if got.Line != want.use || len(links) != 3 || links[0].Line != want.origin || links[0].Label != want.label || links[1].Line != want.holder || links[1].Label != "borrow holder "+want.name+" keeps authority live" || !strings.HasPrefix(links[2].Label, want.name+" is used here") {
 			t.Fatalf("navigation: %+v; %+v", got, links)
 		}
 		for _, link := range links {

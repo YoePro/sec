@@ -56,7 +56,7 @@ void collectOrigins(Value value, Path path, bool payload,
     path.insert(path.begin(), {0, field.getField()}); follow(field.getBase());
   } else if (auto arm = dyn_cast_or_null<PlaceUnionPayloadOp>(op)) {
     path.insert(path.begin(), {1, arm.getVariant()}); payload = true; follow(arm.getBase());
-  } else if (isa_and_nonnull<PlaceArrayElementOp, SliceElementPlaceOp>(op)) {
+  } else if (isa_and_nonnull<PlaceArrayElementOp, SliceElementPlaceOp, DynamicArrayElementPlaceOp>(op)) {
     path.insert(path.begin(), {2, 0}); follow(op->getOperand(0));
   } else if (auto root = dyn_cast_or_null<PlaceValueOp>(op)) {
     follow(root.getValue());

@@ -109,6 +109,11 @@ func (g *cteMaterializationGraph) value(value DefaultConstant, typ Type, path st
 		switch typ.Kind {
 		case BoolType, IntType, UintType, FloatType, DecimalType, EnumType, StringType, CharType, RuneType, UnitDimensionType:
 			return value, nil
+		case RegisterType:
+			if value.register == nil || value.Integer == nil || !sameConcreteType(*value.register, typ) {
+				return g.reject(cteCompilerInvariantFailure, path, "missing register value for "+typeDisplayName(typ))
+			}
+			return value, nil
 		default:
 			return g.reject(cteImplementationGap, path, "no defined evaluator materialization for "+typeDisplayName(typ))
 		}

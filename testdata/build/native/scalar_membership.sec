@@ -1,0 +1,100 @@
+module main
+
+// Range and element membership over decimal, float, string, named, struct and
+// enum values in fixed arrays, slices and dynamic arrays (operators.md
+// "Membership"), with float and decimal remainder and NaN comparisons.
+type Meters float
+type Price decimal
+type Id int
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+
+enum Color {
+    Red,
+    Blue,
+}
+
+fn F(x: float) float { return x }
+fn D(x: decimal) decimal { return x }
+fn N(x: int) int { return x }
+fn S(x: string) string { return x }
+
+fn Ranges() int {
+    if !(D(1.5) in 1.0..2.0) || D(2.5) in 1.0..2.0 { return 1 }
+    if D(2.0) in 1.0..<2.0 || !(D(2.00) in 1.0..2.0) { return 2 }
+    let price := Price(D(1.5))
+    if !(price in Price(1.0)..Price(2.0)) || price in Price(1.6)..Price(2.0) { return 3 }
+    let distance := Meters(F(1.5))
+    if !(distance in Meters(1.0)..Meters(2.0)) || distance in Meters(1.0)..<Meters(1.5) { return 4 }
+    return 0
+}
+
+fn Remainders() int {
+    if F(7.5) % F(2.0) != 1.5 || F(-7.5) % F(2.0) != -1.5 { return 11 }
+    if D(7.5) % D(2.0) != 1.5 { return 12 }
+    let mut rest := D(7.5)
+    rest %= D(2.0)
+    if rest != 1.5 { return 13 }
+    let nan := F(0.0) / F(0.0)
+    if nan == nan || nan < 1.0 || nan > 1.0 || !(nan != nan) { return 14 }
+    return 0
+}
+
+fn Fixed() int {
+    let words: string[2] := ["a", "bb"]
+    if !(S("bb") in words) || S("c") in words { return 21 }
+    let prices: Price[2] := [Price(1.0), Price(2.0)]
+    if !(Price(D(2.0)) in prices) || Price(D(4.0)) in prices { return 22 }
+    let points: Point[2] := [Point { X: 1, Y: 2 }, Point { X: 3, Y: 4 }]
+    let inside  := Point { X: 3, Y: N(4) }
+    let outside := Point { X: 3, Y: N(5) }
+    if !(inside in points) || outside in points { return 23 }
+    let view: ref Point[] := ref points[0..1]
+    if !(inside in view) || outside in view { return 24 }
+    return 0
+}
+
+fn Dynamic() int {
+    let mut words: string[]
+    if S("a") in words { return 31 }
+    discard words.Append("x")
+    discard words.Append(S("yy"))
+    if !("yy" in words) || S("z") in words { return 32 }
+    let mut prices: Price[]
+    discard prices.Append(Price(1.0))
+    if !(Price(D(1.0)) in prices) || Price(D(2.0)) in prices { return 33 }
+    let mut ids: Id[]
+    discard ids.Append(Id(1))
+    if !(Id(N(1)) in ids) || Id(N(2)) in ids { return 34 }
+    let mut points: Point[]
+    discard points.Append(Point { X: 1, Y: N(2) })
+    let inside  := Point { X: 1, Y: N(2) }
+    let outside := Point { X: 1, Y: N(3) }
+    if !(inside in points) || outside in points { return 35 }
+    let mut colors: Color[]
+    discard colors.Append(Color.Red)
+    if !(Color.Red in colors) || Color.Blue in colors { return 36 }
+    let mut amounts: decimal[]
+    discard amounts.Append(D(1.50))
+    if !(D(1.5) in amounts) || D(2.0) in amounts { return 37 }
+    let mut distances: Meters[]
+    discard distances.Append(Meters(1.0))
+    if distances[0] != Meters(F(1.0)) || !(Meters(F(1.0)) in distances) { return 38 }
+    for distance in distances {
+        if distance != Meters(1.0) { return 39 }
+    }
+    return 0
+}
+
+fn main() int {
+    let ranges := Ranges()
+    if ranges != 0 { return ranges }
+    let remainders := Remainders()
+    if remainders != 0 { return remainders }
+    let fixed := Fixed()
+    if fixed != 0 { return fixed }
+    return Dynamic()
+}

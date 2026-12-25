@@ -119,6 +119,11 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 		return value, true, err
 	}
 	switch expr := expr.(type) {
+	case *ast.PrefixExpression:
+		if source, ok := fb.owner.analyzer.ResolvedTypeOf(expr.Right); ok && expr.Operator == "<-" && sourceSliceType(source) {
+			// `<-view` hands over the holder's own reference value.
+			return fb.p16SliceExpression(expr.Right)
+		}
 	case *ast.TryExpression:
 		if resolved, ok := fb.owner.analyzer.ResolvedTryOf(expr); ok && sourceSliceType(resolved.SuccessType) {
 			value, err := fb.buildTryExpression(expr)
@@ -136,7 +141,13 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 				return value, true, err
 			}
 		}
-		if _, member := expr.Value.(*ast.MemberExpression); member {
+		if _, contained := fb.owner.analyzer.ResolvedContainedReadOf(expr.Value); contained {
+			if value, handled, err := fb.lowerSliceHolderReborrow(expr, expr.Value); handled {
+				return value, true, err
+			}
+		}
+		switch expr.Value.(type) {
+		case *ast.MemberExpression, *ast.IndexExpression:
 			if value, handled, err := fb.lowerSliceElementSubplaceBorrow(expr); handled {
 				return value, true, err
 			}
@@ -182,6 +193,9 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 			// A call returning a slice carries the caller-side facts Sema
 			// instantiated from the callee's returned-origin summary.
 			return builtValue{}, false, nil
+		}
+		if value, contained, err := fb.sharedFieldReference(expr); contained || err != nil {
+			return value, true, err
 		}
 		return builtValue{}, true, fb.unsupported("slice holder value transfer or projected origin (P16-36)", expressionToken(expr))
 	}

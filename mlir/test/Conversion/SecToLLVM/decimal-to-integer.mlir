@@ -10,7 +10,7 @@
 // CHECK-NOT: sec.decimal.to_integer
 // CHECK: arith.divsi
 // CHECK: return
-// LLVM-LABEL: llvm.func @sec_fn_0
+// LLVM-LABEL: llvm.func hidden @sec_fn_0
 // LLVM-NOT: sec.decimal.to_integer
 // LLVM: llvm.sdiv
 // LLVM: llvm.return

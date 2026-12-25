@@ -119,9 +119,10 @@ func (a *Analyzer) numericConversionPlanBits(typ Type) int {
 // rules/mlir/normative-sync/sec_float_numeric_sync_v1.md — §§4–5,12–15.
 func (a *Analyzer) recordNumericConversionPlan(call *ast.CallExpression, target, source Type) {
 	delete(a.resolvedNumericConversionPlans, call)
+	target, source = a.numericPlanCarrier(target), a.numericPlanCarrier(source)
 	if call == nil || len(call.Arguments) != 1 || !numericConversionPlanType(target) || !numericConversionPlanType(source) ||
 		(source.Kind == BoolType) != (target.Kind == BoolType && source.Kind != FloatType) ||
-		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != BoolType) || isUntypedNumericExpression(call.Arguments[0]) {
+		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != BoolType) || isNumericLiteral(call.Arguments[0]) {
 		return
 	}
 	plan := ResolvedNumericConversionPlan{
@@ -188,6 +189,20 @@ func (a *Analyzer) recordNumericConversionPlan(call *ast.CallExpression, target,
 		a.resolvedNumericConversionPlans = map[*ast.CallExpression]ResolvedNumericConversionPlan{}
 	}
 	a.resolvedNumericConversionPlans[call] = plan
+}
+
+// numericPlanCarrier gives a named scalar without unit its carrier: the plan
+// converts carriers, and the nominal identity changes without a check. A
+// target with contracts keeps its own validated conversion, so it stays named.
+// Rules: rules/types/types.md — Named types; rules/types/contracts.md — § 12.
+func (a *Analyzer) numericPlanCarrier(typ Type) Type {
+	if !typ.Named || !namedConversionEndpoint(typ) {
+		return typ
+	}
+	if carrier, ok := a.namedScalarCarrier(typ); ok {
+		return carrier
+	}
+	return typ
 }
 
 // ResolvedNumericConversionPlanOf returns a detached recorded plan. It never

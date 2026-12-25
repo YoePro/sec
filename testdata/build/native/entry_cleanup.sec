@@ -1,0 +1,57 @@
+// Leaving main runs its defers and destroys its owned locals, last to first,
+// before the program begins to shut down (initialization.md § 29). The bytes
+// written on the way out are the order; the status was decided before them.
+module main
+
+unsafe extern "C" fn putchar(value: c::int) c::int
+
+fn put(code: c::int) void {
+    unsafe {
+        discard putchar(code)
+    }
+}
+
+type Mark struct {
+    Code: c::int,
+}
+
+impl Mark { free {
+    put(self.Code)
+} }
+
+let mut Status := 0
+
+fn leave(early: bool) int {
+    let outer := Mark { Code: 67 }
+    defer {
+        put(66)
+        Status = 9
+    }
+    if early {
+        let inner := Mark { Code: 65 }
+        if inner.Code == 65 {
+            return Status
+        }
+    }
+    return int(outer.Code)
+}
+
+fn main() int {
+    let first := Mark { Code: 69 }
+    defer {
+        put(68)
+        Status = 7
+    }
+    if first.Code != 69 || leave(true) != 0 {
+        return 2
+    }
+    if Status != 9 {
+        return 3
+    }
+    Status = 0
+    let last := Mark { Code: 10 }
+    if last.Code == 10 {
+        return Status
+    }
+    return 4
+}

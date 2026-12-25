@@ -53,6 +53,13 @@ func (e Error) DiagnosticProvenance() DiagnosticProvenance {
 			add("escape.cause.incomplete", "escape cause path is incomplete", lexer.Token{}, args)
 		}
 	}
+	for index, step := range e.Instantiations {
+		message := "while instantiating " + step.Specialization
+		if index > 0 {
+			message = "-> " + step.Specialization
+		}
+		add("generic.instantiation", message, step.Source, map[string]string{"specialization": step.Specialization, "depth": strconv.Itoa(index)})
+	}
 	if path := e.AllocationCause; path != nil {
 		for _, step := range path.Steps {
 			args := map[string]string{"unknown": strconv.FormatBool(path.Unknown), "caller": string(step.Caller), "callee": string(step.Callee), "site": string(step.Site), "incomplete": strconv.FormatBool(path.Incomplete), "step": step.Kind}

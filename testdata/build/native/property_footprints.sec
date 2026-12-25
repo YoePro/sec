@@ -1,0 +1,54 @@
+// A property reaches only the fields its accessors touch: another field can
+// stay borrowed while the property is read or assigned. Exit 42; another status
+// names the check.
+module main
+
+type Meter struct {
+    _total: int,
+    _limit: int,
+    History: int[3],
+}
+
+impl Meter {
+    property Total: int {
+        get { return self._total }
+        set value { self._total = value }
+    }
+
+    property Left: int {
+        get { return self._limit - self.Total }
+    }
+
+    fn Record(index: uint) void {
+        let slot := ref mut self.History[index]
+        self.Total += 5
+        *slot = self.Left
+    }
+}
+
+fn store(target: ref mut int, value: int) void {
+    *target = value
+}
+
+fn main() int {
+    let mut meter := Meter { _total: 10, _limit: 50, History: [0, 0, 0] }
+    let first := ref mut meter.History[0]
+    meter.Total = 20
+    *first = meter.Left
+    if meter.History[0] != 30 {
+        return 1
+    }
+
+    let history := ref meter.History[..]
+    meter.Total += 2
+    if history[0] != 30 || meter.Total != 22 {
+        return 2
+    }
+
+    store(ref mut meter.History[1], meter.Total)
+    meter.Record(2)
+    if meter.History[1] != 22 || meter.History[2] != 23 {
+        return 3
+    }
+    return 42
+}

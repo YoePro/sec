@@ -118,7 +118,8 @@ func (a *Analyzer) validateOwnerPayloadTypes(token lexer.Token, typ Type) bool {
 // Rules: rules/memory/owner.md — §3(4); rules/compiler/monomorphization.md — §§6-7.
 func (a *Analyzer) validateOwnerGenericRequirements() {
 	reported := map[string]bool{}
-	a.walkConcreteGenericRequirements(func(template sourceTokenKey, substitution map[string]Type, call lexer.Token) {
+	a.walkConcreteGenericRequirements(func(demand concreteGenericRequirement) {
+		template, substitution, call := demand.template, demand.substitution, demand.call
 		for _, r := range a.ownerPayloadRequirements[template] {
 			concrete := substituteGenericType(r.carrier, substitution)
 			carrier, ok := ownerCarrierType(concrete)
@@ -130,9 +131,11 @@ func (a *Analyzer) validateOwnerGenericRequirements() {
 				continue
 			}
 			reported[key] = true
+			before := len(a.errors)
 			a.addErrorAtTokenWithMetadataAndPrevious(call, r.source, diagnostics.InvalidOwnerType,
 				"Choose an owned payload type; a generic specialization cannot turn a borrowed reference into ownership.",
 				"%s %s %s in this specialization", carrier.Name, ownerPayloadFailure(carrier.TypeArgs[0]), typeDisplayName(carrier.TypeArgs[0]))
+			a.attachInstantiationTrace(before, demand.trace)
 		}
 	})
 }

@@ -16,9 +16,9 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
   }
 }
 
-// CHECK-LABEL: llvm.func @sec_fn_0
+// CHECK-LABEL: llvm.func hidden @sec_fn_0
 // CHECK: llvm.fcmp "une"
-// CHECK-LABEL: llvm.func @sec_fn_1
+// CHECK-LABEL: llvm.func hidden @sec_fn_1
 // CHECK: llvm.fcmp "uno"
 // CHECK: llvm.select
 // CHECK: llvm.fptosi {{.*}} : f64 to i64

@@ -361,11 +361,12 @@ int[].ToString()       -> "int[]"
 ref int[].ToString()   -> "ref int[]"
 ```
 
-Exact `byte[]`, `char[]`, and `rune[]` sequence conversions are intentional
-special cases defined by the compiler-known string conversion rules: their
-no-argument `ToString()` materializes the represented text. Byte sequences
-preserve encoded bytes, while rune sequences encode scalar values and may
-therefore emit multiple bytes per element.
+Exact `char[]` and `rune[]` sequence conversions are intentional special cases
+defined by the compiler-known string conversion rules: their no-argument
+`ToString()` materializes the represented text. Rune sequences encode scalar
+values and may therefore emit multiple bytes per element. Byte sequences are
+not decoded: their text is the type, such as `byte[]`
+(`compiler_known_members.md` § 59(6)).
 
 A data-revealing formatting overload must borrow rather than consume the
 sequence.

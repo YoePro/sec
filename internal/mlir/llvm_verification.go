@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 var dialectTriple = regexp.MustCompile(`llvm.target_triple\s*=\s*"([^"]+)"`)
@@ -58,10 +59,30 @@ func (t Toolchain) verifyTranslatedLLVM(dialectPath, llvmPath string) error {
 	if info, err := os.Stat(verifier); err != nil || info.IsDir() {
 		return fmt.Errorf("LLVM handoff requires llc beside the selected mlir-translate")
 	}
+	// Verification needs no optimization, so llc runs at -O0.
 	// Use a fully resolved path so normal fallback lookup cannot select a
 	// system verifier with a different LLVM textual IR contract.
-	if err := t.run(verifier, "-disable-verify=false", "-filetype=null", llvmPath, "-o", os.DevNull); err != nil {
+	err = t.run(verifier, "-disable-verify=false", "-filetype=null", "-O0", llvmPath, "-o", os.DevNull)
+	if err != nil && strings.Contains(err.Error(), "unable to get target for") {
+		// This LLVM build has no backend for the selected target. Its IR is
+		// still verified, for a backend of the same pointer width that the
+		// build has. Code selection of a foreign backend proves nothing about
+		// the target and can take minutes for wide integers, so llc stops
+		// after its first pass; only object generation needs the target.
+		err = t.run(verifier, "-mtriple="+verificationTriple(required), "-disable-verify=false", "-stop-after=pre-isel-intrinsic-lowering", "-O0", llvmPath, "-o", os.DevNull)
+	}
+	if err != nil {
 		return fmt.Errorf("LLVM handoff verification failed: %w", err)
 	}
 	return nil
+}
+
+// verificationTriple names the x86 backend that verifies IR of a target the
+// LLVM build cannot generate code for.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package27.md §§16, 36.
+func verificationTriple(layout string) string {
+	if strings.Contains(layout, "p:32:") {
+		return "i686-unknown-linux-gnu"
+	}
+	return "x86_64-unknown-linux-gnu"
 }

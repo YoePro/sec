@@ -1,0 +1,95 @@
+// A struct that holds references borrows until its last use, also when init
+// stores them or a field is replaced; the owner can be written again after.
+module main
+
+type Window struct {
+	Items: ref int[],
+	Tag: int,
+}
+
+type Editor struct {
+	Items: ref mut int[],
+}
+
+type Reader struct {
+	Items: ref int[],
+	Next: int,
+}
+
+impl Reader {
+	init(items: ref int[], start: int) {
+		self.Items = items
+		Next = start
+	}
+
+	fn Take() int {
+		let value := Items[Next]
+		Next += 1
+		return value
+	}
+}
+
+fn Sum(items: ref int[]) int {
+	let mut total := 0
+	for item in items {
+		total += item
+	}
+	return total
+}
+
+fn View(items: ref int[]) Window {
+	return Window { Items: items, Tag: 2 }
+}
+
+fn Find(items: ref int[], wanted: bool) Option[Window] {
+	if wanted {
+		return Some(Window { Items: items, Tag: 5 })
+	}
+	return None
+}
+
+fn main() int {
+	let mut a: int[3] := [1, 2, 3]
+	let mut b: int[3] := [10, 20, 30]
+	let mut score := 0
+
+	let first := Window { Items: ref a[..], Tag: 1 }
+	score += Sum(first.Items)
+	a[0] = 4
+
+	let mut editor := Editor { Items: ref mut a[..] }
+	editor.Items[1] = 5
+	score += a[1]
+
+	let mut moving := View(ref a[..])
+	moving.Items = ref b[..]
+	a[2] = 6
+	score += Sum(moving.Items)
+	b[0] = 11
+
+	let mut reader := new Reader(ref b[..], 0)
+	score += reader.Take()
+	score += reader.Take()
+	b[1] = 21
+
+	match Find(ref a[..], true) {
+		Some(found) => {
+			score += Sum(found.Items) + found.Tag
+			a[0] = 7
+		}
+		None => {
+			score = 0
+		}
+	}
+
+	for step in 0..<2 {
+		let part := View(ref a[step..])
+		score += Sum(part.Items)
+		a[step] = 0
+	}
+
+	if score != 151 {
+		return 1
+	}
+	return 0
+}

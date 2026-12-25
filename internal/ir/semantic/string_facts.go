@@ -40,6 +40,8 @@ const (
 	StringOriginMaterialized  StringOrigin = "materialized"
 	// StringOriginSubrange shares the backing of its Source value.
 	StringOriginSubrange StringOrigin = "subrange"
+	// StringOriginView shares the borrowed bytes of a StringView.
+	StringOriginView StringOrigin = "view"
 )
 
 // StringLifetime is the lifetime dependency of the backing: static literal
@@ -157,6 +159,7 @@ var stringProducerOrigins = map[OpKind]StringOrigin{
 	OpOwnMoveFromPlace:        StringOriginPlaceRead,
 	OpStringMaterialize:       StringOriginMaterialized,
 	OpStringSubrangeUnchecked: StringOriginSubrange,
+	OpStringViewText:          StringOriginView,
 }
 
 // isStringValueTypeID reports builtin string or a named chain over it.
@@ -321,6 +324,9 @@ func verifyStringFacts(module *Module) error {
 // verifyFunctionStringFacts checks one function's value facts and plans.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 8, 32, 36.
 func verifyFunctionStringFacts(module *Module, fn *Function, used map[uint32]bool) error {
+	if err := verifyStringViewTextUses(fn); err != nil {
+		return err
+	}
 	values := stringFunctionValues(fn)
 	facts := map[ValueID]StringValueFacts{}
 	for _, fact := range fn.StringValues {

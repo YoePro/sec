@@ -1,6 +1,11 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"maps"
+	"slices"
+
+	"sec/internal/ast"
+)
 
 // joinResultTryReferenceOrigins retains every continuing reference origin of
 // a Result recovery. The carrier's success type has its own origin even though
@@ -19,7 +24,7 @@ func (a *Analyzer) joinResultTryReferenceOrigins(expr *ast.TryExpression, succes
 		Local: success.ReferenceOriginLocal, MatchScoped: success.ReferenceOriginMatchScoped, Mutable: success.ReferenceMutable}
 	known := success.ReferenceOriginName != ""
 	if saved, ok := a.knownReturnedReferenceOrigin(expr.Expression); ok {
-		origin, known = saved, true
+		origin, known = successChannelOrigin(saved), true
 	}
 	origins := []localReferenceOrigin{origin}
 	missing := !known
@@ -47,7 +52,7 @@ func (a *Analyzer) joinResultTryReferenceOrigins(expr *ast.TryExpression, succes
 		}
 	}
 	if !recovered {
-		return success
+		return a.trySuccessWithOrigin(expr, success)
 	}
 	joined := joinedReferenceOrigin(types...)
 	a.expressionReferenceOrigins[expr] = mergeLocalReferenceOrigins(origins, missing)
@@ -71,4 +76,55 @@ func uniformArenaOriginJoin(origins []ReferenceOriginAlternative) (string, int, 
 		}
 	}
 	return first.Name, first.Generation, true
+}
+
+// trySuccessWithOrigin gives the value a try unwraps the origins the protected
+// call's result carries, so that the value borrows exactly what a direct
+// reference result of the same call would. A reference into an Arena already
+// carries its Arena dependencies in its type.
+// Rules: rules/memory/lifetime_analysis.md — §§ 14.7, 28; rules/memory/borrowing.md — § 15.3;
+// rules/errors/errorhandling.md — §§ 9, 21.1.
+func (a *Analyzer) trySuccessWithOrigin(expr *ast.TryExpression, success Type) Type {
+	if success.Kind != ReferenceType && success.Kind != StringViewType && success.Kind != SliceType {
+		return success
+	}
+	if _, call := expr.Expression.(*ast.CallExpression); !call {
+		return success
+	}
+	saved, known := a.expressionReferenceOrigins[expr.Expression]
+	if !known || len(saved.Arena) != 0 || saved.ArenaMixed {
+		return success
+	}
+	origin := successChannelOrigin(saved)
+	origin.Mutable = success.ReferenceMutable
+	if len(localOriginPlaces(origin)) == 0 && !origin.Unknown {
+		return success
+	}
+	a.expressionReferenceOrigins[expr] = origin
+	return a.referenceTypeWithOriginFromExpression(success, expr)
+}
+
+// successChannelOrigin selects what the success value of a Result or an Option
+// refers to from the origins of the whole value. An origin recorded for the
+// whole value, without its channel, covers the success value as well.
+// Rules: rules/memory/lifetime_analysis.md — §§ 11.2, 14.7(2).
+func successChannelOrigin(origin localReferenceOrigin) localReferenceOrigin {
+	if len(origin.Contained) == 0 {
+		return cloneLocalReferenceOrigin(origin)
+	}
+	var channel []localReferenceOrigin
+	if len(localOriginPlaces(origin)) != 0 {
+		whole := cloneLocalReferenceOrigin(origin)
+		whole.Contained = nil
+		channel = append(channel, whole)
+	}
+	for _, path := range slices.Sorted(maps.Keys(origin.Contained)) {
+		if path == ".Ok" || path == ".Some" {
+			channel = append(channel, origin.Contained[path])
+		}
+	}
+	if len(channel) == 0 {
+		return localReferenceOrigin{}
+	}
+	return mergeLocalReferenceOrigins(channel, false)
 }

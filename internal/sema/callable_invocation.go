@@ -2,6 +2,9 @@ package sema
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+
 	"sec/internal/ast"
 )
 
@@ -25,6 +28,11 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 
+	if callee, named := expr.Callee.(*ast.Identifier); named {
+		if symbol, bound := a.symbols.lookup(callee.Value); bound && a.checkStaleArenaReference(symbol, callee.Token) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
+	}
 	// MD-138 § 6(5): invoking through a declared callable type requires its
 	// declared contract in the current context.
 	a.recordCallableInvocationRequirements(calleeType, expr)
@@ -74,6 +82,14 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 	a.recordFunctionValueCall(expr, calleeType)
 	a.recordFunctionValueCallEscapeFacts(expr, calleeType, sourceArgs, prepared)
 	a.recordCallReferencePlans(function, sourceArgs, prepared)
+	a.setFunctionValueReturnOrigin(expr, function, sourceArgs)
+	a.recordStructuralCall(function, nil, sourceArgs, true, expr.Token)
+	retaining := function
+	retaining.Static = true
+	retaining.EnvironmentStores = opaqueEnvironmentStores(retaining)
+	if a.applyEnvironmentStores(expr, retaining, nil, sourceArgs) || a.keepInCalledEnvironment(expr.Callee, function, sourceArgs) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	if !a.applyCalleeArenaParameterResets(a.functionValueArenaResets(expr, function), nil, sourceArgs, prepared) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
@@ -81,4 +97,32 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 	a.markConsumedPackSpreads(expr)
 
 	return *calleeType.FunctionReturnType, expressionValue{Display: expr.String()}
+}
+
+// setFunctionValueReturnOrigin records what a reference returned by a function
+// value may depend on: every argument that carries a reference and every
+// borrow the called closure holds in its environment.
+// Rules: rules/memory/borrowing.md — § 28(4); rules/memory/lifetime_analysis.md — § 14.7;
+// rules/declarations/lambda-functions.md — § 23.
+func (a *Analyzer) setFunctionValueReturnOrigin(expr *ast.CallExpression, function Function, args []ast.Expression) {
+	delete(a.expressionReferenceOrigins, expr)
+	function.Static = true
+	setOpaqueReturnOrigin(&function)
+	var origins []localReferenceOrigin
+	if function.HasReturnOrigin {
+		origins = append(origins, a.instantiateFunctionReturnOrigin(function.ReturnOrigin, args, nil, expr))
+	}
+	if mayHoldBorrow(function.ReturnType) {
+		captured := a.referenceContentsForBinding(expr.Callee)
+		for _, path := range slices.Sorted(maps.Keys(captured)) {
+			origins = append(origins, captured[path])
+		}
+	}
+	if len(origins) == 0 {
+		return
+	}
+	origin := mergeLocalReferenceOrigins(origins, false)
+	a.expressionReferenceOrigins[expr] = origin
+	function.HasReturnOrigin, function.ReturnOrigin = true, origin
+	a.recordCallReferenceFacts(expr, function, origin)
 }

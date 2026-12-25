@@ -57,19 +57,7 @@ Type unnamed(Type type) {
   return type;
 }
 
-DictionaryAttr layoutRecord(ModuleOp module, Type type) {
-  type = unnamed(type);
-  auto table = module ? module->getAttrOfType<DictionaryAttr>("sec.layouts") : DictionaryAttr();
-  if (!table)
-    return {};
-  for (NamedAttribute entry : table) {
-    auto record = cast<DictionaryAttr>(entry.getValue());
-    if (cast<TypeAttr>(record.get("type")).getValue() == type &&
-        cast<StringAttr>(record.get("completeness")).getValue() == "complete")
-      return record;
-  }
-  return {};
-}
+using sec::layoutRecord;
 
 std::optional<int64_t> layoutFact(DictionaryAttr record, StringRef name) {
   auto value = record ? record.getAs<IntegerAttr>(name) : IntegerAttr();
@@ -241,7 +229,7 @@ bool sec::isLoweredReferenceOperation(Operation *op) {
     return proven();
   if (isa<sec::RefCompareOp, sec::RefEndBorrowOp>(op))
     return sec::isBorrowedViewType(op->getOperand(0).getType());
-  if (isa<sec::SliceLenOp, sec::SliceIndexInBoundsOp, sec::SliceFillOp, sec::StringViewDecodeNextOp, sec::StringViewByteLenOp>(op))
+  if (isa<sec::SliceLenOp, sec::SliceIndexInBoundsOp, sec::SliceFillOp, sec::StringViewDecodeNextOp, sec::StringViewByteLenOp, sec::StringViewTextOp>(op))
     return sec::isBorrowedViewType(op->getOperand(0).getType()) || borrows(op->getOperand(0));
   if (auto length = dyn_cast<sec::StringRuneLenOp>(op))
     return !isa<sec::StringType>(length.getSource().getType()) && borrows(length.getSource());
@@ -664,6 +652,14 @@ private:
       storages.push_back(declare);
   }
 
+  // A referent root that carries an owner. The gate decided its shape; the
+  // reference it dereferences may already be the address of a local borrow.
+  static bool isOwnerReferent(Value place) {
+    Type element = placeElement(place);
+    return isa_and_nonnull<sec::PlaceDerefOp, sec::SliceElementPlaceOp>(place.getDefiningOp()) && carriesOwner(element) &&
+           !isWholeArena(element);
+  }
+
   // The address a Place names, computed once where the Place is defined.
   Value address(Value place) {
     if (Value known = addresses.lookup(place))
@@ -676,7 +672,7 @@ private:
     Value result;
     if (carriesOwner(placeElement(placeRoot(place)))) {
       // The owner's pass computes the address of this Place.
-      if (sec::isBorrowedOwnerRoot(place))
+      if (isOwnerReferent(place))
         result = referentAddress(definition);
       else
         result = physical(place, pointer);
@@ -809,8 +805,12 @@ private:
     if (isa<sec::PlaceStorageOp, sec::PlaceStaticOp, sec::PlaceValueOp, sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp>(op))
       return;
     if (isa<sec::PlaceDerefOp, sec::SliceElementPlaceOp>(op)) {
-      if (sec::isBorrowedOwnerRoot(op->getResult(0))) {
-        Value root = builder.create<sec::LoweredTypedAddressOp>(loc, op->getResult(0).getType(), address(op->getResult(0)));
+      if (isOwnerReferent(op->getResult(0))) {
+        // An element's address is computed right after the element Place.
+        Value target = address(op->getResult(0));
+        if (Operation *computed = target.getDefiningOp(); computed && computed->getBlock() == op->getBlock() && op->isBeforeInBlock(computed))
+          builder.setInsertionPointAfter(computed);
+        Value root = builder.create<sec::LoweredTypedAddressOp>(loc, op->getResult(0).getType(), target);
         op->getResult(0).replaceAllUsesWith(root);
       }
       return;
@@ -866,6 +866,8 @@ private:
       return replace(op, builder.create<sec::StringRuneLenOp>(loc, length.getLength().getType(), text(length.getSource()))->getResults());
     if (auto length = dyn_cast<sec::StringViewByteLenOp>(op))
       return replace(op, builder.create<sec::StringByteLenOp>(loc, length.getLength().getType(), text(length.getView()))->getResults());
+    if (auto observed = dyn_cast<sec::StringViewTextOp>(op))
+      return replace(op, text(observed.getView()));
     if (auto decode = dyn_cast<sec::StringViewDecodeNextOp>(op))
       return replace(op, builder.create<sec::StringDecodeNextOp>(loc, op->getResultTypes(), text(decode.getView()), decode.getCursor())
                              ->getResults());
@@ -1039,7 +1041,10 @@ private:
         SmallVector<Attribute> settled(actions.begin(), actions.end());
         for (auto [index, operand] : llvm::enumerate(op->getOperands()))
           if (auto action = index < settled.size() ? dyn_cast<StringAttr>(settled[index]) : StringAttr();
-              action && action.getValue() != "copy-trivial" && isa<LLVM::LLVMPointerType, LLVM::LLVMStructType, sec::StringType>(operand.getType()))
+              action && action.getValue() != "copy-trivial" &&
+              (isa<LLVM::LLVMPointerType, LLVM::LLVMStructType, sec::StringType>(operand.getType()) ||
+               // A moved aggregate that held a mutable reference or slice.
+               (action.getValue() == "move" && isa<sec::StructType, sec::UnionType, sec::ResultType, sec::ArrayType>(unnamed(operand.getType())))))
             settled[index] = copy;
         op->setAttr("sec.argument_actions", ArrayAttr::get(context, settled));
       }

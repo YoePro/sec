@@ -129,6 +129,16 @@ func (a *Analyzer) compileTimeBinary(op string, left, right DefaultConstant) (De
 			return DefaultConstant{Kind: BoolType, Bool: equal, Lexeme: strconv.FormatBool(equal)}, compileTimeEvaluated
 		}
 	}
+	switch op {
+	case "==", "!=", "<", "<=", ">", ">=":
+		if left.Kind == CharType || left.Kind == RuneType || right.Kind == CharType || right.Kind == RuneType {
+			x, xok := characterScalar(left)
+			y, yok := characterScalar(right)
+			if xok && yok {
+				return a.compileTimeBinary(op, integerConstant(x), integerConstant(y))
+			}
+		}
+	}
 	if left.Kind == BoolType && right.Kind == BoolType {
 		var b bool
 		switch op {

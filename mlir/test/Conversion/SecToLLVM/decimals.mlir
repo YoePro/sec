@@ -74,10 +74,10 @@ module attributes {sec.dialect_version = 14 : i32, sec.semantic_ir_version = 1 :
 // CHECK-NOT: sec.named.convert
 // CHECK-NOT: !sec.decimal
 
-// LLVM-LABEL: llvm.func @sec_fn_0(%{{.*}}: !llvm.struct<(i64, i32)>, %{{.*}}: !llvm.struct<(i64, i32)>) -> !llvm.struct<(i64, i32)>
+// LLVM-LABEL: llvm.func hidden @sec_fn_0(%{{.*}}: !llvm.struct<(i64, i32)>, %{{.*}}: !llvm.struct<(i64, i32)>) -> !llvm.struct<(i64, i32)>
 // LLVM: llvm.sdiv %{{.*}}, %{{.*}} : i256
 // LLVM: llvm.intr.trap
-// LLVM-LABEL: llvm.func @sec_fn_1
+// LLVM-LABEL: llvm.func hidden @sec_fn_1
 // LLVM: llvm.icmp "slt" %{{.*}}, %{{.*}} : i256
 
 // package21 §§ 30-31: --sec-lower-decimal-core lowers the exact operations

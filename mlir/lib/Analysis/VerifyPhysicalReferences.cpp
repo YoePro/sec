@@ -313,7 +313,7 @@ SmallVector<Value, 2> usedReferences(Operation *op) {
   bool observes = isa<sec::PlaceDerefOp, sec::RefCompareOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp,
                       sec::SliceLenOp, sec::SliceFillOp, sec::SliceIndexInBoundsOp, sec::SliceElementPlaceOp,
                       sec::SliceReborrowSharedOp, sec::SliceReborrowMutOp, sec::StringViewDecodeNextOp,
-                      sec::StringViewByteLenOp>(op);
+                      sec::StringViewByteLenOp, sec::StringViewTextOp>(op);
   for (Value operand : op->getOperands()) {
     // A call uses the reference its argument was validated through.
     if (Value validated = validatedForCall(operand)) {

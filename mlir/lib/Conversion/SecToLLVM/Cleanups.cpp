@@ -103,6 +103,28 @@ bool below(StringRef path, StringRef base) {
   return base.empty() ? !path.empty() : path.starts_with(base) && path.size() > base.size() && path[base.size()] == '.';
 }
 
+// Whether `path` is `base` or lies below it.
+bool within(StringRef path, StringRef base) { return path == base || below(path, base); }
+
+// The storage of a tracked Place that names it or a stored field of it; null
+// for any other tracked value. Such a Place is formed again where it is used.
+// Rules: rules/declarations/impl.md -- § 18; rules/memory/destruction.md -- § 14.3.
+Value storageOfFields(Value place) {
+  while (auto field = place.getDefiningOp<sec::PlaceFieldOp>())
+    place = field.getBase();
+  auto root = place.getDefiningOp<sec::PlaceStorageOp>();
+  return root ? root.getStorage() : Value();
+}
+
+// Form the Place of storageOfFields again at the builder's point.
+// Rules: rules/declarations/impl.md -- § 18; rules/memory/destruction.md -- § 14.3.
+Value formAgain(OpBuilder &builder, Value place) {
+  IRMapping mapping;
+  if (auto field = place.getDefiningOp<sec::PlaceFieldOp>())
+    mapping.map(field.getBase(), formAgain(builder, field.getBase()));
+  return builder.clone(*place.getDefiningOp(), mapping)->getResult(0);
+}
+
 // Writes the destruction of what a Place still owns.
 class PartialDestroyer {
 public:
@@ -297,8 +319,8 @@ void emitEntry(OpBuilder &builder, Block *current, Block *next, Entry &entry,
     builder.setInsertionPointToEnd(body);
     StringRef cause = scopeExit ? "scope-exit" : "function-exit";
     Value tracked = entry.tracked;
-    if (auto root = tracked.getDefiningOp<sec::PlaceStorageOp>())
-      tracked = builder.clone(*root)->getResult(0);
+    if (storageOfFields(tracked))
+      tracked = formAgain(builder, tracked);
     Block *end = body;
     Value storage;
     std::string path;
@@ -340,9 +362,10 @@ void runAt(Operation *point, ArrayRef<Entry *> selected, ArrayRef<Part> parts) {
 SmallVector<Value> neededAt(Entry &entry) {
   if (entry.defer)
     return SmallVector<Value>(entry.defer.getCaptures().begin(), entry.defer.getCaptures().end());
-  // The Place of a whole local is formed again from its storage.
-  if (auto root = entry.tracked.getDefiningOp<sec::PlaceStorageOp>())
-    return {root.getStorage()};
+  // The Place of a whole local or of a field an init sets is formed again
+  // from its storage.
+  if (Value storage = storageOfFields(entry.tracked))
+    return {storage};
   return {entry.tracked};
 }
 
@@ -387,12 +410,12 @@ void dropIdleCleanup(func::FuncOp function) {
 // Rules: rules/memory/destruction.md -- §§ 10.1, 11.2, 12, 13.3.
 bool collectParts(func::FuncOp function, ArrayRef<Entry> entries, SmallVector<Part> &parts,
                   SmallVector<Operation *> &transitions) {
-  llvm::DenseSet<Value> owners;
+  SmallVector<std::pair<Value, std::string>> owners;
   for (const Entry &entry : entries) {
     Value storage;
     std::string path;
-    if (entry.tracked && isa<sec::PlaceType>(entry.tracked.getType()) && storedPath(entry.tracked, storage, path) && path.empty())
-      owners.insert(storage);
+    if (entry.tracked && isa<sec::PlaceType>(entry.tracked.getType()) && storageOfFields(entry.tracked) && storedPath(entry.tracked, storage, path))
+      owners.emplace_back(storage, path);
   }
   bool supported = true;
   function.walk([&](Operation *op) {
@@ -415,7 +438,8 @@ bool collectParts(func::FuncOp function, ArrayRef<Entry> entries, SmallVector<Pa
     Value storage;
     std::string path;
     bool nested = op->getParentOp() != function.getOperation();
-    if (nested || !storedPath(op->getOperand(0), storage, path) || !owners.contains(storage)) {
+    if (nested || !storedPath(op->getOperand(0), storage, path) ||
+        llvm::none_of(owners, [&](const auto &owner) { return owner.first == storage && within(path, owner.second); })) {
       // A defer body reaches its owner through a capture; a part moved there
       // has no flag yet.
       if (conditional || (nested && removes && op->getOperand(0).getDefiningOp()))
@@ -423,7 +447,9 @@ bool collectParts(func::FuncOp function, ArrayRef<Entry> entries, SmallVector<Pa
       return;
     }
     transitions.push_back(op);
-    if (removes && !path.empty() && llvm::none_of(parts, [&](const Part &part) { return part.storage == storage && part.path == path; }))
+    // A tracked owner that goes as a whole ends its own registration.
+    bool whole = llvm::any_of(owners, [&](const auto &owner) { return owner.first == storage && owner.second == path; });
+    if (removes && !whole && llvm::none_of(parts, [&](const Part &part) { return part.storage == storage && part.path == path; }))
       parts.push_back({storage, path, Value()});
   });
   return supported;
@@ -497,7 +523,7 @@ void lowerTransition(Operation *op, ArrayRef<Entry> entries, ArrayRef<Part> part
   Value owned = live([&](const Entry &entry) {
     Value root;
     std::string rest;
-    return isa<sec::PlaceType>(entry.tracked.getType()) && storedPath(entry.tracked, root, rest) && root == storage;
+    return isa<sec::PlaceType>(entry.tracked.getType()) && storedPath(entry.tracked, root, rest) && root == storage && within(path, rest);
   });
   // A part is owned where neither it nor what holds it has moved out.
   for (const Part &part : parts)

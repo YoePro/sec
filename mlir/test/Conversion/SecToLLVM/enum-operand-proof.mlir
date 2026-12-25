@@ -11,6 +11,6 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
     return %out : ui8
   }
 }
-// CHECK-LABEL: llvm.func @one() -> i8
+// CHECK-LABEL: llvm.func hidden @one() -> i8
 // CHECK: llvm.mlir.constant(1 : i8)
 // CHECK-NOT: sec.enum

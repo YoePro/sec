@@ -7,18 +7,21 @@ import (
 	"sec/internal/lexer"
 )
 
-// Non-lexical borrow liveness for plain reference holders (MD-061 § 4).
+// Non-lexical borrow liveness for reference holders (MD-061 § 4): locals of a
+// reference, slice or view type, and aggregates of them that run no code when
+// their scope ends.
 //
 // A borrow lives until its holder's last required use on every path, not
 // until the end of the enclosing block. After each statement the analyzer
-// ends the borrows of a local `ref T` / `ref mut T` holder that can no longer
-// be used. The rule is conservative: a holder stays live when it is named in
+// ends the borrows of a local holder that can no longer be used. The rule is
+// conservative: a holder stays live when it is named in
 // any later statement of the current or an enclosing block, anywhere in an
 // enclosing loop it was declared outside of (the backedge), inside any defer
 // body or lambda of the function, or when another live local carries the same
 // reference origin without its own borrow record (a derived reference the
-// analysis cannot see). Views, structs and other aggregates holding
-// references keep lexical borrows.
+// analysis cannot see). An aggregate with cleanup uses its references when its
+// scope ends and keeps lexical borrows, like a closure that captures by
+// reference.
 //
 // Rules:
 //   - rules/memory/borrowing.md — § 8.1 "Compiler-derived liveness"
@@ -44,6 +47,9 @@ var (
 type identifierUse struct {
 	names    map[string]bool
 	deferred map[string]bool
+	// captured names are taken by value into a closure, whose holder borrows
+	// what they refer to in its own right.
+	captured map[string]bool
 }
 
 func (a *Analyzer) identifierUseOf(node any) identifierUse {
@@ -56,7 +62,7 @@ func (a *Analyzer) identifierUseOf(node any) identifierUse {
 	if use, ok := a.identifierUses[node]; ok {
 		return use
 	}
-	use := identifierUse{names: map[string]bool{}, deferred: map[string]bool{}}
+	use := identifierUse{names: map[string]bool{}, deferred: map[string]bool{}, captured: map[string]bool{}}
 	visited := map[uintptr]bool{}
 	var walk func(value reflect.Value, deferred bool)
 	walk = func(value reflect.Value, deferred bool) {
@@ -97,7 +103,27 @@ func (a *Analyzer) identifierUseOf(node any) identifierUse {
 					walk(reflect.ValueOf(field.Value), deferred)
 					return
 				}
-			case deferNodeType, lambdaNodeType:
+			case lambdaNodeType:
+				// Inside the body a name captured by value is the closure's own.
+				lambda := value.Interface().(*ast.LambdaExpression)
+				own := map[string]bool{}
+				for _, capture := range lambda.Captures {
+					if capture.Name != nil && !capture.IsBorrow() && !use.deferred[capture.Name.Value] {
+						own[capture.Name.Value] = true
+						use.names[capture.Name.Value], use.captured[capture.Name.Value] = true, true
+						if deferred {
+							use.deferred[capture.Name.Value] = true
+						}
+					}
+				}
+				walk(value.Elem(), true)
+				if !deferred {
+					for name := range own {
+						delete(use.deferred, name)
+					}
+				}
+				return
+			case deferNodeType:
 				deferred = true
 			}
 			walk(value.Elem(), deferred)
@@ -164,7 +190,8 @@ func (a *Analyzer) holderUsedLater(name string, declaredDepth int) bool {
 				// A binding of this for loop is fresh in every iteration
 				// (borrowing.md § 18(4)); its next-iteration uses belong
 				// to a new holder.
-				if declaredDepth <= frame.depth && a.identifierUseOf(enclosing).names[name] && !forStatementBinds(enclosing, name) {
+				if declaredDepth <= frame.depth && a.identifierUseOf(enclosing).names[name] && !forStatementBinds(enclosing, name) &&
+					!(a.afterBlockQuery && a.loopReassignsFirst(enclosing, name)) {
 					return true
 				}
 			default:
@@ -208,31 +235,133 @@ func forStatementBinds(statement ast.Statement, name string) bool {
 	return false
 }
 
-// releaseDeadReferenceHolders ends the borrows of plain reference holders
+// releaseDeadReferenceHolders ends, before next, the borrows of local holders
 // that have no further required use.
+// Rules: rules/memory/borrowing.md — § 8.1(7), (9), (14).
 func (a *Analyzer) releaseDeadReferenceHolders(next lexer.Token) {
-	if a.summaryPass || len(a.borrows) == 0 {
+	if a.summaryPass {
 		return
 	}
-	holders := map[string]bool{}
+	for holder := range a.deadHolders() {
+		a.recordReferenceLifetimeEndBefore(holder, a.currentStatementToken, next)
+		a.dropBorrowsHeldBy(holder)
+	}
+}
+
+// deadHolders lists the borrowing locals without a required use from the
+// current statement position onward.
+// Rules: rules/memory/borrowing.md — § 8.1(7), (9), (11).
+func (a *Analyzer) deadHolders() map[string]bool {
+	holders, cleanup := map[string]bool{}, map[string]bool{}
 	for _, records := range a.borrows {
 		for _, record := range records {
 			if record.Holder != "" && !record.LoopCarried {
 				holders[record.Holder] = true
 			}
+			cleanup[record.Holder] = cleanup[record.Holder] || record.Cleanup
 		}
 	}
+	dead := map[string]bool{}
 	for holder := range holders {
 		symbol, ok := a.symbols.lookup(holder)
-		if !ok || symbol.Type.Kind != ReferenceType || !symbol.Local || symbol.ImplicitMember {
+		if !ok || cleanup[holder] || !endsBorrowAtLastUse(symbol.Type) || !symbol.Local || symbol.ImplicitMember {
 			continue
 		}
 		if a.holderUsedLater(holder, symbol.ScopeDepth) || a.originSharedWithUntrackedHolder(holder, symbol) || a.holderHasLiveChild(holder) {
 			continue
 		}
-		a.recordReferenceLifetimeEndBefore(holder, a.currentStatementToken, next)
-		a.dropBorrowsHeldBy(holder)
+		dead[holder] = true
 	}
+	return dead
+}
+
+// checkAssignedMutation runs the borrow check of the target of an assignment.
+// The value is complete before it is stored, so a borrow whose last required
+// use is that value has ended when the target changes. A compound assignment
+// reads the target first and needs an exclusive borrow to have ended before.
+// A value that carries references may keep any of them.
+// Rules: rules/memory/borrowing.md — §§ 8.1(4), 8.1(9), 9(2), 10(2)-(3).
+func (a *Analyzer) checkAssignedMutation(stmt *ast.AssignmentStatement, target Type, check func() bool) bool {
+	if len(a.borrows) == 0 || len(a.statementFrames) == 0 || typeContainsReference(target, map[string]bool{}) || typeContainsFunction(target, map[string]bool{}) {
+		return check()
+	}
+	frame := &a.statementFrames[len(a.statementFrames)-1]
+	if frame.index >= len(frame.block.Statements) || frame.block.Statements[frame.index] != ast.Statement(stmt) {
+		return check()
+	}
+	ends := map[string]bool{}
+	frame.index++
+	for holder := range a.deadHolders() {
+		ends[holder] = stmt.Operator == "="
+	}
+	frame.index--
+	previous := a.endsBeforeStore
+	a.endsBeforeStore = ends
+	defer func() { a.endsBeforeStore = previous }()
+	return check()
+}
+
+// endsBorrowAtLastUse reports a holder whose borrows end after its last
+// required use: a reference, slice or view, or an aggregate of values that
+// destroys nothing, or a closure. An interface value and every owner with
+// cleanup may still use what it holds when its scope ends.
+// Rules: rules/memory/borrowing.md — § 8.1(7), (9), § 8.2.
+func endsBorrowAtLastUse(typ Type) bool {
+	if typeCarriesReferenceOrigin(typ) {
+		return true
+	}
+	return (typeContainsReference(typ, map[string]bool{}) || typeContainsFunction(typ, map[string]bool{})) && !mayRequireDestruction(typ) && plainAggregate(typ, map[string]bool{})
+}
+
+// plainAggregate reports a struct, union, Option, Result or fixed array built
+// only from such aggregates, references and values without references.
+// Rules: rules/memory/borrowing.md — § 8.1(7), (9).
+func plainAggregate(typ Type, visiting map[string]bool) bool {
+	if typeCarriesReferenceOrigin(typ) {
+		return true
+	}
+	if identity := typeDeclarationIdentity(typ); identity != "" {
+		if visiting[identity] {
+			return true
+		}
+		visiting[identity] = true
+		defer delete(visiting, identity)
+	}
+	switch typ.Kind {
+	case StructType:
+		for _, field := range typ.Fields {
+			if !plainAggregate(field.Type, visiting) {
+				return false
+			}
+		}
+	case UnionType:
+		for _, variant := range typ.UnionVariants {
+			if variant.Payload != nil && !plainAggregate(*variant.Payload, visiting) {
+				return false
+			}
+			for _, field := range variant.PayloadFields {
+				if !plainAggregate(field.Type, visiting) {
+					return false
+				}
+			}
+		}
+	case ResultType:
+		for _, arg := range typ.TypeArgs {
+			if !plainAggregate(arg, visiting) {
+				return false
+			}
+		}
+	case ArrayType:
+		_, fixed := exactFixedArrayLength(typ)
+		return fixed && typ.Element != nil && plainAggregate(*typ.Element, visiting)
+	case FunctionType:
+		return true
+	case InterfaceType:
+		return false
+	default:
+		return !typeContainsReference(typ, map[string]bool{})
+	}
+	return true
 }
 
 // holderHasLiveChild keeps a holder live while a reborrow through it is, on paths
@@ -272,10 +401,16 @@ func (a *Analyzer) hasLiveChildBesides(holder string, seen map[string]bool) bool
 // a call, the roots of its resolved origin Places (the callee's return-origin
 // summary); a holder whose origin is unknown stays live.
 func (a *Analyzer) originSharedWithUntrackedHolder(holder string, symbol Symbol) bool {
+	callable := typeContainsFunction(symbol.Type, map[string]bool{})
 	origins := a.holderOriginRoots(holder, symbol)
+	if callable {
+		// The borrows of a closure name everything it refers to.
+		origins = a.borrowedRoots(holder)
+	}
 	if len(origins) == 0 {
 		return true
 	}
+	captured := a.capturedNames()
 	recorded := map[string]bool{}
 	for _, records := range a.borrows {
 		for _, record := range records {
@@ -285,10 +420,22 @@ func (a *Analyzer) originSharedWithUntrackedHolder(holder string, symbol Symbol)
 	for name, other := range a.symbols.all() {
 		// The origin root itself (a reference parameter the holder borrows
 		// through) is the source of the borrow, not a derived copy of it.
-		if name == holder || origins[name] || !other.Local || !typeCarriesReferenceOrigin(other.Type) || recorded[name] {
+		if name == holder || origins[name] || !other.Local || recorded[name] {
 			continue
 		}
-		shared := false
+		if (callable || captured[holder]) && mayHoldClosure(other.Type) {
+			// It may be the same closure, received in a way that records nothing.
+			if a.holderUsedLater(name, other.ScopeDepth) {
+				return true
+			}
+			continue
+		}
+		if !typeContainsReference(other.Type, map[string]bool{}) {
+			continue
+		}
+		// An aggregate whose contents are unknown may hold any of them.
+		_, tracked := a.localRefContainers[name]
+		shared := (callable || tracked && !typeCarriesReferenceOrigin(other.Type)) && a.holderOriginRoots(name, other) == nil
 		for root := range a.holderOriginRoots(name, other) {
 			shared = shared || origins[root]
 		}
@@ -299,6 +446,35 @@ func (a *Analyzer) originSharedWithUntrackedHolder(holder string, symbol Symbol)
 	return false
 }
 
+// capturedNames lists the locals of the function that a closure captures by value.
+// Rules: rules/memory/borrowing.md — § 8.1(7); rules/declarations/lambda-functions.md — § 18.
+func (a *Analyzer) capturedNames() map[string]bool {
+	if len(a.statementFrames) == 0 {
+		return nil
+	}
+	return a.identifierUseOf(a.statementFrames[0].block).captured
+}
+
+// borrowedRoots names the storage roots the records of holder borrow.
+// Rules: rules/memory/borrowing.md — § 8.1(7).
+func (a *Analyzer) borrowedRoots(holder string) map[string]bool {
+	roots := map[string]bool{}
+	for root, records := range a.borrows {
+		for _, record := range records {
+			if record.Holder == holder {
+				roots[root] = true
+			}
+		}
+	}
+	return roots
+}
+
+// mayHoldClosure reports a type whose values can keep a closure alive.
+// Rules: rules/memory/borrowing.md — § 8.1(7), (9); rules/declarations/lambda-functions.md — § 23.
+func mayHoldClosure(typ Type) bool {
+	return typ.Kind == InterfaceType || isTaskType(typ) || isThreadType(typ) || typeContainsFunction(typ, map[string]bool{})
+}
+
 // holderOriginRoots names the storage roots a reference holder may refer to.
 func (a *Analyzer) holderOriginRoots(holder string, symbol Symbol) map[string]bool {
 	roots := map[string]bool{}
@@ -307,10 +483,19 @@ func (a *Analyzer) holderOriginRoots(holder string, symbol Symbol) map[string]bo
 		return roots
 	}
 	origin, ok := a.localRefContainers[holder]
-	if !ok || origin.Unknown || origin.Ambiguous {
+	// Several known referents are all named; an origin without any is not.
+	unnamed := func(origin localReferenceOrigin) bool {
+		return origin.Unknown || origin.Ambiguous && len(localOriginPlaces(origin)) == 0
+	}
+	if !ok || unnamed(origin) && len(origin.Contained) == 0 || origin.Unknown {
 		return nil
 	}
-	for _, place := range localOriginPlaces(origin) {
+	for _, child := range origin.Contained {
+		if unnamed(child) {
+			return nil
+		}
+	}
+	for _, place := range containedOriginPlaces(origin) {
 		if place.Root == "" || place.AmbiguousProvenance {
 			return nil
 		}
@@ -323,6 +508,17 @@ func (a *Analyzer) holderOriginRoots(holder string, symbol Symbol) map[string]bo
 		}
 	}
 	return roots
+}
+
+// containedOriginPlaces lists the origin Places of a holder and of every
+// reference an aggregate holder contains.
+// Rules: rules/memory/borrowing.md — §§ 8.1(7b), 12-14.
+func containedOriginPlaces(origin localReferenceOrigin) []Place {
+	places := localOriginPlaces(origin)
+	for _, child := range origin.Contained {
+		places = append(places, containedOriginPlaces(child)...)
+	}
+	return places
 }
 
 // switchMayFallThrough reports an explicit fallthrough in a clause of statement.

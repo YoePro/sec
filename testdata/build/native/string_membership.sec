@@ -1,0 +1,83 @@
+// A runtime string whose value the path proves to be declared converts to a
+// string-backed enum without a check (enums.md § 12.6), and a proven active
+// variant survives calls that cannot reach the binding (unions.md § 8.3).
+module main
+
+enum Program string {
+    One = "one",
+    Two = "two",
+}
+
+enum Wide string {
+    One = "one",
+    Two = "two",
+    Three = "three",
+}
+
+type State union {
+    Idle,
+    Running(int),
+}
+
+fn Code(p: Program) int {
+    return match p {
+        One => 1
+        Two => 2
+    }
+}
+
+fn Log(n: int) int {
+    return n + 1
+}
+
+fn Branch(s: string) int {
+    if s == "one" || s == "two" {
+        let seen := Log(1)
+        return Code(Program(s)) * seen
+    }
+    return 9
+}
+
+fn Exit(s: string) int {
+    if s != "one" && s != "two" {
+        return 7
+    }
+    return Code(Program(s))
+}
+
+fn Cases(s: string) int {
+    let mut n := 0
+    switch s {
+    case "one", "two":
+        n = Code(Program(s))
+    default:
+        n = 5
+    }
+    return n
+}
+
+fn Widen(p: Program) Wide {
+    return Wide(string(p))
+}
+
+fn Run(first: State) int {
+    let mut s := first
+    if s is Idle {
+        s = State.Running(4)
+    }
+    let n := Log(2)
+    match s {
+        Running(v) => {
+            return v + n
+        }
+    }
+}
+
+fn main() int {
+    if Branch("one") != 2 || Branch("two") != 4 || Branch("x") != 9 { return 1 }
+    if Exit("two") != 2 || Exit("") != 7 { return 2 }
+    if Cases("one") != 1 || Cases("two") != 2 || Cases("three") != 5 { return 3 }
+    if Widen(Program.Two) != Wide.Two || Widen(Program.One) == Wide.Two { return 4 }
+    if Run(State.Idle) != 7 || Run(State.Running(10)) != 13 { return 5 }
+    return 0
+}

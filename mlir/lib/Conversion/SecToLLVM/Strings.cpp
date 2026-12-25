@@ -3841,7 +3841,7 @@ bool sec::isEpochReferentElement(Type element) {
       auto variant = cast<sec::UnionVariantAttr>(attribute);
       bool payload = !variant.getPayload() || isa<NoneType>(variant.getPayload()) || isEpochReferentElement(variant.getPayload());
       return payload && llvm::all_of(variant.getFields(), [](Attribute field) {
-               return isEpochReferentElement(cast<sec::StructFieldAttr>(field).getType());
+               return isEpochReferentElement(cast<sec::UnionFieldAttr>(field).getType());
              });
     });
   // sec-lower-decimals has already replaced a decimal by its literal

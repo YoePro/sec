@@ -34,7 +34,7 @@ struct DecimalStaticGlobal : OpConversionPattern<sec::StaticGlobalOp> {
     // The operation verifier already proved the signed width without truncation.
     APInt integer(bits, coefficient.getValue(), 10);
     auto global = rewriter.create<LLVM::GlobalOp>(op.getLoc(), carrier,
-        !op.getIsMutable(), LLVM::Linkage::Internal, op.getSymName(), Attribute{});
+        !op.getIsMutable(), staticLinkage(op), op.getSymName(), Attribute{});
     {
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.createBlock(&global.getInitializerRegion());

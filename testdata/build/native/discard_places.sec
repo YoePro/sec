@@ -1,0 +1,79 @@
+module main
+
+// Discard of a nested field and of an owner some of whose fields already
+// ended: every resource is released exactly once (discard.md §§ 5, 26;
+// destruction.md § 12).
+let mut Freed: int := 0
+
+type Res struct {
+    Weight: int,
+}
+
+impl Res {
+    free {
+        Freed += self.Weight
+    }
+}
+
+type Inner struct {
+    A: Res,
+    B: Res,
+}
+
+type Outer struct {
+    In: Inner,
+    C:  Res,
+}
+
+fn N(x: int) int { return x }
+
+fn Mk() Outer {
+    return Outer{ In: Inner{ A: Res{ Weight: N(1) }, B: Res{ Weight: N(10) } }, C: Res{ Weight: N(100) } }
+}
+
+fn Take(r: Res) int { return r.Weight }
+
+fn Nested() int {
+    let mut o := Mk()
+    discard o.In.A
+    let early := Freed
+    discard o.In.A
+    return early + o.In.B.Weight
+}
+
+fn IncompleteParent() int {
+    let mut o := Mk()
+    discard o.In.A
+    discard o.In
+    let early := Freed
+    discard o
+    return early
+}
+
+fn IncompleteOwner() int {
+    let mut o := Mk()
+    let taken := Take(<-o.In.B)
+    discard o
+    o = Mk()
+    return Freed + taken
+}
+
+fn Conditional(first: bool) int {
+    let mut o := Mk()
+    if first { discard o.In.A }
+    discard o
+    return Freed
+}
+
+fn main() int {
+    if Nested() != 11 || Freed != 111 { return 1 }
+    Freed = 0
+    if IncompleteParent() != 11 || Freed != 111 { return 2 }
+    Freed = 0
+    if IncompleteOwner() != 121 || Freed != 222 { return 3 }
+    Freed = 0
+    if Conditional(N(1) == 1) != 111 || Freed != 111 { return 4 }
+    Freed = 0
+    if Conditional(N(1) == 2) != 111 || Freed != 111 { return 5 }
+    return 0
+}

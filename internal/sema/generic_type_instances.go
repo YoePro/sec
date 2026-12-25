@@ -111,6 +111,33 @@ func (a *Analyzer) instantiateGenericType(typ Type) Type {
 		}
 		out.InterfaceMethods = append(out.InterfaceMethods, method)
 	}
-	a.genericTypeInstances[key] = out
+	// A template named before its own declaration has no members yet; keeping
+	// that instance would hide the requirements from every later use.
+	if typ.Kind != InterfaceType || !a.pendingInterfaces[typ.Name] {
+		a.genericTypeInstances[key] = out
+	}
 	return out
+}
+
+// ownInstance is the type a generic declaration has inside its own
+// implementation: `self` of `impl Pair[T]` is a `Pair[T]`, the instance of the
+// implementation's own parameters, and never the bare template. Every other
+// type is returned unchanged.
+//
+// Rules:
+//   - rules/declarations/generics.md — §§8, 14, 17 (instances and substitution)
+//   - rules/declarations/impl.md — implicit receiver
+func (a *Analyzer) ownInstance(target Type) Type {
+	if len(target.TypeArgs) != 0 || len(target.GenericParameters) == 0 || target.Kind == GenericType && !target.Declared {
+		return target
+	}
+	target.TypeArgs = make([]Type, len(target.GenericParameters))
+	for index, name := range target.GenericParameters {
+		argument, bound := a.genericTypes[name]
+		if !bound {
+			argument = Type{Name: name, Kind: GenericType}
+		}
+		target.TypeArgs[index] = argument
+	}
+	return a.instantiateGenericType(target)
 }

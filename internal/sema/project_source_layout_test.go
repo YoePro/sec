@@ -21,7 +21,7 @@ func TestProjectSourceLayoutDiagnostics(t *testing.T) {
 	for _, directory := range []string{"cmd", "bin/store", ".sec/state", "services/internal"} {
 		path := filepath.Join(root, directory, "main.sec")
 		program := parser.New(lexer.NewWithFile(string(text), path)).Parse().Program
-		issues := ValidateProjectSourceLayout(program, manifest)
+		issues := ValidateProjectSourceLayout(program, manifest, os.ReadFile)
 		if len(issues) != 1 || issues[0].ID != "S1149" || issues[0].File != path || issues[0].Line != 1 || issues[0].Column != 8 || issues[0].EndColumn != 12 {
 			t.Fatal(directory, issues)
 		}

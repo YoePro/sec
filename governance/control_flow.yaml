@@ -276,6 +276,7 @@ integrations:
       - internal/sema/lifecycle_scope.go
       - internal/sema/types.go
     tests:
+      - internal/sema/discard_places_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/discard_diagnostic_test.go
@@ -381,8 +382,8 @@ integrations:
       - introduce canonical Semantic IR DiscardValue ownership operations with explicit, implicit-call-result, and compiler-temporary provenance
       - complete conditional discard convergence with an explicit availability lattice and path-specific destruction responsibility
       - complete recursive Result of lifecycle-handle spawn modelling for every supported spawn kind
+      - "explicit discard of Places below an owner (2026-12-25): a stored field at any depth, an owner or an enclosing field that already lost some fields (only the rest is destroyed, also where a field ended on some paths only), reinitialization afterwards, and rejection of a part reached through a reference or an array element that still needs destruction by its owner (TestDiscardPlaces, testdata/build/native/discard_places.sec)"
     remaining:
-      - extend explicit discard beyond independently tracked direct struct fields to other supported Places and complete field-sensitive partial state
       - add non-discardable unresolved Process handling when Process becomes a complete compiler-known lifecycle type
       - complete parser, Sema, ownership, borrow, destruction, formatter, diagnostics, LSP, Semantic IR, MLIR, and backend regression coverage
     required_tests:
@@ -1031,6 +1032,7 @@ integrations:
       - internal/ir/semantic/switch_float.go
       - internal/sema/switch_float_bounds.go
     tests:
+      - testdata/build/native/switch_subjects.sec
       - internal/parser/parser_test.go
       - internal/parser/switch_recovery_test.go
       - internal/sema/analyzer_test.go
@@ -1103,11 +1105,11 @@ integrations:
       - "named integer switch subjects (2026-11-04; semantic_ir.md § 7(4)): a named integer subject without units or contracts compares through its carrier's int.compare and keeps its identity, for value, comma, relational and range alternatives; testdata/build/native/named_scalars.sec runs natively."
       - "Canonical covered-case diagnostics (2026-11-09; flowcontrol_switch.md sections 20-23/34, diagnostics.md section 21): all established constant-value, normalized-range and relational full-coverage proofs publish mandatory S3001 with the earlier covering item, exact token range, actionable help and navigable related source location; duplicate bool/integer/string/enum value classes retain the published mandatory S1015 identity and get the same provenance quality. Comma alternatives and singleton ranges use the same policy. Partial range overlap stays a separate source-validity check; mere finite-range overlap no longer falsely proves an unbounded relational case unreachable. Dynamic bounds remain conservative. Expanded reasoning beyond existing normalized coverage facts remains in the other switch coverage/CFG items. Tests preserve both mandatory identities against suppression and carry proofs through CLI JSON/LSP; native execution verifies first-match behavior and reachable values outside a finite earlier range."
       - "enum switch subjects (2026-10-18): Semantic IR tests each enum case alternative with same-enum equality (enum.compare eq); a Sema-proven exhaustive enum switch without default ends in a synthesized unreachable; built and executed with integer enums (TestNativeTrackBuildsAndRuns/enums)"
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): lower string switch subjects through Semantic IR and the compilation track (blocked on P23 string values); bool and named-integer subjects lower and run natively (bool_switch.sec, named_scalars.sec)"
+      - "string switch subjects (2026-12-25; flowcontrol_switch.md § 25): value, range and relational cases over string and named strings use ordinary content equality and order and run natively (switch_subjects.sec)"
+      - "every switch subject family runs natively (2026-12-25; flowcontrol_switch.md §§ 6-10, 25-26): Sema publishes the subject type own equality and ordered comparisons on the resolved switch flow, and lowering follows them for char, rune, decimal, unit-bearing numbers, structs, unions, Option and fixed arrays besides the integer, float, bool, enum and string subjects; range bounds take the subject type like value cases (switch_subjects.sec). A subject type whose equality has no plan stops where its == does"
+    partial: []
     remaining:
       - make ownership, destruction, cleanup, Semantic IR, lowering, and interprocedural analyses consume the resolved switch flow and future canonical switch plan
-      - complete code generation for every Sema-supported switch subject and case family
       - complete the revision-2.0 parser, Sema, CFG, formatter, diagnostics, LSP, Semantic IR, ownership, and backend regression matrix
     required_tests:
       - subject expression evaluated exactly once
@@ -1535,6 +1537,9 @@ integrations:
       - internal/ir/semantic/iterator_loops.go
       - internal/sema/cleanup_match_bindings.go
     tests:
+      - internal/sema/structural_mutation_summaries_test.go
+      - testdata/build/native/scalar_ranges.sec
+      - internal/sema/for_range_progression_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/copy_move_test.go
@@ -1631,12 +1636,12 @@ integrations:
       - "Arena generation loop-header/backedge point closed by verification 2026-11-21: the shared frontend.loop-arena-generation-fixed-point implementation carries canonical domain generations through fallthrough and continue edges, excludes break-only paths from the next iteration, detects generation-only changes and replays with the merged header snapshot. New source regressions cover while/for fallthrough and continue plus while-condition re-evaluation; break-only and fresh-per-iteration controls pass. A temporary Go overlay dropping merged header epochs suppresses all five expected stale-use diagnostics, confirming replay sensitivity. Fixed domain-key presence in generation-state equality (BUG-000037); different zero-valued domains cannot compare equal. Runtime epoch representation and cleanup/lowering remain separate."
       - "complete iterator ownership and cleanup validation for move-only yielded T, break, continue, return, and error exits (2026-12-22: an owned yielded value is registered in its own scope around the body and destroyed after the body's locals on fallthrough, continue, break, return and try propagation; moving it on, also on only some paths, cancels that; a discarded one ends at once. enterOwnedLoopBinding, buildYieldedBody; iterator_owned_values.sec runs each exit natively)"
       - "lower the remaining compiler-known Iterator[T] loop forms through Semantic IR (fresh temporary iterator as loop-owned storage destroyed at every exit, generic/specialized Next, non-copy-trivial yielded values with per-iteration cleanup) and the reusable-storage form below the schema-13 boundary through the native track; reusable-storage loops reach Semantic IR and schema 13 (2026-11-17) (2026-12-22: a fresh iterator is evaluated once into loop-owned storage, borrowed per Next call and destroyed after the loop and on each return out of it, together with the temporaries its expression left alive; Next of a generic implementation is demanded as a specialization, a loop over a constrained parameter resolves the concrete Next per specialization, a reference holder is reborrowed, and an allocating Next receives the allocation context. All run natively; only the borrowed interface view (partial item) remains)"
+      - "float and decimal ranges run natively (2026-12-25; flowcontrol_for.md § 29): the value advances in the resolved element type with an explicit constant step, inclusive and exclusive ends compare in that type, and a step that is zero or points away from the end is judged on its exact value (scalar_ranges.sec, for_range_progression_test.go). A step known only at run time remains the separate step item"
+      - "2026-12-25: structural stability reaches through calls. Every function records which storage below its parameters and receiver it changes structurally, directly or by passing it on, and a fixed point over all bodies resolves recursion. A call, method, setter or bare own-method call inside a loop that may restructure the iterated collection or storage enclosing it is rejected; calls without a known body (function values, interface views, constraints, extern) count as changing all they can reach. Element writes, sibling fields, collections inside one element and shared arguments stay valid. A collection behind an Iterator[T] source is protected by the borrow the iterator holds. flowcontrol_for.md §§ 7, 8, 16, 41; structural_mutation_summaries.go"
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-057 borrowed iterator views (flowcontrol_for.md § 37.1). Sema implemented 2026-10-18: `for value in values` over `values: ref mut Iterator[T]` yields T with a ResolvedForIteration whose Source is borrowed-interface-view, records the Next call as an interface graph call, and rejects a shared ref Iterator[T] source. Known hole (verified 2026-10-18): Semantic IR/lowering of runtime Next dispatch is not implemented; readiness reports it as Unproven with the reason naming the missing view representation (MD-108)"
     remaining:
-      - complete float and decimal range lowering with resolved-type arithmetic and stable source-visible endpoint behavior
       - lower dynamic arrays, lists, slices, strings, maps, sets, and vectors through Semantic IR and the compilation track
-      - extend structural-stability checking to user-defined operations and calls that receive mutable authority over the iterated collection (requires interprocedural structural-mutation summaries) and to collections reached through Iterator[T] sources
       - represent yielded component modes, iteration state, source authority, structural stability, and cleanup edges explicitly in Semantic IR
       - complete the revision-2.0 parser, Sema, ownership, borrowing, flow, cleanup, formatter, diagnostics, LSP, Semantic IR, and backend regression matrix
       - "MD-117 heterogeneous iteration step 4 (end to end, remainder): 32-bit plan execution and execution of reference-pack loops once P24 lowers references"

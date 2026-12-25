@@ -15,7 +15,8 @@ const LoopForArray LoopKind = "for-array"
 // data. Iteration runs from index 0 through N - 1 and copies the current
 // element into the binding each iteration. A non-identifier iterable is
 // evaluated exactly once before iteration; an identifier is read at each
-// element, so the copied element is the source's current element. Each read
+// element, so the copied element is the source's current element, and so is
+// the referent of a reference. Each read
 // keeps the fixed-array bounds guard, which the loop condition makes
 // unreachable. Reference bindings and non-trivial elements stay unsupported.
 //
@@ -23,6 +24,10 @@ const LoopForArray LoopKind = "for-array"
 //   - rules/control-flow/flowcontrol_for.md — §§ 4, 5, 12, 15, 19
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 42, 48
 func (fb *functionBuilder) buildFixedArrayFor(stmt *ast.ForStatement, source sema.Type) (bool, error) {
+	referenced := source.Kind == sema.ReferenceType && source.Element != nil
+	if referenced {
+		source = *source.Element
+	}
 	length, fixed := sema.FixedArrayLength(source)
 	if !fixed || source.Element == nil || stmt.Step != nil {
 		return false, nil
@@ -56,8 +61,13 @@ func (fb *functionBuilder) buildFixedArrayFor(stmt *ast.ForStatement, source sem
 	}
 	loc := location(stmt.Token)
 	_, live := stmt.Iterable.(*ast.Identifier)
-	var once builtValue
-	if !live {
+	var once, referent builtValue
+	if referenced {
+		// The reference is evaluated once; each element is read through it.
+		if referent, err = fb.referentPlace(stmt.Iterable); err != nil {
+			return true, err
+		}
+	} else if !live {
 		if once, err = fb.buildExpr(stmt.Iterable, arrayType); err != nil {
 			return true, err
 		}
@@ -101,7 +111,9 @@ func (fb *functionBuilder) buildFixedArrayFor(stmt *ast.ForStatement, source sem
 
 	fb.current = body
 	array := once
-	if live {
+	if referenced {
+		array = fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{referent.id}, Location: loc}, arrayType)
+	} else if live {
 		if array, err = fb.buildExpr(stmt.Iterable, arrayType); err != nil {
 			return true, err
 		}

@@ -99,7 +99,7 @@ func (a *Analyzer) ResolvedEnumConversionOf(call *ast.CallExpression) (ResolvedE
 	case operand.Kind == EnumType && result.Kind == StringType:
 		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedEnumToString, EnumType: operand, IntegerType: result}), true
 	case operand.Kind == StringType && result.Kind == EnumType:
-		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedStringToEnum, EnumType: result, IntegerType: operand}), true
+		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedStringToEnum, EnumType: result, IntegerType: operand, ProvenStrings: a.provenEnumStrings[call.Arguments[0]]}), true
 	case operand.Kind == StringType && result.Kind == ResultType && len(result.TypeArgs) == 2 && result.TypeArgs[0].Kind == EnumType:
 		return cloneEnumConversion(ResolvedEnumConversion{Kind: ResolvedStringToEnum, EnumType: result.TypeArgs[0], IntegerType: operand, Fallible: true}), true
 	}

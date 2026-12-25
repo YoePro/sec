@@ -22,7 +22,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 }
 
 // CHECK-NOT: sec.test.event
-// CHECK-LABEL: llvm.func @ints
+// CHECK-LABEL: llvm.func hidden @ints
 // CHECK-DAG: %[[EXPECT:.*]] = llvm.mlir.constant(16 : i32)
 // CHECK-DAG: %[[EXPECTED:.*]] = llvm.mlir.constant(4 : i32)
 // CHECK-DAG: %[[ACTUAL:.*]] = llvm.mlir.constant(-3 : i32)
@@ -36,7 +36,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // CHECK: %[[A2:.*]] = llvm.mlir.constant(25 : i32)
 // CHECK: llvm.call @sec.test.emit(%[[A2]],
 // CHECK: llvm.call @sec.test.emit(%[[EXPECT]],
-// CHECK-LABEL: llvm.func @floats
+// CHECK-LABEL: llvm.func hidden @floats
 // CHECK: %[[BITS:.*]] = llvm.mlir.constant(4609434218613702656 : i64)
 // CHECK: %[[LOW:.*]] = llvm.trunc %[[BITS]] : i64 to i32
 // CHECK: llvm.call @sec.test.emit(%{{.*}}, %{{.*}}, %{{.*}}, %[[LOW]])

@@ -134,18 +134,62 @@ func (a *Analyzer) currentPlaceAvailability(place Place) (known bool, available 
 	return true, false
 }
 
-// analyzeAvailabilityBranchWithCallGraphReachability applies only the branch
-// refinement proven by the ownership query and restores the incoming analysis
-// state after capturing the branch result.
+// refineConditionAvailability narrows the current state to the paths on which
+// condition has the given value. A conjunction that holds, or a disjunction
+// that does not, ran its right operand, so the state after that operand counts:
+// a value the right operand consumed is not available again. It reports whether
+// condition proves anything about availability.
+//
+// Rules:
+//   - rules/memory/ownership.md — §§5.6, 20–21 control-flow merge and refinement
+//   - rules/foundations/operators.md — "Short-circuit evaluation" and "Path-sensitive effects"
+func (a *Analyzer) refineConditionAvailability(condition ast.Expression, holds bool) bool {
+	switch condition := condition.(type) {
+	case *ast.AvailabilityExpression:
+		fact, resolved := a.resolvedAvailabilityTests[condition]
+		if resolved {
+			a.applyAvailabilityRefinement(fact.Place, holds != fact.Negated)
+		}
+		return resolved
+	case *ast.PrefixExpression:
+		return condition.Operator == "!" && a.refineConditionAvailability(condition.Right, !holds)
+	case *ast.InfixExpression:
+		state, recorded := a.logicalRHSAvailability[condition]
+		if !recorded || (condition.Operator == "&&") != holds {
+			return false
+		}
+		a.moved, a.availabilityStates, a.assigned = copyMoved(state.moved), copyAvailabilityStates(state.availabilityStates), copyAssigned(state.assigned)
+		a.refineConditionAvailability(condition.Right, holds)
+		return true
+	}
+	return false
+}
+
+// testsAvailability reports whether the value of condition can depend on an
+// ownership test.
+// Rules: rules/memory/ownership.md — § 21.
+func testsAvailability(condition ast.Expression) bool {
+	switch condition := condition.(type) {
+	case *ast.AvailabilityExpression:
+		return true
+	case *ast.PrefixExpression:
+		return condition.Operator == "!" && testsAvailability(condition.Right)
+	case *ast.InfixExpression:
+		return (condition.Operator == "&&" || condition.Operator == "||") && (testsAvailability(condition.Left) || testsAvailability(condition.Right))
+	}
+	return false
+}
+
+// analyzeConditionBranch analyzes the branch entered when condition has the
+// given value, with the availability that value proves, and restores the
+// incoming state after capturing the branch result.
 //
 // Rules:
 //   - rules/memory/ownership.md — §§20–21 control-flow merge and refinement
-func (a *Analyzer) analyzeAvailabilityBranchWithCallGraphReachability(block *ast.BlockStatement, fact ResolvedAvailabilityTest, refineAvailable bool, reachable bool) branchAnalysis {
-	previousMoved, previousReasons := a.moved, a.availabilityStates
-	previousAssigned := a.assigned
-	a.moved, a.availabilityStates = copyMoved(previousMoved), copyAvailabilityStates(previousReasons)
-	a.assigned = copyAssigned(previousAssigned)
-	a.applyAvailabilityRefinement(fact.Place, refineAvailable)
+func (a *Analyzer) analyzeConditionBranch(block *ast.BlockStatement, condition ast.Expression, holds bool, reachable bool) branchAnalysis {
+	previousMoved, previousReasons, previousAssigned := a.moved, a.availabilityStates, a.assigned
+	a.moved, a.availabilityStates, a.assigned = copyMoved(previousMoved), copyAvailabilityStates(previousReasons), copyAssigned(previousAssigned)
+	a.refineConditionAvailability(condition, holds)
 	branch := a.analyzeBranchBlockWithCallGraphReachability(block, reachable)
 	a.moved, a.availabilityStates, a.assigned = previousMoved, previousReasons, previousAssigned
 	return branch
@@ -154,13 +198,11 @@ func (a *Analyzer) analyzeAvailabilityBranchWithCallGraphReachability(block *ast
 // refinedAvailabilityFallthrough refines only the continuing branch snapshot
 // and restores the caller's flow state after capturing the result.
 // Rules: rules/memory/ownership.md §§20–21.
-func (a *Analyzer) refinedAvailabilityFallthrough(branch branchAnalysis, fact ResolvedAvailabilityTest, refineAvailable bool) branchAnalysis {
-	previousMoved, previousReasons := a.moved, a.availabilityStates
-	previousAssigned := a.assigned
-	a.moved, a.availabilityStates = copyMoved(branch.moved), copyAvailabilityStates(branch.availabilityStates)
-	a.assigned = copyAssigned(branch.assigned)
-	a.applyAvailabilityRefinement(fact.Place, refineAvailable)
-	branch.moved, branch.availabilityStates, branch.assigned = copyMoved(a.moved), copyAvailabilityStates(a.availabilityStates), copyAssigned(a.assigned)
+func (a *Analyzer) refinedAvailabilityFallthrough(branch branchAnalysis, condition ast.Expression, holds bool) branchAnalysis {
+	previousMoved, previousReasons, previousAssigned := a.moved, a.availabilityStates, a.assigned
+	a.moved, a.availabilityStates, a.assigned = copyMoved(branch.moved), copyAvailabilityStates(branch.availabilityStates), copyAssigned(branch.assigned)
+	a.refineConditionAvailability(condition, holds)
+	branch.moved, branch.availabilityStates, branch.assigned = a.moved, a.availabilityStates, a.assigned
 	a.moved, a.availabilityStates, a.assigned = previousMoved, previousReasons, previousAssigned
 	return branch
 }

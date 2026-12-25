@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"math/big"
 	"strings"
 
 	"sec/internal/ast"
@@ -75,6 +76,14 @@ type DynamicArrayOwner struct {
 	OwnerStorage  StorageIdentityID
 	OwnerOrigin   StorageOrigin
 	BackingDomain InvalidationDomainID
+	// AccessDomain is the domain an element Place or borrow depends on: the
+	// owner's own backing; for an owner reached through a runtime index, the
+	// backing of the nearest enclosing owner; otherwise a domain naming the
+	// path that reaches it within the function.
+	AccessDomain InvalidationDomainID
+	// Reached: the owner lies below a reference value no binding names, such
+	// as a call returning a reference.
+	Reached bool
 	// Temporary: the owner is a fresh value no binding holds; Place is the
 	// compiler-materialized one it is observed through.
 	Temporary bool
@@ -116,6 +125,15 @@ func (a *Analyzer) recordDynamicArrayOwner(expr ast.Expression, place Place) {
 	if key, known := dynamicArrayBackingKey(place); known {
 		owner.BackingDomain = a.placeIdentities.invalidationDomain(key)
 	}
+	owner.AccessDomain = owner.BackingDomain
+	if owner.AccessDomain == 0 {
+		owner.AccessDomain = a.dynamicArrayBackingDomainOf(place)
+	}
+	if owner.AccessDomain == 0 {
+		if key, named := dynamicArrayAccessKey(place); named {
+			owner.AccessDomain = a.placeIdentities.invalidationDomain(key)
+		}
+	}
 	if a.dynamicArrayOwners == nil {
 		a.dynamicArrayOwners = map[ast.Expression]DynamicArrayOwner{}
 	}
@@ -138,12 +156,59 @@ func (a *Analyzer) recordTemporaryArrayOwner(expr ast.Expression) {
 	}
 	place, fresh := a.temporaryPathPlace(expr)
 	if !fresh {
+		a.recordReachedArrayOwner(expr)
 		return
 	}
 	a.recordDynamicArrayOwner(expr, place)
 	owner := a.dynamicArrayOwners[expr]
 	owner.Temporary = true
 	a.dynamicArrayOwners[expr] = owner
+}
+
+// recordReachedArrayOwner publishes the owner of a `T[]` stored below a
+// reference value that no binding names (`Pick(ref box).items`): the call names
+// the path, and the referent's storage stays unknown.
+// Rules: rules/memory/reference_model.md — reference-mediated Place access;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 24, 40-41.
+func (a *Analyzer) recordReachedArrayOwner(expr ast.Expression) {
+	if _, held := a.dynamicArrayOwners[expr]; held {
+		return
+	}
+	var projections []PlaceProjection
+	root := expr
+	for {
+		switch step := root.(type) {
+		case *ast.MemberExpression:
+			if step.Property == nil || a.propertyReadValue(step) {
+				return
+			}
+			projections = append([]PlaceProjection{{Kind: PlaceField, Name: step.Property.Value, Token: step.Property.Token}}, projections...)
+			root = step.Object
+			continue
+		case *ast.IndexExpression:
+			index := PlaceProjection{Kind: PlaceIndex, DynamicIndex: true, Token: step.Token}
+			if constant, known := a.integerConstantValue(step.Index); known {
+				index.DynamicIndex, index.ConstantIndex = false, new(big.Int).Set(constant)
+			}
+			projections = append([]PlaceProjection{index}, projections...)
+			root = step.Left
+			continue
+		}
+		break
+	}
+	call, ok := root.(*ast.CallExpression)
+	if typ := a.expressionTypes[root]; !ok || typ.Kind != ReferenceType || len(projections) == 0 {
+		return
+	}
+	token := expressionToken(call)
+	a.recordDynamicArrayOwner(expr, Place{
+		Root: call.String(), RootToken: token, RootID: a.placeRootID(token), RootKind: PlaceRootDeref,
+		Projections: projections, Type: a.expressionTypes[expr],
+	})
+	if owner, recorded := a.dynamicArrayOwners[expr]; recorded {
+		owner.Reached = true
+		a.dynamicArrayOwners[expr] = owner
+	}
 }
 
 // temporaryPathPlace is the Place of a fresh owned value, or of a stored field
@@ -207,11 +272,21 @@ func (a *Analyzer) TemporaryFieldPlaceOf(expr *ast.MemberExpression) (Place, boo
 
 // dynamicArrayBackingKey names the backing store of the owner at one exact
 // statically identified Place: its root storage plus the field and constant
-// index path. A runtime index or unknown root storage has no static backing
-// identity.
+// index path. An owner reached through a reference whose referent storage is
+// the caller's (`fn F(b: ref Box)`, `b.Items`) is named by the binding that
+// reaches it instead: that names the backing within this function without
+// claiming the holder's storage or the referent's identity. A borrow already
+// excludes a change through any other path. A runtime index has no static
+// backing identity.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 24, 40-45, 77;
+// rules/memory/borrowing.md — § 5.
 func dynamicArrayBackingKey(place Place) (string, bool) {
+	root := fmt.Sprintf("%d", place.StorageIdentity)
 	if place.StorageIdentity == 0 {
-		return "", false
+		if place.RootID == 0 || place.AmbiguousProvenance || len(place.AlternativeOrigins) != 0 {
+			return "", false
+		}
+		root = fmt.Sprintf("referent-of-%d", place.RootID)
 	}
 	var path strings.Builder
 	for _, projection := range place.Projections {
@@ -224,7 +299,28 @@ func dynamicArrayBackingKey(place Place) (string, bool) {
 			return "", false
 		}
 	}
-	return fmt.Sprintf("dynamic-array-backing:%d%s", place.StorageIdentity, path.String()), true
+	return "dynamic-array-backing:" + root + path.String(), true
+}
+
+// dynamicArrayAccessKey names the path to an owner whose backing has no static
+// identity and no enclosing owner, such as `items` of an element of a borrowed
+// slice: the root binding and every step, a runtime index by its evaluation.
+// It is a dependency within one function, never a claim about the storage.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 24, 77.
+func dynamicArrayAccessKey(place Place) (string, bool) {
+	if place.RootID == 0 {
+		return "", false
+	}
+	var path strings.Builder
+	for _, projection := range place.Projections {
+		fmt.Fprintf(&path, "/%s:%s", projection.Kind, projection.Name)
+		if projection.ConstantIndex != nil {
+			path.WriteString(projection.ConstantIndex.String())
+		} else if projection.DynamicIndex {
+			fmt.Fprintf(&path, "?%d", projection.DynamicIndexID)
+		}
+	}
+	return fmt.Sprintf("dynamic-array-access:%d%s", place.RootID, path.String()), true
 }
 
 // ResolvedDynamicArrayPlanOf reads the plan of an expression of type `T[]`,

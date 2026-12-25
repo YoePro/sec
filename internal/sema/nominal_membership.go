@@ -56,7 +56,7 @@ func (a *Analyzer) nominalMemberOwner(member *ast.MemberExpression, context Type
 		return context, true
 	}
 	typ, ok := a.types[name]
-	if !ok || typ.Kind != EnumType && typ.Kind != UnionType || !a.canAccessDeclaredName(typ.Name, typ.Module) {
+	if !ok || typ.Kind != EnumType && typ.Kind != UnionType || !a.canAccessDeclaredName(typ.Name, typ.Module) || !a.typeVisibleFromSource(typ.Name) {
 		return Type{}, false
 	}
 	if len(member.OwnerGenericArguments) > 0 {

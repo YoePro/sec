@@ -322,6 +322,19 @@ LogicalResult StringViewByteLenOp::verify() {
     return emitOpError("byte_len requires a StringView and uint count result");
   return success();
 }
+// The text of a view may not outlive the view's borrow, so only the string
+// observations and a materialization of the same evaluation read it.
+// Rules: rules/library/core-library.md 5.8; rules/memory/borrowing.md 5.5.
+LogicalResult StringViewTextOp::verify() {
+  if (failed(requireSliceSchema(*this)))
+    return failure();
+  if (!isa<StringViewType>(getView().getType()) || !isa<StringType>(getText().getType()))
+    return emitOpError("text requires a StringView and a !sec.string result");
+  for (Operation *user : getText().getUsers())
+    if (!isa<StringByteAtOp, StringDecodeNextOp, StringStartsWithOp, StringMaterializeOp>(user))
+      return emitOpError("the text of a view may only feed a string observation or materialization");
+  return success();
+}
 // MD-126: rune-by-value traversal over a view with a count-typed cursor.
 // Rules: rules/control-flow/flowcontrol_for.md 19.
 LogicalResult StringViewDecodeNextOp::verify() {

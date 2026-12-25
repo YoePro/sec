@@ -35,6 +35,10 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 	}
 	if path, static := typePathFromExpression(owner); static {
 		typ, exists := a.types[a.resolveTypeName(path)]
+		if _, value := a.symbols.lookup("self"); path == "self" && value {
+			// In an instance member, self is the receiver and not its type.
+			exists = false
+		}
 		if exists {
 			if a.rejectRetiredStringSlice(typ, memberExpr.Property.Value, memberExpr.Property.Token) {
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
@@ -410,18 +414,20 @@ func (a *Analyzer) rejectCompilerKnownPropertyWrite(objectType Type, member *ast
 
 // toStringMaterializes reports that a compiler-known ToString materializes
 // runtime text through the allocation context. string.ToString is identity
-// (§ 54), bool and the dynamic byte[] summary are static text (§§ 55,
-// 59(6)); scalar, numeric, char/rune sequence, fixed byte array and view, and
-// the value fallback forms materialize text from the runtime value (§§ 56-62).
-// The value fallback is classified conservatively: it may allocate.
+// (§ 54); bool, type names and the member names of an enum are static text
+// (§§ 55, 59(6), 61A). Scalars, char and rune sequences, and the number of an
+// encoding an open bit enum does not name materialize text from the runtime
+// value (§§ 56-62). An unresolved receiver may do so.
 // Rules: rules/compiler/compiler_known_members.md — §§ 52.1, 53-62, 88.
 func toStringMaterializes(id string, receiver Type) bool {
 	switch id {
 	case "CKM-TOSTRING-STRING", "CKM-TOSTRING-BOOL":
 		return false
 	case "CKM-TOSTRING-BYTE-SEQUENCE":
-		_, dynamic := ResolveDynamicArrayPlan(dereferenceType(receiver))
-		return !dynamic
+		return false
+	case "CKM-TOSTRING-VALUE":
+		value := dereferenceType(receiver)
+		return value.Kind == GenericType || value.Kind == InterfaceType || value.Kind == EnumType && value.BitWidth > 0
 	}
 	return strings.HasPrefix(id, "CKM-TOSTRING")
 }

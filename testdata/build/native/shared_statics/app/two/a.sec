@@ -1,0 +1,33 @@
+module two
+
+import b "app/lib"
+
+type K struct {
+    N: int,
+}
+type Box[T] struct {
+    W: T,
+}
+fn Make() b.Box[K] {
+    return b.Box[K] { V: K { N: 5 } }
+}
+fn Read() int {
+    return b.Box[int].Count
+}
+fn Go() int {
+    b.Box[int].Count += 1
+    return b.Id(2) + b.Pick(1)
+}
+
+fn Add(n: int) int {
+    b.Total += n
+    return b.Total
+}
+
+fn Peek() int {
+    return b.Where.X
+}
+
+// The same name as in app/lib, and another value.
+let Fixed := b.Fixed + 20
+let mut Sum := After + Later

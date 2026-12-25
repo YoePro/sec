@@ -1,0 +1,75 @@
+module main
+
+import (
+    "app/lib"
+    "app/two"
+    co "customer/order"
+    "sales/order"
+)
+
+fn _h() int {
+    return 9
+}
+interface Both[T] implements lib.Source[T] {
+    fn Put(x: T) int
+}
+type B struct {
+    n: int,
+}
+impl B implements Both[int] { fn Get() int {
+    return self.n
+}
+fn Put(x: int) int {
+    return self.n + x
+} }
+fn use[S: lib.Source[int]](s: ref S) int {
+    return s.Get()
+}
+fn f(b: lib.Box[two.K]) int {
+    return b.V.N + b.Name()
+}
+fn main() int {
+    let k := B { n: 4 }
+    if use(ref k) != 4 {
+        return 1
+    }
+    if f(two.Make()) != 6 {
+        return 2
+    }
+    lib.Box[int].Count = 3
+    if two.Go() != 12 {
+        return 3
+    }
+    if two.Read() != 4 {
+        return 4
+    }
+    if lib.Pick(1) + lib.Pick(1, 2) != 30 {
+        return 5
+    }
+    if order.A(1) + co.A(1) * 10 != 21 {
+        return 6
+    }
+    let a := order.T[int] { X: 1 }
+    let b := co.T[int] { Y: 2, Z: 3 }
+    if a.X + b.Y + b.Z != 6 {
+        return 7
+    }
+    if order.L * 10 + co.L != 34 {
+        return 8
+    }
+    lib.Total = 10
+    if two.Add(5) != 15 || lib.Total != 15 {
+        return 9
+    }
+    lib.Total += 1
+    lib.Where.X = 4
+    lib.Bump(ref mut lib.Where)
+    if two.Peek() != 5 || lib.Total != 16 {
+        return 10
+    }
+    if two.Sum != 12 || two.Fixed != 21 {
+        return 11
+    }
+    let t := two.Box[int] { W: 7 }
+    return t.W - 7
+}

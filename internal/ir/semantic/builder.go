@@ -156,7 +156,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		return nil, &UnsupportedFeatureError{Feature: "custom free lifecycle destruction", Package: options.MaxPackage, Location: location(free.Token)}
 	}
 	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
-	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer, nativeOwnedArena: options.NativeOwnedArena && programMentionsArena(program), nativeDynamicArrays: nativeDynamicArrays}
+	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer, exported: options.Exported, nativeOwnedArena: options.NativeOwnedArena && programMentionsArena(program), nativeDynamicArrays: nativeDynamicArrays}
 	if b.nativeOwnedArena {
 		b.nativeArenaReferents = nativeArenaNewReferents(program, analyzer)
 	}
@@ -363,6 +363,8 @@ type builder struct {
 	nativeDefer bool
 	// nativeOwnedArena is BuildOptions.NativeOwnedArena.
 	nativeOwnedArena bool
+	// exported is BuildOptions.Exported: other modules link against this one.
+	exported bool
 	// nativeDynamicArrays is the early owning dynamic-array admission of
 	// BuildOptions.NativeDynamicArrays in this module.
 	nativeDynamicArrays bool
@@ -376,7 +378,10 @@ type builder struct {
 	// allocationKnowledge caches Sema allocation knowledge by declaration.
 	allocationKnowledge map[string]string
 	// semaTypes maps each interned type to the resolved type it came from.
-	semaTypes       map[TypeID]sema.Type
+	semaTypes map[TypeID]sema.Type
+	// building is the function whose body is being built, the requester of
+	// every specialization that the body demands.
+	building        FunctionID
 	specializations specializationState
 	// substitution is the concrete argument map of the specialization being
 	// built; nil while building ordinary functions.
@@ -664,7 +669,11 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	fn.NoPanic, fn.NoPanicSource = functionNoPanic(decl)
 	if spec != nil {
 		fn.ID, fn.TypePack, fn.Specialization = spec.id, spec.facts, spec.generic
+		fn.SpecializationOrigin = spec.origin
 	}
+	requester := b.building
+	b.building = fn.ID
+	defer func() { b.building = requester }()
 	b.module.Functions = append(b.module.Functions, fn)
 	fb := &functionBuilder{owner: b, specialization: spec, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1, resolved: &resolved}
 	entryContext, err := fb.declareAllocationContext(decl, resolved)
@@ -1000,6 +1009,14 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 				matches = false
 				break
 			}
+			fieldType, err := b.internType(field.Type)
+			if err != nil {
+				return 0, err
+			}
+			if definition.Fields[index].Type != fieldType {
+				matches = false
+				break
+			}
 		}
 		if matches {
 			return definition.TypeID, nil
@@ -1140,8 +1157,11 @@ func (b *builder) internUnionType(t sema.Type) (TypeID, error) {
 		case len(variant.PayloadFields) != 0:
 			resolved.Kind = UnionVariantFields
 			syntheticIdentity := fmt.Sprintf("%s#%d$payload", identity, index)
+			// The view keeps the name Sema gives it, which for a generic
+			// owner includes the concrete arguments.
+			payloadView := sema.FieldPayloadType(t, variant)
 			syntheticType := b.module.Types.Intern(Type{
-				Kind: TypeStruct, Name: t.Name + "." + variant.Name,
+				Kind: TypeStruct, Name: payloadView.Name,
 				Module: module, Identity: syntheticIdentity,
 			})
 			resolved.SyntheticPayloadStruct = syntheticType
@@ -1151,12 +1171,12 @@ func (b *builder) internUnionType(t sema.Type) (TypeID, error) {
 			if _, seen := b.semaTypes[syntheticType]; !seen {
 				// The payload is placed like the struct it denotes, also when
 				// it is reached through a Place of its own.
-				b.semaTypes[syntheticType] = sema.FieldPayloadType(t, variant)
+				b.semaTypes[syntheticType] = payloadView
 			}
 			syntheticSemaType := sema.Type{Kind: sema.StructType, Fields: variant.PayloadFields}
 			syntheticDefinition := StructDefinition{
 				TypeID: syntheticType, SymbolID: SymbolID(syntheticIdentity),
-				Name:                  t.Name + "." + variant.Name,
+				Name:                  payloadView.Name,
 				CopyClassification:    string(sema.CopyClassificationOf(syntheticSemaType)),
 				TriviallyDestructible: sema.TriviallyDestructible(syntheticSemaType),
 				Defaultable:           sema.IsDefaultable(syntheticSemaType),
@@ -1580,7 +1600,7 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		// A string or array literal bound to a named string or fixed array
 		// keeps the named identity.
 		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType || fact.Type.Kind == sema.ErrorRootType ||
-			fact.Type.Named && sema.IsStringValueType(fact.Type) || fb.namedArrayLiteral(stmt.Value, fact.Type) {
+			fact.Type.Named && sema.IsStringValueType(fact.Type) || fb.namedArrayLiteral(stmt.Value, fact.Type) || resultLiteral(stmt.Value) {
 			bindingType, err = fb.owner.internType(fact.Type)
 			if err != nil {
 				return err
@@ -1608,7 +1628,13 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 				return fb.declareOwnedStorage(stmt, fact.ID, registration, value, fact.Type)
 			}
 		}
-		if !fb.storageAllowed(value.typ) {
+		// A struct that holds a mutable reference or slice only moves, but has
+		// nothing to destroy: its storage needs no cleanup registration.
+		movesOnly := false
+		if definition, ok := fb.owner.structDefinition(value.typ); ok && fb.owner.lowersOwnership() {
+			movesOnly = definition.TriviallyDestructible
+		}
+		if !fb.storageAllowed(value.typ) && !movesOnly {
 			return fb.unsupported("non-trivial mutable local storage", stmt.Token)
 		}
 		id := fb.nextStorage
@@ -1706,6 +1732,9 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 		if handled, err := fb.assignOwnedField(stmt, member); handled {
 			return err
 		}
+	}
+	if handled, err := fb.replaceStatic(stmt); handled {
+		return err
 	}
 	if handled, err := fb.assignThroughPlace(stmt, nil); handled {
 		return err
@@ -2706,6 +2735,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			return fb.readOwnedStorage(e, fact.ID, owned)
 		}
 		if bind.storage != 0 {
+			if containsOwnedMutableSlice(fb.owner.module, bind.typ) && fb.owner.lowersOwnership() {
+				return fb.moveExclusiveHolder(e)
+			}
 			return fb.result(Operation{Kind: OpStorageLoad, Storage: bind.storage, Location: loc}, bind.typ), nil
 		}
 		if moved, handled, err := fb.moveOwnedLocal(e, fact.ID, builtValue{id: bind.value, typ: bind.typ}); handled {
@@ -2744,6 +2776,11 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 					return fb.buildDynamicArrayPayloadSize(e)
 				case "CKM-PTR-VALUE":
 					return builtValue{}, fb.unsupported("raw pointer to dynamic-array backing (P18-25 raw-pointer boundary)", e.Property.Token)
+				}
+			}
+			if resolved && fb.owner.maxPackage >= sliceLoweringPackage && (member.ID == "CKM-ISEMPTY-SLICE" || member.ID == "CKM-SIZEOF-VALUE") {
+				if source, typed := fb.owner.analyzer.ResolvedTypeOf(e.Object); typed && sourceSliceType(source) {
+					return fb.buildSliceExtentMember(e, source, member.ID == "CKM-SIZEOF-VALUE")
 				}
 			}
 			if resolved && member.ID == "CKM-PTR-VALUE" && fb.receiverIsStringValue(e.Object) {
@@ -2798,6 +2835,14 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 				if read, captured, err := fb.readCapturedField(e, plan); captured {
 					return read, err
 				}
+				if fb.owningStatic(fb.elementPathRoot(e)) {
+					// Static storage with owned parts is observed in place.
+					place, err := fb.elementChainPlace(e)
+					if err != nil {
+						return builtValue{}, err
+					}
+					return fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, typeID), nil
+				}
 				if owned, isOwned := fb.ownedStorageOf(e.Object); isOwned {
 					return fb.readOwnedStorageField(e, owned, plan)
 				}
@@ -2833,6 +2878,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 					default:
 						return builtValue{}, fb.unsupported("owned struct temporary field read cleanup (P17-40)", e.Token)
 					}
+				}
+				if read, handled, err := fb.readBesideExclusiveField(e, typeID); handled {
+					return read, err
 				}
 				source, err := fb.buildExpr(e.Object, 0)
 				if err != nil {
@@ -2901,7 +2949,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			return fb.buildNamedConversion(e, conversion)
 		}
 		if plan, resolved := fb.owner.analyzer.ResolvedNumericConversionPlanOf(e); resolved && len(e.Arguments) == 1 {
-			return fb.buildNumericConversion(e, plan)
+			return fb.buildNamedNumericConversion(e, plan)
 		}
 		if id, resolved := fb.owner.analyzer.ResolvedNumericStringConversionOf(e); resolved {
 			return fb.buildNumericStringConversion(e, id)
@@ -3032,7 +3080,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 //   - rules/mlir/semantic-ir/sec_semantic_ir_fixed_array_v1.md — "Array length"
 //   - rules/mlir/packages/sec-mlir-dialect_package17.md — §65 whole-array observation without copying
 func (fb *functionBuilder) buildFixedArrayLength(expr *ast.MemberExpression, resultType TypeID) (builtValue, error) {
-	receiverType, ok := fb.owner.analyzer.ResolvedTypeOf(expr.Object)
+	receiverType, ok := fb.observedType(expr.Object)
 	if !ok {
 		return builtValue{}, fmt.Errorf("fixed-array Len receiver has no resolved type")
 	}
@@ -3061,11 +3109,17 @@ func (fb *functionBuilder) buildFixedArrayLength(expr *ast.MemberExpression, res
 		// observation, so neither load nor copy a non-trivial owned array.
 		return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(length), Location: location(expr.Property.Token)}, resultType), nil
 	}
+	if holder, ok := expr.Object.(*ast.Identifier); ok {
+		if typ, known := fb.owner.analyzer.ResolvedTypeOf(holder); known && typ.Kind == sema.ReferenceType {
+			// The length is part of the referent's type; nothing is read.
+			return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(length), Location: location(expr.Property.Token)}, resultType), nil
+		}
+	}
 	arrayType, err := fb.owner.internType(receiverType)
 	if err != nil {
 		return builtValue{}, err
 	}
-	receiver, err := fb.buildExpr(expr.Object, arrayType)
+	receiver, err := fb.buildObservedValue(expr.Object, arrayType)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -3324,6 +3378,17 @@ func enumCaseIDByName(definition EnumDefinition, name string) (EnumCaseID, bool)
 		}
 	}
 	return 0, false
+}
+
+// resultLiteral reports `Ok(...)` or `Err(...)`, which takes its Result type
+// from where it is written.
+// Rules: rules/errors/errorhandling.md — § 5; rules/types/types.md — § 17.5.
+func resultLiteral(value ast.Expression) bool {
+	switch value.(type) {
+	case *ast.OkExpression, *ast.ErrExpression:
+		return true
+	}
+	return false
 }
 
 func (fb *functionBuilder) buildResultConstructor(value ast.Expression, resultType TypeID, okResult bool, loc Location) (builtValue, error) {
@@ -4021,7 +4086,10 @@ func (fb *functionBuilder) emitCheckedOperator(op Operation, resultType TypeID, 
 		if err != nil {
 			return builtValue{}, err
 		}
-		errorValue := fb.result(Operation{Kind: OpArithmeticErrorFromReason, Operands: []ValueID{failureReason.ID}, Location: op.Location}, errorType)
+		errorValue, err := fb.routedArithmeticError(point.ErrorType, errorType, failureReason.ID, expressionToken(source), op.Location)
+		if err != nil {
+			return builtValue{}, err
+		}
 		fb.routeFailure(source, errorValue, op.Location)
 	} else if arithmeticTry == nil {
 		fb.emit(Operation{Kind: OpArithmeticFailure, Operands: []ValueID{failureReason.ID}, FailureCategory: failureCategory(op), Operator: op.Operator, Location: op.Location})

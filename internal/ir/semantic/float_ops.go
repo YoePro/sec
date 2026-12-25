@@ -294,7 +294,7 @@ func (fb *functionBuilder) buildFloatCoreMember(result ast.Expression, member *a
 	if !ok {
 		return builtValue{}, false, nil
 	}
-	receiverType, typed := fb.owner.analyzer.ResolvedTypeOf(member.Object)
+	receiverType, typed := fb.observedType(member.Object)
 	if !typed || receiverType.Kind != sema.FloatType {
 		return builtValue{}, true, fb.unsupported("float core method without a resolved float receiver", member.Property.Token)
 	}
@@ -302,7 +302,7 @@ func (fb *functionBuilder) buildFloatCoreMember(result ast.Expression, member *a
 	if err != nil {
 		return builtValue{}, true, err
 	}
-	receiver, err := fb.buildExpr(member.Object, floatType)
+	receiver, err := fb.buildObservedValue(member.Object, floatType)
 	if err != nil {
 		return builtValue{}, true, err
 	}

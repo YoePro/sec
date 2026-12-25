@@ -118,6 +118,7 @@ fn Failure(error: ConversionError) int {
                     if kind == ContractKind.Unique && index == 4 { return 104 }
                     return 99
                 }
+                ContractError.Arithmetic(_) => { return 97 }
             }
         }
         _ => return 98

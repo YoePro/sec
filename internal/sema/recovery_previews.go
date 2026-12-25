@@ -66,7 +66,7 @@ func (a *Analyzer) recoveredPlaceType(expression ast.Expression) (Type, bool) {
 		if property, found := a.lookupResolvedProperty(owner, name); found {
 			reported := len(a.errors)
 			visible := a.checkPropertyVisibility(owner, property, expression.Property.Token)
-			a.errors = a.errors[:reported]
+			a.dropErrorsFrom(reported)
 			return property.Type, visible && !property.Static && property.HasGetter && property.Type.Kind != InvalidType
 		}
 	}
@@ -84,7 +84,7 @@ func (a *Analyzer) recordRecoveredConstruction(expression *ast.NewExpression) {
 	}
 	reported := len(a.errors)
 	target, ok := a.resolveType(expression.Type)
-	a.errors = a.errors[:reported]
+	a.dropErrorsFrom(reported)
 	if !ok || target.Kind == InvalidType || target.Kind == InterfaceType || isShapedMetadataLiteralName(target.Name) {
 		return
 	}

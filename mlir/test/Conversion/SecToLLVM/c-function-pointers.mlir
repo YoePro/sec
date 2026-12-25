@@ -8,9 +8,9 @@
 // that only calls the callable; its record ends with the lowering.
 // SEC: func.func private @[[BRIDGE:sec_fn_[0-9]+]](%{{.*}}: si16{{.*}}sec.abi = "C"
 // SEC: "sec.abi.callback_bridge"() <{adapter_revision = 1 : i32, attachment = "none", callee = @sec_fn_0
-// CHECK: llvm.func @sec_fn_1(%[[POINTER:.*]]: !llvm.ptr, %[[VALUE:.*]]: i16{{.*}}) -> i32
+// CHECK: llvm.func hidden @sec_fn_1(%[[POINTER:.*]]: !llvm.ptr, %[[VALUE:.*]]: i16{{.*}}) -> i32
 // CHECK: llvm.call %[[POINTER]](%[[VALUE]]) : !llvm.ptr, (i16 {llvm.signext}) -> i32
-// CHECK: llvm.func @sec_fn_3() -> !llvm.ptr
+// CHECK: llvm.func hidden @sec_fn_3() -> !llvm.ptr
 // CHECK: %[[ADDRESS:.*]] = llvm.mlir.addressof @[[BRIDGE:sec_fn_[0-9]+]] : !llvm.ptr
 // CHECK: llvm.return %[[ADDRESS]]
 // CHECK: llvm.func internal @[[BRIDGE]](%{{.*}}: i16 {llvm.signext}) -> i32

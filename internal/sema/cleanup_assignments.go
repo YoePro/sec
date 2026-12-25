@@ -218,10 +218,11 @@ func (a *Analyzer) recordOwnedFieldAssignment(stmt *ast.AssignmentStatement, pla
 		}
 	}
 	root, ok := a.rootPlace(place.Root)
-	if !ok || !mayRequireDestruction(root.Type) {
+	if !ok || !mayRequireDestruction(dereferenceType(root.Type)) {
 		return
 	}
-	if _, owned := a.ownedCleanupRegistrationForBinding(a.bindingIDs[sourceTokenLocation(root.RootToken)]); !owned {
+	// A method's receiver is owned by the caller and keeps its fields there.
+	if _, owned := a.ownedCleanupRegistrationForBinding(a.bindingIDs[sourceTokenLocation(root.RootToken)]); !owned && place.Root != "self" {
 		return
 	}
 	previous := CleanupPreviousAvailable

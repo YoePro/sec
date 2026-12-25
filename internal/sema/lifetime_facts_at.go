@@ -132,9 +132,15 @@ func knownReferenceStorage(storage StorageOrigin) bool {
 	return false
 }
 
-// noteArenaInvalidation retains a Reset/Release of a domain.
+// noteArenaInvalidation retains what ends an epoch or the whole domain.
+// Rules: rules/memory/arena.md — §§ 36, 38, 44.
 func (a *Analyzer) noteArenaInvalidation(kind ArenaEffectKind, domain string, source lexer.Token) {
-	if domain == "" || kind != ArenaEffectReset && kind != ArenaEffectRelease {
+	switch kind {
+	case ArenaEffectReset, ArenaEffectRelease, arenaEndDiscard, arenaEndReplace, arenaEndConsume, arenaEndScope:
+	default:
+		return
+	}
+	if domain == "" {
 		return
 	}
 	if a.arenaInvalidations == nil {
@@ -207,8 +213,13 @@ func (a *Analyzer) reportArenaUseAfterInvalidation(symbol Symbol, domain, arena 
 	what := "A Reset or Release of arena " + arena + " reached through a call"
 	if invalidation != nil {
 		operation := "Reset"
-		if invalidation.Kind == ArenaEffectRelease {
+		switch invalidation.Kind {
+		case ArenaEffectReset:
+		case ArenaEffectRelease:
 			operation = "Release"
+		default:
+			operation = string(invalidation.Kind)
+			err.Message = fmt.Sprintf("cannot use %s after the %s of arena %s", symbol.Name, operation, arena)
 		}
 		err.Related = []RelatedLocation{arenaRetentionLocation(invalidation.Source, operation+" of arena "+arena+" ends that epoch here")}
 		what = "The " + operation + " of arena " + arena + " at the related location"

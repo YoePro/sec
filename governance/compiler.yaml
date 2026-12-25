@@ -546,6 +546,9 @@ integrations:
       - internal/linking/reproducibility.go
       - internal/linking/dynamic_binding.go
     tests:
+      - internal/sema/static_reference_origins_test.go
+      - cmd/compiler/module_values_native_test.go
+      - cmd/compiler/binary_surface_test.go
       - internal/linking/driver_test.go
       - cmd/compiler/link_failure_diagnostics_test.go
       - cmd/compiler/build_invocation_test.go
@@ -618,6 +621,8 @@ integrations:
       - represent dynamic/provider ambiguity and interposition only when explicitly permitted by the selected LinkEnvironment
       - "2026-12-19 immutable module-level let of another module (static.md § 166; visibility.md): Sema resolves module.Name to the declaring module's let (inferModuleVariableMember) and rejects _name/__name from another module; Semantic IR emits OpStaticLoad of a per-unit copy named module::Name with the exact compile-time initializer. Native regression: TestModuleValuesAndDemandedImportsRun (testdata/build/native/module_values) runs cfg.LIMIT, rejects cfg._hidden and fails closed on cfg.Counter (mutable)"
       - "2026-12-19 demand-driven imported module units (linking.md §§ 13, 35): an imported module unit is built only for the functions the entry unit (and transitively other units) call; the driver iterates demand sets to a fixpoint, defers undemanded own functions in the Semantic IR builder (BuildOptions.Demanded) and runs the allocation readiness gate only on built declarations, so io.Println no longer fails on unrelated io.ReadAll allocation. Regression: TestModuleValuesAndDemandedImportsRun (cfg.Unused with dynamic-array Append is never built)"
+      - "Sec public visibility exports nothing (2026-12-25; linking.md §§ 12-14): every function and shared static that crosses object files has hidden visibility (sec-hide-module-symbols, last in --sec-lower-to-llvm), so the objects of one link still resolve it while the program exports only its process entry (TestSecDeclarationsAreNotExportedSymbols, module-linkage.mlir, shared-static.mlir)"
+      - "mutable statics and static return origins of another module (2026-12-25; static.md §§ 3, 5A, 14; lifetime_analysis.md § 28): a mutable module static is one linkonce definition shared by every object, and a returned reference names the declaring module and its static, so it never means a static of the same name in the caller; associated storage and storage declared later or without a written type work the same way (TestSharedStaticsAcrossModulesRunNatively, TestStaticReferencesAcrossModulesRun, TestReturnedStaticReferences)"
     partial:
       - "Object-unit strategy partial (2026-11-19): one object per Sec module is implemented. sec build compiles every transitively called imported module into its own object with module-independent sec_sym_<sha256(FunctionID)> symbols, private specializations get internal linkage, and the objects link. ModuleIdentity stays separate from object identity, and ModuleID/source_filename name the Sec module. Remaining: whole-program and LTO unit strategies and their selection."
     remaining:
@@ -628,7 +633,6 @@ integrations:
       - preserve provenance for project, FFI binding, initialization, shutdown, runtime, platform, and explicit-build link inputs
       - consume ProgramInitializationPlan and ProgramShutdownPlan requirements for startup objects, entry adapters, runtime/shutdown components, sections, and termination integration
       - represent symbol definitions and references using canonical native BinarySymbolIdentity or foreign linkage identity rather than source spelling
-      - ensure Sec public visibility does not automatically make a declaration a binary root or externally exported symbol
       - retain executable physical entry, generated startup chain, source-level main, required runtime/shutdown facilities, and platform retention roots
       - integrate static-storage reachability with deterministic static-destruction requirements so linker GC cannot remove storage required by ProgramShutdownPlan
       - retain compiler-generated callback thunks only through actual live callback contracts while preserving their address-based foreign reachability
@@ -651,7 +655,6 @@ integrations:
       - add deterministic symbol, archive, provider, reachability, dead-stripping, LTO, toolchain-materialization, search-path, artifact-verification, cross-compilation, and diagnostic regression tests
       - update repository-level implementation-status verification commands once the first canonical LinkPlan vertical slice is implemented
       - integrate requested debug level and placement, exact image/companion correlation, post-LTO mapping finalization, and safe strip policy under compiler.debug-information-v1
-      - "Moved from P15-42a (owner decision 2026-10-31), narrowed 2026-12-19: mutable statics and static return origins of another module still fail closed in Semantic IR (\"mutable static X.Y of another module\"); they need one externally linked definition in the owning unit plus external declarations in importing units. Immutable statics are done (see implemented)"
     verification:
       - command: go test -race ./internal/linking -count=1 -timeout=120s; go vet ./internal/linking; go test ./internal/traceability -count=1; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler -run "Test(DynamicBindingDiagnosticTransport|LinkFailureDiagnostics|BuildLinkFailureDiagnostics)$" -count=1 -v -timeout=120s
         result: "Passed 2026-12-02: complete linking race suite 12.304s, vet clean, traceability 0.322s, compiler diagnostic transport and all three real build link failure phases 6.239s without skips. Closed the entire explicit dynamic/provider ambiguity/interposition representation point: compiler.linking Remaining 32 to 31; compiler.yaml 98 to 97; Implemented +1, no new Partial. Existing SymbolResolutionPolicy accepts explicit environment-owned DynamicResolutionContracts for exact dynamic/platform provider routes. Loader lookup and interposition kinds retain contract ID, target model, origin and canonical eligible provider sets without selecting a runtime winner or interpreting list order. Ordinary policies infer no such model; contracts alone grant neither live imports nor independent import permission; native Sec identities cannot acquire foreign/platform provider ambiguity. Resolved and denied routes retain detached contract/version evidence, while ArtifactSymbolResolutionError now carries registered S1263 and Help through human/JSON CLI transport without fabricated source spans. Validation rejects unresolved/cross-environment/unknown/conflicting contracts and duplicate identities/routes; 40 provider permutations, concurrent reuse and input/output mutation prove determinism and ownership. Real installed Clang ELF acceptance ran: a consumer interposes a library hook as the explicitly modeled preemptible contract allows; forcing local library binding changes the program result, demonstrating why local-provider/whole-program assumptions are unsafe. This completes contract representation, not target qualification, loader realization, full LinkPlan/CLI production, optimizer consumption or whole-program proof; those remain separate owners. C fixtures do not grant Sec C-export syntax or registered target/ABI support."
@@ -777,6 +780,8 @@ integrations:
       - cmd/lsp/program_entry.go
       - internal/diagnostics/diagnostics.go
     tests:
+      - testdata/build/native/entry_cleanup.sec
+      - cmd/compiler/binary_surface_test.go
       - cmd/compiler/native_track_test.go
       - testdata/build/native/static_initialization.sec
       - internal/sema/program_plans_test.go
@@ -820,10 +825,10 @@ integrations:
       - "2026-11-12: entry cannot complete while owning unresolved structured child execution: a task or thread spawned in main and neither awaited, joined nor legally detached is rejected at main's scope exit, and a legal detach transfers the child to the detached-execution manager, which the plans require and shut down before every other facility (TestEntryCannotCompleteOwningChildExecution)."
       - "2026-11-12: NormalTermination and ForcedTermination are distinct plan paths (ProgramShutdownPlan.Terminations): normal termination is triggered by main returning (or the test harness completing) and runs entry cleanup, detached-execution shutdown, static destruction and runtime teardown as the Target has them; forced termination by root panic follows the resolved panic policy, the immediate trap of MD-101, guarantees no normal cleanup and ends in the process termination or firmware panic endpoint, so the plan never weakens the panic, destruction or platform rules (TestProgramTerminationPaths)."
       - "2026-11-12: deterministic static destruction is ordered from canonical dependency and use relations, never source or declaration order: when destroying static X runs code (the custom free of its type or of any owned field or payload type, and every callable reachable from it) that uses static Y, X is destroyed before Y; independent statics use canonical identity order, and a cyclic relation is S1231 `static destruction dependency cycle: main.Active -> main.Journal -> main.Active` instead of an arbitrary order (ProgramShutdownPlan.StaticDestructionOrder; internal/sema/static_destruction.go). It is integrated only as the profile allows: an `unsupported` capability rejects demanded destruction (S1232), and resolving `unresolved` capabilities stays with MD-034 (TestStaticDestructionOrderFollowsUse, TestVerifyProgramPlans)."
+      - "the physical entry is a generated adapter apart from source main (2026-12-25; initialization.md §§ 21, 23, 28): sec-lower-command-entry defines the C entry of the resolved target, calls source main by its semantic identity and maps the logical status to the target C int; targets without a linking stage are rejected before an entry is chosen (command-entry.mlir, TestEntryCleanupPrecedesShutdown, TestSecDeclarationsAreNotExportedSymbols)"
+      - "main-scope cleanup completes before shutdown (2026-12-25; initialization.md § 29): defers and owned locals of main run last to first inside source main, after the status is chosen and before the platform adapter continues (TestEntryCleanupPrecedesShutdown, entry_cleanup.sec)"
     remaining:
       - resolve the TargetProfile capability of every runtime facility (native threads, tasks/scheduler, detached execution, process support, static destruction) once profile families are resolved (MD-034); runtime requirements are already derived from the semantic program before lowering and heap allocation is resolved against the allocation profile
-      - generate or select physical platform entry adapters separately from source main using resolved target and ABI rules
-      - ensure ordinary main-scope defer and destruction cleanup finishes before ProgramShutdown
       - transfer legal detached execution to program shutdown ownership and cancel or clean it before dependent runtime teardown
       - materialize resolved plans in MLIR and platform lowering and treat late missing semantic runtime requirements as invariant failures
     verification:
@@ -977,7 +982,7 @@ integrations:
     remaining:
       - "static reference materialization (MD-081 applied; compile_time_evaluation.md §§ 28(6), 36(5)): represent a `ref S` static initializer as a typed symbolic reference target (never an evaluator address or a read of a mutable static), and materialize it through a target symbol/relocation selected by the CompilationPlan with a fail-closed materialization diagnostic when the target cannot represent it; Sema validation is implemented; Semantic IR rejects such statics explicitly until P15-42 static-held borrows and P24 reference lowering exist"
       - implement a canonical typed Semantic IR CTE execution service rather than relying only on AST/literal-specific constant evaluation
-      - allow dynamic owning collections transiently in CTE while rejecting static escape when the concrete type lacks defined materialization
+      - "allow dynamic owning collections transiently in CTE while rejecting static escape when the concrete type lacks defined materialization; the executor also still stops at a function that returns a reference, a consuming spread, owned elements in loops and packs, and a fallible init (2026-12-25)"
       - integrate CTE as a semantic service around typed Sema/Semantic IR and the Sec MLIR -> MLIR -> LLVM -> artifact pipeline
       - allow MLIR infrastructure reuse internally only when canonical Sec and target-plan semantics are preserved
       - audit every compiler-known Sec declaration for complete canonical declaration and owning module (rulebook A/B choices are MD-016)

@@ -1,0 +1,92 @@
+// Methods, references and moves into static storage that owns values.
+module main
+type R struct {
+    X: int,
+}
+
+let mut Freed := 0
+
+impl R {
+    free {
+        Freed += 1
+    }
+    fn Get() int {
+        return self.X
+    }
+    fn Bump() void {
+        self.X += 1
+    }
+}
+
+fn view(r: ref R) int {
+    return r.X
+}
+fn poke(r: ref mut R) void {
+    r.X = 50
+}
+
+type Tree union {
+    Leaf(R),
+    Empty,
+}
+
+let mut Cur := R { X: 1 }
+let mut Opt: Option[R] := None
+let mut T := Tree.Leaf(R { X: 9 })
+let Table: R[3] := [R { X: 1 }, R { X: 2 }, R { X: 3 }]
+
+type Reg struct {
+    X: int,
+}
+
+impl Reg {
+    static let mut Held := R { X: 70 }
+}
+
+fn main() int {
+    if Cur.Get() != 1 {
+        return 1
+    }
+    Cur.Bump()
+    if Cur.X != 2 || view(ref Cur) != 2 {
+        return 2
+    }
+    poke(ref mut Cur)
+    if Cur.X != 50 {
+        return 3
+    }
+    let next := R { X: 6 }
+    Cur <- next
+    if Cur.X != 6 || Freed != 1 {
+        return 4
+    }
+    Opt = Some(R { X: 1 })
+    if Freed != 1 {
+        return 5
+    }
+    Opt = Some(R { X: 2 })
+    if Freed != 2 {
+        return 6
+    }
+
+    T = Tree.Empty
+    if Freed != 3 {
+        return 10
+    }
+    let mut sum := 0
+    for i in 0..2 {
+        sum += Table[i].X
+    }
+    if sum != 6 {
+        return 11
+    }
+    Reg.Held.X = 71
+    Reg.Held = R { X: Reg.Held.X + 1 }
+    if Reg.Held.X != 72 || Freed != 4 {
+        return 12
+    }
+    if Table[1].Get() != 2 {
+        return 13
+    }
+    return 0
+}

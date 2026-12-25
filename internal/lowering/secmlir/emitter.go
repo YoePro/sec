@@ -3,8 +3,10 @@
 package secmlir
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"math/big"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -264,6 +266,9 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 		if len(function.ArenaDemand) != 0 {
 			e.out.WriteString(", sec.arena_demand_summary = " + arenaDemandAttribute(function.ArenaDemand))
 		}
+	}
+	if origin := function.SpecializationOrigin; origin != nil && e.schemaVersion >= callABISchema {
+		e.out.WriteString(", sec.specialization = " + specializationAttribute(origin))
 	}
 	if function.LinkName != "" {
 		fmt.Fprintf(&e.out, ", sec.link_name = %s", mlirString(function.LinkName))
@@ -581,12 +586,12 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		if err := e.emitResults(operation); err != nil {
 			return err
 		}
-		fmt.Fprintf(&e.out, "\"sec.static.load\"() <{global = @%s}> : () -> ", staticSymbol(operation.Static))
+		fmt.Fprintf(&e.out, "\"sec.static.load\"() <{global = @%s}> : () -> ", e.staticSymbol(operation.Static))
 		if err := e.emitResultTypes(operation.Results); err != nil {
 			return err
 		}
 	case semantic.OpStaticStore:
-		fmt.Fprintf(&e.out, "\"sec.static.store\"(%s) <{global = @%s}> : (", valueName(operation.Operands[0]), staticSymbol(operation.Static))
+		fmt.Fprintf(&e.out, "\"sec.static.store\"(%s) <{global = @%s}> : (", valueName(operation.Operands[0]), e.staticSymbol(operation.Static))
 		if err := e.emitOperandTypes(operation.Operands, values); err != nil {
 			return err
 		}
@@ -834,6 +839,13 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 	case semantic.OpEnumToInteger:
 		return e.emitUnarySemanticOperation(operation, "sec.enum.to_integer", values)
 	case semantic.OpEnumFromString:
+		if len(operation.ProvenStrings) != 0 && len(operation.Operands) == 1 && len(operation.Results) == 1 {
+			if err := e.emitResult(operation); err != nil {
+				return err
+			}
+			fmt.Fprintf(&e.out, "\"sec.enum.from_string\"(%s) <{proven = %s}> ", valueName(operation.Operands[0]), mlirStringList(operation.ProvenStrings))
+			return e.finishTypedOperation(operation, values)
+		}
 		return e.emitUnarySemanticOperation(operation, "sec.enum.from_string", values)
 	case semantic.OpEnumToString:
 		return e.emitUnarySemanticOperation(operation, "sec.enum.to_string", values)
@@ -935,7 +947,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		semantic.OpSliceReborrowShared, semantic.OpSliceReborrowMutable,
 		semantic.OpSliceCopyShared, semantic.OpSliceMoveMutable,
 		semantic.OpSliceLength, semantic.OpSliceFill, semantic.OpSliceIndexInBounds, semantic.OpSliceElementPlace,
-		semantic.OpStringViewBorrow, semantic.OpStringViewDecodeNext, semantic.OpStringViewByteLength:
+		semantic.OpStringViewBorrow, semantic.OpStringViewDecodeNext, semantic.OpStringViewByteLength, semantic.OpStringViewText:
 		return e.emitSlice(function, operation, values)
 	case semantic.OpPlaceValueRoot, semantic.OpPlaceStorageRoot, semantic.OpPlaceStaticRoot, semantic.OpPlaceField,
 		semantic.OpPlaceArrayIndexInBounds, semantic.OpPlaceArrayElement, semantic.OpPlaceUnionPayload,
@@ -1973,8 +1985,16 @@ func mlirString(value string) string {
 	return out.String()
 }
 
-// staticSymbol is the module-level symbol of one static storage location.
-func staticSymbol(id semantic.StaticID) string {
+// staticSymbol is the module-level symbol of one static storage location. A
+// shared location has the same symbol in every module's object, derived from
+// its canonical identity alone.
+// Rules: rules/compiler/linking.md — §§ 9, 19, 24.
+func (e *emitter) staticSymbol(id semantic.StaticID) string {
+	for _, static := range e.module.Statics {
+		if static.ID == id && static.Shared {
+			return fmt.Sprintf("sec_shared_%x", sha256.Sum256([]byte(static.Name)))
+		}
+	}
 	return fmt.Sprintf("sec_static_%d", id)
 }
 
@@ -1990,11 +2010,11 @@ func (e *emitter) emitStaticGlobal(static semantic.Static) error {
 	var initial string
 	components := ""
 	switch {
-	case static.Initializer.Aggregate:
+	case static.Initializer.Aggregate || static.Initializer.Register != 0:
 		// A struct's fields or a fixed array's elements, recursively
 		// (compile_time_evaluation.md § 32).
 		initial = "aggregate"
-		components = "sec.static_initializer = " + staticComponentsText(static.Initializer) + ", "
+		components = "sec.static_initializer = " + e.staticComponentsText(static.Initializer) + ", "
 	case static.Initializer.Integer != nil:
 		initial = static.Initializer.Integer.String()
 	case static.Initializer.Bool != nil:
@@ -2006,7 +2026,7 @@ func (e *emitter) emitStaticGlobal(static semantic.Static) error {
 		// A tagged value, enum case or string keeps its typed tree
 		// (compile_time_evaluation.md § 32(3); SVV-2).
 		initial = staticInitialKind(static.Initializer)
-		components = "sec.static_initializer = " + staticComponentsText(static.Initializer) + ", "
+		components = "sec.static_initializer = " + e.staticComponentsText(static.Initializer) + ", "
 	default:
 		return &UnsupportedLoweringError{Feature: "static storage without a scalar constant initializer"}
 	}
@@ -2014,8 +2034,11 @@ func (e *emitter) emitStaticGlobal(static semantic.Static) error {
 	if static.AddressTaken {
 		addressTaken = "sec.address_taken = true, "
 	}
+	if static.Shared {
+		addressTaken += "sec.shared_static = true, "
+	}
 	fmt.Fprintf(&e.out, "  \"sec.static.global\"() <{initial = %s, is_mutable = %t, sym_name = %s, type = %s}> {%s%ssec.source_name = %s, sec.static_id = %d : i32} : () -> ()\n",
-		mlirString(initial), static.Mutable, mlirString(staticSymbol(static.ID)), typ, addressTaken, components, mlirString(static.Name), static.ID)
+		mlirString(initial), static.Mutable, mlirString(e.staticSymbol(static.ID)), typ, addressTaken, components, mlirString(static.Name), static.ID)
 	return nil
 }
 
@@ -2023,14 +2046,16 @@ func (e *emitter) emitStaticGlobal(static semantic.Static) error {
 // array of typed leaves in declaration or index order.
 // Rules: rules/compiler/compile_time_evaluation.md — §32;
 // rules/mlir/sec_mlir_dialect.md — §44(3).
-func staticComponentsText(initializer semantic.StaticInitializer) string {
+func (e *emitter) staticComponentsText(initializer semantic.StaticInitializer) string {
 	switch {
 	case initializer.Aggregate:
 		parts := make([]string, len(initializer.Components))
 		for index, component := range initializer.Components {
-			parts[index] = staticComponentsText(component)
+			parts[index] = e.staticComponentsText(component)
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
+	case initializer.Register != 0:
+		return e.registerBytesText(initializer)
 	case initializer.Integer != nil:
 		return mlirString(initializer.Integer.String())
 	case initializer.Bool != nil:
@@ -2043,13 +2068,37 @@ func staticComponentsText(initializer semantic.StaticInitializer) string {
 		if initializer.Variant.Payload == nil {
 			return "{variant = " + mlirString(initializer.Variant.Name) + "}"
 		}
-		return "{payload = " + staticComponentsText(*initializer.Variant.Payload) + ", variant = " + mlirString(initializer.Variant.Name) + "}"
+		return "{payload = " + e.staticComponentsText(*initializer.Variant.Payload) + ", variant = " + mlirString(initializer.Variant.Name) + "}"
 	case initializer.Enum != nil:
 		return "{enum = " + mlirString(*initializer.Enum) + "}"
 	case initializer.String != nil:
 		return "{string = " + mlirString(*initializer.String) + "}"
 	}
 	return mlirString("")
+}
+
+// registerBytesText prints a register value as its stored bytes, in the
+// register's declared byte order or else the target's.
+// Rules: rules/memory/layout.md — § 17(6)-(8); rules/declarations/registers.md — § 8.
+func (e *emitter) registerBytesText(initializer semantic.StaticInitializer) string {
+	bigEndian, width := string(e.plan.Endianness) == "big", 0
+	for _, definition := range e.module.Registers {
+		if definition.TypeID == initializer.Register {
+			width = int(definition.Width)
+			if definition.ByteOrder != "" {
+				bigEndian = definition.ByteOrder == "big-endian"
+			}
+		}
+	}
+	bytes := initializer.Integer.FillBytes(make([]byte, (width+7)/8))
+	if !bigEndian {
+		slices.Reverse(bytes)
+	}
+	parts := make([]string, len(bytes))
+	for index, value := range bytes {
+		parts[index] = mlirString(strconv.Itoa(int(value)))
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }
 
 // staticInitialKind names a static's tree initializer kind in `initial`.

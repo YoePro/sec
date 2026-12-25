@@ -125,11 +125,16 @@ func (a *Analyzer) reportSharedReferenceWrite(token lexer.Token, reference ast.E
 }
 
 // referenceValueRoot finds the reference value a field or element path starts
-// from when no holder names it: a call returning a reference, or
+// from when no holder names it: a call or getter returning a reference, or
 // RawPtr.AsRef/AsRefMut. Its type carries the write authority of the path.
 // Rules: rules/memory/borrowing.md — §§ 14.4-14.5; rules/memory/raw_pointers.md — § 18A.
 func (a *Analyzer) referenceValueRoot(expr ast.Expression) (ast.Expression, Type, bool) {
 	for {
+		if a.propertyReadValue(expr) {
+			// The reference a getter returned (properties.md § 4).
+			typ := a.resolvedPropertyAccesses[expr].PropertyType
+			return expr, typ, typ.Kind == ReferenceType
+		}
 		switch step := expr.(type) {
 		case *ast.CallExpression:
 			typ, known := a.expressionTypes[step]
@@ -174,7 +179,7 @@ func (a *Analyzer) analyzeDereferenceAssignmentStatement(stmt *ast.AssignmentSta
 		return
 	}
 	place, placeOK := a.resolveDereferencePlace(target)
-	if placeOK && a.checkBorrowedMutationPlace(place, target.Token) {
+	if placeOK && a.checkAssignedMutation(stmt, referent, func() bool { return a.checkBorrowedMutationPlace(place, target.Token) }) {
 		return
 	}
 	if hasContracts(referent) {

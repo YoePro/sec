@@ -283,6 +283,10 @@ func verifySubobjectState(module *Module, fn *Function) error {
 	if err := verifyStaticOwnership(fn, definitions); err != nil {
 		return err
 	}
+	staged := map[StorageID]bool{}
+	for _, storage := range fn.Storages {
+		staged[storage.ID] = storage.Staged
+	}
 	for _, block := range fn.Blocks {
 		moved := map[string][]OwnedPath{}
 		for _, op := range block.Operations {
@@ -310,14 +314,16 @@ func verifySubobjectState(module *Module, fn *Function) error {
 			}
 			switch op.Kind {
 			case OpOwnMoveFromPlace, OpOwnCopyFromPlace, OpOwnReplacePlace:
-				if op.Kind == OpOwnReplacePlace && len(path) == 0 && op.Ownership.OldCleanup == 0 && op.Ownership.NewCleanup == 0 && !trivialDestruction(module, definitionsType(op.Operands[1], definitions, fn)) && !referentPlace(op.Operands[0], definitions) {
+				if op.Kind == OpOwnReplacePlace && len(path) == 0 && definitions[op.Operands[0]].Kind != OpPlaceStaticRoot && op.Ownership.OldCleanup == 0 && op.Ownership.NewCleanup == 0 && !trivialDestruction(module, definitionsType(op.Operands[1], definitions, fn)) && !referentPlace(op.Operands[0], definitions) {
 					return fmt.Errorf("own.replace-place of a whole owner needs its old and new cleanup actions; only a stored field keeps its owner's")
 				}
 				if previous, conflict := overlapping(); conflict {
 					return fmt.Errorf("%s of %s %s overlaps moved-out subobject %q", op.Kind, root, path, previous.String())
 				}
 				if op.Kind == OpOwnMoveFromPlace {
-					if len(path) > 0 {
+					// The instance an init builds has no custom free until it
+					// is complete (destruction.md § 14.3).
+					if step := definitions[definitions[op.Operands[0]].firstOperand()]; len(path) > 0 && !(step.Kind == OpPlaceStorageRoot && staged[step.Storage]) {
 						if err := partialMoveAllowed(module, op.Operands[0], definitions); err != nil {
 							return err
 						}
@@ -333,11 +339,20 @@ func verifySubobjectState(module *Module, fn *Function) error {
 				}
 				moved[root] = remaining
 			case OpOwnDestroyPlace:
+				var kept []OwnedPath
 				for _, previous := range moved[root] {
-					if len(previous) == 0 {
+					if !previous.overlaps(path) {
+						kept = append(kept, previous)
+						continue
+					}
+					if len(previous) <= len(path) {
+						if op.Ownership.IfOwned && len(path) != 0 {
+							continue
+						}
 						return fmt.Errorf("own.destroy-place of moved value %s", root)
 					}
-					if !containsOwnedPath(op.Ownership.Skipped, previous) {
+					// A skipped path is relative to the destroyed Place.
+					if !op.Ownership.IfOwned && !containsOwnedPath(op.Ownership.Skipped, previous[len(path):]) {
 						return fmt.Errorf("own.destroy-place of %s does not skip moved-out subobject %q", root, previous.String())
 					}
 				}
@@ -350,7 +365,10 @@ func verifySubobjectState(module *Module, fn *Function) error {
 						return fmt.Errorf("own.destroy-place skips subobjects through plan %q, which cannot skip", plan.ID)
 					}
 				}
-				delete(moved, root)
+				if len(path) != 0 {
+					kept = append(kept, path)
+				}
+				moved[root] = kept
 			}
 		}
 	}
@@ -425,4 +443,13 @@ func referentPlace(id ValueID, definitions map[ValueID]Operation) bool {
 			return false
 		}
 	}
+}
+
+// firstOperand is the Place an operation projects, or zero.
+// Rules: rules/compiler/semantic_ir.md — § 40.
+func (op Operation) firstOperand() ValueID {
+	if len(op.Operands) == 0 {
+		return 0
+	}
+	return op.Operands[0]
 }

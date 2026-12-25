@@ -8,20 +8,19 @@ import (
 	"sec/internal/parser"
 )
 
-// TestQualifyRemainingLocalReferences pins that sibling declarations of an
+// TestQualifyModule pins that sibling declarations of an
 // imported module are qualified from positions the frontends' hand-written
-// walkers miss: init bodies, `new T()`, collection literal element types,
+// walkers used to miss: init bodies, `new T()`, collection literal element types,
 // calls inside switch cases and enum member objects.
 // Rules: rules/projects/modules.md — §§3,8–9.
-func TestQualifyRemainingLocalReferences(t *testing.T) {
-	source := "module dep\n\nimpl Bag {\n    init() {\n        self._items = list[Item] {}\n        self._color = Color.Red\n    }\n\n" +
+func TestQualifyModule(t *testing.T) {
+	source := "module dep\n\ntype Bag struct {\n}\n\ntype Item struct {\n}\n\nenum Color {\n    Red\n}\n\nfn isSmall(value: int) bool {\n    return value < 3\n}\n\nimpl Bag {\n    init() {\n        self._items = list[Item] {}\n        self._color = Color.Red\n    }\n\n" +
 		"    fn Classify(value: int) int {\n        switch value {\n            case 1:\n                if isSmall(value) {\n                    return 1\n                }\n            default:\n                return 0\n        }\n        return 2\n    }\n}\n\n" +
 		"fn MakeBag() Bag {\n    return new Bag()\n}\n"
 	program := parser.New(lexer.NewWithFile(source, "dep/bag.sec")).ParseProgram()
-	locals := map[string]bool{"Bag": true, "Item": true, "Color": true}
-	QualifyRemainingLocalReferences(program.Statements, "dep", map[string]bool{"isSmall": true}, locals)
+	QualifyModule(program.Statements, "dep")
 	// A second run must not double-qualify.
-	QualifyRemainingLocalReferences(program.Statements, "dep", map[string]bool{"isSmall": true}, locals)
+	QualifyModule(program.Statements, "dep")
 
 	seen := map[string]bool{}
 	for _, stmt := range program.Statements {

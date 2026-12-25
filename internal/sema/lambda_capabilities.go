@@ -250,7 +250,7 @@ func (a *Analyzer) registerLambdaBorrowCaptures(holder string, lambda *ast.Lambd
 	if holder == "" || len(captures) == 0 {
 		return
 	}
-	origin := localReferenceOrigin{Contained: map[string]localReferenceOrigin{}}
+	origin := localReferenceOrigin{Contained: a.lambdaContainedOrigins(lambda)}
 	for _, capture := range captures {
 		kind := sharedBorrow
 		if capture.Mutable {
@@ -261,9 +261,11 @@ func (a *Analyzer) registerLambdaBorrowCaptures(holder string, lambda *ast.Lambd
 				Root: alternative.Root, Place: alternative, Holder: holder, Kind: kind, Token: capture.Token,
 			})
 		}
-		origin.Contained["."+capture.Name] = localReferenceOrigin{
-			Name: capture.Name, Token: capture.Token, Local: true, Mutable: capture.Mutable,
-			Place: clonePlace(capture.Place), HasPlace: true,
+	}
+	if symbol, known := a.symbols.lookup(holder); known && symbol.Type.Kind != FunctionType {
+		// An aggregate keeps the closure at the path that stored it.
+		if _, tracked := a.localRefContainers[holder]; tracked {
+			return
 		}
 	}
 	a.localRefContainers[holder] = origin
@@ -290,4 +292,43 @@ func (a *Analyzer) reportLambdaSelfReference(token lexer.Token, name string) boo
 		"A lambda cannot call itself through the binding it initializes; use a named function for direct recursion.",
 		"lambda cannot refer to %s, the binding its let is initializing; %s does not exist until the lambda value is created", name, name)
 	return true
+}
+
+// registerLambdaValueCaptures makes the holder of a closure borrow what the
+// references inside its by-value captures refer to. A captured owner whose
+// cleanup runs code may use them when the closure ends.
+// Rules: rules/memory/borrowing.md — §§ 8.1(7), 8.2(2)-(3); rules/declarations/lambda-functions.md — §§ 18, 23.
+func (a *Analyzer) registerLambdaValueCaptures(holder string, lambda *ast.LambdaExpression) {
+	if holder == "" {
+		return
+	}
+	for _, capture := range lambda.Captures {
+		if capture.Name == nil || capture.IsBorrow() {
+			continue
+		}
+		symbol, known := a.symbols.lookup(capture.Name.Value)
+		if !known {
+			continue
+		}
+		if typeCarriesReferenceOrigin(symbol.Type) {
+			if origin, tracked := a.localRefContainers[symbol.Name]; tracked {
+				a.registerBorrowFromReturnedOrigin(holder, origin, capture.Token)
+			}
+			continue
+		}
+		if !typeContainsReference(symbol.Type, map[string]bool{}) && !typeContainsFunction(symbol.Type, map[string]bool{}) {
+			continue
+		}
+		a.shareAggregateBorrows(symbol.Name, holder)
+		if !mayRequireDestruction(symbol.Type) {
+			continue
+		}
+		for _, records := range a.borrows {
+			for index := range records {
+				if records[index].Holder == holder {
+					records[index].Cleanup = true
+				}
+			}
+		}
+	}
 }

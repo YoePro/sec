@@ -18,6 +18,7 @@ fn Fails(error: ConversionError, wanted: ContractKind, index: uint) bool {
                 ContractError.Violation { Kind: kind, DeclarationIndex: declared } => {
                     return kind == wanted && declared == index
                 }
+                ContractError.Arithmetic(_) => return false
             }
         }
         _ => return false

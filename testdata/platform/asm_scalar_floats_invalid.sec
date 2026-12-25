@@ -1,0 +1,76 @@
+module main
+
+fn FloatInIntegerRegister(value: float32) int64 {
+    unsafe {
+        asm {
+            "nop"
+            inputs: rax(value)
+            outputs: rdx(result)
+        }
+        return result
+    }
+}
+
+fn IntegerInFloatRegister(value: uint64) int64 {
+    unsafe {
+        asm {
+            "nop"
+            inputs: xmm0(value)
+            outputs: rax(result)
+        }
+        return result
+    }
+}
+
+fn PointerInFloatRegister(value: RawPtr[byte]) int64 {
+    unsafe {
+        asm {
+            "nop"
+            inputs: xmm0(value)
+            outputs: rax(result)
+        }
+        return result
+    }
+}
+
+fn FloatOutputInIntegerRegister() float64 {
+    unsafe {
+        asm {
+            "nop"
+            outputs: rax(result)
+        }
+        return result
+    }
+}
+
+fn IntegerOutputInFloatRegister() int32 {
+    unsafe {
+        asm {
+            "nop"
+            outputs: xmm1(result)
+        }
+        return result
+    }
+}
+
+fn UnresolvedExtendedRegister(value: float64) int64 {
+    unsafe {
+        asm {
+            "nop"
+            inputs: xmm16(value)
+            outputs: rax(result)
+        }
+        return result
+    }
+}
+
+fn PlatformFloat(value: float) int64 {
+    unsafe {
+        asm {
+            "nop"
+            inputs: xmm0(value)
+            outputs: rax(result)
+        }
+        return result
+    }
+}

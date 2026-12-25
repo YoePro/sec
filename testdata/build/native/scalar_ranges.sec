@@ -1,0 +1,105 @@
+// Float and decimal ranges with an explicit step (flowcontrol_for.md §§ 26,
+// 28-29): direction, inclusive and exclusive ends, no accumulated float drift,
+// exact decimal progression, and no overflowing increment at the end.
+module main
+
+let Quarter: float := 0.25g
+
+fn Up() int {
+    let mut n := 0
+    for x in 0.0g..2.0g step 0.5g {
+        if x > 1.0g { n += 10 }
+        n += 1
+    }
+    return n
+}
+
+fn Down() int {
+    let mut n := 0
+    for x in 1.0g..<0.0g step -0.25g {
+        if x < 0.5g { continue }
+        n += 1
+    }
+    return n
+}
+
+fn Tenths() int {
+    // 0.1 added ten thousand times drifts away from 1000; the progression
+    // still reaches its end exactly once.
+    let mut n := 0
+    let mut last := 0.0g
+    for x in 0.0g..1000.0g step 0.1g {
+        n += 1
+        last = x
+    }
+    if last != 1000.0g { return -1 }
+    return n
+}
+
+fn Single(end: float32) int {
+    let mut n := 0
+    let start: float32 := 0.0g
+    for x in start..<end step 0.125g {
+        if x == 3.0g { break }
+        n += 1
+    }
+    return n
+}
+
+fn Named(limit: float) int {
+    let mut n := 0
+    for _ in 0.0g..limit step Quarter { n += 1 }
+    return n
+}
+
+fn Money() decimal {
+    let mut sum := 0m
+    for x in 0m..<1.0m step 0.1m { sum += x }
+    return sum
+}
+
+fn Countdown(from: decimal) int {
+    let mut n := 0
+    for x in from..-0.5m step -0.25m {
+        if x == 0m { n += 100 }
+        n += 1
+    }
+    return n
+}
+
+fn Edge() int {
+    let mut n := 0
+    for x in 9223372036854775805m..9223372036854775807m step 1m {
+        if x >= 9223372036854775805m { n += 1 }
+    }
+    return n
+}
+
+fn Wide() int {
+    let mut n := 0
+    for x in -9223372036854775807m..9223372036854775807m step 9223372036854775807m {
+        if x <= 9223372036854775807m { n += 1 }
+    }
+    return n
+}
+
+fn Empty(a: decimal, b: decimal, c: float, d: float) int {
+    let mut n := 0
+    for _ in a..b step 1m { n += 1 }
+    for _ in c..<d step 1.0g { n += 1 }
+    return n
+}
+
+fn main() int {
+    if Up() != 25 { return 1 }
+    if Down() != 3 { return 2 }
+    if Tenths() != 10001 { return 3 }
+    if Single(100.0g) != 24 { return 4 }
+    if Named(1.0g) != 5 { return 5 }
+    if Money() != 4.5m { return 6 }
+    if Countdown(0.5m) != 105 { return 7 }
+    if Edge() != 3 { return 8 }
+    if Wide() != 3 { return 9 }
+    if Empty(2m, 1m, 0.0g, 0.0g) != 0 { return 10 }
+    return 0
+}

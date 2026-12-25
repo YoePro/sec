@@ -57,7 +57,7 @@ func propertyWithAccessors(owner Type, declaration *ast.PropertyDeclaration, pro
 // rules/foundations/attributes.md — "Callable-body attachment (MD-030)".
 func (a *Analyzer) enterPropertyAccessor(target Type, name, kind string, attributes []*ast.Attribute, body *ast.BlockStatement) func() {
 	property, ok := lookupProperty(target, name)
-	if !ok || body == nil || a.summaryPass {
+	if !ok || body == nil {
 		return func() {}
 	}
 	function := property.GetterCallable
@@ -66,6 +66,11 @@ func (a *Analyzer) enterPropertyAccessor(target Type, name, kind string, attribu
 	}
 	if function == nil {
 		return func() {}
+	}
+	if a.summaryPass {
+		previous := a.currentFunctionMetadata
+		a.currentFunctionMetadata = *function
+		return func() { a.currentFunctionMetadata = previous }
 	}
 	id := a.callGraph.addCallable(*function)
 	if _, guaranteed := EffectiveGuaranteeOf(attributes, GuaranteeNoPanic); guaranteed {
@@ -93,6 +98,24 @@ func (a *Analyzer) enterPropertyAccessor(target Type, name, kind string, attribu
 // rules/analysis/call_graph.md — §§19–21,84–85.
 func (a *Analyzer) recordPropertyAccessorEffects(expr ast.Expression, property Property, kind ResolvedPropertyAccessKind) {
 	if a.summaryPass || !a.callGraphPathReachable || a.currentCallable == "" || a.callGraph == nil {
+		return
+	}
+	if parameter, ok := a.constraintPropertyOwner(property); ok {
+		if kind == PropertyRead || kind == PropertyCompoundUpdate {
+			a.recordConstraintAccessor(parameter, property, "get", expressionToken(expr))
+		}
+		if kind != PropertyRead {
+			a.recordConstraintAccessor(parameter, property, "set", expressionToken(expr))
+		}
+		return
+	}
+	if iface, ok := a.interfaceViewPropertyOwner(property); ok {
+		if kind == PropertyRead || kind == PropertyCompoundUpdate {
+			a.recordInterfaceAccessorCall(iface, property, property.GetterCallable, "get", expressionToken(expr))
+		}
+		if kind != PropertyRead {
+			a.recordInterfaceAccessorCall(iface, property, property.SetterCallable, "set", expressionToken(expr))
+		}
 		return
 	}
 	if kind == PropertyRead || kind == PropertyCompoundUpdate {

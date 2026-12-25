@@ -498,3 +498,201 @@ SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler \
   -run 'TestCompilerPlanIsolation|TestCompilerRequiredImplementationPath' \
   -count=1 -timeout=90s
 ```
+
+## Deterministic fault injection
+
+`RunFaultInjection` implements compiler_testing.md §§26,53–54 for test adapters.
+It first runs a fresh control and checks an independently authored structured
+oracle. A `FaultPlan` selects a domain, an adapter-owned site and its one-based
+occurrence. The control must actually reach that occurrence. The second run must
+reproduce the exact hook prefix up to the injection; only then does `Check`
+return `*InjectedFault`, exactly once. Failure-path cleanup may have a different
+trace after that point. Each run has a separate controller; no global flags,
+random host failures or source-language hooks are used.
+
+Domains are allocation, process, ipc, io, resource, mapping, peer and other.
+A hook name identifies an operation, not a program location or a new language
+rule. The adapter translates the typed injected error into the failure result of
+that operation. It must reset its state between runs, honor the supplied context,
+join workers before returning, and establish deterministic ordering for hooks
+from concurrent workers. The controller does not change scheduler semantics or
+turn an unsupported runtime facility into an implemented one.
+
+The observer receives no expected facts. It returns a completed
+`CompilerObservation`; its ordinary error channel is reserved for infrastructure
+failure. Expected operation failures are projected into explicit facts, including
+the outcome, state left after rollback and cleanup counts/order where relevant.
+Control and injected expectations use the shared `FactExpectation[CompilerFact]`
+oracle and must contain required facts. Their slices are snapshotted before
+execution. Merely returning from an operation or recording that the injector
+fired is not a semantic oracle. Correct injection plus wrong rollback facts must
+fail, including when both runs incorrectly agree.
+
+Unknown domains, malformed sites/occurrences, invalid or contradictory facts,
+missed injection, control-prefix drift, ignored invalid hooks, incomplete runs,
+panics and cancellation fail closed. Hook traces are bounded to 4096 visits;
+selected occurrences and facts are bounded too. Actual facts and traces are
+returned as detached evidence, including available observations on failure.
+Completed controllers cannot be reused. Context deadlines remain the observer's
+subprocess responsibility; the runner never abandons a still-running callback.
+
+`fault_injection_test.go` verifies all adapter domains, the second occurrence
+amid unrelated hooks, single-shot delivery, independent parallel cases, bounded
+traces, wrong oracles and broken observers. `internal/linking/` additionally
+exercises the real `RunDriver` transaction using an actual subprocess test
+double: selected launch failure or partial-output refusal must preserve previous
+artifact bytes and remove staging files. The ordinary control must publish new
+bytes. A deliberately incorrect rollback oracle must be rejected. These are
+shared-infrastructure and linker-boundary tests; they do not certify native Sec
+allocation, IPC or resource behavior without corresponding feature adapters.
+
+```sh
+go test ./internal/testsupport ./internal/linking -count=1
+go test -race ./internal/testsupport ./internal/linking \
+  -run 'Test(FaultInjection|LinkPublicationFaultInjection)' -count=1
+```
+
+## Inspectable matrix selection and execution
+
+`PlanCompilerSelection(suite, selectedCaseIDs)` is the shared case-selection
+boundary for compiler_testing.md §§44–54. It reuses `ExpandCompilerMatrix` and
+validates the whole suite, including excluded cases, before returning a bounded,
+detached plan. Both `RunCompilerSuite` and `RequireCompilerSuitePass` use this
+same authority; preview, execution and pass validation do not maintain separate
+case-selection models.
+
+The returned output schema is `sec.compiler-test-selection/v1`. `json.Marshal`
+exposes the complete plan, and `plan.String()` renders its human view. Both show
+selected and excluded case identities, fixture and owning contract, exact plan,
+Target/Variant/ABI, required implementation path and other relevant dimensions,
+capability prerequisites, obligations and selection/exclusion reasons. Case and
+cell ordering is stable under metadata and map permutation. Only the dimensions
+chosen by the owning obligation are expanded; no arbitrary global Cartesian
+product or host capability inference is added. A whole plan may contain at most
+16384 concrete cells; exceeding the limit fails without publishing a partial
+plan or dropping required work.
+
+A case excluded by explicit case selection retains its required matrix cells.
+This exclusion is scheduling metadata, not proof that its obligations became
+not-applicable. Likewise a ready cell is only a candidate for execution. The
+existing evidence graph retains not-run, blocked, not-applicable, failed, passed,
+intermittent and quarantined outcomes; missing, blocked or quarantined required
+executions cannot close an obligation. Selection output is not an executable
+certificate, a persistent cache or another source of target semantics.
+
+`TestCompilerMatrixSelectionConformance` connects the common plan and runner to
+actual parser/Sema executions. The same C-long fixture is checked on Linux
+AMD64, Windows AMD64, Linux ARM64 and Linux ARMv7 fixture plans, with independent
+LP64/LLP64/32-bit width and diagnostic-location expectations. Four applicable
+executions and four selector exclusions are inspected against the preview and
+fed into the shared obligation audit. Deliberately substituting the AMD64 LP64
+plan for every target must fail; dropping one required observation must also
+leave the obligation unsatisfied. This is frontend target/ABI evidence without
+cross-target execution, debug emission or a native-runtime capability claim.
+
+```sh
+go test ./internal/testsupport -count=1
+go test ./cmd/compiler -run '^TestCompilerMatrixSelectionConformance$' -count=1
+```
+
+## Unified regression selection, evidence and retirement
+
+`CompilerRegressionAudit` joins the existing `CorpusCatalog`, preserved
+`Regression` provenance, ordinary `CompilerSuite`, obligation bindings and
+actual per-cell histories (compiler_testing.md §§53–54,60,62–66,68–70).
+`FixtureRoot` is the repository-relative root used by suite fixtures, for
+example `testdata`. It is a logical input identity, not a local installation
+path. Each curated regression must have exactly one binding to its affected
+current obligations. Each obligation must include the preserved fixture with
+its current canonical oracle. Historical failure/fix descriptions do not act
+as execution results or override current rules.
+
+`PlanCompilerRegressionSelection` accepts historical regression IDs and maps
+them through these bindings to the ordinary `PlanCompilerSelection` authority.
+Controls required by the affected obligations remain included. The historical
+identity can survive a runner/test-layout refactoring without becoming a second
+duplicate fixture. Unknown or repeated selectors, unbound regressions and
+fixture/oracle drift fail before exposing a partial selection. Planning uses no
+execution history and never certifies a pass.
+
+`AuditCompilerRegressions` requires actual current evidence for the preserved
+input and all declared obligation cells. Missing, blocked, failed, intermittent
+or quarantined required runs remain gaps. A passed control alone cannot stand in
+for the preserved reproducer, even when both share an obligation. Returned
+provenance and obligation evidence are detached and deterministically ordered.
+This audits declared obligations; feature owners still review their sufficiency.
+
+`AuditCompilerRegressionRetirement` extends the existing retirement review by
+checking actual current-suite evidence. Its previous regression audit supplies
+the complete affected scope; the review cannot omit or rename an obligation.
+Replacement names must refer to current cases serving that obligation. Every
+named replacement needs applicable passing evidence, and the complete affected
+obligation must remain satisfied. An old satisfied flag, unknown/unrelated test,
+quarantine, unexecuted replacement or missing depth cannot silently authorize
+retirement. Returned gaps require review/tracking. The operation itself removes
+no corpus entries, fixtures or bug reports, and a legitimate canonical rule
+change need not preserve obsolete historical expectations.
+
+`TestReferenceStoreRegressionSuite` exercises the real BUG-000070 workflow:
+its unchanged historical identity maps to the existing valid/invalid
+reference-store fixtures at Interactive, Standard and Deep. Actual parser/Sema
+observations feed ordinary pass validation, regression auditing and hypothetical
+retirement checks. Removing one depth must leave both audits unsatisfied.
+`TestReferenceStoreRegressionReduction` still reduces the original 1490-byte
+fixture to 249 bytes while preserving the exact Sema/contract/invariant failure
+predicate. Unit tests additionally reject metadata drift and replacement-only
+claims. No real repository regression is retired by these tests.
+
+```sh
+go test ./internal/testsupport -run 'TestRegression' -count=1
+go test ./internal/sema \
+  -run '^TestReferenceStore(Lifetimes|RegressionReduction|RegressionSuite)$' -count=1
+```
+
+
+## Isolated implementation mutation campaigns
+
+`RunGoImplementationMutations` runs deliberate production-code faults against
+unchanged tests (compiler_testing.md mutation-testing requirements). Its Linux
+adapter creates a private snapshot of `go.mod`, optional `go.sum`, `internal/`
+and `testdata/`, including current working-copy inputs. It does not copy `sec/`
+or `manual/`. Symlinks and oversized snapshots are rejected. Only production
+Go files under the selected internal package may be mutated, and each edit must
+match exactly once. Go overlays change the compiler input without editing the
+shared checkout or the frozen test/oracle files.
+
+Each case first compiles and runs the unmodified baseline, then separately
+compiles and runs its mutant. Compilation uses `-trimpath`, read-only module
+metadata and a cleared overlay environment. The previous executable is removed
+before each build, so a package with no tests cannot reuse another case's binary.
+Framed `go tool test2json` events must identify the exact selected test and a
+complete package result. A mutation is killed only when that test fails with the
+specified assertion after a passing baseline. Skipped/missing tests, unrelated
+assertions, panic, malformed output, output limits and infrastructure failures
+cannot count as detections. Build errors and timeouts are separate outcomes.
+
+The runner requires an explicit deadline and phase budget, bounds output and
+snapshot sizes, and cancels Linux process groups. Other hosts explicitly lack
+this execution adapter. Evidence records the snapshot digest and verified Go
+tool identity. `AuditMutationResults` retains the existing review requirements:
+a survivor needs review and is never automatically equivalent; inconclusive
+runs do not establish coverage. This is not a mutation-score acceptance gate.
+
+`TestImplementationMutationCampaign` currently detects three actual source
+mutations: omitted layout padding, acceptance of an empty linked artifact, and
+bypassed Semantic IR verifier admission. Each has an independent existing test
+and a passing baseline. This initial evidence leaves the governance point
+Partial: ownership, borrowing, types/generics, effects, cleanup, atomics,
+physical ABI, target capabilities and further transactional classes still need
+applicable campaigns. No native Sec execution coverage is inferred from this
+Go implementation campaign.
+
+The opt-in self-test uses a tiny independent Go module to exercise killed,
+survived, unbuildable, skipped, wrong-assertion and missing-test outcomes. Normal
+tests additionally check event validation and process cancellation.
+
+```sh
+SEC_GO_MUTATION_SELFTEST=1 go test -race -p 1 ./internal/testsupport -count=1
+SEC_MUTATION_CAMPAIGN=1 go test -p 1 ./internal/testsupport \
+  -run '^TestImplementationMutationCampaign$' -count=1 -v
+```

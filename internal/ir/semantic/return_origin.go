@@ -50,11 +50,14 @@ func (fb *functionBuilder) returnOrigins(resolved sema.Function, decl *ast.Funct
 			}
 			origin.Kind = ReturnOriginReceiver
 		case sema.ReturnOriginStatic:
-			static, found := fb.owner.moduleStaticNamed(source.Static)
-			if !found {
-				return nil, fb.unsupported("returned reference to static storage of another module", decl.Token)
+			id, found, err := fb.owner.returnedStatic(source)
+			if err != nil {
+				return nil, err
 			}
-			origin.Kind, origin.Static = ReturnOriginStatic, static.ID
+			if !found {
+				return nil, fb.unsupported("returned reference to static storage of a generic type", decl.Token)
+			}
+			origin.Kind, origin.Static = ReturnOriginStatic, id
 		default:
 			// Addressed storage has no Semantic IR root yet (P15-42a).
 			return nil, fb.unsupported("returned reference to "+string(source.Kind)+" storage", decl.Token)
@@ -81,7 +84,7 @@ func (fb *functionBuilder) returnOrigins(resolved sema.Function, decl *ast.Funct
 			case sema.CanonicalProjectionSlice:
 				sequence, found := fb.owner.module.Types.Lookup(current)
 				text := found && (sequence.Kind == TypeString || sequence.Kind == TypeStringView)
-				if !found || sequence.Kind != TypeArray && sequence.Kind != TypeSharedSlice && sequence.Kind != TypeMutableSlice && !text {
+				if !found || sequence.Kind != TypeArray && sequence.Kind != TypeDynamicArray && sequence.Kind != TypeSharedSlice && sequence.Kind != TypeMutableSlice && !text {
 					return nil, fb.unsupported("returned slice range of a non-sequence", decl.Token)
 				}
 				step := ReturnOriginStep{Kind: ReturnOriginSlice, UnknownRange: true}
@@ -89,10 +92,10 @@ func (fb *functionBuilder) returnOrigins(resolved sema.Function, decl *ast.Funct
 					step.UnknownRange = false
 					step.Start, step.EndExclusive = cloneBigInt(projection.SliceStart), cloneBigInt(projection.SliceEnd)
 				}
-				// A full-open string range (`text[..]`) views the whole
+				// A full-open range of a string or an owning array views the whole
 				// source: like a full-open reborrow it keeps the existing
 				// path and only changes the carried type (MD-126).
-				fullOpen := text && projection.SliceEndOpen && projection.SliceEnd == nil && (projection.SliceStart == nil || projection.SliceStart.Sign() == 0)
+				fullOpen := (text || sequence.Kind == TypeDynamicArray) && projection.SliceEndOpen && projection.SliceEnd == nil && (projection.SliceStart == nil || projection.SliceStart.Sign() == 0)
 				if !fullOpen {
 					origin.Path = appendReturnOriginPath(origin.Path, []ReturnOriginStep{step})
 				}
@@ -119,12 +122,12 @@ func (fb *functionBuilder) returnOrigins(resolved sema.Function, decl *ast.Funct
 				}
 			case sema.CanonicalProjectionConstant, sema.CanonicalProjectionDynamic:
 				array, found := fb.owner.module.Types.Lookup(current)
-				slice := found && (array.Kind == TypeSharedSlice || array.Kind == TypeMutableSlice)
+				slice := found && (array.Kind == TypeSharedSlice || array.Kind == TypeMutableSlice || array.Kind == TypeDynamicArray)
 				if !found || array.Kind != TypeArray && !slice {
 					return nil, fb.unsupported("returned reference through an element of a non-array", decl.Token)
 				}
 				step := ReturnOriginStep{Kind: ReturnOriginElement}
-				// A slice element is bounds-checked at run time even for a
+				// A slice or dynamic-array element is bounds-checked at run time even for a
 				// constant index, so its origin stays the conservative [*]
 				// (P16 § 67).
 				if !slice && projection.Canonical() == sema.CanonicalProjectionConstant && projection.ConstantIndex != nil {
@@ -287,7 +290,7 @@ func traceReturnedReference(value ValueID, definitions map[ValueID]Operation, pa
 		case OpPlaceField:
 			reversed = append(reversed, ReturnOriginStep{Kind: ReturnOriginField, Field: op.StructField})
 			value = op.Operands[0]
-		case OpPlaceArrayElement:
+		case OpPlaceArrayElement, OpDynamicArrayElementPlace:
 			step := ReturnOriginStep{Kind: ReturnOriginElement}
 			if op.ArrayCheckKind == "proven-safe" && op.Integer != nil {
 				step.Index = op.Integer

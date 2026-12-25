@@ -46,7 +46,15 @@ func (a *Analyzer) inferImplicitImplProperty(expr *ast.Identifier) (Type, bool) 
 // Rules: rules/declarations/static.md — §§9,9.1;
 // rules/declarations/functions.md — §§22–23 (instance/static methods),19–20 (overloads).
 func (a *Analyzer) staticReceiverlessCandidates(call *ast.CallExpression, functions []Function) []Function {
-	if !a.currentFunctionMetadata.Static {
+	// `Type.Method()` names no value, so no scope supplies its receiver.
+	member, qualified := call.Callee.(*ast.MemberExpression)
+	if qualified {
+		// A unit function takes its quantity as an ordinary argument.
+		if _, unit := member.Object.(*ast.UnitReferenceExpression); unit {
+			return functions
+		}
+	}
+	if !a.currentFunctionMetadata.Static && !qualified {
 		return functions
 	}
 	allowed := make([]Function, 0, len(functions))
@@ -58,7 +66,11 @@ func (a *Analyzer) staticReceiverlessCandidates(call *ast.CallExpression, functi
 			allowed = append(allowed, function)
 		}
 	}
-	if len(functions) > 0 && len(allowed) == 0 {
+	if len(functions) > 0 && len(allowed) == 0 && !a.currentFunctionMetadata.Static {
+		a.addErrorAtTokenWithMetadata(member.Property.Token, diagnostics.StaticInstanceReceiverRequired,
+			"Call the method through a value of the type.",
+			"method %s requires an instance receiver", callExpressionName(call))
+	} else if len(functions) > 0 && len(allowed) == 0 {
 		a.addErrorAtTokenWithMetadata(callCalleeDefinitionToken(call), diagnostics.StaticInstanceReceiverRequired,
 			"Call the method through an instance passed to this function, or use an instance method when self is required.",
 			"method %s requires an instance receiver in static method %s", callExpressionName(call), a.currentFunctionMetadata.Name)
@@ -96,4 +108,34 @@ func allStaticFunctions(functions []Function) bool {
 		}
 	}
 	return len(functions) > 0
+}
+
+// reportStaticSelf rejects self in a static method or a static property,
+// neither of which has an instance.
+// Rules: rules/declarations/static.md — §§ 9, 11, 28.
+func (a *Analyzer) reportStaticSelf(token lexer.Token, name string) bool {
+	if name != "self" || !a.currentFunctionMetadata.Static {
+		return false
+	}
+	kind, member := "method", a.currentFunctionMetadata.Name
+	if property, accessor, ok := strings.Cut(a.currentFunctionName, "."); ok && (accessor == "get" || accessor == "set") {
+		kind, member = "property", property
+	}
+	member = member[strings.LastIndex(member, ".")+1:]
+	a.addErrorAtTokenWithMetadata(token, diagnostics.StaticInstanceReceiverRequired,
+		"Pass the instance as a parameter, or declare the member without static.",
+		"self cannot be used in static %s %s", kind, member)
+	return true
+}
+
+// reportTypeQualifiedField rejects an instance field reached through its type.
+// Rules: rules/declarations/static.md — § 8 "Static member access".
+func (a *Analyzer) reportTypeQualifiedField(token lexer.Token, owner Type, name string) bool {
+	if _, ok := lookupStructField(owner, name); !ok {
+		return false
+	}
+	a.addErrorAtTokenWithMetadata(token, diagnostics.StaticInstanceReceiverRequired,
+		"Read the field through a value of the type.",
+		"instance field %s.%s requires a value receiver", typeDisplayName(owner), name)
+	return true
 }

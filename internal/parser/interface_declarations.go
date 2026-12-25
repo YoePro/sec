@@ -152,7 +152,7 @@ func (p *Parser) parseInterfaceRequirement(stmt *ast.InterfaceDeclaration, docum
 				}
 				return false
 			} else {
-				p.addError("interface block may only contain method, property, event, and permitted associated requirements at %d:%d", p.curToken.Line, p.curToken.Column)
+				p.addError("interface block may only contain method, property and event requirements at %d:%d", p.curToken.Line, p.curToken.Column)
 			}
 			p.skipCurrentBlock()
 			return false
@@ -164,7 +164,7 @@ func (p *Parser) parseInterfaceRequirement(stmt *ast.InterfaceDeclaration, docum
 		stmt.Events = append(stmt.Events, event)
 		p.attachDocumentation(documentation, event)
 	default:
-		p.addError("interface block may only contain fn, property, and event requirements at %d:%d", p.curToken.Line, p.curToken.Column)
+		p.addError("interface block may only contain method, property and event requirements at %d:%d", p.curToken.Line, p.curToken.Column)
 		p.skipCurrentBlock()
 		return false
 	}

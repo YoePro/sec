@@ -1,0 +1,10 @@
+module store
+
+let mut _level := 30
+
+fn Level() ref int {
+    return ref _level
+}
+fn Raise() void {
+    _level += 1
+}

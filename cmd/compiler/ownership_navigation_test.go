@@ -34,7 +34,7 @@ func TestOwnershipNavigationCLI(t *testing.T) {
 					t.Fatal(occurrences)
 				}
 				for i, got := range occurrences {
-					if len(got.Related) != 2 || got.Related[0].Span.Start.Line != []int{4, 15}[i] || got.Related[1].Span.Start.Line != []int{5, 11}[i] || !strings.Contains(got.Related[1].Message.Text, "keeps authority live") || (i == 1 && !strings.Contains(got.Related[0].Message.Text, "previous loop iteration")) {
+					if len(got.Related) != 3 || !strings.Contains(got.Related[2].Message.Text, "is used here") || got.Related[0].Span.Start.Line != []int{4, 15}[i] || got.Related[1].Span.Start.Line != []int{5, 11}[i] || !strings.Contains(got.Related[1].Message.Text, "keeps authority live") || (i == 1 && !strings.Contains(got.Related[0].Message.Text, "previous loop iteration")) {
 						t.Fatal(got)
 					}
 				}

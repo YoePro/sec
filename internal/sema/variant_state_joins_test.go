@@ -9,7 +9,7 @@ import (
 // end of every continuing branch of an if, on every reachable break edge and
 // the condition-false exit of a while, or stored by a direct assignment of a
 // variant constructor holds after the join. A path without the proof, or an
-// intervening call, leaves the domain whole.
+// intervening call that can reach the binding, leaves the domain whole.
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_match.md — § 5 "Reachable-state exhaustiveness (MD-042)"
@@ -77,7 +77,7 @@ fn E(c: Choice) int {
 	if len(valid) != 0 {
 		t.Fatalf("unexpected errors: %v", valid)
 	}
-	prelude := "module main\n\nfn Log() void {\n}\n\n"
+	prelude := "module main\n\nfn Touch(x: ref mut Option[int]) void {\n    *x = None\n}\n\n"
 	cases := map[string]string{
 		"B1": `fn B1(o: Option[int], flag: bool) int {
     let mut x := o
@@ -130,7 +130,7 @@ fn E(c: Choice) int {
     if x is None {
         x = Some(2)
     }
-    Log()
+    Touch(ref mut x)
     match x {
         Some(v) => {
             return v

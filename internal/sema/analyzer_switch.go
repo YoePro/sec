@@ -136,6 +136,10 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 			a.applySwitchEntryMerge(itemMatches[0], itemMatches[1:]...)
 			bodyEntry = a.currentBranchAnalysisState()
 		}
+		condition := subjectlessCaseCondition(stmt, clause)
+		if a.refineConditionAvailability(condition, true) {
+			bodyEntry = a.currentBranchAnalysisState()
+		}
 		if fallthroughEntry != nil {
 			a.applySwitchEntryMerge(bodyEntry, *fallthroughEntry)
 		}
@@ -147,6 +151,9 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 			a.constInts = intersectConstInts(clauseConstants.before, fallthroughConstants)
 		} else {
 			clauseConstants.enter(a)
+		}
+		if condition, ok := a.switchMatchedStringCondition(stmt.Subject, clause); ok && fallthroughEntry == nil {
+			a.recordPathConditionFact(condition, true)
 		}
 		branch := a.analyzeSwitchCaseBody(clause.Body)
 		fallthroughReachable = bodyReachable && branch.fallsThrough
@@ -167,6 +174,7 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 			Continues:    branch.continues,
 		})
 		a.applyBranchAnalysisState(directEntry)
+		a.refineConditionAvailability(condition, false)
 		if branch.fallsThrough {
 			copy := branch
 			copy.continues = true
@@ -655,6 +663,19 @@ func (a *Analyzer) switchItemCondition(subject ast.Expression, item ast.SwitchCa
 		return &ast.InfixExpression{Token: item.Token, Left: subject, Operator: item.Operator, Right: item.Value}, true
 	}
 	return nil, false
+}
+
+// subjectlessCaseCondition returns the condition that alone decides a case of a
+// switch without a subject, or nil.
+// Rules: rules/control-flow/flowcontrol_switch.md — §12 "Subjectless switch".
+func subjectlessCaseCondition(stmt *ast.SwitchStatement, clause *ast.SwitchCase) ast.Expression {
+	if stmt.Subject != nil || clause.Default || len(clause.Items) != 1 {
+		return nil
+	}
+	if value, ok := clause.Items[0].(*ast.SwitchValueCase); ok {
+		return value.Value
+	}
+	return nil
 }
 
 // recordSwitchUnmatchedFacts records, for the path on which no alternative of

@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"strings"
 
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
@@ -27,7 +28,23 @@ func (a *Analyzer) addBorrowAuthorityConflict(place Place, token lexer.Token, re
 		help = fmt.Sprintf("%s is available (still owned), but %s. `is available` proves ownership presence, not borrow access authority.", place.String(), borrow)
 	}
 	help += " " + borrowOverlapExplanation(place, record)
-	help += " Use the granting reference where permitted, or end the conflicting borrow before accessing the owner."
+	if id == diagnostics.BorrowOwnershipEndConflict {
+		help += " The value cannot leave or end while a reference still needs it."
+	}
+	use, reason, required := a.requiredBorrowUse(record.Holder, token)
+	last := record.Holder
+	if symbol, bound := a.symbols.lookup(record.Holder); bound && !required {
+		if record.Cleanup || !endsBorrowAtLastUse(symbol.Type) {
+			help += fmt.Sprintf(" %s keeps its borrows until its scope ends, because ending it may use them.", record.Holder)
+		} else if use, reason, required = a.derivedBorrowUse(record.Holder, symbol, token); required {
+			last, _, _ = strings.Cut(reason, " ")
+		}
+	}
+	if required && !record.LoopCarried && !isDeferredUseKind(record.Kind) {
+		help += fmt.Sprintf(" Use the granting reference where permitted, or end the conflicting borrow first: move the last use of %s before this access.", last)
+	} else {
+		help += " Use the granting reference where permitted, or end the conflicting borrow before accessing the owner."
+	}
 	label := "borrow origin"
 	if record.LoopCarried {
 		label = "borrow origin from a previous loop iteration"
@@ -56,6 +73,12 @@ func (a *Analyzer) addBorrowAuthorityConflict(place Place, token lexer.Token, re
 			EndLine: holderEndLine, EndColumn: holderEndColumn,
 			Label: "borrow holder " + record.Holder + " keeps authority live",
 		})
+		if required {
+			endLine, endColumn := use.EndPosition()
+			diagnostic.Related = append(diagnostic.Related, RelatedLocation{
+				File: use.File, Line: use.Line, Column: use.Column, EndLine: endLine, EndColumn: endColumn, Label: reason,
+			})
+		}
 	}
 	a.appendError(diagnostic)
 }

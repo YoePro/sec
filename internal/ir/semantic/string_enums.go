@@ -49,7 +49,7 @@ func (fb *functionBuilder) buildStringEnumConversion(call *ast.CallExpression, c
 		return builtValue{}, err
 	}
 	if !conversion.Fallible {
-		return fb.result(Operation{Kind: OpEnumFromString, Operands: []ValueID{text.id}, Location: loc}, enumType), nil
+		return fb.result(Operation{Kind: OpEnumFromString, Operands: []ValueID{text.id}, ProvenStrings: conversion.ProvenStrings, Location: loc}, enumType), nil
 	}
 	result, resolved := fb.owner.module.Types.Lookup(resultType)
 	if !resolved || result.Kind != TypeResult {

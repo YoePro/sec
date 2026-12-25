@@ -17,6 +17,7 @@ import (
 // rules/analysis/closure_analysis.md — "Callable value flow".
 func (a *Analyzer) isolateDeferredFlowState() func() {
 	facts, versions := a.activeConditionFacts, a.conditionBindingVersions
+	callBarrier := a.conditionCallBarrier
 	proofBarrier, indexEpoch, headroomBarrier := a.conditionProofBarrier, a.arrayIndexMutationEpoch, a.arenaHeadroomBarrier
 	first, firstDepth := a.firstIterationConsts, a.firstIterationDepth
 	writes, incoming := a.nestedCallableWrites, a.incomingMoves
@@ -55,6 +56,7 @@ func (a *Analyzer) isolateDeferredFlowState() func() {
 	}
 	return func() {
 		a.activeConditionFacts, a.conditionBindingVersions = facts, versions
+		a.conditionCallBarrier = callBarrier
 		a.conditionProofBarrier, a.arrayIndexMutationEpoch, a.arenaHeadroomBarrier = proofBarrier, indexEpoch, headroomBarrier
 		a.firstIterationConsts, a.firstIterationDepth = first, firstDepth
 		a.nestedCallableWrites, a.incomingMoves = writes, incoming

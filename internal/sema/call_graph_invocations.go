@@ -10,10 +10,11 @@ import "sec/internal/ast"
 func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Function, dispatch CallDispatchKind, receiver Type, isMethodCall bool, contractReceiver Type) {
 	a.recordSpawnCallRequirements(functionTypeFromFunction(function), expr, function.Token)
 	execution, recordCall := a.callGraphExecutionForCall(expr)
+	constraintOwner, constraint := a.constraintCallOwner(function, receiver, isMethodCall)
 	if !a.summaryPass && a.callGraphPathReachable && recordCall {
 		if dispatch == CallDispatchInterface {
 			a.recordInterfaceGraphCall(contractReceiver, function, callCalleeDefinitionToken(expr), execution)
-		} else if !sameStackExecution(execution) && isMethodCall && dereferenceType(receiver).Kind == GenericType {
+		} else if !sameStackExecution(execution) && constraint {
 			// A template constraint is an open child target, not the
 			// empty abstract method body and not a parent panic source.
 			// Rules: rules/analysis/call_graph.md — "Open callable contract";
@@ -34,10 +35,10 @@ func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Fu
 		// Both generic constraints and borrowed views use the selected
 		// requirement's declared guarantees (interfaces.md §7 Amendment MD-053;
 		// monomorphization.md §§5.4,12.5), not stronger concrete facts.
-		if isMethodCall && dereferenceType(receiver).Kind == GenericType {
-			a.recordGenericConstraintCall(receiver, function, callCalleeDefinitionToken(expr), execution)
+		if constraint {
+			a.recordGenericConstraintCall(constraintOwner, function, callCalleeDefinitionToken(expr), execution)
 		}
-		if sameStackExecution(execution) && (dispatch == CallDispatchInterface || (isMethodCall && dereferenceType(receiver).Kind == GenericType)) {
+		if sameStackExecution(execution) && (dispatch == CallDispatchInterface || constraint) {
 			// MD-138: open dispatch invokes the declared member contract,
 			// regardless of whether a concrete implementation is discoverable.
 			a.recordCallableInvocationRequirements(functionTypeFromFunction(function), expr)

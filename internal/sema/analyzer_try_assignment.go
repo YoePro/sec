@@ -65,6 +65,13 @@ func (a *Analyzer) analyzeTryAssignmentStatement(stmt *ast.TryAssignmentStatemen
 		protectedFailures = append(protectedFailures, TryFailurePoint{Kind: TryFailureContract, ErrorType: a.types["ConversionError"], Expression: call, Token: call.Token})
 		a.commitTryFailurePoints(protectedFailures)
 	}
+	if _, compound := a.resolvedCompoundAssignments[stmt.Assignment]; compound && errorType.Name == "ContractError" && !a.summaryPass {
+		// The failure of the operator is ContractError.Arithmetic and that of
+		// a contract ContractError.Violation, so neither panics
+		// (contracts.md § 12(3), operators.md § 87(4)).
+		a.callGraph.removeEffect(a.currentCallable, EffectMayPanicArithmetic, stmt.Assignment.Token)
+		a.callGraph.removeEffect(a.currentCallable, EffectMayPanicContract, stmt.Assignment.Token)
+	}
 	sequenceElement := false
 	if target, indexed := stmt.Assignment.Target.(*ast.IndexExpression); indexed && errorType.Name == "IndexError" && a.sequenceElementTarget(target) {
 		// MD-124: the converted spatial check is a fallible error edge, not

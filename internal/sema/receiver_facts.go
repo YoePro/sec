@@ -111,9 +111,17 @@ func (a *Analyzer) recordReceiverReferencePlan(callee Function, receiver ast.Exp
 		return
 	}
 	if identifier, ok := receiver.(*ast.Identifier); ok {
-		if _, isSelf := a.implicitReceiverUses[identifier]; isSelf {
+		// A field named without `self.` is an ordinary receiver Place.
+		if use, implicit := a.implicitReceiverUses[identifier]; implicit && use.Self {
 			return
 		}
+	}
+	if index, ok := receiver.(*ast.IndexExpression); ok && !typeCarriesReferenceOrigin(a.expressionTypes[receiver]) {
+		use := ArrayIndexBorrow
+		if callee.ReceiverMutable {
+			use = ArrayIndexMutBorrow
+		}
+		a.setResolvedIndexUse(index, use)
 	}
 	place, ok := a.resolvePlace(receiver)
 	if !ok {
@@ -198,8 +206,11 @@ func statementMutablyBorrowsReceiver(stmt ast.Statement, memberNames map[string]
 		case *ast.MatchExpression:
 			if receiverRooted(node.Subject) {
 				for _, arm := range node.Arms {
-					if arm != nil && arm.Pattern != nil && arm.Pattern.Binding != nil && arm.Pattern.Binding.Mode == ast.MatchBindingMutableRef {
-						found = true
+					if arm == nil {
+						continue
+					}
+					for _, binding := range arm.Pattern.Bindings() {
+						found = found || binding.Mode == ast.MatchBindingMutableRef
 					}
 				}
 			}

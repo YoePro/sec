@@ -184,17 +184,32 @@ func (a *Analyzer) ResolvedMembershipEqualityOf(expr *ast.InfixExpression) (Reso
 	return part, ok
 }
 
-// fieldEqualityOperator resolves the normal `==` of one field type through
-// the ordinary operator resolution, on a detached expression whose facts are
-// removed again.
+// fieldEqualityOperator resolves the normal `==` of one field type.
 // Rules: rules/foundations/operators.md — § 51(5).
 func (a *Analyzer) fieldEqualityOperator(typ Type) (ResolvedOperator, bool) {
+	return a.sameTypeComparison(typ, "==")
+}
+
+// sameTypeComparison resolves a comparison of two values of one type through
+// the ordinary operator resolution, on a detached expression whose facts are
+// removed again.
+// Rules: rules/foundations/operators.md — § 51(5) and ordered comparison;
+// rules/control-flow/flowcontrol_switch.md — §§ 6, 8, 10.
+func (a *Analyzer) sameTypeComparison(typ Type, operator string) (ResolvedOperator, bool) {
+	return a.sameTypeOperator(typ, operator, Type{Name: "bool", Kind: BoolType})
+}
+
+// sameTypeOperator resolves an operator over two values of one type with the
+// given result, like sameTypeComparison.
+// Rules: rules/foundations/operators.md — § 51(5);
+// rules/control-flow/flowcontrol_for.md — § 28.
+func (a *Analyzer) sameTypeOperator(typ Type, operator string, result Type) (ResolvedOperator, bool) {
 	left, right := &ast.Identifier{}, &ast.Identifier{}
-	expr := &ast.InfixExpression{Left: left, Operator: "==", Right: right}
+	expr := &ast.InfixExpression{Left: left, Operator: operator, Right: right}
 	a.expressionTypes[left], a.expressionTypes[right] = typ, typ
 	defer delete(a.expressionTypes, left)
 	defer delete(a.expressionTypes, right)
-	a.recordResolvedOperator(expr, Type{Name: "bool", Kind: BoolType})
+	a.recordResolvedOperator(expr, result)
 	resolved, ok := a.resolvedOperators[expr]
 	delete(a.resolvedOperators, expr)
 	if ok && resolved.Kind != ResolvedStructCompareEQ {

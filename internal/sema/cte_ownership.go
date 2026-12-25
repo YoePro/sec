@@ -75,6 +75,9 @@ func ownedIdentities(value DefaultConstant, out []int) []int {
 	for _, name := range aggregate.Names {
 		out = ownedIdentities(aggregate.Fields[name], out)
 	}
+	for _, element := range aggregate.Elements {
+		out = ownedIdentities(element, out)
+	}
 	if aggregate.Payload != nil {
 		out = ownedIdentities(*aggregate.Payload, out)
 	}
@@ -222,7 +225,8 @@ func (x *cteExecutor) destroyBinding(frame *cteFrame, binding sourceTokenKey) {
 
 // destroyValue ends the ownership of a value (destruction.md §§ 7.2, 15.5):
 // a custom `free` body runs first, then the remaining owned fields are
-// destroyed in reverse declaration order and an active payload after them.
+// destroyed in reverse declaration order, elements in reverse index order,
+// and an active payload after them.
 // direct is false while destroying the parts of a container, so parts
 // moved out of it earlier are skipped.
 func (x *cteExecutor) destroyValue(value DefaultConstant, direct bool, at lexer.Token) {
@@ -244,6 +248,9 @@ func (x *cteExecutor) destroyValue(value DefaultConstant, direct bool, at lexer.
 	}
 	for index := len(aggregate.Names) - 1; index >= 0 && x.failure == nil; index-- {
 		x.destroyValue(aggregate.Fields[aggregate.Names[index]], false, at)
+	}
+	for index := len(aggregate.Elements) - 1; index >= 0 && x.failure == nil; index-- {
+		x.destroyValue(aggregate.Elements[index], false, at)
 	}
 	if aggregate.Payload != nil {
 		x.destroyValue(*aggregate.Payload, false, at)
@@ -320,6 +327,9 @@ func outermostOwners(value DefaultConstant, out []int) []int {
 	for _, name := range aggregate.Names {
 		out = outermostOwners(aggregate.Fields[name], out)
 	}
+	for _, element := range aggregate.Elements {
+		out = outermostOwners(element, out)
+	}
 	if aggregate.Payload != nil {
 		out = outermostOwners(*aggregate.Payload, out)
 	}
@@ -327,9 +337,12 @@ func outermostOwners(value DefaultConstant, out []int) []int {
 }
 
 // isPlaceExpression reports whether expr names storage (a binding or a
-// field path of one) rather than a temporary.
+// field or element path of one) rather than a temporary.
 func isPlaceExpression(expr ast.Expression) bool {
 	root, _ := memberPath(expr)
+	if indexed, ok := root.(*ast.IndexExpression); ok {
+		return isPlaceExpression(indexed.Left)
+	}
 	_, identifier := root.(*ast.Identifier)
 	return identifier
 }
@@ -374,7 +387,10 @@ func newCTEFrame(receiver *DefaultConstant) *cteFrame {
 // placeValue reads the current value of a local Place without executing a
 // move.
 func (x *cteExecutor) placeValue(target ast.Expression) (DefaultConstant, bool) {
-	root, path := memberPath(target)
+	root, path, ok := x.placePath(target)
+	if !ok {
+		return DefaultConstant{}, false
+	}
 	identifier, ok := root.(*ast.Identifier)
 	if !ok {
 		return DefaultConstant{}, false
@@ -388,7 +404,10 @@ func (x *cteExecutor) placeValue(target ast.Expression) (DefaultConstant, bool) 
 			return DefaultConstant{}, false
 		}
 		if alias, aliased := x.frame().aliases[declaration]; aliased {
-			aliasRoot, aliasPath := memberPath(alias)
+			aliasRoot, aliasPath, ok := x.placePath(alias)
+			if !ok {
+				return DefaultConstant{}, false
+			}
 			if _, ok := aliasRoot.(*ast.Identifier); ok {
 				value, ok := x.placeValue(aliasRoot)
 				if !ok {
@@ -410,6 +429,10 @@ func fieldAtPath(value DefaultConstant, path []string) (DefaultConstant, bool) {
 	for _, name := range path {
 		if value.Aggregate == nil {
 			return DefaultConstant{}, false
+		}
+		if index, element := elementAt(value, name); element {
+			value = value.Aggregate.Elements[index]
+			continue
 		}
 		field, ok := value.Aggregate.Fields[name]
 		if !ok {
@@ -447,6 +470,9 @@ func (x *cteExecutor) destroyReplaced(old, replacement DefaultConstant, at lexer
 		}
 		for _, name := range aggregate.Names {
 			walk(aggregate.Fields[name])
+		}
+		for _, element := range aggregate.Elements {
+			walk(element)
 		}
 		if aggregate.Payload != nil {
 			walk(*aggregate.Payload)

@@ -31,7 +31,7 @@ func TestStaticReceiverIsolationLSP(t *testing.T) {
 				}
 			}
 		}
-		if name == "receiver_valid" && errors != 0 || name == "receiver_invalid" && (errors != 13 || guards != 7) {
+		if name == "receiver_valid" && errors != 0 || name == "receiver_invalid" && (errors != 13 || guards != 9) {
 			t.Fatalf("%s: %+v", name, values)
 		}
 	}

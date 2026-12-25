@@ -30,6 +30,7 @@ func (a *Analyzer) recordResolvedPropertyRead(expr ast.Expression, owner Type, p
 		return false
 	}
 	a.recordResolvedPropertyAccess(expr, owner, property, PropertyRead, "")
+	a.recordPropertyReferenceOrigin(expr, property)
 	return true
 }
 
@@ -58,6 +59,7 @@ func (a *Analyzer) recordResolvedPropertyAccess(expr ast.Expression, owner Type,
 	a.recordRegisterPropertyAccess(expr, owner, property, kind)
 	a.recordPropertyAccessorEffects(expr, property, kind)
 	a.recordPropertyReceiver(expr, property, kind)
+	a.recordStructuralAccessor(expr, property, kind)
 	a.resolvedPropertyAccesses[expr] = ResolvedPropertyAccess{
 		Kind:         kind,
 		OwnerType:    owner,
@@ -82,6 +84,9 @@ func (a *Analyzer) propertyOwnerForMember(expr *ast.MemberExpression, static boo
 			if owner, exists := a.types[a.resolveTypeName(path)]; exists {
 				return owner
 			}
+		}
+		if owner, ok := a.genericParameterOwner(expr.Object); ok {
+			return owner
 		}
 		return Type{}
 	}

@@ -452,7 +452,7 @@ impl File {
 
         let mut read := 0u
         while read < buffer.Len {
-            match _readFd(self.fd, ref mut buffer[int(read)..]) {
+            match _readFd(self.fd, ref mut buffer[read..]) {
                 Err(error) => {
                     if error != IOErrorLegacy.Interrupted {
                         return Err(error)
@@ -487,7 +487,7 @@ impl File {
 
         let mut written := 0u
         while written < data.Len {
-            match _writeFd(self.fd, ref data[int(written)..]) {
+            match _writeFd(self.fd, ref data[written..]) {
                 Err(error) => {
                     if error != IOErrorLegacy.Interrupted {
                         return Err(error)
@@ -600,7 +600,7 @@ impl File {
 
         let mut read := 0u
         while read < buffer.Len {
-            match _readFd(self.fd, ref mut buffer[int(read)..]) {
+            match _readFd(self.fd, ref mut buffer[read..]) {
                 Err(error) => {
                     if error != IOErrorLegacy.Interrupted {
                         return Err(error)
@@ -778,7 +778,7 @@ fn _readDirectoryIntoOpen(directory: ref mut Directory, entries: ref mut Directo
                     discard entry
                     return Err(IOErrorLegacy.TooLarge)
                 }
-                entries[int(count)] = entry
+                entries[count] = entry
                 count += 1
             }
             None => return Ok(count)

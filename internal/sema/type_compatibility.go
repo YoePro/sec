@@ -99,7 +99,9 @@ func canInitialize(target Type, value Type, expr ast.Expression) bool {
 		return target.Kind == UnionType && value.Kind == UnionType && sameConcreteType(target, value)
 	}
 
-	if len(target.TypeArgs) > 0 || len(value.TypeArgs) > 0 {
+	// An instance of a generic named scalar follows the named-type rules below
+	// (generics.md § 5.3); every other generic instance needs type identity.
+	if (len(target.TypeArgs) > 0 || len(value.TypeArgs) > 0) && !isNamedScalar(target) && !isNamedScalar(value) {
 		return sameConcreteType(target, value)
 	}
 
@@ -153,6 +155,20 @@ func canInitialize(target Type, value Type, expr ast.Expression) bool {
 		return true
 	}
 
+	return false
+}
+
+// isNamedScalar reports a named type whose carrier is a scalar or a string,
+// including an instance of a generic one such as Id[User].
+// Rules: rules/declarations/generics.md — § 5.3; rules/types/types.md — "Named types".
+func isNamedScalar(typ Type) bool {
+	if !typ.Named {
+		return false
+	}
+	switch typ.Kind {
+	case BoolType, CharType, RuneType, StringType, IntType, UintType, FloatType, DecimalType:
+		return true
+	}
 	return false
 }
 

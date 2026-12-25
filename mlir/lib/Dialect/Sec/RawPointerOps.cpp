@@ -55,6 +55,16 @@ unsigned amd64RegisterWidth(StringRef name) {
       .Default(0);
 }
 
+// Baseline amd64 scalar SSE locations (§§18-20,22,24,28): f32/f64 occupy
+// only their scalar representation in the 128-bit container. xmm16+ need
+// separately resolved ISA features; no Sec vector operand is introduced.
+bool amd64ScalarFloatRegister(StringRef name) {
+  return llvm::StringSwitch<bool>(name)
+      .Cases({"xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"}, true)
+      .Cases({"xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"}, true)
+      .Default(false);
+}
+
 // The logical width of a direct register operand: a fixed-width integer or
 // a raw pointer at the plan's pointer width. Target-sized int/uint are not
 // fixed-width operands (§ 25); 0 marks any other type (§§ 22, 26).
@@ -75,11 +85,19 @@ LogicalResult verifyRegisters(AsmOp op, ArrayAttr registers, TypeRange types, St
   llvm::StringSet<> seen;
   for (auto [attribute, type] : llvm::zip_equal(registers, types)) {
     StringRef name = cast<StringAttr>(attribute).getValue();
+    if (!seen.insert(name).second)
+      return op.emitOpError() << role << " register '" << name << "' is listed twice";
+    if (amd64ScalarFloatRegister(name)) {
+      if (!type.isF32() && !type.isF64())
+        return op.emitOpError() << role << " " << name << " requires float32 or float64, not " << type;
+      continue;
+    }
+    if (isa<mlir::FloatType>(type))
+      return op.emitOpError() << role << " " << name << " cannot carry " << type
+                              << "; amd64 floating-point operands require a scalar XMM register";
     unsigned width = amd64RegisterWidth(name);
     if (width == 0)
       return op.emitOpError() << role << " register '" << name << "' is not a general-purpose register of linux/amd64";
-    if (!seen.insert(name).second)
-      return op.emitOpError() << role << " register '" << name << "' is listed twice";
     if (isa<IntType, UIntType>(type))
       return op.emitOpError() << role << " " << name << " uses target-sized " << type
                               << "; asm operands are fixed-width integers or RawPtr (inline_assembly.md § 25)";
@@ -196,9 +214,9 @@ LogicalResult requireScalarRawPointer(Operation *op, Type type) {
 }
 } // namespace
 
-// The contract is resolved against the module's target: every register is a
-// known register of the target, each operand has exactly its register's
-// width, and each clobber is a known register, "memory" or "flags".
+// The contract is resolved against the module's target: integers and pointers
+// have exactly their general-register width, scalar f32/f64 use the baseline
+// XMM class, and each clobber is a known register, "memory" or "flags".
 LogicalResult AsmOp::verify() {
   if (failed(requireRawPointerSchema(*this, "inline asm operations")))
     return failure();
@@ -217,7 +235,7 @@ LogicalResult AsmOp::verify() {
   llvm::StringSet<> seen;
   for (Attribute attribute : getClobbers()) {
     StringRef name = cast<StringAttr>(attribute).getValue();
-    if (name != "memory" && name != "flags" && amd64RegisterWidth(name) == 0)
+    if (name != "memory" && name != "flags" && amd64RegisterWidth(name) == 0 && !amd64ScalarFloatRegister(name))
       return emitOpError() << "clobber '" << name << "' is not a register of linux/amd64, memory or flags";
     if (!seen.insert(name).second)
       return emitOpError() << "clobber '" << name << "' is listed twice";

@@ -15,7 +15,7 @@ import (
 // rules/control-flow/flowcontrol_if.md — branch joins.
 func (a *Analyzer) activeProofFact(fact ResolvedConditionFact) activeConditionFact {
 	active := activeConditionFact{fact: fact, epoch: a.arrayIndexMutationEpoch,
-		proofTracked: true, proofBarrier: a.conditionProofBarrier, bindingVersions: map[string]uint64{}}
+		proofTracked: true, proofBarrier: a.conditionProofBarrier, callBarrier: a.conditionCallBarrier, bindingVersions: map[string]uint64{}}
 	walkASTValue(reflect.ValueOf(fact.Condition), func(node any) {
 		if id, ok := node.(*ast.Identifier); ok {
 			if _, exists := a.symbols.lookup(id.Value); exists {
@@ -34,7 +34,12 @@ func (a *Analyzer) assertionFactValid(active activeConditionFact) bool {
 		return active.epoch == a.arrayIndexMutationEpoch
 	}
 	if active.proofBarrier != a.conditionProofBarrier {
-		return false
+		// Only calls ran since the fact was recorded, and none of them can
+		// write a binding the fact reads.
+		onlyCalls := a.conditionProofBarrier-active.proofBarrier == a.conditionCallBarrier-active.callBarrier
+		if !onlyCalls || !a.callIndependentCondition(active.fact.Condition) {
+			return false
+		}
 	}
 	for name, version := range active.bindingVersions {
 		if a.conditionBindingVersions[name] != version {
@@ -73,10 +78,16 @@ func (a *Analyzer) invalidateAssignmentProofFacts(stmt *ast.AssignmentStatement)
 		a.arenaHeadroomBarrier++
 		return
 	}
+	a.advanceBindingProofVersion(id.Value)
+}
+
+// advanceBindingProofVersion ends every proof fact that reads the binding.
+// Rules: rules/errors/panic.md — §15.8(1).
+func (a *Analyzer) advanceBindingProofVersion(name string) {
 	if a.conditionBindingVersions == nil {
 		a.conditionBindingVersions = map[string]uint64{}
 	}
-	a.conditionBindingVersions[id.Value]++
+	a.conditionBindingVersions[name]++
 }
 
 // invalidateCallProofFacts prevents a comparison surviving a call that may
@@ -86,10 +97,100 @@ func (a *Analyzer) invalidateAssignmentProofFacts(stmt *ast.AssignmentStatement)
 func (a *Analyzer) invalidateCallProofFacts(call *ast.CallExpression) {
 	if call != nil && !a.isExplicitConversionExpression(call) {
 		a.conditionProofBarrier++
+		a.conditionCallBarrier++
+		if member, ok := call.Callee.(*ast.MemberExpression); ok && member != nil {
+			resolved, known := a.resolvedCalls[call]
+			if !known || resolved.Function.ReceiverMutable {
+				if root, ok := expressionRootName(member.Object); ok {
+					a.advanceBindingProofVersion(root)
+				}
+			}
+		}
+		a.advanceImplicitlyBorrowedArguments(call)
 		if !a.isArenaEpochPreservingCall(call) {
 			a.arenaHeadroomBarrier++
 		}
 	}
+}
+
+// advanceImplicitlyBorrowedArguments ends the facts of every binding the call
+// can write through a `ref mut` parameter. The borrow needs no marker at the
+// call, so the selected parameter decides; an argument with no known single
+// parameter counts as borrowed.
+// Rules: rules/memory/borrowing.md — § 15.2(3); rules/errors/panic.md — §15.8(1).
+func (a *Analyzer) advanceImplicitlyBorrowedArguments(call *ast.CallExpression) {
+	resolved, known := a.resolvedCalls[call]
+	parameters := resolved.Function.Parameters
+	positional := known && resolved.Function.GenericTypePack == "" && len(parameters) == len(call.Arguments)
+	for index, argument := range call.Arguments {
+		if positional {
+			parameter := parameters[index]
+			if !parameter.MutableRef && !(parameter.Type.Kind == ReferenceType && parameter.Type.ReferenceMutable) && !parameter.Variadic {
+				continue
+			}
+		}
+		if root, ok := expressionRootName(argument); ok {
+			a.advanceBindingProofVersion(root)
+		}
+	}
+}
+
+// callIndependentCondition reports a condition no call can change without
+// naming one of its bindings: every read is a local or parameter whose only
+// writes are direct assignments and mutable receiver calls, both of which
+// advance its version. The binding holds the tested variant or scalar itself,
+// never a reference to it.
+//
+// Rules:
+//   - rules/declarations/unions.md — §§8.1, 8.3
+//   - rules/errors/panic.md — §15.8(1)
+//   - rules/memory/borrowing.md — mutation authority
+func (a *Analyzer) callIndependentCondition(condition ast.Expression) bool {
+	switch condition := condition.(type) {
+	case *ast.IntegerLiteral, *ast.FloatLiteral, *ast.BooleanLiteral, *ast.CharLiteral, *ast.StringLiteral:
+		return true
+	case *ast.Identifier:
+		symbol, private := a.callPrivateBinding(condition)
+		if !private {
+			return false
+		}
+		switch symbol.Type.Kind {
+		case IntType, UintType, FloatType, DecimalType, BoolType, CharType, RuneType, EnumType, StringType:
+			return true
+		}
+		return false
+	case *ast.PrefixExpression:
+		return condition != nil && condition.Operator != "&" && condition.Operator != "*" && a.callIndependentCondition(condition.Right)
+	case *ast.InfixExpression:
+		return condition != nil && a.callIndependentCondition(condition.Left) && a.callIndependentCondition(condition.Right)
+	case *ast.StateTestExpression:
+		if condition == nil {
+			return false
+		}
+		_, private := a.callPrivateBinding(condition.Subject)
+		return private
+	case *ast.MatchExpression:
+		test, absence := optionAbsenceStateTest(condition)
+		return absence && a.callIndependentCondition(test)
+	}
+	return false
+}
+
+// callPrivateBinding resolves an identifier to a local or parameter that no
+// call can write unless the call names it (versionTrackedBindingsOf).
+// Rules: rules/compiler/compiler_analysis.md — §§ 14, 18(2).
+func (a *Analyzer) callPrivateBinding(expression ast.Expression) (Symbol, bool) {
+	identifier, ok := expression.(*ast.Identifier)
+	if !ok || identifier == nil || !a.currentVersionTrackedBindings[identifier.Value] {
+		return Symbol{}, false
+	}
+	symbol, exists := a.symbols.lookup(identifier.Value)
+	if !exists || symbol.Volatile || symbol.Addressed || symbol.ImplicitMember || symbol.Module != "" ||
+		!symbol.Local && !symbol.Parameter || symbol.Type.Kind == ReferenceType ||
+		symbol.Storage == StorageOriginStatic || symbol.Storage == StorageOriginThreadLocal {
+		return Symbol{}, false
+	}
+	return symbol, true
 }
 
 // activeConditionFact adds mutation-generation validity to the public
@@ -99,6 +200,7 @@ type activeConditionFact struct {
 	epoch           uint64
 	proofTracked    bool
 	proofBarrier    uint64
+	callBarrier     uint64
 	bindingVersions map[string]uint64
 	// resultBinding and resultState carry a Result state fact ("Ok" or
 	// "Err") of an immutable binding that a path has proven without a

@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"slices"
+
+	"sec/internal/ast"
+)
 
 // inferFunctionReferenceSummaries solves recursive reference-return origins in
 // bounded deterministic rounds, publishing Unknown if refinement is exhausted.
@@ -11,6 +15,8 @@ func (a *Analyzer) inferFunctionReferenceSummaries(program *ast.Program) analysi
 	for _, overloads := range a.functions {
 		functionCount += len(overloads)
 	}
+	getters := a.referenceGetters(program)
+	functionCount += len(getters)
 	if functionCount == 0 {
 		return analysisStepResult{Converged: true}
 	}
@@ -26,14 +32,20 @@ func (a *Analyzer) inferFunctionReferenceSummaries(program *ast.Program) analysi
 	}
 	result := runAnalysisFixedPoint(iterationLimit, func() bool {
 		before := copyFunctionReferenceSummaries(a.functions)
+		gettersBefore := getterSummaries(getters)
 		a.referenceSummaryRound = a.referenceSummaryRoundInputs(program, before)
-		a.referenceSummaryPending = map[*ast.CallExpression]bool{}
+		a.referenceSummaryPending = map[ast.Expression]bool{}
 		a.analyzeFunctionBodies(program)
 		a.analyzeImplBodies(program)
-		return !functionReferenceSummariesEqual(before, a.functions)
-	}, a.widenFunctionReferenceSummaries)
+		return !functionReferenceSummariesEqual(before, a.functions) ||
+			!functionReferenceSummariesEqual(map[string][]Function{"": gettersBefore}, map[string][]Function{"": getterSummaries(getters)})
+	}, func() {
+		a.widenFunctionReferenceSummaries()
+		finishGetterSummaries(getters, true)
+	})
 
 	a.finishPendingReferenceSummaries()
+	finishGetterSummaries(getters, false)
 	return result
 }
 
@@ -47,7 +59,9 @@ func (a *Analyzer) widenFunctionReferenceSummaries() {
 			// An unresolved Arena parameter summary may Reset every Arena
 			// parameter it receives.
 			overloads[index].ArenaParameterResets = arenaReferenceParameterIndexes(overloads[index])
-			if !typeContainsReference(overloads[index].ReturnType, map[string]bool{}) {
+			overloads[index].ArenaPlaceResets = a.arenaHolderRoots(overloads[index])
+			overloads[index].EnvironmentStores = opaqueEnvironmentStores(overloads[index])
+			if !mayHoldBorrow(producedType(overloads[index])) {
 				continue
 			}
 			overloads[index].HasReturnOrigin = true
@@ -66,6 +80,8 @@ func copyFunctionReferenceSummaries(functions map[string][]Function) map[string]
 		for index, function := range overloads {
 			function.ReturnOrigin = cloneLocalReferenceOrigin(function.ReturnOrigin)
 			function.ArenaParameterResets = append([]int(nil), function.ArenaParameterResets...)
+			function.EnvironmentStores = slices.Clone(function.EnvironmentStores)
+			function.ArenaPlaceResets = slices.Clone(function.ArenaPlaceResets)
 			out[name][index] = function
 		}
 	}
@@ -89,6 +105,12 @@ func functionReferenceSummariesEqual(left, right map[string][]Function) bool {
 				return false
 			}
 			if leftFunction.HasReturnOrigin && !sameReferenceOrigin(leftFunction.ReturnOrigin, rightFunction.ReturnOrigin) {
+				return false
+			}
+			if !slices.Equal(leftFunction.EnvironmentStores, rightFunction.EnvironmentStores) {
+				return false
+			}
+			if !slices.Equal(leftFunction.ArenaPlaceResets, rightFunction.ArenaPlaceResets) {
 				return false
 			}
 			if !equalIntSlices(leftFunction.ArenaParameterResets, rightFunction.ArenaParameterResets) {

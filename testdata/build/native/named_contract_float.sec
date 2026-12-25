@@ -28,6 +28,7 @@ fn Detail(contract: ContractError) int {
                 _ => return 7777
             }
         }
+        ContractError.Arithmetic(_) => return 9997
     }
 }
 

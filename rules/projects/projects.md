@@ -867,6 +867,14 @@ module main
 
 § 15.5(7) The path segment remains part of the canonical import path but does not become the short source `ModuleName`.
 
+### § 15.6 `testdata`
+
+§ 15.6(1) `testdata` is recognized as a directory for test material at any depth of the Project.
+
+§ 15.6(2) `.sec` files below a `testdata` directory are not source Modules of the Project. The path and module-name rules for Project sources do not apply to them.
+
+§ 15.6(3) Test material is not normative. It is corrected when a rule changes.
+
 ---
 
 ## § 16. Standard library and platform roots

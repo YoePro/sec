@@ -1,0 +1,107 @@
+module main
+
+let mut Log:  int := 0
+let mut Seen: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        Log = Log * 10 + self.id + 1
+    }
+}
+
+type Never struct {
+    h: Handle,
+}
+
+impl Never {
+    init() {
+    }
+}
+
+type Always struct {
+    h: Handle,
+}
+
+impl Always {
+    init() {
+        self.h = Handle { id: 4 }
+    }
+}
+
+type Maybe struct {
+    h: Handle,
+}
+
+impl Maybe {
+    init(set: bool) {
+        if set {
+            self.h = Handle { id: 6 }
+        }
+    }
+}
+
+type Reader struct {
+    h: Handle,
+    n: int,
+}
+
+impl Reader {
+    init() {
+        self.n = self.h.id + 3
+        self.h = Handle { id: 7 }
+    }
+}
+
+fn RunNever() void {
+    let n := new Never()
+    Seen += n.h.id
+}
+
+fn RunAlways() void {
+    let a := new Always()
+    Seen += a.h.id
+}
+
+fn RunMaybe(set: bool) void {
+    let m := new Maybe(set)
+    Seen += m.h.id
+}
+
+fn RunReader() int {
+    let r := new Reader()
+    return r.n
+}
+
+fn main() int {
+    // Nothing sets the field: its default value is destroyed like any other.
+    RunNever()
+    if Log != 1 {
+        return 1
+    }
+    // Every path sets it first, so no default is ever made or destroyed.
+    Log = 0
+    RunAlways()
+    if Log != 5 {
+        return 2
+    }
+    Log = 0
+    RunMaybe(false)
+    if Log != 1 {
+        return 3
+    }
+    // One path leaves the default, so setting it replaces that value.
+    Log = 0
+    RunMaybe(true)
+    if Log != 17 {
+        return 4
+    }
+    Log = 0
+    if RunReader() != 3 || Log != 18 {
+        return 5
+    }
+    return 0
+}

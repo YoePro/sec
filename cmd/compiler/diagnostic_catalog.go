@@ -111,6 +111,7 @@ var semanticOccurrenceFields = []diagnosticCatalogField{
 	{Name: "Related", Type: "[]RelatedLocation", Required: false, Description: "Additional ordered source locations; preserved alongside the previous-declaration link in CLI and LSP diagnostics."},
 	{Name: "EscapeCauses", Type: "[]EscapeCausePath", Required: false, Description: "Ordered canonical origin-to-sink escape explanations with mode, destination, source-mapped steps and explicit incomplete coverage; transported as notes and related locations."},
 	{Name: "AllocationCause", Type: "*AllocationCausePath", Required: false, Description: "Canonical synchronous allocation-policy witness with distinct definite/unknown evidence, root, call sites, introducing callee/operation and explicit incomplete source coverage; transported as ordered notes and navigable related locations."},
+	{Name: "Instantiations", Type: "[]InstantiationStep", Required: false, Description: "Finite deterministic chain of generic specializations from the concrete call to the failing template, outermost first, each with its Sec-level name and demanding call; transported as ordered notes."},
 }
 
 var parserOccurrenceFields = []diagnosticCatalogField{

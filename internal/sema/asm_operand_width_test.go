@@ -41,9 +41,8 @@ unsafe fn Widths(full: uint64, half: int32, size: uint, ptr: RawPtr[byte]) int {
 // Owner decision 2026-12-18: Sema enforces the fixed-width asm boundary.
 // Target-sized int/uint are refused on every target (the int output of a
 // function returning int too); on amd64 an integer or RawPtr operand of a
-// general-purpose register has exactly its width, while registers the
-// target table does not know (xmm0, every arm64 register) keep their
-// separate validation.
+// general-purpose register has exactly its width. The scalar XMM class
+// rejects integers; unresolved arm64 registers keep separate validation.
 // Rules: rules/platform/inline_assembly.md — §§ 18, 23-25, 29.
 func TestAsmOperandWidths(t *testing.T) {
 	for _, tc := range []struct {
@@ -55,6 +54,7 @@ func TestAsmOperandWidths(t *testing.T) {
 			"asm input rdi cannot use target-sized uint as a direct register operand",
 			"asm input rsi is 64 bits but int32 is 32 bits",
 			"asm input edx is 32 bits but RawPtr[byte] is 64 bits",
+			"asm input xmm0 requires float32 or float64, not uint64",
 			"asm output rax cannot use target-sized int as a direct register operand",
 		}},
 		{"arm64", []string{

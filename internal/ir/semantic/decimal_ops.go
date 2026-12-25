@@ -382,7 +382,7 @@ func verifyDecimalScale(types *TypeTable, op Operation, values map[ValueID]Value
 // buildDecimalScale reads value.Scale of a decimal or decimal128 value.
 // Rules: rules/library/core-library.md — §§ 10.1, 10.4; rules/types/types.md — § 12.1(1).
 func (fb *functionBuilder) buildDecimalScale(expr *ast.MemberExpression, typeID TypeID) (builtValue, error) {
-	source, err := fb.buildExpr(expr.Object, 0)
+	source, err := fb.buildObservedValue(expr.Object, 0)
 	if err != nil {
 		return builtValue{}, err
 	}

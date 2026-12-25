@@ -60,16 +60,17 @@ func (fb *functionBuilder) lowerSliceHolderTransfer(holder *ast.Identifier) (bui
 // lowerSliceHolderReborrow lowers `ref source` / `ref mut source` over a slice
 // holder (MD-061 explicit reborrow) as a reborrow of the holder's complete
 // extent under Sema's new borrow. It reports false for a non-slice holder.
-func (fb *functionBuilder) lowerSliceHolderReborrow(expr *ast.RefExpression, holder *ast.Identifier) (builtValue, bool, error) {
+func (fb *functionBuilder) lowerSliceHolderReborrow(expr *ast.RefExpression, holder ast.Expression) (builtValue, bool, error) {
 	source, resolved := fb.owner.analyzer.ResolvedTypeOf(holder)
 	if !resolved || !sourceSliceType(source) {
 		return builtValue{}, false, nil
 	}
 	plan, ok := fb.owner.analyzer.ResolvedReferencePlanOf(expr)
-	if !ok || !plan.Reborrow || !plan.Facts.Checkable() {
+	_, contained := fb.owner.analyzer.ResolvedContainedReadOf(holder)
+	if !ok || !plan.Reborrow && !contained || !plan.Facts.Checkable() {
 		return builtValue{}, true, fb.unsupported("slice holder reborrow without a resolved reborrow plan", expr.Token)
 	}
-	value, metadata, err := fb.referenceHolder(holder)
+	value, metadata, err := fb.sliceSourceValue(holder)
 	if err != nil {
 		return builtValue{}, true, err
 	}

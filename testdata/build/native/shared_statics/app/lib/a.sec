@@ -1,0 +1,32 @@
+module lib
+interface Source[T] {
+    fn Get() T
+}
+type Box[T] struct {
+    V: T,
+}
+impl Box[T] { static let mut Count := 0
+    fn Name() int {
+        return _h()
+    } }
+    fn _h() int {
+        return 1
+    }
+    fn Pick[T](x: T) int {
+        discard x return 10
+    }
+    fn Id[T](x: T) T {
+        return x
+    }
+
+    let mut Total := 1
+    let Fixed := 1
+
+    type Spot struct {
+        X: int,
+        Y: int,
+    }
+    let mut Where := Spot { X: 1, Y: 2 }
+    fn Bump(p: ref mut Spot) void {
+        p.X += 1
+    }

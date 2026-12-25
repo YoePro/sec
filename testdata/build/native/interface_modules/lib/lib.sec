@@ -1,0 +1,36 @@
+module lib
+
+interface Part {
+    fn Size() int
+    fn _Inner() int
+}
+
+interface Source[T] {
+    fn Next() T
+}
+
+type Own struct {
+    n: int,
+}
+
+impl Own implements Part, Source[int] {
+    fn Size() int {
+        return self.n
+    }
+
+    fn _Inner() int {
+        return self.n + 1
+    }
+
+    fn Next() int {
+        return self.n + 2
+    }
+}
+
+fn Sum[T: Part](v: ref T) int {
+    return v.Size() + v._Inner()
+}
+
+fn Take[T: Source[int]](v: ref T) int {
+    return v.Next()
+}

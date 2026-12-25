@@ -62,9 +62,9 @@ func (f SynchronizationResourceFact) Semantics() SynchronizationResourceSemantic
 // Rules: rules/compiler/compiler_analysis.md — immutable analysis results;
 // rules/analysis/deadlock_analysis.md — "Canonical synchronization-resource identity".
 func snapshotResourcePlace(place Place) Place {
-	result := place
+	// A resource is compared across calls, where a binding has other values.
+	result := withoutSymbolicBounds(place, nil)
 	result.Type = semanticSnapshotType(place.Type)
-	result.Projections = clonePlaceProjections(place.Projections)
 	result.AlternativeOrigins = make([]Place, len(place.AlternativeOrigins))
 	for i, alternative := range place.AlternativeOrigins {
 		result.AlternativeOrigins[i] = snapshotResourcePlace(alternative)

@@ -17,7 +17,6 @@ internal/ir/semantic:(*TypeTable).Intern
 internal/ir/semantic:(*TypeTable).Lookup
 internal/ir/semantic:(*TypeTable).stringViewType
 internal/ir/semantic:(*UnsupportedFeatureError).Error
-internal/ir/semantic:(*builder).bindCustomFrees
 internal/ir/semantic:(*builder).buildConcreteFunction
 internal/ir/semantic:(*builder).concreteDestructionPlans
 internal/ir/semantic:(*builder).concreteObligation
@@ -62,7 +61,6 @@ internal/ir/semantic:(*functionBuilder).bindHardwareInstance
 internal/ir/semantic:(*functionBuilder).bindPackLoopIndex
 internal/ir/semantic:(*functionBuilder).bindingRootPlace
 internal/ir/semantic:(*functionBuilder).boolType
-internal/ir/semantic:(*functionBuilder).borrowMatchField
 internal/ir/semantic:(*functionBuilder).borrowedSubjectPayloadCopy
 internal/ir/semantic:(*functionBuilder).branchToTryMerge
 internal/ir/semantic:(*functionBuilder).buildAssignment
@@ -81,7 +79,6 @@ internal/ir/semantic:(*functionBuilder).buildLet
 internal/ir/semantic:(*functionBuilder).buildPackPosition
 internal/ir/semantic:(*functionBuilder).buildPropertyRead
 internal/ir/semantic:(*functionBuilder).buildReceiverArgument
-internal/ir/semantic:(*functionBuilder).buildRegisterFieldAssignment
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldRead
 internal/ir/semantic:(*functionBuilder).buildRegisterFieldValue
 internal/ir/semantic:(*functionBuilder).buildResultConstructor
@@ -97,7 +94,6 @@ internal/ir/semantic:(*functionBuilder).buildStructLiteral
 internal/ir/semantic:(*functionBuilder).buildTryExpression
 internal/ir/semantic:(*functionBuilder).buildTryHandler
 internal/ir/semantic:(*functionBuilder).buildTryHandlerReturn
-internal/ir/semantic:(*functionBuilder).buildTryResidualPropagation
 internal/ir/semantic:(*functionBuilder).buildUnitDimensionValue
 internal/ir/semantic:(*functionBuilder).buildValueStateTest
 internal/ir/semantic:(*functionBuilder).callAccessor
@@ -112,7 +108,6 @@ internal/ir/semantic:(*functionBuilder).deferredResult
 internal/ir/semantic:(*functionBuilder).demandAccessor
 internal/ir/semantic:(*functionBuilder).derefHolderPlace
 internal/ir/semantic:(*functionBuilder).derefReference
-internal/ir/semantic:(*functionBuilder).derefUsePlace
 internal/ir/semantic:(*functionBuilder).derefWholeHolder
 internal/ir/semantic:(*functionBuilder).destroyFreshSubject
 internal/ir/semantic:(*functionBuilder).destroyTemporaries
@@ -265,7 +260,6 @@ internal/ir/semantic:containsLocation
 internal/ir/semantic:containsLocationType
 internal/ir/semantic:containsOwnedPath
 internal/ir/semantic:conversionProofOf
-internal/ir/semantic:copiesTrivialPayloadsOnly
 internal/ir/semantic:customFreeFunctionOf
 internal/ir/semantic:decimalConstantValue
 internal/ir/semantic:definitionPlace
@@ -538,7 +532,6 @@ internal/lowering/secmlir:ownershipProperties
 internal/lowering/secmlir:referenceDictionary
 internal/lowering/secmlir:referenceExtras
 internal/lowering/secmlir:referenceProperties
-internal/lowering/secmlir:staticSymbol
 internal/lowering/secmlir:storageName
 internal/lowering/secmlir:supportedAddressSpace
 internal/lowering/secmlir:validFixedIntegerWidth
@@ -851,7 +844,6 @@ internal/sema:(*Analyzer).analyzeImplTypeDeclarations
 internal/sema:(*Analyzer).analyzeInitBody
 internal/sema:(*Analyzer).analyzeInterfaceDeclaration
 internal/sema:(*Analyzer).analyzeInterfaceDeclarationBody
-internal/sema:(*Analyzer).analyzeInterfaceDeclarations
 internal/sema:(*Analyzer).analyzeMatchStatement
 internal/sema:(*Analyzer).analyzeMemberAssignmentStatement
 internal/sema:(*Analyzer).analyzeModuleStatement
@@ -1283,7 +1275,6 @@ internal/sema:(*Analyzer).validateImplGenericTarget
 internal/sema:(*Analyzer).validateInterfaceInheritanceCycles
 internal/sema:(*Analyzer).validateModuleDeclarationNamespace
 internal/sema:(*Analyzer).validateMoveAssignmentTarget
-internal/sema:(*Analyzer).validateRegisterFieldWriteAncestors
 internal/sema:(*Analyzer).validateShiftExpression
 internal/sema:(*Analyzer).validateStaticDependencyCycles
 internal/sema:(*Analyzer).validateStaticInitialization
@@ -1375,7 +1366,6 @@ internal/sema:(*cteExecutor).factRequest
 internal/sema:(*cteExecutor).fail
 internal/sema:(*cteExecutor).fieldOf
 internal/sema:(*cteExecutor).fieldPatternMatches
-internal/sema:(*cteExecutor).forRange
 internal/sema:(*cteExecutor).frame
 internal/sema:(*cteExecutor).getter
 internal/sema:(*cteExecutor).handlerMatches
@@ -1732,7 +1722,6 @@ internal/sema:destructionPlanIDOf
 internal/sema:dimensionForFactor
 internal/sema:dimensionFromBase
 internal/sema:directNonCopyableField
-internal/sema:dynamicArrayBackingKey
 internal/sema:effectiveRegisterShadow
 internal/sema:entryError
 internal/sema:entryProblems
@@ -1793,7 +1782,6 @@ internal/sema:functionTypeFromFunction
 internal/sema:functionTypeName
 internal/sema:functionTypeParameterForArgument
 internal/sema:functionUsesReceiver
-internal/sema:genericArgumentGuaranteesConstraint
 internal/sema:genericFunctionDisplayName
 internal/sema:genericFunctionInstanceKey
 internal/sema:genericInstantiationText
@@ -2100,7 +2088,6 @@ internal/sema:sortedSet
 internal/sema:sourceTokenLocation
 internal/sema:spawnExecutionRelation
 internal/sema:splitUnionVariantTypeName
-internal/sema:stableBindingsOf
 internal/sema:stateTestSource
 internal/sema:stateTestVariants
 internal/sema:statementMutablyBorrowsReceiver
@@ -2113,7 +2100,6 @@ internal/sema:strongerMutation
 internal/sema:strongerOwnership
 internal/sema:strongerPrecision
 internal/sema:strongerRepresentation
-internal/sema:structContainsInvalidFieldType
 internal/sema:structLayoutStackIndex
 internal/sema:substituteInterfaceSelf
 internal/sema:suppressIndexedStructuralMutation

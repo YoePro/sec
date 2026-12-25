@@ -1,0 +1,97 @@
+module shapes
+
+interface Sized {
+    fn Size() int
+}
+
+type Box[T] struct {
+    Value: T,
+    Count: int,
+}
+
+impl Box[T] {
+    static let Limit: int := 10
+
+    property Double: int {
+        get {
+            return Count * 2
+        }
+    }
+
+    static fn Make(v: T) Box[T] {
+        return Box[T] { Value: v, Count: 1 }
+    }
+
+    fn Twice() int {
+        return Count * 2
+    }
+}
+
+type Slot[T] union {
+    Empty,
+    Held { value: T, n: int },
+}
+
+fn Keep[T](v: T) T {
+    return <-v
+}
+
+fn Measure[T: Sized](v: ref T) int {
+    return v.Size() + 1
+}
+
+fn Wrap[T](v: T, n: int) Box[T] {
+    return Box[T] { Value: v, Count: n }
+}
+
+fn Hold[T](v: T) Slot[T] {
+    return Slot[T].Held { value: v, n: 8 }
+}
+
+type Counter struct {
+    n: int,
+}
+
+impl Counter {
+    init(start: int) {
+        n = start
+    }
+}
+
+fn _step(n: int) int {
+    return n + 1
+}
+
+fn Fresh(start: int) int {
+    let counter := new Counter(start)
+    if start > 0 {
+        return _step(counter.n)
+    }
+    let mut n := 0
+    for i in 0..<3 {
+        n += _step(i)
+    }
+    return n
+}
+
+type Small struct {
+    n: int,
+}
+
+fn _missing[T](p: RawPtr[T]) c::int {
+    unsafe {
+        if p is null {
+            return 5
+        }
+    }
+    return 1
+}
+
+fn Same[T](v: T) T {
+    return <-v
+}
+
+// The type argument is a type of this module.
+fn Missing() c::fn(RawPtr[Small]) c::int {
+    return c::callback(_missing[Small])
+}

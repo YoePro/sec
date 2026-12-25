@@ -52,6 +52,16 @@ func (a *Analyzer) inferRefExpression(expr *ast.RefExpression) (Type, expression
 		if expr.Mutable {
 			a.noteLambdaEnvironmentWrite(place, expr.Token)
 		}
+	} else if origin, returned := a.returnedPathOrigin(expr.Value); returned {
+		// A path below a returned reference has that reference's authority.
+		place, _ := placeFromReferenceOrigin(origin, "")
+		if _, reference, _ := a.referenceValueRoot(expr.Value); expr.Mutable && !reference.ReferenceMutable {
+			place.Mutable = false
+			if a.checkBorrowCreationPlace(place, true, expr.Token) {
+				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+			}
+		}
+		a.recordReferencePlan(expr, place, expr.Mutable, false, expr.Token)
 	}
 	// MD-061: `ref r`/`ref mut r` over a reference holder is an explicit
 	// reborrow of the holder's referent: ref T (or ref mut T), never a

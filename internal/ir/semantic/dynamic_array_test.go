@@ -151,13 +151,9 @@ fn main() int {
 	if strings.Contains(text, "own.move-from-place") {
 		t.Errorf("an element access must not move the owner:\n%s", text)
 	}
-	for _, item := range []struct{ source, feature string }{
-		{"type P struct {\n    x: int\n}\n\nfn F(values: P[]) int {\n    let r := ref values[0].x\n    return *r\n}\n", "Place path through a dynamic-array element"},
-	} {
-		_, err := analyzedModule(t, "module main\n\n"+item.source+"\nfn main() int {\n    return 0\n}\n", 18)
-		if err == nil || !strings.Contains(err.Error(), item.feature) {
-			t.Errorf("%q: want %q, got %v", item.source, item.feature, err)
-		}
+	fieldSource := "module main\n\ntype P struct {\n    x: int\n}\n\nfn F(values: P[]) int {\n    let r := ref values[0].x\n    return *r\n}\n\nfn main() int {\n    return 0\n}\n"
+	if _, err := analyzedModule(t, fieldSource, 18); err != nil {
+		t.Errorf("a field below a dynamic element is a Place path: %v", err)
 	}
 }
 

@@ -136,6 +136,9 @@ func (a *Analyzer) checkTrackedReturnedReferenceOrigin(functionName string, expr
 func (a *Analyzer) checkExpressionEscapesLocalReference(functionName string, expr ast.Expression) bool {
 	originName, originToken, ok := a.localReferenceOriginInExpression(expr)
 	if !ok {
+		originName, originToken, ok = a.localEnvironmentOrigin(expr)
+	}
+	if !ok {
 		return false
 	}
 	if originName == "" {

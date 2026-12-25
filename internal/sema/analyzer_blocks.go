@@ -93,4 +93,7 @@ func (a *Analyzer) analyzeBlockStatementsWithRecovery(block *ast.BlockStatement,
 	if recovery != nil {
 		recovery()
 	}
+	if !unreachable || !a.blockDefinitelyReturns(block) {
+		a.checkBorrowsOutliveBlock(block, symbolsBefore)
+	}
 }

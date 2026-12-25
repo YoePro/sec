@@ -200,6 +200,8 @@ func (a *Analyzer) inferExpectedUnionVariantExpression(expr ast.Expression, expe
 			a.recordUnionConstruction(expr, expected, variant)
 		}
 		return expected, expressionValue{Display: expr.String()}, true
+	case *ast.StructLiteral:
+		return a.inferStructLiteralAsUnionVariant(expr, &expected)
 	default:
 		return Type{}, expressionValue{}, false
 	}
@@ -207,9 +209,10 @@ func (a *Analyzer) inferExpectedUnionVariantExpression(expr ast.Expression, expe
 
 // inferStructLiteralAsUnionVariant validates named payload fields and defaults
 // before recording their declaration positions and source-order preparations.
-// Rules: rules/declarations/unions.md §§5.3–5.4,7.8;
+// A generic owner takes its arguments from the literal or the expected type.
+// Rules: rules/declarations/unions.md §§5.3–5.4,7.8,16;
 // rules/compiler/semantic_ir.md §23.
-func (a *Analyzer) inferStructLiteralAsUnionVariant(expr *ast.StructLiteral) (Type, expressionValue, bool) {
+func (a *Analyzer) inferStructLiteralAsUnionVariant(expr *ast.StructLiteral, expected *Type) (Type, expressionValue, bool) {
 	delete(a.resolvedUnionConstructions, expr)
 	errorsBefore := len(a.errors)
 	if expr.Type == nil || !strings.Contains(expr.Type.Name, ".") {
@@ -227,6 +230,19 @@ func (a *Analyzer) inferStructLiteralAsUnionVariant(expr *ast.StructLiteral) (Ty
 	}
 	if !ok || unionType.Kind != UnionType {
 		return Type{}, expressionValue{}, false
+	}
+	if len(expr.Type.TypeArgs) > 0 {
+		concrete, resolved := a.resolveType(&ast.TypeReference{Token: expr.Type.Token, Name: unionName, TypeArgs: expr.Type.TypeArgs})
+		if !resolved {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		unionType = concrete
+	} else if len(unionType.GenericParameters) > 0 && len(unionType.TypeArgs) == 0 {
+		if expected == nil || expected.Kind != UnionType || expected.Name != unionType.Name {
+			a.addErrorAtToken(expr.Token, "%s requires %d generic arguments, got 0", unionName, len(unionType.GenericParameters))
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		unionType = *expected
 	}
 
 	variant, ok := lookupUnionVariant(unionType, variantName)

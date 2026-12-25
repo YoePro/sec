@@ -1,0 +1,58 @@
+module main
+
+// Slices and implicit mutable borrows of the receiver's own fields
+// (borrowing.md §§ 5.3, 15.3; package 16 §§ 39-41; package 18 §§ 40-45).
+type Ctr struct {
+    n: int,
+    m: int[3],
+    g: int[2][2],
+    d: int[],
+}
+
+fn Inc(x: ref mut int) void { *x += 1 }
+
+fn SetFirst(x: ref mut int[]) void { x[0] = 7 }
+
+fn Sum(x: ref int[]) int {
+    let mut s := 0
+    for v in x { s += v }
+    return s
+}
+
+impl Ctr {
+    fn Field() void { Inc(self.n) }
+
+    fn Implicit() void { SetFirst(ref mut m[0..1]) }
+
+    fn Nested(i: int) void { SetFirst(ref mut self.g[i][0..1]) }
+
+    fn All() int { return Sum(ref self.m[..]) }
+
+    fn Row(i: int) int { return Sum(ref g[i][..]) }
+
+    fn Tail() ref int[] { return ref self.m[1..2] }
+
+    fn Dynamic() int { return Sum(ref self.d[..]) }
+
+    fn Fill() void {
+        for ref mut v in self.m { *v += 1 }
+        self.m[2] = 3
+        discard d.Append(3)
+        discard self.d.Append(4)
+    }
+}
+
+fn main() int {
+    let mut c := Ctr{ n: 1 }
+    c.Field()
+    if c.n != 2 { return 1 }
+    c.Implicit()
+    if c.m[0] != 7 { return 2 }
+    c.Nested(1)
+    if c.g[1][0] != 7 || c.Row(1) != 7 || c.Row(0) != 0 { return 3 }
+    c.Fill()
+    if c.All() != 12 || c.Dynamic() != 7 { return 4 }
+    let tail := c.Tail()
+    if tail[0] != 1 || tail[1] != 3 { return 5 }
+    return 0
+}

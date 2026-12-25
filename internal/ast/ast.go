@@ -1001,6 +1001,9 @@ type ImportStatement struct {
 	PathToken  lexer.Token
 	Alias      string
 	Path       string
+	// ModuleName is the name that the resolved module declares. It is the
+	// default qualifier (modules.md § 9) and empty before resolution.
+	ModuleName string
 	// ResolvedQualifier is the module path the loader rewrote this import's
 	// qualifier to in the importing program (empty when it was not
 	// rewritten); the unused-import proof accepts either spelling.
@@ -2195,6 +2198,13 @@ func constructionTypeReferenceString(ref *TypeReference) string {
 	if ref == nil {
 		return "<nil>"
 	}
+	if ref.ElementType != nil {
+		length := ""
+		if !ref.Slice && ref.ArrayLengthExpression != nil {
+			length = ref.ArrayLengthExpression.String()
+		}
+		return constructionTypeReferenceString(ref.ElementType) + "[" + length + "]"
+	}
 	name := ref.Name
 	if ref.UnitOnly {
 		name = "<" + ref.Unit + ">"
@@ -2455,6 +2465,25 @@ type MatchFieldPattern struct {
 	Token   lexer.Token
 	Field   *Identifier
 	Binding *MatchPatternBinding
+}
+
+// Bindings lists every binding the pattern introduces: its own, those of its
+// named fields and those of an error variant's payload pattern.
+// Rules: rules/control-flow/flowcontrol_match.md — § 14.
+func (mp *MatchPattern) Bindings() []*MatchPatternBinding {
+	if mp == nil {
+		return nil
+	}
+	var bindings []*MatchPatternBinding
+	if mp.Binding != nil && mp.Binding.Name != nil {
+		bindings = append(bindings, mp.Binding)
+	}
+	for _, field := range mp.Fields {
+		if field != nil && field.Binding != nil && field.Binding.Name != nil {
+			bindings = append(bindings, field.Binding)
+		}
+	}
+	return append(bindings, mp.ErrorPayload.Bindings()...)
 }
 
 func (mp *MatchPattern) TokenLiteral() string {
@@ -2870,10 +2899,18 @@ func (se *SpreadExpression) String() string {
 	return se.Value.String() + "..."
 }
 
+// IndexExpression is `value[index]`, or a named function with explicit generic
+// arguments used as a value, `Convert[int, string]`. One argument that is also
+// a valid index stays in Index, and Sema decides from what Left names. Only a
+// list that cannot be an index is kept in TypeArguments; Index then names its
+// first argument.
+// Rules: rules/declarations/generics.md — § 28;
+// rules/foundations/grammar.md — IndexExpression.
 type IndexExpression struct {
-	Token lexer.Token
-	Left  Expression
-	Index Expression
+	Token         lexer.Token
+	Left          Expression
+	Index         Expression
+	TypeArguments []*TypeReference
 }
 
 func (ie *IndexExpression) expressionNode() {}
@@ -2883,6 +2920,13 @@ func (ie *IndexExpression) TokenLiteral() string {
 }
 
 func (ie *IndexExpression) String() string {
+	if len(ie.TypeArguments) > 0 {
+		arguments := make([]string, len(ie.TypeArguments))
+		for index, argument := range ie.TypeArguments {
+			arguments[index] = constructionTypeReferenceString(argument)
+		}
+		return ie.Left.String() + "[" + strings.Join(arguments, ", ") + "]"
+	}
 	return ie.Left.String() + "[" + ie.Index.String() + "]"
 }
 

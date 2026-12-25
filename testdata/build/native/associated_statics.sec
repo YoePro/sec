@@ -82,12 +82,18 @@ fn Local() int {
     return seen
 }
 
+// Compares while the program runs; a comparison of constants is decided by the
+// compiler.
+fn Same(a: int, b: int) bool {
+    return a == b
+}
+
 fn Values() int {
     if Point.Unit.x + Point.Unit.y != 3 { return 1 }
-    if Meter.Ten != 10 { return 2 }
+    if !Same(int(Meter.Ten), 10) { return 2 }
     if Color.Default != Color.Blue { return 3 }
-    if Counter.Double != 12 { return 4 }
-    if Outer != 13 { return 5 }
+    if !Same(Counter.Double, 12) { return 4 }
+    if !Same(Outer, 13) { return 5 }
     if Counter.Called != 8 { return 6 }
     if Counter.Name.Len != 5 { return 7 }
     if Counter.Unset != 0 { return 8 }

@@ -400,6 +400,11 @@ func (a *Analyzer) executeDeferredStaticInitializers(program *ast.Program) {
 			a.cteResults = map[ast.Expression]cteResult{}
 		}
 		a.cteResults[deferred.value] = result
+		if result.Failure != nil && result.Failure.Kind == cteTemplateDependent {
+			// Each concrete instance establishes its own value (SpecializeStatic).
+			delete(a.cteResults, deferred.value)
+			continue
+		}
 		if result.Failure != nil {
 			a.reportCompileTimeExecutionFailure(deferred.value, "static initializer for "+deferred.name)
 		}
@@ -467,6 +472,13 @@ func renderCompileTimeValue(value DefaultConstant) string {
 			}
 			return aggregate.Variant + "(" + renderCompileTimeValue(*aggregate.Payload) + ")"
 		}
+		if value.Kind == ArrayType || value.Kind == SliceType {
+			elements := make([]string, len(aggregate.Elements))
+			for index, element := range aggregate.Elements {
+				elements[index] = renderCompileTimeValue(element)
+			}
+			return "[" + strings.Join(elements, ", ") + "]"
+		}
 		fields := make([]string, 0, len(aggregate.Names))
 		for _, name := range aggregate.Names {
 			fields = append(fields, name+": "+renderCompileTimeValue(aggregate.Fields[name]))
@@ -487,7 +499,7 @@ func renderCompileTimeValue(value DefaultConstant) string {
 	case value.Exact != nil:
 		return value.Exact.RatString()
 	}
-	return string(value.Kind)
+	return string(value.Kind) + " " + strconv.Quote(value.String)
 }
 
 // OptionalCompileTimeValue lets an optimizer try early evaluation of an
@@ -502,7 +514,7 @@ func (a *Analyzer) OptionalCompileTimeValue(program *ast.Program, expr ast.Expre
 	}
 	errorsBefore := len(a.errors)
 	result := newCTEExecutor(a, program).evaluate(expr)
-	a.errors = a.errors[:errorsBefore]
+	a.dropErrorsFrom(errorsBefore)
 	if result.Failure != nil {
 		if result.Failure.Kind == cteCancelled {
 			return DefaultConstant{}, false, a.compileTimeCancellation()

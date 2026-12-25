@@ -101,6 +101,30 @@ func (resolver *SourceModuleResolver) ModuleIdentity(file string) (modules.Modul
 	return identityFor(AnonymousImportRoot, relative)
 }
 
+// ImportedModuleIdentity returns the identity of the module that sourcePaths
+// form. A directory module is its directory. A module that is one source file
+// beside others (`lexer/token` as lexer/token.sec) is that file. A source
+// outside every root is identified by its import path in the anonymous root.
+// Rules: rules/projects/modules.md — §§2.2, 9.
+func (resolver *SourceModuleResolver) ImportedModuleIdentity(importPath string, sourcePaths []string) (modules.ModuleIdentity, bool) {
+	if len(sourcePaths) == 0 {
+		return modules.ModuleIdentity{}, false
+	}
+	identity, ok := resolver.ModuleIdentity(sourcePaths[0])
+	if !ok {
+		return identityFor(AnonymousImportRoot, importPath)
+	}
+	last := importPath[strings.LastIndex(importPath, "/")+1:]
+	if len(sourcePaths) == 1 && filepath.Base(sourcePaths[0]) == last+".sec" && filepath.Base(filepath.Dir(sourcePaths[0])) != last {
+		path := last
+		if identity.CanonicalImportPath != "" {
+			path = identity.CanonicalImportPath + "/" + last
+		}
+		return identityFor(identity.ImportRootIdentity, path)
+	}
+	return identity, true
+}
+
 // SourceIdentity returns the location-independent identity of a source file:
 // its path relative to its import root. Project and anonymous sources use
 // the root-relative path ("drivers/gpio/gpio.sec"); compiler-provided

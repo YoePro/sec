@@ -179,9 +179,19 @@ func (fb *functionBuilder) buildDecimalConversion(call *ast.CallExpression, plan
 		return builtValue{}, true, err
 	}
 	sourceCarrier := integerCarrierOf(types, sourceType)
-	if integerCarrierOf(types, targetType) != targetType {
-		// Named targets belong to the named and fixed-scale conversion paths.
-		return builtValue{}, false, nil
+	if carrier := integerCarrierOf(types, targetType); carrier != targetType {
+		// A named decimal without contracts is its converted carrier under
+		// the nominal identity; contracts keep the named and fixed-scale paths.
+		base, known := fb.owner.analyzer.NamedScalarCarrierOf(plan.TargetType)
+		if !known || len(plan.TargetType.Contracts) != 0 {
+			return builtValue{}, false, nil
+		}
+		plan.TargetType = base
+		value, handled, err := fb.buildDecimalConversion(call, plan)
+		if err != nil || !handled {
+			return value, handled, err
+		}
+		return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: location(token)}, targetType), true, nil
 	}
 	sourceDecimal := typeHasKind(types, sourceCarrier, TypeDecimal, TypeDecimal128)
 	if sourceDecimal && typeHasKind(types, targetType, TypeBool) {

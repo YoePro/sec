@@ -1,0 +1,200 @@
+// A match arm borrows several fields of the active variant at once, each with
+// its own access (union.md, borrowing.md).
+module main
+
+type Move union {
+    To { X: int, Y: int, Name: string },
+    Stop,
+}
+
+fn shift(move: ref mut Move, by: int) void {
+    match move {
+        To { X: ref mut x, Y: ref mut y, Name: ref name } => {
+            *x += by
+            *y += by
+            if *name == "ab" {
+                *y += 2
+            }
+        }
+        Stop => {}
+    }
+}
+
+type Player struct {
+    Id: int,
+    Next: Move,
+}
+
+impl Player {
+    fn Step() int {
+        match self.Next {
+            To { X: ref mut x, Y: ref y } => {
+                *x += *y
+                return *x
+            }
+            Stop => {
+                return 0
+            }
+        }
+    }
+}
+
+fn read(player: ref Player) int {
+    match player.Next {
+        To { X: ref x, Y: y, Name: ref name } => {
+            if *name != "p" {
+                return 0
+            }
+            return *x * 10 + y
+        }
+        Stop => {
+            return 0
+        }
+    }
+}
+
+fn swap(moves: ref mut Move[2], at: int) void {
+    if at < 0 || at > 1 {
+        return
+    }
+    match moves[at] {
+        To { X: ref mut x, Y: ref mut y } => {
+            let old := *x
+            *x = *y
+            *y = old
+        }
+        Stop => {}
+    }
+}
+
+fn others() int {
+    let mut player := Player { Id: 1, Next: Move.To { X: 1, Y: 2, Name: "p" } }
+    if player.Step() != 3 || read(player) != 32 {
+        return 5
+    }
+    match player.Next {
+        To { X: ref mut x, Y: ref mut y } => {
+            *x = 7
+            *y = 8
+        }
+        Stop => {
+            return 6
+        }
+    }
+    if read(player) != 78 {
+        return 7
+    }
+    let mut moves: Move[2] := [Move.Stop, Move.To { X: 5, Y: 6, Name: "a" }]
+    swap(moves, 1)
+    for i in 0..1 {
+        match moves[i] {
+            To { X: ref mut x, Y: ref y } => {
+                *x += *y
+                if *x != 11 || *y != 5 || i != 1 {
+                    return 8
+                }
+            }
+            Stop => {
+                if i != 0 {
+                    return 9
+                }
+            }
+        }
+    }
+    return 0
+}
+
+// A guard reads the bindings of its arm; when it is false their borrows end
+// before the next arm.
+type Figure union {
+    Box { W: int, H: int, Name: string },
+    Dot,
+}
+fn big(n: ref int) bool {
+    return *n > 10
+}
+fn grow(f: ref mut Figure) int {
+    match f {
+        Box { W: ref w, H: ref h } where big(w) => {
+            return *w + *h
+        }
+        Box { W: ref mut w, H: ref h } where *h == 2 => {
+            *w += *h
+            return *w
+        }
+        Box { W: ref mut w, H: h } => {
+            *w = h
+            return 0 - *w
+        }
+        Dot => {
+            return 100
+        }
+    }
+}
+fn guarded() int {
+    let mut a := Figure.Box { W: 11, H: 2, Name: "a" }
+    let mut b := Figure.Box { W: 1, H: 2, Name: "b" }
+    let mut c := Figure.Box { W: 1, H: 5, Name: "c" }
+    if grow(a) != 13 || grow(b) != 3 || grow(c) != 0 - 5 {
+        return 1
+    }
+    let mut d := Figure.Box { W: 9, H: 2, Name: "d" }
+    match d {
+        Box { W: ref w, H: ref h } where big(w) => {
+            return *w + *h
+        }
+        Box { W: ref mut w, H: ref h } where *h == 2 => {
+            *w += *h
+        }
+        Box { Name: ref n } => {
+            if *n == "x" {
+                return 5
+            }
+        }
+        Dot => {
+            return 2
+        }
+    }
+    match d {
+        Box { W: w } => {
+            return w - 11
+        }
+        Dot => {
+            return 3
+        }
+    }
+}
+
+fn main() int {
+    if guarded() != 0 {
+        return 20
+    }
+    let failed := others()
+    if failed != 0 {
+        return failed
+    }
+    let mut move := Move.To { X: 3, Y: 4, Name: "ab" }
+    shift(move, 10)
+    match move {
+        To { X: ref mut x, Y: ref y, Name: ref name } => {
+            *x += *y
+            if *name != "ab" {
+                return 4
+            }
+        }
+        Stop => {
+            return 1
+        }
+    }
+    match move {
+        To { X: x, Y: y, Name: name } => {
+            if x != 29 || y != 16 || name != "ab" {
+                return 2
+            }
+        }
+        Stop => {
+            return 3
+        }
+    }
+    return 0
+}

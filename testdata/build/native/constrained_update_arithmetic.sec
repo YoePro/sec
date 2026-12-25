@@ -1,0 +1,97 @@
+// A failed operator in `try p op= n` on a constrained target is
+// ContractError.Arithmetic with the exact variant, ahead of every contract
+// check, and the target keeps its previous value.
+module main
+
+type Small int8 range 0..100
+type Even uint8 even
+type Money decimal range 0.00..999999999999999.99
+
+type Box struct { v: Small, tag: string }
+impl Box {
+    property Level: Small {
+        get { return self.v }
+        set value { self.v = value }
+    }
+}
+
+fn Reason(e: ArithmeticError) int {
+    return match e {
+        ArithmeticError.Overflow => 1
+        ArithmeticError.DivisionByZero => 2
+        ArithmeticError.InvalidShift => 3
+        _ => 4
+    }
+}
+fn Code(e: ContractError) int {
+    return match e {
+        ContractError.Arithmetic(reason) => Reason(reason)
+        _ => 5
+    }
+}
+
+@noPanic
+fn Add(start: Small, n: Small) bool {
+    let mut p := start
+    try p += n { Err(_) => { return p == start } }
+    return p != start
+}
+fn Multiply(start: Small, n: Small) Result[int, ContractError] {
+    let mut p := start
+    try p *= n
+    return Ok(int(p))
+}
+fn Divide(start: Small, n: Small) int {
+    let mut p := start
+    try p /= n { Err(e) => { return Code(e) } }
+    return int(p) + 200
+}
+fn Remainder(start: Small, n: Small) int {
+    let mut p := start
+    try p %= n { Err(e) => { return Code(e) } }
+    return int(p) + 200
+}
+fn Shift(n: int) int {
+    let mut e: Even := 2
+    try e <<= n { Err(x) => { return Code(x) } }
+    return int(e) + 200
+}
+fn Through(r: ref mut Small, n: Small) int {
+    try *r *= n { Err(e) => { return Code(e) } }
+    return 200
+}
+fn Places(n: Small, i: int) int {
+    let mut b := Box { v: 90, tag: "t" }
+    let mut a: Small[2] := [90, 2]
+    let mut sum := 0
+    try b.v *= n { Err(e) => { sum += Code(e) } }
+    try b.Level *= n { Err(e) => { sum += Code(e) * 10 } }
+    try a[i] *= n { Err(e) => { sum += Code(e) * 100 } }
+    if int(b.v) != 90 || int(a[0]) != 90 { return -1 }
+    return sum
+}
+fn Pay(n: Money) int {
+    let mut m: Money := 999999999999999.01
+    try m *= n { Err(e) => { return Code(e) } }
+    if m == 0.00 { return 100 }
+    return 200
+}
+fn Value(-> r: Result[int, ContractError]) int {
+    return match r { Ok(v) => v + 200
+        Err(e) => Code(e) }
+}
+fn main() int {
+    if !Add(50, 7) || !Add(60, 50) || !Add(100, 100) { return 1 }
+    if Value(Multiply(5, 6)) != 230 || Value(Multiply(11, 11)) != 5 || Value(Multiply(50, 50)) != 1 { return 4 }
+    if Divide(50, 7) != 207 || Divide(50, 0) != 2 { return 5 }
+    if Remainder(50, 7) != 201 || Remainder(50, 0) != 2 { return 6 }
+    if Shift(2) != 208 || Shift(8) != 3 || Shift(-1) != 3 { return 7 }
+    let mut s: Small := 40
+    if Through(ref mut s, 40) != 1 || int(s) != 40 || Through(ref mut s, 3) != 5 { return 8 }
+    if Places(50, 0) != 111 { return 9 }
+    if Pay(1.00) != 200 { return 10 }
+    if Pay(2.00) != 5 { return 11 }
+    if Pay(0.00) != 100 { return 12 }
+    if Pay(0.33) != 4 { return 13 }
+    return 42
+}

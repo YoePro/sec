@@ -33,7 +33,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // ARITH: arith.cmpf olt, %{{.*}}, %{{.*}} : f64
 // ARITH-NOT: fastmath
 
-// CHECK-LABEL: llvm.func @sec_fn_0(%{{.*}}: f32, %{{.*}}: f64) -> i1
+// CHECK-LABEL: llvm.func hidden @sec_fn_0(%{{.*}}: f32, %{{.*}}: f64) -> i1
 // CHECK: llvm.fadd
 // CHECK: llvm.icmp "uge"
 // CHECK: llvm.fneg

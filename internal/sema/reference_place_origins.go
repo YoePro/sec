@@ -20,7 +20,7 @@ func (a *Analyzer) referencePlaceOrigin(expr ast.Expression) (Place, bool) {
 		}
 		return Place{}, false
 	case *ast.RefExpression:
-		place, ok := a.resolvePlace(expr.Value)
+		place, ok := a.borrowedPlace(expr.Value)
 		if !ok {
 			return Place{}, false
 		}
@@ -34,9 +34,20 @@ func (a *Analyzer) referencePlaceOrigin(expr ast.Expression) (Place, bool) {
 		if !ok {
 			return Place{}, false
 		}
-		place.ReferenceHolder = ""
+		// A range of a view is a reborrow through that view, so the view stays
+		// borrowed while the range is used (borrowing.md §§ 8.1(9), 11).
+		if _, stringRange := a.stringRanges[expr]; !stringRange {
+			place.ReferenceHolder = ""
+		}
 		return place, true
 	case *ast.Identifier:
+		if origin, tracked := a.expressionReferenceOrigins[expr]; tracked {
+			// A property of the enclosing receiver, read without `self.`.
+			if origin.Unknown {
+				return Place{}, false
+			}
+			return placeFromReferenceOrigin(origin, "")
+		}
 		origin, ok := a.localRefContainers[expr.Value]
 		if !ok || origin.Unknown {
 			return Place{}, false

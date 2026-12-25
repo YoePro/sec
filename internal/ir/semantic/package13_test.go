@@ -227,7 +227,7 @@ type Empty struct {}
 type Wide struct { Signed128: int128, Signed256: int256, Unsigned128: uint128, Unsigned256: uint256, Exact: decimal128 }
 type Box[T] struct { Value: T ` + "`wire:\"value\"`" + ` }
 type Outer struct { Payload: Box[Wide] }
-type Vehicle struct { Engine: Vehicle.Engine, Stored: int }
+type Vehicle struct { Motor: Vehicle.Engine, Stored: int }
 impl Vehicle {
   type Engine struct { MaxPower: int }
   property Power: int { get { return self.Stored } }

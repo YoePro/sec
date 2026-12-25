@@ -1,0 +1,89 @@
+module main
+
+// Generic named types keep their nominal identity over scalars, strings and T.
+type User struct {
+    n: int,
+}
+
+type Lim[T] uint8 range 0..99
+type Name[T] string
+type Rate[T] float64
+type Flag[T] bool
+type Wrap[T] T
+
+impl Lim[T] {
+    fn Half() uint8 {
+        return uint8(self) / 2
+    }
+}
+
+type Both[T] struct {
+    left: Wrap[T],
+    n:    int,
+}
+
+fn Pair[T](w: Wrap[T]) Both[T] {
+    return Both[T] { left: w, n: 7 }
+}
+
+type Rec[T] struct {
+    l: Lim[T],
+    n: Name[T],
+}
+
+fn Up[T](l: Lim[T]) Lim[T] {
+    return l + 1
+}
+fn Put(n: Name[User], l: Lim[User]) int {
+    return int(l) + (try int(string(n).Len) {
+        Err(_) => {
+            return -9
+        }
+    })
+}
+fn Over(v: uint8) int {
+    let l := try Lim[User](v) {
+        Err(_) => {
+            return -1
+        }
+    }
+    return int(l)
+}
+fn main() int {
+    let l: Lim[User] := 7
+    let r := Rec[User] { l: 9, n: "abc" }
+    if Put("xy", 4) != 6 || Put(r.n, r.l) != 12 {
+        return 1
+    }
+    if int(Up[User](l)) != 8 {
+        return 2
+    }
+    if l.Half() != 3 {
+        return 3
+    }
+    if Over(120) != -1 || Over(5) != 5 {
+        return 4
+    }
+    let f: Rate[User] := 1.5
+    if float64(f + f) != 3.0 {
+        return 5
+    }
+    let g: Flag[User] := true
+    if !bool(g) {
+        return 6
+    }
+    let mut w: Wrap[int] := 5
+    w += 2
+    if int(w) != 7 {
+        return 7
+    }
+    let q: Wrap[string] := "s"
+    if string(q) != "s" {
+        return 8
+    }
+    let b := Pair[int](w)
+    if int(b.left) + b.n != 14 {
+        return 9
+    }
+    return 0
+}

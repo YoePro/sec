@@ -1,0 +1,9 @@
+module lib
+// 2
+// 3
+// 4
+// 5
+// 6
+fn Pick[T](x: T, y: T) int {
+    discard x discard y return 20
+}

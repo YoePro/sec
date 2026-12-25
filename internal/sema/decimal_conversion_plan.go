@@ -79,7 +79,7 @@ func (a *Analyzer) recordDecimalConversionPlan(expr ast.Expression, target Type)
 	default:
 		return
 	}
-	if _, rounded := a.roundedConversions[expr]; !rounded && isUntypedNumericExpression(operand) && !explicitDecimalLiteral(operand) {
+	if _, rounded := a.roundedConversions[expr]; !rounded && isNumericLiteral(operand) && !explicitDecimalLiteral(operand) {
 		return
 	}
 	source, ok := a.ResolvedTypeOf(operand)

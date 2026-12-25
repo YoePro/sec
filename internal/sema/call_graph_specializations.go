@@ -22,6 +22,8 @@ type genericConstraintCall struct {
 	// fallback marks a universal ToString() call (MD-122), which a concrete
 	// type without its own ToString answers with the compiler-known member.
 	fallback bool
+	// accessor is "get" or "set" when the call is a property access.
+	accessor string
 	context  AllocationContext
 }
 
@@ -241,6 +243,12 @@ func (a *Analyzer) linkGenericSpecializations() {
 			concrete := dereferenceType(substituteGenericType(Type{Name: call.parameter, Kind: GenericType}, substitution))
 			if concrete.Kind == GenericType || concrete.Name == "" {
 				a.recordOpenGenericConstraintInvocation(specID, call)
+				continue
+			}
+			if call.accessor != "" {
+				if !a.linkConstraintAccessor(specID, concrete, call) {
+					a.recordOpenGenericConstraintInvocation(specID, call)
+				}
 				continue
 			}
 			if method, found := a.concreteConstraintMethod(concrete, call); found {

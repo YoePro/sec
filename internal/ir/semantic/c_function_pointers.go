@@ -31,7 +31,7 @@ func (b *builder) internCFunctionPointer(t sema.Type) (TypeID, error) {
 	if t.FunctionReturnType == nil {
 		return 0, fmt.Errorf("C function pointer %s has no result type", t.Name)
 	}
-	signature := Type{Kind: TypeCSignature, Name: "c::fn", Identity: sema.TypeDisplayName(t)}
+	signature := Type{Kind: TypeCSignature, Name: "c::fn", Identity: canonicalSemaType(t)}
 	for _, part := range append([]sema.Type{*t.FunctionReturnType}, t.FunctionParameterTypes...) {
 		id, err := b.internSignatureType(part)
 		if err != nil {
@@ -168,16 +168,24 @@ func (fb *functionBuilder) buildForeignCallback(call *ast.CallExpression, callba
 	if callback.Lambda != nil {
 		return builtValue{}, fb.unsupported("c::callback of a lambda (lambda bodies have no Semantic IR yet)", call.Token)
 	}
-	if isGenericInstance(callback.Function) || !callback.Function.Static && callback.Function.ImplTarget != "" {
-		return builtValue{}, fb.unsupported("c::callback of a generic function or method", call.Token)
+	if !callback.Function.Static && callback.Function.ImplTarget != "" {
+		return builtValue{}, fb.unsupported("c::callback of a method", call.Token)
 	}
 	if fb.owner.takesAllocationContext(callback.Function) {
 		return builtValue{}, fb.unsupported("c::callback of a function requiring an allocation context (a C caller provides none; package25 § 21)", call.Token)
 	}
-	if err := fb.owner.declareImportedCallee(callback.Function, call.Token); err != nil {
+	callable, target := callback.Function, functionID(callback.Function, fb.owner.module.Types)
+	if isGenericInstance(callable) {
+		// The bridge adapts the concrete specialization (monomorphization.md § 16.6).
+		spec, err := fb.owner.demandSpecialization(call, callable)
+		if err != nil {
+			return builtValue{}, err
+		}
+		callable, target = spec.function, spec.id
+	} else if err := fb.owner.declareImportedCallee(callable, call.Token); err != nil {
 		return builtValue{}, err
 	}
-	bridge, err := fb.owner.callbackBridge(callback.Function)
+	bridge, err := fb.owner.callbackBridge(callable, target)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -198,8 +206,7 @@ func (fb *functionBuilder) buildForeignCallback(call *ast.CallExpression, callba
 // callable under the callable's own contract; no value changes its type.
 // Rules: rules/platform/abi.md — § 23; rules/platform/ffi.md — §§ 25, 41;
 // rules/mlir/packages/sec-mlir-dialect_package25.md — §§ 20, 21.
-func (b *builder) callbackBridge(callable sema.Function) (FunctionID, error) {
-	target := functionID(callable, b.module.Types)
+func (b *builder) callbackBridge(callable sema.Function, target FunctionID) (FunctionID, error) {
 	id := FunctionID("c-callback:" + string(target))
 	for _, function := range b.module.Functions {
 		if function.ID == id {

@@ -49,7 +49,7 @@ impl Tree {
     }
 }
 
-type Plain struct {
+type Outside struct {
     fine: Tree.Fine,
 }
 

@@ -1185,25 +1185,13 @@ These existing behaviors must be audited against this consolidated rulebook.
 
 This rulebook is not considered fully implemented until the compiler provides:
 
-- complete unified declaration namespace for all declaration categories and
-  nested lexical scopes;
-- complete duplicate checks across module files for imports, aliases and other
-  declarations not yet covered by the top-level module namespace pass;
-- no-shadowing checks for nested declarations, import bindings and aliases,
-  and directly visible members (parameters, setter value parameters, generic
-  parameters, locals, loop bindings, and pattern bindings are checked against
-  generic parameters, the current module's declarations, always-available core
-  declarations, and uppercase compiler-known types since 2026-10-04, with
-  S1104/S1105 alongside S1039/S1040/S1057; lowercase always-available type
-  spellings such as `error` remain usable as binding names);
+- no-shadowing checks for directly visible members;
 - reserved keyword, modifier, and built-in-name checks for every declaration
   category;
 - contextual `set` parsing without allowing `set` declarations;
 - contextual `x` operator parsing while retaining identifier `x`;
 - mandatory uppercase nominal-type diagnostics;
 - complete `_` and `__` visibility enforcement;
-- private source-file ownership;
-- complete import-alias conflict checks;
 - formatter, syntax grammar, and LSP contextual support;
 - valid and invalid integration tests.
 

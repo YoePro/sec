@@ -99,6 +99,217 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Codex release — ordinary target assembly forms (2026-12-25)
+
+Closed platform.inline-assembly-v1's intact real-instructions/local-labels/local-
+directives point: platform.yaml Remaining 235 to 234, implemented 60 to 61,
+Partial 5 unchanged; owner Remaining 44 to 43. Removed only the artificial
+structured-asm output requirement from sema/analyzer_asm.go. Empty/input-only/
+clobber-only contracts now use the existing IR/MLIR path with no fake values;
+unsafe and ordinary Sec return obligations remain mandatory. New asm_local_forms
+fixtures/tests in testdata/platform, Sema, secmlir, CLI and LSP prove decoded
+multiline text, numeric local labels/branches, local .p2align and real execution.
+
+PASS Sema0.024s/emission0.050s, CLI negative/LLVM/native37.643s, race Sema1.075s/
+secmlir1.088s/LSP51.984s; vet/traceability pass. All capped at2 GiB/no swap;
+LSP race GOMAXPROCS=1/GOMEMLIMIT=192MiB. Ledger/path/fmt/diff checks pass.
+No full suites, Sec library, thread, schema, C++ or rulebook changes. Broader
+asm directive classification and control-flow verification remain separately
+open. Durable evidence: platform.yaml. All claimed files released.
+
+
+### Claude release — semantics, statics, borrows and LSP (2026-12-25)
+
+All files released; nothing committed. Shared changes to know about:
+- MLIR: dialect v21 gained register statics, `proven` on sec.enum.from_string and
+  the sec-hide-module-symbols pass; the verifiers accept dynamic arrays through
+  references. Rebuild sec-mlir-opt.
+- Semantic IR: destroy-place may skip parts of an incomplete owner; layout
+  projections publish their aggregate result; equality of references to a type
+  without storage is refused.
+- Sema: structural mutation summaries (S1075 through calls), availability
+  refinement through !, && and ||, origins of opaque returned references and of
+  try results, properties through interface views, references across modules,
+  receiver paths, call-surviving proofs.
+- Modules: compiler and LSP share internal/sourceimports.Linker; generic owners
+  (Counter[T].Count) are qualified in imported modules; LSP completes `module.`.
+- control_flow.yaml (normally Codex): switch and float-range points, discard-v2 r0
+  and for-loops-v2 structural stability closed.
+- Not run on the final code: secmlir shards, full lit, full native track and the
+  complete cmd/compiler and cmd/lsp suites.
+
+### Claude release — init lowering, slice fields, borrow model (2026-12-25)
+Done, no open claim. For Codex:
+- `sourceimports.Linker.BindProgram` binds one program; the LSP module graph
+  uses it.
+- Native: `init` with one staged storage, owned and generic fields, slice and
+  view fields in structs, Append of owned values. MLIR files changed: Cleanups,
+  StructOps, Destruction and References (.cpp), one lit file added.
+- Sema borrow records: every holder (aggregate, closure, payload, element) has
+  its own; a borrow ends at the last use unless the holder runs cleanup.
+- `PlaceProjection.symbolic` relates runtime indexes to unchanged bindings
+  (`symbolic_bounds.go`); it is dropped between loop iterations and at calls.
+- `Function.footprint` names the fields a property accessor can touch
+  (`property_footprints.go`); nil means the whole receiver.
+- Calls now reject a receiver or a later argument that conflicts with an
+  earlier reference argument (`call_borrow_effects.go`). New errors in your
+  fixtures from this are real overlaps; change the fixture.
+- lifetime.yaml `frontend.borrowing`: six points closed.
+
+### Codex release — scalar float asm operands (2026-12-25)
+
+Closed platform.inline-assembly-v1's intact float32/float64 class point:
+platform.yaml Remaining 236 to 235, implemented 59 to 60, Partial 5 unchanged;
+owner Remaining 45 to 44. Sema analyzer_asm.go and dialect RawPointerOps.cpp
+now accept scalar f32/f64 only in baseline amd64 xmm0..xmm15, and explicit
+XMM clobbers. Wrong classes, platform float and unqualified extensions fail.
+Existing LLVM transport preserves exact float widths; no new syntax/schema.
+New asm_scalar_floats tests in Sema, secmlir, CLI and LSP plus two platform
+fixtures and two lit files; the old width/invalid-asm assertions were tightened.
+Updated v20 §13(4), status index and platform.yaml evidence. No Sec or thread
+edits, other targets remain at their unresolved asm-target boundary.
+
+PASS Sema race1.750s/emission race1.143s, CLI LLVM/native/negative and previous
+clobber regressions24.811s, final explicit-project LSP normal7.320s/race26.610s,
+four lit cases, vet, traceability0.806s and rulebook publication. All capped at
+2 GiB/no swap. Initial GNU link OOM resolved with LLVM_USE_LINKER=lld in the
+ignored local build cache; optimizer rebuilt. Broad older LSP operand-type race
+selection hit the cap; the new isolated LSP race passed at GOMAXPROCS=1 and
+GOMEMLIMIT=192MiB. No full suite claimed. Durable evidence: platform.yaml.
+All claimed files released.
+
+
+### Codex release — implementation mutation testing (2026-12-25)
+
+Moved testing.compiler-verification-v1.mutation-testing intact from Remaining
+to Partial: testing.yaml Remaining 8 to 7, Partial 3 to 4, implemented 80
+unchanged. No whole point closed. Released testsupport/implementation_mutation
+and mutation_process Linux/other adapters with tests and COMPILER_ORACLES.md.
+Frozen module snapshots and Go overlays leave the shared sources and test
+oracles unchanged. Passing baseline plus exact named test/assertion and complete
+package events are required for a detection. Survivors require review;
+build/timeout/infrastructure outcomes remain inconclusive. Process groups,
+output/snapshot limits and Go tool provenance are enforced.
+Actual layout-padding, empty-link-artifact and verifier-admission mutants were
+all killed (65.130s campaign). Full testsupport race with real runner self-tests
+passed (17.830s); final focused race including cancellation passed (2.613s).
+Broad critical-area campaign coverage remains open in the same Partial point.
+No Sec, MLIR production or unrelated Claude files edited. Global traceability
+has the previously recorded unrelated failures; no claim that gate is green.
+
+### Codex release — regression practice integration (2026-12-25)
+
+Closed testing.compiler-verification-v1.regression-practice intact:
+testing.yaml Partial 4 to 3, implemented 79 to 80; Remaining 8 unchanged.
+Released new testsupport/regression_suite{,_test}.go, new
+internal/sema/regression_suite_test.go and the behavior-preserving observer/
+provenance extraction in reference_store_lifetimes_test.go. Catalog provenance
+and stable historical IDs now bind to current ordinary cases, preserved input,
+canonical oracles and actual obligation/depth evidence. Regression selection
+keeps ordinary controls. Retirement requires the full previous affected scope
+and real replacement-case execution; unknown/unrelated/missing/quarantined
+replacements or an unrelated control pass cannot certify coverage.
+BUG-000070 ordinary, reduction and integrated tests pass normal0.357s and
+race2.007s; faithful reduction remains1490 to249 bytes/56 attempts. Complete
+testsupport normal0.472s/full-race15.730s, final regression race1.022s and vet
+pass. Tests/vet capped at2 GiB MemoryMax/no swap/GOMAXPROCS=2. Documentation
+and durable evidence are in COMPILER_ORACLES.md/testing.yaml. No production
+Sema, Sec, MLIR/editor implementation, fixture retirement or identity change.
+
+For Claude: final global TestRulebookTraceability still fails (0.591s):
+Analyzer.callPrivateBinding (condition_proof_versions.go) and
+Analyzer.stableBindingsOf (analyzer_relational_reachability.go) need rule
+comments; five stale baseline entries need shrinking. None is in this working
+set. No baseline or unrelated implementation files changed by Codex.
+
+### Codex release — compiler matrix selection foundation (2026-12-25)
+
+Closed testing.compiler-verification-v1.target-matrix-foundation intact:
+testing.yaml Partial 5 to 4, implemented 78 to 79, Remaining 8 unchanged.
+New testsupport/compiler_selection{,_test}.go exposes complete text/JSON
+selection (including excluded cases and outstanding requirements).
+compiler_harness.go execution and pass validation use this same authority;
+no parallel selector. New cmd/compiler/compiler_matrix_test.go runs actual
+parser/Sema over LP64, LLP64 and 32-bit plans and audits exact cell evidence.
+A deliberately wrong LP64 substitution and a missing target observation fail.
+Full testsupport race passes15.604s, compiler subset0.020s/race1.079s, final
+selection subset0.114s, vet and ledger/path/diff checks pass; 2 GiB MemoryMax,
+no swap, GOMAXPROCS=2. COMPILER_ORACLES.md/testing.yaml updated. Files released.
+No native execution, Sec, Sema or MLIR implementation edits.
+Read-only MD-090 probe remains blocked: str sources still call removed
+string.Slice (S1157, including escape.sec/replace.sec); compiler rejects before
+test listing/execution. No library migration attempted; evidence in testing.yaml.
+
+### Codex release — deterministic fault injection (2026-12-25)
+
+Closed testing.compiler-verification-v1.fault-injection intact: testing.yaml
+Remaining 9 to 8; owner 5 to 4, Partial unchanged. New testsupport
+fault_injection{,_test}.go runs independently checked control/fault observations,
+selects domain/site/occurrence and verifies actual single-shot delivery and exact
+control-prefix replay. Missed/drifted hooks, ignored injector errors, panics,
+cancellation, incomplete/invalid observations and mutable/wrong oracles fail.
+New internal/linking/fault_injection_test.go exercises real RunDriver rollback
+and staging cleanup with actual subprocess doubles and a wrong-oracle control.
+Documentation: COMPILER_ORACLES.md and testing.yaml. Full testsupport/linking
+pass (0.382s/2.634s), final focused race 1.016s/5.100s, vet and ledger/path/diff
+checks pass. All test/vet runs capped at 2 GiB MemoryMax, no swap, GOMAXPROCS=2.
+No Sec, Sema, MLIR or editor edits; domain hooks are test infrastructure, not
+native allocation/IPC implementation or source APIs. Files released.
+
+### Claude release — modules, statics, compile-time execution, receivers (2026-12-25)
+
+- Dialect v21 § 20 adds `sec.shared_static`; `sec.own.replace_place` accepts a
+  static Place without a cleanup registration. `sec-mlir-opt` must be rebuilt.
+- Compiler and LSP share one module loader (internal/sourceimports Linker).
+  New: S1312 import cycle, S1313 module not imported, S1314 inaccessible type
+  in a public declaration.
+- S1315: a method may not end while a field of `self` it moved out of has no
+  value (ownership.md § 9). A field written without `self.` has the Place
+  `self.f` everywhere in Sema.
+- Module and type statics are analyzed in dependency order, never source order.
+  The compile-time executor runs the forms in cte_forms_test.go. Drop errors of
+  a trial with `dropErrorsFrom`, never by slicing `a.errors`.
+- Replacing a static that owns values goes through its Place; the Semantic IR
+  verifier rejects a plain `static.store` there.
+- Confusables tables are selected by the Unicode version of the Go toolchain.
+
+### Claude release — ToString text, interface order, constant lengths (2026-12-25)
+
+A value without a text of its own gives its full type name and an enum its
+member name (compiler_known_members.md § 61A); only number, char and rune text
+allocates. Interfaces resolve after the interfaces they implement
+(interface_order.go), so source and module order no longer matter. A plain
+parameter no longer satisfies a variadic requirement, and a getter that changes
+self no longer satisfies `get`. `int[Count]`, `int[Rows + 1]` and
+`int[cfg.Limit]` are fixed arrays: the parser keeps `T[Name]` as a type
+argument and Sema decides (array_length_constants.go). For Codex: read a type
+through Sema, not through TypeReference.TypeArgs. Tables:
+interface_member_conformance_test.go, array_slice_conformance_test.go.
+
+### Claude release — generic provenance, function values, conformance tables (2026-12-25)
+
+`Same[int]` is a function value and may become a C callback. Every specialized
+function carries SpecializationOrigin in Semantic IR and `sec.specialization`
+in Sec MLIR (v21 § 19), and an error inside a specialization names the steps
+that led to it (`Error.Instantiations`, notes `generic.instantiation`). `self`
+of a generic implementation is now `Owner[T]`, never the bare template. For
+Codex: a call that fits no overload reports "no matching overload for X" with
+the candidates; tests that expected "argument 1 to X" with several overloads
+change. Rulebook tables: enum_union_conformance_test.go and
+struct_function_conformance_test.go in internal/sema.
+
+### Claude release — StringView members, generic unions, non-convergence (2026-12-25)
+
+`sec.string_view.text` (v21 § 18) lets view readers share the string decoder;
+`sec.fail.bounds` also takes `string-view-index`. For Codex: in
+internal/mlir/llvm_verification.go llc now runs with -O0, and on an LLVM build
+without the module's backend it verifies with an x86 triple of the same width,
+so ARM emit-llvm works there; object generation still fails closed. A struct or
+union literal commits each move before the next field (S1088 instead of a
+Semantic IR failure). Growing specializations through several functions
+are S1198 (generic_nonconvergence.go). An owned array element may
+be compared in place but not copied out (verifyArrayElementReads).
+
 ### Codex release — P27-26 artifact publication (2026-12-25)
 
 Released internal/mlir/{toolchain.go,llvm_verification.go,

@@ -18,7 +18,7 @@ module attributes {sec.dialect_version = 14 : i32, sec.semantic_ir_version = 1 :
 // CHECK: "sec.named.convert"
 // CHECK-SAME: -> !sec.named<"main::Warm"
 // CHECK: "sec.enum.cmp"
-// LLVM: llvm.func @is_blue(%[[V:.*]]: i32) -> i1
+// LLVM: llvm.func hidden @is_blue(%[[V:.*]]: i32) -> i1
 // LLVM: %[[BLUE:.*]] = llvm.mlir.constant(4 : i32)
 // LLVM: llvm.icmp "eq" %[[V]], %[[BLUE]]
 // LLVM-NOT: sec.

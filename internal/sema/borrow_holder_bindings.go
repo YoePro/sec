@@ -23,8 +23,17 @@ func (a *Analyzer) bindBorrowHoldersFromExpression(expr ast.Expression, holder s
 		}
 	case *ast.LambdaExpression:
 		a.registerLambdaBorrowCaptures(holder, expr)
+		a.registerLambdaValueCaptures(holder, expr)
 	case *ast.Identifier:
+		if origin, ok := a.expressionReferenceOrigins[expr]; ok {
+			a.registerBorrowFromReturnedOrigin(holder, origin, expr.Token)
+			return
+		}
 		a.transferBorrowHolderFromExpression(expr, holder)
+	case *ast.PrefixExpression:
+		if expr.Operator == "<-" {
+			a.bindBorrowHoldersFromExpression(expr.Right, holder)
+		}
 	case *ast.BlockExpression:
 		// grammar.md § 67A(6): the binding takes over the borrows the
 		// block's result carries.
@@ -68,11 +77,27 @@ func (a *Analyzer) bindBorrowHoldersFromExpression(expr ast.Expression, holder s
 			}
 		}
 		if origin, ok := a.expressionReferenceOrigins[expr]; ok {
+			if incompleteOrigin(origin) {
+				a.bindUnknownResult(expr, holder)
+				return
+			}
 			a.registerBorrowFromReturnedOrigin(holder, origin, expr.Token)
 		}
-	case *ast.MemberExpression:
+	case *ast.NewExpression:
+		origin := a.expressionReferenceOrigins[expr]
+		if construction := a.resolvedConstructions[expr]; construction.Call != nil && incompleteOrigin(origin) {
+			a.bindUnknownResult(construction.Call, holder)
+			return
+		}
+		a.registerBorrowFromReturnedOrigin(holder, origin, expr.Token)
+	case *ast.MemberExpression, *ast.IndexExpression, *ast.MatchExpression:
 		if origin, ok := a.expressionReferenceOrigins[expr]; ok {
-			a.registerBorrowFromReturnedOrigin(holder, origin, expr.Token)
+			a.registerBorrowFromReturnedOrigin(holder, origin, expressionToken(expr))
+			return
+		}
+		// A copied or moved part of an aggregate keeps what that part held.
+		for _, part := range a.containedReferenceOrigins(expr) {
+			a.registerBorrowFromReturnedOrigin(holder, part, expressionToken(expr))
 		}
 	}
 }

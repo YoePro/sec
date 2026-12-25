@@ -158,7 +158,8 @@ func (a *Analyzer) integerFamilyConversionMayFailAt(target, source Type, argumen
 			}
 			return ConversionFailureOutOfRange, true
 		}
-		if target.Kind == RuneType && intervalIntersectsSurrogates(valueMin, valueMax) {
+		// A rune source, named or not, already holds a scalar value.
+		if target.Kind == RuneType && source.Kind != RuneType && intervalIntersectsSurrogates(valueMin, valueMax) {
 			return ConversionFailureInvalidScalar, true
 		}
 		return "", false
@@ -190,6 +191,11 @@ func scalarIntegerDomain(typ Type) (*big.Int, *big.Int, bool) {
 func (a *Analyzer) scalarValueInterval(argument ast.Expression, source Type) (*big.Int, *big.Int, bool) {
 	domainMin, domainMax, ok := scalarIntegerDomain(source)
 	if !ok {
+		// An inferred int or uint local has no domain of its own; only a
+		// known value bounds it, whatever width the target selects.
+		if value, constant := a.constantConditionIntegerValue(argument); constant && isIntegerType(source) {
+			return value, value, true
+		}
 		return nil, nil, false
 	}
 	if isIntegerType(source) {

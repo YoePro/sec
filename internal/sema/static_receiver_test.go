@@ -21,7 +21,7 @@ func TestStaticReceiverIsolation(t *testing.T) {
 			t.Fatalf("incomplete diagnostic: %+v", e)
 		}
 	}
-	if len(errors) != 13 || counts[diagnostics.StaticInstanceReceiverRequired] != 7 {
+	if len(errors) != 13 || counts[diagnostics.StaticInstanceReceiverRequired] != 9 {
 		t.Fatalf("receiver errors: %+v", errors)
 	}
 	data, err = os.ReadFile("../../testdata/sema/static_receiver/receiver_valid.sec")

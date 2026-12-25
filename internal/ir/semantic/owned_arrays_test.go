@@ -153,3 +153,54 @@ func TestOwnedArrayPartialConstructionCleanup(t *testing.T) {
 		}
 	}
 }
+
+// An owned element is compared in place; a use that would copy it out of its
+// array is rejected.
+// Rules: rules/collections/collections.md — § 10; rules/memory/copy_move.md — § 4.5.
+func TestOwnedArrayElementsAreOnlyObserved(t *testing.T) {
+	program, analyzer := parseViewSource(t, `module main
+
+let mut freed: int := 0
+
+type Handle struct {
+    n: int,
+}
+
+impl Handle {
+    free {
+        freed += n
+    }
+}
+
+fn Same() bool {
+    let left: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
+    let right: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
+    return left == right
+}
+`)
+	module, err := Build(program, analyzer, BuildOptions{RequestedModule: "main", MaxPackage: 19})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	for _, function := range module.Functions {
+		var element ValueID
+		for _, block := range function.Blocks {
+			for index := range block.Operations {
+				op := &block.Operations[index]
+				if op.Kind == OpArrayExtract {
+					element = op.Results[0].ID
+				} else if element != 0 && op.Kind == OpStructExtractField && op.Operands[0] == element {
+					op.Kind = OpOwnMove
+					if err := Verify(module); err == nil {
+						t.Fatal("an owned element copied out of its array was accepted")
+					}
+					return
+				}
+			}
+		}
+	}
+	t.Fatal("no element comparison")
+}

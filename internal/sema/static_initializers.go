@@ -68,6 +68,15 @@ func (a *Analyzer) freezeStaticScalarInitializers() {
 			if !ok {
 				return DefaultConstant{}, compileTimeNotConstant
 			}
+			if owner, generic := a.staticMemberOwners[identifier]; generic && len(owner.TypeArgs) > 0 && !typeMentionsGenericParameter(owner) {
+				// `Box[int].Size` is that instance's own storage (static.md § 14).
+				substitution := a.ownerSubstitution(owner)
+				source.Type = SubstituteGenericType(source.Type, substitution)
+				if value, known := a.specializedStaticValue(source, substitution); known {
+					return value, compileTimeEvaluated
+				}
+				return DefaultConstant{}, compileTimeNotConstant
+			}
 			// An initializer depends on the source declaration's initial value, never
 			// on its later runtime stores. Definition identities handle lexical shadowing.
 			return evaluate(source)
@@ -80,6 +89,12 @@ func (a *Analyzer) freezeStaticScalarInitializers() {
 			return value, outcome
 		}
 		value, outcome := a.semanticCompileTimeConstantVisiting(binding.Declaration.Value, map[string]bool{}, binding.Type, resolve)
+		if outcome == compileTimeNotConstant || outcome == compileTimeRequiresExecution {
+			// The scalar evaluator runs no aggregate or member operation.
+			if executed, ok := a.specializedStaticValue(binding, nil); ok {
+				value, outcome = executed, compileTimeEvaluated
+			}
+		}
 		if outcome == compileTimeEvaluated {
 			// A known scalar initializer must fit its declared grid before
 			// facts can be published or consumed by another static's CTE.
@@ -155,10 +170,11 @@ func staticMaterializable(typ Type) bool {
 	if typ.Kind == UnionType || typ.Kind == ResultType {
 		// Only the active payload is stored; its representation is checked
 		// by the shared CTE boundary and staticVariantInitializerOf.
-		return !typ.CustomFree
+		return true
 	}
 	switch typ.Kind {
-	case IntType, UintType, CharType, RuneType, BoolType, StringType, EnumType:
+	case IntType, UintType, CharType, RuneType, BoolType, StringType, EnumType, RegisterType:
+		// A detached register is its bits.
 		// An enum value is its declared case, a nominal scalar constant.
 		return true
 	case FloatType, DecimalType:
@@ -166,7 +182,7 @@ func staticMaterializable(typ Type) bool {
 		// retain their coefficient AND represented scale (MD-049 §13(1)).
 		return true
 	case StructType:
-		if typ.CustomFree || len(typ.Fields) == 0 {
+		if len(typ.Fields) == 0 {
 			return false
 		}
 		for _, field := range typ.Fields {
@@ -203,11 +219,17 @@ func staticInitializerOf(typ Type, value DefaultConstant) (ResolvedStaticInitial
 			}
 		}
 		return ResolvedStaticInitializer{Scalar: &constant, ScalarType: snapshotStaticVariantType(typ)}, true
-	case IntType, UintType, CharType, RuneType:
-		if value.Integer == nil {
+	case RegisterType:
+		if value.register == nil || value.Integer == nil {
 			return ResolvedStaticInitializer{}, false
 		}
 		return ResolvedStaticInitializer{Integer: new(big.Int).Set(value.Integer)}, true
+	case IntType, UintType, CharType, RuneType:
+		scalar, ok := characterScalar(value)
+		if !ok {
+			return ResolvedStaticInitializer{}, false
+		}
+		return ResolvedStaticInitializer{Integer: new(big.Int).Set(scalar)}, true
 	case BoolType:
 		if value.Kind != BoolType {
 			return ResolvedStaticInitializer{}, false

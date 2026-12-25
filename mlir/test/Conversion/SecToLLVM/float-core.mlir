@@ -41,7 +41,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // ARITH-NOT: math.
 // ARITH-NOT: fastmath
 
-// CHECK-LABEL: llvm.func @sec_fn_0(%{{.*}}: f64, %{{.*}}: f32) -> i1
+// CHECK-LABEL: llvm.func hidden @sec_fn_0(%{{.*}}: f64, %{{.*}}: f32) -> i1
 // CHECK: llvm.intr.minimum
 // CHECK: llvm.intr.maximum
 // CHECK: llvm.fptosi

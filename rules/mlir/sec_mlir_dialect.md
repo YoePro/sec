@@ -233,7 +233,7 @@ No truncation is implied.
 
 **Amendment 2026-12-22 (`rules/declarations/enums.md` §§ 12.3–12.4).** `sec.enum.is_declared` takes one integer of the carrier of a closed enum and names that enum with the inherent `enum_type` TypeAttr. It returns `i1`: true when the operand equals a declared value. It is pure, and an alias adds no value. A `sec.enum.from_integer` to a closed enum is lowered only when its operand is a constant, or when the true edge of an `is_declared` of the same operand and enum dominates it. Otherwise `sec-check-lowering-support` rejects it. An open `bit[N]` enum needs no such test, because its producer has already compared the operand with `2^N-1`. Semantic IR spells the operation `enum.is-declared`.
 
-**Amendment 2026-12-22 (`rules/declarations/enums.md` §§ 12.5–12.6, 13, 19).** A string-backed enum has representation `string` and bit width 0, and its physical value is the string itself. `sec.enum.from_string` admits a string that is a declared constant or stands on the true edge of a `sec.enum.is_declared` of the same operand; `sec.enum.to_string` returns the string unchanged. `is_declared` on a string compares the text with each distinct declared value.
+**Amendment 2026-12-22 (`rules/declarations/enums.md` §§ 12.5–12.6, 13, 19).** A string-backed enum has representation `string` and bit width 0, and its physical value is the string itself. `sec.enum.from_string` admits a string that is a declared constant or stands on the true edge of a `sec.enum.is_declared` of the same operand; `sec.enum.to_string` returns the string unchanged. `is_declared` on a string compares the text with each distinct declared value. From 2026-12-25 `from_string` may instead carry `proven`, the non-empty list of every value the frontend proved the string can have; the verifier requires each one to be declared by the enum, and no runtime test is emitted.
 
 **Amendment 2026-12-22 (`rules/types/default_values.md`; `rules/memory/destruction.md` § 20).** Union storage that may lack a value on some path is marked with `sec.storage.init_empty` and tested with `sec.storage.is_empty`. Below Sec MLIR the empty state is the tag value one past the last variant. It is storage state only: it is not a variant, it is never loaded as a value of the union, and a union whose tag has no value left for it is rejected.
 
@@ -2139,6 +2139,7 @@ other operation may be used in schema 11 without being recorded here.
 | `sec.try_handler_kind` values `none` and `residual`; `sec.try_handler_guarded`, `sec.try_handler_residual` | MD-031 (v11.41.6 below) | 2026-11-04 |
 | `sec.named.convert`; named integer operands of `sec.int.*` | semantic_ir.md §§ 7(4)–(5), 59(6) (v11.41.7 below) | 2026-11-04 |
 | `!sec.string_view`, `sec.string.rune_len`, `sec.string.view_borrow`, `sec.string_view.byte_len`, `sec.string_view.decode_next` | MD-126 (dialect v13 § 36A) | 2026-11-06 |
+| `sec.string_view.text`; `sec.fail.bounds` operation `string-view-index` | core-library.md § 5.8 (dialect v21 § 18) | 2026-12-25 |
 | equal-identity `sec.own.replace_place`; `unless_active` on `sec.cleanup.track_owned` | MD-125 (dialect v13 §§ 10, 15) | 2026-11-06 |
 | retired: `sec.own.semantic_copy` (dialect v13 § 5) | v11.41.8 below; copy_move.md § 3.3(1) | 2026-12-06 |
 

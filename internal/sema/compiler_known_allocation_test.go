@@ -126,7 +126,7 @@ fn Static(flag: bool, text: string, bytes: byte[], a: set[int, 4], b: set[int, 4
 // Rules: rules/compiler/compiler_known_members.md — §§ 50, 52.1-62, 88;
 // rules/collections/collections.md — §§ 14.7, 15.3; rules/memory/allocation.md — §§ 3(1), 24.
 func TestCompilerKnownAllocatingMembers(t *testing.T) {
-	want := []string{"CharsText", "EnumText", "FillArray", "FillText", "FixedBytesText", "FloatText", "MapUpsert", "PointText", "RunesText", "SetDifference", "SetUnion", "SizedText", "ViewText"}
+	want := []string{"CharsText", "FillArray", "FillText", "FloatText", "MapUpsert", "RunesText", "SetDifference", "SetUnion", "SizedText", "ViewText"}
 	violation := regexp.MustCompile(`^function (\w+) does not satisfy @noAlloc`)
 	var rejected []string
 	for _, err := range analyzeSourceRaw(t, compilerKnownAllocationSource) {
@@ -169,9 +169,10 @@ func TestCompilerKnownAllocatingMembers(t *testing.T) {
 	for _, err := range bare.Analyze(result.Program) {
 		ids[err.ID]++
 	}
-	// Nine text materializers (string fill and eight ToString forms, S1098)
+	// Six text materializers (string fill and five ToString forms, S1098); the
+	// type name of a struct or byte array and an enum member name are static.
 	// and four growth sites (two set algebra calls, the upsert, array fill; S1293).
-	if ids[diagnostics.StringMaterializationWithoutAllocationContext] != 9 || ids[diagnostics.CollectionGrowthWithoutAllocationContext] != 4 || len(ids) != 2 {
+	if ids[diagnostics.StringMaterializationWithoutAllocationContext] != 6 || ids[diagnostics.CollectionGrowthWithoutAllocationContext] != 4 || len(ids) != 2 {
 		t.Fatalf("freestanding diagnostics %v", ids)
 	}
 }

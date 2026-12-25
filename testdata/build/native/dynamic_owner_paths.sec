@@ -1,0 +1,129 @@
+module main
+
+// Paths to and below owning-array elements from every kind of root: a local,
+// a reference holder, a loop binding, an element of a borrowed slice and the
+// result of a call (collections.md §§ 7-9; package 18 §§ 24, 40-45, 74-79).
+type Box struct {
+    Items: int[],
+    Names: string[],
+}
+
+type Cell struct {
+    X:    int,
+    Mark: int[2],
+}
+
+type Grid struct {
+    Cells: Cell[],
+}
+
+fn N(x: int) int { return x }
+
+fn MakeItems(x: int) int[] {
+    let mut items: int[]
+    discard items.Append(x)
+    return items
+}
+
+fn MakeBox() Box {
+    let mut names: string[]
+    discard names.Append("a")
+    return Box { Items: MakeItems(N(1)), Names: <-names }
+}
+
+fn MakeGrid() Grid {
+    let mut cells: Cell[]
+    discard cells.Append(Cell { X: 1, Mark: [2, 3] })
+    discard cells.Append(Cell { X: N(4), Mark: [5, 6] })
+    return Grid { Cells: <-cells }
+}
+
+fn Pick(b: ref Box) ref Box { return b }
+fn PickMutable(b: ref mut Box) ref mut Box { return b }
+fn Items(b: ref mut Box) ref mut int[] { return ref mut b.Items[..] }
+fn Row(g: ref Grid, i: uint) ref Cell { return ref g.Cells[i] }
+
+fn FromSlice(boxes: ref Box[], i: uint) int {
+    let mut total := 0
+    for x in boxes[i].Items {
+        total += x
+    }
+    if 1 in boxes[i].Items {
+        total += 10
+    }
+    let first := ref boxes[i].Items[0]
+    return total + boxes[i].Items[0] + *first
+}
+
+fn Locals() int {
+    let mut cells: Cell[]
+    discard cells.Append(Cell { X: N(1), Mark: [2, 3] })
+    let x := ref mut cells[0].X
+    *x = 5
+    let mark := ref mut cells[0].Mark[1]
+    *mark += 1
+    if cells[0].X != 5 || cells[0].Mark[1] != 4 { return 1 }
+    let mut b := MakeBox()
+    let item := ref mut b.Items[0]
+    *item = 8
+    if b.Items[0] != 8 { return 2 }
+    let fixed: Cell[2] := [Cell { X: 1, Mark: [2, 3] }, Cell { X: N(4), Mark: [5, 6] }]
+    let view: ref Cell[] := ref fixed[..]
+    let last := ref view[1].Mark[1]
+    if *last != 6 { return 3 }
+    return 0
+}
+
+fn Calls() int {
+    let mut b := MakeBox()
+    if Pick(ref b).Items[0] != 1 || Pick(ref b).Items.Len != 1 { return 11 }
+    if !(1 in Pick(ref b).Items) { return 12 }
+    let mut total := 0
+    for x in Pick(ref b).Items {
+        total += x
+    }
+    if total != 1 { return 13 }
+    PickMutable(ref mut b).Items[0] = 4
+    if b.Items[0] != 4 { return 14 }
+    Items(ref mut b)[0] = 3
+    if b.Items[0] != 3 { return 15 }
+    if MakeItems(N(1))[0] != 1 || MakeBox().Items[0] != 1 { return 16 }
+    let g := MakeGrid()
+    if MakeGrid().Cells[1].X != 4 || Row(ref g, 0).Mark[1] != 3 { return 17 }
+    return 0
+}
+
+fn Holders() int {
+    let b := MakeBox()
+    let direct := ref b
+    let picked := Pick(direct)
+    if picked.Items[0] != 1 || !(1 in picked.Items) { return 21 }
+    let mut c := MakeBox()
+    let grown := ref mut c
+    discard grown.Items.Append(2)
+    for ref mut x in grown.Items {
+        *x += 1
+    }
+    if grown.Items[0] != 2 || grown.Items[1] != 3 { return 22 }
+    let mut boxes: Box[]
+    discard boxes.Append(MakeBox())
+    for ref box in boxes {
+        if box.Items[0] != 1 || !(1 in box.Items) || box.Names.Len != 1 { return 23 }
+    }
+    for ref mut box in boxes {
+        box.Items[0] = 3
+    }
+    let first := ref boxes[0]
+    if first.Items[0] != 3 { return 24 }
+    boxes[0].Items[0] = 1
+    if FromSlice(ref boxes[..], 0) != 13 { return 25 }
+    return 0
+}
+
+fn main() int {
+    let locals := Locals()
+    if locals != 0 { return locals }
+    let calls := Calls()
+    if calls != 0 { return calls }
+    return Holders()
+}

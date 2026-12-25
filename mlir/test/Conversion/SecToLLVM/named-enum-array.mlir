@@ -1,7 +1,7 @@
 // RUN: sec-mlir-opt %s --sec-lower-to-llvm=entry= | FileCheck %s
 // P22 sections 14,16,30; layout.md section 14: nominal arrays of ordinary
 // integer enums use their resolved numeric carrier, including aliased cases.
-// CHECK-LABEL: llvm.func @enum_array
+// CHECK-LABEL: llvm.func hidden @enum_array
 // CHECK-SAME: !llvm.array<2 x i8>
 // CHECK-SAME: -> !llvm.array<2 x i8>
 // CHECK: llvm.return %arg0

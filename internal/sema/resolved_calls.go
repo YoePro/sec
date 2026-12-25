@@ -110,30 +110,19 @@ func (a *Analyzer) refreshInterfaceSignatureTypes() {
 		if iface.Kind != InterfaceType {
 			continue
 		}
-		iface.InterfaceMethods = append([]Function(nil), iface.InterfaceMethods...)
-		for i, method := range iface.InterfaceMethods {
-			method.Parameters = append([]FunctionParameter(nil), method.Parameters...)
-			for j := range method.Parameters {
-				method.Parameters[j].Type = a.refreshInterfaceSignatureType(method.Parameters[j].Type)
-			}
-			method.ReturnType = a.refreshInterfaceSignatureType(method.ReturnType)
-			iface.InterfaceMethods[i] = method
+		iface.InterfaceMethods = refreshedMethods(iface.InterfaceMethods, a.refreshInterfaceSignatureType)
+		iface.InterfaceProperties = append([]InterfaceProperty(nil), iface.InterfaceProperties...)
+		for index := range iface.InterfaceProperties {
+			iface.InterfaceProperties[index].Type = a.refreshInterfaceSignatureType(iface.InterfaceProperties[index].Type)
 		}
 		a.types[name] = iface
 	}
 	// Dispatch lookup groups contain separate copies of the inherited methods.
+	// Only interface groups exist at this phase; ordinary methods are registered later.
 	for name, group := range a.functions {
-		for i, method := range group {
-			// Only interface groups exist at this phase; ordinary methods are registered later.
-			method.Parameters = append([]FunctionParameter(nil), method.Parameters...)
-			for j := range method.Parameters {
-				method.Parameters[j].Type = a.refreshInterfaceSignatureType(method.Parameters[j].Type)
-			}
-			method.ReturnType = a.refreshInterfaceSignatureType(method.ReturnType)
-			group[i] = method
-		}
-		a.functions[name] = group
+		a.functions[name] = refreshedMethods(group, a.refreshInterfaceSignatureType)
 	}
+	a.refreshInterfaceInstances()
 }
 
 // refreshInterfaceSignatureType retains nominal identity through nested

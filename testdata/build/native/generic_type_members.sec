@@ -1,0 +1,100 @@
+module main
+
+// Methods and properties of concrete generic structs.
+type Box[T] struct {
+    v: T,
+    n: int,
+}
+type Pair[A, B] struct {
+    a: A,
+    b: B,
+}
+type Opt[T] union {
+    Nothing,
+    Just(T),
+    Two { x: T, y: int },
+}
+impl Box[T] {
+    static let mut Made: int := 0
+    static let Base:     int := 7
+    property Size: int {
+        get {
+            return n
+        }
+        set value {
+            n = value
+        }
+    }
+    static fn Make(v: T) Box[T] {
+        Box[T].Made += 1
+        return Box[T] { v: v, n: 1 }
+    }
+    fn Get() T {
+        return v
+    }
+}
+type H struct {
+    id: int,
+}
+let mut Freed: int := 0
+impl H {
+    free {
+        Freed += id
+    }
+}
+fn Swap[A, B](->p: Pair[A, B]) Pair[B, A] {
+    let x :<- p.a
+    let y :<- p.b
+    return Pair[B, A] { a: <-y, b: <-x }
+}
+fn Mk() int {
+    let b := Box[H] { v: H { id: 4 }, n: 2 }
+    let o: Opt[H] := Opt[H].Just(H { id: 5 })
+    match o {
+        Just(h) => {
+            return h.id + b.n
+        }
+        _ => {
+            return 0
+        }
+    }
+}
+fn Mk2() Opt[string] {
+    return Opt[string].Two { x: "k", y: 3 }
+}
+fn Mp() Pair[Box[int], string] {
+    return Pair[Box[int], string] { a: Box[int].Make(1), b: "w" }
+}
+fn main() int {
+    let mut b := Box[int].Make(3)
+    b.Size = 9
+    if b.Size + b.Get() != 12 {
+        return 1
+    }
+    let s := Box[string].Make("q")
+    if s.Get() != "q" || Box[string].Made != 1 || Box[int].Made != 1 || Box[bool].Base != 7 {
+        return 2
+    }
+    let t: Opt[string] := Mk2()
+    match t {
+        Two { x: k, y: n } => {
+            if k != "k" || n != 3 {
+                return 3
+            }
+        }
+        _ => {
+            return 4
+        }
+    }
+    if Mk() != 7 {
+        return 5
+    }
+    if Freed != 9 {
+        return 6
+    }
+    let p := Pair[Box[int], string] { a: Box[int].Make(1), b: "w" }
+    if p.a.v != 1 || p.b != "w" {
+        return 7
+    }
+    return 0
+}

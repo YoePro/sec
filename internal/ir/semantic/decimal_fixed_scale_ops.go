@@ -122,7 +122,7 @@ func (fb *functionBuilder) emitFixedScaleContractChecks(value builtValue, carrie
 			return fb.emitPanic(diagnostics.PanicReasonContractFailure, "", false, loc)
 		}
 		predicate := sema.ResolvedContractPredicate{Kind: check.Kind, DeclarationIndex: check.DeclarationIndex}
-		failure, err := fb.contractViolationError(contractPoint.ErrorType, predicate, contractPoint.Token, loc)
+		failure, err := fb.contractPointError(contractPoint.ErrorType, predicate, contractPoint.Token, loc)
 		if err != nil {
 			return err
 		}

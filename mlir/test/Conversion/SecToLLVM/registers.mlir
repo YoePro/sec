@@ -15,7 +15,7 @@ module attributes {
   // CHECK-NOT: sec.registers
   // CHECK-LABEL: func.func @mode(%arg0: !sec.array<ui8, "2">)
   // CHECK-SAME: underlying = ui8, representation = "integer"
-  // LLVM-LABEL: llvm.func @mode(%arg0: !llvm.array<2 x i8>) -> i8
+  // LLVM-LABEL: llvm.func hidden @mode(%arg0: !llvm.array<2 x i8>) -> i8
   func.func @mode(%word: !Word) -> !Mode {
     %mode = "sec.register.extract"(%word) {sec.field_path = [0 : i32]} : (!Word) -> !Mode
     return %mode : !Mode

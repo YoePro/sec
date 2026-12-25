@@ -260,7 +260,8 @@ func (fb *functionBuilder) finishRoutedAssignment(stmt *ast.TryAssignmentStateme
 
 // lowerConstrainedValueAssignment lowers a try assignment into a constrained
 // target whose value is not a conversion: `try p op= value` checks the updated
-// value and leaves through the ContractError edge on a violation, and
+// value and leaves through the ContractError edge on a violation or on a
+// failure of the operator itself (ContractError.Arithmetic), and
 // `try p = q` stores a value of the same type, which already satisfies every
 // contract, so its failure edge does not exist.
 //
@@ -274,8 +275,10 @@ func (fb *functionBuilder) lowerConstrainedValueAssignment(stmt *ast.TryAssignme
 	if fact.Kind == sema.ResolvedTryAssignmentHandled && !lowerableTryPlan(fact.HandlerPlan) {
 		return true, fb.unsupported("non-exhaustive constrained assignment handler plan", stmt.Token)
 	}
-	update, compound := fb.owner.analyzer.ResolvedConstrainedUpdateOf(stmt.Assignment)
-	if !compound {
+	_, compound := fb.owner.analyzer.ResolvedConstrainedUpdateOf(stmt.Assignment)
+	resolved, operated := fb.owner.analyzer.ResolvedCompoundAssignmentOf(stmt.Assignment)
+	fixedScale := operated && resolved.Decimal != nil && resolved.Decimal.FixedScale != nil
+	if !compound && !fixedScale {
 		// Sema admits only a value of the target's own type here; a constrained
 		// one was validated when it was made.
 		value, valued := fb.owner.analyzer.ResolvedTypeOf(stmt.Assignment.Value)
@@ -285,10 +288,9 @@ func (fb *functionBuilder) lowerConstrainedValueAssignment(stmt *ast.TryAssignme
 		return true, fb.buildAssignment(stmt.Assignment)
 	}
 	check := &ast.CallExpression{Token: stmt.Assignment.Token}
-	router := &failureRouter{update: stmt.Assignment, points: map[ast.Expression]sema.TryFailurePoint{
-		check: {Kind: sema.TryFailureContract, ErrorType: update.Contracts.ErrorType, Expression: check, Token: stmt.Token},
-	}, routed: map[ast.Expression]bool{},
-		contracts: map[ast.Expression]sema.TryFailurePoint{}, routedContracts: map[ast.Expression]bool{}, temporaryBase: len(fb.temporaries)}
+	point := sema.TryFailurePoint{Kind: sema.TryFailureContract, ErrorType: fact.ErrorType, Expression: check, Token: stmt.Token}
+	router := &failureRouter{update: stmt.Assignment, points: map[ast.Expression]sema.TryFailurePoint{check: point}, routed: map[ast.Expression]bool{},
+		contracts: map[ast.Expression]sema.TryFailurePoint{check: point}, routedContracts: map[ast.Expression]bool{}, temporaryBase: len(fb.temporaries)}
 	previous := fb.failures
 	fb.failures = router
 	err := fb.buildAssignment(stmt.Assignment)
@@ -296,7 +298,7 @@ func (fb *functionBuilder) lowerConstrainedValueAssignment(stmt *ast.TryAssignme
 	if err != nil {
 		return true, err
 	}
-	if !router.routed[check] {
+	if !router.routed[check] && !router.routedContracts[check] {
 		return true, fb.unsupported("constrained compound assignment whose store does not check the updated value", stmt.Token)
 	}
 	if len(router.targets) == 0 {

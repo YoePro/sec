@@ -74,9 +74,9 @@ integrations:
       - focused coverage proves that import "net/url" supplies url.URL to Sema without false LSP diagnostics
       - unresolved canonical imports emit mandatory S1051 modules.unresolved-import with the original spelling, exact string-literal range, and actionable import-root help
       - individual and coalesced module diagnostics publish the same S1051 occurrence to the owning document; malformed non-canonical paths retain their parser diagnostic without a duplicate S1051
+      - "2026-12-25: the editor applies the module graph the compiler builds. Module identity, duplicate and self imports, cycles (shown at the import in the open file), internal access, uses of a module the file does not import and files for another target come from the shared Linker and project rules, and a changed dependency is seen by the next analysis. A parameter elsewhere, or a name in core, no longer hides an unimported module in the compiler or the editor (Linker.BindProgram). modules.md §§ 3, 5, 9-14; TestEditorAppliesTheModuleGraph, TestAnalyzeReportsDuplicateAndSelfImports, TestCLIReportsModuleHiddenByUnrelatedName"
     remaining:
       - move import resolution into the shared compiler workspace and consume one CompilationPlan-aware canonical module graph
-      - enforce canonical destination module identity, duplicate/self-import rules, cycles, internal access, source selection, and dependency invalidation through the shared resolver
     verification:
       - command: go test ./cmd/lsp -run 'TestAnalyzeLoadsNestedStandardLibraryImport|TestAnalyzeLoadsFmtPackageAndTransitiveImports|TestAnalyzeLoadsUnicodePackage|TestAnalyzeGroupedPackageImportsAndShortNames|TestLSPSourceIncludePathsLoadsIOPackageFiles|TestLSPSourceIncludePathsLoadsProjectImportsFromSecProjectRoot' -count=1
         result: passed on 2026-09-27; nested stdlib, existing stdlib, platform, grouped, transitive, and project-root imports remain resolved without false diagnostics
@@ -548,11 +548,11 @@ integrations:
       - rename edits exactly the tokens Sema binds to the declaration across every source file of the analyzed program, leaving equal spellings bound to other declarations untouched, as one multi-file workspace edit the client can preview
       - the new name must be exactly one identifier, not reserved by the language, and keep the visibility prefix (leading underscores) of the old name
       - the renamed program is re-analyzed and the rename is rejected when it would introduce an error such as a collision, forbidden shadowing, or a confusable name
+      - "2026-12-25: rename resolves names through the shared Linker, tracked with frontend.modules (declarations.yaml); TestNavigationFollowsModuleIdentity"
     remaining:
       - update documentation-comment links where supported; blocked on MD-145 defining symbol-link syntax and resolution (lsp.md §15(2), lexical_structure.md §5.4)
       - honor generated and dependency read-only sources once the shared workspace index exposes them
       - rename module and import aliases and file operations
-      - share the complete canonical name resolver with compilation (declarations.yaml)
     verification:
       - command: go test ./cmd/lsp -run 'TestRename' -count=1
         result: passed on 2026-10-03 for parameter and function renames with untouched equal spellings, prepare-rename rejections of keywords, compiler-known members, and non-identifiers, invalid, keyword, reserved, visibility-changing, and colliding names, and a two-file module rename

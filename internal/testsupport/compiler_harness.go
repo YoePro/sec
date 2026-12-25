@@ -75,31 +75,18 @@ func RunCompilerSuite(ctx context.Context, fixtures fs.FS, suite CompilerSuite, 
 	for _, c := range snapshot.Cases {
 		cases[c.ID] = c
 	}
-	chosen := map[string]bool{}
-	for _, id := range selected {
-		if _, ok := cases[id]; !ok || chosen[id] {
-			return nil, fmt.Errorf("unknown/duplicate compiler case selector %q", id)
-		}
-		chosen[id] = true
+	selection, err := PlanCompilerSelection(snapshot, selected)
+	if err != nil {
+		return nil, err
 	}
-	if len(selected) == 0 {
-		for id := range cases {
-			chosen[id] = true
-		}
-	}
-	ids := make([]string, 0, len(chosen))
-	for id := range chosen {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
 	out := []CompilerCaseResult{}
-	for _, id := range ids {
-		c := cases[id]
-		cells, err := ExpandCompilerMatrix(id, c.Matrix)
-		if err != nil {
-			return nil, err
+	for _, selectedCase := range selection.Cases {
+		if !selectedCase.Selected {
+			continue
 		}
-		for _, cell := range cells {
+		id := selectedCase.CaseID
+		c := cases[id]
+		for _, cell := range selectedCase.Cells {
 			result := CompilerCaseResult{CaseID: id, Cell: cell, State: cell.State, Detail: cell.Reason}
 			if cell.State != "ready" {
 				out = append(out, result)
@@ -203,32 +190,20 @@ func RunCompilerSuite(ctx context.Context, fixtures fs.FS, suite CompilerSuite, 
 // but cannot promote them to positive conformance merely by ignoring their state.
 // Rules: rules/compiler/compiler_testing.md §§46,50–51,53.
 func RequireCompilerSuitePass(suite CompilerSuite, selected []string, results []CompilerCaseResult) error {
-	if err := ValidateCompilerSuite(suite); err != nil {
+	selection, err := PlanCompilerSelection(suite, selected)
+	if err != nil {
 		return err
 	}
-	chosen := map[string]bool{}
 	available := map[string]CompilerTestCase{}
 	for _, c := range suite.Cases {
 		available[c.ID] = c
 	}
-	for _, id := range selected {
-		if _, ok := available[id]; !ok || chosen[id] {
-			return fmt.Errorf("unknown/duplicate compiler case selector")
-		}
-		chosen[id] = true
-	}
-	if len(selected) == 0 {
-		for id := range available {
-			chosen[id] = true
-		}
-	}
 	expected := map[string]MatrixCell{}
-	for id := range chosen {
-		cells, err := ExpandCompilerMatrix(id, available[id].Matrix)
-		if err != nil {
-			return err
+	for _, c := range selection.Cases {
+		if !c.Selected {
+			continue
 		}
-		for _, cell := range cells {
+		for _, cell := range c.Cells {
 			expected[cell.ID] = cell
 		}
 	}

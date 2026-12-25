@@ -10,19 +10,19 @@
 // internal/mlir/representation_address_native_test.go; main returns the
 // failing case ID or 0.
 // CHECK-NOT: "sec.
-// CHECK-LABEL: llvm.func @header
+// CHECK-LABEL: llvm.func hidden @header
 // CHECK: %[[H:.*]] = llvm.alloca %{{.*}} x i8 {alignment = 1 : i64}
 // CHECK: llvm.store %{{.*}}, %[[H]] : !llvm.struct<packed (i8, i32, i16)>, !llvm.ptr
 // CHECK: %[[SIZE:.*]] = llvm.getelementptr %[[H]][1] : (!llvm.ptr) -> !llvm.ptr, i8
 // CHECK: llvm.store %{{.*}}, %[[SIZE]] {alignment = 1 : i64} : i32, !llvm.ptr
 // CHECK: %[[FLAGS:.*]] = llvm.getelementptr %[[H]][5] : (!llvm.ptr) -> !llvm.ptr, i8
 // CHECK: llvm.load %[[FLAGS]] {alignment = 1 : i64} : !llvm.ptr -> i16
-// CHECK-LABEL: llvm.func @wide
+// CHECK-LABEL: llvm.func hidden @wide
 // CHECK: %[[W:.*]] = llvm.alloca %{{.*}} x i8 {alignment = 16 : i64}
 // CHECK: llvm.store %{{.*}}, %[[W]] : !llvm.struct<packed (i8, array<7 x i8>, i64)>, !llvm.ptr
 // CHECK: %[[B:.*]] = llvm.getelementptr %[[W]][8] : (!llvm.ptr) -> !llvm.ptr, i8
 // CHECK: llvm.store %{{.*}}, %[[B]] : i64, !llvm.ptr
-// CHECK-LABEL: llvm.func @outer
+// CHECK-LABEL: llvm.func hidden @outer
 // CHECK: llvm.alloca %{{.*}} x !llvm.struct<packed (i8, array<15 x i8>, struct<packed (i8, array<7 x i8>, i64)>)> {alignment = 16 : i64}
 
 !H = !sec.struct<identity = "main::Header", typeArguments = [], fields = [#sec.struct_field<ordinal = 0, name = "tag", type = ui8, tags = []>, #sec.struct_field<ordinal = 1, name = "size", type = ui32, tags = []>, #sec.struct_field<ordinal = 2, name = "flags", type = ui16, tags = []>]>

@@ -125,17 +125,6 @@ fn AbsentOption(o: Option[int]) int {
     }
     return 0
 }`},
-		{"any call invalidates", `fn F(c: Choice) int {
-    if c is Yes {
-        Log()
-        match c {
-            Yes(v) => {
-                return v
-            }
-        }
-    }
-    return 0
-}`},
 		{"ref mut argument invalidates", `fn Clear(c: ref mut Choice) void {
     *c = Choice.No
 }

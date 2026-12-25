@@ -183,6 +183,15 @@ def Sec_StringViewByteLenOp : Sec_Op<"string_view.byte_len"> {
   let hasVerifier = 1;
 }
 
+// core-library.md section 5.8: the text of a view as a string value sharing
+// the view's bytes. Only string observations and a materialization read it.
+def Sec_StringViewTextOp : Sec_Op<"string_view.text"> {
+  let summary = "Observe the UTF-8 text of a StringView";
+  let arguments = (ins AnyType:$view);
+  let results = (outs AnyType:$text);
+  let hasVerifier = 1;
+}
+
 def Sec_SliceLenOp : Sec_Op<"slice.len"> {
   let summary = "Observe an unsigned element count without reading elements";
   let arguments = (ins AnyType:$source);

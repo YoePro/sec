@@ -6,6 +6,7 @@ impl Container {
     fn ReleaseField() void {
         let item :<- self.Item
         discard item
+        self.Item = Payload{Value: 0}
     }
 }
 type Number struct { Value: int }

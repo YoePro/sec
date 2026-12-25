@@ -1145,6 +1145,7 @@ integrations:
       - internal/diagnostics/diagnostics.go
       - sec/core/error.sec
     tests:
+      - internal/ir/semantic/scalar_tostring_test.go
       - internal/sema/tostring_signature_test.go
       - internal/sema/compiler_known_members_test.go
       - internal/sema/semantic_facts_test.go
@@ -1157,10 +1158,10 @@ integrations:
       - exact user replacement and interpolation formatting-contract selection accept only the canonical no-argument Result[string, StringError] shape
       - concatenation and interpolation diagnostics direct users to try value.ToString() and the canonical declaration shape
       - trusted sec/core ToString declarations migrated to the canonical result so core loading stays diagnostic-free; stdlib declarations are left for source migration
+      - "Fallible compiler-known ToString is explicit in Semantic IR and runs natively (closed 2026-12-25; compiler_known_members.md §§ 52-61A): scalars, char and rune sequences and unnamed enum encodings are try materializations whose Result is the call value; bool, type names and enum member names are static text without an allocation. Native fixtures type_tostring, generic_enum_members."
     remaining:
       - (take this last) migrate sec/stdlib ToString declarations, StringError.AllocationFailed matches, and callers to Result[string, StringError] (owned by library source migration)
       - runtime format validation for ToString(format) overloads once the format grammar exists
-      - Semantic IR and lowering of fallible compiler-known ToString materialization
     verification:
       - command: go test ./internal/sema -run 'ToString|StringError|CompilerKnown|Interpolation|StringConcat' -count=1
         result: passed on 2026-10-03; S1100 for string-returning, foreign-error, and interface ToString declarations, canonical replacements and overloads accepted, unhandled ToString results rejected where string is expected, StringError variant payloads matched exhaustively, and interpolation failure rejected when propagated into an AllocationError-only channel

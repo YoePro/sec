@@ -27,7 +27,8 @@ func (a *Analyzer) constantConditionIntegerValue(expression ast.Expression) (*bi
 // before a current-value integer fact is promoted to a compile-time path fact.
 // The dependency is transitive: an immutable binding initialized from a
 // mutable binding's current value (`let r := counter % 4` inside a loop) is
-// as transient as the mutable binding itself.
+// as transient as the mutable binding itself. A target-dependent size is no
+// path fact of the source either.
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_if.md — §20 "Constant conditions and unreachable code"
@@ -40,6 +41,11 @@ func (a *Analyzer) constantConditionReferencesMutableBinding(expression ast.Expr
 		// mutably borrows, or captures keeps its value for its whole
 		// lifetime, like an immutable binding (stableBindingsOf).
 		return exists && (symbol.Mutable && !a.currentStableBindings[expression.Value] || symbol.TransientConstant)
+	case *ast.MemberExpression:
+		// A size depends on the selected target: a branch that is impossible
+		// for this target may be the one another target takes.
+		_, _, size := a.sizeOfConstant(expression, nil)
+		return size
 	case *ast.BitExtractionExpression:
 		return a.constantConditionReferencesMutableBinding(expression.Value)
 	case *ast.ConversionExpression:

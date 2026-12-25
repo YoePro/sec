@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/sema"
 )
 
@@ -34,7 +35,7 @@ func assembleCLIModuleSources(program *ast.Program, target CompilerTarget) diagn
 		_, manifestErr := os.Stat(filepath.Join(dir, ".sec", "sec.toml"))
 		entry := filepath.Base(filepath.Dir(dir)) == "cmd" && decl.Path == "main" &&
 			fileExists(filepath.Join(filepath.Dir(filepath.Dir(dir)), ".sec", "sec.toml"))
-		if filepath.Base(dir) == decl.Path || manifestErr == nil || entry {
+		if filepath.Base(dir) == decl.Path || manifestErr == nil || entry || cliProjectModuleDirectory(path) {
 			modules[dir] = decl.Path
 		}
 	}
@@ -59,6 +60,9 @@ func assembleCLIModuleSources(program *ast.Program, target CompilerTarget) diagn
 			seen[file] = true
 			source, counts := parseSourceFileWithDiagnostics(file)
 			for _, err := range cliProjectModuleErrors(source.Program) {
+				if err.ID == diagnostics.ImportedModuleMismatch && err.PreviousFile != "" && modules[dir] != "" {
+					continue // The selected file of this directory reports it.
+				}
 				printSemaError(os.Stderr, err)
 				summary.Errors++
 			}
@@ -77,6 +81,7 @@ func assembleCLIModuleSources(program *ast.Program, target CompilerTarget) diagn
 			program.RecoveredSyntax = append(program.RecoveredSyntax, source.Program.RecoveredSyntax...)
 		}
 	}
+	sortInputStatementsByFile(program)
 	return summary
 }
 
@@ -104,8 +109,17 @@ func cliProjectModuleErrors(program *ast.Program) []sema.Error {
 	for _, path := range paths {
 		if text, err := os.ReadFile(path); err == nil {
 			errors = append(errors, sema.ValidateProjectRootModules(program, path, string(text))...)
-			errors = append(errors, sema.ValidateProjectSourceLayout(program, path)...)
+			errors = append(errors, sema.ValidateProjectSourceLayout(program, path, os.ReadFile)...)
 		}
 	}
 	return errors
+}
+
+// cliProjectModuleDirectory reports a source in a module directory of a
+// Project. All of its files form one module, also when the module is an entry
+// named `main` outside cmd.
+// Rules: rules/projects/modules.md — §3; rules/projects/projects.md — §17(5).
+func cliProjectModuleDirectory(path string) bool {
+	manifest, found := findNearestProjectManifest(filepath.Dir(path))
+	return found && sema.ProjectModuleDirectory(filepath.Dir(filepath.Dir(manifest)), path)
 }

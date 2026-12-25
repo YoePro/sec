@@ -117,6 +117,7 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		a.recordBindingTransfer(identifier, info.BindingName, info.PayloadPlace, info.BindingType)
 	}
 	a.defineMatchFieldBindings(info)
+	a.bindPayloadReferences(info)
 	defer a.enterOwnedMatchBinding(arm, info)()
 	defer func() {
 		a.symbols = previousSymbols
@@ -182,6 +183,7 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 	} else {
 		a.constructionOwnershipDepth++
 		bodyType, _ = a.inferMatchArmResult(arm.Body)
+		a.recordArmValueOrigin(arm, arm.Body, bodyType)
 		a.constructionOwnershipDepth--
 		ownershipValid := true
 		if a.terminalReturnDepth > 0 {
@@ -241,6 +243,7 @@ func (a *Analyzer) analyzeMatchArmBlockValue(arm *ast.MatchArm) Type {
 		// the arm scope ends (§ 21 "Ownership of the final expression").
 		a.constructionOwnershipDepth++
 		typ, _ := a.inferMatchArmResult(value)
+		a.recordArmValueOrigin(arm, value, typ)
 		a.constructionOwnershipDepth--
 		if typ.Kind == VoidType {
 			a.addErrorAtToken(expressionToken(value), "the continuing match arm block does not produce the match result; its final expression is void")

@@ -1,0 +1,66 @@
+// A reference to the static storage of another module names one location in
+// the whole program (static.md §§ 3, 14; lifetime_analysis.md § 28). This
+// module's own `Count` is another static.
+module main
+
+import (
+    "lib"
+    "store"
+)
+
+let mut Count := 100
+
+fn Mine() ref int {
+    return ref Count
+}
+fn Pick(near: bool) ref int {
+    if near {
+        return ref Count
+    }
+    return lib.Counter()
+}
+
+fn main() int {
+    if *lib.Counter() != 4 || *Mine() != 100 {
+        return 1
+    }
+    lib.Bump()
+    if *lib.Counter() != 5 || Count != 100 {
+        return 2
+    }
+    let edit := lib.Edit()
+    *edit = 40
+    if lib.Count != 40 || *lib.Counter() != 40 || Count != 100 {
+        return 3
+    }
+    if lib.Origin().Y != 5 {
+        return 4
+    }
+    let height := lib.Height()
+    *height += 1
+    if *lib.Height() != 3 {
+        return 5
+    }
+    if *lib.Slot(1) != 9 {
+        return 6
+    }
+    let slot := lib.Slot(2)
+    *slot = 90
+    if *lib.Slot(2) != 90 || *lib.Slot(0) != 7 {
+        return 7
+    }
+    if *lib.Deep() != 31 || *store.Level() != 31 {
+        return 8
+    }
+    if *Pick(true) != 100 || *Pick(false) != 40 {
+        return 9
+    }
+    Count = 101
+    if *Pick(true) != 101 || *lib.Counter() != 40 {
+        return 10
+    }
+    if *lib.Meter.Sum() != 60 {
+        return 11
+    }
+    return 0
+}

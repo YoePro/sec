@@ -1,0 +1,54 @@
+module main
+
+// `self` of a generic implementation is the instance of the implementation's
+// own parameters, so it is accepted wherever `Pair[T]` is written.
+type Pair[T] struct {
+    first:  T,
+    second: T,
+}
+
+type Holder[T] union {
+    Full(T)
+    Empty
+}
+
+fn Swapped[T](p: ref Pair[T], flag: bool) bool {
+    discard p
+    return !flag
+}
+
+fn Filled[T](h: ref Holder[T]) bool {
+    return match h {
+        Full(_) => true
+        Empty   => false
+    }
+}
+
+impl Pair[T] {
+    fn Turn(flag: bool) bool {
+        return Swapped(ref self, flag)
+    }
+}
+
+impl Holder[T] {
+    fn HasValue() bool {
+        return Filled(ref self)
+    }
+}
+
+fn main() int {
+    let whole := Pair[int] { first: 4, second: 3 }
+    if whole.Turn(true) {
+        return 1
+    }
+    let text := Pair[string] { first: "a", second: "b" }
+    if !text.Turn(false) {
+        return 2
+    }
+    let full:  Holder[int] := Holder[int].Full(3)
+    let empty: Holder[int] := Holder[int].Empty
+    if !full.HasValue() || empty.HasValue() {
+        return 3
+    }
+    return 0
+}

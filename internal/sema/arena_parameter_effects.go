@@ -3,7 +3,6 @@ package sema
 import (
 	"fmt"
 	"sort"
-	"strings"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
@@ -52,7 +51,8 @@ func LendsMutableArena(function Function, index int) bool {
 func (a *Analyzer) functionValueArenaResets(call *ast.CallExpression, function Function) Function {
 	function.Name = call.Callee.String()
 	function.ArenaParameterResets = mutableArenaParameterIndexes(function)
-	if len(function.ArenaParameterResets) == 0 {
+	function.ArenaPlaceResets = a.arenaHolderRoots(function)
+	if len(function.ArenaParameterResets)+len(function.ArenaPlaceResets) == 0 {
 		return function
 	}
 	identity, known := a.callableIdentityForExpression(call.Callee)
@@ -62,7 +62,7 @@ func (a *Analyzer) functionValueArenaResets(call *ast.CallExpression, function F
 	for _, overloads := range a.functions {
 		for _, candidate := range overloads {
 			if callableID(candidate) == identity.NamedTarget {
-				function.ArenaParameterResets = candidate.ArenaParameterResets
+				function.ArenaParameterResets, function.ArenaPlaceResets = candidate.ArenaParameterResets, candidate.ArenaPlaceResets
 				return function
 			}
 		}
@@ -123,6 +123,20 @@ func (a *Analyzer) recordArenaParameterReset(name string) {
 	}
 }
 
+// recordArenaDomainReset notes a reset of the Arena parameter that owns domain,
+// however the reference to it was stored.
+// Rules: rules/memory/arena.md — §§ 4.2, 44, 68(3)-(4).
+func (a *Analyzer) recordArenaDomainReset(domain string) {
+	if a.currentArenaParameterResets == nil {
+		return
+	}
+	for index, parameter := range a.currentFunctionMetadata.Parameters {
+		if isArenaReferenceType(parameter.Type) && domain == a.newArenaDomainID(parameter.Token, "parameter") {
+			a.currentArenaParameterResets[index] = true
+		}
+	}
+}
+
 // recordUnresolvedArenaReset notes a reset through an Arena reference whose
 // origin is not known: every mutable Arena parameter may be the one it reaches.
 // Rules: rules/memory/arena.md — § 44; rules/compiler/compiler_analysis.md — § 14.
@@ -140,16 +154,15 @@ func (a *Analyzer) recordUnresolvedArenaReset() {
 // callee may Reset passes the same Reset/Release dependency check as an
 // explicit Reset and then advances its Arena's epoch, so storage allocated
 // from that Arena before the call is stale afterwards. A forwarded caller
-// parameter makes the caller reset that parameter too. Arguments whose Arena
-// is not a visible binding (for example a field) are not resolved here.
+// parameter makes the caller reset that parameter too.
 //
 // Rules:
 //   - rules/memory/arena.md — §§36(1–4), 44(1–2), 68(3)–(4)
 //   - rules/compiler/compiler_analysis.md — §14 summaries; rules/memory/lifetime_analysis.md — §28 "Separate compilation and summaries"
 //   - rules/memory/reference_model.md — § 45(6)
 func (a *Analyzer) applyCalleeArenaParameterResets(callee Function, receiver ast.Expression, args []ast.Expression, preparedSpreadValues []bool) bool {
-	if len(callee.ArenaParameterResets) == 0 {
-		return true
+	if !a.applyArenaPlaceResets(callee, receiver, args) {
+		return false
 	}
 	for _, index := range callee.ArenaParameterResets {
 		if index >= len(args) || index < len(preparedSpreadValues) && preparedSpreadValues[index] {
@@ -161,59 +174,33 @@ func (a *Analyzer) applyCalleeArenaParameterResets(callee Function, receiver ast
 		if reference, borrowed := argument.(*ast.RefExpression); borrowed && reference.Mutable {
 			argument = reference.Value
 		}
-		arena, ok := argument.(*ast.Identifier)
+		arena, ok := a.arenaOperandOf(argument)
 		if !ok {
 			if typ, known := a.expressionTypes[argument]; !known || isArenaReferenceType(typ) {
-				a.recordUnresolvedArenaReset()
+				a.noteArenaPlaceReset(unknownArenaRoot)
 			}
 			continue
 		}
-		domain, owner, _ := a.argumentArenaDomain(arena)
-		if symbol, bound := a.symbols.lookup(arena.Value); bound && isArenaReferenceType(symbol.Type) && owner == arena.Value {
-			a.recordArenaParameterReset(arena.Value)
+		domain, owner := arena.domain, arena.owner
+		if name, named := argument.(*ast.Identifier); named && arena.lent && owner == name.Value {
+			a.recordArenaParameterReset(name.Value)
 		}
+		a.recordArenaDomainReset(domain)
+		a.noteArenaPlaceReset(arena.root)
 		if domain == "" {
 			continue
 		}
 		if !a.summaryPass {
-			before := len(a.errors)
-			if a.checkArenaInvalidationDependencies("Reset", domain, owner, expressionToken(args[index])) {
-				if len(a.errors) > before {
-					diagnostic := &a.errors[len(a.errors)-1]
-					diagnostic.Message = strings.Replace(diagnostic.Message, "cannot call Arena.Reset on "+owner,
-						"cannot pass arena "+owner+" to "+callee.Name+", which may Reset it,", 1)
-				}
+			if a.checkCalleeArenaReset(callee.Name, domain, owner, expressionToken(args[index])) {
 				return false
 			}
 			if a.rejectArgumentIntoResetArena(callee, receiver, args, index, domain, owner) {
 				return false
 			}
 		}
-		a.arenaGenerations[domain]++
+		a.advanceArenaEpoch(domain)
 	}
 	return true
-}
-
-// argumentArenaDomain resolves the ArenaDomain a named argument lends or owns,
-// with its owner and whether storage allocated from it is local. The domain is
-// empty for a name that is no Arena.
-// Rules: rules/memory/arena.md — §§4.2(1–5), 68(3)–(4).
-func (a *Analyzer) argumentArenaDomain(arena *ast.Identifier) (string, string, bool) {
-	symbol, ok := a.symbols.lookup(arena.Value)
-	if !ok {
-		return "", "", false
-	}
-	if isArenaReferenceType(symbol.Type) {
-		return a.referencedArenaDomain(arena, symbol)
-	}
-	if symbol.Type.Name != "Arena" {
-		return "", "", false
-	}
-	if symbol.Type.ArenaDomainID == "" {
-		symbol.Type.ArenaDomainID = a.newArenaDomainID(symbol.Token, "owner")
-		a.symbols.set(arena.Value, symbol)
-	}
-	return symbol.Type.ArenaDomainID, arena.Value, symbol.Local
 }
 
 // rejectArgumentIntoResetArena rejects a call that passes an Arena the callee

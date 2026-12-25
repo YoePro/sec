@@ -1,0 +1,40 @@
+module main
+
+// Owned payload fields of a generic union are destroyed once.
+type H struct {
+    id: int,
+}
+let mut Freed: int := 0
+impl H {
+    free {
+        Freed += id
+    }
+}
+type O[T] union {
+    Nothing,
+    Just(T),
+    Two { x: T, y: int },
+}
+fn Mk() int {
+    let o: O[H] := O.Just(H { id: 5 })
+    match o {
+        Two(h) => {
+            return h.x.id + h.y
+        }
+        Just(h) => {
+            return h.id + 1
+        }
+        _ => {
+            return 0
+        }
+    }
+}
+fn main() int {
+    if Mk() != 6 {
+        return 5
+    }
+    if Freed != 5 {
+        return 6
+    }
+    return 0
+}

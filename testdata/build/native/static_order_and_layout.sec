@@ -1,0 +1,102 @@
+module main
+type W struct {
+    v: int32,
+    w: int,
+}
+type G[T] struct {
+    v: T,
+}
+impl G[T] {
+    static let Size  := T.SizeOf
+    static let Twice := G[T].Size * 2
+    static let Row: uint[2] := [T.SizeOf, 1]
+    static let Called := twice(T.SizeOf)
+    static let mut Seen: uint := T.SizeOf
+    static fn Bytes() uint {
+        return T.SizeOf
+    }
+}
+fn twice(n: uint) uint {
+    return n * 2
+}
+fn gsize[T]() uint {
+    return T.SizeOf
+}
+fn local[T]() uint {
+    static let mut n := T.SizeOf
+    n += 1
+    return n
+}
+let A := int32.SizeOf
+let B: uint := W.SizeOf * 2
+fn f() uint {
+    return int64.SizeOf
+}
+let C := f() + 1
+let D := gsize[int16]() + gsize[byte]() * 10
+let E := G[int32].Size + G[int16].Twice
+let F := G[int16].Bytes()
+// Statics read functions and later statics in any source order.
+type K struct {
+    v: int,
+}
+impl K { static let Called := triple(2)
+    static let P := K.Q + 1
+    static let Q := seven()
+}
+fn triple(n: int) int {
+    return n * 3
+}
+fn seven() int {
+    return 7
+}
+// A static constant of a type is an array length.
+impl W {
+    static let Cells: uint := 4
+    static let Twice := W.Cells * 2
+    static fn Row() int[W.Twice] {
+        let row: int[W.Twice] := [1, 2, 3, 4, 5, 6, 7, 8]
+        return row
+    }
+}
+fn sum(cells: int[W.Cells]) int {
+    let mut total := 0
+    for cell in cells {
+        total += cell
+    }
+    return total
+}
+let Early := Late + K.P
+let Late  := seven()
+fn main() int {
+    if K.Called != 6 || Early != 15 {
+        return 8
+    }
+    if A != 4 || B != 32 || C != 9 {
+        return 1
+    }
+    if D != 12 {
+        return 2
+    }
+    if E != 8 || F != 2 {
+        return 3
+    }
+    if G[byte].Size != 1 || G[int64].Twice != 16 || G[int32].Row[0] != 4 || G[int16].Row[0] != 2 {
+        return 4
+    }
+    if G[int32].Called != 8 {
+        return 5
+    }
+    G[byte].Seen += 1
+    if G[byte].Seen != 2 || G[int32].Seen != 4 {
+        return 6
+    }
+    discard local[byte]()
+    if local[byte]() != 3 || local[int32]() != 5 {
+        return 7
+    }
+    if sum([1, 2, 3, 4]) != 10 || W.Row()[7] != 8 {
+        return 9
+    }
+    return 0
+}

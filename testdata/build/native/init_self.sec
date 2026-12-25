@@ -1,0 +1,142 @@
+module main
+
+type R struct {
+    W: int,
+}
+
+let mut Freed := 0
+
+impl R {
+    free {
+        Freed = Freed * 10 + self.W
+    }
+}
+
+enum E error {
+    Bad
+}
+
+type Inner struct {
+    L: R,
+    M: R,
+}
+
+type P struct {
+    A: R,
+    B: R,
+    C2: Inner,
+    Items: int[],
+    N: int,
+}
+
+fn Take(r: R) int {
+    return r.W
+}
+
+fn Peek(p: ref P) int {
+    return p.A.W + p.B.W
+}
+
+impl P {
+    property Total: int {
+        get {
+            return self.A.W + self.B.W + self.N
+        }
+    }
+
+    init(fail: bool) E {
+        self.N = 3
+        self.A = R { W: 1 }
+        self.B = R { W: 2 }
+        self.C2 = Inner { L: R { W: 3 }, M: R { W: 4 } }
+        Replace(5)
+        self.N = self.Total
+        let moved :<- self.C2.L
+        self.C2.L = R { W: moved.W + 3 }
+        if fail {
+            self.Replace(7)
+            return Err(E.Bad)
+        }
+        self.N += Peek(ref self)
+        discard self.Items.Append(self.N)
+        self.Check()
+    }
+
+    fn Check() void {
+        if self.Items.Len != 1 {
+            panic "items"
+        }
+    }
+
+    fn Replace(w: int) void {
+        let old :<- self.A
+        self.A = R { W: w }
+        if old.W == 5 {
+            self.N = 0
+        }
+    }
+}
+
+type Guard struct {
+    Held: R,
+    Uses: int,
+}
+
+impl Guard {
+    init(id: int) {
+        self.Held = R { W: id }
+        self.Uses = 0
+        self.Use()
+        Use()
+    }
+
+    fn Use() void {
+        self.Uses += self.Held.W
+    }
+
+    free {
+        Freed = Freed * 10 + 9
+    }
+}
+
+fn Hold() int {
+    let g := new Guard(4)
+    return g.Uses
+}
+
+fn Make(fail: bool) Result[P, E] {
+    return Ok(try new P(fail))
+}
+
+fn Run(fail: bool) int {
+    match Make(fail) {
+        Ok(p) => {
+            return p.N
+        }
+        Err(_) => {
+            return 100
+        }
+    }
+}
+
+
+fn main() int {
+    if Run(false) != 17 {
+        return 1
+    }
+    if Freed != 134625 {
+        return 2
+    }
+    Freed = 0
+    if Run(true) != 100 {
+        return 3
+    }
+    if Freed != 1534627 {
+        return 4
+    }
+    Freed = 0
+    if Hold() != 8 || Freed != 94 {
+        return 5
+    }
+    return 0
+}

@@ -398,13 +398,19 @@ struct LowerDestructionPass : sec::impl::SecLowerDestructionBase<LowerDestructio
     // like any other value, and its callee owns it. A whole Arena, and a
     // reference, are settled by the passes that lower them.
     auto move = StringAttr::get(&getContext(), "move"), copy = StringAttr::get(&getContext(), "copy-trivial");
+    // An aggregate that holds a mutable reference or slice still only moves.
+    auto exclusive = [](Type type) {
+      return type.walk([](Type inner) {
+        return isa<sec::RefMutType, sec::SliceMutType>(inner) ? WalkResult::interrupt() : WalkResult::advance();
+      }).wasInterrupted();
+    };
     getOperation().walk([&](sec::CallDirectOp call) {
       auto actions = call->getAttrOfType<ArrayAttr>("sec.argument_actions");
       if (!actions)
         return;
       SmallVector<Attribute> settled(actions.begin(), actions.end());
       for (auto [index, type] : llvm::enumerate(call->getOperandTypes()))
-        if (index < settled.size() && settled[index] == move &&
+        if (index < settled.size() && settled[index] == move && !exclusive(type) &&
             isa<sec::StructType, sec::UnionType, sec::ResultType, sec::ArrayType>(stripNamed(type)))
           settled[index] = copy;
       call->setAttr("sec.argument_actions", ArrayAttr::get(&getContext(), settled));

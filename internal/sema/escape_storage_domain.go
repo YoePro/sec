@@ -80,6 +80,17 @@ func (a *Analyzer) checkStorageDomainStore(target ast.Expression, targetType Typ
 // values (and of an owned Place that initializes a reference target), the
 // fields of struct literals, and tracked call-result origins.
 func (a *Analyzer) storageDomainDependencies(value ast.Expression, valueType Type, targetType Type) []storageDomainDependency {
+	// A constructed variant depends on what its payload refers to; one without
+	// a payload depends on nothing.
+	if plan, constructed := a.resolvedUnionConstructions[value]; constructed {
+		origin, tracked := a.expressionReferenceOrigins[value]
+		if tracked && !origin.Unknown {
+			return a.storageDomainOriginDependencies(origin, expressionToken(value))
+		}
+		if plan.Kind == ResolvedUnionVariantEmpty {
+			return nil
+		}
+	}
 	switch expr := value.(type) {
 	case *ast.RefExpression:
 		return []storageDomainDependency{a.storageDomainReferent(expr.Value)}
@@ -145,7 +156,7 @@ func (a *Analyzer) isCurrentParameter(name string) bool {
 }
 
 func (a *Analyzer) storageDomainOriginDependencies(origin localReferenceOrigin, fallback lexer.Token) []storageDomainDependency {
-	places := localOriginPlaces(origin)
+	places := containedOriginPlaces(origin)
 	if len(places) == 0 {
 		return []storageDomainDependency{{name: origin.Name, token: fallback, unknown: true}}
 	}

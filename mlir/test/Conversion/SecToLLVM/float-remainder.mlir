@@ -11,9 +11,9 @@
 // CHECK: arith.cmpi uge
 // CHECK: arith.shli
 // CHECK: arith.shrui
-// LLVM-LABEL: llvm.func @remainder32
+// LLVM-LABEL: llvm.func hidden @remainder32
 // LLVM: llvm.icmp "uge"
-// LLVM-LABEL: llvm.func @remainder64
+// LLVM-LABEL: llvm.func hidden @remainder64
 // LLVM: llvm.icmp "uge"
 module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.source_files = ["float-remainder.mlir"], dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @remainder32(%x: f32 {sec.scalar_kind = "float32"}, %y: f32 {sec.scalar_kind = "float32"}) -> f32 attributes {sec.function_id = "main::remainder32(float32,float32)", sec.source_name = "remainder32", sec.extern = false, sec.unsafe = false, sec.parameter_names = ["x", "y"]} {

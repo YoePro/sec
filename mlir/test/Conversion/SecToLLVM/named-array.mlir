@@ -7,7 +7,7 @@
 
 // SEC-LABEL: func.func @sec_fn_0
 // SEC: "sec.named.convert"(%{{.*}}) : (!sec.array<si64, "3">) -> !sec.named<"main::Distinct", !sec.array<si64, "3">>
-// LLVM-LABEL: llvm.func @sec_fn_0
+// LLVM-LABEL: llvm.func hidden @sec_fn_0
 // LLVM-NOT: sec.named
 // LLVM-SAME: -> !llvm.array<3 x i64>
 // LLVM: llvm.return %arg0
@@ -18,7 +18,7 @@ module attributes {sec.dialect_version = 14 : i32, sec.semantic_ir_version = 1 :
   }
   // P22 defaults retain nominal identity in a mutable holder. The storage
   // carrier must become a pointer along with its named array value.
-  // LLVM-LABEL: llvm.func @sec_fn_1
+  // LLVM-LABEL: llvm.func hidden @sec_fn_1
   // LLVM: llvm.alloca
   // LLVM: llvm.store
   // LLVM: llvm.load

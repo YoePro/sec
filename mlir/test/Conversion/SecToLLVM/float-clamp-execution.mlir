@@ -3,9 +3,9 @@
 // Also executed as a linked program by internal/mlir/float_clamp_native_test.go.
 // CHECK-NOT: llvm.call @{{(fmin|fmax|floor|ceil|round|trunc)}}
 // CHECK-NOT: "sec.
-// CHECK: llvm.func @clamp32
-// CHECK: llvm.func @clamp64
-// CHECK: llvm.func @clampPlatform
+// CHECK: llvm.func hidden @clamp32
+// CHECK: llvm.func hidden @clamp64
+// CHECK: llvm.func hidden @clampPlatform
 // CHECK: llvm.func @main
 module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.source_files = ["float-clamp-execution.mlir"], dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @clamp32(%x: f32 {sec.scalar_kind = "float32"}, %lo: f32 {sec.scalar_kind = "float32"}, %hi: f32 {sec.scalar_kind = "float32"}, %expected: f32 {sec.scalar_kind = "float32"}, %nan: i1 {sec.scalar_kind = "bool"}, %failure: i1 {sec.scalar_kind = "bool"}, %negativeZero: i1 {sec.scalar_kind = "bool"}) -> i1 attributes {sec.function_id = "main::clamp32(float32,float32,float32,float32,bool,bool,bool)", sec.source_name = "clamp32", sec.extern = false, sec.unsafe = false, sec.parameter_names = ["x", "lo", "hi", "expected", "nan", "failure", "negativeZero"]} {

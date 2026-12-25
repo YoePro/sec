@@ -4,6 +4,7 @@ import (
 	"math/big"
 
 	"sec/internal/ast"
+	"sec/internal/lexer"
 )
 
 // ResolvedElementStrideOf is the canonical layout stride in bytes of element
@@ -70,4 +71,31 @@ func (a *Analyzer) SizeOfTypeSubject(member *ast.MemberExpression) (Type, bool) 
 		return Type{}, false
 	}
 	return semanticSnapshotType(typ), true
+}
+
+// recordSizeOfTypeSubject keeps the queried type of one `T.SizeOf`.
+// Rules: rules/compiler/compiler_known_members.md — § 45.
+func (a *Analyzer) recordSizeOfTypeSubject(site lexer.Token, typ Type) {
+	if a.sizeOfTypeSubjects == nil {
+		a.sizeOfTypeSubjects = map[sourceTokenKey]Type{}
+	}
+	a.sizeOfTypeSubjects[sourceTokenLocation(site)] = semanticSnapshotType(typ)
+}
+
+// genericParameterSizeOf recognizes `T.SizeOf` of a generic parameter in a
+// template. A type parameter stands for a type of values, so it is sized; its
+// size is the concrete argument's in every specialization. A required member
+// of that name takes precedence.
+// Rules: rules/compiler/compiler_known_members.md — § 45(4)-(5);
+// rules/compiler/monomorphization.md — § 5.3.
+func (a *Analyzer) genericParameterSizeOf(typ Type, property *ast.Identifier) bool {
+	if property == nil || property.Value != "SizeOf" || typ.Kind != GenericType {
+		return false
+	}
+	if _, declared := lookupProperty(typ, property.Value); declared {
+		return false
+	}
+	a.compilerKnownMemberFacts[sourceTokenLocation(property.Token)] = CompilerKnownMember{ID: "CKM-SIZEOF-TYPE", Name: "SizeOf", Kind: CompilerKnownProperty, Result: builtinType("uint")}
+	a.recordSizeOfTypeSubject(property.Token, typ)
+	return true
 }

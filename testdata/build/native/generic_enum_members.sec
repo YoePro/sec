@@ -1,0 +1,102 @@
+module main
+
+// A generic enum is one nominal enum per argument list, with the same cases
+// and representation in every instance.
+enum State[T] {
+    Idle = 3,
+    Busy = 5,
+}
+
+enum Level[T] byte {
+    Low  = 1,
+    High = 200,
+}
+
+enum Word[T] string {
+    Yes = "yes",
+    No  = "no",
+}
+
+enum Flags[T] bit[2] {
+    None = 0,
+    Read = 1,
+}
+
+impl State[T] {
+    static let mut Changes: int := 0
+
+    fn IsBusy() bool {
+        return self == State[T].Busy
+    }
+
+    property Code: int {
+        get {
+            return int(self)
+        }
+    }
+}
+
+type Machine[T] struct {
+    state: State[T],
+    value: T,
+}
+
+fn Flip[T](s: State[T]) State[T] {
+    State[T].Changes += 1
+    switch s {
+        case State[T].Idle:
+            return State[T].Busy
+        case State[T].Busy:
+            return State[T].Idle
+    }
+}
+
+fn Name[T](s: State[T]) int {
+    return match s {
+        State.Idle => 1
+        Busy       => 2
+    }
+}
+
+fn Parse(raw: int) int {
+    let s := try State[bool](raw) {
+        Err(_) => {
+            return -1
+        }
+    }
+    return Name(s)
+}
+
+fn main() int {
+    let s := State[int].Idle
+    if Flip[int](s) != State[int].Busy {
+        return 1
+    }
+    if Name(Flip(s)) != 2 {
+        return 2
+    }
+    if State[int].Changes != 2 || State[bool].Changes != 0 {
+        return 3
+    }
+    let m := Machine[bool] { state: State[bool].Busy, value: true }
+    if m.state == State[bool].Idle || !m.state.IsBusy() || m.state.Code != 5 {
+        return 4
+    }
+    if Parse(3) != 1 || Parse(4) != -1 {
+        return 5
+    }
+    if byte(Level[int].High) != 200 {
+        return 6
+    }
+    if string(Word[bool].No) != "no" {
+        return 7
+    }
+    if int(Flags[int].Read) != 1 {
+        return 8
+    }
+    let many: State[int][2] := [State[int].Busy, State[int].Idle]
+    if many[1] != State[int].Idle {
+        return 9
+    }
+    return 0
+}

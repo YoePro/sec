@@ -220,7 +220,7 @@ func (e *emitter) emitPlaceReference(function *semantic.Function, operation sema
 		if err := e.emitResult(operation); err != nil {
 			return err
 		}
-		fmt.Fprintf(&e.out, "\"sec.place.static\"() <{global = @%s, %s}> : () -> ", staticSymbol(operation.Static), properties)
+		fmt.Fprintf(&e.out, "\"sec.place.static\"() <{global = @%s, %s}> : () -> ", e.staticSymbol(operation.Static), properties)
 		return e.finishResultOperation(operation)
 	case semantic.OpPlaceField:
 		if err := e.emitResult(operation); err != nil {

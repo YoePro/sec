@@ -489,6 +489,32 @@ receiver mode.
 A method may consume or discard owned members of `self`, producing partial
 availability when permitted.
 
+**Amendment (2026-12-25, owner decision, Sec 0.1.1).** A method or accessor must
+not end while a member of `self` it consumed or discarded holds no value: the
+caller still owns the complete instance. The member needs a new value on every
+path that leaves the method, including a path where `try` passes an error on.
+
+```sec
+impl P {
+    fn Take() int {
+        return Eat(<-self.t) // invalid: self.t has no value afterwards
+    }
+    fn Swap(next: R) int {
+        let n := Eat(<-self.t)
+        self.t <- next
+        return n
+    }
+}
+```
+
+Expected diagnostic:
+
+```text
+method P.Take leaves field t without a value
+```
+
+A member that may be empty is declared `Option[T]` and set to `None`.
+
 This rule does not remove consuming callable semantics for closure/function
 values. It applies to ordinary instance-method receivers.
 

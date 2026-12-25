@@ -71,7 +71,7 @@ fn _copyPath(path: string, destination: ref mut byte[]) Result[uint, LinuxError]
         index += 1
     }
     destination[index] = 0
-    return Ok(uint(index))
+    return Ok(path.Len)
 }
 
 /*

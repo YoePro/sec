@@ -109,6 +109,10 @@ func (a *Analyzer) inferHandledOptionTryExpression(expr *ast.TryExpression, opti
 		plan.ResidualPropagates = true
 		plan.EnclosingResultType = a.currentFunctionReturn
 	}
+	if len(a.errors) == errorsBefore {
+		successType = a.joinResultTryReferenceOrigins(expr, successType, plan)
+		plan.SuccessType = successType
+	}
 	a.resolvedTries[expr] = ResolvedTry{Kind: ResolvedTryHandledOption, SuccessType: successType}
 	if len(a.errors) == errorsBefore {
 		a.resolvedTryPlans[expr] = plan

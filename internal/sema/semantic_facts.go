@@ -890,6 +890,9 @@ type ResolvedEnumConversion struct {
 	// conversion (MD-104): closed enums by their declared value classes,
 	// open bit[N] enums by 0..2^N-1, for the selected plan.
 	Proof IntegerConversionProof
+	// ProvenStrings lists every value a runtime string can have when the path
+	// proves them all declared by the string-backed enum (enums.md § 12.6).
+	ProvenStrings []string
 }
 
 // ResolvedArrayLiteralEntryKind identifies one source entry in the compact
@@ -2015,10 +2018,11 @@ func resolvedIntegerInfixOperator(operator string, left Type, right Type, result
 	named := (isNamedIntegerOperatorType(left) || isComparisonOperator(operator) && (isNamedIntegerComparableType(left) || isIntegerQuantityComparableType(left))) && sameConcreteType(left, right)
 	// A shift count is an integer of its own type: it is never shaped to the
 	// left operand, and the result keeps the left operand's type
-	// (operators.md § 37(2)–(3) "Shift operators").
+	// (operators.md § 37(2)–(3) "Shift operators"). A constrained count is
+	// read as its integer value, so its contracts need no new check.
 	shift := (operator == "<<" || operator == ">>") &&
 		(isBuiltinIntegerOperatorType(left) || isNamedIntegerOperatorType(left)) &&
-		(isBuiltinIntegerOperatorType(right) || isNamedIntegerOperatorType(right))
+		(isBuiltinIntegerOperatorType(right) || isNamedIntegerComparableType(right))
 	if !builtin && !named && !shift {
 		return ResolvedOperator{}, false
 	}

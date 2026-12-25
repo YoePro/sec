@@ -6,7 +6,10 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-//go:generate go run ../../cmd/confusablesgen -input ../../third_party/unicode/15.0.0/confusables.txt -output confusables_table.go
+// The data follows the Unicode version of the Go toolchain, as the unicode and
+// norm packages do.
+//go:generate go run ../../cmd/confusablesgen -input ../../third_party/unicode/15.0.0/confusables.txt -build !go1.27 -output confusables_table15.0.0.go
+//go:generate go run ../../cmd/confusablesgen -input ../../third_party/unicode/17.0.0/confusables.txt -build go1.27 -output confusables_table17.0.0.go
 
 // ConfusableSkeleton returns the UTS #39 skeleton of an identifier: the NFD
 // form with every code point replaced by its confusable prototype, normalized

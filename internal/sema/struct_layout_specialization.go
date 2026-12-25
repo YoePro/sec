@@ -135,7 +135,7 @@ func (a *Analyzer) specializedStructLayout(instance Type, site *layoutSpecializa
 	if site == nil {
 		// A silent evaluation must not leave diagnostics behind.
 		start := len(a.errors)
-		defer func() { a.errors = a.errors[:start] }()
+		defer func() { a.dropErrorsFrom(start) }()
 	}
 
 	facts := StructLayoutModifiers{

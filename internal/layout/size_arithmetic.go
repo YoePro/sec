@@ -151,12 +151,15 @@ func (a *SizeArithmetic) operands(path, operation string, values ...*big.Int) er
 	return nil
 }
 
+// ExtentExceedsTarget is the reason an extent above the target maximum gives.
+const ExtentExceedsTarget = "extent exceeds the resolved target bound"
+
 // extent enforces the selected target's maximum and returns an owned result.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§10,44;
 // rules/memory/layout.md — §7(4–5).
 func (a *SizeArithmetic) extent(path, operation string, result *big.Int) (*big.Int, error) {
 	if result.Cmp(a.maximum) > 0 {
-		return nil, a.failure(path, operation, result.String(), "extent exceeds the resolved target bound")
+		return nil, a.failure(path, operation, result.String(), ExtentExceedsTarget)
 	}
 	return result, nil
 }

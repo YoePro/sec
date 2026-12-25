@@ -190,6 +190,11 @@ func (fb *functionBuilder) propertyAccess(expr ast.Expression) (sema.ResolvedPro
 	if !ok {
 		return access, nil, nil, false
 	}
+	if owner := fb.owner.concreteType(access.OwnerType); access.OwnerType.Kind == sema.GenericType && owner.Kind != sema.GenericType {
+		// The accessor a constraint promised is the concrete argument's own.
+		// Rules: rules/compiler/monomorphization.md — §§ 5.3, 10.2–10.3.
+		access.OwnerType = owner
+	}
 	getter, setter, declared := fb.owner.analyzer.PropertyAccessorsOf(access.OwnerType, access.Name)
 	if !declared {
 		return access, nil, nil, false
@@ -210,7 +215,7 @@ func (fb *functionBuilder) propertyAccess(expr ast.Expression) (sema.ResolvedPro
 
 // callAccessor emits one accessor call with the receiver (for an instance
 // property) and the setter value already prepared.
-func (fb *functionBuilder) callAccessor(kind PropertyAccessKind, access sema.ResolvedPropertyAccess, callee FunctionID, accessor sema.Function, operands []ValueID, actions []ArgumentAction, token lexer.Token) (builtValue, error) {
+func (fb *functionBuilder) callAccessor(site ast.Expression, kind PropertyAccessKind, access sema.ResolvedPropertyAccess, callee FunctionID, accessor sema.Function, operands []ValueID, actions []ArgumentAction, token lexer.Token) (builtValue, error) {
 	owner := fb.owner.concreteType(access.OwnerType)
 	if owner.Kind == sema.ReferenceType && owner.Element != nil {
 		owner = *owner.Element
@@ -231,7 +236,13 @@ func (fb *functionBuilder) callAccessor(kind PropertyAccessKind, access sema.Res
 		return builtValue{typ: ret}, nil
 	}
 	if accessor.ReturnType.Kind == sema.ReferenceType || accessor.ReturnType.Kind == sema.StringViewType {
-		return builtValue{}, fb.unsupported("property getter returning a reference", token)
+		// The caller-side facts Sema instantiated from the getter's
+		// returned-origin summary, as for a method call.
+		facts, ok := fb.owner.analyzer.ResolvedPropertyReferenceOf(site)
+		if !ok || !facts.Checkable() {
+			return builtValue{}, fb.unsupported("property getter returning a reference without an instantiated origin", token)
+		}
+		return fb.referenceCallResult(op, ret, accessor.ReturnType, facts), nil
 	}
 	return fb.result(op, ret), nil
 }
@@ -259,7 +270,7 @@ func (fb *functionBuilder) buildPropertyRead(expr ast.Expression) (builtValue, b
 		}
 		operands, actions = []ValueID{receiver.id}, []ArgumentAction{action}
 	}
-	value, err := fb.callAccessor(PropertyAccessRead, access, callee, target, operands, actions, token)
+	value, err := fb.callAccessor(expr, PropertyAccessRead, access, callee, target, operands, actions, token)
 	return value, true, err
 }
 
@@ -304,7 +315,7 @@ func (fb *functionBuilder) lowerPropertyAssignment(stmt *ast.AssignmentStatement
 		return true, err
 	}
 	operands, actions = append(operands, value.id), append(actions, action)
-	_, err = fb.callAccessor(PropertyAccessWrite, access, callee, target, operands, actions, stmt.Token)
+	_, err = fb.callAccessor(stmt.Target, PropertyAccessWrite, access, callee, target, operands, actions, stmt.Token)
 	return true, err
 }
 
@@ -377,7 +388,7 @@ func (fb *functionBuilder) lowerPropertyCompound(stmt *ast.AssignmentStatement, 
 		setOperands, setActions = []ValueID{receiver.id}, []ArgumentAction{action}
 		getOperands, getActions = []ValueID{read.id}, []ArgumentAction{readAction}
 	}
-	current, err := fb.callAccessor(PropertyAccessCompoundRead, access, getID, getTarget, getOperands, getActions, stmt.Token)
+	current, err := fb.callAccessor(stmt.Target, PropertyAccessCompoundRead, access, getID, getTarget, getOperands, getActions, stmt.Token)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -390,7 +401,7 @@ func (fb *functionBuilder) lowerPropertyCompound(stmt *ast.AssignmentStatement, 
 	}
 	setOperands, setActions = append(setOperands, updated.id), append(setActions, ArgumentCopyTrivial)
 	// A fallible compound update's setter yields its Result (properties.md § 7).
-	return fb.callAccessor(PropertyAccessCompoundWrite, access, setID, setTarget, setOperands, setActions, stmt.Token)
+	return fb.callAccessor(stmt.Target, PropertyAccessCompoundWrite, access, setID, setTarget, setOperands, setActions, stmt.Token)
 }
 
 // reborrowReceiver derives a fresh shared or mutable reborrow of a receiver
@@ -458,7 +469,7 @@ func (fb *functionBuilder) lowerFallibleProperty(stmt *ast.TryAssignmentStatemen
 			return true, err
 		}
 		operands, actions = append(operands, value.id), append(actions, action)
-		if result, err = fb.callAccessor(PropertyAccessFallibleWrite, access, callee, target, operands, actions, stmt.Token); err != nil {
+		if result, err = fb.callAccessor(stmt.Assignment.Target, PropertyAccessFallibleWrite, access, callee, target, operands, actions, stmt.Token); err != nil {
 			return true, err
 		}
 	}

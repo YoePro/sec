@@ -458,6 +458,20 @@ const (
 	SelfImport      = "S1218"
 	// ImportQualifierCollision rejects two imports binding one local qualifier.
 	ImportQualifierCollision = "S1220"
+	// ModuleImportCycle rejects modules that import each other in a circle.
+	// Rules: rules/projects/modules.md — §§ 14, 14.1, 21.
+	ModuleImportCycle = "S1312"
+	// ModuleNotImported rejects a qualified use of a module that the using
+	// source file does not import under that name.
+	// Rules: rules/projects/modules.md — §§ 10-12.
+	ModuleNotImported = "S1313"
+	// PublicSurfaceInaccessibleType rejects a public declaration whose
+	// signature names a type that other modules cannot access.
+	// Rules: rules/projects/modules.md — §§ 16, 21.
+	PublicSurfaceInaccessibleType = "S1314"
+	// ReceiverFieldLeftEmpty rejects a method that ends while a field it moved
+	// out of holds no value (ownership.md § 9).
+	ReceiverFieldLeftEmpty = "S1315"
 	// DuplicateDeclaration rejects a same-signature callable declared twice, a
 	// member colliding with another member category of the same name, and a
 	// repeated associated member, across primary and extension fragments.
@@ -834,6 +848,9 @@ var registry = map[string]Definition{
 	ImportedModuleMismatch:               {ID: ImportedModuleMismatch, Name: "modules.inconsistent-source-module", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
 	DuplicateImport:                      {ID: DuplicateImport, Name: "modules.duplicate-import", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
 	SelfImport:                           {ID: SelfImport, Name: "modules.self-import", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	ModuleImportCycle:                    {ID: ModuleImportCycle, Name: "modules.import-cycle", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	ModuleNotImported:                    {ID: ModuleNotImported, Name: "modules.module-not-imported", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
+	PublicSurfaceInaccessibleType:        {ID: PublicSurfaceInaccessibleType, Name: "modules.public-surface-inaccessible-type", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
 	ImportQualifierCollision:             {ID: ImportQualifierCollision, Name: "modules.import-qualifier-collision", Family: "modules", DefaultSeverity: SeverityError, Mandatory: true},
 	DuplicateDeclaration:                 {ID: DuplicateDeclaration, Name: "declarations.duplicate-declaration", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
 	ArenaUseAfterInvalidation:            {ID: ArenaUseAfterInvalidation, Name: "arena.use-after-invalidation", Family: "arena", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1009,6 +1026,7 @@ var registry = map[string]Definition{
 	ForeignFunctionPointerMayBeNull:               {ID: ForeignFunctionPointerMayBeNull, Name: "ffi.function-pointer-may-be-null", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidDereferenceOperand:                     {ID: InvalidDereferenceOperand, Name: "reference.invalid-dereference-operand", Family: "reference", DefaultSeverity: SeverityError, Mandatory: true},
 	InitializerFieldNotSet:                        {ID: InitializerFieldNotSet, Name: "construction.field-not-set", Family: "construction", DefaultSeverity: SeverityError, Mandatory: true},
+	ReceiverFieldLeftEmpty:                        {ID: ReceiverFieldLeftEmpty, Name: "ownership.receiver-field-left-empty", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidForeignCallback:                        {ID: InvalidForeignCallback, Name: "ffi.invalid-callback", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	IllegalForeignType:                            {ID: IllegalForeignType, Name: "ffi.illegal-foreign-type", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	NullOutsideUnsafe:                             {ID: NullOutsideUnsafe, Name: "ffi.null-outside-unsafe", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},

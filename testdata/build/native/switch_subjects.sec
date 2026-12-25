@@ -1,0 +1,156 @@
+// Switch subjects beyond integers, enums and bool: every subject compares
+// through its own type's equality and order (flowcontrol_switch.md §§ 6-10,
+// 25-26).
+module main
+
+
+unit meter physical
+impl <meter> {
+    Kind: length
+    Dimension: [length^1]
+    Scale: 1
+}
+
+type Id string
+type Point struct { x: int, y: int }
+type Shape2 union { Dot, Box(int) }
+
+fn Text(s: string) int {
+    switch s {
+    case "start", "go":
+        return 1
+    case "":
+        return 2
+    case "a".."c":
+        return 3
+    case > "x":
+        return 4
+    default:
+        return 5
+    }
+}
+
+fn Named(id: Id) int {
+    switch id {
+    case Id("one"):
+        return 1
+    default:
+        return 2
+    }
+}
+
+fn Letter(c: char) int {
+    switch c {
+    case 'a'..'f':
+        return 1
+    case 'x', 'y':
+        return 2
+    case < '0':
+        return 3
+    default:
+        return 4
+    }
+}
+
+fn Symbol(r: rune) int {
+    switch r {
+    case 'å', 'ä', 'ö':
+        return 1
+    case >= '一':
+        return 2
+    default:
+        return 3
+    }
+}
+
+fn Price(d: decimal) int {
+    switch d {
+    case 0m:
+        return 1
+    case 0m..<10.50m:
+        return 2
+    case 10.5m:
+        return 3
+    default:
+        return 4
+    }
+}
+
+fn Distance(d: int<meter>) int {
+    switch d {
+    case 0<meter>..<100<meter>:
+        return 1
+    case 100<meter>..:
+        return 2
+    default:
+        return 3
+    }
+}
+
+fn Speed(d: float<meter>) int {
+    switch d {
+    case 0.5g<meter>..1.5g<meter>:
+        return 1
+    case > 9.0g<meter>:
+        return 2
+    default:
+        return 3
+    }
+}
+
+fn Where(p: Point) int {
+    switch p {
+    case Point { x: 0, y: 0 }:
+        return 1
+    case Point { x: 1, y: 2 }, Point { x: 2, y: 1 }:
+        return 2
+    default:
+        return 3
+    }
+}
+
+fn Kind(s: Shape2) int {
+    switch s {
+    case Shape2.Dot:
+        return 1
+    case Shape2.Box(3):
+        return 2
+    default:
+        return 3
+    }
+}
+
+fn Items(a: int[2]) int {
+    switch a {
+    case [1, 2]:
+        return 1
+    default:
+        return 2
+    }
+}
+
+fn Maybe(o: Option[int]) int {
+    switch o {
+    case None:
+        return 1
+    case Some(4):
+        return 2
+    default:
+        return 3
+    }
+}
+
+fn main() int {
+    if Text("go") != 1 || Text("") != 2 || Text("bob") != 3 || Text("yes") != 4 || Text("m") != 5 { return 1 }
+    if Named(Id("one")) != 1 || Named(Id("two")) != 2 { return 2 }
+    if Letter('c') != 1 || Letter('y') != 2 || Letter('!') != 3 || Letter('G') != 4 { return 3 }
+    if Symbol('ä') != 1 || Symbol('世') != 2 || Symbol('a') != 3 { return 4 }
+    if Price(0.00m) != 1 || Price(3.2m) != 2 || Price(10.500m) != 3 || Price(11m) != 4 { return 5 }
+    if Distance(5<meter>) != 1 || Distance(100<meter>) != 2 || Distance(-1<meter>) != 3 { return 6 }
+    if Speed(1.0g<meter>) != 1 || Speed(10.0g<meter>) != 2 || Speed(2.0g<meter>) != 3 { return 11 }
+    if Where(Point { x: 0, y: 0 }) != 1 || Where(Point { x: 2, y: 1 }) != 2 || Where(Point { x: 1, y: 1 }) != 3 { return 7 }
+    if Kind(Shape2.Dot) != 1 || Kind(Shape2.Box(3)) != 2 || Kind(Shape2.Box(4)) != 3 { return 8 }
+    if Items([1, 2]) != 1 || Items([2, 2]) != 2 { return 9 }
+    if Maybe(None) != 1 || Maybe(Some(4)) != 2 || Maybe(Some(5)) != 3 { return 10 }
+    return 0
+}

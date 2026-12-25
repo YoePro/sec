@@ -59,20 +59,24 @@ func (fb *functionBuilder) valueRoot(expr ast.Expression) bool {
 	}
 	fact, ok := fb.owner.analyzer.ResolvedBindingOf(root)
 	if !ok {
-		return false
+		return fb.owningStatic(root)
 	}
 	bound, ok := fb.bindings[fact.ID]
 	return ok && fact.Type.Kind != sema.ReferenceType && bound.typ != 0
 }
 
-// elementChainPlace is the Place of a path rooted at a binding: its stored
+// elementChainPlace is the Place of a path rooted at a binding or a static
+// with owned parts: its stored
 // fields and guarded fixed or dynamic array elements in source order, each
 // index evaluated and checked once, with the root's authority.
 // Rules: rules/collections/collections.md — §§ 8.1-8.3;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40-43, 74-79.
 func (fb *functionBuilder) elementChainPlace(expr ast.Expression) (builtValue, error) {
-	switch step := expr.(type) {
+	switch step := fb.pathStep(expr).(type) {
 	case *ast.Identifier:
+		if fb.owningStatic(step) {
+			return fb.staticPlaceOf(step)
+		}
 		return fb.dynamicArrayBindingPlace(step)
 	case *ast.MemberExpression:
 		base, err := fb.elementChainPlace(step.Object)
@@ -202,13 +206,12 @@ func (fb *functionBuilder) writeElementPlace(stmt *ast.AssignmentStatement, plac
 	return nil
 }
 
-// dynamicElementOwner is the published owner of an indexed owning array. An
-// owner reached through a runtime index has no backing identity of its own;
-// its access then depends on the backing of the nearest enclosing owner,
-// which holds the descriptor.
+// dynamicElementOwner is the published owner of an indexed owning array, with
+// the domain its elements depend on: its own backing, or that of the nearest
+// owner enclosing one reached through a runtime index.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 24, 74-79.
 func (fb *functionBuilder) dynamicElementOwner(expr *ast.IndexExpression, plan sema.ResolvedDynamicArrayIndexPlan) (sema.DynamicArrayOwner, bool) {
-	if plan.Owner != nil && plan.Owner.BackingDomain != 0 {
+	if plan.Owner != nil && plan.Owner.AccessDomain != 0 {
 		return *plan.Owner, true
 	}
 	for outer := expr.Left; ; {
@@ -216,7 +219,7 @@ func (fb *functionBuilder) dynamicElementOwner(expr *ast.IndexExpression, plan s
 		case *ast.MemberExpression:
 			outer = step.Object
 		case *ast.IndexExpression:
-			if enclosing, dynamic := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(step); dynamic && enclosing.Owner != nil && enclosing.Owner.BackingDomain != 0 {
+			if enclosing, dynamic := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(step); dynamic && enclosing.Owner != nil && enclosing.Owner.AccessDomain != 0 {
 				return *enclosing.Owner, true
 			}
 			outer = step.Left

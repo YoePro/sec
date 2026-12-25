@@ -1,0 +1,102 @@
+// Compiler-known members and loops observe the referent of a reference
+// receiver (reference_model.md, compiler_known_members.md).
+module main
+
+fn length(text: ref string) uint {
+    return text.Len
+}
+
+fn bytes(text: ref string) uint {
+    return text.SizeOf
+}
+
+fn vowels(text: ref string) int {
+    let mut count := 0
+    for c in text {
+        if c == 'a' || c == 'å' {
+            count += 1
+        }
+    }
+    return count
+}
+
+fn sum(values: ref int[3]) int {
+    let mut total := 0
+    for index, value in values {
+        total += value * (index + 1)
+    }
+    return total
+}
+
+// Each element is read when its turn comes.
+fn spread(values: ref mut int[3]) int {
+    let mut last := 0
+    let mut at := 0
+    for value in values {
+        last = value
+        if at < 2 {
+            values[at + 1] = value + 1
+        }
+        at += 1
+    }
+    return last
+}
+
+fn sizes(values: ref int[3]) uint {
+    return values.Len * values.SizeOf
+}
+
+fn empty(values: ref int[]) bool {
+    return values.IsEmpty
+}
+
+fn extent(values: ref uint16[]) uint {
+    return values.SizeOf
+}
+
+fn scale(value: ref decimal) int32 {
+    return value.Scale
+}
+
+fn undefined(value: ref float) bool {
+    return value.IsNaN
+}
+
+fn magnitude(value: ref float) float {
+    return value.Abs
+}
+
+fn pick(text: ref string) ref string {
+    return text
+}
+
+fn main() int {
+    let word := "båda"
+    if length(ref word) != 4 || bytes(ref word) != 5 || vowels(ref word) != 2 {
+        return 1
+    }
+    let values: int[3] := [1, 2, 3]
+    if sum(ref values) != 14 || sizes(ref values) != 72 {
+        return 2
+    }
+    let mut chain: int[3] := [5, 0, 0]
+    if spread(ref mut chain) != 7 || chain[2] != 7 {
+        return 3
+    }
+    if empty(ref values[0..1]) {
+        return 4
+    }
+    let shorts: uint16[4] := [1, 2, 3, 4]
+    if extent(ref shorts[0..2]) != 6 {
+        return 5
+    }
+    let price: decimal := 1.25
+    let negative: float := -2.5
+    if scale(ref price) != 2 || undefined(ref negative) || magnitude(ref negative) != 2.5 {
+        return 6
+    }
+    if pick(ref word).Len != 4 {
+        return 7
+    }
+    return 0
+}

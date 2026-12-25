@@ -61,7 +61,7 @@ func (a *Analyzer) inferStringViewCall(expr *ast.CallExpression, member Compiler
 		// core-library.md § 5.8: ToString copies the view's text into an
 		// independently valid string, allocating unless shared storage is
 		// proven to outlive the result.
-		a.recordStringMaterializer(expr, false)
+		a.recordStringMaterializer(expr, true)
 	}
 	return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true
 }

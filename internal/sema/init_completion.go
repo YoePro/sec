@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"sec/internal/ast"
@@ -11,8 +12,13 @@ import (
 
 // Staged construction inside `init`. A stored field whose type has a default
 // value holds it from the start of the body, exactly like `let mut x: T`. A
-// field without a default, or of a resource type, holds nothing until init assigns it: it cannot be
-// read, and every successful completion must have set it. Each field owns its
+// field without a default holds nothing until init assigns it: it cannot be
+// read, and every successful completion must have set it. A custom free and a
+// default value are independent (owner decision 2026-12-26): a field that
+// reaches a custom free starts with its default when some path reads it or
+// completes without setting it. When every path sets it first, that
+// assignment is its initialization, so no free runs for a default nobody
+// asked for. Each field owns its
 // value separately until the instance is complete, so a failing init cleans up
 // only the fields it had set, in reverse order of being set, and never runs the
 // type's custom free.
@@ -76,7 +82,7 @@ func (a *Analyzer) enterInitializer(function Function) func() {
 		}
 		resolved := ResolvedInitializerField{
 			Index: uint32(index), Name: field.Name, Type: field.Type, Binding: a.bindingIDs[key],
-			Defaulted: IsDefaultable(field.Type) && !runsCustomFree(field.Type) || isEventFamilyName(field.Type.Name), Owned: mayRequireDestruction(field.Type),
+			Defaulted: IsDefaultable(field.Type) && (!runsCustomFree(field.Type) || a.initializerDefaults[a.bindingIDs[key]]) || isEventFamilyName(field.Type.Name), Owned: mayRequireDestruction(field.Type),
 			Place: Place{Root: field.Name, RootToken: site, RootID: a.placeRootID(site), RootKind: PlaceRootLocal,
 				Type: field.Type, StorageOrigin: StorageOriginAutomatic, Mutable: true, Addressable: true},
 		}
@@ -97,22 +103,47 @@ func (a *Analyzer) enterInitializer(function Function) func() {
 // Rules: rules/declarations/impl.md — §§ 8, 18.
 func initializerFieldKey(name string) string { return "self." + name }
 
-// initializerMemberPlace resolves an implicit member `f` of the instance an
-// init builds to the Place `self.f`, so both spellings share one state.
+// implicitMemberPlace resolves an implicit member `f` of the receiver to the
+// Place `self.f`, so both spellings share one state.
 // Rules: rules/declarations/impl.md — §§ 8, 18.
-func (a *Analyzer) initializerMemberPlace(expr *ast.Identifier) (Place, bool) {
-	if a.currentInitializer == nil {
-		return Place{}, false
-	}
+func (a *Analyzer) implicitMemberPlace(expr *ast.Identifier) (Place, bool) {
 	if symbol, ok := a.symbols.lookup(expr.Value); !ok || !symbol.ImplicitMember {
 		return Place{}, false
 	}
 	return a.resolvePlace(&ast.MemberExpression{Token: expr.Token, Object: &ast.Identifier{Token: expr.Token, Value: "self"}, Property: expr})
 }
 
-// runsCustomFree reports a type whose default value would reach a custom free. A
-// resource has no implicit default an init could start from: destroying such a
-// value would release something that was never acquired.
+// summarizesInitializerDefaults selects the inits whose bodies are summarized
+// to learn which fields rely on a default value: those with a defaultable
+// field that reaches a custom free.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18; rules/types/default_values.md — §§ 2, 37.
+func (a *Analyzer) summarizesInitializerDefaults(function Function) bool {
+	if !function.Initializer || function.ConstructionType == nil {
+		return false
+	}
+	target := a.types[a.currentImplTarget]
+	return target.Kind == StructType && slices.ContainsFunc(target.Fields, func(field StructField) bool {
+		return IsDefaultable(field.Type) && runsCustomFree(field.Type)
+	})
+}
+
+// needInitializerDefault records, while bodies are summarized, that an init
+// relies on the default value of a field that reaches a custom free. The final
+// analysis then starts the field with that default.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18; rules/types/default_values.md — §§ 2, 37.
+func (a *Analyzer) needInitializerDefault(name string) {
+	for _, field := range a.currentInitializer.fields {
+		if field.Name != name || !IsDefaultable(field.Type) {
+			continue
+		}
+		if a.initializerDefaults == nil {
+			a.initializerDefaults = map[BindingID]bool{}
+		}
+		a.initializerDefaults[field.Binding] = true
+	}
+}
+
+// runsCustomFree reports a type whose default value would reach a custom free.
 // Rules: rules/types/default_values.md — § 37(1),(3); rules/declarations/impl.md — § 18.
 func runsCustomFree(typ Type) bool {
 	plans := ResolveDestructionPlans(typ)
@@ -273,7 +304,16 @@ func (a *Analyzer) commitInitializerField(stmt *ast.AssignmentStatement) {
 // field without a value.
 // Rules: rules/declarations/impl.md — § 15.5.
 func (a *Analyzer) checkInitializerComplete(token lexer.Token) {
-	if a.currentInitializer == nil || a.summaryPass {
+	a.recordConstructedOrigin()
+	if a.currentInitializer == nil {
+		return
+	}
+	if a.summaryPass {
+		for _, field := range a.currentInitializer.fields {
+			if _, unset := a.moved[initializerFieldKey(field.Name)]; unset {
+				a.needInitializerDefault(field.Name)
+			}
+		}
 		return
 	}
 	for _, reported := range a.errors[min(a.currentInitializer.errors, len(a.errors)):] {
@@ -292,7 +332,7 @@ func (a *Analyzer) checkInitializerComplete(token lexer.Token) {
 			problem = "init may complete without setting field %s"
 		}
 		a.addErrorAtTokenWithMetadata(token, diagnostics.InitializerFieldNotSet,
-			fmt.Sprintf("Assign self.%s on every path that completes init. Type %s has no default value or owns a resource, so the field holds nothing until then.", field.Name, typeDisplayName(field.Type)),
+			fmt.Sprintf("Assign self.%s on every path that completes init. Type %s has no default value, so the field holds nothing until then.", field.Name, typeDisplayName(field.Type)),
 			problem, field.Name)
 	}
 }
@@ -306,6 +346,16 @@ func (a *Analyzer) reportUnsetInitializerField(place Place, movedKey string, tok
 		return false
 	}
 	name := strings.TrimPrefix(movedKey, "self.")
+	if a.summaryPass && a.currentInitializer != nil {
+		if place.Root == "self" && len(place.Projections) == 0 {
+			for _, field := range a.currentInitializer.fields {
+				if _, unset := a.moved[initializerFieldKey(field.Name)]; unset {
+					a.needInitializerDefault(field.Name)
+				}
+			}
+		}
+		a.needInitializerDefault(name)
+	}
 	message := fmt.Sprintf("field %s is used before init sets it", name)
 	if isConditionallyUnavailable(state) {
 		message = fmt.Sprintf("field %s may be used before init sets it", name)
@@ -314,6 +364,6 @@ func (a *Analyzer) reportUnsetInitializerField(place Place, movedKey string, tok
 		message = fmt.Sprintf("self is used as a whole before init sets field %s", name)
 	}
 	a.addErrorAtTokenWithMetadata(token, diagnostics.InitializerFieldNotSet,
-		fmt.Sprintf("Assign self.%s first. A field whose type has no default value or owns a resource holds nothing until init assigns it.", name), "%s", message)
+		fmt.Sprintf("Assign self.%s first. A field whose type has no default value holds nothing until init assigns it.", name), "%s", message)
 	return true
 }

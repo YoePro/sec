@@ -2,14 +2,12 @@ package sema
 
 import "sec/internal/ast"
 
-// inferSwitchRangeBound contextualizes primitive float literals while retaining
-// declared bound identities and all existing compatibility checks. Other subject
-// families keep their existing inference; no implicit narrowing is invented.
-// Rules: rules/control-flow/flowcontrol_switch.md — §§6,8;
+// inferSwitchRangeBound infers a range bound in the context of the subject
+// type, exactly like a value case, so `'a'..'f'` over a char and
+// `0<m>..<100<m>` over an int<m> name values of the subject type. A bound with
+// a type of its own keeps it, and the compatibility checks still apply.
+// Rules: rules/control-flow/flowcontrol_switch.md — §§6, 8, 26;
 // rules/types/types.md — numeric literals and contextual typing.
 func (a *Analyzer) inferSwitchRangeBound(expr ast.Expression, subject Type) (Type, expressionValue) {
-	if subject.Kind == FloatType && !subject.Named && subject.Unit == "" && subject.Dimension.IsZero() && len(subject.Contracts) == 0 {
-		return a.inferExpressionWithExpected(expr, subject)
-	}
-	return a.inferExpression(expr)
+	return a.inferExpressionWithExpected(expr, subject)
 }

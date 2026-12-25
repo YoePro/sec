@@ -19,7 +19,7 @@ func compatibleInterfaceMethodSignature(method Function, required Function) bool
 		return false
 	}
 	for i := range methodParams {
-		if methodParams[i].Ref != requiredParams[i].Ref || methodParams[i].MutableRef != requiredParams[i].MutableRef || methodParams[i].Consuming != requiredParams[i].Consuming {
+		if methodParams[i].Variadic != requiredParams[i].Variadic || methodParams[i].Ref != requiredParams[i].Ref || methodParams[i].MutableRef != requiredParams[i].MutableRef || methodParams[i].Consuming != requiredParams[i].Consuming {
 			return false
 		}
 		if !sameConcreteType(methodParams[i].Type, requiredParams[i].Type) {

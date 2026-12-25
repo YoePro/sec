@@ -2,6 +2,8 @@ package sema
 
 import (
 	"fmt"
+	"maps"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,11 +33,16 @@ func (a *Analyzer) symbolizeReturnedArenas(origin *localReferenceOrigin) {
 		index := slices.IndexFunc(a.currentFunctionMetadata.Parameters, func(parameter FunctionParameter) bool {
 			return isArenaReferenceType(parameter.Type) && dependency.Name == a.newArenaDomainID(parameter.Token, "parameter")
 		})
+		name := "$param:" + strconv.Itoa(index)
 		if index < 0 {
-			origin.ArenaMixed = true
-			continue
+			held, known := a.formalHeldArena(dependency.Name)
+			if !known {
+				origin.ArenaMixed = true
+				continue
+			}
+			name = held
 		}
-		root := ReferenceOriginAlternative{Name: "$param:" + strconv.Itoa(index), Storage: StorageOriginArena}
+		root := ReferenceOriginAlternative{Name: name, Storage: StorageOriginArena}
 		if !slices.Contains(symbolic, root) {
 			symbolic = append(symbolic, root)
 		}
@@ -47,7 +54,7 @@ func (a *Analyzer) symbolizeReturnedArenas(origin *localReferenceOrigin) {
 // to the Arenas this call lends, in the epoch they have when the call returns,
 // and keeps the dependencies of the arguments the result refers through.
 // Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/arena.md — §§ 38, 44, 68(3)–(4).
-func (a *Analyzer) instantiateReturnedArenas(result *localReferenceOrigin, summary localReferenceOrigin, actual []localReferenceOrigin, args []ast.Expression) {
+func (a *Analyzer) instantiateReturnedArenas(result *localReferenceOrigin, summary localReferenceOrigin, actual []localReferenceOrigin, args []ast.Expression, receiver ast.Expression) {
 	result.Arena, result.ArenaMixed = nil, summary.ArenaMixed
 	for index, origin := range actual {
 		result.ArenaMixed = result.ArenaMixed || origin.ArenaMixed || index > 0 && (len(origin.Arena) == 0) != (len(actual[0].Arena) == 0)
@@ -59,26 +66,96 @@ func (a *Analyzer) instantiateReturnedArenas(result *localReferenceOrigin, summa
 	}
 	result.ArenaMixed = result.ArenaMixed || len(summary.Arena) > 0 && len(actual) > len(result.Arena)
 	for _, dependency := range summary.Arena {
-		index, err := strconv.Atoi(strings.TrimPrefix(dependency.Name, "$param:"))
-		if err != nil || index >= len(args) {
-			result.ArenaMixed = true
-			continue
+		root, path := splitArenaRoot(dependency.Name)
+		argument := receiver
+		if position, isParameter := strings.CutPrefix(root, "$param:"); isParameter {
+			index, err := strconv.Atoi(position)
+			if err != nil || index >= len(args) {
+				result.ArenaMixed = true
+				continue
+			}
+			argument = explicitMoveSource(args[index])
 		}
-		argument := explicitMoveSource(args[index])
-		if reference, borrowed := argument.(*ast.RefExpression); borrowed {
-			argument = reference.Value
-		}
-		domain, owner, local := "", "", false
-		if arena, named := argument.(*ast.Identifier); named {
-			domain, owner, local = a.argumentArenaDomain(arena)
-		}
+		domain, owner, local := a.returnedArenaDomain(argument, path)
 		if domain == "" {
 			result.ArenaMixed = true
 			continue
 		}
-		result.Arena = append(result.Arena, ReferenceOriginAlternative{Name: domain, DisplayName: owner, Token: expressionToken(args[index]),
+		result.Arena = append(result.Arena, ReferenceOriginAlternative{Name: domain, DisplayName: owner, Token: expressionToken(argument),
 			Local: local, Storage: StorageOriginArena, Generation: a.arenaGenerations[domain]})
 	}
+}
+
+// formalHeldArena spells the domain of an Arena inside a parameter or the
+// receiver the way a caller finds it.
+// Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/arena.md — §§ 4.2, 44.
+func (a *Analyzer) formalHeldArena(domain string) (string, bool) {
+	for _, binding := range slices.Sorted(maps.Keys(a.heldArenas)) {
+		symbol, known := a.symbols.lookup(binding)
+		root, formal := a.formalRoot(binding)
+		if !known || !formal || binding != "self" && symbol.Type.Kind != ReferenceType {
+			continue
+		}
+		for _, held := range a.heldArenas[binding] {
+			if held.domain == domain {
+				return root + held.path, true
+			}
+		}
+	}
+	return "", false
+}
+
+// returnedArenaDomain resolves the Arena at path below an actual argument.
+// Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/arena.md — §§ 4.2, 44, 68(3)-(4).
+func (a *Analyzer) returnedArenaDomain(argument ast.Expression, path string) (string, string, bool) {
+	if argument == nil {
+		return "", "", false
+	}
+	if path == "" {
+		operand, _ := a.arenaOperandOf(argument)
+		return operand.domain, operand.owner, operand.local
+	}
+	if reference, lends := argument.(*ast.RefExpression); lends {
+		argument = reference.Value
+	}
+	place, resolved := a.resolvePlace(argument)
+	if !resolved {
+		return "", "", false
+	}
+	if place.Type.Kind == ReferenceType && place.Type.Element != nil {
+		place = a.canonicalDereferencePlace(argument, place, place.Type)
+	}
+	arena, resolved := arenaPlaceBelow(place, path)
+	if !resolved {
+		return "", "", false
+	}
+	operand := a.arenaAtPlace(arena, arenaPlaceDisplay(arena))
+	return operand.domain, operand.owner, operand.local
+}
+
+// arenaPlaceBelow extends a Place by the fields and elements of path.
+// Rules: rules/memory/lifetime_analysis.md — § 28.
+func arenaPlaceBelow(place Place, path string) (Place, bool) {
+	for path != "" {
+		step, rest := path[1:], ""
+		if end := strings.IndexAny(step, ".["); end >= 0 {
+			step, rest = step[:end], step[end:]
+		}
+		projection := PlaceProjection{Kind: PlaceField, Name: step}
+		if path[0] == '[' {
+			index := strings.TrimSuffix(step, "]")
+			projection = PlaceProjection{Kind: PlaceIndex, DynamicIndex: index == "*"}
+			if index != "*" {
+				value, ok := new(big.Int).SetString(index, 10)
+				if !ok {
+					return Place{}, false
+				}
+				projection.ConstantIndex = value
+			}
+		}
+		place, path = appendPlaceProjection(place, projection), rest
+	}
+	return place, true
 }
 
 // returnTypeWithArenaOrigin gives the reference a call returns, itself or as

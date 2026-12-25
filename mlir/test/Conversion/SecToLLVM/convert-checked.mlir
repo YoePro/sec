@@ -25,7 +25,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
   }
 }
 
-// CHECK-LABEL: llvm.func @sec_fn_0(%{{.*}}: i32) -> i8
+// CHECK-LABEL: llvm.func hidden @sec_fn_0(%{{.*}}: i32) -> i8
 // CHECK: llvm.sext %{{.*}} : i32 to i33
 // CHECK: llvm.mlir.constant(-128 : i33)
 // CHECK: llvm.icmp "slt"
@@ -33,7 +33,7 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
 // CHECK: llvm.icmp "sgt"
 // CHECK: llvm.or
 // CHECK: llvm.trunc %{{.*}} : i32 to i8
-// CHECK-LABEL: llvm.func @sec_fn_1(%{{.*}}: i64) -> i64
+// CHECK-LABEL: llvm.func hidden @sec_fn_1(%{{.*}}: i64) -> i64
 // CHECK: llvm.sext %{{.*}} : i64 to i65
 // CHECK: llvm.mlir.constant(0 : i65)
 // CHECK: llvm.icmp "slt"

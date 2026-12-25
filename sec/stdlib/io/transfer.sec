@@ -77,9 +77,8 @@ fn ReadAll(reader: ref mut Reader, limit: uint64) Result[byte[], IOError] {
         while index < count {
             // std-io.md § 8.5 leaves the IOError identity of allocation
             // failure open (MD-026); it is reported as NativeFailure.
-            try result.Append(chunk[int(index)]) {
-                Err(error) => {
-                    discard error
+            try result.Append(chunk[index]) {
+                Err(_) => {
                     return Err(IOError.NativeFailure)
                 }
             }

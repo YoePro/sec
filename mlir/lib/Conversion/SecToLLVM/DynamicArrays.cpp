@@ -43,23 +43,30 @@ namespace sec {
 
 using namespace mlir;
 
-namespace {
-
-// The complete sec.layouts record of a semantic type, or null.
-DictionaryAttr layoutRecord(ModuleOp module, Type type) {
-  while (auto named = dyn_cast_or_null<sec::NamedType>(type))
-    type = named.getBase();
+DictionaryAttr sec::layoutRecord(ModuleOp module, Type type) {
   auto table = module ? module->getAttrOfType<DictionaryAttr>("sec.layouts") : DictionaryAttr();
-  if (!table)
+  if (!table || !type)
     return {};
-  for (NamedAttribute entry : table) {
-    auto record = cast<DictionaryAttr>(entry.getValue());
-    if (cast<TypeAttr>(record.get("type")).getValue() == type &&
-        cast<StringAttr>(record.get("completeness")).getValue() == "complete")
-      return record;
-  }
-  return {};
+  auto complete = [&](Type wanted) -> DictionaryAttr {
+    for (NamedAttribute entry : table) {
+      auto record = cast<DictionaryAttr>(entry.getValue());
+      if (cast<TypeAttr>(record.get("type")).getValue() == wanted &&
+          cast<StringAttr>(record.get("completeness")).getValue() == "complete")
+        return record;
+    }
+    return {};
+  };
+  Type base = type;
+  while (auto named = dyn_cast<sec::NamedType>(base))
+    base = named.getBase();
+  if (DictionaryAttr record = complete(base))
+    return record;
+  return complete(type);
 }
+
+using sec::layoutRecord;
+
+namespace {
 
 std::optional<int64_t> layoutFact(DictionaryAttr record, StringRef name) {
   auto value = record ? record.getAs<IntegerAttr>(name) : IntegerAttr();

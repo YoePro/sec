@@ -24,6 +24,7 @@ fn Failure(error: ConversionError) int {
                     if kind == ContractKind.NotEmpty && index == 0 { return 30 }
                     return 99
                 }
+                ContractError.Arithmetic(_) => return 9997
             }
         }
         _ => return 98

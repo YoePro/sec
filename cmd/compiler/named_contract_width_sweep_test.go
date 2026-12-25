@@ -116,6 +116,7 @@ fn Violation(contract: ContractError) int {
             if index == 2 { code += 2 }
             return code
         }
+        ContractError.Arithmetic(_) => return 9997
     }
 }
 `

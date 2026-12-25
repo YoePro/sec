@@ -8,6 +8,7 @@ import (
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
+	"sec/internal/sourceimports"
 )
 
 // reportUnusedImports rejects an active import of a user source file whose
@@ -50,7 +51,7 @@ func (a *Analyzer) reportUnusedImports(program *ast.Program) {
 			continue
 		}
 		file := filepath.Clean(imported.Token.File)
-		qualifier := importBindingQualifier(imported)
+		qualifier := sourceimports.LocalQualifier(imported)
 		if qualifier == "" || names[file][qualifier] || (imported.ResolvedQualifier != "" && names[file][imported.ResolvedQualifier]) {
 			continue
 		}
@@ -58,19 +59,6 @@ func (a *Analyzer) reportUnusedImports(program *ast.Program) {
 			"Remove the import, or use the module as `"+qualifier+".Name` where the file needs it.",
 			"import %q is never used in this source file", imported.Path)
 	}
-}
-
-// importBindingQualifier is the local qualifier an import binds: its alias,
-// or the final segment of its path (modules.md § 11).
-func importBindingQualifier(imported *ast.ImportStatement) string {
-	if imported.Alias != "" {
-		return imported.Alias
-	}
-	trimmed := strings.Trim(strings.TrimSuffix(imported.Path, ".sec"), "/")
-	if index := strings.LastIndex(trimmed, "/"); index >= 0 {
-		return trimmed[index+1:]
-	}
-	return trimmed
 }
 
 // collectQualifierCandidates records every string and token lexeme reachable

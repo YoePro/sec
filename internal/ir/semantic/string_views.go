@@ -187,6 +187,12 @@ func (fb *functionBuilder) lowerStringRange(expr *ast.SliceExpression, resolved 
 func (fb *functionBuilder) stringViewSourceValue(expr ast.Expression) (builtValue, *ReferenceMetadata, error) {
 	var value builtValue
 	var err error
+	if held, contained, err := fb.sharedFieldReference(expr); contained || err != nil {
+		if err != nil {
+			return builtValue{}, nil, err
+		}
+		return held, fb.references[held.id], nil
+	}
 	switch source := expr.(type) {
 	case *ast.Identifier:
 		var facts *ReferenceMetadata
@@ -303,27 +309,6 @@ func (fb *functionBuilder) buildStringViewLength(expr *ast.MemberExpression, byt
 		kind = OpStringViewByteLength
 	}
 	return fb.result(Operation{Kind: kind, Operands: []ValueID{view.id}, ReferenceGuard: guard, Location: loc}, uintType), nil
-}
-
-// buildStringViewMethod lowers the represented read-only members. IsEmpty is
-// `Len == 0`; the rune/byte readers, StartsWith and ToString remain an
-// explicit boundary until their decoding and materialization operations exist.
-// Rules: rules/library/core-library.md — §5.8.
-func (fb *functionBuilder) buildStringViewMethod(call *ast.CallExpression, member *ast.MemberExpression, known sema.CompilerKnownMember) (builtValue, error) {
-	if known.ID != "CKM-STRINGVIEW-ISEMPTY" {
-		return builtValue{}, fb.unsupported("StringView."+known.Name, call.Token)
-	}
-	length, err := fb.buildStringViewLength(&ast.MemberExpression{Token: member.Token, Object: member.Object, Property: member.Property}, false)
-	if err != nil {
-		return builtValue{}, err
-	}
-	loc := location(call.Token)
-	boolType, err := fb.boolType()
-	if err != nil {
-		return builtValue{}, err
-	}
-	zero := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(0), Location: loc}, length.typ)
-	return fb.forCompare(IntegerCompareEQ, length, zero, boolType, loc), nil
 }
 
 // OpStringViewDecodeNext decodes the Unicode scalar at a hidden UTF-8 cursor

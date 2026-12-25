@@ -161,7 +161,8 @@ func (a *Analyzer) recordDeferPlace(place Place, token lexer.Token) {
 	}
 	a.noteDeferredUse(place, token)
 	a.deferCaptures[key] = borrowRecord{
-		Root: place.Root, Place: place, Holder: "$defer", Kind: deferredUse, Token: token,
+		// One record stands for every deferred use with this path.
+		Root: place.Root, Place: withoutSymbolicBounds(place, nil), Holder: "$defer", Kind: deferredUse, Token: token,
 	}
 }
 

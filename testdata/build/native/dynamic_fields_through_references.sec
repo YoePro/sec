@@ -1,0 +1,154 @@
+module main
+
+// Owning arrays stored in a struct that a function reaches through `ref` or
+// `ref mut`: observation, search, iteration, element and sub-element writes,
+// element borrows, slices, returned references and structural changes
+// (collections.md §§ 6-8; package 18 §§ 24, 40-45, 77-79).
+type Box struct {
+    Items: int[],
+    Names: string[],
+}
+
+type Outer struct {
+    In: Box,
+}
+
+type Cell struct {
+    X:    int,
+    Mark: int[2],
+}
+
+type Grid struct {
+    Cells: Cell[],
+}
+
+fn N(x: int) int { return x }
+fn S(x: string) string { return x }
+
+fn MakeItems(x: int) int[] {
+    let mut items: int[]
+    discard items.Append(x)
+    return items
+}
+
+fn MakeNames(x: string) string[] {
+    let mut names: string[]
+    discard names.Append(x)
+    return names
+}
+
+fn MakeBox() Box {
+    return Box { Items: MakeItems(N(1)), Names: MakeNames(S("a")) }
+}
+
+fn MakeGrid() Grid {
+    let mut cells: Cell[]
+    discard cells.Append(Cell { X: 1, Mark: [2, 3] })
+    discard cells.Append(Cell { X: 4, Mark: [5, 6] })
+    return Grid { Cells: <-cells }
+}
+
+fn Bump(x: ref mut int) void { *x += 1 }
+
+fn Get(b: ref Box) int { return b.Items[0] }
+fn Has(b: ref Box, x: int) bool { return x in b.Items }
+fn Named(b: ref Box, x: string) bool { return x in b.Names }
+fn Count(b: ref Box) uint { return b.Items.Len }
+fn NameLength(b: ref Box) uint { return b.Names[0].Len }
+fn First(b: ref Box) ref int { return ref b.Items[0] }
+fn Tail(b: ref Box) ref int[] { return ref b.Items[0..0] }
+
+fn Sum(b: ref Box) int {
+    let mut total := 0
+    for x in b.Items {
+        total += x
+    }
+    return total
+}
+
+fn Window(b: ref Box) int {
+    let view: ref int[] := ref b.Items[0..0]
+    return view[0]
+}
+
+fn Set(b: ref mut Box, i: uint) void { b.Items[i] = 7 }
+fn Rename(b: ref mut Box) void { b.Names[0] = "zz" }
+fn BumpFirst(b: ref mut Box) void { Bump(ref mut b.Items[0]) }
+fn Clear(b: ref mut Box) void { b.Items.Clear() }
+fn RemoveFirst(b: ref mut Box) void { discard b.Items.RemoveAt(0) }
+
+fn Add(b: ref mut Box, x: int) void {
+    discard b.Items.Append(x)
+    b.Items[0] += 1
+}
+
+fn Nested(o: ref mut Outer) int {
+    o.In.Items[0] = 5
+    return o.In.Items[0]
+}
+
+fn CellSum(g: ref Grid, i: uint) int { return g.Cells[i].X + g.Cells[i].Mark[1] }
+fn Row(g: ref Grid, i: uint) ref Cell { return ref g.Cells[i] }
+
+fn ChangeCell(g: ref mut Grid, i: uint) void {
+    g.Cells[i].X = 9
+    g.Cells[i].Mark[0] += 1
+    Bump(ref mut g.Cells[i].Mark[1])
+    let cell := ref mut g.Cells[i]
+    cell.X += 1
+}
+
+fn Reads() int {
+    let b := MakeBox()
+    if Get(ref b) != 1 || Sum(ref b) != 1 || Window(ref b) != 1 { return 1 }
+    if !Has(ref b, 1) || Has(ref b, 2) { return 2 }
+    if !Named(ref b, "a") || Named(ref b, "b") || NameLength(ref b) != 1 { return 3 }
+    if *First(ref b) != 1 { return 4 }
+    let tail := Tail(ref b)
+    if tail.Len != 1 || tail[0] != 1 { return 5 }
+    let g := MakeGrid()
+    if CellSum(ref g, 1) != 10 || Row(ref g, 1).X != 4 { return 6 }
+    return 0
+}
+
+fn Writes() int {
+    let mut b := MakeBox()
+    Set(ref mut b, 0)
+    if Get(ref b) != 7 { return 11 }
+    Add(ref mut b, 9)
+    if Sum(ref b) != 17 { return 12 }
+    BumpFirst(ref mut b)
+    if b.Items[0] != 9 { return 13 }
+    Rename(ref mut b)
+    if b.Names[0] != "zz" { return 14 }
+    RemoveFirst(ref mut b)
+    if Count(ref b) != 1 || Get(ref b) != 9 { return 15 }
+    Clear(ref mut b)
+    if Count(ref b) != 0 { return 16 }
+    let mut o := Outer { In: MakeBox() }
+    if Nested(ref mut o) != 5 { return 17 }
+    let mut g := MakeGrid()
+    ChangeCell(ref mut g, 1)
+    if CellSum(ref g, 1) != 17 || g.Cells[1].Mark[0] != 6 { return 18 }
+    return 0
+}
+
+fn Temporaries() int {
+    if !(1 in MakeItems(N(1))) || 2 in MakeItems(N(1)) { return 21 }
+    if !("a" in MakeNames(S("a"))) || S("b") in MakeNames(S("a")) { return 22 }
+    if !(1 in MakeBox().Items) { return 23 }
+    let mut round := 0
+    while !(3 in MakeItems(N(round))) {
+        round += 1
+    }
+    if round != 3 { return 24 }
+    return 0
+}
+
+fn main() int {
+    let reads := Reads()
+    if reads != 0 { return reads }
+    let writes := Writes()
+    if writes != 0 { return writes }
+    return Temporaries()
+}

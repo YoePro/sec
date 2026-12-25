@@ -1,0 +1,94 @@
+module main
+
+import "shapes"
+
+// Templates of another module specialize for this module's types: functions,
+// constrained calls, methods, properties, statics, unions and owned values.
+let mut Freed: int := 0
+
+type Token struct {
+    n: int,
+}
+
+impl Token implements shapes.Sized {
+    fn Size() int {
+        return n
+    }
+
+    free {
+        Freed += n
+    }
+}
+
+fn Run() int {
+    let token := Token { n: 4 }
+    if shapes.Measure(ref token) != 5 {
+        return 1
+    }
+    let kept := shapes.Keep(<-token)
+    if kept.n != 4 {
+        return 2
+    }
+    let box := shapes.Wrap(true, 3)
+    if box.Twice() != 6 || box.Double != 6 {
+        return 3
+    }
+    let held := shapes.Wrap(Token { n: 5 }, 1)
+    if held.Value.n != 5 {
+        return 4
+    }
+    let made := shapes.Box[string].Make("x")
+    if made.Count != 1 || made.Value != "x" {
+        return 5
+    }
+    if shapes.Box[int].Limit != 10 {
+        return 6
+    }
+    match shapes.Hold(2) {
+        Held { value: value, n: n } => {
+            if value + n != 10 {
+                return 7
+            }
+        }
+        Empty => {
+            return 8
+        }
+    }
+    if shapes.Fresh(2) != 3 || shapes.Fresh(0) != 6 {
+        return 10
+    }
+    // The text of a type names the module that declares it.
+    let counter := new shapes.Counter(2)
+    match counter.ToString() {
+        Ok(text) => {
+            if text != "shapes.Counter" {
+                return 13
+            }
+        }
+        Err(_) => {
+            return 14
+        }
+    }
+    let same    := c::callback(shapes.Same[c::int])
+    let missing := shapes.Missing()
+    unsafe {
+        if same is null || missing is null {
+            return 11
+        }
+        if same(6) != 6 || missing(null) != 5 {
+            return 12
+        }
+    }
+    return 0
+}
+
+fn main() int {
+    let result := Run()
+    if result != 0 {
+        return result
+    }
+    if Freed != 9 {
+        return 9
+    }
+    return 0
+}

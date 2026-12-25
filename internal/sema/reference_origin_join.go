@@ -340,6 +340,9 @@ func (a *Analyzer) referenceOriginForExpression(expr ast.Expression) (string, le
 			return d.Name, d.Token, origin.Local, d.Storage, d.Generation
 		}
 	}
+	if static, ok := a.qualifiedStaticRoot(expr); ok {
+		return static.Root, static.RootToken, false, StorageOriginStatic, 0
+	}
 	root, ok := borrowRootName(expr)
 	if !ok {
 		return "", lexer.Token{}, false, StorageOriginUnknown, 0
@@ -367,6 +370,31 @@ func (a *Analyzer) referenceOriginForExpression(expr ast.Expression) (string, le
 		return symbol.Type.ReferenceOriginName, symbol.Type.ReferenceOriginToken, symbol.Type.ReferenceOriginLocal, symbol.Type.ReferenceOriginStorage, symbol.Type.ReferenceOriginGeneration
 	}
 	return symbol.Name, symbol.Token, symbol.Local, symbol.Storage, a.arenaGenerations[symbol.Name]
+}
+
+// qualifiedStaticRoot is the static storage a place expression starts in when
+// a type or a module qualifies its name: `Meter.Total`, `lib.Count.Field`.
+// Rules: rules/declarations/static.md — §§ 3, 5A, 6-8.
+func (a *Analyzer) qualifiedStaticRoot(expr ast.Expression) (Place, bool) {
+	for {
+		switch value := expr.(type) {
+		case *ast.MemberExpression:
+			if value == nil {
+				return Place{}, false
+			}
+			if place, ok := a.typeAssociatedStaticPlace(value); ok {
+				return place, true
+			}
+			expr = value.Object
+		case *ast.IndexExpression:
+			if value == nil {
+				return Place{}, false
+			}
+			expr = value.Left
+		default:
+			return Place{}, false
+		}
+	}
 }
 
 // typeCarriesReferenceOrigin identifies represented reference and view holders.

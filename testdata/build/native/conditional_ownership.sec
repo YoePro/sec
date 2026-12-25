@@ -1,0 +1,80 @@
+module main
+
+// Conditional ownership: paths that settle a value the same way, by a move, a
+// discard or a return, and paths that disagree until the end of the function.
+let mut Log: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        Log = Log * 10 + id
+    }
+}
+
+fn Take(->handle: Handle) void {
+    Log = Log * 10 + 7
+}
+
+fn Converged(take: bool) void {
+    let mut handle := Handle { id: 1 }
+    if take {
+        Take(<-handle)
+    } else {
+        discard handle
+    }
+    handle = Handle { id: 2 }
+}
+
+fn Returned(take: bool) void {
+    let handle := Handle { id: 4 }
+    if take {
+        Take(<-handle)
+        return
+    }
+    Log = Log * 10 + 5
+}
+
+fn Both(take: bool) void {
+    let handle := Handle { id: 3 }
+    if take {
+        Take(<-handle)
+    } else {
+        Log = Log * 10 + 8
+    }
+}
+
+fn main() int {
+    Converged(true)
+    if Log != 712 {
+        return 1
+    }
+    Log = 0
+    Converged(false)
+    if Log != 12 {
+        return 2
+    }
+    Log = 0
+    Returned(true)
+    if Log != 74 {
+        return 3
+    }
+    Log = 0
+    Returned(false)
+    if Log != 54 {
+        return 4
+    }
+    Log = 0
+    Both(true)
+    if Log != 73 {
+        return 5
+    }
+    Log = 0
+    Both(false)
+    if Log != 83 {
+        return 6
+    }
+    return 0
+}

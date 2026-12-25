@@ -77,8 +77,8 @@ func (a *Analyzer) resolvedGenericParameterConstraints(parameters []*ast.Generic
 	return constraints
 }
 
-// constrainedGenericParameterType exposes exactly the instance methods that
-// the parameter's declared interface constraints guarantee. This is a
+// constrainedGenericParameterType exposes exactly the instance methods and
+// properties that the parameter's declared interface constraints guarantee. This is a
 // compile-time lookup surface; it does not create an interface value or imply
 // runtime dispatch.
 //
@@ -108,6 +108,7 @@ func (a *Analyzer) constrainedGenericParameterType(parameter *ast.GenericParamet
 			}
 			typ.InterfaceMethods = append(typ.InterfaceMethods, method)
 		}
+		a.addConstraintProperties(&typ, constraint.Interface)
 	}
 	return typ
 }

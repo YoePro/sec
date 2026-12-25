@@ -299,7 +299,9 @@ func (a *Analyzer) inferForeignCallback(expr *ast.CallExpression) (Type, express
 			return reject(argument, environmentHelp, "capturing callable cannot be adapted with c::callback in Sec 0.1")
 		}
 		result.Lambda, _ = argument.(*ast.LambdaExpression)
-		if known {
+		if instance, specialized := a.functionValueInstances[argument]; specialized {
+			result.Function = instance
+		} else if known {
 			result.Function, _ = a.functionOfBody(identity.Body)
 		}
 		if result.Lambda == nil && result.Function.Name == "" {
@@ -370,14 +372,21 @@ func (a *Analyzer) foreignCallbackCallable(expr *ast.CallExpression, argument as
 	return typ
 }
 
-// functionOfBody finds the declared function with one callable body.
-// Rules: rules/analysis/closure_analysis.md — "Named functions".
+// functionOfBody finds the declared function, or the concrete specialization
+// of a generic one, with one callable body.
+// Rules: rules/analysis/closure_analysis.md — "Named functions";
+// rules/compiler/monomorphization.md — §§ 6.4, 16.6.
 func (a *Analyzer) functionOfBody(body CallableBodyID) (Function, bool) {
 	for _, overloads := range a.functions {
 		for _, function := range overloads {
 			if callableBodyID(function) == body {
 				return function, true
 			}
+		}
+	}
+	for _, instance := range a.genericFuncInstances {
+		if instance.InstantiationIdentity != "" && callableBodyID(instance) == body {
+			return instance, true
 		}
 	}
 	return Function{}, false

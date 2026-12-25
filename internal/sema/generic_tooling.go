@@ -22,7 +22,28 @@ func (a *Analyzer) GenericCallTypeArgumentsOf(call *ast.CallExpression) ([]Gener
 	if !ok {
 		return nil, false
 	}
-	template, ok := a.genericCallableTemplate(target.Function)
+	return a.genericFunctionArguments(target.Function)
+}
+
+// GenericFunctionValueArgumentsOf is GenericCallTypeArgumentsOf for a
+// specialization named as a value, `Same[int]`.
+// Rules: rules/declarations/generics.md — § 28; rules/tooling/lsp.md — §18(2).
+func (a *Analyzer) GenericFunctionValueArgumentsOf(value *ast.IndexExpression) ([]GenericTypeArgument, bool) {
+	if a == nil || value == nil {
+		return nil, false
+	}
+	function, ok := a.functionValueInstances[value]
+	if !ok {
+		return nil, false
+	}
+	return a.genericFunctionArguments(function)
+}
+
+// genericFunctionArguments lists a specialization's complete concrete
+// arguments, the owner's before the function's own.
+// Rules: rules/declarations/generics.md — §§25–26.
+func (a *Analyzer) genericFunctionArguments(function Function) ([]GenericTypeArgument, bool) {
+	template, ok := a.genericCallableTemplate(function)
 	if !ok {
 		return nil, false
 	}
@@ -33,7 +54,7 @@ func (a *Analyzer) GenericCallTypeArgumentsOf(call *ast.CallExpression) ([]Gener
 	}
 	arguments := make([]GenericTypeArgument, 0, len(names))
 	for _, name := range names {
-		typ, ok := target.Function.GenericSubstitution[name]
+		typ, ok := function.GenericSubstitution[name]
 		if !ok || typ.Kind == "" || typ.Kind == InvalidType || typeMentionsGenericParameter(typ) {
 			return nil, false
 		}

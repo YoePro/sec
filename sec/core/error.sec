@@ -122,6 +122,10 @@ type ContractError union error {
         // Zero-based source-order index of the failing contract.
         DeclarationIndex: uint,
     },
+
+    // The operator of a compound assignment failed before a value existed for
+    // the contracts to check (types/contracts.md § 12(3)).
+    Arithmetic(ArithmeticError),
 }
 // Describes a failure of an otherwise valid checked type conversion.
 // Rulebook: types/types.md "Explicit conversions" and types/contracts.md

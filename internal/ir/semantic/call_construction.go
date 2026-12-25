@@ -288,17 +288,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		if !ok || !facts.Checkable() {
 			return builtValue{}, fb.unsupported("call returning a reference without an instantiated origin", call.Token)
 		}
-		ownership := OwnershipSharedReference
-		if resolved.Function.ReturnType.ReferenceMutable {
-			ownership = OwnershipMutableReference
-		}
-		metadata := referenceMetadataOf(facts)
-		value := fb.newValue(ret, ownership, op.Location)
-		op.Results = []Value{value}
-		op.Reference = metadata
-		fb.emit(op)
-		fb.recordReference(value.ID, metadata)
-		return builtValue{id: value.ID, typ: ret}, fb.endPack(pack, call.Token)
+		return fb.referenceCallResult(op, ret, resolved.Function.ReturnType, facts), fb.endPack(pack, call.Token)
 	}
 	value := fb.result(op, ret)
 	if err := fb.endPack(pack, call.Token); err != nil {

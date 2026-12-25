@@ -22,6 +22,18 @@ import (
 // rules/tooling/diagnostics.md — §§9, 28;
 // rules/corrections/applied/correction28-20260823.md — "Bug 1" and "Bug 2".
 func (a *Analyzer) checkArenaInvalidationDependencies(operation, domain, owner string, token lexer.Token) bool {
+	for _, joined := range a.joinedArenaDomains(domain) {
+		if a.checkArenaDomainDependencies(operation, joined, owner, token) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkArenaDomainDependencies is checkArenaInvalidationDependencies for one
+// domain the owner may hold.
+// Rules: rules/memory/arena.md — §§36(1–4), 44(1–2), 119(1–3), 120(1).
+func (a *Analyzer) checkArenaDomainDependencies(operation, domain, owner string, token lexer.Token) bool {
 	if dependency, ok := a.nestedArenaDependency(domain); ok {
 		declaration := dependency.Token
 		name := "temporary child Arena"
@@ -107,7 +119,7 @@ func (a *Analyzer) checkArenaInvalidationDependencies(operation, domain, owner s
 // arenaInvalidationDependencyDiagnostic distinguishes Reset's epoch
 // invalidation from Release's terminal domain/owner operation. The occurrence
 // is a proven represented dependency violation, not a capacity failure or an
-// unproven analysis result. The caller supplies only Reset or Release.
+// unproven analysis result. Every other operation ends the owner itself.
 // Rules: rules/memory/arena.md — §§35–36, 43–44, 119(1–3), 120(1);
 // rules/tooling/diagnostics.md — §§4(7), 5, 8–10;
 // rules/compiler/compiler_analysis.md — §7(4), §58(3).
@@ -118,10 +130,17 @@ func arenaInvalidationDependencyDiagnostic(operation, owner, dependency string, 
 		id = diagnostics.ArenaReleaseLiveDependency
 		consequence = "Release ends the Arena domain and consumes its owner."
 	}
+	message := fmt.Sprintf("cannot call Arena.%s on %s while dependency %s remains live across the operation", operation, owner, dependency)
+	switch ArenaEffectKind(operation) {
+	case arenaEndDiscard, arenaEndReplace, arenaEndConsume:
+		id = diagnostics.ArenaReleaseLiveDependency
+		consequence = "It ends the Arena domain and its storage."
+		message = fmt.Sprintf("the %s of arena %s ends its storage while dependency %s remains live", operation, owner, dependency)
+	}
 	endLine, endColumn := source.EndPosition()
 	return Error{
 		ID: id, Severity: diagnostics.SeverityError, ProofState: diagnostics.ProofInvalid,
-		Message: fmt.Sprintf("cannot call Arena.%s on %s while dependency %s remains live across the operation", operation, owner, dependency),
+		Message: message,
 		Help:    consequence + " Complete deferred uses and end dependent borrows before the operation, or keep the Arena live until those uses finish.",
 		File:    source.File, Line: source.Line, Column: source.Column, EndLine: endLine, EndColumn: endColumn,
 		PreviousFile: declaration.File, PreviousLine: declaration.Line, PreviousColumn: declaration.Column,

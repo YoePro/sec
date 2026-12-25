@@ -1,0 +1,83 @@
+module main
+
+type M struct {
+    P: ref mut int[],
+    N: int,
+}
+
+impl M {
+    fn Bump() void {
+        self.P[0] += 1
+    }
+}
+
+fn Put(s: ref mut int[]) void {
+    s[0] += 1
+}
+
+fn Sum(s: ref int[]) int {
+    let mut t := 0
+    for x in s {
+        t += x
+    }
+    return t
+}
+
+fn Make(s: ref mut int[]) M {
+    return M { P: <-s, N: 4 }
+}
+
+fn Eat(-> m: M) int {
+    let mut held :<- m
+    held.P[0] = 50
+    return held.N + Sum(held.P)
+}
+
+fn Fields() int {
+    let mut a: int[3] := [1, 2, 3]
+    if true {
+        let mut m := M { P: ref mut a[0..1], N: 0 }
+        m.P[1] = 9
+        m.P[0] += 1
+        Put(m.P)
+        Put(ref mut m.P)
+        Put(ref mut m.P[1..1])
+        m.Bump()
+    }
+    return a[0] * 100 + a[1] * 10 + a[2]
+}
+
+fn Moves() int {
+    let mut a: int[3] := [1, 2, 3]
+    if true {
+        let mut m := Make(ref mut a[0..1])
+        Put(m.P)
+        if Eat(<-m) != 56 {
+            return 0
+        }
+    }
+    return a[0]
+}
+
+fn Holder() int {
+    let mut a: int[3] := [1, 2, 3]
+    if true {
+        let mut p := ref mut a[0..1]
+        Put(ref mut p[1..1])
+        p[0] = 4
+    }
+    return a[0] * 100 + a[1] * 10 + a[2]
+}
+
+fn main() int {
+    if Fields() != 603 {
+        return 1
+    }
+    if Moves() != 50 {
+        return 2
+    }
+    if Holder() != 433 {
+        return 3
+    }
+    return 0
+}

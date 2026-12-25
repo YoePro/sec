@@ -1,0 +1,87 @@
+// Runtime indexes and ranges that cannot share an element are borrowed at the
+// same time: both sides of one index, neighbours, and indexes a condition has
+// compared. Exit 42; another status names the check.
+module main
+
+fn swap(a: ref mut int, b: ref mut int) void {
+    let kept := *a
+    *a = *b
+    *b = kept
+}
+
+fn exchange(values: ref mut int[], first: uint, second: uint) void {
+    if first != second {
+        swap(ref mut values[first], ref mut values[second])
+    }
+}
+
+fn copyInto(target: ref mut int[], source: ref int[]) void {
+    for index in 0u..<source.Len {
+        target[index] = source[index]
+    }
+}
+
+fn sum(values: ref int[]) int {
+    if values.Len == 0 {
+        return 0
+    }
+    if values.Len == 1 {
+        return values[0]
+    }
+    let middle := values.Len / 2
+    return sum(ref values[..<middle]) + sum(ref values[middle..])
+}
+
+fn mergeSort(values: ref mut int[]) void {
+    if values.Len < 2 {
+        return
+    }
+    let middle := values.Len / 2
+    let low := ref mut values[..<middle]
+    let high := ref mut values[middle..]
+    mergeSort(ref mut low[..])
+    mergeSort(ref mut high[..])
+    if low[low.Len - 1] > high[0] {
+        swap(ref mut low[low.Len - 1], ref mut high[0])
+        mergeSort(ref mut low[..])
+        mergeSort(ref mut high[..])
+    }
+}
+
+fn main() int {
+    let mut values: int[6] := [6, 5, 4, 3, 2, 1]
+    if sum(ref values[..]) != 21 {
+        return 1
+    }
+
+    exchange(ref mut values[..], 0, 5)
+    exchange(ref mut values[..], 3, 3)
+    if values[0] != 1 || values[5] != 6 || values[3] != 3 {
+        return 2
+    }
+
+    for index in 1u..<4u {
+        let lower := ref mut values[..<index]
+        let upper := ref mut values[index + 1..]
+        values[index] += 10
+        lower[0] += 1
+        upper[0] += 100
+    }
+    if values[0] != 4 || values[1] != 15 || values[2] != 114 || values[3] != 113 || values[4] != 102 {
+        return 3
+    }
+
+    mergeSort(ref mut values[..])
+    for index in 0u..<5u {
+        if values[index] > values[index + 1] {
+            return 4
+        }
+    }
+
+    let split: uint := 3
+    copyInto(ref mut values[..<split], ref values[split..])
+    if values[0] != values[3] || values[2] != values[5] {
+        return 5
+    }
+    return 42
+}

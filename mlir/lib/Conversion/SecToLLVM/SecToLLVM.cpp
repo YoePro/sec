@@ -11,6 +11,7 @@
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
+#include "DecimalStatics.h"
 #include "Destruction.h"
 #include "DynamicArrays.h"
 #include "References.h"
@@ -403,14 +404,15 @@ bool isLoweredSecOperation(Operation *operation) {
     return conversion.getValue().getDefiningOp<sec::ConstIntOp>() ||
            cast<sec::EnumType>(conversion.getResult().getType()).getRepresentation() == "bit-backed" ||
            guardedByDeclaredValue(conversion);
-  // A string-backed enum: a declared constant or a tested string becomes the
+  // A string-backed enum: a declared constant, a tested string or one whose
+  // possible values are proven declared (checked by the verifier) becomes the
   // enum, and the enum is its string (enums.md §§ 12.5-12.6, 19).
   if (auto conversion = dyn_cast<sec::EnumFromStringOp>(operation)) {
     if (auto known = conversion.getValue().getDefiningOp<sec::ConstStringOp>())
       return llvm::any_of(cast<sec::EnumType>(conversion.getResult().getType()).getCases(), [&](Attribute attribute) {
         return cast<sec::EnumCaseAttr>(attribute).getValue().getValue() == known.getValue();
       });
-    return guardedByDeclaredValue(conversion);
+    return conversion.getProven() || guardedByDeclaredValue(conversion);
   }
   if (isa<sec::EnumToStringOp>(operation))
     return true;
@@ -983,7 +985,7 @@ struct LowerStaticStoragePass
         initialValue = builder.getIntegerAttr(type, value);
       }
       builder.create<LLVM::GlobalOp>(global.getLoc(), type, !global.getIsMutable(),
-                                     LLVM::Linkage::Internal, global.getSymName(), initialValue);
+                                     sec::staticLinkage(global), global.getSymName(), initialValue);
       global.erase();
     }
     SmallVector<Operation *> accesses;
@@ -1214,6 +1216,7 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(createFinalizeMemRefToLLVMConversionPass());
         manager.addPass(createConvertFuncToLLVMPass());
         manager.addPass(sec::createSecAttachCallTransport());
+        manager.addPass(sec::createSecHideModuleSymbols());
         manager.addPass(createReconcileUnrealizedCastsPass());
       });
   (void)pipeline;

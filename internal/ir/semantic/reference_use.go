@@ -337,11 +337,17 @@ func (fb *functionBuilder) lowerReceiverFieldReborrow(reference *ast.RefExpressi
 		if err != nil {
 			return builtValue{}, err
 		}
+		if fb.initializer != nil {
+			return fb.borrowInitializerPlace(reference, plan, place)
+		}
 		return fb.emitSubplaceReborrow(reference, plan, place, mutable, fb.references[fb.receiver.id])
 	}
 	place, mutable, err := fb.receiverPlace(plans, steps)
 	if err != nil {
 		return builtValue{}, err
+	}
+	if fb.initializer != nil {
+		return fb.borrowInitializerPlace(reference, plan, place)
 	}
 	return fb.emitSubplaceReborrow(reference, plan, place, mutable, fb.references[fb.receiver.id])
 }
@@ -535,6 +541,11 @@ func (fb *functionBuilder) lowerReferenceEquality(expr ast.Expression, use sema.
 	infix, ok := expr.(*ast.InfixExpression)
 	if !ok || (infix.Operator != "==" && infix.Operator != "!=") {
 		return builtValue{}, fb.unsupported("reference equality expression", expressionToken(expr))
+	}
+	if typ, typed := fb.owner.analyzer.ResolvedTypeOf(infix.Left); typed && typ.Element != nil && occupiesNoStorage(*typ.Element) {
+		// Distinct places of such a type may share one address, which alone
+		// must not make their references equal (references.md § 20(3)).
+		return builtValue{}, fb.unsupported("equality of references to a type without storage", infix.Token)
 	}
 	left, err := fb.buildExpr(infix.Left, 0)
 	if err != nil {
@@ -920,20 +931,73 @@ func (fb *functionBuilder) readContainedHolder(expr ast.Expression) (builtValue,
 		return builtValue{}, nil, true, fb.unsupported("reference read out of an aggregate without a resolved Place", token)
 	}
 	root, steps := referencePath(expr)
-	if root == nil || len(steps) == 0 {
+	if _, member := fb.owner.analyzer.ResolvedImplicitReceiverOf(root); root == nil || len(steps) == 0 && !member {
 		return builtValue{}, nil, true, fb.unsupported("reference read out of an aggregate path that is not rooted in a binding", token)
 	}
-	place, mutable, err := fb.bindingRootPlace(root)
-	if err != nil {
-		return builtValue{}, nil, true, err
-	}
-	place, err = fb.projectPlace(steps, resolved.Projections, place, mutable, placeMetadataOf(resolved))
+	place, err := fb.aggregateFieldPlace(expr, root, steps, resolved)
 	if err != nil {
 		return builtValue{}, nil, true, err
 	}
 	typ, _ := fb.owner.module.Types.Lookup(place.typ)
 	value, metadata := fb.holderRead(place, typ.Element, facts, location(token))
 	return value, metadata, true, nil
+}
+
+// aggregateFieldPlace is the Place of a stored field or element below a
+// receiver, a reference holder or a binding that holds the aggregate itself.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 44, 59, 101.
+func (fb *functionBuilder) aggregateFieldPlace(expr ast.Expression, root *ast.Identifier, steps []ast.Expression, resolved sema.Place) (builtValue, error) {
+	if _, receiver := fb.owner.analyzer.ResolvedImplicitReceiverOf(root); receiver && (fb.receiver.typ != 0 || fb.initializer != nil) {
+		place, _, err := fb.receiverElementPlace(expr)
+		return place, err
+	}
+	if fact, ok := fb.owner.analyzer.ResolvedBindingOf(root); ok {
+		if held, bound := fb.bindings[fact.ID]; bound {
+			if typ, known := fb.owner.module.Types.Lookup(held.typ); known && typ.Kind == TypeReference {
+				place, mutable, _, err := fb.derefWholeHolder(root)
+				if err != nil {
+					return builtValue{}, err
+				}
+				return fb.projectPlace(steps, resolved.Projections, place, mutable, placeMetadataOf(resolved))
+			}
+		}
+	}
+	place, mutable, err := fb.bindingRootPlace(root)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.projectPlace(steps, resolved.Projections, place, mutable, placeMetadataOf(resolved))
+}
+
+// sharedFieldReference reads a shared reference or slice stored in an
+// aggregate as a value: the reference is copied and what it refers to is
+// observed by both. A mutable one stays with the aggregate.
+// Rules: rules/memory/references.md — § 3.4; rules/memory/copy_move.md — § 4.
+func (fb *functionBuilder) sharedFieldReference(expr ast.Expression) (builtValue, bool, error) {
+	switch expr.(type) {
+	case *ast.MemberExpression, *ast.IndexExpression, *ast.Identifier:
+	default:
+		return builtValue{}, false, nil
+	}
+	typ, ok := fb.owner.analyzer.ResolvedTypeOf(expr)
+	if !ok || typ.ReferenceMutable {
+		return builtValue{}, false, nil
+	}
+	held, metadata, contained, err := fb.readContainedHolder(expr)
+	if !contained || err != nil {
+		return builtValue{}, contained, err
+	}
+	copied := cloneReferenceMetadata(metadata)
+	copied.SourceBorrow = copied.Borrow
+	kind := OpReferenceCopyShared
+	if carrier, _ := fb.owner.module.Types.Lookup(held.typ); boundedView(carrier.Kind) {
+		kind = OpSliceCopyShared
+	}
+	loc := location(expressionToken(expr))
+	value := fb.newValue(held.typ, OwnershipSharedReference, loc)
+	fb.emit(Operation{Kind: kind, Operands: []ValueID{held.id}, Results: []Value{value}, Reference: copied, Location: loc})
+	fb.recordReference(value.ID, copied)
+	return builtValue{id: value.ID, typ: held.typ}, true, nil
 }
 
 // holderRead reads the reference held at place with the facts of this read.
@@ -984,4 +1048,22 @@ func (fb *functionBuilder) bindingRootPlace(identifier *ast.Identifier) (builtVa
 		placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: bound.typ})
 		return fb.placeResult(Operation{Kind: OpPlaceValueRoot, Operands: []ValueID{bound.value}, Place: facts, Location: loc}, placeType), false, nil
 	}
+}
+
+// occupiesNoStorage reports whether values of a type have size zero, so an
+// address does not tell two of them apart.
+// Rules: rules/memory/layout.md — §§ 24(2)-(3), 24(6), 47.3(3).
+func occupiesNoStorage(typ sema.Type) bool {
+	if length, fixed := sema.FixedArrayLength(typ); fixed {
+		return length.Sign() == 0 || typ.Element != nil && occupiesNoStorage(*typ.Element)
+	}
+	if typ.Kind != sema.StructType {
+		return false
+	}
+	for _, field := range typ.Fields {
+		if !occupiesNoStorage(field.Type) {
+			return false
+		}
+	}
+	return true
 }

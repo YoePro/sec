@@ -1,0 +1,76 @@
+module main
+
+// A generic function with explicit type arguments is one concrete function,
+// so it can become a C callback, also inside another template.
+
+fn Same[T](n: T) T {
+    return <-n
+}
+
+fn Later[A, B](first: RawPtr[A], second: B) B {
+    unsafe {
+        discard first is null
+    }
+    return <-second
+}
+
+fn Known[T](p: RawPtr[T]) c::int {
+    unsafe {
+        if p is null {
+            return 0
+        }
+    }
+    return 1
+}
+
+fn Handler[T]() c::fn(RawPtr[T]) c::int {
+    return c::callback(Known[T])
+}
+
+fn Fixed[T](n: T) c::int {
+    let f := c::callback(Same[c::int])
+    unsafe {
+        if f is null {
+            return 0
+        }
+        return f(9)
+    }
+}
+
+fn Keep[T](n: T) T {
+    let kept: T <- n
+    return <-kept
+}
+
+fn main() int {
+    // A C type stays the same type as a type argument.
+    if Keep[c::int](4) != 4 || Keep[c::double](2.5) != 2.5 {
+        return 7
+    }
+
+    let f := c::callback(Same[c::int])
+    let g := c::callback(Later[bool, c::int])
+    let i := c::callback(Same[c::long])
+    let h := Handler[c::int]()
+    unsafe {
+        if f is null || g is null || h is null || i is null {
+            return 1
+        }
+        if f(5) != 5 {
+            return 2
+        }
+        if g(null, 7) != 7 {
+            return 3
+        }
+        if h(null) != 0 {
+            return 4
+        }
+        if i(6) != 6 {
+            return 5
+        }
+    }
+    if Fixed[bool](true) != 9 {
+        return 6
+    }
+    return 0
+}

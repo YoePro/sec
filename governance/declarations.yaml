@@ -61,6 +61,9 @@ integrations:
       - internal/sema/integer_conversion.go
       - internal/ir/semantic/enum_from_integer.go
     tests:
+      - testdata/build/native/string_membership.sec
+      - internal/sema/string_membership_test.go
+      - internal/sema/enum_union_conformance_test.go
       - testdata/sema/atomic_orders_valid.sec
       - cmd/lsp/atomic_orders_test.go
       - internal/parser/parser_test.go
@@ -149,9 +152,9 @@ integrations:
       - "lower string-enum constants, comparisons, switches, matches, conversions, and failure flow through supported backends (2026-12-22: native string_enums.sec covers constants, equality, switch, match, checked conversion and its failure)"
       - "preserve concrete generic enum owner and member provenance through Semantic IR, Sec MLIR, deterministic symbol formation, ABI, FFI, and executable backend lowering (2026-12-22: a concrete generic enum keeps its complete identity through Semantic IR, Sec MLIR, symbols and the call ABI; native generic_enums.sec compares, switches and passes several instances. Foreign enums are never generic)"
       - "revalidate concrete-dependent enum representation and generic constraints before representation-dependent lowering (2026-12-22: enums.md § 16.1: a type argument contributes identity only and never the representation, and an underlying type T is rejected when the template is declared; TestGenericEnum tests and native generic_enums.sec)"
-    remaining:
-      - extend runtime string membership proofs beyond the implemented canonical compile-time string constants and checked fallback for unknown runtime strings
-      - add complete valid, invalid, recovery, LSP, Semantic IR, and end-to-end enum coverage
+      - "complete enum coverage (2026-12-25: one case per rule and required diagnostic of enums.md sections 4-18 in TestEnumRulebookConformance; recovery in the parser tests, hover, completion and navigation in the LSP tests, Semantic IR in package 11 and 12 tests, and native runs in enums.sec, integer_enums.sec, string_enums.sec, bit_enum.sec, enum_switch_classes.sec, enum_checked_conversion.sec and generic_enum_members.sec)"
+      - "runtime string membership proofs (2026-12-25; enums.md § 12.6): a runtime string converts to a string-backed enum without a check when the path proves every value it can have is declared: a dominating comparison with constants, alternatives, an early exit, a switch case, the text of an enum with no other values, or an immutable copy of such a string. The proven values travel through Semantic IR and sec.enum.from_string, whose verifiers compare them with the enum; every other runtime string stays checked (TestRuntimeStringMembershipProofs, string_membership.sec)"
+    remaining: []
     required_tests:
       - generic enum declaration, concrete member access, same-instantiation canonicalization, distinct-instantiation rejection, impl owner scope, arity, constraints, and concrete representation validation
       - string-backed enum declaration and member access
@@ -256,6 +259,9 @@ integrations:
       - internal/sema/place.go
       - cmd/lsp/main.go
     tests:
+      - mlir/test/Conversion/SecToLLVM/register-byte-order.mlir
+      - testdata/build/native/register_constants.sec
+      - internal/sema/cte_registers_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/allocation_test.go
@@ -289,11 +295,11 @@ integrations:
       - "preserve unnamed open bit-backed enum encodings through field extraction and insertion (2026-12-22: registers.sec (Phase))"
       - "semantics-preserving masks, shifts, extraction, insertion and reserved-bit handling of detached registers (2026-12-22: sec-lower-registers; storage is exactly ceil(N/8) bytes with alignment 1 in the declared byte order, owner decision 2026-12-22; internal/layout/register_layout.go, registers.sec)"
       - "MD-110 checked integer-to-register conversions (2026-12-22): try T(x) tests register.value.fits-bits and builds the register on the fitting edge; the failure is ConversionError.OutOfRange like every checked conversion (types.md § 25(11)), no longer ArithmeticError. register_checked_conversion.sec covers -129, -128, -1, 0, 128, 255 and 256"
+      - "compile-time register values (2026-12-25): T(x), integer readings, field reads and writes and nested registers execute in the CTE executor on the N bits; static initializers of a register and of aggregates and variants that hold one carry the stored bytes (dialect v21 § 21); a field of a static register is written through its static, also as Type.Static.Field (register_constants.sec, TestCompileTimeRegisterValues, TestAssociatedStaticRegisters)"
+      - "MD-110 § 11(5) byte-order contract (2026-12-25): the pattern 0x1234 of a big-endian register[16] is stored as 12 34 and read back from it on a little-endian and a big-endian target, for values and static initializers; a register without a byte order follows the target (register-byte-order.mlir, TestRegisterStaticBytes)"
     remaining:
       - carry ordinary, the complete write-one/write-zero clear/set/toggle family, canonical read-clear, and canonical read-set field operations through Semantic IR and semantics-preserving lowering without unsafe read-modify-write, duplication, reordering, or speculation
       - add complete Semantic IR, MLIR, special-access lowering, and end-to-end coverage beyond the completed parser, Sema, diagnostics, and compiler-fact-driven LSP slice
-      - "compile-time register values: T(x) in the CTE executor and a static initializer of a register type or of an aggregate holding one (today S1101 or a named Semantic IR boundary)"
-      - "the register[16] msb-first big-endian byte-order contract test of MD-110 § 11(6) on both endiannesses"
     verification:
       - command: go test ./internal/parser -run Register -count=1
         result: passed
@@ -348,6 +354,8 @@ integrations:
       - internal/sema/generic_layout_paths.go
       - internal/sema/layout_requirements.go
     tests:
+      - internal/sema/variant_call_proofs_test.go
+      - internal/sema/enum_union_conformance_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/defaults_test.go
@@ -412,9 +420,9 @@ integrations:
       - "union state facts in diagnostics and LSP (2026-12-11; unions.md §§ 7.1, 8.1, 8.3, 10.1–10.4, flowcontrol_match.md § 5, lsp.md Hover) — diagnostics name the empty initialization state at every read/pass/return/store/borrow/capture, impossible and inactive state tests, and empty-aware exhaustiveness; Sema records ResolvedUnionState at binding uses (possibly empty with its declaration, proven active variant with construction/state-test provenance, or initialized without a proven variant) and LSP hover presents it as Union state next to the ownership Availability section, while hover on `match` presents the match plan's exhaustiveness verdict, unguarded cases, catch-all, reachable empty state and its arm, and the reachable-state proof"
       - "provide complete backend layout metadata, equality lowering, construction, match, destruction, and runtime-dependent empty-state lowering (2026-12-22: native tagged_values.sec, owned-aggregate/union_payloads.sec, union_defaults.sec, static_tagged_values.sec and union equality; aggregate_equality.sec)"
       - "lower the runtime-dependent empty state of a union binding (sec.storage.init_empty and sec.storage.is_empty) below Sec MLIR (2026-12-22: the tag one past the last variant, written and tested by sec-lower-tagged-values; union-empty-state.mlir and native union_empty_state.sec, union_empty_owned.sec)"
-    remaining:
-      - record active-variant refinement for later member and payload analyses (beyond match exhaustiveness and impossible state tests), and keep a proof across calls that provably cannot reach the binding (today every call invalidates mutable-binding proofs)
-      - add complete parser recovery, formatter, valid/invalid, dataflow, LSP, Semantic IR, MLIR, and end-to-end coverage
+      - "complete union coverage (2026-12-25: one case per required diagnostic and frontend test of unions.md sections 22-27 in TestUnionRulebookConformance; recovery, formatter, LSP and Semantic IR in their own tests, and native runs in union_defaults.sec, union_empty_state.sec, union_empty_owned.sec, borrowed_union_fields.sec and generic_union_fields.sec)"
+      - "active-variant proofs across calls (2026-12-25; unions.md §§ 8.1, 8.3, 8.4): a proven variant of a local or parameter survives a call that cannot reach the binding and ends at a mutable borrow, a mutable receiver call, a capture, a reference binding, static storage, an assignment and loop entry; match, state tests, discard and lifecycle analysis read the same proof, and scalar comparisons on the same bindings keep theirs (TestVariantProofsAcrossCalls)"
+    remaining: []
     verification:
       - command: "go test ./internal/sema; go test ./cmd/lsp -run 'PlaceUse|InactiveArm|UnionState|MatchCoverage|SomeConstructor|CompareExchange|ErrorPattern|Union'"
         result: "Passed 2026-12-11 (TestResolvedUnionStateAtUses, TestUnionStateAndMatchCoverageHover; Sema 44.6s with only the four known unrelated failures, LSP 101.5s; vet clean; overlay excluded the other agent's in-progress files)"
@@ -476,6 +484,7 @@ integrations:
       - internal/sema/place.go
       - internal/sema/static_receiver.go
     tests:
+      - internal/sema/property_reference_borrows_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/semantic_facts_test.go
@@ -531,10 +540,10 @@ integrations:
       - Instance getter receiver mutability is inferred together with ordinary methods to a fixed point, including direct writes, mutable borrows, self-qualified and implicit property reads, and method/property dependency chains. Local, parameter and match-binding shadowing does not fabricate receiver mutation. Mutating getter access requires writable storage, ref mut or a fresh owned temporary; S1219 properties.mutable-receiver-required carries declaration provenance and help. Reads use canonical receiver-wide shared/mutable borrow conflict checks and publish receiver reference plans/facts. Property setter Places preserve the authority of their receiver instead of gaining mutability merely from setter availability. Broader receiver/returned-reference closure remains explicit in remaining (2026-11-10).
       - "Fallible compound assignment completed (2026-11-11; properties.md § 7, contracts.md § 12(2)-(3), errorhandling.md § 23, MD-131): a compound update of a field or infallible property whose type is a constrained named type is a run-time contract check. `try target op= value` uses the ContractError channel with local handlers or Result propagation (previously rejected with S1096), qualified, through self and as an unqualified impl property; without try the update is valid, panics with ContractFailure and reports A2011 like a constrained local (previously accepted silently with no check effect). A fallible `try set` property of constrained type rejects compound updates that would merge ContractError with the setter error instead of dropping one channel. Plain fallible setters keep their declared error. TestConstrainedMemberCompoundAssignment"
       - "explicit property read/write operation implementation in Semantic IR and lowering through MLIR and LLVM (2026-12-22: a read calls the getter and a write the setter, each built on demand, wherever its impl stands; native fallible_property_compound.sec, static_order.sec, nested_impl.sec, impl_source_order.sec)"
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): Complete accessor receiver/borrow propagation through all control-flow and indirect/nested receiver paths, and retained or returned reference dependency summaries. Direct method/getter fixed-point inference, receiver authority, conservative receiver-wide live-borrow checks and callee reference facts are implemented (2026-11-10); do not treat a reference-valued property as independent stored backing."
+      - "accessor receiver and borrow propagation (2026-12-25): direct method and getter fixed-point inference, receiver authority, receiver-wide live-borrow checks, receivers reached through fields, elements, holders and calls, and origin summaries of getters that return references, including getters that return another getter, calls that return a getter and paths below the returned reference (TestPropertyReferenceBorrows, testdata/build/native/property_references.sec)"
+    partial: []
     remaining:
-      - property overriding semantics and complete interface receiver/static-category conformance
+      - "property overriding semantics (narrowed 2026-12-25: receiver, static category, type, accessors, fallibility and inheritance of interface properties are checked, TestInterfacePropertyContracts)"
     verification:
       - command: go vet -p 4 ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
         result: passed on 2026-11-10 after property receiver authority and mutability inference
@@ -567,7 +576,7 @@ integrations:
 
   - id: frontend.property-readability
     area: frontend-property-access
-    status: partial
+    status: implemented
     audited: "2026-08-19"
     revised: "2026-09-22"
     document_revision: "2.0"
@@ -579,8 +588,8 @@ integrations:
       unqualified impl, early property-body, static, and represented
       guard-forwarded reads. Compound assignment requires both accessors and
       simple assignment remains setter-only. Sema now preserves explicit read,
-      write, fallible-write, and compound-update facts; Semantic IR consumption
-      and lowering remain incomplete.
+      write, fallible-write, and compound-update facts that Semantic IR and
+      lowering consume, also through borrowed interface views.
     rules:
       - rules/declarations/properties.md
       - rules/declarations/interfaces.md
@@ -593,6 +602,8 @@ integrations:
       - internal/sema/semantic_facts.go
       - internal/sema/types.go
     tests:
+      - internal/sema/interface_view_properties_test.go
+      - cmd/compiler/native_track_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/semantic_facts_test.go
     implemented:
@@ -611,11 +622,10 @@ integrations:
       - resolved Sema facts distinguish PropertyRead, PropertyWrite, FalliblePropertyWrite, and PropertyCompoundUpdate while preserving owner type, property type, static category, fallibility, and source operator
       - "carry resolved property access facts into Semantic IR and semantics-preserving lowering (2026-12-22: property_lowering.go builds from the resolved access; native fallible_property_compound.sec, generic_structs.sec)"
       - "complete fallible compound-assignment execution and lowering behavior (2026-12-22: native fallible_property_compound.sec: a failing setter keeps the old value)"
-    partial:
-      - Semantic IR and lowering do not yet consume the explicit resolved property access facts
-      - future interface-runtime property reads must consume the same readable-property boundary when that access path is implemented
-    remaining:
-      - apply readable-property validation to future interface-runtime access paths
+      - "Semantic IR consumes the resolved property access facts (2026-12-25): every read and write calls the getter or setter Sema selected with the receiver Place it resolved, through locals, fields, fixed and dynamic elements, reference holders, call results and bare names in an implementation; a reference-valued getter returns its reference with the published origin (testdata/build/native/property_references.sec)"
+      - "properties read and written through a borrowed interface view (2026-12-25): the requirement alone decides the accessors, the type, the fallibility of the setter and the receiver authority; a missing getter or setter, a write through a shared view and a member outside the interface are errors, and the call graph records an open accessor call with every known implementation (interface_view_properties.go, TestInterfaceViewProperties)"
+    partial: []
+    remaining: []
     required_tests:
       - read-write property member read accepted
       - getter-only property member read accepted
@@ -695,6 +705,10 @@ integrations:
       - internal/sema/analyzer_analysis_pipeline.go
       - internal/sema/call_graph_workspace.go
     tests:
+      - internal/parser/interface_member_recovery_test.go
+      - internal/sema/interface_member_categories_test.go
+      - internal/sema/receiver_completion_test.go
+      - internal/sema/interface_member_conformance_test.go
       - internal/sema/interface_provenance_test.go
       - cmd/lsp/interface_member_hover_test.go
       - internal/parser/interface_placement_test.go
@@ -757,14 +771,14 @@ integrations:
       - exact method parameter/result/static compatibility for represented interface requirements and property accessor compatibility; same-name overload conformance is covered by the source-backed overload matrix
       - "MD-053 inheritance identity (interfaces.md § 5; correction § 4): the normalized guarantee set is part of inherited requirement identity, conflicting sets are rejected, no set merging, multi-interface implementation verifies every obligation, guarantees never select overloads or resolve ambiguity (MD053-T36-T41)"
       - "MD-053 interface-view calls (interfaces.md § 7; correction § 5): a call through a borrowed view uses exactly the requirement's declared guarantees, never one inferred from the known implementations; caller argument evaluation and cleanup checked separately (MD053-T33-T35)"
+      - "Generic interface inheritance, constraint conformance and cross-module specialization identity (closed 2026-12-25; interfaces.md §§ 5, 9): interfaces resolve after the interfaces they implement and an instance named before its declaration is completed from the finished template, so inherited requirements and calls through Source[int] do not depend on source or module order (interface_order.go); a type may implement several instances of one generic interface; a getter that mutates self does not satisfy get. TestGenericInterfaceContracts, TestInterfacePropertyContracts; native interface_modules inherits a generic requirement of another module."
+      - "a method may not leave an owned member of self moved out (2026-12-25; ownership.md § 9, owner decision): S1315 at every exit where the member has no value, for interface implementations and ordinary methods alike; consuming a member needs a mut requirement and a refilled member conforms (TestInterfaceMethodConsumesOwnedMember, receiver_completion_test.go)"
+      - "interface body categories (2026-12-25; grammar.md § 27 InterfaceMember, interfaces.md §§ 3, 10): methods, properties and events are the only members; no declaration rulebook permits another category there, so every nested type, enum, union, interface, register, unit, binding, field, impl, init and free is one invalid member with one error, and the next requirement is kept (TestInterfaceMemberCategories, TestNestedDeclarationInInterfaceReportsOnce)"
     remaining:
       - "MD-053 tooling and semantic facts (correction § 6(2), (5)): LSP hover shows the declared requirement guarantees separately from stronger concrete inferred facts; imported semantic metadata and Semantic IR keep the declared contract distinct from verified facts and reject stale/incompatible proof data, with no runtime effect mechanism (MD053-T45, T47, T48)"
       - "MD-120 Semantic IR for generic interface views: borrowed interface dispatch has no Semantic IR yet (MD-057), so ref mut FormatSink[E] calls stay an explicit boundary until that exists"
       - "MD-057 borrowed interface views (rules synced 2026-10-18: interfaces.md § 7.1, § 9.1; generics.md § 11; flowcontrol_for.md § 13, § 37.1, § 40, § 42). Known hole (verified 2026-10-18): Semantic IR rejects interface method dispatch and view iteration (readiness reason names the missing runtime dispatch); no view representation exists in the compilation track (MD-108); correction § 8.8 escape/overlap and § 8.10 allocation/cleanup/debug tests are not written. Other interfaces written by value keep their unspecified treatment (MD-107)"
-      - permit owned member consumption only through sufficient mutable/exclusive receiver authority and ordinary partial-ownership rules
-      - complete generic interface inheritance, constraint conformance, and canonical cross-module specialization identity beyond concrete requirement substitution
-      - support every associated and nested declaration category permitted by its owning rulebook
-      - complete interface visibility and cross-module accessible-member validation
+      - "requirements that are not visible to the implementing module (narrowed 2026-12-25; questions.md question 9): an inaccessible interface, and a call of a module-internal requirement through a constraint or a view, are rejected with the declaring module; another module may still implement an interface with a module-internal requirement"
       - represent interface values, dispatch targets, receiver ownership, and conformance explicitly in Semantic IR
       - implement interface value representation and dynamic dispatch in MLIR and LLVM lowering
       - complete indirect interface target sets in call-graph and effect analysis
@@ -868,6 +882,8 @@ integrations:
       - internal/sema/receiver_mutability.go
       - internal/ir/semantic/variadic_packs.go
     tests:
+      - internal/sema/interface_member_conformance_test.go
+      - internal/sema/struct_function_conformance_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
       - internal/sema/copy_move_test.go
@@ -960,12 +976,12 @@ integrations:
       - "implement per-element copy or move transfer for direct variadic arguments and destruction of remaining owned pack elements (2026-12-25: every argument is evaluated before the moves into the pack commit, a failure between arguments destroys the elements already built, and the pack is destroyed once after the call; native variadic_packs.sec, variadic_pack_methods.sec)"
       - "represent parameter modes, strict argument order, delayed transfer commit, cleanup edges, and native packs explicitly in Semantic IR (2026-12-25: a homogeneous pack is one ArgumentSharedReference operand over a frame-local fixed array, formed after every argument; TestHomogeneousPackIsOneSharedView, TestHomogeneousPackNamedBoundaries. Owned positions of heterogeneous packs stay under frontend.spread)"
       - "lower calls and native packs through Sec MLIR and LLVM without hidden heap allocation or confusion with foreign varargs (2026-12-25: zero, one or many arguments, Len, index, iteration, element borrows and methods, fixed-array and slice spreads, forwarding, generics, methods and defer bodies run natively; the pack is a shared slice in the caller frame. Native variadic_packs.sec, variadic_pack_methods.sec, variadic_pack_elements.sec, variadic_pack_forwarding.sec)"
+      - "function diagnostics follow functions.md section 44 (2026-12-25: TestFunctionRulebookConformance has one case per listed diagnostic; new or corrected are the missing return type, a value returned from void, no matching overload with its candidates, a second variadic parameter, and a pack copied out of its call; modes, packs and calls run natively)"
+      - "Interface conformance for every parameter ownership and variadic mode (closed 2026-12-25; interfaces.md §§ 3.6, 6): a value, ref, ref mut, consuming or variadic parameter is part of the requirement and any other mode is S1107 naming both modes. A plain parameter no longer satisfies a variadic one or the reverse. TestInterfaceParameterContracts covers all 25 pairs."
     partial:
       - "Started (moved to partial 2026-11-21; the text records the done part and what remains): MD-117 call/Sema completion. Done: a runtime-length source (slice, dynamic array, homogeneous pack) spread into a heterogeneous pack is reported at the spread with that reason instead of a misleading arity mismatch (functions.md § 38A(4)(3), (10)(1); TestTypePackFixedArraySpreadRejections). Remaining: complete contextual literal rules, once-only argument preparation and concrete position/type diagnostics for the remaining forms; runtime-length heterogeneous inference stays rejected. Forwarding targets are tracked under frontend.spread (functions.md §38A; correction §§3,4,10)."
     remaining:
       - "MD-117 reference-holder positions in Semantic IR: an owned pack with a reference element, and for ref or ref values[k] over it which must reborrow instead of forming ref ref T (references.md §3.4(10); correction MD-119 §6(2)), stop at the named boundary shared with ordinary T = ref int; both need reference-typed generic arguments under compiler.monomorphization."
-      - "complete interface conformance for every parameter ownership and variadic contract (receiver capability is inferred from every member effect since 2026-12-22)"
-      - add exact revision-2.0 diagnostics and the full parser, Sema, ownership, formatter, LSP, Semantic IR, ABI, and backend test matrix from functions.md
     required_tests:
       - "MD-045 T34: Capturing closure assigned to named callable type -> Accepted only with invocation proof and ordinary type compatibility."
       - "MD-045 T35: Conversion/cast attempts to strengthen unproved contract -> Rejected."
@@ -1203,6 +1219,8 @@ integrations:
     rules:
       - rules/foundations/names_scopes_visibility.md
     code:
+      - internal/sema/import_bindings.go
+      - internal/sema/nested_type_names.go
       - internal/sema/function_visibility.go
       - internal/sema/analyzer.go
       - internal/sema/generic_naming.go
@@ -1215,6 +1233,7 @@ integrations:
       - internal/sema/generic_scope_members.go
       - internal/sema/generic_scopes.go
     tests:
+      - internal/sema/names_scopes_conformance_test.go
       - internal/sema/corehelpers/frontend_test.go
       - cmd/lsp/function_visibility_test.go
       - testdata/core/private_helpers
@@ -1265,15 +1284,15 @@ integrations:
       - local variables, loop bindings, pattern bindings, and lambda parameters that hide a visible generic parameter, a same-module source type, or an accessible free function report mandatory S1057 names.local-shadows-declaration with the hidden declaration's location; the binding is still declared to avoid cascades, and unit names are exempt because unit symbols occupy their own namespace
       - "Generic parameters cannot shadow enclosing generic parameters or directly visible impl members (2026-11-10). Sema checks nested generic definition origins and the complete registered owner surface: fields/register fields, properties/events, methods, nested types and associated storage. The existing mandatory S1105 diagnostic identifies the generic header and hidden declaration, including later members, static methods and extension fragments. Synthetic impl parameters reopen the owner scope without false collisions; re-entering the same source declaration and disjoint sibling method parameters remain valid. Header validation also runs at the unsupported type-pack body gate. Generic scope entry/restoration and body-scope dispatch were extracted from analyzer.go into generic_scopes.go; this does not enable ordinary method-level generic execution or other pack expansion."
       - "2026-11-17: stable dedicated duplicate/conflict diagnostics naming both declarations: the remaining unregistered or location-less cases now carry a registered ID and the previous declaration as related location - duplicate struct fields, duplicate enum values, duplicate interface method requirements and a property named like a field are S1221 declarations.duplicate-declaration, and a duplicate function or lambda parameter is S1004 names.duplicate-local-variable - joining the existing S1003 module conflicts, S1004 locals, S1221 duplicate callables and S1039/S1040/S1057 shadowing diagnostics; each has help text (internal/sema/analyzer.go, analyzer_lambda.go, type_declarations.go; TestDuplicateDeclarationsNameBothDeclarations)."
-    partial:
+      - "the no-shadowing rule holds for parameters, locals, loop, pattern and closure bindings, generic parameters, nested types, import qualifiers and aliases (2026-12-25, internal/sema/parameter_naming.go, nested_type_names.go, import_bindings.go; TestShadowingConformance, TestModuleConformance)"
+      - "the separate registries act as one collision-checked namespace per module scope: every pair of declaration categories conflicts in either order (2026-12-25, TestModuleNamesShareOneNamespace)"
+      - "every pair of member categories conflicts across a type, its impl and its extensions (2026-12-25, internal/sema/nested_type_names.go; TestMemberNamesShareOneNamespace)"
+      - "one declaration namespace per scope across all declaration categories, checked pairwise for module and member scopes and for imports (2026-12-25, internal/sema/names_scopes_conformance_test.go, internal/testsupport/modulecases)"
       - "qualified unit references (MD-040, 2026-10-13, units.md 'Qualified unit references', rules/corrections/applied/md040-md046-md047-md056-units-register-bits-rounding-correction-20261013.md): unit type entries live in the unit table, never the ordinary type table, and module declaration checks give units their own namespace, so `unit Volt` and `type Volt` coexist in one module in either order; `impl <Volt>` (parser target name = unit) resolves only the unit in its own module and holds metadata and unit functions, registered as `<Volt>.Name` and the conversion function as `<Volt>`; `impl Volt` resolves only the type; `<Volt>(value)` calls the conversion function or converts to `<Volt>`, `<Volt>.Name(...)` calls a unit function and `<Volt>.Symbol`/`.LongName` read metadata as string; bare `impl rpm`, `rpm(x)` and a type `rpm` are errors with <rpm> help. All core, stdlib, testdata and test sources were migrated; LSP unit conversion actions now offer `<U>(value)` (TestUnitAndSameSpelledTypeInOneModuleCoexist, TestLegacyUnqualifiedUnitReferencesAreRejected, TestExtendedUnitCodeActions)"
-      - no-shadowing enforcement exists for some inherited value-symbol scopes but is not a unified rule across parameters, members, types, generics, imports, aliases, and compiler-provided contextual bindings
-      - the compiler maintains separate symbol, type, generic-type, function, and member registries rather than one uniformly collision-checked declaration namespace
-      - module and member namespace checks cover substantial declaration subsets but cross-category coverage is distributed across feature-specific code paths
       - "module variables are module-scoped (2026-11-09, module_variables.go, TestModuleVariablesAreModuleScoped): Symbol.Module records the declaring module; every function, accessor and test body and every module-level statement sees only its own module's variables, so a project `let value` no longer collides with core locals (S1004) and two modules may declare the same module variable name"
+    partial: []
     remaining:
-      - enforce the no-shadowing rule for nested declarations, import bindings and aliases (needs the file-local import bindings of frontend.modules), and members made directly visible by the declaration grammar
-      - complete one declaration namespace per scope across all declaration categories instead of relying on category-specific registries and collision checks
+      - enforce the no-shadowing rule for members made directly visible by the declaration grammar (whether a parameter may be named like a field is question 12 in questions.md; allowed until answered)
     required_tests:
       - lowercase generic type parameter is rejected
       - generic parameter shadowing a visible value is rejected
@@ -1472,8 +1491,8 @@ integrations:
       - "nested impl declarations and qualified nested-target ownership (2026-12-22: parsed at every depth and kept as the qualified impl; TestNestedImplBecomesQualifiedImpl, TestNestedImplementations, native nested_impl.sec)"
       - "complete generic initializer specialization (2026-12-22: an init is specialized with its owner on demand; native init_generic.sec, TestGenericImplComposition)"
       - "Semantic IR and lowering owned by their dedicated pipeline (2026-12-22: initializers.go builds init and new; native init_construction.sec, init_temporaries.sec)"
-    remaining:
-      - "inside init, a method call on the complete self and a move of a field out of self stop at a named Semantic IR boundary"
+      - "2026-12-25: inside init, methods, properties and borrows of the complete self and of its fields run natively, and an owned field may be moved out of self and set again, in init and in mut methods. The instance is one storage whose fields keep their own cleanup registrations until it is complete, so a failure destroys exactly the fields that are set and the custom free runs only for a completed instance. impl.md §§ 15.5, 18; destruction.md §§ 14.1-14.3; initializers.go; Cleanups.cpp storageOfFields; init_self.sec, init_moves.sec and receiver_field_moves.sec run natively"
+    remaining: []
     verification:
       - command: go vet ./internal/ast ./internal/parser ./internal/sema ./cmd/lsp
         result: Passed 2026-11-19 after initializer preview integration and behavior-preserving construction inference/signature presentation extractions.
@@ -1503,8 +1522,9 @@ integrations:
       validation, root-qualified ModuleIdentity, plan-qualified ModuleInstance,
       deterministic dependency graph ordering and SCC cycle reports, parser
       rejection of dotted module declarations, and existing deterministic LSP
-      same-directory assembly. Full project/std/platform resolution, file-local
-      binding tables, surfaces, visibility, and incremental invalidation remain.
+      same-directory assembly. Compiler and language server load modules through
+      one linker with file-local import bindings; surfaces and incremental
+      invalidation remain.
     rules:
       - rules/projects/modules.md
       - rules/projects/projects.md
@@ -1517,6 +1537,11 @@ integrations:
       - rules/tooling/diagnostics.md
       - rules/tooling/lsp.md
     code:
+      - internal/sema/project_source_layout.go
+      - internal/sema/module_surface.go
+      - internal/sema/import_bindings.go
+      - internal/sourceimports/qualify.go
+      - internal/sourceimports/bindings.go
       - cmd/compiler/module_sources.go
       - internal/ast/ast.go
       - internal/diagnostics/diagnostics.go
@@ -1534,6 +1559,9 @@ integrations:
       - cmd/lsp/import_sources.go
       - cmd/lsp/import_resolution.go
     tests:
+      - cmd/lsp/module_conformance_test.go
+      - cmd/compiler/module_conformance_test.go
+      - internal/testsupport/modulecases/cases.go
       - cmd/compiler/module_sources_test.go
       - testdata/module_siblings/active.sec
       - testdata/module_siblings/sibling.sec
@@ -1570,27 +1598,27 @@ integrations:
       - partial project, std, and platform source import discovery with deterministic source-file ordering
       - mandatory S1051 modules.unresolved-import diagnostics preserve the unresolved canonical spelling and exact import-path source range in individual and batched LSP analysis
       - Canonical standard-library source discovery is shared by CLI and LSP before project fallback, including arbitrary nested paths such as net/ip and all production siblings rather than only bootstrap fmt/io/unicode (2026-10-14). Selected target directives are respected and production discovery excludes _test.sec; LSP production import assembly removes test-only siblings. Directory imports with conflicting ModuleName headers fail with registered S1158 modules.inconsistent-source-module on the import-path span and the offending declaration as a related location. Failed imports use shared S1051 metadata and stop misleading dependent lookup diagnostics. Missing function/type call targets use mandatory S1157 names.unknown-call-target with lookup guidance. Regression fixtures verify imported associated Parse calls, missing modules, missing methods, inactive target files, and inconsistent headers in both CLI and LSP. Flattened AST inclusion and complete module binding/surface identity remain tracked below.
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete source-file ownership for private types and module variables while exposing module-internal declarations across sibling files; ordinary free-function access is implemented under frontend.names-scopes-visibility (2026-10-09)"
+      - "private types and module variables belong to their source file while module-internal declarations are shared by sibling files (2026-12-25, internal/sema/module_surface.go, function_visibility.go, module_variables.go; TestModuleConformance, internal/testsupport/modulecases)"
+      - "one source directory per module: every selected file's ModuleName is validated against its directory, its siblings and the project-root rule; entries named main, tests and sources below testdata are exempt (2026-12-25, internal/sema/project_source_layout.go, S1158; TestModuleConformance, internal/testsupport/modulecases)"
+      - "every module namespace is assembled before body analysis and in path order, so neither the command line nor the file system decides the result or the reported diagnostics (2026-12-25, cmd/compiler/module_sources.go; TestModuleSourceOrderIsIrrelevant)"
+      - "each source file has its own import binding table, and the dependency edges of a module are the union of its files' imports (2026-12-25, internal/sourceimports/bindings.go, internal/sema/import_bindings.go; TestModuleConformance, internal/testsupport/modulecases)"
+      - "canonical project, std and platform import roots resolve without falling back into project sources; a project directory with a reserved name never replaces a library module (2026-12-25, internal/project/module_identity.go; TestModuleConformance, internal/testsupport/modulecases)"
+      - "each import destination is validated for its module declaration, its source membership and a source for the active target (2026-12-25, internal/sourceimports/module_headers.go, internal/sema/import_diagnostics.go, S1051, S1220; TestModuleConformance, internal/testsupport/modulecases)"
+      - "default qualifiers come from the resolved ModuleName, aliases are local to their file, and same-named modules keep separate declaration identities (2026-12-25, internal/sourceimports/bindings.go LocalQualifier; TestModuleConformance, internal/testsupport/modulecases)"
+      - "imported functions, types and constants need their qualifier, an import neither injects names nor re-exports, and wildcard and selective imports are rejected (2026-12-25, internal/sourceimports/qualify.go, internal/sema/unused_imports.go, S1313; TestModuleConformance, internal/testsupport/modulecases)"
+      - "the compiler and the language server resolve imports through one Linker over the canonical ModuleInstanceGraph of the compilation plan, including import cycles (2026-12-25, internal/sourceimports/bindings.go, S1312; TestModuleConformance, internal/testsupport/modulecases in both front ends)"
+      - "only modules reachable from the entry for the active target are read; an unreachable broken module is never parsed (2026-12-25, cmd/compiler/import_sources.go, cmd/lsp/import_sources.go; TestModuleConformance, internal/testsupport/modulecases)"
+      - "structured diagnostics cover inconsistent module declarations, illegal internal access, duplicate imports, qualifier collisions, cycles, modules that are not imported and inaccessible types in public signatures (2026-12-25, S1158, S1220, S1312, S1313, S1314; TestModuleConformance, internal/testsupport/modulecases)"
+      - "one shared table of multi-module projects runs in the compiler and in the language server: same-name modules, file-local bindings, roots, letter case, internal access, graph shapes, target selection and source order (2026-12-25, internal/testsupport/modulecases; tests of surfaces and invalidation belong to the open surface points)"
+      - "2026-12-25: completion, navigation and rename work on the program that the shared Linker assembles, so an imported name means the same module in the editor and the compiler, also for two modules of one name and for aliases. module. completes the functions, types and variables the module exports, and module.Type. and Type[int]. complete static members and cases. modules.md §§ 7-12; lsp.md §§ 11, 15; cmd/lsp/module_member_completion.go; TestNavigationFollowsModuleIdentity"
+    partial: []
     remaining:
       - publish register impl members' MD-113 shadow-knowledge summaries (Requires, Ensures, EnsuresWhenTrue, Invalidates) in the ModuleSurface when separate compilation exists, with surface compatibility and incremental invalidation on summary changes (modules.md § 2.4 amendment; rules/corrections/applied/MD-113-shadow-knowledge-across-calls-decision-20261030.md § 7(4)); today the whole analyzed program, imports included, is summarized together
-      - enforce one source directory per module and validate every selected source file's ModuleName against its directory or project-root rule
-      - assemble every CompilationPlan module namespace before body analysis in the command-line compiler, independent of filesystem and source-file order
-      - replace flattened imported AST inclusion with source-file-local import binding tables and module-wide dependency-edge union
-      - resolve canonical project, std, and platform ImportRootIdentity values without reserved-root fallback into project sources
-      - validate every resolved import destination's module declaration, source membership, and active-plan selection
-      - derive default qualifiers from resolved ModuleName and support aliases without rewriting declaration or module identity
-      - "keep imported declarations qualified, prevent implicit name injection and re-export, and reject unsupported selective and wildcard imports. Confirmed 2026-11-19: the command-line assembly qualifies imported functions and types but not module-level `let` bindings, so an imported module's public `let Limit` enters the shared namespace (a same-named `let Limit` in the importer fails with S1004, and the importer could read it unqualified), while the qualified read `util.Limit` that modules.md §§ 6, 16 make part of the public surface fails with `undefined variable util`. A fix needs either module-scoped value lookup in Sema or shadowing-aware qualification of in-module references; Semantic IR and the native track additionally need an imported static declaration and exported global linkage."
-      - integrate the canonical ModuleGraph into compiler and LSP resolution, cycle diagnostics, and CompilationPlan processing
-      - implement canonical ModuleSurface creation from public declarations and reject public signatures exposing inaccessible semantic types
-      - discover only the source graph reachable for the active Target and CompilationPlan
-      - add deterministic ModuleSurface fingerprints and compatible separate-compilation serialization
+      - implement canonical ModuleSurface creation from public declarations (public signatures exposing inaccessible types are rejected with S1314 since 2026-12-25)
+      - add deterministic ModuleSurface fingerprints and compatible separate-compilation serialization, with multi-module tests
       - invalidate importer resolution only as permitted by semantic surface changes, with conservative fallback when equivalence is unproven
-      - add dependency-driven SourceFile to ModuleInstance to ModuleSurface incremental invalidation
-      - share the complete canonical resolver between command-line compilation and LSP completion, navigation, rename, and diagnostics
-      - add the remaining structured diagnostics for inconsistent module declarations, illegal internal access, duplicate imports, qualifier collisions, cycles, and inaccessible public signatures
+      - add dependency-driven SourceFile to ModuleInstance to ModuleSurface incremental invalidation, with multi-module tests of invalidation and scheduling determinism
       - preserve original import spelling, resolved identity, local qualifier, source location, access cause, and CompilationPlan in diagnostic facts
-      - add multi-module integration tests for same-name modules, file-local bindings, roots, case sensitivity, internal access, graph shapes, Variants, surfaces, invalidation, and scheduling determinism
     verification:
       - command: go test -race ./cmd/compiler ./cmd/lsp -run 'ImportedAssociatedFunction|UnresolvedImport|DiagnosticBatch' -count=1
         result: passed on 2026-10-14 after final production-surface and target-filtering changes
@@ -2058,6 +2086,12 @@ integrations:
       - mlir/lib/Dialect/Sec/SecOps.cpp
       - internal/sema/impl_nested_registration.go
     tests:
+      - testdata/build/native/static_owned_uses.sec
+      - testdata/build/native/static_owned_values.sec
+      - testdata/build/native/static_order_and_layout.sec
+      - internal/sema/cte_forms_test.go
+      - internal/sema/static_order_conformance_test.go
+      - internal/sema/static_conformance_test.go
       - internal/sema/static_placement_test.go
       - internal/ir/semantic/static_placement_test.go
       - cmd/compiler/static_placement_test.go
@@ -2144,16 +2178,18 @@ integrations:
       - "lower static properties through Semantic IR, Sec MLIR, and the backend (2026-12-22: native static_order.sec reads and writes a static property)"
       - "extend source-order-independent dependency inference to untyped static declarations and generic specializations (2026-12-22: untyped module and type-owned statics read storage declared later, cycles are still reported; TestUntypedStaticsReadLaterStatics, native static_order.sec)"
       - "source-order-independent inference of untyped static declarations in a generic owner (2026-12-23: untyped statics of a generic impl are inferred in dependency order within the owner scope, and cycles are still reported once; TestUntypedStaticsOfAGenericOwnerReadLaterStatics, native generic_static_order.sec)"
+      - "module variables are used across modules: read, write, field write and ref mut of `lib.X`, module-qualified static roots for references, and initializers that read later files and other modules whatever the source order (module_variables.go, static_order.go; shared_statics runs natively)"
+      - "Static initializers run the complete executor (2026-12-25; static.md §§ 15-16, compile_time_evaluation.md): functions, constructors, lambdas and function values, slices, index writes, every loop form, spread and variadic arguments, constraint and interface methods, character and text values, and layout queries including T.SizeOf in a generic owner. A static constant of a type may be an array length (byte[Counter.Maximum]). What the executor still lacks is tracked under compiler.compile-time-evaluation. cte_sequences.go, cte_callables.go, cte_layout_queries.go, static_deferred_types.go; TestCompileTimeExecutionForms, TestCompileTimeExecutionFailures, native static_order_and_layout.sec"
+      - "Semantic IR represents static storage without ambiguity (2026-12-25; static.md § 27): Module.Statics holds one Static per concrete owner and specialization with its evaluated initial value, places rooted in a StaticID carry loads, stores and references, and static methods and properties are calls of their own FunctionID without a receiver. Destruction of static storage is tracked with its lowering. TestStaticStorageEmitRoutes, static_storage.go, static_instances.go, native shared_statics and generic_statics.sec"
+      - "Every section of static.md that Sema decides has a table of valid and invalid sources (2026-12-25; internal/sema/static_conformance_test.go, static_order_conformance_test.go). The table found that Type.Method() was accepted for an instance method (now S1195), that Type.field was reported as an undefined variable, and that self in a static method or property lacked the message of § 28. Formatter, LSP, Semantic IR and native coverage exists in TestStaticMemberTooling, the module table, shared_statics, generic_statics.sec and static_order_and_layout.sec; the concurrency cases belong to the unsynchronized access item."
+      - "Static storage that owns values runs natively (2026-12-25; static.md § 5A): a value with a custom free, also inside a struct, array, union or Option, may be the initial value. Replacing the whole static, a field or an element destroys the old value exactly once; before, replacing an Option static dropped it without running free. static.store of such a value is rejected by the Semantic IR verifier, and sec.own.replace_place accepts a static Place without a cleanup registration."
     partial:
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete every remaining static storage edge case (targeted instance-qualified access diagnostics for static fn and static let are implemented, S1210)"
     remaining:
-      - "static reference initializers beyond Sema (rules/corrections/applied/MD-081-static-reference-initializers-approved-20261030.md §§ 4(3), 9, 12(3)): cross-module static roots with module-qualified identity once module statics are accessible across modules (today `cfg.Limit` from an importer is an undefined variable, so such references are rejected); thread-local and non-address-stable backing negative tests once a module-level ThreadLocal or dynamic collection static can be constructed; static-held borrow materialization is tracked under lowering.sec-mlir-package15 P15-42"
+      - "static reference initializers beyond Sema (rules/corrections/applied/MD-081-static-reference-initializers-approved-20261030.md §§ 4(3), 9, 12(3)): thread-local and non-address-stable backing negative tests once a module-level ThreadLocal or dynamic collection static can be constructed; static-held borrow materialization is tracked under lowering.sec-mlir-package15 P15-42"
       - implement per-instance impl let and let mut storage, construction-time initialization, self/instance lookup, ownership, destruction, layout and lowering before accepting those declarations
-      - "extend static compile-time evaluation from known runtime-call and local-capture rejection to the complete compiler-known evaluator contract (2026-12-23: this includes a generic owner initializer that names its type parameter, such as static let Width := T.SizeOf, which is rejected as undefined T)"
       - analyze statically provable unsynchronized shared mutable access and unsafe mutable-reference escape
-      - represent StaticStorage, StaticLoad, StaticStore, StaticMethod, StaticProperty, StaticInitialize, and StaticDestroy explicitly or unambiguously in Semantic IR
-      - lower static storage, initialization, access, mutation, specialization, and target-supported deterministic destruction through Sec MLIR and LLVM
-      - add the revision-2.0 parser, Sema, formatter, LSP, concurrency, Semantic IR, and backend regression matrix recorded by the static rulebook
+      - "target-supported destruction of static storage at shutdown (static.md § 20; narrowed 2026-12-25: ProgramShutdownPlan orders it, but no operation runs it)"
     required_tests:
       - static let resolves as Type.Name and is not offered on instance receivers
       - bare let never resolves as Type.Name or enters static storage/dependency analysis
@@ -2251,6 +2287,7 @@ integrations:
       - internal/sema/analyzer_struct_resolution.go
       - internal/sema/place.go
     tests:
+      - internal/sema/struct_function_conformance_test.go
       - internal/sema/struct_layout_specialization_test.go
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -2289,11 +2326,11 @@ integrations:
       - "lower generic structs across all supported operations (2026-12-22: nesting, literals, spread, equality, methods and properties of generic structs run natively; native generic_structs.sec, init_generic.sec)"
       - "complete partial-move and partial-initialization masks for nested aggregates (2026-12-22: native nested_partial_moves.sec, init_conditional_fields.sec, owned-aggregate/conditional_moves.sec)"
       - "represent and lower construction-failure cleanup for already initialized nontrivial fields (2026-12-22: native init_owned_fields.sec, construction_failures.sec)"
+      - "struct diagnostics and tests follow struct.md sections 19-22 (2026-12-25: one case per diagnostic class and required test, the C boundary included, in TestStructRulebookConformance; construction failure, field moves and destruction order run natively in construction_failures.sec, init_owned_fields.sec and nested_partial_moves.sec)"
     remaining:
       - extend the implemented schema-9 copy-trivial struct path with later-package move, semantic-copy, borrow, cleanup, and ownership-sensitive spread cases
-      - support reference and slice fields consistently across every backend path
+      - "Narrowed 2026-12-25: slice fields, shared and mutable, run natively (reads, calls, self and implicit members, nested structs, array elements, moves in and out; slice_fields.sec, mutable_slice_fields.sec). Left: a direct reference in a struct field, whose representation is MD-167, and a function that returns a reference or slice stored in a field behind its ref parameter (the return-origin summary has no dereference step)"
       - validate explicit foreign-compatible struct layout contracts
-      - synchronize remaining struct diagnostics and valid, invalid, recovery, ownership, cleanup, FFI, and end-to-end tests
     verification:
       - command: "go test ./internal/sema ./internal/parser; go test ./cmd/compiler ./cmd/lsp -run 'Layout|Generic|Struct'; go test ./cmd/lsp -run LayoutModifierHover"
         result: "Passed 2026-12-11 (TestGenericDependentLayoutModifiersAreSpecialized, TestGenericDependentLayoutModifierHover; Sema suite except four known unrelated failures, parser ok, CLI 57.7s, LSP 176.6s; traceability: no untraced function of this change; overlay excluded the other agent's in-progress files)"

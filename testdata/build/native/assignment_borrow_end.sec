@@ -1,0 +1,48 @@
+// A borrow whose last use is the value of an assignment ends before the
+// store, so the owner it was taken from can be the target.
+module main
+
+type Pair struct {
+	X: int,
+	Y: int,
+}
+
+fn Pick(value: ref int) int {
+	return *value * 2
+}
+
+fn main() int {
+	let mut a := 3
+	let first := ref a
+	a = *first + 1
+
+	let second := ref mut a
+	a = *second + 1
+
+	let third := ref a
+	a += *third
+
+	let fourth := ref a
+	a = Pick(fourth)
+	if a != 20 {
+		return 1
+	}
+
+	let mut pair := Pair { X: 1, Y: 5 }
+	let whole := ref pair
+	pair.X = whole.Y
+
+	let mut items: int[3] := [1, 2, 3]
+	let view := ref items[..]
+	items[0] = view[2] + view[1]
+
+	for _ in 0..<2 {
+		let step := ref mut pair.X
+		*step += 1
+		pair.X = *step + 1
+	}
+	if pair.X != 9 || items[0] != 5 {
+		return 2
+	}
+	return 0
+}

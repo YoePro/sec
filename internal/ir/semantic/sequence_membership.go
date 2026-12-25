@@ -148,7 +148,7 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 	var validity ValueID
 	var ownerFacts *PlaceMetadata
 	if dynamic {
-		if dynamicPlan.Owner == nil || dynamicPlan.Owner.BackingDomain == 0 {
+		if dynamicPlan.Owner == nil || dynamicPlan.Owner.AccessDomain == 0 {
 			return builtValue{}, true, fb.unsupported("dynamic-array membership without resolved owner/backing-domain facts", expressionToken(expr.Right))
 		}
 		source, err = fb.dynamicArrayOwnerPlace(expr.Right)
@@ -156,7 +156,7 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 			return builtValue{}, true, err
 		}
 		ownerFacts = placeMetadataOf(dynamicPlan.Owner.Place)
-		ownerFacts.BackingDomain = uint32(dynamicPlan.Owner.BackingDomain)
+		ownerFacts.BackingDomain = uint32(dynamicPlan.Owner.AccessDomain)
 		length = fb.result(Operation{Kind: OpDynamicArrayLength, Operands: []ValueID{source.id}, Location: loc}, indexType)
 	} else if slice {
 		source, facts, err = fb.sliceSourceValue(expr.Right)

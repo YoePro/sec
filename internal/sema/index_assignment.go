@@ -38,7 +38,7 @@ func (a *Analyzer) analyzeIndexAssignmentStatement(stmt *ast.AssignmentStatement
 			return
 		}
 	}
-	if place, ok := a.resolvePlace(index); ok && a.checkBorrowedMutationPlace(place, expressionToken(index)) {
+	if place, ok := a.resolvePlace(index); ok && a.checkAssignedMutation(stmt, targetType, func() bool { return a.checkBorrowedMutationPlace(place, expressionToken(index)) }) {
 		return
 	}
 	exprType, _ := a.inferExpressionWithExpected(stmt.Value, targetType)
@@ -79,7 +79,7 @@ func (a *Analyzer) analyzeIndexAssignmentStatement(stmt *ast.AssignmentStatement
 		}
 		a.applyAssignmentOwnership(stmt)
 		if stmt.Operator == "=" {
-			a.updateContainedOriginsForAssignment(index, stmt.Value)
+			a.storeInAggregate(index, stmt.Value)
 		}
 	}
 }

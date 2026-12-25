@@ -107,3 +107,69 @@ The function argument attribute `sec.consuming = true` marks a `->` parameter
 when the parameter type is trivial and the call action is a copy. It is absent
 from every other parameter, and `= false` or a reference, slice or view
 argument is invalid. It has no effect on the physical ABI.
+
+## § 18. `sec.string_view.text`
+
+`"sec.string_view.text"(%view) : (!sec.string_view) -> !sec.string` observes the
+UTF-8 text of a view as a string value that shares the view's bytes. It copies
+and allocates nothing, and it observes the view as `sec.string_view.byte_len`
+does: the view's borrow and guard must be valid at the operation. The result may
+only feed `sec.string.byte_at`, `sec.string.decode_next`,
+`sec.string.starts_with` and `sec.string.materialize`, so it never outlives the
+view's borrow. A view index outside the view fails through `sec.fail.bounds`
+with the operation `string-view-index`.
+
+## § 19. `sec.specialization`
+
+Every concrete specialization of a generic template carries its source
+provenance as one function attribute (`rules/compiler/generics_lowering.md` § 7,
+`rules/compiler/monomorphization.md` §§ 7.2, 20.1):
+
+```mlir
+sec.specialization = {
+  name = "Outer[Packet]",
+  declared = "main.sec:12:4",
+  constraints = ["T: Shown"],
+  requests = [{by = "main::main()", at = "main.sec:30:5"}]
+}
+```
+
+`name` is the source-level name, `declared` the template's declaration, and
+`constraints` the satisfied interface constraints. `requests` holds every
+distinct source operation that demanded the specialization, with the requesting
+function's `sec.function_id`; `by` is empty when no function body asked. There
+is at least one request. The ordered concrete arguments are part of
+`sec.function_id`. The attribute is metadata: it selects no code and is no part
+of the specialization's identity or ABI. It is valid only on `func.func`.
+
+## § 20. `sec.shared_static`
+
+A mutable static that several modules of one program can name is one storage
+location, although each module becomes its own object. Every module that uses it
+emits its `sec.static.global` with the boolean marker
+`sec.shared_static = true`, the same symbol, type and initial value. The symbol
+is derived from the static's canonical identity alone, for a member of a generic
+type including its concrete arguments. The lowering gives the definitions a
+coalescible linkage, so the linked program holds one location
+(`rules/compiler/linking.md` § 24, `rules/compiler/monomorphization.md` § 11).
+`sec.static_id` stays module-local. The marker is valid only on a mutable
+`sec.static.global`, and `= false` is invalid.
+
+## § 21. Register static initializers
+
+A `sec.static.global` whose type is a register, or an aggregate or variant that
+holds one, writes the register's leaf in `sec.static_initializer` as its stored
+bytes: an array of exactly `ceil(N/8)` canonical unsigned byte strings in
+storage order. The producer applies the byte order the register declares, or
+the target's when it declares none (`rules/memory/layout.md` § 17(6)–(8)), so
+the bytes need no further conversion. A `register[16]` declared `big-endian`
+with the bits `0x1234` is `["18", "52"]` on every target. A scalar register
+static uses `initial = "aggregate"`.
+
+## § 22. Symbol visibility of a lowered module
+
+`sec-hide-module-symbols` runs after the transport of calls is chosen. It gives
+hidden visibility to every external or link-once function and global that the
+module defines, except the program entry `main` (`rules/compiler/linking.md`).
+Declarations keep the default visibility. A pass that runs before it sees no
+visibility.

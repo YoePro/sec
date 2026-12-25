@@ -1,0 +1,149 @@
+// Register values built at compile time (registers.md §§ 7-8, 12.3): the same
+// bits, fields and stored bytes as the ones built while the program runs.
+module main
+
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[uint8]
+
+enum Mode bit[2] {
+    Off = 0,
+    On = 1,
+    Auto = 2,
+}
+
+type Flags register[4] {
+    Ready: bit,
+    Mode:  Mode,
+    Fault: bit,
+}
+
+type Header register[24] msb-first big-endian {
+    Version: bit[4],
+    Flags:   Flags,
+    Length:  bit[16],
+}
+
+type Device register[24] little-endian {
+    Low:  bit[8],
+    High: bit[16],
+}
+
+type Odd register[12] big-endian {
+    A: bit[5],
+    B: bit[7],
+}
+
+type Frame struct {
+    Kind:   uint8,
+    Header: Header,
+    Odd:    Odd,
+}
+
+fn build(length: uint16) Header {
+    let mut header := Header(0x500000)
+    header.Length = length
+    header.Flags.Mode = Mode.Auto
+    header.Flags.Ready = true
+    return header
+}
+
+fn same(a: Header, b: Header) bool {
+    return uint32(a) == uint32(b)
+}
+
+fn signedBits(value: Device) int32 {
+    return int32(value)
+}
+
+let Whole := Header(0x5A1234)
+let Built := build(0x0102)
+let Raw := uint32(build(0x0102))
+let Version := uint32(Whole.Version)
+let Ready := Built.Flags.Ready
+let Auto := Built.Flags.Mode == Mode.Auto
+let Low := Device(0x030201)
+let Signed := int32(Device(0x800000))
+let Uneven := Odd(0xABC)
+let Table: Device[2] := [Device(1), Device(0x020000)]
+let Start := Frame { Kind: 9, Header: Header(0x5A1234), Odd: Odd(0xABC) }
+let mut Live := Flags(0)
+let mut Moving := Frame { Kind: 1, Header: Header(0), Odd: Odd(0) }
+let Maybe: Option[Flags] := Some(Flags(0b1010))
+
+type Unit struct {
+    Id: int,
+}
+
+impl Unit {
+    static let mut State: Flags := Flags(1)
+    static let mut Last: Frame := Frame { Kind: 2, Header: Header(0), Odd: Odd(0) }
+}
+
+fn writeStatics() bool {
+    static let mut local := Flags(8)
+    Moving.Header.Flags.Mode = Mode.Auto
+    Moving.Header.Length = 7
+    Unit.State.Fault = true
+    Unit.Last.Odd.B = 5
+    local.Ready = true
+    return uint32(Moving.Header) == 0x040007 && Moving.Kind == 1 && uint32(Unit.State) == 9 &&
+        uint32(Unit.Last.Odd) == 0xA0 && Unit.Last.Kind == 2 && uint32(local) == 9
+}
+
+fn main() int {
+    if !writeStatics() {
+        return 14
+    }
+    let bits := uint32(0x5A1234)
+    if uint32(Whole) != bits || Version != 5 || Whole.Length != 0x1234 {
+        return 1
+    }
+    if !same(Built, build(0x0102)) || Raw != uint32(build(0x0102)) {
+        return 2
+    }
+    if !Ready || !Auto || Built.Flags.Fault {
+        return 3
+    }
+    if Low.Low != 1 || Low.High != 0x0302 || uint32(Low) != 0x030201 {
+        return 4
+    }
+    if Signed != signedBits(Device(0x800000)) || signedBits(Device(0x800000)) != -8388608 {
+        return 5
+    }
+    if uint32(Table[0]) != 1 || uint32(Table[1]) != 0x020000 {
+        return 6
+    }
+    if uint32(Start.Header) != bits || uint32(Start.Odd) != 0xABC || Start.Kind != 9 {
+        return 7
+    }
+    Live.Mode = Mode.On
+    if uint32(Live) != 2 {
+        return 8
+    }
+    match Maybe {
+        Some(flags) => {
+            if uint32(flags) != 10 {
+                return 9
+            }
+        }
+        None => {
+            return 10
+        }
+    }
+    unsafe {
+        let raw := malloc(8)
+        let typed := RawPtr[Frame](raw)
+        typed.Write(Start)
+        if raw.Offset(1).Read() != 0x5A || raw.Offset(3).Read() != 0x34 {
+            return 11
+        }
+        RawPtr[Device](raw).Write(Low)
+        if raw.Read() != 1 || raw.Offset(2).Read() != 3 {
+            return 12
+        }
+        RawPtr[Odd](raw).Write(Uneven)
+        if raw.Read() != 0x0A || raw.Offset(1).Read() != 0xBC {
+            return 13
+        }
+    }
+    return 0
+}

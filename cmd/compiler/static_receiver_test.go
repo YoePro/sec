@@ -46,7 +46,7 @@ func TestStaticReceiverIsolationCLI(t *testing.T) {
 			}
 			counts[*e.ID]++
 		}
-		if counts[diagnostics.StaticInstanceReceiverRequired] != 7 {
+		if counts[diagnostics.StaticInstanceReceiverRequired] != 9 {
 			t.Fatal(counts)
 		}
 	}

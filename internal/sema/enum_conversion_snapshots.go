@@ -12,6 +12,7 @@ import (
 // rules/types/types.md — Exact integer conversion proof (MD-104).
 func cloneEnumConversion(fact ResolvedEnumConversion) ResolvedEnumConversion {
 	fact.EnumType = enumConversionTypeSnapshot(fact.EnumType)
+	fact.ProvenStrings = slices.Compact(slices.Sorted(slices.Values(fact.ProvenStrings)))
 	fact.IntegerType = enumConversionTypeSnapshot(fact.IntegerType)
 	fact.Proof.SourceMin = cloneConversionInteger(fact.Proof.SourceMin)
 	fact.Proof.SourceMax = cloneConversionInteger(fact.Proof.SourceMax)

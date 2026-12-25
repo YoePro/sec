@@ -147,6 +147,20 @@ func (a *Analyzer) openFunctionValueTargets(expression ast.Expression, contract 
 	return targets
 }
 
+// conformingConcreteTypes lists the concrete types with a valid explicit
+// conformance to iface, in identity order.
+// Rules: rules/declarations/interfaces.md — §§ 4–6; rules/analysis/call_graph.md — "Interfaces".
+func (a *Analyzer) conformingConcreteTypes(iface Type) []Type {
+	types := []Type{}
+	for _, typ := range a.types {
+		if typ.Kind != InterfaceType && typ.Kind != GenericType && len(typ.GenericParameters) == 0 && a.hasValidExplicitInterfaceConformance(typ, iface) {
+			types = append(types, typ)
+		}
+	}
+	sort.Slice(types, func(i, j int) bool { return graphTypeIdentity(types[i]) < graphTypeIdentity(types[j]) })
+	return types
+}
+
 // recordInterfaceGraphCall records an open interface invocation with every
 // currently validated explicit concrete implementation as a known may-target.
 // Ordinary Sema has no closed-build proof, so future implementations remain
@@ -157,19 +171,12 @@ func (a *Analyzer) recordInterfaceGraphCall(receiver Type, required Function, so
 	iface := dereferenceType(receiver)
 	contract := interfaceInvocationContract(receiver, required)
 	targets := CallableTargetSet{HasOpenContract: true, OpenContract: contract.ID, Contract: contract}
-	types := []Type{}
-	for _, typ := range a.types {
-		if typ.Kind != InterfaceType && typ.Kind != GenericType && len(typ.GenericParameters) == 0 && a.hasValidExplicitInterfaceConformance(typ, iface) {
-			types = append(types, typ)
-		}
-	}
-	sort.Slice(types, func(i, j int) bool { return graphTypeIdentity(types[i]) < graphTypeIdentity(types[j]) })
 	seen := map[CallableBodyID]bool{}
 	methodName := required.Name
 	if index := strings.LastIndex(methodName, "."); index >= 0 {
 		methodName = methodName[index+1:]
 	}
-	for _, typ := range types {
+	for _, typ := range a.conformingConcreteTypes(iface) {
 		expected := substituteInterfaceSelf(required, typ)
 		for _, method := range a.functions[typ.Name+"."+methodName] {
 			if method.Module != typ.Module || !compatibleInterfaceMethodSignature(method, expected) || method.Static != expected.Static ||

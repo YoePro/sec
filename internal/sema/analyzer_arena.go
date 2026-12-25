@@ -94,6 +94,11 @@ func (a *Analyzer) bindArenaDomainFromExpression(holder string, expr ast.Express
 		}
 	}
 	if domain == "" {
+		if moved := a.movedArenas(expr); len(moved) == 1 {
+			domain = moved[0].domain
+		}
+	}
+	if domain == "" {
 		domain = a.newArenaDomainID(expressionToken(expr), "binding")
 	}
 	symbol.Type.ArenaDomainID = domain
@@ -142,10 +147,13 @@ func (a *Analyzer) GeneratedIdentities() []GeneratedIdentity {
 // check is separate from proving Reset/Release operation-point legality.
 // Rules: rules/memory/reference_model.md — §30(2–6); rules/memory/arena.md — §§38(1–4), 44(1).
 func (a *Analyzer) checkStaleArenaReference(symbol Symbol, token lexer.Token) bool {
+	origins := referenceOriginAlternatives(symbol.Type)
 	if !typeCarriesReferenceOrigin(symbol.Type) {
-		return false
+		if origins = a.heldArenaOrigins(symbol); len(origins) == 0 {
+			return false
+		}
 	}
-	for _, origin := range referenceOriginAlternatives(symbol.Type) {
+	for _, origin := range origins {
 		if origin.Storage != StorageOriginArena || origin.Name == "" || a.arenaGenerationCurrent(origin.Name, origin.Generation) {
 			continue
 		}
@@ -331,20 +339,37 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 	if !ok || member.Property == nil {
 		return Type{}, expressionValue{}, false
 	}
-	receiver, ok := member.Object.(*ast.Identifier)
-	if !ok {
+	if !isArenaOperation(member.Property.Value) {
 		return Type{}, expressionValue{}, false
 	}
-	symbol, ok := a.symbols.lookup(receiver.Value)
-	if !ok {
+	projected, isPlace := a.projectedArena(member.Object)
+	receiver, ok := member.Object.(*ast.Identifier)
+	if !ok && !isPlace {
+		return Type{}, expressionValue{}, false
+	}
+	var symbol Symbol
+	if isPlace {
+		// A field or element keeps its Arena in its owner, whose access
+		// checks apply; the operation itself sees one named receiver.
+		if typ, _ := a.inferExpression(member.Object); typ.Kind == InvalidType {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		receiver = &ast.Identifier{Token: arenaReceiverToken(member.Object), Value: projected.owner}
+		symbol = Symbol{Name: projected.owner, Type: a.types["Arena"], Mutable: projected.writable, Token: receiver.Token, Local: projected.local}
+		symbol.Type.ArenaDomainID = projected.domain
+	} else if symbol, ok = a.symbols.lookup(receiver.Value); !ok {
 		return Type{}, expressionValue{}, false
 	}
 	// An Arena reached through `ref`/`ref mut` (for example a helper
 	// parameter) supports the same operations; mutating ones require
 	// `ref mut`, and only the owning Arena can be released.
 	// Rules: rules/memory/arena.md — § 68(3)–(4) "fn Fill(arena: ref mut Arena)", § 43 "Release()".
-	throughReference := symbol.Type.Kind == ReferenceType
-	if throughReference {
+	throughReference := symbol.Type.Kind == ReferenceType || projected.lent
+	if isPlace {
+		if a.checkArenaReceiverBorrow(member, projected.place) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+	} else if throughReference {
 		if symbol.Type.Element == nil || symbol.Type.Element.Name != "Arena" {
 			return Type{}, expressionValue{}, false
 		}
@@ -354,14 +379,18 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 	domain := symbol.Type.ArenaDomainID
 	owner := receiver.Value
 	allocationLocal := symbol.Local
-	if throughReference {
+	if isPlace {
+		// projectedArena resolved the domain and its locality.
+	} else if throughReference {
 		// A reference to an Arena operates on the referenced Arena's own
 		// stable domain, so a Reset through a local alias invalidates storage
 		// allocated directly from the owner, and storage allocated through the
 		// alias stays local to the owner's invocation. A reference whose Arena
 		// is not visible here (a parameter) owns a symbolic domain: storage
 		// allocated from it belongs to the caller and may be returned.
-		domain, owner, allocationLocal = a.referencedArenaDomain(receiver, symbol)
+		lent, _ := a.boundArena(receiver)
+		domain, owner, allocationLocal = lent.domain, lent.owner, lent.local
+		projected.root = lent.root
 	} else if domain == "" {
 		domain = a.newArenaDomainID(symbol.Token, "owner")
 		symbol.Type.ArenaDomainID = domain
@@ -470,10 +499,12 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		a.noteArenaResetHeadroomProof(expr, domain)
-		a.arenaGenerations[domain]++
-		if throughReference && owner == receiver.Value {
+		a.advanceArenaEpoch(domain)
+		if throughReference && !isPlace && owner == receiver.Value {
 			a.recordArenaParameterReset(receiver.Value)
 		}
+		a.recordArenaDomainReset(domain)
+		a.noteArenaPlaceReset(projected.root)
 		a.recordArenaEffect(ArenaEffectReset, receiver.Value, domain, member.Property.Token, false)
 		a.recordArenaOperationPlan(expr, ArenaOperationReset, "", domain, a.arenaGenerations[domain]-1, a.arenaGenerations[domain], a.types["void"])
 		return Type{Name: "void", Kind: VoidType}, expressionValue{Display: expr.String()}, true
@@ -496,19 +527,31 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		// MD-130: Release consumes the owner and would empty static storage.
-		if place, ok := a.rootPlace(receiver.Value); ok && a.rejectStaticStorageConsumption(place, receiver.Token, "consume") {
+		place, placed := projected.place, isPlace
+		if !isPlace {
+			place, placed = a.rootPlace(receiver.Value)
+		}
+		if placed && a.rejectStaticStorageConsumption(place, receiver.Token, "consume") {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		if isPlace && (a.rejectCustomFreePartialMove(place, receiver.Token) || a.rejectArenaElementRelease(place, receiver)) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		if a.checkArenaInvalidationDependencies(member.Property.Value, domain, owner, member.Property.Token) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		a.arenaGenerations[domain]++
-		a.moved[receiver.Value] = expr.Token
-		a.availabilityStates[receiver.Value] = unavailableState("released")
-		if place, ok := a.rootPlace(receiver.Value); ok {
-			a.recordOwnedCleanupCancellation(place, expr.Token, "released")
+		a.advanceArenaEpoch(domain)
+		if isPlace {
+			a.markPlaceUnavailable(place, expr.Token, "released")
+			a.leaveMovedArenas(member.Object)
+		} else {
+			a.moved[receiver.Value] = expr.Token
+			a.availabilityStates[receiver.Value] = unavailableState("released")
+			if placed {
+				a.recordOwnedCleanupCancellation(place, expr.Token, "released")
+			}
+			a.endBorrowsHeldBy(receiver.Value)
 		}
-		a.endBorrowsHeldBy(receiver.Value)
 		a.recordArenaEffect(ArenaEffectRelease, receiver.Value, domain, member.Property.Token, false)
 		a.recordArenaOperationPlan(expr, ArenaOperationRelease, "", domain, a.arenaGenerations[domain]-1, a.arenaGenerations[domain], a.types["void"])
 		return a.types["void"], expressionValue{Display: expr.String()}, true

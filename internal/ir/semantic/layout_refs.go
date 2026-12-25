@@ -250,9 +250,10 @@ func (b *builder) attachLayoutRefs() {
 						place.Layout = resolve(typ.Element, nil)
 						op.Place = &place
 					}
-				} else if op.Kind == OpReferenceDerefPlace {
-					// An aggregate reached only through a reference is read
-					// from its own layout, whoever created it.
+				} else if op.Kind == OpReferenceDerefPlace || isLayoutProjection(op.Kind) {
+					// An aggregate reached only through a reference or a
+					// projection is addressed by its own layout, whoever
+					// created it.
 					if typ, ok := b.module.Types.Lookup(result); ok && typeHasKind(b.module.Types, typ.Element, TypeArray, TypeStruct, TypeUnion) {
 						resolve(typ.Element, nil)
 					}

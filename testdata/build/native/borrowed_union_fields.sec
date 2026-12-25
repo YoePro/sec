@@ -1,0 +1,43 @@
+module main
+
+// Named payload fields read through a borrowed union.
+type Fig union {
+    Dot,
+    Line(int),
+    Box { w: int, h: int },
+}
+enum Lvl {
+    Low  = 1,
+    High = 5,
+}
+enum Color: string {
+    Red  = "r",
+    Blue = "b",
+}
+fn Area(s: ref Fig) int {
+    match s {
+        Dot => {
+            return 0
+        }
+        Line(n) => {
+            return n
+        }
+        Box { w: a, h: b } => {
+            return a * b
+        }
+    }
+}
+fn main() int {
+    let f := Fig.Box { w: 2, h: 3 }
+    if Area(ref f) != 6 {
+        return 1
+    }
+    if int(Lvl.High) != 5 {
+        return 2
+    }
+    let c := Color.Blue
+    if string(c) != "b" {
+        return 3
+    }
+    return 0
+}

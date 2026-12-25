@@ -20,6 +20,7 @@ fn Kept(start: Percent, n: Percent) int {
         Err(ContractError.Violation { Kind: kind, DeclarationIndex: at }) => {
             if kind == ContractKind.Range { if at == 0 { failed = 1000 } }
         }
+        Err(_) => { failed = 5000 }
     }
     return int(p) + failed
 }

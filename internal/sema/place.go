@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,7 +48,13 @@ type PlaceProjection struct {
 	// DynamicRange is a compiler-only evaluated-range identity (P16 §§ 26–28).
 	// It is not portable separate-compilation metadata or a runtime tag.
 	DynamicRange SliceRangeID `json:"-"`
-	Token        lexer.Token
+	// symbolic relates a runtime index or range to immutable bindings, so two
+	// of them can be proven disjoint (rules/memory/borrowing.md §§ 14.2, 14.3).
+	symbolic *symbolicBounds
+	// touched names the stored fields a property's accessors can reach; nil is
+	// unknown (rules/memory/borrowing.md § 13.3(2)).
+	touched *receiverFootprint
+	Token   lexer.Token
 }
 
 // clonePlaceConstantIndex creates an independently owned exact integer so
@@ -359,7 +366,7 @@ func singleOriginPlaceRelationship(left, right Place) PlaceRelationship {
 		leftProjection := left.Projections[index]
 		rightProjection := right.Projections[index]
 		if leftProjection.Kind != rightProjection.Kind {
-			if projectionsAreDisjointIndexAndSlice(leftProjection, rightProjection) {
+			if projectionsAreDisjointIndexAndSlice(leftProjection, rightProjection) || membersAreDisjoint(leftProjection, rightProjection) {
 				return PlaceDisjoint
 			}
 			return PlacePotentiallyOverlapping
@@ -370,17 +377,23 @@ func singleOriginPlaceRelationship(left, right Place) PlaceRelationship {
 				return PlaceDisjoint
 			}
 		case PlaceProperty:
-			// A setter may touch any receiver storage unless effect metadata proves
-			// otherwise, so properties conservatively overlap at their receiver.
+			// An accessor may touch any receiver storage unless its footprint
+			// proves otherwise, so properties overlap at their receiver.
+			if membersAreDisjoint(leftProjection, rightProjection) {
+				return PlaceDisjoint
+			}
 			return PlacePotentiallyOverlapping
 		case PlaceIndex:
+			if projectionsAreSymbolicallyDisjoint(leftProjection, rightProjection) {
+				return PlaceDisjoint
+			}
 			if leftProjection.DynamicIndex || rightProjection.DynamicIndex {
 				potential = true
 			} else if !placeConstantIndexesEqual(leftProjection.ConstantIndex, rightProjection.ConstantIndex) {
 				return PlaceDisjoint
 			}
 		case PlaceSlice:
-			if slicesAreStaticallyDisjoint(leftProjection, rightProjection) {
+			if slicesAreStaticallyDisjoint(leftProjection, rightProjection) || projectionsAreSymbolicallyDisjoint(leftProjection, rightProjection) {
 				return PlaceDisjoint
 			}
 			if !slicesAreStaticallyEqual(leftProjection, rightProjection) {
@@ -433,6 +446,14 @@ func placeOriginAlternatives(place Place) []Place {
 	return alternatives
 }
 
+// endsInProperty reports a Place that names a property. A reference its getter
+// computes has its own origin and is not storage below the receiver.
+// Rules: rules/declarations/properties.md — § 4; rules/memory/lifetime_analysis.md — § 28.
+func (place Place) endsInProperty() bool {
+	count := len(place.Projections)
+	return count > 0 && place.Projections[count-1].Kind == PlaceProperty
+}
+
 func appendPlaceProjection(place Place, projection PlaceProjection) Place {
 	place.Projections = append(place.Projections, clonePlaceProjection(projection))
 	for index := range place.AlternativeOrigins {
@@ -477,10 +498,10 @@ func sliceBoundsEqual(left, right *big.Int) bool {
 
 func projectionsAreDisjointIndexAndSlice(left, right PlaceProjection) bool {
 	if left.Kind == PlaceSlice && right.Kind == PlaceIndex {
-		return indexOutsideSlice(right, left)
+		return indexOutsideSlice(right, left) || projectionsAreSymbolicallyDisjoint(left, right)
 	}
 	if left.Kind == PlaceIndex && right.Kind == PlaceSlice {
-		return indexOutsideSlice(left, right)
+		return indexOutsideSlice(left, right) || projectionsAreSymbolicallyDisjoint(left, right)
 	}
 	return false
 }
@@ -519,7 +540,7 @@ func unionPayloadPlace(subject Place, variant string, payloadType Type, token le
 func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 	switch expr := expr.(type) {
 	case *ast.Identifier:
-		if place, ok := a.initializerMemberPlace(expr); ok {
+		if place, ok := a.implicitMemberPlace(expr); ok {
 			return place, true
 		}
 		return a.rootPlace(expr.Value)
@@ -536,7 +557,7 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 		}
 		objectType := base.Type
 		if objectType.Kind == ReferenceType {
-			if objectType.Element == nil {
+			if objectType.Element == nil || base.endsInProperty() {
 				return Place{}, false
 			}
 			base = a.canonicalDereferencePlace(expr.Object, base, objectType)
@@ -550,8 +571,8 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 			base.PartialMoveSafe = false
 		}
 		objectType = mutexGuardMemberOwner(objectType)
-		if property, ok := lookupProperty(objectType, expr.Property.Value); ok {
-			base = appendPlaceProjection(base, PlaceProjection{Kind: PlaceProperty, Name: expr.Property.Value, Token: expr.Property.Token})
+		if property, ok := a.placeProperty(objectType, expr.Property.Value); ok {
+			base = appendPlaceProjection(base, PlaceProjection{Kind: PlaceProperty, Name: expr.Property.Value, touched: touchedFields(property), Token: expr.Property.Token})
 			base.Type = property.Type
 			// rules/declarations/properties.md §8; rules/memory/borrowing.md §7:
 			// an accessor cannot grant more authority than its receiver.
@@ -600,7 +621,7 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 		}
 		containerType := base.Type
 		if containerType.Kind == ReferenceType {
-			if containerType.Element == nil {
+			if containerType.Element == nil || base.endsInProperty() {
 				return Place{}, false
 			}
 			base = a.canonicalDereferencePlace(expr.Left, base, containerType)
@@ -655,7 +676,7 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 		}
 		containerType := base.Type
 		if containerType.Kind == ReferenceType {
-			if containerType.Element == nil {
+			if containerType.Element == nil || base.endsInProperty() {
 				return Place{}, false
 			}
 			base = a.canonicalDereferencePlace(expr.Left, base, containerType)
@@ -740,7 +761,7 @@ func (a *Analyzer) canonicalSlicePlace(expr ast.Expression, fallback Place) Plac
 }
 
 // typeAssociatedStaticPlace resolves `Type.Member` naming type-associated
-// static storage to its static root Place, unless the object spelling is a
+// static storage, or `module.Name` naming another module's variable, to its static root Place, unless the object spelling is a
 // lexical value.
 // Rules: rules/declarations/static.md — §§ 5A(2), 6–8.
 func (a *Analyzer) typeAssociatedStaticPlace(expr *ast.MemberExpression) (Place, bool) {
@@ -755,6 +776,10 @@ func (a *Analyzer) typeAssociatedStaticPlace(expr *ast.MemberExpression) (Place,
 	symbol, ok := a.lookupStaticSymbolOnMember(expr)
 	if !ok {
 		return Place{}, false
+	}
+	if variable, qualified := a.moduleVariableOnMember(expr); qualified {
+		// The declaration's token gives every module the same root identity.
+		return a.symbolRootPlace(expr.Object.(*ast.Identifier).Value+"."+expr.Property.Value, variable), true
 	}
 	typeName, _ := a.staticMemberTypeName(expr)
 	place, ok := a.rootPlace(typeName + "." + expr.Property.Value)
@@ -778,6 +803,12 @@ func (a *Analyzer) rootPlace(name string) (Place, bool) {
 	if !ok {
 		return Place{}, false
 	}
+	return a.symbolRootPlace(name, symbol), true
+}
+
+// symbolRootPlace is the root Place of one resolved binding.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 10-11.
+func (a *Analyzer) symbolRootPlace(name string, symbol Symbol) Place {
 	// The implicit receiver has no source parameter token. Its enclosing
 	// callable declaration gives this invocation's self root an identity;
 	// ordinary bindings and aliases retain their own declaration identities.
@@ -794,7 +825,7 @@ func (a *Analyzer) rootPlace(name string) (Place, bool) {
 		Mutable:         a.canWriteThroughSymbol(symbol),
 		Addressable:     true,
 		PartialMoveSafe: symbol.Local && !symbol.ImplicitMember && !symbol.Volatile && symbol.Storage == StorageOriginAutomatic && name != "self",
-	}, true
+	}
 }
 
 // placeRootID returns the identity of the binding declared at token,
@@ -905,7 +936,12 @@ func (a *Analyzer) referentOfMovedHolder(place Place) bool {
 		return false
 	}
 	root, ok := a.symbols.lookup(place.Root)
-	return ok && root.Type.Kind == ReferenceType
+	if ok && root.Type.Kind == ReferenceType {
+		return true
+	}
+	// A reference carried by a field of a moved parameter refers to the
+	// caller's storage as before.
+	return ok && root.Parameter && slices.ContainsFunc(place.Projections, func(step PlaceProjection) bool { return step.Kind == PlaceDereference })
 }
 
 // checkPlaceAvailableForRead rejects reads of unavailable Places and retains
@@ -957,6 +993,9 @@ func (a *Analyzer) markPlaceUnavailable(place Place, token lexer.Token, reason s
 	key := place.String()
 	a.moved[key] = token
 	a.availabilityStates[key] = unavailableState(reason)
+	if place.Root == "self" {
+		a.receiverFieldTypes[sourceTokenLocation(token)] = place.Type
+	}
 	if len(place.Projections) == 0 {
 		a.noteSpawnHandleMove(place.Root, token)
 	}
@@ -978,6 +1017,9 @@ func (a *Analyzer) markPlaceAvailable(place Place) {
 func (a *Analyzer) clearRootPlaceState(root string) {
 	clearRootPlaceStateMaps(a.moved, a.availabilityStates, root)
 	if symbol, exists := a.symbols.lookup(root); exists {
+		if symbol.ImplicitMember {
+			clearRootPlaceStateMaps(a.moved, a.availabilityStates, initializerFieldKey(root))
+		}
 		if _, creation := creationOwnerType(symbol.Type); creation {
 			delete(a.closedResources, root)
 		}
@@ -1009,6 +1051,7 @@ func (a *Analyzer) indexPlaceProjection(expr *ast.IndexExpression) PlaceProjecti
 		projection.DynamicIndex = false
 	} else {
 		location := sourceTokenLocation(expressionToken(expr.Index))
+		projection.symbolic = a.symbolicIndexBounds(expr.Index)
 		projection.DynamicIndexID = a.placeIdentities.dynamicIndex(fmt.Sprintf("index:%s:%d:%d", location.File, location.Line, location.Column))
 	}
 	if indexType, typed := a.expressionTypes[expr.Index]; typed {

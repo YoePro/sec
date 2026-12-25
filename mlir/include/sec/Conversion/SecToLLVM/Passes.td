@@ -398,6 +398,17 @@ def SecAttachCallTransport : Pass<"sec-attach-call-transport", "mlir::ModuleOp">
   let summary = "Repeat the byval, sret, alignment and extension attributes of each callee on its LLVM calls";
 }
 
+// Rules: rules/compiler/linking.md — §§ 12-14.
+def SecHideModuleSymbols : Pass<"sec-hide-module-symbols", "mlir::ModuleOp"> {
+  let summary = "Keep Sec definitions out of the binary's exported symbols";
+  let description = [{
+    A definition other modules use keeps external linkage, so their objects
+    link to it, and gets hidden visibility, so the linked binary does not
+    export it. Only the process entry keeps default visibility: source
+    visibility never exports a symbol.
+  }];
+}
+
 def SecFinalizeForLLVM : Pass<"sec-finalize-for-llvm", "mlir::ModuleOp"> {
   let summary = "Reject unlowered Sec constructs and drop Sec metadata";
   let description = [{

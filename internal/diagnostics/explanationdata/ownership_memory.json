@@ -1306,5 +1306,23 @@
       "S1088"
     ],
     "since": "Sec 0.1.1"
+  },
+  "S1315": {
+    "description": "A method ends while a field it moved out of holds no value.",
+    "explanation": "A method may move an owned field out of self, but the caller still owns the whole instance and cannot see that a field is gone. The field needs a new value on every path that leaves the method, including a path where try passes an error on. Rules: rules/memory/ownership.md § 9.",
+    "common_causes": [
+      "Returning or passing on <-self.field without assigning the field again.",
+      "Discarding a field of self.",
+      "Assigning the field again on only some of the paths."
+    ],
+    "valid_alternatives": [
+      "Assign the field a new value before the method ends.",
+      "Declare the field Option[T] and set it to None."
+    ],
+    "example": "Scenario: fn Take() int { return Eat(<-self.token) } leaves self.token without a value.",
+    "related": [
+      "S1311"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

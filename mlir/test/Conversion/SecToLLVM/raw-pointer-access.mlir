@@ -8,29 +8,29 @@
 // address of its stack slot; null is the zero pointer and `is null` a
 // pointer icmp against it (§§ 7(9a), 16).
 // CHECK-NOT: "sec.
-// CHECK-LABEL: llvm.func @read_next
+// CHECK-LABEL: llvm.func hidden @read_next
 // CHECK: %[[NEXT:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, i64
 // CHECK-NOT: inbounds
 // CHECK: llvm.load %[[NEXT]] : !llvm.ptr -> i64
-// CHECK-LABEL: llvm.func @store
+// CHECK-LABEL: llvm.func hidden @store
 // CHECK: llvm.store %{{.*}}, %{{.*}} : f64, !llvm.ptr
-// CHECK-LABEL: llvm.func @bytes
+// CHECK-LABEL: llvm.func hidden @bytes
 // CHECK: llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, i8
-// CHECK-LABEL: llvm.func @distance
+// CHECK-LABEL: llvm.func hidden @distance
 // CHECK: llvm.ptrtoint
 // CHECK: llvm.ptrtoint
 // CHECK: %[[SPAN:.*]] = llvm.sub
 // CHECK: %[[SIZE:.*]] = llvm.mlir.constant(4 : i64) : i64
 // CHECK: llvm.sdiv %[[SPAN]], %[[SIZE]] : i64
-// CHECK-LABEL: llvm.func @from_address
+// CHECK-LABEL: llvm.func hidden @from_address
 // CHECK: llvm.inttoptr %{{.*}} : i64 to !llvm.ptr
-// CHECK-LABEL: llvm.func @local
+// CHECK-LABEL: llvm.func hidden @local
 // CHECK: %[[SLOT:.*]] = llvm.alloca %{{.*}} x i64
 // CHECK: llvm.ptrtoint
 // CHECK: %[[ADDRESS:.*]] = llvm.inttoptr %{{.*}} : i64 to !llvm.ptr
 // CHECK: llvm.store %{{.*}}, %[[ADDRESS]] : i64, !llvm.ptr
 // CHECK: llvm.load %{{.*}} : !llvm.ptr -> i64
-// CHECK-LABEL: llvm.func @is_null
+// CHECK-LABEL: llvm.func hidden @is_null
 // CHECK: %[[NULL:.*]] = llvm.mlir.zero : !llvm.ptr
 // CHECK: llvm.icmp "eq" %{{.*}}, %[[NULL]] : !llvm.ptr
 module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {

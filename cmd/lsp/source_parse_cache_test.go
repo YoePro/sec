@@ -13,6 +13,7 @@ import (
 	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
 	"sec/internal/sema"
+	"sec/internal/sourceimports"
 )
 
 // Import qualification and trusted provenance are consumer mutations. Neither
@@ -35,7 +36,7 @@ func TestSourceParseCacheQualificationIsolation(t *testing.T) {
 		if !ok || !reflect.DeepEqual(program, fresh.Program) {
 			t.Fatal("cached import differs before qualification")
 		}
-		qualifyImportedModule(program, module)
+		sourceimports.QualifyModule(program.Statements, module)
 		if reflect.DeepEqual(program, fresh.Program) {
 			t.Fatal("test did not exercise import rewriting")
 		}

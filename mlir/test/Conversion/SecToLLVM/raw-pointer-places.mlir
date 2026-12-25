@@ -5,21 +5,21 @@
 // array (neither inbounds); bool moves as one byte, a rune as i32 and a string as its descriptor; .Ptr of struct storage
 // is the slot sec-lower-tagged-values allocates.
 // CHECK-NOT: "sec.
-// CHECK-LABEL: llvm.func @read_point
+// CHECK-LABEL: llvm.func hidden @read_point
 // CHECK: llvm.load %{{.*}} : !llvm.ptr -> !llvm.struct<(i64, i32)>
-// CHECK-LABEL: llvm.func @field_y
+// CHECK-LABEL: llvm.func hidden @field_y
 // CHECK: llvm.getelementptr %{{.*}}[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(i64, i32)>
 // CHECK-NOT: inbounds
-// CHECK-LABEL: llvm.func @element
+// CHECK-LABEL: llvm.func hidden @element
 // CHECK: llvm.getelementptr %{{.*}}[0, %{{.*}}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.array<3 x i64>
-// CHECK-LABEL: llvm.func @read_bool
+// CHECK-LABEL: llvm.func hidden @read_bool
 // CHECK: %[[BYTE:.*]] = llvm.load %{{.*}} : !llvm.ptr -> i8
 // CHECK: llvm.trunc %[[BYTE]] : i8 to i1
-// CHECK-LABEL: llvm.func @read_string
+// CHECK-LABEL: llvm.func hidden @read_string
 // CHECK: llvm.load %{{.*}} : !llvm.ptr -> !llvm.struct<(ptr, i64)>
-// CHECK-LABEL: llvm.func @write_rune
+// CHECK-LABEL: llvm.func hidden @write_rune
 // CHECK: llvm.store %{{.*}}, %{{.*}} : i32, !llvm.ptr
-// CHECK-LABEL: llvm.func @struct_slot
+// CHECK-LABEL: llvm.func hidden @struct_slot
 // CHECK: %[[SLOT:.*]] = llvm.alloca %{{.*}} x !llvm.struct<(i64, i32)>
 // CHECK: llvm.getelementptr %[[SLOT]][0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(i64, i32)>
 module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {

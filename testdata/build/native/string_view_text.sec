@@ -1,0 +1,36 @@
+// StringView.ToString copies the view's own text into an independent string
+// (core-library.md § 5.8): the result survives a new value of the source, and
+// an empty view gives the empty string. Each failed check returns its status.
+module main
+
+fn copied(view: StringView) Result[string, StringError] {
+    return view.ToString()
+}
+
+fn main() int {
+    let mut source := "aΩb😀c"
+    source += "!"
+    let mut content := ""
+    if source.Len == 6 {
+        let view := source[1..<4]
+        content = try copied(view) {
+            Err(_) => {
+                return 1
+            }
+        }
+    }
+    source = "other"
+    if content != "Ωb😀" || content.Len != 3 || source != "other" {
+        return 2
+    }
+    let empty := source[5..]
+    let nothing := try empty.ToString() {
+        Err(_) => {
+            return 3
+        }
+    }
+    if nothing != "" {
+        return 4
+    }
+    return 0
+}
